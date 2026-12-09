@@ -231,6 +231,42 @@ def _manifest_lines(db, manifest_id: str):
     ).fetchall()
 
 
+def _ticket_photos(
+    db, ticket_ids: list[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """Load photo metadata for all tickets of one manifest in a single query."""
+
+    if not ticket_ids:
+        return {}
+    rows = db.execute(
+        text(
+            """
+            SELECT photo_id, ticket_id, photo_kind, tag_suffix, file_name,
+                   content_type, file_size, uploaded_by, created_at
+              FROM shipyard_photos
+             WHERE ticket_id = ANY(CAST(:ticket_ids AS uuid[]))
+             ORDER BY created_at ASC, photo_id ASC
+            """
+        ),
+        {"ticket_ids": ticket_ids},
+    ).fetchall()
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        grouped.setdefault(str(row.ticket_id), []).append(
+            {
+                "photo_id": str(row.photo_id),
+                "photo_kind": row.photo_kind,
+                "tag_suffix": row.tag_suffix,
+                "file_name": row.file_name,
+                "content_type": row.content_type,
+                "file_size": int(row.file_size),
+                "uploaded_by": row.uploaded_by,
+                "created_at": _iso(row.created_at),
+            }
+        )
+    return grouped
+
+
 def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
     manifest = _manifest_header(db, manifest_id)
     if manifest is None:
@@ -335,6 +371,11 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
         }
         for ticket in tickets
     ]
+    photos_by_ticket = _ticket_photos(
+        db, [ticket["ticket_id"] for ticket in ticket_payloads]
+    )
+    for ticket in ticket_payloads:
+        ticket["photos"] = photos_by_ticket.get(ticket["ticket_id"], [])
     received_ticket_count = sum(
         ticket["status"] in (SHIPYARD_TICKET_IN_STOCK, SHIPYARD_TICKET_OUTBOUND)
         for ticket in ticket_payloads
