@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from psycopg2.extras import Json
@@ -13,6 +14,7 @@ from sqlalchemy import text
 
 from constants import (
     ACTION_SHIPYARD_OUTBOUND_MANIFEST_CONFIRMED,
+    ACTION_SHIPYARD_OUTBOUND_MANIFEST_MANUAL,
     ACTION_SHIPYARD_OUTBOUND_MANIFEST_PARSED,
     ACTION_SHIPYARD_OUTBOUND_MANIFEST_VOIDED,
     SHIPYARD_BINDING_AMBIGUOUS,
@@ -37,6 +39,7 @@ from services.audit_service import write_audit_log
 from services.shipyard.errors import (
     BindingConfigurationError,
     DuplicateOutboundManifestFileError,
+    OutboundManifestNoConflictError,
     OutboundManifestNotFoundError,
     OutboundManifestStateError,
     OutboundOrderNotFoundError,
@@ -935,6 +938,192 @@ def create_outbound_manifest_preview(
             "factory_shipment_no": resolved_factory_no,
             "source_file_name": source_file_name,
             "line_count": len(parsed.lines),
+        },
+    )
+    db.commit()
+    return get_outbound_manifest_payload(db, manifest_id=str(manifest_id))
+
+
+_MANUAL_MANIFEST_TEMPLATE_VERSION = "manual-v1"
+_MANUAL_MANIFEST_SOURCE = "MANUAL"
+_MANUAL_DEFAULT_UNIT = "件"
+_MANUAL_QUANTITY_STEP = Decimal("0.001")
+
+
+def _manual_line_quantity(line) -> Decimal:
+    return Decimal(line.demand_quantity).quantize(
+        _MANUAL_QUANTITY_STEP,
+        rounding=ROUND_HALF_UP,
+    )
+
+
+def _manual_manifest_canonical_sha(
+    *,
+    factory_shipment_no: str,
+    manifest_no: str,
+    lines: list[Any],
+) -> str:
+    """Hash the hand-typed payload so identical submissions share one digest.
+
+    Values are the ones that end up in the table (blank optionals normalized),
+    so the digest can be recomputed from the stored rows.
+    """
+    canonical = {
+        "factory_shipment_no": factory_shipment_no,
+        "manifest_no": manifest_no,
+        "lines": [
+            {
+                "ship_no": line.ship_no,
+                "engineering_no": line.engineering_no or "",
+                "production_drawing_no": line.production_drawing_no,
+                "manufacturer_name": line.manufacturer_name or "",
+                "material_code": line.material_code,
+                "item_name": line.item_name,
+                "item_spec": line.item_spec,
+                "demand_quantity": format(_manual_line_quantity(line), "f"),
+                "unit": line.unit or _MANUAL_DEFAULT_UNIT,
+                "demand_date": (
+                    line.demand_date.isoformat() if line.demand_date else None
+                ),
+                "expected_pallet_count": line.expected_pallet_count,
+            }
+            for line in lines
+        ],
+    }
+    return _sha256(
+        json.dumps(
+            canonical,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+
+
+def create_manual_outbound_manifest(
+    db,
+    *,
+    warehouse_id: int,
+    factory_shipment_no: str,
+    manifest_no: str | None,
+    lines: list[Any],
+    created_by: str,
+) -> dict[str, Any]:
+    """Create a PARSED outbound manifest from hand-typed lines.
+
+    This only reproduces the state the xlsx preview produces: confirmation (and
+    therefore order creation and stock matching) stays in
+    confirm_outbound_manifest().
+    """
+    _check_warehouse(db, warehouse_id)
+    resolved_factory_no = (factory_shipment_no or "").strip()
+    resolved_manifest_no = (manifest_no or "").strip() or (
+        f"MO-{datetime.now(UTC):%Y%m%d}-{secrets.token_hex(4)}"
+    )
+    duplicate_no = db.execute(
+        text(
+            """
+            SELECT manifest_id
+              FROM shipyard_outbound_manifests
+             WHERE warehouse_id = :warehouse_id
+               AND manifest_no = :manifest_no
+               AND status <> :void
+             LIMIT 1
+            """
+        ),
+        {
+            "warehouse_id": warehouse_id,
+            "manifest_no": resolved_manifest_no[:128],
+            "void": SHIPYARD_OUTBOUND_MANIFEST_VOID,
+        },
+    ).fetchone()
+    if duplicate_no is not None:
+        raise OutboundManifestNoConflictError(
+            "该出库清单号已经存在，请换一个或留空自动生成",
+            {
+                "manifest_id": str(duplicate_no.manifest_id),
+                "manifest_no": resolved_manifest_no,
+            },
+        )
+    file_sha = _manual_manifest_canonical_sha(
+        factory_shipment_no=resolved_factory_no,
+        manifest_no=resolved_manifest_no,
+        lines=lines,
+    )
+    manifest = db.execute(
+        text(
+            """
+            INSERT INTO shipyard_outbound_manifests
+                (warehouse_id, manifest_no, factory_shipment_no,
+                 source_file_name, source_file_sha256,
+                 source_template_version, status, metadata, created_by)
+            VALUES
+                (:warehouse_id, :manifest_no, :factory_shipment_no,
+                 :source_file_name, :source_file_sha256,
+                 :template_version, :status, :metadata, :created_by)
+            RETURNING manifest_id
+            """
+        ),
+        {
+            "warehouse_id": warehouse_id,
+            "manifest_no": resolved_manifest_no[:128],
+            "factory_shipment_no": resolved_factory_no[:128],
+            "source_file_name": f"manual-{resolved_manifest_no}.json"[:255],
+            "source_file_sha256": file_sha,
+            "template_version": _MANUAL_MANIFEST_TEMPLATE_VERSION,
+            "status": SHIPYARD_OUTBOUND_MANIFEST_PARSED,
+            "metadata": Json({"source": _MANUAL_MANIFEST_SOURCE}),
+            "created_by": created_by,
+        },
+    ).fetchone()
+    manifest_id = manifest.manifest_id
+    for index, line in enumerate(lines, start=1):
+        db.execute(
+            text(
+                """
+                INSERT INTO shipyard_outbound_manifest_lines
+                    (manifest_id, source_row_no, ship_no, engineering_no,
+                     production_drawing_no, manufacturer_name, material_code,
+                     item_name, item_spec, demand_quantity, unit, demand_date,
+                     expected_pallet_count, status, raw_data)
+                VALUES
+                    (:manifest_id, :source_row_no, :ship_no, :engineering_no,
+                     :production_drawing_no, :manufacturer_name, :material_code,
+                     :item_name, :item_spec, :demand_quantity, :unit,
+                     :demand_date, :expected_pallet_count, :status, :raw_data)
+                """
+            ),
+            {
+                "manifest_id": manifest_id,
+                "source_row_no": str(index),
+                "ship_no": line.ship_no,
+                "engineering_no": line.engineering_no or "",
+                "production_drawing_no": line.production_drawing_no,
+                "manufacturer_name": line.manufacturer_name or "",
+                "material_code": line.material_code,
+                "item_name": line.item_name,
+                "item_spec": line.item_spec,
+                "demand_quantity": _manual_line_quantity(line),
+                "unit": line.unit or _MANUAL_DEFAULT_UNIT,
+                "demand_date": line.demand_date,
+                "expected_pallet_count": line.expected_pallet_count,
+                "status": SHIPYARD_OUTBOUND_LINE_PENDING,
+                "raw_data": Json({"source": _MANUAL_MANIFEST_SOURCE}),
+            },
+        )
+    write_audit_log(
+        db,
+        action_type=ACTION_SHIPYARD_OUTBOUND_MANIFEST_MANUAL,
+        entity_type="shipyard_outbound_manifest",
+        entity_id=0,
+        user_id=created_by,
+        warehouse_id=warehouse_id,
+        details={
+            "manifest_id": str(manifest_id),
+            "manifest_no": resolved_manifest_no,
+            "factory_shipment_no": resolved_factory_no,
+            "source_file_sha256": file_sha,
+            "line_count": len(lines),
         },
     )
     db.commit()

@@ -1,5 +1,6 @@
 """Request schemas for the shipyard warehouse domain."""
 
+from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -247,6 +248,80 @@ class ConfirmOutboundLoadingRequest(BaseModel):
     @field_validator("client_device_id", "notes")
     @classmethod
     def strip_loading_optional(cls, value: str | None) -> str | None:
+        return _strip_text(value) or None
+
+
+# --- Manual outbound manifest (B22) ---------------------------------------
+# A manual manifest is created directly as PARSED, so every NOT NULL column of
+# shipyard_outbound_manifest_lines must be produced here; a field left out
+# would only fail at confirm time instead of answering 422 on creation.
+class ManualOutboundManifestLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ship_no: str = Field(..., min_length=1, max_length=64)
+    engineering_no: str | None = Field(default=None, max_length=64)
+    production_drawing_no: str = Field(..., min_length=1, max_length=128)
+    manufacturer_name: str | None = Field(default=None, max_length=200)
+    material_code: str = Field(..., min_length=1, max_length=128)
+    item_name: str = Field(..., min_length=1, max_length=255)
+    item_spec: str | None = Field(default=None, max_length=500)
+    demand_quantity: Decimal = Field(..., gt=0, max_digits=18, decimal_places=3)
+    unit: str | None = Field(default=None, max_length=32)
+    demand_date: date | None = None
+    expected_pallet_count: int | None = Field(default=None, gt=0)
+
+    # Blank required columns are rejected here instead of at INSERT time, so a
+    # hand-typed " " answers 422 rather than a database constraint error.
+    @field_validator("ship_no", "production_drawing_no", "material_code", "item_name")
+    @classmethod
+    def strip_manual_required_text(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+    @field_validator("engineering_no", "manufacturer_name")
+    @classmethod
+    def strip_manual_optional_text(cls, value: str | None) -> str | None:
+        return _strip_text(value) or None
+
+    @field_validator("item_spec")
+    @classmethod
+    def strip_manual_spec(cls, value: str | None) -> str | None:
+        return _strip_text(value) or None
+
+    @field_validator("unit")
+    @classmethod
+    def strip_manual_unit(cls, value: str | None) -> str | None:
+        text = _strip_text(value)
+        if text is not None and not text:
+            raise ValueError("must not be blank")
+        return text
+
+
+class ManualOutboundManifestRequest(BaseModel):
+    """Handwritten outbound demand; the warehouse is part of the body.
+
+    The route checks warehouse_id before pydantic so a missing or non-integer
+    warehouse answers 400 invalid_warehouse_id instead of 422.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    warehouse_id: int
+    factory_shipment_no: str = Field(..., min_length=1, max_length=128)
+    manifest_no: str | None = Field(default=None, max_length=128)
+    lines: list[ManualOutboundManifestLine] = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+    )
+
+    @field_validator("factory_shipment_no")
+    @classmethod
+    def strip_manual_factory_no(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+    @field_validator("manifest_no")
+    @classmethod
+    def strip_manual_manifest_no(cls, value: str | None) -> str | None:
         return _strip_text(value) or None
 
 

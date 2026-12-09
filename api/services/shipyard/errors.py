@@ -107,6 +107,10 @@ class DuplicateOutboundManifestFileError(ShipyardConflictError):
     code = "duplicate_outbound_manifest_file"
 
 
+class OutboundManifestNoConflictError(ShipyardConflictError):
+    code = "outbound_manifest_no_conflict"
+
+
 class OutboundOrderNotFoundError(ShipyardNotFoundError):
     code = "outbound_order_not_found"
 

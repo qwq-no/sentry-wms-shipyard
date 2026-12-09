@@ -5,6 +5,7 @@ from __future__ import annotations
 from io import BytesIO
 
 from flask import g, jsonify, request, send_file
+from pydantic import ValidationError
 
 from middleware.auth_middleware import (
     check_warehouse_access,
@@ -16,14 +17,20 @@ from schemas.shipyard import (
     ConfirmOutboundLoadingRequest,
     ConfirmOutboundManifestRequest,
     ConfirmOutboundTaskRequest,
+    ManualOutboundManifestRequest,
     VoidInboundManifestRequest,
 )
-from services.shipyard.errors import OutboundManifestStateError
+from services.shipyard.errors import (
+    OutboundManifestNoConflictError,
+    OutboundManifestStateError,
+    WarehouseNotFoundError,
+)
 from services.shipyard.outbound_manifest_parser import (
     OutboundManifestParseError,
 )
 from services.shipyard.outbound_manifest_service import (
     confirm_outbound_manifest,
+    create_manual_outbound_manifest,
     create_outbound_manifest_preview,
     get_outbound_manifest_file,
     get_outbound_manifest_payload,
@@ -153,6 +160,81 @@ def preview_formal_outbound_manifest():
                 }
             ), 422
         raise
+    return jsonify(payload), 201
+
+
+def _invalid_warehouse_id(message: str):
+    return jsonify(
+        {"error": "invalid_warehouse_id", "field": "warehouse_id", "message": message}
+    ), 400
+
+
+def _validation_details(exc: ValidationError) -> list[dict]:
+    return [
+        {"type": error["type"], "loc": list(error["loc"]), "msg": error["msg"]}
+        for error in exc.errors()
+    ]
+
+
+@shipyard_bp.post("/outbound/manual-manifests")
+@require_auth
+@require_shipyard_roles(*FORMAL_OUTBOUND_EDIT_ROLES)
+@require_admin_or_page_permission(OUTBOUND_PAGE)
+@with_db
+def create_formal_outbound_manual_manifest():
+    # validate_body() would answer 400 and cannot express the 409 below, so the
+    # manual entry point validates by hand: 422 validation_error like B18,
+    # 400 invalid_warehouse_id, 409 outbound_manifest_no_conflict.
+    if request.mimetype != "application/json":
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "Content-Type must be application/json",
+            }
+        ), 415
+    raw = request.get_json(silent=True)
+    if not isinstance(raw, dict):
+        raw = {}
+    raw_warehouse = raw.get("warehouse_id")
+    if (
+        raw_warehouse is None
+        or isinstance(raw_warehouse, bool)
+        or (isinstance(raw_warehouse, str) and not raw_warehouse.strip())
+    ):
+        return _invalid_warehouse_id("warehouse_id 为必填项")
+    try:
+        body = ManualOutboundManifestRequest.model_validate(raw)
+    except ValidationError as exc:
+        if any(error["loc"] == ("warehouse_id",) for error in exc.errors()):
+            return _invalid_warehouse_id("warehouse_id 必须是整数")
+        return jsonify(
+            {
+                "error": "validation_error",
+                "details": _validation_details(exc),
+            }
+        ), 422
+    ok, denied = check_warehouse_access(body.warehouse_id)
+    if not ok:
+        return denied
+    try:
+        payload = create_manual_outbound_manifest(
+            g.db,
+            warehouse_id=body.warehouse_id,
+            factory_shipment_no=body.factory_shipment_no,
+            manifest_no=body.manifest_no,
+            lines=body.lines,
+            created_by=g.current_user["username"],
+        )
+    except WarehouseNotFoundError:
+        return _invalid_warehouse_id("仓库不存在或已停用")
+    except OutboundManifestNoConflictError as exc:
+        return jsonify(
+            {
+                "error": exc.code,
+                "message": exc.message,
+                "manifest_id": exc.details.get("manifest_id"),
+            }
+        ), 409
     return jsonify(payload), 201
 
 
