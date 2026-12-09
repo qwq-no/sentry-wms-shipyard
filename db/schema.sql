@@ -2272,6 +2272,7 @@ CREATE TABLE IF NOT EXISTS shipyard_inbound_manifests (
     source_file_sha256      CHAR(64),
     source_template_version VARCHAR(32),
     original_file_url       TEXT,
+    expected_arrival_date   DATE,
     status                  VARCHAR(24) NOT NULL DEFAULT 'PARSED',
     metadata                JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_by              VARCHAR(100) NOT NULL,
@@ -2293,6 +2294,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_inbound_manifest_file
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_manifest_status
     ON shipyard_inbound_manifests (warehouse_id, status, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_manifest_arrival
+    ON shipyard_inbound_manifests (warehouse_id, expected_arrival_date);
 
 CREATE TABLE IF NOT EXISTS shipyard_inbound_lines (
     line_id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),

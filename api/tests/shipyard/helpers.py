@@ -224,14 +224,18 @@ def upload_manifest(
     headers,
     content,
     manifest_no="IN-H9001-001",
+    expected_arrival_date=None,
 ):
+    data = {
+        "warehouse_id": "1",
+        "manifest_no": manifest_no,
+        "file": (BytesIO(content), "外高桥发货清单.xlsx"),
+    }
+    if expected_arrival_date is not None:
+        data["expected_arrival_date"] = expected_arrival_date
     return client.post(
         "/api/shipyard/inbound/manifests/preview",
-        data={
-            "warehouse_id": "1",
-            "manifest_no": manifest_no,
-            "file": (BytesIO(content), "外高桥发货清单.xlsx"),
-        },
+        data=data,
         content_type="multipart/form-data",
         headers=headers,
     )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -19,6 +19,7 @@ from constants import (
     SHIPYARD_BINDING_MATCHED,
     SHIPYARD_BINDING_MISMATCH,
     SHIPYARD_BINDING_NOT_CONFIGURED,
+    SHIPYARD_LINE_PARTIAL,
     SHIPYARD_LINE_PENDING,
     SHIPYARD_MANIFEST_CONFIRMED,
     SHIPYARD_MANIFEST_PARSED,
@@ -200,7 +201,8 @@ def _manifest_header(db, manifest_id: str):
             """
             SELECT manifest_id, warehouse_id, manifest_no, source_type,
                    source_file_name, source_file_sha256,
-                   source_template_version, original_file_url, status,
+                   source_template_version, original_file_url,
+                   expected_arrival_date, status,
                    metadata, created_by, created_at, updated_at
               FROM shipyard_inbound_manifests
              WHERE manifest_id = :manifest_id
@@ -378,6 +380,7 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
             "source_file_sha256": manifest.source_file_sha256,
             "source_template_version": manifest.source_template_version,
             "original_file_url": manifest.original_file_url,
+            "expected_arrival_date": _iso(manifest.expected_arrival_date),
             "status": manifest.status,
             "metadata": manifest.metadata,
             "created_by": manifest.created_by,
@@ -453,6 +456,7 @@ def create_manifest_preview(
     content: bytes,
     manufacturer_name: str | None,
     created_by: str,
+    expected_arrival_date: date | None = None,
 ) -> dict[str, Any]:
     _check_warehouse(db, warehouse_id)
     file_hash = hashlib.sha256(content).hexdigest()
@@ -512,11 +516,11 @@ def create_manifest_preview(
             INSERT INTO shipyard_inbound_manifests
                 (warehouse_id, manifest_no, source_type, source_file_name,
                  source_file_sha256, source_template_version, metadata,
-                 status, created_by)
+                 status, created_by, expected_arrival_date)
             VALUES
                 (:warehouse_id, :manifest_no, 'EXCEL', :source_file_name,
                  :source_file_sha256, 'shipyard-excel-v1', :metadata,
-                 :parsed_status, :created_by)
+                 :parsed_status, :created_by, :expected_arrival_date)
             RETURNING manifest_id
             """
         ),
@@ -528,6 +532,7 @@ def create_manifest_preview(
             "metadata": Json(parsed.metadata),
             "parsed_status": SHIPYARD_MANIFEST_PARSED,
             "created_by": created_by,
+            "expected_arrival_date": expected_arrival_date,
         },
     ).fetchone()
     manifest_id = manifest.manifest_id
@@ -889,7 +894,8 @@ def list_manifests(db, *, warehouse_id: int, limit: int = 50) -> dict[str, Any]:
         text(
             """
             SELECT m.manifest_id, m.manifest_no, m.source_file_name,
-                   m.original_file_url, m.status, m.metadata, m.created_by,
+                   m.original_file_url, m.expected_arrival_date, m.status,
+                   m.metadata, m.created_by,
                    m.created_at, m.updated_at,
                    COUNT(l.line_id) AS line_count,
                    COALESCE(SUM(l.declared_quantity), 0) AS total_quantity
@@ -911,6 +917,7 @@ def list_manifests(db, *, warehouse_id: int, limit: int = 50) -> dict[str, Any]:
                 "manifest_no": row.manifest_no,
                 "source_file_name": row.source_file_name,
                 "original_file_url": row.original_file_url,
+                "expected_arrival_date": _iso(row.expected_arrival_date),
                 "status": row.status,
                 "metadata": row.metadata,
                 "created_by": row.created_by,
@@ -921,4 +928,70 @@ def list_manifests(db, *, warehouse_id: int, limit: int = 50) -> dict[str, Any]:
             }
             for row in rows
         ]
+    }
+
+
+def inbound_arrival_summary(db, *, warehouse_id: int) -> dict[str, Any]:
+    """Outstanding inbound cargo for the shipyard home screen.
+
+    Counts every cargo ticket that is still EXPECTED or PARTIAL, the quantity
+    that has not been booked on hand yet, the lines stuck in PARTIAL, and the
+    tickets whose manifest arrival date is already in the past. Void manifests
+    and other warehouses are excluded.
+    """
+    _check_warehouse(db, warehouse_id)
+    ticket_row = db.execute(
+        text(
+            """
+            SELECT CURRENT_DATE AS as_of,
+                   COUNT(*) AS pending_ticket_count,
+                   COALESCE(
+                       SUM(GREATEST(t.declared_quantity - t.on_hand_quantity, 0)),
+                       0
+                   ) AS pending_quantity,
+                   COUNT(*) FILTER (
+                       WHERE m.expected_arrival_date < CURRENT_DATE
+                   ) AS overdue_ticket_count
+              FROM shipyard_cargo_tickets t
+              JOIN shipyard_inbound_lines l
+                ON l.line_id = t.inbound_line_id
+              JOIN shipyard_inbound_manifests m
+                ON m.manifest_id = l.manifest_id
+             WHERE m.warehouse_id = :warehouse_id
+               AND m.status <> :void_status
+               AND t.status IN (:expected_status, :partial_status)
+            """
+        ),
+        {
+            "warehouse_id": warehouse_id,
+            "void_status": SHIPYARD_MANIFEST_VOID,
+            "expected_status": SHIPYARD_TICKET_EXPECTED,
+            "partial_status": SHIPYARD_TICKET_PARTIAL,
+        },
+    ).fetchone()
+    partial_line_count = db.execute(
+        text(
+            """
+            SELECT COUNT(*) AS partial_line_count
+              FROM shipyard_inbound_lines l
+              JOIN shipyard_inbound_manifests m
+                ON m.manifest_id = l.manifest_id
+             WHERE m.warehouse_id = :warehouse_id
+               AND m.status <> :void_status
+               AND l.status = :partial_line_status
+            """
+        ),
+        {
+            "warehouse_id": warehouse_id,
+            "void_status": SHIPYARD_MANIFEST_VOID,
+            "partial_line_status": SHIPYARD_LINE_PARTIAL,
+        },
+    ).scalar_one()
+    pending_quantity = Decimal(ticket_row.pending_quantity or 0)
+    return {
+        "as_of": _iso(ticket_row.as_of),
+        "pending_ticket_count": int(ticket_row.pending_ticket_count),
+        "pending_quantity": format(pending_quantity, ".3f"),
+        "partial_line_count": int(partial_line_count),
+        "overdue_ticket_count": int(ticket_row.overdue_ticket_count),
     }
