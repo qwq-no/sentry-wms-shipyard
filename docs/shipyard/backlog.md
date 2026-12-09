@@ -41,7 +41,7 @@
 
 | ID | 事项 | 状态 | 完成日期 | 完成判据 | 现状与证据 | 规模/依赖 |
 | --- | --- | --- | --- | --- | --- | --- |
-| A-01 | 管理端到货清单导入页 | ◐ 进行中 | — | `SHIPYARD_MANAGER` 可在浏览器完成「上传 .xlsx → 字段映射与异常行预览 → 确认/作废 → 下载原文件」；含新页面权限键、侧边栏项、Users 授权分组、权限矩阵测试、组件测试 | `api/routes/shipyard/inbound.py` 的 5 个接口在 `admin/src` 无任何调用；船厂管理端只有 `ShipyardOutbound.jsx`、`ShipyardSettings.jsx`；`api/constants.py` 的页面键只有 `shipyard-outbound` / `shipyard-settings`；规格见 [收货规格 §4](../../handoff/船厂仓储系统_小程序收货页面与流程规格.md) | 中；需确定新页面键命名（如 `shipyard-inbound`） |
+| A-01 | 管理端到货清单导入页 | ☑ 已完成 | 2026-12-09 | `SHIPYARD_MANAGER` 可在浏览器完成「上传 .xlsx → 字段映射与异常行预览 → 确认/作废 → 下载原文件」；含新页面权限键、侧边栏项、Users 授权分组、权限矩阵测试、组件测试 | **B10 已交付（`2f5d69e`）**：`/shipyard-inbound` 672 行 + 7 用例 + 78 双语 key；复用 `inbound` 页面键 + 角色过滤（ADMIN/SHIPYARD_MANAGER）；既有断言 0 改动；管理端 37/231，933,650 B | — |
 | A-02 | 少件报送与补货登记界面 | ☐ 未开始 | — | 能把缺件从 `PENDING_REPORT` 推进到 `REPORTED` / `IN_TRANSIT`，并看到补货后 `PARTIAL_REPLENISHMENT` → `REPLENISHED` 的进度 | `PUT /inbound/tickets/<id>/shortage`（`api/routes/shipyard/receipts.py`）只在 `api/tests/shipyard/test_shipyard_receipts.py` 被调用；小程序 `pages/receive/index.js` 只提交 `difference_reason`，全仓库无 shortage 报送入口 | 小～中；状态机已写好，只差界面 |
 | A-03 | 照片证据查看 | ☐ 未开始 | — | 管理端在收货/出库详情中能打开吊牌原图；按仓库隔离校验；可直接用于审计 | `GET /shipyard/photos/<id>`（`receipts.py`）与 `GET /shipyard/outbound/photos/<id>`（`formal_outbound.py`）在两个前端均零引用 | 小；接口和权限已就绪 |
 | A-04 | 出库清单作废入口 | ☐ 未开始 | — | 主管可对 `PARSED` 清单填原因作废，状态变 `VOID`，审计有记录 | `POST /outbound/formal-manifests/<id>/void` 无前端调用；`ShipyardOutbound.jsx` 只把 `VOID` 渲染成「已作废」文案 | 小 |
@@ -52,7 +52,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | B-01 | 到货验收单拍照/OCR/留档 | ☐ 未开始 | — | 可上传或拍摄固定验收单，提取单号、送货单号、合格/不合格数量等字段，原图 + OCR + 人工修正全部留档；与清单不一致时转差异处理 | 全仓库搜 `验收单` / `acceptance` 无任何代码；需求见 [收货规格 §4](../../handoff/船厂仓储系统_小程序收货页面与流程规格.md) | 大；新增表、OCR 分支、页面 |
 | B-02 | 未到货提醒 | ◐ 进行中 | — | 收货首屏常驻「未到票数 / 未到件数 / 部分到行数 / 逾期未到」，收满自动移出；逾期按计划到货日计算 | **后端已完成（B02，`620f74a`）**：迁移 `090` 加 `expected_arrival_date`，预览可传日期，新增 `/inbound/summary` 四个汇总数（3060/59 全绿）；**小程序收货首屏与导入表单仍未接**（需前端批次） | 中 |
-| B-03 | 船厂库存查询、船号看板与找货 | ◐ 进行中 | — | 可按船号/工程号/制作图/托盘/区域查询，返回整票在库、可用、缺件待补、区域路径；一级区域看板汇总票货数、托盘数、件数、异常数 | `/api/shipyard` 下无任何库存查询路由；收货只写 `shipyard_*` 表（`receipt_service.py`），不写通用库存表，因此管理端现有 Inventory 页看不到船厂货。需求见 [功能清单 §4](../../handoff/船厂仓储系统_功能清单与实施规划.md) | 大；只读接口 + 页面，可先基于 `shipyard_cargo_tickets` 实现，不必等物料映射 |
+| B-03 | 船厂库存查询、船号看板与找货 | ◐ 进行中 | — | 可按船号/工程号/制作图/托盘/区域查询，返回整票在库、可用、缺件待补、区域路径；一级区域看板汇总票货数、托盘数、件数、异常数 | **后端已完成（B09，`0f132b4`）**：`/inventory/tickets`（26 字段、分页、q/status/zone/bin）、`/tickets/<id>`（含托盘）、`/inventory/summary`（按一级区域 + totals），3067/59，零迁移；**前端看板/找货页未做**（下一批） | 中；前端页依赖 B09 |
 | B-04 | 异常出库（吊牌缺失/破损） | ☐ 未开始 | — | 主管可发起异常出库，强制上传实物、区域、说明照片并记录原因；不得仅凭品名扣库；全程审计 | 无对应接口；需求见 [出库规格 §11](../../handoff/船厂仓储系统_小程序出库页面与流程规格.md)，文档亦承认"没有主管异常强出…保留为后续切片"（`docs/shipyard/formal-outbound-api.md` 当前限制） | 中～大；需先定审批规则 |
 | B-05 | 撤销装车、撤销出库审批流 | ☐ 未开始 | — | 已装车单可撤销并正确回滚库存与状态；撤销需审批并留审计 | 同上，`formal-outbound-api.md` 当前限制明确未实现 | 大；涉及库存回滚与状态机 |
 | B-06 | 手工出库单补录 | ☐ 未开始 | — | 模板无法识别时授权人可补录出库单，字段与来源仍关联原出货单 | `082_shipyard_core.sql` 的 `source_type` 已允许 `MANUAL`，但无对应接口/页面 | 中 |
