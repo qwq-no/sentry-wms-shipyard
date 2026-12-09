@@ -52,6 +52,7 @@ import { changeLocale } from '../i18n/index.js';
 import Users from '../pages/Users.jsx';
 import AuditLog from '../pages/AuditLog.jsx';
 import Inventory from '../pages/Inventory.jsx';
+import Dashboard from '../pages/Dashboard.jsx';
 
 function renderPage(node) {
   return render(<MemoryRouter>{node}</MemoryRouter>);
@@ -105,5 +106,20 @@ describe('P1a page translations', () => {
     });
     expect(screen.getByRole('heading', { name: 'Inventory' })).toBeInTheDocument();
     expect(screen.getByText('Last Counted')).toBeInTheDocument();
+  });
+
+  it('Dashboard renders its title, tabs and range presets in zh, then en', async () => {
+    renderPage(<Dashboard />);
+
+    expect(await screen.findByRole('heading', { name: '仪表盘' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '绩效' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '本地自提' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '今天' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Productivity' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
   });
 });
