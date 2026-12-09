@@ -55,6 +55,8 @@ import Inventory from '../pages/Inventory.jsx';
 import Dashboard from '../pages/Dashboard.jsx';
 import Tokens from '../pages/Tokens.jsx';
 import Webhooks from '../pages/Webhooks.jsx';
+import Items from '../pages/Items.jsx';
+import Settings from '../pages/Settings.jsx';
 
 function renderPage(node) {
   return render(<MemoryRouter>{node}</MemoryRouter>);
@@ -147,5 +149,29 @@ describe('P1a page translations', () => {
 
     expect(screen.getByRole('heading', { name: 'Webhooks' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New webhook' })).toBeInTheDocument();
+  });
+
+  it('Items renders its title and primary action in zh, then en', async () => {
+    renderPage(<Items />);
+
+    expect(await screen.findByRole('heading', { name: '商品' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建商品' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Items' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New Item' })).toBeInTheDocument();
+  });
+
+  it('Settings renders its title and save action in zh, then en', async () => {
+    renderPage(<Settings />);
+
+    expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '保存设置' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save Settings' })).toBeInTheDocument();
   });
 });

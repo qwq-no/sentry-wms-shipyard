@@ -858,5 +858,517 @@
       "colAttempts": "尝试次数",
       "colLastError": "最近错误"
     }
+  },
+  "settings": {
+    "title": "设置",
+    "warehouse": {
+      "title": "仓库",
+      "name": "名称",
+      "code": "编码",
+      "address": "地址"
+    },
+    "manual": {
+      "title": "手工录入",
+      "note": "仅用于独立部署或测试。生产环境中，采购订单和销售订单来自你的 ERP。",
+      "createPo": "创建采购订单",
+      "createSo": "创建销售订单"
+    },
+    "fulfillment": {
+      "title": "履约流程",
+      "requirePacking": "发货前必须打包",
+      "requirePackingNote": "启用后，订单必须先打包才能发货。停用后，已拣货的订单可以直接发货。",
+      "defaultReceivingBin": "默认收货库位",
+      "selectBin": "选择库位…",
+      "defaultReceivingBinNote": "收货商品默认暂存于此库位。有权限的操作员可按会话临时覆盖。",
+      "allowOverReceiving": "允许超量收货",
+      "allowOverReceivingNote": "启用后，用户可以按超出采购订单数量的数量收货（会有警告）。停用后，超量收货会被阻止。"
+    },
+    "inventory": {
+      "title": "库存",
+      "requireApprover": "盘点调整需要单独的审批人",
+      "requireApproverNote": "启用后，执行盘点的管理员不能审批由此产生的库存调整，必须由另一位管理员审核并批准。"
+    },
+    "pos": {
+      "title": "POS",
+      "showActivity": "显示 POS 活动仪表盘",
+      "showActivityNote": "在出库导航中新增「POS 活动」标签页，展示 POS 订单活动和每日 KPI。默认关闭；使用 POS 收银场景的部署可启用。"
+    },
+    "fraud": {
+      "title": "反欺诈审核",
+      "autoFlag": "自动标记账单地址与收货地址不同的订单",
+      "autoFlagNote": "反欺诈队列的一个内置启发式规则：启用后，入站订单的账单地址与收货地址（街道 / 城市 / 州 / 邮编，两侧均有填写）不一致时，会进入 FRAUD_REVIEW 并暂不参与拣货，直到客服清除。默认关闭。无论此设置如何，客服随时可以手动标记或清除订单。"
+    },
+    "marketplace": {
+      "title": "市场渠道健康",
+      "noteBefore": "仪表盘 > 市场渠道健康视图中显示的渠道。来源会与每个销售订单的 ",
+      "noteAfter": " 值逐字匹配（渠道映射写入的标签，或 POS 电话订单的 \"Phone Order\"）；标签是气泡上显示的名称。未配置渠道时该视图不显示任何内容——每新增一行，就多一个需要展示健康气泡的渠道。",
+      "originPlaceholder": "order_origin 值（如 AMAZON）",
+      "labelPlaceholder": "显示标签（如 Amazon）",
+      "remove": "移除",
+      "addChannel": "添加渠道"
+    },
+    "pickingTicket": {
+      "title": "拣货单",
+      "note": "可打印拣货单的品牌信息（出库 > 拣货单）。所有字段均为可选；留空即打印一张干净的无品牌单据。",
+      "companyName": "公司名称",
+      "companyNamePlaceholder": "如 Acme Distribution",
+      "companyAddress": "公司地址",
+      "companyAddressPlaceholder": "每行一条，如\n123 Warehouse Way\nSuite 100\nCity ST 00000",
+      "logoUrl": "Logo URL",
+      "logoUrlPlaceholder": "/picking-tickets/logo.png 或 https://...",
+      "logoUrlNote": "拣货单抬头显示的 logo 图片路径或 URL。留空则隐藏。",
+      "returnsText": "退货说明",
+      "returnsTextPlaceholder": "如：30 天内接受退货。详见 example.com/returns。"
+    },
+    "save": {
+      "saving": "保存中…",
+      "saveSettings": "保存设置",
+      "unsaved": "有未保存的更改",
+      "saved": "设置已保存",
+      "failed": "保存设置失败"
+    },
+    "about": {
+      "title": "关于",
+      "version": "版本",
+      "repository": "代码仓库"
+    },
+    "po": {
+      "title": "创建采购订单",
+      "number": "采购订单号",
+      "vendor": "供应商",
+      "vendorAddress": "供应商地址",
+      "optional": "可选",
+      "lines": "明细行",
+      "addLine": "+ 行",
+      "skuPlaceholder": "SKU",
+      "qtyOrdered": "订购数量",
+      "create": "创建采购订单",
+      "created": "采购订单已创建",
+      "createFailed": "创建采购订单失败",
+      "unknownSku": "未知 SKU：{{sku}}"
+    },
+    "so": {
+      "title": "创建销售订单",
+      "number": "销售订单号",
+      "customer": "客户",
+      "addressLine1": "地址第 1 行",
+      "addressLine2": "地址第 2 行",
+      "city": "城市",
+      "state": "州/省",
+      "zip": "邮编",
+      "phone": "电话",
+      "lines": "明细行",
+      "addLine": "+ 行",
+      "skuPlaceholder": "SKU",
+      "quantityPlaceholder": "数量",
+      "create": "创建销售订单",
+      "created": "销售订单已创建",
+      "createFailed": "创建销售订单失败",
+      "unknownSku": "未知 SKU：{{sku}}"
+    }
+  },
+  "adjustments": {
+    "title": "库存调整",
+    "createTitle": "创建库存调整",
+    "recentTitle": "最近的库存调整",
+    "type": {
+      "add": "增加",
+      "remove": "减少"
+    },
+    "form": {
+      "bin": "库位",
+      "binPlaceholder": "输入库位编码进行搜索",
+      "noBins": "此仓库中没有匹配“{{query}}”的库位。",
+      "item": "商品",
+      "itemPlaceholder": "输入 SKU 或商品名称（至少 2 个字符）",
+      "noItems": "没有匹配“{{query}}”的商品。",
+      "type": "类型",
+      "quantity": "数量",
+      "qtyPlaceholder": "数量",
+      "reason": "原因 / 备注",
+      "reasonPlaceholder": "调整原因…",
+      "submitting": "正在提交…",
+      "submit": "创建库存调整"
+    },
+    "errors": {
+      "requiredFields": "库位、商品和数量均为必填项。",
+      "reasonRequired": "为便于审计追溯，必须填写原因。",
+      "quantityPositive": "数量必须为正数。",
+      "createFailed": "创建库存调整失败。",
+      "network": "网络错误，请重试。"
+    },
+    "created": "库存调整已创建。",
+    "recent": {
+      "loading": "加载中…",
+      "empty": "未找到库存调整。"
+    },
+    "columns": {
+      "date": "日期",
+      "type": "类型",
+      "sku": "SKU",
+      "item": "商品",
+      "bin": "库位",
+      "qty": "数量",
+      "reason": "原因",
+      "user": "用户"
+    }
+  },
+  "cycleCounts": {
+    "title": "盘点",
+    "newCount": "新建盘点",
+    "created": "盘点已创建",
+    "createFailed": "创建盘点失败",
+    "empty": "未找到盘点记录",
+    "createTitle": "创建盘点",
+    "selectBins": "选择要盘点的库位：",
+    "createCount": "创建盘点（{{bins}} 个库位）",
+    "detailTitle": "盘点 #{{id}} - {{bin}}",
+    "view": "查看",
+    "noLines": "暂无明细行",
+    "columns": {
+      "id": "ID",
+      "bin": "库位",
+      "status": "状态",
+      "assignedTo": "负责人",
+      "items": "商品",
+      "variances": "差异",
+      "created": "创建时间",
+      "completed": "完成时间"
+    },
+    "lines": {
+      "sku": "SKU",
+      "item": "商品",
+      "expected": "预期",
+      "counted": "实盘",
+      "variance": "差异"
+    }
+  },
+  "inboundActivity": {
+    "title": "入库动态",
+    "refresh": "刷新",
+    "loadFailed": "无法加载入库动态",
+    "empty": "当前筛选条件下没有匹配的入库动态。",
+    "filters": {
+      "sourceSystem": "来源系统",
+      "sourceSystemPlaceholder": "精确匹配（如 fabric）",
+      "resource": "资源",
+      "status": "状态",
+      "allResources": "全部资源",
+      "allStatuses": "全部状态",
+      "apply": "应用"
+    },
+    "columns": {
+      "received": "接收时间",
+      "resource": "资源",
+      "sourceSystem": "来源系统",
+      "externalId": "外部 ID",
+      "version": "版本",
+      "status": "状态",
+      "view": "查看"
+    },
+    "detail": {
+      "title": "入库记录：{{resource}} #{{id}}",
+      "loadFailed": "无法加载详情",
+      "receivedAt": "接收时间",
+      "status": "状态",
+      "supersededAt": "被取代时间",
+      "sourceSystem": "来源系统",
+      "externalId": "外部 ID",
+      "externalVersion": "外部版本",
+      "canonicalId": "规范 ID",
+      "tokenId": "令牌 ID",
+      "sourcePayload": "来源负载",
+      "canonicalPayload": "规范负载"
+    }
+  },
+  "integrations": {
+    "title": "集成",
+    "available": "可用的集成",
+    "intro": "将 Sentry 连接到外部 ERP 与电商平台。凭据在静态存储时加密，并按仓库隔离。",
+    "empty": {
+      "body": "尚未注册任何连接器。将连接器模块放入 <1>api/connectors/</1> 并重启 API，即可在此处使用。请参阅<2>连接器框架指南</2>。"
+    },
+    "capabilities": "能力：{{capabilities}}",
+    "storedCredentials": "已存储的凭据：",
+    "syncHealth": "同步健康状况",
+    "sync": {
+      "never": "从未同步",
+      "running": "同步中……",
+      "error": "错误（失败 {{count}} 次）",
+      "lastAttemptFailed": "上次尝试失败（{{count}}）",
+      "healthy": "正常",
+      "last": "最近：{{date}}",
+      "syncing": "同步中……",
+      "now": "立即同步",
+      "alreadyRunning": "同步已在运行",
+      "queued": "{{syncType}} 同步已排队",
+      "triggerFailed": "同步出错"
+    },
+    "credentials": {
+      "saved": "凭据已保存",
+      "deleted": "凭据已删除",
+      "save": "保存凭据",
+      "saving": "保存中……",
+      "delete": "删除凭据",
+      "confirmDelete": "要删除该连接器的全部凭据吗？",
+      "deleteFailed": "删除失败"
+    },
+    "connection": {
+      "test": "测试连接",
+      "testing": "测试中……",
+      "connected": "已连接",
+      "failed": "失败",
+      "error": "连接错误"
+    }
+  },
+  "vendors": {
+    "title": "供应商",
+    "newVendor": "新建供应商",
+    "empty": "未找到供应商",
+    "searchPlaceholder": "按名称、联系人、邮箱搜索",
+    "filters": {
+      "active": "启用",
+      "archived": "已归档",
+      "all": "全部"
+    },
+    "columns": {
+      "vendor": "供应商",
+      "contact": "联系人",
+      "email": "邮箱",
+      "phone": "电话",
+      "active": "启用"
+    },
+    "yes": "是",
+    "no": "否",
+    "deleteHint": "删除（仅当没有商品引用此供应商时可用）",
+    "form": {
+      "editTitle": "编辑供应商",
+      "vendorName": "供应商名称",
+      "contactName": "联系人",
+      "email": "邮箱",
+      "phone": "电话",
+      "billingAddress": "账单地址",
+      "remitToAddress": "汇款地址",
+      "taxId": "税号",
+      "paymentTerms": "付款条件",
+      "paymentTermsPlaceholder": "例如：Net 30",
+      "activeLabel": "启用（取消勾选后，商品 / 采购订单的供应商选择器中将不再显示）",
+      "saveFailed": "保存失败"
+    },
+    "delete": {
+      "title": "删除供应商 {{name}}？",
+      "body": "将永久删除该供应商。若仍有商品引用此供应商，该操作会被阻止；此时请通过编辑表单中的「启用」复选框做软归档。",
+      "failed": "删除失败"
+    }
+  },
+  "preferredBins": {
+    "title": "首选库位",
+    "add": "新增首选库位",
+    "empty": "尚未配置任何首选库位",
+    "searchPlaceholder": "按 SKU 或商品名称搜索…",
+    "added": "已添加首选库位",
+    "addFailed": "添加失败",
+    "priorityUpdateFailed": "更新优先级失败",
+    "confirmDelete": "删除此首选库位？",
+    "ok": "确定",
+    "columns": {
+      "sku": "SKU",
+      "itemName": "商品名称",
+      "preferredBin": "首选库位",
+      "zone": "区域",
+      "priority": "优先级",
+      "updated": "更新时间"
+    },
+    "form": {
+      "item": "商品",
+      "bin": "库位",
+      "priority": "优先级",
+      "selectItem": "选择商品…",
+      "selectBin": "选择库位…"
+    }
+  },
+  "pos": {
+    "title": "POS 活动",
+    "today": "今天",
+    "yesterday": "昨天",
+    "priorDay": "前一天",
+    "priorDayLower": "前一天",
+    "refresh": "刷新",
+    "netRevenue": "净收入 · {{date}}",
+    "vs": "较{{period}}",
+    "asOf": "截至 {{time}} MT",
+    "noActiveTerminals": "无活跃终端",
+    "walkIn": "（散客）",
+    "empty": "当前筛选条件下没有 POS 订单。",
+    "netSub": {
+      "sales": "笔销售",
+      "refunds": "笔退款",
+      "avg": "均单"
+    },
+    "kpi": {
+      "thisWeek": "本周",
+      "vsLastWeek": "较上周",
+      "counterPos": "柜台（POS）",
+      "phoneOrders": "电话订单",
+      "avgSale": "平均客单",
+      "perTransaction": "每笔交易",
+      "refunds": "退款",
+      "activeTerminals": "活跃终端",
+      "counterSub": "{{n}} 笔销售 · {{pct}}%",
+      "phoneSub": "{{n}} 笔订单 · {{pct}}%",
+      "last24h": "近 24 小时"
+    },
+    "dailyRevenue": "每日收入 · 本周与上周对比",
+    "revenueMix": "今日收入构成",
+    "revenueMixNote": "收入来源分布",
+    "channel": "渠道",
+    "tenderLabel": "支付方式",
+    "counter": "柜台",
+    "phone": "电话",
+    "noData": "暂无数据",
+    "orderType": {
+      "sale": "销售",
+      "refund": "退款",
+      "all": "全部类型"
+    },
+    "channelOption": {
+      "all": "全部渠道",
+      "counter": "柜台（POS）",
+      "phone": "电话订单"
+    },
+    "status": {
+      "all": "全部状态"
+    },
+    "filter": {
+      "terminalPlaceholder": "终端 ID"
+    },
+    "columns": {
+      "soNumber": "SO 编号",
+      "date": "日期",
+      "status": "状态",
+      "terminal": "终端",
+      "customer": "客户",
+      "total": "合计",
+      "windcaveRef": "Windcave 参考号"
+    },
+    "chart": {
+      "paceAria": "累计收入，今天与昨天对比",
+      "noPaceData": "今天和昨天都没有 POS 收入。",
+      "byHour": "截至 {{hour}}",
+      "today": "今天",
+      "yesterday": "昨天",
+      "weekAria": "每日收入，本周与上周对比",
+      "noWeekData": "本周和上周都没有收入。"
+    },
+    "week": {
+      "lastWeek": "上周",
+      "thisWeek": "本周"
+    },
+    "tender": {
+      "card": "银行卡",
+      "cash": "现金",
+      "split": "拆分支付",
+      "other": "其他"
+    },
+    "dow": {
+      "mon": "周一",
+      "tue": "周二",
+      "wed": "周三",
+      "thu": "周四",
+      "fri": "周五",
+      "sat": "周六",
+      "sun": "周日"
+    }
+  },
+  "items": {
+    "title": "商品",
+    "newItem": "新建商品",
+    "editItem": "编辑商品",
+    "searchPlaceholder": "按 SKU、名称、UPC 或 MPN 搜索…",
+    "filter": {
+      "active": "活跃",
+      "archived": "已归档"
+    },
+    "table": {
+      "colItemName": "商品名称",
+      "colDefaultBin": "默认库位",
+      "colCategory": "分类",
+      "colWeight": "重量",
+      "colActive": "活跃",
+      "colBin": "库位",
+      "colZone": "区域",
+      "colPriority": "优先级",
+      "colOnHand": "在手数量",
+      "colAllocated": "已分配数量"
+    },
+    "section": {
+      "preferredBins": "首选库位",
+      "inventoryLocations": "库存库位"
+    },
+    "form": {
+      "weightLb": "重量（lb）"
+    },
+    "archive": "归档",
+    "restore": "恢复",
+    "yes": "是",
+    "no": "否",
+    "delete": {
+      "title": "删除商品",
+      "confirmBody": "确定要删除吗？此操作无法撤销。",
+      "confirmDetail": "该商品及所有关联数据将被永久删除。"
+    },
+    "error": {
+      "saveFailed": "保存失败",
+      "deleteFailed": "删除商品失败",
+      "updateFailed": "更新商品失败"
+    }
+  },
+  "bins": {
+    "title": "库位",
+    "newBin": "新建库位",
+    "searchPlaceholder": "按库位编码或条码搜索",
+    "exportTitle": "将当前筛选结果导出为 CSV",
+    "exporting": "导出中…",
+    "editTitle": "编辑库位 {{code}}",
+    "table": {
+      "colBinCode": "库位编码",
+      "colBarcode": "条码",
+      "colType": "类型",
+      "colZone": "区域",
+      "colAisle": "巷道",
+      "colPickSeq": "拣货顺序",
+      "colActive": "活跃",
+      "colItem": "商品",
+      "colOnHand": "在手数量",
+      "colAllocated": "已分配数量"
+    },
+    "detail": {
+      "code": "编码",
+      "title": "库位 {{code}}"
+    },
+    "section": {
+      "inventory": "库存"
+    },
+    "form": {
+      "selectType": "选择类型",
+      "selectZone": "选择区域",
+      "pickSequence": "拣货顺序"
+    },
+    "type": {
+      "staging": "暂存",
+      "pickableStaging": "可拣暂存",
+      "pickable": "可拣"
+    },
+    "yes": "是",
+    "no": "否",
+    "delete": {
+      "title": "删除库位 {{code}}？",
+      "bodyPrefix": "将永久删除库位",
+      "bodySuffix": "。库存数量大于 0 或首选库位引用必须先清除。"
+    },
+    "error": {
+      "deleteFailed": "删除失败",
+      "saveFailed": "保存失败"
+    }
   }
 }

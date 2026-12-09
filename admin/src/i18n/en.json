@@ -858,5 +858,517 @@
       "colAttempts": "Attempts",
       "colLastError": "Last error"
     }
+  },
+  "settings": {
+    "title": "Settings",
+    "warehouse": {
+      "title": "Warehouse",
+      "name": "Name",
+      "code": "Code",
+      "address": "Address"
+    },
+    "manual": {
+      "title": "Manual Entry",
+      "note": "For standalone deployments or testing only. In production, POs and SOs come from your ERP.",
+      "createPo": "Create Purchase Order",
+      "createSo": "Create Sales Order"
+    },
+    "fulfillment": {
+      "title": "Fulfillment Workflow",
+      "requirePacking": "Require packing before shipping",
+      "requirePackingNote": "When enabled, orders must be packed before they can be shipped. When disabled, picked orders can be shipped directly.",
+      "defaultReceivingBin": "Default Receiving Bin",
+      "selectBin": "Select bin...",
+      "defaultReceivingBinNote": "The default bin where received items are staged. Authorized operators can override this per session.",
+      "allowOverReceiving": "Allow over-receiving",
+      "allowOverReceivingNote": "When enabled, users can receive more than the PO quantity (with a warning). When disabled, over-receiving is blocked."
+    },
+    "inventory": {
+      "title": "Inventory",
+      "requireApprover": "Require separate approver for cycle count adjustments",
+      "requireApproverNote": "When enabled, the admin who performed a cycle count cannot approve the resulting adjustments. A different admin must review and approve."
+    },
+    "pos": {
+      "title": "POS",
+      "showActivity": "Show the POS Activity dashboard",
+      "showActivityNote": "Adds a POS Activity tab to the Outbound nav with point-of-sale order activity and daily KPIs. Off by default; enable it for deployments that use the POS checkout surface."
+    },
+    "fraud": {
+      "title": "Fraud Review",
+      "autoFlag": "Auto-flag orders where billing and shipping addresses differ",
+      "autoFlagNote": "One built-in heuristic for the Outbound > Fraud queue: when on, an inbound order whose billing and shipping addresses diverge (street / city / state / postal, both sides populated) lands in FRAUD_REVIEW and is held out of picking until a CSR clears it. Off by default. A CSR can always flag or clear an order manually regardless of this setting."
+    },
+    "marketplace": {
+      "title": "Marketplace Health",
+      "noteBefore": "Channels shown on the Dashboard > Marketplace Health view. Origin is matched verbatim against each sales order's ",
+      "noteAfter": " value (the label the inbound channel mapping writes, or \"Phone Order\" for POS phone orders); Label is the display name on the bubble. With no channels configured the view shows nothing -- add one row per channel you want a health bubble for.",
+      "originPlaceholder": "order_origin value (e.g. AMAZON)",
+      "labelPlaceholder": "Display label (e.g. Amazon)",
+      "remove": "Remove",
+      "addChannel": "Add channel"
+    },
+    "pickingTicket": {
+      "title": "Picking Ticket",
+      "note": "Branding for the printable packing slip (Outbound > Picking Tickets). All fields are optional; leave them blank for a clean, unbranded slip.",
+      "companyName": "Company name",
+      "companyNamePlaceholder": "e.g. Acme Distribution",
+      "companyAddress": "Company address",
+      "companyAddressPlaceholder": "One line per row, e.g.\n123 Warehouse Way\nSuite 100\nCity ST 00000",
+      "logoUrl": "Logo URL",
+      "logoUrlPlaceholder": "/picking-tickets/logo.png or https://...",
+      "logoUrlNote": "Path or URL to a logo image shown in the slip header. Blank hides it.",
+      "returnsText": "Returns text",
+      "returnsTextPlaceholder": "e.g. Returns accepted within 30 days. See example.com/returns."
+    },
+    "save": {
+      "saving": "Saving...",
+      "saveSettings": "Save Settings",
+      "unsaved": "Unsaved changes",
+      "saved": "Settings saved",
+      "failed": "Failed to save settings"
+    },
+    "about": {
+      "title": "About",
+      "version": "Version",
+      "repository": "Repository"
+    },
+    "po": {
+      "title": "Create Purchase Order",
+      "number": "PO Number",
+      "vendor": "Vendor",
+      "vendorAddress": "Vendor Address",
+      "optional": "Optional",
+      "lines": "Lines",
+      "addLine": "+ Line",
+      "skuPlaceholder": "SKU",
+      "qtyOrdered": "Qty ordered",
+      "create": "Create PO",
+      "created": "PO created",
+      "createFailed": "Failed to create PO",
+      "unknownSku": "Unknown SKU: {{sku}}"
+    },
+    "so": {
+      "title": "Create Sales Order",
+      "number": "SO Number",
+      "customer": "Customer",
+      "addressLine1": "Address Line 1",
+      "addressLine2": "Address Line 2",
+      "city": "City",
+      "state": "State",
+      "zip": "Zip",
+      "phone": "Phone",
+      "lines": "Lines",
+      "addLine": "+ Line",
+      "skuPlaceholder": "SKU",
+      "quantityPlaceholder": "Quantity",
+      "create": "Create SO",
+      "created": "SO created",
+      "createFailed": "Failed to create SO",
+      "unknownSku": "Unknown SKU: {{sku}}"
+    }
+  },
+  "adjustments": {
+    "title": "Inventory Adjustments",
+    "createTitle": "Create Adjustment",
+    "recentTitle": "Recent Adjustments",
+    "type": {
+      "add": "Add",
+      "remove": "Remove"
+    },
+    "form": {
+      "bin": "Bin",
+      "binPlaceholder": "Type bin code to search",
+      "noBins": "No bins match \"{{query}}\" in this warehouse.",
+      "item": "Item",
+      "itemPlaceholder": "Type SKU or item name (min 2 chars)",
+      "noItems": "No items match \"{{query}}\".",
+      "type": "Type",
+      "quantity": "Quantity",
+      "qtyPlaceholder": "Qty",
+      "reason": "Reason / Notes",
+      "reasonPlaceholder": "Reason for adjustment...",
+      "submitting": "Submitting...",
+      "submit": "Create Adjustment"
+    },
+    "errors": {
+      "requiredFields": "Bin, item, and quantity are required.",
+      "reasonRequired": "Reason is required for audit traceability.",
+      "quantityPositive": "Quantity must be a positive number.",
+      "createFailed": "Failed to create adjustment.",
+      "network": "Network error. Please try again."
+    },
+    "created": "Adjustment created successfully.",
+    "recent": {
+      "loading": "Loading...",
+      "empty": "No adjustments found."
+    },
+    "columns": {
+      "date": "Date",
+      "type": "Type",
+      "sku": "SKU",
+      "item": "Item",
+      "bin": "Bin",
+      "qty": "Qty",
+      "reason": "Reason",
+      "user": "User"
+    }
+  },
+  "cycleCounts": {
+    "title": "Cycle Counts",
+    "newCount": "New Count",
+    "created": "Cycle count created",
+    "createFailed": "Failed to create count",
+    "empty": "No cycle counts found",
+    "createTitle": "Create Cycle Count",
+    "selectBins": "Select bins to count:",
+    "createCount": "Create Count ({{bins}} bins)",
+    "detailTitle": "Count #{{id}} - {{bin}}",
+    "view": "View",
+    "noLines": "No line items",
+    "columns": {
+      "id": "ID",
+      "bin": "Bin",
+      "status": "Status",
+      "assignedTo": "Assigned To",
+      "items": "Items",
+      "variances": "Variances",
+      "created": "Created",
+      "completed": "Completed"
+    },
+    "lines": {
+      "sku": "SKU",
+      "item": "Item",
+      "expected": "Expected",
+      "counted": "Counted",
+      "variance": "Variance"
+    }
+  },
+  "inboundActivity": {
+    "title": "Inbound activity",
+    "refresh": "Refresh",
+    "loadFailed": "Failed to load inbound activity",
+    "empty": "No inbound activity matches the current filters.",
+    "filters": {
+      "sourceSystem": "Source system",
+      "sourceSystemPlaceholder": "exact match (e.g. fabric)",
+      "resource": "Resource",
+      "status": "Status",
+      "allResources": "All resources",
+      "allStatuses": "All statuses",
+      "apply": "Apply"
+    },
+    "columns": {
+      "received": "Received",
+      "resource": "Resource",
+      "sourceSystem": "Source system",
+      "externalId": "External ID",
+      "version": "Version",
+      "status": "Status",
+      "view": "View"
+    },
+    "detail": {
+      "title": "Inbound row: {{resource}} #{{id}}",
+      "loadFailed": "Failed to load detail",
+      "receivedAt": "Received at",
+      "status": "Status",
+      "supersededAt": "Superseded at",
+      "sourceSystem": "Source system",
+      "externalId": "External ID",
+      "externalVersion": "External version",
+      "canonicalId": "Canonical ID",
+      "tokenId": "Token ID",
+      "sourcePayload": "Source payload",
+      "canonicalPayload": "Canonical payload"
+    }
+  },
+  "integrations": {
+    "title": "Integrations",
+    "available": "Available integrations",
+    "intro": "Connect Sentry to external ERPs and commerce platforms. Credentials are encrypted at rest and scoped per warehouse.",
+    "empty": {
+      "body": "No connectors registered. Drop a connector module into <1>api/connectors/</1> and restart the API to make it available here. See the <2>connector framework guide</2>."
+    },
+    "capabilities": "Capabilities: {{capabilities}}",
+    "storedCredentials": "Stored credentials:",
+    "syncHealth": "Sync Health",
+    "sync": {
+      "never": "Never synced",
+      "running": "Running...",
+      "error": "Error ({{count}} failures)",
+      "lastAttemptFailed": "Last attempt failed ({{count}})",
+      "healthy": "Healthy",
+      "last": "Last: {{date}}",
+      "syncing": "Syncing...",
+      "now": "Sync Now",
+      "alreadyRunning": "Sync already running",
+      "queued": "{{syncType}} sync queued",
+      "triggerFailed": "Sync error"
+    },
+    "credentials": {
+      "saved": "Credentials saved",
+      "deleted": "Credentials deleted",
+      "save": "Save Credentials",
+      "saving": "Saving...",
+      "delete": "Delete Credentials",
+      "confirmDelete": "Delete all credentials for this connector?",
+      "deleteFailed": "Failed to delete"
+    },
+    "connection": {
+      "test": "Test Connection",
+      "testing": "Testing...",
+      "connected": "Connected",
+      "failed": "Failed",
+      "error": "Connection error"
+    }
+  },
+  "vendors": {
+    "title": "Vendors",
+    "newVendor": "New Vendor",
+    "empty": "No vendors found",
+    "searchPlaceholder": "Search by name, contact, email",
+    "filters": {
+      "active": "Active",
+      "archived": "Archived",
+      "all": "All"
+    },
+    "columns": {
+      "vendor": "Vendor",
+      "contact": "Contact",
+      "email": "Email",
+      "phone": "Phone",
+      "active": "Active"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "deleteHint": "Delete (only when no items reference this vendor)",
+    "form": {
+      "editTitle": "Edit Vendor",
+      "vendorName": "Vendor Name",
+      "contactName": "Contact Name",
+      "email": "Email",
+      "phone": "Phone",
+      "billingAddress": "Billing Address",
+      "remitToAddress": "Remit-To Address",
+      "taxId": "Tax ID",
+      "paymentTerms": "Payment Terms",
+      "paymentTermsPlaceholder": "e.g. Net 30",
+      "activeLabel": "Active (uncheck to hide from item / PO vendor pickers)",
+      "saveFailed": "Failed to save"
+    },
+    "delete": {
+      "title": "Delete vendor {{name}}?",
+      "body": "Permanently delete this vendor. The action is blocked when any item still references this vendor; soft-archive via the Active checkbox in the edit form for that case.",
+      "failed": "Failed to delete"
+    }
+  },
+  "preferredBins": {
+    "title": "Preferred Bins",
+    "add": "Add Preferred Bin",
+    "empty": "No preferred bins configured",
+    "searchPlaceholder": "Search by SKU or item name...",
+    "added": "Preferred bin added",
+    "addFailed": "Failed to add",
+    "priorityUpdateFailed": "Failed to update priority",
+    "confirmDelete": "Delete this preferred bin?",
+    "ok": "OK",
+    "columns": {
+      "sku": "SKU",
+      "itemName": "Item Name",
+      "preferredBin": "Preferred Bin",
+      "zone": "Zone",
+      "priority": "Priority",
+      "updated": "Updated"
+    },
+    "form": {
+      "item": "Item",
+      "bin": "Bin",
+      "priority": "Priority",
+      "selectItem": "Select item...",
+      "selectBin": "Select bin..."
+    }
+  },
+  "pos": {
+    "title": "POS Activity",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "priorDay": "Prior day",
+    "priorDayLower": "prior day",
+    "refresh": "Refresh",
+    "netRevenue": "Net Revenue · {{date}}",
+    "vs": "vs. {{period}}",
+    "asOf": "as of {{time}} MT",
+    "noActiveTerminals": "no active terminals",
+    "walkIn": "(walk-in)",
+    "empty": "No POS orders match the current filters.",
+    "netSub": {
+      "sales": "sales",
+      "refunds": "refunds",
+      "avg": "avg"
+    },
+    "kpi": {
+      "thisWeek": "This Week",
+      "vsLastWeek": "vs last week",
+      "counterPos": "Counter (POS)",
+      "phoneOrders": "Phone Orders",
+      "avgSale": "Avg Sale",
+      "perTransaction": "per transaction",
+      "refunds": "Refunds",
+      "activeTerminals": "Active Terminals",
+      "counterSub": "{{n}} sales · {{pct}}%",
+      "phoneSub": "{{n}} orders · {{pct}}%",
+      "last24h": "last 24h"
+    },
+    "dailyRevenue": "Daily revenue · this week vs last",
+    "revenueMix": "Today's revenue mix",
+    "revenueMixNote": "how the money came in",
+    "channel": "Channel",
+    "tenderLabel": "Tender",
+    "counter": "Counter",
+    "phone": "Phone",
+    "noData": "no data",
+    "orderType": {
+      "sale": "Sale",
+      "refund": "Refund",
+      "all": "All Types"
+    },
+    "channelOption": {
+      "all": "All Channels",
+      "counter": "Counter (POS)",
+      "phone": "Phone Order"
+    },
+    "status": {
+      "all": "All Statuses"
+    },
+    "filter": {
+      "terminalPlaceholder": "Terminal ID"
+    },
+    "columns": {
+      "soNumber": "SO #",
+      "date": "Date",
+      "status": "Status",
+      "terminal": "Terminal",
+      "customer": "Customer",
+      "total": "Total",
+      "windcaveRef": "Windcave Ref"
+    },
+    "chart": {
+      "paceAria": "Cumulative revenue, today vs yesterday",
+      "noPaceData": "No POS revenue today or yesterday.",
+      "byHour": "by {{hour}}",
+      "today": "today",
+      "yesterday": "yesterday",
+      "weekAria": "Daily revenue this week vs last",
+      "noWeekData": "No revenue this week or last."
+    },
+    "week": {
+      "lastWeek": "last week",
+      "thisWeek": "this week"
+    },
+    "tender": {
+      "card": "Card",
+      "cash": "Cash",
+      "split": "Split",
+      "other": "Other"
+    },
+    "dow": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    }
+  },
+  "items": {
+    "title": "Items",
+    "newItem": "New Item",
+    "editItem": "Edit Item",
+    "searchPlaceholder": "Search by SKU, name, UPC, or MPN...",
+    "filter": {
+      "active": "Active",
+      "archived": "Archived"
+    },
+    "table": {
+      "colItemName": "Item Name",
+      "colDefaultBin": "Default Bin",
+      "colCategory": "Category",
+      "colWeight": "Weight",
+      "colActive": "Active",
+      "colBin": "Bin",
+      "colZone": "Zone",
+      "colPriority": "Priority",
+      "colOnHand": "On Hand",
+      "colAllocated": "Allocated"
+    },
+    "section": {
+      "preferredBins": "Preferred Bins",
+      "inventoryLocations": "Inventory locations"
+    },
+    "form": {
+      "weightLb": "Weight (lb)"
+    },
+    "archive": "Archive",
+    "restore": "Restore",
+    "yes": "Yes",
+    "no": "No",
+    "delete": {
+      "title": "Delete Item",
+      "confirmBody": "Are you sure? This action cannot be undone.",
+      "confirmDetail": "The item and all associated data will be permanently deleted."
+    },
+    "error": {
+      "saveFailed": "Failed to save",
+      "deleteFailed": "Failed to delete item",
+      "updateFailed": "Failed to update item"
+    }
+  },
+  "bins": {
+    "title": "Bins",
+    "newBin": "New Bin",
+    "searchPlaceholder": "Search by bin code or barcode",
+    "exportTitle": "Export current filter to CSV",
+    "exporting": "Exporting…",
+    "editTitle": "Edit Bin {{code}}",
+    "table": {
+      "colBinCode": "Bin Code",
+      "colBarcode": "Barcode",
+      "colType": "Type",
+      "colZone": "Zone",
+      "colAisle": "Aisle",
+      "colPickSeq": "Pick Seq",
+      "colActive": "Active",
+      "colItem": "Item",
+      "colOnHand": "On Hand",
+      "colAllocated": "Allocated"
+    },
+    "detail": {
+      "code": "Code",
+      "title": "Bin {{code}}"
+    },
+    "section": {
+      "inventory": "Inventory"
+    },
+    "form": {
+      "selectType": "Select type",
+      "selectZone": "Select zone",
+      "pickSequence": "Pick Sequence"
+    },
+    "type": {
+      "staging": "Staging",
+      "pickableStaging": "PickableStaging",
+      "pickable": "Pickable"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "delete": {
+      "title": "Delete bin {{code}}?",
+      "bodyPrefix": "This permanently removes bin",
+      "bodySuffix": ". Inventory with quantity on hand and preferred-bin references must be cleared first."
+    },
+    "error": {
+      "deleteFailed": "Failed to delete",
+      "saveFailed": "Failed to save"
+    }
   }
 }
