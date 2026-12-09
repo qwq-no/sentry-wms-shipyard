@@ -115,13 +115,69 @@ const uploadResponse = {
   warnings: ['已自动匹配到货清单。'],
 };
 
-function mockApi({ sheets = [sheetOk], total = 1, detail = detailSheet } = {}) {
+// B21 differences contract: quantities are 3-decimal strings and must be
+// rendered verbatim, so these fixtures deliberately avoid round numbers.
+const differencesResponse = {
+  matched_manifest: { manifest_id: 'm-1', manifest_no: 'IN-001' },
+  comparisons: [
+    {
+      key: 'M-1|10mm',
+      material_code: 'M-1',
+      item_name: '钢板',
+      item_spec: '10mm',
+      manifest_quantity: '20.000',
+      sheet_quantity: '18.000',
+      difference: '-2.000',
+      type: 'QUANTITY_MISMATCH',
+    },
+    {
+      key: 'M-2|8mm',
+      material_code: 'M-2',
+      item_name: '角钢',
+      item_spec: '8mm',
+      manifest_quantity: '1000.000',
+      sheet_quantity: '0.000',
+      difference: '-1000.000',
+      type: 'MISSING_IN_SHEET',
+    },
+    {
+      key: 'M-9|5mm',
+      material_code: 'M-9',
+      item_name: '垫片',
+      item_spec: '5mm',
+      manifest_quantity: '0.000',
+      sheet_quantity: '4.000',
+      difference: '4.000',
+      type: 'EXTRA_IN_SHEET',
+    },
+  ],
+  totals: {
+    manifest_quantity: '1020.000',
+    sheet_quantity: '22.000',
+    difference: '-998.000',
+    mismatch_count: 3,
+  },
+  warnings: ['第 2 行数量缺失，已用合格数量代替供货量。'],
+};
+
+function mockApi({
+  sheets = [sheetOk],
+  total = 1,
+  detail = detailSheet,
+  differences = differencesResponse,
+  differencesError = null,
+} = {}) {
   api.get.mockImplementation((path) => {
     if (path.startsWith('/shipyard/inbound/manifests?')) {
       return okJson({ manifests: manifestList });
     }
     if (path.startsWith('/shipyard/inbound/acceptance-sheets?')) {
       return okJson({ sheets, total, limit: 50, offset: 0 });
+    }
+    if (String(path).endsWith('/differences')) {
+      return differencesError
+        ? errorJson(differencesError.error, differencesError.status, differencesError.message)
+        : okJson(differences);
     }
     if (path.startsWith('/shipyard/inbound/acceptance-sheets/')) {
       return okJson({ sheet: detail });
@@ -575,5 +631,221 @@ describe('ShipyardAcceptance', () => {
     expect(await screen.findByText('当前账号没有操作到货验收单的权限。')).toBeInTheDocument();
     expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
     expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
+  });
+
+  it('点击对比清单请求差异端点并渲染 totals、三类差异行与中文徽标', async () => {
+    mockApi();
+    await openDetail();
+
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+      '/shipyard/inbound/acceptance-sheets/s-1/differences',
+    ));
+
+    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    const totals = within(diff).getByTestId('acceptance-diff-totals');
+    expect(within(totals).getByText('清单数量')).toBeInTheDocument();
+    expect(within(totals).getByText('1020.000')).toBeInTheDocument();
+    expect(within(totals).getByText('验收数量')).toBeInTheDocument();
+    expect(within(totals).getByText('22.000')).toBeInTheDocument();
+    expect(within(totals).getByText('差额')).toBeInTheDocument();
+    expect(within(totals).getByText('-998.000')).toBeInTheDocument();
+    expect(within(totals).getByText('差异行数')).toBeInTheDocument();
+    expect(within(totals).getByText('3')).toBeInTheDocument();
+
+    expect(within(diff).getByText('数量不符')).toBeInTheDocument();
+    expect(within(diff).getByText('清单有、验收单无')).toBeInTheDocument();
+    expect(within(diff).getByText('验收单多出')).toBeInTheDocument();
+    expect(within(diff).getByText('IN-001')).toBeInTheDocument();
+    expect(within(diff).getByText('第 2 行数量缺失，已用合格数量代替供货量。'))
+      .toBeInTheDocument();
+  });
+
+  it('差异数量按契约字符串原样渲染，不做数字格式化', async () => {
+    mockApi();
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+
+    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    expect(within(diff).getByText('-2.000')).toBeInTheDocument();
+    expect(within(diff).getByText('1000.000')).toBeInTheDocument();
+    expect(within(diff).getByText('-1000.000')).toBeInTheDocument();
+    expect(within(diff).getByText('20.000')).toBeInTheDocument();
+    expect(within(diff).getByText('18.000')).toBeInTheDocument();
+    expect(within(diff).getAllByText('0.000')).toHaveLength(2);
+    // No thousands separator / rounding may be introduced by the renderer.
+    expect(within(diff).queryByText('1,000.000')).toBeNull();
+    expect(within(diff).queryByText('1,020.000')).toBeNull();
+    expect(within(diff).queryByText('1020')).toBeNull();
+    expect(within(diff).queryByText('-998')).toBeNull();
+  });
+
+  it('未匹配清单时展示空态与 warnings 原文，不渲染清单号', async () => {
+    mockApi({
+      differences: {
+        matched_manifest: null,
+        comparisons: [],
+        totals: {
+          manifest_quantity: '0.000',
+          sheet_quantity: '0.000',
+          difference: '0.000',
+          mismatch_count: 0,
+        },
+        warnings: ['清单未匹配，仅按验收单数量统计。'],
+      },
+    });
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+
+    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    const totals = within(diff).getByTestId('acceptance-diff-totals');
+    // A zero must still render: displayValue must not turn 0 into an em dash.
+    expect(within(totals).getAllByText('0.000')).toHaveLength(3);
+    expect(within(totals).getByText('0')).toBeInTheDocument();
+    expect(within(diff).getByText('未匹配清单')).toBeInTheDocument();
+    expect(within(diff).getByText('清单未匹配，仅按验收单数量统计。')).toBeInTheDocument();
+    expect(within(diff).getByText('无差异')).toBeInTheDocument();
+    expect(within(diff).queryByText('IN-001')).toBeNull();
+  });
+
+  it('差异请求失败时显示中文错误且详情仍可用', async () => {
+    mockApi({
+      differencesError: {
+        error: 'internal_error',
+        status: 500,
+        message: 'RAW BACKEND MESSAGE',
+      },
+    });
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+
+    expect(await screen.findByText('操作失败，请稍后重试。')).toBeInTheDocument();
+    expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
+    expect(screen.getByText('AC-001')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '修正' })).toBeInTheDocument();
+  });
+
+  it('差异端点对 sheet_id 做 encodeURIComponent', async () => {
+    mockApi({ detail: { ...detailSheet, sheet_id: 's/1' } });
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+      '/shipyard/inbound/acceptance-sheets/s%2F1/differences',
+    ));
+    expect(await screen.findByRole('region', { name: '与清单差异' })).toBeInTheDocument();
+  });
+
+  it('修正保存成功后差异被重新拉取', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(okJson({
+      sheet: sheetWith({
+        fields: { ...detailSheet.parsed.fields, supplier: '新供应商' },
+      }),
+    }));
+
+    const diffCalls = () => api.get.mock.calls
+      .map((call) => String(call[0]))
+      .filter((path) => path.endsWith('/differences'));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    await screen.findByRole('region', { name: '与清单差异' });
+    await waitFor(() => expect(diffCalls()).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(diffCalls()).toHaveLength(2));
+    expect(diffCalls()).toEqual([
+      '/shipyard/inbound/acceptance-sheets/s-1/differences',
+      '/shipyard/inbound/acceptance-sheets/s-1/differences',
+    ]);
+    expect(await screen.findByText('修正已保存。')).toBeInTheDocument();
+  });
+
+  it('差异视图未打开时保存成功不请求差异端点', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(okJson({
+      sheet: sheetWith({
+        fields: { ...detailSheet.parsed.fields, supplier: '新供应商' },
+      }),
+    }));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('修正已保存。')).toBeInTheDocument();
+    const diffCalls = api.get.mock.calls
+      .map((call) => String(call[0]))
+      .filter((path) => path.endsWith('/differences'));
+    expect(diffCalls).toEqual([]);
+  });
+
+  it('关闭弹窗后迟到的差异响应不会串到下一次打开', async () => {
+    mockApi();
+    const baseImplementation = api.get.getMockImplementation();
+    const secondResponse = {
+      ...differencesResponse,
+      matched_manifest: { manifest_id: 'm-2', manifest_no: 'IN-002' },
+      totals: {
+        manifest_quantity: '500.000',
+        sheet_quantity: '99.000',
+        difference: '-401.000',
+        mismatch_count: 3,
+      },
+    };
+    let resolveFirst;
+    let diffCalls = 0;
+    api.get.mockImplementation((path) => {
+      if (String(path).endsWith('/differences')) {
+        diffCalls += 1;
+        if (diffCalls === 1) {
+          return new Promise((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        return okJson(secondResponse);
+      }
+      return baseImplementation(path);
+    });
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    await waitFor(() => expect(resolveFirst).toBeTypeOf('function'));
+
+    // Close and reopen the same sheet, then ask for the diff again: only the
+    // second request belongs to the reopened modal.
+    fireEvent.click(document.querySelector('.modal-close'));
+    expect(screen.queryByText('验收单 DN-001')).toBeNull();
+    fireEvent.click(screen.getByText('DN-001'));
+    await screen.findByText('验收单 DN-001');
+    await screen.findByText('AC-001');
+    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+
+    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    expect(within(diff).getByText('IN-002')).toBeInTheDocument();
+    expect(within(diff).getByText('99.000')).toBeInTheDocument();
+    // The second response settled, so the entry button is usable again.
+    expect(screen.getByRole('button', { name: '对比清单' })).toBeEnabled();
+
+    // The first (stale) load from the previous modal resolves late.
+    await act(async () => {
+      resolveFirst(await okJson(differencesResponse));
+      await Promise.resolve();
+    });
+
+    expect(within(diff).getByText('IN-002')).toBeInTheDocument();
+    expect(within(diff).getByText('99.000')).toBeInTheDocument();
+    expect(within(diff).queryByText('IN-001')).toBeNull();
+    expect(within(diff).queryByText('1020.000')).toBeNull();
+    expect(screen.getByRole('button', { name: '对比清单' })).toBeEnabled();
   });
 });

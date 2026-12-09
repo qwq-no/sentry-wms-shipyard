@@ -66,6 +66,24 @@ const ERROR_KEY_BY_CODE = {
   role_forbidden: 'shipyardAcceptance.errors.forbidden',
 };
 
+// B21 differences contract: `type` is one of three codes. Each one gets a
+// localised label and an existing tag colour; an unknown code still renders
+// its raw value in the neutral tag instead of hiding the row.
+const DIFF_TYPE_META = {
+  MISSING_IN_SHEET: {
+    tag: 'tag-danger',
+    labelKey: 'shipyardAcceptance.diff.types.missingInSheet',
+  },
+  EXTRA_IN_SHEET: {
+    tag: 'tag-warning',
+    labelKey: 'shipyardAcceptance.diff.types.extraInSheet',
+  },
+  QUANTITY_MISMATCH: {
+    tag: 'tag-info',
+    labelKey: 'shipyardAcceptance.diff.types.quantityMismatch',
+  },
+};
+
 function formatDateTime(value) {
   if (!value) return '—';
   const parsed = new Date(value);
@@ -216,6 +234,9 @@ export default function ShipyardAcceptance() {
   // Latest warehouse, readable after an upload await. The closure's
   // `warehouseId` is the value captured when the upload started.
   const warehouseIdRef = useRef(warehouseId);
+  // Bumped on every openDetail/closeDetail (and warehouse switch), so a late
+  // differences response from an earlier sheet cannot render in a later one.
+  const diffRequestRef = useRef(0);
 
   const [manifests, setManifests] = useState([]);
   const [items, setItems] = useState([]);
@@ -245,6 +266,13 @@ export default function ShipyardAcceptance() {
   const [editError, setEditError] = useState('');
   const [editNotice, setEditNotice] = useState(null);
 
+  // B21: the differences panel is opt-in, so opening a sheet never issues the
+  // second request by itself.
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffLoading, setDiffLoading] = useState(false);
+  const [diffData, setDiffData] = useState(null);
+  const [diffError, setDiffError] = useState('');
+
   // Switching warehouse clears synchronously during render, before the new
   // warehouse's rows can be shown or clicked.
   const [dataWarehouseId, setDataWarehouseId] = useState(warehouseId);
@@ -270,6 +298,10 @@ export default function ShipyardAcceptance() {
     setEditBusy(false);
     setEditError('');
     setEditNotice(null);
+    setDiffOpen(false);
+    setDiffLoading(false);
+    setDiffData(null);
+    setDiffError('');
   }
 
   const describeError = useCallback(async (response) => {
@@ -291,6 +323,7 @@ export default function ShipyardAcceptance() {
     // A warehouse switch resets the modal during render, so the in-flight save
     // of the old warehouse must not land in the new session either.
     editSessionRef.current += 1;
+    diffRequestRef.current += 1;
   }, [warehouseId]);
 
   // Manifest picker: one page of 200 is plenty for the optional link select.
@@ -488,6 +521,7 @@ export default function ShipyardAcceptance() {
   function openDetail(sheetId) {
     if (!sheetId || !warehouseId) return;
     editSessionRef.current += 1;
+    diffRequestRef.current += 1;
     setImageFailed(false);
     setDetailSheetId(sheetId);
     setDetailState({ loading: true, sheet: null, error: '' });
@@ -498,10 +532,15 @@ export default function ShipyardAcceptance() {
     setEditBusy(false);
     setEditError('');
     setEditNotice(null);
+    setDiffOpen(false);
+    setDiffLoading(false);
+    setDiffData(null);
+    setDiffError('');
   }
 
   function closeDetail() {
     editSessionRef.current += 1;
+    diffRequestRef.current += 1;
     setDetailSheetId(null);
     setDetailState(null);
     setImageFailed(false);
@@ -512,6 +551,10 @@ export default function ShipyardAcceptance() {
     setEditBusy(false);
     setEditError('');
     setEditNotice(null);
+    setDiffOpen(false);
+    setDiffLoading(false);
+    setDiffData(null);
+    setDiffError('');
   }
 
   function startEdit() {
@@ -634,6 +677,12 @@ export default function ShipyardAcceptance() {
       setEditNote('');
       setEditError('');
       setEditNotice({ type: 'success', message: t('shipyardAcceptance.edit.success') });
+      // The parsed items changed, so an open diff panel must be refreshed. A
+      // new generation also supersedes any manual diff load still in flight.
+      if (diffOpen) {
+        diffRequestRef.current += 1;
+        loadDifferences(sheetId);
+      }
     } catch {
       if (editSessionRef.current !== session) return;
       setEditError(t('shipyardAcceptance.errors.generic'));
@@ -686,6 +735,45 @@ export default function ShipyardAcceptance() {
   const imageSrc = detailSheet?.sheet_id
     ? `/api/shipyard/inbound/acceptance-sheets/${encodeURIComponent(detailSheet.sheet_id)}/file`
     : '';
+
+  // One loader for both the entry button and the post-save refresh. The
+  // generation is bumped only when the modal switches sheets or closes (and
+  // when a save forces a refresh, which supersedes a still-pending manual
+  // load), so a response captured in an older generation is dropped.
+  async function loadDifferences(sheetId) {
+    const generation = diffRequestRef.current;
+    setDiffLoading(true);
+    setDiffError('');
+    try {
+      const response = await api.get(
+        '/shipyard/inbound/acceptance-sheets/'
+        + `${encodeURIComponent(sheetId)}/differences`,
+      );
+      if (diffRequestRef.current !== generation) return;
+      if (!response?.ok) {
+        const message = await describeError(response);
+        if (diffRequestRef.current !== generation) return;
+        setDiffLoading(false);
+        setDiffError(message);
+        return;
+      }
+      const data = await response.json();
+      if (diffRequestRef.current !== generation) return;
+      setDiffLoading(false);
+      setDiffData(data || null);
+    } catch {
+      if (diffRequestRef.current !== generation) return;
+      setDiffLoading(false);
+      setDiffError(t('shipyardAcceptance.errors.generic'));
+    }
+  }
+
+  function openDiff() {
+    if (!detailSheet) return;
+    setDiffOpen(true);
+    setDiffData(null);
+    loadDifferences(detailSheet.sheet_id);
+  }
 
   return (
     <div className="shipyard-page">
@@ -870,11 +958,18 @@ export default function ShipyardAcceptance() {
                     </button>
                   </>
                 ) : (
-                  canWrite ? (
-                    <button className="btn" onClick={startEdit}>
-                      {t('shipyardAcceptance.edit.action')}
+                  <>
+                    <button className="btn" onClick={openDiff} disabled={diffLoading}>
+                      {diffLoading
+                        ? t('shipyardAcceptance.diff.loading')
+                        : t('shipyardAcceptance.diff.action')}
                     </button>
-                  ) : null
+                    {canWrite && (
+                      <button className="btn" onClick={startEdit}>
+                        {t('shipyardAcceptance.edit.action')}
+                      </button>
+                    )}
+                  </>
                 )
               )
               : null
@@ -1063,6 +1158,140 @@ export default function ShipyardAcceptance() {
                 warnings={detailSheet.parsed?.warnings}
                 ocrStatus={detailSheet.ocr_status}
               />
+
+              {diffOpen && (
+                <section aria-label={t('shipyardAcceptance.diff.title')}>
+                  <h3>{t('shipyardAcceptance.diff.title')}</h3>
+                  {diffLoading && (
+                    <p className="settings-note">{t('common.loading')}</p>
+                  )}
+                  {!diffLoading && diffError && (
+                    <div role="alert" className="form-error">
+                      {diffError}
+                    </div>
+                  )}
+                  {!diffLoading && !diffError && diffData && (
+                    <>
+                      <div
+                        className="detail-grid detail-grid-2col"
+                        data-testid="acceptance-diff-totals"
+                      >
+                        <span className="detail-label">
+                          {t('shipyardAcceptance.diff.totals.manifestQuantity')}
+                        </span>
+                        <span className="mono">
+                          {displayValue(diffData.totals?.manifest_quantity)}
+                        </span>
+                        <span className="detail-label">
+                          {t('shipyardAcceptance.diff.totals.sheetQuantity')}
+                        </span>
+                        <span className="mono">
+                          {displayValue(diffData.totals?.sheet_quantity)}
+                        </span>
+                        <span className="detail-label">
+                          {t('shipyardAcceptance.diff.totals.difference')}
+                        </span>
+                        <span className="mono">
+                          {displayValue(diffData.totals?.difference)}
+                        </span>
+                        <span className="detail-label">
+                          {t('shipyardAcceptance.diff.totals.mismatchCount')}
+                        </span>
+                        <span>{displayValue(diffData.totals?.mismatch_count)}</span>
+                      </div>
+
+                      {diffData.matched_manifest ? (
+                        <div className="detail-grid detail-grid-2col">
+                          <span className="detail-label">
+                            {t('shipyardAcceptance.detail.matchedManifest')}
+                          </span>
+                          <span className="mono">
+                            {displayValue(diffData.matched_manifest.manifest_no)}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="settings-note">
+                          {t('shipyardAcceptance.diff.unmatched')}
+                        </p>
+                      )}
+
+                      {Array.isArray(diffData.warnings) && diffData.warnings.length > 0 && (
+                        <>
+                          <h4>{t('shipyardAcceptance.diff.warnings')}</h4>
+                          <ul>
+                            {diffData.warnings.map((warning, index) => (
+                              // Backend warnings are free-text sentences, shown verbatim.
+                              <li key={`${index}-${warning}`}>{warning}</li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+
+                      {Array.isArray(diffData.comparisons) && diffData.comparisons.length > 0
+                        ? (
+                          <div
+                            className="data-table-wrapper"
+                            style={{ overflowX: 'auto', marginTop: 12 }}
+                          >
+                            <table className="data-table">
+                              <thead>
+                                <tr>
+                                  <th>{t('shipyardAcceptance.diff.columns.type')}</th>
+                                  <th>{t('shipyardAcceptance.itemColumns.material_code')}</th>
+                                  <th>{t('shipyardAcceptance.itemColumns.item_name')}</th>
+                                  <th>{t('shipyardAcceptance.itemColumns.item_spec')}</th>
+                                  <th>
+                                    {t('shipyardAcceptance.diff.columns.manifestQuantity')}
+                                  </th>
+                                  <th>
+                                    {t('shipyardAcceptance.diff.columns.sheetQuantity')}
+                                  </th>
+                                  <th>{t('shipyardAcceptance.diff.columns.difference')}</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {diffData.comparisons.map((row, index) => {
+                                  const meta = DIFF_TYPE_META[row?.type];
+                                  // Quantities are contract strings with three
+                                  // decimals; render them verbatim so no local
+                                  // number formatting can change them.
+                                  return (
+                                    <tr key={row?.key
+                                      ?? `${row?.material_code ?? ''}|${index}`}
+                                    >
+                                      <td>
+                                        <span className={`tag ${meta ? meta.tag : 'tag-gray'}`}>
+                                          {meta ? t(meta.labelKey) : displayValue(row?.type)}
+                                        </span>
+                                      </td>
+                                      <td className="mono">
+                                        {displayValue(row?.material_code)}
+                                      </td>
+                                      <td>{displayValue(row?.item_name)}</td>
+                                      <td className="mono">{displayValue(row?.item_spec)}</td>
+                                      <td className="mono">
+                                        {displayValue(row?.manifest_quantity)}
+                                      </td>
+                                      <td className="mono">
+                                        {displayValue(row?.sheet_quantity)}
+                                      </td>
+                                      <td className="mono">{displayValue(row?.difference)}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )
+                        : (
+                          <p className="settings-note">
+                            {t('shipyardAcceptance.diff.empty')}
+                          </p>
+                        )}
+                    </>
+                  )}
+                </section>
+              )}
             </>
           )}
         </Modal>

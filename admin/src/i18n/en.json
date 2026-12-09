@@ -2519,6 +2519,31 @@
       "ocrStatus": "OCR status",
       "matchedManifest": "Matched manifest"
     },
+    "diff": {
+      "action": "Compare with manifest",
+      "loading": "Loading...",
+      "title": "Differences from manifest",
+      "unmatched": "No manifest matched",
+      "warnings": "Comparison warnings",
+      "empty": "No differences.",
+      "totals": {
+        "manifestQuantity": "Manifest qty",
+        "sheetQuantity": "Sheet qty",
+        "difference": "Difference",
+        "mismatchCount": "Difference rows"
+      },
+      "columns": {
+        "type": "Type",
+        "manifestQuantity": "Manifest qty",
+        "sheetQuantity": "Sheet qty",
+        "difference": "Difference"
+      },
+      "types": {
+        "missingInSheet": "Missing in sheet",
+        "extraInSheet": "Extra in sheet",
+        "quantityMismatch": "Quantity mismatch"
+      }
+    },
     "edit": {
       "action": "Correct",
       "save": "Save",

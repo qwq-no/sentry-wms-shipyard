@@ -2519,6 +2519,31 @@
       "ocrStatus": "OCR 状态",
       "matchedManifest": "匹配清单"
     },
+    "diff": {
+      "action": "对比清单",
+      "loading": "加载中…",
+      "title": "与清单差异",
+      "unmatched": "未匹配清单",
+      "warnings": "差异提示",
+      "empty": "无差异",
+      "totals": {
+        "manifestQuantity": "清单数量",
+        "sheetQuantity": "验收数量",
+        "difference": "差额",
+        "mismatchCount": "差异行数"
+      },
+      "columns": {
+        "type": "类型",
+        "manifestQuantity": "清单数量",
+        "sheetQuantity": "验收数量",
+        "difference": "差额"
+      },
+      "types": {
+        "missingInSheet": "清单有、验收单无",
+        "extraInSheet": "验收单多出",
+        "quantityMismatch": "数量不符"
+      }
+    },
     "edit": {
       "action": "修正",
       "save": "保存",
