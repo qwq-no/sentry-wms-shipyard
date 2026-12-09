@@ -17,7 +17,8 @@
 ```
  Test Files  37 passed (37)
    Duration  12.67s (transform 27.93s, setup 11.44s, import 38.67s, tests 37.78s, environment 73.81s)
-Tests  231 passed (231)`r`n基线 36 文件 / 224 项 → 交付 37 文件 / 231 项（+1 文件 / +7 用例）
+Tests  231 passed (231)
+基线 36 文件 / 224 项 → 交付 37 文件 / 231 项（+1 文件 / +7 用例）
 ```
 
 ## 3. 构建产物（docker node:20-alpine，npm run build）
