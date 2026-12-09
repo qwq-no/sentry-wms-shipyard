@@ -136,3 +136,11 @@ class OcrProviderError(ShipyardServiceError):
 
 class LabelRecognitionNotFoundError(ShipyardNotFoundError):
     code = "label_recognition_not_found"
+
+
+class AcceptanceSheetNotFoundError(ShipyardNotFoundError):
+    code = "acceptance_sheet_not_found"
+
+
+class DuplicateAcceptanceSheetError(ShipyardConflictError):
+    code = "duplicate_acceptance_sheet"

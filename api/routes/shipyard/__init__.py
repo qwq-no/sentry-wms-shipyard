@@ -74,6 +74,7 @@ def _database_error(exc):
 
 
 from routes.shipyard import (  # noqa: F401
+    acceptance,
     config,
     formal_outbound,
     inbound,

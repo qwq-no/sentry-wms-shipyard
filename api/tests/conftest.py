@@ -119,6 +119,7 @@ ALL_TABLES = [
     "shipyard_cargo_tickets",
     "shipyard_inbound_lines",
     "shipyard_manifest_files",
+    "shipyard_acceptance_sheets",
     "shipyard_inbound_manifests",
     "shipyard_zone_ship_mappings",
     "shipyard_project_bindings",
