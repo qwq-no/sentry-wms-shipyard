@@ -16,6 +16,7 @@ from middleware.auth_middleware import (
 from middleware.db import with_db
 from schemas.shipyard import AcceptanceSheetRevisionRequest
 from services.shipyard.acceptance_sheet_service import (
+    compare_acceptance_to_manifest,
     create_acceptance_sheet,
     get_acceptance_sheet,
     get_acceptance_sheet_file,
@@ -244,3 +245,22 @@ def revise_inbound_acceptance_sheet(sheet_id):
         revised_by=g.current_user["username"],
     )
     return jsonify(payload)
+
+
+@shipyard_bp.get("/inbound/acceptance-sheets/<uuid:sheet_id>/differences")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_inbound_acceptance_sheet_differences(sheet_id):
+    current = get_acceptance_sheet(g.db, sheet_id=str(sheet_id))
+    warehouse_id = current["sheet"]["warehouse_id"]
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return _not_found()
+    return jsonify(
+        compare_acceptance_to_manifest(
+            g.db,
+            sheet_id=str(sheet_id),
+            warehouse_id=warehouse_id,
+        )
+    )

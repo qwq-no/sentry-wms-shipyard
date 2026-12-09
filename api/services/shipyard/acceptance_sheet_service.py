@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from psycopg2.extras import Json
@@ -443,4 +444,196 @@ def get_acceptance_sheet_file(db, *, sheet_id: str) -> dict[str, Any]:
         "file_name": row.file_name,
         "content_type": row.content_type,
         "file_bytes": row.file_bytes,
+    }
+
+
+_COMPARISON_TYPE_ORDER = {
+    "MISSING_IN_SHEET": 0,
+    "EXTRA_IN_SHEET": 1,
+    "QUANTITY_MISMATCH": 2,
+}
+_ZERO_QUANTITY = Decimal("0")
+_THREE_PLACES = Decimal("0.001")
+UNMATCHED_MANIFEST_WARNING = "该验收单未匹配到入库清单"
+QUALIFIED_FALLBACK_WARNING = "部分行使用合格数量代替供货量"
+
+
+def _as_quantity(value: Any) -> Decimal:
+    if value is None or value == "":
+        return _ZERO_QUANTITY
+    return Decimal(str(value))
+
+
+def _quantity_text(value: Decimal) -> str:
+    return str(value.quantize(_THREE_PLACES, rounding=ROUND_HALF_UP))
+
+
+def _comparison_key(material_code: Any, item_name: Any, item_spec: Any) -> str:
+    """Group by material code, falling back to name + spec.
+
+    Trim + upper on the code mirrors how operators type it and how the
+    manifest parser writes it; a blank code would otherwise merge every
+    unnamed row into one bucket, so name + spec keeps them apart.
+    """
+    code = str(material_code or "").strip().upper()
+    if code:
+        return code
+    return f"{str(item_name or '').strip()}|{str(item_spec or '').strip()}"
+
+
+def _manifest_groups(rows) -> dict[str, dict[str, Any]]:
+    groups: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        key = _comparison_key(row.material_code, row.item_name, row.item_spec)
+        group = groups.get(key)
+        if group is None:
+            code = str(row.material_code or "").strip().upper()
+            group = {
+                "quantity": _ZERO_QUANTITY,
+                "material_code": code or None,
+                "item_name": row.item_name,
+                "item_spec": row.item_spec,
+            }
+            groups[key] = group
+        group["quantity"] += _as_quantity(row.declared_quantity)
+    return groups
+
+
+def _sheet_groups(items: list[Any]) -> tuple[dict[str, dict[str, Any]], bool]:
+    groups: dict[str, dict[str, Any]] = {}
+    used_qualified = False
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = _comparison_key(
+            item.get("material_code"),
+            item.get("item_name"),
+            item.get("item_spec"),
+        )
+        group = groups.get(key)
+        if group is None:
+            code = str(item.get("material_code") or "").strip().upper()
+            group = {
+                "quantity": _ZERO_QUANTITY,
+                "material_code": code or None,
+                "item_name": item.get("item_name"),
+                "item_spec": item.get("item_spec"),
+            }
+            groups[key] = group
+        supplied = item.get("supplied_quantity")
+        if supplied is None:
+            supplied = item.get("qualified_quantity")
+            used_qualified = True
+        group["quantity"] += _as_quantity(supplied)
+    return groups, used_qualified
+
+
+def compare_acceptance_to_manifest(
+    db,
+    *,
+    sheet_id: str,
+    warehouse_id: int,
+) -> dict[str, Any]:
+    """Compare a stored acceptance sheet against its linked inbound manifest.
+
+    Read-only: it never writes inventory, tickets or the sheet. Quantities are
+    aggregated per material code (trim + upper), or per name + spec when the
+    code is blank, and rendered as 3-decimal strings.
+    """
+    sheet = db.execute(
+        text(
+            """
+            SELECT sheet_id, manifest_id, parsed
+              FROM shipyard_acceptance_sheets
+             WHERE sheet_id = :sheet_id
+               AND warehouse_id = :warehouse_id
+            """
+        ),
+        {"sheet_id": sheet_id, "warehouse_id": warehouse_id},
+    ).fetchone()
+    if sheet is None:
+        raise AcceptanceSheetNotFoundError("验收单不存在")
+
+    parsed = sheet.parsed or _empty_parsed()
+    manifest_id = str(sheet.manifest_id) if sheet.manifest_id else None
+    if manifest_id is None:
+        return {
+            "matched_manifest": None,
+            "comparisons": [],
+            "totals": {
+                "manifest_quantity": _quantity_text(_ZERO_QUANTITY),
+                "sheet_quantity": _quantity_text(_ZERO_QUANTITY),
+                "difference": _quantity_text(_ZERO_QUANTITY),
+                "mismatch_count": 0,
+            },
+            "warnings": [UNMATCHED_MANIFEST_WARNING],
+        }
+
+    lines = db.execute(
+        text(
+            """
+            SELECT material_code, item_name, item_spec, declared_quantity
+              FROM shipyard_inbound_lines
+             WHERE manifest_id = :manifest_id
+             ORDER BY source_row_no
+            """
+        ),
+        {"manifest_id": manifest_id},
+    ).fetchall()
+
+    manifest_groups = _manifest_groups(lines)
+    sheet_groups, used_qualified = _sheet_groups(parsed.get("items") or [])
+
+    comparisons: list[dict[str, Any]] = []
+    for key in set(manifest_groups) | set(sheet_groups):
+        manifest_group = manifest_groups.get(key)
+        sheet_group = sheet_groups.get(key)
+        manifest_quantity = (
+            manifest_group["quantity"] if manifest_group else _ZERO_QUANTITY
+        )
+        sheet_quantity = sheet_group["quantity"] if sheet_group else _ZERO_QUANTITY
+        if manifest_group is None:
+            comparison_type = "EXTRA_IN_SHEET"
+        elif sheet_group is None:
+            comparison_type = "MISSING_IN_SHEET"
+        elif manifest_quantity != sheet_quantity:
+            comparison_type = "QUANTITY_MISMATCH"
+        else:
+            continue
+        source = manifest_group or sheet_group
+        comparisons.append(
+            {
+                "key": key,
+                "material_code": source["material_code"],
+                "item_name": source["item_name"],
+                "item_spec": source["item_spec"],
+                "manifest_quantity": _quantity_text(manifest_quantity),
+                "sheet_quantity": _quantity_text(sheet_quantity),
+                "difference": _quantity_text(sheet_quantity - manifest_quantity),
+                "type": comparison_type,
+            }
+        )
+    comparisons.sort(
+        key=lambda row: (_COMPARISON_TYPE_ORDER[row["type"]], row["key"])
+    )
+
+    manifest_total = sum(
+        (group["quantity"] for group in manifest_groups.values()),
+        _ZERO_QUANTITY,
+    )
+    sheet_total = sum(
+        (group["quantity"] for group in sheet_groups.values()),
+        _ZERO_QUANTITY,
+    )
+    warnings = [QUALIFIED_FALLBACK_WARNING] if used_qualified else []
+    return {
+        "matched_manifest": _manifest_payload(db, manifest_id),
+        "comparisons": comparisons,
+        "totals": {
+            "manifest_quantity": _quantity_text(manifest_total),
+            "sheet_quantity": _quantity_text(sheet_total),
+            "difference": _quantity_text(sheet_total - manifest_total),
+            "mismatch_count": len(comparisons),
+        },
+        "warnings": warnings,
     }
