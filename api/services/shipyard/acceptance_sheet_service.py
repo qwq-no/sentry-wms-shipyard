@@ -10,6 +10,8 @@ from psycopg2.extras import Json
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from constants import ACTION_SHIPYARD_ACCEPTANCE_SHEET_REVISED
+from services.audit_service import write_audit_log
 from services.shipyard.acceptance_parser import parse_acceptance_lines
 from services.shipyard.errors import (
     AcceptanceSheetNotFoundError,
@@ -29,6 +31,19 @@ _DETAIL_COLUMNS = """
     delivered_by, project_no, buyer, po_no, urgent, ocr_status,
     file_name, content_type, file_size, file_sha256, uploaded_by, created_at
 """
+
+# Parsed single-value keys that also exist as real columns. A manual
+# correction keeps the column and the JSONB in sync so the list endpoint
+# (which reads the columns) never disagrees with the detail endpoint.
+_COLUMN_BY_FIELD = {
+    "delivery_note_no": "delivery_note_no",
+    "supplier": "supplier",
+    "delivered_by": "delivered_by",
+    "project_no": "project_no",
+    "buyer": "buyer",
+    "po_no": "po_no",
+    "urgent": "urgent",
+}
 
 
 def _iso(value: Any) -> str | None:
@@ -319,6 +334,95 @@ def get_acceptance_sheet(db, *, sheet_id: str) -> dict[str, Any]:
     if row is None:
         raise AcceptanceSheetNotFoundError("验收单不存在")
     return {"sheet": _sheet_payload(row, include_parsed=True)}
+
+
+def update_acceptance_sheet(
+    db,
+    *,
+    sheet_id: str,
+    warehouse_id: int,
+    fields: dict[str, Any] | None = None,
+    items: list[dict[str, Any]] | None = None,
+    note: str | None = None,
+    revised_by: str,
+) -> dict[str, Any]:
+    """Apply an operator's manual correction to the parsed payload.
+
+    ``fields`` merges key by key (the other keys keep their stored value);
+    ``items`` replaces the whole item table when provided. The archived
+    photo, its SHA, the OCR status and the manifest link are frozen -- an
+    operator correcting a value must never rewrite the evidence.
+    """
+    row = db.execute(
+        text(
+            f"""
+            SELECT {_DETAIL_COLUMNS}, parsed
+              FROM shipyard_acceptance_sheets
+             WHERE sheet_id = :sheet_id
+               AND warehouse_id = :warehouse_id
+             FOR UPDATE
+            """
+        ),
+        {"sheet_id": sheet_id, "warehouse_id": warehouse_id},
+    ).fetchone()
+    if row is None:
+        raise AcceptanceSheetNotFoundError("验收单不存在")
+
+    before = row.parsed or _empty_parsed()
+    merged_fields = dict(before.get("fields") or {})
+    if fields is not None:
+        merged_fields.update(fields)
+    merged_items = (
+        list(items) if items is not None else list(before.get("items") or [])
+    )
+    after = {
+        "fields": merged_fields,
+        "items": merged_items,
+        # Keep the OCR warnings: they are the only record of why a value was
+        # missing, and a correction should not erase that history.
+        "warnings": list(before.get("warnings") or []),
+    }
+
+    params: dict[str, Any] = {
+        "sheet_id": sheet_id,
+        "warehouse_id": warehouse_id,
+        "parsed": Json(after),
+    }
+    setters = ["parsed = :parsed"]
+    for field, column in _COLUMN_BY_FIELD.items():
+        setters.append(f"{column} = :{column}")
+        value = merged_fields.get(field)
+        params[column] = bool(value) if field == "urgent" else value
+
+    updated = db.execute(
+        text(
+            f"""
+            UPDATE shipyard_acceptance_sheets
+               SET {", ".join(setters)}
+             WHERE sheet_id = :sheet_id
+               AND warehouse_id = :warehouse_id
+             RETURNING {_DETAIL_COLUMNS}, parsed
+            """
+        ),
+        params,
+    ).fetchone()
+
+    write_audit_log(
+        db,
+        action_type=ACTION_SHIPYARD_ACCEPTANCE_SHEET_REVISED,
+        entity_type="shipyard_acceptance_sheet",
+        entity_id=0,
+        user_id=revised_by,
+        warehouse_id=warehouse_id,
+        details={
+            "sheet_id": sheet_id,
+            "before": before,
+            "after": after,
+            "note": note,
+        },
+    )
+    db.commit()
+    return {"sheet": _sheet_payload(updated, include_parsed=True)}
 
 
 def get_acceptance_sheet_file(db, *, sheet_id: str) -> dict[str, Any]:

@@ -1,10 +1,17 @@
 """Request schemas for the shipyard warehouse domain."""
 
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from constants import (
     SHIPYARD_SHORTAGE_IN_TRANSIT,
@@ -12,6 +19,7 @@ from constants import (
     SHIPYARD_STATUS_ACTIVE,
     SHIPYARD_STATUS_INACTIVE,
 )
+from services.shipyard.acceptance_parser import ITEM_FIELDS, SINGLE_FIELDS
 
 
 def _strip_text(value: str | None) -> str | None:
@@ -240,3 +248,108 @@ class ConfirmOutboundLoadingRequest(BaseModel):
     @classmethod
     def strip_loading_optional(cls, value: str | None) -> str | None:
         return _strip_text(value) or None
+
+
+# --- Arrival acceptance sheet manual revision (B18) -----------------------
+# The key whitelists come from the B16 parser contract: a key outside them
+# would be stored in parsed JSONB but never rendered by any client, so it is
+# rejected instead of silently kept.
+_ACCEPTANCE_QUANTITY_FIELDS = frozenset(
+    {
+        "supplied_quantity",
+        "ordered_quantity",
+        "qualified_quantity",
+        "unqualified_quantity",
+    }
+)
+
+
+def _clean_acceptance_fields(value: dict[str, Any]) -> dict[str, Any]:
+    unknown = sorted(set(value) - set(SINGLE_FIELDS))
+    if unknown:
+        raise ValueError(f"未知字段：{', '.join(unknown)}")
+    cleaned: dict[str, Any] = {}
+    for key, raw in value.items():
+        if key == "urgent":
+            if raw is not None and not isinstance(raw, bool):
+                raise ValueError("urgent 只接受布尔值或 null")
+            cleaned[key] = raw
+        elif raw is None:
+            cleaned[key] = None
+        elif not isinstance(raw, str):
+            raise ValueError(f"{key} 只接受字符串或 null")
+        else:
+            cleaned[key] = raw.strip() or None
+    return cleaned
+
+
+def _clean_acceptance_items(value: list[Any]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for index, raw in enumerate(value):
+        if not isinstance(raw, dict):
+            raise ValueError(f"items[{index}] 必须是对象")
+        unknown = sorted(set(raw) - set(ITEM_FIELDS))
+        if unknown:
+            raise ValueError(f"items[{index}] 含未知字段：{', '.join(unknown)}")
+        row: dict[str, Any] = {}
+        # Normalise every row to the full B16 key set so the stored payload
+        # keeps one shape whether a row came from OCR or from this endpoint.
+        for key in ITEM_FIELDS:
+            cell = raw.get(key)
+            if key in _ACCEPTANCE_QUANTITY_FIELDS:
+                if cell is not None and (
+                    isinstance(cell, bool) or not isinstance(cell, (int, float))
+                ):
+                    raise ValueError(f"items[{index}].{key} 只接受数字或 null")
+                row[key] = cell
+                continue
+            if cell is not None and not isinstance(cell, str):
+                raise ValueError(f"items[{index}].{key} 只接受字符串或 null")
+            row[key] = (cell.strip() or None) if isinstance(cell, str) else None
+        items.append(row)
+    return items
+
+
+class AcceptanceSheetRevisionRequest(BaseModel):
+    """Manual correction of an OCR-parsed arrival acceptance sheet.
+
+    Only the parsed payload moves: the archived photo, its SHA, the OCR
+    status and the manifest link are never touched by a revision.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    fields: dict[str, Any] | None = None
+    items: list[dict[str, Any]] | None = None
+    revision_note: str | None = Field(None, min_length=1, max_length=500)
+
+    @field_validator("fields")
+    @classmethod
+    def validate_fields(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        return None if value is None else _clean_acceptance_fields(value)
+
+    @field_validator("items")
+    @classmethod
+    def validate_items(
+        cls,
+        value: list[dict[str, Any]] | None,
+    ) -> list[dict[str, Any]] | None:
+        return None if value is None else _clean_acceptance_items(value)
+
+    @field_validator("revision_note")
+    @classmethod
+    def strip_revision_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        note = value.strip()
+        if not note:
+            raise ValueError("revision_note 不能为空")
+        return note
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> "AcceptanceSheetRevisionRequest":
+        # An empty fields object is a no-op: reject it unless items are sent
+        # (an explicitly empty items list is meaningful -- it clears the table).
+        if not self.fields and self.items is None:
+            raise ValueError("fields 与 items 至少提供一个")
+        return self

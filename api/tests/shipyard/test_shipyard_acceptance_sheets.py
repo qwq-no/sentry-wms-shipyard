@@ -5,6 +5,8 @@ from io import BytesIO
 
 import pytest
 
+import db_test_context
+from constants import ACTION_SHIPYARD_ACCEPTANCE_SHEET_REVISED
 from services.shipyard import acceptance_sheet_service
 from services.shipyard.errors import OcrProviderError
 from services.shipyard.label_ocr import TextOcrResult
@@ -329,3 +331,281 @@ def test_cross_warehouse_lookup_is_not_found(client, auth_headers, monkeypatch):
         headers=warehouse_one_receiver,
     )
     assert listing.status_code == 403
+
+
+# ----------------------------------------------------------------------
+# B18: manual revision of the parsed payload
+# ----------------------------------------------------------------------
+
+
+def _query(sql, params=()):
+    conn = db_test_context.get_raw_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute(sql, params)
+        return cur.fetchall()
+    finally:
+        cur.close()
+
+
+def _uploaded_sheet(client, headers, *, warehouse_id="1"):
+    response = _upload_acceptance_sheet(client, headers, warehouse_id=warehouse_id)
+    assert response.status_code == 201, response.get_json()
+    return response.get_json()["sheet"]
+
+
+def _revise(client, headers, sheet_id, body):
+    return client.patch(
+        f"{ACCEPTANCE_URL}/{sheet_id}",
+        json=body,
+        headers=headers,
+    )
+
+
+def _detail(client, headers, sheet_id):
+    response = client.get(f"{ACCEPTANCE_URL}/{sheet_id}", headers=headers)
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()["sheet"]
+
+
+def test_revision_merges_fields_and_keeps_the_rest(client, auth_headers, monkeypatch):
+    _patch_ocr(monkeypatch)
+    created = _uploaded_sheet(client, auth_headers)
+
+    response = _revise(
+        client,
+        auth_headers,
+        created["sheet_id"],
+        {
+            "fields": {"supplier": "修正后的供应商", "po_no": "SWS202600099"},
+            "revision_note": "OCR 把供应商认错了",
+        },
+    )
+
+    assert response.status_code == 200, response.get_json()
+    sheet = response.get_json()["sheet"]
+    assert sheet["supplier"] == "修正后的供应商"
+    assert sheet["po_no"] == "SWS202600099"
+    parsed_fields = sheet["parsed"]["fields"]
+    assert parsed_fields["supplier"] == "修正后的供应商"
+    assert parsed_fields["po_no"] == "SWS202600099"
+    # Every key that was not sent keeps its parsed value.
+    assert parsed_fields["acceptance_no"] == "YS-2026-0001"
+    assert parsed_fields["delivery_note_no"] == "0929501"
+    assert parsed_fields["delivered_by"] == "张三"
+    assert parsed_fields["engineering_no"] == "H9001"
+    assert parsed_fields["project_no"] is None
+    assert parsed_fields["buyer"] == "李四"
+    assert parsed_fields["urgent"] is False
+    assert sheet["parsed"]["items"] == created["parsed"]["items"]
+    assert _detail(client, auth_headers, created["sheet_id"]) == sheet
+
+
+def test_revision_replaces_the_item_table(client, auth_headers, monkeypatch):
+    _patch_ocr(monkeypatch)
+    created = _uploaded_sheet(client, auth_headers)
+
+    response = _revise(
+        client,
+        auth_headers,
+        created["sheet_id"],
+        {
+            "items": [
+                {
+                    "material_code": "MAT-002",
+                    "item_name": "扶手",
+                    "item_spec": "F-20",
+                    "unit": "根",
+                    "supplied_quantity": 10,
+                    "ordered_quantity": 12,
+                    "qualified_quantity": 9,
+                    "unqualified_quantity": 1,
+                    "unqualified_reason": "划伤",
+                    "storage_location": "B-02",
+                },
+                {"material_code": "MAT-003", "qualified_quantity": 2.5},
+            ]
+        },
+    )
+
+    assert response.status_code == 200, response.get_json()
+    items = response.get_json()["sheet"]["parsed"]["items"]
+    assert len(items) == 2
+    assert items[0]["material_code"] == "MAT-002"
+    assert items[0]["supplied_quantity"] == 10
+    assert items[0]["qualified_quantity"] == 9
+    assert items[0]["unqualified_reason"] == "划伤"
+    # A partial row is normalised to the full B16 key set.
+    assert items[1]["material_code"] == "MAT-003"
+    assert items[1]["qualified_quantity"] == 2.5
+    assert items[1]["storage_location"] is None
+    assert items[1]["unqualified_reason"] is None
+    assert set(items[1]) == {
+        "material_code",
+        "item_name",
+        "item_spec",
+        "unit",
+        "supplied_quantity",
+        "ordered_quantity",
+        "qualified_quantity",
+        "unqualified_quantity",
+        "unqualified_reason",
+        "storage_location",
+    }
+
+    listing = client.get(
+        ACCEPTANCE_URL,
+        query_string={"warehouse_id": 1},
+        headers=auth_headers,
+    )
+    assert listing.status_code == 200
+    listed = next(
+        item
+        for item in listing.get_json()["sheets"]
+        if item["sheet_id"] == created["sheet_id"]
+    )
+    assert listed["item_count"] == 2
+
+
+def test_revision_writes_an_audit_row(client, auth_headers, monkeypatch):
+    _patch_ocr(monkeypatch)
+    created = _uploaded_sheet(client, auth_headers)
+
+    response = _revise(
+        client,
+        auth_headers,
+        created["sheet_id"],
+        {
+            "fields": {"supplier": "审计用供应商"},
+            "revision_note": "人工修正供应商",
+        },
+    )
+    assert response.status_code == 200, response.get_json()
+
+    rows = _query(
+        "SELECT action_type, entity_type, warehouse_id, details "
+        "  FROM audit_log WHERE action_type = %s",
+        (ACTION_SHIPYARD_ACCEPTANCE_SHEET_REVISED,),
+    )
+    assert len(rows) == 1
+    action_type, entity_type, warehouse_id, details = rows[0]
+    assert action_type == "SHIPYARD_ACCEPTANCE_SHEET_REVISED"
+    assert entity_type == "shipyard_acceptance_sheet"
+    assert warehouse_id == 1
+    assert details["sheet_id"] == created["sheet_id"]
+    assert details["note"] == "人工修正供应商"
+    assert details["before"]["fields"]["supplier"] == "测试船舶配件有限公司"
+    assert details["after"]["fields"]["supplier"] == "审计用供应商"
+    # The item table rides along untouched in both snapshots.
+    assert details["before"]["items"] == details["after"]["items"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"revision_note": "只有备注"},
+        {"fields": {}},
+        {"fields": {"unknown_key": "x"}},
+        {"fields": {"supplier": 5}},
+        {"fields": {"urgent": "yes"}},
+        {"items": [{"unknown_key": "x"}]},
+        {"items": [{"qualified_quantity": "4"}]},
+        {"fields": {"supplier": "x"}, "unexpected": 1},
+    ],
+)
+def test_revision_rejects_invalid_bodies(client, auth_headers, body):
+    response = _revise(client, auth_headers, uuid.uuid4(), body)
+
+    assert response.status_code == 422, response.get_json()
+    payload = response.get_json()
+    assert payload["error"] == "validation_error"
+    assert payload["details"]
+
+
+def test_revision_requires_json_content_type(client, auth_headers):
+    response = client.patch(
+        f"{ACCEPTANCE_URL}/{uuid.uuid4()}",
+        data="{}",
+        content_type="text/plain",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 415
+    assert response.get_json()["error"] == "unsupported_media_type"
+
+
+def test_revision_leaves_evidence_and_manifest_untouched(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    _patch_ocr(monkeypatch)
+    manifest = _create_manifest(client, auth_headers)
+    created = _uploaded_sheet(client, auth_headers)
+    assert created["manifest_id"] == manifest["manifest_id"]
+
+    response = _revise(
+        client,
+        auth_headers,
+        created["sheet_id"],
+        {"fields": {"delivery_note_no": "0999999"}},
+    )
+
+    assert response.status_code == 200, response.get_json()
+    sheet = response.get_json()["sheet"]
+    assert sheet["delivery_note_no"] == "0999999"
+    assert sheet["parsed"]["fields"]["delivery_note_no"] == "0999999"
+    # Correcting a value must not move the evidence or the manifest link.
+    for field in (
+        "file_sha256",
+        "file_size",
+        "content_type",
+        "file_name",
+        "ocr_status",
+        "manifest_id",
+        "uploaded_by",
+        "created_at",
+    ):
+        assert sheet[field] == created[field]
+    assert sheet["ocr_status"] == "OK"
+    assert sheet["manifest_id"] == manifest["manifest_id"]
+
+    download = client.get(
+        f"{ACCEPTANCE_URL}/{created['sheet_id']}/file",
+        headers=auth_headers,
+    )
+    assert download.status_code == 200
+    assert download.data == PNG_BYTES
+
+
+def test_revision_across_warehouses_is_not_found(client, auth_headers, monkeypatch):
+    _patch_ocr(monkeypatch)
+    foreign = _uploaded_sheet(client, auth_headers, warehouse_id="2")
+    own = _uploaded_sheet(client, auth_headers, warehouse_id="1")
+
+    warehouse_one_receiver = _create_role_user(
+        client,
+        auth_headers,
+        role="RECEIVER",
+        page_keys=["inbound"],
+        warehouse_ids=[1],
+    )
+
+    denied = _revise(
+        client,
+        warehouse_one_receiver,
+        foreign["sheet_id"],
+        {"fields": {"supplier": "越权修改"}},
+    )
+    assert denied.status_code == 404
+    assert denied.get_json()["error"] == "acceptance_sheet_not_found"
+
+    allowed = _revise(
+        client,
+        warehouse_one_receiver,
+        own["sheet_id"],
+        {"fields": {"supplier": "收货员修正"}},
+    )
+    assert allowed.status_code == 200, allowed.get_json()
+    assert allowed.get_json()["sheet"]["supplier"] == "收货员修正"

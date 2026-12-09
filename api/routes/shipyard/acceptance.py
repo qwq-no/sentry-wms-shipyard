@@ -6,6 +6,7 @@ import uuid
 from io import BytesIO
 
 from flask import g, jsonify, request, send_file
+from pydantic import ValidationError
 
 from middleware.auth_middleware import (
     check_warehouse_access,
@@ -13,11 +14,13 @@ from middleware.auth_middleware import (
     require_auth,
 )
 from middleware.db import with_db
+from schemas.shipyard import AcceptanceSheetRevisionRequest
 from services.shipyard.acceptance_sheet_service import (
     create_acceptance_sheet,
     get_acceptance_sheet,
     get_acceptance_sheet_file,
     list_acceptance_sheets,
+    update_acceptance_sheet,
 )
 from utils.uploads import (
     UnsupportedImageError,
@@ -114,6 +117,20 @@ def upload_acceptance_sheet():
     return jsonify(payload), 201
 
 
+def _validation_details(exc: ValidationError) -> list[dict]:
+    return [
+        {"type": err["type"], "loc": list(err["loc"]), "msg": err["msg"]}
+        for err in exc.errors()
+    ]
+
+
+def _not_found():
+    # Cross-warehouse lookups must not reveal that the sheet exists.
+    return jsonify(
+        {"error": "acceptance_sheet_not_found", "message": "验收单不存在"}
+    ), 404
+
+
 @shipyard_bp.get("/inbound/acceptance-sheets")
 @require_auth
 @require_admin_or_page_permission("inbound")
@@ -163,8 +180,7 @@ def get_inbound_acceptance_sheet(sheet_id):
     payload = get_acceptance_sheet(g.db, sheet_id=str(sheet_id))
     ok, _denied = check_warehouse_access(payload["sheet"]["warehouse_id"])
     if not ok:
-        # Cross-warehouse lookups must not reveal that the sheet exists.
-        return jsonify({"error": "acceptance_sheet_not_found", "message": "验收单不存在"}), 404
+        return _not_found()
     return jsonify(payload)
 
 
@@ -176,7 +192,7 @@ def download_inbound_acceptance_sheet(sheet_id):
     sheet_file = get_acceptance_sheet_file(g.db, sheet_id=str(sheet_id))
     ok, _denied = check_warehouse_access(sheet_file["warehouse_id"])
     if not ok:
-        return jsonify({"error": "acceptance_sheet_not_found", "message": "验收单不存在"}), 404
+        return _not_found()
     return send_file(
         BytesIO(sheet_file["file_bytes"]),
         mimetype=sheet_file["content_type"],
@@ -184,3 +200,47 @@ def download_inbound_acceptance_sheet(sheet_id):
         download_name=sheet_file["file_name"],
         max_age=0,
     )
+
+
+@shipyard_bp.patch("/inbound/acceptance-sheets/<uuid:sheet_id>")
+@require_auth
+@require_shipyard_roles(*ACCEPTANCE_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def revise_inbound_acceptance_sheet(sheet_id):
+    # validate_body() would answer 400; a manual correction is a semantic
+    # edit, so this endpoint answers 422 (B18 contract) for every body
+    # problem, including unknown keys inside fields/items.
+    if request.mimetype != "application/json":
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "Content-Type must be application/json",
+            }
+        ), 415
+    raw = request.get_json(silent=True)
+    try:
+        revision = AcceptanceSheetRevisionRequest.model_validate(
+            raw if raw is not None else {}
+        )
+    except ValidationError as exc:
+        return jsonify(
+            {"error": "validation_error", "details": _validation_details(exc)}
+        ), 422
+
+    current = get_acceptance_sheet(g.db, sheet_id=str(sheet_id))
+    warehouse_id = current["sheet"]["warehouse_id"]
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return _not_found()
+
+    payload = update_acceptance_sheet(
+        g.db,
+        sheet_id=str(sheet_id),
+        warehouse_id=warehouse_id,
+        fields=revision.fields,
+        items=revision.items,
+        note=revision.revision_note,
+        revised_by=g.current_user["username"],
+    )
+    return jsonify(payload)
