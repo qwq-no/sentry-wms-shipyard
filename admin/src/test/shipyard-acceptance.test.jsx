@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
   api: {
     get: vi.fn(),
     postForm: vi.fn(),
+    patch: vi.fn(),
   },
 }));
 
@@ -140,6 +141,17 @@ function pickFile(name = 'sheet.png', type = 'image/png') {
 async function renderLoaded() {
   render(<ShipyardAcceptance />);
   await screen.findByText('DN-001');
+}
+
+async function openDetail() {
+  await renderLoaded();
+  fireEvent.click(screen.getByText('DN-001'));
+  await screen.findByText('验收单 DN-001');
+  await screen.findByText('AC-001');
+}
+
+function sheetWith(parsed) {
+  return { ...detailSheet, parsed: { ...detailSheet.parsed, ...parsed } };
 }
 
 describe('ShipyardAcceptance', () => {
@@ -310,5 +322,258 @@ describe('ShipyardAcceptance', () => {
 
     expect(await screen.findByText('请先在顶部选择仓库')).toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('写权限角色在详情显示修正按钮', async () => {
+    mockApi();
+    await openDetail();
+
+    expect(screen.getByRole('button', { name: '修正' })).toBeInTheDocument();
+  });
+
+  it('只读角色在详情不显示修正按钮', async () => {
+    authState.role = 'RECEIVER';
+    mockApi();
+    await openDetail();
+
+    expect(screen.queryByRole('button', { name: '修正' })).toBeNull();
+  });
+
+  it('修改单个字段后 PATCH 只带该字段，成功后更新详情并退出编辑态', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(okJson({
+      sheet: sheetWith({
+        fields: { ...detailSheet.parsed.fields, supplier: '新供应商' },
+      }),
+    }));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(api.patch.mock.calls[0][0])
+      .toBe('/shipyard/inbound/acceptance-sheets/s-1');
+    expect(api.patch.mock.calls[0][1]).toEqual({
+      fields: { supplier: '新供应商' },
+    });
+
+    expect(await screen.findByText('修正已保存。')).toBeInTheDocument();
+    expect(screen.getByText('新供应商')).toBeInTheDocument();
+    expect(screen.queryByLabelText('供应商')).toBeNull();
+    expect(screen.getByRole('button', { name: '修正' })).toBeInTheDocument();
+  });
+
+  it('修改明细数量后 PATCH 带完整 items，数量为 number', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(okJson({
+      sheet: sheetWith({
+        items: [{ ...detailSheet.parsed.items[0], supplied_quantity: 12 }],
+      }),
+    }));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供货数量 1'), {
+      target: { value: '12' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    const body = api.patch.mock.calls[0][1];
+    expect(body.fields).toBeUndefined();
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]).toEqual({
+      material_code: 'M-1',
+      item_name: '钢板',
+      item_spec: '10mm',
+      unit: '张',
+      supplied_quantity: 12,
+      ordered_quantity: 10,
+      qualified_quantity: 9,
+      unqualified_quantity: 1,
+      unqualified_reason: '边角变形',
+      storage_location: 'A-01',
+    });
+  });
+
+  it('未修改直接保存不发请求并提示没有修改', async () => {
+    mockApi();
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('没有修改。')).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('422 显示中文错误、保持编辑态并保留输入，不回显后端 message', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(errorJson(
+      'invalid_payload',
+      422,
+      'RAW BACKEND MESSAGE',
+    ));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('修正内容不合法，请检查后重试。')).toBeInTheDocument();
+    expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
+    expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
+    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
+  });
+
+  it('取消编辑不发请求并恢复原详情', async () => {
+    mockApi();
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '临时值' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('供应商')).toBeNull();
+    expect(screen.queryByText('临时值')).toBeNull();
+    const modal = screen.getByText('验收单 DN-001').closest('.modal');
+    expect(within(modal).getByText('江南供应商')).toBeInTheDocument();
+  });
+
+  it('填写修正说明后 PATCH 带上 revision_note', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(okJson({
+      sheet: sheetWith({
+        fields: { ...detailSheet.parsed.fields, supplier: '新供应商' },
+      }),
+    }));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.change(screen.getByLabelText('修正说明（可选）'), {
+      target: { value: '人工修正 OCR 误识别' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(api.patch.mock.calls[0][1]).toEqual({
+      fields: { supplier: '新供应商' },
+      revision_note: '人工修正 OCR 误识别',
+    });
+  });
+
+  it('修正说明超过 500 码点时阻止提交并提示中文错误', async () => {
+    mockApi();
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.change(screen.getByLabelText('修正说明（可选）'), {
+      target: { value: '字'.repeat(501) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('修正说明不能超过 500 个字符。')).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
+  });
+
+  it('关闭并从同一张单重新打开后，迟到的保存响应不覆盖新会话', async () => {
+    mockApi();
+    let resolvePatch;
+    api.patch.mockReturnValue(new Promise((resolve) => {
+      resolvePatch = resolve;
+    }));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '旧会话值' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(document.querySelector('.modal-close'));
+    expect(screen.queryByText('验收单 DN-001')).toBeNull();
+
+    fireEvent.click(screen.getByText('DN-001'));
+    await screen.findByText('验收单 DN-001');
+    await screen.findByText('AC-001');
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新会话值' },
+    });
+
+    await act(async () => {
+      resolvePatch({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          sheet: sheetWith({
+            fields: { ...detailSheet.parsed.fields, supplier: '旧会话值' },
+          }),
+        }),
+      });
+      await Promise.resolve();
+    });
+
+    expect(screen.getByLabelText('供应商')).toHaveValue('新会话值');
+    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
+    expect(screen.queryByText('修正已保存。')).toBeNull();
+    expect(screen.queryByText('旧会话值')).toBeNull();
+  });
+
+  it('404 显示中文提示并保持编辑态', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(errorJson(
+      'acceptance_sheet_not_found',
+      404,
+      'RAW BACKEND MESSAGE',
+    ));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('验收单不存在或已被删除。')).toBeInTheDocument();
+    expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
+    expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
+  });
+
+  it('403 显示中文提示并保持编辑态', async () => {
+    mockApi();
+    api.patch.mockResolvedValue(errorJson(
+      'role_forbidden',
+      403,
+      'RAW BACKEND MESSAGE',
+    ));
+
+    await openDetail();
+    fireEvent.click(screen.getByRole('button', { name: '修正' }));
+    fireEvent.change(screen.getByLabelText('供应商'), {
+      target: { value: '新供应商' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    expect(await screen.findByText('当前账号没有操作到货验收单的权限。')).toBeInTheDocument();
+    expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
+    expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
   });
 });

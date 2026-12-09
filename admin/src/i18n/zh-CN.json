@@ -2519,6 +2519,19 @@
       "ocrStatus": "OCR 状态",
       "matchedManifest": "匹配清单"
     },
+    "edit": {
+      "action": "修正",
+      "save": "保存",
+      "saving": "保存中…",
+      "cancel": "取消",
+      "revisionNote": "修正说明（可选）",
+      "revisionNotePlaceholder": "说明本次修正的内容",
+      "noteCounter": "{{count}}/500",
+      "noteTooLong": "修正说明不能超过 500 个字符。",
+      "noChanges": "没有修改。",
+      "success": "修正已保存。",
+      "invalid": "修正内容不合法，请检查后重试。"
+    },
     "errors": {
       "generic": "操作失败，请稍后重试。",
       "duplicate": "该验收单已上传过，请勿重复上传。",

@@ -2519,6 +2519,19 @@
       "ocrStatus": "OCR status",
       "matchedManifest": "Matched manifest"
     },
+    "edit": {
+      "action": "Correct",
+      "save": "Save",
+      "saving": "Saving...",
+      "cancel": "Cancel",
+      "revisionNote": "Correction note (optional)",
+      "revisionNotePlaceholder": "Describe what was corrected",
+      "noteCounter": "{{count}}/500",
+      "noteTooLong": "The correction note cannot exceed 500 characters.",
+      "noChanges": "Nothing was changed.",
+      "success": "Correction saved.",
+      "invalid": "The correction is invalid. Check the fields and items and try again."
+    },
     "errors": {
       "generic": "The request failed. Please try again.",
       "duplicate": "This acceptance sheet was already uploaded. Do not upload it again.",

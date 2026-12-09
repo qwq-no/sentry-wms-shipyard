@@ -11,6 +11,8 @@ const PAGE_SIZE = 50;
 const UPLOAD_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+// Revision note limit from the B18 PATCH contract, counted in code points.
+const MAX_REVISION_NOTE = 500;
 
 // Canonical keys from api/services/shipyard/acceptance_sheet_service.py.
 // parsed.fields / parsed.items may omit keys, so every renderer falls back to
@@ -40,6 +42,15 @@ const ITEM_KEYS = [
   'storage_location',
 ];
 
+// Quantity columns accept an empty cell, which the PATCH contract expects as
+// JSON null rather than ''.
+const QUANTITY_KEYS = new Set([
+  'supplied_quantity',
+  'ordered_quantity',
+  'qualified_quantity',
+  'unqualified_quantity',
+]);
+
 // Backend error codes from api/routes/shipyard/inbound.py. Only the code is
 // mapped, never the backend `message`; unknown codes fall back to a generic
 // local string.
@@ -67,6 +78,35 @@ function formatDateTime(value) {
 function displayValue(value) {
   if (value === null || value === undefined || value === '') return '—';
   return value;
+}
+
+// The edit form works on strings; comparison and the PATCH body use these
+// normalised shapes so "10" and 10 (or " x " and "x") are not treated as
+// changes.
+function normalizeFieldValue(key, value) {
+  if (key === 'urgent') return value === true || value === 'true';
+  return value === null || value === undefined ? '' : String(value).trim();
+}
+
+function normalizeItemValue(key, value) {
+  if (QUANTITY_KEYS.has(key)) {
+    if (value === null || value === undefined || String(value).trim() === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+  return value === null || value === undefined ? '' : String(value).trim();
+}
+
+function normalizeItem(item) {
+  const out = {};
+  ITEM_KEYS.forEach((key) => {
+    out[key] = normalizeItemValue(key, item?.[key]);
+  });
+  return out;
+}
+
+function normalizeItems(items) {
+  return (Array.isArray(items) ? items : []).map(normalizeItem);
 }
 
 // Browsers sometimes report an empty MIME type for a valid image (drag/drop,
@@ -161,11 +201,18 @@ export default function ShipyardAcceptance() {
   const { warehouseId } = useWarehouse();
   const auth = useAuth();
   const canUpload = UPLOAD_ROLES.includes(auth?.user?.role);
+  // Correction shares the upload write roles (B18). Read-only roles never see
+  // the edit entry point.
+  const canWrite = UPLOAD_ROLES.includes(auth?.user?.role);
 
   const fileInputRef = useRef(null);
   // Sequence guards so a late list/detail response cannot land after the
   // warehouse or the selected row has already changed.
   const listRequestRef = useRef(0);
+  // Bumped on every openDetail/closeDetail. A sheet id alone cannot tell a
+  // reopened sheet apart from the session whose save is still in flight, so
+  // save responses compare this counter instead.
+  const editSessionRef = useRef(0);
   // Latest warehouse, readable after an upload await. The closure's
   // `warehouseId` is the value captured when the upload started.
   const warehouseIdRef = useRef(warehouseId);
@@ -188,6 +235,16 @@ export default function ShipyardAcceptance() {
   const [detailState, setDetailState] = useState(null);
   const [imageFailed, setImageFailed] = useState(false);
 
+  // Edit mode is separate from the upload `busy` state so an upload can never
+  // disable the correction form (and vice versa).
+  const [editing, setEditing] = useState(false);
+  const [editFields, setEditFields] = useState({});
+  const [editItems, setEditItems] = useState([]);
+  const [editNote, setEditNote] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editNotice, setEditNotice] = useState(null);
+
   // Switching warehouse clears synchronously during render, before the new
   // warehouse's rows can be shown or clicked.
   const [dataWarehouseId, setDataWarehouseId] = useState(warehouseId);
@@ -206,6 +263,13 @@ export default function ShipyardAcceptance() {
     setDetailSheetId(null);
     setDetailState(null);
     setImageFailed(false);
+    setEditing(false);
+    setEditFields({});
+    setEditItems([]);
+    setEditNote('');
+    setEditBusy(false);
+    setEditError('');
+    setEditNotice(null);
   }
 
   const describeError = useCallback(async (response) => {
@@ -224,6 +288,9 @@ export default function ShipyardAcceptance() {
 
   useEffect(() => {
     warehouseIdRef.current = warehouseId;
+    // A warehouse switch resets the modal during render, so the in-flight save
+    // of the old warehouse must not land in the new session either.
+    editSessionRef.current += 1;
   }, [warehouseId]);
 
   // Manifest picker: one page of 200 is plenty for the optional link select.
@@ -420,15 +487,162 @@ export default function ShipyardAcceptance() {
 
   function openDetail(sheetId) {
     if (!sheetId || !warehouseId) return;
+    editSessionRef.current += 1;
     setImageFailed(false);
     setDetailSheetId(sheetId);
     setDetailState({ loading: true, sheet: null, error: '' });
+    setEditing(false);
+    setEditFields({});
+    setEditItems([]);
+    setEditNote('');
+    setEditBusy(false);
+    setEditError('');
+    setEditNotice(null);
   }
 
   function closeDetail() {
+    editSessionRef.current += 1;
     setDetailSheetId(null);
     setDetailState(null);
     setImageFailed(false);
+    setEditing(false);
+    setEditFields({});
+    setEditItems([]);
+    setEditNote('');
+    setEditBusy(false);
+    setEditError('');
+    setEditNotice(null);
+  }
+
+  function startEdit() {
+    if (!canWrite || !detailSheet) return;
+    const parsed = detailSheet.parsed || {};
+    const nextFields = {};
+    FIELD_KEYS.forEach((key) => {
+      const raw = parsed.fields?.[key];
+      if (key === 'urgent') {
+        nextFields[key] = normalizeFieldValue('urgent', raw);
+      } else {
+        nextFields[key] = raw === null || raw === undefined ? '' : String(raw);
+      }
+    });
+    setEditFields(nextFields);
+    setEditItems((Array.isArray(parsed.items) ? parsed.items : []).map((item) => {
+      const row = {};
+      ITEM_KEYS.forEach((key) => {
+        row[key] = item?.[key] === null || item?.[key] === undefined
+          ? ''
+          : String(item[key]);
+      });
+      return row;
+    }));
+    setEditNote('');
+    setEditError('');
+    setEditNotice(null);
+    setEditing(true);
+  }
+
+  function cancelEdit() {
+    setEditing(false);
+    setEditFields({});
+    setEditItems([]);
+    setEditNote('');
+    setEditError('');
+    setEditNotice(null);
+  }
+
+  function updateEditItem(index, key, value) {
+    setEditItems((previous) => previous.map(
+      (row, rowIndex) => (rowIndex === index ? { ...row, [key]: value } : row),
+    ));
+  }
+
+  async function saveEdit() {
+    if (!editing || editBusy || !detailSheet) return;
+    const session = editSessionRef.current;
+    const sheetId = detailSheet.sheet_id;
+    const originalFields = detailSheet.parsed?.fields || {};
+    const changedFields = {};
+    FIELD_KEYS.forEach((key) => {
+      const next = normalizeFieldValue(key, editFields[key]);
+      if (next !== normalizeFieldValue(key, originalFields[key])) {
+        changedFields[key] = next;
+      }
+    });
+
+    const originalItems = normalizeItems(detailSheet.parsed?.items);
+    const nextItems = normalizeItems(editItems);
+    const itemsChanged = JSON.stringify(originalItems) !== JSON.stringify(nextItems);
+    const note = editNote.trim();
+
+    // Clear stale feedback before validating so a retry always reflects the
+    // current attempt only (e.g. 422 then revert -> "nothing changed").
+    setEditError('');
+    setEditNotice(null);
+
+    // Contract: 1-500 code points, optional.
+    if (Array.from(note).length > MAX_REVISION_NOTE) {
+      setEditError(t('shipyardAcceptance.edit.noteTooLong'));
+      return;
+    }
+    if (Object.keys(changedFields).length === 0 && !itemsChanged) {
+      setEditNotice({ type: 'warning', message: t('shipyardAcceptance.edit.noChanges') });
+      return;
+    }
+
+    const body = {};
+    if (Object.keys(changedFields).length > 0) body.fields = changedFields;
+    // Any item cell change sends every row with all ten keys, per contract.
+    if (itemsChanged) body.items = nextItems;
+    if (note) body.revision_note = note;
+
+    let saved = false;
+    setEditBusy(true);
+    try {
+      const response = await api.patch(
+        `/shipyard/inbound/acceptance-sheets/${encodeURIComponent(sheetId)}`,
+        body,
+      );
+      // Record that the server may have applied the change even if this
+      // response no longer belongs to the visible modal.
+      if (response?.ok) saved = true;
+      if (editSessionRef.current !== session) return;
+      if (!response?.ok) {
+        if (response?.status === 422) {
+          setEditError(t('shipyardAcceptance.edit.invalid'));
+        } else {
+          // describeError maps only known codes/statuses; never the raw
+          // backend `message`.
+          const message = await describeError(response);
+          if (editSessionRef.current !== session) return;
+          setEditError(message);
+        }
+        return;
+      }
+      const data = await response.json();
+      if (editSessionRef.current !== session) return;
+      if (!data?.sheet) {
+        // A 200 without the updated sheet would either show stale values or
+        // drop the operator's input, so keep editing and report locally.
+        setEditError(t('shipyardAcceptance.errors.generic'));
+        return;
+      }
+      setDetailState({ loading: false, sheet: data.sheet, error: '' });
+      setEditing(false);
+      setEditFields({});
+      setEditItems([]);
+      setEditNote('');
+      setEditError('');
+      setEditNotice({ type: 'success', message: t('shipyardAcceptance.edit.success') });
+    } catch {
+      if (editSessionRef.current !== session) return;
+      setEditError(t('shipyardAcceptance.errors.generic'));
+    } finally {
+      if (editSessionRef.current === session) setEditBusy(false);
+      // item_count may have changed even when the response arrived after the
+      // modal was closed or reopened, so refresh the list either way.
+      if (saved) setReloadToken((value) => value + 1);
+    }
   }
 
   function manifestLabel(manifestIdValue) {
@@ -641,6 +855,30 @@ export default function ShipyardAcceptance() {
           })}
           onClose={closeDetail}
           size="wide"
+          footer={
+            !detailState.loading && !detailState.error && detailSheet
+              ? (
+                editing ? (
+                  <>
+                    <button className="btn" onClick={cancelEdit} disabled={editBusy}>
+                      {t('shipyardAcceptance.edit.cancel')}
+                    </button>
+                    <button className="btn btn-primary" onClick={saveEdit} disabled={editBusy}>
+                      {editBusy
+                        ? t('shipyardAcceptance.edit.saving')
+                        : t('shipyardAcceptance.edit.save')}
+                    </button>
+                  </>
+                ) : (
+                  canWrite ? (
+                    <button className="btn" onClick={startEdit}>
+                      {t('shipyardAcceptance.edit.action')}
+                    </button>
+                  ) : null
+                )
+              )
+              : null
+          }
         >
           {detailState.loading && <div>{t('common.loading')}</div>}
           {!detailState.loading && detailState.error && (
@@ -650,6 +888,20 @@ export default function ShipyardAcceptance() {
           )}
           {!detailState.loading && !detailState.error && detailSheet && (
             <>
+              {editNotice && (
+                <div
+                  className={`shipyard-notice shipyard-notice-${editNotice.type}`}
+                  role="status"
+                >
+                  <span>{editNotice.message}</span>
+                </div>
+              )}
+              {editError && (
+                <div role="alert" className="form-error">
+                  {editError}
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 320px', minWidth: 280 }}>
                   <h3>{t('shipyardAcceptance.detail.image')}</h3>
@@ -680,12 +932,131 @@ export default function ShipyardAcceptance() {
                       {manifestLabel(detailSheet.manifest_id)}
                     </span>
                   </div>
-                  <ParsedFields fields={detailSheet.parsed?.fields} />
+                  {editing ? (
+                    <div className="detail-grid detail-grid-2col">
+                      {FIELD_KEYS.map((key) => {
+                        const label = t(`shipyardAcceptance.fields.${key}`);
+                        return (
+                          <Fragment key={key}>
+                            <span className="detail-label">{label}</span>
+                            {key === 'urgent' ? (
+                              <label
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={!!editFields.urgent}
+                                  aria-label={label}
+                                  disabled={editBusy}
+                                  onChange={(event) => setEditFields((previous) => ({
+                                    ...previous,
+                                    urgent: event.target.checked,
+                                  }))}
+                                />
+                                <span>
+                                  {editFields.urgent
+                                    ? t('shipyardAcceptance.yes')
+                                    : t('shipyardAcceptance.no')}
+                                </span>
+                              </label>
+                            ) : (
+                              <input
+                                className="input"
+                                type="text"
+                                value={editFields[key] ?? ''}
+                                aria-label={label}
+                                disabled={editBusy}
+                                onChange={(event) => setEditFields((previous) => ({
+                                  ...previous,
+                                  [key]: event.target.value,
+                                }))}
+                              />
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <ParsedFields fields={detailSheet.parsed?.fields} />
+                  )}
                 </div>
               </div>
 
               <h3>{t('shipyardAcceptance.detail.items')}</h3>
-              <ParsedItems items={detailSheet.parsed?.items} />
+              {editing ? (
+                editItems.length === 0 ? (
+                  <p className="settings-note">
+                    {t('shipyardAcceptance.result.emptyItems')}
+                  </p>
+                ) : (
+                  <div className="data-table-wrapper" style={{ overflowX: 'auto' }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          {ITEM_KEYS.map((key) => (
+                            <th key={key}>{t(`shipyardAcceptance.itemColumns.${key}`)}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {editItems.map((row, index) => (
+                          <tr key={index}>
+                            {ITEM_KEYS.map((key) => {
+                              const label = `${t(`shipyardAcceptance.itemColumns.${key}`)} `
+                                + `${index + 1}`;
+                              return (
+                                <td key={key}>
+                                  <input
+                                    className="input"
+                                    type={QUANTITY_KEYS.has(key) ? 'number' : 'text'}
+                                    value={row[key] ?? ''}
+                                    aria-label={label}
+                                    disabled={editBusy}
+                                    onChange={(event) => updateEditItem(
+                                      index,
+                                      key,
+                                      event.target.value,
+                                    )}
+                                    style={{
+                                      width: '100%',
+                                      minWidth: QUANTITY_KEYS.has(key) ? 72 : 100,
+                                    }}
+                                  />
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              ) : (
+                <ParsedItems items={detailSheet.parsed?.items} />
+              )}
+
+              {editing && (
+                <div className="form-group" style={{ marginTop: 12 }}>
+                  <label>
+                    <span>{t('shipyardAcceptance.edit.revisionNote')}</span>
+                    <textarea
+                      className="input"
+                      value={editNote}
+                      aria-label={t('shipyardAcceptance.edit.revisionNote')}
+                      disabled={editBusy}
+                      onChange={(event) => setEditNote(event.target.value)}
+                      placeholder={t('shipyardAcceptance.edit.revisionNotePlaceholder')}
+                      rows={2}
+                      style={{ width: '100%', resize: 'vertical' }}
+                    />
+                  </label>
+                  <p className="settings-note">
+                    {t('shipyardAcceptance.edit.noteCounter', {
+                      count: Array.from(editNote).length,
+                    })}
+                  </p>
+                </div>
+              )}
 
               <h3>{t('shipyardAcceptance.detail.warnings')}</h3>
               <WarningsList
