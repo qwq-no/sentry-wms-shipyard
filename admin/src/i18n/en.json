@@ -2417,6 +2417,27 @@
       "cancelOrderFailed": "Failed to cancel order"
     }
   },
+  "shortage": {
+    "title": "Report shortage",
+    "note": "Reporting a shortage updates the ticket's shortage status and records who reported it.",
+    "status": "Shortage status",
+    "statusReported": "Reported to factory",
+    "statusInTransit": "Factory restock in transit",
+    "noteLabel": "Note",
+    "notePlaceholder": "Describe the shortage and the follow-up plan",
+    "noteRequired": "Please enter a shortage note.",
+    "noteTooLong": "The note must be 500 characters or fewer.",
+    "submit": "Submit report",
+    "submitting": "Submitting",
+    "success": "Shortage for ticket {{ticketNo}} has been reported.",
+    "errors": {
+      "stateConflict": "This ticket is fully received, so no shortage report is needed.",
+      "notFound": "This ticket no longer exists. Refresh and try again.",
+      "validation": "The shortage report is invalid. Check the status and note.",
+      "refreshFailed": "The shortage was reported, but refreshing the details failed. Refresh the page manually.",
+      "forbidden": "Your account does not have permission to report shortages."
+    }
+  },
   "shipyardInbound": {
     "title": "Inbound Manifest Import",
     "warehouseRequired": "Select a warehouse at the top first.",
@@ -2493,6 +2514,23 @@
       "submit": "Confirm void",
       "submitting": "Voiding…",
       "success": "Manifest {{manifestNo}} has been voided."
+    },
+    "tickets": {
+      "title": "Cargo tickets and shortages",
+      "note": "Tickets generated for this manifest, with receipt and shortage status.",
+      "report": "Report shortage",
+      "columns": {
+        "ticketNo": "Ticket no.",
+        "declared": "Planned",
+        "received": "Received",
+        "short": "Short",
+        "onHand": "On hand",
+        "pallets": "Pallets",
+        "location": "Location path",
+        "status": "Ticket status",
+        "shortageStatus": "Shortage status",
+        "actions": "Actions"
+      }
     },
     "errors": {
       "generic": "Something went wrong. Please try again.",

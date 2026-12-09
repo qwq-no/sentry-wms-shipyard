@@ -544,6 +544,7 @@ export default function ShipyardInventory() {
                 onPageChange={setPage}
                 onRowClick={openDetail}
                 emptyMessage={t('shipyardInventory.list.empty')}
+                exportable={false}
               />
             )}
           </section>

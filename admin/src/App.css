@@ -1264,6 +1264,10 @@ a {
   margin-bottom: 0;
 }
 
+.shipyard-tickets {
+  margin-top: 16px;
+}
+
 .shipyard-actions {
   display: flex;
   align-items: center;

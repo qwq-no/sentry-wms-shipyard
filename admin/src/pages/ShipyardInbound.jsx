@@ -24,6 +24,9 @@ const ERROR_KEY_BY_CODE = {
   manifest_parse_failed: 'shipyardInbound.errors.manifestParseFailed',
   manifest_state_conflict: 'shipyardInbound.errors.manifestStateConflict',
   role_forbidden: 'shipyardInbound.errors.forbidden',
+  shortage_state_conflict: 'shortage.errors.stateConflict',
+  ticket_not_found: 'shortage.errors.notFound',
+  shipyard_validation_error: 'shortage.errors.validation',
 };
 
 function formatDateTime(value) {
@@ -76,6 +79,10 @@ export default function ShipyardInbound() {
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState('');
   const [voidError, setVoidError] = useState('');
+  const [shortageTicket, setShortageTicket] = useState(null);
+  const [shortageStatus, setShortageStatus] = useState('REPORTED');
+  const [shortageNote, setShortageNote] = useState('');
+  const [shortageError, setShortageError] = useState('');
 
   const describeError = useCallback(async (response) => {
     let data = null;
@@ -298,6 +305,82 @@ export default function ShipyardInbound() {
     }
   }
 
+  function openShortage(ticket) {
+    setShortageTicket(ticket);
+    setShortageStatus('REPORTED');
+    setShortageNote('');
+    setShortageError('');
+  }
+
+  async function refreshSelected() {
+    const manifestId = selected?.manifest?.manifest_id;
+    if (!manifestId) return;
+    const requestId = openRequestRef.current + 1;
+    openRequestRef.current = requestId;
+    try {
+      const response = await api.get(
+        `/shipyard/inbound/manifests/${manifestId}`,
+      );
+      if (requestId !== openRequestRef.current) return;
+      if (!response.ok) {
+        setNotice({
+          type: 'error',
+          message: t('shortage.errors.refreshFailed'),
+        });
+        return;
+      }
+      const data = await response.json();
+      if (requestId !== openRequestRef.current) return;
+      setSelected(data);
+    } catch {
+      if (requestId === openRequestRef.current) {
+        setNotice({
+          type: 'error',
+          message: t('shortage.errors.refreshFailed'),
+        });
+      }
+    }
+  }
+
+  async function submitShortage() {
+    if (busy || !shortageTicket) return;
+    const note = shortageNote.trim();
+    if (!note) {
+      setShortageError(t('shortage.noteRequired'));
+      return;
+    }
+    if ([...note].length > 500) {
+      setShortageError(t('shortage.noteTooLong'));
+      return;
+    }
+    setBusy('shortage');
+    setShortageError('');
+    try {
+      const response = await api.put(
+        `/shipyard/inbound/tickets/${shortageTicket.ticket_id}/shortage`,
+        { status: shortageStatus, note },
+      );
+      if (!response.ok) {
+        // The modal still covers the page, so failures render inside it.
+        setShortageError(response.status === 403
+          ? t('shortage.errors.forbidden')
+          : await describeError(response));
+        return;
+      }
+      const ticketNo = shortageTicket.ticket_no;
+      setShortageTicket(null);
+      setNotice({
+        type: 'success',
+        message: t('shortage.success', { ticketNo }),
+      });
+      await refreshSelected();
+    } catch {
+      setShortageError(t('shipyardInbound.errors.generic'));
+    } finally {
+      setBusy('');
+    }
+  }
+
   const listColumns = [
     {
       key: 'status',
@@ -367,7 +450,67 @@ export default function ShipyardInbound() {
     },
   ];
 
+  const ticketColumns = [
+    { key: 'ticket_no', label: t('shipyardInbound.tickets.columns.ticketNo') },
+    {
+      key: 'declared_quantity',
+      label: t('shipyardInbound.tickets.columns.declared'),
+      render: (ticket) => ticket.declared_quantity ?? '—',
+    },
+    {
+      key: 'received_quantity',
+      label: t('shipyardInbound.tickets.columns.received'),
+      render: (ticket) => ticket.received_quantity ?? '—',
+    },
+    {
+      key: 'short_quantity',
+      label: t('shipyardInbound.tickets.columns.short'),
+      render: (ticket) => ticket.short_quantity ?? '—',
+    },
+    {
+      key: 'on_hand_quantity',
+      label: t('shipyardInbound.tickets.columns.onHand'),
+      render: (ticket) => ticket.on_hand_quantity ?? '—',
+    },
+    {
+      key: 'pallet_count',
+      label: t('shipyardInbound.tickets.columns.pallets'),
+      render: (ticket) => ticket.pallet_count ?? '—',
+    },
+    {
+      key: 'location_path_snapshot',
+      label: t('shipyardInbound.tickets.columns.location'),
+      render: (ticket) => ticket.location_path_snapshot || '—',
+    },
+    {
+      key: 'status',
+      label: t('shipyardInbound.tickets.columns.status'),
+      render: (ticket) => <StatusTag value={ticket.status} />,
+    },
+    {
+      key: 'shortage_status',
+      label: t('shipyardInbound.tickets.columns.shortageStatus'),
+      render: (ticket) => ticket.shortage_status || '—',
+    },
+    {
+      key: 'actions',
+      label: t('shipyardInbound.tickets.columns.actions'),
+      render: (ticket) => (
+        canWrite && Number(ticket.short_quantity) > 0 ? (
+          <button
+            className="btn btn-sm"
+            onClick={() => openShortage(ticket)}
+            disabled={!!busy}
+          >
+            {t('shipyardInbound.tickets.report')}
+          </button>
+        ) : '—'
+      ),
+    },
+  ];
+
   const validation = selected?.validation;
+  const shortageBusy = busy === 'shortage';
   const blockingErrors = validation?.blocking_errors || [];
   const status = selected?.manifest?.status;
 
@@ -626,6 +769,22 @@ export default function ShipyardInbound() {
             rowKey="line_id"
             emptyMessage={t('shipyardInbound.list.emptyLines')}
           />
+
+          {!!selected.tickets?.length && (
+            <div className="shipyard-tickets">
+              <div className="shipyard-section-heading">
+                <div>
+                  <h3>{t('shipyardInbound.tickets.title')}</h3>
+                  <p className="settings-note">{t('shipyardInbound.tickets.note')}</p>
+                </div>
+              </div>
+              <DataTable
+                columns={ticketColumns}
+                data={selected.tickets}
+                rowKey="ticket_id"
+              />
+            </div>
+          )}
         </section>
       )}
 
@@ -665,6 +824,72 @@ export default function ShipyardInbound() {
             />
           </label>
           {voidError && <div className="shipyard-error-text">{voidError}</div>}
+        </Modal>
+      )}
+
+      {shortageTicket && (
+        <Modal
+          title={t('shortage.title')}
+          onClose={shortageBusy ? undefined : () => setShortageTicket(null)}
+          footer={(
+            <>
+              <button
+                className="btn"
+                onClick={shortageBusy ? undefined : () => setShortageTicket(null)}
+                disabled={shortageBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={submitShortage}
+                disabled={!!busy}
+              >
+                {busy === 'shortage'
+                  ? t('shortage.submitting')
+                  : t('shortage.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">{t('shortage.note')}</p>
+          <div role="radiogroup" aria-label={t('shortage.status')}>
+            <label>
+              <input
+                type="radio"
+                name="shortage-status"
+                value="REPORTED"
+                checked={shortageStatus === 'REPORTED'}
+                onChange={() => setShortageStatus('REPORTED')}
+              />
+              {t('shortage.statusReported')}
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="shortage-status"
+                value="IN_TRANSIT"
+                checked={shortageStatus === 'IN_TRANSIT'}
+                onChange={() => setShortageStatus('IN_TRANSIT')}
+              />
+              {t('shortage.statusInTransit')}
+            </label>
+          </div>
+          <label>
+            <span>{t('shortage.noteLabel')}</span>
+            <input
+              className="input"
+              value={shortageNote}
+              maxLength={500}
+              onChange={(event) => {
+                setShortageNote(event.target.value);
+                setShortageError('');
+              }}
+              placeholder={t('shortage.notePlaceholder')}
+              aria-label={t('shortage.noteLabel')}
+            />
+          </label>
+          {shortageError && <div className="shipyard-error-text">{shortageError}</div>}
         </Modal>
       )}
     </div>

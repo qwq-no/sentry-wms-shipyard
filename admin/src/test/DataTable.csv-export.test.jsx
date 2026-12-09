@@ -23,13 +23,14 @@ function StatusTag({ status }) {
   return <span data-testid={`status-${status}`}>{status}</span>;
 }
 
-function renderTable(columns, data) {
+function renderTable(columns, data, props = {}) {
   return render(
     <DataTable
       columns={columns}
       data={data}
       pagination={{ page: 1, pages: 1, total: data.length }}
       onPageChange={() => {}}
+      {...props}
     />
   );
 }
@@ -127,5 +128,21 @@ describe('DataTable CSV export', () => {
     const csv = captureExportedCsv(getByText('导出 CSV'));
 
     expect(csv).toContain('CLOSED');
+  });
+
+  it('hides the export button when exportable is false', () => {
+    const columns = [{ key: 'sku', label: 'SKU' }];
+    const data = [{ sku: 'A-1' }];
+    const { queryByRole } = renderTable(columns, data, { exportable: false });
+
+    expect(queryByRole('button', { name: /CSV/i })).toBeNull();
+  });
+
+  it('keeps the export button when exportable is not set', () => {
+    const columns = [{ key: 'sku', label: 'SKU' }];
+    const data = [{ sku: 'A-1' }];
+    const { getByRole } = renderTable(columns, data);
+
+    expect(getByRole('button', { name: /CSV/i })).toBeInTheDocument();
   });
 });

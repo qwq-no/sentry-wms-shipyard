@@ -98,6 +98,7 @@ export default function DataTable({
   sortKey,
   sortDir,
   onSort,
+  exportable = true,
 }) {
   const { t } = useTranslation();
   const emptyText = emptyMessage ?? t('common.noRecords');
@@ -197,9 +198,11 @@ export default function DataTable({
             })}
           </span>
           <div className="pagination-buttons">
-            <button className="btn-sm btn" onClick={exportCSV} style={{ marginRight: 8 }}>
-              {t('common.exportCsv')}
-            </button>
+            {exportable && (
+              <button className="btn-sm btn" onClick={exportCSV} style={{ marginRight: 8 }}>
+                {t('common.exportCsv')}
+              </button>
+            )}
             <button
               className="pagination-btn"
               disabled={pagination.page <= 1}

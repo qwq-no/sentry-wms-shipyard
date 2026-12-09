@@ -2417,6 +2417,27 @@
       "cancelOrderFailed": "取消订单失败"
     }
   },
+  "shortage": {
+    "title": "报送缺件",
+    "note": "报送后将更新该票货的缺件状态，并记录报送人。",
+    "status": "缺件状态",
+    "statusReported": "已报工厂",
+    "statusInTransit": "工厂补货在途",
+    "noteLabel": "备注",
+    "notePlaceholder": "请说明缺件情况与后续安排",
+    "noteRequired": "请填写缺件备注。",
+    "noteTooLong": "备注不能超过 500 个字符。",
+    "submit": "提交报送",
+    "submitting": "提交中",
+    "success": "票号 {{ticketNo}} 的缺件已报送。",
+    "errors": {
+      "stateConflict": "票货已全部到货，不需要登记缺件。",
+      "notFound": "票货不存在，请刷新后重试。",
+      "validation": "缺件报送内容不合法，请检查状态与备注。",
+      "refreshFailed": "缺件已报送，但详情刷新失败，请手动刷新。",
+      "forbidden": "当前账号没有报送缺件的权限。"
+    }
+  },
   "shipyardInbound": {
     "title": "到货清单导入",
     "warehouseRequired": "请先在顶部选择仓库",
@@ -2493,6 +2514,23 @@
       "submit": "确认作废",
       "submitting": "作废中…",
       "success": "清单 {{manifestNo}} 已作废。"
+    },
+    "tickets": {
+      "title": "票货与缺件",
+      "note": "该清单生成的票货，以及收货与缺件状态。",
+      "report": "报送缺件",
+      "columns": {
+        "ticketNo": "票号",
+        "declared": "计划",
+        "received": "已收",
+        "short": "缺件",
+        "onHand": "在库",
+        "pallets": "托盘数",
+        "location": "区域路径",
+        "status": "票货状态",
+        "shortageStatus": "缺件状态",
+        "actions": "操作"
+      }
     },
     "errors": {
       "generic": "操作失败，请稍后重试。",
