@@ -45,6 +45,7 @@
     "putaway": "Put-away",
     "sales-orders": "Sales Orders",
     "shipyard-outbound": "Shipyard Outbound",
+    "shipyard-inbound": "Shipyard Inbound",
     "pos-activity": "POS Activity",
     "fraud": "Fraud",
     "backorders": "Backorders",
@@ -104,6 +105,7 @@
     "posActivity": "Could not load POS activity.",
     "fraud": "Could not load fraud queue.",
     "shipyardOutbound": "Could not load shipyard outbound documents.",
+    "shipyardInbound": "Could not load inbound manifests.",
     "shipyardSettings": "Could not load shipyard settings.",
     "backorders": "Could not load backorders.",
     "returns": "Could not load returns.",
@@ -2411,6 +2413,102 @@
       "adminPickFailed": "Admin pick failed",
       "adminShipFailed": "Admin ship failed",
       "cancelOrderFailed": "Failed to cancel order"
+    }
+  },
+  "shipyardInbound": {
+    "title": "Inbound Manifest Import",
+    "warehouseRequired": "Select a warehouse at the top first.",
+    "readOnly": "Your account can view inbound manifests but cannot import or void them.",
+    "refresh": "Refresh",
+    "upload": {
+      "title": "Import a shipping manifest",
+      "note": "Accepts a shipyard shipping manifest in .xlsx. Manifest no., manufacturer and expected arrival date are optional; a manifest number is generated when it is blank.",
+      "manifestNo": "Manifest no. (optional)",
+      "manifestNoPlaceholder": "e.g. IN-20261209-001",
+      "manufacturer": "Manufacturer (optional)",
+      "manufacturerPlaceholder": "e.g. Jiangnan Shipyard",
+      "expectedArrivalDate": "Expected arrival date (optional)",
+      "dropHint": "Drag the shipping manifest here or click to choose a file",
+      "dropNote": "Only .xlsx files are supported",
+      "submit": "Parse manifest",
+      "submitting": "Parsing…",
+      "success": "Parsed {{lines}} lines across {{ships}} ships, {{quantity}} units in total."
+    },
+    "preview": {
+      "title": "Manifest preview",
+      "confirm": "Confirm import",
+      "confirming": "Importing…",
+      "void": "Void",
+      "download": "Download source file",
+      "confirmSuccess": "Manifest {{manifestNo}} has been confirmed.",
+      "zoneMissing": "These ships have no primary inbound zone: {{shipNos}}",
+      "bindingMissing": "{{rows}} lines have ship/engineering/drawing binding issues:",
+      "bindingLine": "Row {{row}} (ship {{shipNo}}, drawing {{drawingNo}})",
+      "openSettings": "Configure ship zones"
+    },
+    "blocking": {
+      "ZONE_CONFIGURATION_REQUIRED": "Ship zones are not configured",
+      "BINDING_CONFIGURATION_REQUIRED": "Ship bindings are incomplete",
+      "unknown": "The manifest has blocking issues"
+    },
+    "bindingStatus": {
+      "MATCHED": "Matched",
+      "MISMATCH": "Mismatch",
+      "NOT_CONFIGURED": "Not configured",
+      "AMBIGUOUS": "Ambiguous"
+    },
+    "columns": {
+      "status": "Status",
+      "manifestNo": "Manifest no.",
+      "expectedArrival": "Expected arrival date",
+      "lineCount": "Lines",
+      "shipCount": "Ships",
+      "totalQuantity": "Total units",
+      "createdBy": "Created by",
+      "createdAt": "Created at",
+      "sourceRow": "Source row",
+      "shipNo": "Ship no.",
+      "engineeringNo": "Engineering no.",
+      "drawingNo": "Drawing no.",
+      "itemName": "Item",
+      "spec": "Spec",
+      "quantity": "Quantity",
+      "zone": "Target zone",
+      "zoneMissing": "Not configured"
+    },
+    "list": {
+      "title": "Inbound manifests",
+      "note": "Click a row to load its details; confirmed manifests stay available for receiving progress.",
+      "empty": "No inbound manifests yet.",
+      "emptyLines": "This manifest has no lines."
+    },
+    "void": {
+      "title": "Void inbound manifest",
+      "note": "A voided manifest can no longer be confirmed. The source file is kept.",
+      "reason": "Void reason",
+      "reasonPlaceholder": "Enter the reason for voiding",
+      "reasonRequired": "A void reason is required.",
+      "submit": "Confirm void",
+      "submitting": "Voiding…",
+      "success": "Manifest {{manifestNo}} has been voided."
+    },
+    "errors": {
+      "generic": "Something went wrong. Please try again.",
+      "invalidExpectedArrivalDate": "The expected arrival date must be in YYYY-MM-DD format.",
+      "fileTooLarge": "The file is too large. Compress or split it and try again.",
+      "unsupportedFileType": "Only .xlsx shipping manifests are accepted.",
+      "duplicateManifestFile": "This file has already been imported. Find the existing manifest in the list.",
+      "emptyFile": "The file is empty. Re-export it and try again.",
+      "manifestParseFailed": "The manifest could not be parsed. Make sure it uses the standard template.",
+      "manifestStateConflict": "The manifest status has changed. Refresh and try again.",
+      "forbidden": "Your account does not have permission to import inbound manifests."
+    },
+    "status": {
+      "PARSED": "Parsed",
+      "CONFIRMED": "Confirmed",
+      "PARTIAL": "Partially received",
+      "CLOSED": "Closed",
+      "VOID": "Voided"
     }
   }
 }

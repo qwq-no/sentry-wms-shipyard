@@ -45,6 +45,7 @@
     "putaway": "上架",
     "sales-orders": "销售订单",
     "shipyard-outbound": "船厂正式出库",
+    "shipyard-inbound": "船厂到货导入",
     "pos-activity": "POS 活动",
     "fraud": "反欺诈",
     "backorders": "缺货补单",
@@ -104,6 +105,7 @@
     "posActivity": "无法加载 POS 活动。",
     "fraud": "无法加载反欺诈队列。",
     "shipyardOutbound": "无法加载船厂正式出库单据。",
+    "shipyardInbound": "无法加载到货清单。",
     "shipyardSettings": "无法加载船厂后台设置。",
     "backorders": "无法加载缺货补单。",
     "returns": "无法加载退货。",
@@ -2411,6 +2413,102 @@
       "adminPickFailed": "管理员拣货失败",
       "adminShipFailed": "管理员发货失败",
       "cancelOrderFailed": "取消订单失败"
+    }
+  },
+  "shipyardInbound": {
+    "title": "到货清单导入",
+    "warehouseRequired": "请先在顶部选择仓库",
+    "readOnly": "当前账号只能查看到货清单，不能导入或作废。",
+    "refresh": "刷新",
+    "upload": {
+      "title": "导入到货清单",
+      "note": "支持船厂发货清单 .xlsx；清单号、厂家和预计到货日期可留空，清单号留空时由系统自动生成。",
+      "manifestNo": "清单号（可选）",
+      "manifestNoPlaceholder": "例如 IN-20261209-001",
+      "manufacturer": "厂家（可选）",
+      "manufacturerPlaceholder": "例如 江南造船",
+      "expectedArrivalDate": "预计到货日期（可选）",
+      "dropHint": "将发货清单拖到这里，或点击选择文件",
+      "dropNote": "仅支持 .xlsx 格式",
+      "submit": "识别清单",
+      "submitting": "识别中…",
+      "success": "已识别 {{lines}} 行、{{ships}} 个船号，共 {{quantity}} 件。"
+    },
+    "preview": {
+      "title": "到货清单预览",
+      "confirm": "确认导入",
+      "confirming": "导入中…",
+      "void": "作废",
+      "download": "下载原文件",
+      "confirmSuccess": "清单 {{manifestNo}} 已确认导入。",
+      "zoneMissing": "以下船号未配置主入库区域：{{shipNos}}",
+      "bindingMissing": "{{rows}} 行存在船号/工程号/制作图绑定问题：",
+      "bindingLine": "第 {{row}} 行（船号 {{shipNo}}，制作图 {{drawingNo}}）",
+      "openSettings": "去配置船号与区域"
+    },
+    "blocking": {
+      "ZONE_CONFIGURATION_REQUIRED": "船号缺少区域配置",
+      "BINDING_CONFIGURATION_REQUIRED": "船号绑定不完整",
+      "unknown": "清单存在阻断项"
+    },
+    "bindingStatus": {
+      "MATCHED": "匹配",
+      "MISMATCH": "冲突",
+      "NOT_CONFIGURED": "未配置",
+      "AMBIGUOUS": "存在歧义"
+    },
+    "columns": {
+      "status": "状态",
+      "manifestNo": "清单号",
+      "expectedArrival": "预计到货日期",
+      "lineCount": "行数",
+      "shipCount": "船号数",
+      "totalQuantity": "总件数",
+      "createdBy": "创建人",
+      "createdAt": "创建时间",
+      "sourceRow": "来源行号",
+      "shipNo": "船号",
+      "engineeringNo": "工程号",
+      "drawingNo": "制作图",
+      "itemName": "品名",
+      "spec": "规格",
+      "quantity": "数量",
+      "zone": "指定区域",
+      "zoneMissing": "未配置"
+    },
+    "list": {
+      "title": "到货清单",
+      "note": "点击任意一行加载清单详情；已确认的清单可继续查看收货进度。",
+      "empty": "还没有导过到货清单",
+      "emptyLines": "该清单没有明细行。"
+    },
+    "void": {
+      "title": "作废到货清单",
+      "note": "作废后该清单不能再确认导入，原文件仍会保留。",
+      "reason": "作废原因",
+      "reasonPlaceholder": "请填写作废原因",
+      "reasonRequired": "请填写作废原因。",
+      "submit": "确认作废",
+      "submitting": "作废中…",
+      "success": "清单 {{manifestNo}} 已作废。"
+    },
+    "errors": {
+      "generic": "操作失败，请稍后重试。",
+      "invalidExpectedArrivalDate": "预计到货日期格式不正确，请使用 YYYY-MM-DD。",
+      "fileTooLarge": "文件过大，请压缩或拆分后再上传。",
+      "unsupportedFileType": "只接受 .xlsx 格式的发货清单。",
+      "duplicateManifestFile": "该文件已经导入过，请在列表中找到原清单。",
+      "emptyFile": "文件内容为空，请重新导出后再上传。",
+      "manifestParseFailed": "清单解析失败，请确认使用固定模板。",
+      "manifestStateConflict": "清单状态已变化，请刷新后重试。",
+      "forbidden": "当前账号没有到货清单导入权限。"
+    },
+    "status": {
+      "PARSED": "已解析",
+      "CONFIRMED": "已确认",
+      "PARTIAL": "部分收货",
+      "CLOSED": "已关闭",
+      "VOID": "已作废"
     }
   }
 }

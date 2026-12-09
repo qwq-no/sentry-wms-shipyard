@@ -1,0 +1,672 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../api.js';
+import DataTable from '../components/DataTable.jsx';
+import Modal from '../components/Modal.jsx';
+import PageHeader from '../components/PageHeader.jsx';
+import { friendlyError } from '../utils/friendlyError.js';
+import { useAuth } from '../auth.jsx';
+import { useWarehouse } from '../warehouse.jsx';
+
+const MANIFEST_EDIT_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+
+// Backend error codes from api/routes/shipyard/inbound.py,
+// api/routes/shipyard/__init__.py and api/services/shipyard/errors.py.
+// Anything unmapped falls through to friendlyError(), which never echoes the
+// raw backend `error` text.
+const ERROR_KEY_BY_CODE = {
+  invalid_expected_arrival_date: 'shipyardInbound.errors.invalidExpectedArrivalDate',
+  file_too_large: 'shipyardInbound.errors.fileTooLarge',
+  unsupported_file_type: 'shipyardInbound.errors.unsupportedFileType',
+  unsupported_media_type: 'shipyardInbound.errors.unsupportedFileType',
+  duplicate_manifest_file: 'shipyardInbound.errors.duplicateManifestFile',
+  empty_file: 'shipyardInbound.errors.emptyFile',
+  manifest_parse_failed: 'shipyardInbound.errors.manifestParseFailed',
+  manifest_state_conflict: 'shipyardInbound.errors.manifestStateConflict',
+  role_forbidden: 'shipyardInbound.errors.forbidden',
+};
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
+    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+function lineIsAbnormal(line) {
+  return line.zone_status === 'MISSING' || line.binding?.status !== 'MATCHED';
+}
+
+function StatusTag({ value }) {
+  const { t } = useTranslation();
+  if (!value) return <span>—</span>;
+  return (
+    <span className={`shipyard-status shipyard-status-${String(value).toLowerCase()}`}>
+      {t(`shipyardInbound.status.${value}`, { defaultValue: value })}
+    </span>
+  );
+}
+
+export default function ShipyardInbound() {
+  const { t } = useTranslation();
+  const { warehouseId } = useWarehouse();
+  const auth = useAuth();
+  const canWrite = MANIFEST_EDIT_ROLES.includes(auth?.user?.role);
+
+  const fileRef = useRef(null);
+  // Guards the detail load against out-of-order responses when an operator
+  // clicks several manifest rows in a row.
+  const openRequestRef = useRef(0);
+  // Tracks the warehouse the current selection belongs to, so the list effect
+  // only clears the preview when the warehouse actually changed (not when the
+  // effect re-runs because a translation dependency changed).
+  const lastWarehouseRef = useRef(warehouseId);
+  const [manifests, setManifests] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [file, setFile] = useState(null);
+  const [manifestNo, setManifestNo] = useState('');
+  const [manufacturerName, setManufacturerName] = useState('');
+  const [expectedArrivalDate, setExpectedArrivalDate] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState(null);
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidError, setVoidError] = useState('');
+
+  const describeError = useCallback(async (response) => {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    const key = data?.error ? ERROR_KEY_BY_CODE[data.error] : null;
+    if (key) return t(key);
+    if (response?.status === 403) return t('shipyardInbound.errors.forbidden');
+    return friendlyError(data, t('shipyardInbound.errors.generic'));
+  }, [t]);
+
+  const loadList = useCallback(async (isCancelled = () => false) => {
+    if (!warehouseId) {
+      if (!isCancelled()) {
+        setManifests([]);
+        setLoading(false);
+      }
+      return;
+    }
+    setLoading(true);
+    try {
+      const response = await api.get(
+        `/shipyard/inbound/manifests?warehouse_id=${warehouseId}&limit=200`,
+      );
+      if (isCancelled()) return;
+      if (!response.ok) {
+        setNotice({ type: 'error', message: await describeError(response) });
+        return;
+      }
+      const data = await response.json();
+      if (!isCancelled()) setManifests(data.manifests || []);
+    } catch {
+      if (!isCancelled()) {
+        setNotice({ type: 'error', message: t('shipyardInbound.errors.generic') });
+      }
+    } finally {
+      if (!isCancelled()) setLoading(false);
+    }
+  }, [warehouseId, describeError, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    // Deferred one microtask so the effect body itself never calls setState
+    // synchronously (react-hooks/set-state-in-effect).
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (lastWarehouseRef.current !== warehouseId) {
+        lastWarehouseRef.current = warehouseId;
+        // The previous warehouse's detail and notices must not stay on screen.
+        setSelected(null);
+        setNotice(null);
+      }
+      loadList(() => cancelled);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadList, warehouseId]);
+
+  function acceptFile(next) {
+    if (!next) return;
+    if (!next.name.toLowerCase().endsWith('.xlsx')) {
+      setNotice({
+        type: 'error',
+        message: t('shipyardInbound.errors.unsupportedFileType'),
+      });
+      return;
+    }
+    setFile(next);
+    setNotice(null);
+  }
+
+  async function previewManifest() {
+    if (busy || !warehouseId || !file) return;
+    setBusy('preview');
+    setNotice(null);
+    try {
+      const form = new FormData();
+      form.append('warehouse_id', String(warehouseId));
+      form.append('file', file);
+      if (manifestNo.trim()) form.append('manifest_no', manifestNo.trim());
+      if (manufacturerName.trim()) {
+        form.append('manufacturer_name', manufacturerName.trim());
+      }
+      if (expectedArrivalDate) {
+        form.append('expected_arrival_date', expectedArrivalDate);
+      }
+      const response = await api.postForm(
+        '/shipyard/inbound/manifests/preview',
+        form,
+      );
+      if (!response.ok) {
+        setNotice({ type: 'error', message: await describeError(response) });
+        return;
+      }
+      const data = await response.json();
+      setSelected(data);
+      setFile(null);
+      setManifestNo('');
+      setManufacturerName('');
+      setExpectedArrivalDate('');
+      if (fileRef.current) fileRef.current.value = '';
+      const summary = data.validation?.summary || {};
+      const hasBlocking = !!data.validation?.blocking_errors?.length;
+      setNotice({
+        type: hasBlocking ? 'warning' : 'success',
+        message: t('shipyardInbound.upload.success', {
+          lines: summary.line_count ?? 0,
+          ships: summary.ship_count ?? 0,
+          quantity: summary.total_quantity ?? '0',
+        }),
+      });
+      await loadList();
+    } catch {
+      setNotice({ type: 'error', message: t('shipyardInbound.errors.generic') });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function openManifest(manifestId) {
+    if (busy) return;
+    const requestId = openRequestRef.current + 1;
+    openRequestRef.current = requestId;
+    setBusy(`open-${manifestId}`);
+    setNotice(null);
+    try {
+      const response = await api.get(
+        `/shipyard/inbound/manifests/${manifestId}`,
+      );
+      if (requestId !== openRequestRef.current) return;
+      if (!response.ok) {
+        setNotice({ type: 'error', message: await describeError(response) });
+        return;
+      }
+      const data = await response.json();
+      if (requestId !== openRequestRef.current) return;
+      setSelected(data);
+    } catch {
+      if (requestId === openRequestRef.current) {
+        setNotice({ type: 'error', message: t('shipyardInbound.errors.generic') });
+      }
+    } finally {
+      if (requestId === openRequestRef.current) setBusy('');
+    }
+  }
+
+  async function confirmManifest() {
+    if (busy || !selected?.validation?.can_confirm) return;
+    setBusy('confirm');
+    setNotice(null);
+    try {
+      const response = await api.post(
+        `/shipyard/inbound/manifests/${selected.manifest.manifest_id}/confirm`,
+        {},
+      );
+      if (!response.ok) {
+        setNotice({ type: 'error', message: await describeError(response) });
+        return;
+      }
+      const data = await response.json();
+      setSelected(data);
+      setNotice({
+        type: 'success',
+        message: t('shipyardInbound.preview.confirmSuccess', {
+          manifestNo: data.manifest?.manifest_no || '',
+        }),
+      });
+      await loadList();
+    } catch {
+      setNotice({ type: 'error', message: t('shipyardInbound.errors.generic') });
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function openVoid() {
+    setVoidReason('');
+    setVoidError('');
+    setVoidOpen(true);
+  }
+
+  async function submitVoid() {
+    if (busy || !selected) return;
+    const reason = voidReason.trim();
+    if (!reason) {
+      setVoidError(t('shipyardInbound.void.reasonRequired'));
+      return;
+    }
+    setBusy('void');
+    setVoidError('');
+    try {
+      const response = await api.post(
+        `/shipyard/inbound/manifests/${selected.manifest.manifest_id}/void`,
+        { reason },
+      );
+      if (!response.ok) {
+        // The modal is still covering the page, so the failure has to render
+        // inside the modal instead of the page-level notice.
+        setVoidError(await describeError(response));
+        return;
+      }
+      const data = await response.json();
+      setSelected(data);
+      setVoidOpen(false);
+      setNotice({
+        type: 'success',
+        message: t('shipyardInbound.void.success', {
+          manifestNo: data.manifest?.manifest_no || '',
+        }),
+      });
+      await loadList();
+    } catch {
+      setVoidError(t('shipyardInbound.errors.generic'));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const listColumns = [
+    {
+      key: 'status',
+      label: t('shipyardInbound.columns.status'),
+      render: (row) => <StatusTag value={row.status} />,
+    },
+    { key: 'manifest_no', label: t('shipyardInbound.columns.manifestNo') },
+    {
+      key: 'expected_arrival_date',
+      label: t('shipyardInbound.columns.expectedArrival'),
+      render: (row) => row.expected_arrival_date || '—',
+    },
+    { key: 'line_count', label: t('shipyardInbound.columns.lineCount') },
+    { key: 'total_quantity', label: t('shipyardInbound.columns.totalQuantity') },
+    { key: 'created_by', label: t('shipyardInbound.columns.createdBy') },
+    {
+      key: 'created_at',
+      label: t('shipyardInbound.columns.createdAt'),
+      render: (row) => formatDateTime(row.created_at),
+    },
+  ];
+
+  const lineColumns = [
+    {
+      key: 'source_row_no',
+      label: t('shipyardInbound.columns.sourceRow'),
+      render: (line) => (
+        <span className={lineIsAbnormal(line) ? 'shipyard-error-text' : ''}>
+          {line.source_row_no}
+        </span>
+      ),
+    },
+    { key: 'ship_no', label: t('shipyardInbound.columns.shipNo') },
+    {
+      key: 'engineering_no',
+      label: t('shipyardInbound.columns.engineeringNo'),
+      render: (line) => line.engineering_no || '—',
+    },
+    {
+      key: 'production_drawing_no',
+      label: t('shipyardInbound.columns.drawingNo'),
+      render: (line) => line.production_drawing_no || '—',
+    },
+    { key: 'item_name', label: t('shipyardInbound.columns.itemName') },
+    {
+      key: 'item_spec',
+      label: t('shipyardInbound.columns.spec'),
+      render: (line) => line.item_spec || '—',
+    },
+    {
+      key: 'declared_quantity',
+      label: t('shipyardInbound.columns.quantity'),
+      render: (line) => `${line.declared_quantity ?? ''} ${line.unit || ''}`.trim(),
+    },
+    {
+      key: 'zone',
+      label: t('shipyardInbound.columns.zone'),
+      render: (line) => (
+        line.suggested_bin?.location_path
+          ? <span>{line.suggested_bin.location_path}</span>
+          : (
+            <span className="shipyard-error-text">
+              {t('shipyardInbound.columns.zoneMissing')}
+            </span>
+          )
+      ),
+    },
+  ];
+
+  const validation = selected?.validation;
+  const blockingErrors = validation?.blocking_errors || [];
+  const status = selected?.manifest?.status;
+
+  return (
+    <div className="shipyard-page">
+      <PageHeader title={t('shipyardInbound.title')}>
+        <button
+          className="btn"
+          onClick={() => loadList()}
+          disabled={!warehouseId || loading || !!busy}
+        >
+          {loading ? t('common.loading') : t('shipyardInbound.refresh')}
+        </button>
+      </PageHeader>
+
+      {!warehouseId && (
+        <div className="shipyard-notice shipyard-notice-warning" role="status">
+          <span>{t('shipyardInbound.warehouseRequired')}</span>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          className={`shipyard-notice shipyard-notice-${notice.type}`}
+          role="status"
+        >
+          <span>{notice.message}</span>
+          <button className="btn btn-sm" onClick={() => setNotice(null)}>
+            {t('common.close')}
+          </button>
+        </div>
+      )}
+
+      {canWrite ? (
+        <section className="settings-section">
+          <div className="shipyard-section-heading">
+            <div>
+              <h3>{t('shipyardInbound.upload.title')}</h3>
+              <p className="settings-note">{t('shipyardInbound.upload.note')}</p>
+            </div>
+          </div>
+
+          <div className="shipyard-actions">
+            <label>
+              <span>{t('shipyardInbound.upload.manifestNo')}</span>
+              <input
+                className="input"
+                value={manifestNo}
+                onChange={(event) => setManifestNo(event.target.value)}
+                placeholder={t('shipyardInbound.upload.manifestNoPlaceholder')}
+                aria-label={t('shipyardInbound.upload.manifestNo')}
+              />
+            </label>
+            <label>
+              <span>{t('shipyardInbound.upload.manufacturer')}</span>
+              <input
+                className="input"
+                value={manufacturerName}
+                onChange={(event) => setManufacturerName(event.target.value)}
+                placeholder={t('shipyardInbound.upload.manufacturerPlaceholder')}
+                aria-label={t('shipyardInbound.upload.manufacturer')}
+              />
+            </label>
+            <label>
+              <span>{t('shipyardInbound.upload.expectedArrivalDate')}</span>
+              <input
+                className="input"
+                type="date"
+                value={expectedArrivalDate}
+                onChange={(event) => setExpectedArrivalDate(event.target.value)}
+                aria-label={t('shipyardInbound.upload.expectedArrivalDate')}
+              />
+            </label>
+          </div>
+
+          <div
+            className={`shipyard-dropzone${dragging ? ' is-dragging' : ''}`}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => {
+              event.preventDefault();
+              setDragging(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              acceptFile(event.dataTransfer.files?.[0]);
+            }}
+          >
+            <input
+              ref={fileRef}
+              id="shipyard-inbound-file"
+              type="file"
+              accept=".xlsx"
+              onChange={(event) => acceptFile(event.target.files?.[0])}
+            />
+            <label htmlFor="shipyard-inbound-file">
+              <strong>
+                {file ? file.name : t('shipyardInbound.upload.dropHint')}
+              </strong>
+              <span>{t('shipyardInbound.upload.dropNote')}</span>
+            </label>
+            <button
+              className="btn btn-primary"
+              onClick={previewManifest}
+              disabled={!warehouseId || !file || !!busy}
+            >
+              {busy === 'preview'
+                ? t('shipyardInbound.upload.submitting')
+                : t('shipyardInbound.upload.submit')}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="shipyard-notice shipyard-notice-warning" role="status">
+          <span>{t('shipyardInbound.readOnly')}</span>
+        </div>
+      )}
+
+      <section className="settings-section">
+        <div className="shipyard-section-heading">
+          <div>
+            <h3>{t('shipyardInbound.list.title')}</h3>
+            <p className="settings-note">{t('shipyardInbound.list.note')}</p>
+          </div>
+        </div>
+        <DataTable
+          columns={listColumns}
+          data={manifests}
+          rowKey="manifest_id"
+          emptyMessage={t('shipyardInbound.list.empty')}
+          onRowClick={(row) => openManifest(row.manifest_id)}
+        />
+      </section>
+
+      {selected && (
+        <section className="settings-section">
+          <div className="shipyard-section-heading">
+            <div>
+              <h3>{t('shipyardInbound.preview.title')}</h3>
+              <p className="settings-note">
+                {t('shipyardInbound.columns.manifestNo')}
+                {' '}
+                {selected.manifest?.manifest_no}
+                {' · '}
+                {t('shipyardInbound.columns.status')}
+                {' '}
+                <StatusTag value={status} />
+                {' · '}
+                {t('shipyardInbound.columns.expectedArrival')}
+                {' '}
+                {selected.manifest?.expected_arrival_date || '—'}
+                {' · '}
+                {t('shipyardInbound.columns.lineCount')}
+                {' '}
+                {validation?.summary?.line_count ?? 0}
+                {' · '}
+                {t('shipyardInbound.columns.shipCount')}
+                {' '}
+                {validation?.summary?.ship_count ?? 0}
+                {' · '}
+                {t('shipyardInbound.columns.totalQuantity')}
+                {' '}
+                {validation?.summary?.total_quantity ?? '0'}
+              </p>
+            </div>
+            <div className="shipyard-actions">
+              {canWrite && status === 'PARSED' && (
+                <button
+                  className="btn btn-primary"
+                  onClick={confirmManifest}
+                  disabled={!validation?.can_confirm || !!busy}
+                >
+                  {busy === 'confirm'
+                    ? t('shipyardInbound.preview.confirming')
+                    : t('shipyardInbound.preview.confirm')}
+                </button>
+              )}
+              {canWrite && status === 'PARSED' && (
+                <button
+                  className="btn"
+                  onClick={openVoid}
+                  disabled={!!busy}
+                >
+                  {t('shipyardInbound.preview.void')}
+                </button>
+              )}
+              <a
+                className="btn"
+                href={`/api/shipyard/inbound/manifests/${selected.manifest?.manifest_id}/file`}
+              >
+                {t('shipyardInbound.preview.download')}
+              </a>
+            </div>
+          </div>
+
+          {!!blockingErrors.length && (
+            <div className="shipyard-warning-list">
+              {blockingErrors.map((error) => (
+                <div key={error.code}>
+                  <strong>
+                    {t(`shipyardInbound.blocking.${error.code}`, {
+                      defaultValue: t('shipyardInbound.blocking.unknown'),
+                    })}
+                  </strong>
+                  {error.code === 'ZONE_CONFIGURATION_REQUIRED' && (
+                    <div>
+                      {t('shipyardInbound.preview.zoneMissing', {
+                        shipNos: (error.ship_nos
+                          || validation?.missing_zone_ship_nos
+                          || []).join('、'),
+                      })}
+                    </div>
+                  )}
+                  {error.code === 'BINDING_CONFIGURATION_REQUIRED' && (
+                    <div>
+                      <div>
+                        {t('shipyardInbound.preview.bindingMissing', {
+                          rows: validation?.binding_error_count
+                            ?? (error.lines || []).length,
+                        })}
+                      </div>
+                      <ul>
+                        {(error.lines || []).map((line) => (
+                          <li key={`${line.source_row_no}-${line.production_drawing_no}`}>
+                            {t('shipyardInbound.preview.bindingLine', {
+                              row: line.source_row_no,
+                              shipNo: line.ship_no,
+                              drawingNo: line.production_drawing_no || '—',
+                            })}
+                            {' · '}
+                            <code>
+                              {t(`shipyardInbound.bindingStatus.${line.status}`, {
+                                defaultValue: line.status,
+                              })}
+                            </code>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              ))}
+              <a className="btn btn-sm" href="/shipyard-settings">
+                {t('shipyardInbound.preview.openSettings')}
+              </a>
+            </div>
+          )}
+
+          <DataTable
+            columns={lineColumns}
+            data={selected.lines || []}
+            rowKey="line_id"
+            emptyMessage={t('shipyardInbound.list.emptyLines')}
+          />
+        </section>
+      )}
+
+      {voidOpen && (
+        <Modal
+          title={t('shipyardInbound.void.title')}
+          onClose={() => setVoidOpen(false)}
+          footer={(
+            <>
+              <button className="btn" onClick={() => setVoidOpen(false)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={submitVoid}
+                disabled={!!busy}
+              >
+                {busy === 'void'
+                  ? t('shipyardInbound.void.submitting')
+                  : t('shipyardInbound.void.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">{t('shipyardInbound.void.note')}</p>
+          <label>
+            <span>{t('shipyardInbound.void.reason')}</span>
+            <input
+              className="input"
+              value={voidReason}
+              onChange={(event) => {
+                setVoidReason(event.target.value);
+                setVoidError('');
+              }}
+              placeholder={t('shipyardInbound.void.reasonPlaceholder')}
+              aria-label={t('shipyardInbound.void.reason')}
+            />
+          </label>
+          {voidError && <div className="shipyard-error-text">{voidError}</div>}
+        </Modal>
+      )}
+    </div>
+  );
+}

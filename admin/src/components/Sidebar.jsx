@@ -2,6 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
 // Each NAV item carries a page_key matching api/constants.py
@@ -33,6 +34,14 @@ const NAV = [
     items: [
       { to: '/sales-orders', labelKey: 'nav.sales-orders', pageKey: 'sales-orders' },
       { to: '/shipyard-outbound', labelKey: 'nav.shipyard-outbound', pageKey: 'shipyard-outbound' },
+      // Inbound manifests are imported by shipyard managers only; other roles
+      // keep the page reachable by URL only if the backend page grant allows it.
+      {
+        to: '/shipyard-inbound',
+        labelKey: 'nav.shipyard-inbound',
+        pageKey: 'inbound',
+        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
+      },
       { to: '/pos-activity', labelKey: 'nav.pos-activity' },
       { to: '/fraud', labelKey: 'nav.fraud', pageKey: 'fraud' },
       // Partial-fulfill / backorders dashboard.
@@ -89,6 +98,10 @@ export default function Sidebar() {
   const { t } = useTranslation();
   const location = useLocation();
   const { warehouseId } = useWarehouse();
+  // Optional per-item roles: an entry without `roles` is shown to everyone,
+  // one with `roles` only to the listed roles. Read defensively because the
+  // sidebar can render before the auth provider resolves a user.
+  const user = useAuth()?.user;
   const [counts, setCounts] = useState({});
   // The POS Activity tab is opt-in via the pos_activity_enabled setting
   // so non-POS deployments never see it. Default false: the entry is
@@ -137,12 +150,14 @@ export default function Sidebar() {
     });
   }, [location.pathname, warehouseId]);
 
-  const navGroups = posActivityEnabled
-    ? NAV
-    : NAV.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => item.to !== '/pos-activity'),
-      }));
+  const navGroups = NAV.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => {
+      if (item.to === '/pos-activity' && !posActivityEnabled) return false;
+      if (item.roles && !item.roles.includes(user?.role)) return false;
+      return true;
+    }),
+  })).filter((group) => group.items.length > 0);
 
   // Per-section collapse, persisted so a hidden section stays hidden across
   // reloads. The header carries a caret; clicking it toggles its items.
