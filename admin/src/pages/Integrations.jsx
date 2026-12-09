@@ -86,7 +86,7 @@ export default function Integrations() {
         setTimeout(() => loadSyncStates(selectedConnector.name), 1000);
       } else {
         const data = await res.json().catch(() => ({}));
-        setCredError(friendlyError(data, 'Sync failed. Please try again.'));
+        setCredError(friendlyError(data));
       }
     } catch { setCredError('Sync error'); }
     setSyncingTypes((prev) => ({ ...prev, [syncType]: false }));
@@ -108,7 +108,7 @@ export default function Integrations() {
         selectConnector(selectedConnector);
       } else {
         const data = await res.json().catch(() => ({}));
-        setCredError(friendlyError(data, 'Failed to save credentials.'));
+        setCredError(friendlyError(data));
       }
     } catch { setCredError('Connection error'); }
     setCredSaving(false);
@@ -127,7 +127,7 @@ export default function Integrations() {
         setTestResult(data);
       } else {
         const data = await res.json().catch(() => ({}));
-        setTestResult({ connected: false, message: friendlyError(data, 'Connection test failed.') });
+        setTestResult({ connected: false, message: friendlyError(data) });
       }
     } catch { setTestResult({ connected: false, message: 'Connection error' }); }
     setTesting(false);

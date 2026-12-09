@@ -1,0 +1,109 @@
+/**
+ * P1a page-translation tests (batch 03-F).
+ *
+ * Locks the language contract for the pages translated in this batch:
+ * Users, AuditLog and Inventory render Chinese under the default locale
+ * and switch to English when the locale changes. The shared i18n
+ * instance is initialised from src/test/setup.js.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+vi.mock('../api.js', () => {
+  const ok = (body) => Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+  });
+  return {
+    api: {
+      get: vi.fn((url) => {
+        if (url.includes('/admin/users/role-templates')) return ok({});
+        if (url.includes('/admin/users')) return ok({ users: [] });
+        if (url.includes('/admin/warehouses')) return ok({ warehouses: [] });
+        if (url.includes('/admin/bins')) return ok({ bins: [] });
+        if (url.includes('/admin/inventory')) {
+          return ok({ inventory: [], page: 1, pages: 0, total: 0, per_page: 50 });
+        }
+        if (url.includes('/admin/audit-log')) {
+          return ok({ entries: [], page: 1, pages: 0, total: 0, per_page: 50 });
+        }
+        if (url.includes('/admin/items')) return ok({ items: [] });
+        return ok({});
+      }),
+      post: vi.fn(() => ok({})),
+      put: vi.fn(() => ok({})),
+      delete: vi.fn(() => ok({})),
+    },
+  };
+});
+
+vi.mock('../auth.jsx', () => ({
+  useAuth: () => ({ user: { user_id: 1, role: 'ADMIN' } }),
+}));
+
+vi.mock('../warehouse.jsx', () => ({
+  useWarehouse: () => ({ warehouseId: 1 }),
+}));
+
+import { changeLocale } from '../i18n/index.js';
+import Users from '../pages/Users.jsx';
+import AuditLog from '../pages/AuditLog.jsx';
+import Inventory from '../pages/Inventory.jsx';
+
+function renderPage(node) {
+  return render(<MemoryRouter>{node}</MemoryRouter>);
+}
+
+beforeEach(async () => {
+  localStorage.clear();
+  await changeLocale('zh-CN');
+});
+
+describe('P1a page translations', () => {
+  it('Users renders its title and primary action in zh, then en', async () => {
+    renderPage(<Users />);
+
+    expect(await screen.findByRole('heading', { name: '用户' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建用户' })).toBeInTheDocument();
+    expect(screen.getByText('未找到用户')).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Users' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New User' })).toBeInTheDocument();
+    expect(screen.getByText('No users found')).toBeInTheDocument();
+  });
+
+  it('AuditLog renders its title and tabs in zh, then en', async () => {
+    renderPage(<AuditLog />);
+
+    expect(await screen.findByRole('heading', { name: '审计日志' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '商品历史' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('输入 SKU 或商品名称（至少 2 个字符）')).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Item History' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Type SKU or item name (min 2 chars)')).toBeInTheDocument();
+  });
+
+  it('Inventory renders its title and column headers in zh, then en', async () => {
+    renderPage(<Inventory />);
+
+    expect(await screen.findByRole('heading', { name: '库存' })).toBeInTheDocument();
+    expect(screen.getByText('在手数量')).toBeInTheDocument();
+    expect(screen.getByText('最近盘点')).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    await waitFor(() => {
+      expect(screen.getByText('On Hand')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: 'Inventory' })).toBeInTheDocument();
+    expect(screen.getByText('Last Counted')).toBeInTheDocument();
+  });
+});

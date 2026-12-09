@@ -32,7 +32,7 @@ export default function ChangePassword() {
 
     if (!res || !res.ok) {
       const data = res ? await res.json().catch(() => ({})) : {};
-      setError(friendlyError(data, 'Could not change password. Please try again.'));
+      setError(friendlyError(data));
       setSubmitting(false);
       return;
     }

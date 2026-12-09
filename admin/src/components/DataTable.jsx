@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 function sanitizeCsvValue(val) {
   if (typeof val !== 'string') return val ?? '';
   const escaped = `"${val.replace(/"/g, '""')}"`;
@@ -92,11 +94,13 @@ export default function DataTable({
   onPageChange,
   onRowClick,
   clickColumn,
-  emptyMessage = 'No records found',
+  emptyMessage,
   sortKey,
   sortDir,
   onSort,
 }) {
+  const { t } = useTranslation();
+  const emptyText = emptyMessage ?? t('common.noRecords');
   function exportCSV() {
     if (!data || data.length === 0) return;
     const headers = columns.map((c) => c.label);
@@ -145,7 +149,7 @@ export default function DataTable({
           {(!data || data.length === 0) ? (
             <tr>
               <td colSpan={columns.length} className="table-empty">
-                {emptyMessage}
+                {emptyText}
               </td>
             </tr>
           ) : (
@@ -190,7 +194,7 @@ export default function DataTable({
           </span>
           <div className="pagination-buttons">
             <button className="btn-sm btn" onClick={exportCSV} style={{ marginRight: 8 }}>
-              Export CSV
+              {t('common.exportCsv')}
             </button>
             <button
               className="pagination-btn"
