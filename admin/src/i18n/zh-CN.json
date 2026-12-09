@@ -1,0 +1,86 @@
+{
+  "language": {
+    "label": "语言",
+    "zh-CN": "中文",
+    "en": "English"
+  },
+  "nav": {
+    "group": {
+      "floor": "现场",
+      "inbound": "入库",
+      "outbound": "出库",
+      "warehouse": "仓库",
+      "system": "系统"
+    },
+    "dashboard": "仪表盘",
+    "inventory": "库存",
+    "cycle-counts": "盘点",
+    "count-approvals": "盘点审批",
+    "purchase-orders": "采购订单",
+    "receiving": "收货",
+    "putaway": "上架",
+    "sales-orders": "销售订单",
+    "shipyard-outbound": "船厂正式出库",
+    "pos-activity": "POS 活动",
+    "fraud": "反欺诈",
+    "backorders": "缺货补单",
+    "picking-tickets": "拣货单",
+    "returns": "退货",
+    "picking-batches": "拣货批次",
+    "items": "商品",
+    "shipyard-settings": "船厂后台设置",
+    "vendors": "供应商",
+    "adjustments": "库存调整",
+    "inter-warehouse-transfers": "库存调拨",
+    "transfer-orders": "调拨单",
+    "data": "基础数据",
+    "users": "用户",
+    "api-tokens": "API 令牌",
+    "inbound": "入库动态",
+    "consumer-groups": "消费组",
+    "webhooks": "Webhook",
+    "channels": "渠道",
+    "notifications": "通知",
+    "audit-log": "审计日志",
+    "imports": "导入",
+    "integrations": "集成",
+    "settings": "设置"
+  },
+  "topbar": {
+    "searchPlaceholder": "搜索商品、库位、订单…",
+    "logout": "退出登录",
+    "language": "语言"
+  },
+  "login": {
+    "username": "用户名",
+    "password": "密码",
+    "signIn": "登录",
+    "signingIn": "登录中…"
+  },
+  "layout": {
+    "permTitle": "权限错误",
+    "permBody": "您没有访问该资源的权限。",
+    "permPage": "页面：",
+    "permContact": "如需访问，请联系管理员。",
+    "ok": "确定"
+  },
+  "errors": {
+    "validation_error": "部分字段值不合法。",
+    "unsupported_media_type": "不支持该请求格式。",
+    "invalid_credentials": "用户名或密码错误。",
+    "account_disabled": "账号已停用或删除，请联系管理员。",
+    "token_expired": "会话已过期，请重新登录。",
+    "unauthorized": "请先登录后再继续。",
+    "forbidden": "您没有执行该操作的权限。",
+    "csrf_invalid": "会话状态已失效，请刷新页面后重试。",
+    "warehouse_denied": "您没有该仓库的访问权限。",
+    "current_password_incorrect": "当前密码不正确。",
+    "user_not_found": "账号不存在。",
+    "password_is_admin": "密码不能为 'admin'。",
+    "password_too_short": "密码至少 8 位。",
+    "password_needs_letter": "密码至少包含一个字母。",
+    "password_needs_digit": "密码至少包含一个数字。",
+    "password_change_required": "继续操作前必须先修改密码。",
+    "generic": "出错了，请重试。"
+  }
+}

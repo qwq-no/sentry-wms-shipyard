@@ -1,0 +1,86 @@
+{
+  "language": {
+    "label": "Language",
+    "zh-CN": "中文",
+    "en": "English"
+  },
+  "nav": {
+    "group": {
+      "floor": "Floor",
+      "inbound": "Inbound",
+      "outbound": "Outbound",
+      "warehouse": "Warehouse",
+      "system": "System"
+    },
+    "dashboard": "Dashboard",
+    "inventory": "Inventory",
+    "cycle-counts": "Counts",
+    "count-approvals": "Approvals",
+    "purchase-orders": "Purchase Orders",
+    "receiving": "Receiving",
+    "putaway": "Put-away",
+    "sales-orders": "Sales Orders",
+    "shipyard-outbound": "Shipyard Outbound",
+    "pos-activity": "POS Activity",
+    "fraud": "Fraud",
+    "backorders": "Backorders",
+    "picking-tickets": "Picking Tickets",
+    "returns": "Returns",
+    "picking-batches": "Picking Batches",
+    "items": "Items",
+    "shipyard-settings": "Shipyard Settings",
+    "vendors": "Vendors",
+    "adjustments": "Inventory Adjustments",
+    "inter-warehouse-transfers": "Inventory Transfers",
+    "transfer-orders": "Transfer Orders",
+    "data": "Data",
+    "users": "Users",
+    "api-tokens": "API tokens",
+    "inbound": "Inbound activity",
+    "consumer-groups": "Consumer groups",
+    "webhooks": "Webhooks",
+    "channels": "Channels",
+    "notifications": "Notifications",
+    "audit-log": "Audit log",
+    "imports": "Import",
+    "integrations": "Integrations",
+    "settings": "Settings"
+  },
+  "topbar": {
+    "searchPlaceholder": "Search items, bins, orders...",
+    "logout": "Logout",
+    "language": "Language"
+  },
+  "login": {
+    "username": "Username",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in..."
+  },
+  "layout": {
+    "permTitle": "Permissions Error",
+    "permBody": "You do not have permission to access this resource.",
+    "permPage": "Page:",
+    "permContact": "Contact an administrator if you need access.",
+    "ok": "OK"
+  },
+  "errors": {
+    "validation_error": "One or more fields have invalid values.",
+    "unsupported_media_type": "That request format is not supported.",
+    "invalid_credentials": "Wrong username or password.",
+    "account_disabled": "Your account is no longer active. Contact an admin.",
+    "token_expired": "Your session has expired. Please sign in again.",
+    "unauthorized": "You need to sign in to continue.",
+    "forbidden": "You do not have permission for that action.",
+    "csrf_invalid": "Your session is out of sync. Refresh the page and try again.",
+    "warehouse_denied": "You do not have access to that warehouse.",
+    "current_password_incorrect": "Current password is incorrect.",
+    "user_not_found": "Account not found.",
+    "password_is_admin": "Password cannot be 'admin'.",
+    "password_too_short": "Password must be at least 8 characters.",
+    "password_needs_letter": "Password must contain at least one letter.",
+    "password_needs_digit": "Password must contain at least one digit.",
+    "password_change_required": "You must change your password before continuing.",
+    "generic": "Something went wrong. Please try again."
+  }
+}
