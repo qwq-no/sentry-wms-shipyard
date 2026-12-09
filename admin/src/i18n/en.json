@@ -359,7 +359,7 @@
       "actions": "Actions",
       "edit": "Edit",
       "editTitle": "Edit order",
-    "openOrder": "Open this order",
+      "openOrder": "Open this order",
       "editDisabled": "Editing a picked order needs ADMIN or so-full-edit",
       "pickedUp": "Picked up ✓",
       "pickupTitle": "Mark this order picked up (ships it)",
@@ -392,6 +392,471 @@
       "editNotAllowed": "Not allowed: editing a picked order needs ADMIN or the so-full-edit override.",
       "saveFailed": "Could not save changes.",
       "ok": "OK"
+    }
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "viewErrors": "View errors",
+    "newWebhook": "New webhook",
+    "emptyList": "No webhook subscriptions yet",
+    "loadFailed": "Failed to load webhooks",
+    "createFailed": "Failed to create webhook",
+    "updateFailed": "Failed to update webhook",
+    "pauseFailed": "Failed to pause webhook",
+    "resumeFailed": "Failed to resume webhook",
+    "revokeFailed": "Failed to revoke webhook",
+    "rotateFailed": "Failed to rotate secret",
+    "purgeFailed": "Failed to purge webhook",
+    "status": {
+      "active": "Active",
+      "paused": "Paused",
+      "revoked": "Revoked"
+    },
+    "columns": {
+      "name": "Name",
+      "connector": "Connector",
+      "status": "Status",
+      "pauseReason": "Pause reason",
+      "success24h": "Success (24h)",
+      "pending": "Pending",
+      "url": "URL"
+    },
+    "actions": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "rotate": "Rotate",
+      "dlq": "DLQ",
+      "stats": "Stats",
+      "revoke": "Revoke",
+      "purge": "Purge",
+      "dlqTitle": "DLQ viewer + replay",
+      "rotateTitle": "Rotate secret",
+      "revokeTitle": "Revoke (soft delete)",
+      "purgeTitle": "Purge (hard delete + tombstone)"
+    },
+    "pagination": {
+      "pageSize": "Page size",
+      "prev": "Prev",
+      "next": "Next",
+      "range": "{{start}}-{{end}} of {{total}}"
+    },
+    "scope": {
+      "selectedCount": "{{selected}} / {{total}} selected",
+      "noOptions": "No options available."
+    },
+    "validation": {
+      "displayNameRequired": "Display name is required",
+      "connectorRequired": "Connector is required",
+      "deliveryUrlRequired": "Delivery URL is required"
+    },
+    "dlq": {
+      "title": "DLQ - {{name}}",
+      "loadFailed": "Failed to load DLQ",
+      "replayFailed": "Failed to replay delivery",
+      "batchFailed": "Failed to replay batch",
+      "noRows": "No DLQ rows",
+      "noRowsForSubscription": "No DLQ rows for this subscription",
+      "columns": {
+        "delivery": "Delivery",
+        "event": "Event",
+        "type": "Type",
+        "attempt": "Attempt",
+        "http": "HTTP",
+        "error": "Error",
+        "detail": "Detail",
+        "completed": "Completed",
+        "generation": "Gen"
+      },
+      "replay": "Replay",
+      "replayBatch": "Replay batch",
+      "revoked": "Subscription is revoked",
+      "acknowledgeAndReplay": "Acknowledge and replay {{count}}",
+      "replayMatching": "Replay matching deliveries",
+      "status": "Status",
+      "statusHint": "Source bucket the batch reads from. Default dlq.",
+      "eventTypeOptional": "Event type (optional)",
+      "warehouseIdOptional": "Warehouse ID (optional)",
+      "completedFromOptional": "Completed from (optional)",
+      "completedToOptional": "Completed to (optional)",
+      "hardCap": "Matched {{count}} deliveries, above the {{cap}} hard cap.",
+      "throttled": "Throttled. Try again in {{seconds}}s.",
+      "replayedOne": "Replayed {{count}} delivery.",
+      "replayedMany": "Replayed {{count}} deliveries.",
+      "impact": "Server-computed impact: {{count}}."
+    },
+    "errors": {
+      "title": "Webhook errors",
+      "loadFailed": "Failed to load errors",
+      "allSubscriptions": "All subscriptions",
+      "allErrorKinds": "All error kinds",
+      "from": "From",
+      "to": "To",
+      "noErrors": "No errors found",
+      "noRows": "No matching error rows.",
+      "columns": {
+        "subscription": "Subscription",
+        "delivery": "Delivery",
+        "kind": "Kind",
+        "http": "HTTP",
+        "completed": "Completed",
+        "shortMessage": "Short message"
+      },
+      "whatHappened": "What happened",
+      "triageHint": "Triage hint",
+      "connector": "Connector",
+      "event": "Event",
+      "attempt": "Attempt",
+      "status": "Status"
+    },
+    "stats": {
+      "title": "Stats - {{name}}",
+      "loadFailed": "Failed to load stats",
+      "hint": "Server caches for 30s; switch windows to force a re-read.",
+      "attempts": "Attempts",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "dlq": "DLQ",
+      "inFlight": "In flight",
+      "pending": "Pending",
+      "successRate": "Success rate",
+      "currentLag": "Current lag (events)",
+      "responseTime": "Response time (succeeded only)",
+      "topErrorKinds": "Top error kinds",
+      "noErrors": "No errors in window.",
+      "window": "Window {{window}}. Generated at {{time}}."
+    },
+    "form": {
+      "newTitle": "New webhook subscription",
+      "editTitle": "Edit {{name}}",
+      "displayName": "Display name",
+      "connector": "Connector",
+      "deliveryUrl": "Delivery URL",
+      "eventTypes": "Event types (filter)",
+      "warehouses": "Warehouses (filter)",
+      "rateLimit": "Rate limit (req/sec)",
+      "pendingCeiling": "Pending ceiling",
+      "dlqCeiling": "DLQ ceiling",
+      "selectConnector": "Select a connector…",
+      "connectorHint": "Register a new connector under Consumer groups before it appears here.",
+      "httpRejected": "http:// is rejected in production. Use https:// or set SENTRY_ALLOW_HTTP_WEBHOOKS=true in dev / CI.",
+      "eventTypesHint": "Empty selection = match every event type.",
+      "warehousesHint": "Empty selection = match every warehouse.",
+      "rateLimitHint": "Token-bucket cap on POST throughput per subscription.",
+      "pendingCeilingHint": "Auto-pauses the subscription when pending+in_flight reaches this. Bounded by DISPATCHER_MAX_PENDING_HARD_CAP.",
+      "dlqCeilingHint": "Auto-pauses the subscription when DLQ depth reaches this. Bounded by DISPATCHER_MAX_DLQ_HARD_CAP.",
+      "connectorFixedHint": "Connector is fixed at create time. Recreate the subscription to change.",
+      "urlChangeHint": "Changing the URL forces dispatcher session teardown and a fresh DNS resolution on the next dispatch.",
+      "create": "Create"
+    },
+    "urlReuse": {
+      "title": "URL previously used",
+      "body": "This delivery URL was associated with a previously-deleted subscription (tombstone {{tombstoneId}}). The previous consumer may still be configured to receive traffic at this URL.",
+      "acknowledge": "Acknowledge and create"
+    },
+    "reveal": {
+      "titleIssued": "Webhook secret issued",
+      "titleRotated": "Webhook secret rotated",
+      "body": "{{name}}: this secret (generation {{generation}}) is shown exactly once. Copy it to the consumer's HMAC verifier now. Sentry stores only the encrypted form; if you lose this value you must rotate.",
+      "copy": "Copy to clipboard",
+      "confirmTitle": "Confirm you have saved the secret first",
+      "checklist": "I have saved this secret in a secure location."
+    },
+    "rotate": {
+      "title": "Rotate webhook secret",
+      "confirm": "Rotate the HMAC secret for {{name}}?",
+      "body": "The current secret is demoted to generation 2 with a 24-hour dual-accept window. Consumers can verify against either generation until the window expires; the dispatcher signs new POSTs with the fresh generation 1 immediately. The new plaintext is shown once on the next screen.",
+      "warning": "A second rotation within 24 hours overwrites the demoted secret and shortens the cutover window for any consumer that has not yet picked up the new value."
+    },
+    "revoke": {
+      "title": "Revoke webhook",
+      "body": "Revoke {{name}}? Dispatch stops within seconds (Redis pubsub eviction); the row stays in the list with status=revoked so historical webhook_deliveries keep their FK target. Use Purge to remove the row entirely after the live deliveries terminate."
+    },
+    "purge": {
+      "title": "Purge webhook",
+      "confirm": "Permanently delete {{name}}?",
+      "body": "The row is removed and a tombstone is written. The next admin who creates a webhook with the same delivery URL ({{url}}) will see the URL-reuse warning. Refused while pending or in_flight deliveries reference this subscription.",
+      "blockedOne": "{{count}} live delivery blocks this purge.",
+      "blockedMany": "{{count}} live deliveries block this purge."
+    }
+  },
+  "consumerGroups": {
+    "title": "Consumer groups",
+    "empty": "No consumer groups yet",
+    "connectorFirst": "Create a connector first to provision consumer groups.",
+    "loadGroupsFailed": "Failed to load consumer groups",
+    "loadConnectorsFailed": "Failed to load connector registry",
+    "groups": {
+      "new": "New group",
+      "createTitle": "New consumer group",
+      "create": "Create",
+      "groupId": "Group ID",
+      "groupIdPlaceholder": "fabric-prod-main",
+      "groupIdRequired": "Group ID is required",
+      "connector": "Connector",
+      "connectorRequired": "Connector is required",
+      "subscription": "Subscription (JSON object)",
+      "subscriptionHint": "Optional. Supported keys: <1>event_types</1>, <2>warehouse_ids</2>. Unknown keys are stored but ignored on the hot path.",
+      "subscriptionInvalidJson": "Subscription must be valid JSON",
+      "subscriptionNotObject": "Subscription must be a JSON object",
+      "createFailed": "Failed to create group",
+      "editTitle": "Edit subscription: {{id}}",
+      "editTooltip": "Edit subscription",
+      "saveFailed": "Failed to update",
+      "deleteTitle": "Delete consumer group",
+      "deleteConfirm": "Delete {{id}}? Connectors that rely on this group for cursor state will start a fresh scan from event_id=0 on their next poll.",
+      "deleteFailed": "Delete failed"
+    },
+    "connectors": {
+      "view": "View connectors",
+      "new": "New connector",
+      "createTitle": "New connector",
+      "create": "Create",
+      "editTitle": "Edit connector {{id}}",
+      "registeredTitle": "Registered connectors",
+      "empty": "No connectors registered yet.",
+      "connectorId": "Connector ID",
+      "connectorIdPlaceholder": "fabric",
+      "displayName": "Display name",
+      "displayNamePlaceholder": "Fabric Production",
+      "nameRequired": "Display name is required",
+      "fieldsRequired": "Both fields are required",
+      "createFailed": "Failed to create connector",
+      "updateFailed": "Failed to update connector",
+      "deleteFailed": "Failed to delete connector",
+      "deleteTitle": "Delete connector",
+      "deleteConfirm": "Permanently delete connector {{id}}?",
+      "deleteBlocked": "Refused while any consumer group or webhook subscription references this connector. Migrate or delete dependents first.",
+      "inUse": "Connector is in use: {{groups}}, {{subs}}.",
+      "groupCount_one": "{{count}} consumer group",
+      "groupCount_other": "{{count}} consumer groups",
+      "subscriptionCount_one": "{{count}} webhook subscription",
+      "subscriptionCount_other": "{{count}} webhook subscriptions",
+      "editIdHint": "Connector ID is the FK target for consumer groups and webhook subscriptions; it cannot be renamed."
+    },
+    "list": {
+      "groupId": "Group ID",
+      "connector": "Connector",
+      "cursor": "Cursor",
+      "subscription": "Subscription",
+      "heartbeat": "Heartbeat",
+      "created": "Created"
+    }
+  },
+  "tokens": {
+    "title": "API tokens",
+    "newToken": "New token",
+    "empty": "No API tokens issued yet",
+    "loadFailed": "Failed to load tokens",
+    "createFailed": "Failed to create token",
+    "rotateFailed": "Rotation failed",
+    "revokeFailed": "Revoke failed",
+    "deleteFailed": "Delete failed",
+    "rotation": {
+      "recommended": "rotation recommended",
+      "overdue": "rotation overdue"
+    },
+    "status": {
+      "active": "active",
+      "revoked": "revoked",
+      "expired": "expired"
+    },
+    "scopes": {
+      "selectedCount": "{{selected}} / {{total}} selected",
+      "noOptions": "No options available."
+    },
+    "columns": {
+      "name": "Name",
+      "status": "Status",
+      "rotation": "Rotation",
+      "warehouses": "Warehouses",
+      "eventTypes": "Event types",
+      "endpoints": "Endpoints",
+      "source": "Source",
+      "inbound": "Inbound",
+      "expires": "Expires"
+    },
+    "actions": {
+      "rotate": "Rotate",
+      "revoke": "Revoke"
+    },
+    "form": {
+      "createTitle": "New API token",
+      "create": "Create",
+      "name": "Name",
+      "warehouses": "Warehouses",
+      "warehousesHint": "Empty selection denies access to every warehouse.",
+      "eventTypes": "Event types",
+      "eventTypesHint": "Empty selection denies every event_type.",
+      "endpoints": "Endpoints",
+      "endpointsHint": "Outbound v1 routes. Leave empty for an inbound-only token.",
+      "sourceSystem": "Source system (inbound)",
+      "sourceSystemAria": "Source system",
+      "sourceNone": "— None (outbound-only token) —",
+      "sourceHint": "Required for inbound tokens. New entries land via the operator SQL recipe at docs/runbooks/inbound-source-systems.md.",
+      "inboundResources": "Inbound resources",
+      "inboundResourcesHint": "Inbound resource scope. Required when Source system is set. Empty selection denies every inbound resource.",
+      "mappingOverride": "Allow mapping_overrides (capability flag)",
+      "mappingOverrideHint": "Reserved for v1.7.1. Granting this capability has no effect in v1.7.0; requests with mapping_overrides return 403 regardless.",
+      "advanced": "Advanced: paste comma-separated values",
+      "advancedAria": "Advanced: paste comma-separated values",
+      "warehouseIds": "Warehouse IDs",
+      "warehouseIdsHint": "Comma-separated integer IDs. Empty = no warehouse access.",
+      "advancedEndpointsHint": "Required. Comma-separated slugs; the token can hit only the v1 routes listed."
+    },
+    "reveal": {
+      "issuedTitle": "Token issued",
+      "rotatedTitle": "Token rotated",
+      "closeBlockedTitle": "Confirm you have saved the token first",
+      "body": "{{name}}: this value is shown exactly once. Copy it to your connector's configuration now. Sentry stores only the hash; if you lose this value you must rotate.",
+      "copy": "Copy to clipboard",
+      "ack": "I have saved this token in a secure location."
+    },
+    "confirm": {
+      "revokeTitle": "Revoke token",
+      "revokeBody": "Revoke {{name}}? The token stops authenticating within seconds across every API worker (Redis pubsub eviction); the 60-second cache TTL is the backstop if the pubsub channel is unavailable. The row remains in the list with status=revoked; delete it separately when you want it removed.",
+      "deleteTitle": "Delete token",
+      "deleteBody": "Permanently delete {{name}}? This removes the row entirely. Prefer Revoke if you only need to stop access; revoked rows preserve the audit trail."
+    },
+    "validation": {
+      "nameRequired": "Name is required",
+      "warehouseIds": "Warehouse IDs must be comma-separated positive integers",
+      "directionRequired": "At least one direction is required: either Endpoints (outbound) or Source system + Inbound resources (inbound).",
+      "inboundPaired": "Source system and Inbound resources must be set together; leave both empty for an outbound-only token.",
+      "mappingOverrideInbound": "mapping_override capability only applies to inbound tokens."
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "newWebhook": "New Webhook",
+    "warehousePrompt": "Pick a warehouse from the top bar to manage its notification webhooks.",
+    "loadFailed": "Failed to load notification webhooks.",
+    "events": {
+      "group": {
+        "backorder": "Backorder events",
+        "dispatcher": "Dispatcher health alerts"
+      },
+      "desc": {
+        "backorderOpened": "an item was shorted on an order",
+        "backorderFulfillable": "a backorder is ready to ship",
+        "backorderCancelled": "a backorder was cancelled",
+        "deliveryStalled": "a webhook delivery is stuck in-flight",
+        "dlqGrowth": "events are dead-lettering",
+        "subscriptionLagging": "a subscription is falling behind",
+        "subscriptionPaused": "a subscription auto-paused"
+      }
+    },
+    "form": {
+      "title": "New Notification Webhook",
+      "create": "Create",
+      "creating": "Creating...",
+      "note": "URL is encrypted at rest and never returned by the API. The value you enter here is the only chance to capture it visually -- record it elsewhere if you need a backup. \"Rotate URL\" later replaces the ciphertext but does not expose the old value.",
+      "channel": "Channel",
+      "enabled": "Enabled",
+      "receiveImmediately": "Receive events immediately",
+      "url": "URL",
+      "events": "Events",
+      "hmacSecret": "HMAC secret (optional)",
+      "secretPlaceholder": "Leave blank for Teams incoming webhooks.",
+      "errorWarehouse": "Pick a warehouse from the top bar first.",
+      "errorUrl": "URL is required.",
+      "errorEvents": "Select at least one event type."
+    },
+    "list": {
+      "id": "ID",
+      "channel": "Channel",
+      "host": "Host",
+      "decryptFailed": "(decrypt failed)",
+      "events": "Events",
+      "enabled": "Enabled",
+      "on": "On",
+      "off": "Off",
+      "created": "Created",
+      "actions": "Actions",
+      "testTitle": "Send a sample backorder.opened card to verify the channel",
+      "sending": "Sending...",
+      "test": "Test",
+      "rotate": "Rotate URL",
+      "empty": "No notification webhooks configured for this warehouse."
+    },
+    "toast": {
+      "created": "Notification webhook created.",
+      "urlRotated": "Webhook URL rotated.",
+      "deleted": "Webhook deleted."
+    },
+    "test": {
+      "delivered": "Delivered (status {{status}}).",
+      "failed": "Send failed: {{kind}}",
+      "status": "(status {{status}})",
+      "unknown": "unknown",
+      "requestFailed": "request failed"
+    },
+    "rotate": {
+      "title": "Rotate URL for webhook #{{id}}",
+      "submit": "Rotate",
+      "submitting": "Rotating...",
+      "note": "Replaces the encrypted URL on this row. The previous value is not recoverable from the UI; if you need it, take it from your Teams admin before rotating.",
+      "newUrl": "New URL",
+      "errorUrl": "New URL is required."
+    },
+    "delete": {
+      "title": "Delete webhook #{{id}}?",
+      "deleting": "Deleting...",
+      "note": "Backorder events for this warehouse will no longer reach this destination. The integration_events outbox is unaffected; a future polling worker could still replay if you re-create the row."
+    }
+  },
+  "channels": {
+    "title": "Channels",
+    "newChannel": "New channel",
+    "loadFailed": "Could not load channels.",
+    "empty": "No channels configured yet.",
+    "list": {
+      "colChannel": "Channel",
+      "colName": "Name",
+      "colStatus": "Status",
+      "colItems": "Items",
+      "colPending": "Pending",
+      "colDlq": "DLQ",
+      "colLastPublish": "Last publish"
+    },
+    "actions": {
+      "pause": "Pause",
+      "resume": "Resume",
+      "dlq": "DLQ"
+    },
+    "status": {
+      "active": "active",
+      "paused": "paused",
+      "revoked": "revoked"
+    },
+    "form": {
+      "channelId": "Channel ID",
+      "displayName": "Display name",
+      "deliveryUrl": "Delivery URL (sink)",
+      "skus": "SKU scope – skus (comma-separated, blank = all)",
+      "categories": "SKU scope – categories",
+      "warehouseIds": "SKU scope – warehouse IDs (blank = all)",
+      "transform": "Transform (JSON: rename + constants, blank = none)",
+      "rate": "Rate (per sec)",
+      "batchSize": "Batch size",
+      "debounce": "Debounce (sec)",
+      "editTitle": "Edit {{channelId}}",
+      "create": "Create",
+      "createFailed": "Create failed.",
+      "updateFailed": "Update failed.",
+      "transformInvalid": "Transform must be valid JSON."
+    },
+    "revoke": {
+      "title": "Revoke channel",
+      "body": "Revoke <1>{{channelId}}</1>? The publisher stops sending to it; the config is kept for the record.",
+      "confirm": "Revoke"
+    },
+    "dlq": {
+      "title": "DLQ — {{channelId}}",
+      "empty": "No parked rows.",
+      "colSku": "SKU",
+      "colAvailable": "Available",
+      "colAttempts": "Attempts",
+      "colLastError": "Last error"
     }
   }
 }

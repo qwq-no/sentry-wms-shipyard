@@ -53,6 +53,8 @@ import Users from '../pages/Users.jsx';
 import AuditLog from '../pages/AuditLog.jsx';
 import Inventory from '../pages/Inventory.jsx';
 import Dashboard from '../pages/Dashboard.jsx';
+import Tokens from '../pages/Tokens.jsx';
+import Webhooks from '../pages/Webhooks.jsx';
 
 function renderPage(node) {
   return render(<MemoryRouter>{node}</MemoryRouter>);
@@ -121,5 +123,29 @@ describe('P1a page translations', () => {
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Productivity' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
+  });
+
+  it('Tokens renders its title and primary action in zh, then en', async () => {
+    renderPage(<Tokens />);
+
+    expect(await screen.findByRole('heading', { name: 'API 令牌' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建令牌' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'API tokens' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New token' })).toBeInTheDocument();
+  });
+
+  it('Webhooks renders its title and primary action in zh, then en', async () => {
+    renderPage(<Webhooks />);
+
+    expect(await screen.findByRole('heading', { name: 'Webhook 订阅' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新建 Webhook' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Webhooks' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New webhook' })).toBeInTheDocument();
   });
 });

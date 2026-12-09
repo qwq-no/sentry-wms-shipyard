@@ -359,7 +359,7 @@
       "actions": "操作",
       "edit": "编辑",
       "editTitle": "编辑订单",
-    "openOrder": "打开该订单",
+      "openOrder": "打开该订单",
       "editDisabled": "编辑已拣货订单需要 ADMIN 或 so-full-edit 权限",
       "pickedUp": "已取货 ✓",
       "pickupTitle": "标记该订单已取货（将发货）",
@@ -392,6 +392,471 @@
       "editNotAllowed": "不允许：编辑已拣货订单需要 ADMIN 或 so-full-edit 权限。",
       "saveFailed": "保存失败。",
       "ok": "确定"
+    }
+  },
+  "webhooks": {
+    "title": "Webhook 订阅",
+    "viewErrors": "查看错误",
+    "newWebhook": "新建 Webhook",
+    "emptyList": "暂无 Webhook 订阅",
+    "loadFailed": "加载 Webhook 失败",
+    "createFailed": "创建 Webhook 失败",
+    "updateFailed": "更新 Webhook 失败",
+    "pauseFailed": "暂停 Webhook 失败",
+    "resumeFailed": "恢复 Webhook 失败",
+    "revokeFailed": "吊销 Webhook 失败",
+    "rotateFailed": "轮换密钥失败",
+    "purgeFailed": "清除 Webhook 失败",
+    "status": {
+      "active": "活跃",
+      "paused": "已暂停",
+      "revoked": "已吊销"
+    },
+    "columns": {
+      "name": "名称",
+      "connector": "渠道",
+      "status": "状态",
+      "pauseReason": "暂停原因",
+      "success24h": "成功率（24 小时）",
+      "pending": "待处理",
+      "url": "URL"
+    },
+    "actions": {
+      "pause": "暂停",
+      "resume": "恢复",
+      "rotate": "轮换",
+      "dlq": "DLQ",
+      "stats": "统计",
+      "revoke": "吊销",
+      "purge": "清除",
+      "dlqTitle": "DLQ 查看与重放",
+      "rotateTitle": "轮换密钥",
+      "revokeTitle": "吊销（软删除）",
+      "purgeTitle": "清除（硬删除并写入墓碑）"
+    },
+    "pagination": {
+      "pageSize": "每页条数",
+      "prev": "上一页",
+      "next": "下一页",
+      "range": "{{start}}-{{end}}，共 {{total}} 条"
+    },
+    "scope": {
+      "selectedCount": "已选 {{selected}} / {{total}}",
+      "noOptions": "暂无可选项。"
+    },
+    "validation": {
+      "displayNameRequired": "显示名称为必填项",
+      "connectorRequired": "渠道为必填项",
+      "deliveryUrlRequired": "投递 URL 为必填项"
+    },
+    "dlq": {
+      "title": "DLQ - {{name}}",
+      "loadFailed": "加载 DLQ 失败",
+      "replayFailed": "重放投递失败",
+      "batchFailed": "批量重放失败",
+      "noRows": "暂无 DLQ 记录",
+      "noRowsForSubscription": "该订阅暂无 DLQ 记录",
+      "columns": {
+        "delivery": "投递",
+        "event": "事件",
+        "type": "类型",
+        "attempt": "尝试次数",
+        "http": "HTTP",
+        "error": "错误",
+        "detail": "详情",
+        "completed": "完成时间",
+        "generation": "代次"
+      },
+      "replay": "重放",
+      "replayBatch": "批量重放",
+      "revoked": "订阅已吊销",
+      "acknowledgeAndReplay": "确认并重放 {{count}} 条",
+      "replayMatching": "重放匹配的投递",
+      "status": "状态",
+      "statusHint": "批量读取的来源桶，默认为 dlq。",
+      "eventTypeOptional": "事件类型（可选）",
+      "warehouseIdOptional": "仓库 ID（可选）",
+      "completedFromOptional": "完成时间起（可选）",
+      "completedToOptional": "完成时间止（可选）",
+      "hardCap": "匹配到 {{count}} 条投递，超过硬上限 {{cap}} 条。",
+      "throttled": "已被限流，请在 {{seconds}} 秒后重试。",
+      "replayedOne": "已重放 {{count}} 条投递。",
+      "replayedMany": "已重放 {{count}} 条投递。",
+      "impact": "服务端计算的受影响条数：{{count}}。"
+    },
+    "errors": {
+      "title": "Webhook 错误",
+      "loadFailed": "加载错误列表失败",
+      "allSubscriptions": "全部订阅",
+      "allErrorKinds": "全部错误类型",
+      "from": "起始时间",
+      "to": "结束时间",
+      "noErrors": "未发现错误",
+      "noRows": "无匹配的错误记录。",
+      "columns": {
+        "subscription": "订阅",
+        "delivery": "投递",
+        "kind": "类型",
+        "http": "HTTP",
+        "completed": "完成时间",
+        "shortMessage": "简要信息"
+      },
+      "whatHappened": "发生了什么",
+      "triageHint": "排查提示",
+      "connector": "渠道",
+      "event": "事件",
+      "attempt": "尝试次数",
+      "status": "状态"
+    },
+    "stats": {
+      "title": "统计 - {{name}}",
+      "loadFailed": "加载统计失败",
+      "hint": "服务端缓存 30 秒；切换时间窗口可强制重新读取。",
+      "attempts": "尝试次数",
+      "succeeded": "成功",
+      "failed": "失败",
+      "dlq": "DLQ",
+      "inFlight": "进行中",
+      "pending": "待处理",
+      "successRate": "成功率",
+      "currentLag": "当前积压（事件数）",
+      "responseTime": "响应时间（仅成功）",
+      "topErrorKinds": "错误类型 Top",
+      "noErrors": "该窗口内无错误。",
+      "window": "窗口 {{window}}，生成于 {{time}}。"
+    },
+    "form": {
+      "newTitle": "新建 Webhook 订阅",
+      "editTitle": "编辑 {{name}}",
+      "displayName": "显示名称",
+      "connector": "渠道",
+      "deliveryUrl": "投递 URL",
+      "eventTypes": "事件类型（筛选）",
+      "warehouses": "仓库（筛选）",
+      "rateLimit": "速率限制（请求/秒）",
+      "pendingCeiling": "待处理上限",
+      "dlqCeiling": "DLQ 上限",
+      "selectConnector": "选择渠道…",
+      "connectorHint": "请先在消费组下注册新渠道，之后才会出现在这里。",
+      "httpRejected": "生产环境会拒绝 http://，请使用 https://，或在开发/CI 环境设置 SENTRY_ALLOW_HTTP_WEBHOOKS=true。",
+      "eventTypesHint": "不选择即匹配所有事件类型。",
+      "warehousesHint": "不选择即匹配所有仓库。",
+      "rateLimitHint": "每个订阅 POST 吞吐的令牌桶上限。",
+      "pendingCeilingHint": "当待处理 + 进行中达到该值时自动暂停订阅，上限受 DISPATCHER_MAX_PENDING_HARD_CAP 约束。",
+      "dlqCeilingHint": "当 DLQ 深度达到该值时自动暂停订阅，上限受 DISPATCHER_MAX_DLQ_HARD_CAP 约束。",
+      "connectorFixedHint": "渠道在创建时固定；如需更换，请重新创建订阅。",
+      "urlChangeHint": "修改 URL 会强制拆除调度器会话，并在下次投递时重新进行 DNS 解析。",
+      "create": "创建"
+    },
+    "urlReuse": {
+      "title": "URL 曾被使用",
+      "body": "该投递 URL 曾关联到一个已删除的订阅（墓碑 {{tombstoneId}}）。原消费方可能仍被配置为在此 URL 接收流量。",
+      "acknowledge": "确认并创建"
+    },
+    "reveal": {
+      "titleIssued": "Webhook 密钥已签发",
+      "titleRotated": "Webhook 密钥已轮换",
+      "body": "{{name}}：该密钥（第 {{generation}} 代）仅显示一次。请立即复制到消费方的 HMAC 校验器中。Sentry 仅保存加密后的形式；若丢失该值，只能重新轮换。",
+      "copy": "复制到剪贴板",
+      "confirmTitle": "请先确认已保存密钥",
+      "checklist": "我已将该密钥保存到安全位置。"
+    },
+    "rotate": {
+      "title": "轮换 Webhook 密钥",
+      "confirm": "确定轮换 {{name}} 的 HMAC 密钥？",
+      "body": "当前密钥将降为第 2 代，并有 24 小时的双代并存窗口。消费方可在窗口结束前使用任一代进行校验；调度器会立即用新的第 1 代对新的 POST 签名。新的明文只会在下一屏显示一次。",
+      "warning": "24 小时内再次轮换会覆盖已降级的密钥，并缩短尚未取到新值的消费方的切换窗口。"
+    },
+    "revoke": {
+      "title": "吊销 Webhook",
+      "body": "确定吊销 {{name}}？投递会在数秒内停止（Redis pubsub 驱逐）；记录仍留在列表中，状态为 revoked，以便历史 webhook_deliveries 保留外键目标。待在线投递结束后，可使用“清除”彻底删除该记录。"
+    },
+    "purge": {
+      "title": "清除 Webhook",
+      "confirm": "确定永久删除 {{name}}？",
+      "body": "记录将被删除并写入墓碑。下一位使用相同投递 URL（{{url}}）创建 Webhook 的管理员将看到 URL 复用警告。当存在引用该订阅的待处理或进行中投递时，此操作会被拒绝。",
+      "blockedOne": "{{count}} 条在线投递阻止了本次清除。",
+      "blockedMany": "{{count}} 条在线投递阻止了本次清除。"
+    }
+  },
+  "consumerGroups": {
+    "title": "消费组",
+    "empty": "暂无消费组",
+    "connectorFirst": "请先创建连接器，再配置消费组。",
+    "loadGroupsFailed": "加载消费组失败",
+    "loadConnectorsFailed": "加载连接器注册表失败",
+    "groups": {
+      "new": "新建消费组",
+      "createTitle": "新建消费组",
+      "create": "创建",
+      "groupId": "组 ID",
+      "groupIdPlaceholder": "fabric-prod-main",
+      "groupIdRequired": "组 ID 为必填项",
+      "connector": "连接器",
+      "connectorRequired": "请选择连接器",
+      "subscription": "订阅（JSON 对象）",
+      "subscriptionHint": "可选。支持的键：<1>event_types</1>、<2>warehouse_ids</2>。未知键会被保存，但不会在热路径上生效。",
+      "subscriptionInvalidJson": "订阅必须是合法的 JSON",
+      "subscriptionNotObject": "订阅必须是 JSON 对象",
+      "createFailed": "创建消费组失败",
+      "editTitle": "编辑订阅：{{id}}",
+      "editTooltip": "编辑订阅",
+      "saveFailed": "更新失败",
+      "deleteTitle": "删除消费组",
+      "deleteConfirm": "删除 {{id}}？依赖该消费组维护游标的连接器将在下次轮询时从 event_id=0 重新开始扫描。",
+      "deleteFailed": "删除失败"
+    },
+    "connectors": {
+      "view": "查看连接器",
+      "new": "新建连接器",
+      "createTitle": "新建连接器",
+      "create": "创建",
+      "editTitle": "编辑连接器 {{id}}",
+      "registeredTitle": "已注册连接器",
+      "empty": "暂无已注册的连接器。",
+      "connectorId": "连接器 ID",
+      "connectorIdPlaceholder": "fabric",
+      "displayName": "显示名称",
+      "displayNamePlaceholder": "Fabric 生产",
+      "nameRequired": "显示名称为必填项",
+      "fieldsRequired": "两个字段均为必填项",
+      "createFailed": "创建连接器失败",
+      "updateFailed": "更新连接器失败",
+      "deleteFailed": "删除连接器失败",
+      "deleteTitle": "删除连接器",
+      "deleteConfirm": "确定永久删除连接器 {{id}}？",
+      "deleteBlocked": "当仍有消费组或 Webhook 订阅引用该连接器时，删除会被拒绝。请先迁移或删除依赖项。",
+      "inUse": "连接器正在使用中：{{groups}}，{{subs}}。",
+      "groupCount_one": "{{count}} 个消费组",
+      "groupCount_other": "{{count}} 个消费组",
+      "subscriptionCount_one": "{{count}} 个 Webhook 订阅",
+      "subscriptionCount_other": "{{count}} 个 Webhook 订阅",
+      "editIdHint": "连接器 ID 是消费组与 Webhook 订阅的外键目标，不可重命名。"
+    },
+    "list": {
+      "groupId": "组 ID",
+      "connector": "连接器",
+      "cursor": "游标",
+      "subscription": "订阅",
+      "heartbeat": "心跳",
+      "created": "创建时间"
+    }
+  },
+  "tokens": {
+    "title": "API 令牌",
+    "newToken": "新建令牌",
+    "empty": "尚未签发任何 API 令牌",
+    "loadFailed": "加载令牌失败",
+    "createFailed": "创建令牌失败",
+    "rotateFailed": "轮换失败",
+    "revokeFailed": "吊销失败",
+    "deleteFailed": "删除失败",
+    "rotation": {
+      "recommended": "建议轮换",
+      "overdue": "已逾期轮换"
+    },
+    "status": {
+      "active": "有效",
+      "revoked": "已吊销",
+      "expired": "已过期"
+    },
+    "scopes": {
+      "selectedCount": "已选 {{selected}} / {{total}}",
+      "noOptions": "暂无可选选项。"
+    },
+    "columns": {
+      "name": "名称",
+      "status": "状态",
+      "rotation": "轮换",
+      "warehouses": "仓库",
+      "eventTypes": "事件类型",
+      "endpoints": "端点",
+      "source": "来源",
+      "inbound": "入库",
+      "expires": "过期时间"
+    },
+    "actions": {
+      "rotate": "轮换",
+      "revoke": "吊销"
+    },
+    "form": {
+      "createTitle": "新建 API 令牌",
+      "create": "创建",
+      "name": "名称",
+      "warehouses": "仓库",
+      "warehousesHint": "留空表示拒绝访问所有仓库。",
+      "eventTypes": "事件类型",
+      "eventTypesHint": "留空表示拒绝全部事件类型。",
+      "endpoints": "端点",
+      "endpointsHint": "出站 v1 路由。仅入库令牌可留空。",
+      "sourceSystem": "来源系统（入库）",
+      "sourceSystemAria": "来源系统",
+      "sourceNone": "— 无（仅出站令牌） —",
+      "sourceHint": "入库令牌必填。新增条目请按运维 SQL 手册 docs/runbooks/inbound-source-systems.md 操作。",
+      "inboundResources": "入库资源",
+      "inboundResourcesHint": "入库资源范围。设置来源系统时必填。留空表示拒绝全部入库资源。",
+      "mappingOverride": "允许 mapping_overrides（能力开关）",
+      "mappingOverrideHint": "为 v1.7.1 预留。在 v1.7.0 中授予该能力不生效；带 mapping_overrides 的请求仍返回 403。",
+      "advanced": "高级：粘贴逗号分隔的值",
+      "advancedAria": "高级：粘贴逗号分隔的值",
+      "warehouseIds": "仓库 ID",
+      "warehouseIdsHint": "逗号分隔的整数 ID。留空 = 无仓库访问权限。",
+      "advancedEndpointsHint": "必填。逗号分隔的 slug；令牌只能访问列出的 v1 路由。"
+    },
+    "reveal": {
+      "issuedTitle": "令牌已签发",
+      "rotatedTitle": "令牌已轮换",
+      "closeBlockedTitle": "请先确认已保存令牌",
+      "body": "{{name}}：此值仅显示一次。请立即复制到连接器配置中。Sentry 只保存哈希；若丢失此值，必须轮换。",
+      "copy": "复制到剪贴板",
+      "ack": "我已将该令牌保存到安全位置。"
+    },
+    "confirm": {
+      "revokeTitle": "吊销令牌",
+      "revokeBody": "吊销 {{name}}？该令牌将在数秒内停止在所有 API 工作进程上通过认证（Redis pubsub 逐出）；若 pubsub 通道不可用，60 秒缓存 TTL 作为兜底。该行仍保留在列表中，状态为 status=revoked；需要移除时请另行删除。",
+      "deleteTitle": "删除令牌",
+      "deleteBody": "永久删除 {{name}}？这会彻底移除该行。若只需停止访问，请优先使用吊销；已吊销的行会保留审计记录。"
+    },
+    "validation": {
+      "nameRequired": "名称为必填项",
+      "warehouseIds": "仓库 ID 必须是逗号分隔的正整数",
+      "directionRequired": "至少需要配置一个方向：端点（出站），或 来源系统 + 入库资源（入库）。",
+      "inboundPaired": "来源系统与入库资源必须同时设置；仅出站令牌请将两者都留空。",
+      "mappingOverrideInbound": "mapping_override 能力仅适用于入库令牌。"
+    }
+  },
+  "notifications": {
+    "title": "通知",
+    "newWebhook": "新建 Webhook",
+    "warehousePrompt": "请先在顶部栏选择仓库，再管理该仓库的通知 Webhook。",
+    "loadFailed": "无法加载通知 Webhook。",
+    "events": {
+      "group": {
+        "backorder": "缺货补单事件",
+        "dispatcher": "调度器健康告警"
+      },
+      "desc": {
+        "backorderOpened": "订单中有商品缺件",
+        "backorderFulfillable": "缺货补单已可发货",
+        "backorderCancelled": "缺货补单已取消",
+        "deliveryStalled": "Webhook 投递卡在进行中",
+        "dlqGrowth": "事件正进入死信队列",
+        "subscriptionLagging": "订阅出现积压",
+        "subscriptionPaused": "订阅已自动暂停"
+      }
+    },
+    "form": {
+      "title": "新建通知 Webhook",
+      "create": "创建",
+      "creating": "创建中…",
+      "note": "URL 在存储时加密，API 永不返回明文。此处填写是唯一一次可肉眼留存的机会 -- 如需备份请另存他处。之后的“轮换 URL”只会替换密文，不会暴露旧值。",
+      "channel": "渠道",
+      "enabled": "启用",
+      "receiveImmediately": "立即接收事件",
+      "url": "URL",
+      "events": "事件",
+      "hmacSecret": "HMAC 密钥（可选）",
+      "secretPlaceholder": "Teams 传入 Webhook 可留空。",
+      "errorWarehouse": "请先在顶部栏选择仓库。",
+      "errorUrl": "请填写 URL。",
+      "errorEvents": "请至少选择一个事件类型。"
+    },
+    "list": {
+      "id": "ID",
+      "channel": "渠道",
+      "host": "主机",
+      "decryptFailed": "（解密失败）",
+      "events": "事件",
+      "enabled": "启用",
+      "on": "开",
+      "off": "关",
+      "created": "创建时间",
+      "actions": "操作",
+      "testTitle": "发送一张示例 backorder.opened 卡片以验证渠道",
+      "sending": "发送中…",
+      "test": "测试",
+      "rotate": "轮换 URL",
+      "empty": "该仓库尚未配置通知 Webhook。"
+    },
+    "toast": {
+      "created": "通知 Webhook 已创建。",
+      "urlRotated": "Webhook URL 已轮换。",
+      "deleted": "Webhook 已删除。"
+    },
+    "test": {
+      "delivered": "已送达（状态 {{status}}）。",
+      "failed": "发送失败：{{kind}}",
+      "status": "（状态 {{status}}）",
+      "unknown": "未知",
+      "requestFailed": "请求失败"
+    },
+    "rotate": {
+      "title": "轮换 Webhook #{{id}} 的 URL",
+      "submit": "轮换",
+      "submitting": "轮换中…",
+      "note": "将替换该行加密存储的 URL。旧值无法从界面找回；如需保留，请在轮换前从 Teams 管理后台获取。",
+      "newUrl": "新 URL",
+      "errorUrl": "请填写新 URL。"
+    },
+    "delete": {
+      "title": "删除 Webhook #{{id}}？",
+      "deleting": "删除中…",
+      "note": "该仓库的缺货补单事件将不再发送到该目标。integration_events 发件箱不受影响；若重新创建该行，后续轮询任务仍可能重放这些事件。"
+    }
+  },
+  "channels": {
+    "title": "渠道",
+    "newChannel": "新建渠道",
+    "loadFailed": "无法加载渠道。",
+    "empty": "尚未配置任何渠道。",
+    "list": {
+      "colChannel": "渠道",
+      "colName": "名称",
+      "colStatus": "状态",
+      "colItems": "商品",
+      "colPending": "待处理",
+      "colDlq": "DLQ",
+      "colLastPublish": "最近发布"
+    },
+    "actions": {
+      "pause": "暂停",
+      "resume": "恢复",
+      "dlq": "DLQ"
+    },
+    "status": {
+      "active": "活跃",
+      "paused": "已暂停",
+      "revoked": "已撤销"
+    },
+    "form": {
+      "channelId": "渠道 ID",
+      "displayName": "显示名称",
+      "deliveryUrl": "投递 URL（接收端）",
+      "skus": "SKU 范围 – 商品 SKU（逗号分隔，留空表示全部）",
+      "categories": "SKU 范围 – 分类",
+      "warehouseIds": "SKU 范围 – 仓库 ID（留空表示全部）",
+      "transform": "转换配置（JSON：rename + constants，留空表示不转换）",
+      "rate": "速率（次/秒）",
+      "batchSize": "批量大小",
+      "debounce": "防抖（秒）",
+      "editTitle": "编辑 {{channelId}}",
+      "create": "创建",
+      "createFailed": "创建失败。",
+      "updateFailed": "更新失败。",
+      "transformInvalid": "转换配置必须是合法的 JSON。"
+    },
+    "revoke": {
+      "title": "撤销渠道",
+      "body": "撤销 <1>{{channelId}}</1>？发布器将停止向该渠道发送；配置仍会保留以备查。",
+      "confirm": "撤销"
+    },
+    "dlq": {
+      "title": "死信队列（DLQ）— {{channelId}}",
+      "empty": "暂无滞留记录。",
+      "colSku": "SKU",
+      "colAvailable": "可用数量",
+      "colAttempts": "尝试次数",
+      "colLastError": "最近错误"
     }
   }
 }
