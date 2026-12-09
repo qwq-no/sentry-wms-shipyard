@@ -2587,6 +2587,16 @@
         "forbidden": "Your account does not have permission to void outbound manifests.",
         "generic": "Voiding failed. Please try again."
       }
+    },
+    "photos": {
+      "column": "Photos",
+      "view": "Photos: {{photos}}",
+      "none": "No photos",
+      "title": "Pallet photos",
+      "note": "Photos attached to ticket {{ticketNo}}.",
+      "loadFailed": "Image could not be loaded",
+      "batchNo": "Batch",
+      "photoAt": "Photo time"
     }
   },
   "shipyardInventory": {

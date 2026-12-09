@@ -2587,6 +2587,16 @@
         "forbidden": "当前账号没有作废出库清单的权限。",
         "generic": "作废失败，请稍后重试。"
       }
+    },
+    "photos": {
+      "column": "照片",
+      "view": "照片 {{photos}}",
+      "none": "无照片",
+      "title": "票货照片",
+      "note": "票号 {{ticketNo}} 的随票照片。",
+      "loadFailed": "图片无法加载",
+      "batchNo": "批次",
+      "photoAt": "拍摄时间"
     }
   },
   "shipyardInventory": {

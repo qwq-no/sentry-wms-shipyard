@@ -30,6 +30,10 @@ function formatTime(value) {
     : parsed.toLocaleString('zh-CN', { hour12: false });
 }
 
+function palletPhotos(task) {
+  return (task.pallets || []).filter((pallet) => pallet.photo_id);
+}
+
 async function requireJson(response, fallback) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -95,6 +99,8 @@ export default function ShipyardOutbound() {
   // other request's finally block, which would otherwise re-enable the
   // buttons (and swallow a second click) while a void is still in flight.
   const [voidBusy, setVoidBusy] = useState(false);
+  const [photoTask, setPhotoTask] = useState(null);
+  const [failedPhotoIds, setFailedPhotoIds] = useState({});
 
   const selectedFormalOrderId =
     selectedFormalOrder?.order?.outbound_order_id;
@@ -277,6 +283,22 @@ export default function ShipyardOutbound() {
     } finally {
       setBusy('');
     }
+  }
+
+  function openTaskPhotos(task) {
+    setPhotoTask(task);
+    setFailedPhotoIds({});
+  }
+
+  function closeTaskPhotos() {
+    setPhotoTask(null);
+    setFailedPhotoIds({});
+  }
+
+  function markPhotoFailed(photoId) {
+    setFailedPhotoIds((current) => (
+      current[photoId] ? current : { ...current, [photoId]: true }
+    ));
   }
 
   function openVoid(manifest) {
@@ -705,6 +727,7 @@ export default function ShipyardOutbound() {
                   <th>票货 / 区域</th>
                   <th>整票数量</th>
                   <th>托盘后缀</th>
+                  <th>{t('shipyardOutbound.photos.column')}</th>
                   <th>出库人 / 时间</th>
                   <th>状态</th>
                 </tr>
@@ -729,6 +752,20 @@ export default function ShipyardOutbound() {
                     <td>{task.planned_quantity}</td>
                     <td>{task.expected_tag_suffixes.join('、')}</td>
                     <td>
+                      {palletPhotos(task).length ? (
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => openTaskPhotos(task)}
+                        >
+                          {t('shipyardOutbound.photos.view', {
+                            photos: palletPhotos(task).length,
+                          })}
+                        </button>
+                      ) : (
+                        <span>{t('shipyardOutbound.photos.none')}</span>
+                      )}
+                    </td>
+                    <td>
                       {task.confirmation
                         ? `${task.confirmation.outbound_by} · ${formatTime(task.confirmation.outbound_at)}`
                         : '—'}
@@ -738,7 +775,7 @@ export default function ShipyardOutbound() {
                 ))}
                 {!selectedFormalOrder.tasks.length && (
                   <tr>
-                    <td colSpan="7" className="empty-state">
+                    <td colSpan="8" className="empty-state">
                       该出库单没有可执行整票任务，请处理库存缺口
                     </td>
                   </tr>
@@ -747,6 +784,58 @@ export default function ShipyardOutbound() {
             </table>
           </div>
         </section>
+      )}
+
+      {photoTask && (
+        <Modal
+          title={t('shipyardOutbound.photos.title')}
+          onClose={closeTaskPhotos}
+          footer={(
+            <button className="btn" onClick={closeTaskPhotos}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <p className="settings-note">
+            {t('shipyardOutbound.photos.note', {
+              ticketNo: photoTask.ticket_no || '',
+            })}
+          </p>
+          <div className="shipyard-photo-grid">
+            {palletPhotos(photoTask).map((pallet) => (
+              <figure
+                className="shipyard-photo"
+                key={pallet.pallet_id || pallet.photo_id}
+              >
+                {failedPhotoIds[pallet.photo_id] ? (
+                  <div className="shipyard-photo-fallback">
+                    {t('shipyardOutbound.photos.loadFailed')}
+                  </div>
+                ) : (
+                  <img
+                    src={`/api/shipyard/outbound/photos/${encodeURIComponent(pallet.photo_id)}`}
+                    alt={`${t('shipyardOutbound.photos.title')} ${pallet.tag_suffix || '—'}`}
+                    loading="lazy"
+                    onError={() => markPhotoFailed(pallet.photo_id)}
+                  />
+                )}
+                <figcaption className="shipyard-photo-meta">
+                  <strong>{pallet.tag_suffix || '—'}</strong>
+                  <div>
+                    <span>{t('shipyardOutbound.photos.batchNo')}</span>
+                    {' '}
+                    {pallet.batch_no || '—'}
+                  </div>
+                  <div>
+                    <span>{t('shipyardOutbound.photos.photoAt')}</span>
+                    {' '}
+                    {formatTime(pallet.photo_created_at)}
+                  </div>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </Modal>
       )}
 
       {voidManifest && (

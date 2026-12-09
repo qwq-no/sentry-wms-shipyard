@@ -120,6 +120,79 @@ const formalDetail = {
   },
 };
 
+function mockPhotoOrder(tasks) {
+  const order = {
+    outbound_order_id: 'order-photo',
+    outbound_order_no: 'OUT-PHOTO',
+    factory_shipment_no: 'CX-PHOTO',
+    line_count: tasks.length,
+    task_count: tasks.length,
+    pending_task_count: tasks.length,
+    total_required_quantity: '4.000',
+    total_fulfilled_quantity: '0.000',
+    status: 'PENDING',
+  };
+  const detail = {
+    order: {
+      outbound_order_id: 'order-photo',
+      outbound_order_no: 'OUT-PHOTO',
+      factory_shipment_no: 'CX-PHOTO',
+      status: 'PENDING',
+    },
+    summary: {
+      pending_task_count: tasks.length,
+      outbound_task_count: 0,
+    },
+    tasks,
+  };
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path.includes('/outbound/orders/order-photo')) return okJson(detail);
+    if (path.includes('formal-manifests')) return okJson(formalManifests);
+    if (path.includes('/outbound/orders')) return okJson({ orders: [order] });
+    return okJson({});
+  });
+}
+
+function photoTask(pallets) {
+  return {
+    task_id: 'task-photo',
+    source_row_no: '1',
+    material_code: 'MAT-PHOTO',
+    item_name: '带照片托盘',
+    item_spec: 'S-2',
+    ticket_no: 'TICKET-PHOTO',
+    location_path_snapshot: 'B 区 / B1',
+    planned_quantity: '2.000',
+    expected_tag_suffixes: ['2-1', '2-2'],
+    status: 'PENDING',
+    confirmation: null,
+    pallets,
+  };
+}
+
+const twoPhotoPallets = [
+  {
+    pallet_id: 'pallet-a',
+    tag_suffix: '2-1',
+    batch_no: 'BATCH-A',
+    factory_pallet_no: 'FP-A',
+    installation_pallet_no: 'IP-A',
+    status: 'PENDING',
+    photo_id: 'photo-a',
+    photo_created_at: '2026-10-27T08:00:00+08:00',
+  },
+  {
+    pallet_id: 'pallet-b',
+    tag_suffix: '2-2',
+    batch_no: 'BATCH-B',
+    factory_pallet_no: 'FP-B',
+    installation_pallet_no: 'IP-B',
+    status: 'PENDING',
+    photo_id: 'photo/b',
+    photo_created_at: null,
+  },
+];
+
 describe('ShipyardOutbound', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -408,5 +481,152 @@ describe('ShipyardOutbound', () => {
     expect(
       screen.getByRole('heading', { name: '作废正式出库清单' }),
     ).toBeInTheDocument();
+  });
+
+  it('有照片托盘的任务显示照片数量按钮，弹窗按托盘渲染图片', async () => {
+    mockPhotoOrder([photoTask(twoPhotoPallets)]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    await screen.findByText('正式出库单 · OUT-PHOTO');
+
+    fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+
+    expect(
+      await screen.findByRole('heading', { name: '票货照片' }),
+    ).toBeInTheDocument();
+    const images = screen.getAllByRole('img');
+    expect(images).toHaveLength(2);
+    expect(images[0]).toHaveAttribute(
+      'src',
+      '/api/shipyard/outbound/photos/photo-a',
+    );
+    expect(images[1]).toHaveAttribute(
+      'src',
+      '/api/shipyard/outbound/photos/photo%2Fb',
+    );
+    expect(screen.getByText(/BATCH-A/)).toBeInTheDocument();
+  });
+
+  it('无照片任务显示无照片且不显示照片入口', async () => {
+    mockPhotoOrder([
+      photoTask([
+        { ...twoPhotoPallets[0], photo_id: null, photo_created_at: null },
+        { ...twoPhotoPallets[1], photo_id: null, photo_created_at: null },
+      ]),
+    ]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    await screen.findByText('正式出库单 · OUT-PHOTO');
+
+    expect(screen.getByText('无照片')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /照片/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
+  });
+
+  it('单张图片加载失败时显示占位且不影响其它照片', async () => {
+    mockPhotoOrder([photoTask(twoPhotoPallets)]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    await screen.findByText('正式出库单 · OUT-PHOTO');
+    fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+    await screen.findByRole('heading', { name: '票货照片' });
+
+    fireEvent.error(screen.getAllByRole('img')[0]);
+
+    expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+    const remaining = screen.getAllByRole('img');
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]).toHaveAttribute(
+      'src',
+      '/api/shipyard/outbound/photos/photo%2Fb',
+    );
+  });
+
+  it('关闭照片弹窗后重新打开会重置失败占位', async () => {
+    mockPhotoOrder([photoTask(twoPhotoPallets)]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    await screen.findByText('正式出库单 · OUT-PHOTO');
+    fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+    await screen.findByRole('heading', { name: '票货照片' });
+    fireEvent.error(screen.getAllByRole('img')[0]);
+    expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+    expect(
+      await screen.findByRole('heading', { name: '票货照片' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('图片无法加载')).toBeNull();
+    expect(screen.getAllByRole('img')).toHaveLength(2);
+  });
+
+  it('混合托盘中只有带照片的托盘计入照片数量', async () => {
+    mockPhotoOrder([
+      photoTask([
+        twoPhotoPallets[0],
+        { ...twoPhotoPallets[1], photo_id: null, photo_created_at: null },
+      ]),
+    ]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    await screen.findByText('正式出库单 · OUT-PHOTO');
+
+    fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
+    await screen.findByRole('heading', { name: '票货照片' });
+
+    const images = screen.getAllByRole('img');
+    expect(images).toHaveLength(1);
+    expect(images[0]).toHaveAttribute(
+      'src',
+      '/api/shipyard/outbound/photos/photo-a',
+    );
+  });
+
+  it('切换到另一个任务的照片弹窗会清空失败占位', async () => {
+    const secondTask = {
+      ...photoTask([
+        {
+          ...twoPhotoPallets[0],
+          pallet_id: 'pallet-c',
+          tag_suffix: '3-1',
+          photo_id: 'photo-c',
+        },
+      ]),
+      task_id: 'task-photo-b',
+      source_row_no: '2',
+      material_code: 'MAT-PHOTO-B',
+      ticket_no: 'TICKET-PHOTO-B',
+    };
+    mockPhotoOrder([photoTask(twoPhotoPallets), secondTask]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    await screen.findByText('正式出库单 · OUT-PHOTO');
+
+    fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+    await screen.findByRole('heading', { name: '票货照片' });
+    fireEvent.error(screen.getAllByRole('img')[0]);
+    expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
+    await screen.findByRole('heading', { name: '票货照片' });
+    expect(screen.queryByText('图片无法加载')).toBeNull();
+    const images = screen.getAllByRole('img');
+    expect(images).toHaveLength(1);
+    expect(images[0]).toHaveAttribute(
+      'src',
+      '/api/shipyard/outbound/photos/photo-c',
+    );
   });
 });
