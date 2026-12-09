@@ -31,6 +31,9 @@ vi.mock('../api.js', () => {
           return ok({ entries: [], page: 1, pages: 0, total: 0, per_page: 50 });
         }
         if (url.includes('/admin/items')) return ok({ items: [] });
+        if (url.includes('/admin/purchase-orders')) {
+          return ok({ purchase_orders: [], page: 1, pages: 0, total: 0, per_page: 50 });
+        }
         return ok({});
       }),
       post: vi.fn(() => ok({})),
@@ -57,6 +60,8 @@ import Tokens from '../pages/Tokens.jsx';
 import Webhooks from '../pages/Webhooks.jsx';
 import Items from '../pages/Items.jsx';
 import Settings from '../pages/Settings.jsx';
+import PurchaseOrders from '../pages/PurchaseOrders.jsx';
+import Receiving from '../pages/Receiving.jsx';
 
 function renderPage(node) {
   return render(<MemoryRouter>{node}</MemoryRouter>);
@@ -173,5 +178,25 @@ describe('P1a page translations', () => {
 
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save Settings' })).toBeInTheDocument();
+  });
+
+  it('PurchaseOrders renders its title in zh, then en', async () => {
+    renderPage(<PurchaseOrders />);
+
+    expect(await screen.findByRole('heading', { name: '采购订单' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Purchase Orders' })).toBeInTheDocument();
+  });
+
+  it('Receiving renders its title in zh, then en', async () => {
+    renderPage(<Receiving />);
+
+    expect(await screen.findByRole('heading', { name: '收货' })).toBeInTheDocument();
+
+    await act(async () => { await changeLocale('en'); });
+
+    expect(screen.getByRole('heading', { name: 'Receiving' })).toBeInTheDocument();
   });
 });

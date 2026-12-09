@@ -1370,5 +1370,527 @@
       "deleteFailed": "Failed to delete",
       "saveFailed": "Failed to save"
     }
+  },
+  "transferOrders": {
+    "title": "Transfer Orders",
+    "empty": "No transfer orders found",
+    "importCsv": "Import CSV",
+    "detailTitle": "TO {{number}}",
+    "filters": {
+      "status": "Status:",
+      "source": "Source:",
+      "dest": "Dest:",
+      "all": "All",
+      "any": "Any"
+    },
+    "table": {
+      "toNumber": "TO Number",
+      "source": "Source",
+      "dest": "Dest",
+      "status": "Status",
+      "createdBy": "Created By",
+      "created": "Created"
+    },
+    "actions": {
+      "cancelTO": "Cancel TO",
+      "startPicking": "Start Picking",
+      "shortClose": "Short-Close",
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "detail": {
+      "sourceWh": "Source WH",
+      "destWh": "Dest WH",
+      "status": "Status",
+      "createdBy": "Created By",
+      "notes": "Notes",
+      "lines": "Lines",
+      "approvals": "Approvals"
+    },
+    "lines": {
+      "sku": "SKU",
+      "item": "Item",
+      "requested": "Requested",
+      "committed": "Committed",
+      "picked": "Picked",
+      "approved": "Approved",
+      "status": "Status"
+    },
+    "approvals": {
+      "submittedBy": "Submitted By",
+      "submittedAt": "Submitted At",
+      "status": "Status",
+      "approver": "Approver",
+      "reason": "Reason"
+    },
+    "reject": {
+      "title": "Reject submission",
+      "hint": "Optional reason. Rejecting leaves source inventory in place so the picker can re-pick; short-close the line instead if the picks should not return to source.",
+      "reasonPlaceholder": "Why are you rejecting?"
+    },
+    "import": {
+      "title": "Import Transfer Order",
+      "submit": "Submit",
+      "sourceWarehouse": "Source Warehouse",
+      "destinationWarehouse": "Destination Warehouse",
+      "selectSource": "Select source...",
+      "selectDestination": "Select destination...",
+      "notes": "Notes",
+      "csvFile": "CSV File (columns: sku, quantity)",
+      "rowsReady": "{{rows}} row(s) ready",
+      "quantity": "Quantity",
+      "rowErrors": "Row errors:",
+      "rowLabel": "row {{rowIndex}}",
+      "moreRows": "+{{rows}} more..."
+    },
+    "messages": {
+      "pickBatchCreated": "Pick batch {{batchNumber}} created with {{taskCount}} task(s)",
+      "warehousesRequired": "Source and destination warehouses are required.",
+      "rowsRequired": "Add at least one row before submitting."
+    },
+    "errors": {
+      "cancelFailed": "Cancel failed",
+      "deleteFailed": "Delete failed",
+      "startPickingFailed": "Start picking failed",
+      "shortCloseFailed": "Short-close failed",
+      "approveFailed": "Approve failed",
+      "rejectFailed": "Reject failed",
+      "importFailed": "Import failed"
+    },
+    "shortage": {
+      "title": "TO {{number}} created with shortages",
+      "body": "The TO was created with committed quantities reduced to available stock at the source warehouse. Lines below show the shortfall.",
+      "downloadCsv": "Download Shortage CSV",
+      "createWithAvailable": "Create with Available",
+      "requested": "Requested",
+      "available": "Available",
+      "committed": "Committed",
+      "shortfall": "Shortfall"
+    }
+  },
+  "purchaseOrders": {
+    "title": "Purchase Orders",
+    "searchPlaceholder": "Search by PO number or vendor",
+    "empty": "No purchase orders found",
+    "status": {
+      "open": "OPEN",
+      "partial": "PARTIAL",
+      "received": "RECEIVED",
+      "closed": "CLOSED",
+      "archived": "ARCHIVED"
+    },
+    "filters": {
+      "statusLabel": "Status:",
+      "showArchived": "Show Archived"
+    },
+    "table": {
+      "colPoNumber": "PO Number",
+      "colVendor": "Vendor",
+      "colExpectedDate": "Expected Date",
+      "colStatus": "Status",
+      "colCreated": "Created",
+      "colSku": "SKU",
+      "colUpc": "UPC",
+      "colMpn": "MPN",
+      "colItemName": "Item Name",
+      "colOrdered": "Ordered",
+      "colReceived": "Received",
+      "colRemaining": "Remaining",
+      "colVariance": "Variance"
+    },
+    "detail": {
+      "title": "PO {{poNumber}}",
+      "summary": "PO Summary",
+      "notes": "Notes"
+    },
+    "section": {
+      "lineItems": "Line Items",
+      "noLineItems": "No line items",
+      "noLineItemsYet": "No line items yet."
+    },
+    "edit": {
+      "title": "Edit PO {{poNumber}}",
+      "header": "Header",
+      "lockedHint": "Header + line edits are locked while the PO is {{status}}. Move the status off {{status}} via the dropdown to resume editing.",
+      "lockedTitle": "Locked while PO is {{status}}",
+      "lineHasReceipts": "Line has received units; reverse receipts first",
+      "removeLine": "Remove line"
+    },
+    "form": {
+      "enterSku": "Enter a SKU",
+      "enterPositiveQty": "Enter a positive quantity",
+      "unknownSku": "Unknown SKU: {{sku}}",
+      "skuPlaceholder": "Type SKU to search",
+      "quantity": "Quantity",
+      "addLine": "Add Line",
+      "adding": "Adding...",
+      "found": "Found:",
+      "noMatches": "No matches for \"{{sku}}\". Click Add Line to retry the lookup."
+    },
+    "error": {
+      "saveFailed": "Failed to save",
+      "updateLineFailed": "Failed to update",
+      "removeLineFailed": "Failed to remove",
+      "addLineFailed": "Failed to add line"
+    }
+  },
+  "receiving": {
+    "title": "Receiving",
+    "empty": "No purchase orders",
+    "filter": {
+      "all": "All",
+      "openPartial": "Open / Partial",
+      "open": "Open",
+      "partial": "Partial",
+      "received": "Received",
+      "closed": "Closed"
+    },
+    "columns": {
+      "poNumber": "PO Number",
+      "vendor": "Vendor",
+      "expectedDate": "Expected Date",
+      "status": "Status"
+    },
+    "modal": {
+      "title": "PO {{po}}"
+    },
+    "summary": {
+      "title": "PO Summary",
+      "vendor": "Vendor",
+      "status": "Status",
+      "expectedDate": "Expected Date",
+      "warehouse": "Warehouse"
+    },
+    "lines": {
+      "title": "Line Items",
+      "sku": "SKU",
+      "upc": "UPC",
+      "mpn": "MPN",
+      "item": "Item",
+      "ordered": "Ordered",
+      "received": "Received",
+      "remaining": "Remaining",
+      "qty": "Qty",
+      "bin": "Bin",
+      "empty": "No line items",
+      "receivingDisabled": "PO status is {{status}}; receiving is disabled until the PO is OPEN or PARTIAL.",
+      "lineError": "Line {{line}}: {{error}}"
+    },
+    "receipts": {
+      "hideTitle": "Hide receipt history",
+      "showTitle": "Show receipt history (with Unreceive)",
+      "hide": "Hide receipts ({{n}})",
+      "show": "Show receipts ({{n}})",
+      "unitsToBin": "units to bin",
+      "by": "by",
+      "lot": "(lot {{lot}})",
+      "serial": "(serial {{serial}})",
+      "unreceive": "Unreceive",
+      "reverseTitle": "Reverse this receipt"
+    },
+    "receive": {
+      "action": "Receive",
+      "saving": "Receiving..."
+    },
+    "error": {
+      "receiveFailed": "Failed to receive",
+      "positiveQty": "Enter a positive quantity",
+      "pickBin": "Pick a bin",
+      "unreceiveFailed": "Failed to reverse receipt"
+    },
+    "unreceive": {
+      "title": "Unreceive: {{sku}}",
+      "submitting": "Reversing...",
+      "action": "Unreceive",
+      "body": {
+        "reverse": "Reverse",
+        "unitsOf": "units of",
+        "item": "({{item}})",
+        "receivedToBin": "received to bin",
+        "on": "on {{when}}",
+        "by": "by",
+        "end": "."
+      },
+      "note": "Inventory decrements from the warehouse pool (preferring the receipt's original bin; falls through to other bins holding this item if the goods have already been put away). The PO line counter and PO status update in step, and a receipt.cancelled event fires so a downstream subscriber reverses the inbound count.",
+      "reason": "Reason (optional, audit-logged)",
+      "reasonPlaceholder": "e.g. double scan"
+    }
+  },
+  "pickingBatches": {
+    "title": "Picking Batches",
+    "refresh": {
+      "action": "Refresh",
+      "saving": "Refreshing..."
+    },
+    "empty": "No active pick batches in this warehouse.",
+    "ordersEmpty": "(none)",
+    "note": "Active pick batches hold the lock that keeps an order out of any other pick round. Releasing a batch unwinds it -- allocations are freed and picked units are returned to their source bins in the WMS -- and the orders become pickable again. You are responsible for physically returning anything a picker already pulled.",
+    "columns": {
+      "batch": "Batch #",
+      "type": "Type",
+      "orders": "Orders",
+      "picker": "Picker",
+      "progress": "Progress",
+      "age": "Age",
+      "status": "Status"
+    },
+    "actions": {
+      "toTitle": "Transfer-order batch. Release it from the Transfer Orders screen.",
+      "releaseTitle": "Release this batch and free its orders"
+    },
+    "error": {
+      "load": "Failed to load pick batches.",
+      "release": "Failed to release batch."
+    },
+    "released": "Released {{batch}}.",
+    "releasedWithOrders": "Released {{batch}}. Now pickable: {{orders}}.",
+    "release": {
+      "title": "Release batch {{batch}}?",
+      "keep": "Keep Batch",
+      "action": "Release Batch",
+      "submitting": "Releasing...",
+      "bodyPrefix": "This cancels",
+      "bodySuffix": "and unwinds every effect: reserved stock is freed, anything already picked is restored to its source bin in the WMS, and these orders become pickable again:",
+      "note": "Picked-but-unshipped units are returned in the system only. Make sure the picker physically returns them to the shelf."
+    }
+  },
+  "rma": {
+    "title": "RMA",
+    "filter": {
+      "allStatuses": "All statuses",
+      "searchPlaceholder": "Search by RMA number"
+    },
+    "table": {
+      "colRma": "RMA",
+      "colCustomer": "Customer",
+      "colStatus": "Status",
+      "colCreated": "Created",
+      "empty": "No RMAs found"
+    },
+    "modal": {
+      "title": "RMA {{number}}",
+      "summary": "Summary",
+      "status": "Status",
+      "customer": "Customer",
+      "warehouse": "Warehouse",
+      "note": "Note",
+      "notePlaceholder": "Operator note on this RMA",
+      "savingNote": "Saving...",
+      "saveNote": "Save note",
+      "saved": "Saved",
+      "saveFailed": "Save failed"
+    },
+    "disposition": {
+      "title": "Disposition",
+      "intro": "Where the returned goods land: pick the sellable or defective / open-box warehouse + bin before receiving.",
+      "warehouse": "Warehouse",
+      "selectWarehouse": "Select warehouse",
+      "bin": "Bin",
+      "binPlaceholder": "Type bin code to search",
+      "noBins": "No bins match \"{{query}}\" in this warehouse."
+    },
+    "lines": {
+      "title": "Return Lines",
+      "closed": "RMA status is {{status}}; receiving is closed.",
+      "colSku": "SKU",
+      "colItem": "Item",
+      "colToReturn": "To Return",
+      "colReceived": "Received",
+      "colRemaining": "Remaining",
+      "colQty": "Qty",
+      "receiving": "Receiving...",
+      "receive": "Receive",
+      "empty": "No return lines",
+      "errors": {
+        "quantityPositive": "Enter a positive quantity",
+        "pickDisposition": "Pick a disposition warehouse + bin",
+        "receiveFailed": "Failed to receive"
+      }
+    },
+    "void": {
+      "title": "Delete RMA?",
+      "delete": "Delete RMA",
+      "deleting": "Deleting...",
+      "failed": "Failed to void this RMA",
+      "bodyPrefix": "Remove RMA",
+      "bodySuffix": "from the RMA list? It is hidden rather than erased (an admin can restore it), and only an un-received return can be deleted -- received goods or a linked refund will block it."
+    }
+  },
+  "backorders": {
+    "title": "Backorders",
+    "tabs": {
+      "waiting": "Waiting",
+      "readyToShip": "Ready to Ship"
+    },
+    "columns": {
+      "backorderNumber": "Backorder #",
+      "parentSo": "Parent SO",
+      "customer": "Customer",
+      "items": "Items",
+      "daysWaiting": "Days waiting",
+      "fulfillableSince": "Fulfillable since"
+    },
+    "items": {
+      "none": "(none)",
+      "onPo": "on",
+      "expectedOn": ", expected {{date}}",
+      "noExpectedDate": ", no expected date",
+      "notOnOpenPo": "not on an open PO"
+    },
+    "empty": {
+      "waiting": "No backorders waiting for stock.",
+      "ready": "No backorders are ready to ship right now."
+    },
+    "cancelled": "Backorder {{soNumber}} cancelled ({{reason}}).",
+    "cancel": {
+      "thisBackorder": "Cancel this backorder",
+      "keep": "Keep Backorder",
+      "submit": "Cancel Backorder",
+      "submitting": "Cancelling...",
+      "title": "Cancel backorder {{soNumber}}?",
+      "reason": "Reason",
+      "bodyPrefix": "Cancelling will mark",
+      "bodyMiddle": "as CANCELLED. The parent SO (",
+      "bodySuffix": ") is unaffected. A backorder.cancelled event fires on the integration outbox + Teams channel."
+    },
+    "cancelReasons": {
+      "found": "Found in warehouse",
+      "customerAsked": "Customer asked to cancel",
+      "refunded": "Refunded",
+      "other": "Other"
+    },
+    "errors": {
+      "load": "Failed to load backorders.",
+      "cancel": "Failed to cancel backorder."
+    }
+  },
+  "picking": {
+    "title": "Picking Tickets",
+    "find": {
+      "title": "Find a ticket",
+      "placeholder": "Sales order number, e.g. 648415",
+      "open": "Open"
+    },
+    "section": {
+      "readyToPick": "Orders ready to pick"
+    },
+    "filters": {
+      "status": "Status",
+      "hidePrinted": "Hide Printed",
+      "hidePrintedTitle": "Hide orders whose picking ticket has already been rendered (mig 064 printed_at)",
+      "multiOrders": "Multi-Orders",
+      "multiOrdersTitle": "Show only orders that share a shipping address with another order in the queue, clustered so they can be boxed and shipped together",
+      "longOrders": "Long Orders",
+      "longOrdersTitle": "Show only long orders -- {{minLines}}+ line items -- so the picking-heavy orders can be batch-printed"
+    },
+    "columns": {
+      "soNumber": "SO Number",
+      "customer": "Customer",
+      "shipBy": "Ship By",
+      "shipMethod": "Ship Method",
+      "bin": "Bin",
+      "status": "Status",
+      "items": "Items",
+      "group": "Group",
+      "printTicket": "Print Ticket"
+    },
+    "refresh": {
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "title": "Re-fetch the list from the server (e.g. to pick up just-pushed customer name + shipping address)"
+    },
+    "print": {
+      "queueTooltip": "Queue has {{total}}; one tab prints the top {{limit}} in the current sort. Clear them and Print All again for the rest.",
+      "firstOf": "Print First {{limit}} (of {{total}})",
+      "all": "Print All ({{total}})"
+    },
+    "empty": {
+      "longAndMulti": "No long orders share an address in this queue",
+      "multi": "No multi-order groups in this queue",
+      "long": "No long orders in this queue",
+      "default": "No orders ready for picking"
+    },
+    "errors": {
+      "search": "Could not search sales orders.",
+      "notFound": "No sales order found matching \"{{term}}\"."
+    }
+  },
+  "pickingPrint": {
+    "back": "Back",
+    "print": "Print",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshTitle": "Re-fetch this ticket's data from the server",
+    "loading": "Loading ticket…",
+    "packingSlip": "Packing Slip",
+    "orderNumber": "Order #{{orderNumber}}",
+    "mustShipBy": "Must ship by: {{date}}",
+    "shippingAddress": "Shipping Address",
+    "shipTo": "Ship To:",
+    "columns": {
+      "qty": "Qty",
+      "shipped": "Shipped",
+      "item": "Item",
+      "box": "Box",
+      "bin": "Bin",
+      "upc": "UPC",
+      "shippingMethod": "Shipping Method",
+      "orderDate": "Order Date"
+    },
+    "combine": {
+      "label": "SHIP WITH:",
+      "count": "({{orders}} orders, one shipment)"
+    },
+    "companyLogo": "Company logo",
+    "barcode": "Barcode {{value}}",
+    "errors": {
+      "network": "Network error.",
+      "notFound": "Sales order #{{soId}} not found.",
+      "load": "Could not load sales order #{{soId}}.",
+      "renderTitle": "Could not render ticket",
+      "empty": "Sales order data was empty."
+    }
+  },
+  "interWarehouseTransfers": {
+    "title": "Inter-Warehouse Transfers",
+    "createTitle": "Create Transfer",
+    "form": {
+      "sourceWarehouse": "Source Warehouse",
+      "selectWarehouse": "Select warehouse...",
+      "sourceBin": "Source Bin",
+      "destWarehouse": "Destination Warehouse",
+      "destBin": "Destination Bin",
+      "binPlaceholder": "Type bin code to search",
+      "pickWarehouseFirst": "Pick warehouse first",
+      "noBins": "No bins match \"{{query}}\" in this warehouse.",
+      "item": "Item",
+      "itemPlaceholder": "Type SKU or item name (min 2 chars)",
+      "noItems": "No items match \"{{query}}\".",
+      "quantity": "Quantity",
+      "qtyPlaceholder": "Qty",
+      "submitting": "Submitting...",
+      "submit": "Create Transfer"
+    },
+    "errors": {
+      "requiredFields": "All fields are required.",
+      "quantityMin": "Quantity must be at least 1.",
+      "createFailed": "Transfer failed ({{status}}).",
+      "network": "Network error. Please try again."
+    },
+    "created": "Transfer created successfully.",
+    "recentTitle": "Recent Transfers",
+    "empty": "No transfers found",
+    "status": {
+      "completed": "completed"
+    },
+    "columns": {
+      "id": "ID",
+      "item": "Item",
+      "qty": "Qty",
+      "from": "From",
+      "to": "To",
+      "status": "Status",
+      "created": "Created"
+    }
   }
 }

@@ -1370,5 +1370,527 @@
       "deleteFailed": "删除失败",
       "saveFailed": "保存失败"
     }
+  },
+  "transferOrders": {
+    "title": "调拨单",
+    "empty": "未找到调拨单",
+    "importCsv": "导入 CSV",
+    "detailTitle": "调拨单 {{number}}",
+    "filters": {
+      "status": "状态：",
+      "source": "来源仓库：",
+      "dest": "目标仓库：",
+      "all": "全部",
+      "any": "全部仓库"
+    },
+    "table": {
+      "toNumber": "调拨单号",
+      "source": "来源仓库",
+      "dest": "目标仓库",
+      "status": "状态",
+      "createdBy": "创建人",
+      "created": "创建时间"
+    },
+    "actions": {
+      "cancelTO": "取消调拨单",
+      "startPicking": "开始拣货",
+      "shortClose": "缺量关闭",
+      "approve": "批准",
+      "reject": "拒绝"
+    },
+    "detail": {
+      "sourceWh": "来源仓库",
+      "destWh": "目标仓库",
+      "status": "状态",
+      "createdBy": "创建人",
+      "notes": "备注",
+      "lines": "明细行",
+      "approvals": "审批记录"
+    },
+    "lines": {
+      "sku": "SKU",
+      "item": "商品",
+      "requested": "需求数量",
+      "committed": "已承诺",
+      "picked": "已拣货",
+      "approved": "已审批",
+      "status": "状态"
+    },
+    "approvals": {
+      "submittedBy": "提交人",
+      "submittedAt": "提交时间",
+      "status": "状态",
+      "approver": "审批人",
+      "reason": "原因"
+    },
+    "reject": {
+      "title": "拒绝提交",
+      "hint": "原因可选。拒绝后来源仓库的库存保持不变，拣货员可重新拣货；若拣货不应退回来源仓库，请改为缺量关闭该行。",
+      "reasonPlaceholder": "请填写拒绝原因…"
+    },
+    "import": {
+      "title": "导入调拨单",
+      "submit": "提交",
+      "sourceWarehouse": "来源仓库",
+      "destinationWarehouse": "目标仓库",
+      "selectSource": "选择来源仓库…",
+      "selectDestination": "选择目标仓库…",
+      "notes": "备注",
+      "csvFile": "CSV 文件（列：sku、quantity）",
+      "rowsReady": "{{rows}} 行待提交",
+      "quantity": "数量",
+      "rowErrors": "行错误：",
+      "rowLabel": "第 {{rowIndex}} 行",
+      "moreRows": "另有 {{rows}} 行…"
+    },
+    "messages": {
+      "pickBatchCreated": "已创建拣货批次 {{batchNumber}}，共 {{taskCount}} 个任务",
+      "warehousesRequired": "必须选择来源仓库和目标仓库。",
+      "rowsRequired": "提交前请至少添加一行。"
+    },
+    "errors": {
+      "cancelFailed": "取消失败",
+      "deleteFailed": "删除失败",
+      "startPickingFailed": "开始拣货失败",
+      "shortCloseFailed": "缺量关闭失败",
+      "approveFailed": "批准失败",
+      "rejectFailed": "拒绝失败",
+      "importFailed": "导入失败"
+    },
+    "shortage": {
+      "title": "调拨单 {{number}} 已创建，但存在缺货",
+      "body": "调拨单已创建，承诺数量已调整为来源仓库的可用库存。下方明细列出缺口。",
+      "downloadCsv": "下载缺货 CSV",
+      "createWithAvailable": "按可用量创建",
+      "requested": "需求数量",
+      "available": "可用数量",
+      "committed": "已承诺",
+      "shortfall": "缺口"
+    }
+  },
+  "purchaseOrders": {
+    "title": "采购订单",
+    "searchPlaceholder": "按采购订单号或供应商搜索",
+    "empty": "未找到采购订单",
+    "status": {
+      "open": "待收货",
+      "partial": "部分收货",
+      "received": "已收货",
+      "closed": "已关闭",
+      "archived": "已归档"
+    },
+    "filters": {
+      "statusLabel": "状态：",
+      "showArchived": "显示已归档"
+    },
+    "table": {
+      "colPoNumber": "采购订单号",
+      "colVendor": "供应商",
+      "colExpectedDate": "预计到货日期",
+      "colStatus": "状态",
+      "colCreated": "创建时间",
+      "colSku": "SKU",
+      "colUpc": "UPC",
+      "colMpn": "MPN",
+      "colItemName": "商品名称",
+      "colOrdered": "订购数量",
+      "colReceived": "已收数量",
+      "colRemaining": "剩余数量",
+      "colVariance": "差异"
+    },
+    "detail": {
+      "title": "采购订单 {{poNumber}}",
+      "summary": "采购订单摘要",
+      "notes": "备注"
+    },
+    "section": {
+      "lineItems": "明细行",
+      "noLineItems": "暂无明细行",
+      "noLineItemsYet": "暂无明细行。"
+    },
+    "edit": {
+      "title": "编辑采购订单 {{poNumber}}",
+      "header": "基本信息",
+      "lockedHint": "采购订单处于 {{status}} 状态时，表头与明细行均锁定。请在下拉框中将状态从 {{status}} 移出后再继续编辑。",
+      "lockedTitle": "采购订单处于 {{status}} 状态，已锁定",
+      "lineHasReceipts": "该行已有收货，请先冲销收货",
+      "removeLine": "删除行"
+    },
+    "form": {
+      "enterSku": "请输入 SKU",
+      "enterPositiveQty": "请输入大于 0 的数量",
+      "unknownSku": "未知 SKU：{{sku}}",
+      "skuPlaceholder": "输入 SKU 搜索",
+      "quantity": "数量",
+      "addLine": "添加行",
+      "adding": "添加中…",
+      "found": "已找到：",
+      "noMatches": "没有匹配“{{sku}}”的结果。点击“添加行”重新查找。"
+    },
+    "error": {
+      "saveFailed": "保存失败",
+      "updateLineFailed": "更新失败",
+      "removeLineFailed": "删除失败",
+      "addLineFailed": "添加明细行失败"
+    }
+  },
+  "receiving": {
+    "title": "收货",
+    "empty": "暂无采购订单",
+    "filter": {
+      "all": "全部",
+      "openPartial": "未结 / 部分收货",
+      "open": "未结",
+      "partial": "部分收货",
+      "received": "已收货",
+      "closed": "已关闭"
+    },
+    "columns": {
+      "poNumber": "采购订单号",
+      "vendor": "供应商",
+      "expectedDate": "预计日期",
+      "status": "状态"
+    },
+    "modal": {
+      "title": "采购订单 {{po}}"
+    },
+    "summary": {
+      "title": "采购订单摘要",
+      "vendor": "供应商",
+      "status": "状态",
+      "expectedDate": "预计日期",
+      "warehouse": "仓库"
+    },
+    "lines": {
+      "title": "明细行",
+      "sku": "SKU",
+      "upc": "UPC",
+      "mpn": "MPN",
+      "item": "商品",
+      "ordered": "订购数量",
+      "received": "已收数量",
+      "remaining": "剩余数量",
+      "qty": "数量",
+      "bin": "库位",
+      "empty": "暂无明细行",
+      "receivingDisabled": "采购订单状态为 {{status}}；在采购订单为 OPEN 或 PARTIAL 之前无法收货。",
+      "lineError": "行 {{line}}：{{error}}"
+    },
+    "receipts": {
+      "hideTitle": "隐藏收货记录",
+      "showTitle": "显示收货记录（含撤销收货）",
+      "hide": "隐藏收货记录（{{n}}）",
+      "show": "显示收货记录（{{n}}）",
+      "unitsToBin": "件入库至库位",
+      "by": "经手人",
+      "lot": "（批次 {{lot}}）",
+      "serial": "（序列号 {{serial}}）",
+      "unreceive": "撤销收货",
+      "reverseTitle": "撤销此收货记录"
+    },
+    "receive": {
+      "action": "收货",
+      "saving": "收货中…"
+    },
+    "error": {
+      "receiveFailed": "收货失败",
+      "positiveQty": "请输入大于 0 的数量",
+      "pickBin": "请选择库位",
+      "unreceiveFailed": "撤销收货失败"
+    },
+    "unreceive": {
+      "title": "撤销收货：{{sku}}",
+      "submitting": "撤销中…",
+      "action": "撤销收货",
+      "body": {
+        "reverse": "撤销",
+        "unitsOf": "件",
+        "item": "（{{item}}）",
+        "receivedToBin": "收货，库位",
+        "on": "于 {{when}}",
+        "by": "经手人",
+        "end": "。"
+      },
+      "note": "库存将从仓库可用池中扣减（优先扣减该收货的原始库位；若商品已完成上架，则回退到存放该商品的其他库位）。采购订单行的计数器与采购订单状态会同步更新，并触发 receipt.cancelled 事件，以便下游订阅方冲减入库数量。",
+      "reason": "原因（可选，会记入审计日志）",
+      "reasonPlaceholder": "例如：重复扫码"
+    }
+  },
+  "pickingBatches": {
+    "title": "拣货批次",
+    "refresh": {
+      "action": "刷新",
+      "saving": "刷新中…"
+    },
+    "empty": "此仓库暂无进行中的拣货批次。",
+    "ordersEmpty": "（无）",
+    "note": "进行中的拣货批次会持有锁定，使订单无法进入其他拣货轮次。释放批次会撤销该批次——预留库存被释放，已拣出的商品会回库至 WMS 中的原库位——订单重新变为可拣货。拣货员已实际取出的商品，需由你负责归还原位。",
+    "columns": {
+      "batch": "批次号",
+      "type": "类型",
+      "orders": "订单",
+      "picker": "拣货员",
+      "progress": "进度",
+      "age": "已停留",
+      "status": "状态"
+    },
+    "actions": {
+      "toTitle": "调拨单批次，请到调拨单页面释放。",
+      "releaseTitle": "释放此批次并解除其订单占用"
+    },
+    "error": {
+      "load": "加载拣货批次失败。",
+      "release": "释放批次失败。"
+    },
+    "released": "已释放批次 {{batch}}。",
+    "releasedWithOrders": "已释放批次 {{batch}}。现可拣货：{{orders}}。",
+    "release": {
+      "title": "释放批次 {{batch}}？",
+      "keep": "保留批次",
+      "action": "释放批次",
+      "submitting": "释放中…",
+      "bodyPrefix": "此操作将取消",
+      "bodySuffix": "并撤销全部影响：预留库存会被释放，已拣出的商品会回库至 WMS 中的原库位，这些订单将重新变为可拣货：",
+      "note": "已拣出但尚未发货的件数仅在系统中回退。请确认拣货员已实际将商品归还原位。"
+    }
+  },
+  "rma": {
+    "title": "退货（RMA）",
+    "filter": {
+      "allStatuses": "全部状态",
+      "searchPlaceholder": "按 RMA 单号搜索"
+    },
+    "table": {
+      "colRma": "RMA",
+      "colCustomer": "客户",
+      "colStatus": "状态",
+      "colCreated": "创建时间",
+      "empty": "未找到 RMA"
+    },
+    "modal": {
+      "title": "退货 {{number}}",
+      "summary": "摘要",
+      "status": "状态",
+      "customer": "客户",
+      "warehouse": "仓库",
+      "note": "备注",
+      "notePlaceholder": "该退货（RMA）的操作员备注",
+      "savingNote": "保存中…",
+      "saveNote": "保存备注",
+      "saved": "已保存",
+      "saveFailed": "保存失败"
+    },
+    "disposition": {
+      "title": "处置",
+      "intro": "退货商品将去向何处：接收前请先选择可售或次品／开箱的仓库与库位。",
+      "warehouse": "仓库",
+      "selectWarehouse": "选择仓库",
+      "bin": "库位",
+      "binPlaceholder": "输入库位编码进行搜索",
+      "noBins": "此仓库中没有匹配“{{query}}”的库位。"
+    },
+    "lines": {
+      "title": "退货明细",
+      "closed": "退货（RMA）状态为 {{status}}，已停止接收。",
+      "colSku": "SKU",
+      "colItem": "商品",
+      "colToReturn": "应退",
+      "colReceived": "已收",
+      "colRemaining": "剩余",
+      "colQty": "数量",
+      "receiving": "接收中…",
+      "receive": "接收",
+      "empty": "无退货明细",
+      "errors": {
+        "quantityPositive": "请输入正数数量",
+        "pickDisposition": "请选择处置仓库和库位",
+        "receiveFailed": "接收失败"
+      }
+    },
+    "void": {
+      "title": "删除退货（RMA）？",
+      "delete": "删除退货（RMA）",
+      "deleting": "删除中…",
+      "failed": "删除该退货（RMA）失败",
+      "bodyPrefix": "将 RMA",
+      "bodySuffix": "从退货（RMA）列表中移除？记录只会被隐藏而不会删除（管理员可恢复），且只有未接收的退货才能删除——已接收的商品或关联的退款会阻止删除。"
+    }
+  },
+  "backorders": {
+    "title": "缺货补单",
+    "tabs": {
+      "waiting": "等待中",
+      "readyToShip": "可发货"
+    },
+    "columns": {
+      "backorderNumber": "缺货补单号",
+      "parentSo": "母订单 SO",
+      "customer": "客户",
+      "items": "商品",
+      "daysWaiting": "等待天数",
+      "fulfillableSince": "可发货起始"
+    },
+    "items": {
+      "none": "（无）",
+      "onPo": "关联",
+      "expectedOn": "，预计 {{date}}",
+      "noExpectedDate": "，无预计日期",
+      "notOnOpenPo": "未关联未结采购订单"
+    },
+    "empty": {
+      "waiting": "暂无等待库存的缺货补单。",
+      "ready": "当前没有可发货的缺货补单。"
+    },
+    "cancelled": "缺货补单 {{soNumber}} 已取消（{{reason}}）。",
+    "cancel": {
+      "thisBackorder": "取消该缺货补单",
+      "keep": "保留补单",
+      "submit": "取消补单",
+      "submitting": "取消中…",
+      "title": "取消缺货补单 {{soNumber}}？",
+      "reason": "原因",
+      "bodyPrefix": "取消后，订单",
+      "bodyMiddle": "将标记为 CANCELLED。母订单 SO（",
+      "bodySuffix": "）不受影响。集成发件箱与 Teams 频道会触发 backorder.cancelled 事件。"
+    },
+    "cancelReasons": {
+      "found": "已在仓库找到",
+      "customerAsked": "客户要求取消",
+      "refunded": "已退款",
+      "other": "其他"
+    },
+    "errors": {
+      "load": "加载缺货补单失败。",
+      "cancel": "取消缺货补单失败。"
+    }
+  },
+  "picking": {
+    "title": "拣货单",
+    "find": {
+      "title": "查找拣货单",
+      "placeholder": "销售订单号，例如 648415",
+      "open": "打开"
+    },
+    "section": {
+      "readyToPick": "待拣货订单"
+    },
+    "filters": {
+      "status": "状态",
+      "hidePrinted": "隐藏已打印",
+      "hidePrintedTitle": "隐藏拣货单已生成的订单（mig 064 printed_at）",
+      "multiOrders": "多订单",
+      "multiOrdersTitle": "仅显示与队列中其他订单共用收货地址的订单，并按地址聚类，便于合并装箱发货",
+      "longOrders": "长订单",
+      "longOrdersTitle": "仅显示 {{minLines}} 条以上明细的长订单，便于批量打印拣货工作量大的订单"
+    },
+    "columns": {
+      "soNumber": "SO 单号",
+      "customer": "客户",
+      "shipBy": "发货截止",
+      "shipMethod": "发货方式",
+      "bin": "库位",
+      "status": "状态",
+      "items": "商品",
+      "group": "分组",
+      "printTicket": "打印拣货单"
+    },
+    "refresh": {
+      "refresh": "刷新",
+      "refreshing": "刷新中…",
+      "title": "从服务器重新拉取列表（例如获取刚推送的客户名称与收货地址）"
+    },
+    "print": {
+      "queueTooltip": "队列共 {{total}} 条；一个标签页只打印当前排序的前 {{limit}} 条。清掉这些后再次点击全部打印以处理剩余部分。",
+      "firstOf": "打印前 {{limit}} 条（共 {{total}} 条）",
+      "all": "全部打印（{{total}} 条）"
+    },
+    "empty": {
+      "longAndMulti": "该队列中没有共用地址的长订单",
+      "multi": "该队列中没有多订单分组",
+      "long": "该队列中没有长订单",
+      "default": "没有待拣货的订单"
+    },
+    "errors": {
+      "search": "搜索销售订单失败。",
+      "notFound": "未找到与“{{term}}”匹配的销售订单。"
+    }
+  },
+  "pickingPrint": {
+    "back": "返回",
+    "print": "打印",
+    "refresh": "刷新",
+    "refreshing": "刷新中…",
+    "refreshTitle": "从服务器重新拉取该拣货单数据",
+    "loading": "正在加载拣货单…",
+    "packingSlip": "装箱单",
+    "orderNumber": "订单 #{{orderNumber}}",
+    "mustShipBy": "最迟发货日期：{{date}}",
+    "shippingAddress": "收货地址",
+    "shipTo": "收货方：",
+    "columns": {
+      "qty": "数量",
+      "shipped": "已发货",
+      "item": "商品",
+      "box": "箱号",
+      "bin": "库位",
+      "upc": "UPC",
+      "shippingMethod": "发货方式",
+      "orderDate": "订单日期"
+    },
+    "combine": {
+      "label": "合并发货：",
+      "count": "（共 {{orders}} 单，合并发货）"
+    },
+    "companyLogo": "公司标志",
+    "barcode": "条码 {{value}}",
+    "errors": {
+      "network": "网络错误。",
+      "notFound": "未找到销售订单 #{{soId}}。",
+      "load": "无法加载销售订单 #{{soId}}。",
+      "renderTitle": "无法渲染拣货单",
+      "empty": "销售订单数据为空。"
+    }
+  },
+  "interWarehouseTransfers": {
+    "title": "库存调拨",
+    "createTitle": "创建调拨单",
+    "form": {
+      "sourceWarehouse": "来源仓库",
+      "selectWarehouse": "选择仓库…",
+      "sourceBin": "来源库位",
+      "destWarehouse": "目标仓库",
+      "destBin": "目标库位",
+      "binPlaceholder": "输入库位编码进行搜索",
+      "pickWarehouseFirst": "请先选择仓库",
+      "noBins": "此仓库中没有匹配“{{query}}”的库位。",
+      "item": "商品",
+      "itemPlaceholder": "输入 SKU 或商品名称（至少 2 个字符）",
+      "noItems": "没有匹配“{{query}}”的商品。",
+      "quantity": "数量",
+      "qtyPlaceholder": "数量",
+      "submitting": "正在提交…",
+      "submit": "创建调拨单"
+    },
+    "errors": {
+      "requiredFields": "所有字段均为必填项。",
+      "quantityMin": "数量必须至少为 1。",
+      "createFailed": "调拨失败（{{status}}）。",
+      "network": "网络错误，请重试。"
+    },
+    "created": "调拨单已创建。",
+    "recentTitle": "最近的库存调拨",
+    "empty": "未找到调拨记录",
+    "status": {
+      "completed": "已完成"
+    },
+    "columns": {
+      "id": "ID",
+      "item": "商品",
+      "qty": "数量",
+      "from": "来源",
+      "to": "目标",
+      "status": "状态",
+      "created": "创建时间"
+    }
   }
 }
