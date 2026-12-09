@@ -46,6 +46,7 @@
     "sales-orders": "Sales Orders",
     "shipyard-outbound": "Shipyard Outbound",
     "shipyard-inbound": "Shipyard Inbound",
+    "shipyard-inventory": "Shipyard Inventory",
     "pos-activity": "POS Activity",
     "fraud": "Fraud",
     "backorders": "Backorders",
@@ -106,6 +107,7 @@
     "fraud": "Could not load fraud queue.",
     "shipyardOutbound": "Could not load shipyard outbound documents.",
     "shipyardInbound": "Could not load inbound manifests.",
+    "shipyardInventory": "Could not load shipyard inventory.",
     "shipyardSettings": "Could not load shipyard settings.",
     "backorders": "Could not load backorders.",
     "returns": "Could not load returns.",
@@ -2509,6 +2511,103 @@
       "PARTIAL": "Partially received",
       "CLOSED": "Closed",
       "VOID": "Voided"
+    }
+  },
+  "shipyardInventory": {
+    "title": "Shipyard Inventory",
+    "warehouseRequired": "Select a warehouse at the top first.",
+    "board": {
+      "title": "Zone overview",
+      "asOf": "As of {{date}}",
+      "empty": "No inventory by zone yet.",
+      "totals": "Total",
+      "zone": "Zone",
+      "ticketCount": "Tickets",
+      "palletCount": "Pallets",
+      "onHand": "On hand",
+      "pending": "Pending receipts",
+      "shortageTickets": "Tickets with shortages",
+      "shipNos": "Vessels"
+    },
+    "filters": {
+      "search": "Search cargo tickets",
+      "searchPlaceholder": "Search ticket, vessel, drawing, material, location, pallet or batch",
+      "shipNo": "Vessel number",
+      "shipNoPlaceholder": "Vessel number",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "zone": "Zone",
+      "allZones": "All zones"
+    },
+    "list": {
+      "title": "Cargo tickets",
+      "empty": "No cargo tickets match these filters."
+    },
+    "columns": {
+      "ticketNo": "Ticket",
+      "shipNo": "Vessel",
+      "drawingNo": "Drawing",
+      "materialCode": "Material code",
+      "item": "Item / Spec",
+      "planned": "Planned",
+      "onHand": "On hand",
+      "shortage": "Short",
+      "palletCount": "Pallets",
+      "zone": "Zone",
+      "status": "Status",
+      "createdAt": "Inbound time"
+    },
+    "detail": {
+      "title": "Ticket {{ticketNo}}",
+      "palletTitle": "Pallets",
+      "emptyPallets": "This ticket has no pallets.",
+      "fields": {
+        "ticketNo": "Ticket",
+        "shipNo": "Vessel",
+        "engineeringNo": "Engineering no.",
+        "drawingNo": "Drawing",
+        "manufacturer": "Manufacturer",
+        "materialCode": "Material code",
+        "itemName": "Item name",
+        "itemSpec": "Spec",
+        "batchNos": "Batches",
+        "status": "Status",
+        "zone": "Location path",
+        "bin": "Bin",
+        "declaredQuantity": "Planned qty",
+        "receivedQuantity": "Received qty",
+        "onHandQuantity": "On hand qty",
+        "shortageQuantity": "Short qty",
+        "createdAt": "Inbound time"
+      },
+      "palletColumns": {
+        "tagSuffix": "Tag suffix",
+        "batchNo": "Batch",
+        "factoryPalletNo": "Factory pallet no.",
+        "installationPalletNo": "Installation pallet no.",
+        "status": "Status",
+        "receivedAt": "Received at"
+      }
+    },
+    "statusOptions": {
+      "EXPECTED": "EXPECTED",
+      "PARTIAL": "PARTIAL",
+      "IN_STOCK": "IN_STOCK",
+      "ALLOCATED": "ALLOCATED",
+      "OUTBOUND": "OUTBOUND",
+      "CANCELLED": "CANCELLED",
+      "EXCEPTION": "EXCEPTION"
+    },
+    "errors": {
+      "generic": "Could not load shipyard inventory. Please try again.",
+      "invalidWarehouse": "Select a valid warehouse and try again.",
+      "invalidLimit": "The page size is invalid. Reload the page and try again.",
+      "invalidOffset": "The page number is invalid. Reload the page and try again.",
+      "invalidStatus": "That status filter is not supported.",
+      "invalidZone": "That zone filter is not supported for this warehouse.",
+      "invalidBin": "That location filter is not supported for this warehouse.",
+      "notFound": "That cargo ticket no longer exists.",
+      "forbidden": "Your account does not have permission to view shipyard inventory."
     }
   }
 }

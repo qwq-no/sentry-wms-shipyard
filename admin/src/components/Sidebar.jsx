@@ -17,6 +17,7 @@ const NAV = [
     items: [
       { to: '/', labelKey: 'nav.dashboard', pageKey: 'dashboard' },
       { to: '/inventory', labelKey: 'nav.inventory', pageKey: 'inventory' },
+      { to: '/shipyard-inventory', labelKey: 'nav.shipyard-inventory', pageKey: 'inventory' },
       { to: '/cycle-counts', labelKey: 'nav.cycle-counts', pageKey: 'cycle-counts' },
       { to: '/count-approvals', labelKey: 'nav.count-approvals', pageKey: 'count-approvals' },
     ],

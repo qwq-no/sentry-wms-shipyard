@@ -46,6 +46,7 @@
     "sales-orders": "销售订单",
     "shipyard-outbound": "船厂正式出库",
     "shipyard-inbound": "船厂到货导入",
+    "shipyard-inventory": "船厂库存看板",
     "pos-activity": "POS 活动",
     "fraud": "反欺诈",
     "backorders": "缺货补单",
@@ -106,6 +107,7 @@
     "fraud": "无法加载反欺诈队列。",
     "shipyardOutbound": "无法加载船厂正式出库单据。",
     "shipyardInbound": "无法加载到货清单。",
+    "shipyardInventory": "无法加载船厂库存看板。",
     "shipyardSettings": "无法加载船厂后台设置。",
     "backorders": "无法加载缺货补单。",
     "returns": "无法加载退货。",
@@ -2509,6 +2511,103 @@
       "PARTIAL": "部分收货",
       "CLOSED": "已关闭",
       "VOID": "已作废"
+    }
+  },
+  "shipyardInventory": {
+    "title": "船厂库存看板",
+    "warehouseRequired": "请先在顶部选择仓库",
+    "board": {
+      "title": "区域概览",
+      "asOf": "数据截至 {{date}}",
+      "empty": "暂无区域库存数据。",
+      "totals": "合计",
+      "zone": "区域",
+      "ticketCount": "票数",
+      "palletCount": "托盘数",
+      "onHand": "在库件数",
+      "pending": "待收件数",
+      "shortageTickets": "缺件票数",
+      "shipNos": "船号"
+    },
+    "filters": {
+      "search": "搜索票货",
+      "searchPlaceholder": "可搜单号、船号、图号、物料、库位、托盘或批次",
+      "shipNo": "船号",
+      "shipNoPlaceholder": "船号",
+      "status": "状态",
+      "allStatuses": "全部状态",
+      "zone": "区域",
+      "allZones": "全部区域"
+    },
+    "list": {
+      "title": "票货列表",
+      "empty": "没有符合筛选条件的票货。"
+    },
+    "columns": {
+      "ticketNo": "票号",
+      "shipNo": "船号",
+      "drawingNo": "制作图",
+      "materialCode": "物料编码",
+      "item": "品名/规格",
+      "planned": "计划",
+      "onHand": "在库",
+      "shortage": "缺件",
+      "palletCount": "托盘数",
+      "zone": "区域",
+      "status": "状态",
+      "createdAt": "入库时间"
+    },
+    "detail": {
+      "title": "票货 {{ticketNo}}",
+      "palletTitle": "托盘",
+      "emptyPallets": "该票货没有托盘。",
+      "fields": {
+        "ticketNo": "票号",
+        "shipNo": "船号",
+        "engineeringNo": "工程号",
+        "drawingNo": "制作图",
+        "manufacturer": "厂家",
+        "materialCode": "物料编码",
+        "itemName": "品名",
+        "itemSpec": "规格",
+        "batchNos": "批次",
+        "status": "状态",
+        "zone": "库位路径",
+        "bin": "库位",
+        "declaredQuantity": "计划数量",
+        "receivedQuantity": "已收数量",
+        "onHandQuantity": "在库数量",
+        "shortageQuantity": "缺件数量",
+        "createdAt": "入库时间"
+      },
+      "palletColumns": {
+        "tagSuffix": "标签后缀",
+        "batchNo": "批次",
+        "factoryPalletNo": "工厂托号",
+        "installationPalletNo": "安装托号",
+        "status": "状态",
+        "receivedAt": "收货时间"
+      }
+    },
+    "statusOptions": {
+      "EXPECTED": "EXPECTED",
+      "PARTIAL": "PARTIAL",
+      "IN_STOCK": "IN_STOCK",
+      "ALLOCATED": "ALLOCATED",
+      "OUTBOUND": "OUTBOUND",
+      "CANCELLED": "CANCELLED",
+      "EXCEPTION": "EXCEPTION"
+    },
+    "errors": {
+      "generic": "查询失败，请稍后重试。",
+      "invalidWarehouse": "仓库参数无效，请重新选择仓库。",
+      "invalidLimit": "分页大小无效，请刷新页面后重试。",
+      "invalidOffset": "页码无效，请刷新页面后重试。",
+      "invalidStatus": "不支持该状态筛选。",
+      "invalidZone": "该区域筛选不适用于当前仓库。",
+      "invalidBin": "该库位筛选不适用于当前仓库。",
+      "notFound": "该票货已不存在。",
+      "forbidden": "当前账号没有查看船厂库存的权限。"
     }
   }
 }

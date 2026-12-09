@@ -46,6 +46,7 @@ import POSActivity from './pages/POSActivity.jsx';
 import Fraud from './pages/Fraud.jsx';
 import ShipyardOutbound from './pages/ShipyardOutbound.jsx';
 import ShipyardInbound from './pages/ShipyardInbound.jsx';
+import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardSettings from './pages/ShipyardSettings.jsx';
 
 function ProtectedRoute({ children }) {
@@ -100,6 +101,7 @@ export default function App() {
         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
         <Route path="/" element={<ErrorBoundary fallbackMessage={t('fallback.dashboard')}><Dashboard /></ErrorBoundary>} />
         <Route path="/inventory" element={<ErrorBoundary fallbackMessage={t('fallback.inventory')}><Inventory /></ErrorBoundary>} />
+        <Route path="/shipyard-inventory" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInventory')}><ShipyardInventory /></ErrorBoundary>} />
         <Route path="/cycle-counts" element={<ErrorBoundary fallbackMessage={t('fallback.cycleCounts')}><CycleCounts /></ErrorBoundary>} />
         <Route path="/count-approvals" element={<ErrorBoundary fallbackMessage={t('fallback.countApprovals')}><CycleCountApproval /></ErrorBoundary>} />
         <Route path="/receiving" element={<ErrorBoundary fallbackMessage={t('fallback.receiving')}><Receiving /></ErrorBoundary>} />

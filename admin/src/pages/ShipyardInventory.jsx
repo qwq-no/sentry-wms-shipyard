@@ -1,0 +1,619 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../api.js';
+import DataTable from '../components/DataTable.jsx';
+import Modal from '../components/Modal.jsx';
+import PageHeader from '../components/PageHeader.jsx';
+import { friendlyError } from '../utils/friendlyError.js';
+import { useWarehouse } from '../warehouse.jsx';
+
+const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 300;
+
+// Fixed enum mirrored from api/services/shipyard/inventory_query_service.py
+// TICKET_STATUSES. The codes are sent verbatim and shown verbatim: the yard
+// works off the codes, and the page must not invent its own labels for them.
+const TICKET_STATUSES = [
+  'EXPECTED',
+  'PARTIAL',
+  'IN_STOCK',
+  'ALLOCATED',
+  'OUTBOUND',
+  'CANCELLED',
+  'EXCEPTION',
+];
+
+// Backend error codes from api/routes/shipyard/inventory.py and the shared
+// auth middleware. Anything unmapped goes through friendlyError(), which never
+// echoes the raw backend `error` text.
+const ERROR_KEY_BY_CODE = {
+  invalid_warehouse_id: 'shipyardInventory.errors.invalidWarehouse',
+  invalid_limit: 'shipyardInventory.errors.invalidLimit',
+  invalid_offset: 'shipyardInventory.errors.invalidOffset',
+  invalid_status: 'shipyardInventory.errors.invalidStatus',
+  invalid_zone_id: 'shipyardInventory.errors.invalidZone',
+  invalid_bin_id: 'shipyardInventory.errors.invalidBin',
+  ticket_not_found: 'shipyardInventory.errors.notFound',
+  role_forbidden: 'shipyardInventory.errors.forbidden',
+};
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
+    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+function zonePath(zone) {
+  if (!zone) return '—';
+  return [zone.zone_code, zone.zone_name].filter(Boolean).join(' / ') || '—';
+}
+
+function joinList(values, separator = ', ') {
+  if (!Array.isArray(values) || values.length === 0) return '—';
+  return values.join(separator);
+}
+
+export default function ShipyardInventory() {
+  const { t } = useTranslation();
+  const { warehouseId } = useWarehouse();
+
+  // Request sequence guards. Filters, paging and the warehouse picker can all
+  // change while a request is in flight; an older response must never land on
+  // top of a newer one. Every fetch captures the sequence it belongs to and
+  // drops itself if a newer one started meanwhile.
+  const summaryRequestRef = useRef(0);
+  const listRequestRef = useRef(0);
+
+  const [summary, setSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState('');
+
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState('');
+
+  const [qInput, setQInput] = useState('');
+  const [q, setQ] = useState('');
+  const [shipNo, setShipNo] = useState('');
+  const [status, setStatus] = useState('');
+  const [zoneId, setZoneId] = useState('');
+
+  // null = closed; { loading, data, error } = open. The modal is read-only:
+  // there is no footer and no write action anywhere on this page.
+  const [detailState, setDetailState] = useState(null);
+  const [detailTicketId, setDetailTicketId] = useState(null);
+
+  // Switching warehouse clears synchronously during render (React's documented
+  // "adjust state when props change" pattern). The previous warehouse's rows
+  // are gone before this render commits, so they can never be shown or clicked
+  // against the new warehouse; the fetch effects then run on the cleared state.
+  const [dataWarehouseId, setDataWarehouseId] = useState(warehouseId);
+  if (dataWarehouseId !== warehouseId) {
+    setDataWarehouseId(warehouseId);
+    setSummary(null);
+    setSummaryError('');
+    setItems([]);
+    setTotal(0);
+    setListError('');
+    setPage(1);
+    setQInput('');
+    setQ('');
+    setShipNo('');
+    setStatus('');
+    setZoneId('');
+    setDetailState(null);
+    setDetailTicketId(null);
+  }
+
+  const describeError = useCallback(async (response) => {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    const key = data?.error ? ERROR_KEY_BY_CODE[data.error] : null;
+    if (key) return t(key);
+    // No early 403 branch: friendlyError owns the mapping, so the warehouse
+    // level denial ("Access denied for this warehouse") resolves to
+    // errors.warehouse_denied instead of the generic page-permission copy.
+    const fallback = response?.status === 403
+      ? t('shipyardInventory.errors.forbidden')
+      : t('shipyardInventory.errors.generic');
+    return friendlyError(data, fallback);
+  }, [t]);
+
+  // 300ms debounce for the keyword box. The committed `q` drives the request,
+  // so typing does not fire one request per keystroke. The timer is cleared on
+  // unmount and whenever the input changes again.
+  useEffect(() => {
+    const next = qInput.trim();
+    if (next === q) return undefined;
+    const timer = setTimeout(() => {
+      setQ(next);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [qInput, q]);
+
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    let cancelled = false;
+    const requestId = summaryRequestRef.current + 1;
+    summaryRequestRef.current = requestId;
+
+    // Deferred one microtask: the effect body must not call setState
+    // synchronously (react-hooks/set-state-in-effect).
+    Promise.resolve().then(() => {
+      if (cancelled || summaryRequestRef.current !== requestId) return;
+      setSummaryLoading(true);
+      setSummaryError('');
+
+      api.get(`/shipyard/inventory/summary?warehouse_id=${warehouseId}`)
+        .then(async (response) => {
+          if (cancelled || summaryRequestRef.current !== requestId) return;
+          if (!response?.ok) {
+            const message = await describeError(response);
+            if (cancelled || summaryRequestRef.current !== requestId) return;
+            setSummary(null);
+            setSummaryError(message);
+            return;
+          }
+          const data = await response.json();
+          if (cancelled || summaryRequestRef.current !== requestId) return;
+          setSummary(data);
+        })
+        .catch(() => {
+          if (cancelled || summaryRequestRef.current !== requestId) return;
+          setSummary(null);
+          setSummaryError(t('shipyardInventory.errors.generic'));
+        })
+        .finally(() => {
+          if (cancelled || summaryRequestRef.current !== requestId) return;
+          setSummaryLoading(false);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, describeError, t]);
+
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    let cancelled = false;
+    const requestId = listRequestRef.current + 1;
+    listRequestRef.current = requestId;
+
+    const params = new URLSearchParams();
+    params.set('warehouse_id', String(warehouseId));
+    params.set('limit', String(PAGE_SIZE));
+    params.set('offset', String((page - 1) * PAGE_SIZE));
+    if (q) params.set('q', q);
+    if (shipNo.trim()) params.set('ship_no', shipNo.trim());
+    if (status) params.set('status', status);
+    if (zoneId) params.set('zone_id', String(zoneId));
+
+    // Deferred one microtask for the same reason as the summary fetch.
+    Promise.resolve().then(() => {
+      if (cancelled || listRequestRef.current !== requestId) return;
+      setListLoading(true);
+      setListError('');
+
+      api.get(`/shipyard/inventory/tickets?${params}`)
+        .then(async (response) => {
+          if (cancelled || listRequestRef.current !== requestId) return;
+          if (!response?.ok) {
+            const message = await describeError(response);
+            if (cancelled || listRequestRef.current !== requestId) return;
+            setItems([]);
+            setTotal(0);
+            setListError(message);
+            return;
+          }
+          const data = await response.json();
+          if (cancelled || listRequestRef.current !== requestId) return;
+          setItems(data.items || []);
+          setTotal(Number.isFinite(data.total) ? data.total : 0);
+        })
+        .catch(() => {
+          if (cancelled || listRequestRef.current !== requestId) return;
+          setItems([]);
+          setTotal(0);
+          setListError(t('shipyardInventory.errors.generic'));
+        })
+        .finally(() => {
+          if (cancelled || listRequestRef.current !== requestId) return;
+          setListLoading(false);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, page, q, shipNo, status, zoneId, describeError, t]);
+
+  // Detail fetching is an effect keyed on the open ticket. Its cleanup fires on
+  // unmount, on warehouse switch and when another row is opened, so a late
+  // response can never touch state or reopen the modal.
+  useEffect(() => {
+    if (!warehouseId || !detailTicketId) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      api.get(`/shipyard/inventory/tickets/${detailTicketId}?warehouse_id=${warehouseId}`)
+        .then(async (response) => {
+          if (cancelled) return;
+          if (!response?.ok) {
+            const message = await describeError(response);
+            if (cancelled) return;
+            setDetailState({ loading: false, data: null, error: message });
+            return;
+          }
+          const data = await response.json();
+          if (cancelled) return;
+          setDetailState({ loading: false, data, error: '' });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setDetailState({
+            loading: false,
+            data: null,
+            error: t('shipyardInventory.errors.generic'),
+          });
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, detailTicketId, describeError, t]);
+
+  function openDetail(row) {
+    const ticketId = row?.ticket_id;
+    if (!ticketId || !warehouseId) return;
+    setDetailTicketId(ticketId);
+    setDetailState({ loading: true, data: null, error: '' });
+  }
+
+  function closeDetail() {
+    setDetailTicketId(null);
+    setDetailState(null);
+  }
+
+  function handleSearchChange(event) {
+    setQInput(event.target.value);
+  }
+
+  function handleShipNoChange(event) {
+    setShipNo(event.target.value);
+    setPage(1);
+  }
+
+  function handleStatusChange(event) {
+    setStatus(event.target.value);
+    setPage(1);
+  }
+
+  function handleZoneChange(event) {
+    setZoneId(event.target.value);
+    setPage(1);
+  }
+
+  const zones = summary?.zones || [];
+  const totals = summary?.totals || null;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const boardColumns = [
+    t('shipyardInventory.board.zone'),
+    t('shipyardInventory.board.ticketCount'),
+    t('shipyardInventory.board.palletCount'),
+    t('shipyardInventory.board.onHand'),
+    t('shipyardInventory.board.pending'),
+    t('shipyardInventory.board.shortageTickets'),
+    t('shipyardInventory.board.shipNos'),
+  ];
+
+  const columns = [
+    { key: 'ticket_no', label: t('shipyardInventory.columns.ticketNo'), mono: true },
+    { key: 'ship_no', label: t('shipyardInventory.columns.shipNo'), mono: true },
+    {
+      key: 'production_drawing_no',
+      label: t('shipyardInventory.columns.drawingNo'),
+      mono: true,
+    },
+    { key: 'material_code', label: t('shipyardInventory.columns.materialCode'), mono: true },
+    {
+      key: 'item_name',
+      label: t('shipyardInventory.columns.item'),
+      render: (row) => (row.item_spec ? `${row.item_name} / ${row.item_spec}` : row.item_name),
+    },
+    {
+      key: 'declared_quantity',
+      label: t('shipyardInventory.columns.planned'),
+    },
+    {
+      key: 'on_hand_quantity',
+      label: t('shipyardInventory.columns.onHand'),
+    },
+    {
+      key: 'shortage_quantity',
+      label: t('shipyardInventory.columns.shortage'),
+    },
+    { key: 'pallet_count', label: t('shipyardInventory.columns.palletCount') },
+    {
+      key: 'location_path',
+      label: t('shipyardInventory.columns.zone'),
+      render: (row) => row.location_path || zonePath(row),
+    },
+    { key: 'status', label: t('shipyardInventory.columns.status'), mono: true },
+    {
+      key: 'created_at',
+      label: t('shipyardInventory.columns.createdAt'),
+      mono: true,
+      render: (row) => formatDateTime(row.created_at),
+    },
+  ];
+
+  const palletColumns = [
+    { key: 'tag_suffix', label: t('shipyardInventory.detail.palletColumns.tagSuffix'), mono: true },
+    { key: 'batch_no', label: t('shipyardInventory.detail.palletColumns.batchNo'), mono: true },
+    {
+      key: 'factory_pallet_no',
+      label: t('shipyardInventory.detail.palletColumns.factoryPalletNo'),
+      mono: true,
+    },
+    {
+      key: 'installation_pallet_no',
+      label: t('shipyardInventory.detail.palletColumns.installationPalletNo'),
+      mono: true,
+    },
+    { key: 'status', label: t('shipyardInventory.detail.palletColumns.status'), mono: true },
+    {
+      key: 'received_at',
+      label: t('shipyardInventory.detail.palletColumns.receivedAt'),
+      mono: true,
+      render: (row) => formatDateTime(row.received_at),
+    },
+  ];
+
+  return (
+    <div>
+      <PageHeader title={t('shipyardInventory.title')} />
+
+      {!warehouseId && (
+        <div style={{ padding: 24, color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
+          {t('shipyardInventory.warehouseRequired')}
+        </div>
+      )}
+
+      {warehouseId && (
+        <>
+          <section className="shipyard-zone-board" style={{ marginBottom: 24 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <h2>{t('shipyardInventory.board.title')}</h2>
+              {summary?.as_of && (
+                <span style={{ fontSize: 12, opacity: 0.6 }}>
+                  {t('shipyardInventory.board.asOf', { date: summary.as_of })}
+                </span>
+              )}
+            </div>
+            {summaryLoading && (
+              <div style={{ fontSize: 12, opacity: 0.6 }}>{t('common.loading')}</div>
+            )}
+            {summaryError && (
+              <div role="alert" className="form-error">
+                {summaryError}
+              </div>
+            )}
+            {!summaryLoading && !summaryError && zones.length === 0 && (
+              <div style={{ padding: 12, fontSize: 13, opacity: 0.6 }}>
+                {t('shipyardInventory.board.empty')}
+              </div>
+            )}
+            {zones.length > 0 && (
+              <div className="data-table-wrapper">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      {boardColumns.map((label) => (
+                        <th key={label}>{label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {zones.map((zone) => (
+                      <tr key={zone.zone_id}>
+                        <td>{zonePath(zone)}</td>
+                        <td>{zone.ticket_count}</td>
+                        <td>{zone.pallet_count}</td>
+                        <td>{zone.on_hand_quantity}</td>
+                        <td>{zone.pending_quantity}</td>
+                        <td>{zone.shortage_ticket_count}</td>
+                        <td>{joinList(zone.ship_nos)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  {totals && (
+                    <tfoot>
+                      <tr>
+                        <th scope="row">{t('shipyardInventory.board.totals')}</th>
+                        <td>{totals.ticket_count}</td>
+                        <td>{totals.pallet_count}</td>
+                        <td>{totals.on_hand_quantity}</td>
+                        <td>{totals.pending_quantity}</td>
+                        <td>{totals.shortage_ticket_count}</td>
+                        <td>{joinList(totals.ship_nos)}</td>
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="shipyard-ticket-list">
+            <h2>{t('shipyardInventory.list.title')}</h2>
+            <div
+              className="filter-bar"
+              style={{
+                display: 'flex',
+                gap: 12,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                marginBottom: 12,
+              }}
+            >
+              <input
+                className="form-input"
+                type="search"
+                aria-label={t('shipyardInventory.filters.search')}
+                placeholder={t('shipyardInventory.filters.searchPlaceholder')}
+                value={qInput}
+                onChange={handleSearchChange}
+                style={{ minWidth: 320, flex: 1 }}
+              />
+              <input
+                className="form-input"
+                type="text"
+                aria-label={t('shipyardInventory.filters.shipNo')}
+                placeholder={t('shipyardInventory.filters.shipNoPlaceholder')}
+                value={shipNo}
+                onChange={handleShipNoChange}
+                style={{ minWidth: 160 }}
+              />
+              <select
+                className="form-input"
+                aria-label={t('shipyardInventory.filters.status')}
+                value={status}
+                onChange={handleStatusChange}
+                style={{ minWidth: 160 }}
+              >
+                <option value="">{t('shipyardInventory.filters.allStatuses')}</option>
+                {TICKET_STATUSES.map((code) => (
+                  <option key={code} value={code}>
+                    {t(`shipyardInventory.statusOptions.${code}`)}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="form-input"
+                aria-label={t('shipyardInventory.filters.zone')}
+                value={zoneId}
+                onChange={handleZoneChange}
+                style={{ minWidth: 200 }}
+              >
+                <option value="">{t('shipyardInventory.filters.allZones')}</option>
+                {zones.map((zone) => (
+                  <option key={zone.zone_id} value={zone.zone_id}>
+                    {zonePath(zone)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {listError && (
+              <div role="alert" className="form-error">
+                {listError}
+              </div>
+            )}
+
+            {!listError && listLoading && (
+              <div style={{ padding: 12, fontSize: 13, opacity: 0.6 }}>
+                {t('common.loading')}
+              </div>
+            )}
+
+            {!listError && !listLoading && (
+              <DataTable
+                rowKey="ticket_id"
+                columns={columns}
+                data={items}
+                pagination={{ page, pages, total }}
+                onPageChange={setPage}
+                onRowClick={openDetail}
+                emptyMessage={t('shipyardInventory.list.empty')}
+              />
+            )}
+          </section>
+        </>
+      )}
+
+      {detailState && (
+        <Modal
+          title={t('shipyardInventory.detail.title', {
+            ticketNo: detailState.data?.ticket_no || '—',
+          })}
+          onClose={closeDetail}
+          size="lg"
+        >
+          {detailState.loading && <div>{t('common.loading')}</div>}
+          {!detailState.loading && detailState.error && (
+            <div role="alert" className="form-error">
+              {detailState.error}
+            </div>
+          )}
+          {!detailState.loading && !detailState.error && detailState.data && (
+            <>
+              <div className="detail-grid detail-grid-2col">
+                <span className="detail-label">{t('shipyardInventory.detail.fields.ticketNo')}</span>
+                <span className="mono">{detailState.data.ticket_no ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.shipNo')}</span>
+                <span className="mono">{detailState.data.ship_no ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.engineeringNo')}</span>
+                <span className="mono">{detailState.data.engineering_no ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.drawingNo')}</span>
+                <span className="mono">{detailState.data.production_drawing_no ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.manufacturer')}</span>
+                <span>{detailState.data.manufacturer_name ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.materialCode')}</span>
+                <span className="mono">{detailState.data.material_code ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.itemName')}</span>
+                <span>{detailState.data.item_name ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.itemSpec')}</span>
+                <span>{detailState.data.item_spec ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.batchNos')}</span>
+                <span>{joinList(detailState.data.batch_nos)}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.status')}</span>
+                <span className="mono">{detailState.data.status ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.zone')}</span>
+                <span>{detailState.data.location_path || zonePath(detailState.data)}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.bin')}</span>
+                <span className="mono">{detailState.data.bin_code ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.declaredQuantity')}</span>
+                <span>{detailState.data.declared_quantity ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.receivedQuantity')}</span>
+                <span>{detailState.data.received_quantity ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.onHandQuantity')}</span>
+                <span>{detailState.data.on_hand_quantity ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.shortageQuantity')}</span>
+                <span>{detailState.data.shortage_quantity ?? '—'}</span>
+                <span className="detail-label">{t('shipyardInventory.detail.fields.createdAt')}</span>
+                <span className="mono">{formatDateTime(detailState.data.created_at)}</span>
+              </div>
+
+              <h3 style={{ marginTop: 20 }}>{t('shipyardInventory.detail.palletTitle')}</h3>
+              <DataTable
+                rowKey="pallet_id"
+                columns={palletColumns}
+                data={detailState.data.pallets || []}
+                emptyMessage={t('shipyardInventory.detail.emptyPallets')}
+              />
+            </>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
