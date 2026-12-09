@@ -2701,6 +2701,45 @@
     }
   },
   "shipyardOutbound": {
+    "manual": {
+      "action": "手工出库单",
+      "title": "新建手工出库单",
+      "note": "填写船厂出货单号与明细行；提交后生成待确认的正式出库清单，可继续确认并生成出库单。",
+      "fields": {
+        "factoryShipmentNo": "船厂出货单号",
+        "manifestNo": "清单号",
+        "manifestNoPlaceholder": "留空由系统生成",
+        "shipNo": "船号",
+        "engineeringNo": "工程号",
+        "productionDrawingNo": "制作图号",
+        "manufacturerName": "厂家",
+        "materialCode": "物料编码",
+        "itemName": "品名",
+        "itemSpec": "规格",
+        "demandQuantity": "需求数量",
+        "unit": "单位",
+        "demandDate": "需求日期",
+        "expectedPalletCount": "预计托盘数"
+      },
+      "addLine": "添加一行",
+      "removeLine": "删除第 {{row}} 行",
+      "submit": "提交",
+      "submitting": "提交中…",
+      "success": "手工出库单 {{manifestNo}} 已创建。",
+      "errors": {
+        "noLines": "请至少添加一行明细。",
+        "shipmentNoRequired": "请填写船厂出货单号。",
+        "lineRequired": "第 {{row}} 行：{{field}}不能为空。",
+        "quantityPositive": "第 {{row}} 行：需求数量必须是大于 0 的数字。",
+        "palletCount": "第 {{row}} 行：预计托盘数必须是大于 0 的整数。",
+        "forbidden": "当前账号没有创建手工出库单的权限。",
+        "conflict": "单号已存在，请更换单号。",
+        "invalid": "校验失败，请检查必填项与数量。",
+        "generic": "创建失败，请稍后重试。",
+        "detailLoad": "无法读取正式出库清单，请刷新后重试。",
+        "partial": "出库清单已创建，但未能加载最新清单，请点击刷新查看。"
+      }
+    },
     "void": {
       "action": "作废",
       "title": "作废正式出库清单",

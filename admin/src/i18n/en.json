@@ -2701,6 +2701,45 @@
     }
   },
   "shipyardOutbound": {
+    "manual": {
+      "action": "Manual outbound",
+      "title": "Create manual outbound manifest",
+      "note": "Enter the factory shipment number and line items. Submitting creates a formal outbound manifest that still needs confirmation before an outbound order is generated.",
+      "fields": {
+        "factoryShipmentNo": "Factory shipment no.",
+        "manifestNo": "Manifest no.",
+        "manifestNoPlaceholder": "Leave blank to let the system generate one",
+        "shipNo": "Vessel no.",
+        "engineeringNo": "Engineering no.",
+        "productionDrawingNo": "Production drawing no.",
+        "manufacturerName": "Manufacturer",
+        "materialCode": "Material code",
+        "itemName": "Item name",
+        "itemSpec": "Specification",
+        "demandQuantity": "Demand quantity",
+        "unit": "Unit",
+        "demandDate": "Demand date",
+        "expectedPalletCount": "Expected pallets"
+      },
+      "addLine": "Add line",
+      "removeLine": "Delete row {{row}}",
+      "submit": "Submit",
+      "submitting": "Submitting…",
+      "success": "Manual outbound manifest {{manifestNo}} has been created.",
+      "errors": {
+        "noLines": "Add at least one line.",
+        "shipmentNoRequired": "Enter the factory shipment number.",
+        "lineRequired": "Row {{row}}: {{field}} is required.",
+        "quantityPositive": "Row {{row}}: demand quantity must be a number greater than 0.",
+        "palletCount": "Row {{row}}: expected pallets must be an integer greater than 0.",
+        "forbidden": "Your account does not have permission to create manual outbound manifests.",
+        "conflict": "This number already exists. Enter a different number.",
+        "invalid": "Validation failed. Check the required fields and quantities.",
+        "generic": "Creation failed. Please try again.",
+        "detailLoad": "Could not load the formal outbound manifest. Refresh and try again.",
+        "partial": "The outbound manifest was created, but the latest manifest could not be loaded. Click refresh to view it."
+      }
+    },
     "void": {
       "action": "Void",
       "title": "Void formal outbound manifest",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -119,6 +119,92 @@ const formalDetail = {
     },
   },
 };
+
+async function openManualDialog() {
+  await screen.findByText('导入正式出库清单');
+  fireEvent.click(screen.getByRole('button', { name: '手工出库单' }));
+  const heading = screen.getByRole('heading', { name: '新建手工出库单' });
+  return heading.closest('.modal');
+}
+
+function fillManualHeader(dialog, { shipmentNo } = {}) {
+  if (shipmentNo !== undefined) {
+    fireEvent.change(within(dialog).getByLabelText('船厂出货单号'), {
+      target: { value: shipmentNo },
+    });
+  }
+}
+
+function fillManualLine(dialog, row, values) {
+  for (const [label, value] of Object.entries(values)) {
+    fireEvent.change(within(dialog).getByLabelText(`${label} ${row}`), {
+      target: { value },
+    });
+  }
+}
+
+const requiredManualLine = {
+  船号: 'H9301',
+  制作图号: 'D-001',
+  物料编码: 'MAT-001',
+  品名: '船用支架',
+  需求数量: '4',
+};
+
+function manualDetailFixture({
+  manifestId = 'manual-1',
+  manifestNo = 'OB-MANUAL-1',
+  materialCode = 'MAT-MANUAL',
+} = {}) {
+  return {
+    manifest: {
+      manifest_id: manifestId,
+      manifest_no: manifestNo,
+      factory_shipment_no: 'CX-MANUAL',
+      source_file_name: 'manual',
+      status: 'PARSED',
+    },
+    lines: [{
+      line_id: `${manifestId}-line-1`,
+      source_row_no: '1',
+      ship_no: 'H9301',
+      engineering_no: 'E-01',
+      production_drawing_no: 'D-001',
+      material_code: materialCode,
+      item_name: '手工物料',
+      item_spec: 'S-9',
+      demand_quantity: '4.000',
+      allocated_quantity: '0.000',
+      shortage_quantity: '4.000',
+      unit: '件',
+      match_status: 'SHORTAGE',
+      expected_tag_suffixes: [],
+      tasks: [],
+    }],
+    validation: {
+      blocking_errors: [],
+      summary: {
+        line_count: 1,
+        task_count: 0,
+        shortage_line_count: 1,
+        total_shortage_quantity: '4.000',
+      },
+    },
+  };
+}
+
+function mockManualWorkspace(detail) {
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path === `/shipyard/outbound/formal-manifests/${detail.manifest.manifest_id}`) {
+      return okJson(detail);
+    }
+    if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+      return okJson({ manifests: [detail.manifest] });
+    }
+    if (path.includes('/outbound/orders')) return okJson({ orders: [] });
+    return okJson({});
+  });
+}
 
 function mockPhotoOrder(tasks) {
   const order = {
@@ -628,5 +714,425 @@ describe('ShipyardOutbound', () => {
       'src',
       '/api/shipyard/outbound/photos/photo-c',
     );
+  });
+
+  it('手工出库单弹窗可添加和删除明细行并关闭', async () => {
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    expect(
+      within(dialog).getAllByRole('button', { name: /删除第/ }),
+    ).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '添加一行' }));
+    expect(
+      within(dialog).getAllByRole('button', { name: /删除第/ }),
+    ).toHaveLength(2);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除第 2 行' }));
+    expect(
+      within(dialog).getAllByRole('button', { name: /删除第/ }),
+    ).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('heading', { name: '新建手工出库单' })).toBeNull();
+  });
+
+  it('删除全部明细行后提交提示至少一行且不发请求', async () => {
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除第 1 行' }));
+    expect(
+      within(dialog).queryByRole('button', { name: /删除第/ }),
+    ).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('请至少添加一行明细。'),
+    ).toBeInTheDocument();
+  });
+
+  it('提交手工出库单时按契约发送 body', async () => {
+    const detail = manualDetailFixture({
+      manifestId: 'manual-contract',
+      manifestNo: 'OB-CONTRACT-1',
+    });
+    mockManualWorkspace(detail);
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(detail),
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, {
+      ...requiredManualLine,
+      工程号: 'E-01',
+      厂家: '江南船厂',
+      规格: 'S-100',
+      单位: '件',
+      需求日期: '2026-10-27',
+      预计托盘数: '2',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const [path, body] = api.post.mock.calls[0];
+    expect(path).toBe('/shipyard/outbound/manual-manifests');
+    expect(body.warehouse_id).toBe(1);
+    expect(body.factory_shipment_no).toBe('CX-20261027-001');
+    expect(body.manifest_no).toBeUndefined();
+    expect(Object.keys(body.lines[0]).sort()).toEqual([
+      'demand_date',
+      'demand_quantity',
+      'engineering_no',
+      'expected_pallet_count',
+      'item_name',
+      'item_spec',
+      'manufacturer_name',
+      'material_code',
+      'production_drawing_no',
+      'ship_no',
+      'unit',
+    ].sort());
+    expect(typeof body.lines[0].demand_quantity).toBe('string');
+    expect(body.lines[0].demand_quantity).toBe('4');
+    expect(body.lines[0].expected_pallet_count).toBe(2);
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '新建手工出库单' })).toBeNull();
+    });
+  });
+
+  it('缺船号时不发请求并在弹窗内定位提示', async () => {
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, {
+      制作图号: 'D-001',
+      物料编码: 'MAT-001',
+      品名: '船用支架',
+      需求数量: '4',
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('第 1 行：船号不能为空。'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('船号 1'))
+      .toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('船号 1')).toHaveFocus();
+  });
+
+  it('需求数量为 0 时不发请求并提示', async () => {
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, { ...requiredManualLine, 需求数量: '0' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('第 1 行：需求数量必须是大于 0 的数字。'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('需求数量 1'))
+      .toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('手工出库单创建成功后关闭弹窗、刷新清单并加载新详情', async () => {
+    const created = {
+      manifest: {
+        manifest_id: 'manual-1',
+        manifest_no: 'OB-MANUAL-1',
+        factory_shipment_no: 'CX-MANUAL',
+        source_file_name: 'manual',
+        status: 'PARSED',
+      },
+      lines: [],
+      validation: {
+        blocking_errors: [],
+        summary: {
+          line_count: 1,
+          task_count: 0,
+          shortage_line_count: 1,
+          total_shortage_quantity: '4.000',
+        },
+      },
+    };
+    const manualDetail = {
+      manifest: created.manifest,
+      lines: [{
+        line_id: 'manual-line-1',
+        source_row_no: '1',
+        ship_no: 'H9301',
+        engineering_no: 'E-01',
+        production_drawing_no: 'D-001',
+        material_code: 'MAT-MANUAL',
+        item_name: '手工物料',
+        item_spec: 'S-9',
+        demand_quantity: '4.000',
+        allocated_quantity: '0.000',
+        shortage_quantity: '4.000',
+        unit: '件',
+        match_status: 'SHORTAGE',
+        expected_tag_suffixes: [],
+        tasks: [],
+      }],
+      validation: {
+        blocking_errors: [],
+        summary: {
+          line_count: 1,
+          task_count: 0,
+          shortage_line_count: 1,
+          total_shortage_quantity: '4.000',
+        },
+      },
+    };
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(created),
+    });
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path === '/shipyard/outbound/formal-manifests/manual-1') {
+        return okJson(manualDetail);
+      }
+      if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+        return okJson({ manifests: [created.manifest] });
+      }
+      if (path.includes('/outbound/orders')) return okJson({ orders: [] });
+      return okJson({});
+    });
+    render(<ShipyardOutbound />);
+    await screen.findByText('导入正式出库清单');
+    expect(formalListCalls()).toBe(1);
+
+    const dialog = await openManualDialog();
+    fillManualHeader(dialog, { shipmentNo: 'CX-MANUAL' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith(
+        '/shipyard/outbound/formal-manifests/manual-1',
+      );
+    });
+    await waitFor(() => expect(formalListCalls()).toBe(2));
+    expect(await screen.findByText('MAT-MANUAL')).toBeInTheDocument();
+    expect(
+      screen.getByText('手工出库单 OB-MANUAL-1 已创建。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '新建手工出库单' })).toBeNull();
+  });
+
+  it('手工出库单冲突显示本地中文，不透传后端原文', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({ message: 'server exploded' }),
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(
+      await within(dialog).findByText('单号已存在，请更换单号。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/server exploded/)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: '新建手工出库单' }),
+    ).toBeInTheDocument();
+  });
+
+  it('手工出库单校验失败显示本地中文，不透传后端原文', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: () => Promise.resolve({ message: 'server exploded' }),
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(
+      await within(dialog).findByText('校验失败，请检查必填项与数量。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/server exploded/)).toBeNull();
+  });
+
+  it('无写权限角色不显示手工出库单入口', async () => {
+    mockRole.role = 'VIEWER';
+    render(<ShipyardOutbound />);
+
+    expect(await screen.findByText('导入正式出库清单')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '手工出库单' })).toBeNull();
+  });
+
+  it('manifest_no 有值时发送，未填的可选字段不出现在 body', async () => {
+    const detail = manualDetailFixture({
+      manifestId: 'manual-optional',
+      manifestNo: 'OB-OPTIONAL-1',
+    });
+    mockManualWorkspace(detail);
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(detail),
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-OPTIONAL' });
+    fireEvent.change(within(dialog).getByLabelText('清单号'), {
+      target: { value: 'MAN-OPTIONAL' },
+    });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const [, body] = api.post.mock.calls[0];
+    expect(body.manifest_no).toBe('MAN-OPTIONAL');
+    expect(body.lines[0]).not.toHaveProperty('expected_pallet_count');
+    expect(body.lines[0]).not.toHaveProperty('engineering_no');
+    expect(body.lines[0]).not.toHaveProperty('demand_date');
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '新建手工出库单' })).toBeNull();
+    });
+  });
+
+  it('无创建权限显示本地中文，不透传后端原文', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: () => Promise.resolve({ message: 'server exploded' }),
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(
+      await within(dialog).findByText('当前账号没有创建手工出库单的权限。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/server exploded/)).toBeNull();
+  });
+
+  it('提交中禁用提交按钮且双击只发一次请求', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}));
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    const submitting = await within(dialog)
+      .findByRole('button', { name: '提交中…' });
+    expect(submitting).toBeDisabled();
+    fireEvent.click(submitting);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('数量格式或预计托盘数不合法时不发请求', async () => {
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-20261027-001' });
+    fillManualLine(dialog, 1, { ...requiredManualLine, 需求数量: '1e3' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('第 1 行：需求数量必须是大于 0 的数字。'),
+    ).toBeInTheDocument();
+
+    fillManualLine(dialog, 1, { 需求数量: '4.0000' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+    expect(api.post).not.toHaveBeenCalled();
+
+    fillManualLine(dialog, 1, { 需求数量: '4', 预计托盘数: '0' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('第 1 行：预计托盘数必须是大于 0 的整数。'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('预计托盘数 1'))
+      .toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('创建成功但详情加载失败时提示错误且不显示成功', async () => {
+    const detail = manualDetailFixture({
+      manifestId: 'manual-detail-fail',
+      manifestNo: 'OB-DETAIL-FAIL',
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(detail),
+    });
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path === '/shipyard/outbound/formal-manifests/manual-detail-fail') {
+        return okJson({});
+      }
+      if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+        return okJson({ manifests: [detail.manifest] });
+      }
+      if (path.includes('/outbound/orders')) return okJson({ orders: [] });
+      return okJson({});
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-DETAIL-FAIL' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(
+      await screen.findByText('无法读取正式出库清单，请刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('手工出库单 OB-DETAIL-FAIL 已创建。'),
+    ).toBeNull();
+  });
+
+  it('创建成功但缺少清单 ID 时提示部分成功且不显示成功', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve({
+        manifest: { manifest_no: 'OB-PARTIAL-1' },
+        lines: [],
+        validation: { blocking_errors: [], summary: { line_count: 0 } },
+      }),
+    });
+    render(<ShipyardOutbound />);
+    const dialog = await openManualDialog();
+
+    fillManualHeader(dialog, { shipmentNo: 'CX-PARTIAL' });
+    fillManualLine(dialog, 1, requiredManualLine);
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
+
+    expect(
+      await screen.findByText('出库清单已创建，但未能加载最新清单，请点击刷新查看。'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('手工出库单 OB-PARTIAL-1 已创建。'),
+    ).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import ManualOutboundManifestModal from '../components/ManualOutboundManifestModal.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { useAuth } from '../auth.jsx';
@@ -101,6 +102,7 @@ export default function ShipyardOutbound() {
   const [voidBusy, setVoidBusy] = useState(false);
   const [photoTask, setPhotoTask] = useState(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState({});
+  const [manualOpen, setManualOpen] = useState(false);
 
   const selectedFormalOrderId =
     selectedFormalOrder?.order?.outbound_order_id;
@@ -110,7 +112,7 @@ export default function ShipyardOutbound() {
   const refreshFormalWorkspace = useCallback(async () => {
     if (!warehouseId) {
       setLoading(false);
-      return;
+      return false;
     }
     setLoading(true);
     try {
@@ -133,8 +135,10 @@ export default function ShipyardOutbound() {
           await requireJson(response, '无法读取正式出库清单'),
         );
       }
+      return true;
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
+      return false;
     } finally {
       setLoading(false);
     }
@@ -314,6 +318,61 @@ export default function ShipyardOutbound() {
     setVoidError('');
   }
 
+  function openManualManifest() {
+    setManualOpen(true);
+  }
+
+  // The 201 payload has the manifest-detail shape, but the existing "confirm"
+  // button requires the full detail (with task match data), so reload that
+  // endpoint after the list refresh. `refreshFormalWorkspace` reports its own
+  // error notice and returns false; keep that failure visible instead of
+  // overwriting it with the success notice.
+  async function handleManualCreated(payload) {
+    const manifestId = payload?.manifest?.manifest_id;
+    setManualOpen(false);
+    const refreshed = await refreshFormalWorkspace();
+    if (!manifestId) {
+      setNotice({
+        type: 'error',
+        message: t('shipyardOutbound.manual.errors.partial'),
+      });
+      return;
+    }
+    let detail;
+    try {
+      const response = await api.get(
+        `/shipyard/outbound/formal-manifests/${manifestId}`,
+      );
+      detail = await requireJson(
+        response,
+        t('shipyardOutbound.manual.errors.detailLoad'),
+      );
+      if (!detail?.manifest?.manifest_id || !detail?.validation?.summary) {
+        throw new Error('invalid manual manifest detail');
+      }
+    } catch {
+      setNotice({
+        type: 'error',
+        message: t('shipyardOutbound.manual.errors.detailLoad'),
+      });
+      return;
+    }
+    setSelectedFormal(detail);
+    if (!refreshed) {
+      setNotice({
+        type: 'error',
+        message: t('shipyardOutbound.manual.errors.partial'),
+      });
+      return;
+    }
+    setNotice({
+      type: 'success',
+      message: t('shipyardOutbound.manual.success', {
+        manifestNo: payload?.manifest?.manifest_no || '',
+      }),
+    });
+  }
+
   async function submitVoid() {
     if (voidBusy || busy || !voidManifest) return;
     const reason = voidReason.trim();
@@ -395,6 +454,11 @@ export default function ShipyardOutbound() {
               物料编码或品名不一致时只显示缺口，不按名称猜测扣库。
             </p>
           </div>
+          {canWrite && (
+            <button className="btn" onClick={openManualManifest}>
+              {t('shipyardOutbound.manual.action')}
+            </button>
+          )}
         </div>
         <div className="shipyard-actions shipyard-formal-meta">
           <label>
@@ -879,6 +943,14 @@ export default function ShipyardOutbound() {
           </label>
           {voidError && <div className="shipyard-error-text">{voidError}</div>}
         </Modal>
+      )}
+
+      {manualOpen && (
+        <ManualOutboundManifestModal
+          warehouseId={warehouseId}
+          onCreated={handleManualCreated}
+          onClose={() => setManualOpen(false)}
+        />
       )}
     </div>
   );
