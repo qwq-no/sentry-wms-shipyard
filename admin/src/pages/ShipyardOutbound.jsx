@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
+
+const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
 
 const FORMAL_STATUS = {
   PARSED: '待确认',
@@ -33,6 +38,15 @@ async function requireJson(response, fallback) {
   return data;
 }
 
+// Map the void endpoint's status codes to local copy. The backend's raw
+// message is deliberately never read or rendered.
+function voidErrorMessage(status, t) {
+  if (status === 409) return t('shipyardOutbound.void.errors.stateConflict');
+  if (status === 404) return t('shipyardOutbound.void.errors.notFound');
+  if (status === 403) return t('shipyardOutbound.void.errors.forbidden');
+  return t('shipyardOutbound.void.errors.generic');
+}
+
 async function loadFormalWorkspace(warehouseId) {
   const responses = await Promise.all([
     api.get(`/shipyard/outbound/formal-manifests?warehouse_id=${warehouseId}`),
@@ -57,7 +71,10 @@ function Status({ value }) {
 }
 
 export default function ShipyardOutbound() {
+  const { t } = useTranslation();
   const { warehouseId } = useWarehouse();
+  const auth = useAuth();
+  const canWrite = OUTBOUND_WRITE_ROLES.includes(auth?.user?.role);
   const formalFileRef = useRef(null);
   const formalPreviewRef = useRef(null);
   const formalOrderRef = useRef(null);
@@ -71,6 +88,13 @@ export default function ShipyardOutbound() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState(null);
+  const [voidManifest, setVoidManifest] = useState(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidError, setVoidError] = useState('');
+  // Dedicated to the void request: the shared `busy` is cleared by every
+  // other request's finally block, which would otherwise re-enable the
+  // buttons (and swallow a second click) while a void is still in flight.
+  const [voidBusy, setVoidBusy] = useState(false);
 
   const selectedFormalOrderId =
     selectedFormalOrder?.order?.outbound_order_id;
@@ -255,6 +279,58 @@ export default function ShipyardOutbound() {
     }
   }
 
+  function openVoid(manifest) {
+    setVoidManifest(manifest);
+    setVoidReason('');
+    setVoidError('');
+  }
+
+  function closeVoid() {
+    if (voidBusy) return;
+    setVoidManifest(null);
+    setVoidReason('');
+    setVoidError('');
+  }
+
+  async function submitVoid() {
+    if (voidBusy || busy || !voidManifest) return;
+    const reason = voidReason.trim();
+    if (!reason) {
+      setVoidError(t('shipyardOutbound.void.reasonRequired'));
+      return;
+    }
+    if ([...reason].length > 500) {
+      setVoidError(t('shipyardOutbound.void.reasonTooLong'));
+      return;
+    }
+    const manifestId = voidManifest.manifest_id;
+    const manifestNo = voidManifest.manifest_no || '';
+    setVoidBusy(true);
+    setVoidError('');
+    try {
+      const response = await api.post(
+        `/shipyard/outbound/formal-manifests/${manifestId}/void`,
+        { reason },
+      );
+      if (!response.ok) {
+        // The modal still covers the page, so the failure renders inside it.
+        setVoidError(voidErrorMessage(response.status, t));
+        return;
+      }
+      setVoidManifest(null);
+      setVoidReason('');
+      await refreshFormalWorkspace();
+      setNotice({
+        type: 'success',
+        message: t('shipyardOutbound.void.success', { manifestNo }),
+      });
+    } catch {
+      setVoidError(t('shipyardOutbound.void.errors.generic'));
+    } finally {
+      setVoidBusy(false);
+    }
+  }
+
   if (!warehouseId) {
     return (
       <div>
@@ -382,6 +458,15 @@ export default function ShipyardOutbound() {
                     >
                       查看
                     </button>
+                    {item.status === 'PARSED' && canWrite && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => openVoid(item)}
+                        disabled={!!busy}
+                      >
+                        {t('shipyardOutbound.void.action')}
+                      </button>
+                    )}
                     {item.outbound_order_id && (
                       <button
                         className="btn btn-sm"
@@ -662,6 +747,49 @@ export default function ShipyardOutbound() {
             </table>
           </div>
         </section>
+      )}
+
+      {voidManifest && (
+        <Modal
+          title={t('shipyardOutbound.void.title')}
+          onClose={voidBusy ? undefined : closeVoid}
+          footer={(
+            <>
+              <button
+                className="btn"
+                onClick={closeVoid}
+                disabled={voidBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={submitVoid}
+                disabled={voidBusy}
+              >
+                {voidBusy
+                  ? t('shipyardOutbound.void.submitting')
+                  : t('shipyardOutbound.void.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">{t('shipyardOutbound.void.note')}</p>
+          <label>
+            <span>{t('shipyardOutbound.void.reason')}</span>
+            <textarea
+              className="input"
+              value={voidReason}
+              onChange={(event) => {
+                setVoidReason(event.target.value);
+                setVoidError('');
+              }}
+              placeholder={t('shipyardOutbound.void.reasonPlaceholder')}
+              aria-label={t('shipyardOutbound.void.reason')}
+            />
+          </label>
+          {voidError && <div className="shipyard-error-text">{voidError}</div>}
+        </Modal>
       )}
     </div>
   );

@@ -172,6 +172,40 @@ const refreshedTicketsPayload = {
   ],
 };
 
+const photoTicket = {
+  photo_id: 'photo-pallet-1',
+  photo_kind: 'PALLET',
+  tag_suffix: 'P-01',
+  file_name: 'pallet-1.jpg',
+  content_type: 'image/jpeg',
+  file_size: 2048,
+  uploaded_by: 'field-1',
+  created_at: '2026-12-09T02:03:04',
+};
+
+const photosPayload = {
+  ...ticketsPayload,
+  tickets: [
+    {
+      ...ticketsPayload.tickets[0],
+      photos: [
+        photoTicket,
+        {
+          photo_id: 'photo-difference-1',
+          photo_kind: 'DIFFERENCE',
+          tag_suffix: '',
+          file_name: 'difference-1.jpg',
+          content_type: 'image/jpeg',
+          file_size: 1024,
+          uploaded_by: 'field-2',
+          created_at: '2026-12-09T02:04:05',
+        },
+      ],
+    },
+    ticketsPayload.tickets[1],
+  ],
+};
+
 function mockInbound(detail, refreshedDetail = detail) {
   let detailReads = 0;
   api.get.mockImplementation((path) => {
@@ -531,5 +565,87 @@ describe('ShipyardInbound', () => {
     await screen.findByRole('heading', { name: '到货清单预览' });
 
     expect(screen.queryByRole('heading', { name: '票货与缺件' })).toBeNull();
+  });
+
+  it('有照片的票货显示数量，点击后按 photo_id 渲染图片', async () => {
+    await openDetail(photosPayload);
+
+    const ticketRow = screen.getByText('T-20261209-001').closest('tr');
+    expect(within(ticketRow).getByText('2 张')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(ticketRow).getByRole('button', { name: '查看照片' }),
+    );
+
+    expect(
+      screen.getByRole('heading', { name: '票货照片' }),
+    ).toBeInTheDocument();
+    const photos = screen.getAllByRole('img');
+    expect(photos).toHaveLength(2);
+    expect(photos[0]).toHaveAttribute(
+      'src',
+      '/api/shipyard/photos/photo-pallet-1',
+    );
+    expect(photos[1]).toHaveAttribute(
+      'src',
+      '/api/shipyard/photos/photo-difference-1',
+    );
+  });
+
+  it('照片弹窗展示类型、标签后缀、上传人与上传时间', async () => {
+    await openDetail(photosPayload);
+    fireEvent.click(screen.getByRole('button', { name: '查看照片' }));
+
+    const dialog = screen
+      .getByRole('heading', { name: '票货照片' })
+      .closest('.modal');
+    expect(within(dialog).getByText('托盘')).toBeInTheDocument();
+    expect(within(dialog).getByText('差异')).toBeInTheDocument();
+    expect(within(dialog).getByText('P-01')).toBeInTheDocument();
+    expect(within(dialog).getByText('field-1')).toBeInTheDocument();
+    expect(within(dialog).getByText('2026-12-09 02:03')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('—').length).toBeGreaterThan(0);
+  });
+
+  it('无照片的票货显示无照片且不提供查看按钮', async () => {
+    await openDetail();
+
+    const ticketRow = screen.getByText('T-20261209-001').closest('tr');
+    expect(within(ticketRow).getByText('无照片')).toBeInTheDocument();
+    expect(
+      within(ticketRow).queryByRole('button', { name: '查看照片' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('heading', { name: '票货照片' }),
+    ).toBeNull();
+  });
+
+  it('图片加载失败后替换为占位文案且不影响其他照片', async () => {
+    await openDetail(photosPayload);
+    fireEvent.click(screen.getByRole('button', { name: '查看照片' }));
+
+    const photos = screen.getAllByRole('img');
+    expect(photos).toHaveLength(2);
+    fireEvent.error(photos[0]);
+
+    expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: '票货照片' })).toBeInTheDocument();
+  });
+
+  it('关闭后重新打开照片弹窗，失败占位被清空且图片重新加载', async () => {
+    await openDetail(photosPayload);
+    fireEvent.click(screen.getByRole('button', { name: '查看照片' }));
+    fireEvent.error(screen.getAllByRole('img')[0]);
+    expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(
+      screen.queryByRole('heading', { name: '票货照片' }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '查看照片' }));
+    expect(screen.getAllByRole('img')).toHaveLength(2);
+    expect(screen.queryByText('图片无法加载')).toBeNull();
   });
 });

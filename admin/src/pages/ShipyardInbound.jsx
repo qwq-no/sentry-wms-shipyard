@@ -83,6 +83,11 @@ export default function ShipyardInbound() {
   const [shortageStatus, setShortageStatus] = useState('REPORTED');
   const [shortageNote, setShortageNote] = useState('');
   const [shortageError, setShortageError] = useState('');
+  const [photoTicket, setPhotoTicket] = useState(null);
+  // Photo ids whose <img> failed to load. Reset every time the modal opens or
+  // the selected manifest changes so one ticket's failures never leak into
+  // the next ticket's gallery.
+  const [failedPhotoIds, setFailedPhotoIds] = useState({});
 
   const describeError = useCallback(async (response) => {
     let data = null;
@@ -137,6 +142,8 @@ export default function ShipyardInbound() {
         // The previous warehouse's detail and notices must not stay on screen.
         setSelected(null);
         setNotice(null);
+        setPhotoTicket(null);
+        setFailedPhotoIds({});
       }
       loadList(() => cancelled);
     });
@@ -183,6 +190,8 @@ export default function ShipyardInbound() {
       }
       const data = await response.json();
       setSelected(data);
+      setPhotoTicket(null);
+      setFailedPhotoIds({});
       setFile(null);
       setManifestNo('');
       setManufacturerName('');
@@ -224,6 +233,8 @@ export default function ShipyardInbound() {
       const data = await response.json();
       if (requestId !== openRequestRef.current) return;
       setSelected(data);
+      setPhotoTicket(null);
+      setFailedPhotoIds({});
     } catch {
       if (requestId === openRequestRef.current) {
         setNotice({ type: 'error', message: t('shipyardInbound.errors.generic') });
@@ -310,6 +321,22 @@ export default function ShipyardInbound() {
     setShortageStatus('REPORTED');
     setShortageNote('');
     setShortageError('');
+  }
+
+  function openPhotos(ticket) {
+    setPhotoTicket(ticket);
+    setFailedPhotoIds({});
+  }
+
+  function closePhotos() {
+    setPhotoTicket(null);
+    setFailedPhotoIds({});
+  }
+
+  function markPhotoFailed(photoId) {
+    setFailedPhotoIds((current) => (
+      current[photoId] ? current : { ...current, [photoId]: true }
+    ));
   }
 
   async function refreshSelected() {
@@ -491,6 +518,30 @@ export default function ShipyardInbound() {
       key: 'shortage_status',
       label: t('shipyardInbound.tickets.columns.shortageStatus'),
       render: (ticket) => ticket.shortage_status || '—',
+    },
+    {
+      key: 'photos',
+      label: t('shipyardInbound.photos.column'),
+      render: (ticket) => {
+        // B13 delivers tickets[].photos[]; until then the field is absent, so
+        // treat undefined exactly like an empty gallery.
+        const photos = ticket.photos || [];
+        if (!photos.length) return <span>{t('shipyardInbound.photos.none')}</span>;
+        return (
+          <span className="shipyard-photo-cell">
+            <span className="shipyard-photo-count">
+              {t('shipyardInbound.photos.count', { photos: photos.length })}
+            </span>
+            <button
+              className="btn btn-sm"
+              onClick={() => openPhotos(ticket)}
+              disabled={!!busy}
+            >
+              {t('shipyardInbound.photos.view')}
+            </button>
+          </span>
+        );
+      },
     },
     {
       key: 'actions',
@@ -824,6 +875,69 @@ export default function ShipyardInbound() {
             />
           </label>
           {voidError && <div className="shipyard-error-text">{voidError}</div>}
+        </Modal>
+      )}
+
+      {photoTicket && (
+        <Modal
+          title={t('shipyardInbound.photos.title')}
+          onClose={closePhotos}
+          footer={(
+            <button className="btn" onClick={closePhotos}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <p className="settings-note">
+            {t('shipyardInbound.photos.note', {
+              ticketNo: photoTicket.ticket_no || '',
+            })}
+          </p>
+          <div className="shipyard-photo-grid">
+            {(photoTicket.photos || []).map((photo) => (
+              <figure className="shipyard-photo" key={photo.photo_id}>
+                {failedPhotoIds[photo.photo_id] ? (
+                  <div className="shipyard-photo-fallback">
+                    {t('shipyardInbound.photos.loadFailed')}
+                  </div>
+                ) : (
+                  <img
+                    src={`/api/shipyard/photos/${encodeURIComponent(photo.photo_id)}`}
+                    alt={
+                      photo.file_name
+                      || t(`shipyardInbound.photos.kinds.${photo.photo_kind}`, {
+                        defaultValue: photo.photo_kind,
+                      })
+                    }
+                    loading="lazy"
+                    onError={() => markPhotoFailed(photo.photo_id)}
+                  />
+                )}
+                <figcaption className="shipyard-photo-meta">
+                  <strong>
+                    {t(`shipyardInbound.photos.kinds.${photo.photo_kind}`, {
+                      defaultValue: photo.photo_kind,
+                    })}
+                  </strong>
+                  <div>
+                    <span>{t('shipyardInbound.photos.tagSuffix')}</span>
+                    {' '}
+                    {photo.tag_suffix || '—'}
+                  </div>
+                  <div>
+                    <span>{t('shipyardInbound.photos.uploadedBy')}</span>
+                    {' '}
+                    {photo.uploaded_by || '—'}
+                  </div>
+                  <div>
+                    <span>{t('shipyardInbound.photos.uploadedAt')}</span>
+                    {' '}
+                    {formatDateTime(photo.created_at)}
+                  </div>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
         </Modal>
       )}
 

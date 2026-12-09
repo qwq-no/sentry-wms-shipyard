@@ -2532,6 +2532,24 @@
         "actions": "Actions"
       }
     },
+    "photos": {
+      "column": "Photos",
+      "view": "View photos",
+      "none": "No photos",
+      "count": "{{photos}} photos",
+      "title": "Ticket photos",
+      "note": "Photos attached to ticket {{ticketNo}}.",
+      "loadFailed": "Image could not be loaded",
+      "tagSuffix": "Tag suffix",
+      "uploadedBy": "Uploaded by",
+      "uploadedAt": "Uploaded at",
+      "kinds": {
+        "PALLET": "Pallet",
+        "GROUP": "Group",
+        "AREA": "Area",
+        "DIFFERENCE": "Difference"
+      }
+    },
     "errors": {
       "generic": "Something went wrong. Please try again.",
       "invalidExpectedArrivalDate": "The expected arrival date must be in YYYY-MM-DD format.",
@@ -2549,6 +2567,26 @@
       "PARTIAL": "Partially received",
       "CLOSED": "Closed",
       "VOID": "Voided"
+    }
+  },
+  "shipyardOutbound": {
+    "void": {
+      "action": "Void",
+      "title": "Void formal outbound manifest",
+      "note": "Only manifests that have not generated outbound orders can be voided. Voiding is permanent; the source file is kept.",
+      "reason": "Void reason",
+      "reasonPlaceholder": "Enter the reason for voiding",
+      "reasonRequired": "A void reason is required.",
+      "reasonTooLong": "The void reason cannot exceed 500 characters.",
+      "submit": "Confirm void",
+      "submitting": "Voiding…",
+      "success": "Manifest {{manifestNo}} has been voided.",
+      "errors": {
+        "stateConflict": "Only manifests that have not generated outbound orders can be voided. Refresh and try again.",
+        "notFound": "The manifest does not exist. Refresh and try again.",
+        "forbidden": "Your account does not have permission to void outbound manifests.",
+        "generic": "Voiding failed. Please try again."
+      }
     }
   },
   "shipyardInventory": {

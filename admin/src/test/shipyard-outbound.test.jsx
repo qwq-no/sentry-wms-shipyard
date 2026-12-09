@@ -13,6 +13,12 @@ vi.mock('../warehouse.jsx', () => ({
   useWarehouse: () => ({ warehouseId: 1 }),
 }));
 
+const mockRole = vi.hoisted(() => ({ role: 'ADMIN' }));
+
+vi.mock('../auth.jsx', () => ({
+  useAuth: () => ({ user: { role: mockRole.role } }),
+}));
+
 import { api } from '../api.js';
 import ShipyardOutbound from '../pages/ShipyardOutbound.jsx';
 
@@ -26,6 +32,45 @@ function okJson(data) {
 
 const formalManifests = { manifests: [] };
 const formalOrders = { orders: [] };
+
+const parsedManifest = {
+  manifest_id: 'formal-parsed',
+  manifest_no: 'OB-PARSED-001',
+  factory_shipment_no: 'CX-PARSED',
+  source_file_name: 'parsed.xlsx',
+  line_count: 1,
+  total_quantity: '4.000',
+  status: 'PARSED',
+  outbound_order_id: null,
+  outbound_order_status: null,
+};
+
+const confirmedManifest = {
+  ...parsedManifest,
+  manifest_id: 'formal-confirmed',
+  manifest_no: 'OB-CONFIRMED-002',
+  factory_shipment_no: 'CX-CONFIRMED',
+  source_file_name: 'confirmed.xlsx',
+  status: 'CONFIRMED',
+  outbound_order_id: 'order-confirmed',
+  outbound_order_status: 'PENDING',
+};
+
+function mockFormalManifests(manifests) {
+  vi.mocked(api.get).mockImplementation((path) => {
+    if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+      return okJson({ manifests });
+    }
+    if (path.includes('/outbound/orders')) return okJson(formalOrders);
+    return okJson({});
+  });
+}
+
+function formalListCalls() {
+  return api.get.mock.calls.filter(
+    ([path]) => path.startsWith('/shipyard/outbound/formal-manifests?'),
+  ).length;
+}
 
 const formalDetail = {
   manifest: {
@@ -78,6 +123,7 @@ const formalDetail = {
 describe('ShipyardOutbound', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRole.role = 'ADMIN';
     vi.mocked(api.get).mockImplementation((path) => {
       if (path.endsWith('/formal-manifests/formal-1')) {
         return okJson(formalDetail);
@@ -276,5 +322,91 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '刷新' }));
 
     expect(await screen.findByText(/field-operator/)).toBeInTheDocument();
+  });
+
+  it('PARSED 清单对写权限角色显示作废，非 PARSED 与只读角色不显示', async () => {
+    mockFormalManifests([parsedManifest, confirmedManifest]);
+    const { unmount } = render(<ShipyardOutbound />);
+
+    expect(await screen.findByText('OB-PARSED-001')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: '作废' })).toHaveLength(1);
+    unmount();
+
+    mockRole.role = 'RECEIVER';
+    vi.clearAllMocks();
+    mockFormalManifests([parsedManifest]);
+    render(<ShipyardOutbound />);
+
+    expect(await screen.findByText('OB-PARSED-001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '作废' })).toBeNull();
+  });
+
+  it('作废原因为空时不发请求并在弹窗内提示', async () => {
+    mockFormalManifests([parsedManifest]);
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '作废' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认作废' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getByText('请填写作废原因。')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '作废正式出库清单' }),
+    ).toBeInTheDocument();
+  });
+
+  it('提交作废带原因，成功后关闭弹窗、刷新清单并提示', async () => {
+    mockFormalManifests([parsedManifest]);
+    vi.mocked(api.post).mockResolvedValue(okJson({}));
+    render(<ShipyardOutbound />);
+    await screen.findByText('OB-PARSED-001');
+    expect(formalListCalls()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '作废' }));
+    fireEvent.change(screen.getByLabelText('作废原因'), {
+      target: { value: '  船厂取消发货  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认作废' }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/shipyard/outbound/formal-manifests/formal-parsed/void',
+        { reason: '船厂取消发货' },
+      );
+    });
+    await waitFor(() => expect(formalListCalls()).toBe(2));
+    expect(
+      screen.queryByRole('heading', { name: '作废正式出库清单' }),
+    ).toBeNull();
+    expect(
+      await screen.findByText('清单 OB-PARSED-001 已作废。'),
+    ).toBeInTheDocument();
+  });
+
+  it('作废冲突显示可读中文，不透传后端原文', async () => {
+    mockFormalManifests([parsedManifest]);
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_manifest_state_conflict',
+        message: 'manifest is not in PARSED state',
+      }),
+    });
+    render(<ShipyardOutbound />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '作废' }));
+    fireEvent.change(screen.getByLabelText('作废原因'), {
+      target: { value: '船厂取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认作废' }));
+
+    expect(
+      await screen.findByText('只有尚未生成出库单的清单可以作废，请刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/manifest is not in PARSED state/)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: '作废正式出库清单' }),
+    ).toBeInTheDocument();
   });
 });

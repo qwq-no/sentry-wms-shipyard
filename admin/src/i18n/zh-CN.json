@@ -2532,6 +2532,24 @@
         "actions": "操作"
       }
     },
+    "photos": {
+      "column": "照片",
+      "view": "查看照片",
+      "none": "无照片",
+      "count": "{{photos}} 张",
+      "title": "票货照片",
+      "note": "票号 {{ticketNo}} 的随票照片。",
+      "loadFailed": "图片无法加载",
+      "tagSuffix": "标签后缀",
+      "uploadedBy": "上传人",
+      "uploadedAt": "上传时间",
+      "kinds": {
+        "PALLET": "托盘",
+        "GROUP": "整组",
+        "AREA": "区域",
+        "DIFFERENCE": "差异"
+      }
+    },
     "errors": {
       "generic": "操作失败，请稍后重试。",
       "invalidExpectedArrivalDate": "预计到货日期格式不正确，请使用 YYYY-MM-DD。",
@@ -2549,6 +2567,26 @@
       "PARTIAL": "部分收货",
       "CLOSED": "已关闭",
       "VOID": "已作废"
+    }
+  },
+  "shipyardOutbound": {
+    "void": {
+      "action": "作废",
+      "title": "作废正式出库清单",
+      "note": "只有尚未生成出库单的清单可以作废；作废后不可恢复，原文件仍会保留。",
+      "reason": "作废原因",
+      "reasonPlaceholder": "请填写作废原因",
+      "reasonRequired": "请填写作废原因。",
+      "reasonTooLong": "作废原因不能超过 500 个字符。",
+      "submit": "确认作废",
+      "submitting": "作废中…",
+      "success": "清单 {{manifestNo}} 已作废。",
+      "errors": {
+        "stateConflict": "只有尚未生成出库单的清单可以作废，请刷新后重试。",
+        "notFound": "清单不存在，请刷新后重试。",
+        "forbidden": "当前账号没有作废出库清单的权限。",
+        "generic": "作废失败，请稍后重试。"
+      }
     }
   },
   "shipyardInventory": {
