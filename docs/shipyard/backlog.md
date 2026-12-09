@@ -43,8 +43,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | A-01 | 管理端到货清单导入页 | ☑ 已完成 | 2026-12-09 | `SHIPYARD_MANAGER` 可在浏览器完成「上传 .xlsx → 字段映射与异常行预览 → 确认/作废 → 下载原文件」；含新页面权限键、侧边栏项、Users 授权分组、权限矩阵测试、组件测试 | **B10 已交付（`2f5d69e`）**：`/shipyard-inbound` 672 行 + 7 用例 + 78 双语 key；复用 `inbound` 页面键 + 角色过滤（ADMIN/SHIPYARD_MANAGER）；既有断言 0 改动；管理端 37/231，933,650 B | — |
 | A-02 | 少件报送与补货登记界面 | ☑ 已完成 | 2026-12-09 | 能把缺件从 `PENDING_REPORT` 推进到 `REPORTED` / `IN_TRANSIT`，并看到补货后 `PARTIAL_REPLENISHMENT` → `REPLENISHED` 的进度 | **B12 已交付**：清单详情「票货与缺件」区（10 列）+ 报送弹窗（REPORTED/IN_TRANSIT、备注必填 1–500），调 `PUT …/shortage`，成功后刷新详情；只读/缺件为 0/无票货均不显示入口；顺带完成 `DataTable exportable`（库存页关闭导出）。38/252，957,994 B | 遗留：小程序端仍只能填差异原因，现场侧报送待后续批次 |
-| A-03 | 照片证据查看 | ☐ 未开始 | — | 管理端在收货/出库详情中能打开吊牌原图；按仓库隔离校验；可直接用于审计 | `GET /shipyard/photos/<id>`（`receipts.py`）与 `GET /shipyard/outbound/photos/<id>`（`formal_outbound.py`）在两个前端均零引用 | 小；接口和权限已就绪 |
-| A-04 | 出库清单作废入口 | ☐ 未开始 | — | 主管可对 `PARSED` 清单填原因作废，状态变 `VOID`，审计有记录 | `POST /outbound/formal-manifests/<id>/void` 无前端调用；`ShipyardOutbound.jsx` 只把 `VOID` 渲染成「已作废」文案 | 小 |
+| A-03 | 照片证据查看 | ◐ 进行中 | — | 管理端在收货/出库详情中能打开吊牌原图；按仓库隔离校验；可直接用于审计 | **收货侧已完成（B13+B14）**：清单详情 `tickets[].photos[]`（一次查询、8 元数据字段）+ 票货表照片入口/网格弹窗/失败占位；实测 `IN-B13-EVID-2` 两票分别 2 张（PALLET/DIFFERENCE）与 0 张。**出库侧照片仍未接**（出库订单/任务详情没有照片索引） | 小；出库侧待下一批 |
+| A-04 | 出库清单作废入口 | ☑ 已完成 | 2026-12-09 | 主管可对 `PARSED` 清单填原因作废，状态变 `VOID`，审计有记录 | **B14 已交付**：`ShipyardOutbound` 对 `PARSED` + `ADMIN`/`SHIPYARD_MANAGER` 显示「作废」，原因 1–500 必填，调 `POST …/void` 后刷新；409/404/403 本地中文；管理端 38/261，964,060 B | — |
 
 ## B. 规格或规划要求、代码未实现
 
