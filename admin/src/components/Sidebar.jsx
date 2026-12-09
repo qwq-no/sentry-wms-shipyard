@@ -27,6 +27,12 @@ const NAV = [
     items: [
       { to: '/purchase-orders', labelKey: 'nav.purchase-orders', pageKey: 'purchase-orders' },
       { to: '/receiving', labelKey: 'nav.receiving', pageKey: 'receiving' },
+      {
+        to: '/shipyard-acceptance',
+        labelKey: 'nav.shipyard-acceptance',
+        pageKey: 'inbound',
+        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
+      },
       { to: '/putaway', labelKey: 'nav.putaway', pageKey: 'putaway' },
     ],
   },

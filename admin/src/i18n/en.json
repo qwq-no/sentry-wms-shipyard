@@ -46,6 +46,7 @@
     "sales-orders": "Sales Orders",
     "shipyard-outbound": "Shipyard Outbound",
     "shipyard-inbound": "Shipyard Inbound",
+    "shipyard-acceptance": "Acceptance Sheets",
     "shipyard-inventory": "Shipyard Inventory",
     "pos-activity": "POS Activity",
     "fraud": "Fraud",
@@ -107,6 +108,7 @@
     "fraud": "Could not load fraud queue.",
     "shipyardOutbound": "Could not load shipyard outbound documents.",
     "shipyardInbound": "Could not load inbound manifests.",
+    "shipyardAcceptance": "Could not load acceptance sheets.",
     "shipyardInventory": "Could not load shipyard inventory.",
     "shipyardSettings": "Could not load shipyard settings.",
     "backorders": "Could not load backorders.",
@@ -2436,6 +2438,97 @@
       "validation": "The shortage report is invalid. Check the status and note.",
       "refreshFailed": "The shortage was reported, but refreshing the details failed. Refresh the page manually.",
       "forbidden": "Your account does not have permission to report shortages."
+    }
+  },
+  "shipyardAcceptance": {
+    "title": "Acceptance sheet review",
+    "warehouseRequired": "Select a warehouse at the top first.",
+    "refresh": "Refresh",
+    "yes": "Yes",
+    "no": "No",
+    "upload": {
+      "title": "Upload acceptance sheet",
+      "note": "JPEG, PNG or WebP images up to 10 MB. Pick a manifest to link it, or leave Auto match to let the system match it.",
+      "file": "Acceptance sheet image",
+      "fileHint": "JPEG / PNG / WebP, max 10 MB.",
+      "manifest": "Manifest (optional)",
+      "autoMatch": "Auto match",
+      "submit": "Upload acceptance sheet",
+      "submitting": "Uploading...",
+      "success": "Acceptance sheet uploaded.",
+      "selected": "Selected: {{name}}"
+    },
+    "result": {
+      "title": "Upload result",
+      "unmatched": "Not matched",
+      "fields": "Parsed fields",
+      "items": "Parsed items",
+      "warnings": "Warnings",
+      "emptyItems": "No items were parsed.",
+      "noWarnings": "No warnings."
+    },
+    "list": {
+      "title": "Acceptance sheets",
+      "note": "Newest first, 50 per page.",
+      "empty": "No acceptance sheets yet."
+    },
+    "columns": {
+      "deliveryNoteNo": "Delivery note no.",
+      "supplier": "Supplier",
+      "ocrStatus": "OCR status",
+      "manifestNo": "Matched manifest no.",
+      "itemCount": "Items",
+      "uploadedBy": "Uploaded by",
+      "createdAt": "Uploaded at"
+    },
+    "ocr": {
+      "ok": "Recognized",
+      "failed": "Recognition failed"
+    },
+    "fields": {
+      "acceptance_no": "Acceptance no.",
+      "delivery_note_no": "Delivery note no.",
+      "supplier": "Supplier",
+      "delivered_by": "Delivered by",
+      "engineering_no": "Engineering no.",
+      "project_no": "Project no.",
+      "buyer": "Buyer",
+      "po_no": "PO no.",
+      "urgent": "Urgent"
+    },
+    "itemColumns": {
+      "material_code": "Material code",
+      "item_name": "Item name",
+      "item_spec": "Spec",
+      "unit": "Unit",
+      "supplied_quantity": "Supplied qty",
+      "ordered_quantity": "Ordered qty",
+      "qualified_quantity": "Qualified qty",
+      "unqualified_quantity": "Unqualified qty",
+      "unqualified_reason": "Unqualified reason",
+      "storage_location": "Storage location"
+    },
+    "detail": {
+      "title": "Acceptance sheet {{deliveryNoteNo}}",
+      "image": "Original image",
+      "imageFailed": "Image could not be loaded.",
+      "ocrFailedHint": "OCR failed; only the original image is kept.",
+      "fields": "Parsed fields",
+      "items": "Parsed items",
+      "warnings": "Warnings",
+      "ocrStatus": "OCR status",
+      "matchedManifest": "Matched manifest"
+    },
+    "errors": {
+      "generic": "The request failed. Please try again.",
+      "duplicate": "This acceptance sheet was already uploaded. Do not upload it again.",
+      "unsupportedFileType": "Only JPEG, PNG and WebP images are supported.",
+      "fileTooLarge": "The image is larger than 10 MB. Compress it and try again.",
+      "invalidManifest": "The selected manifest is invalid. Choose another one.",
+      "fileRequired": "Choose an acceptance sheet image to upload.",
+      "invalidWarehouse": "The warehouse is invalid. Select it again.",
+      "notFound": "The acceptance sheet does not exist or has been deleted.",
+      "forbidden": "Your account does not have permission to work with acceptance sheets."
     }
   },
   "shipyardInbound": {

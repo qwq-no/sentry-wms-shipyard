@@ -46,6 +46,7 @@ import POSActivity from './pages/POSActivity.jsx';
 import Fraud from './pages/Fraud.jsx';
 import ShipyardOutbound from './pages/ShipyardOutbound.jsx';
 import ShipyardInbound from './pages/ShipyardInbound.jsx';
+import ShipyardAcceptance from './pages/ShipyardAcceptance.jsx';
 import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardSettings from './pages/ShipyardSettings.jsx';
 
@@ -112,6 +113,7 @@ export default function App() {
         <Route path="/fraud" element={<ErrorBoundary fallbackMessage={t('fallback.fraud')}><Fraud /></ErrorBoundary>} />
         <Route path="/shipyard-outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardOutbound')}><ShipyardOutbound /></ErrorBoundary>} />
         <Route path="/shipyard-inbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInbound')}><ShipyardInbound /></ErrorBoundary>} />
+        <Route path="/shipyard-acceptance" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardAcceptance')}><ShipyardAcceptance /></ErrorBoundary>} />
         <Route path="/shipyard-settings" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardSettings')}><ShipyardSettings /></ErrorBoundary>} />
         <Route path="/backorders" element={<ErrorBoundary fallbackMessage={t('fallback.backorders')}><Backorders /></ErrorBoundary>} />
         <Route path="/returns" element={<ErrorBoundary fallbackMessage={t('fallback.returns')}><Returns /></ErrorBoundary>}>

@@ -46,6 +46,7 @@
     "sales-orders": "销售订单",
     "shipyard-outbound": "船厂正式出库",
     "shipyard-inbound": "船厂到货导入",
+    "shipyard-acceptance": "到货验收单",
     "shipyard-inventory": "船厂库存看板",
     "pos-activity": "POS 活动",
     "fraud": "反欺诈",
@@ -107,6 +108,7 @@
     "fraud": "无法加载反欺诈队列。",
     "shipyardOutbound": "无法加载船厂正式出库单据。",
     "shipyardInbound": "无法加载到货清单。",
+    "shipyardAcceptance": "无法加载到货验收单。",
     "shipyardInventory": "无法加载船厂库存看板。",
     "shipyardSettings": "无法加载船厂后台设置。",
     "backorders": "无法加载缺货补单。",
@@ -2436,6 +2438,97 @@
       "validation": "缺件报送内容不合法，请检查状态与备注。",
       "refreshFailed": "缺件已报送，但详情刷新失败，请手动刷新。",
       "forbidden": "当前账号没有报送缺件的权限。"
+    }
+  },
+  "shipyardAcceptance": {
+    "title": "到货验收单复核",
+    "warehouseRequired": "请先在顶部选择仓库",
+    "refresh": "刷新",
+    "yes": "是",
+    "no": "否",
+    "upload": {
+      "title": "上传到货验收单",
+      "note": "支持 JPEG、PNG、WebP 图片，单张不超过 10 MB；可指定到货清单，留空则自动匹配。",
+      "file": "验收单图片",
+      "fileHint": "JPEG / PNG / WebP，最大 10 MB。",
+      "manifest": "指定清单（可选）",
+      "autoMatch": "自动匹配",
+      "submit": "上传验收单",
+      "submitting": "上传中…",
+      "success": "验收单已上传。",
+      "selected": "已选择：{{name}}"
+    },
+    "result": {
+      "title": "上传结果",
+      "unmatched": "未匹配",
+      "fields": "解析字段",
+      "items": "解析明细",
+      "warnings": "提示",
+      "emptyItems": "未解析到明细。",
+      "noWarnings": "无提示。"
+    },
+    "list": {
+      "title": "到货验收单",
+      "note": "按上传时间倒序，每页 50 条。",
+      "empty": "还没有到货验收单。"
+    },
+    "columns": {
+      "deliveryNoteNo": "送货单号",
+      "supplier": "供应商",
+      "ocrStatus": "OCR 状态",
+      "manifestNo": "匹配清单号",
+      "itemCount": "明细数",
+      "uploadedBy": "上传人",
+      "createdAt": "上传时间"
+    },
+    "ocr": {
+      "ok": "识别成功",
+      "failed": "识别失败"
+    },
+    "fields": {
+      "acceptance_no": "验收单号",
+      "delivery_note_no": "送货单号",
+      "supplier": "供应商",
+      "delivered_by": "送货人",
+      "engineering_no": "工程号",
+      "project_no": "项目号",
+      "buyer": "采购员",
+      "po_no": "采购订单号",
+      "urgent": "加急"
+    },
+    "itemColumns": {
+      "material_code": "物料编码",
+      "item_name": "物料名称",
+      "item_spec": "规格",
+      "unit": "单位",
+      "supplied_quantity": "供货数量",
+      "ordered_quantity": "订单数量",
+      "qualified_quantity": "合格数量",
+      "unqualified_quantity": "不合格数量",
+      "unqualified_reason": "不合格原因",
+      "storage_location": "存放位置"
+    },
+    "detail": {
+      "title": "验收单 {{deliveryNoteNo}}",
+      "image": "原图",
+      "imageFailed": "图片无法加载",
+      "ocrFailedHint": "OCR 识别失败，仅保留原图。",
+      "fields": "解析字段",
+      "items": "解析明细",
+      "warnings": "提示",
+      "ocrStatus": "OCR 状态",
+      "matchedManifest": "匹配清单"
+    },
+    "errors": {
+      "generic": "操作失败，请稍后重试。",
+      "duplicate": "该验收单已上传过，请勿重复上传。",
+      "unsupportedFileType": "仅支持 JPEG、PNG、WebP 图片。",
+      "fileTooLarge": "图片超过 10 MB，请压缩后重试。",
+      "invalidManifest": "指定的到货清单无效，请重新选择。",
+      "fileRequired": "请选择要上传的验收单图片。",
+      "invalidWarehouse": "仓库参数无效，请重新选择仓库。",
+      "notFound": "验收单不存在或已被删除。",
+      "forbidden": "当前账号没有操作到货验收单的权限。"
     }
   },
   "shipyardInbound": {
