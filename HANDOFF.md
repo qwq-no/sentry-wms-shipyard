@@ -4,6 +4,7 @@
 
 - 本地启动、微信小程序配置和测试命令见[项目 README](README.md)。
 - 实施进度、现行规则和验收证据见[船厂基线](docs/shipyard/baseline.md)。
+- 接下来能自己开发什么，见[开发待办台账](docs/shipyard/backlog.md)；生产上线门槛见[风险台账](docs/shipyard/risk-register.md)。
 - 改动收货、出库或装车前，核对对应接口和校验规则。[收货与 OCR](docs/shipyard/receipt-api.md) · [正式出库与装车](docs/shipyard/formal-outbound-api.md)
 
 ## 规划和业务规格
