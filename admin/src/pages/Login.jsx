@@ -41,13 +41,13 @@ export default function Login() {
       if (userData && userData.role !== 'ADMIN') {
         // V-045: the login() context function already called /auth/logout
         // to clear the cookies for non-admin users. Just surface the error.
-        setError('Not authorized, contact admin');
+        setError(t('errors.not_authorized_contact_admin'));
         setLoading(false);
         return;
       }
       navigate('/');
     } catch (err) {
-      setError(err.message === 'Not authorized' ? 'Not authorized, contact admin' : 'Wrong Username/Password');
+      setError(err.message === 'Not authorized' ? t('errors.not_authorized_contact_admin') : t('errors.bad_credentials'));
       setPassword('');
     } finally {
       setLoading(false);
@@ -69,7 +69,7 @@ export default function Login() {
             <line x1="19" y1="16" x2="23.5" y2="16" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
             <line x1="19" y1="20" x2="23.5" y2="20" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
           </svg>
-          Sentry WMS
+          {t('login.brandName')}
         </div>
         {flashMessage && (
           <div

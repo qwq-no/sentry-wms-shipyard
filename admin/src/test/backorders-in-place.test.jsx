@@ -113,9 +113,9 @@ describe('Backorders queue click-through ()', () => {
     await act(async () => { fireEvent.click(cell); });
 
     // The order modal is up...
-    await waitFor(() => expect(screen.getByText('Order Summary')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('订单概要')).toBeTruthy());
     // ...the Sales Orders page was never reached...
-    expect(screen.queryByText('SALES ORDERS PAGE')).toBeNull();
+    expect(screen.queryByRole('heading', { name: '销售单' })).toBeNull();
     expect(here.path.startsWith('/backorders')).toBe(true);
     // ...and the queue is still behind it.
     expect(screen.getByText('缺货补单')).toBeTruthy();
@@ -169,7 +169,7 @@ describe('Backorders queue click-through ()', () => {
 
     expect(screen.getByText('取消缺货补单 SO-900-BO？')).toBeTruthy();
     // stopPropagation held: the order modal did not also open.
-    expect(screen.queryByText('Order Summary')).toBeNull();
+    expect(screen.queryByText('订单概要')).toBeNull();
   });
 
   it('closing the modal leaves the operator on their tab', async () => {
@@ -177,11 +177,11 @@ describe('Backorders queue click-through ()', () => {
     renderAt('/backorders?tab=ready-to-ship');
     const cell = await screen.findByText('SO-900-BO');
     await act(async () => { fireEvent.click(cell); });
-    await waitFor(() => expect(screen.getByText('Order Summary')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('订单概要')).toBeTruthy());
 
-    await act(async () => { fireEvent.click(screen.getByText('Close')); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '关闭' })); });
 
-    await waitFor(() => expect(screen.queryByText('Order Summary')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('订单概要')).toBeNull());
     expect(here.path).toContain('tab=ready-to-ship');
   });
 });

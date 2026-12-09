@@ -24,7 +24,9 @@
     "copyJson": "Copy JSON",
     "copyJsonTitle": "Copy JSON to clipboard",
     "eventDetails": "Event details",
-    "more": "+{{count}} more"
+    "more": "+{{count}} more",
+    "back": "Back",
+    "backTo": "Back to {{target}}"
   },
   "nav": {
     "group": {
@@ -77,7 +79,8 @@
     "username": "Username",
     "password": "Password",
     "signIn": "Sign in",
-    "signingIn": "Signing in..."
+    "signingIn": "Signing in...",
+    "brandName": "Sentry WMS"
   },
   "layout": {
     "permTitle": "Permissions Error",
@@ -253,7 +256,9 @@
     "password_needs_letter": "Password must contain at least one letter.",
     "password_needs_digit": "Password must contain at least one digit.",
     "password_change_required": "You must change your password before continuing.",
-    "generic": "Something went wrong. Please try again."
+    "generic": "Something went wrong. Please try again.",
+    "not_authorized_contact_admin": "Not authorized, contact admin",
+    "bad_credentials": "Wrong Username/Password"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1891,6 +1896,521 @@
       "to": "To",
       "status": "Status",
       "created": "Created"
+    }
+  },
+  "warehouses": {
+    "title": "Warehouses",
+    "newWarehouse": "New Warehouse",
+    "editWarehouse": "Edit Warehouse",
+    "empty": "No warehouses found",
+    "columns": {
+      "code": "Code",
+      "name": "Name",
+      "address": "Address",
+      "active": "Active"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "form": {
+      "code": "Code",
+      "name": "Name",
+      "address": "Address",
+      "inactive": "Inactive"
+    },
+    "confirmDelete": "Confirm Delete",
+    "confirmBody": "Are you sure? This permanently deletes the warehouse. There is no undo.",
+    "confirmHint": "To temporarily disable a warehouse, use the Inactive checkbox in Edit instead.",
+    "confirmWarehouse": "Warehouse:",
+    "error": {
+      "nameRequired": "Name is required",
+      "codeRequired": "Code is required",
+      "saveFailed": "Failed to save",
+      "deleteFailed": "Failed to delete warehouse"
+    }
+  },
+  "zones": {
+    "title": "Zones",
+    "newZone": "New Zone",
+    "editZone": "Edit Zone",
+    "empty": "No zones found",
+    "columns": {
+      "zoneCode": "Zone Code",
+      "zoneName": "Zone Name",
+      "type": "Type",
+      "active": "Active"
+    },
+    "yes": "Yes",
+    "no": "No",
+    "form": {
+      "zoneCode": "Zone Code",
+      "zoneName": "Zone Name",
+      "type": "Type",
+      "selectType": "Select type"
+    },
+    "delete": {
+      "title": "Delete zone {{code}}?",
+      "body": "This permanently removes the zone. Bins assigned to it must be reassigned or deleted first."
+    },
+    "error": {
+      "saveFailed": "Failed to save",
+      "deleteFailed": "Failed to delete zone"
+    }
+  },
+  "putAway": {
+    "title": "Put-Away",
+    "exportAllCsv": "Export All (CSV)",
+    "exportAllTitle": "Export every staging bin and its items to CSV",
+    "stats": {
+      "binsWithItems": "/ {{total}} staging bins with items",
+      "totalSkuRows": "total SKU rows",
+      "totalUnits": "total units"
+    },
+    "empty": "No staging bins exist in this warehouse.",
+    "tile": {
+      "empty": "empty",
+      "emptyTitle": "{{bin}} - empty",
+      "titleOne": "{{bin}} - {{count}} SKU, {{qty}} units",
+      "titleMany": "{{bin}} - {{count}} SKUs, {{qty}} units",
+      "countOne": "{{count}} SKU",
+      "countMany": "{{count}} SKUs"
+    },
+    "modal": {
+      "title": "{{bin}} - {{count}} SKUs, {{qty}} units",
+      "exportBinCsv": "Export {{bin}} (CSV)"
+    },
+    "table": {
+      "sku": "SKU",
+      "itemName": "Item Name",
+      "upc": "UPC",
+      "qty": "Qty",
+      "suggestedBin": "Suggested Bin",
+      "lot": "Lot"
+    }
+  },
+  "cycleCountApproval": {
+    "title": "Count Approvals",
+    "empty": "No pending adjustments",
+    "sortBy": "Sort by",
+    "sortCount": "Count #",
+    "sortBin": "Bin",
+    "groupTitle": "Count #{{countId}} - {{bin}}",
+    "columns": {
+      "itemName": "Item Name",
+      "bin": "Bin",
+      "expected": "Expected",
+      "scanned": "Scanned",
+      "variance": "Variance",
+      "countedBy": "Counted By",
+      "decision": "Decision"
+    },
+    "decision": {
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "actions": {
+      "submit": "Submit",
+      "submitting": "Submitting...",
+      "approveAll": "Approve All",
+      "rejectAll": "Reject All"
+    },
+    "message": {
+      "submitted": "Bin decisions submitted successfully",
+      "submitFailed": "Failed to submit decisions"
+    }
+  },
+  "refunds": {
+    "title": "Refunds",
+    "filter": {
+      "allStatuses": "All statuses",
+      "searchPlaceholder": "Search by refund number"
+    },
+    "table": {
+      "colRefund": "Refund",
+      "colCustomer": "Customer",
+      "colStatus": "Status",
+      "colRefunded": "Refunded",
+      "empty": "No refunds found"
+    },
+    "modal": {
+      "title": "Refund {{number}}",
+      "summary": "Summary",
+      "status": "Status",
+      "customer": "Customer",
+      "originalOrder": "Original order",
+      "linesTitle": "Refunded Lines"
+    },
+    "lines": {
+      "colItem": "Item",
+      "colQty": "Qty",
+      "empty": "No refund lines"
+    }
+  },
+  "imports": {
+    "title": "Import",
+    "heading": "Import Data",
+    "types": {
+      "items": {
+        "label": "Items",
+        "desc": "Import products with SKU, UPC, weight, and initial quantity"
+      },
+      "bins": {
+        "label": "Bins",
+        "desc": "Import bin locations with zone, aisle, and type"
+      },
+      "purchaseOrders": {
+        "label": "Purchase Orders",
+        "desc": "Import POs with vendor and line items"
+      },
+      "salesOrders": {
+        "label": "Sales Orders",
+        "desc": "Import SOs with customer and line items"
+      },
+      "inventoryAdjustments": {
+        "label": "Inventory Adjustments",
+        "desc": "Bulk adjust on-hand quantities (auto-approved). Signed qty: positive adds, negative subtracts. Memo lands on the adjustment record."
+      }
+    },
+    "action": "Import",
+    "importing": "Importing...",
+    "downloadTemplate": "Download Template",
+    "results": {
+      "title": "Results",
+      "imported": "Imported: {{count}}",
+      "errors": "Errors: {{count}}",
+      "rowError": "Row {{row}}: {{error}}"
+    },
+    "error": {
+      "importFailed": "Import failed",
+      "parseFailed": "Failed to parse file"
+    }
+  },
+  "fraud": {
+    "title": "Fraud Review",
+    "address": {
+      "blank": "(blank)"
+    },
+    "memo": {
+      "placeholder": "CSR notes…",
+      "saving": "Saving…",
+      "saveFailed": "Save failed"
+    },
+    "columns": {
+      "soNumber": "SO Number",
+      "customer": "Customer",
+      "billing": "Billing",
+      "shipping": "Shipping",
+      "memo": "Memo"
+    },
+    "actions": {
+      "pushToQueue": "Push to queue"
+    },
+    "flaggedAtIngest": "Orders flagged at ingest",
+    "flaggedAtIngestCount": "Orders flagged at ingest ({{count}})",
+    "empty": "No flagged orders",
+    "error": {
+      "pushFailed": "Could not push order {{id}} to queue."
+    }
+  },
+  "data": {
+    "tabs": {
+      "warehouses": "Warehouses",
+      "bins": "Bins",
+      "zones": "Zones",
+      "preferredBins": "Preferred Bins"
+    },
+    "noAccess": "No warehouse-data pages granted to your account."
+  },
+  "returns": {
+    "tabs": {
+      "rma": "RMA",
+      "refunds": "Refunds"
+    },
+    "noAccess": "No returns pages granted to your account."
+  },
+  "salesOrders": {
+    "title": "Sales Orders",
+    "statusAll": "All",
+    "searchPlaceholder": "Search by SO number or customer",
+    "empty": "No sales orders found",
+    "filters": {
+      "statusLabel": "Status:"
+    },
+    "table": {
+      "colSoNumber": "SO Number",
+      "colCustomer": "Customer",
+      "colShipBy": "Ship By",
+      "colStatus": "Status",
+      "colCreated": "Created"
+    }
+  },
+  "pickingPrintAll": {
+    "documentTitleLoading": "Loading picking tickets…",
+    "documentTitleError": "Picking tickets - error",
+    "documentTitleCount": "Picking tickets ({{total}}) - {{status}}",
+    "loading": "Loading tickets…",
+    "renderErrorTitle": "Could not render tickets",
+    "errorNoTickets": "No tickets could be loaded.",
+    "emptyTitle": "No tickets to print",
+    "emptyBody": "No sales orders matched status {{status}}.",
+    "markPrintedFailed": "Some tickets may not have been marked as printed. Refresh the list to verify, or retry.",
+    "retrying": "Retrying…",
+    "dismiss": "Dismiss"
+  },
+  "changePassword": {
+    "title": "Change Password",
+    "firstTimeSetup": "First-time setup:",
+    "firstTimeSetupBody": " please choose a new admin password before continuing.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "passwordHint": "At least 8 characters, one letter and one digit. Cannot be \"admin\".",
+    "saving": "Saving...",
+    "submit": "Change password",
+    "mismatch": "New passwords do not match.",
+    "flashPasswordChanged": "Password changed. Please sign in with your new password."
+  },
+  "pagination": {
+    "pageOf": "Page {{page}} of {{pages}} ({{total}} total)",
+    "prev": "Prev",
+    "next": "Next"
+  },
+  "createRma": {
+    "title": "Create RMA for {{soNumber}}",
+    "submit": "Create RMA",
+    "creating": "Creating...",
+    "selectAtLeastOneLine": "Select at least one line to return",
+    "createFailed": "Failed to create RMA",
+    "noShippedLines": "No shipped lines to return.",
+    "item": "Item",
+    "shipped": "Shipped",
+    "returnQty": "Return Qty",
+    "noteOptional": "Note (optional)",
+    "notePlaceholder": "Operator note on this RMA"
+  },
+  "salesOrderModal": {
+    "titleSO": "SO {{number}}",
+    "editTitle": "Edit SO {{number}}",
+    "createRma": "Create RMA",
+    "back": "Back",
+    "headerLocked": "Header edits are locked while the SO is {{status}}. Ask an admin to grant the so-full-edit override if a post-OPEN correction is needed.",
+    "editingPastOpen": "Editing past OPEN ({{status}}). Line changes that shrink or remove allocated quantity will release pick-batch allocations and require a re-pick.",
+    "tabs": {
+      "details": "Details",
+      "relatedRecords": "Related Records"
+    },
+    "summary": {
+      "title": "Order Summary",
+      "customer": "Customer",
+      "email": "Email",
+      "status": "Status",
+      "source": "Source:",
+      "shipBy": "Ship By",
+      "shipMethod": "Ship Method",
+      "orderTotal": "Order Total",
+      "trackingNumber": "Tracking #",
+      "shippedDate": "Shipped Date",
+      "shippingPaid": "Shipping Paid",
+      "note": "NOTE",
+      "addresses": "Addresses",
+      "billingAddress": "Billing Address",
+      "shippingAddress": "Shipping Address",
+      "lineItems": "Line Items"
+    },
+    "addressFields": {
+      "name": "Name",
+      "line1": "Line 1",
+      "line2": "Line 2",
+      "city": "City",
+      "state": "State / Region",
+      "postalCode": "Postal Code",
+      "country": "Country",
+      "phone": "Phone"
+    },
+    "relatedRecords": {
+      "loadFailed": "Related records could not be loaded.",
+      "empty": "No related records. This order has no backorder, RMA, refund, replacement or exchange linked to it.",
+      "columns": {
+        "record": "Record",
+        "type": "Type",
+        "status": "Status",
+        "created": "Created"
+      },
+      "hideLineItems": "Hide line items",
+      "showLineItems": "Show line items",
+      "youAreHere": "YOU ARE HERE",
+      "voided": "VOIDED",
+      "types": {
+        "order": "Order",
+        "backorder": "Backorder",
+        "rma": "RMA",
+        "refund": "Refund",
+        "replacement": "Replacement",
+        "exchange": "Exchange"
+      }
+    },
+    "lineItems": {
+      "columns": {
+        "sku": "SKU",
+        "itemName": "Item Name",
+        "ordered": "Ordered",
+        "picked": "Picked",
+        "shipped": "Shipped",
+        "allocated": "Allocated",
+        "received": "Received",
+        "line": "Line",
+        "item": "Item",
+        "unshipped": "Unshipped",
+        "short": "Short",
+        "bin": "Bin",
+        "qty": "Qty",
+        "keep": "Keep",
+        "pickedAt": "Picked At",
+        "willShip": "Will ship"
+      },
+      "noLineItems": "No line items",
+      "noLineItemsYet": "No line items yet.",
+      "skuPlaceholder": "Type SKU to search",
+      "quantity": "Quantity",
+      "adding": "Adding...",
+      "addLine": "Add Line",
+      "found": "Found: <1>{{sku}}</1> - {{itemName}}",
+      "noMatches": "No matches for \"{{sku}}\". Click Add Line to retry the lookup."
+    },
+    "edit": {
+      "cancelOrder": "Cancel Order",
+      "partiallyFulfill": "Partially Fulfill",
+      "adminPick": "Admin Pick",
+      "adminPickTitle": "Mark this order picked via admin (no handheld)",
+      "adminShip": "Admin Ship",
+      "adminShipTitle": "Stamp shipped quantity via admin (fixes a stranded SHIPPED order)",
+      "releasePicked": "Release Picked Quantities",
+      "releasePickedTitle": "Release picked inventory back to source bins without changing status",
+      "fields": {
+        "soNumber": "SO Number",
+        "customer": "Customer",
+        "phone": "Phone",
+        "email": "Email",
+        "shipBy": "Ship By",
+        "status": "Status",
+        "sourceSystem": "Source System",
+        "source": "Source:",
+        "shipMethod": "Ship Method",
+        "trackingNumber": "Tracking #",
+        "shippedDate": "Shipped Date",
+        "memo": "Note (memo)"
+      },
+      "sourceSystemTitle": {
+        "editable": "Reassign the ERP source tag (audit-logged)",
+        "locked": "ADMIN or so-full-edit override required to reassign"
+      },
+      "noneOption": "(none)",
+      "originPlaceholder": "e.g. amazon, shopify-store-1, phone-order",
+      "trackingPlaceholder": "Auto-fills from Dockd on ship",
+      "memoPlaceholder": "......",
+      "addressLocked": "Address edits are locked while the SO is {{status}}. Only ADMIN can edit addresses past OPEN.",
+      "billing": "Billing",
+      "shipping": "Shipping",
+      "releaseOneUnit": "Release one reserved unit",
+      "decreaseAllocated": "Decrease allocated",
+      "reserveOneUnit": "Reserve one more unit",
+      "increaseAllocated": "Increase allocated",
+      "linesLocked": "Lines locked while SO is {{status}}",
+      "lineHasUnits": "Line has picked/packed/shipped units; unwind first",
+      "removeLine": "Remove line"
+    },
+    "releaseConfirm": {
+      "title": "Release pick-batch allocation?",
+      "removeLine": "Release + Remove Line",
+      "update": "Release + Update",
+      "lineAllocated": "Line <1>{{sku}}</1> currently has <2>{{qty}}</2> units allocated to a pick batch.",
+      "deleteBody": "Removing this line will release those units back to the source bins. The line will then be deleted.",
+      "shrinkBody": "Reducing quantity to {{newQty}} (below the allocated {{allocated}}) will release the full line allocation back to the source bins.",
+      "auditNote": "Released inventory becomes available for re-allocation on the next pick-batch create. The action is audit-logged."
+    },
+    "cancelConfirm": {
+      "title": "Cancel order {{number}}?",
+      "keepOrder": "Keep Order",
+      "body": "Cancel this order? It will no longer appear in picking/shipping queues. This action cannot be undone from the UI."
+    },
+    "partialFulfill": {
+      "title": "Partially fulfill {{number}}",
+      "creating": "Creating BO...",
+      "submit": "Ship Available + Create Backorder",
+      "intro": "Enter the number of units you cannot ship per line. Shorted quantities move to a new backorder ({{number}}-BO, status WAITING_STOCK) and the original SO continues with the remainder. Lines shrunk to zero are removed; rows below already-picked qty are not editable.",
+      "noLines": "No lines on this order.",
+      "reason": "Reason (free text, audit-logged)",
+      "reasonPlaceholder": "e.g. physical count came up short"
+    },
+    "adminPick": {
+      "title": "Admin pick {{number}}",
+      "picking": "Picking...",
+      "submit": "Pick",
+      "intro": "Pick this order virtually -- the backend writes the same line counters, inventory decrement, and audit row as a real pick. Adds a synthetic pick task per entry so the existing Release Picked Quantities modal can undo it later.",
+      "allPicked": "Every line is already fully picked.",
+      "chooseBin": "- choose a bin -",
+      "binAvail": "avail",
+      "binPreferred": "[pref]",
+      "noBins": "No bins with available stock in this warehouse.",
+      "addBinTitle": "Pick remainder from a second bin",
+      "addBin": "bin",
+      "dropBinTitle": "Drop this bin entry",
+      "removeEntry": "Remove entry"
+    },
+    "adminShip": {
+      "title": "Admin ship {{number}}",
+      "shipping": "Shipping...",
+      "shipAnyway": "Ship anyway",
+      "ship": "Ship",
+      "shortfallIntro": "<1>Under-picked with no short-close marker.</1> If you continue, these lines ship only the picked quantity (the rest stays unshipped):",
+      "shortfallLine": "<1>{{sku}}</1>: ordered {{ordered}}, picked {{picked}}",
+      "intro": "Stamp shipped quantity on the lines below (shipped = picked), writing the same fulfillment, audit, and ship event as a real ship. Ships all shippable lines at once so the order gets a single fulfillment. This does not move inventory. Refused if the order was already fulfilled.",
+      "nothingToShip": "Nothing to ship: every line is already shipped."
+    },
+    "revert": {
+      "releaseTitle": "Release picked quantities - SO {{number}}",
+      "confirmTitle": "Revert SO {{number}}: {{current}} -> {{next}}",
+      "cannotDemote": "Cannot demote to {{next}} with {{count}} pick(s) checked as Keep. Uncheck them or pick a target at PICKED or higher.",
+      "releaseUncheckedTitle": "Release unchecked picks and save",
+      "reverting": "Reverting...",
+      "releaseAndSave": "Release & Save",
+      "sideEffects": "SIDE EFFECTS",
+      "unship": "<1>Unship:</1> tracking number, carrier, and shipped-at will clear on the header. Physical inventory was already shipped; reconcile externally if the package is returning.",
+      "unpack": "<1>Unpack:</1> packed quantity zeroes on every line. No inventory moves (pack does not touch bin stock).",
+      "noPickedUnits": "No PICKED units to release.",
+      "revertStatusOnly": " The revert will just change the status.",
+      "revertStatusUnpack": " The revert will just change the status and unpack.",
+      "revertStatusUnship": " The revert will just change the status and unship.",
+      "revertStatusUnpackUnship": " The revert will just change the status and unpack and unship.",
+      "pickedTasksIntro": "This SO has <1>{{count}}</1> picked task(s) totalling <2>{{units}}</2> units across the bins below. All are kept PICKED by default; <3>uncheck</3> the Keep box for any task you want to release back to bin.",
+      "keepCheckboxTitle": "Check to keep this pick (unchecked releases back to bin)",
+      "blockedHeld": "Target status <1>{{status}}</1> requires zero picked units. {{count}} task(s) are checked to keep - uncheck them or change the target to PICKED or higher.",
+      "releaseSummary": "Releasing <1>{{release}}</1> of {{total}} task(s), returning <2>{{units}}</2> units to their bins. The action is audit-logged per task."
+    },
+    "toast": {
+      "unknownBackorder": "(unknown BO)",
+      "backorderCreated": "Backorder {{number}} created.",
+      "adminPickApplied": "Admin pick applied ({{count}} line(s)).",
+      "promotedToPicked": " SO promoted to PICKED.",
+      "adminShipApplied": "Admin ship applied ({{count}} line(s)).",
+      "rmaCreated": "RMA {{number}} created"
+    },
+    "errors": {
+      "saveFailed": "Failed to save",
+      "saveAddressesFailed": "Header saved, but failed to save addresses",
+      "revertStatusFailed": "Failed to revert status",
+      "enterSku": "Enter a SKU",
+      "enterPositiveQuantity": "Enter a positive quantity",
+      "unknownSku": "Unknown SKU: {{sku}}",
+      "addLineFailed": "Failed to add line",
+      "updateFailed": "Failed to update",
+      "adjustAllocationFailed": "Failed to adjust allocation",
+      "removeFailed": "Failed to remove",
+      "enterShortQty": "Enter a short qty on at least one line.",
+      "partialFulfillFailed": "Failed to partial-fulfill",
+      "adminPickValidation": "Pick at least one line: choose a bin and a quantity.",
+      "adminPickFailed": "Admin pick failed",
+      "adminShipFailed": "Admin ship failed",
+      "cancelOrderFailed": "Failed to cancel order"
     }
   }
 }

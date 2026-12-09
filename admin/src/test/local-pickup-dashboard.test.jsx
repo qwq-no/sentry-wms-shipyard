@@ -147,9 +147,9 @@ describe('Dashboard Local Pickup tab', () => {
   it('opens the shared order modal from the order number', async () => {
     const { findByText, queryByText } = await openLocalPickupTab();
     fireEvent.click(await findByText('SO-PICK-1'));
-    await waitFor(() => expect(queryByText('Order Summary')).toBeTruthy());
+    await waitFor(() => expect(queryByText('订单概要')).toBeTruthy());
     // Read-only: the edit form's Save is not reachable from here.
-    expect(queryByText('Save')).toBeNull();
+    expect(queryByText('保存')).toBeNull();
   });
 
   it('does not open the order when a non-link cell is clicked', async () => {
@@ -159,18 +159,18 @@ describe('Dashboard Local Pickup tab', () => {
     fireEvent.click(await findByText('Neal Hoffberg'));
     // Give the modal every chance to open before asserting it did not.
     await act(async () => { await Promise.resolve(); });
-    expect(queryByText('Order Summary')).toBeNull();
+    expect(queryByText('订单概要')).toBeNull();
     expect(await findByText('SO-PICK-1')).toBeTruthy();
   });
 
   it('closing the order modal leaves the pickup queue in place', async () => {
-    const { findByText, queryByText } = await openLocalPickupTab();
+    const { findByText, findByRole, queryByText } = await openLocalPickupTab();
     fireEvent.click(await findByText('SO-PICK-1'));
-    await waitFor(() => expect(queryByText('Order Summary')).toBeTruthy());
+    await waitFor(() => expect(queryByText('订单概要')).toBeTruthy());
 
-    fireEvent.click(await findByText('Close'));
+    fireEvent.click(await findByRole('button', { name: '关闭' }));
 
-    await waitFor(() => expect(queryByText('Order Summary')).toBeNull());
+    await waitFor(() => expect(queryByText('订单概要')).toBeNull());
     expect(queryByText('SO-PICK-1')).toBeTruthy();
     expect(queryByText('SO-OPEN-1')).toBeTruthy();
   });
@@ -182,7 +182,7 @@ describe('Dashboard Local Pickup tab', () => {
     await findByText('SO-PICK-1');
     fireEvent.click(getAllByText('编辑')[0]);
     await waitFor(() => expect(queryByText('客户姓名')).toBeTruthy());
-    expect(queryByText('Partially Fulfill')).toBeNull();
-    expect(queryByText('Admin Pick')).toBeNull();
+    expect(queryByText('部分履约')).toBeNull();
+    expect(queryByText('管理员拣货')).toBeNull();
   });
 });

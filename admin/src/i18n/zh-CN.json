@@ -24,7 +24,9 @@
     "copyJson": "复制 JSON",
     "copyJsonTitle": "复制 JSON 到剪贴板",
     "eventDetails": "事件详情",
-    "more": "+{{count}} 项"
+    "more": "+{{count}} 项",
+    "back": "返回",
+    "backTo": "返回 {{target}}"
   },
   "nav": {
     "group": {
@@ -77,7 +79,8 @@
     "username": "用户名",
     "password": "密码",
     "signIn": "登录",
-    "signingIn": "登录中…"
+    "signingIn": "登录中…",
+    "brandName": "Sentry WMS"
   },
   "layout": {
     "permTitle": "权限错误",
@@ -253,7 +256,9 @@
     "password_needs_letter": "密码至少包含一个字母。",
     "password_needs_digit": "密码至少包含一个数字。",
     "password_change_required": "继续操作前必须先修改密码。",
-    "generic": "出错了，请重试。"
+    "generic": "出错了，请重试。",
+    "not_authorized_contact_admin": "无权限访问，请联系管理员",
+    "bad_credentials": "用户名或密码错误"
   },
   "dashboard": {
     "title": "仪表盘",
@@ -1891,6 +1896,521 @@
       "to": "目标",
       "status": "状态",
       "created": "创建时间"
+    }
+  },
+  "warehouses": {
+    "title": "仓库",
+    "newWarehouse": "新建仓库",
+    "editWarehouse": "编辑仓库",
+    "empty": "未找到仓库",
+    "columns": {
+      "code": "编码",
+      "name": "名称",
+      "address": "地址",
+      "active": "启用"
+    },
+    "yes": "是",
+    "no": "否",
+    "form": {
+      "code": "编码",
+      "name": "名称",
+      "address": "地址",
+      "inactive": "停用"
+    },
+    "confirmDelete": "确认删除",
+    "confirmBody": "确定吗？此操作将永久删除该仓库，且无法撤销。",
+    "confirmHint": "若只是临时停用仓库，请改用编辑中的「停用」复选框。",
+    "confirmWarehouse": "仓库：",
+    "error": {
+      "nameRequired": "名称为必填项",
+      "codeRequired": "编码为必填项",
+      "saveFailed": "保存失败",
+      "deleteFailed": "删除仓库失败"
+    }
+  },
+  "zones": {
+    "title": "库区",
+    "newZone": "新建库区",
+    "editZone": "编辑库区",
+    "empty": "未找到库区",
+    "columns": {
+      "zoneCode": "库区编码",
+      "zoneName": "库区名称",
+      "type": "类型",
+      "active": "启用"
+    },
+    "yes": "是",
+    "no": "否",
+    "form": {
+      "zoneCode": "库区编码",
+      "zoneName": "库区名称",
+      "type": "类型",
+      "selectType": "请选择类型"
+    },
+    "delete": {
+      "title": "删除库区 {{code}}？",
+      "body": "此操作将永久删除该库区。已分配到此库区的库位需先改派或删除。"
+    },
+    "error": {
+      "saveFailed": "保存失败",
+      "deleteFailed": "删除库区失败"
+    }
+  },
+  "putAway": {
+    "title": "上架",
+    "exportAllCsv": "导出全部（CSV）",
+    "exportAllTitle": "将所有暂存库位及其商品导出为 CSV",
+    "stats": {
+      "binsWithItems": "/ {{total}} 个暂存库位中有货",
+      "totalSkuRows": "条 SKU 明细",
+      "totalUnits": "件商品"
+    },
+    "empty": "该仓库暂无暂存库位。",
+    "tile": {
+      "empty": "空库位",
+      "emptyTitle": "{{bin}} - 空库位",
+      "titleOne": "{{bin}} - {{count}} 个 SKU，{{qty}} 件商品",
+      "titleMany": "{{bin}} - {{count}} 个 SKU，{{qty}} 件商品",
+      "countOne": "{{count}} 个 SKU",
+      "countMany": "{{count}} 个 SKU"
+    },
+    "modal": {
+      "title": "{{bin}} - {{count}} 个 SKU，{{qty}} 件商品",
+      "exportBinCsv": "导出 {{bin}}（CSV）"
+    },
+    "table": {
+      "sku": "SKU",
+      "itemName": "商品名称",
+      "upc": "UPC",
+      "qty": "数量",
+      "suggestedBin": "建议库位",
+      "lot": "批次"
+    }
+  },
+  "cycleCountApproval": {
+    "title": "盘点审批",
+    "empty": "暂无待审批的调整",
+    "sortBy": "排序方式",
+    "sortCount": "盘点单号",
+    "sortBin": "库位",
+    "groupTitle": "盘点 #{{countId}} - {{bin}}",
+    "columns": {
+      "itemName": "商品名称",
+      "bin": "库位",
+      "expected": "预期",
+      "scanned": "扫描数量",
+      "variance": "差异",
+      "countedBy": "盘点人",
+      "decision": "审批"
+    },
+    "decision": {
+      "approve": "批准",
+      "reject": "驳回"
+    },
+    "actions": {
+      "submit": "提交",
+      "submitting": "提交中…",
+      "approveAll": "全部批准",
+      "rejectAll": "全部驳回"
+    },
+    "message": {
+      "submitted": "库位审批结果已提交成功",
+      "submitFailed": "提交审批结果失败"
+    }
+  },
+  "refunds": {
+    "title": "退款",
+    "filter": {
+      "allStatuses": "全部状态",
+      "searchPlaceholder": "按退款单号搜索"
+    },
+    "table": {
+      "colRefund": "退款单",
+      "colCustomer": "客户",
+      "colStatus": "状态",
+      "colRefunded": "退款时间",
+      "empty": "未找到退款单"
+    },
+    "modal": {
+      "title": "退款 {{number}}",
+      "summary": "摘要",
+      "status": "状态",
+      "customer": "客户",
+      "originalOrder": "原始订单",
+      "linesTitle": "退款明细"
+    },
+    "lines": {
+      "colItem": "商品",
+      "colQty": "数量",
+      "empty": "暂无退款明细"
+    }
+  },
+  "imports": {
+    "title": "导入",
+    "heading": "导入数据",
+    "types": {
+      "items": {
+        "label": "商品",
+        "desc": "导入商品，含 SKU、UPC、重量与初始数量"
+      },
+      "bins": {
+        "label": "库位",
+        "desc": "导入库位，含区域、通道与类型"
+      },
+      "purchaseOrders": {
+        "label": "采购订单",
+        "desc": "导入采购订单，含供应商与明细行"
+      },
+      "salesOrders": {
+        "label": "销售订单",
+        "desc": "导入销售订单，含客户与明细行"
+      },
+      "inventoryAdjustments": {
+        "label": "库存调整",
+        "desc": "批量调整在库数量（自动审批）。数量带符号：正数增加，负数减少。备注会写入调整记录。"
+      }
+    },
+    "action": "导入",
+    "importing": "导入中…",
+    "downloadTemplate": "下载模板",
+    "results": {
+      "title": "结果",
+      "imported": "已导入：{{count}}",
+      "errors": "错误：{{count}}",
+      "rowError": "第 {{row}} 行：{{error}}"
+    },
+    "error": {
+      "importFailed": "导入失败",
+      "parseFailed": "文件解析失败"
+    }
+  },
+  "fraud": {
+    "title": "反欺诈审核",
+    "address": {
+      "blank": "（空）"
+    },
+    "memo": {
+      "placeholder": "客服备注…",
+      "saving": "保存中…",
+      "saveFailed": "保存失败"
+    },
+    "columns": {
+      "soNumber": "SO 编号",
+      "customer": "客户",
+      "billing": "账单地址",
+      "shipping": "收货地址",
+      "memo": "备注"
+    },
+    "actions": {
+      "pushToQueue": "推送到队列"
+    },
+    "flaggedAtIngest": "入库时被标记的订单",
+    "flaggedAtIngestCount": "入库时被标记的订单（{{count}}）",
+    "empty": "没有标记的订单",
+    "error": {
+      "pushFailed": "无法将订单 {{id}} 推送到队列。"
+    }
+  },
+  "data": {
+    "tabs": {
+      "warehouses": "仓库",
+      "bins": "库位",
+      "zones": "区域",
+      "preferredBins": "首选库位"
+    },
+    "noAccess": "你的账号未获得任何仓库数据页面的访问权限。"
+  },
+  "returns": {
+    "tabs": {
+      "rma": "RMA",
+      "refunds": "退款"
+    },
+    "noAccess": "你的账号未获得任何退货页面的访问权限。"
+  },
+  "salesOrders": {
+    "title": "销售单",
+    "statusAll": "全部",
+    "searchPlaceholder": "按销售单号或客户搜索",
+    "empty": "未找到销售单",
+    "filters": {
+      "statusLabel": "状态："
+    },
+    "table": {
+      "colSoNumber": "销售单号",
+      "colCustomer": "客户",
+      "colShipBy": "最迟发货日期",
+      "colStatus": "状态",
+      "colCreated": "创建时间"
+    }
+  },
+  "pickingPrintAll": {
+    "documentTitleLoading": "正在加载拣货单…",
+    "documentTitleError": "拣货单加载出错",
+    "documentTitleCount": "拣货单（{{total}}） - {{status}}",
+    "loading": "正在加载拣货单…",
+    "renderErrorTitle": "无法渲染拣货单",
+    "errorNoTickets": "未能加载任何拣货单。",
+    "emptyTitle": "没有可打印的拣货单",
+    "emptyBody": "没有状态为 {{status}} 的销售单。",
+    "markPrintedFailed": "部分拣货单可能未被标记为已打印。请刷新列表核对，或重试。",
+    "retrying": "重试中…",
+    "dismiss": "忽略"
+  },
+  "changePassword": {
+    "title": "修改密码",
+    "firstTimeSetup": "首次设置：",
+    "firstTimeSetupBody": "请先设置新的管理员密码，然后继续。",
+    "currentPassword": "当前密码",
+    "newPassword": "新密码",
+    "confirmPassword": "确认新密码",
+    "passwordHint": "至少 8 位，且至少包含一个字母和一个数字。不能使用 “admin”。",
+    "saving": "保存中…",
+    "submit": "修改密码",
+    "mismatch": "两次输入的新密码不一致。",
+    "flashPasswordChanged": "密码已修改，请使用新密码登录。"
+  },
+  "pagination": {
+    "pageOf": "第 {{page}} / {{pages}} 页（共 {{total}} 条）",
+    "prev": "上一页",
+    "next": "下一页"
+  },
+  "createRma": {
+    "title": "为 {{soNumber}} 创建退货授权（RMA）",
+    "submit": "创建退货授权（RMA）",
+    "creating": "创建中…",
+    "selectAtLeastOneLine": "请至少选择一行退货",
+    "createFailed": "创建退货授权（RMA）失败",
+    "noShippedLines": "没有可退货的发货行。",
+    "item": "物料",
+    "shipped": "已发货",
+    "returnQty": "退货数量",
+    "noteOptional": "备注（可选）",
+    "notePlaceholder": "操作员对此退货授权（RMA）的备注"
+  },
+  "salesOrderModal": {
+    "titleSO": "销售单 {{number}}",
+    "editTitle": "编辑销售单 {{number}}",
+    "createRma": "创建退货授权（RMA）",
+    "back": "返回",
+    "headerLocked": "销售单处于 {{status}} 状态时无法编辑表头。如需在 OPEN 之后更正，请让管理员授予 so-full-edit 覆盖权限。",
+    "editingPastOpen": "正在编辑 OPEN 之后的销售单（{{status}}）。减少或删除已分配数量会释放拣货批次分配，并需要重新拣货。",
+    "tabs": {
+      "details": "详情",
+      "relatedRecords": "关联记录"
+    },
+    "summary": {
+      "title": "订单概要",
+      "customer": "客户",
+      "email": "邮箱",
+      "status": "状态",
+      "source": "来源：",
+      "shipBy": "发货截止",
+      "shipMethod": "配送方式",
+      "orderTotal": "订单总额",
+      "trackingNumber": "物流单号",
+      "shippedDate": "发货日期",
+      "shippingPaid": "运费",
+      "note": "备注",
+      "addresses": "地址",
+      "billingAddress": "账单地址",
+      "shippingAddress": "收货地址",
+      "lineItems": "明细行"
+    },
+    "addressFields": {
+      "name": "姓名",
+      "line1": "地址行 1",
+      "line2": "地址行 2",
+      "city": "城市",
+      "state": "州/省",
+      "postalCode": "邮政编码",
+      "country": "国家",
+      "phone": "电话"
+    },
+    "relatedRecords": {
+      "loadFailed": "无法加载关联记录。",
+      "empty": "暂无关联记录。此销售单没有关联的缺货补发、退货授权（RMA）、退款、替换或换货记录。",
+      "columns": {
+        "record": "记录",
+        "type": "类型",
+        "status": "状态",
+        "created": "创建时间"
+      },
+      "hideLineItems": "收起明细行",
+      "showLineItems": "展开明细行",
+      "youAreHere": "当前位置",
+      "voided": "已作废",
+      "types": {
+        "order": "订单",
+        "backorder": "缺货补发",
+        "rma": "退货授权（RMA）",
+        "refund": "退款",
+        "replacement": "替换",
+        "exchange": "换货"
+      }
+    },
+    "lineItems": {
+      "columns": {
+        "sku": "SKU",
+        "itemName": "商品名称",
+        "ordered": "订购",
+        "picked": "已拣",
+        "shipped": "已发货",
+        "allocated": "已分配",
+        "received": "已收货",
+        "line": "行",
+        "item": "商品",
+        "unshipped": "未发货",
+        "short": "缺货",
+        "bin": "库位",
+        "qty": "数量",
+        "keep": "保留",
+        "pickedAt": "拣货时间",
+        "willShip": "将发货"
+      },
+      "noLineItems": "暂无明细行",
+      "noLineItemsYet": "暂无明细行。",
+      "skuPlaceholder": "输入 SKU 搜索",
+      "quantity": "数量",
+      "adding": "添加中…",
+      "addLine": "添加明细行",
+      "found": "已找到：<1>{{sku}}</1> - {{itemName}}",
+      "noMatches": "未找到“{{sku}}”的匹配项。点击“添加明细行”重试查询。"
+    },
+    "edit": {
+      "cancelOrder": "取消订单",
+      "partiallyFulfill": "部分履约",
+      "adminPick": "管理员拣货",
+      "adminPickTitle": "通过管理员标记此订单已拣货（无需手持终端）",
+      "adminShip": "管理员发货",
+      "adminShipTitle": "通过管理员回填发货数量（修复卡在已发货状态的订单）",
+      "releasePicked": "释放已拣数量",
+      "releasePickedTitle": "在不改变状态的前提下将已拣库存退回来源库位",
+      "fields": {
+        "soNumber": "销售单号",
+        "customer": "客户",
+        "phone": "电话",
+        "email": "邮箱",
+        "shipBy": "发货截止",
+        "status": "状态",
+        "sourceSystem": "来源系统",
+        "source": "来源：",
+        "shipMethod": "配送方式",
+        "trackingNumber": "物流单号",
+        "shippedDate": "发货日期",
+        "memo": "备注（备忘录）"
+      },
+      "sourceSystemTitle": {
+        "editable": "重新指定 ERP 来源标记（记录审计日志）",
+        "locked": "重新指定需要 ADMIN 或 so-full-edit 覆盖权限"
+      },
+      "noneOption": "（无）",
+      "originPlaceholder": "例如：amazon、shopify-store-1、phone-order",
+      "trackingPlaceholder": "发货时由 Dockd 自动填充",
+      "memoPlaceholder": "……",
+      "addressLocked": "销售单处于 {{status}} 状态时无法编辑地址。仅在 ADMIN 且 OPEN 之后才能编辑地址。",
+      "billing": "账单",
+      "shipping": "收货",
+      "releaseOneUnit": "释放一个预留单位",
+      "decreaseAllocated": "减少分配数量",
+      "reserveOneUnit": "预留一个单位",
+      "increaseAllocated": "增加分配数量",
+      "linesLocked": "销售单处于 {{status}} 状态时明细行锁定",
+      "lineHasUnits": "明细行已有拣货/打包/发货数量，请先撤销",
+      "removeLine": "删除明细行"
+    },
+    "releaseConfirm": {
+      "title": "释放拣货批次分配？",
+      "removeLine": "释放并删除明细行",
+      "update": "释放并更新",
+      "lineAllocated": "明细行 <1>{{sku}}</1> 当前有 <2>{{qty}}</2> 个单位分配至拣货批次。",
+      "deleteBody": "删除此明细行会将这些单位退回来源库位，随后该明细行将被删除。",
+      "shrinkBody": "将数量减少到 {{newQty}}（低于已分配的 {{allocated}}）会将整行分配释放回来源库位。",
+      "auditNote": "已释放库存在下次创建拣货批次时可重新分配。此操作会记录审计日志。"
+    },
+    "cancelConfirm": {
+      "title": "取消订单 {{number}}？",
+      "keepOrder": "保留订单",
+      "body": "取消此订单？它将不再出现在拣货/发货队列中。此操作无法在界面中撤销。"
+    },
+    "partialFulfill": {
+      "title": "部分履约 {{number}}",
+      "creating": "正在创建缺货补发单…",
+      "submit": "发运可用数量并创建缺货补发",
+      "intro": "请输入每行无法发货的单位数量。缺货数量会转移到新的缺货补发单（{{number}}-BO，状态 WAITING_STOCK），原销售单继续履约剩余数量。数量减至零的明细行会被删除；低于已拣数量的行不可编辑。",
+      "noLines": "此订单没有明细行。",
+      "reason": "原因（自由文本，记录审计日志）",
+      "reasonPlaceholder": "例如：实盘数量不足"
+    },
+    "adminPick": {
+      "title": "管理员拣货 {{number}}",
+      "picking": "拣货中…",
+      "submit": "拣货",
+      "intro": "以虚拟方式拣货此订单——后端会写入与真实拣货相同的行计数、库存扣减和审计记录。每个条目都会生成一条模拟拣货任务，以便之后通过“释放已拣数量”弹窗撤销。",
+      "allPicked": "所有明细行均已拣货完毕。",
+      "chooseBin": "- 选择库位 -",
+      "binAvail": "可用",
+      "binPreferred": "[优先]",
+      "noBins": "此仓库没有有可用库存的库位。",
+      "addBinTitle": "从第二个库位拣取剩余数量",
+      "addBin": "库位",
+      "dropBinTitle": "移除此库位条目",
+      "removeEntry": "移除条目"
+    },
+    "adminShip": {
+      "title": "管理员发货 {{number}}",
+      "shipping": "发货中…",
+      "shipAnyway": "仍然发货",
+      "ship": "发货",
+      "shortfallIntro": "<1>拣货不足且没有短缺关闭标记。</1>如果继续，这些明细行只会发出已拣数量（其余部分保持未发货）：",
+      "shortfallLine": "<1>{{sku}}</1>：订购 {{ordered}}，已拣 {{picked}}",
+      "intro": "为以下明细行回填发货数量（已发货 = 已拣），写入与真实发货相同的履约、审计和发货事件。一次性发运所有可发货明细行，使订单只产生一次履约。不会移动库存。若订单已履约则会被拒绝。",
+      "nothingToShip": "无可发货内容：所有明细行均已发货。"
+    },
+    "revert": {
+      "releaseTitle": "释放已拣数量 - 销售单 {{number}}",
+      "confirmTitle": "回退销售单 {{number}}：{{current}} -> {{next}}",
+      "cannotDemote": "有 {{count}} 条拣货任务勾选为保留，无法降级到 {{next}}。请取消勾选，或将目标状态设为 PICKED 或更高。",
+      "releaseUncheckedTitle": "释放未勾选的拣货任务并保存",
+      "reverting": "回退中…",
+      "releaseAndSave": "释放并保存",
+      "sideEffects": "副作用",
+      "unship": "<1>取消发货：</1>物流单号、承运商和发货时间将从表头清除。实物库存已经发出；如果包裹退回，请在外部系统中对账。",
+      "unpack": "<1>取消打包：</1>所有明细行的打包数量归零。不会移动库存（打包不涉及库位库存）。",
+      "noPickedUnits": "没有可释放的 PICKED 单位。",
+      "revertStatusOnly": "回退只会更改状态。",
+      "revertStatusUnpack": "回退只会更改状态并取消打包。",
+      "revertStatusUnship": "回退只会更改状态并取消发货。",
+      "revertStatusUnpackUnship": "回退只会更改状态，并取消打包和取消发货。",
+      "pickedTasksIntro": "此销售单在以下库位共有 <1>{{count}}</1> 条拣货任务，合计 <2>{{units}}</2> 个单位。默认全部保留为 PICKED；如需将某条任务释放回库位，请<3>取消勾选</3>“保留”复选框。",
+      "keepCheckboxTitle": "勾选以保留此拣货任务（取消勾选则释放回库位）",
+      "blockedHeld": "目标状态 <1>{{status}}</1> 要求已拣数量为零。当前有 {{count}} 条任务勾选为保留 - 请取消勾选，或将目标状态改为 PICKED 或更高。",
+      "releaseSummary": "将释放 {{total}} 条任务中的 <1>{{release}}</1> 条，向对应库位退回 <2>{{units}}</2> 个单位。此操作会按任务记录审计日志。"
+    },
+    "toast": {
+      "unknownBackorder": "（未知缺货补发单）",
+      "backorderCreated": "已创建缺货补发单 {{number}}。",
+      "adminPickApplied": "管理员拣货已应用（{{count}} 行）。",
+      "promotedToPicked": "销售单已升级为 PICKED。",
+      "adminShipApplied": "管理员发货已应用（{{count}} 行）。",
+      "rmaCreated": "已创建退货授权（RMA）{{number}}"
+    },
+    "errors": {
+      "saveFailed": "保存失败",
+      "saveAddressesFailed": "表头已保存，但地址保存失败",
+      "revertStatusFailed": "回退状态失败",
+      "enterSku": "请输入 SKU",
+      "enterPositiveQuantity": "请输入大于 0 的数量",
+      "unknownSku": "未知 SKU：{{sku}}",
+      "addLineFailed": "添加明细行失败",
+      "updateFailed": "更新失败",
+      "adjustAllocationFailed": "调整分配失败",
+      "removeFailed": "删除失败",
+      "enterShortQty": "请至少在一行输入缺货数量。",
+      "partialFulfillFailed": "部分履约失败",
+      "adminPickValidation": "请至少拣货一行：选择库位并填写数量。",
+      "adminPickFailed": "管理员拣货失败",
+      "adminShipFailed": "管理员发货失败",
+      "cancelOrderFailed": "取消订单失败"
     }
   }
 }
