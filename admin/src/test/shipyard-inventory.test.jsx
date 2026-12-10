@@ -356,7 +356,7 @@ describe('ShipyardInventory', () => {
     expect(await screen.findByText('P-01')).toBeInTheDocument();
     expect(screen.getByText('FP-1')).toBeInTheDocument();
     expect(screen.getByText('IP-2')).toBeInTheDocument();
-    expect(screen.getByText('库位路径')).toBeInTheDocument();
+    expect(screen.getByText('区域 / 库位')).toBeInTheDocument();
   });
 
   it('没有匹配数据时显示空态文案', async () => {
@@ -364,7 +364,7 @@ describe('ShipyardInventory', () => {
     render(<ShipyardInventory />);
 
     expect(
-      await screen.findByText('没有符合筛选条件的票货。'),
+      await screen.findByText('没有符合筛选条件的票货 → 清空筛选条件后重试。'),
     ).toBeInTheDocument();
     expect(screen.getByText('第 1 / 1 页（共 0 条）')).toBeInTheDocument();
   });
@@ -373,11 +373,11 @@ describe('ShipyardInventory', () => {
     mockApi({ failWith: 'sqlalchemy_internal_boom' });
     render(<ShipyardInventory />);
 
-    const messages = await screen.findAllByText('查询失败，请稍后重试。');
+    const messages = await screen.findAllByText('查询失败 → 稍后重试。');
     expect(messages.length).toBeGreaterThan(0);
     expect(screen.queryByText(/sqlalchemy_internal_boom/)).toBeNull();
     // The error alert replaces the table: no empty-state copy and no paginator.
-    expect(screen.queryByText('没有符合筛选条件的票货。')).toBeNull();
+    expect(screen.queryByText('没有符合筛选条件的票货 → 清空筛选条件后重试。')).toBeNull();
     expect(screen.queryByText('第 1 / 1 页（共 0 条）')).toBeNull();
   });
 
@@ -497,7 +497,7 @@ describe('ShipyardInventory ticket move', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
 
-    expect(await screen.findByText('请填写改派原因。')).toBeInTheDocument();
+    expect(await screen.findByText('请填写改派原因 → 补全后再提交。')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -544,7 +544,7 @@ describe('ShipyardInventory ticket move', () => {
     fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
     fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
 
-    expect(await screen.findByText('当前状态不允许改派。')).toBeInTheDocument();
+    expect(await screen.findByText('当前状态不允许改派 → 刷新后确认票货状态。')).toBeInTheDocument();
     expect(screen.getByText('改派票货 TK-001')).toBeInTheDocument();
     expect(screen.getByLabelText('改派原因')).toHaveValue('盘点偏移');
     expect(screen.queryByText(/ticket_move_not_allowed/)).toBeNull();
@@ -558,7 +558,7 @@ describe('ShipyardInventory ticket move', () => {
     fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
     fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
 
-    expect(await screen.findByText('目标库位与当前库位相同。')).toBeInTheDocument();
+    expect(await screen.findByText('目标库位与当前库位相同 → 换一个库位。')).toBeInTheDocument();
   });
 
   it('历史区渲染 from→to、原因与操作人；无记录时显示空态', async () => {
@@ -580,7 +580,7 @@ describe('ShipyardInventory ticket move', () => {
     await screen.findAllByText('A / A 区');
     fireEvent.click(await screen.findByText('TK-001'));
 
-    expect(await screen.findByText('暂无改派记录。')).toBeInTheDocument();
+    expect(await screen.findByText('暂无改派记录 → 改派成功后这里会显示。')).toBeInTheDocument();
   });
 
   it('bins 加载失败：显示错误与重试，不显示空态；重试后再拉一次', async () => {
@@ -589,16 +589,16 @@ describe('ShipyardInventory ticket move', () => {
     await screen.findByText('改派票货 TK-001');
 
     expect(
-      await screen.findByText('库位加载失败，请稍后重试。'),
+      await screen.findByText('库位加载失败 → 稍后重试。'),
     ).toBeInTheDocument();
-    expect(screen.queryByText('当前仓库没有可改派的其他库位。')).toBeNull();
+    expect(screen.queryByText('当前仓库没有可改派的其他库位 → 先在基础数据中添加库位。')).toBeNull();
     expect(binsPathCalls().length).toBe(1);
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
 
     await waitFor(() => expect(binsPathCalls().length).toBe(2));
     expect(await screen.findByLabelText('目标库位')).toBeInTheDocument();
-    expect(screen.queryByText('库位加载失败，请稍后重试。')).toBeNull();
+    expect(screen.queryByText('库位加载失败 → 稍后重试。')).toBeNull();
   });
 
   it('停用的库位不出现在改派选项里', async () => {
@@ -626,7 +626,7 @@ describe('ShipyardInventory ticket move', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
 
     expect(
-      await screen.findByText('目标库位已停用，请重新选择。'),
+      await screen.findByText('目标库位已停用 → 换一个库位。'),
     ).toBeInTheDocument();
     expect(screen.getByText('改派票货 TK-001')).toBeInTheDocument();
   });
@@ -639,7 +639,7 @@ describe('ShipyardInventory ticket move', () => {
     fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
     fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
 
-    expect(await screen.findByText('当前账号没有改派权限。')).toBeInTheDocument();
+    expect(await screen.findByText('当前账号没有改派权限 → 联系管理员开通权限。')).toBeInTheDocument();
     expect(screen.queryByText(/Permission denied/)).toBeNull();
   });
 });
@@ -789,7 +789,7 @@ describe('ShipyardInventory counts', () => {
     }));
     fireEvent.click(screen.getByRole('button', { name: '创建盘点单' }));
 
-    expect(await screen.findByText('该区域暂无可盘票货。')).toBeInTheDocument();
+    expect(await screen.findByText('该区域暂无可盘票货 → 换一个区域再试。')).toBeInTheDocument();
     expect(screen.queryByText('盘点单 A / A 区')).toBeNull();
     // No note typed: the key is omitted instead of being sent as "".
     expect(api.post).toHaveBeenCalledWith('/shipyard/inventory/counts', {
@@ -832,7 +832,7 @@ describe('ShipyardInventory counts', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存实盘' }));
 
     expect(
-      await screen.findByText('实盘数必须是不小于 0 的数字，最多 3 位小数。'),
+      await screen.findByText('实盘数必须是不小于 0 的数字，最多 3 位小数 → 修改后再保存。'),
     ).toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
   });
@@ -877,7 +877,7 @@ describe('ShipyardInventory counts', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '提交复核' }));
 
-    expect(await screen.findByText('还有 1 行未录入实盘。')).toBeInTheDocument();
+    expect(await screen.findByText('还有 1 行未录入实盘 → 补齐后再提交。')).toBeInTheDocument();
     expect(screen.getByTestId('count-line-line-1')).toHaveAttribute('data-missing', 'true');
     expect(screen.getByTestId('count-line-line-2')).not.toHaveAttribute('data-missing');
     expect(screen.queryByText(/count_lines_incomplete/)).toBeNull();
@@ -936,7 +936,7 @@ describe('ShipyardInventory counts', () => {
     })));
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
-    expect(await screen.findByText('盘点已取消。')).toBeInTheDocument();
+    expect(await screen.findByText('盘点单已取消。')).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledWith(
       '/shipyard/inventory/counts/c-1/cancel?warehouse_id=1',
     );
@@ -978,7 +978,7 @@ describe('ShipyardInventory counts', () => {
   it('盘点列表加载失败时显示错误与重试，重试后恢复', async () => {
     await renderCounts({ countsFailFirst: true });
 
-    expect(await screen.findByText('查询失败，请稍后重试。')).toBeInTheDocument();
+    expect(await screen.findByText('查询失败 → 稍后重试。')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
 
     expect(await screen.findByText('草稿')).toBeInTheDocument();

@@ -45,7 +45,7 @@
     "putaway": "Put-away",
     "sales-orders": "Sales Orders",
     "shipyard-outbound": "Shipyard Outbound",
-    "shipyard-inbound": "Shipyard Inbound",
+    "shipyard-inbound": "Shipyard Inbound Import",
     "shipyard-acceptance": "Acceptance Sheets",
     "shipyard-inventory": "Shipyard Inventory",
     "pos-activity": "POS Activity",
@@ -107,7 +107,7 @@
     "posActivity": "Could not load POS activity.",
     "fraud": "Could not load fraud queue.",
     "shipyardOutbound": "Could not load shipyard outbound documents.",
-    "shipyardInbound": "Could not load inbound manifests.",
+    "shipyardInbound": "Could not load inbound manifests → reload the page.",
     "shipyardAcceptance": "Could not load acceptance sheets.",
     "shipyardInventory": "Could not load shipyard inventory.",
     "shipyardSettings": "Could not load shipyard settings.",
@@ -2448,10 +2448,10 @@
     "no": "No",
     "upload": {
       "title": "Upload acceptance sheet",
-      "note": "JPEG, PNG or WebP images up to 10 MB. Pick a manifest to link it, or leave Auto match to let the system match it.",
+      "note": "JPEG, PNG or WebP images up to 10 MB. Pick an inbound manifest to link it, or leave Auto match to let the system match it.",
       "file": "Acceptance sheet image",
       "fileHint": "JPEG / PNG / WebP, max 10 MB.",
-      "manifest": "Manifest (optional)",
+      "manifest": "Inbound manifest (optional)",
       "autoMatch": "Auto match",
       "submit": "Upload acceptance sheet",
       "submitting": "Uploading...",
@@ -2464,19 +2464,19 @@
       "fields": "Parsed fields",
       "items": "Parsed items",
       "warnings": "Warnings",
-      "emptyItems": "No items were parsed.",
+      "emptyItems": "No items were parsed → upload a clearer image.",
       "noWarnings": "No warnings."
     },
     "list": {
       "title": "Acceptance sheets",
       "note": "Newest first, 50 per page.",
-      "empty": "No acceptance sheets yet."
+      "empty": "No acceptance sheets yet → click Upload acceptance sheet to add the first one."
     },
     "columns": {
       "deliveryNoteNo": "Delivery note no.",
       "supplier": "Supplier",
       "ocrStatus": "OCR status",
-      "manifestNo": "Matched manifest no.",
+      "manifestNo": "Matched inbound manifest no.",
       "itemCount": "Items",
       "uploadedBy": "Uploaded by",
       "createdAt": "Uploaded at"
@@ -2506,7 +2506,7 @@
       "qualified_quantity": "Qualified qty",
       "unqualified_quantity": "Unqualified qty",
       "unqualified_reason": "Unqualified reason",
-      "storage_location": "Storage location"
+      "storage_location": "Bin"
     },
     "detail": {
       "title": "Acceptance sheet {{deliveryNoteNo}}",
@@ -2517,29 +2517,29 @@
       "items": "Parsed items",
       "warnings": "Warnings",
       "ocrStatus": "OCR status",
-      "matchedManifest": "Matched manifest"
+      "matchedManifest": "Matched inbound manifest"
     },
     "diff": {
-      "action": "Compare with manifest",
+      "action": "Compare with inbound manifest",
       "loading": "Loading...",
-      "title": "Differences from manifest",
-      "unmatched": "No manifest matched",
+      "title": "Differences from inbound manifest",
+      "unmatched": "No inbound manifest matched",
       "warnings": "Comparison warnings",
       "empty": "No differences.",
       "totals": {
-        "manifestQuantity": "Manifest qty",
+        "manifestQuantity": "Inbound manifest qty",
         "sheetQuantity": "Sheet qty",
         "difference": "Difference",
         "mismatchCount": "Difference rows"
       },
       "columns": {
         "type": "Type",
-        "manifestQuantity": "Manifest qty",
+        "manifestQuantity": "Inbound manifest qty",
         "sheetQuantity": "Sheet qty",
         "difference": "Difference"
       },
       "types": {
-        "missingInSheet": "Missing in sheet",
+        "missingInSheet": "In inbound manifest, missing in sheet",
         "extraInSheet": "Extra in sheet",
         "quantityMismatch": "Quantity mismatch"
       }
@@ -2552,50 +2552,50 @@
       "revisionNote": "Correction note (optional)",
       "revisionNotePlaceholder": "Describe what was corrected",
       "noteCounter": "{{count}}/500",
-      "noteTooLong": "The correction note cannot exceed 500 characters.",
-      "noChanges": "Nothing was changed.",
+      "noteTooLong": "The correction note cannot exceed 500 characters → shorten it and save again.",
+      "noChanges": "Nothing was changed → edit something before saving.",
       "success": "Correction saved.",
-      "invalid": "The correction is invalid. Check the fields and items and try again."
+      "invalid": "The correction is invalid → check the required quantities and try again."
     },
     "errors": {
-      "generic": "The request failed. Please try again.",
-      "duplicate": "This acceptance sheet was already uploaded. Do not upload it again.",
-      "unsupportedFileType": "Only JPEG, PNG and WebP images are supported.",
-      "fileTooLarge": "The image is larger than 10 MB. Compress it and try again.",
-      "invalidManifest": "The selected manifest is invalid. Choose another one.",
-      "fileRequired": "Choose an acceptance sheet image to upload.",
-      "invalidWarehouse": "The warehouse is invalid. Select it again.",
-      "notFound": "The acceptance sheet does not exist or has been deleted.",
-      "forbidden": "Your account does not have permission to work with acceptance sheets."
+      "generic": "The request failed → try again; if it keeps failing, reload the page.",
+      "duplicate": "This acceptance sheet was already uploaded → find it in the list instead of uploading again.",
+      "unsupportedFileType": "Only JPEG, PNG and WebP images are supported → choose another image.",
+      "fileTooLarge": "The image is larger than 10 MB → compress it and upload again.",
+      "invalidManifest": "The selected inbound manifest is invalid → choose another inbound manifest.",
+      "fileRequired": "No image selected yet → click Acceptance sheet image to choose a file.",
+      "invalidWarehouse": "The warehouse is invalid → select a warehouse at the top again.",
+      "notFound": "The acceptance sheet does not exist or was deleted → refresh the list.",
+      "forbidden": "Your account may not work with acceptance sheets → ask a shipyard supervisor for access."
     }
   },
   "shipyardInbound": {
     "title": "Inbound Manifest Import",
     "warehouseRequired": "Select a warehouse at the top first.",
-    "readOnly": "Your account can view inbound manifests but cannot import or void them.",
+    "readOnly": "Your account can view inbound manifests but cannot import or void them → ask an administrator for access.",
     "refresh": "Refresh",
     "upload": {
-      "title": "Import a shipping manifest",
-      "note": "Accepts a shipyard shipping manifest in .xlsx. Manifest no., manufacturer and expected arrival date are optional; a manifest number is generated when it is blank.",
-      "manifestNo": "Manifest no. (optional)",
+      "title": "Import an inbound manifest",
+      "note": "Accepts a shipyard shipping .xlsx file. The inbound manifest no., manufacturer and expected arrival date are optional; the inbound manifest number is generated when blank.",
+      "manifestNo": "Inbound manifest no. (optional)",
       "manifestNoPlaceholder": "e.g. IN-20261209-001",
       "manufacturer": "Manufacturer (optional)",
       "manufacturerPlaceholder": "e.g. Jiangnan Shipyard",
       "expectedArrivalDate": "Expected arrival date (optional)",
-      "dropHint": "Drag the shipping manifest here or click to choose a file",
+      "dropHint": "Drag the shipyard shipping .xlsx here or click to choose a file",
       "dropNote": "Only .xlsx files are supported",
-      "submit": "Parse manifest",
+      "submit": "Parse inbound manifest",
       "submitting": "Parsing…",
       "success": "Parsed {{lines}} lines across {{ships}} ships, {{quantity}} units in total."
     },
     "preview": {
-      "title": "Manifest preview",
+      "title": "Inbound manifest preview",
       "confirm": "Confirm import",
       "confirming": "Importing…",
       "void": "Void",
       "download": "Download source file",
-      "confirmSuccess": "Manifest {{manifestNo}} has been confirmed.",
-      "zoneMissing": "These ships have no primary inbound zone: {{shipNos}}",
+      "confirmSuccess": "Inbound manifest {{manifestNo}} has been confirmed.",
+      "zoneMissing": "These ships have no primary zone: {{shipNos}}",
       "bindingMissing": "{{rows}} lines have ship/engineering/drawing binding issues:",
       "bindingLine": "Row {{row}} (ship {{shipNo}}, drawing {{drawingNo}})",
       "openSettings": "Configure ship zones"
@@ -2603,7 +2603,7 @@
     "blocking": {
       "ZONE_CONFIGURATION_REQUIRED": "Ship zones are not configured",
       "BINDING_CONFIGURATION_REQUIRED": "Ship bindings are incomplete",
-      "unknown": "The manifest has blocking issues"
+      "unknown": "The inbound manifest has blocking issues"
     },
     "bindingStatus": {
       "MATCHED": "Matched",
@@ -2613,7 +2613,7 @@
     },
     "columns": {
       "status": "Status",
-      "manifestNo": "Manifest no.",
+      "manifestNo": "Inbound manifest no.",
       "expectedArrival": "Expected arrival date",
       "lineCount": "Lines",
       "shipCount": "Ships",
@@ -2632,23 +2632,23 @@
     },
     "list": {
       "title": "Inbound manifests",
-      "note": "Click a row to load its details; confirmed manifests stay available for receiving progress.",
-      "empty": "No inbound manifests yet.",
-      "emptyLines": "This manifest has no lines."
+      "note": "Click a row to load inbound manifest details; confirmed inbound manifests stay available for receiving progress.",
+      "empty": "No inbound manifests imported yet → click Import an inbound manifest to upload an .xlsx.",
+      "emptyLines": "This inbound manifest has no lines → open another inbound manifest."
     },
     "void": {
       "title": "Void inbound manifest",
-      "note": "A voided manifest can no longer be confirmed. The source file is kept.",
+      "note": "A voided inbound manifest can no longer be confirmed. The source file is kept.",
       "reason": "Void reason",
       "reasonPlaceholder": "Enter the reason for voiding",
-      "reasonRequired": "A void reason is required.",
+      "reasonRequired": "A void reason is required → fill it in before submitting.",
       "submit": "Confirm void",
       "submitting": "Voiding…",
-      "success": "Manifest {{manifestNo}} has been voided."
+      "success": "Inbound manifest {{manifestNo}} has been voided."
     },
     "tickets": {
       "title": "Cargo tickets and shortages",
-      "note": "Tickets generated for this manifest, with receipt and shortage status.",
+      "note": "Cargo tickets generated from this inbound manifest, with receipt and shortage status.",
       "report": "Report shortage",
       "columns": {
         "ticketNo": "Ticket no.",
@@ -2657,7 +2657,7 @@
         "short": "Short",
         "onHand": "On hand",
         "pallets": "Pallets",
-        "location": "Location path",
+        "location": "Zone / Bin",
         "status": "Ticket status",
         "shortageStatus": "Shortage status",
         "actions": "Actions"
@@ -2668,8 +2668,8 @@
       "view": "View photos",
       "none": "No photos",
       "count": "{{photos}} photos",
-      "title": "Ticket photos",
-      "note": "Photos attached to ticket {{ticketNo}}.",
+      "title": "Cargo ticket photos",
+      "note": "Photos attached to cargo ticket {{ticketNo}}.",
       "loadFailed": "Image could not be loaded",
       "tagSuffix": "Tag suffix",
       "uploadedBy": "Uploaded by",
@@ -2682,15 +2682,15 @@
       }
     },
     "errors": {
-      "generic": "Something went wrong. Please try again.",
-      "invalidExpectedArrivalDate": "The expected arrival date must be in YYYY-MM-DD format.",
-      "fileTooLarge": "The file is too large. Compress or split it and try again.",
-      "unsupportedFileType": "Only .xlsx shipping manifests are accepted.",
-      "duplicateManifestFile": "This file has already been imported. Find the existing manifest in the list.",
-      "emptyFile": "The file is empty. Re-export it and try again.",
-      "manifestParseFailed": "The manifest could not be parsed. Make sure it uses the standard template.",
-      "manifestStateConflict": "The manifest status has changed. Refresh and try again.",
-      "forbidden": "Your account does not have permission to import inbound manifests."
+      "generic": "Something went wrong → try again; if it keeps failing, reload the page.",
+      "invalidExpectedArrivalDate": "The expected arrival date must be YYYY-MM-DD → re-enter it in that format.",
+      "fileTooLarge": "The file is too large → compress or split it and upload again.",
+      "unsupportedFileType": "Only .xlsx files are accepted → re-export the file and upload again.",
+      "duplicateManifestFile": "This file was already imported → find the existing inbound manifest in the list.",
+      "emptyFile": "The file is empty → re-export it and upload again.",
+      "manifestParseFailed": "The inbound manifest could not be parsed → make sure it uses the standard template and upload again.",
+      "manifestStateConflict": "The inbound manifest status changed → refresh the list and try again.",
+      "forbidden": "Your account may not import inbound manifests → ask an administrator for access."
     },
     "status": {
       "PARSED": "Parsed",
@@ -2707,7 +2707,7 @@
       "note": "Enter the factory shipment number and line items. Submitting creates a formal outbound manifest that still needs confirmation before an outbound order is generated.",
       "fields": {
         "factoryShipmentNo": "Factory shipment no.",
-        "manifestNo": "Manifest no.",
+        "manifestNo": "Outbound manifest no.",
         "manifestNoPlaceholder": "Leave blank to let the system generate one",
         "shipNo": "Vessel no.",
         "engineeringNo": "Engineering no.",
@@ -2727,35 +2727,35 @@
       "submitting": "Submitting…",
       "success": "Manual outbound manifest {{manifestNo}} has been created.",
       "errors": {
-        "noLines": "Add at least one line.",
-        "shipmentNoRequired": "Enter the factory shipment number.",
-        "lineRequired": "Row {{row}}: {{field}} is required.",
-        "quantityPositive": "Row {{row}}: demand quantity must be a number greater than 0.",
-        "palletCount": "Row {{row}}: expected pallets must be an integer greater than 0.",
-        "forbidden": "Your account does not have permission to create manual outbound manifests.",
-        "conflict": "This number already exists. Enter a different number.",
-        "invalid": "Validation failed. Check the required fields and quantities.",
-        "generic": "Creation failed. Please try again.",
-        "detailLoad": "Could not load the formal outbound manifest. Refresh and try again.",
-        "partial": "The outbound manifest was created, but the latest manifest could not be loaded. Click refresh to view it."
+        "noLines": "Add at least one line → click Add line.",
+        "shipmentNoRequired": "Enter the factory shipment number → fill it in before submitting.",
+        "lineRequired": "Row {{row}}: {{field}} is required → fill it in before submitting.",
+        "quantityPositive": "Row {{row}}: demand quantity must be a number greater than 0 → correct it before submitting.",
+        "palletCount": "Row {{row}}: expected pallets must be an integer greater than 0 → correct it before submitting.",
+        "forbidden": "Your account may not create manual outbound manifests → ask an administrator for access.",
+        "conflict": "This number already exists → enter a different number.",
+        "invalid": "Validation failed → check the required fields and quantities and try again.",
+        "generic": "Creation failed → try again.",
+        "detailLoad": "Could not load the formal outbound manifest → click Refresh and try again.",
+        "partial": "The outbound manifest was created but the latest version could not be loaded → click Refresh to view it."
       }
     },
     "void": {
       "action": "Void",
       "title": "Void formal outbound manifest",
-      "note": "Only manifests that have not generated outbound orders can be voided. Voiding is permanent; the source file is kept.",
+      "note": "Only outbound manifests that have not generated outbound orders can be voided. Voiding is permanent; the source file is kept.",
       "reason": "Void reason",
       "reasonPlaceholder": "Enter the reason for voiding",
-      "reasonRequired": "A void reason is required.",
-      "reasonTooLong": "The void reason cannot exceed 500 characters.",
+      "reasonRequired": "A void reason is required → fill it in before submitting.",
+      "reasonTooLong": "The void reason cannot exceed 500 characters → shorten it and try again.",
       "submit": "Confirm void",
       "submitting": "Voiding…",
-      "success": "Manifest {{manifestNo}} has been voided.",
+      "success": "Outbound manifest {{manifestNo}} has been voided.",
       "errors": {
-        "stateConflict": "Only manifests that have not generated outbound orders can be voided. Refresh and try again.",
-        "notFound": "The manifest does not exist. Refresh and try again.",
-        "forbidden": "Your account does not have permission to void outbound manifests.",
-        "generic": "Voiding failed. Please try again."
+        "stateConflict": "Only outbound manifests that have not generated outbound orders can be voided → refresh and try again.",
+        "notFound": "The outbound manifest does not exist → refresh and try again.",
+        "forbidden": "Your account may not void outbound manifests → ask an administrator for access.",
+        "generic": "Voiding failed → try again."
       }
     },
     "reverse": {
@@ -2764,27 +2764,27 @@
       "note": "Reversing does not restore inventory. After reversing, decide in the reversal ticket whether to restock or return the goods to the customer.",
       "ticket": "Ticket",
       "orderNo": "Outbound order",
-      "location": "Location",
+      "location": "Zone / Bin",
       "reason": "Reverse reason",
       "reasonPlaceholder": "Enter the reason for reversing",
       "reasonRequired": "A reverse reason is required.",
-      "reasonTooLong": "The reverse reason cannot exceed 500 characters.",
+      "reasonTooLong": "The reverse reason cannot exceed 500 characters → shorten it and try again.",
       "submit": "Confirm reverse",
       "submitting": "Reversing…",
       "success": "The outbound task of ticket {{ticketNo}} has been reversed. Resolve it in the reversal list.",
       "errors": {
-        "exists": "This outbound task has already been reversed. Refresh and try again.",
-        "notOutbound": "Only outbound tasks can be reversed. Refresh and try again.",
-        "notFound": "The outbound task does not exist. Refresh and try again.",
-        "forbidden": "Your account does not have permission to reverse outbound tasks.",
-        "generic": "Reversing failed. Please try again."
+        "exists": "This outbound task was already reversed → refresh and resolve it in the reversal list below.",
+        "notOutbound": "Only outbound tasks can be reversed → refresh and check the task status.",
+        "notFound": "The outbound task does not exist → refresh and try again.",
+        "forbidden": "Your account may not reverse outbound tasks → ask an administrator for access.",
+        "generic": "Reversing failed → try again."
       },
       "list": {
         "title": "Outbound reversals",
         "note": "Someone must decide where the reversed goods go. Reversals older than 7 days are highlighted in red; nothing is blocked or resolved automatically.",
         "loading": "Loading reversals…",
-        "empty": "No outbound reversals yet.",
-        "loadFailed": "Could not load outbound reversals.",
+        "empty": "No outbound reversals yet → click Reverse on an outbound task to start one.",
+        "loadFailed": "Could not load outbound reversals → click Retry.",
         "retry": "Retry",
         "loadMore": "Load more ({{shown}} of {{total}} shown)",
         "days": "{{days}} d",
@@ -2806,7 +2806,7 @@
       "restock": {
         "action": "Restock",
         "title": "Confirm restock",
-        "note": "The ticket quantity goes back on hand and a RESTOCK movement is written; the ticket returns to in stock.",
+        "note": "The cargo ticket quantity goes back on hand and a RESTOCK movement is written; the ticket returns to in stock.",
         "submit": "Confirm restock",
         "submitting": "Working…",
         "success": "The reversal has been restocked."
@@ -2822,12 +2822,12 @@
       "resolve": {
         "noteLabel": "Resolution note (optional)",
         "notePlaceholder": "Where the goods went, or the customer reply",
-        "noteTooLong": "The resolution note cannot exceed 500 characters.",
+        "noteTooLong": "The resolution note cannot exceed 500 characters → shorten it and try again.",
         "errors": {
-          "notActive": "This reversal has already been resolved. Refresh and try again.",
-          "notFound": "The reversal does not exist. Refresh and try again.",
-          "forbidden": "Your account does not have permission to resolve reversals.",
-          "generic": "Resolving failed. Please try again."
+          "notActive": "This reversal was already resolved → refresh to see its status.",
+          "notFound": "The reversal does not exist → refresh and try again.",
+          "forbidden": "Your account may not resolve reversals → ask an administrator for access.",
+          "generic": "Resolving failed → try again."
         }
       }
     },
@@ -2835,8 +2835,8 @@
       "column": "Photos",
       "view": "Photos: {{photos}}",
       "none": "No photos",
-      "title": "Pallet photos",
-      "note": "Photos attached to ticket {{ticketNo}}.",
+      "title": "Cargo ticket photos",
+      "note": "Photos attached to cargo ticket {{ticketNo}}.",
       "loadFailed": "Image could not be loaded",
       "batchNo": "Batch",
       "photoAt": "Photo time"
@@ -2848,14 +2848,14 @@
     "board": {
       "title": "Zone overview",
       "asOf": "As of {{date}}",
-      "empty": "No inventory by zone yet.",
+      "empty": "No inventory by zone yet → confirm an inbound manifest, then refresh.",
       "totals": "Total",
       "zone": "Zone",
-      "ticketCount": "Tickets",
+      "ticketCount": "Cargo tickets",
       "palletCount": "Pallets",
       "onHand": "On hand",
       "pending": "Pending receipts",
-      "shortageTickets": "Tickets with shortages",
+      "shortageTickets": "Cargo tickets with shortages",
       "shipNos": "Vessels"
     },
     "filters": {
@@ -2870,7 +2870,7 @@
     },
     "list": {
       "title": "Cargo tickets",
-      "empty": "No cargo tickets match these filters."
+      "empty": "No cargo tickets match these filters → clear the filters and try again."
     },
     "columns": {
       "ticketNo": "Ticket",
@@ -2889,7 +2889,7 @@
     "detail": {
       "title": "Ticket {{ticketNo}}",
       "palletTitle": "Pallets",
-      "emptyPallets": "This ticket has no pallets.",
+      "emptyPallets": "This cargo ticket has no pallets → check again after receiving.",
       "fields": {
         "ticketNo": "Ticket",
         "shipNo": "Vessel",
@@ -2901,7 +2901,7 @@
         "itemSpec": "Spec",
         "batchNos": "Batches",
         "status": "Status",
-        "zone": "Location path",
+        "zone": "Zone / Bin",
         "bin": "Bin",
         "declaredQuantity": "Planned qty",
         "receivedQuantity": "Received qty",
@@ -2929,9 +2929,9 @@
       "submit": "Confirm reassignment",
       "submitting": "Submitting…",
       "success": "Ticket reassigned.",
-      "emptyBins": "No other bins are available in this warehouse.",
+      "emptyBins": "No other bins are available in this warehouse → add bins under master data first.",
       "historyTitle": "Reassignment history",
-      "emptyHistory": "No reassignments yet.",
+      "emptyHistory": "No reassignments yet → successful reassignments appear here.",
       "historyColumns": {
         "time": "Time",
         "fromTo": "Bin change",
@@ -2939,17 +2939,17 @@
         "movedBy": "Moved by"
       },
       "errors": {
-        "binsLoad": "Could not load bins. Please try again.",
-        "reasonRequired": "Enter a reason.",
-        "reasonTooLong": "The reason cannot exceed 500 characters.",
-        "notAllowed": "This ticket's status does not allow reassignment.",
-        "noop": "The target bin is the same as the current bin.",
-        "notFound": "That cargo ticket no longer exists.",
-        "binNotFound": "That bin no longer exists. Pick another one.",
-        "binInactive": "That bin is inactive. Pick another one.",
-        "targetRequired": "Select a target bin.",
-        "forbidden": "Your account does not have permission to reassign tickets.",
-        "generic": "Could not reassign the ticket. Please try again."
+        "binsLoad": "Could not load bins → try again.",
+        "reasonRequired": "Enter a reason → fill it in before submitting.",
+        "reasonTooLong": "The reason cannot exceed 500 characters → shorten it and try again.",
+        "notAllowed": "This cargo ticket status does not allow reassignment → refresh and check its status.",
+        "noop": "The target bin is the same as the current bin → pick another bin.",
+        "notFound": "That cargo ticket no longer exists → refresh the list.",
+        "binNotFound": "That bin no longer exists → pick another bin.",
+        "binInactive": "That bin is inactive → pick another bin.",
+        "targetRequired": "Select a target bin → choose one from the list.",
+        "forbidden": "Your account may not reassign cargo tickets → ask an administrator for access.",
+        "generic": "Could not reassign the cargo ticket → try again."
       }
     },
     "count": {
@@ -2959,14 +2959,14 @@
       "createNote": "Creating a count snapshots the in-stock tickets of the zone into detail lines; enter the counted quantities line by line afterwards.",
       "zoneLabel": "Zone",
       "zonePlaceholder": "Select a zone",
-      "emptyZones": "This warehouse has no zone to count yet.",
+      "emptyZones": "This warehouse has no zone to count yet → configure zone mappings in Shipyard Settings first.",
       "noteLabel": "Note",
       "notePlaceholder": "Optional, up to 500 characters",
       "createSubmit": "Create count",
       "createSubmitting": "Creating…",
-      "createEmptyLines": "Nothing to count in this zone.",
-      "listEmpty": "No count yet.",
-      "listLoadFailed": "Failed to load counts, please try again.",
+      "createEmptyLines": "Nothing to count in this zone → pick another zone.",
+      "listEmpty": "No counts yet → click Start count to create one.",
+      "listLoadFailed": "Failed to load counts → click Retry.",
       "loadMore": "Load more",
       "columns": {
         "createdAt": "Created",
@@ -3021,22 +3021,22 @@
       "confirmOk": "Confirm",
       "confirmBack": "Back",
       "approveResult": "Adjusted {{applied}} line(s), skipped {{skipped}} with no variance.",
-      "cancelled": "Count cancelled.",
+      "cancelled": "The count was cancelled.",
       "errors": {
-        "zoneRequired": "Select a zone.",
-        "noteTooLong": "The note can be at most 500 characters.",
-        "missingRows": "{{n}} line(s) still have no counted quantity.",
-        "notEditable": "This count is submitted; its lines are locked.",
-        "stateConflict": "The count has changed, please refresh.",
-        "ticketOutbound": "Ticket {{ticketNo}} is no longer in stock; cancel this count and start again.",
-        "wouldGoNegative": "The counted quantity would make stock negative, please check.",
-        "invalidLine": "The count lines have changed, please refresh.",
-        "zoneNotFound": "The selected zone has changed, please refresh.",
-        "notFound": "This count no longer exists.",
-        "forbidden": "This account may not count stock in this warehouse.",
-        "invalidQuantity": "The counted quantity must be a number not below 0 with at most 3 decimals.",
-        "loadFailed": "Failed to load the count, please try again.",
-        "generic": "The action failed, please try again."
+        "zoneRequired": "Select a zone → choose one before creating the count.",
+        "noteTooLong": "The note can be at most 500 characters → shorten it and try again.",
+        "missingRows": "{{n}} line(s) still have no counted quantity → fill them in before submitting.",
+        "notEditable": "This count is submitted and its lines are locked → refresh to see its status.",
+        "stateConflict": "The count status changed → refresh and try again.",
+        "ticketOutbound": "Cargo ticket {{ticketNo}} is no longer in stock → cancel this count and count again.",
+        "wouldGoNegative": "The counted quantity would make stock negative → check it and save again.",
+        "invalidLine": "The count lines changed → refresh and try again.",
+        "zoneNotFound": "The selected zone changed → refresh and pick a zone again.",
+        "notFound": "This count no longer exists → refresh the list.",
+        "forbidden": "Your account may not count stock → ask a supervisor for access.",
+        "invalidQuantity": "The counted quantity must be a number ≥ 0 with at most 3 decimals → correct it and save again.",
+        "loadFailed": "Failed to load the count → click Retry.",
+        "generic": "The action failed → try again."
       }
     },
     "statusOptions": {
@@ -3049,15 +3049,15 @@
       "EXCEPTION": "EXCEPTION"
     },
     "errors": {
-      "generic": "Could not load shipyard inventory. Please try again.",
-      "invalidWarehouse": "Select a valid warehouse and try again.",
-      "invalidLimit": "The page size is invalid. Reload the page and try again.",
-      "invalidOffset": "The page number is invalid. Reload the page and try again.",
-      "invalidStatus": "That status filter is not supported.",
-      "invalidZone": "That zone filter is not supported for this warehouse.",
-      "invalidBin": "That location filter is not supported for this warehouse.",
-      "notFound": "That cargo ticket no longer exists.",
-      "forbidden": "Your account does not have permission to view shipyard inventory."
+      "generic": "Could not load shipyard inventory → try again.",
+      "invalidWarehouse": "The warehouse is invalid → select a warehouse at the top again.",
+      "invalidLimit": "The page size is invalid → reload the page and try again.",
+      "invalidOffset": "The page number is invalid → reload the page and try again.",
+      "invalidStatus": "That status filter is not supported → choose another status.",
+      "invalidZone": "That zone filter is not supported for this warehouse → pick another zone.",
+      "invalidBin": "That bin filter is not supported for this warehouse → pick another bin.",
+      "notFound": "That cargo ticket no longer exists → refresh the list.",
+      "forbidden": "Your account may not view shipyard inventory → ask an administrator for access."
     }
   }
 }

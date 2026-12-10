@@ -248,16 +248,16 @@ async function parseManifest(payload) {
   fireEvent.change(input, {
     target: { files: [new File(['xlsx'], '清单.xlsx')] },
   });
-  const submit = screen.getByRole('button', { name: '识别清单' });
+  const submit = screen.getByRole('button', { name: '识别入库清单' });
   await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit);
-  await screen.findByRole('heading', { name: /到货清单预览/ });
+  await screen.findByRole('heading', { name: /入库清单预览/ });
 }
 
 async function renderLoaded() {
   mockList([]);
   render(<ShipyardInbound />);
-  await screen.findByText('还没有导过到货清单');
+  await screen.findByText('还没有导入过入库清单 → 点上方「导入入库清单」上传 .xlsx。');
 }
 
 describe('ShipyardInbound', () => {
@@ -274,7 +274,7 @@ describe('ShipyardInbound', () => {
 
     expect(screen.getByText('船号缺少区域配置')).toBeInTheDocument();
     expect(
-      screen.getByText('以下船号未配置主入库区域：H9301、H9302'),
+      screen.getByText('以下船号未配置主区域：H9301、H9302'),
     ).toBeInTheDocument();
     expect(screen.getByText('船号绑定不完整')).toBeInTheDocument();
     expect(
@@ -311,7 +311,7 @@ describe('ShipyardInbound', () => {
       );
     });
     expect(
-      await screen.findByText('清单 IN-20261209-001 已确认导入。'),
+      await screen.findByText('入库清单 IN-20261209-001 已确认导入。'),
     ).toBeInTheDocument();
   });
 
@@ -327,7 +327,7 @@ describe('ShipyardInbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认作废' }));
 
     expect(api.post).not.toHaveBeenCalled();
-    expect(screen.getByText('请填写作废原因。')).toBeInTheDocument();
+    expect(screen.getByText('请填写作废原因 → 补全后再提交。')).toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText('请填写作废原因'), {
       target: { value: '船厂取消发货' },
@@ -367,7 +367,7 @@ describe('ShipyardInbound', () => {
     await renderLoaded();
     api.postForm.mockResolvedValueOnce(okJson(readyPayload));
 
-    fireEvent.change(screen.getByLabelText('清单号（可选）'), {
+    fireEvent.change(screen.getByLabelText('入库清单号（可选）'), {
       target: { value: 'IN-20261209-777' },
     });
     fireEvent.change(screen.getByLabelText('厂家（可选）'), {
@@ -380,7 +380,7 @@ describe('ShipyardInbound', () => {
     fireEvent.change(input, {
       target: { files: [new File(['xlsx'], '清单.xlsx')] },
     });
-    const submit = screen.getByRole('button', { name: '识别清单' });
+    const submit = screen.getByRole('button', { name: '识别入库清单' });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
@@ -395,8 +395,8 @@ describe('ShipyardInbound', () => {
     expect(form.get('file')).toBeInstanceOf(File);
     expect(form.get('file').name).toBe('清单.xlsx');
 
-    await screen.findByRole('heading', { name: /到货清单预览/ });
-    expect(screen.getByLabelText('清单号（可选）')).toHaveValue('');
+    await screen.findByRole('heading', { name: /入库清单预览/ });
+    expect(screen.getByLabelText('入库清单号（可选）')).toHaveValue('');
     expect(screen.getByLabelText('厂家（可选）')).toHaveValue('');
     expect(screen.getByLabelText('预计到货日期（可选）')).toHaveValue('');
   });
@@ -407,10 +407,10 @@ describe('ShipyardInbound', () => {
     render(<ShipyardInbound />);
 
     expect(
-      await screen.findByText('当前账号只能查看到货清单，不能导入或作废。'),
+      await screen.findByText('当前账号只能查看入库清单，不能导入或作废 → 如需操作，请联系管理员开通权限。'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '识别清单' })).toBeNull();
-    expect(screen.queryByLabelText('清单号（可选）')).toBeNull();
+    expect(screen.queryByRole('button', { name: '识别入库清单' })).toBeNull();
+    expect(screen.queryByLabelText('入库清单号（可选）')).toBeNull();
   });
 
   it('详情渲染票货与缺件列和中文表头', async () => {
@@ -422,7 +422,7 @@ describe('ShipyardInbound', () => {
     expect(screen.getByText('缺件')).toBeInTheDocument();
     expect(screen.getByText('在库')).toBeInTheDocument();
     expect(screen.getByText('托盘数')).toBeInTheDocument();
-    expect(screen.getByText('区域路径')).toBeInTheDocument();
+    expect(screen.getByText('区域 / 库位')).toBeInTheDocument();
     expect(screen.getByText('票货状态')).toBeInTheDocument();
     expect(screen.getByText('缺件状态')).toBeInTheDocument();
     expect(screen.getByText('操作')).toBeInTheDocument();
@@ -562,7 +562,7 @@ describe('ShipyardInbound', () => {
     mockInbound({ ...ticketsPayload, tickets: [] });
     render(<ShipyardInbound />);
     fireEvent.click(await screen.findByText('IN-20261209-001'));
-    await screen.findByRole('heading', { name: '到货清单预览' });
+    await screen.findByRole('heading', { name: '入库清单预览' });
 
     expect(screen.queryByRole('heading', { name: '票货与缺件' })).toBeNull();
   });

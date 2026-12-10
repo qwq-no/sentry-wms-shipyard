@@ -45,9 +45,9 @@ async function loadSettingsData(warehouseId) {
     api.get(`/shipyard/zone-mapping-options?warehouse_id=${warehouseId}`),
   ]);
   const [bindingData, mappingData, locationData] = await Promise.all([
-    requireJson(bindingResponse, '无法读取船号绑定'),
-    requireJson(mappingResponse, '无法读取区域定置'),
-    requireJson(locationResponse, '无法读取库区选项'),
+    requireJson(bindingResponse, '无法读取船号绑定 → 点「刷新」重试。'),
+    requireJson(mappingResponse, '无法读取区域定置 → 点「刷新」重试。'),
+    requireJson(locationResponse, '无法读取区域选项 → 点「刷新」重试。'),
   ]);
   return {
     bindings: bindingData.bindings || [],
@@ -144,7 +144,7 @@ export default function ShipyardSettings() {
       const response = editingBinding
         ? await api.put(`/shipyard/bindings/${editingBinding.binding_id}`, body)
         : await api.post('/shipyard/bindings', body);
-      await requireJson(response, '保存船号绑定失败');
+      await requireJson(response, '保存船号绑定失败 → 检查必填项后重试。');
       setNotice({
         type: 'success',
         message: editingBinding ? '船号绑定已更新' : '船号绑定已创建',
@@ -165,7 +165,7 @@ export default function ShipyardSettings() {
         status,
         ...(status === 'ACTIVE' ? { effective_to: null } : {}),
       });
-      await requireJson(response, '更新绑定状态失败');
+      await requireJson(response, '更新绑定状态失败 → 刷新后重试。');
       setNotice({
         type: 'success',
         message: status === 'ACTIVE' ? '绑定已启用' : '绑定已停用',
@@ -213,7 +213,7 @@ export default function ShipyardSettings() {
             ...body,
             warehouse_id: warehouseId,
           });
-      await requireJson(response, '保存区域定置失败');
+      await requireJson(response, '保存区域定置失败 → 检查必填项后重试。');
       setNotice({
         type: 'success',
         message: editingMapping ? '区域定置已更新' : '区域定置已创建',
@@ -234,7 +234,7 @@ export default function ShipyardSettings() {
         status,
         ...(status === 'ACTIVE' ? { effective_to: null } : {}),
       });
-      await requireJson(response, '更新区域状态失败');
+      await requireJson(response, '更新区域状态失败 → 刷新后重试。');
       setNotice({
         type: 'success',
         message: status === 'ACTIVE' ? '区域定置已启用' : '区域定置已停用',
@@ -277,7 +277,7 @@ export default function ShipyardSettings() {
             <h3>全局船号 / 工程号 / 制作图绑定</h3>
             <p className="settings-note">
               所有仓库共享这组船号主数据。修改需要船厂主管角色和设置页权限，并会写入审计；
-              仓库隔离适用于清单、票货、托盘、照片和区域定置。
+              仓库隔离适用于入库与出库清单、票货、托盘、照片和区域定置。
             </p>
           </div>
         </div>
@@ -395,7 +395,7 @@ export default function ShipyardSettings() {
                 </tr>
               ))}
               {!bindings.length && (
-                <tr><td colSpan="7" className="empty-state">还没有船号绑定</td></tr>
+                <tr><td colSpan="7" className="empty-state">还没有船号绑定 → 在上方表单新增绑定。</td></tr>
               )}
             </tbody>
           </table>
@@ -407,13 +407,13 @@ export default function ShipyardSettings() {
           <div>
             <h3>区域 / 船号定置</h3>
             <p className="settings-note">
-              当前仓库：每条船号同一时间只能配置一个主入库区域。
+              当前仓库：每条船号同一时间只能配置一个主区域。
             </p>
           </div>
         </div>
         <form className="shipyard-settings-form" onSubmit={saveMapping}>
           <label>
-            <span>二级区域</span>
+            <span>库位</span>
             <select
               className="input"
               required
@@ -423,7 +423,7 @@ export default function ShipyardSettings() {
                 bin_id: event.target.value,
               })}
             >
-              <option value="">选择区域</option>
+              <option value="">选择库位</option>
               {locationsByZone.map(([zoneLabel, zoneLocations]) => (
                 <optgroup key={zoneLabel} label={zoneLabel}>
                   {zoneLocations.map((location) => (
@@ -462,7 +462,7 @@ export default function ShipyardSettings() {
                 is_primary: event.target.checked,
               })}
             />
-            <span>作为主入库区域</span>
+            <span>作为主区域</span>
           </label>
           <label>
             <span>生效时间</span>
@@ -493,7 +493,7 @@ export default function ShipyardSettings() {
             <thead>
               <tr>
                 <th>船号</th>
-                <th>完整区域</th>
+                <th>区域 / 库位</th>
                 <th>主区域</th>
                 <th>生效时间</th>
                 <th>状态</th>
@@ -530,7 +530,7 @@ export default function ShipyardSettings() {
                 </tr>
               ))}
               {!mappings.length && (
-                <tr><td colSpan="6" className="empty-state">还没有区域定置</td></tr>
+                <tr><td colSpan="6" className="empty-state">还没有区域定置 → 在上方表单新增定置。</td></tr>
               )}
             </tbody>
           </table>

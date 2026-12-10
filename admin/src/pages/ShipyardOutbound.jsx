@@ -78,8 +78,8 @@ async function loadFormalWorkspace(warehouseId) {
     api.get(`/shipyard/outbound/orders?warehouse_id=${warehouseId}`),
   ]);
   const [manifestData, orderData] = await Promise.all([
-    requireJson(responses[0], '无法读取正式出库清单'),
-    requireJson(responses[1], '无法读取正式出库单'),
+    requireJson(responses[0], '无法读取正式出库清单 → 点「刷新」重试。'),
+    requireJson(responses[1], '无法读取正式出库单 → 点「刷新」重试。'),
   ]);
   return {
     formalManifests: manifestData.manifests || [],
@@ -163,7 +163,7 @@ export default function ShipyardOutbound() {
           `/shipyard/outbound/orders/${selectedFormalOrderId}`,
         );
         setSelectedFormalOrder(
-          await requireJson(response, '无法读取出库任务'),
+          await requireJson(response, '无法读取出库任务 → 点「刷新」重试。'),
         );
       }
       if (selectedFormalManifestId) {
@@ -171,7 +171,7 @@ export default function ShipyardOutbound() {
           `/shipyard/outbound/formal-manifests/${selectedFormalManifestId}`,
         );
         setSelectedFormal(
-          await requireJson(response, '无法读取正式出库清单'),
+          await requireJson(response, '无法读取正式出库清单 → 点「刷新」重试。'),
         );
       }
       return true;
@@ -261,7 +261,7 @@ export default function ShipyardOutbound() {
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
       setNotice({
         type: 'error',
-        message: '首期只接受船厂下发的 .xlsx 正式出库清单',
+        message: '首期只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。',
       });
       return;
     }
@@ -284,7 +284,7 @@ export default function ShipyardOutbound() {
         '/shipyard/outbound/formal-manifests/preview',
         form,
       );
-      const data = await requireJson(response, '正式出库清单识别失败');
+      const data = await requireJson(response, '正式出库清单识别失败 → 确认使用固定模板后重新上传。');
       setSelectedFormal(data);
       setSelectedFormalOrder(null);
       setSelectedFormalFile(null);
@@ -311,7 +311,7 @@ export default function ShipyardOutbound() {
         `/shipyard/outbound/formal-manifests/${manifestId}`,
       );
       setSelectedFormal(
-        await requireJson(response, '无法读取正式出库清单'),
+        await requireJson(response, '无法读取正式出库清单 → 点「刷新」重试。'),
       );
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
@@ -325,7 +325,7 @@ export default function ShipyardOutbound() {
     if (selectedFormal.validation?.blocking_errors?.length) {
       setNotice({
         type: 'error',
-        message: '仍有阻断项，请先处理清单中的绑定或字段错误',
+        message: '仍有阻断项 → 先处理清单中的绑定或字段错误，再重新确认。',
       });
       return;
     }
@@ -336,7 +336,7 @@ export default function ShipyardOutbound() {
         `/shipyard/outbound/formal-manifests/${manifestId}/confirm`,
         {},
       );
-      const order = await requireJson(response, '生成正式出库单失败');
+      const order = await requireJson(response, '生成正式出库单失败 → 刷新后重试。');
       setSelectedFormalOrder(order);
       setNotice({
         type: order.summary?.shortage_line_count ? 'warning' : 'success',
@@ -360,7 +360,7 @@ export default function ShipyardOutbound() {
     try {
       const response = await api.get(`/shipyard/outbound/orders/${orderId}`);
       setSelectedFormalOrder(
-        await requireJson(response, '无法读取出库任务'),
+        await requireJson(response, '无法读取出库任务 → 点「刷新」重试。'),
       );
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
@@ -697,7 +697,7 @@ export default function ShipyardOutbound() {
               {!formalManifests.length && (
                 <tr>
                   <td colSpan="7" className="empty-state">
-                    还没有正式出库清单
+                    还没有正式出库清单 → 在上方导入船厂发货 .xlsx。
                   </td>
                 </tr>
               )}
@@ -762,7 +762,7 @@ export default function ShipyardOutbound() {
             <table>
               <thead>
                 <tr>
-                  <th>清单行</th>
+                  <th>出库清单行</th>
                   <th>物料编码 / 品名</th>
                   <th>船号 / 制作图</th>
                   <th>需求</th>
@@ -885,7 +885,7 @@ export default function ShipyardOutbound() {
               {!formalOrders.length && (
                 <tr>
                   <td colSpan="8" className="empty-state">
-                    还没有正式出库单
+                    还没有正式出库单 → 先在出库清单预览中确认并生成。
                   </td>
                 </tr>
               )}
@@ -1036,7 +1036,7 @@ export default function ShipyardOutbound() {
             <table>
               <thead>
                 <tr>
-                  <th>清单行</th>
+                  <th>出库清单行</th>
                   <th>物料</th>
                   <th>票货 / 区域</th>
                   <th>整票数量</th>
@@ -1101,7 +1101,7 @@ export default function ShipyardOutbound() {
                 {!selectedFormalOrder.tasks.length && (
                   <tr>
                     <td colSpan="9" className="empty-state">
-                      该出库单没有可执行整票任务，请处理库存缺口
+                      该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。
                     </td>
                   </tr>
                 )}

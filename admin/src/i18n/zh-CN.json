@@ -45,7 +45,7 @@
     "putaway": "上架",
     "sales-orders": "销售订单",
     "shipyard-outbound": "船厂正式出库",
-    "shipyard-inbound": "船厂到货导入",
+    "shipyard-inbound": "船厂入库导入",
     "shipyard-acceptance": "到货验收单",
     "shipyard-inventory": "船厂库存看板",
     "pos-activity": "POS 活动",
@@ -107,7 +107,7 @@
     "posActivity": "无法加载 POS 活动。",
     "fraud": "无法加载反欺诈队列。",
     "shipyardOutbound": "无法加载船厂正式出库单据。",
-    "shipyardInbound": "无法加载到货清单。",
+    "shipyardInbound": "无法加载入库清单 → 刷新页面重试。",
     "shipyardAcceptance": "无法加载到货验收单。",
     "shipyardInventory": "无法加载船厂库存看板。",
     "shipyardSettings": "无法加载船厂后台设置。",
@@ -2448,10 +2448,10 @@
     "no": "否",
     "upload": {
       "title": "上传到货验收单",
-      "note": "支持 JPEG、PNG、WebP 图片，单张不超过 10 MB；可指定到货清单，留空则自动匹配。",
+      "note": "支持 JPEG、PNG、WebP 图片，单张不超过 10 MB；可指定入库清单，留空则自动匹配。",
       "file": "验收单图片",
       "fileHint": "JPEG / PNG / WebP，最大 10 MB。",
-      "manifest": "指定清单（可选）",
+      "manifest": "指定入库清单（可选）",
       "autoMatch": "自动匹配",
       "submit": "上传验收单",
       "submitting": "上传中…",
@@ -2464,19 +2464,19 @@
       "fields": "解析字段",
       "items": "解析明细",
       "warnings": "提示",
-      "emptyItems": "未解析到明细。",
+      "emptyItems": "未解析到明细 → 换一张更清晰的图片重新上传。",
       "noWarnings": "无提示。"
     },
     "list": {
       "title": "到货验收单",
       "note": "按上传时间倒序，每页 50 条。",
-      "empty": "还没有到货验收单。"
+      "empty": "还没有到货验收单 → 点上方「上传验收单」导入第一张。"
     },
     "columns": {
       "deliveryNoteNo": "送货单号",
       "supplier": "供应商",
       "ocrStatus": "OCR 状态",
-      "manifestNo": "匹配清单号",
+      "manifestNo": "匹配入库清单号",
       "itemCount": "明细数",
       "uploadedBy": "上传人",
       "createdAt": "上传时间"
@@ -2506,7 +2506,7 @@
       "qualified_quantity": "合格数量",
       "unqualified_quantity": "不合格数量",
       "unqualified_reason": "不合格原因",
-      "storage_location": "存放位置"
+      "storage_location": "库位"
     },
     "detail": {
       "title": "验收单 {{deliveryNoteNo}}",
@@ -2517,29 +2517,29 @@
       "items": "解析明细",
       "warnings": "提示",
       "ocrStatus": "OCR 状态",
-      "matchedManifest": "匹配清单"
+      "matchedManifest": "匹配入库清单"
     },
     "diff": {
-      "action": "对比清单",
+      "action": "对比入库清单",
       "loading": "加载中…",
-      "title": "与清单差异",
-      "unmatched": "未匹配清单",
+      "title": "与入库清单差异",
+      "unmatched": "未匹配入库清单",
       "warnings": "差异提示",
       "empty": "无差异",
       "totals": {
-        "manifestQuantity": "清单数量",
+        "manifestQuantity": "入库清单数量",
         "sheetQuantity": "验收数量",
         "difference": "差额",
         "mismatchCount": "差异行数"
       },
       "columns": {
         "type": "类型",
-        "manifestQuantity": "清单数量",
+        "manifestQuantity": "入库清单数量",
         "sheetQuantity": "验收数量",
         "difference": "差额"
       },
       "types": {
-        "missingInSheet": "清单有、验收单无",
+        "missingInSheet": "入库清单有、验收单无",
         "extraInSheet": "验收单多出",
         "quantityMismatch": "数量不符"
       }
@@ -2552,50 +2552,50 @@
       "revisionNote": "修正说明（可选）",
       "revisionNotePlaceholder": "说明本次修正的内容",
       "noteCounter": "{{count}}/500",
-      "noteTooLong": "修正说明不能超过 500 个字符。",
-      "noChanges": "没有修改。",
+      "noteTooLong": "修正说明不能超过 500 个字符 → 删减后重新保存。",
+      "noChanges": "没有修改 → 先改一处内容再保存。",
       "success": "修正已保存。",
-      "invalid": "修正内容不合法，请检查后重试。"
+      "invalid": "修正内容不合法 → 检查必填数量后重试。"
     },
     "errors": {
-      "generic": "操作失败，请稍后重试。",
-      "duplicate": "该验收单已上传过，请勿重复上传。",
-      "unsupportedFileType": "仅支持 JPEG、PNG、WebP 图片。",
-      "fileTooLarge": "图片超过 10 MB，请压缩后重试。",
-      "invalidManifest": "指定的到货清单无效，请重新选择。",
-      "fileRequired": "请选择要上传的验收单图片。",
-      "invalidWarehouse": "仓库参数无效，请重新选择仓库。",
-      "notFound": "验收单不存在或已被删除。",
-      "forbidden": "当前账号没有操作到货验收单的权限。"
+      "generic": "操作失败 → 稍后重试，仍失败请刷新页面。",
+      "duplicate": "该验收单已上传过 → 在列表中找到它，请勿重复上传。",
+      "unsupportedFileType": "仅支持 JPEG、PNG、WebP 图片 → 换一张图片再上传。",
+      "fileTooLarge": "图片超过 10 MB → 压缩后重新上传。",
+      "invalidManifest": "指定的入库清单无效 → 重新选择入库清单。",
+      "fileRequired": "还没有选择图片 → 点「验收单图片」选择文件。",
+      "invalidWarehouse": "仓库参数无效 → 在顶部重新选择仓库。",
+      "notFound": "验收单不存在或已被删除 → 刷新列表后重试。",
+      "forbidden": "当前账号没有到货验收单权限 → 联系船厂主管开通权限。"
     }
   },
   "shipyardInbound": {
-    "title": "到货清单导入",
+    "title": "入库清单导入",
     "warehouseRequired": "请先在顶部选择仓库",
-    "readOnly": "当前账号只能查看到货清单，不能导入或作废。",
+    "readOnly": "当前账号只能查看入库清单，不能导入或作废 → 如需操作，请联系管理员开通权限。",
     "refresh": "刷新",
     "upload": {
-      "title": "导入到货清单",
-      "note": "支持船厂发货清单 .xlsx；清单号、厂家和预计到货日期可留空，清单号留空时由系统自动生成。",
-      "manifestNo": "清单号（可选）",
+      "title": "导入入库清单",
+      "note": "支持船厂发货 .xlsx 文件；入库清单号、厂家和预计到货日期可留空，入库清单号留空时由系统自动生成。",
+      "manifestNo": "入库清单号（可选）",
       "manifestNoPlaceholder": "例如 IN-20261209-001",
       "manufacturer": "厂家（可选）",
       "manufacturerPlaceholder": "例如 江南造船",
       "expectedArrivalDate": "预计到货日期（可选）",
-      "dropHint": "将发货清单拖到这里，或点击选择文件",
+      "dropHint": "将船厂发货 .xlsx 拖到这里，或点击选择文件",
       "dropNote": "仅支持 .xlsx 格式",
-      "submit": "识别清单",
+      "submit": "识别入库清单",
       "submitting": "识别中…",
       "success": "已识别 {{lines}} 行、{{ships}} 个船号，共 {{quantity}} 件。"
     },
     "preview": {
-      "title": "到货清单预览",
+      "title": "入库清单预览",
       "confirm": "确认导入",
       "confirming": "导入中…",
       "void": "作废",
       "download": "下载原文件",
-      "confirmSuccess": "清单 {{manifestNo}} 已确认导入。",
-      "zoneMissing": "以下船号未配置主入库区域：{{shipNos}}",
+      "confirmSuccess": "入库清单 {{manifestNo}} 已确认导入。",
+      "zoneMissing": "以下船号未配置主区域：{{shipNos}}",
       "bindingMissing": "{{rows}} 行存在船号/工程号/制作图绑定问题：",
       "bindingLine": "第 {{row}} 行（船号 {{shipNo}}，制作图 {{drawingNo}}）",
       "openSettings": "去配置船号与区域"
@@ -2603,7 +2603,7 @@
     "blocking": {
       "ZONE_CONFIGURATION_REQUIRED": "船号缺少区域配置",
       "BINDING_CONFIGURATION_REQUIRED": "船号绑定不完整",
-      "unknown": "清单存在阻断项"
+      "unknown": "入库清单存在阻断项"
     },
     "bindingStatus": {
       "MATCHED": "匹配",
@@ -2613,7 +2613,7 @@
     },
     "columns": {
       "status": "状态",
-      "manifestNo": "清单号",
+      "manifestNo": "入库清单号",
       "expectedArrival": "预计到货日期",
       "lineCount": "行数",
       "shipCount": "船号数",
@@ -2631,24 +2631,24 @@
       "zoneMissing": "未配置"
     },
     "list": {
-      "title": "到货清单",
-      "note": "点击任意一行加载清单详情；已确认的清单可继续查看收货进度。",
-      "empty": "还没有导过到货清单",
-      "emptyLines": "该清单没有明细行。"
+      "title": "入库清单",
+      "note": "点击任意一行加载入库清单详情；已确认的入库清单可继续查看收货进度。",
+      "empty": "还没有导入过入库清单 → 点上方「导入入库清单」上传 .xlsx。",
+      "emptyLines": "该入库清单没有明细行 → 换一个入库清单查看。"
     },
     "void": {
-      "title": "作废到货清单",
-      "note": "作废后该清单不能再确认导入，原文件仍会保留。",
+      "title": "作废入库清单",
+      "note": "作废后该入库清单不能再确认导入，原文件仍会保留。",
       "reason": "作废原因",
       "reasonPlaceholder": "请填写作废原因",
-      "reasonRequired": "请填写作废原因。",
+      "reasonRequired": "请填写作废原因 → 补全后再提交。",
       "submit": "确认作废",
       "submitting": "作废中…",
-      "success": "清单 {{manifestNo}} 已作废。"
+      "success": "入库清单 {{manifestNo}} 已作废。"
     },
     "tickets": {
       "title": "票货与缺件",
-      "note": "该清单生成的票货，以及收货与缺件状态。",
+      "note": "入库清单生成的票货，以及收货与缺件状态。",
       "report": "报送缺件",
       "columns": {
         "ticketNo": "票号",
@@ -2657,7 +2657,7 @@
         "short": "缺件",
         "onHand": "在库",
         "pallets": "托盘数",
-        "location": "区域路径",
+        "location": "区域 / 库位",
         "status": "票货状态",
         "shortageStatus": "缺件状态",
         "actions": "操作"
@@ -2669,7 +2669,7 @@
       "none": "无照片",
       "count": "{{photos}} 张",
       "title": "票货照片",
-      "note": "票号 {{ticketNo}} 的随票照片。",
+      "note": "票货 {{ticketNo}} 的照片。",
       "loadFailed": "图片无法加载",
       "tagSuffix": "标签后缀",
       "uploadedBy": "上传人",
@@ -2682,15 +2682,15 @@
       }
     },
     "errors": {
-      "generic": "操作失败，请稍后重试。",
-      "invalidExpectedArrivalDate": "预计到货日期格式不正确，请使用 YYYY-MM-DD。",
-      "fileTooLarge": "文件过大，请压缩或拆分后再上传。",
-      "unsupportedFileType": "只接受 .xlsx 格式的发货清单。",
-      "duplicateManifestFile": "该文件已经导入过，请在列表中找到原清单。",
-      "emptyFile": "文件内容为空，请重新导出后再上传。",
-      "manifestParseFailed": "清单解析失败，请确认使用固定模板。",
-      "manifestStateConflict": "清单状态已变化，请刷新后重试。",
-      "forbidden": "当前账号没有到货清单导入权限。"
+      "generic": "操作失败 → 稍后重试，仍失败请刷新页面。",
+      "invalidExpectedArrivalDate": "预计到货日期格式不正确 → 按 YYYY-MM-DD 重新填写。",
+      "fileTooLarge": "文件过大 → 压缩或拆分后重新上传。",
+      "unsupportedFileType": "只接受 .xlsx 格式 → 重新导出后再上传。",
+      "duplicateManifestFile": "该文件已经导入过 → 在列表中找到原入库清单。",
+      "emptyFile": "文件内容为空 → 重新导出后再上传。",
+      "manifestParseFailed": "入库清单解析失败 → 确认使用固定模板后重新上传。",
+      "manifestStateConflict": "入库清单状态已变化 → 刷新列表后重试。",
+      "forbidden": "当前账号没有入库清单导入权限 → 联系管理员开通权限。"
     },
     "status": {
       "PARSED": "已解析",
@@ -2707,7 +2707,7 @@
       "note": "填写船厂出货单号与明细行；提交后生成待确认的正式出库清单，可继续确认并生成出库单。",
       "fields": {
         "factoryShipmentNo": "船厂出货单号",
-        "manifestNo": "清单号",
+        "manifestNo": "出库清单号",
         "manifestNoPlaceholder": "留空由系统生成",
         "shipNo": "船号",
         "engineeringNo": "工程号",
@@ -2727,35 +2727,35 @@
       "submitting": "提交中…",
       "success": "手工出库单 {{manifestNo}} 已创建。",
       "errors": {
-        "noLines": "请至少添加一行明细。",
-        "shipmentNoRequired": "请填写船厂出货单号。",
-        "lineRequired": "第 {{row}} 行：{{field}}不能为空。",
-        "quantityPositive": "第 {{row}} 行：需求数量必须是大于 0 的数字。",
-        "palletCount": "第 {{row}} 行：预计托盘数必须是大于 0 的整数。",
-        "forbidden": "当前账号没有创建手工出库单的权限。",
-        "conflict": "单号已存在，请更换单号。",
-        "invalid": "校验失败，请检查必填项与数量。",
-        "generic": "创建失败，请稍后重试。",
-        "detailLoad": "无法读取正式出库清单，请刷新后重试。",
-        "partial": "出库清单已创建，但未能加载最新清单，请点击刷新查看。"
+        "noLines": "请至少添加一行明细 → 点「添加一行」。",
+        "shipmentNoRequired": "请填写船厂出货单号 → 补全后再提交。",
+        "lineRequired": "第 {{row}} 行：{{field}}不能为空 → 补全后再提交。",
+        "quantityPositive": "第 {{row}} 行：需求数量必须是大于 0 的数字 → 修改后再提交。",
+        "palletCount": "第 {{row}} 行：预计托盘数必须是大于 0 的整数 → 修改后再提交。",
+        "forbidden": "当前账号没有创建手工出库单的权限 → 联系管理员开通权限。",
+        "conflict": "单号已存在 → 换一个单号。",
+        "invalid": "校验失败 → 检查必填项与数量后重试。",
+        "generic": "创建失败 → 稍后重试。",
+        "detailLoad": "无法读取正式出库清单 → 点「刷新」重试。",
+        "partial": "出库清单已创建，但未能加载最新清单 → 点「刷新」查看。"
       }
     },
     "void": {
       "action": "作废",
       "title": "作废正式出库清单",
-      "note": "只有尚未生成出库单的清单可以作废；作废后不可恢复，原文件仍会保留。",
+      "note": "只有尚未生成出库单的出库清单可以作废；作废后不可恢复，原文件仍会保留。",
       "reason": "作废原因",
       "reasonPlaceholder": "请填写作废原因",
-      "reasonRequired": "请填写作废原因。",
-      "reasonTooLong": "作废原因不能超过 500 个字符。",
+      "reasonRequired": "请填写作废原因 → 补全后再提交。",
+      "reasonTooLong": "作废原因不能超过 500 个字符 → 删减后重试。",
       "submit": "确认作废",
       "submitting": "作废中…",
-      "success": "清单 {{manifestNo}} 已作废。",
+      "success": "出库清单 {{manifestNo}} 已作废。",
       "errors": {
-        "stateConflict": "只有尚未生成出库单的清单可以作废，请刷新后重试。",
-        "notFound": "清单不存在，请刷新后重试。",
-        "forbidden": "当前账号没有作废出库清单的权限。",
-        "generic": "作废失败，请稍后重试。"
+        "stateConflict": "只有尚未生成出库单的出库清单可以作废 → 刷新后重试。",
+        "notFound": "出库清单不存在 → 刷新后重试。",
+        "forbidden": "当前账号没有作废出库清单的权限 → 联系管理员开通权限。",
+        "generic": "作废失败 → 稍后重试。"
       }
     },
     "reverse": {
@@ -2764,27 +2764,27 @@
       "note": "撤销不会自动回退库存，撤销后需在撤销单中决定重新入库或退回客户。",
       "ticket": "票号",
       "orderNo": "出库单号",
-      "location": "库位路径",
+      "location": "区域 / 库位",
       "reason": "撤销原因",
       "reasonPlaceholder": "请填写撤销原因",
       "reasonRequired": "请填写撤销原因。",
-      "reasonTooLong": "撤销原因不能超过 500 个字符。",
+      "reasonTooLong": "撤销原因不能超过 500 个字符 → 删减后重试。",
       "submit": "确认撤销",
       "submitting": "撤销中…",
       "success": "票货 {{ticketNo}} 的出库任务已撤销，请在出库撤销单中处置。",
       "errors": {
-        "exists": "该出库任务已经撤销过，不能重复撤销，请刷新后重试。",
-        "notOutbound": "只有已出库的任务可以撤销，请刷新后重试。",
-        "notFound": "出库任务不存在，请刷新后重试。",
-        "forbidden": "当前账号没有撤销出库的权限。",
-        "generic": "撤销失败，请稍后重试。"
+        "exists": "该出库任务已经撤销过 → 刷新后在下方撤销单中处置。",
+        "notOutbound": "只有已出库的任务可以撤销 → 刷新后确认任务状态。",
+        "notFound": "出库任务不存在 → 刷新后重试。",
+        "forbidden": "当前账号没有撤销出库的权限 → 联系管理员开通权限。",
+        "generic": "撤销失败 → 稍后重试。"
       },
       "list": {
         "title": "出库撤销单",
         "note": "撤销后货物去向由人工处置；创建满 7 天未处置的撤销单会标红提醒，不阻断操作。",
         "loading": "读取撤销单…",
-        "empty": "还没有出库撤销单。",
-        "loadFailed": "无法读取出库撤销单。",
+        "empty": "还没有出库撤销单 → 在出库任务中点「撤销出库」发起。",
+        "loadFailed": "无法读取出库撤销单 → 点「重试」。",
         "retry": "重试",
         "loadMore": "加载更多（已显示 {{shown}} / {{total}}）",
         "days": "{{days}} 天",
@@ -2806,7 +2806,7 @@
       "restock": {
         "action": "重新入库",
         "title": "确认重新入库",
-        "note": "确认后该票数量加回库存并写 RESTOCK 流水，票货回到在库状态。",
+        "note": "确认后该票货数量加回库存并写 RESTOCK 流水，票货回到在库状态。",
         "submit": "确认重新入库",
         "submitting": "处理中…",
         "success": "撤销单已重新入库。"
@@ -2822,12 +2822,12 @@
       "resolve": {
         "noteLabel": "处置备注（选填）",
         "notePlaceholder": "可填写去向说明或客户反馈",
-        "noteTooLong": "处置备注不能超过 500 个字符。",
+        "noteTooLong": "处置备注不能超过 500 个字符 → 删减后重试。",
         "errors": {
-          "notActive": "该撤销单已经处置，不能重复处置，请刷新后重试。",
-          "notFound": "撤销单不存在，请刷新后重试。",
-          "forbidden": "当前账号没有处置撤销单的权限。",
-          "generic": "处置失败，请稍后重试。"
+          "notActive": "该撤销单已经处置 → 刷新后查看状态。",
+          "notFound": "撤销单不存在 → 刷新后重试。",
+          "forbidden": "当前账号没有处置撤销单的权限 → 联系管理员开通权限。",
+          "generic": "处置失败 → 稍后重试。"
         }
       }
     },
@@ -2836,7 +2836,7 @@
       "view": "照片 {{photos}}",
       "none": "无照片",
       "title": "票货照片",
-      "note": "票号 {{ticketNo}} 的随票照片。",
+      "note": "票货 {{ticketNo}} 的照片。",
       "loadFailed": "图片无法加载",
       "batchNo": "批次",
       "photoAt": "拍摄时间"
@@ -2848,14 +2848,14 @@
     "board": {
       "title": "区域概览",
       "asOf": "数据截至 {{date}}",
-      "empty": "暂无区域库存数据。",
+      "empty": "暂无区域库存数据 → 确认入库清单已导入后刷新。",
       "totals": "合计",
       "zone": "区域",
-      "ticketCount": "票数",
+      "ticketCount": "票货数",
       "palletCount": "托盘数",
       "onHand": "在库件数",
       "pending": "待收件数",
-      "shortageTickets": "缺件票数",
+      "shortageTickets": "缺件票货数",
       "shipNos": "船号"
     },
     "filters": {
@@ -2870,7 +2870,7 @@
     },
     "list": {
       "title": "票货列表",
-      "empty": "没有符合筛选条件的票货。"
+      "empty": "没有符合筛选条件的票货 → 清空筛选条件后重试。"
     },
     "columns": {
       "ticketNo": "票号",
@@ -2889,7 +2889,7 @@
     "detail": {
       "title": "票货 {{ticketNo}}",
       "palletTitle": "托盘",
-      "emptyPallets": "该票货没有托盘。",
+      "emptyPallets": "该票货没有托盘 → 确认收货后再查看。",
       "fields": {
         "ticketNo": "票号",
         "shipNo": "船号",
@@ -2901,7 +2901,7 @@
         "itemSpec": "规格",
         "batchNos": "批次",
         "status": "状态",
-        "zone": "库位路径",
+        "zone": "区域 / 库位",
         "bin": "库位",
         "declaredQuantity": "计划数量",
         "receivedQuantity": "已收数量",
@@ -2929,9 +2929,9 @@
       "submit": "确认改派",
       "submitting": "提交中…",
       "success": "改派成功",
-      "emptyBins": "当前仓库没有可改派的其他库位。",
+      "emptyBins": "当前仓库没有可改派的其他库位 → 先在基础数据中添加库位。",
       "historyTitle": "改派记录",
-      "emptyHistory": "暂无改派记录。",
+      "emptyHistory": "暂无改派记录 → 改派成功后这里会显示。",
       "historyColumns": {
         "time": "时间",
         "fromTo": "库位变化",
@@ -2939,17 +2939,17 @@
         "movedBy": "操作人"
       },
       "errors": {
-        "binsLoad": "库位加载失败，请稍后重试。",
-        "reasonRequired": "请填写改派原因。",
-        "reasonTooLong": "改派原因不能超过 500 个字符。",
-        "notAllowed": "当前状态不允许改派。",
-        "noop": "目标库位与当前库位相同。",
-        "notFound": "该票货已不存在。",
-        "binNotFound": "目标库位不存在，请重新选择。",
-        "binInactive": "目标库位已停用，请重新选择。",
-        "targetRequired": "请选择目标库位。",
-        "forbidden": "当前账号没有改派权限。",
-        "generic": "改派失败，请稍后重试。"
+        "binsLoad": "库位加载失败 → 稍后重试。",
+        "reasonRequired": "请填写改派原因 → 补全后再提交。",
+        "reasonTooLong": "改派原因不能超过 500 个字符 → 删减后重试。",
+        "notAllowed": "当前状态不允许改派 → 刷新后确认票货状态。",
+        "noop": "目标库位与当前库位相同 → 换一个库位。",
+        "notFound": "该票货已不存在 → 刷新列表后重试。",
+        "binNotFound": "目标库位不存在 → 重新选择库位。",
+        "binInactive": "目标库位已停用 → 换一个库位。",
+        "targetRequired": "请选择目标库位 → 从下拉列表中选一个。",
+        "forbidden": "当前账号没有改派权限 → 联系管理员开通权限。",
+        "generic": "改派失败 → 稍后重试。"
       }
     },
     "count": {
@@ -2959,14 +2959,14 @@
       "createNote": "创建后会把该区域的在库票货快照成明细行，随后逐行录入实盘数。",
       "zoneLabel": "盘点区域",
       "zonePlaceholder": "请选择一级区域",
-      "emptyZones": "当前仓库暂无可盘区域。",
+      "emptyZones": "当前仓库暂无可盘区域 → 先去「船厂后台设置」配置区域定置。",
       "noteLabel": "备注",
       "notePlaceholder": "选填，最多 500 字",
       "createSubmit": "创建盘点单",
       "createSubmitting": "创建中…",
-      "createEmptyLines": "该区域暂无可盘票货。",
-      "listEmpty": "暂无盘点记录。",
-      "listLoadFailed": "盘点记录加载失败，请稍后重试。",
+      "createEmptyLines": "该区域暂无可盘票货 → 换一个区域再试。",
+      "listEmpty": "还没有盘点单 → 点「发起盘点」创建第一张。",
+      "listLoadFailed": "盘点记录加载失败 → 点「重试」。",
       "loadMore": "加载更多",
       "columns": {
         "createdAt": "创建时间",
@@ -3021,22 +3021,22 @@
       "confirmOk": "确认执行",
       "confirmBack": "返回",
       "approveResult": "已调整 {{applied}} 行，跳过 {{skipped}} 行。",
-      "cancelled": "盘点已取消。",
+      "cancelled": "盘点单已取消。",
       "errors": {
-        "zoneRequired": "请选择盘点区域。",
-        "noteTooLong": "备注不能超过 500 个字符。",
-        "missingRows": "还有 {{n}} 行未录入实盘。",
-        "notEditable": "该盘点单已提交，明细已锁定。",
-        "stateConflict": "盘点单状态已变化，请刷新后重试。",
-        "ticketOutbound": "票号 {{ticketNo}} 的票货已出库，请取消后重盘。",
-        "wouldGoNegative": "实盘数会导致库存为负，请核对。",
-        "invalidLine": "盘点明细已变化，请刷新后重试。",
-        "zoneNotFound": "所选区域已变更，请刷新后重试。",
-        "notFound": "该盘点单已不存在。",
-        "forbidden": "当前账号没有盘点权限。",
-        "invalidQuantity": "实盘数必须是不小于 0 的数字，最多 3 位小数。",
-        "loadFailed": "盘点单加载失败，请稍后重试。",
-        "generic": "操作失败，请稍后重试。"
+        "zoneRequired": "请选择盘点区域 → 选好区域后再创建。",
+        "noteTooLong": "备注不能超过 500 个字符 → 删减后重试。",
+        "missingRows": "还有 {{n}} 行未录入实盘 → 补齐后再提交。",
+        "notEditable": "该盘点单已提交，明细已锁定 → 刷新查看最新状态。",
+        "stateConflict": "盘点单状态已变化 → 刷新后重试。",
+        "ticketOutbound": "票号 {{ticketNo}} 的票货已出库 → 取消盘点后重盘。",
+        "wouldGoNegative": "实盘数会导致库存为负 → 核对实盘数后重新保存。",
+        "invalidLine": "盘点明细已变化 → 刷新后重试。",
+        "zoneNotFound": "所选区域已变更 → 刷新后重新选择区域。",
+        "notFound": "该盘点单已不存在 → 刷新列表后重试。",
+        "forbidden": "当前账号没有盘点权限 → 联系主管开通权限。",
+        "invalidQuantity": "实盘数必须是不小于 0 的数字，最多 3 位小数 → 修改后再保存。",
+        "loadFailed": "盘点单加载失败 → 点「重试」。",
+        "generic": "操作失败 → 稍后重试。"
       }
     },
     "statusOptions": {
@@ -3049,15 +3049,15 @@
       "EXCEPTION": "EXCEPTION"
     },
     "errors": {
-      "generic": "查询失败，请稍后重试。",
-      "invalidWarehouse": "仓库参数无效，请重新选择仓库。",
-      "invalidLimit": "分页大小无效，请刷新页面后重试。",
-      "invalidOffset": "页码无效，请刷新页面后重试。",
-      "invalidStatus": "不支持该状态筛选。",
-      "invalidZone": "该区域筛选不适用于当前仓库。",
-      "invalidBin": "该库位筛选不适用于当前仓库。",
-      "notFound": "该票货已不存在。",
-      "forbidden": "当前账号没有查看船厂库存的权限。"
+      "generic": "查询失败 → 稍后重试。",
+      "invalidWarehouse": "仓库参数无效 → 在顶部重新选择仓库。",
+      "invalidLimit": "分页大小无效 → 刷新页面后重试。",
+      "invalidOffset": "页码无效 → 刷新页面后重试。",
+      "invalidStatus": "不支持该状态筛选 → 换一个状态。",
+      "invalidZone": "该区域筛选不适用于当前仓库 → 重选区域。",
+      "invalidBin": "该库位筛选不适用于当前仓库 → 重选库位。",
+      "notFound": "该票货已不存在 → 刷新列表后重试。",
+      "forbidden": "当前账号没有查看船厂库存的权限 → 联系管理员开通权限。"
     }
   }
 }

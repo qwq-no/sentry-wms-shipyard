@@ -320,7 +320,7 @@ describe('ShipyardOutbound', () => {
   it('loads only the formal outbound queues', async () => {
     render(<ShipyardOutbound />);
 
-    expect(await screen.findByText('还没有正式出库清单')).toBeInTheDocument();
+    expect(await screen.findByText('还没有正式出库清单 → 在上方导入船厂发货 .xlsx。')).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith(
       '/shipyard/outbound/formal-manifests?warehouse_id=1',
     );
@@ -532,7 +532,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认作废' }));
 
     expect(api.post).not.toHaveBeenCalled();
-    expect(screen.getByText('请填写作废原因。')).toBeInTheDocument();
+    expect(screen.getByText('请填写作废原因 → 补全后再提交。')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: '作废正式出库清单' }),
     ).toBeInTheDocument();
@@ -562,7 +562,7 @@ describe('ShipyardOutbound', () => {
       screen.queryByRole('heading', { name: '作废正式出库清单' }),
     ).toBeNull();
     expect(
-      await screen.findByText('清单 OB-PARSED-001 已作废。'),
+      await screen.findByText('出库清单 OB-PARSED-001 已作废。'),
     ).toBeInTheDocument();
   });
 
@@ -585,7 +585,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认作废' }));
 
     expect(
-      await screen.findByText('只有尚未生成出库单的清单可以作废，请刷新后重试。'),
+      await screen.findByText('只有尚未生成出库单的出库清单可以作废 → 刷新后重试。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/manifest is not in PARSED state/)).toBeNull();
     expect(
@@ -776,7 +776,7 @@ describe('ShipyardOutbound', () => {
 
     expect(api.post).not.toHaveBeenCalled();
     expect(
-      within(dialog).getByText('请至少添加一行明细。'),
+      within(dialog).getByText('请至少添加一行明细 → 点「添加一行」。'),
     ).toBeInTheDocument();
   });
 
@@ -848,7 +848,7 @@ describe('ShipyardOutbound', () => {
 
     expect(api.post).not.toHaveBeenCalled();
     expect(
-      within(dialog).getByText('第 1 行：船号不能为空。'),
+      within(dialog).getByText('第 1 行：船号不能为空 → 补全后再提交。'),
     ).toBeInTheDocument();
     expect(within(dialog).getByLabelText('船号 1'))
       .toHaveAttribute('aria-invalid', 'true');
@@ -865,7 +865,7 @@ describe('ShipyardOutbound', () => {
 
     expect(api.post).not.toHaveBeenCalled();
     expect(
-      within(dialog).getByText('第 1 行：需求数量必须是大于 0 的数字。'),
+      within(dialog).getByText('第 1 行：需求数量必须是大于 0 的数字 → 修改后再提交。'),
     ).toBeInTheDocument();
     expect(within(dialog).getByLabelText('需求数量 1'))
       .toHaveAttribute('aria-invalid', 'true');
@@ -971,7 +971,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
 
     expect(
-      await within(dialog).findByText('单号已存在，请更换单号。'),
+      await within(dialog).findByText('单号已存在 → 换一个单号。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/server exploded/)).toBeNull();
     expect(
@@ -993,7 +993,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
 
     expect(
-      await within(dialog).findByText('校验失败，请检查必填项与数量。'),
+      await within(dialog).findByText('校验失败 → 检查必填项与数量后重试。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/server exploded/)).toBeNull();
   });
@@ -1021,7 +1021,7 @@ describe('ShipyardOutbound', () => {
     const dialog = await openManualDialog();
 
     fillManualHeader(dialog, { shipmentNo: 'CX-OPTIONAL' });
-    fireEvent.change(within(dialog).getByLabelText('清单号'), {
+    fireEvent.change(within(dialog).getByLabelText('出库清单号'), {
       target: { value: 'MAN-OPTIONAL' },
     });
     fillManualLine(dialog, 1, requiredManualLine);
@@ -1052,7 +1052,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
 
     expect(
-      await within(dialog).findByText('当前账号没有创建手工出库单的权限。'),
+      await within(dialog).findByText('当前账号没有创建手工出库单的权限 → 联系管理员开通权限。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/server exploded/)).toBeNull();
   });
@@ -1083,7 +1083,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
     expect(api.post).not.toHaveBeenCalled();
     expect(
-      within(dialog).getByText('第 1 行：需求数量必须是大于 0 的数字。'),
+      within(dialog).getByText('第 1 行：需求数量必须是大于 0 的数字 → 修改后再提交。'),
     ).toBeInTheDocument();
 
     fillManualLine(dialog, 1, { 需求数量: '4.0000' });
@@ -1094,7 +1094,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
     expect(api.post).not.toHaveBeenCalled();
     expect(
-      within(dialog).getByText('第 1 行：预计托盘数必须是大于 0 的整数。'),
+      within(dialog).getByText('第 1 行：预计托盘数必须是大于 0 的整数 → 修改后再提交。'),
     ).toBeInTheDocument();
     expect(within(dialog).getByLabelText('预计托盘数 1'))
       .toHaveAttribute('aria-invalid', 'true');
@@ -1128,7 +1128,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
 
     expect(
-      await screen.findByText('无法读取正式出库清单，请刷新后重试。'),
+      await screen.findByText('无法读取正式出库清单 → 点「刷新」重试。'),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('手工出库单 OB-DETAIL-FAIL 已创建。'),
@@ -1153,7 +1153,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '提交' }));
 
     expect(
-      await screen.findByText('出库清单已创建，但未能加载最新清单，请点击刷新查看。'),
+      await screen.findByText('出库清单已创建，但未能加载最新清单 → 点「刷新」查看。'),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('手工出库单 OB-PARTIAL-1 已创建。'),
@@ -1338,7 +1338,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
 
     expect(
-      await screen.findByText('该出库任务已经撤销过，不能重复撤销，请刷新后重试。'),
+      await screen.findByText('该出库任务已经撤销过 → 刷新后在下方撤销单中处置。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/task already reversed/)).toBeNull();
     expect(screen.queryByText(/outbound_reversal_exists/)).toBeNull();
@@ -1366,7 +1366,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
 
     expect(
-      await screen.findByText('只有已出库的任务可以撤销，请刷新后重试。'),
+      await screen.findByText('只有已出库的任务可以撤销 → 刷新后确认任务状态。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/task is not outbound/)).toBeNull();
   });
@@ -1388,7 +1388,7 @@ describe('ShipyardOutbound', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
     expect(
-      await screen.findByText('当前账号没有撤销出库的权限。'),
+      await screen.findByText('当前账号没有撤销出库的权限 → 联系管理员开通权限。'),
     ).toBeInTheDocument();
     first.unmount();
 
@@ -1409,7 +1409,7 @@ describe('ShipyardOutbound', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
     expect(
-      await screen.findByText('出库任务不存在，请刷新后重试。'),
+      await screen.findByText('出库任务不存在 → 刷新后重试。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/outbound task not found/)).toBeNull();
   });
@@ -1523,7 +1523,7 @@ describe('ShipyardOutbound', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认重新入库' }));
 
     expect(
-      await screen.findByText('该撤销单已经处置，不能重复处置，请刷新后重试。'),
+      await screen.findByText('该撤销单已经处置 → 刷新后查看状态。'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/reversal already resolved/)).toBeNull();
   });
@@ -1548,7 +1548,7 @@ describe('ShipyardOutbound', () => {
     await openReverseOrder();
 
     expect(
-      await screen.findByText('无法读取出库撤销单。'),
+      await screen.findByText('无法读取出库撤销单 → 点「重试」。'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
 

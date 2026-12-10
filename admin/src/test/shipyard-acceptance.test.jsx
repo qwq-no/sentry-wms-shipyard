@@ -218,14 +218,14 @@ describe('ShipyardAcceptance', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
-  it('上传带 warehouse_id、file 与指定 manifest_id，并展示 warnings、匹配清单与 OCR 状态', async () => {
+  it('上传带 warehouse_id、file 与指定 manifest_id，并展示 warnings、匹配入库清单与 OCR 状态', async () => {
     mockApi();
     api.postForm.mockResolvedValue(okJson(uploadResponse, 201));
 
     await renderLoaded();
     await screen.findByRole('option', { name: 'IN-001' });
     const file = pickFile();
-    fireEvent.change(screen.getByLabelText('指定清单（可选）'), {
+    fireEvent.change(screen.getByLabelText('指定入库清单（可选）'), {
       target: { value: 'm-1' },
     });
     fireEvent.click(screen.getByRole('button', { name: '上传验收单' }));
@@ -356,7 +356,7 @@ describe('ShipyardAcceptance', () => {
     pickFile();
     fireEvent.click(screen.getByRole('button', { name: '上传验收单' }));
 
-    expect(await screen.findByText('该验收单已上传过，请勿重复上传。')).toBeInTheDocument();
+    expect(await screen.findByText('该验收单已上传过 → 在列表中找到它，请勿重复上传。')).toBeInTheDocument();
     expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
     expect(screen.queryByText(/duplicate_acceptance_sheet/)).toBeNull();
   });
@@ -463,7 +463,7 @@ describe('ShipyardAcceptance', () => {
     fireEvent.click(screen.getByRole('button', { name: '修正' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByText('没有修改。')).toBeInTheDocument();
+    expect(await screen.findByText('没有修改 → 先改一处内容再保存。')).toBeInTheDocument();
     expect(api.patch).not.toHaveBeenCalled();
   });
 
@@ -482,7 +482,7 @@ describe('ShipyardAcceptance', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByText('修正内容不合法，请检查后重试。')).toBeInTheDocument();
+    expect(await screen.findByText('修正内容不合法 → 检查必填数量后重试。')).toBeInTheDocument();
     expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
     expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
     expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
@@ -543,7 +543,7 @@ describe('ShipyardAcceptance', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByText('修正说明不能超过 500 个字符。')).toBeInTheDocument();
+    expect(await screen.findByText('修正说明不能超过 500 个字符 → 删减后重新保存。')).toBeInTheDocument();
     expect(api.patch).not.toHaveBeenCalled();
     expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
   });
@@ -608,7 +608,7 @@ describe('ShipyardAcceptance', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByText('验收单不存在或已被删除。')).toBeInTheDocument();
+    expect(await screen.findByText('验收单不存在或已被删除 → 刷新列表后重试。')).toBeInTheDocument();
     expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
     expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
   });
@@ -628,23 +628,23 @@ describe('ShipyardAcceptance', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    expect(await screen.findByText('当前账号没有操作到货验收单的权限。')).toBeInTheDocument();
+    expect(await screen.findByText('当前账号没有到货验收单权限 → 联系船厂主管开通权限。')).toBeInTheDocument();
     expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
     expect(screen.getByLabelText('供应商')).toHaveValue('新供应商');
   });
 
-  it('点击对比清单请求差异端点并渲染 totals、三类差异行与中文徽标', async () => {
+  it('点击对比入库清单请求差异端点并渲染 totals、三类差异行与中文徽标', async () => {
     mockApi();
     await openDetail();
 
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
     await waitFor(() => expect(api.get).toHaveBeenCalledWith(
       '/shipyard/inbound/acceptance-sheets/s-1/differences',
     ));
 
-    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
     const totals = within(diff).getByTestId('acceptance-diff-totals');
-    expect(within(totals).getByText('清单数量')).toBeInTheDocument();
+    expect(within(totals).getByText('入库清单数量')).toBeInTheDocument();
     expect(within(totals).getByText('1020.000')).toBeInTheDocument();
     expect(within(totals).getByText('验收数量')).toBeInTheDocument();
     expect(within(totals).getByText('22.000')).toBeInTheDocument();
@@ -654,7 +654,7 @@ describe('ShipyardAcceptance', () => {
     expect(within(totals).getByText('3')).toBeInTheDocument();
 
     expect(within(diff).getByText('数量不符')).toBeInTheDocument();
-    expect(within(diff).getByText('清单有、验收单无')).toBeInTheDocument();
+    expect(within(diff).getByText('入库清单有、验收单无')).toBeInTheDocument();
     expect(within(diff).getByText('验收单多出')).toBeInTheDocument();
     expect(within(diff).getByText('IN-001')).toBeInTheDocument();
     expect(within(diff).getByText('第 2 行数量缺失，已用合格数量代替供货量。'))
@@ -664,9 +664,9 @@ describe('ShipyardAcceptance', () => {
   it('差异数量按契约字符串原样渲染，不做数字格式化', async () => {
     mockApi();
     await openDetail();
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
     expect(within(diff).getByText('-2.000')).toBeInTheDocument();
     expect(within(diff).getByText('1000.000')).toBeInTheDocument();
     expect(within(diff).getByText('-1000.000')).toBeInTheDocument();
@@ -680,7 +680,7 @@ describe('ShipyardAcceptance', () => {
     expect(within(diff).queryByText('-998')).toBeNull();
   });
 
-  it('未匹配清单时展示空态与 warnings 原文，不渲染清单号', async () => {
+  it('未匹配入库清单时展示空态与 warnings 原文，不渲染清单号', async () => {
     mockApi({
       differences: {
         matched_manifest: null,
@@ -695,14 +695,14 @@ describe('ShipyardAcceptance', () => {
       },
     });
     await openDetail();
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
     const totals = within(diff).getByTestId('acceptance-diff-totals');
     // A zero must still render: displayValue must not turn 0 into an em dash.
     expect(within(totals).getAllByText('0.000')).toHaveLength(3);
     expect(within(totals).getByText('0')).toBeInTheDocument();
-    expect(within(diff).getByText('未匹配清单')).toBeInTheDocument();
+    expect(within(diff).getByText('未匹配入库清单')).toBeInTheDocument();
     expect(within(diff).getByText('清单未匹配，仅按验收单数量统计。')).toBeInTheDocument();
     expect(within(diff).getByText('无差异')).toBeInTheDocument();
     expect(within(diff).queryByText('IN-001')).toBeNull();
@@ -717,9 +717,9 @@ describe('ShipyardAcceptance', () => {
       },
     });
     await openDetail();
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    expect(await screen.findByText('操作失败，请稍后重试。')).toBeInTheDocument();
+    expect(await screen.findByText('操作失败 → 稍后重试，仍失败请刷新页面。')).toBeInTheDocument();
     expect(screen.queryByText(/RAW BACKEND MESSAGE/)).toBeNull();
     expect(screen.getByText('AC-001')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '修正' })).toBeInTheDocument();
@@ -728,12 +728,12 @@ describe('ShipyardAcceptance', () => {
   it('差异端点对 sheet_id 做 encodeURIComponent', async () => {
     mockApi({ detail: { ...detailSheet, sheet_id: 's/1' } });
     await openDetail();
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
     await waitFor(() => expect(api.get).toHaveBeenCalledWith(
       '/shipyard/inbound/acceptance-sheets/s%2F1/differences',
     ));
-    expect(await screen.findByRole('region', { name: '与清单差异' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: '与入库清单差异' })).toBeInTheDocument();
   });
 
   it('修正保存成功后差异被重新拉取', async () => {
@@ -749,8 +749,8 @@ describe('ShipyardAcceptance', () => {
       .filter((path) => path.endsWith('/differences'));
 
     await openDetail();
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
-    await screen.findByRole('region', { name: '与清单差异' });
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
+    await screen.findByRole('region', { name: '与入库清单差异' });
     await waitFor(() => expect(diffCalls()).toHaveLength(1));
 
     fireEvent.click(screen.getByRole('button', { name: '修正' }));
@@ -818,7 +818,7 @@ describe('ShipyardAcceptance', () => {
     });
 
     await openDetail();
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
     await waitFor(() => expect(resolveFirst).toBeTypeOf('function'));
 
     // Close and reopen the same sheet, then ask for the diff again: only the
@@ -828,13 +828,13 @@ describe('ShipyardAcceptance', () => {
     fireEvent.click(screen.getByText('DN-001'));
     await screen.findByText('验收单 DN-001');
     await screen.findByText('AC-001');
-    fireEvent.click(screen.getByRole('button', { name: '对比清单' }));
+    fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    const diff = await screen.findByRole('region', { name: '与清单差异' });
+    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
     expect(within(diff).getByText('IN-002')).toBeInTheDocument();
     expect(within(diff).getByText('99.000')).toBeInTheDocument();
     // The second response settled, so the entry button is usable again.
-    expect(screen.getByRole('button', { name: '对比清单' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
 
     // The first (stale) load from the previous modal resolves late.
     await act(async () => {
@@ -846,6 +846,6 @@ describe('ShipyardAcceptance', () => {
     expect(within(diff).getByText('99.000')).toBeInTheDocument();
     expect(within(diff).queryByText('IN-001')).toBeNull();
     expect(within(diff).queryByText('1020.000')).toBeNull();
-    expect(screen.getByRole('button', { name: '对比清单' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
   });
 });
