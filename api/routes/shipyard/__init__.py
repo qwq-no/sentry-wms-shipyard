@@ -83,4 +83,5 @@ from routes.shipyard import (  # noqa: F401
     outbound_reversal,
     receipt_exceptions,
     receipts,
+    reports,
 )

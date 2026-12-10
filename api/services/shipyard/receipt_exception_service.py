@@ -466,13 +466,15 @@ def _upsert_line(
                     (exception_id, line_kind, delivery_note_no, material_code,
                      item_spec, planned_quantity, accepted_quantity,
                      rejected_quantity, rejected_reason, received_quantity,
-                     inbound_line_id, ticket_id, shortage_status)
+                     inbound_line_id, ticket_id, shortage_status,
+                     manufacturer_name, ship_no)
                 VALUES
                     (:exception_id, :line_kind, :delivery_note_no,
                      :material_code, :item_spec, :planned_quantity,
                      :accepted_quantity, :rejected_quantity, :rejected_reason,
                      :received_quantity, CAST(:inbound_line_id AS uuid),
-                     CAST(:ticket_id AS uuid), :shortage_status)
+                     CAST(:ticket_id AS uuid), :shortage_status,
+                     :manufacturer_name, :ship_no)
                 RETURNING line_id
                 """
             ),
@@ -538,6 +540,35 @@ def _manifest_plan(db, manifest_id: str) -> dict[str, Decimal]:
     return plan
 
 
+def _manifest_manufacturers(db, manifest_id: str) -> dict[str, str | None]:
+    """Unique manufacturer per material code inside one manifest (B34 / D-22).
+
+    A material code can legitimately appear under more than one manufacturer in
+    the same manifest; those stay unattributed (``None``) rather than guessing.
+    """
+    rows = db.execute(
+        text(
+            """
+            SELECT material_code, manufacturer_name
+              FROM shipyard_inbound_lines
+             WHERE manifest_id = :manifest_id
+               AND material_code IS NOT NULL
+            """
+        ),
+        {"manifest_id": manifest_id},
+    ).fetchall()
+    seen: dict[str, set[str]] = {}
+    for row in rows:
+        code = _text(row.material_code)
+        if code is None:
+            continue
+        seen.setdefault(code, set()).add(_text(row.manufacturer_name) or "")
+    return {
+        code: (next(iter(names)) or None) if len(names) == 1 else None
+        for code, names in seen.items()
+    }
+
+
 def _manifest_state(db, manifest_id: str):
     return db.execute(
         text(
@@ -580,6 +611,7 @@ def _material_line_values(
     *,
     plan: dict[str, Decimal],
     delivery_note_no: str | None,
+    manufacturers: dict[str, str | None],
 ) -> dict[str, Any]:
     # D-19 keeps the quality verdict on the material row: accepted is the
     # qualified quantity, falling back to the supplied quantity when the sheet
@@ -587,9 +619,10 @@ def _material_line_values(
     accepted = item.get("qualified_quantity")
     if accepted is None:
         accepted = item.get("supplied_quantity")
+    material_code = _text(item.get("material_code"))
     return {
         "delivery_note_no": delivery_note_no,
-        "material_code": _text(item.get("material_code")),
+        "material_code": material_code,
         "item_spec": _text(item.get("item_spec")),
         "planned_quantity": plan.get(
             _material_key(
@@ -605,6 +638,12 @@ def _material_line_values(
         "inbound_line_id": None,
         "ticket_id": None,
         "shortage_status": None,
+        # B34: a material row only carries the manufacturer when the manifest
+        # has exactly one for that material code; it has no single ship.
+        "manufacturer_name": (
+            manufacturers.get(material_code) if material_code else None
+        ),
+        "ship_no": None,
     }
 
 
@@ -680,6 +719,7 @@ def record_acceptance_exception(db, *, sheet_id: str, actor: str) -> dict[str, A
         return None
 
     plan = _manifest_plan(db, manifest_id)
+    manufacturers = _manifest_manufacturers(db, manifest_id)
     existing = _existing_lines(db, target["exception_id"])
     changed = 0
     for item in parsed.get("items") or []:
@@ -689,6 +729,7 @@ def record_acceptance_exception(db, *, sheet_id: str, actor: str) -> dict[str, A
             item,
             plan=plan,
             delivery_note_no=delivery_note_no,
+            manufacturers=manufacturers,
         )
         key = _line_key(
             LINE_KIND_MATERIAL,
@@ -730,7 +771,7 @@ def record_ticket_receipt_exception(
             """
             SELECT t.ticket_id, t.received_quantity, t.shortage_status,
                    l.line_id, l.delivery_note_no, l.material_code, l.item_spec,
-                   l.declared_quantity,
+                   l.declared_quantity, l.ship_no, l.manufacturer_name,
                    m.manifest_id, m.manifest_no, m.warehouse_id,
                    m.status AS manifest_status
               FROM shipyard_cargo_tickets t
@@ -771,6 +812,10 @@ def record_ticket_receipt_exception(
         "inbound_line_id": str(row.line_id),
         "ticket_id": str(row.ticket_id),
         "shortage_status": row.shortage_status,
+        # B34: the ticket row inherits its ship and manufacturer from the
+        # manifest line it was split from.
+        "manufacturer_name": _text(row.manufacturer_name),
+        "ship_no": _text(row.ship_no),
     }
     key = _line_key(
         LINE_KIND_TICKET,

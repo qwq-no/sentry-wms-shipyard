@@ -3243,3 +3243,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_receipt_exception_line_key
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_receipt_exception_line_exception
     ON shipyard_receipt_exception_lines (exception_id, line_kind);
+
+-- mig 096: label mismatches (错件记录, D-23) and exception-line attribution
+-- (厂家 / 船号, D-22).
+ALTER TABLE shipyard_receipt_exception_lines
+    ADD COLUMN IF NOT EXISTS manufacturer_name VARCHAR(200),
+    ADD COLUMN IF NOT EXISTS ship_no VARCHAR(64);
+
+CREATE TABLE IF NOT EXISTS shipyard_label_mismatches (
+    mismatch_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    warehouse_id      INT NOT NULL REFERENCES warehouses(warehouse_id),
+    ticket_id         UUID NOT NULL
+                          REFERENCES shipyard_cargo_tickets(ticket_id),
+    manifest_id       UUID NOT NULL
+                          REFERENCES shipyard_inbound_manifests(manifest_id),
+    ship_no           VARCHAR(64),
+    manufacturer_name VARCHAR(200),
+    scanned_fields    JSONB NOT NULL DEFAULT '{}'::jsonb,
+    expected_fields   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    actor             VARCHAR(100) NOT NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_warehouse
+    ON shipyard_label_mismatches (warehouse_id, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_manufacturer
+    ON shipyard_label_mismatches (manufacturer_name, created_at);

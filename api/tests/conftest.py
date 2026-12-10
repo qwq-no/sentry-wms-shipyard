@@ -119,6 +119,7 @@ ALL_TABLES = [
     "shipyard_outbound_manifests",
     "shipyard_stock_ledger",
     "shipyard_receipt_pallets",
+    "shipyard_label_mismatches",
     "shipyard_receipts",
     "shipyard_pallet_units",
     "shipyard_ticket_moves",

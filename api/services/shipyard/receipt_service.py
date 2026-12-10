@@ -279,6 +279,39 @@ def _scan_field_mismatches(
     return mismatches
 
 
+def _label_mismatch_payload(context, scan, details, actor: str) -> dict[str, Any]:
+    """Shape the D-23 record for the "吊牌字段与票货不一致" rejection.
+
+    It rides on the exception object (``exc.label_mismatch``) instead of the
+    response body, so the rejection the operator sees stays byte-identical.
+    """
+    mismatches = details.get("mismatches") or []
+    scanned: dict[str, Any] = {}
+    expected: dict[str, Any] = {}
+    fields: list[str] = []
+    for item in mismatches:
+        field = item.get("field")
+        if not field:
+            continue
+        fields.append(field)
+        scanned[field] = item.get("actual")
+        expected[field] = item.get("expected")
+    return {
+        "warehouse_id": int(context.warehouse_id),
+        "ticket_id": str(context.ticket_id),
+        "manifest_id": str(context.manifest_id),
+        "ship_no": getattr(scan, "ship_no", None) or context.ship_no,
+        "manufacturer_name": (
+            getattr(scan, "manufacturer_name", None)
+            or context.expected_manufacturer_name
+        ),
+        "scanned_fields": scanned,
+        "expected_fields": expected,
+        "fields": fields,
+        "actor": actor,
+    }
+
+
 def _validate_scan_fields(
     context,
     scan,
@@ -1153,7 +1186,14 @@ def confirm_ticket_receipt(
                 },
             )
         effective_scan = recognition_scan_view(recognition, suffix=suffix)
-        _validate_scan_fields(context, effective_scan)
+        try:
+            _validate_scan_fields(context, effective_scan)
+        except PalletValidationError as exc:
+            # D-23: remember the rejection, still reject with the same error.
+            exc.label_mismatch = _label_mismatch_payload(
+                context, effective_scan, exc.details, received_by
+            )
+            raise
         required_mismatches: list[dict[str, Any]] = []
         append_required_field_mismatches(
             required_mismatches,

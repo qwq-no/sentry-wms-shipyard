@@ -41,6 +41,10 @@ LINE_COLUMNS = {
     "inbound_line_id": ("uuid", "YES"),
     "ticket_id": ("uuid", "YES"),
     "shortage_status": ("character varying", "YES"),
+    # B34 / mig 096 added the D-22 attribution columns; 095 itself is unchanged
+    # and still idempotent, so the table now carries these two extra columns.
+    "manufacturer_name": ("character varying", "YES"),
+    "ship_no": ("character varying", "YES"),
 }
 
 

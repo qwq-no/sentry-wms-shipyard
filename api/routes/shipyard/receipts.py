@@ -16,6 +16,10 @@ from schemas.shipyard import (
     ReceiveTicketRequest,
     ShortageReportRequest,
 )
+from services.shipyard.errors import PalletValidationError
+from services.shipyard.label_mismatch_service import (
+    try_record_label_mismatch,
+)
 from services.shipyard.receipt_exception_service import (
     try_record_ticket_receipt_exception,
 )
@@ -93,12 +97,22 @@ def receive_inbound_ticket(ticket_id, validated):
     _context, ok, denied = _check_ticket_access(ticket_id)
     if not ok:
         return denied
-    payload = confirm_ticket_receipt(
-        g.db,
-        ticket_id=str(ticket_id),
-        validated=validated,
-        received_by=g.current_user["username"],
-    )
+    try:
+        payload = confirm_ticket_receipt(
+            g.db,
+            ticket_id=str(ticket_id),
+            validated=validated,
+            received_by=g.current_user["username"],
+        )
+    except PalletValidationError as exc:
+        # D-23: a rejected receipt is still rejected exactly as before; the
+        # mismatch record is written afterwards, in its own session (the
+        # rollback releases the ticket row lock the insert needs).
+        mismatch = getattr(exc, "label_mismatch", None)
+        if mismatch is not None:
+            g.db.rollback()
+            try_record_label_mismatch(mismatch)
+        raise
     # D-19: the first confirmed receipt opens/backfills the manifest exception.
     try_record_ticket_receipt_exception(
         g.db,
