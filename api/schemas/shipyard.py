@@ -478,3 +478,53 @@ class ResolveOutboundReversalRequest(BaseModel):
             return None
         note = value.strip()
         return note or None
+
+
+class CreateCountSessionRequest(BaseModel):
+    """Open one cycle count for a first-level zone (盘点, B28)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    warehouse_id: int = Field(..., gt=0)
+    zone_id: int = Field(..., gt=0)
+    note: str | None = Field(None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def strip_count_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        note = value.strip()
+        return note or None
+
+
+class CountLineEntry(BaseModel):
+    """One counted quantity inside a bulk line update."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_id: UUID
+    counted_quantity: Decimal | None = Field(
+        None, ge=0, max_digits=18, decimal_places=3
+    )
+    note: str | None = Field(None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def strip_line_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        note = value.strip()
+        return note or None
+
+
+class UpdateCountLinesRequest(BaseModel):
+    """Record counted quantities on a DRAFT count (盘点录入, B28).
+
+    A null ``counted_quantity`` means "not counted yet", which keeps the
+    session out of SUBMITTED. Only lines belonging to the count may be sent.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[CountLineEntry] = Field(..., min_length=1, max_length=500)

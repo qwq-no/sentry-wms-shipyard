@@ -180,3 +180,31 @@ class TicketMoveNoopError(ShipyardConflictError):
 
 class DuplicateAcceptanceSheetError(ShipyardConflictError):
     code = "duplicate_acceptance_sheet"
+
+
+class ZoneNotFoundError(ShipyardNotFoundError):
+    code = "zone_not_found"
+
+
+class ShipyardCountNotFoundError(ShipyardNotFoundError):
+    code = "shipyard_count_not_found"
+
+
+class CountNotEditableError(ShipyardStateError):
+    code = "count_not_editable"
+
+
+class CountStateConflictError(ShipyardStateError):
+    code = "count_state_conflict"
+
+
+class CountLinesIncompleteError(ShipyardStateError):
+    code = "count_lines_incomplete"
+
+
+class CountWouldGoNegativeError(ShipyardStateError):
+    code = "count_would_go_negative"
+
+
+class InvalidCountLineError(ShipyardValidationError):
+    code = "invalid_count_line"
