@@ -5,6 +5,7 @@ vi.mock('../api.js', () => ({
   api: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
     postForm: vi.fn(),
   },
 }));
@@ -640,5 +641,360 @@ describe('ShipyardInventory ticket move', () => {
 
     expect(await screen.findByText('当前账号没有改派权限。')).toBeInTheDocument();
     expect(screen.queryByText(/Permission denied/)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B29 · shipyard counts
+// ---------------------------------------------------------------------------
+
+const countSession = {
+  count_id: 'c-1',
+  warehouse_id: 1,
+  zone_id: 11,
+  zone_code: 'A',
+  zone_name: 'A 区',
+  status: 'DRAFT',
+  note: '月度盘点',
+  line_count: 2,
+  variance_count: 0,
+  created_by: 'shipyard_manager',
+  created_at: '2026-12-10T14:40:00+08:00',
+  submitted_by: null,
+  submitted_at: null,
+  resolved_by: null,
+  resolved_at: null,
+};
+
+const countLines = [
+  {
+    line_id: 'line-1',
+    ticket_id: 't-1',
+    ticket_no: 'SY-001',
+    bin_id: 5,
+    location_path: 'A 区 / A-01',
+    expected_quantity: '5.000',
+    counted_quantity: null,
+    variance_quantity: null,
+    note: null,
+  },
+  {
+    line_id: 'line-2',
+    ticket_id: 't-2',
+    ticket_no: 'SY-002',
+    bin_id: 6,
+    location_path: 'A 区 / A-02',
+    expected_quantity: '2.000',
+    counted_quantity: '2.000',
+    variance_quantity: null,
+    note: null,
+  },
+];
+
+function countDetail(overrides = {}) {
+  return { session: { ...countSession, ...overrides }, lines: countLines };
+}
+
+function countsPathCalls() {
+  return api.get.mock.calls
+    .map((call) => call[0])
+    .filter((path) => String(path).startsWith('/shipyard/inventory/counts?'));
+}
+
+function mockCountsApi({
+  counts = [{ ...countSession }],
+  total = 1,
+  countsFailFirst = false,
+  detail = countDetail(),
+} = {}) {
+  let countsCalls = 0;
+  api.get.mockImplementation((path) => {
+    if (path.startsWith('/shipyard/inventory/summary?')) return okJson(summaryPayload);
+    if (path.startsWith('/shipyard/inventory/counts?')) {
+      countsCalls += 1;
+      if (countsFailFirst && countsCalls === 1) return errorJson('counts_boom', 500);
+      return okJson({ items: counts, total, limit: 50, offset: 0 });
+    }
+    if (/^\/shipyard\/inventory\/counts\/[^/]+\?/.test(path)) return okJson(detail);
+    if (path.startsWith('/shipyard/inventory/tickets/')) return okJson(detailPayload);
+    if (path.startsWith('/shipyard/inventory/tickets?')) {
+      return okJson({ items: [ticketPayload], total: 1, limit: 50, offset: 0 });
+    }
+    return okJson({});
+  });
+}
+
+async function renderCounts(options = {}) {
+  mockCountsApi(options);
+  const view = render(<ShipyardInventory />);
+  await screen.findAllByText('A / A 区');
+  return view;
+}
+
+async function openCountDetailRow() {
+  fireEvent.click(await screen.findByText('shipyard_manager'));
+  await screen.findByText('盘点单 A / A 区');
+}
+
+async function openCountCreate() {
+  fireEvent.click(await screen.findByRole('button', { name: '发起盘点' }));
+  await screen.findByLabelText('盘点区域');
+}
+
+describe('ShipyardInventory counts', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    warehouseState.warehouseId = 1;
+    authState.role = 'ADMIN';
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('发起盘点入口按角色显隐', async () => {
+    const view = await renderCounts();
+    expect(await screen.findByRole('button', { name: '发起盘点' })).toBeInTheDocument();
+
+    view.unmount();
+    vi.clearAllMocks();
+    authState.role = 'VIEWER';
+    await renderCounts();
+    expect(screen.queryByRole('button', { name: '发起盘点' })).toBeNull();
+  });
+
+  it('发起盘点：POST 路径与 body 正确，201 后进入详情', async () => {
+    await renderCounts();
+    await openCountCreate();
+
+    fireEvent.change(screen.getByLabelText('盘点区域'), { target: { value: '11' } });
+    fireEvent.change(screen.getByLabelText('备注'), { target: { value: '  月度盘点  ' } });
+    api.post.mockResolvedValueOnce(okPost(countDetail()));
+    fireEvent.click(screen.getByRole('button', { name: '创建盘点单' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/shipyard/inventory/counts', {
+      warehouse_id: 1,
+      zone_id: 11,
+      note: '月度盘点',
+    });
+    expect(await screen.findByText('盘点单 A / A 区')).toBeInTheDocument();
+  });
+
+  it('建单返回 lines 为空时提示该区域暂无可盘票货，不进入详情', async () => {
+    await renderCounts();
+    await openCountCreate();
+
+    fireEvent.change(screen.getByLabelText('盘点区域'), { target: { value: '11' } });
+    api.post.mockResolvedValueOnce(okPost({
+      session: { ...countSession, line_count: 0 },
+      lines: [],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: '创建盘点单' }));
+
+    expect(await screen.findByText('该区域暂无可盘票货。')).toBeInTheDocument();
+    expect(screen.queryByText('盘点单 A / A 区')).toBeNull();
+    // No note typed: the key is omitted instead of being sent as "".
+    expect(api.post).toHaveBeenCalledWith('/shipyard/inventory/counts', {
+      warehouse_id: 1,
+      zone_id: 11,
+    });
+  });
+
+  it('录入实盘：只提交改动行，清空的行发 null', async () => {
+    await renderCounts();
+    await openCountDetailRow();
+
+    fireEvent.change(await screen.findByLabelText('实盘数量 SY-001'), {
+      target: { value: '4.5' },
+    });
+    fireEvent.change(screen.getByLabelText('实盘数量 SY-002'), { target: { value: '' } });
+    api.put.mockResolvedValueOnce(okPost(countDetail()));
+    fireEvent.click(screen.getByRole('button', { name: '保存实盘' }));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put).toHaveBeenCalledWith(
+      '/shipyard/inventory/counts/c-1/lines?warehouse_id=1',
+      {
+        lines: [
+          { line_id: 'line-1', counted_quantity: 4.5 },
+          { line_id: 'line-2', counted_quantity: null },
+        ],
+      },
+    );
+    expect(await screen.findByText('实盘数已保存。')).toBeInTheDocument();
+  });
+
+  it('实盘数非法时前端拦截，不发 PUT', async () => {
+    await renderCounts();
+    await openCountDetailRow();
+
+    fireEvent.change(await screen.findByLabelText('实盘数量 SY-001'), {
+      target: { value: '1.2345' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存实盘' }));
+
+    expect(
+      await screen.findByText('实盘数必须是不小于 0 的数字，最多 3 位小数。'),
+    ).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('提交复核：成功后就地刷新状态并重新拉列表', async () => {
+    await renderCounts();
+    await openCountDetailRow();
+    expect(countsPathCalls().length).toBe(1);
+
+    api.post.mockResolvedValueOnce(okPost({
+      session: {
+        ...countSession,
+        status: 'SUBMITTED',
+        submitted_by: 'shipyard_manager',
+        submitted_at: '2026-12-10T15:00:00+08:00',
+      },
+      lines: countLines,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: '提交复核' }));
+
+    expect(await screen.findByText('已提交复核，明细已锁定。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认调整' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '提交复核' })).toBeNull();
+    expect(api.post).toHaveBeenCalledWith(
+      '/shipyard/inventory/counts/c-1/submit?warehouse_id=1',
+    );
+    await waitFor(() => expect(countsPathCalls().length).toBe(2));
+  });
+
+  it('409 count_lines_incomplete：提示缺行数量并高亮对应行', async () => {
+    await renderCounts();
+    await openCountDetailRow();
+
+    api.post.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'count_lines_incomplete',
+        missing_lines: 1,
+        line_ids: ['line-1'],
+      }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '提交复核' }));
+
+    expect(await screen.findByText('还有 1 行未录入实盘。')).toBeInTheDocument();
+    expect(screen.getByTestId('count-line-line-1')).toHaveAttribute('data-missing', 'true');
+    expect(screen.getByTestId('count-line-line-2')).not.toHaveAttribute('data-missing');
+    expect(screen.queryByText(/count_lines_incomplete/)).toBeNull();
+  });
+
+  it('确认调整需二次确认，成功后展示 applied/skipped', async () => {
+    await renderCounts({
+      detail: countDetail({
+        status: 'SUBMITTED',
+        submitted_at: '2026-12-10T15:00:00+08:00',
+      }),
+    });
+    await openCountDetailRow();
+
+    fireEvent.click(await screen.findByRole('button', { name: '确认调整' }));
+    expect(await screen.findByTestId('count-confirm')).toBeInTheDocument();
+    expect(
+      screen.getByText('确认后将按账面差异写入 ADJUSTMENT 流水并覆盖库存，操作不可撤销。'),
+    ).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    api.post.mockResolvedValueOnce(okPost({
+      session: {
+        ...countSession,
+        status: 'APPROVED',
+        variance_count: 1,
+        resolved_by: 'shipyard_manager',
+        resolved_at: '2026-12-10T16:00:00+08:00',
+      },
+      applied: [
+        { line_id: 'line-1', ticket_no: 'SY-001', variance: '-0.500', on_hand_quantity: '4.500' },
+      ],
+      skipped: 1,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    expect(await screen.findByText('已调整 1 行，跳过 1 行。')).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith(
+      '/shipyard/inventory/counts/c-1/approve?warehouse_id=1',
+    );
+    expect(screen.queryByRole('button', { name: '确认调整' })).toBeNull();
+  });
+
+  it('取消盘点：二次确认后调用 cancel 并提示', async () => {
+    await renderCounts();
+    await openCountDetailRow();
+
+    fireEvent.click(await screen.findByRole('button', { name: '取消盘点' }));
+    expect(
+      await screen.findByText('取消后本次盘点作废，不会写入任何库存流水。'),
+    ).toBeInTheDocument();
+
+    api.post.mockResolvedValueOnce(okPost(countDetail({
+      status: 'CANCELLED',
+      resolved_at: '2026-12-10T16:00:00+08:00',
+    })));
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    expect(await screen.findByText('盘点已取消。')).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith(
+      '/shipyard/inventory/counts/c-1/cancel?warehouse_id=1',
+    );
+    expect(screen.queryByRole('button', { name: '取消盘点' })).toBeNull();
+  });
+
+  it('只读角色只能看：无入口、无录入框、无写按钮', async () => {
+    authState.role = 'VIEWER';
+    await renderCounts();
+
+    expect(screen.queryByRole('button', { name: '发起盘点' })).toBeNull();
+    await openCountDetailRow();
+    expect(screen.getByText('SY-001')).toBeInTheDocument();
+    expect(screen.queryByLabelText('实盘数量 SY-001')).toBeNull();
+    expect(screen.queryByRole('button', { name: '保存实盘' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '提交复核' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '取消盘点' })).toBeNull();
+  });
+
+  it('盘点列表渲染状态徽标，超过一页时给加载更多', async () => {
+    await renderCounts({
+      counts: [{
+        ...countSession,
+        status: 'APPROVED',
+        variance_count: 1,
+        resolved_at: '2026-12-10T16:00:00+08:00',
+      }],
+      total: 60,
+    });
+
+    expect(await screen.findByText('已确认')).toBeInTheDocument();
+    expect(screen.getByText('差异行数')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+
+    await waitFor(() => expect(countsPathCalls().length).toBe(2));
+    expect(countsPathCalls()[1]).toContain('limit=100');
+  });
+
+  it('盘点列表加载失败时显示错误与重试，重试后恢复', async () => {
+    await renderCounts({ countsFailFirst: true });
+
+    expect(await screen.findByText('查询失败，请稍后重试。')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    expect(await screen.findByText('草稿')).toBeInTheDocument();
+    expect(countsPathCalls().length).toBe(2);
+  });
+
+  it('切换仓库：关闭盘点详情并按新仓库重拉列表', async () => {
+    const view = await renderCounts();
+    await openCountDetailRow();
+
+    warehouseState.warehouseId = 2;
+    view.rerender(<ShipyardInventory />);
+
+    expect(screen.queryByText('盘点单 A / A 区')).toBeNull();
+    await waitFor(() => {
+      expect(countsPathCalls().some((path) => path.includes('warehouse_id=2'))).toBe(true);
+    });
   });
 });

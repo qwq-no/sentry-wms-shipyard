@@ -4,6 +4,8 @@ import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import ShipyardCountCreateModal from '../components/ShipyardCountCreateModal.jsx';
+import ShipyardCountDetailModal from '../components/ShipyardCountDetailModal.jsx';
 import TicketMoveModal from '../components/TicketMoveModal.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
 import { useAuth } from '../auth.jsx';
@@ -17,6 +19,20 @@ const SEARCH_DEBOUNCE_MS = 300;
 const MOVE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
 // Only stock that is physically on a bin can be moved.
 const MOVEABLE_STATUSES = ['IN_STOCK', 'PARTIAL'];
+
+// Shipyard count sessions (B29). The list is fetched with server-side paging:
+// 50 rows at a time, growing by 50 up to the backend's limit of 200.
+const COUNT_PAGE_SIZE = 50;
+const COUNT_MAX_LIMIT = 200;
+
+// Tag colours for the four count states. `CANCELLED` is grey, `APPROVED` green;
+// the badge text comes from i18n, the codes themselves are never shown.
+const COUNT_STATUS_TAG = {
+  DRAFT: 'tag-info',
+  SUBMITTED: 'tag-warning',
+  APPROVED: 'tag-success',
+  CANCELLED: 'tag-gray',
+};
 
 // Fixed enum mirrored from api/services/shipyard/inventory_query_service.py
 // TICKET_STATUSES. The codes are sent verbatim and shown verbatim: the yard
@@ -76,6 +92,7 @@ export default function ShipyardInventory() {
   // drops itself if a newer one started meanwhile.
   const summaryRequestRef = useRef(0);
   const listRequestRef = useRef(0);
+  const countsRequestRef = useRef(0);
 
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -108,6 +125,17 @@ export default function ShipyardInventory() {
   const [listNonce, setListNonce] = useState(0);
   const [notice, setNotice] = useState(null);
 
+  // Shipyard counts: the list, the "start a count" modal and the detail sheet.
+  // The list is keyed on `warehouseId|limit|nonce`; a response whose key no
+  // longer matches the current one is never rendered, so a late reply cannot
+  // resurrect the previous warehouse's rows.
+  const [countsLimit, setCountsLimit] = useState(COUNT_PAGE_SIZE);
+  const [countsNonce, setCountsNonce] = useState(0);
+  const [countsData, setCountsData] = useState(null);
+  const [countCreateOpen, setCountCreateOpen] = useState(false);
+  const [countDetail, setCountDetail] = useState(null);
+  const [countNotice, setCountNotice] = useState(null);
+
   // Switching warehouse clears synchronously during render (React's documented
   // "adjust state when props change" pattern). The previous warehouse's rows
   // are gone before this render commits, so they can never be shown or clicked
@@ -133,7 +161,20 @@ export default function ShipyardInventory() {
     setNotice(null);
     setDetailNonce(0);
     setListNonce(0);
+    setCountsLimit(COUNT_PAGE_SIZE);
+    setCountsNonce(0);
+    setCountsData(null);
+    setCountCreateOpen(false);
+    setCountDetail(null);
+    setCountNotice(null);
   }
+
+  const countsKey = `${warehouseId}|${countsLimit}|${countsNonce}`;
+  const countsResult = countsData?.key === countsKey ? countsData : null;
+  const counts = Array.isArray(countsResult?.items) ? countsResult.items : [];
+  const countsTotal = Number.isFinite(countsResult?.total) ? countsResult.total : 0;
+  const countsError = countsResult?.error || '';
+  const countsLoading = !countsResult;
 
   const describeError = useCallback(async (response) => {
     let data = null;
@@ -263,6 +304,50 @@ export default function ShipyardInventory() {
     };
   }, [warehouseId, page, q, shipNo, status, zoneId, describeError, t, listNonce]);
 
+  // Count sessions (B29). Same deferral and cancellation rules as the ticket
+  // list; the key check on arrival is what makes a late reply harmless.
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    let cancelled = false;
+    const requestId = countsRequestRef.current + 1;
+    countsRequestRef.current = requestId;
+    const key = `${warehouseId}|${countsLimit}|${countsNonce}`;
+
+    const params = new URLSearchParams();
+    params.set('warehouse_id', String(warehouseId));
+    params.set('limit', String(countsLimit));
+    params.set('offset', '0');
+
+    Promise.resolve().then(() => {
+      if (cancelled || countsRequestRef.current !== requestId) return;
+      api.get(`/shipyard/inventory/counts?${params}`)
+        .then(async (response) => {
+          if (cancelled || countsRequestRef.current !== requestId) return;
+          if (!response?.ok) {
+            const message = await describeError(response);
+            if (cancelled || countsRequestRef.current !== requestId) return;
+            setCountsData({ key, error: message });
+            return;
+          }
+          const data = await response.json();
+          if (cancelled || countsRequestRef.current !== requestId) return;
+          setCountsData({
+            key,
+            items: Array.isArray(data?.items) ? data.items : [],
+            total: Number.isFinite(data?.total) ? data.total : 0,
+          });
+        })
+        .catch(() => {
+          if (cancelled || countsRequestRef.current !== requestId) return;
+          setCountsData({ key, error: t('shipyardInventory.count.listLoadFailed') });
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, countsLimit, countsNonce, describeError, t]);
+
   // Detail fetching is an effect keyed on the open ticket. Its cleanup fires on
   // unmount, on warehouse switch and when another row is opened, so a late
   // response can never touch state or reopen the modal.
@@ -363,6 +448,46 @@ export default function ShipyardInventory() {
     // its move history and the list (zone / location columns changed).
     setDetailNonce((value) => value + 1);
     setListNonce((value) => value + 1);
+  }
+
+  function openCountCreate() {
+    setCountNotice(null);
+    setCountCreateOpen(true);
+  }
+
+  function handleCountCreated(session) {
+    setCountCreateOpen(false);
+    setCountNotice(null);
+    setCountsNonce((value) => value + 1);
+    if (session?.count_id) {
+      setCountDetail({ countId: session.count_id, warehouseId });
+    }
+  }
+
+  function handleCountEmpty() {
+    setCountCreateOpen(false);
+    setCountsNonce((value) => value + 1);
+    setCountNotice({ type: 'warning', message: t('shipyardInventory.count.createEmptyLines') });
+  }
+
+  // Submit / approve / cancel change the row (status, variance count, resolved
+  // time), so the list is re-fetched through the nonce.
+  function handleCountChanged() {
+    setCountsNonce((value) => value + 1);
+  }
+
+  function openCountDetail(row) {
+    if (!row?.count_id || !warehouseId) return;
+    setCountDetail({ countId: row.count_id, warehouseId });
+  }
+
+  function retryCounts() {
+    setCountsData(null);
+    setCountsNonce((value) => value + 1);
+  }
+
+  function loadMoreCounts() {
+    setCountsLimit((value) => Math.min(value + COUNT_PAGE_SIZE, COUNT_MAX_LIMIT));
   }
 
   function handleSearchChange(event) {
@@ -483,6 +608,42 @@ export default function ShipyardInventory() {
     },
   ];
 
+  const countColumns = [
+    {
+      key: 'created_at',
+      label: t('shipyardInventory.count.columns.createdAt'),
+      mono: true,
+      render: (row) => formatDateTime(row.created_at),
+    },
+    {
+      key: 'zone_code',
+      label: t('shipyardInventory.count.columns.zone'),
+      render: (row) => zonePath(row),
+    },
+    {
+      key: 'status',
+      label: t('shipyardInventory.count.columns.status'),
+      render: (row) => (
+        <span className={`tag ${COUNT_STATUS_TAG[row.status] || 'tag-gray'}`}>
+          {t(`shipyardInventory.count.status.${row.status}`, { defaultValue: row.status })}
+        </span>
+      ),
+    },
+    { key: 'line_count', label: t('shipyardInventory.count.columns.lineCount') },
+    { key: 'variance_count', label: t('shipyardInventory.count.columns.varianceCount') },
+    {
+      key: 'created_by',
+      label: t('shipyardInventory.count.columns.createdBy'),
+      render: (row) => row.created_by || '—',
+    },
+    {
+      key: 'resolved_at',
+      label: t('shipyardInventory.count.columns.resolvedAt'),
+      mono: true,
+      render: (row) => formatDateTime(row.resolved_at),
+    },
+  ];
+
   const noticeNode = notice && (
     <div
       className={`shipyard-notice shipyard-notice-${notice.type}`}
@@ -490,6 +651,18 @@ export default function ShipyardInventory() {
     >
       <span>{notice.message}</span>
       <button type="button" className="btn btn-sm" onClick={() => setNotice(null)}>
+        {t('common.close')}
+      </button>
+    </div>
+  );
+
+  const countNoticeNode = countNotice && (
+    <div
+      className={`shipyard-notice shipyard-notice-${countNotice.type}`}
+      role="status"
+    >
+      <span>{countNotice.message}</span>
+      <button type="button" className="btn btn-sm" onClick={() => setCountNotice(null)}>
         {t('common.close')}
       </button>
     </div>
@@ -664,6 +837,61 @@ export default function ShipyardInventory() {
               />
             )}
           </section>
+
+          <section className="settings-section" style={{ marginTop: 24 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <h2>{t('shipyardInventory.count.title')}</h2>
+              {canWrite && (
+                <button type="button" className="btn btn-sm" onClick={openCountCreate}>
+                  {t('shipyardInventory.count.create')}
+                </button>
+              )}
+            </div>
+
+            {countNoticeNode}
+
+            {countsError && (
+              <div role="alert" className="form-error">
+                <div>{countsError}</div>
+                <button type="button" className="btn btn-sm" onClick={retryCounts}>
+                  {t('common.retry')}
+                </button>
+              </div>
+            )}
+
+            {!countsError && countsLoading && (
+              <div style={{ padding: 12, fontSize: 13, opacity: 0.6 }}>
+                {t('common.loading')}
+              </div>
+            )}
+
+            {!countsError && !countsLoading && (
+              <>
+                <DataTable
+                  rowKey="count_id"
+                  columns={countColumns}
+                  data={counts}
+                  onRowClick={openCountDetail}
+                  emptyMessage={t('shipyardInventory.count.listEmpty')}
+                  exportable={false}
+                />
+                {counts.length > 0 && counts.length < countsTotal && (
+                  <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn btn-sm" onClick={loadMoreCounts}>
+                      {t('shipyardInventory.count.loadMore')}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
         </>
       )}
 
@@ -763,6 +991,26 @@ export default function ShipyardInventory() {
           ticket={detailState.data}
           onClose={() => setMoveOpen(false)}
           onMoved={handleMoved}
+        />
+      )}
+
+      {countCreateOpen && (
+        <ShipyardCountCreateModal
+          warehouseId={warehouseId}
+          zones={zones}
+          onClose={() => setCountCreateOpen(false)}
+          onCreated={handleCountCreated}
+          onEmpty={handleCountEmpty}
+        />
+      )}
+
+      {countDetail && countDetail.warehouseId === warehouseId && (
+        <ShipyardCountDetailModal
+          countId={countDetail.countId}
+          warehouseId={warehouseId}
+          canWrite={canWrite}
+          onClose={() => setCountDetail(null)}
+          onChanged={handleCountChanged}
         />
       )}
     </div>
