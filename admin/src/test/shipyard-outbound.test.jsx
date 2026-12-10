@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -9,9 +9,31 @@ vi.mock('../api.js', () => ({
   },
 }));
 
-vi.mock('../warehouse.jsx', () => ({
-  useWarehouse: () => ({ warehouseId: 1 }),
-}));
+// The page is warehouse-scoped, so the hook has to be able to change value
+// mid-test (the reversal UI must reset when the operator switches warehouse).
+const mockWarehouse = vi.hoisted(() => ({ warehouseId: 1, listeners: new Set() }));
+
+vi.mock('../warehouse.jsx', async () => {
+  const React = await import('react');
+  return {
+    useWarehouse: () => {
+      const [, bump] = React.useState(0);
+      React.useEffect(() => {
+        const listener = () => bump((value) => value + 1);
+        mockWarehouse.listeners.add(listener);
+        return () => mockWarehouse.listeners.delete(listener);
+      }, []);
+      return { warehouseId: mockWarehouse.warehouseId };
+    },
+  };
+});
+
+function switchWarehouse(warehouseId) {
+  act(() => {
+    mockWarehouse.warehouseId = warehouseId;
+    mockWarehouse.listeners.forEach((listener) => listener());
+  });
+}
 
 const mockRole = vi.hoisted(() => ({ role: 'ADMIN' }));
 
@@ -283,11 +305,13 @@ describe('ShipyardOutbound', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRole.role = 'ADMIN';
+    mockWarehouse.warehouseId = 1;
     vi.mocked(api.get).mockImplementation((path) => {
       if (path.endsWith('/formal-manifests/formal-1')) {
         return okJson(formalDetail);
       }
       if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
       if (path.includes('/outbound/orders')) return okJson(formalOrders);
       return okJson({});
     });
@@ -1134,5 +1158,420 @@ describe('ShipyardOutbound', () => {
     expect(
       screen.queryByText('手工出库单 OB-PARTIAL-1 已创建。'),
     ).toBeNull();
+  });
+
+  const reversalOrderRow = {
+    outbound_order_id: 'order-rev',
+    outbound_order_no: 'OUT-REV',
+    factory_shipment_no: 'CX-REV',
+    line_count: 1,
+    task_count: 1,
+    pending_task_count: 0,
+    total_required_quantity: '4.000',
+    total_fulfilled_quantity: '4.000',
+    status: 'PENDING',
+  };
+
+  function reversalOrderDetail(status) {
+    return {
+      order: {
+        outbound_order_id: 'order-rev',
+        outbound_order_no: 'OUT-REV',
+        factory_shipment_no: 'CX-REV',
+        status: 'PENDING',
+      },
+      summary: { pending_task_count: 0, outbound_task_count: 1 },
+      tasks: [{
+        task_id: 'task-rev',
+        source_row_no: '1',
+        material_code: 'MAT-REV',
+        item_name: '撤销物料',
+        item_spec: 'S-REV',
+        ticket_no: 'T-REV',
+        location_path_snapshot: 'B 区 / B7',
+        planned_quantity: '4.000',
+        expected_tag_suffixes: ['1-1'],
+        status,
+        confirmation: status === 'OUTBOUND'
+          ? { outbound_by: 'op', outbound_at: '2026-12-10T09:00:00+08:00' }
+          : null,
+      }],
+    };
+  }
+
+  const activeReversal = {
+    reversal_id: 'rev-1',
+    status: 'ACTIVE',
+    warehouse_id: 1,
+    ticket_id: 'ticket-rev',
+    ticket_no: 'T-REV',
+    task_id: 'task-rev',
+    task_no: 'TASK-REV',
+    outbound_order_id: 'order-rev',
+    outbound_order_no: 'OUT-REV',
+    reason: '客户要求撤回',
+    reversed_by: 'admin',
+    created_at: '2026-12-10T09:30:00+08:00',
+    resolved_by: null,
+    resolved_at: null,
+    note: null,
+    pending_days: 2,
+    planned_quantity: '4.000',
+  };
+
+  function mockReverseWorkspace({ status = 'OUTBOUND', items = [], total = null } = {}) {
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/reversals?')) {
+        return okJson({ items, total: total ?? items.length });
+      }
+      if (path.includes('/outbound/orders/order-rev')) {
+        return okJson(reversalOrderDetail(status));
+      }
+      if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/orders')) {
+        return okJson({ orders: [reversalOrderRow] });
+      }
+      return okJson({});
+    });
+  }
+
+  function reversalListCalls() {
+    return api.get.mock.calls.filter(
+      ([path]) => path.includes('/outbound/reversals?'),
+    ).length;
+  }
+
+  function orderDetailCalls() {
+    return api.get.mock.calls.filter(
+      ([path]) => path.includes('/outbound/orders/order-rev'),
+    ).length;
+  }
+
+  async function openReverseOrder() {
+    const view = render(<ShipyardOutbound />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    expect(await screen.findByText('正式出库单 · OUT-REV')).toBeInTheDocument();
+    return view;
+  }
+
+  it('撤销入口只在已出库任务与写权限角色下出现', async () => {
+    mockReverseWorkspace();
+    const first = await openReverseOrder();
+    expect(screen.getByRole('button', { name: '撤销出库' })).toBeInTheDocument();
+    first.unmount();
+
+    vi.clearAllMocks();
+    mockReverseWorkspace({ status: 'PENDING' });
+    await openReverseOrder();
+    expect(screen.queryByRole('button', { name: '撤销出库' })).toBeNull();
+  });
+
+  it('只读角色看得到撤销单列表但没有撤销与处置按钮', async () => {
+    mockRole.role = 'RECEIVER';
+    mockReverseWorkspace({ items: [activeReversal] });
+    await openReverseOrder();
+
+    expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '撤销出库' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '重新入库' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '退回客户' })).toBeNull();
+  });
+
+  it('撤销原因为空时不发请求并在弹窗内提示', async () => {
+    mockReverseWorkspace();
+    await openReverseOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getByText('请填写撤销原因。')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '撤销出库' }),
+    ).toBeInTheDocument();
+  });
+
+  it('提交撤销去首尾空白、成功后关弹窗、刷新详情与列表并提示', async () => {
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue(okJson({}));
+    await openReverseOrder();
+    await waitFor(() => expect(reversalListCalls()).toBe(1));
+    expect(orderDetailCalls()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    expect(screen.getByText('B 区 / B7')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '  客户取消发货  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/shipyard/outbound/tasks/task-rev/reverse',
+        { reason: '客户取消发货' },
+      );
+    });
+    expect(
+      await screen.findByText('票货 T-REV 的出库任务已撤销，请在出库撤销单中处置。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '撤销出库' })).toBeNull();
+    await waitFor(() => expect(reversalListCalls()).toBe(2));
+    expect(orderDetailCalls()).toBe(2);
+  });
+
+  it('撤销时任务已撤销显示本地中文，不透传后端原文', async () => {
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_reversal_exists',
+        message: 'task already reversed',
+      }),
+    });
+    await openReverseOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '客户取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+
+    expect(
+      await screen.findByText('该出库任务已经撤销过，不能重复撤销，请刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/task already reversed/)).toBeNull();
+    expect(screen.queryByText(/outbound_reversal_exists/)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: '撤销出库' }),
+    ).toBeInTheDocument();
+  });
+
+  it('撤销非已出库任务显示对应中文', async () => {
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_task_not_outbound',
+        message: 'task is not outbound',
+      }),
+    });
+    await openReverseOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '客户取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+
+    expect(
+      await screen.findByText('只有已出库的任务可以撤销，请刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/task is not outbound/)).toBeNull();
+  });
+
+  it('撤销无权限与任务不存在各自显示本地中文', async () => {
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: () => Promise.resolve({
+        error: 'role_forbidden',
+        required_roles: ['SHIPYARD_MANAGER'],
+      }),
+    });
+    const first = await openReverseOrder();
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '客户取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+    expect(
+      await screen.findByText('当前账号没有撤销出库的权限。'),
+    ).toBeInTheDocument();
+    first.unmount();
+
+    vi.clearAllMocks();
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve({
+        error: 'outbound_task_not_found',
+        message: 'outbound task not found',
+      }),
+    });
+    await openReverseOrder();
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '客户取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+    expect(
+      await screen.findByText('出库任务不存在，请刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/outbound task not found/)).toBeNull();
+  });
+
+  it('撤销单列表渲染状态徽标与待处理天数', async () => {
+    mockReverseWorkspace({
+      items: [
+        activeReversal,
+        {
+          ...activeReversal,
+          reversal_id: 'rev-2',
+          status: 'RESTOCKED',
+          resolved_by: 'admin',
+          resolved_at: '2026-12-11T10:00:00+08:00',
+          note: '重新上架',
+          pending_days: null,
+          ticket_no: 'T-REV2',
+          reason: '已重新上架',
+        },
+        {
+          ...activeReversal,
+          reversal_id: 'rev-3',
+          status: 'RETURNED',
+          pending_days: null,
+          ticket_no: 'T-REV3',
+          reason: '客户自提退回',
+        },
+      ],
+    });
+    await openReverseOrder();
+
+    expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
+    expect(screen.getByText('待处置')).toBeInTheDocument();
+    expect(screen.getByText('已重新入库')).toBeInTheDocument();
+    expect(screen.getByText('已退回客户')).toBeInTheDocument();
+    expect(screen.getByText('2 天')).toBeInTheDocument();
+    expect(screen.getByText('已重新上架')).toBeInTheDocument();
+  });
+
+  it('创建满 7 天未处置的撤销单标红，未满的不标', async () => {
+    mockReverseWorkspace({
+      items: [
+        { ...activeReversal, reversal_id: 'rev-old', pending_days: 9 },
+        { ...activeReversal, reversal_id: 'rev-new', pending_days: 3 },
+      ],
+    });
+    await openReverseOrder();
+
+    const overdue = await screen.findByText('9 天');
+    expect(overdue.className).toContain('tag-danger');
+    expect(screen.getByText('3 天').className).not.toContain('tag-danger');
+  });
+
+  it('重新入库按契约发送备注并在成功后刷新列表', async () => {
+    mockReverseWorkspace({ items: [activeReversal] });
+    vi.mocked(api.post).mockResolvedValue(okJson({}));
+    await openReverseOrder();
+    await waitFor(() => expect(reversalListCalls()).toBe(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '重新入库' }));
+    expect(
+      screen.getByRole('heading', { name: '确认重新入库' }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('处置备注（选填）'), {
+      target: { value: ' 重新上架 ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认重新入库' }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/shipyard/outbound/reversals/rev-1/restock',
+        { note: '重新上架' },
+      );
+    });
+    expect(await screen.findByText('撤销单已重新入库。')).toBeInTheDocument();
+    await waitFor(() => expect(reversalListCalls()).toBe(2));
+  });
+
+  it('退回客户不带备注时只发送空对象并刷新列表', async () => {
+    mockReverseWorkspace({ items: [activeReversal] });
+    vi.mocked(api.post).mockResolvedValue(okJson({}));
+    await openReverseOrder();
+    await waitFor(() => expect(reversalListCalls()).toBe(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '退回客户' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认退回客户' }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/shipyard/outbound/reversals/rev-1/return',
+        {},
+      );
+    });
+    expect(await screen.findByText('撤销单已退回客户。')).toBeInTheDocument();
+    await waitFor(() => expect(reversalListCalls()).toBe(2));
+  });
+
+  it('已处置的撤销单再处置显示本地中文', async () => {
+    mockReverseWorkspace({ items: [activeReversal] });
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'reversal_not_active',
+        message: 'reversal already resolved',
+      }),
+    });
+    await openReverseOrder();
+
+    fireEvent.click(await screen.findByRole('button', { name: '重新入库' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认重新入库' }));
+
+    expect(
+      await screen.findByText('该撤销单已经处置，不能重复处置，请刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/reversal already resolved/)).toBeNull();
+  });
+
+  it('撤销单列表读取失败可重试', async () => {
+    mockReverseWorkspace({ items: [activeReversal] });
+    const fallback = api.get.getMockImplementation();
+    let attempts = 0;
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/reversals?')) {
+        attempts += 1;
+        if (attempts === 1) {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            json: () => Promise.resolve({}),
+          });
+        }
+      }
+      return fallback(path);
+    });
+    await openReverseOrder();
+
+    expect(
+      await screen.findByText('无法读取出库撤销单。'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
+    expect(reversalListCalls()).toBe(2);
+  });
+
+  it('切换仓库会关闭撤销弹窗并按新仓库重新读取列表', async () => {
+    mockReverseWorkspace();
+    await openReverseOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    expect(
+      screen.getByRole('heading', { name: '撤销出库' }),
+    ).toBeInTheDocument();
+
+    switchWarehouse(2);
+
+    expect(screen.queryByRole('heading', { name: '撤销出库' })).toBeNull();
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith(
+        '/shipyard/outbound/reversals?warehouse_id=2&limit=50&offset=0',
+      );
+    });
   });
 });

@@ -3,11 +3,31 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import ManualOutboundManifestModal from '../components/ManualOutboundManifestModal.jsx';
 import Modal from '../components/Modal.jsx';
+import OutboundReversalResolveModal from '../components/OutboundReversalResolveModal.jsx';
+import OutboundReverseModal from '../components/OutboundReverseModal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
 const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+
+// A reversal ticket is only listed by the backend, which owns the state
+// machine; these maps only pick the local label and badge colour.
+const REVERSAL_STATUS_KEY = {
+  ACTIVE: 'shipyardOutbound.reverse.list.statuses.ACTIVE',
+  RESTOCKED: 'shipyardOutbound.reverse.list.statuses.RESTOCKED',
+  RETURNED: 'shipyardOutbound.reverse.list.statuses.RETURNED',
+};
+
+const REVERSAL_STATUS_TAG = {
+  ACTIVE: 'tag-warning',
+  RESTOCKED: 'tag-success',
+  RETURNED: 'tag-gray',
+};
+
+// 7 days is the operator reminder threshold (D-07); the backend reports the
+// elapsed whole days, the UI only highlights them.
+const REVERSAL_OVERDUE_DAYS = 7;
 
 const FORMAL_STATUS = {
   PARSED: '待确认',
@@ -103,6 +123,25 @@ export default function ShipyardOutbound() {
   const [photoTask, setPhotoTask] = useState(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState({});
   const [manualOpen, setManualOpen] = useState(false);
+  // Both dialogs carry the warehouse they were opened in: switching warehouse
+  // invalidates them by derivation instead of an effect that clears state.
+  const [reverseTarget, setReverseTarget] = useState(null);
+  const [resolveTarget, setResolveTarget] = useState(null);
+  // One entry per request key. A result is only rendered while its key still
+  // matches the warehouse/limit/refresh counter that produced it, so stale
+  // responses (and the previous warehouse's rows) can never show through.
+  const [reversalsData, setReversalsData] = useState(null);
+  const [reversalsLimit, setReversalsLimit] = useState(50);
+  const [reversalsNonce, setReversalsNonce] = useState(0);
+  const reversalsKey = `${warehouseId}|${reversalsLimit}|${reversalsNonce}`;
+  const reversalsResult = reversalsData?.key === reversalsKey
+    ? reversalsData
+    : null;
+  const reversals = reversalsResult && !reversalsResult.error
+    ? reversalsResult
+    : null;
+  const reversalsError = reversalsResult?.error || '';
+  const reversalsLoading = !reversalsResult;
 
   const selectedFormalOrderId =
     selectedFormalOrder?.order?.outbound_order_id;
@@ -163,6 +202,43 @@ export default function ShipyardOutbound() {
       cancelled = true;
     };
   }, [warehouseId]);
+
+  // A reversal row always points at an outbound order, so a warehouse without
+  // orders cannot have reversals: skip the request instead of asking for an
+  // empty page on every mount.
+  const hasOutboundOrders = formalOrders.length > 0;
+
+  useEffect(() => {
+    if (!warehouseId || !hasOutboundOrders) return undefined;
+    let cancelled = false;
+    const key = `${warehouseId}|${reversalsLimit}|${reversalsNonce}`;
+    api
+      .get(
+        `/shipyard/outbound/reversals?warehouse_id=${warehouseId}`
+          + `&limit=${reversalsLimit}&offset=0`,
+      )
+      .then(async (response) => {
+        if (!response.ok) throw new Error('reversals unavailable');
+        const data = await response.json().catch(() => ({}));
+        return {
+          items: Array.isArray(data.items) ? data.items : [],
+          total: Number.isFinite(data.total) ? data.total : 0,
+        };
+      })
+      .then((data) => {
+        if (!cancelled) setReversalsData({ key, ...data });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setReversalsData({
+          key,
+          error: t('shipyardOutbound.reverse.list.loadFailed'),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, hasOutboundOrders, reversalsLimit, reversalsNonce, t]);
 
   useEffect(() => {
     if (!selectedFormalManifestId) return;
@@ -277,6 +353,10 @@ export default function ShipyardOutbound() {
   async function openFormalOrder(orderId) {
     setBusy(`formal-order-${orderId}`);
     setSelectedFormal(null);
+    // Switching the open order drops any reversal dialog aimed at the previous
+    // one; a stale task/reversal id would otherwise post against the wrong row.
+    setReverseTarget(null);
+    setResolveTarget(null);
     try {
       const response = await api.get(`/shipyard/outbound/orders/${orderId}`);
       setSelectedFormalOrder(
@@ -320,6 +400,56 @@ export default function ShipyardOutbound() {
 
   function openManualManifest() {
     setManualOpen(true);
+  }
+
+  function openReverse(task) {
+    setReverseTarget({ task, warehouseId });
+  }
+
+  function openResolve(reversal, action) {
+    setResolveTarget({ reversal, action, warehouseId });
+  }
+
+  // Both reversal actions land here: the backend already changed the state, so
+  // the page only refreshes the order detail and the reversal list, then says
+  // what happened. A failed refresh keeps its own error visible instead of
+  // claiming success (same rule as the manual manifest flow).
+  async function handleReversed(task) {
+    setReverseTarget(null);
+    setReversalsNonce((current) => current + 1);
+    const refreshed = await refreshFormalWorkspace();
+    if (!refreshed) return;
+    setNotice({
+      type: 'success',
+      message: t('shipyardOutbound.reverse.success', {
+        ticketNo: task.ticket_no || '',
+      }),
+    });
+  }
+
+  async function handleResolved() {
+    const action = resolveTarget?.action;
+    setResolveTarget(null);
+    setReversalsNonce((current) => current + 1);
+    const refreshed = await refreshFormalWorkspace();
+    if (!refreshed) return;
+    setNotice({
+      type: 'success',
+      message: t(
+        action === 'restock'
+          ? 'shipyardOutbound.reverse.restock.success'
+          : 'shipyardOutbound.reverse.return.success',
+      ),
+    });
+  }
+
+  function retryReversals() {
+    setReversalsNonce((current) => current + 1);
+  }
+
+  function loadMoreReversals() {
+    // The endpoint caps limit at 200; clamp so a long list cannot 400.
+    setReversalsLimit((current) => Math.min(current + 50, 200));
   }
 
   // The 201 payload has the manifest-detail shape, but the existing "confirm"
@@ -764,6 +894,126 @@ export default function ShipyardOutbound() {
         </div>
       </section>
 
+      {hasOutboundOrders && (
+        <section className="settings-section">
+          <div className="shipyard-section-heading">
+            <div>
+              <h3>{t('shipyardOutbound.reverse.list.title')}</h3>
+              <p className="settings-note">
+                {t('shipyardOutbound.reverse.list.note')}
+              </p>
+            </div>
+          </div>
+          {reversalsError ? (
+            <div className="shipyard-error-text">
+              <span>{reversalsError}</span>
+              <button className="btn btn-sm" onClick={retryReversals}>
+                {t('shipyardOutbound.reverse.list.retry')}
+              </button>
+            </div>
+          ) : (
+            <div className="table-wrap shipyard-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>
+                      {t('shipyardOutbound.reverse.list.columns.createdAt')}
+                    </th>
+                    <th>{t('shipyardOutbound.reverse.list.columns.status')}</th>
+                    <th>{t('shipyardOutbound.reverse.list.columns.ticketNo')}</th>
+                    <th>{t('shipyardOutbound.reverse.list.columns.orderNo')}</th>
+                    <th>{t('shipyardOutbound.reverse.list.columns.reason')}</th>
+                    <th>
+                      {t('shipyardOutbound.reverse.list.columns.reversedBy')}
+                    </th>
+                    <th>
+                      {t('shipyardOutbound.reverse.list.columns.pendingDays')}
+                    </th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(reversals?.items || []).map((item) => {
+                    const overdue = item.status === 'ACTIVE'
+                      && Number(item.pending_days) > REVERSAL_OVERDUE_DAYS;
+                    const days = item.pending_days;
+                    return (
+                      <tr key={item.reversal_id}>
+                        <td>{formatTime(item.created_at)}</td>
+                        <td>
+                          <span
+                            className={`tag ${
+                              REVERSAL_STATUS_TAG[item.status] || 'tag-gray'
+                            }`}
+                          >
+                            {REVERSAL_STATUS_KEY[item.status]
+                              ? t(REVERSAL_STATUS_KEY[item.status])
+                              : item.status}
+                          </span>
+                        </td>
+                        <td>{item.ticket_no || '—'}</td>
+                        <td>{item.outbound_order_no || '—'}</td>
+                        <td>{item.reason}</td>
+                        <td>{item.reversed_by || '—'}</td>
+                        <td>
+                          {days === null || days === undefined
+                            ? '—'
+                            : (
+                              <span className={overdue ? 'tag tag-danger' : undefined}>
+                                {t('shipyardOutbound.reverse.list.days', { days })}
+                              </span>
+                            )}
+                        </td>
+                        <td>
+                          {canWrite && item.status === 'ACTIVE' && (
+                            <>
+                              <button
+                                className="btn btn-sm"
+                                onClick={() => openResolve(item, 'restock')}
+                              >
+                                {t('shipyardOutbound.reverse.restock.action')}
+                              </button>
+                              {' '}
+                              <button
+                                className="btn btn-sm"
+                                onClick={() => openResolve(item, 'return')}
+                              >
+                                {t('shipyardOutbound.reverse.return.action')}
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!(reversals?.items || []).length && (
+                    <tr>
+                      <td colSpan="8" className="empty-state">
+                        {reversalsLoading
+                          ? t('shipyardOutbound.reverse.list.loading')
+                          : t('shipyardOutbound.reverse.list.empty')}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {reversals && reversals.items.length < reversals.total && (
+            <button
+              className="btn btn-sm"
+              onClick={loadMoreReversals}
+              disabled={reversalsLoading || reversalsLimit >= 200}
+            >
+              {t('shipyardOutbound.reverse.list.loadMore', {
+                shown: reversals.items.length,
+                total: reversals.total,
+              })}
+            </button>
+          )}
+        </section>
+      )}
+
       {selectedFormalOrder && (
         <section className="settings-section" ref={formalOrderRef}>
           <div className="shipyard-section-heading">
@@ -794,6 +1044,7 @@ export default function ShipyardOutbound() {
                   <th>{t('shipyardOutbound.photos.column')}</th>
                   <th>出库人 / 时间</th>
                   <th>状态</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -835,11 +1086,21 @@ export default function ShipyardOutbound() {
                         : '—'}
                     </td>
                     <td><Status value={task.status} /></td>
+                    <td>
+                      {canWrite && task.status === 'OUTBOUND' && (
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => openReverse(task)}
+                        >
+                          {t('shipyardOutbound.reverse.action')}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!selectedFormalOrder.tasks.length && (
                   <tr>
-                    <td colSpan="8" className="empty-state">
+                    <td colSpan="9" className="empty-state">
                       该出库单没有可执行整票任务，请处理库存缺口
                     </td>
                   </tr>
@@ -943,6 +1204,24 @@ export default function ShipyardOutbound() {
           </label>
           {voidError && <div className="shipyard-error-text">{voidError}</div>}
         </Modal>
+      )}
+
+      {reverseTarget && reverseTarget.warehouseId === warehouseId && (
+        <OutboundReverseModal
+          task={reverseTarget.task}
+          outboundOrderNo={selectedFormalOrder?.order?.outbound_order_no}
+          onClose={() => setReverseTarget(null)}
+          onDone={handleReversed}
+        />
+      )}
+
+      {resolveTarget && resolveTarget.warehouseId === warehouseId && (
+        <OutboundReversalResolveModal
+          reversal={resolveTarget.reversal}
+          action={resolveTarget.action}
+          onClose={() => setResolveTarget(null)}
+          onDone={handleResolved}
+        />
       )}
 
       {manualOpen && (

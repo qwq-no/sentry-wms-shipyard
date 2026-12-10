@@ -2758,6 +2758,79 @@
         "generic": "Voiding failed. Please try again."
       }
     },
+    "reverse": {
+      "action": "Reverse",
+      "title": "Reverse outbound",
+      "note": "Reversing does not restore inventory. After reversing, decide in the reversal ticket whether to restock or return the goods to the customer.",
+      "ticket": "Ticket",
+      "orderNo": "Outbound order",
+      "location": "Location",
+      "reason": "Reverse reason",
+      "reasonPlaceholder": "Enter the reason for reversing",
+      "reasonRequired": "A reverse reason is required.",
+      "reasonTooLong": "The reverse reason cannot exceed 500 characters.",
+      "submit": "Confirm reverse",
+      "submitting": "Reversing…",
+      "success": "The outbound task of ticket {{ticketNo}} has been reversed. Resolve it in the reversal list.",
+      "errors": {
+        "exists": "This outbound task has already been reversed. Refresh and try again.",
+        "notOutbound": "Only outbound tasks can be reversed. Refresh and try again.",
+        "notFound": "The outbound task does not exist. Refresh and try again.",
+        "forbidden": "Your account does not have permission to reverse outbound tasks.",
+        "generic": "Reversing failed. Please try again."
+      },
+      "list": {
+        "title": "Outbound reversals",
+        "note": "Someone must decide where the reversed goods go. Reversals older than 7 days are highlighted in red; nothing is blocked or resolved automatically.",
+        "loading": "Loading reversals…",
+        "empty": "No outbound reversals yet.",
+        "loadFailed": "Could not load outbound reversals.",
+        "retry": "Retry",
+        "loadMore": "Load more ({{shown}} of {{total}} shown)",
+        "days": "{{days}} d",
+        "columns": {
+          "createdAt": "Created",
+          "status": "Status",
+          "ticketNo": "Ticket",
+          "orderNo": "Outbound order",
+          "reason": "Reason",
+          "reversedBy": "Started by",
+          "pendingDays": "Pending days"
+        },
+        "statuses": {
+          "ACTIVE": "Pending",
+          "RESTOCKED": "Restocked",
+          "RETURNED": "Returned"
+        }
+      },
+      "restock": {
+        "action": "Restock",
+        "title": "Confirm restock",
+        "note": "The ticket quantity goes back on hand and a RESTOCK movement is written; the ticket returns to in stock.",
+        "submit": "Confirm restock",
+        "submitting": "Working…",
+        "success": "The reversal has been restocked."
+      },
+      "return": {
+        "action": "Return to customer",
+        "title": "Confirm return to customer",
+        "note": "The ticket is cancelled. Inventory and stock movements stay unchanged.",
+        "submit": "Confirm return",
+        "submitting": "Working…",
+        "success": "The reversal has been returned to the customer."
+      },
+      "resolve": {
+        "noteLabel": "Resolution note (optional)",
+        "notePlaceholder": "Where the goods went, or the customer reply",
+        "noteTooLong": "The resolution note cannot exceed 500 characters.",
+        "errors": {
+          "notActive": "This reversal has already been resolved. Refresh and try again.",
+          "notFound": "The reversal does not exist. Refresh and try again.",
+          "forbidden": "Your account does not have permission to resolve reversals.",
+          "generic": "Resolving failed. Please try again."
+        }
+      }
+    },
     "photos": {
       "column": "Photos",
       "view": "Photos: {{photos}}",

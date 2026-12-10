@@ -2758,6 +2758,79 @@
         "generic": "作废失败，请稍后重试。"
       }
     },
+    "reverse": {
+      "action": "撤销出库",
+      "title": "撤销出库",
+      "note": "撤销不会自动回退库存，撤销后需在撤销单中决定重新入库或退回客户。",
+      "ticket": "票号",
+      "orderNo": "出库单号",
+      "location": "库位路径",
+      "reason": "撤销原因",
+      "reasonPlaceholder": "请填写撤销原因",
+      "reasonRequired": "请填写撤销原因。",
+      "reasonTooLong": "撤销原因不能超过 500 个字符。",
+      "submit": "确认撤销",
+      "submitting": "撤销中…",
+      "success": "票货 {{ticketNo}} 的出库任务已撤销，请在出库撤销单中处置。",
+      "errors": {
+        "exists": "该出库任务已经撤销过，不能重复撤销，请刷新后重试。",
+        "notOutbound": "只有已出库的任务可以撤销，请刷新后重试。",
+        "notFound": "出库任务不存在，请刷新后重试。",
+        "forbidden": "当前账号没有撤销出库的权限。",
+        "generic": "撤销失败，请稍后重试。"
+      },
+      "list": {
+        "title": "出库撤销单",
+        "note": "撤销后货物去向由人工处置；创建满 7 天未处置的撤销单会标红提醒，不阻断操作。",
+        "loading": "读取撤销单…",
+        "empty": "还没有出库撤销单。",
+        "loadFailed": "无法读取出库撤销单。",
+        "retry": "重试",
+        "loadMore": "加载更多（已显示 {{shown}} / {{total}}）",
+        "days": "{{days}} 天",
+        "columns": {
+          "createdAt": "创建时间",
+          "status": "状态",
+          "ticketNo": "票号",
+          "orderNo": "出库单号",
+          "reason": "原因",
+          "reversedBy": "发起人",
+          "pendingDays": "待处理天数"
+        },
+        "statuses": {
+          "ACTIVE": "待处置",
+          "RESTOCKED": "已重新入库",
+          "RETURNED": "已退回客户"
+        }
+      },
+      "restock": {
+        "action": "重新入库",
+        "title": "确认重新入库",
+        "note": "确认后该票数量加回库存并写 RESTOCK 流水，票货回到在库状态。",
+        "submit": "确认重新入库",
+        "submitting": "处理中…",
+        "success": "撤销单已重新入库。"
+      },
+      "return": {
+        "action": "退回客户",
+        "title": "确认退回客户",
+        "note": "确认后票货作废，库存与库存流水都不变动。",
+        "submit": "确认退回客户",
+        "submitting": "处理中…",
+        "success": "撤销单已退回客户。"
+      },
+      "resolve": {
+        "noteLabel": "处置备注（选填）",
+        "notePlaceholder": "可填写去向说明或客户反馈",
+        "noteTooLong": "处置备注不能超过 500 个字符。",
+        "errors": {
+          "notActive": "该撤销单已经处置，不能重复处置，请刷新后重试。",
+          "notFound": "撤销单不存在，请刷新后重试。",
+          "forbidden": "当前账号没有处置撤销单的权限。",
+          "generic": "处置失败，请稍后重试。"
+        }
+      }
+    },
     "photos": {
       "column": "照片",
       "view": "照片 {{photos}}",
