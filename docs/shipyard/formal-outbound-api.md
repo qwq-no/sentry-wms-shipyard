@@ -236,6 +236,28 @@ OCR 服务未配置或暂时不可用时，照片和 `FAILED` 识别记录仍会
 确认后写 `shipyard_outbound_loading_confirmations`，状态变为 `LOADED`，记录装车人、
 装车时间、设备和备注。装车动作不改库存，不得与逐票出库合并。
 
+## 撤销出库
+
+`POST /api/shipyard/outbound/tasks/<task_id>/reverse`
+
+```json
+{ "reason": "现场发现拍错吊牌，货仍在 A-01-01" }
+```
+
+核销后的单个出库任务可撤销：任务 `OUTBOUND → REVERSED`，票货 `→ EXCEPTION`（待处置），并写一条
+`shipyard_outbound_reversals`（`UNIQUE(task_id)`，一条任务只能撤一次）。撤销**不改库存、不写库存流水**，
+也不改出库单与装车确认。无时间窗口、无审批环节；`reason` 必填 1–500 字，动作写审计。
+
+撤销后的处置由人工二选一：
+
+| 动作 | 路径 | 结果 |
+| --- | --- | --- |
+| 重新入库 | `POST /api/shipyard/outbound/reversals/<reversal_id>/restock` | 票货回 `IN_STOCK`，库存加回该任务的计划数量，写一条 `RESTOCK` 流水（`source_id` = 撤销单） |
+| 退回客户 | `POST /api/shipyard/outbound/reversals/<reversal_id>/return` | 票货置 `CANCELLED`，库存与流水均不动 |
+
+`GET /api/shipyard/outbound/reversals?warehouse_id=&status=&limit=&offset=` 返回撤销单列表，
+状态为 `ACTIVE` / `RESTOCKED` / `RETURNED`，按创建时间倒序；`pending_days` 供列表提示待处置天数。
+
 ## 微信小程序
 
 `miniprogram/` 提供：
@@ -252,7 +274,7 @@ HTTPS API 域名、微信 request/uploadFile 合法域名和真实 AppID。
 
 - 船厂库存仍以 `shipyard_cargo_tickets`/`shipyard_stock_ledger` 为权威账，尚未
   同步到 Sentry 通用 `items`/`inventory` 聚合表。
-- 当前没有主管异常强出、撤销装车和撤销出库审批流；相关入口保留为后续切片。
+- 当前没有主管异常强出、撤销装车确认和撤销审批流；出库撤销已实现（无审批、不回退库存，见「撤销出库」节）。
 - 公网 OCR 会把吊牌原图发送到所配置的云服务，现场需知悉该数据流向；
 - 首期只接百度通用高精度文字识别，真实吊牌识别率需用现场样本验证和调优；
 - 当前自动化测试使用固定 OCR 结果，未使用真实百度凭据，不能把 mock 结果当成现场
