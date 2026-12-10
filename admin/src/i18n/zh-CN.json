@@ -2845,6 +2845,40 @@
         "receivedAt": "收货时间"
       }
     },
+    "move": {
+      "action": "改派区域",
+      "title": "改派票货 {{ticketNo}}",
+      "note": "改派后票货的库位会更新，并记录一条改派历史。",
+      "targetLabel": "目标库位",
+      "targetPlaceholder": "请选择目标库位",
+      "reasonLabel": "改派原因",
+      "reasonPlaceholder": "请填写改派原因（必填，最多 500 字）",
+      "submit": "确认改派",
+      "submitting": "提交中…",
+      "success": "改派成功",
+      "emptyBins": "当前仓库没有可改派的其他库位。",
+      "historyTitle": "改派记录",
+      "emptyHistory": "暂无改派记录。",
+      "historyColumns": {
+        "time": "时间",
+        "fromTo": "库位变化",
+        "reason": "原因",
+        "movedBy": "操作人"
+      },
+      "errors": {
+        "binsLoad": "库位加载失败，请稍后重试。",
+        "reasonRequired": "请填写改派原因。",
+        "reasonTooLong": "改派原因不能超过 500 个字符。",
+        "notAllowed": "当前状态不允许改派。",
+        "noop": "目标库位与当前库位相同。",
+        "notFound": "该票货已不存在。",
+        "binNotFound": "目标库位不存在，请重新选择。",
+        "binInactive": "目标库位已停用，请重新选择。",
+        "targetRequired": "请选择目标库位。",
+        "forbidden": "当前账号没有改派权限。",
+        "generic": "改派失败，请稍后重试。"
+      }
+    },
     "statusOptions": {
       "EXPECTED": "EXPECTED",
       "PARTIAL": "PARTIAL",

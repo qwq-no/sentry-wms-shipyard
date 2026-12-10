@@ -4,11 +4,19 @@ import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import TicketMoveModal from '../components/TicketMoveModal.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
+import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
 const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 300;
+
+// Roles allowed to reassign a ticket to another bin. Mirrors the backend
+// guard on POST /shipyard/inventory/tickets/<id>/move.
+const MOVE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+// Only stock that is physically on a bin can be moved.
+const MOVEABLE_STATUSES = ['IN_STOCK', 'PARTIAL'];
 
 // Fixed enum mirrored from api/services/shipyard/inventory_query_service.py
 // TICKET_STATUSES. The codes are sent verbatim and shown verbatim: the yard
@@ -59,6 +67,8 @@ function joinList(values, separator = ', ') {
 export default function ShipyardInventory() {
   const { t } = useTranslation();
   const { warehouseId } = useWarehouse();
+  const auth = useAuth();
+  const canWrite = MOVE_ROLES.includes(auth?.user?.role);
 
   // Request sequence guards. Filters, paging and the warehouse picker can all
   // change while a request is in flight; an older response must never land on
@@ -88,6 +98,16 @@ export default function ShipyardInventory() {
   const [detailState, setDetailState] = useState(null);
   const [detailTicketId, setDetailTicketId] = useState(null);
 
+  // Ticket reassignment ("move"): the modal, its fetch, and the history list
+  // shown in the detail modal. The nonces force the detail / move-history /
+  // list requests to run again after a successful move without changing the
+  // open ticket or the active filters.
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [movesState, setMovesState] = useState(null);
+  const [detailNonce, setDetailNonce] = useState(0);
+  const [listNonce, setListNonce] = useState(0);
+  const [notice, setNotice] = useState(null);
+
   // Switching warehouse clears synchronously during render (React's documented
   // "adjust state when props change" pattern). The previous warehouse's rows
   // are gone before this render commits, so they can never be shown or clicked
@@ -108,6 +128,11 @@ export default function ShipyardInventory() {
     setZoneId('');
     setDetailState(null);
     setDetailTicketId(null);
+    setMoveOpen(false);
+    setMovesState(null);
+    setNotice(null);
+    setDetailNonce(0);
+    setListNonce(0);
   }
 
   const describeError = useCallback(async (response) => {
@@ -236,7 +261,7 @@ export default function ShipyardInventory() {
     return () => {
       cancelled = true;
     };
-  }, [warehouseId, page, q, shipNo, status, zoneId, describeError, t]);
+  }, [warehouseId, page, q, shipNo, status, zoneId, describeError, t, listNonce]);
 
   // Detail fetching is an effect keyed on the open ticket. Its cleanup fires on
   // unmount, on warehouse switch and when another row is opened, so a late
@@ -271,18 +296,73 @@ export default function ShipyardInventory() {
     return () => {
       cancelled = true;
     };
-  }, [warehouseId, detailTicketId, describeError, t]);
+  }, [warehouseId, detailTicketId, describeError, t, detailNonce]);
+
+  // Move history for the open ticket. Mirrors the detail fetch: deferred one
+  // microtask, cancelled on unmount / ticket change / warehouse switch, and
+  // re-run by detailNonce after a successful move.
+  useEffect(() => {
+    if (!warehouseId || !detailTicketId) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setMovesState({ loading: true, moves: [], error: '' });
+      api.get(
+        `/shipyard/inventory/tickets/${detailTicketId}/moves?warehouse_id=${warehouseId}`,
+      )
+        .then(async (response) => {
+          if (cancelled) return;
+          if (!response?.ok) {
+            const message = await describeError(response);
+            if (cancelled) return;
+            setMovesState({ loading: false, moves: [], error: message });
+            return;
+          }
+          const data = await response.json();
+          if (cancelled) return;
+          setMovesState({
+            loading: false,
+            moves: Array.isArray(data.moves) ? data.moves : [],
+            error: '',
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setMovesState({
+            loading: false,
+            moves: [],
+            error: t('shipyardInventory.errors.generic'),
+          });
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, detailTicketId, detailNonce, describeError, t]);
 
   function openDetail(row) {
     const ticketId = row?.ticket_id;
     if (!ticketId || !warehouseId) return;
     setDetailTicketId(ticketId);
     setDetailState({ loading: true, data: null, error: '' });
+    setMovesState(null);
+    setMoveOpen(false);
   }
 
   function closeDetail() {
     setDetailTicketId(null);
     setDetailState(null);
+    setMoveOpen(false);
+    setMovesState(null);
+  }
+
+  function handleMoved() {
+    setMoveOpen(false);
+    setNotice({ type: 'success', message: t('shipyardInventory.move.success') });
+    // The detail modal stays open behind the move modal, so reload the ticket,
+    // its move history and the list (zone / location columns changed).
+    setDetailNonce((value) => value + 1);
+    setListNonce((value) => value + 1);
   }
 
   function handleSearchChange(event) {
@@ -381,9 +461,45 @@ export default function ShipyardInventory() {
     },
   ];
 
+  const moveColumns = [
+    {
+      key: 'moved_at',
+      label: t('shipyardInventory.move.historyColumns.time'),
+      mono: true,
+      render: (row) => formatDateTime(row.moved_at),
+    },
+    {
+      key: 'from_location_path',
+      label: t('shipyardInventory.move.historyColumns.fromTo'),
+      render: (row) => (
+        `${row.from_location_path || '—'} → ${row.to_location_path || '—'}`
+      ),
+    },
+    { key: 'reason', label: t('shipyardInventory.move.historyColumns.reason') },
+    {
+      key: 'moved_by',
+      label: t('shipyardInventory.move.historyColumns.movedBy'),
+      render: (row) => row.moved_by || '—',
+    },
+  ];
+
+  const noticeNode = notice && (
+    <div
+      className={`shipyard-notice shipyard-notice-${notice.type}`}
+      role="status"
+    >
+      <span>{notice.message}</span>
+      <button type="button" className="btn btn-sm" onClick={() => setNotice(null)}>
+        {t('common.close')}
+      </button>
+    </div>
+  );
+
   return (
     <div>
       <PageHeader title={t('shipyardInventory.title')} />
+
+      {!detailState && noticeNode}
 
       {!warehouseId && (
         <div style={{ padding: 24, color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>
@@ -559,6 +675,7 @@ export default function ShipyardInventory() {
           onClose={closeDetail}
           size="lg"
         >
+          {noticeNode}
           {detailState.loading && <div>{t('common.loading')}</div>}
           {!detailState.loading && detailState.error && (
             <div role="alert" className="form-error">
@@ -567,6 +684,14 @@ export default function ShipyardInventory() {
           )}
           {!detailState.loading && !detailState.error && detailState.data && (
             <>
+              {canWrite && MOVEABLE_STATUSES.includes(detailState.data.status) && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                  <button type="button" className="btn" onClick={() => setMoveOpen(true)}>
+                    {t('shipyardInventory.move.action')}
+                  </button>
+                </div>
+              )}
+
               <div className="detail-grid detail-grid-2col">
                 <span className="detail-label">{t('shipyardInventory.detail.fields.ticketNo')}</span>
                 <span className="mono">{detailState.data.ticket_no ?? '—'}</span>
@@ -611,9 +736,34 @@ export default function ShipyardInventory() {
                 data={detailState.data.pallets || []}
                 emptyMessage={t('shipyardInventory.detail.emptyPallets')}
               />
+
+              <h3 style={{ marginTop: 20 }}>{t('shipyardInventory.move.historyTitle')}</h3>
+              {(!movesState || movesState.loading) && <div>{t('common.loading')}</div>}
+              {movesState?.error && (
+                <div role="alert" className="form-error">
+                  {movesState.error}
+                </div>
+              )}
+              {movesState && !movesState.loading && !movesState.error && (
+                <DataTable
+                  rowKey="move_id"
+                  columns={moveColumns}
+                  data={movesState.moves}
+                  emptyMessage={t('shipyardInventory.move.emptyHistory')}
+                />
+              )}
             </>
           )}
         </Modal>
+      )}
+
+      {moveOpen && detailState?.data && (
+        <TicketMoveModal
+          warehouseId={warehouseId}
+          ticket={detailState.data}
+          onClose={() => setMoveOpen(false)}
+          onMoved={handleMoved}
+        />
       )}
     </div>
   );

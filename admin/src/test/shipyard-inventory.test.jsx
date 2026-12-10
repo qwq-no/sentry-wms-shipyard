@@ -15,6 +15,12 @@ vi.mock('../warehouse.jsx', () => ({
   useWarehouse: () => ({ warehouseId: warehouseState.warehouseId }),
 }));
 
+const authState = vi.hoisted(() => ({ role: 'ADMIN' }));
+
+vi.mock('../auth.jsx', () => ({
+  useAuth: () => ({ user: { role: authState.role } }),
+}));
+
 import i18n from '../i18n/index.js';
 import { api } from '../api.js';
 import ShipyardInventory from '../pages/ShipyardInventory.jsx';
@@ -130,17 +136,106 @@ function listPathCalls() {
     .filter((path) => String(path).startsWith('/shipyard/inventory/tickets?'));
 }
 
+function detailPathCalls() {
+  return api.get.mock.calls
+    .map((call) => call[0])
+    .filter((path) => /^\/shipyard\/inventory\/tickets\/t-1\?/.test(String(path)));
+}
+
+function binsPathCalls() {
+  return api.get.mock.calls
+    .map((call) => call[0])
+    .filter((path) => String(path).startsWith('/shipyard/inventory/bins?'));
+}
+
+function movesPathCalls() {
+  return api.get.mock.calls
+    .map((call) => call[0])
+    .filter((path) => /^\/shipyard\/inventory\/tickets\/t-1\/moves\?/.test(String(path)));
+}
+
+const binsPayload = [
+  {
+    bin_id: 5,
+    bin_code: 'A-01',
+    zone_id: 11,
+    zone_code: 'A',
+    zone_name: 'A 区',
+    is_active: true,
+    location_path: 'A 区 / A-01',
+  },
+  {
+    bin_id: 6,
+    bin_code: 'A-02',
+    zone_id: 11,
+    zone_code: 'A',
+    zone_name: 'A 区',
+    is_active: true,
+    location_path: 'A 区 / A-02',
+  },
+  {
+    bin_id: 7,
+    bin_code: 'B-01',
+    zone_id: 12,
+    zone_code: 'B',
+    zone_name: 'B 区',
+    is_active: true,
+    location_path: 'B 区 / B-01',
+  },
+];
+
+const movesPayload = [
+  {
+    move_id: 'm-1',
+    from_location_path: 'A 区 / A-01',
+    to_location_path: 'B 区 / B-02',
+    reason: '盘点偏移',
+    moved_by: 'admin',
+    moved_at: '2026-12-09T10:20:30',
+  },
+];
+
+function okPost(data) {
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(data),
+  };
+}
+
+function failedPost(error, status) {
+  return {
+    ok: false,
+    status,
+    json: () => Promise.resolve({ error }),
+  };
+}
+
 function mockApi({
   total = 1,
   items = [ticketPayload],
   summary = summaryPayload,
   detail = detailPayload,
   failWith = null,
+  bins = binsPayload,
+  binsFailFirst = false,
+  moves = [],
+  detailStatus = null,
 } = {}) {
+  const effectiveDetail = detailStatus ? { ...detail, status: detailStatus } : detail;
+  let binsCalls = 0;
   api.get.mockImplementation((path) => {
     if (failWith) return errorJson(failWith);
     if (path.startsWith('/shipyard/inventory/summary?')) return okJson(summary);
-    if (path.startsWith('/shipyard/inventory/tickets/')) return okJson(detail);
+    if (path.startsWith('/shipyard/inventory/bins?')) {
+      binsCalls += 1;
+      if (binsFailFirst && binsCalls === 1) return errorJson('bins_boom', 500);
+      return okJson({ bins });
+    }
+    if (/^\/shipyard\/inventory\/tickets\/[^/]+\/moves\?/.test(path)) {
+      return okJson({ moves });
+    }
+    if (path.startsWith('/shipyard/inventory/tickets/')) return okJson(effectiveDetail);
     if (path.startsWith('/shipyard/inventory/tickets?')) {
       return okJson({ items, total, limit: 50, offset: 0 });
     }
@@ -334,5 +429,216 @@ describe('ShipyardInventory', () => {
 
     expect(screen.queryByText('TK-001')).toBeNull();
     expect(screen.getByText('TK-002')).toBeInTheDocument();
+  });
+});
+
+async function renderAndOpenDetail(options = {}) {
+  mockApi(options);
+  render(<ShipyardInventory />);
+  await screen.findAllByText('A / A 区');
+  fireEvent.click(await screen.findByText('TK-001'));
+  await screen.findByText('票货 TK-001');
+}
+
+async function renderAndOpenMove(options = {}) {
+  await renderAndOpenDetail({ detailStatus: 'IN_STOCK', ...options });
+  fireEvent.click(await screen.findByRole('button', { name: '改派区域' }));
+  await screen.findByText('改派票货 TK-001');
+  await screen.findByLabelText('目标库位');
+}
+
+describe('ShipyardInventory ticket move', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    warehouseState.warehouseId = 1;
+    authState.role = 'ADMIN';
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('IN_STOCK 详情显示改派入口，EXPECTED 不显示', async () => {
+    mockApi({ detailStatus: 'IN_STOCK' });
+    const view = render(<ShipyardInventory />);
+    await screen.findAllByText('A / A 区');
+    fireEvent.click(await screen.findByText('TK-001'));
+
+    expect(await screen.findByRole('button', { name: '改派区域' })).toBeInTheDocument();
+    view.unmount();
+    vi.clearAllMocks();
+
+    mockApi({ detailStatus: 'EXPECTED' });
+    render(<ShipyardInventory />);
+    await screen.findAllByText('A / A 区');
+    fireEvent.click(await screen.findByText('TK-001'));
+
+    expect(await screen.findByText('票货 TK-001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '改派区域' })).toBeNull();
+  });
+
+  it('VIEWER 不显示改派入口', async () => {
+    authState.role = 'VIEWER';
+    await renderAndOpenDetail({ detailStatus: 'IN_STOCK' });
+
+    expect(screen.queryByRole('button', { name: '改派区域' })).toBeNull();
+  });
+
+  it('改派弹窗只拉一次 bins，排除当前库位并按区域分组', async () => {
+    await renderAndOpenMove();
+
+    await waitFor(() => expect(binsPathCalls().length).toBe(1));
+    expect(binsPathCalls()[0]).toBe('/shipyard/inventory/bins?warehouse_id=1');
+    expect(screen.getByRole('group', { name: 'A - A 区' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /A-01/ })).toBeNull();
+    expect(screen.getByRole('option', { name: 'A 区 / A-02' })).toBeInTheDocument();
+  });
+
+  it('原因为空时前端拦截，不发 POST', async () => {
+    await renderAndOpenMove();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    expect(await screen.findByText('请填写改派原因。')).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('填原因提交：POST 路径与 body 正确（数字 bin_id、去首尾空白）', async () => {
+    await renderAndOpenMove();
+    api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), {
+      target: { value: '  盘点偏移  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith(
+      '/shipyard/inventory/tickets/t-1/move',
+      { bin_id: 6, reason: '盘点偏移' },
+    );
+  });
+
+  it('改派成功：关闭弹窗、显示成功提示并刷新详情、历史与列表', async () => {
+    await renderAndOpenMove();
+    api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));
+    expect(detailPathCalls().length).toBe(1);
+    expect(movesPathCalls().length).toBe(1);
+    expect(listPathCalls().length).toBe(1);
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    expect(await screen.findByText('改派成功')).toBeInTheDocument();
+    expect(screen.queryByText('改派票货 TK-001')).toBeNull();
+    await waitFor(() => expect(detailPathCalls().length).toBe(2));
+    await waitFor(() => expect(movesPathCalls().length).toBe(2));
+    await waitFor(() => expect(listPathCalls().length).toBe(2));
+  });
+
+  it('409 ticket_move_not_allowed：显示中文、弹窗与输入保留、不回显原始 error', async () => {
+    await renderAndOpenMove();
+    api.post.mockResolvedValueOnce(failedPost('ticket_move_not_allowed', 409));
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    expect(await screen.findByText('当前状态不允许改派。')).toBeInTheDocument();
+    expect(screen.getByText('改派票货 TK-001')).toBeInTheDocument();
+    expect(screen.getByLabelText('改派原因')).toHaveValue('盘点偏移');
+    expect(screen.queryByText(/ticket_move_not_allowed/)).toBeNull();
+  });
+
+  it('409 ticket_move_noop：显示目标库位与当前库位相同', async () => {
+    await renderAndOpenMove();
+    api.post.mockResolvedValueOnce(failedPost('ticket_move_noop', 409));
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    expect(await screen.findByText('目标库位与当前库位相同。')).toBeInTheDocument();
+  });
+
+  it('历史区渲染 from→to、原因与操作人；无记录时显示空态', async () => {
+    mockApi({ detailStatus: 'IN_STOCK', moves: movesPayload });
+    const view = render(<ShipyardInventory />);
+    await screen.findAllByText('A / A 区');
+    fireEvent.click(await screen.findByText('TK-001'));
+
+    expect(await screen.findByText('改派记录')).toBeInTheDocument();
+    expect(await screen.findByText('A 区 / A-01 → B 区 / B-02')).toBeInTheDocument();
+    expect(screen.getByText('盘点偏移')).toBeInTheDocument();
+    expect(screen.getByText('admin')).toBeInTheDocument();
+
+    view.unmount();
+    vi.clearAllMocks();
+
+    mockApi({ detailStatus: 'IN_STOCK', moves: [] });
+    render(<ShipyardInventory />);
+    await screen.findAllByText('A / A 区');
+    fireEvent.click(await screen.findByText('TK-001'));
+
+    expect(await screen.findByText('暂无改派记录。')).toBeInTheDocument();
+  });
+
+  it('bins 加载失败：显示错误与重试，不显示空态；重试后再拉一次', async () => {
+    await renderAndOpenDetail({ detailStatus: 'IN_STOCK', binsFailFirst: true });
+    fireEvent.click(await screen.findByRole('button', { name: '改派区域' }));
+    await screen.findByText('改派票货 TK-001');
+
+    expect(
+      await screen.findByText('库位加载失败，请稍后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('当前仓库没有可改派的其他库位。')).toBeNull();
+    expect(binsPathCalls().length).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    await waitFor(() => expect(binsPathCalls().length).toBe(2));
+    expect(await screen.findByLabelText('目标库位')).toBeInTheDocument();
+    expect(screen.queryByText('库位加载失败，请稍后重试。')).toBeNull();
+  });
+
+  it('停用的库位不出现在改派选项里', async () => {
+    const inactiveBin = {
+      bin_id: 8,
+      bin_code: 'B-02',
+      zone_id: 12,
+      zone_code: 'B',
+      zone_name: 'B 区',
+      is_active: false,
+      location_path: 'B 区 / B-02',
+    };
+    await renderAndOpenMove({ bins: [...binsPayload, inactiveBin] });
+
+    expect(screen.queryByRole('option', { name: /B-02/ })).toBeNull();
+    expect(screen.getByRole('option', { name: 'B 区 / B-01' })).toBeInTheDocument();
+  });
+
+  it('409 bin_inactive：显示目标库位已停用且弹窗仍在', async () => {
+    await renderAndOpenMove();
+    api.post.mockResolvedValueOnce(failedPost('bin_inactive', 409));
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    expect(
+      await screen.findByText('目标库位已停用，请重新选择。'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('改派票货 TK-001')).toBeInTheDocument();
+  });
+
+  it('403 Permission denied：显示本地禁止文案且不回显原始 error', async () => {
+    await renderAndOpenMove();
+    api.post.mockResolvedValueOnce(failedPost('Permission denied', 403));
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    expect(await screen.findByText('当前账号没有改派权限。')).toBeInTheDocument();
+    expect(screen.queryByText(/Permission denied/)).toBeNull();
   });
 });

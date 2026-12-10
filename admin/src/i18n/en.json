@@ -2845,6 +2845,40 @@
         "receivedAt": "Received at"
       }
     },
+    "move": {
+      "action": "Reassign bin",
+      "title": "Reassign ticket {{ticketNo}}",
+      "note": "Reassigning updates the ticket's bin and records the change in the move history.",
+      "targetLabel": "Target bin",
+      "targetPlaceholder": "Select a target bin",
+      "reasonLabel": "Reason",
+      "reasonPlaceholder": "Enter the reason (required, up to 500 characters)",
+      "submit": "Confirm reassignment",
+      "submitting": "Submitting…",
+      "success": "Ticket reassigned.",
+      "emptyBins": "No other bins are available in this warehouse.",
+      "historyTitle": "Reassignment history",
+      "emptyHistory": "No reassignments yet.",
+      "historyColumns": {
+        "time": "Time",
+        "fromTo": "Bin change",
+        "reason": "Reason",
+        "movedBy": "Moved by"
+      },
+      "errors": {
+        "binsLoad": "Could not load bins. Please try again.",
+        "reasonRequired": "Enter a reason.",
+        "reasonTooLong": "The reason cannot exceed 500 characters.",
+        "notAllowed": "This ticket's status does not allow reassignment.",
+        "noop": "The target bin is the same as the current bin.",
+        "notFound": "That cargo ticket no longer exists.",
+        "binNotFound": "That bin no longer exists. Pick another one.",
+        "binInactive": "That bin is inactive. Pick another one.",
+        "targetRequired": "Select a target bin.",
+        "forbidden": "Your account does not have permission to reassign tickets.",
+        "generic": "Could not reassign the ticket. Please try again."
+      }
+    },
     "statusOptions": {
       "EXPECTED": "EXPECTED",
       "PARTIAL": "PARTIAL",
