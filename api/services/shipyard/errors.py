@@ -128,6 +128,22 @@ class OutboundValidationError(ShipyardValidationError):
     status_code = 422
 
 
+class OutboundTaskNotOutboundError(ShipyardStateError):
+    code = "outbound_task_not_outbound"
+
+
+class OutboundReversalExistsError(ShipyardConflictError):
+    code = "outbound_reversal_exists"
+
+
+class OutboundReversalNotFoundError(ShipyardNotFoundError):
+    code = "outbound_reversal_not_found"
+
+
+class OutboundReversalNotActiveError(ShipyardStateError):
+    code = "reversal_not_active"
+
+
 class OcrUnavailableError(ShipyardServiceError):
     code = "ocr_unavailable"
     status_code = 503

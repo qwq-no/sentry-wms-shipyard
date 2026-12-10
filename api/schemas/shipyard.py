@@ -444,3 +444,37 @@ class TicketMoveRequest(BaseModel):
     @classmethod
     def strip_move_reason(cls, value: str) -> str:
         return _strip_required_text(value)
+
+
+class ReverseOutboundTaskRequest(BaseModel):
+    """Reverse one whole-ticket outbound confirmation (出库撤销, B26).
+
+    Only the reason is accepted: the warehouse comes from the outbound task
+    and the effect is derived server-side, so no quantity or status can be
+    forced by the caller.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reverse_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
+class ResolveOutboundReversalRequest(BaseModel):
+    """Resolve a pending reversal: restock the ticket or return it (B26)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = Field(None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def strip_reversal_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        note = value.strip()
+        return note or None

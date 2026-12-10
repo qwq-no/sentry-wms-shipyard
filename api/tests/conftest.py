@@ -103,6 +103,7 @@ ALL_TABLES = [
     # Shipyard downstream tables. They reference base warehouses, bins, and
     # items, so they must be wiped before those base tables below.
     "shipyard_outbound_loading_confirmations",
+    "shipyard_outbound_reversals",
     "shipyard_outbound_confirmation_pallets",
     "shipyard_outbound_confirmations",
     "shipyard_photos",
