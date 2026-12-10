@@ -18,6 +18,14 @@ const NAV = [
       { to: '/', labelKey: 'nav.dashboard', pageKey: 'dashboard' },
       { to: '/inventory', labelKey: 'nav.inventory', pageKey: 'inventory' },
       { to: '/shipyard-inventory', labelKey: 'nav.shipyard-inventory', pageKey: 'inventory' },
+      // 报表只读，权限沿用 inventory 页面键（不新增键）；34 的后端端点按
+      // SHIPYARD_MANAGER（ADMIN 放行）限制，所以入口也按角色收窄。
+      {
+        to: '/shipyard-reports',
+        labelKey: 'nav.shipyard-reports',
+        pageKey: 'inventory',
+        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
+      },
       { to: '/cycle-counts', labelKey: 'nav.cycle-counts', pageKey: 'cycle-counts' },
       { to: '/count-approvals', labelKey: 'nav.count-approvals', pageKey: 'count-approvals' },
     ],

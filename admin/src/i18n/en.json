@@ -48,6 +48,7 @@
     "shipyard-inbound": "Shipyard Inbound Import",
     "shipyard-acceptance": "Acceptance Sheets",
     "shipyard-inventory": "Shipyard Inventory",
+    "shipyard-reports": "Shipyard reports",
     "pos-activity": "POS Activity",
     "fraud": "Fraud",
     "backorders": "Backorders",
@@ -110,6 +111,7 @@
     "shipyardInbound": "Could not load inbound manifests → reload the page.",
     "shipyardAcceptance": "Could not load acceptance sheets.",
     "shipyardInventory": "Could not load shipyard inventory.",
+    "shipyardReports": "Reports",
     "shipyardSettings": "Could not load shipyard settings.",
     "backorders": "Could not load backorders.",
     "returns": "Could not load returns.",
@@ -3133,6 +3135,102 @@
       "invalidBin": "That bin filter is not supported for this warehouse → pick another bin.",
       "notFound": "That cargo ticket no longer exists → refresh the list.",
       "forbidden": "Your account may not view shipyard inventory → ask an administrator for access."
+    }
+  },
+  "shipyardReports": {
+    "title": "Shipyard reports",
+    "updatedAt": "Updated {{asOf}}",
+    "warehouseRequired": "Select a warehouse at the top first.",
+    "errors": {
+      "generic": "Could not load this report → press Retry; contact an admin if it keeps failing."
+    },
+    "sections": {
+      "receiving": "Receiving today",
+      "undelivered": "Undelivered",
+      "outbound": "Outbound today",
+      "byShip": "Inventory by ship",
+      "aging": "Exception aging",
+      "countQuality": "Counts and quality"
+    },
+    "receiving": {
+      "pendingTickets": "Pending tickets",
+      "receivedToday": "Received today",
+      "shortageTickets": "Tickets with shortage",
+      "partialReplenishmentTickets": "Partially replenished",
+      "openExceptions": "Open receipt exceptions"
+    },
+    "undelivered": {
+      "summary": "{{tickets}} tickets pending · {{quantity}} pending qty · {{overdue}} overdue",
+      "loadMore": "Load more ({{loaded}} rows shown)",
+      "empty": "No undelivered lines",
+      "overdueDays": "{{days}} d",
+      "columns": {
+        "manifestNo": "Manifest",
+        "deliveryNoteNo": "Delivery note",
+        "manufacturer": "Manufacturer",
+        "shipNo": "Ship no.",
+        "engineeringNo": "Engineering no.",
+        "materialCode": "Material",
+        "itemName": "Item",
+        "unit": "Unit",
+        "declaredQuantity": "Declared",
+        "receivedQuantity": "Received",
+        "pendingQuantity": "Pending",
+        "expectedArrivalDate": "Expected arrival",
+        "overdueDays": "Days overdue"
+      }
+    },
+    "outbound": {
+      "pendingTasks": "Pending tasks",
+      "inProgressOrders": "In-progress orders",
+      "partialOrders": "Partial orders",
+      "outboundOrders": "Outbound orders",
+      "loadedOrders": "Loaded orders",
+      "shortageLines": "Shortage lines"
+    },
+    "byShip": {
+      "empty": "No tickets in stock",
+      "totals": "Total: {{tickets}} tickets · {{pallets}} pallets · {{onHand}} on hand",
+      "columns": {
+        "shipNo": "Ship no.",
+        "tickets": "Tickets",
+        "pallets": "Pallets",
+        "onHand": "On hand"
+      }
+    },
+    "aging": {
+      "multiManufacturer": "Multiple manufacturers",
+      "noManufacturer": "Unassigned",
+      "empty": "No open receipt exceptions",
+      "columns": {
+        "manifestNo": "Manifest",
+        "manufacturer": "Manufacturer",
+        "openDays": "Days open",
+        "materialLines": "Material lines",
+        "rejectedQuantity": "Rejected qty",
+        "createdAt": "Created"
+      }
+    },
+    "count": {
+      "title": "Counts (last 30 days)",
+      "sessions": "Count sessions",
+      "varianceLines": "Variance lines",
+      "varianceQuantity": "Variance qty total",
+      "adjustments": "Adjustment ledger entries"
+    },
+    "quality": {
+      "title": "Manufacturer quality",
+      "empty": "No manufacturer quality data",
+      "columns": {
+        "manufacturer": "Manufacturer",
+        "tickets": "Tickets received",
+        "shortageTickets": "Tickets short",
+        "shortageQuantity": "Short qty",
+        "mismatches": "Label mismatches",
+        "onTime": "On time",
+        "late": "Late",
+        "onTimeRate": "On-time rate"
+      }
     }
   }
 }

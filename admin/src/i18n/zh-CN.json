@@ -48,6 +48,7 @@
     "shipyard-inbound": "船厂入库导入",
     "shipyard-acceptance": "到货验收单",
     "shipyard-inventory": "船厂库存看板",
+    "shipyard-reports": "船厂报表",
     "pos-activity": "POS 活动",
     "fraud": "反欺诈",
     "backorders": "缺货补单",
@@ -110,6 +111,7 @@
     "shipyardInbound": "无法加载入库清单 → 刷新页面重试。",
     "shipyardAcceptance": "无法加载到货验收单。",
     "shipyardInventory": "无法加载船厂库存看板。",
+    "shipyardReports": "报表",
     "shipyardSettings": "无法加载船厂后台设置。",
     "backorders": "无法加载缺货补单。",
     "returns": "无法加载退货。",
@@ -3133,6 +3135,102 @@
       "invalidBin": "该库位筛选不适用于当前仓库 → 重选库位。",
       "notFound": "该票货已不存在 → 刷新列表后重试。",
       "forbidden": "当前账号没有查看船厂库存的权限 → 联系管理员开通权限。"
+    }
+  },
+  "shipyardReports": {
+    "title": "船厂报表",
+    "updatedAt": "更新时间：{{asOf}}",
+    "warehouseRequired": "请先在顶部选择仓库。",
+    "errors": {
+      "generic": "报表加载失败 → 请点「重试」；持续失败请联系管理员。"
+    },
+    "sections": {
+      "receiving": "今日收货",
+      "undelivered": "未到货",
+      "outbound": "今日出库",
+      "byShip": "按船号库存",
+      "aging": "异常老化",
+      "countQuality": "盘点与质量"
+    },
+    "receiving": {
+      "pendingTickets": "待收货票数",
+      "receivedToday": "今日已收票数",
+      "shortageTickets": "缺件票数",
+      "partialReplenishmentTickets": "部分补货票数",
+      "openExceptions": "未关闭差异单"
+    },
+    "undelivered": {
+      "summary": "未到 {{tickets}} 票 · 未到数量 {{quantity}} · 超时未到 {{overdue}} 票",
+      "loadMore": "加载更多（已显示 {{loaded}} 行）",
+      "empty": "暂无未到货清单",
+      "overdueDays": "{{days}} 天",
+      "columns": {
+        "manifestNo": "清单号",
+        "deliveryNoteNo": "送货单号",
+        "manufacturer": "厂家",
+        "shipNo": "船号",
+        "engineeringNo": "工程号",
+        "materialCode": "物料",
+        "itemName": "品名",
+        "unit": "单位",
+        "declaredQuantity": "计划量",
+        "receivedQuantity": "已到量",
+        "pendingQuantity": "欠交",
+        "expectedArrivalDate": "预计到货日",
+        "overdueDays": "逾期天数"
+      }
+    },
+    "outbound": {
+      "pendingTasks": "待出库任务",
+      "inProgressOrders": "进行中单",
+      "partialOrders": "部分出库单",
+      "outboundOrders": "已出库单",
+      "loadedOrders": "已装车单",
+      "shortageLines": "缺货行"
+    },
+    "byShip": {
+      "empty": "暂无在库票货",
+      "totals": "合计：票 {{tickets}} · 托盘 {{pallets}} · 在库 {{onHand}}",
+      "columns": {
+        "shipNo": "船号",
+        "tickets": "票数",
+        "pallets": "托盘数",
+        "onHand": "在库件数"
+      }
+    },
+    "aging": {
+      "multiManufacturer": "多厂家",
+      "noManufacturer": "未归属",
+      "empty": "暂无未关闭差异单",
+      "columns": {
+        "manifestNo": "清单号",
+        "manufacturer": "厂家",
+        "openDays": "未关闭天数",
+        "materialLines": "物料行",
+        "rejectedQuantity": "不合格数量",
+        "createdAt": "创建时间"
+      }
+    },
+    "count": {
+      "title": "盘点（近 30 天）",
+      "sessions": "盘点单数",
+      "varianceLines": "差异行数",
+      "varianceQuantity": "差异数量合计",
+      "adjustments": "调整流水条数"
+    },
+    "quality": {
+      "title": "厂家质量",
+      "empty": "暂无厂家质量数据",
+      "columns": {
+        "manufacturer": "厂家",
+        "tickets": "到货票数",
+        "shortageTickets": "少件票数",
+        "shortageQuantity": "少件数量",
+        "mismatches": "错件次数",
+        "onTime": "准时票数",
+        "late": "迟到票数",
+        "onTimeRate": "准时率"
+      }
     }
   }
 }
