@@ -528,3 +528,28 @@ class UpdateCountLinesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     lines: list[CountLineEntry] = Field(..., min_length=1, max_length=500)
+
+
+class CloseReceiptExceptionRequest(BaseModel):
+    """Close one receipt exception with the chosen outcome (D-19, B30)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    resolution: Literal["REPLENISHED", "ACCEPTED", "RETURNED", "ADJUSTED"]
+    note: str | None = Field(None, max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def strip_close_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        note = value.strip()
+        return note or None
+
+
+class BackfillReceiptExceptionsRequest(BaseModel):
+    """Ask the one-off backfill to fill missing exceptions of a warehouse."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    warehouse_id: int = Field(..., gt=0)

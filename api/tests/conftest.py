@@ -104,6 +104,8 @@ ALL_TABLES = [
     # items, so they must be wiped before those base tables below.
     "shipyard_count_lines",
     "shipyard_count_sessions",
+    "shipyard_receipt_exception_lines",
+    "shipyard_receipt_exceptions",
     "shipyard_outbound_loading_confirmations",
     "shipyard_outbound_reversals",
     "shipyard_outbound_confirmation_pallets",

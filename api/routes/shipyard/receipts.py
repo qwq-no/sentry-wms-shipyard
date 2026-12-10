@@ -16,6 +16,9 @@ from schemas.shipyard import (
     ReceiveTicketRequest,
     ShortageReportRequest,
 )
+from services.shipyard.receipt_exception_service import (
+    try_record_ticket_receipt_exception,
+)
 from services.shipyard.receipt_service import (
     confirm_ticket_receipt,
     get_photo,
@@ -95,6 +98,12 @@ def receive_inbound_ticket(ticket_id, validated):
         ticket_id=str(ticket_id),
         validated=validated,
         received_by=g.current_user["username"],
+    )
+    # D-19: the first confirmed receipt opens/backfills the manifest exception.
+    try_record_ticket_receipt_exception(
+        g.db,
+        ticket_id=str(ticket_id),
+        actor=g.current_user["username"],
     )
     return jsonify(payload)
 

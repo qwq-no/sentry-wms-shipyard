@@ -23,6 +23,9 @@ from services.shipyard.acceptance_sheet_service import (
     list_acceptance_sheets,
     update_acceptance_sheet,
 )
+from services.shipyard.receipt_exception_service import (
+    try_record_acceptance_exception,
+)
 from utils.uploads import (
     UnsupportedImageError,
     UploadTooLargeError,
@@ -114,6 +117,13 @@ def upload_acceptance_sheet():
         content=content,
         uploaded_by=g.current_user["username"],
         manifest_id=manifest_id,
+    )
+    # D-19: the acceptance sheet is the second entry point of the receipt
+    # exception; best-effort so a failure never blocks the upload.
+    try_record_acceptance_exception(
+        g.db,
+        sheet_id=payload["sheet"]["sheet_id"],
+        actor=g.current_user["username"],
     )
     return jsonify(payload), 201
 
@@ -243,6 +253,12 @@ def revise_inbound_acceptance_sheet(sheet_id):
         items=revision.items,
         note=revision.revision_note,
         revised_by=g.current_user["username"],
+    )
+    # D-19: a correction upserts the MATERIAL rows of the manifest exception.
+    try_record_acceptance_exception(
+        g.db,
+        sheet_id=str(sheet_id),
+        actor=g.current_user["username"],
     )
     return jsonify(payload)
 

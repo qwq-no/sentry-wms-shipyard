@@ -208,3 +208,11 @@ class CountWouldGoNegativeError(ShipyardStateError):
 
 class InvalidCountLineError(ShipyardValidationError):
     code = "invalid_count_line"
+
+
+class ReceiptExceptionNotFoundError(ShipyardNotFoundError):
+    code = "receipt_exception_not_found"
+
+
+class ReceiptExceptionStateError(ShipyardStateError):
+    code = "receipt_exception_state_conflict"
