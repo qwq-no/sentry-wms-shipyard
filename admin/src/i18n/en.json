@@ -2544,6 +2544,81 @@
         "quantityMismatch": "Quantity mismatch"
       }
     },
+    "exception": {
+      "title": "Receipt Exceptions",
+      "note": "One exception per inbound manifest; closing freezes it. Closing and backfill need the shipyard manager role.",
+      "statusFilter": "Status",
+      "statusAll": "All statuses",
+      "status": {
+        "open": "Open",
+        "closed": "Closed"
+      },
+      "columns": {
+        "createdAt": "Created",
+        "manifestNo": "Inbound Manifest",
+        "status": "Status",
+        "materialLines": "Material Lines",
+        "ticketLines": "Ticket Lines",
+        "varianceLines": "Variance Lines",
+        "resolution": "Resolution",
+        "actions": "Actions",
+        "ticket": "Cargo Ticket",
+        "shortageStatus": "Shortage Status"
+      },
+      "list": {
+        "empty": "No receipt exceptions yet → they are created by saving an acceptance sheet or a receipt, or use Backfill.",
+        "loadMore": "Load more"
+      },
+      "resolution": {
+        "REPLENISHED": "Replenished",
+        "ACCEPTED": "Accepted",
+        "RETURNED": "Returned",
+        "ADJUSTED": "Adjusted",
+        "none": "Not resolved"
+      },
+      "detail": {
+        "title": "Receipt Exception {{manifestNo}}",
+        "materialLines": "Material Lines",
+        "ticketLines": "Ticket Lines",
+        "emptyMaterial": "No material lines → this manifest has no acceptance sheet yet.",
+        "emptyTicket": "No ticket lines → this manifest has no receipts yet.",
+        "overDelivery": "Over-delivered {{quantity}}",
+        "closedAt": "Closed At",
+        "closedBy": "Closed By",
+        "note": "Note"
+      },
+      "totals": {
+        "planned": "Planned",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "received": "Received",
+        "shortDelivery": "Short Delivery"
+      },
+      "close": {
+        "action": "Close Exception",
+        "title": "Close Receipt Exception {{manifestNo}}",
+        "note": "Pick a resolution and close; closing freezes the exception and cannot be undone.",
+        "resolution": "Resolution",
+        "resolutionRequired": "No resolution selected yet → pick one, then confirm.",
+        "noteLabel": "Note (optional)",
+        "notePlaceholder": "Why this resolution",
+        "noteTooLong": "The note exceeds 500 characters → shorten it and retry.",
+        "confirm": "Close Exception",
+        "success": "Receipt exception closed."
+      },
+      "backfill": {
+        "action": "Backfill Exceptions",
+        "confirm": "Create exceptions for historical confirmed manifests and received tickets; running it again creates nothing new.",
+        "confirmYes": "Backfill",
+        "success": "{{created}} exception(s) created ({{scanned}} manifests scanned)."
+      },
+      "errors": {
+        "generic": "Action failed → retry shortly; refresh the page if it keeps failing.",
+        "notFound": "Receipt exception not found or belongs to another warehouse → refresh the list and retry.",
+        "conflict": "This receipt exception is already closed → the list has been refreshed.",
+        "forbidden": "This account cannot write receipt exceptions → ask a shipyard manager for access."
+      }
+    },
     "edit": {
       "action": "Correct",
       "save": "Save",

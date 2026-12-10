@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../api.js', () => ({
   api: {
     get: vi.fn(),
+    post: vi.fn(),
     postForm: vi.fn(),
     patch: vi.fn(),
   },
@@ -160,14 +161,106 @@ const differencesResponse = {
   warnings: ['第 2 行数量缺失，已用合格数量代替供货量。'],
 };
 
+// B33 receipt exceptions: one OPEN, one CLOSED row, plus the detail payload.
+// Counts and quantities are deliberately distinct/3-decimal so an assertion
+// cannot pass against the wrong cell.
+const exceptionOpen = {
+  exception_id: 'e-1',
+  warehouse_id: 1,
+  manifest_id: 'm-1',
+  manifest_no: 'IN-EX-1',
+  status: 'OPEN',
+  resolution: null,
+  note: null,
+  material_line_count: 2,
+  ticket_line_count: 3,
+  variance_count: 5,
+  created_by: '张三',
+  created_at: '2026-12-10T09:30:00',
+  closed_by: null,
+  closed_at: null,
+};
+
+const exceptionClosed = {
+  ...exceptionOpen,
+  exception_id: 'e-2',
+  manifest_no: 'IN-EX-2',
+  status: 'CLOSED',
+  resolution: 'REPLENISHED',
+  closed_by: '李四',
+  closed_at: '2026-12-10T10:00:00',
+};
+
+const exceptionDetailPayload = {
+  exception: {
+    ...exceptionOpen,
+    note: '已与供应商确认补货',
+    closed_at: '2026-12-10T11:00:00',
+    closed_by: '李四',
+  },
+  material_lines: [
+    {
+      line_id: 'ml-1',
+      line_kind: 'MATERIAL',
+      delivery_note_no: 'DN-900',
+      material_code: 'M-1',
+      item_spec: '10mm',
+      planned_quantity: '10.000',
+      accepted_quantity: '7.000',
+      rejected_quantity: '1.000',
+      rejected_reason: '划伤',
+      received_quantity: null,
+      inbound_line_id: null,
+      ticket_id: null,
+      shortage_status: null,
+    },
+  ],
+  ticket_lines: [
+    {
+      line_id: 'tl-1',
+      line_kind: 'TICKET',
+      delivery_note_no: null,
+      material_code: null,
+      item_spec: null,
+      planned_quantity: null,
+      accepted_quantity: null,
+      rejected_quantity: null,
+      rejected_reason: null,
+      received_quantity: '4.000',
+      inbound_line_id: null,
+      ticket_id: 't-1',
+      shortage_status: 'SHORT',
+    },
+  ],
+  totals: {
+    planned: '10.000',
+    accepted: '7.000',
+    rejected: '1.000',
+    received: '4.000',
+    short_delivery: '6.000',
+  },
+};
+
 function mockApi({
   sheets = [sheetOk],
   total = 1,
   detail = detailSheet,
   differences = differencesResponse,
   differencesError = null,
+  exceptions = [],
+  exceptionsTotal = 0,
+  exceptionDetail = exceptionDetailPayload,
+  exceptionsError = null,
 } = {}) {
   api.get.mockImplementation((path) => {
+    if (path.startsWith('/shipyard/inbound/receipt-exceptions?')) {
+      return exceptionsError
+        ? errorJson(exceptionsError.error, exceptionsError.status, exceptionsError.message)
+        : okJson({ items: exceptions, total: exceptionsTotal });
+    }
+    if (path.startsWith('/shipyard/inbound/receipt-exceptions/')) {
+      return okJson(exceptionDetail);
+    }
     if (path.startsWith('/shipyard/inbound/manifests?')) {
       return okJson({ manifests: manifestList });
     }
@@ -847,5 +940,250 @@ describe('ShipyardAcceptance', () => {
     expect(within(diff).queryByText('IN-001')).toBeNull();
     expect(within(diff).queryByText('1020.000')).toBeNull();
     expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
+  });
+
+  // --- B33 receipt exceptions ------------------------------------------------
+
+  async function exceptionSection() {
+    const heading = await screen.findByRole('heading', { name: '收货差异单' });
+    return heading.closest('section');
+  }
+
+  function receiptExceptionListCalls() {
+    return api.get.mock.calls
+      .map((call) => String(call[0]))
+      .filter((path) => path.startsWith('/shipyard/inbound/receipt-exceptions?'));
+  }
+
+  it('差异单列表渲染状态徽标、四个计数列与处理结果', async () => {
+    mockApi({ exceptions: [exceptionOpen, exceptionClosed], exceptionsTotal: 2 });
+
+    await renderLoaded();
+    const section = await exceptionSection();
+
+    const openRow = within(section).getByText('IN-EX-1').closest('tr');
+    expect(within(openRow).getByText('待处理')).toBeInTheDocument();
+    expect(within(openRow).getByText('2026-12-10 09:30')).toBeInTheDocument();
+    expect(within(openRow).getByText('2')).toBeInTheDocument();
+    expect(within(openRow).getByText('3')).toBeInTheDocument();
+    expect(within(openRow).getByText('5')).toBeInTheDocument();
+    expect(within(openRow).getByText('未处理')).toBeInTheDocument();
+
+    const closedRow = within(section).getByText('IN-EX-2').closest('tr');
+    expect(within(closedRow).getByText('已关闭')).toBeInTheDocument();
+    expect(within(closedRow).getByText('已补货')).toBeInTheDocument();
+  });
+
+  it('列表请求带 warehouse_id 与分页参数，空列表展示中文空态', async () => {
+    mockApi();
+
+    await renderLoaded();
+    const section = await exceptionSection();
+
+    await waitFor(() => expect(receiptExceptionListCalls().length).toBe(1));
+    expect(receiptExceptionListCalls()[0])
+      .toBe('/shipyard/inbound/receipt-exceptions?warehouse_id=1&limit=50&offset=0');
+    expect(within(section).getByText(
+      '暂无差异单 → 验收单保存或票货收货后自动生成，也可点「补建历史差异单」补齐。',
+    )).toBeInTheDocument();
+  });
+
+  it('状态筛选把 status 带到请求上并回到第一页', async () => {
+    mockApi({ exceptions: [exceptionClosed], exceptionsTotal: 1 });
+
+    await renderLoaded();
+    await exceptionSection();
+    fireEvent.change(screen.getByLabelText('状态筛选'), { target: { value: 'CLOSED' } });
+
+    await waitFor(() => expect(receiptExceptionListCalls().length).toBe(2));
+    expect(receiptExceptionListCalls()[1])
+      .toBe('/shipyard/inbound/receipt-exceptions?warehouse_id=1&limit=50&offset=0&status=CLOSED');
+  });
+
+  it('详情渲染 totals 五格、物料行与票货行', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByText('IN-EX-1'));
+
+    const modal = (await screen.findByRole('heading', { name: '差异单 IN-EX-1' }))
+      .closest('.modal');
+    const totals = within(modal).getByTestId('receipt-exception-totals');
+    expect(within(totals).getByText('计划数量')).toBeInTheDocument();
+    expect(within(totals).getByText('6.000')).toBeInTheDocument();
+    expect(within(modal).getByText('DN-900')).toBeInTheDocument();
+    expect(within(modal).getByText('划伤')).toBeInTheDocument();
+    expect(within(modal).getByText('t-1')).toBeInTheDocument();
+    expect(within(modal).getByText('SHORT')).toBeInTheDocument();
+    expect(within(modal).getByText('已与供应商确认补货')).toBeInTheDocument();
+    expect(within(modal).getByText('2026-12-10 11:00')).toBeInTheDocument();
+  });
+
+  it('欠交为负时显示「超交」而不按欠交渲染', async () => {
+    mockApi({
+      exceptions: [exceptionOpen],
+      exceptionsTotal: 1,
+      exceptionDetail: {
+        ...exceptionDetailPayload,
+        totals: {
+          ...exceptionDetailPayload.totals,
+          received: '12.500',
+          short_delivery: '-2.500',
+        },
+      },
+    });
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByText('IN-EX-1'));
+
+    const totals = await screen.findByTestId('receipt-exception-totals');
+    expect(within(totals).getByText('超交 2.500')).toBeInTheDocument();
+    expect(within(totals).queryByText('-2.500')).toBeNull();
+    expect(within(totals).getByText('欠交数量')).toBeInTheDocument();
+  });
+
+  it('关闭差异单必须先选处理结果，未选不发请求', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByRole('button', { name: '关闭差异单' }));
+
+    const modal = (await screen.findByRole('heading', { name: '关闭差异单 IN-EX-1' }))
+      .closest('.modal');
+    expect(within(modal).getByRole('radio', { name: '已补货' })).not.toBeChecked();
+    fireEvent.click(within(modal).getByRole('button', { name: '确认关闭' }));
+
+    expect(await within(modal).findByText(
+      '还没有选择处理结果 → 选一项再点「确认关闭」。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('关闭成功后带处理结果与备注提交并刷新列表', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+    api.post.mockResolvedValue(okJson({ exception: { ...exceptionOpen, status: 'CLOSED' } }));
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    await waitFor(() => expect(receiptExceptionListCalls().length).toBe(1));
+    fireEvent.click(within(section).getByRole('button', { name: '关闭差异单' }));
+
+    const modal = (await screen.findByRole('heading', { name: '关闭差异单 IN-EX-1' }))
+      .closest('.modal');
+    fireEvent.click(within(modal).getByRole('radio', { name: '已退回' }));
+    fireEvent.change(within(modal).getByLabelText('备注（可选）'), {
+      target: { value: '退回供应商' },
+    });
+    fireEvent.click(within(modal).getByRole('button', { name: '确认关闭' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const [path, body] = api.post.mock.calls[0];
+    expect(path).toBe('/shipyard/inbound/receipt-exceptions/e-1/close?warehouse_id=1');
+    expect(body).toEqual({ resolution: 'RETURNED', note: '退回供应商' });
+    expect(await screen.findByText('差异单已关闭。')).toBeInTheDocument();
+    await waitFor(() => expect(receiptExceptionListCalls().length).toBe(2));
+  });
+
+  it('关闭备注超过 500 码点时阻止提交并提示中文错误', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByRole('button', { name: '关闭差异单' }));
+
+    const modal = (await screen.findByRole('heading', { name: '关闭差异单 IN-EX-1' }))
+      .closest('.modal');
+    fireEvent.click(within(modal).getByRole('radio', { name: '已接受' }));
+    fireEvent.change(within(modal).getByLabelText('备注（可选）'), {
+      target: { value: '说'.repeat(501) },
+    });
+    fireEvent.click(within(modal).getByRole('button', { name: '确认关闭' }));
+
+    expect(await within(modal).findByText(
+      '备注不能超过 500 个字符 → 删减后重试。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('409 receipt_exception_state_conflict 用本地文案贴合刷新，不回显后端原文', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+    api.post.mockResolvedValue(errorJson(
+      'receipt_exception_state_conflict',
+      409,
+      'backend raw text',
+    ));
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    await waitFor(() => expect(receiptExceptionListCalls().length).toBe(1));
+    fireEvent.click(within(section).getByRole('button', { name: '关闭差异单' }));
+
+    const modal = (await screen.findByRole('heading', { name: '关闭差异单 IN-EX-1' }))
+      .closest('.modal');
+    fireEvent.click(within(modal).getByRole('radio', { name: '已接受' }));
+    fireEvent.click(within(modal).getByRole('button', { name: '确认关闭' }));
+
+    expect(await screen.findByText('该差异单已关闭 → 列表已刷新。')).toBeInTheDocument();
+    expect(screen.queryByText('backend raw text')).toBeNull();
+    await waitFor(() => expect(receiptExceptionListCalls().length).toBe(2));
+  });
+
+  it('回填按钮仅写权限角色可见', async () => {
+    authState.role = 'USER';
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    expect(within(section).queryByRole('button', { name: '补建历史差异单' })).toBeNull();
+  });
+
+  it('管理员点「补建历史差异单」二次确认后提交并提示补建张数', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+    api.post.mockResolvedValue(okJson({ created: 3, scanned: 12 }));
+
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByRole('button', { name: '补建历史差异单' }));
+
+    const modal = (await screen.findByRole('heading', { name: '补建历史差异单' }))
+      .closest('.modal');
+    expect(within(modal).getByText(
+      '为历史已确认清单与已实收票货补建差异单，重复执行不会重复建单。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.click(within(modal).getByRole('button', { name: '确认补建' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls[0][0]).toBe('/shipyard/inbound/receipt-exceptions/backfill');
+    expect(api.post.mock.calls[0][1]).toEqual({ warehouse_id: 1 });
+    expect(await screen.findByText('已补建 3 张（扫描 12 张清单）。')).toBeInTheDocument();
+  });
+
+  it('切换仓库清空差异单列表与详情弹窗', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+    const base = api.get.getMockImplementation();
+    api.get.mockImplementation((path) => {
+      const target = String(path);
+      if (target.startsWith('/shipyard/inbound/receipt-exceptions?')
+        && target.includes('warehouse_id=2')) {
+        return okJson({ items: [], total: 0 });
+      }
+      return base(path);
+    });
+
+    const view = render(<ShipyardAcceptance />);
+    await screen.findByText('DN-001');
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByText('IN-EX-1'));
+    await screen.findByRole('heading', { name: '差异单 IN-EX-1' });
+
+    warehouseState.warehouseId = 2;
+    view.rerender(<ShipyardAcceptance />);
+
+    expect(screen.queryByRole('heading', { name: '差异单 IN-EX-1' })).toBeNull();
+    await waitFor(() => expect(screen.queryByText('IN-EX-1')).toBeNull());
   });
 });

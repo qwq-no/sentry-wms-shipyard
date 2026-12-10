@@ -2544,6 +2544,81 @@
         "quantityMismatch": "数量不符"
       }
     },
+    "exception": {
+      "title": "收货差异单",
+      "note": "一张入库清单一张差异单，关闭即冻结归档；关闭与补建需船厂主管权限。",
+      "statusFilter": "状态筛选",
+      "statusAll": "全部状态",
+      "status": {
+        "open": "待处理",
+        "closed": "已关闭"
+      },
+      "columns": {
+        "createdAt": "创建时间",
+        "manifestNo": "入库清单号",
+        "status": "状态",
+        "materialLines": "物料行",
+        "ticketLines": "票货行",
+        "varianceLines": "差异行",
+        "resolution": "处理结果",
+        "actions": "操作",
+        "ticket": "票货",
+        "shortageStatus": "缺件状态"
+      },
+      "list": {
+        "empty": "暂无差异单 → 验收单保存或票货收货后自动生成，也可点「补建历史差异单」补齐。",
+        "loadMore": "加载更多"
+      },
+      "resolution": {
+        "REPLENISHED": "已补货",
+        "ACCEPTED": "已接受",
+        "RETURNED": "已退回",
+        "ADJUSTED": "已调整",
+        "none": "未处理"
+      },
+      "detail": {
+        "title": "差异单 {{manifestNo}}",
+        "materialLines": "物料行",
+        "ticketLines": "票货行",
+        "emptyMaterial": "没有物料行 → 该清单还没有到货验收单。",
+        "emptyTicket": "没有票货行 → 该清单还没有收货记录。",
+        "overDelivery": "超交 {{quantity}}",
+        "closedAt": "关闭时间",
+        "closedBy": "关闭人",
+        "note": "备注"
+      },
+      "totals": {
+        "planned": "计划数量",
+        "accepted": "合格数量",
+        "rejected": "不合格数量",
+        "received": "实收数量",
+        "shortDelivery": "欠交数量"
+      },
+      "close": {
+        "action": "关闭差异单",
+        "title": "关闭差异单 {{manifestNo}}",
+        "note": "选择处理结果后关闭；关闭即冻结归档，不支持重开。",
+        "resolution": "处理结果",
+        "resolutionRequired": "还没有选择处理结果 → 选一项再点「确认关闭」。",
+        "noteLabel": "备注（可选）",
+        "notePlaceholder": "说明本次处理",
+        "noteTooLong": "备注不能超过 500 个字符 → 删减后重试。",
+        "confirm": "确认关闭",
+        "success": "差异单已关闭。"
+      },
+      "backfill": {
+        "action": "补建历史差异单",
+        "confirm": "为历史已确认清单与已实收票货补建差异单，重复执行不会重复建单。",
+        "confirmYes": "确认补建",
+        "success": "已补建 {{created}} 张（扫描 {{scanned}} 张清单）。"
+      },
+      "errors": {
+        "generic": "操作失败 → 稍后重试，仍失败请刷新页面。",
+        "notFound": "差异单不存在或属于其他仓库 → 刷新列表后重试。",
+        "conflict": "该差异单已关闭 → 列表已刷新。",
+        "forbidden": "当前账号没有差异单写权限 → 联系船厂主管开通权限。"
+      }
+    },
     "edit": {
       "action": "修正",
       "save": "保存",

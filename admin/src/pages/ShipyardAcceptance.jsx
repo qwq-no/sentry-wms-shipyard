@@ -14,6 +14,15 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 // Revision note limit from the B18 PATCH contract, counted in code points.
 const MAX_REVISION_NOTE = 500;
 
+// B33 receipt exceptions (B30 contract). The list grows by 50 up to the
+// backend's 200 cap; `total` decides whether "load more" is still offered.
+const EXCEPTION_PAGE_SIZE = 50;
+const EXCEPTION_MAX_LIMIT = 200;
+// Close resolutions are a closed enum; this order is the radio order.
+const EXCEPTION_RESOLUTIONS = ['REPLENISHED', 'ACCEPTED', 'RETURNED', 'ADJUSTED'];
+// Close note limit from the B30 contract, counted in code points.
+const MAX_EXCEPTION_NOTE = 500;
+
 // Canonical keys from api/services/shipyard/acceptance_sheet_service.py.
 // parsed.fields / parsed.items may omit keys, so every renderer falls back to
 // an em dash instead of assuming the key is present.
@@ -83,6 +92,28 @@ const DIFF_TYPE_META = {
     labelKey: 'shipyardAcceptance.diff.types.quantityMismatch',
   },
 };
+
+// B33: the exception state machine is only OPEN -> CLOSED (B30 contract).
+const EXCEPTION_STATUS_META = {
+  OPEN: { tag: 'tag-warning', labelKey: 'shipyardAcceptance.exception.status.open' },
+  CLOSED: { tag: 'tag-gray', labelKey: 'shipyardAcceptance.exception.status.closed' },
+};
+
+// Exception errors get their own local copy so the shared acceptance mapping
+// (upload/correction codes) stays untouched.
+const EXCEPTION_ERROR_KEY_BY_CODE = {
+  receipt_exception_not_found: 'shipyardAcceptance.exception.errors.notFound',
+  receipt_exception_state_conflict: 'shipyardAcceptance.exception.errors.conflict',
+  role_forbidden: 'shipyardAcceptance.exception.errors.forbidden',
+};
+
+// `short_delivery` is `planned - received`; a negative value means the manifest
+// was over-delivered and must not be coloured or labelled as a shortfall.
+function isNegativeQuantity(value) {
+  if (value === null || value === undefined || value === '') return false;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed < 0;
+}
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -237,6 +268,10 @@ export default function ShipyardAcceptance() {
   // Bumped on every openDetail/closeDetail (and warehouse switch), so a late
   // differences response from an earlier sheet cannot render in a later one.
   const diffRequestRef = useRef(0);
+  // B33: bumped on every exception list load and warehouse switch; the detail
+  // fetch and the close/backfill refreshes use the same generation guard.
+  const exceptionListRef = useRef(0);
+  const exceptionDetailRef = useRef(0);
 
   const [manifests, setManifests] = useState([]);
   const [items, setItems] = useState([]);
@@ -273,6 +308,24 @@ export default function ShipyardAcceptance() {
   const [diffData, setDiffData] = useState(null);
   const [diffError, setDiffError] = useState('');
 
+  // B33 receipt exceptions. The list is stamped with a key so a late response
+  // from a previous warehouse/status/limit is never rendered.
+  const [exceptionStatus, setExceptionStatus] = useState('');
+  const [exceptionLimit, setExceptionLimit] = useState(EXCEPTION_PAGE_SIZE);
+  const [exceptionNonce, setExceptionNonce] = useState(0);
+  const [exceptionData, setExceptionData] = useState(null);
+  const [exceptionNotice, setExceptionNotice] = useState(null);
+  const [exceptionDetailId, setExceptionDetailId] = useState(null);
+  const [exceptionDetailNonce, setExceptionDetailNonce] = useState(0);
+  const [exceptionDetailState, setExceptionDetailState] = useState(null);
+  const [closeTarget, setCloseTarget] = useState(null);
+  const [closeResolution, setCloseResolution] = useState('');
+  const [closeNote, setCloseNote] = useState('');
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [closeError, setCloseError] = useState('');
+  const [backfillConfirmOpen, setBackfillConfirmOpen] = useState(false);
+  const [backfillBusy, setBackfillBusy] = useState(false);
+
   // Switching warehouse clears synchronously during render, before the new
   // warehouse's rows can be shown or clicked.
   const [dataWarehouseId, setDataWarehouseId] = useState(warehouseId);
@@ -302,6 +355,21 @@ export default function ShipyardAcceptance() {
     setDiffLoading(false);
     setDiffData(null);
     setDiffError('');
+    setExceptionStatus('');
+    setExceptionLimit(EXCEPTION_PAGE_SIZE);
+    setExceptionNonce(0);
+    setExceptionData(null);
+    setExceptionNotice(null);
+    setExceptionDetailId(null);
+    setExceptionDetailNonce(0);
+    setExceptionDetailState(null);
+    setCloseTarget(null);
+    setCloseResolution('');
+    setCloseNote('');
+    setCloseBusy(false);
+    setCloseError('');
+    setBackfillConfirmOpen(false);
+    setBackfillBusy(false);
   }
 
   const describeError = useCallback(async (response) => {
@@ -324,6 +392,9 @@ export default function ShipyardAcceptance() {
     // of the old warehouse must not land in the new session either.
     editSessionRef.current += 1;
     diffRequestRef.current += 1;
+    // Same rule for the receipt exception list/detail (B33).
+    exceptionListRef.current += 1;
+    exceptionDetailRef.current += 1;
   }, [warehouseId]);
 
   // Manifest picker: one page of 200 is plenty for the optional link select.
@@ -775,6 +846,342 @@ export default function ShipyardAcceptance() {
     loadDifferences(detailSheet.sheet_id);
   }
 
+  // --- B33 receipt exceptions -------------------------------------------------
+
+  const describeExceptionError = useCallback(async (response) => {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    const key = data?.error ? EXCEPTION_ERROR_KEY_BY_CODE[data.error] : null;
+    if (key) return t(key);
+    if (response?.status === 403) return t('shipyardAcceptance.exception.errors.forbidden');
+    if (response?.status === 404) return t('shipyardAcceptance.exception.errors.notFound');
+    if (response?.status === 409) return t('shipyardAcceptance.exception.errors.conflict');
+    return t('shipyardAcceptance.exception.errors.generic');
+  }, [t]);
+
+  // The list result carries the key it was fetched for; anything else is a
+  // stale reply and renders as "loading" until the matching one lands.
+  const exceptionKey = `${warehouseId}|${exceptionStatus}|${exceptionLimit}|${exceptionNonce}`;
+  const exceptionResult = exceptionData?.key === exceptionKey ? exceptionData : null;
+  const exceptionItems = Array.isArray(exceptionResult?.items) ? exceptionResult.items : [];
+  const exceptionTotal = Number.isFinite(exceptionResult?.total) ? exceptionResult.total : 0;
+  const exceptionError = exceptionResult?.error || '';
+  const exceptionLoading = !exceptionResult;
+
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    let cancelled = false;
+    const requestId = exceptionListRef.current + 1;
+    exceptionListRef.current = requestId;
+    const key = `${warehouseId}|${exceptionStatus}|${exceptionLimit}|${exceptionNonce}`;
+
+    const params = new URLSearchParams();
+    params.set('warehouse_id', String(warehouseId));
+    params.set('limit', String(exceptionLimit));
+    params.set('offset', '0');
+    if (exceptionStatus) params.set('status', exceptionStatus);
+
+    Promise.resolve().then(() => {
+      if (cancelled || exceptionListRef.current !== requestId) return;
+      api.get(`/shipyard/inbound/receipt-exceptions?${params}`)
+        .then(async (response) => {
+          if (cancelled || exceptionListRef.current !== requestId) return;
+          if (!response?.ok) {
+            const message = await describeExceptionError(response);
+            if (cancelled || exceptionListRef.current !== requestId) return;
+            setExceptionData({ key, error: message });
+            return;
+          }
+          const data = await response.json();
+          if (cancelled || exceptionListRef.current !== requestId) return;
+          setExceptionData({
+            key,
+            items: Array.isArray(data?.items) ? data.items : [],
+            total: Number.isFinite(data?.total) ? data.total : 0,
+          });
+        })
+        .catch(() => {
+          if (cancelled || exceptionListRef.current !== requestId) return;
+          setExceptionData({
+            key,
+            error: t('shipyardAcceptance.exception.errors.generic'),
+          });
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    warehouseId,
+    exceptionStatus,
+    exceptionLimit,
+    exceptionNonce,
+    describeExceptionError,
+    t,
+  ]);
+
+  // Detail is keyed on the selected exception; the cleanup fires on close, on
+  // another row and on a warehouse switch, so a late reply never reopens it.
+  useEffect(() => {
+    if (!warehouseId || !exceptionDetailId) return undefined;
+    let cancelled = false;
+    const requestId = exceptionDetailRef.current + 1;
+    exceptionDetailRef.current = requestId;
+
+    Promise.resolve().then(() => {
+      if (cancelled || exceptionDetailRef.current !== requestId) return;
+      setExceptionDetailState({ loading: true, data: null, error: '' });
+      api.get(
+        `/shipyard/inbound/receipt-exceptions/${encodeURIComponent(exceptionDetailId)}`
+        + `?warehouse_id=${warehouseId}`,
+      )
+        .then(async (response) => {
+          if (cancelled || exceptionDetailRef.current !== requestId) return;
+          if (!response?.ok) {
+            const message = await describeExceptionError(response);
+            if (cancelled || exceptionDetailRef.current !== requestId) return;
+            setExceptionDetailState({ loading: false, data: null, error: message });
+            return;
+          }
+          const data = await response.json();
+          if (cancelled || exceptionDetailRef.current !== requestId) return;
+          setExceptionDetailState({ loading: false, data: data || null, error: '' });
+        })
+        .catch(() => {
+          if (cancelled || exceptionDetailRef.current !== requestId) return;
+          setExceptionDetailState({
+            loading: false,
+            data: null,
+            error: t('shipyardAcceptance.exception.errors.generic'),
+          });
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId, exceptionDetailId, exceptionDetailNonce, describeExceptionError, t]);
+
+  function refreshExceptions() {
+    setExceptionData(null);
+    setExceptionNonce((value) => value + 1);
+  }
+
+  function loadMoreExceptions() {
+    setExceptionLimit((value) => Math.min(value + EXCEPTION_PAGE_SIZE, EXCEPTION_MAX_LIMIT));
+  }
+
+  function handleExceptionStatusChange(event) {
+    setExceptionStatus(event.target.value);
+    // A status change restarts paging; leaving a grown limit would keep
+    // requesting 200 rows for a filter the user just narrowed.
+    setExceptionLimit(EXCEPTION_PAGE_SIZE);
+    setExceptionData(null);
+  }
+
+  function openExceptionDetail(row) {
+    if (!row?.exception_id) return;
+    setExceptionDetailId(row.exception_id);
+    setExceptionDetailNonce((value) => value + 1);
+  }
+
+  function closeExceptionDetail() {
+    setExceptionDetailId(null);
+    setExceptionDetailState(null);
+  }
+
+  function openCloseException(row) {
+    setCloseTarget(row);
+    setCloseResolution('');
+    setCloseNote('');
+    setCloseError('');
+  }
+
+  function dismissCloseException() {
+    if (closeBusy) return;
+    setCloseTarget(null);
+    setCloseResolution('');
+    setCloseNote('');
+    setCloseError('');
+  }
+
+  async function submitCloseException() {
+    if (!closeTarget || closeBusy || !warehouseId) return;
+    const note = closeNote.trim();
+    const warehouseAtStart = warehouseId;
+    setCloseError('');
+
+    if (!closeResolution) {
+      setCloseError(t('shipyardAcceptance.exception.close.resolutionRequired'));
+      return;
+    }
+    // Contract: <= 500 code points, optional.
+    if (Array.from(note).length > MAX_EXCEPTION_NOTE) {
+      setCloseError(t('shipyardAcceptance.exception.close.noteTooLong'));
+      return;
+    }
+
+    const body = { resolution: closeResolution };
+    if (note) body.note = note;
+
+    setCloseBusy(true);
+    try {
+      const response = await api.post(
+        '/shipyard/inbound/receipt-exceptions/'
+        + `${encodeURIComponent(closeTarget.exception_id)}/close?warehouse_id=${warehouseId}`,
+        body,
+      );
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      if (response?.ok) {
+        setCloseTarget(null);
+        setCloseResolution('');
+        setCloseNote('');
+        setExceptionNotice({
+          type: 'success',
+          message: t('shipyardAcceptance.exception.close.success'),
+        });
+        refreshExceptions();
+        if (exceptionDetailId) setExceptionDetailNonce((value) => value + 1);
+        return;
+      }
+      if (response?.status === 409) {
+        // Already closed by someone else: local copy, no backend `message`.
+        setCloseTarget(null);
+        setExceptionNotice({
+          type: 'warning',
+          message: t('shipyardAcceptance.exception.errors.conflict'),
+        });
+        refreshExceptions();
+        if (exceptionDetailId) setExceptionDetailNonce((value) => value + 1);
+        return;
+      }
+      setCloseError(await describeExceptionError(response));
+    } catch {
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      setCloseError(t('shipyardAcceptance.exception.errors.generic'));
+    } finally {
+      setCloseBusy(false);
+    }
+  }
+
+  async function runBackfill() {
+    if (!warehouseId || backfillBusy) return;
+    const warehouseAtStart = warehouseId;
+    setBackfillBusy(true);
+    setExceptionNotice(null);
+    try {
+      const response = await api.post('/shipyard/inbound/receipt-exceptions/backfill', {
+        warehouse_id: warehouseId,
+      });
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      if (!response?.ok) {
+        setExceptionNotice({
+          type: 'error',
+          message: await describeExceptionError(response),
+        });
+        return;
+      }
+      const data = await response.json();
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      setExceptionNotice({
+        type: 'success',
+        message: t('shipyardAcceptance.exception.backfill.success', {
+          created: Number.isFinite(data?.created) ? data.created : 0,
+          scanned: Number.isFinite(data?.scanned) ? data.scanned : 0,
+        }),
+      });
+      refreshExceptions();
+    } catch {
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      setExceptionNotice({
+        type: 'error',
+        message: t('shipyardAcceptance.exception.errors.generic'),
+      });
+    } finally {
+      setBackfillBusy(false);
+      setBackfillConfirmOpen(false);
+    }
+  }
+
+  const exceptionColumns = [
+    {
+      key: 'created_at',
+      label: t('shipyardAcceptance.exception.columns.createdAt'),
+      mono: true,
+      render: (row) => formatDateTime(row.created_at),
+    },
+    {
+      key: 'manifest_no',
+      label: t('shipyardAcceptance.exception.columns.manifestNo'),
+      mono: true,
+      render: (row) => displayValue(row.manifest_no),
+    },
+    {
+      key: 'status',
+      label: t('shipyardAcceptance.exception.columns.status'),
+      render: (row) => {
+        const meta = EXCEPTION_STATUS_META[row.status];
+        return (
+          <span className={`tag ${meta ? meta.tag : 'tag-gray'}`}>
+            {meta ? t(meta.labelKey) : displayValue(row.status)}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'material_line_count',
+      label: t('shipyardAcceptance.exception.columns.materialLines'),
+    },
+    {
+      key: 'ticket_line_count',
+      label: t('shipyardAcceptance.exception.columns.ticketLines'),
+    },
+    {
+      key: 'variance_count',
+      label: t('shipyardAcceptance.exception.columns.varianceLines'),
+    },
+    {
+      key: 'resolution',
+      label: t('shipyardAcceptance.exception.columns.resolution'),
+      render: (row) => (EXCEPTION_RESOLUTIONS.includes(row.resolution)
+        ? t(`shipyardAcceptance.exception.resolution.${row.resolution}`)
+        : t('shipyardAcceptance.exception.resolution.none')),
+    },
+    {
+      key: 'actions',
+      label: t('shipyardAcceptance.exception.columns.actions'),
+      render: (row) => (row.status === 'OPEN' && canWrite
+        ? (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={(event) => {
+              // The row itself opens the detail modal; closing must not.
+              event.stopPropagation();
+              openCloseException(row);
+            }}
+          >
+            {t('shipyardAcceptance.exception.close.action')}
+          </button>
+        )
+        : '—'),
+    },
+  ];
+
+  const exceptionDetail = exceptionDetailState?.data?.exception || null;
+  const exceptionMaterialLines = Array.isArray(exceptionDetailState?.data?.material_lines)
+    ? exceptionDetailState.data.material_lines
+    : [];
+  const exceptionTicketLines = Array.isArray(exceptionDetailState?.data?.ticket_lines)
+    ? exceptionDetailState.data.ticket_lines
+    : [];
+  const exceptionTotals = exceptionDetailState?.data?.totals || {};
+
   return (
     <div className="shipyard-page">
       <PageHeader title={t('shipyardAcceptance.title')}>
@@ -934,6 +1341,342 @@ export default function ShipyardAcceptance() {
           />
         )}
       </section>
+      )}
+
+      {warehouseId && (
+        <section className="settings-section" style={{ marginTop: 24 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'baseline',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <h2>{t('shipyardAcceptance.exception.title')}</h2>
+              <p className="settings-note">{t('shipyardAcceptance.exception.note')}</p>
+            </div>
+            <div className="shipyard-actions">
+              <label>
+                <span>{t('shipyardAcceptance.exception.statusFilter')}</span>
+                <select
+                  className="input"
+                  aria-label={t('shipyardAcceptance.exception.statusFilter')}
+                  value={exceptionStatus}
+                  onChange={handleExceptionStatusChange}
+                >
+                  <option value="">{t('shipyardAcceptance.exception.statusAll')}</option>
+                  <option value="OPEN">{t('shipyardAcceptance.exception.status.open')}</option>
+                  <option value="CLOSED">
+                    {t('shipyardAcceptance.exception.status.closed')}
+                  </option>
+                </select>
+              </label>
+              {canWrite && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setBackfillConfirmOpen(true)}
+                  disabled={backfillBusy}
+                >
+                  {t('shipyardAcceptance.exception.backfill.action')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {exceptionNotice && (
+            <div
+              className={`shipyard-notice shipyard-notice-${exceptionNotice.type}`}
+              role="status"
+            >
+              <span>{exceptionNotice.message}</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setExceptionNotice(null)}
+              >
+                {t('common.close')}
+              </button>
+            </div>
+          )}
+
+          {exceptionError && (
+            <div role="alert" className="form-error">
+              <div>{exceptionError}</div>
+              <button type="button" className="btn btn-sm" onClick={refreshExceptions}>
+                {t('common.retry')}
+              </button>
+            </div>
+          )}
+
+          {!exceptionError && exceptionLoading && (
+            <div style={{ padding: 12, fontSize: 13, opacity: 0.6 }}>
+              {t('common.loading')}
+            </div>
+          )}
+
+          {!exceptionError && !exceptionLoading && (
+            <>
+              <DataTable
+                rowKey="exception_id"
+                columns={exceptionColumns}
+                data={exceptionItems}
+                onRowClick={openExceptionDetail}
+                emptyMessage={t('shipyardAcceptance.exception.list.empty')}
+                exportable={false}
+              />
+              {exceptionItems.length > 0
+                && exceptionItems.length < exceptionTotal
+                && exceptionLimit < EXCEPTION_MAX_LIMIT && (
+                  <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={loadMoreExceptions}
+                    >
+                      {t('shipyardAcceptance.exception.list.loadMore')}
+                    </button>
+                  </div>
+                )}
+            </>
+          )}
+        </section>
+      )}
+
+      {exceptionDetailState && (
+        <Modal
+          title={t('shipyardAcceptance.exception.detail.title', {
+            manifestNo: exceptionDetail?.manifest_no || '—',
+          })}
+          onClose={closeExceptionDetail}
+          size="wide"
+        >
+          {exceptionDetailState.loading && <div>{t('common.loading')}</div>}
+          {!exceptionDetailState.loading && exceptionDetailState.error && (
+            <div role="alert" className="form-error">
+              {exceptionDetailState.error}
+            </div>
+          )}
+          {!exceptionDetailState.loading && !exceptionDetailState.error && (
+            <>
+              <div
+                className="detail-grid detail-grid-2col"
+                data-testid="receipt-exception-totals"
+              >
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.totals.planned')}
+                </span>
+                <span className="mono">{displayValue(exceptionTotals.planned)}</span>
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.totals.accepted')}
+                </span>
+                <span className="mono">{displayValue(exceptionTotals.accepted)}</span>
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.totals.rejected')}
+                </span>
+                <span className="mono">{displayValue(exceptionTotals.rejected)}</span>
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.totals.received')}
+                </span>
+                <span className="mono">{displayValue(exceptionTotals.received)}</span>
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.totals.shortDelivery')}
+                </span>
+                <span className="mono" data-testid="receipt-exception-short-delivery">
+                  {isNegativeQuantity(exceptionTotals.short_delivery)
+                    // Negative short delivery is over-delivery: label it as such
+                    // and never as a shortfall (B30 contract).
+                    ? t('shipyardAcceptance.exception.detail.overDelivery', {
+                      quantity: String(exceptionTotals.short_delivery).replace(/^-/, ''),
+                    })
+                    : displayValue(exceptionTotals.short_delivery)}
+                </span>
+              </div>
+
+              <div className="detail-grid detail-grid-2col">
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.detail.note')}
+                </span>
+                <span>{displayValue(exceptionDetail?.note)}</span>
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.detail.closedAt')}
+                </span>
+                <span className="mono">{formatDateTime(exceptionDetail?.closed_at)}</span>
+                <span className="detail-label">
+                  {t('shipyardAcceptance.exception.detail.closedBy')}
+                </span>
+                <span>{displayValue(exceptionDetail?.closed_by)}</span>
+              </div>
+
+              <h4>{t('shipyardAcceptance.exception.detail.materialLines')}</h4>
+              {exceptionMaterialLines.length > 0 ? (
+                <div className="data-table-wrapper" style={{ overflowX: 'auto' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{t('shipyardAcceptance.columns.deliveryNoteNo')}</th>
+                        <th>{t('shipyardAcceptance.itemColumns.material_code')}</th>
+                        <th>{t('shipyardAcceptance.itemColumns.item_spec')}</th>
+                        <th>{t('shipyardAcceptance.exception.totals.planned')}</th>
+                        <th>{t('shipyardAcceptance.exception.totals.accepted')}</th>
+                        <th>{t('shipyardAcceptance.exception.totals.rejected')}</th>
+                        <th>{t('shipyardAcceptance.itemColumns.unqualified_reason')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {exceptionMaterialLines.map((line, index) => (
+                        <tr key={line?.line_id ?? `material-${index}`}>
+                          <td className="mono">{displayValue(line?.delivery_note_no)}</td>
+                          <td className="mono">{displayValue(line?.material_code)}</td>
+                          <td className="mono">{displayValue(line?.item_spec)}</td>
+                          <td className="mono">{displayValue(line?.planned_quantity)}</td>
+                          <td className="mono">{displayValue(line?.accepted_quantity)}</td>
+                          <td className="mono">{displayValue(line?.rejected_quantity)}</td>
+                          <td>{displayValue(line?.rejected_reason)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="settings-note">
+                  {t('shipyardAcceptance.exception.detail.emptyMaterial')}
+                </p>
+              )}
+
+              <h4>{t('shipyardAcceptance.exception.detail.ticketLines')}</h4>
+              {exceptionTicketLines.length > 0 ? (
+                <div className="data-table-wrapper" style={{ overflowX: 'auto' }}>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{t('shipyardAcceptance.exception.columns.ticket')}</th>
+                        <th>{t('shipyardAcceptance.exception.totals.received')}</th>
+                        <th>{t('shipyardAcceptance.exception.columns.shortageStatus')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {exceptionTicketLines.map((line, index) => (
+                        <tr key={line?.line_id ?? `ticket-${index}`}>
+                          <td className="mono">{displayValue(line?.ticket_id)}</td>
+                          <td className="mono">{displayValue(line?.received_quantity)}</td>
+                          <td>{displayValue(line?.shortage_status)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="settings-note">
+                  {t('shipyardAcceptance.exception.detail.emptyTicket')}
+                </p>
+              )}
+            </>
+          )}
+        </Modal>
+      )}
+
+      {closeTarget && (
+        <Modal
+          title={t('shipyardAcceptance.exception.close.title', {
+            manifestNo: closeTarget.manifest_no || '—',
+          })}
+          onClose={dismissCloseException}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={dismissCloseException}
+                disabled={closeBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={submitCloseException}
+                disabled={closeBusy}
+              >
+                {closeBusy ? t('common.loading') : t('shipyardAcceptance.exception.close.confirm')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">{t('shipyardAcceptance.exception.close.note')}</p>
+          {closeError && (
+            <div role="alert" className="form-error">
+              {closeError}
+            </div>
+          )}
+          <fieldset>
+            <legend>{t('shipyardAcceptance.exception.close.resolution')}</legend>
+            {EXCEPTION_RESOLUTIONS.map((code) => (
+              <label key={code} style={{ display: 'block' }}>
+                <input
+                  type="radio"
+                  name="receipt-exception-resolution"
+                  value={code}
+                  checked={closeResolution === code}
+                  onChange={() => setCloseResolution(code)}
+                  disabled={closeBusy}
+                />
+                <span>{t(`shipyardAcceptance.exception.resolution.${code}`)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <label style={{ display: 'block' }}>
+            <span>{t('shipyardAcceptance.exception.close.noteLabel')}</span>
+            <textarea
+              className="input"
+              aria-label={t('shipyardAcceptance.exception.close.noteLabel')}
+              value={closeNote}
+              placeholder={t('shipyardAcceptance.exception.close.notePlaceholder')}
+              onChange={(event) => setCloseNote(event.target.value)}
+              disabled={closeBusy}
+              rows={3}
+              style={{ width: '100%' }}
+            />
+          </label>
+        </Modal>
+      )}
+
+      {backfillConfirmOpen && (
+        <Modal
+          title={t('shipyardAcceptance.exception.backfill.action')}
+          onClose={() => {
+            if (!backfillBusy) setBackfillConfirmOpen(false);
+          }}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setBackfillConfirmOpen(false)}
+                disabled={backfillBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={runBackfill}
+                disabled={backfillBusy}
+              >
+                {backfillBusy
+                  ? t('common.loading')
+                  : t('shipyardAcceptance.exception.backfill.confirmYes')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">
+            {t('shipyardAcceptance.exception.backfill.confirm')}
+          </p>
+        </Modal>
       )}
 
       {detailState && (
