@@ -146,5 +146,21 @@ class AcceptanceSheetNotFoundError(ShipyardNotFoundError):
     code = "acceptance_sheet_not_found"
 
 
+class BinNotFoundError(ShipyardNotFoundError):
+    code = "bin_not_found"
+
+
+class BinInactiveError(ShipyardConflictError):
+    code = "bin_inactive"
+
+
+class TicketMoveNotAllowedError(ShipyardStateError):
+    code = "ticket_move_not_allowed"
+
+
+class TicketMoveNoopError(ShipyardConflictError):
+    code = "ticket_move_noop"
+
+
 class DuplicateAcceptanceSheetError(ShipyardConflictError):
     code = "duplicate_acceptance_sheet"

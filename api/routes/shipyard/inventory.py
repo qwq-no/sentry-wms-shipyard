@@ -1,4 +1,4 @@
-"""Read-only shipyard inventory endpoints: tickets, detail and the zone board."""
+"""Read-only shipyard inventory endpoints and bin relocation (B24)."""
 
 from __future__ import annotations
 
@@ -10,17 +10,30 @@ from middleware.auth_middleware import (
     require_auth,
 )
 from middleware.db import with_db
+from schemas.shipyard import TicketMoveRequest
 from services.shipyard.inventory_query_service import (
     TICKET_STATUSES,
     get_ticket,
     list_tickets,
     summarize_inventory,
 )
+from services.shipyard.receipt_service import get_ticket_context
+from services.shipyard.ticket_move_service import (
+    list_bins,
+    list_moves,
+    move_ticket,
+)
+from utils.validation import validate_body
 
-from . import shipyard_bp
+from . import require_shipyard_roles, shipyard_bp
 
 _DEFAULT_LIMIT = 50
 _MAX_LIMIT = 200
+
+INVENTORY_EDIT_ROLES = ("SHIPYARD_MANAGER",)
+
+_TRUE_FLAGS = frozenset({"true", "1", "yes"})
+_FALSE_FLAGS = frozenset({"false", "0", "no", ""})
 
 
 def _invalid(code: str):
@@ -131,3 +144,71 @@ def get_inventory_summary():
     if not ok:
         return denied
     return jsonify(summarize_inventory(g.db, warehouse_id=warehouse_id))
+
+
+@shipyard_bp.get("/inventory/bins")
+@require_auth
+@require_admin_or_page_permission("inventory")
+@with_db
+def get_inventory_bins():
+    warehouse_id = _warehouse_id()
+    if warehouse_id is None:
+        return _invalid("invalid_warehouse_id")
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+
+    raw = (request.args.get("include_inactive") or "").strip().lower()
+    if raw not in _TRUE_FLAGS and raw not in _FALSE_FLAGS:
+        return _invalid("invalid_include_inactive")
+    return jsonify(
+        list_bins(
+            g.db,
+            warehouse_id=warehouse_id,
+            include_inactive=raw in _TRUE_FLAGS,
+        )
+    )
+
+
+@shipyard_bp.get("/inventory/tickets/<uuid:ticket_id>/moves")
+@require_auth
+@require_admin_or_page_permission("inventory")
+@with_db
+def get_inventory_ticket_moves(ticket_id):
+    warehouse_id = _warehouse_id()
+    if warehouse_id is None:
+        return _invalid("invalid_warehouse_id")
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_moves(
+            g.db,
+            warehouse_id=warehouse_id,
+            ticket_id=str(ticket_id),
+        )
+    )
+
+
+@shipyard_bp.post("/inventory/tickets/<uuid:ticket_id>/move")
+@require_auth
+@require_shipyard_roles(*INVENTORY_EDIT_ROLES)
+@require_admin_or_page_permission("inventory")
+@validate_body(TicketMoveRequest)
+@with_db
+def move_inventory_ticket(ticket_id, validated):
+    # The warehouse comes from the ticket, so the body cannot address another
+    # warehouse's bin; access is checked against the ticket's own warehouse.
+    context = get_ticket_context(g.db, str(ticket_id))
+    ok, denied = check_warehouse_access(context.warehouse_id)
+    if not ok:
+        return denied
+    payload = move_ticket(
+        g.db,
+        warehouse_id=context.warehouse_id,
+        ticket_id=str(ticket_id),
+        bin_id=validated.bin_id,
+        reason=validated.reason,
+        moved_by=g.current_user["username"],
+    )
+    return jsonify(payload)

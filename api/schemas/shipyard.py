@@ -428,3 +428,19 @@ class AcceptanceSheetRevisionRequest(BaseModel):
         if not self.fields and self.items is None:
             raise ValueError("fields 与 items 至少提供一个")
         return self
+
+
+class TicketMoveRequest(BaseModel):
+    """Move an in-stock cargo ticket to another bin (区域改派, B24).
+
+    The warehouse is not part of the body: it is derived from the ticket so a
+    caller cannot address a bin of a warehouse it has no access to.
+    """
+
+    bin_id: int = Field(..., gt=0)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_move_reason(cls, value: str) -> str:
+        return _strip_required_text(value)

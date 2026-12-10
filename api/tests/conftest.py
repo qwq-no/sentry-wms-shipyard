@@ -116,6 +116,7 @@ ALL_TABLES = [
     "shipyard_receipt_pallets",
     "shipyard_receipts",
     "shipyard_pallet_units",
+    "shipyard_ticket_moves",
     "shipyard_cargo_tickets",
     "shipyard_inbound_lines",
     "shipyard_manifest_files",

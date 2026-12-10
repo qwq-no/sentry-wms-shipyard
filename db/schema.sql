@@ -3038,3 +3038,29 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_acceptance_sheet_manifest
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_acceptance_sheet_sha256
     ON shipyard_acceptance_sheets (warehouse_id, file_sha256);
+
+CREATE TABLE IF NOT EXISTS shipyard_ticket_moves (
+    move_id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    warehouse_id       INT NOT NULL
+                           REFERENCES warehouses(warehouse_id),
+    ticket_id          UUID NOT NULL
+                           REFERENCES shipyard_cargo_tickets(ticket_id)
+                           ON DELETE RESTRICT,
+    from_bin_id        INT,
+    to_bin_id          INT NOT NULL REFERENCES bins(bin_id),
+    from_location_path VARCHAR(255),
+    to_location_path   VARCHAR(255) NOT NULL,
+    reason             VARCHAR(500) NOT NULL,
+    moved_by           VARCHAR(100) NOT NULL,
+    moved_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT shipyard_ticket_move_reason
+        CHECK (length(btrim(reason)) > 0),
+    CONSTRAINT shipyard_ticket_move_distinct_bins
+        CHECK (from_bin_id IS NULL OR from_bin_id <> to_bin_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_ticket_move_ticket
+    ON shipyard_ticket_moves (ticket_id, moved_at);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_ticket_move_warehouse
+    ON shipyard_ticket_moves (warehouse_id, moved_at);
