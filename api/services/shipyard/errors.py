@@ -143,6 +143,12 @@ class OutboundTaskNotOutboundError(ShipyardStateError):
     code = "outbound_task_not_outbound"
 
 
+class OutboundOrderLoadedError(ShipyardStateError):
+    """D-32: a live loading confirmation must be voided before reversing."""
+
+    code = "outbound_order_loaded"
+
+
 class OutboundExceptionRoleError(ShipyardServiceError):
     """D-31: only a manager may release a pallet whose label is missing/damaged."""
 

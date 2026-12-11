@@ -743,3 +743,186 @@ def test_resolution_validates_the_note(client, auth_headers, monkeypatch, body):
         "SELECT status FROM shipyard_outbound_reversals WHERE reversal_id = %s",
         (reversal["reversal_id"],),
     )[0][0] == "ACTIVE"
+
+
+# --- loading gate (B51 / D-32) --------------------------------------------
+LOADING_URL = "/api/shipyard/outbound/orders/{order_id}/loading"
+UNLOAD_URL = "/api/shipyard/outbound/orders/{order_id}/unload"
+
+
+def _load(client, headers, outbound_order_id):
+    response = client.post(
+        LOADING_URL.format(order_id=outbound_order_id),
+        json={
+            "idempotency_key": f"loading-{uuid.uuid4()}",
+            "client_device_id": "WX-B51",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()
+
+
+def _unload(client, headers, outbound_order_id, reason="车走错了，需要卸货"):
+    return client.post(
+        UNLOAD_URL.format(order_id=outbound_order_id),
+        json={"reason": reason},
+        headers=headers,
+    )
+
+
+def _loading_rows(outbound_order_id):
+    return _sql(
+        """
+        SELECT loading_confirmation_id, voided_at, void_reason
+          FROM shipyard_outbound_loading_confirmations
+         WHERE outbound_order_id = %s
+         ORDER BY created_at
+        """,
+        (outbound_order_id,),
+    )
+
+
+def _reversal_rows(task_id):
+    return _sql(
+        """
+        SELECT reversal_id, status
+          FROM shipyard_outbound_reversals
+         WHERE task_id = %s
+        """,
+        (task_id,),
+    )
+
+
+def _gate_snapshot(flow):
+    ticket_id = flow["ticket"]["ticket_id"]
+    return {
+        "task_status": _sql(
+            "SELECT status FROM shipyard_outbound_tasks WHERE task_id = %s",
+            (flow["task"]["task_id"],),
+        )[0][0],
+        "ticket": _ticket_row(ticket_id),
+        "ledger": _ledger_rows(ticket_id),
+        "reversals": _reversal_rows(flow["task"]["task_id"]),
+        "loading": _loading_rows(flow["order"]["outbound_order_id"]),
+    }
+
+
+def test_reverse_is_refused_while_the_order_is_loaded(
+    client, auth_headers, monkeypatch
+):
+    flow = _outbound_ticket(client, auth_headers, monkeypatch)
+    loaded = _load(client, auth_headers, flow["order"]["outbound_order_id"])
+    assert loaded["order"]["status"] == "LOADED"
+    snapshot = _gate_snapshot(flow)
+
+    response = _reverse(client, auth_headers, flow["task"]["task_id"])
+
+    assert response.status_code == 409, response.get_json()
+    body = response.get_json()
+    assert body["error"] == "outbound_order_loaded"
+    assert body["message"] == "该出库单已装车，请先撤销装车"
+    assert body["outbound_order_id"] == flow["order"]["outbound_order_id"]
+    assert body["outbound_order_no"] == flow["order"]["outbound_order_no"]
+    assert body["status"] == "LOADED"
+
+    # Counter-proof: a refused reversal changes nothing at all.
+    assert _gate_snapshot(flow) == snapshot
+    assert snapshot["task_status"] == "OUTBOUND"
+    assert snapshot["ticket"][0] == "OUTBOUND"
+    assert snapshot["reversals"] == []
+    assert _sql(
+        """
+        SELECT COUNT(*)
+          FROM audit_log
+         WHERE action_type = 'SHIPYARD_OUTBOUND_REVERSED'
+        """
+    )[0][0] == 0
+
+
+def test_reverse_still_fails_when_only_the_order_status_says_loaded(
+    client, auth_headers, monkeypatch
+):
+    flow = _outbound_ticket(client, auth_headers, monkeypatch)
+    _load(client, auth_headers, flow["order"]["outbound_order_id"])
+    # Defence in depth: the gate also trusts the order status, so a missing
+    # (or damaged) loading row cannot silently reopen reversal.
+    _execute(
+        "DELETE FROM shipyard_outbound_loading_confirmations"
+        " WHERE outbound_order_id = %s",
+        (flow["order"]["outbound_order_id"],),
+    )
+
+    response = _reverse(client, auth_headers, flow["task"]["task_id"])
+
+    assert response.status_code == 409, response.get_json()
+    assert response.get_json()["error"] == "outbound_order_loaded"
+    assert response.get_json()["status"] == "LOADED"
+    assert _reversal_rows(flow["task"]["task_id"]) == []
+
+
+def test_reverse_works_again_after_the_loading_is_voided(
+    client, auth_headers, monkeypatch
+):
+    flow = _outbound_ticket(client, auth_headers, monkeypatch)
+    _load(client, auth_headers, flow["order"]["outbound_order_id"])
+    assert _reverse(
+        client, auth_headers, flow["task"]["task_id"]
+    ).status_code == 409
+
+    unloaded = _unload(
+        client, auth_headers, flow["order"]["outbound_order_id"]
+    )
+    assert unloaded.status_code == 200, unloaded.get_json()
+    assert unloaded.get_json()["order"]["status"] == "OUTBOUND"
+    rows = _loading_rows(flow["order"]["outbound_order_id"])
+    assert len(rows) == 1
+    assert rows[0][1] is not None
+
+    response = _reverse(client, auth_headers, flow["task"]["task_id"])
+
+    assert response.status_code == 200, response.get_json()
+    payload = response.get_json()
+    assert payload["task"]["status"] == "REVERSED"
+    assert payload["reversal"]["status"] == "ACTIVE"
+    assert _sql(
+        "SELECT status FROM shipyard_cargo_tickets WHERE ticket_id = %s",
+        (flow["ticket"]["ticket_id"],),
+    )[0][0] == "EXCEPTION"
+
+
+def test_reverse_without_loading_keeps_the_b48_payload(
+    client, auth_headers, monkeypatch
+):
+    flow = _outbound_ticket(client, auth_headers, monkeypatch)
+
+    response = _reverse(
+        client, auth_headers, flow["task"]["task_id"], reason="客户要求撤回"
+    )
+
+    assert response.status_code == 200, response.get_json()
+    payload = response.get_json()
+    assert set(payload) == {"reversal", "task"}
+    assert set(payload["task"]) == {"task_id", "task_no", "status"}
+    assert payload["task"]["status"] == "REVERSED"
+    assert set(payload["reversal"]) == {
+        "reversal_id",
+        "status",
+        "warehouse_id",
+        "ticket_id",
+        "ticket_no",
+        "task_id",
+        "task_no",
+        "outbound_order_id",
+        "outbound_order_no",
+        "reason",
+        "reversed_by",
+        "created_at",
+        "resolved_by",
+        "resolved_at",
+        "note",
+        "pending_days",
+        "planned_quantity",
+    }
+    assert payload["reversal"]["reason"] == "客户要求撤回"
+    assert _loading_rows(flow["order"]["outbound_order_id"]) == []

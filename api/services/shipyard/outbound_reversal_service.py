@@ -24,6 +24,7 @@ from constants import (
     ACTION_SHIPYARD_OUTBOUND_REVERSAL_RETURNED,
     ACTION_SHIPYARD_OUTBOUND_REVERSED,
     SHIPYARD_LEDGER_RESTOCK,
+    SHIPYARD_OUTBOUND_ORDER_LOADED,
     SHIPYARD_OUTBOUND_REVERSAL_ACTIVE,
     SHIPYARD_OUTBOUND_REVERSAL_RESTOCKED,
     SHIPYARD_OUTBOUND_REVERSAL_RETURNED,
@@ -35,6 +36,7 @@ from constants import (
 )
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
+    OutboundOrderLoadedError,
     OutboundReversalExistsError,
     OutboundReversalNotActiveError,
     OutboundReversalNotFoundError,
@@ -268,6 +270,33 @@ def reverse_outbound_task(
                 "task_id": str(context.task_id),
                 "task_no": context.task_no,
                 "status": context.task_status,
+            },
+        )
+    # D-32: loading comes first in the undo order. A live loading confirmation
+    # (or, defensively, the LOADED order status) blocks reversal until the
+    # loading is voided; nothing below this gate changes.
+    loading = db.execute(
+        text(
+            """
+            SELECT 1
+              FROM shipyard_outbound_loading_confirmations
+             WHERE outbound_order_id = :outbound_order_id
+               AND voided_at IS NULL
+             LIMIT 1
+            """
+        ),
+        {"outbound_order_id": str(context.outbound_order_id)},
+    ).fetchone()
+    if (
+        context.order_status == SHIPYARD_OUTBOUND_ORDER_LOADED
+        or loading is not None
+    ):
+        raise OutboundOrderLoadedError(
+            "该出库单已装车，请先撤销装车",
+            {
+                "outbound_order_id": str(context.outbound_order_id),
+                "outbound_order_no": context.outbound_order_no,
+                "status": context.order_status,
             },
         )
     reversal = db.execute(
