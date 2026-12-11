@@ -6,6 +6,7 @@ import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import ShipyardCountCreateModal from '../components/ShipyardCountCreateModal.jsx';
 import ShipyardCountDetailModal from '../components/ShipyardCountDetailModal.jsx';
+import TicketBatchMoveModal from '../components/TicketBatchMoveModal.jsx';
 import TicketMoveModal from '../components/TicketMoveModal.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
 import { useAuth } from '../auth.jsx';
@@ -120,6 +121,14 @@ export default function ShipyardInventory() {
   // list requests to run again after a successful move without changing the
   // open ticket or the active filters.
   const [moveOpen, setMoveOpen] = useState(false);
+
+  // Batch move (B37). `selectedTicketIds` is kept in tick order on purpose:
+  // the first ticked ticket is the vessel anchor for "same vessel only".
+  // `batchTickets` is the snapshot handed to the modal, so clearing the
+  // selection after the batch does not unmount the failure list.
+  const [selectedTicketIds, setSelectedTicketIds] = useState([]);
+  const [batchMoveOpen, setBatchMoveOpen] = useState(false);
+  const [batchTickets, setBatchTickets] = useState([]);
   const [movesState, setMovesState] = useState(null);
   const [detailNonce, setDetailNonce] = useState(0);
   const [listNonce, setListNonce] = useState(0);
@@ -158,6 +167,9 @@ export default function ShipyardInventory() {
     setDetailTicketId(null);
     setMoveOpen(false);
     setMovesState(null);
+    setSelectedTicketIds([]);
+    setBatchMoveOpen(false);
+    setBatchTickets([]);
     setNotice(null);
     setDetailNonce(0);
     setListNonce(0);
@@ -203,6 +215,7 @@ export default function ShipyardInventory() {
     const timer = setTimeout(() => {
       setQ(next);
       setPage(1);
+      setSelectedTicketIds([]);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [qInput, q]);
@@ -494,24 +507,100 @@ export default function ShipyardInventory() {
     setQInput(event.target.value);
   }
 
+  function handlePageChange(next) {
+    setPage(next);
+    setSelectedTicketIds([]);
+  }
+
+  function toggleTicketSelection(ticketId) {
+    setSelectedTicketIds((current) => (
+      current.includes(ticketId)
+        ? current.filter((id) => id !== ticketId)
+        : [...current, ticketId]
+    ));
+  }
+
+  // "Select all" covers the current page only: the selection never spans
+  // pages (it is cleared on paging), so a server-side `select all` would
+  // promise more than the list can show.
+  function handleSelectAll(event) {
+    setSelectedTicketIds(event.target.checked ? items.map((row) => row.ticket_id) : []);
+  }
+
+  function openBatchMove() {
+    if (selectedTickets.length === 0) return;
+    setBatchTickets(selectedTickets);
+    setBatchMoveOpen(true);
+  }
+
+  function handleBatchDone({ okCount, failCount }) {
+    // Refresh the list (locations changed) and the open detail, then drop the
+    // ticks; a partial failure keeps the modal open with its failure list.
+    setSelectedTicketIds([]);
+    setListNonce((value) => value + 1);
+    if (detailTicketId) setDetailNonce((value) => value + 1);
+    setNotice({
+      type: failCount > 0 ? 'warning' : 'success',
+      message: failCount > 0
+        ? t('shipyardInventory.batchMove.resultPartial', { ok: okCount, failed: failCount })
+        : t('shipyardInventory.batchMove.resultAllOk', { count: okCount }),
+    });
+    if (failCount === 0) setBatchMoveOpen(false);
+  }
+
   function handleShipNoChange(event) {
     setShipNo(event.target.value);
     setPage(1);
+    setSelectedTicketIds([]);
   }
 
   function handleStatusChange(event) {
     setStatus(event.target.value);
     setPage(1);
+    setSelectedTicketIds([]);
   }
 
   function handleZoneChange(event) {
     setZoneId(event.target.value);
     setPage(1);
+    setSelectedTicketIds([]);
   }
 
   const zones = summary?.zones || [];
   const totals = summary?.totals || null;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const selectedSet = new Set(selectedTicketIds);
+  const selectedTickets = selectedTicketIds
+    .map((id) => items.find((row) => row.ticket_id === id))
+    .filter(Boolean);
+  const allPageSelected = canWrite
+    && items.length > 0
+    && items.every((row) => selectedSet.has(row.ticket_id));
+
+  // Rendered inside the existing DataTable: the header cell carries the
+  // "select all on this page" box, every row cell a per-ticket box. The row
+  // click opens the detail, so the box stops the click from bubbling.
+  const selectColumn = canWrite ? {
+    key: 'select',
+    label: (
+      <input
+        type="checkbox"
+        aria-label={t('shipyardInventory.batchMove.selectAll')}
+        checked={allPageSelected}
+        onChange={handleSelectAll}
+      />
+    ),
+    render: (row) => (
+      <input
+        type="checkbox"
+        aria-label={t('shipyardInventory.batchMove.selectRow', { ticketNo: row.ticket_no })}
+        checked={selectedSet.has(row.ticket_id)}
+        onChange={() => toggleTicketSelection(row.ticket_id)}
+        onClick={(event) => event.stopPropagation()}
+      />
+    ),
+  } : null;
 
   const boardColumns = [
     t('shipyardInventory.board.zone'),
@@ -524,6 +613,7 @@ export default function ShipyardInventory() {
   ];
 
   const columns = [
+    ...(selectColumn ? [selectColumn] : []),
     { key: 'ticket_no', label: t('shipyardInventory.columns.ticketNo'), mono: true },
     { key: 'ship_no', label: t('shipyardInventory.columns.shipNo'), mono: true },
     {
@@ -812,6 +902,35 @@ export default function ShipyardInventory() {
               </select>
             </div>
 
+            {canWrite && (
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={openBatchMove}
+                  disabled={selectedTicketIds.length === 0}
+                >
+                  {t('shipyardInventory.batchMove.action')}
+                </button>
+                {selectedTicketIds.length > 0 && (
+                  <>
+                    <span style={{ fontSize: 12, opacity: 0.7 }}>
+                      {t('shipyardInventory.batchMove.selectedCount', {
+                        count: selectedTicketIds.length,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSelectedTicketIds([])}
+                    >
+                      {t('shipyardInventory.batchMove.clearSelection')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
             {listError && (
               <div role="alert" className="form-error">
                 {listError}
@@ -830,7 +949,7 @@ export default function ShipyardInventory() {
                 columns={columns}
                 data={items}
                 pagination={{ page, pages, total }}
-                onPageChange={setPage}
+                onPageChange={handlePageChange}
                 onRowClick={openDetail}
                 emptyMessage={t('shipyardInventory.list.empty')}
                 exportable={false}
@@ -991,6 +1110,15 @@ export default function ShipyardInventory() {
           ticket={detailState.data}
           onClose={() => setMoveOpen(false)}
           onMoved={handleMoved}
+        />
+      )}
+
+      {batchMoveOpen && batchTickets.length > 0 && (
+        <TicketBatchMoveModal
+          warehouseId={warehouseId}
+          tickets={batchTickets}
+          onClose={() => setBatchMoveOpen(false)}
+          onDone={handleBatchDone}
         />
       )}
 

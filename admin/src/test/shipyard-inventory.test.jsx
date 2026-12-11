@@ -998,3 +998,222 @@ describe('ShipyardInventory counts', () => {
     });
   });
 });
+
+const batchTicketA = ticketPayload;
+const batchTicketB = {
+  ...ticketPayload,
+  ticket_id: 't-2',
+  ticket_no: 'TK-002',
+  ship_no: 'H9302',
+  bin_id: 6,
+  bin_code: 'A-02',
+  location_path: 'A 区 / A-02',
+};
+const batchTicketC = {
+  ...ticketPayload,
+  ticket_id: 't-3',
+  ticket_no: 'TK-003',
+  bin_id: 7,
+  bin_code: 'B-01',
+  location_path: 'B 区 / B-01',
+};
+
+async function renderBatchList(items) {
+  mockApi({ items, total: items.length });
+  render(<ShipyardInventory />);
+  await screen.findByText('TK-001');
+}
+
+async function openBatchMove(items) {
+  await renderBatchList(items);
+  items.forEach((row) => {
+    fireEvent.click(screen.getByLabelText(`选择票货 ${row.ticket_no}`));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
+  await screen.findByText(`批量换位置（${items.length} 票）`);
+}
+
+describe('ShipyardInventory batch move', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    warehouseState.warehouseId = 1;
+    authState.role = 'ADMIN';
+    window.localStorage.clear();
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('票货列表有勾选列与全选当前页，勾选后按钮可用并显示已选票数', async () => {
+    await renderBatchList([batchTicketA, batchTicketB]);
+    const batchButton = screen.getByRole('button', { name: '批量换位置' });
+    expect(batchButton).toBeDisabled();
+    expect(screen.queryByText('已选 1 票')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('选择票货 TK-001'));
+
+    expect(screen.getByLabelText('选择票货 TK-001')).toBeChecked();
+    expect(screen.getByText('已选 1 票')).toBeInTheDocument();
+    expect(batchButton).not.toBeDisabled();
+    // The checkbox lives inside the row that opens the detail; ticking it must
+    // not also open the ticket.
+    expect(detailPathCalls().length).toBe(0);
+
+    fireEvent.click(screen.getByLabelText('全选当前页'));
+    expect(screen.getByLabelText('选择票货 TK-002')).toBeChecked();
+    expect(screen.getByText('已选 2 票')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('全选当前页'));
+    expect(screen.getByLabelText('选择票货 TK-001')).not.toBeChecked();
+    expect(batchButton).toBeDisabled();
+  });
+
+  it('VIEWER 不显示勾选列与批量换位置按钮', async () => {
+    authState.role = 'VIEWER';
+
+    await renderBatchList([batchTicketA]);
+
+    expect(screen.queryByRole('button', { name: '批量换位置' })).toBeNull();
+    expect(screen.queryByLabelText('全选当前页')).toBeNull();
+    expect(screen.queryByLabelText('选择票货 TK-001')).toBeNull();
+  });
+
+  it('勾选只允许同船号：其他船号置灰且不可选，并提示按船号过滤', async () => {
+    await openBatchMove([batchTicketA, batchTicketB]);
+    expect(screen.getByLabelText('候选票货 TK-002')).toBeChecked();
+
+    fireEvent.click(screen.getByLabelText('只允许同船号'));
+
+    expect(screen.getByLabelText('候选票货 TK-002')).toBeDisabled();
+    expect(screen.getByLabelText('候选票货 TK-002')).not.toBeChecked();
+    expect(
+      screen.getByText('已按船号 H9301 过滤；取消勾选可选择其他船号'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('batch-move-row-TK-002')).toHaveStyle({ opacity: '0.45' });
+    expect(screen.getByTestId('batch-move-row-TK-001')).toHaveStyle({ opacity: '1' });
+  });
+
+  it('已选多船号时勾选只允许同船号：保留第一票船号并提示取消数量', async () => {
+    await openBatchMove([batchTicketA, batchTicketB]);
+
+    fireEvent.click(screen.getByLabelText('只允许同船号'));
+
+    expect(
+      screen.getByText('只允许同船号：已保留船号 H9301，取消其余 1 票'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('选择票货 TK-001')).toBeChecked();
+    expect(screen.getByLabelText('候选票货 TK-002')).not.toBeChecked();
+  });
+
+  it('提交按选中票数逐票 POST：body 为 {bin_id, reason}，成功后刷新列表并清空已选', async () => {
+    await openBatchMove([batchTicketA, batchTicketC]);
+    api.post.mockResolvedValue(okPost({}));
+    expect(listPathCalls().length).toBe(1);
+
+    fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(await screen.findByLabelText('换位置原因'), {
+      target: { value: '  批量调整库位  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(api.post.mock.calls[0]).toEqual([
+      '/shipyard/inventory/tickets/t-1/move',
+      { bin_id: 6, reason: '批量调整库位' },
+    ]);
+    expect(api.post.mock.calls[1]).toEqual([
+      '/shipyard/inventory/tickets/t-3/move',
+      { bin_id: 6, reason: '批量调整库位' },
+    ]);
+
+    expect(await screen.findByText('批量换位置完成：成功 2 票。')).toBeInTheDocument();
+    expect(screen.queryByText('批量换位置（2 票）')).toBeNull();
+    await waitFor(() => expect(listPathCalls().length).toBe(2));
+    expect(screen.queryByText('已选 2 票')).toBeNull();
+    expect(screen.getByRole('button', { name: '批量换位置' })).toBeDisabled();
+  });
+
+  it('不勾限制且多船号：先弹混船确认，返回不提交、确认后才逐票提交', async () => {
+    await openBatchMove([batchTicketA, batchTicketB]);
+    api.post.mockResolvedValue(okPost({}));
+
+    fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '7' } });
+    fireEvent.change(await screen.findByLabelText('换位置原因'), { target: { value: '合并库位' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+
+    expect(
+      await screen.findByText(
+        '本次将把 2 个船号（H9301、H9302）的货搬到同一库位，确认继续？',
+      ),
+    ).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '返回' }));
+    expect(screen.queryByText(/本次将把/)).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认继续' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+  });
+
+  it('部分失败：弹窗保留失败清单，原因本地化且不回显后端原文', async () => {
+    await openBatchMove([batchTicketA, batchTicketC]);
+    api.post
+      .mockResolvedValueOnce(okPost({}))
+      .mockResolvedValueOnce(failedPost('ticket_move_not_allowed', 409));
+
+    fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(await screen.findByLabelText('换位置原因'), { target: { value: '批量调整' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+
+    expect(
+      (await screen.findAllByText('批量换位置完成：成功 1 票，失败 1 票。')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText('失败票货（1 票）')).toBeInTheDocument();
+    expect(screen.getByLabelText('失败票货（1 票）')).toHaveValue(
+      'TK-003: 当前状态不允许换位置 → 刷新后确认票货状态。',
+    );
+    expect(screen.queryByText(/ticket_move_not_allowed/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: '关闭' }).length).toBe(2);
+    expect(screen.queryByRole('button', { name: '确认批量换位置' })).toBeNull();
+  });
+
+  it('翻页清空已选，避免把不在当前页的票带入批量', async () => {
+    mockApi({ total: 60 });
+    render(<ShipyardInventory />);
+    await screen.findByText('TK-001');
+    fireEvent.click(screen.getByLabelText('选择票货 TK-001'));
+    expect(screen.getByText('已选 1 票')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+
+    await waitFor(() => expect(listPathCalls().length).toBe(2));
+    expect(screen.queryByText('已选 1 票')).toBeNull();
+    expect(screen.getByRole('button', { name: '批量换位置' })).toBeDisabled();
+  });
+
+  it('只允许同船号记忆到 localStorage，下次打开沿用', async () => {
+    await openBatchMove([batchTicketA, batchTicketB]);
+    fireEvent.click(screen.getByLabelText('只允许同船号'));
+    expect(window.localStorage.getItem('shipyardInventory.move.sameShipOnly')).toBe('1');
+
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByText('批量换位置（2 票）')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
+
+    expect(await screen.findByLabelText('只允许同船号')).toBeChecked();
+    expect(screen.getByLabelText('候选票货 TK-002')).toBeDisabled();
+    expect(screen.getByLabelText('候选票货 TK-002')).not.toBeChecked();
+  });
+
+  it('目标库位排除每票当前位置，只留其他可用库位', async () => {
+    await openBatchMove([batchTicketA, batchTicketB]);
+
+    await waitFor(() => expect(binsPathCalls().length).toBe(1));
+    expect(binsPathCalls()[0]).toBe('/shipyard/inventory/bins?warehouse_id=1');
+    expect(screen.queryByRole('option', { name: /A-01/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /A-02/ })).toBeNull();
+    expect(screen.getByRole('option', { name: 'B 区 / B-01' })).toBeInTheDocument();
+  });
+});
