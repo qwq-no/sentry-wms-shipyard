@@ -122,6 +122,13 @@ describe('Tokens create-modal checkbox scope pickers (#159)', () => {
       expect(apiGetMock).toHaveBeenCalledWith('/admin/scope-catalog');
       expect(apiGetMock).toHaveBeenCalledWith('/admin/warehouses', { silentPermissionDenied: true });
     });
+    // "Called" is not "rendered": the checkbox lists only exist after both
+    // responses land and the modal re-renders. Wait for one box from each
+    // list, so callers can read the modal right after openModal resolves.
+    await waitFor(() => {
+      expect(within(container).getByRole('checkbox', { name: /APT-LAB/ })).toBeInTheDocument();
+      expect(within(container).getByRole('checkbox', { name: /sales_orders/ })).toBeInTheDocument();
+    });
   }
 
   it('opens modal and fires the two catalog fetches', async () => {

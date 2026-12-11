@@ -735,8 +735,11 @@ describe('ShipyardAcceptance', () => {
       '/shipyard/inbound/acceptance-sheets/s-1/differences',
     ));
 
-    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
-    const totals = within(diff).getByTestId('acceptance-diff-totals');
+    // The region is rendered while the diff is still loading, so waiting for
+    // it proves nothing. Wait for the totals that only exist once the response
+    // has landed and the diff branch rendered, then read the region.
+    const totals = await screen.findByTestId('acceptance-diff-totals');
+    const diff = screen.getByRole('region', { name: '与入库清单差异' });
     expect(within(totals).getByText('入库清单数量')).toBeInTheDocument();
     expect(within(totals).getByText('1020.000')).toBeInTheDocument();
     expect(within(totals).getByText('验收数量')).toBeInTheDocument();
@@ -759,7 +762,10 @@ describe('ShipyardAcceptance', () => {
     await openDetail();
     fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
+    // Wait for the first quantity under test: the region alone is the
+    // loading state.
+    await screen.findByText('-2.000');
+    const diff = screen.getByRole('region', { name: '与入库清单差异' });
     expect(within(diff).getByText('-2.000')).toBeInTheDocument();
     expect(within(diff).getByText('1000.000')).toBeInTheDocument();
     expect(within(diff).getByText('-1000.000')).toBeInTheDocument();
@@ -790,7 +796,10 @@ describe('ShipyardAcceptance', () => {
     await openDetail();
     fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
+    // This case is about the unmatched empty state: wait for that copy, then
+    // read the region and the totals (same rendered branch).
+    await screen.findByText('未匹配入库清单');
+    const diff = screen.getByRole('region', { name: '与入库清单差异' });
     const totals = within(diff).getByTestId('acceptance-diff-totals');
     // A zero must still render: displayValue must not turn 0 into an em dash.
     expect(within(totals).getAllByText('0.000')).toHaveLength(3);
@@ -826,7 +835,10 @@ describe('ShipyardAcceptance', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledWith(
       '/shipyard/inbound/acceptance-sheets/s%2F1/differences',
     ));
-    expect(await screen.findByRole('region', { name: '与入库清单差异' })).toBeInTheDocument();
+    // Wait for the rendered diff, not just the region (which exists while
+    // loading); the encoded path assertion above is what this case locks.
+    await screen.findByTestId('acceptance-diff-totals');
+    expect(screen.getByRole('region', { name: '与入库清单差异' })).toBeInTheDocument();
   });
 
   it('修正保存成功后差异被重新拉取', async () => {
@@ -843,7 +855,7 @@ describe('ShipyardAcceptance', () => {
 
     await openDetail();
     fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
-    await screen.findByRole('region', { name: '与入库清单差异' });
+    await screen.findByTestId('acceptance-diff-totals');
     await waitFor(() => expect(diffCalls()).toHaveLength(1));
 
     fireEvent.click(screen.getByRole('button', { name: '修正' }));
@@ -923,7 +935,10 @@ describe('ShipyardAcceptance', () => {
     await screen.findByText('AC-001');
     fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
-    const diff = await screen.findByRole('region', { name: '与入库清单差异' });
+    // Wait for the content of the second (current) response; the region on
+    // its own is the loading shell.
+    await screen.findByText('IN-002');
+    const diff = screen.getByRole('region', { name: '与入库清单差异' });
     expect(within(diff).getByText('IN-002')).toBeInTheDocument();
     expect(within(diff).getByText('99.000')).toBeInTheDocument();
     // The second response settled, so the entry button is usable again.
