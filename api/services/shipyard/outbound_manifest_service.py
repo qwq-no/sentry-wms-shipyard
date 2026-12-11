@@ -1518,6 +1518,7 @@ def _order_tasks(db, outbound_order_id: str):
                 ON oc.task_id = t.task_id
               LEFT JOIN shipyard_outbound_loading_confirmations lc
                 ON lc.outbound_order_id = l.outbound_order_id
+               AND lc.voided_at IS NULL
              WHERE t.outbound_order_id = :outbound_order_id
              ORDER BY l.source_row_no, t.created_at, t.task_no
             """
@@ -1674,6 +1675,7 @@ def get_outbound_order_payload(
                    loaded_by, loaded_at
               FROM shipyard_outbound_loading_confirmations
              WHERE outbound_order_id = :outbound_order_id
+               AND voided_at IS NULL
             """
         ),
         {"outbound_order_id": outbound_order_id},

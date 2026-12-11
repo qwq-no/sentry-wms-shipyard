@@ -3021,10 +3021,20 @@ CREATE TABLE IF NOT EXISTS shipyard_outbound_loading_confirmations (
     loaded_by                VARCHAR(100) NOT NULL,
     loaded_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_shipyard_outbound_loading_order UNIQUE (outbound_order_id),
-    CONSTRAINT uq_shipyard_outbound_loading_idempotency
-        UNIQUE (outbound_order_id, idempotency_key)
+    voided_at                TIMESTAMPTZ,
+    voided_by                VARCHAR(100),
+    void_reason              VARCHAR(500)
 );
+
+-- 098: an order can be unloaded and loaded again, so uniqueness covers the
+-- live (not voided) confirmation only, for both the order and its key.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_outbound_loading_order
+    ON shipyard_outbound_loading_confirmations (outbound_order_id)
+    WHERE voided_at IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_outbound_loading_idempotency
+    ON shipyard_outbound_loading_confirmations (outbound_order_id, idempotency_key)
+    WHERE voided_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS shipyard_acceptance_sheets (
     sheet_id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),

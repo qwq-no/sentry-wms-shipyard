@@ -18,6 +18,7 @@ from schemas.shipyard import (
     ConfirmOutboundManifestRequest,
     ConfirmOutboundTaskRequest,
     ManualOutboundManifestRequest,
+    UnloadOutboundOrderRequest,
     VoidInboundManifestRequest,
 )
 from services.shipyard.errors import (
@@ -45,6 +46,7 @@ from services.shipyard.outbound_turnover_service import (
     get_outbound_photo,
     get_outbound_task_context,
     recognize_outbound_label_photo,
+    unload_outbound_loading,
 )
 from utils.uploads import (
     UnsupportedImageError,
@@ -463,6 +465,30 @@ def confirm_shipyard_loading(outbound_order_id, validated):
         loaded_by=g.current_user["username"],
     )
     return jsonify(payload)
+
+
+@shipyard_bp.post("/outbound/orders/<uuid:outbound_order_id>/unload")
+@require_auth
+@require_shipyard_roles(*FORMAL_OUTBOUND_EDIT_ROLES)
+@require_admin_or_page_permission(OUTBOUND_PAGE)
+@validate_body(UnloadOutboundOrderRequest)
+@with_db
+def unload_shipyard_outbound_order(outbound_order_id, validated):
+    current = get_outbound_order_payload(
+        g.db,
+        outbound_order_id=str(outbound_order_id),
+    )
+    ok, denied = check_warehouse_access(current["order"]["warehouse_id"])
+    if not ok:
+        return denied
+    return jsonify(
+        unload_outbound_loading(
+            g.db,
+            outbound_order_id=str(outbound_order_id),
+            reason=validated.reason,
+            unloaded_by=g.current_user["username"],
+        )
+    )
 
 
 @shipyard_bp.get("/outbound/photos/<uuid:photo_id>")

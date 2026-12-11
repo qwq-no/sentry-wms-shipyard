@@ -128,6 +128,12 @@ class OutboundStateError(ShipyardStateError):
     code = "outbound_state_conflict"
 
 
+class OutboundOrderNotLoadedError(ShipyardStateError):
+    """The order is not (or is no longer) loaded, so there is nothing to void."""
+
+    code = "outbound_order_not_loaded"
+
+
 class OutboundValidationError(ShipyardValidationError):
     code = "outbound_validation_failed"
     status_code = 422

@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from constants import (
     ACTION_SHIPYARD_OUTBOUND_LOADED,
+    ACTION_SHIPYARD_OUTBOUND_UNLOADED,
     ACTION_SHIPYARD_TICKET_OUTBOUND,
     SHIPYARD_LABEL_RECOGNITION_FAILED,
     SHIPYARD_LABEL_RECOGNITION_MATCHED,
@@ -38,6 +39,7 @@ from services.shipyard.errors import (
     OcrProviderError,
     OcrUnavailableError,
     OutboundOrderNotFoundError,
+    OutboundOrderNotLoadedError,
     OutboundStateError,
     OutboundTaskNotFoundError,
     OutboundValidationError,
@@ -1180,6 +1182,7 @@ def confirm_outbound_loading(
             SELECT loading_confirmation_id, idempotency_key
               FROM shipyard_outbound_loading_confirmations
              WHERE outbound_order_id = :outbound_order_id
+               AND voided_at IS NULL
             """
         ),
         {"outbound_order_id": outbound_order_id},
@@ -1250,3 +1253,107 @@ def confirm_outbound_loading(
         db,
         outbound_order_id=outbound_order_id,
     )
+
+
+def unload_outbound_loading(
+    db,
+    *,
+    outbound_order_id: str,
+    reason: str,
+    unloaded_by: str,
+) -> dict[str, Any]:
+    """Void the live loading confirmation and put the order back to OUTBOUND.
+
+    D-26 keeps the job to one path: a reason is enough, and nothing else
+    changes. Tickets, pallets, stock and the ledger are untouched — whether the
+    cargo is really back in the yard is the operator's call, not the system's.
+    """
+    order = db.execute(
+        text(
+            """
+            SELECT outbound_order_id, warehouse_id, outbound_order_no, status
+              FROM shipyard_outbound_orders
+             WHERE outbound_order_id = :outbound_order_id
+             FOR UPDATE
+            """
+        ),
+        {"outbound_order_id": outbound_order_id},
+    ).fetchone()
+    if order is None:
+        raise OutboundOrderNotFoundError("正式出库单不存在")
+    confirmation = db.execute(
+        text(
+            """
+            SELECT loading_confirmation_id, loaded_by, loaded_at
+              FROM shipyard_outbound_loading_confirmations
+             WHERE outbound_order_id = :outbound_order_id
+               AND voided_at IS NULL
+             FOR UPDATE
+            """
+        ),
+        {"outbound_order_id": outbound_order_id},
+    ).fetchone()
+    if order.status != SHIPYARD_OUTBOUND_ORDER_LOADED or confirmation is None:
+        raise OutboundOrderNotLoadedError(
+            "该出库单没有可撤销的装车确认",
+            {"status": order.status},
+        )
+    voided = db.execute(
+        text(
+            """
+            UPDATE shipyard_outbound_loading_confirmations
+               SET voided_at = NOW(), voided_by = :voided_by,
+                   void_reason = :void_reason
+             WHERE loading_confirmation_id = :loading_confirmation_id
+             RETURNING voided_at
+            """
+        ),
+        {
+            "voided_by": unloaded_by,
+            "void_reason": reason,
+            "loading_confirmation_id": str(confirmation.loading_confirmation_id),
+        },
+    ).fetchone()
+    db.execute(
+        text(
+            """
+            UPDATE shipyard_outbound_orders
+               SET status = :status, updated_at = NOW()
+             WHERE outbound_order_id = :outbound_order_id
+            """
+        ),
+        {
+            "status": SHIPYARD_OUTBOUND_ORDER_OUTBOUND,
+            "outbound_order_id": outbound_order_id,
+        },
+    )
+    write_audit_log(
+        db,
+        action_type=ACTION_SHIPYARD_OUTBOUND_UNLOADED,
+        entity_type="shipyard_outbound_order",
+        entity_id=0,
+        user_id=unloaded_by,
+        warehouse_id=order.warehouse_id,
+        details={
+            "outbound_order_id": outbound_order_id,
+            "outbound_order_no": order.outbound_order_no,
+            "loading_confirmation_id": str(confirmation.loading_confirmation_id),
+            "reason": reason,
+            "previous_status": order.status,
+            "voided_at": _iso(voided.voided_at),
+            "loaded_by": confirmation.loaded_by,
+            "loaded_at": _iso(confirmation.loaded_at),
+        },
+    )
+    db.commit()
+    payload = get_outbound_order_payload(
+        db,
+        outbound_order_id=outbound_order_id,
+    )
+    return {
+        "order": payload["order"],
+        "unload": {
+            "confirmation_id": str(confirmation.loading_confirmation_id),
+            "voided_at": _iso(voided.voided_at),
+        },
+    }

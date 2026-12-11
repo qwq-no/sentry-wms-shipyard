@@ -270,6 +270,23 @@ class ConfirmOutboundLoadingRequest(BaseModel):
         return _strip_text(value) or None
 
 
+class UnloadOutboundOrderRequest(BaseModel):
+    """Void a loading confirmation (撤装车, B41 / D-26).
+
+    Only the reason is accepted: where the cargo actually is cannot be
+    declared in the system, so nothing else may be forced by the caller.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_unload_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
 # --- Manual outbound manifest (B22) ---------------------------------------
 # A manual manifest is created directly as PARSED, so every NOT NULL column of
 # shipyard_outbound_manifest_lines must be produced here; a field left out
