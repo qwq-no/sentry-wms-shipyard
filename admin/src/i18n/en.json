@@ -2900,6 +2900,7 @@
       "errors": {
         "exists": "This outbound task was already reversed → refresh and resolve it in the reversal list below.",
         "notOutbound": "Only outbound tasks can be reversed → refresh and check the task status.",
+        "loaded": "This outbound order is loaded → undo the loading before reversing.",
         "notFound": "The outbound task does not exist → refresh and try again.",
         "forbidden": "Your account may not reverse outbound tasks → ask an administrator for access.",
         "generic": "Reversing failed → try again."

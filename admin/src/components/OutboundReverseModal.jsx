@@ -17,6 +17,11 @@ function reverseErrorMessage(status, code, t) {
     if (code === 'outbound_task_not_outbound') {
       return t('shipyardOutbound.reverse.errors.notOutbound');
     }
+    // The reversal is blocked until the loading itself is undone: the order is
+    // LOADED, so the ledger cannot be rolled back yet.
+    if (code === 'outbound_order_loaded') {
+      return t('shipyardOutbound.reverse.errors.loaded');
+    }
     return t('shipyardOutbound.reverse.errors.generic');
   }
   if (status === 404) return t('shipyardOutbound.reverse.errors.notFound');

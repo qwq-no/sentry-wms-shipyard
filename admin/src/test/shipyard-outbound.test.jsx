@@ -1586,6 +1586,62 @@ describe('ShipyardOutbound', () => {
     expect(screen.queryByText(/task is not outbound/)).toBeNull();
   });
 
+  it('撤销已装车单据显示先撤装车的本地中文，不透传后端原文', async () => {
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_order_loaded',
+        message: 'order already loaded - undo loading first',
+        outbound_order_id: 'order-rev',
+        outbound_order_no: 'OUT-20261211-000001-AAAAAA',
+        status: 'LOADED',
+      }),
+    });
+    await openReverseOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '客户取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+
+    expect(
+      await screen.findByText('该出库单已装车 → 请先撤销装车再撤销出库。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/undo loading first/)).toBeNull();
+    expect(screen.queryByText(/outbound_order_loaded/)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: '撤销出库' }),
+    ).toBeInTheDocument();
+  });
+
+  it('撤销遇到未知错误码仍落到通用文案', async () => {
+    mockReverseWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_something_new',
+        message: 'unknown conflict',
+      }),
+    });
+    await openReverseOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销出库' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '客户取消发货' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
+
+    expect(
+      await screen.findByText('撤销失败 → 稍后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/unknown conflict/)).toBeNull();
+    expect(screen.queryByText(/outbound_something_new/)).toBeNull();
+  });
+
   it('撤销无权限与任务不存在各自显示本地中文', async () => {
     mockReverseWorkspace();
     vi.mocked(api.post).mockResolvedValue({
