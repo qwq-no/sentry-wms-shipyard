@@ -471,10 +471,15 @@ class TicketMoveRequest(BaseModel):
 
     The warehouse is not part of the body: it is derived from the ticket so a
     caller cannot address a bin of a warehouse it has no access to.
+
+    ``temporary`` (B44 / D-28) is tri-state and defaults to "leave the marker
+    alone": ``true`` marks the ticket as parked temporarily (reason reused as
+    the temporary reason), ``false`` clears the marker.
     """
 
     bin_id: int = Field(..., gt=0)
     reason: str = Field(..., min_length=1, max_length=500)
+    temporary: bool | None = None
 
     @field_validator("reason")
     @classmethod

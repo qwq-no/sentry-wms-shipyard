@@ -131,8 +131,10 @@ def test_receiver_sees_only_active_bins_of_the_requested_warehouse(
         "zone_id": active["zone_id"],
         "zone_code": active["zone_code"],
         "zone_name": active["zone_name"],
+        "zone_type": "STORAGE",
         "is_active": True,
         "location_path": f"{active['zone_code']} / {active['bin_code']}",
+        "mapped_ship_nos": [],
     }
     ordered = [(item["zone_code"], item["bin_code"]) for item in bins]
     assert ordered == sorted(ordered)

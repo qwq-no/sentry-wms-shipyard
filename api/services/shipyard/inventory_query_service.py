@@ -52,9 +52,12 @@ SELECT t.ticket_id,
        z.zone_id,
        z.zone_code,
        z.zone_name,
+       z.zone_type,
        b.bin_id,
        b.bin_code,
        t.location_path_snapshot,
+       t.temporary_since,
+       t.temporary_reason,
        t.created_at,
        (SELECT COUNT(*)::int
           FROM shipyard_pallet_units p
@@ -165,6 +168,7 @@ def _ticket_filters(
     status: str | None,
     zone_id: int | None,
     bin_id: int | None,
+    temporary: bool | None = None,
 ) -> tuple[str, dict[str, Any]]:
     clauses = ["m.warehouse_id = :warehouse_id", "m.status <> :void_status"]
     params: dict[str, Any] = {
@@ -206,6 +210,10 @@ def _ticket_filters(
     if bin_id is not None:
         clauses.append("t.assigned_bin_id = :bin_id")
         params["bin_id"] = bin_id
+    if temporary is True:
+        clauses.append("t.temporary_since IS NOT NULL")
+    elif temporary is False:
+        clauses.append("t.temporary_since IS NULL")
     return " AND ".join(clauses), params
 
 
@@ -233,9 +241,12 @@ def _ticket_payload(row) -> dict[str, Any]:
         "zone_id": row.zone_id,
         "zone_code": row.zone_code,
         "zone_name": row.zone_name,
+        "zone_type": row.zone_type,
         "bin_id": row.bin_id,
         "bin_code": row.bin_code,
         "location_path": row.location_path_snapshot,
+        "temporary_since": _iso(row.temporary_since),
+        "temporary_reason": row.temporary_reason,
         "created_at": _iso(row.created_at),
     }
 
@@ -249,6 +260,7 @@ def list_tickets(
     status: str | None = None,
     zone_id: int | None = None,
     bin_id: int | None = None,
+    temporary: bool | None = None,
     limit: int = _DEFAULT_LIMIT,
     offset: int = 0,
 ) -> dict[str, Any]:
@@ -259,6 +271,7 @@ def list_tickets(
         status=status,
         zone_id=zone_id,
         bin_id=bin_id,
+        temporary=temporary,
     )
     total = db.execute(
         text(

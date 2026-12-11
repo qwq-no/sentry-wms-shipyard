@@ -57,6 +57,23 @@ def _optional_int(name: str, code: str) -> tuple[int | None, tuple | None]:
         return None, _invalid(code)
 
 
+def _temporary_flag() -> tuple[bool | None, tuple | None]:
+    """Parse the optional ``temporary`` filter (B44 / D-28).
+
+    Absent or blank means "do not filter" -- that is different from
+    ``temporary=false`` (only unmarked tickets).
+    """
+
+    raw = (request.args.get("temporary") or "").strip().lower()
+    if not raw:
+        return None, None
+    if raw in _TRUE_FLAGS:
+        return True, None
+    if raw in _FALSE_FLAGS:
+        return False, None
+    return None, _invalid("invalid_temporary")
+
+
 @shipyard_bp.get("/inventory/tickets")
 @require_auth
 @require_admin_or_page_permission("inventory")
@@ -94,6 +111,10 @@ def get_inventory_tickets():
     if error is not None:
         return error
 
+    temporary, error = _temporary_flag()
+    if error is not None:
+        return error
+
     q = (request.args.get("q") or "").strip() or None
     ship_no = (request.args.get("ship_no") or "").strip() or None
 
@@ -106,6 +127,7 @@ def get_inventory_tickets():
             status=status,
             zone_id=zone_id,
             bin_id=bin_id,
+            temporary=temporary,
             limit=limit,
             offset=offset,
         )
@@ -210,5 +232,6 @@ def move_inventory_ticket(ticket_id, validated):
         bin_id=validated.bin_id,
         reason=validated.reason,
         moved_by=g.current_user["username"],
+        temporary=validated.temporary,
     )
     return jsonify(payload)

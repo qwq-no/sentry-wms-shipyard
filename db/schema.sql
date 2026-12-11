@@ -2358,6 +2358,10 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
     part_index              INT NOT NULL DEFAULT 1,
     split_from_ticket_id    UUID
                                 REFERENCES shipyard_cargo_tickets(ticket_id),
+    -- mig 099: advisory "parked temporarily" marker (D-28); both columns are
+    -- empty or set together, and the reason must have visible text.
+    temporary_since         TIMESTAMPTZ,
+    temporary_reason        VARCHAR(500),
     CONSTRAINT uq_shipyard_cargo_ticket_no UNIQUE (ticket_no),
     CONSTRAINT uq_shipyard_cargo_ticket_line_part
         UNIQUE (inbound_line_id, part_index),
@@ -2372,11 +2376,24 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
         CHECK (status IN (
             'EXPECTED', 'PARTIAL', 'IN_STOCK', 'ALLOCATED', 'OUTBOUND',
             'CANCELLED', 'EXCEPTION'
-        ))
+        )),
+    CONSTRAINT shipyard_cargo_ticket_temporary_pair
+        CHECK (
+            (temporary_since IS NULL AND temporary_reason IS NULL)
+            OR (
+                temporary_since IS NOT NULL
+                AND temporary_reason IS NOT NULL
+                AND btrim(temporary_reason) <> ''
+            )
+        )
 );
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_status
     ON shipyard_cargo_tickets (status, assigned_bin_id);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_temporary
+    ON shipyard_cargo_tickets (temporary_since)
+    WHERE temporary_since IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_item_lot
     ON shipyard_cargo_tickets (item_id, stock_lot_number);

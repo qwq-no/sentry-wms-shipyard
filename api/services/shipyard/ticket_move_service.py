@@ -32,7 +32,21 @@ MOVE_ALLOWED_STATUSES = (SHIPYARD_TICKET_IN_STOCK, SHIPYARD_TICKET_PARTIAL)
 
 _BIN_COLUMNS = """
        b.bin_id, b.bin_code, COALESCE(b.is_active, TRUE) AS is_active,
-       z.zone_id, z.zone_code, z.zone_name
+       z.zone_id, z.zone_code, z.zone_name, z.zone_type
+"""
+
+# Active zone-ship mappings that cover "now", deduplicated and sorted (B44 /
+# D-28). A bin with no live mapping gets an empty array.
+_MAPPED_SHIPS_COLUMN = """
+       ARRAY(
+           SELECT DISTINCT m.ship_no
+             FROM shipyard_zone_ship_mappings m
+            WHERE m.bin_id = b.bin_id
+              AND m.status = 'ACTIVE'
+              AND m.effective_from <= NOW()
+              AND (m.effective_to IS NULL OR m.effective_to > NOW())
+            ORDER BY m.ship_no
+       ) AS mapped_ship_nos
 """
 
 _MOVE_SELECT = """
@@ -62,8 +76,10 @@ def _bin_payload(row) -> dict[str, Any]:
         "zone_id": row.zone_id,
         "zone_code": row.zone_code,
         "zone_name": row.zone_name,
+        "zone_type": row.zone_type,
         "is_active": bool(row.is_active),
         "location_path": _location_path(row.zone_code, row.bin_code),
+        "mapped_ship_nos": list(row.mapped_ship_nos or []),
     }
 
 
@@ -94,6 +110,8 @@ def _query_bins(
     query = (
         "SELECT\n"  # nosec B608
         + _BIN_COLUMNS
+        + ","
+        + _MAPPED_SHIPS_COLUMN
         + "  FROM bins b\n"
         "  JOIN zones z ON z.zone_id = b.zone_id\n"
         " WHERE b.warehouse_id = :warehouse_id\n"
@@ -181,8 +199,15 @@ def move_ticket(
     bin_id: int,
     reason: str,
     moved_by: str,
+    temporary: bool | None = None,
 ) -> dict[str, Any]:
-    """Relocate one ticket to another active bin of the same warehouse."""
+    """Relocate one ticket to another active bin of the same warehouse.
+
+    ``temporary`` is tri-state (B44 / D-28): ``None`` leaves the temporary
+    marker exactly as it was, ``True`` stamps ``temporary_since``/``reason``,
+    ``False`` clears both. Only the location and the marker change: quantities,
+    ticket status and the stock ledger are untouched.
+    """
 
     ticket = _locked_ticket(
         db, warehouse_id=warehouse_id, ticket_id=ticket_id
@@ -223,21 +248,37 @@ def move_ticket(
             },
         )
 
+    marker_set = ""
+    params: dict[str, Any] = {
+        "bin_id": target.bin_id,
+        "location_path": to_location_path,
+        "ticket_id": ticket_id,
+    }
+    if temporary is True:
+        marker_set = (
+            ",\n               temporary_since = NOW(),"
+            "\n               temporary_reason = :temporary_reason"
+        )
+        params["temporary_reason"] = reason
+    elif temporary is False:
+        marker_set = (
+            ",\n               temporary_since = NULL,"
+            "\n               temporary_reason = NULL"
+        )
+
     db.execute(
         text(
             """
             UPDATE shipyard_cargo_tickets
                SET assigned_bin_id = :bin_id,
                    location_path_snapshot = :location_path,
-                   updated_at = NOW()
+                   updated_at = NOW()"""
+            + marker_set
+            + """
              WHERE ticket_id = :ticket_id
             """
         ),
-        {
-            "bin_id": target.bin_id,
-            "location_path": to_location_path,
-            "ticket_id": ticket_id,
-        },
+        params,
     )
     move = db.execute(
         text(
