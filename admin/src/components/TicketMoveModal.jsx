@@ -22,16 +22,20 @@ function optionLabel(bin) {
   return bin.location_path || bin.bin_code;
 }
 
-function buildGroups(options) {
+function buildGroups(options, t) {
   const groups = [];
   const byZone = new Map();
   for (const bin of options) {
     const key = String(bin.zone_id);
     let group = byZone.get(key);
     if (!group) {
+      // B45: a STAGING zone is labelled "staging area" instead of its free-form
+      // name; the option text itself stays `location_path` (25-F).
       group = {
         key,
-        label: `${bin.zone_code} - ${bin.zone_name}`,
+        label: bin.zone_type === 'STAGING'
+          ? `${bin.zone_code} - ${t('shipyardInventory.temporary.stagingZone')}`
+          : `${bin.zone_code} - ${bin.zone_name}`,
         options: [],
       };
       byZone.set(key, group);
@@ -51,6 +55,12 @@ export default function TicketMoveModal({ warehouseId, ticket, onClose, onMoved 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [binsNonce, setBinsNonce] = useState(0);
+  // B45: `temporary` is three-state on the wire — sent as `true` when the box is
+  // ticked, `false` when an existing flag is cleared, and omitted entirely when
+  // the operator did not touch it (otherwise a plain move would silently clear
+  // somebody else's temporary flag).
+  const initiallyTemporary = Boolean(ticket?.temporary_since);
+  const [temporaryChecked, setTemporaryChecked] = useState(initiallyTemporary);
 
   useEffect(() => {
     if (!warehouseId) return undefined;
@@ -90,8 +100,17 @@ export default function TicketMoveModal({ warehouseId, ticket, onClose, onMoved 
   const options = (bins || []).filter(
     (bin) => String(bin.bin_id) !== currentBinId && bin.is_active !== false,
   );
-  const groups = buildGroups(options);
+  const groups = buildGroups(options, t);
   const noOptions = !binsError && bins !== null && options.length === 0;
+
+  // B45 soft prompt: a bin reserved for other vessels is only a warning, never
+  // a block — the server owns the rule. Empty `mapped_ship_nos` means "no
+  // reservation" and never prompts.
+  const selectedBin = (bins || []).find((bin) => String(bin.bin_id) === String(binId));
+  const mappedShipNos = Array.isArray(selectedBin?.mapped_ship_nos)
+    ? selectedBin.mapped_ship_nos
+    : [];
+  const binMismatch = !!binId && mappedShipNos.length > 0 && !mappedShipNos.includes(ticket?.ship_no);
 
   function handleClose() {
     if (busy) return;
@@ -124,10 +143,12 @@ export default function TicketMoveModal({ warehouseId, ticket, onClose, onMoved 
 
     setBusy(true);
     setError('');
+    const body = { bin_id: Number(binId), reason: trimmed };
+    if (temporaryChecked !== initiallyTemporary) body.temporary = temporaryChecked;
     try {
       const response = await api.post(
         `/shipyard/inventory/tickets/${ticket.ticket_id}/move`,
-        { bin_id: Number(binId), reason: trimmed },
+        body,
       );
       if (!response?.ok) {
         let data = null;
@@ -240,6 +261,35 @@ export default function TicketMoveModal({ warehouseId, ticket, onClose, onMoved 
                 disabled={busy}
               />
             </div>
+
+            <div className="form-group">
+              <label htmlFor="ticket-move-temporary" style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="ticket-move-temporary"
+                  type="checkbox"
+                  checked={temporaryChecked}
+                  onChange={(event) => setTemporaryChecked(event.target.checked)}
+                  disabled={busy}
+                />
+                <span>{t('shipyardInventory.temporary.checkbox')}</span>
+              </label>
+              <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+                {initiallyTemporary
+                  ? t('shipyardInventory.temporary.markedHint')
+                  : t('shipyardInventory.temporary.checkboxHint')}
+              </div>
+            </div>
+
+            {binMismatch && (
+              <div className="shipyard-notice shipyard-notice-warning" role="status">
+                <strong>{t('shipyardInventory.temporary.binMismatchTitle')}</strong>
+                <div style={{ marginTop: 8 }}>
+                  {t('shipyardInventory.temporary.binMismatch', {
+                    shipNos: mappedShipNos.join(t('shipyardOutbound.listSeparator')),
+                  })}
+                </div>
+              </div>
+            )}
           </>
         )}
 

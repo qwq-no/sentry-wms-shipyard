@@ -110,6 +110,10 @@ export default function ShipyardInventory() {
   const [shipNo, setShipNo] = useState('');
   const [status, setStatus] = useState('');
   const [zoneId, setZoneId] = useState('');
+  // B45. Server-side filter (`temporary=true`); the request must omit the
+  // parameter entirely when off, because an empty value means "no filter" only
+  // by accident — 44 defines absent = unfiltered.
+  const [temporaryOnly, setTemporaryOnly] = useState(false);
 
   // null = closed; { loading, data, error } = open. The modal is read-only:
   // there is no footer and no write action anywhere on this page.
@@ -277,6 +281,7 @@ export default function ShipyardInventory() {
     if (shipNo.trim()) params.set('ship_no', shipNo.trim());
     if (status) params.set('status', status);
     if (zoneId) params.set('zone_id', String(zoneId));
+    if (temporaryOnly) params.set('temporary', 'true');
 
     // Deferred one microtask for the same reason as the summary fetch.
     Promise.resolve().then(() => {
@@ -315,7 +320,7 @@ export default function ShipyardInventory() {
     return () => {
       cancelled = true;
     };
-  }, [warehouseId, page, q, shipNo, status, zoneId, describeError, t, listNonce]);
+  }, [warehouseId, page, q, shipNo, status, zoneId, temporaryOnly, describeError, t, listNonce]);
 
   // Count sessions (B29). Same deferral and cancellation rules as the ticket
   // list; the key check on arrival is what makes a late reply harmless.
@@ -566,6 +571,12 @@ export default function ShipyardInventory() {
     setSelectedTicketIds([]);
   }
 
+  function handleTemporaryOnlyChange(event) {
+    setTemporaryOnly(event.target.checked);
+    setPage(1);
+    setSelectedTicketIds([]);
+  }
+
   const zones = summary?.zones || [];
   const totals = summary?.totals || null;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -643,7 +654,28 @@ export default function ShipyardInventory() {
     {
       key: 'location_path',
       label: t('shipyardInventory.columns.zone'),
-      render: (row) => row.location_path || zonePath(row),
+      // B45: a STAGING bin is shown with a prefix, and a ticket flagged as
+      // temporary carries a warning badge whose tooltip is the stored reason.
+      // The badge is pure display: the server remains the only judge.
+      render: (row) => {
+        const path = row.location_path || zonePath(row);
+        return (
+          <>
+            {row.zone_type === 'STAGING'
+              ? `${t('shipyardInventory.temporary.stagingPrefix')} · ${path}`
+              : path}
+            {row.temporary_since && (
+              <span
+                className="tag tag-warning"
+                title={row.temporary_reason || ''}
+                style={{ marginLeft: 8 }}
+              >
+                {t('shipyardInventory.temporary.badge')}
+              </span>
+            )}
+          </>
+        );
+      },
     },
     { key: 'status', label: t('shipyardInventory.columns.status'), mono: true },
     {
@@ -900,6 +932,17 @@ export default function ShipyardInventory() {
                   </option>
                 ))}
               </select>
+              <label
+                style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={t('shipyardInventory.temporary.filterLabel')}
+                  checked={temporaryOnly}
+                  onChange={handleTemporaryOnlyChange}
+                />
+                <span>{t('shipyardInventory.temporary.filterLabel')}</span>
+              </label>
             </div>
 
             {canWrite && (

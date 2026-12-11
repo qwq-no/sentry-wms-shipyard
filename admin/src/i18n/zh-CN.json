@@ -3072,6 +3072,18 @@
       "zone": "区域",
       "allZones": "全部区域"
     },
+    "temporary": {
+      "badge": "临时",
+      "filterLabel": "只看临时存放",
+      "stagingPrefix": "暂存区",
+      "stagingZone": "暂存区",
+      "checkbox": "临时存放",
+      "checkboxHint": "勾选后该票标记为临时存放，改派原因同时作为临时原因",
+      "markedHint": "当前为临时存放，取消勾选将清除标记",
+      "binMismatchTitle": "库位定置提示",
+      "binMismatch": "该库位定置给 {{shipNos}} 号船，确定继续？",
+      "binMismatchBatch": "该库位定置给 {{shipNos}} 号船，本次有 {{count}} 票（{{ticketShips}}）不属于该船，确定继续？"
+    },
     "list": {
       "title": "票货列表",
       "empty": "没有符合筛选条件的票货 → 清空筛选条件后重试。"

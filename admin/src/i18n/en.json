@@ -3072,6 +3072,18 @@
       "zone": "Zone",
       "allZones": "All zones"
     },
+    "temporary": {
+      "badge": "Temporary",
+      "filterLabel": "Temporary storage only",
+      "stagingPrefix": "Staging",
+      "stagingZone": "Staging zone",
+      "checkbox": "Temporary storage",
+      "checkboxHint": "Tick to flag this ticket as temporary storage; the reassignment reason doubles as the temporary reason",
+      "markedHint": "Currently flagged as temporary storage; clearing the tick removes the flag",
+      "binMismatchTitle": "Bin reservation notice",
+      "binMismatch": "This bin is reserved for vessel {{shipNos}}, continue anyway?",
+      "binMismatchBatch": "This bin is reserved for vessel {{shipNos}}; {{count}} ticket(s) here ({{ticketShips}}) belong to another vessel. Continue anyway?"
+    },
     "list": {
       "title": "Cargo tickets",
       "empty": "No cargo tickets match these filters → clear the filters and try again."

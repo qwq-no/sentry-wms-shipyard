@@ -48,14 +48,22 @@ function optionLabel(bin) {
   return bin.location_path || bin.bin_code;
 }
 
-function buildGroups(options) {
+function buildGroups(options, t) {
   const groups = [];
   const byZone = new Map();
   for (const bin of options) {
     const key = String(bin.zone_id);
     let group = byZone.get(key);
     if (!group) {
-      group = { key, label: `${bin.zone_code} - ${bin.zone_name}`, options: [] };
+      // B45: STAGING zones are labelled "staging area"; the option text stays
+      // `location_path` (25-F), only the group label changes.
+      group = {
+        key,
+        label: bin.zone_type === 'STAGING'
+          ? `${bin.zone_code} - ${t('shipyardInventory.temporary.stagingZone')}`
+          : `${bin.zone_code} - ${bin.zone_name}`,
+        options: [],
+      };
       byZone.set(key, group);
       groups.push(group);
     }
@@ -92,6 +100,11 @@ export default function TicketBatchMoveModal({ warehouseId, tickets, onClose, on
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sameShipOnly, setSameShipOnly] = useState(readSameShipOnly);
+  // B45. Batch has no per-ticket temporary state on screen, so the box is
+  // one-way: ticked sends `temporary: true` to every selected ticket, unticked
+  // omits the field entirely (never `false` — that would clear marks the
+  // operator may not even see here).
+  const [temporaryChecked, setTemporaryChecked] = useState(false);
   // Reopening the modal with the remembered "same vessel only" must start from
   // a consistent state: same trim as the checkbox handler applies, otherwise a
   // remembered tick would leave other vessels ticked but unclickable.
@@ -155,9 +168,21 @@ export default function TicketBatchMoveModal({ warehouseId, tickets, onClose, on
   const options = (bins || []).filter(
     (bin) => !currentBinIds.has(String(bin.bin_id)) && bin.is_active !== false,
   );
-  const groups = buildGroups(options);
+  const groups = buildGroups(options, t);
   const noOptions = !binsError && bins !== null && options.length === 0;
   const chosenShipNos = shipNosOf(chosenTickets);
+
+  // B45 soft prompt: warn when the target bin is reserved for other vessels and
+  // at least one selected ticket belongs to a different one. Non-blocking; the
+  // ticket ship numbers are listed so the operator sees who is affected.
+  const selectedBin = (bins || []).find((bin) => String(bin.bin_id) === String(binId));
+  const mappedShipNos = Array.isArray(selectedBin?.mapped_ship_nos)
+    ? selectedBin.mapped_ship_nos
+    : [];
+  const mismatchedTickets = mappedShipNos.length > 0 && binId
+    ? chosenTickets.filter((ticket) => !mappedShipNos.includes(ticket?.ship_no))
+    : [];
+  const binMismatch = mismatchedTickets.length > 0;
 
   function handleClose() {
     if (busy) return;
@@ -221,7 +246,9 @@ export default function TicketBatchMoveModal({ warehouseId, tickets, onClose, on
         // Awaited inside the loop: see the serial-loop note above.
         const response = await api.post(
           `/shipyard/inventory/tickets/${ticket.ticket_id}/move`,
-          { bin_id: bin, reason: trimmed },
+          temporaryChecked
+            ? { bin_id: bin, reason: trimmed, temporary: true }
+            : { bin_id: bin, reason: trimmed },
         );
         if (!response?.ok) {
           let data = null;
@@ -491,6 +518,36 @@ export default function TicketBatchMoveModal({ warehouseId, tickets, onClose, on
                   disabled={busy}
                 />
               </div>
+
+              <div className="form-group">
+                <label htmlFor="batch-move-temporary" style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    id="batch-move-temporary"
+                    type="checkbox"
+                    checked={temporaryChecked}
+                    onChange={(event) => setTemporaryChecked(event.target.checked)}
+                    disabled={busy}
+                  />
+                  <span>{t('shipyardInventory.temporary.checkbox')}</span>
+                </label>
+                <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+                  {t('shipyardInventory.temporary.checkboxHint')}
+                </div>
+              </div>
+
+              {binMismatch && (
+                <div className="shipyard-notice shipyard-notice-warning" role="status">
+                  <strong>{t('shipyardInventory.temporary.binMismatchTitle')}</strong>
+                  <div style={{ marginTop: 8 }}>
+                    {t('shipyardInventory.temporary.binMismatchBatch', {
+                      shipNos: mappedShipNos.join(t('shipyardOutbound.listSeparator')),
+                      count: mismatchedTickets.length,
+                      ticketShips: shipNosOf(mismatchedTickets)
+                        .join(t('shipyardOutbound.listSeparator')),
+                    })}
+                  </div>
+                </div>
+              )}
             </>
           )}
 

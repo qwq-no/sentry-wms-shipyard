@@ -1217,3 +1217,235 @@ describe('ShipyardInventory batch move', () => {
     expect(screen.getByRole('option', { name: 'B 区 / B-01' })).toBeInTheDocument();
   });
 });
+
+// B45. The temporary flag is display-only on this page: the badge, the filter,
+// the checkbox and the bin-reservation notice all mirror what 44 already
+// returns. Nothing here decides a business rule on the client.
+const temporaryTicket = {
+  ...ticketPayload,
+  temporary_since: '2026-12-11T10:06:40',
+  temporary_reason: '等定置确认',
+};
+
+const stagingBin = {
+  bin_id: 8,
+  bin_code: 'S-01',
+  zone_id: 13,
+  zone_code: 'S',
+  zone_name: 'S 区（临时）',
+  zone_type: 'STAGING',
+  is_active: true,
+  location_path: 'S 区 / S-01',
+  mapped_ship_nos: [],
+};
+
+const reservedBin = {
+  bin_id: 9,
+  bin_code: 'A-03',
+  zone_id: 11,
+  zone_code: 'A',
+  zone_name: 'A 区',
+  zone_type: 'STORAGE',
+  is_active: true,
+  location_path: 'A 区 / A-03',
+  mapped_ship_nos: ['H9302'],
+};
+
+async function openBatchMoveWithBins(items, bins) {
+  mockApi({ items, total: items.length, bins });
+  render(<ShipyardInventory />);
+  await screen.findByText('TK-001');
+  items.forEach((row) => {
+    fireEvent.click(screen.getByLabelText(`选择票货 ${row.ticket_no}`));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
+  await screen.findByText(`批量换位置（${items.length} 票）`);
+  await screen.findByLabelText('目标库位');
+}
+
+describe('ShipyardInventory temporary storage', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    warehouseState.warehouseId = 1;
+    authState.role = 'ADMIN';
+    window.localStorage.clear();
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  it('只给有 temporary_since 的行加「临时」徽标，title 是临时原因', async () => {
+    mockApi({
+      items: [
+        temporaryTicket,
+        { ...ticketPayload, ticket_id: 't-2', ticket_no: 'TK-002' },
+      ],
+      total: 2,
+    });
+    render(<ShipyardInventory />);
+    await screen.findByText('TK-002');
+
+    const badges = screen.getAllByText('临时');
+    expect(badges.length).toBe(1);
+    expect(badges[0]).toHaveAttribute('title', '等定置确认');
+  });
+
+  it('STAGING 区域的票货在库位列显示「暂存区」前缀', async () => {
+    mockApi({ items: [{ ...ticketPayload, zone_type: 'STAGING' }], total: 1 });
+    render(<ShipyardInventory />);
+    await screen.findByText('TK-001');
+
+    expect(screen.getByText('暂存区 · A 区 / A-01')).toBeInTheDocument();
+  });
+
+  it('「只看临时存放」勾选时列表请求带 temporary=true，取消后不带该参数', async () => {
+    mockApi();
+    render(<ShipyardInventory />);
+    await screen.findByText('TK-001');
+    expect(listPathCalls().length).toBe(1);
+    expect(listPathCalls()[0]).not.toContain('temporary');
+
+    fireEvent.click(screen.getByLabelText('只看临时存放'));
+
+    await waitFor(() => expect(listPathCalls().length).toBe(2));
+    expect(listPathCalls()[1]).toContain('temporary=true');
+
+    fireEvent.click(screen.getByLabelText('只看临时存放'));
+
+    await waitFor(() => expect(listPathCalls().length).toBe(3));
+    expect(listPathCalls()[2]).not.toContain('temporary');
+  });
+
+  it('单票勾选「临时存放」提交 temporary: true', async () => {
+    await renderAndOpenMove({ detailStatus: 'IN_STOCK' });
+    api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByLabelText('临时存放'));
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith(
+      '/shipyard/inventory/tickets/t-1/move',
+      { bin_id: 6, reason: '盘点偏移', temporary: true },
+    );
+  });
+
+  it('已有临时标记：默认勾选并提示，取消勾选提交 temporary: false', async () => {
+    await renderAndOpenMove({
+      detailStatus: 'IN_STOCK',
+      detail: {
+        ...detailPayload,
+        temporary_since: '2026-12-11T10:06:40',
+        temporary_reason: '等定置确认',
+      },
+    });
+    api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));
+
+    const checkbox = screen.getByLabelText('临时存放');
+    expect(checkbox).toBeChecked();
+    expect(
+      screen.getByText('当前为临时存放，取消勾选将清除标记'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(checkbox);
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '定置确认完成' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith(
+      '/shipyard/inventory/tickets/t-1/move',
+      { bin_id: 6, reason: '定置确认完成', temporary: false },
+    );
+  });
+
+  it('没动过临时勾选：body 里不出现 temporary 字段', async () => {
+    await renderAndOpenMove({ detailStatus: 'IN_STOCK' });
+    api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));
+
+    expect(screen.getByLabelText('临时存放')).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('改派原因'), { target: { value: '盘点偏移' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认改派' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls[0][1]).toEqual({ bin_id: 6, reason: '盘点偏移' });
+    expect(api.post.mock.calls[0][1]).not.toHaveProperty('temporary');
+  });
+
+  it('目标库位定置给别的船：出现软提示且不阻断提交', async () => {
+    await renderAndOpenMove({
+      detailStatus: 'IN_STOCK',
+      bins: [...binsPayload, reservedBin],
+    });
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '9' } });
+
+    expect(
+      await screen.findByText('该库位定置给 H9302 号船，确定继续？'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '确认改派' })).not.toBeDisabled();
+  });
+
+  it('目标库位定置含本船或没有定置：都不提示', async () => {
+    await renderAndOpenMove({
+      detailStatus: 'IN_STOCK',
+      bins: [
+        ...binsPayload,
+        { ...reservedBin, mapped_ship_nos: ['H9301'] },
+        { ...reservedBin, bin_id: 10, bin_code: 'A-04', location_path: 'A 区 / A-04', mapped_ship_nos: [] },
+      ],
+    });
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '9' } });
+    expect(screen.queryByText(/定置给/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('目标库位'), { target: { value: '10' } });
+    expect(screen.queryByText(/定置给/)).toBeNull();
+  });
+
+  it('STAGING 区域的分组标签是「暂存区」', async () => {
+    await renderAndOpenMove({
+      detailStatus: 'IN_STOCK',
+      bins: [...binsPayload, stagingBin],
+    });
+
+    expect(await screen.findByRole('group', { name: 'S - 暂存区' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'S 区 / S-01' })).toBeInTheDocument();
+  });
+
+  it('批量勾选「临时存放」：每票 POST 都带 temporary: true', async () => {
+    await openBatchMoveWithBins([batchTicketA, batchTicketC], binsPayload);
+    api.post.mockResolvedValue(okPost({}));
+
+    fireEvent.click(screen.getByLabelText('临时存放'));
+    fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('换位置原因'), { target: { value: '临时集中' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(api.post.mock.calls[0]).toEqual([
+      '/shipyard/inventory/tickets/t-1/move',
+      { bin_id: 6, reason: '临时集中', temporary: true },
+    ]);
+    expect(api.post.mock.calls[1]).toEqual([
+      '/shipyard/inventory/tickets/t-3/move',
+      { bin_id: 6, reason: '临时集中', temporary: true },
+    ]);
+  });
+
+  it('批量时只要有一票船号与库位定置不符就提示，并列出涉及船号', async () => {
+    await openBatchMoveWithBins(
+      [batchTicketA, batchTicketB],
+      [...binsPayload, reservedBin],
+    );
+
+    fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '9' } });
+
+    expect(
+      await screen.findByText(
+        '该库位定置给 H9302 号船，本次有 1 票（H9301）不属于该船，确定继续？',
+      ),
+    ).toBeInTheDocument();
+  });
+});
