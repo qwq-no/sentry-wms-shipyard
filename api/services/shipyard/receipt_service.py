@@ -60,6 +60,11 @@ from services.shipyard.label_recognition_service import (
     save_label_recognition,
 )
 from services.shipyard.manifest_service import get_manifest_payload
+from services.shipyard.ticket_split_service import (
+    apply_ticket_splits,
+    plan_ticket_splits,
+    splits_for_receipt,
+)
 from utils.uploads import MAX_UPLOAD_BYTES
 
 ALLOWED_PHOTO_KINDS = {
@@ -115,7 +120,7 @@ def _ticket_context(db, ticket_id: str, *, for_update: bool = False):
     # a bound parameter and never reaches this string.
     lock_clause = "FOR UPDATE OF t" if for_update else ""
     query = f"""
-        SELECT t.ticket_id, t.ticket_no, t.inbound_line_id,
+        SELECT t.ticket_id, t.ticket_no, t.inbound_line_id, t.item_id,
                t.declared_quantity, t.received_quantity,
                t.on_hand_quantity, t.expected_pallet_count,
                t.assigned_bin_id, t.location_path_snapshot,
@@ -123,6 +128,7 @@ def _ticket_context(db, ticket_id: str, *, for_update: bool = False):
                t.shortage_note,
                l.line_id, l.source_row_no, l.ship_no,
                l.engineering_no, l.production_drawing_no,
+               l.declared_quantity AS line_declared_quantity,
                l.drawing_name, l.manufacturer_name, l.material_code, l.item_name,
                l.item_spec, l.unit, l.project_binding_id,
                m.manifest_id, m.manifest_no, m.warehouse_id,
@@ -816,6 +822,29 @@ def _shortage_status_after_receipt(
     return SHIPYARD_SHORTAGE_PENDING_REPORT
 
 
+def _line_status(db, line_id: str) -> str:
+    """Line status aggregated over every ticket of the line (D-25 splits)."""
+
+    totals = db.execute(
+        text(
+            """
+            SELECT COALESCE(SUM(t.declared_quantity), 0) AS declared_quantity,
+                   COALESCE(SUM(t.received_quantity), 0) AS received_quantity
+              FROM shipyard_cargo_tickets t
+             WHERE t.inbound_line_id = :line_id
+            """
+        ),
+        {"line_id": line_id},
+    ).fetchone()
+    declared = Decimal(totals.declared_quantity)
+    received = Decimal(totals.received_quantity)
+    if declared > 0 and received >= declared:
+        return SHIPYARD_LINE_RECEIVED
+    if received > 0:
+        return SHIPYARD_LINE_PARTIAL
+    return SHIPYARD_LINE_PENDING
+
+
 def _refresh_manifest_status(db, manifest_id: str) -> str:
     rows = db.execute(
         text(
@@ -1105,6 +1134,7 @@ def _receipt_summary(db, receipt_id: str) -> dict[str, Any]:
             }
             for photo in evidence
         ],
+        "splits": splits_for_receipt(db, receipt),
         "manifest": {
             "manifest_id": str(receipt.manifest_id),
             "status": manifest_payload["manifest"]["status"],
@@ -1309,6 +1339,18 @@ def confirm_ticket_receipt(
         effective_scans,
         received_by,
     )
+    split_groups = plan_ticket_splits(
+        db,
+        context=context,
+        splits=validated.splits,
+        suffixes=suffixes,
+        received_quantity=validated.received_quantity,
+    )
+    split_received = sum(
+        (group["received"] for group in split_groups), Decimal(0)
+    )
+    receipt_quantity = validated.received_quantity - split_received
+    receipt_balance_after = new_on_hand - split_received
 
     receipt = db.execute(
         text(
@@ -1332,8 +1374,8 @@ def confirm_ticket_receipt(
             "ticket_id": ticket_id,
             "idempotency_key": validated.idempotency_key,
             "previous_received_quantity": context.received_quantity,
-            "received_quantity": validated.received_quantity,
-            "balance_after": new_on_hand,
+            "received_quantity": receipt_quantity,
+            "balance_after": receipt_balance_after,
             "resulting_ticket_status": ticket_status,
             "bin_id": context.assigned_bin_id,
             "location_path_snapshot": context.location_path_snapshot,
@@ -1373,13 +1415,18 @@ def confirm_ticket_receipt(
             "shortage_status": shortage_status,
         },
     )
-    line_status = (
-        SHIPYARD_LINE_RECEIVED
-        if new_received >= context.declared_quantity
-        else SHIPYARD_LINE_PARTIAL
-        if new_received > 0
-        else SHIPYARD_LINE_PENDING
+    applied_splits = apply_ticket_splits(
+        db,
+        context=context,
+        groups=split_groups,
+        pallet_ids_by_suffix=dict(zip(suffixes, pallet_ids)),
+        received_by=received_by,
+        source_declared=context.declared_quantity,
+        source_received=new_received,
+        source_on_hand=new_on_hand,
+        device_id=validated.client_device_id,
     )
+    line_status = _line_status(db, context.line_id)
     db.execute(
         text(
             """
@@ -1408,14 +1455,36 @@ def confirm_ticket_receipt(
             "ticket_id": ticket_id,
             "source_type": SHIPYARD_LEDGER_RECEIPT,
             "source_id": receipt_id,
-            "quantity_delta": validated.received_quantity,
-            "balance_after": new_on_hand,
+            "quantity_delta": receipt_quantity,
+            "balance_after": receipt_balance_after,
             "warehouse_id": context.warehouse_id,
             "bin_id": context.assigned_bin_id,
             "location_path_snapshot": context.location_path_snapshot,
             "actor": received_by,
         },
     )
+    receipt_details = {
+        "ticket_id": ticket_id,
+        "ticket_no": context.ticket_no,
+        "manifest_id": str(context.manifest_id),
+        "receipt_id": str(receipt_id),
+        "received_quantity": _decimal_text(validated.received_quantity),
+        "cumulative_received_quantity": _decimal_text(new_received),
+        "short_quantity": _decimal_text(
+            max(context.declared_quantity - new_received, Decimal(0))
+        ),
+        "tag_suffixes": suffixes,
+        "ticket_status": ticket_status,
+        "manifest_status": manifest_status,
+        "location_path_snapshot": context.location_path_snapshot,
+    }
+    if applied_splits:
+        # D-25: this receipt was split; the source kept only part of it.
+        receipt_details["booked_quantity"] = _decimal_text(receipt_quantity)
+        receipt_details["split_quantity"] = _decimal_text(split_received)
+        receipt_details["split_ticket_ids"] = [
+            split["new_ticket_id"] for split in applied_splits
+        ]
     write_audit_log(
         db,
         action_type=ACTION_SHIPYARD_TICKET_RECEIVED,
@@ -1424,21 +1493,7 @@ def confirm_ticket_receipt(
         user_id=received_by,
         warehouse_id=context.warehouse_id,
         device_id=validated.client_device_id,
-        details={
-            "ticket_id": ticket_id,
-            "ticket_no": context.ticket_no,
-            "manifest_id": str(context.manifest_id),
-            "receipt_id": str(receipt_id),
-            "received_quantity": _decimal_text(validated.received_quantity),
-            "cumulative_received_quantity": _decimal_text(new_received),
-            "short_quantity": _decimal_text(
-                max(context.declared_quantity - new_received, Decimal(0))
-            ),
-            "tag_suffixes": suffixes,
-            "ticket_status": ticket_status,
-            "manifest_status": manifest_status,
-            "location_path_snapshot": context.location_path_snapshot,
-        },
+        details=receipt_details,
     )
     db.commit()
     return _receipt_summary(db, str(receipt_id))

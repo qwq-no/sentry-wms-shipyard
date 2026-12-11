@@ -7,6 +7,8 @@ untouched. No money columns exist on purpose (D-22).
 
 Calibers worth remembering:
 - "待收货" is a ticket in ``EXPECTED``/``PARTIAL`` with ``received < declared``.
+- "未到货" rows are aggregated per inbound line (B39): one line may own several
+  tickets after a split, and the row must not repeat or double count them.
 - "缺件" is a shortage state that is still open: ``PENDING_REPORT``, ``REPORTED``,
   ``IN_TRANSIT`` or ``PARTIAL_REPLENISHMENT`` (``NONE``/``REPLENISHED`` closed).
 - "按船号库存" only lists ships that still hold stock (``on_hand_quantity > 0``);
@@ -140,8 +142,7 @@ def undelivered_report(
     """
     filters = f"""
         {_TICKET_SCOPE}
-          AND t.status IN ({_in_clause(PENDING_TICKET_STATUSES)})
-          AND t.received_quantity < t.declared_quantity
+          AND t.status <> 'CANCELLED'
     """
     totals = db.execute(
         text(
@@ -166,12 +167,16 @@ def undelivered_report(
     rows = db.execute(
         text(
             f"""
-            SELECT m.manifest_no, l.delivery_note_no, l.manufacturer_name,
-                   l.ship_no, l.engineering_no, l.material_code,
-                   l.item_name, l.unit, t.declared_quantity,
-                   t.received_quantity, {pending} AS pending_quantity,
+            SELECT l.source_row_no, m.manifest_no, l.delivery_note_no,
+                   l.manufacturer_name, l.ship_no, l.engineering_no,
+                   l.material_code, l.item_name, l.unit,
+                   SUM(t.declared_quantity) AS declared_quantity,
+                   SUM(t.received_quantity) AS received_quantity,
+                   SUM({pending}) AS pending_quantity,
                    m.expected_arrival_date, {overdue} AS overdue_days
             {filters}
+             GROUP BY l.line_id, m.manifest_id
+            HAVING SUM(t.declared_quantity - t.received_quantity) > 0
              ORDER BY overdue_days DESC NULLS LAST,
                       m.expected_arrival_date NULLS LAST,
                       m.manifest_no, l.ship_no, l.source_row_no

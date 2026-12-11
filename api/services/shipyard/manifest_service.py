@@ -336,7 +336,7 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
                    t.declared_quantity, t.received_quantity,
                    t.on_hand_quantity, t.assigned_bin_id,
                    t.location_path_snapshot, t.stock_lot_number, t.status
-                   , t.shortage_status,
+                   , t.shortage_status, t.part_index, t.split_from_ticket_id,
                    (
                        SELECT COUNT(*)
                          FROM shipyard_pallet_units p
@@ -346,7 +346,7 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
               JOIN shipyard_inbound_lines l
                 ON l.line_id = t.inbound_line_id
              WHERE l.manifest_id = :manifest_id
-             ORDER BY t.created_at, t.ticket_no
+             ORDER BY t.created_at, t.part_index, t.ticket_no
             """
         ),
         {"manifest_id": manifest_id},
@@ -367,6 +367,12 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
             "stock_lot_number": ticket.stock_lot_number,
             "status": ticket.status,
             "shortage_status": ticket.shortage_status,
+            "part_index": ticket.part_index,
+            "split_from_ticket_id": (
+                str(ticket.split_from_ticket_id)
+                if ticket.split_from_ticket_id
+                else None
+            ),
             "pallet_count": ticket.pallet_count,
         }
         for ticket in tickets

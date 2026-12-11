@@ -158,6 +158,24 @@ class ReceiptPalletRequest(BaseModel):
         return _strip_required_text(value)
 
 
+class ReceiptSplitRequest(BaseModel):
+    """One group of pallets that does not fit the source ticket's bin (D-25)."""
+
+    bin_id: int = Field(..., gt=0)
+    tag_suffixes: list[str] = Field(..., min_length=1, max_length=100)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("tag_suffixes")
+    @classmethod
+    def strip_tag_suffixes(cls, value: list[str]) -> list[str]:
+        return [_strip_required_text(item) for item in value]
+
+    @field_validator("reason")
+    @classmethod
+    def strip_split_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
 class ReceiveTicketRequest(BaseModel):
     idempotency_key: str = Field(..., min_length=8, max_length=128)
     received_quantity: Decimal = Field(
@@ -169,6 +187,7 @@ class ReceiveTicketRequest(BaseModel):
     difference_reason: str | None = Field(None, max_length=500)
     client_device_id: str | None = Field(None, max_length=128)
     pallets: list[ReceiptPalletRequest] = Field(..., min_length=1, max_length=100)
+    splits: list[ReceiptSplitRequest] | None = Field(None, max_length=5)
     group_photo_id: UUID | None = None
     area_photo_id: UUID | None = None
     difference_photo_id: UUID | None = None

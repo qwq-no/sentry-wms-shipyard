@@ -73,6 +73,11 @@ class TicketStateError(ShipyardStateError):
     code = "ticket_state_conflict"
 
 
+class TicketSplitEmptySourceError(ShipyardServiceError):
+    code = "ticket_split_would_empty_source"
+    status_code = 422
+
+
 class PalletValidationError(ShipyardServiceError):
     code = "pallet_validation_failed"
     status_code = 422
