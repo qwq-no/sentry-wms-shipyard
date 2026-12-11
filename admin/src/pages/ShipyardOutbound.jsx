@@ -30,17 +30,17 @@ const REVERSAL_STATUS_TAG = {
 const REVERSAL_OVERDUE_DAYS = 7;
 
 const FORMAL_STATUS = {
-  PARSED: '待确认',
-  CONFIRMED: '已生成出库单',
-  VOID: '已作废',
-  PENDING: '待出库',
-  IN_PROGRESS: '出库中',
-  PARTIAL: '部分出库',
-  OUTBOUND: '已出库',
-  LOADED: '已装车',
-  SHORTAGE: '库存不足',
-  READY: '可生成',
-  ALLOCATED: '已分配',
+  PARSED: 'shipyardOutbound.status.PARSED',
+  CONFIRMED: 'shipyardOutbound.status.CONFIRMED',
+  VOID: 'shipyardOutbound.status.VOID',
+  PENDING: 'shipyardOutbound.status.PENDING',
+  IN_PROGRESS: 'shipyardOutbound.status.IN_PROGRESS',
+  PARTIAL: 'shipyardOutbound.status.PARTIAL',
+  OUTBOUND: 'shipyardOutbound.status.OUTBOUND',
+  LOADED: 'shipyardOutbound.status.LOADED',
+  SHORTAGE: 'shipyardOutbound.status.SHORTAGE',
+  READY: 'shipyardOutbound.status.READY',
+  ALLOCATED: 'shipyardOutbound.status.ALLOCATED',
 };
 
 function formatTime(value) {
@@ -72,14 +72,14 @@ function voidErrorMessage(status, t) {
   return t('shipyardOutbound.void.errors.generic');
 }
 
-async function loadFormalWorkspace(warehouseId) {
+async function loadFormalWorkspace(warehouseId, t) {
   const responses = await Promise.all([
     api.get(`/shipyard/outbound/formal-manifests?warehouse_id=${warehouseId}`),
     api.get(`/shipyard/outbound/orders?warehouse_id=${warehouseId}`),
   ]);
   const [manifestData, orderData] = await Promise.all([
-    requireJson(responses[0], '无法读取正式出库清单 → 点「刷新」重试。'),
-    requireJson(responses[1], '无法读取正式出库单 → 点「刷新」重试。'),
+    requireJson(responses[0], t('shipyardOutbound.errors.loadManifests')),
+    requireJson(responses[1], t('shipyardOutbound.errors.loadOrders')),
   ]);
   return {
     formalManifests: manifestData.manifests || [],
@@ -88,9 +88,11 @@ async function loadFormalWorkspace(warehouseId) {
 }
 
 function Status({ value }) {
+  const { t } = useTranslation();
+  const labelKey = FORMAL_STATUS[value];
   return (
     <span className={`shipyard-status shipyard-status-${String(value).toLowerCase()}`}>
-      {FORMAL_STATUS[value] || value || '—'}
+      {labelKey ? t(labelKey) : value || '—'}
     </span>
   );
 }
@@ -155,7 +157,7 @@ export default function ShipyardOutbound() {
     }
     setLoading(true);
     try {
-      const data = await loadFormalWorkspace(warehouseId);
+      const data = await loadFormalWorkspace(warehouseId, t);
       setFormalManifests(data.formalManifests);
       setFormalOrders(data.formalOrders);
       if (selectedFormalOrderId) {
@@ -163,7 +165,7 @@ export default function ShipyardOutbound() {
           `/shipyard/outbound/orders/${selectedFormalOrderId}`,
         );
         setSelectedFormalOrder(
-          await requireJson(response, '无法读取出库任务 → 点「刷新」重试。'),
+          await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
         );
       }
       if (selectedFormalManifestId) {
@@ -171,7 +173,7 @@ export default function ShipyardOutbound() {
           `/shipyard/outbound/formal-manifests/${selectedFormalManifestId}`,
         );
         setSelectedFormal(
-          await requireJson(response, '无法读取正式出库清单 → 点「刷新」重试。'),
+          await requireJson(response, t('shipyardOutbound.errors.loadManifests')),
         );
       }
       return true;
@@ -181,12 +183,12 @@ export default function ShipyardOutbound() {
     } finally {
       setLoading(false);
     }
-  }, [warehouseId, selectedFormalManifestId, selectedFormalOrderId]);
+  }, [warehouseId, selectedFormalManifestId, selectedFormalOrderId, t]);
 
   useEffect(() => {
     if (!warehouseId) return undefined;
     let cancelled = false;
-    loadFormalWorkspace(warehouseId)
+    loadFormalWorkspace(warehouseId, t)
       .then((data) => {
         if (cancelled) return;
         setFormalManifests(data.formalManifests);
@@ -201,7 +203,7 @@ export default function ShipyardOutbound() {
     return () => {
       cancelled = true;
     };
-  }, [warehouseId]);
+  }, [warehouseId, t]);
 
   // A reversal row always points at an outbound order, so a warehouse without
   // orders cannot have reversals: skip the request instead of asking for an
@@ -261,7 +263,7 @@ export default function ShipyardOutbound() {
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
       setNotice({
         type: 'error',
-        message: '首期只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。',
+        message: t('shipyardOutbound.errors.fileType'),
       });
       return;
     }
@@ -284,7 +286,10 @@ export default function ShipyardOutbound() {
         '/shipyard/outbound/formal-manifests/preview',
         form,
       );
-      const data = await requireJson(response, '正式出库清单识别失败 → 确认使用固定模板后重新上传。');
+      const data = await requireJson(
+        response,
+        t('shipyardOutbound.errors.previewFailed'),
+      );
       setSelectedFormal(data);
       setSelectedFormalOrder(null);
       setSelectedFormalFile(null);
@@ -293,7 +298,16 @@ export default function ShipyardOutbound() {
       const summary = data.validation?.summary || {};
       setNotice({
         type: summary.shortage_line_count ? 'warning' : 'success',
-        message: `已识别 ${summary.line_count || 0} 行，匹配 ${summary.task_count || 0} 张整票任务${summary.shortage_line_count ? `，${summary.shortage_line_count} 行库存不足` : ''}`,
+        message: summary.shortage_line_count
+          ? t('shipyardOutbound.formal.uploadSuccessShortage', {
+            lines: summary.line_count || 0,
+            tasks: summary.task_count || 0,
+            shortage: summary.shortage_line_count,
+          })
+          : t('shipyardOutbound.formal.uploadSuccess', {
+            lines: summary.line_count || 0,
+            tasks: summary.task_count || 0,
+          }),
       });
       await refreshFormalWorkspace();
     } catch (error) {
@@ -311,7 +325,7 @@ export default function ShipyardOutbound() {
         `/shipyard/outbound/formal-manifests/${manifestId}`,
       );
       setSelectedFormal(
-        await requireJson(response, '无法读取正式出库清单 → 点「刷新」重试。'),
+        await requireJson(response, t('shipyardOutbound.errors.loadManifests')),
       );
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
@@ -325,7 +339,7 @@ export default function ShipyardOutbound() {
     if (selectedFormal.validation?.blocking_errors?.length) {
       setNotice({
         type: 'error',
-        message: '仍有阻断项 → 先处理清单中的绑定或字段错误，再重新确认。',
+        message: t('shipyardOutbound.errors.blocking'),
       });
       return;
     }
@@ -336,11 +350,17 @@ export default function ShipyardOutbound() {
         `/shipyard/outbound/formal-manifests/${manifestId}/confirm`,
         {},
       );
-      const order = await requireJson(response, '生成正式出库单失败 → 刷新后重试。');
+      const order = await requireJson(
+        response,
+        t('shipyardOutbound.errors.confirmFailed'),
+      );
       setSelectedFormalOrder(order);
       setNotice({
         type: order.summary?.shortage_line_count ? 'warning' : 'success',
-        message: `正式出库单 ${order.order?.outbound_order_no || ''} 已生成，共 ${order.summary?.task_count || 0} 张整票任务`,
+        message: t('shipyardOutbound.formal.confirmSuccess', {
+          orderNo: order.order?.outbound_order_no || '',
+          tasks: order.summary?.task_count || 0,
+        }),
       });
       await refreshFormalWorkspace();
     } catch (error) {
@@ -360,7 +380,7 @@ export default function ShipyardOutbound() {
     try {
       const response = await api.get(`/shipyard/outbound/orders/${orderId}`);
       setSelectedFormalOrder(
-        await requireJson(response, '无法读取出库任务 → 点「刷新」重试。'),
+        await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
       );
     } catch (error) {
       setNotice({ type: 'error', message: error.message });
@@ -545,21 +565,23 @@ export default function ShipyardOutbound() {
   if (!warehouseId) {
     return (
       <div>
-        <PageHeader title="船厂正式出库" />
-        <div className="settings-section">请先在顶部选择仓库。</div>
+        <PageHeader title={t('shipyardOutbound.page.title')} />
+        <div className="settings-section">{t('shipyardOutbound.page.warehouseRequired')}</div>
       </div>
     );
   }
 
   return (
     <div className="shipyard-page">
-      <PageHeader title="船厂正式出库">
+      <PageHeader title={t('shipyardOutbound.page.title')}>
         <button
           className="btn"
           onClick={refreshFormalWorkspace}
           disabled={loading || !!busy}
         >
-          {loading ? '读取中…' : '刷新'}
+          {loading
+            ? t('shipyardOutbound.page.loading')
+            : t('shipyardOutbound.page.refresh')}
         </button>
       </PageHeader>
 
@@ -570,7 +592,7 @@ export default function ShipyardOutbound() {
         >
           <span>{notice.message}</span>
           <button className="btn btn-sm" onClick={() => setNotice(null)}>
-            关闭
+            {t('common.close')}
           </button>
         </div>
       )}
@@ -578,10 +600,9 @@ export default function ShipyardOutbound() {
       <section className="settings-section">
         <div className="shipyard-section-heading">
           <div>
-            <h3>导入正式出库清单</h3>
+            <h3>{t('shipyardOutbound.formal.sectionTitle')}</h3>
             <p className="settings-note">
-              按物料编码、品名、规格、船号/工程号/制作图和整票托盘匹配库存。
-              物料编码或品名不一致时只显示缺口，不按名称猜测扣库。
+              {t('shipyardOutbound.formal.note')}
             </p>
           </div>
           {canWrite && (
@@ -592,12 +613,12 @@ export default function ShipyardOutbound() {
         </div>
         <div className="shipyard-actions shipyard-formal-meta">
           <label>
-            <span>船厂出货单号（文件未提供时填写）</span>
+            <span>{t('shipyardOutbound.formal.factoryShipmentNoLabel')}</span>
             <input
               className="input"
               value={factoryShipmentNo}
               onChange={(event) => setFactoryShipmentNo(event.target.value)}
-              placeholder="例如 CX-20261027-001"
+              placeholder={t('shipyardOutbound.formal.factoryShipmentNoPlaceholder')}
             />
           </label>
         </div>
@@ -629,16 +650,18 @@ export default function ShipyardOutbound() {
             <strong>
               {selectedFormalFile
                 ? selectedFormalFile.name
-                : '将船厂正式出库清单拖到这里，或点击选择文件'}
+                : t('shipyardOutbound.formal.dropHint')}
             </strong>
-            <span>固定模板 .xlsx；物料编码和品名为强制字段</span>
+            <span>{t('shipyardOutbound.formal.templateHint')}</span>
           </label>
           <button
             className="btn btn-primary"
             onClick={uploadFormalManifest}
             disabled={!selectedFormalFile || busy === 'formal-upload'}
           >
-            {busy === 'formal-upload' ? '识别中…' : '识别并匹配库存'}
+            {busy === 'formal-upload'
+              ? t('shipyardOutbound.formal.uploading')
+              : t('shipyardOutbound.formal.upload')}
           </button>
         </div>
 
@@ -646,12 +669,12 @@ export default function ShipyardOutbound() {
           <table>
             <thead>
               <tr>
-                <th>导入号</th>
-                <th>船厂出货单号</th>
-                <th>来源文件</th>
-                <th>行数 / 数量</th>
-                <th>状态</th>
-                <th>出库单</th>
+                <th>{t('shipyardOutbound.formal.columns.importNo')}</th>
+                <th>{t('shipyardOutbound.formal.columns.factoryShipmentNo')}</th>
+                <th>{t('shipyardOutbound.formal.columns.sourceFile')}</th>
+                <th>{t('shipyardOutbound.formal.columns.lineCountQuantity')}</th>
+                <th>{t('shipyardOutbound.formal.columns.status')}</th>
+                <th>{t('shipyardOutbound.formal.columns.outboundOrder')}</th>
                 <th />
               </tr>
             </thead>
@@ -672,7 +695,7 @@ export default function ShipyardOutbound() {
                       onClick={() => openFormalManifest(item.manifest_id)}
                       disabled={busy === `formal-${item.manifest_id}`}
                     >
-                      查看
+                      {t('shipyardOutbound.formal.view')}
                     </button>
                     {item.status === 'PARSED' && canWrite && (
                       <button
@@ -688,7 +711,7 @@ export default function ShipyardOutbound() {
                         className="btn btn-sm"
                         onClick={() => openFormalOrder(item.outbound_order_id)}
                       >
-                        出库任务
+                        {t('shipyardOutbound.formal.tasks')}
                       </button>
                     )}
                   </td>
@@ -697,7 +720,7 @@ export default function ShipyardOutbound() {
               {!formalManifests.length && (
                 <tr>
                   <td colSpan="7" className="empty-state">
-                    还没有正式出库清单 → 在上方导入船厂发货 .xlsx。
+                    {t('shipyardOutbound.formal.empty')}
                   </td>
                 </tr>
               )}
@@ -711,14 +734,22 @@ export default function ShipyardOutbound() {
           <div className="shipyard-section-heading">
             <div>
               <h3>
-                正式出库清单预览 · {selectedFormal.manifest.manifest_no}
+                {t('shipyardOutbound.preview.title', {
+                  manifestNo: selectedFormal.manifest.manifest_no,
+                })}
               </h3>
               <p className="settings-note">
-                船厂出货单号 {selectedFormal.manifest.factory_shipment_no}
+                {t('shipyardOutbound.preview.factoryShipmentNo', {
+                  shipmentNo: selectedFormal.manifest.factory_shipment_no,
+                })}
                 {' · '}
-                可匹配 {selectedFormal.validation.summary.task_count} 张整票任务
+                {t('shipyardOutbound.preview.taskCount', {
+                  tasks: selectedFormal.validation.summary.task_count,
+                })}
                 {' · '}
-                缺口 {selectedFormal.validation.summary.total_shortage_quantity}
+                {t('shipyardOutbound.preview.shortage', {
+                  shortage: selectedFormal.validation.summary.total_shortage_quantity,
+                })}
               </p>
             </div>
             <div className="shipyard-actions">
@@ -732,15 +763,15 @@ export default function ShipyardOutbound() {
                   }
                 >
                   {busy === 'formal-confirm'
-                    ? '生成中…'
-                    : '确认并生成正式出库单'}
+                    ? t('shipyardOutbound.preview.confirming')
+                    : t('shipyardOutbound.preview.confirm')}
                 </button>
               )}
               <a
                 className="btn"
                 href={`/api/shipyard/outbound/formal-manifests/${selectedFormal.manifest.manifest_id}/file`}
               >
-                下载原文件
+                {t('shipyardOutbound.preview.download')}
               </a>
             </div>
           </div>
@@ -753,7 +784,7 @@ export default function ShipyardOutbound() {
                 </div>
               ))}
               <a className="btn btn-sm" href="/shipyard-settings">
-                去处理船号与区域绑定
+                {t('shipyardOutbound.preview.fixBindings')}
               </a>
             </div>
           )}
@@ -762,15 +793,15 @@ export default function ShipyardOutbound() {
             <table>
               <thead>
                 <tr>
-                  <th>出库清单行</th>
-                  <th>物料编码 / 品名</th>
-                  <th>船号 / 制作图</th>
-                  <th>需求</th>
-                  <th>已分配</th>
-                  <th>缺口</th>
-                  <th>匹配票货</th>
-                  <th>区域 / 托盘后缀</th>
-                  <th>状态</th>
+                  <th>{t('shipyardOutbound.preview.columns.lineNo')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.material')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.ship')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.demand')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.allocated')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.shortage')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.matchedTickets')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.area')}</th>
+                  <th>{t('shipyardOutbound.preview.columns.status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -816,7 +847,7 @@ export default function ShipyardOutbound() {
                           <div key={task.ticket_id}>
                             {task.location_path_snapshot}
                             <div className="settings-note">
-                              {task.tag_suffixes.join('、')}
+                              {task.tag_suffixes.join(t('shipyardOutbound.listSeparator'))}
                             </div>
                           </div>
                         ))
@@ -834,10 +865,9 @@ export default function ShipyardOutbound() {
       <section className="settings-section">
         <div className="shipyard-section-heading">
           <div>
-            <h3>正式出库任务与装车</h3>
+            <h3>{t('shipyardOutbound.orders.sectionTitle')}</h3>
             <p className="settings-note">
-              每张任务对应一张不可拆的整票托组；现场小程序拍齐全部吊牌后才扣库，
-              全部出库且无缺口后才能装车。
+              {t('shipyardOutbound.orders.note')}
             </p>
           </div>
         </div>
@@ -845,13 +875,13 @@ export default function ShipyardOutbound() {
           <table>
             <thead>
               <tr>
-                <th>出库单号</th>
-                <th>船厂出货单号</th>
-                <th>行数</th>
-                <th>整票任务</th>
-                <th>待出库</th>
-                <th>应出 / 已出</th>
-                <th>状态</th>
+                <th>{t('shipyardOutbound.orders.columns.orderNo')}</th>
+                <th>{t('shipyardOutbound.orders.columns.factoryShipmentNo')}</th>
+                <th>{t('shipyardOutbound.orders.columns.lineCount')}</th>
+                <th>{t('shipyardOutbound.orders.columns.ticketTasks')}</th>
+                <th>{t('shipyardOutbound.orders.columns.pending')}</th>
+                <th>{t('shipyardOutbound.orders.columns.requiredFulfilled')}</th>
+                <th>{t('shipyardOutbound.orders.columns.status')}</th>
                 <th />
               </tr>
             </thead>
@@ -877,7 +907,7 @@ export default function ShipyardOutbound() {
                         busy === `formal-order-${item.outbound_order_id}`
                       }
                     >
-                      查看任务
+                      {t('shipyardOutbound.orders.view')}
                     </button>
                   </td>
                 </tr>
@@ -885,7 +915,7 @@ export default function ShipyardOutbound() {
               {!formalOrders.length && (
                 <tr>
                   <td colSpan="8" className="empty-state">
-                    还没有正式出库单 → 先在出库清单预览中确认并生成。
+                    {t('shipyardOutbound.orders.empty')}
                   </td>
                 </tr>
               )}
@@ -1019,14 +1049,20 @@ export default function ShipyardOutbound() {
           <div className="shipyard-section-heading">
             <div>
               <h3>
-                正式出库单 · {selectedFormalOrder.order.outbound_order_no}
+                {t('shipyardOutbound.detail.title', {
+                  orderNo: selectedFormalOrder.order.outbound_order_no,
+                })}
               </h3>
               <p className="settings-note">
                 {selectedFormalOrder.order.factory_shipment_no}
                 {' · '}
-                待出库 {selectedFormalOrder.summary.pending_task_count} 票
+                {t('shipyardOutbound.detail.pendingTickets', {
+                  count: selectedFormalOrder.summary.pending_task_count,
+                })}
                 {' · '}
-                已出库 {selectedFormalOrder.summary.outbound_task_count} 票
+                {t('shipyardOutbound.detail.outboundTickets', {
+                  count: selectedFormalOrder.summary.outbound_task_count,
+                })}
                 {' · '}
                 <Status value={selectedFormalOrder.order.status} />
               </p>
@@ -1036,14 +1072,14 @@ export default function ShipyardOutbound() {
             <table>
               <thead>
                 <tr>
-                  <th>出库清单行</th>
-                  <th>物料</th>
-                  <th>票货 / 区域</th>
-                  <th>整票数量</th>
-                  <th>托盘后缀</th>
+                  <th>{t('shipyardOutbound.detail.columns.lineNo')}</th>
+                  <th>{t('shipyardOutbound.detail.columns.material')}</th>
+                  <th>{t('shipyardOutbound.detail.columns.ticketArea')}</th>
+                  <th>{t('shipyardOutbound.detail.columns.ticketQuantity')}</th>
+                  <th>{t('shipyardOutbound.detail.columns.tagSuffix')}</th>
                   <th>{t('shipyardOutbound.photos.column')}</th>
-                  <th>出库人 / 时间</th>
-                  <th>状态</th>
+                  <th>{t('shipyardOutbound.detail.columns.outboundByTime')}</th>
+                  <th>{t('shipyardOutbound.detail.columns.status')}</th>
                   <th />
                 </tr>
               </thead>
@@ -1065,7 +1101,11 @@ export default function ShipyardOutbound() {
                       </div>
                     </td>
                     <td>{task.planned_quantity}</td>
-                    <td>{task.expected_tag_suffixes.join('、')}</td>
+                    <td>
+                      {task.expected_tag_suffixes.join(
+                        t('shipyardOutbound.listSeparator'),
+                      )}
+                    </td>
                     <td>
                       {palletPhotos(task).length ? (
                         <button
@@ -1101,7 +1141,7 @@ export default function ShipyardOutbound() {
                 {!selectedFormalOrder.tasks.length && (
                   <tr>
                     <td colSpan="9" className="empty-state">
-                      该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。
+                      {t('shipyardOutbound.detail.empty')}
                     </td>
                   </tr>
                 )}

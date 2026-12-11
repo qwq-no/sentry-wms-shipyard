@@ -2917,7 +2917,111 @@
       "loadFailed": "图片无法加载",
       "batchNo": "批次",
       "photoAt": "拍摄时间"
-    }
+    },
+    "page": {
+      "title": "船厂正式出库",
+      "warehouseRequired": "请先在顶部选择仓库。",
+      "loading": "读取中…",
+      "refresh": "刷新"
+    },
+    "status": {
+      "PARSED": "待确认",
+      "CONFIRMED": "已生成出库单",
+      "VOID": "已作废",
+      "PENDING": "待出库",
+      "IN_PROGRESS": "出库中",
+      "PARTIAL": "部分出库",
+      "OUTBOUND": "已出库",
+      "LOADED": "已装车",
+      "SHORTAGE": "库存不足",
+      "READY": "可生成",
+      "ALLOCATED": "已分配"
+    },
+    "errors": {
+      "loadManifests": "无法读取正式出库清单 → 点「刷新」重试。",
+      "loadOrders": "无法读取正式出库单 → 点「刷新」重试。",
+      "loadTasks": "无法读取出库任务 → 点「刷新」重试。",
+      "fileType": "首期只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。",
+      "previewFailed": "正式出库清单识别失败 → 确认使用固定模板后重新上传。",
+      "blocking": "仍有阻断项 → 先处理清单中的绑定或字段错误，再重新确认。",
+      "confirmFailed": "生成正式出库单失败 → 刷新后重试。"
+    },
+    "formal": {
+      "sectionTitle": "导入正式出库清单",
+      "note": "按物料编码、品名、规格、船号/工程号/制作图和整票托盘匹配库存。物料编码或品名不一致时只显示缺口，不按名称猜测扣库。",
+      "factoryShipmentNoLabel": "船厂出货单号（文件未提供时填写）",
+      "factoryShipmentNoPlaceholder": "例如 CX-20261027-001",
+      "dropHint": "将船厂正式出库清单拖到这里，或点击选择文件",
+      "templateHint": "固定模板 .xlsx；物料编码和品名为强制字段",
+      "uploading": "识别中…",
+      "upload": "识别并匹配库存",
+      "uploadSuccess": "已识别 {{lines}} 行，匹配 {{tasks}} 张整票任务",
+      "uploadSuccessShortage": "已识别 {{lines}} 行，匹配 {{tasks}} 张整票任务，{{shortage}} 行库存不足",
+      "confirmSuccess": "正式出库单 {{orderNo}} 已生成，共 {{tasks}} 张整票任务",
+      "empty": "还没有正式出库清单 → 在上方导入船厂发货 .xlsx。",
+      "view": "查看",
+      "tasks": "出库任务",
+      "columns": {
+        "importNo": "导入号",
+        "factoryShipmentNo": "船厂出货单号",
+        "sourceFile": "来源文件",
+        "lineCountQuantity": "行数 / 数量",
+        "status": "状态",
+        "outboundOrder": "出库单"
+      }
+    },
+    "preview": {
+      "title": "正式出库清单预览 · {{manifestNo}}",
+      "factoryShipmentNo": "船厂出货单号 {{shipmentNo}}",
+      "taskCount": "可匹配 {{tasks}} 张整票任务",
+      "shortage": "缺口 {{shortage}}",
+      "confirming": "生成中…",
+      "confirm": "确认并生成正式出库单",
+      "download": "下载原文件",
+      "fixBindings": "去处理船号与区域绑定",
+      "columns": {
+        "lineNo": "出库清单行",
+        "material": "物料编码 / 品名",
+        "ship": "船号 / 制作图",
+        "demand": "需求",
+        "allocated": "已分配",
+        "shortage": "缺口",
+        "matchedTickets": "匹配票货",
+        "area": "区域 / 托盘后缀",
+        "status": "状态"
+      }
+    },
+    "orders": {
+      "sectionTitle": "正式出库任务与装车",
+      "note": "每张任务对应一张不可拆的整票托组；现场小程序拍齐全部吊牌后才扣库，全部出库且无缺口后才能装车。",
+      "columns": {
+        "orderNo": "出库单号",
+        "factoryShipmentNo": "船厂出货单号",
+        "lineCount": "行数",
+        "ticketTasks": "整票任务",
+        "pending": "待出库",
+        "requiredFulfilled": "应出 / 已出",
+        "status": "状态"
+      },
+      "view": "查看任务",
+      "empty": "还没有正式出库单 → 先在出库清单预览中确认并生成。"
+    },
+    "detail": {
+      "title": "正式出库单 · {{orderNo}}",
+      "pendingTickets": "待出库 {{count}} 票",
+      "outboundTickets": "已出库 {{count}} 票",
+      "columns": {
+        "lineNo": "出库清单行",
+        "material": "物料",
+        "ticketArea": "票货 / 区域",
+        "ticketQuantity": "整票数量",
+        "tagSuffix": "托盘后缀",
+        "outboundByTime": "出库人 / 时间",
+        "status": "状态"
+      },
+      "empty": "该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。"
+    },
+    "listSeparator": "、"
   },
   "shipyardInventory": {
     "title": "船厂库存看板",
@@ -3231,6 +3335,82 @@
         "late": "迟到票数",
         "onTimeRate": "准时率"
       }
+    }
+  },
+  "shipyardSettings": {
+    "page": {
+      "title": "船厂后台设置",
+      "warehouseRequired": "请先在顶部选择仓库。",
+      "loading": "读取中…",
+      "refresh": "刷新"
+    },
+    "errors": {
+      "loadBindings": "无法读取船号绑定 → 点「刷新」重试。",
+      "loadMappings": "无法读取区域定置 → 点「刷新」重试。",
+      "loadLocations": "无法读取区域选项 → 点「刷新」重试。",
+      "saveBinding": "保存船号绑定失败 → 检查必填项后重试。",
+      "bindingStatus": "更新绑定状态失败 → 刷新后重试。",
+      "saveMapping": "保存区域定置失败 → 检查必填项后重试。",
+      "mappingStatus": "更新区域状态失败 → 刷新后重试。"
+    },
+    "messages": {
+      "bindingUpdated": "船号绑定已更新",
+      "bindingCreated": "船号绑定已创建",
+      "bindingEnabled": "绑定已启用",
+      "bindingDisabled": "绑定已停用",
+      "mappingUpdated": "区域定置已更新",
+      "mappingCreated": "区域定置已创建",
+      "mappingEnabled": "区域定置已启用",
+      "mappingDisabled": "区域定置已停用"
+    },
+    "fields": {
+      "shipNo": "船号",
+      "engineeringNo": "工程号",
+      "productionDrawingNo": "制作图编号",
+      "manufacturer": "厂家",
+      "effectiveFrom": "生效时间",
+      "bin": "库位",
+      "binPlaceholder": "选择库位",
+      "isPrimary": "作为主区域"
+    },
+    "actions": {
+      "saveChanges": "保存修改",
+      "createBinding": "新增绑定",
+      "createMapping": "新增定置",
+      "cancelEdit": "取消编辑",
+      "activate": "启用",
+      "deactivate": "停用"
+    },
+    "status": {
+      "active": "生效",
+      "inactive": "停用"
+    },
+    "bindings": {
+      "title": "全局船号 / 工程号 / 制作图绑定",
+      "note": "所有仓库共享这组船号主数据。修改需要船厂主管角色和设置页权限，并会写入审计；仓库隔离适用于入库与出库清单、票货、托盘、照片和区域定置。",
+      "columns": {
+        "shipNo": "船号",
+        "engineeringNo": "工程号",
+        "drawing": "制作图",
+        "manufacturer": "厂家",
+        "effectiveFrom": "生效时间",
+        "status": "状态"
+      },
+      "empty": "还没有船号绑定 → 在上方表单新增绑定。"
+    },
+    "mappings": {
+      "title": "区域 / 船号定置",
+      "note": "当前仓库：每条船号同一时间只能配置一个主区域。",
+      "columns": {
+        "shipNo": "船号",
+        "zoneBin": "区域 / 库位",
+        "primary": "主区域",
+        "effectiveFrom": "生效时间",
+        "status": "状态"
+      },
+      "empty": "还没有区域定置 → 在上方表单新增定置。",
+      "yes": "是",
+      "no": "否"
     }
   }
 }

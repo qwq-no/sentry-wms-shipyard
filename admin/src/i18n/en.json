@@ -2917,7 +2917,111 @@
       "loadFailed": "Image could not be loaded",
       "batchNo": "Batch",
       "photoAt": "Photo time"
-    }
+    },
+    "page": {
+      "title": "Shipyard outbound",
+      "warehouseRequired": "Select a warehouse at the top first.",
+      "loading": "Loading…",
+      "refresh": "Refresh"
+    },
+    "status": {
+      "PARSED": "Pending confirmation",
+      "CONFIRMED": "Outbound order created",
+      "VOID": "Voided",
+      "PENDING": "Pending outbound",
+      "IN_PROGRESS": "Outbound in progress",
+      "PARTIAL": "Partially outbound",
+      "OUTBOUND": "Outbound",
+      "LOADED": "Loaded",
+      "SHORTAGE": "Insufficient stock",
+      "READY": "Ready to generate",
+      "ALLOCATED": "Allocated"
+    },
+    "errors": {
+      "loadManifests": "Could not load formal outbound manifests → click Refresh and try again.",
+      "loadOrders": "Could not load formal outbound orders → click Refresh and try again.",
+      "loadTasks": "Could not load outbound tasks → click Refresh and try again.",
+      "fileType": "Only the factory .xlsx formal outbound manifest is accepted for now → re-export the file and upload it again.",
+      "previewFailed": "Could not read the formal outbound manifest → confirm the fixed template and upload it again.",
+      "blocking": "Blocking issues remain → fix the binding or field errors in the manifest, then confirm again.",
+      "confirmFailed": "Could not generate the formal outbound order → refresh and try again."
+    },
+    "formal": {
+      "sectionTitle": "Import formal outbound manifest",
+      "note": "Inventory is matched by material code, item name, specification, vessel/engineering/drawing number and full-ticket pallets. When the material code or item name does not match, only the shortfall is shown; stock is never deducted by guessing from the name.",
+      "factoryShipmentNoLabel": "Factory shipment no. (fill in when the file does not provide one)",
+      "factoryShipmentNoPlaceholder": "e.g. CX-20261027-001",
+      "dropHint": "Drag the formal outbound manifest here or click to choose a file",
+      "templateHint": "Fixed .xlsx template; material code and item name are mandatory fields",
+      "uploading": "Reading…",
+      "upload": "Read and match inventory",
+      "uploadSuccess": "Read {{lines}} rows, matched {{tasks}} full-ticket tasks",
+      "uploadSuccessShortage": "Read {{lines}} rows, matched {{tasks}} full-ticket tasks, {{shortage}} rows short of stock",
+      "confirmSuccess": "Formal outbound order {{orderNo}} created with {{tasks}} full-ticket tasks",
+      "empty": "No formal outbound manifest yet → import a factory shipping .xlsx above.",
+      "view": "View",
+      "tasks": "Outbound tasks",
+      "columns": {
+        "importNo": "Import no.",
+        "factoryShipmentNo": "Factory shipment no.",
+        "sourceFile": "Source file",
+        "lineCountQuantity": "Rows / Quantity",
+        "status": "Status",
+        "outboundOrder": "Outbound order"
+      }
+    },
+    "preview": {
+      "title": "Formal outbound manifest preview · {{manifestNo}}",
+      "factoryShipmentNo": "Factory shipment no. {{shipmentNo}}",
+      "taskCount": "{{tasks}} full-ticket tasks can be matched",
+      "shortage": "Shortfall {{shortage}}",
+      "confirming": "Generating…",
+      "confirm": "Confirm and generate formal outbound order",
+      "download": "Download source file",
+      "fixBindings": "Fix vessel and zone bindings",
+      "columns": {
+        "lineNo": "Manifest line",
+        "material": "Material code / Item name",
+        "ship": "Vessel no. / Drawing",
+        "demand": "Demand",
+        "allocated": "Allocated",
+        "shortage": "Shortfall",
+        "matchedTickets": "Matched tickets",
+        "area": "Zone / Pallet suffix",
+        "status": "Status"
+      }
+    },
+    "orders": {
+      "sectionTitle": "Formal outbound tasks and loading",
+      "note": "Each task is one indivisible full-ticket pallet group. Stock is deducted only after the on-site mini program photographs every tag; loading starts only after every task is outbound with no shortfall.",
+      "columns": {
+        "orderNo": "Outbound order",
+        "factoryShipmentNo": "Factory shipment no.",
+        "lineCount": "Rows",
+        "ticketTasks": "Full-ticket tasks",
+        "pending": "Pending outbound",
+        "requiredFulfilled": "Required / Fulfilled",
+        "status": "Status"
+      },
+      "view": "View tasks",
+      "empty": "No formal outbound order yet → confirm and generate one in the manifest preview first."
+    },
+    "detail": {
+      "title": "Formal outbound order · {{orderNo}}",
+      "pendingTickets": "{{count}} tickets pending outbound",
+      "outboundTickets": "{{count}} tickets outbound",
+      "columns": {
+        "lineNo": "Manifest line",
+        "material": "Material",
+        "ticketArea": "Ticket / Zone",
+        "ticketQuantity": "Full-ticket quantity",
+        "tagSuffix": "Pallet suffixes",
+        "outboundByTime": "Outbound by / time",
+        "status": "Status"
+      },
+      "empty": "This outbound order has no executable full-ticket task → clear the stock shortfall first, then refresh this page."
+    },
+    "listSeparator": ", "
   },
   "shipyardInventory": {
     "title": "Shipyard Inventory",
@@ -3231,6 +3335,82 @@
         "late": "Late",
         "onTimeRate": "On-time rate"
       }
+    }
+  },
+  "shipyardSettings": {
+    "page": {
+      "title": "Shipyard settings",
+      "warehouseRequired": "Select a warehouse at the top first.",
+      "loading": "Loading…",
+      "refresh": "Refresh"
+    },
+    "errors": {
+      "loadBindings": "Could not load vessel bindings → click Refresh and try again.",
+      "loadMappings": "Could not load zone mappings → click Refresh and try again.",
+      "loadLocations": "Could not load zone options → click Refresh and try again.",
+      "saveBinding": "Could not save the vessel binding → check the required fields and try again.",
+      "bindingStatus": "Could not update the binding status → refresh and try again.",
+      "saveMapping": "Could not save the zone mapping → check the required fields and try again.",
+      "mappingStatus": "Could not update the zone mapping status → refresh and try again."
+    },
+    "messages": {
+      "bindingUpdated": "Vessel binding updated",
+      "bindingCreated": "Vessel binding created",
+      "bindingEnabled": "Binding enabled",
+      "bindingDisabled": "Binding disabled",
+      "mappingUpdated": "Zone mapping updated",
+      "mappingCreated": "Zone mapping created",
+      "mappingEnabled": "Zone mapping enabled",
+      "mappingDisabled": "Zone mapping disabled"
+    },
+    "fields": {
+      "shipNo": "Vessel no.",
+      "engineeringNo": "Engineering no.",
+      "productionDrawingNo": "Production drawing no.",
+      "manufacturer": "Manufacturer",
+      "effectiveFrom": "Effective from",
+      "bin": "Bin",
+      "binPlaceholder": "Select a bin",
+      "isPrimary": "Primary zone"
+    },
+    "actions": {
+      "saveChanges": "Save changes",
+      "createBinding": "Add binding",
+      "createMapping": "Add mapping",
+      "cancelEdit": "Cancel editing",
+      "activate": "Enable",
+      "deactivate": "Disable"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "bindings": {
+      "title": "Global vessel / engineering / drawing bindings",
+      "note": "All warehouses share this vessel master data. Changing it needs the shipyard manager role and settings permission, and is audited. Warehouse isolation applies to inbound and outbound manifests, tickets, pallets, photos and zone mappings.",
+      "columns": {
+        "shipNo": "Vessel no.",
+        "engineeringNo": "Engineering no.",
+        "drawing": "Drawing",
+        "manufacturer": "Manufacturer",
+        "effectiveFrom": "Effective from",
+        "status": "Status"
+      },
+      "empty": "No vessel bindings yet → add one with the form above."
+    },
+    "mappings": {
+      "title": "Zone / vessel mappings",
+      "note": "Current warehouse: each vessel can have only one primary zone at a time.",
+      "columns": {
+        "shipNo": "Vessel no.",
+        "zoneBin": "Zone / Bin",
+        "primary": "Primary",
+        "effectiveFrom": "Effective from",
+        "status": "Status"
+      },
+      "empty": "No zone mappings yet → add one with the form above.",
+      "yes": "Yes",
+      "no": "No"
     }
   }
 }
