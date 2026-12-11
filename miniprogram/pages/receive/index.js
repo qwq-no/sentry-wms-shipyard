@@ -2,7 +2,10 @@ const { buildReceiptConfirmation } = require('../../utils/payload');
 const {
   remainingQuantity,
   scanProgress,
+  splitErrorMessage,
+  splitGroups,
   validateReceiptDraft,
+  validateSplitGroups,
 } = require('../../utils/receipt');
 const { request, upload } = require('../../utils/request');
 const { normalizeSuffix } = require('../../utils/pallet');
@@ -67,6 +70,10 @@ Page({
     nextSuffix: '',
     palletProgressText: '',
     remainingQuantityText: '',
+    bins: [],
+    binsLoading: false,
+    binPickerVisible: false,
+    binPickerSuffix: '',
   },
 
   onLoad() {
@@ -162,13 +169,27 @@ Page({
       return;
     }
     const scans = Array.isArray(draft.scans) ? draft.scans : [];
-    const progress = scanProgress(ticket, scans);
+    const splitTargets = Array.isArray(draft.split_targets)
+      ? draft.split_targets
+      : [];
+    const restoredScans = scans.map((item) => {
+      const target = splitTargets.find(
+        (candidate) => candidate?.suffix === item.suffix,
+      );
+      if (!target || !Number(target.bin_id)) return item;
+      return {
+        ...item,
+        bin_id: Number(target.bin_id),
+        bin_path: target.bin_path || '',
+      };
+    });
+    const progress = scanProgress(ticket, restoredScans);
     const remaining = numberText(remainingQuantity(ticket));
     this.skipDraftPersist = false;
     this.submissionPending = false;
     this.setData({
       selectedTicket: ticket,
-      scans,
+      scans: restoredScans,
       quantity: draft.quantity || remaining,
       differenceReason: draft.difference_reason || '',
       submitUncertain: Boolean(
@@ -428,6 +449,74 @@ Page({
     this.persistDraft();
   },
 
+  async openBinPicker(event) {
+    if (this.data.submitUncertain || this.data.busy) return;
+    const suffix = event.currentTarget.dataset.suffix;
+    this.setData({ binPickerVisible: true, binPickerSuffix: suffix });
+    if (this.data.bins.length) return;
+    await this.loadReceivingBins();
+  },
+
+  async loadReceivingBins() {
+    this.setData({ binsLoading: true });
+    try {
+      const data = await request({
+        path: `/shipyard/inbound/receiving-bins?warehouse_id=${this.data.warehouseId}`,
+      });
+      const bins = (data.bins || [])
+        .map((item) => ({
+          bin_id: Number(item.bin_id),
+          location_path: item.location_path || '',
+        }))
+        .filter((item) => item.bin_id && item.location_path);
+      this.setData({ bins });
+    } catch (error) {
+      this.setData({ binPickerVisible: false, binPickerSuffix: '' });
+      wx.showToast({ title: error.message, icon: 'none' });
+    } finally {
+      this.setData({ binsLoading: false });
+    }
+  },
+
+  closeBinPicker() {
+    if (this.data.binsLoading) return;
+    this.setData({ binPickerVisible: false, binPickerSuffix: '' });
+  },
+
+  chooseBin(event) {
+    const binId = Number(event.currentTarget.dataset.bin);
+    const bin = this.data.bins.find((item) => item.bin_id === binId);
+    const suffix = this.data.binPickerSuffix;
+    if (!bin || !suffix) return;
+    const scans = this.data.scans.map((item) => (
+      item.suffix === suffix
+        ? { ...item, bin_id: bin.bin_id, bin_path: bin.location_path }
+        : item
+    ));
+    this.setData({
+      scans,
+      binPickerVisible: false,
+      binPickerSuffix: '',
+    });
+    this.persistDraft();
+  },
+
+  clearBinTarget(event) {
+    if (this.data.submitUncertain) return;
+    const suffix = event.currentTarget.dataset.suffix;
+    const scans = this.data.scans.map((item) => {
+      if (item.suffix !== suffix) return item;
+      const next = { ...item };
+      delete next.bin_id;
+      delete next.bin_path;
+      return next;
+    });
+    this.setData({ scans });
+    this.persistDraft();
+  },
+
+  noop() {},
+
   previewScanPhoto(event) {
     const localPath = event.currentTarget.dataset.path;
     if (!localPath) return;
@@ -447,11 +536,42 @@ Page({
       manifest_id: this.data.selectedManifestId,
       ticket_id: this.data.selectedTicket.ticket_id,
       scans: this.data.scans,
+      split_targets: this.data.scans
+        .filter((item) => Number(item.bin_id))
+        .map((item) => ({
+          suffix: item.suffix,
+          bin_id: Number(item.bin_id),
+          bin_path: item.bin_path || '',
+        })),
       quantity: this.data.quantity,
       difference_reason: this.data.differenceReason,
       submit_uncertain: this.data.submitUncertain,
       submission_pending: Boolean(this.submissionPending),
     });
+  },
+
+  successText(result) {
+    const name = result?.ticket?.item_name || '';
+    const location = result?.receipt?.location_path_snapshot || '';
+    const splits = Array.isArray(result?.splits) ? result.splits : [];
+    if (!splits.length) {
+      return `${name}\n实收 ${result.ticket.received_quantity} 件\n区域 ${location}`;
+    }
+    // `receipt.received_quantity` is only the part left on the source ticket
+    // (B39); the pallets moved elsewhere sit in `splits[]`.
+    const splitQuantity = splits.reduce(
+      (sum, item) => sum + Number(item.quantity || 0),
+      0,
+    );
+    const sourceQuantity = Number(
+      result?.receipt?.received_quantity
+      ?? result?.ticket?.received_quantity
+      ?? 0,
+    );
+    const totalQuantity = sourceQuantity + splitQuantity;
+    return `${name}\n本次共收 ${numberText(totalQuantity)} 件，`
+      + `其中拆到别处 ${numberText(splitQuantity)} 件`
+      + `（${splits.length} 个库位）\n区域 ${location}`;
   },
 
   async confirmReceipt() {
@@ -471,6 +591,19 @@ Page({
       });
       return;
     }
+    const groups = splitGroups(scans, differenceReason);
+    const splitCheck = validateSplitGroups({
+      groups,
+      differenceReason,
+    });
+    if (!splitCheck.ok) {
+      wx.showModal({
+        title: '还不能提交收货',
+        content: splitCheck.error,
+        showCancel: false,
+      });
+      return;
+    }
     const submissionScope = receiptSubmissionScope(
       this.data.session,
       selectedTicket.ticket_id,
@@ -485,6 +618,7 @@ Page({
       evidence: scans,
       differenceReason,
       deviceId: `wx-${this.data.session.user.username}`,
+      splits: groups,
     });
     this.skipDraftPersist = false;
     this.submissionPending = true;
@@ -502,7 +636,7 @@ Page({
       clearSubmissionKey(submissionScope);
       wx.showModal({
         title: '收货已完成',
-        content: `${result.ticket.item_name}\n实收 ${result.ticket.received_quantity} 件\n区域 ${result.receipt.location_path_snapshot}`,
+        content: this.successText(result),
         showCancel: false,
         success: () => {
           this.setData({
@@ -516,6 +650,7 @@ Page({
         },
       });
     } catch (error) {
+      const splitFailure = groups.length ? splitErrorMessage(error) : '';
       if (isAmbiguousSubmissionError(error)) {
         this.skipDraftPersist = false;
         this.submissionPending = false;
@@ -526,6 +661,17 @@ Page({
           content: '网络中断或服务暂不可用，操作可能已经完成。请重试上次提交，系统不会重复入库。',
           showCancel: false,
           confirmText: '知道了',
+        });
+      } else if (splitFailure) {
+        this.skipDraftPersist = false;
+        this.submissionPending = false;
+        clearSubmissionKey(submissionScope);
+        this.setData({ submitUncertain: false });
+        this.persistDraft();
+        wx.showModal({
+          title: '拆票未通过',
+          content: splitFailure,
+          showCancel: false,
         });
       } else if (error.statusCode === 409) {
         this.skipDraftPersist = true;

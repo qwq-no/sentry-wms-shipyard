@@ -84,6 +84,7 @@
         整票数量收满时，全部托盘必须齐套。
       </view>
       <view class="ocr-note">原图用于留证，并上传云端识别吊牌打印字段。</view>
+      <view class="ocr-note">整托放不进指定区域时，点这一行的「这托放别处」选择实际库位；拆到其它库位必须填写差异原因，原票至少留 1 件/1 托。</view>
       <view wx:if="{{submitUncertain}}" class="uncertain-banner">
         上次提交结果未确认。请重试上次收货，系统会复用同一提交编号，不会重复入库。
       </view>
@@ -114,12 +115,30 @@
               <view class="scan-hint">点照片可核对原图</view>
             </view>
           </view>
-          <button
-            class="mini-action"
-            data-suffix="{{item.suffix}}"
-            bindtap="removeScan"
-            disabled="{{submitUncertain}}"
-          >移除</button>
+          <view class="scan-side">
+            <view wx:if="{{item.bin_path}}" class="scan-target">拆到 {{item.bin_path}}</view>
+            <view class="scan-buttons">
+              <button
+                class="mini-action mini-action-alt"
+                data-suffix="{{item.suffix}}"
+                bindtap="openBinPicker"
+                disabled="{{submitUncertain}}"
+              >{{item.bin_path ? '换库位' : '这托放别处'}}</button>
+              <button
+                wx:if="{{item.bin_path}}"
+                class="mini-action"
+                data-suffix="{{item.suffix}}"
+                bindtap="clearBinTarget"
+                disabled="{{submitUncertain}}"
+              >取消</button>
+              <button
+                class="mini-action"
+                data-suffix="{{item.suffix}}"
+                bindtap="removeScan"
+                disabled="{{submitUncertain}}"
+              >移除</button>
+            </view>
+          </view>
         </view>
       </view>
 
@@ -154,6 +173,24 @@
       >
         {{submitUncertain ? '重试上次收货' : '确认整票收货'}}
       </button>
+    </view>
+  </view>
+
+  <view wx:if="{{binPickerVisible}}" class="sheet-mask" bindtap="closeBinPicker">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">选择库位 · 托盘 {{binPickerSuffix}}</view>
+      <view wx:if="{{binsLoading}}" class="empty">正在读取库位…</view>
+      <view wx:elif="{{!bins.length}}" class="empty">当前仓库没有可用库位</view>
+      <scroll-view wx:else scroll-y class="sheet-list">
+        <view
+          wx:for="{{bins}}"
+          wx:key="bin_id"
+          class="sheet-item"
+          data-bin="{{item.bin_id}}"
+          bindtap="chooseBin"
+        >{{item.location_path}}</view>
+      </scroll-view>
+      <button class="button-secondary" bindtap="closeBinPicker">取消</button>
     </view>
   </view>
 </view>
