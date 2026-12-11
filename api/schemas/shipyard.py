@@ -337,6 +337,12 @@ class ManualOutboundManifestRequest(BaseModel):
 
     The route checks warehouse_id before pydantic so a missing or non-integer
     warehouse answers 400 invalid_warehouse_id instead of 422.
+
+    ``parent_manifest_id`` + ``change_reason`` turn the request into a change
+    order (D-29): the new manifest is still built from the typed ``lines``, the
+    pair only records what it was derived from. The route enforces that the two
+    fields are given together (400), so a payload without a parent stays byte
+    for byte the pre-B46 one.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -344,6 +350,8 @@ class ManualOutboundManifestRequest(BaseModel):
     warehouse_id: int
     factory_shipment_no: str = Field(..., min_length=1, max_length=128)
     manifest_no: str | None = Field(default=None, max_length=128)
+    parent_manifest_id: UUID | None = None
+    change_reason: str | None = Field(default=None, max_length=500)
     lines: list[ManualOutboundManifestLine] = Field(
         ...,
         min_length=1,
@@ -358,6 +366,11 @@ class ManualOutboundManifestRequest(BaseModel):
     @field_validator("manifest_no")
     @classmethod
     def strip_manual_manifest_no(cls, value: str | None) -> str | None:
+        return _strip_text(value) or None
+
+    @field_validator("change_reason")
+    @classmethod
+    def strip_manual_change_reason(cls, value: str | None) -> str | None:
         return _strip_text(value) or None
 
 

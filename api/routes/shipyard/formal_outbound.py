@@ -215,6 +215,22 @@ def create_formal_outbound_manual_manifest():
                 "details": _validation_details(exc),
             }
         ), 422
+    # D-29: the pair is given together or not at all. Answering 400 here keeps
+    # the "no parent" request byte-compatible with the pre-B46 contract.
+    if body.parent_manifest_id is None and body.change_reason is not None:
+        return jsonify(
+            {
+                "error": "change_reason_requires_parent_manifest",
+                "message": "change_reason 只在从既有清单派生变更单时使用",
+            }
+        ), 400
+    if body.parent_manifest_id is not None and body.change_reason is None:
+        return jsonify(
+            {
+                "error": "change_reason_required",
+                "message": "从既有清单派生变更单必须填写变更原因",
+            }
+        ), 400
     ok, denied = check_warehouse_access(body.warehouse_id)
     if not ok:
         return denied
@@ -226,6 +242,12 @@ def create_formal_outbound_manual_manifest():
             manifest_no=body.manifest_no,
             lines=body.lines,
             created_by=g.current_user["username"],
+            parent_manifest_id=(
+                str(body.parent_manifest_id)
+                if body.parent_manifest_id is not None
+                else None
+            ),
+            change_reason=body.change_reason,
         )
     except WarehouseNotFoundError:
         return _invalid_warehouse_id("仓库不存在或已停用")

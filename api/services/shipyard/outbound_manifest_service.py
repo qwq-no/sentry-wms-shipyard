@@ -13,6 +13,7 @@ from psycopg2.extras import Json
 from sqlalchemy import text
 
 from constants import (
+    ACTION_SHIPYARD_OUTBOUND_MANIFEST_CHANGED,
     ACTION_SHIPYARD_OUTBOUND_MANIFEST_CONFIRMED,
     ACTION_SHIPYARD_OUTBOUND_MANIFEST_MANUAL,
     ACTION_SHIPYARD_OUTBOUND_MANIFEST_PARSED,
@@ -43,6 +44,7 @@ from services.shipyard.errors import (
     OutboundManifestNotFoundError,
     OutboundManifestStateError,
     OutboundOrderNotFoundError,
+    ShipyardValidationError,
     WarehouseNotFoundError,
 )
 from services.shipyard.outbound_manifest_parser import parse_outbound_workbook
@@ -536,6 +538,35 @@ def get_outbound_manifest_payload(db, *, manifest_id: str) -> dict[str, Any]:
             .all()
         )
 
+    # D-29: parent/child links live in their own table, so an unchanged
+    # manifest answers with an empty relation instead of new manifest columns.
+    change_parent = db.execute(
+        text(
+            """
+            SELECT p.manifest_id, p.manifest_no
+              FROM shipyard_outbound_manifest_changes c
+              JOIN shipyard_outbound_manifests p
+                ON p.manifest_id = c.parent_manifest_id
+             WHERE c.child_manifest_id = :manifest_id
+            """
+        ),
+        {"manifest_id": manifest_id},
+    ).fetchone()
+    change_children = db.execute(
+        text(
+            """
+            SELECT c.child_manifest_id, m.manifest_no,
+                   c.created_at, c.change_reason
+              FROM shipyard_outbound_manifest_changes c
+              JOIN shipyard_outbound_manifests m
+                ON m.manifest_id = c.child_manifest_id
+             WHERE c.parent_manifest_id = :manifest_id
+             ORDER BY c.created_at, c.change_id
+            """
+        ),
+        {"manifest_id": manifest_id},
+    ).fetchall()
+
     line_payloads: list[dict[str, Any]] = []
     binding_errors: list[dict[str, Any]] = []
     for line in lines:
@@ -689,6 +720,25 @@ def get_outbound_manifest_payload(db, *, manifest_id: str) -> dict[str, Any]:
             if order is not None
             else None
         ),
+        "change": {
+            "parent": (
+                {
+                    "manifest_id": str(change_parent.manifest_id),
+                    "manifest_no": change_parent.manifest_no,
+                }
+                if change_parent is not None
+                else None
+            ),
+            "children": [
+                {
+                    "manifest_id": str(row.child_manifest_id),
+                    "manifest_no": row.manifest_no,
+                    "created_at": _iso(row.created_at),
+                    "change_reason": row.change_reason,
+                }
+                for row in change_children
+            ],
+        },
         "validation": {
             "can_confirm": (
                 manifest.status == SHIPYARD_OUTBOUND_MANIFEST_PARSED
@@ -728,7 +778,19 @@ def list_outbound_manifests(
                    COUNT(l.line_id) AS line_count,
                    COALESCE(SUM(l.demand_quantity), 0) AS total_quantity,
                    o.outbound_order_id, o.outbound_order_no, o.status
-                       AS outbound_order_status
+                       AS outbound_order_status,
+                   (
+                       SELECT p.manifest_no
+                         FROM shipyard_outbound_manifest_changes c
+                         JOIN shipyard_outbound_manifests p
+                           ON p.manifest_id = c.parent_manifest_id
+                        WHERE c.child_manifest_id = m.manifest_id
+                   ) AS parent_manifest_no,
+                   (
+                       SELECT COUNT(*)
+                         FROM shipyard_outbound_manifest_changes c2
+                        WHERE c2.parent_manifest_id = m.manifest_id
+                   ) AS child_count
               FROM shipyard_outbound_manifests m
               LEFT JOIN shipyard_outbound_manifest_lines l
                 ON l.manifest_id = m.manifest_id
@@ -757,6 +819,8 @@ def list_outbound_manifests(
                 ),
                 "outbound_order_no": row.outbound_order_no,
                 "outbound_order_status": row.outbound_order_status,
+                "parent_manifest_no": row.parent_manifest_no,
+                "child_count": row.child_count,
                 "created_by": row.created_by,
                 "created_at": _iso(row.created_at),
             }
@@ -1008,14 +1072,37 @@ def create_manual_outbound_manifest(
     manifest_no: str | None,
     lines: list[Any],
     created_by: str,
+    parent_manifest_id: str | None = None,
+    change_reason: str | None = None,
 ) -> dict[str, Any]:
     """Create a PARSED outbound manifest from hand-typed lines.
 
     This only reproduces the state the xlsx preview produces: confirmation (and
     therefore order creation and stock matching) stays in
     confirm_outbound_manifest().
+
+    With ``parent_manifest_id`` the new manifest is a change order (D-29): the
+    parent is locked and checked here, and one row in
+    shipyard_outbound_manifest_changes links the two. The parent row itself is
+    read-only for this call - no status, metadata, digest or line is touched.
     """
     _check_warehouse(db, warehouse_id)
+    parent = None
+    reason: str | None = None
+    if parent_manifest_id is not None:
+        parent = _manifest_header(db, parent_manifest_id, for_update=True)
+        # A parent in another warehouse is reported as missing, not as a
+        # cross-warehouse conflict: the caller has no access to it either way.
+        if parent is None or parent.warehouse_id != warehouse_id:
+            raise OutboundManifestNotFoundError("父单不存在或不属于当前仓库")
+        if parent.status == SHIPYARD_OUTBOUND_MANIFEST_VOID:
+            raise OutboundManifestStateError(
+                "父单已作废，不能派生变更单",
+                {"status": parent.status},
+            )
+        reason = (change_reason or "").strip()
+        if not reason:
+            raise ShipyardValidationError("从既有清单派生变更单必须填写变更原因")
     resolved_factory_no = (factory_shipment_no or "").strip()
     resolved_manifest_no = (manifest_no or "").strip() or (
         f"MO-{datetime.now(UTC):%Y%m%d}-{secrets.token_hex(4)}"
@@ -1111,6 +1198,26 @@ def create_manual_outbound_manifest(
                 "raw_data": Json({"source": _MANUAL_MANIFEST_SOURCE}),
             },
         )
+    if parent is not None:
+        db.execute(
+            text(
+                """
+                INSERT INTO shipyard_outbound_manifest_changes
+                    (warehouse_id, parent_manifest_id, child_manifest_id,
+                     change_reason, created_by)
+                VALUES
+                    (:warehouse_id, :parent_manifest_id, :child_manifest_id,
+                     :change_reason, :created_by)
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "parent_manifest_id": parent.manifest_id,
+                "child_manifest_id": manifest_id,
+                "change_reason": reason[:500],
+                "created_by": created_by,
+            },
+        )
     write_audit_log(
         db,
         action_type=ACTION_SHIPYARD_OUTBOUND_MANIFEST_MANUAL,
@@ -1126,6 +1233,22 @@ def create_manual_outbound_manifest(
             "line_count": len(lines),
         },
     )
+    if parent is not None:
+        write_audit_log(
+            db,
+            action_type=ACTION_SHIPYARD_OUTBOUND_MANIFEST_CHANGED,
+            entity_type="shipyard_outbound_manifest",
+            entity_id=0,
+            user_id=created_by,
+            warehouse_id=warehouse_id,
+            details={
+                "parent_manifest_id": str(parent.manifest_id),
+                "parent_manifest_no": parent.manifest_no,
+                "child_manifest_id": str(manifest_id),
+                "child_manifest_no": resolved_manifest_no,
+                "change_reason": reason,
+            },
+        )
     db.commit()
     return get_outbound_manifest_payload(db, manifest_id=str(manifest_id))
 

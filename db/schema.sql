@@ -2731,6 +2731,35 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_outbound_manifest_file
 CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_manifest_status
     ON shipyard_outbound_manifests (warehouse_id, status, created_at DESC);
 
+-- mig 100: a hand-typed "change order" is an independent manifest derived from
+-- an existing one (D-29); the relation and its reason live here so the parent
+-- row is never rewritten.
+CREATE TABLE IF NOT EXISTS shipyard_outbound_manifest_changes (
+    change_id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    warehouse_id        INT NOT NULL REFERENCES warehouses(warehouse_id),
+    parent_manifest_id  UUID NOT NULL
+                            REFERENCES shipyard_outbound_manifests(manifest_id)
+                            ON DELETE RESTRICT,
+    child_manifest_id   UUID NOT NULL
+                            REFERENCES shipyard_outbound_manifests(manifest_id)
+                            ON DELETE RESTRICT,
+    change_reason       VARCHAR(500) NOT NULL,
+    created_by          VARCHAR(100) NOT NULL,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_shipyard_outbound_manifest_change_child
+        UNIQUE (child_manifest_id),
+    CONSTRAINT shipyard_outbound_manifest_change_reason
+        CHECK (length(btrim(change_reason)) > 0),
+    CONSTRAINT shipyard_outbound_manifest_change_distinct
+        CHECK (parent_manifest_id <> child_manifest_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_manifest_change_parent
+    ON shipyard_outbound_manifest_changes (parent_manifest_id, created_at);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_manifest_change_warehouse
+    ON shipyard_outbound_manifest_changes (warehouse_id, created_at);
+
 CREATE TABLE IF NOT EXISTS shipyard_outbound_manifest_files (
     manifest_id     UUID PRIMARY KEY
                         REFERENCES shipyard_outbound_manifests(manifest_id)
