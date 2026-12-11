@@ -27,6 +27,7 @@ from services.shipyard.manifest_service import (
     list_manifests,
     void_manifest,
 )
+from services.shipyard.ticket_move_service import list_receiving_bins
 from utils.uploads import (
     UploadTooLargeError,
     read_upload_bytes,
@@ -37,6 +38,8 @@ from utils.validation import validate_body
 from . import require_shipyard_roles, shipyard_bp
 
 MANIFEST_EDIT_ROLES = ("SHIPYARD_MANAGER",)
+
+RECEIVING_BINS_ROLES = ("RECEIVER", "SHIPYARD_MANAGER")
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -70,6 +73,29 @@ def get_inbound_summary():
     if not ok:
         return denied
     return jsonify(inbound_arrival_summary(g.db, warehouse_id=warehouse_id))
+
+
+@shipyard_bp.get("/inbound/receiving-bins")
+@require_auth
+@require_shipyard_roles(*RECEIVING_BINS_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_inbound_receiving_bins():
+    """Active bins a receiver can put cargo into (B43).
+
+    The receiver has the ``inbound`` page key but not ``inventory``, so
+    the inventory bin list stays closed to them; this endpoint offers
+    the same active-bin data under the inbound permission instead.
+    """
+
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify({"error": "invalid_warehouse_id"}), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(list_receiving_bins(g.db, warehouse_id=warehouse_id))
 
 
 @shipyard_bp.post("/inbound/manifests/preview")

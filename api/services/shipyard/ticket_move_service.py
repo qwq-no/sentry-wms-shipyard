@@ -82,13 +82,10 @@ def _move_payload(row) -> dict[str, Any]:
     }
 
 
-def list_bins(
-    db,
-    *,
-    warehouse_id: int,
-    include_inactive: bool = False,
-) -> dict[str, Any]:
-    """Bins of one warehouse, active only unless explicitly requested."""
+def _query_bins(
+    db, *, warehouse_id: int, include_inactive: bool
+) -> list[dict[str, Any]]:
+    """Bins of one warehouse; inactive zones are always excluded."""
 
     # Only fixed SQL fragments are interpolated; warehouse_id is bound.
     active_filter = "" if include_inactive else (
@@ -107,7 +104,36 @@ def list_bins(
     rows = db.execute(
         text(query), {"warehouse_id": warehouse_id}
     ).fetchall()
-    return {"bins": [_bin_payload(row) for row in rows]}
+    return [_bin_payload(row) for row in rows]
+
+
+def list_bins(
+    db,
+    *,
+    warehouse_id: int,
+    include_inactive: bool = False,
+) -> dict[str, Any]:
+    """Bins of one warehouse, active only unless explicitly requested."""
+
+    return {
+        "bins": _query_bins(
+            db, warehouse_id=warehouse_id, include_inactive=include_inactive
+        )
+    }
+
+
+def list_receiving_bins(db, *, warehouse_id: int) -> dict[str, Any]:
+    """Bins a receiver may put cargo into (B43).
+
+    Same query as ``list_bins`` with ``include_inactive=False``: the
+    receiving screen only offers places cargo can actually go, so
+    inactive bins and bins in inactive zones are both hidden. The
+    permission gate differs (``inbound`` instead of ``inventory``).
+    """
+
+    return {
+        "bins": _query_bins(db, warehouse_id=warehouse_id, include_inactive=False)
+    }
 
 
 def _locked_ticket(db, *, warehouse_id: int, ticket_id: str):
