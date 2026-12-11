@@ -72,6 +72,22 @@ function voidErrorMessage(status, t) {
   return t('shipyardOutbound.void.errors.generic');
 }
 
+// Map the unload endpoint's status/code pair to local copy. The backend merges
+// its details into the body, so a 409 also carries the current order status:
+// after a successful undo the order is back to OUTBOUND, which is how "already
+// undone" is told apart from "not loaded at all".
+function unloadErrorMessage(status, body, t) {
+  if (status === 409) {
+    if (body?.error === 'outbound_order_not_loaded' && body.status === 'OUTBOUND') {
+      return t('shipyardOutbound.unload.errors.alreadyUnloaded');
+    }
+    return t('shipyardOutbound.unload.errors.notLoaded');
+  }
+  if (status === 404) return t('shipyardOutbound.unload.errors.notFound');
+  if (status === 403) return t('shipyardOutbound.unload.errors.forbidden');
+  return t('shipyardOutbound.unload.errors.generic');
+}
+
 async function loadFormalWorkspace(warehouseId, t) {
   const responses = await Promise.all([
     api.get(`/shipyard/outbound/formal-manifests?warehouse_id=${warehouseId}`),
@@ -122,6 +138,15 @@ export default function ShipyardOutbound() {
   // other request's finally block, which would otherwise re-enable the
   // buttons (and swallow a second click) while a void is still in flight.
   const [voidBusy, setVoidBusy] = useState(false);
+  // Undo-loading dialog. It carries the warehouse and the exact order detail it
+  // was opened on, so switching warehouse, opening another order or dropping
+  // the detail closes it by derivation (the page always replaces the detail
+  // object on refresh). `openUnload` starts a clean draft, so a dialog closed
+  // that way can never show the previous attempt's reason or error again.
+  const [unloadTarget, setUnloadTarget] = useState(null);
+  const [unloadReason, setUnloadReason] = useState('');
+  const [unloadError, setUnloadError] = useState('');
+  const [unloadBusy, setUnloadBusy] = useState(false);
   const [photoTask, setPhotoTask] = useState(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState({});
   const [manualOpen, setManualOpen] = useState(false);
@@ -149,6 +174,19 @@ export default function ShipyardOutbound() {
     selectedFormalOrder?.order?.outbound_order_id;
   const selectedFormalManifestId =
     selectedFormal?.manifest?.manifest_id;
+  const unloadOpen = Boolean(
+    unloadTarget
+    && unloadTarget.warehouseId === warehouseId
+    && unloadTarget.order === selectedFormalOrder,
+  );
+  // Switching warehouse forgets the dialog and its draft right away, so
+  // switching back cannot bring a half-filled reason back on screen (the
+  // refresh that replaces the order detail would only close it later).
+  if (unloadTarget && unloadTarget.warehouseId !== warehouseId) {
+    setUnloadTarget(null);
+    setUnloadReason('');
+    setUnloadError('');
+  }
 
   const refreshFormalWorkspace = useCallback(async () => {
     if (!warehouseId) {
@@ -559,6 +597,66 @@ export default function ShipyardOutbound() {
       setVoidError(t('shipyardOutbound.void.errors.generic'));
     } finally {
       setVoidBusy(false);
+    }
+  }
+
+  function openUnload() {
+    if (!selectedFormalOrder || !selectedFormalOrderId) return;
+    setUnloadTarget({
+      order: selectedFormalOrder,
+      orderId: selectedFormalOrderId,
+      warehouseId,
+    });
+    setUnloadReason('');
+    setUnloadError('');
+  }
+
+  function closeUnload() {
+    if (unloadBusy) return;
+    setUnloadTarget(null);
+    setUnloadReason('');
+    setUnloadError('');
+  }
+
+  // The backend already voided the loading confirmation, so the page only
+  // refreshes the order detail and the order list, then says what happened. A
+  // failed refresh keeps its own error visible instead of claiming success.
+  async function submitUnload() {
+    if (unloadBusy || !unloadOpen) return;
+    const reason = unloadReason.trim();
+    if (!reason) {
+      setUnloadError(t('shipyardOutbound.unload.reasonRequired'));
+      return;
+    }
+    if ([...reason].length > 500) {
+      setUnloadError(t('shipyardOutbound.unload.reasonTooLong'));
+      return;
+    }
+    const orderId = unloadTarget.orderId;
+    setUnloadBusy(true);
+    setUnloadError('');
+    try {
+      const response = await api.post(
+        `/shipyard/outbound/orders/${orderId}/unload`,
+        { reason },
+      );
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setUnloadError(unloadErrorMessage(response.status, body, t));
+        return;
+      }
+      setUnloadTarget(null);
+      setUnloadReason('');
+      const refreshed = await refreshFormalWorkspace();
+      if (!refreshed) return;
+      setNotice({
+        type: 'success',
+        message: t('shipyardOutbound.unload.success'),
+      });
+    } catch {
+      setUnloadError(t('shipyardOutbound.unload.errors.generic'));
+    } finally {
+      setUnloadBusy(false);
     }
   }
 
@@ -1067,6 +1165,11 @@ export default function ShipyardOutbound() {
                 <Status value={selectedFormalOrder.order.status} />
               </p>
             </div>
+            {canWrite && selectedFormalOrder.order.status === 'LOADED' && (
+              <button className="btn btn-sm" onClick={openUnload}>
+                {t('shipyardOutbound.unload.action')}
+              </button>
+            )}
           </div>
           <div className="table-wrap shipyard-table-wrap">
             <table>
@@ -1243,6 +1346,73 @@ export default function ShipyardOutbound() {
             />
           </label>
           {voidError && <div className="shipyard-error-text">{voidError}</div>}
+        </Modal>
+      )}
+
+      {unloadOpen && (
+        <Modal
+          title={t('shipyardOutbound.unload.title')}
+          onClose={unloadBusy ? undefined : closeUnload}
+          footer={(
+            <>
+              <button
+                className="btn"
+                onClick={closeUnload}
+                disabled={unloadBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={submitUnload}
+                disabled={unloadBusy}
+              >
+                {unloadBusy
+                  ? t('shipyardOutbound.unload.submitting')
+                  : t('shipyardOutbound.unload.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">{t('shipyardOutbound.unload.note')}</p>
+          <div className="settings-note">
+            <div>
+              {t('shipyardOutbound.unload.orderNo')}
+              {' '}
+              {selectedFormalOrder?.order?.outbound_order_no || '—'}
+            </div>
+            <div>
+              {t('shipyardOutbound.unload.loadedBy')}
+              {' '}
+              {selectedFormalOrder?.order?.loading?.loaded_by || '—'}
+            </div>
+            <div>
+              {t('shipyardOutbound.unload.loadedAt')}
+              {' '}
+              {formatTime(selectedFormalOrder?.order?.loading?.loaded_at)}
+            </div>
+            {selectedFormalOrder?.order?.loading?.notes && (
+              <div>
+                {t('shipyardOutbound.unload.notes')}
+                {' '}
+                {selectedFormalOrder.order.loading.notes}
+              </div>
+            )}
+          </div>
+          <label>
+            <span>{t('shipyardOutbound.unload.reason')}</span>
+            <textarea
+              className="input"
+              value={unloadReason}
+              onChange={(event) => {
+                setUnloadReason(event.target.value);
+                setUnloadError('');
+              }}
+              placeholder={t('shipyardOutbound.unload.reasonPlaceholder')}
+              aria-label={t('shipyardOutbound.unload.reason')}
+            />
+          </label>
+          {unloadError && <div className="shipyard-error-text">{unloadError}</div>}
         </Modal>
       )}
 

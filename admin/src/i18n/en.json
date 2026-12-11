@@ -2835,6 +2835,29 @@
         "generic": "Voiding failed → try again."
       }
     },
+    "unload": {
+      "action": "Undo loading",
+      "title": "Undo loading",
+      "orderNo": "Outbound order",
+      "loadedBy": "Loaded by",
+      "loadedAt": "Loaded at",
+      "notes": "Loading note",
+      "note": "Undoing only changes the order status. Whether the goods need to be moved back is for the site crew to judge.",
+      "reason": "Undo reason",
+      "reasonPlaceholder": "Enter the reason for undoing the loading",
+      "reasonRequired": "An undo reason is required → fill it in before submitting.",
+      "reasonTooLong": "The undo reason cannot exceed 500 characters → shorten it and try again.",
+      "submit": "Confirm undo",
+      "submitting": "Undoing…",
+      "success": "The loading was undone; the order is back to outbound.",
+      "errors": {
+        "notLoaded": "This order is not loaded right now → refresh to check its status.",
+        "alreadyUnloaded": "That loading was already undone → refresh to check the order status.",
+        "notFound": "The outbound order does not exist → refresh and try again.",
+        "forbidden": "Your account may not undo loading → ask an administrator for access.",
+        "generic": "Undoing the loading failed → try again."
+      }
+    },
     "reverse": {
       "action": "Reverse",
       "title": "Reverse outbound",

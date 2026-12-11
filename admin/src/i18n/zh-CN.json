@@ -2835,6 +2835,29 @@
         "generic": "作废失败 → 稍后重试。"
       }
     },
+    "unload": {
+      "action": "撤销装车",
+      "title": "撤销装车",
+      "orderNo": "出库单号",
+      "loadedBy": "装车人",
+      "loadedAt": "装车时间",
+      "notes": "装车备注",
+      "note": "撤回只改变单据状态，货物是否需要搬回请现场自行判断。",
+      "reason": "撤销原因",
+      "reasonPlaceholder": "请填写撤销装车的原因",
+      "reasonRequired": "请填写撤销原因 → 补全后再提交。",
+      "reasonTooLong": "撤销原因不能超过 500 个字符 → 删减后重试。",
+      "submit": "确认撤销装车",
+      "submitting": "撤销中…",
+      "success": "装车已撤销，单据回到已出库。",
+      "errors": {
+        "notLoaded": "该单据当前不是已装车 → 刷新后查看单据状态。",
+        "alreadyUnloaded": "该次装车已被撤销 → 刷新后查看单据状态。",
+        "notFound": "出库单不存在 → 刷新后重试。",
+        "forbidden": "当前账号没有撤销装车的权限 → 联系管理员开通权限。",
+        "generic": "撤销装车失败 → 稍后重试。"
+      }
+    },
     "reverse": {
       "action": "撤销出库",
       "title": "撤销出库",

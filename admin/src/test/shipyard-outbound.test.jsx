@@ -1254,6 +1254,126 @@ describe('ShipyardOutbound', () => {
     return view;
   }
 
+  const loadedOrderRow = {
+    outbound_order_id: 'order-load',
+    outbound_order_no: 'OUT-LOAD',
+    factory_shipment_no: 'CX-LOAD',
+    status: 'LOADED',
+    line_count: 1,
+    task_count: 1,
+    pending_task_count: 0,
+    total_required_quantity: '4.000',
+    total_fulfilled_quantity: '4.000',
+  };
+
+  function loadedOrderDetail(status = 'LOADED') {
+    return {
+      order: {
+        outbound_order_id: 'order-load',
+        outbound_order_no: 'OUT-LOAD',
+        factory_shipment_no: 'CX-LOAD',
+        status,
+        loading: status === 'LOADED'
+          ? {
+            loading_confirmation_id: 'load-1',
+            notes: '晚上装车',
+            client_device_id: 'dev-1',
+            loaded_by: '张班长',
+            loaded_at: '2026-12-11T10:20:00+08:00',
+          }
+          : null,
+      },
+      summary: { pending_task_count: 0, outbound_task_count: 1 },
+      tasks: [{
+        task_id: 'task-load',
+        source_row_no: '1',
+        material_code: 'MAT-LOAD',
+        item_name: '撤装车物料',
+        item_spec: 'S-LOAD',
+        ticket_no: 'T-LOAD',
+        location_path_snapshot: 'C 区 / C3',
+        planned_quantity: '4.000',
+        expected_tag_suffixes: ['1-1'],
+        status: 'OUTBOUND',
+        confirmation: null,
+      }],
+    };
+  }
+
+  function mockLoadedWorkspace({ status = 'LOADED' } = {}) {
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/orders/order-load')) {
+        return okJson(loadedOrderDetail(status));
+      }
+      if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
+      if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/orders')) {
+        return okJson({ orders: [{ ...loadedOrderRow, status }] });
+      }
+      return okJson({});
+    });
+  }
+
+  function mockTwoLoadedOrders() {
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/orders/order-load')) {
+        return okJson(loadedOrderDetail('LOADED'));
+      }
+      if (path.includes('/outbound/orders/order-other')) {
+        return okJson({
+          order: {
+            outbound_order_id: 'order-other',
+            outbound_order_no: 'OUT-OTHER',
+            factory_shipment_no: 'CX-OTHER',
+            status: 'PENDING',
+            loading: null,
+          },
+          summary: { pending_task_count: 1, outbound_task_count: 0 },
+          tasks: [],
+        });
+      }
+      if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
+      if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/orders')) {
+        return okJson({
+          orders: [
+            loadedOrderRow,
+            {
+              ...loadedOrderRow,
+              outbound_order_id: 'order-other',
+              outbound_order_no: 'OUT-OTHER',
+              status: 'PENDING',
+            },
+          ],
+        });
+      }
+      return okJson({});
+    });
+  }
+
+  function loadedOrderDetailCalls() {
+    return api.get.mock.calls.filter(
+      ([path]) => path.includes('/outbound/orders/order-load'),
+    ).length;
+  }
+
+  function orderListCalls() {
+    return api.get.mock.calls.filter(
+      ([path]) => path.startsWith('/shipyard/outbound/orders?'),
+    ).length;
+  }
+
+  async function openLoadedOrder() {
+    const view = render(<ShipyardOutbound />);
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
+    return view;
+  }
+
+  function unloadDialog() {
+    return screen.getByRole('heading', { name: '撤销装车' }).closest('.modal');
+  }
+
   it('撤销入口只在已出库任务与写权限角色下出现', async () => {
     mockReverseWorkspace();
     const first = await openReverseOrder();
@@ -1573,5 +1693,223 @@ describe('ShipyardOutbound', () => {
         '/shipyard/outbound/reversals?warehouse_id=2&limit=50&offset=0',
       );
     });
+  });
+
+  it('撤销装车入口只在已装车单据与写权限角色下出现', async () => {
+    mockLoadedWorkspace();
+    const loaded = await openLoadedOrder();
+    expect(screen.getByRole('button', { name: '撤销装车' })).toBeInTheDocument();
+    loaded.unmount();
+
+    vi.clearAllMocks();
+    mockLoadedWorkspace({ status: 'OUTBOUND' });
+    const outbound = await openLoadedOrder();
+    expect(screen.queryByRole('button', { name: '撤销装车' })).toBeNull();
+    outbound.unmount();
+
+    vi.clearAllMocks();
+    mockRole.role = 'RECEIVER';
+    mockLoadedWorkspace();
+    await openLoadedOrder();
+    expect(screen.queryByRole('button', { name: '撤销装车' })).toBeNull();
+  });
+
+  it('撤销装车弹窗显示装车人、时间、备注与静态提示', async () => {
+    mockLoadedWorkspace();
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    const dialog = unloadDialog();
+
+    expect(within(dialog).getByText(/OUT-LOAD/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/张班长/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2026/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/晚上装车/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('撤回只改变单据状态，货物是否需要搬回请现场自行判断。'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('撤销装车原因为空时不发请求并在弹窗内提示', async () => {
+    mockLoadedWorkspace();
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销装车' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('请填写撤销原因 → 补全后再提交。'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '撤销装车' }),
+    ).toBeInTheDocument();
+  });
+
+  it('提交撤销装车只发 reason，成功后关弹窗、刷新详情与列表并提示', async () => {
+    mockLoadedWorkspace();
+    vi.mocked(api.post).mockResolvedValue(okJson({ order: {}, unload: {} }));
+    await openLoadedOrder();
+    await waitFor(() => expect(loadedOrderDetailCalls()).toBe(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '  车走错了，需要卸货  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销装车' }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        '/shipyard/outbound/orders/order-load/unload',
+        { reason: '车走错了，需要卸货' },
+      );
+    });
+    const [path, body] = api.post.mock.calls.at(-1);
+    expect(path).toBe('/shipyard/outbound/orders/order-load/unload');
+    expect(Object.keys(body)).toEqual(['reason']);
+    expect(
+      await screen.findByText('装车已撤销，单据回到已出库。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '撤销装车' })).toBeNull();
+    await waitFor(() => expect(loadedOrderDetailCalls()).toBe(2));
+    expect(orderListCalls()).toBe(2);
+  });
+
+  it('撤销装车两类 409 各自本地化，不透传后端原文', async () => {
+    mockLoadedWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_order_not_loaded',
+        message: 'order is not loaded',
+        status: 'PENDING',
+      }),
+    });
+    const pending = await openLoadedOrder();
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '车走错了' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销装车' }));
+    expect(
+      await screen.findByText('该单据当前不是已装车 → 刷新后查看单据状态。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/order is not loaded/)).toBeNull();
+    pending.unmount();
+
+    vi.clearAllMocks();
+    mockLoadedWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_order_not_loaded',
+        message: 'order is not loaded',
+        status: 'OUTBOUND',
+      }),
+    });
+    await openLoadedOrder();
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '车走错了' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销装车' }));
+    expect(
+      await screen.findByText('该次装车已被撤销 → 刷新后查看单据状态。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/order is not loaded/)).toBeNull();
+  });
+
+  it('撤销装车无权限与单据不存在各自显示本地中文', async () => {
+    mockLoadedWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: () => Promise.resolve({
+        error: 'role_forbidden',
+        required_roles: ['SHIPYARD_MANAGER'],
+      }),
+    });
+    const forbidden = await openLoadedOrder();
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '车走错了' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销装车' }));
+    expect(
+      await screen.findByText('当前账号没有撤销装车的权限 → 联系管理员开通权限。'),
+    ).toBeInTheDocument();
+    forbidden.unmount();
+
+    vi.clearAllMocks();
+    mockLoadedWorkspace();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve({
+        error: 'outbound_order_not_found',
+        message: 'outbound order not found',
+      }),
+    });
+    await openLoadedOrder();
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '车走错了' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认撤销装车' }));
+    expect(
+      await screen.findByText('出库单不存在 → 刷新后重试。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/outbound order not found/)).toBeNull();
+  });
+
+  it('切换仓库会关闭撤销装车弹窗并清空已填原因', async () => {
+    mockLoadedWorkspace();
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '车走错了' },
+    });
+
+    switchWarehouse(2);
+    await waitFor(() => expect(orderListCalls()).toBe(2));
+    expect(screen.queryByRole('heading', { name: '撤销装车' })).toBeNull();
+
+    switchWarehouse(1);
+    await waitFor(() => expect(orderListCalls()).toBe(3));
+    expect(screen.queryByRole('heading', { name: '撤销装车' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    expect(screen.getByLabelText('撤销原因').value).toBe('');
+  });
+
+  it('换开另一张单据会关闭撤销装车弹窗且不复用旧原因', async () => {
+    mockTwoLoadedOrders();
+    render(<ShipyardOutbound />);
+    fireEvent.click((await screen.findAllByRole('button', { name: '查看任务' }))[0]);
+    expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    fireEvent.change(screen.getByLabelText('撤销原因'), {
+      target: { value: '车走错了' },
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: '查看任务' })[1]);
+    expect(await screen.findByText('正式出库单 · OUT-OTHER')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '撤销装车' })).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: '查看任务' })[0]);
+    expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '撤销装车' }));
+    expect(screen.getByLabelText('撤销原因').value).toBe('');
+    expect(
+      screen.queryByText('请填写撤销原因 → 补全后再提交。'),
+    ).toBeNull();
   });
 });
