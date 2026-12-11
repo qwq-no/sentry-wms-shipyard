@@ -236,6 +236,22 @@ OCR 服务未配置或暂时不可用时，照片和 `FAILED` 识别记录仍会
 确认后写 `shipyard_outbound_loading_confirmations`，状态变为 `LOADED`，记录装车人、
 装车时间、设备和备注。装车动作不改库存，不得与逐票出库合并。
 
+## 撤销装车
+
+`POST /api/shipyard/outbound/orders/<outbound_order_id>/unload`
+
+```json
+{ "reason": "装错车，车还没走" }
+```
+
+已装车（`LOADED`）的单据可撤销装车：装车确认记入 `voided_at/voided_by/void_reason`（**不删除**），
+单据状态回到 `OUTBOUND`，写审计。**只改单据状态与装车记录**，不动票货、不动库存、不写库存流水。
+撤完可以重新装车，历史保留两条记录（一条作废、一条有效）。
+
+- `reason` 必填 1–500 字；**不接受**任何位置声明/额外确认字段（多余字段 400）；
+- 非 `LOADED` 或装车已被撤销 → 409 `outbound_order_not_loaded`；
+- 只在车未离场或货能叫回时使用；撤装车**不自动撤销任何票**——要卸货请随后逐票「撤销出库」再处置。
+
 ## 撤销出库
 
 `POST /api/shipyard/outbound/tasks/<task_id>/reverse`
