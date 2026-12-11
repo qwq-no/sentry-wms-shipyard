@@ -108,6 +108,7 @@ ALL_TABLES = [
     "shipyard_receipt_exceptions",
     "shipyard_outbound_loading_confirmations",
     "shipyard_outbound_reversals",
+    "shipyard_outbound_exception_pallets",
     "shipyard_outbound_confirmation_pallets",
     "shipyard_outbound_confirmations",
     "shipyard_photos",

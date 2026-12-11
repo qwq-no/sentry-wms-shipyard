@@ -234,12 +234,44 @@ class OutboundPalletEvidenceRequest(BaseModel):
         return _strip_required_text(value)
 
 
+class OutboundExceptionEvidenceRequest(BaseModel):
+    """One pallet released without OCR: three photos + a reason (D-31).
+
+    The photos are ids of pictures already uploaded through
+    ``POST /outbound/tasks/<task_id>/exception-photos``; the server re-checks
+    kind, owner and uniqueness so a photo cannot be reused across pallets.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tag_suffix: str = Field(..., pattern=r"^[1-9][0-9]*-[1-9][0-9]*$")
+    reason: str = Field(..., min_length=1, max_length=500)
+    physical_photo_id: UUID
+    area_photo_id: UUID
+    note_photo_id: UUID
+
+    @field_validator("tag_suffix")
+    @classmethod
+    def strip_exception_suffix(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_exception_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
 class ConfirmOutboundTaskRequest(BaseModel):
     idempotency_key: str = Field(..., min_length=8, max_length=128)
     client_device_id: str | None = Field(None, max_length=128)
+    # A ticket may be confirmed with only exception pallets, only scanned
+    # pallets, or a mix; the service requires at least one of the two.
     pallets: list[OutboundPalletEvidenceRequest] = Field(
-        ...,
-        min_length=1,
+        default_factory=list,
+        max_length=100,
+    )
+    exceptions: list[OutboundExceptionEvidenceRequest] = Field(
+        default_factory=list,
         max_length=100,
     )
 

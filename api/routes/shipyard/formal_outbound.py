@@ -22,6 +22,7 @@ from schemas.shipyard import (
     VoidInboundManifestRequest,
 )
 from services.shipyard.errors import (
+    OutboundExceptionRoleError,
     OutboundManifestNoConflictError,
     OutboundManifestStateError,
     WarehouseNotFoundError,
@@ -41,11 +42,14 @@ from services.shipyard.outbound_manifest_service import (
     void_outbound_manifest,
 )
 from services.shipyard.outbound_turnover_service import (
+    EXCEPTION_PHOTO_KINDS,
+    OUTBOUND_EXCEPTION_ROLES,
     confirm_outbound_loading,
     confirm_outbound_task,
     get_outbound_photo,
     get_outbound_task_context,
     recognize_outbound_label_photo,
+    save_outbound_task_photo,
     unload_outbound_loading,
 )
 from utils.uploads import (
@@ -446,6 +450,74 @@ def recognize_outbound_label(task_id):
     return jsonify(payload), 201
 
 
+@shipyard_bp.post("/outbound/tasks/<uuid:task_id>/exception-photos")
+@require_auth
+@require_shipyard_roles(*FORMAL_OUTBOUND_MOBILE_ROLES)
+@require_admin_or_page_permission(OUTBOUND_PAGE)
+@with_db
+def upload_outbound_exception_photo(task_id):
+    """Upload one of the three photos that release an exception pallet (D-31).
+
+    Kept separate from the label-recognition endpoint because these photos have
+    no OCR step: they only prove what the pallet looked like (PALLET), where it
+    was (AREA) and why it could not be scanned (EXCEPTION).
+    """
+    if not request.mimetype.startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传异常照片",
+            }
+        ), 415
+    context = get_outbound_task_context(g.db, str(task_id))
+    ok, denied = check_warehouse_access(context.warehouse_id)
+    if not ok:
+        return denied
+    photo_kind = (request.form.get("photo_kind") or "").strip().upper()
+    if photo_kind not in EXCEPTION_PHOTO_KINDS:
+        return jsonify(
+            {
+                "error": "invalid_photo_kind",
+                "message": "照片类型必须是 PALLET、AREA 或 EXCEPTION",
+                "allowed_photo_kinds": list(EXCEPTION_PHOTO_KINDS),
+            }
+        ), 400
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "file_required"}), 400
+    tag_suffix = (request.form.get("tag_suffix") or "").strip() or None
+    try:
+        content = read_upload_bytes(uploaded)
+        content_type = detect_image_content_type(content)
+    except UploadTooLargeError as exc:
+        return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+    except UnsupportedImageError as exc:
+        return jsonify({"error": "unsupported_file_type", "message": str(exc)}), 415
+    payload = save_outbound_task_photo(
+        g.db,
+        task_id=str(task_id),
+        tag_suffix=tag_suffix,
+        file_name=safe_upload_name(
+            uploaded.filename,
+            fallback=f"outbound-{photo_kind.lower()}",
+        ),
+        content_type=content_type,
+        content=content,
+        uploaded_by=g.current_user["username"],
+        photo_kind=photo_kind,
+    )
+    photo = payload["photo"]
+    return jsonify(
+        {
+            "photo": {
+                "photo_id": photo["photo_id"],
+                "photo_kind": photo["photo_kind"],
+                "tag_suffix": photo["tag_suffix"],
+            }
+        }
+    ), 201
+
+
 @shipyard_bp.post("/outbound/tasks/<uuid:task_id>/confirm")
 @require_auth
 @require_shipyard_roles(*FORMAL_OUTBOUND_MOBILE_ROLES)
@@ -453,6 +525,26 @@ def recognize_outbound_label(task_id):
 @validate_body(ConfirmOutboundTaskRequest)
 @with_db
 def confirm_shipyard_outbound_task(task_id, validated):
+    if not validated.pallets and not validated.exceptions:
+        return jsonify(
+            {
+                "error": "outbound_evidence_required",
+                "message": "必须提交正常托盘或异常托盘中的至少一项",
+            }
+        ), 400
+    # D-31: check the role before touching the task, so an OUTBOUND operator
+    # cannot probe task ids through exception submissions.
+    if (
+        validated.exceptions
+        and g.current_user.get("role") not in OUTBOUND_EXCEPTION_ROLES
+    ):
+        raise OutboundExceptionRoleError(
+            "异常出库只能由主管发起",
+            {
+                "required_roles": list(OUTBOUND_EXCEPTION_ROLES),
+                "role": g.current_user.get("role"),
+            },
+        )
     context = get_outbound_task_context(g.db, str(task_id))
     ok, denied = check_warehouse_access(context.warehouse_id)
     if not ok:
@@ -462,6 +554,7 @@ def confirm_shipyard_outbound_task(task_id, validated):
         task_id=str(task_id),
         validated=validated,
         outbound_by=g.current_user["username"],
+        actor_role=g.current_user.get("role"),
     )
     return jsonify(payload)
 

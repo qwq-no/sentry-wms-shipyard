@@ -143,6 +143,20 @@ class OutboundTaskNotOutboundError(ShipyardStateError):
     code = "outbound_task_not_outbound"
 
 
+class OutboundExceptionRoleError(ShipyardServiceError):
+    """D-31: only a manager may release a pallet whose label is missing/damaged."""
+
+    code = "exception_role_forbidden"
+    status_code = 403
+
+
+class OutboundExceptionEvidenceError(ShipyardValidationError):
+    """The three photos (physical/area/note) do not prove this exception pallet."""
+
+    code = "exception_evidence_invalid"
+    status_code = 400
+
+
 class OutboundReversalExistsError(ShipyardConflictError):
     code = "outbound_reversal_exists"
 
