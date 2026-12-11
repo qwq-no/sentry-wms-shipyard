@@ -150,6 +150,12 @@ export default function ShipyardOutbound() {
   const [photoTask, setPhotoTask] = useState(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState({});
   const [manualOpen, setManualOpen] = useState(false);
+  // Parent manifest detail when the manual dialog is opened as 「生成变更单」;
+  // null means a plain manual manifest. Also the only local memory of a child's
+  // change reason (the detail contract carries it on the parent's child list,
+  // not on the child's own parent pointer).
+  const [manualSource, setManualSource] = useState(null);
+  const [changeReasons, setChangeReasons] = useState({});
   // Both dialogs carry the warehouse they were opened in: switching warehouse
   // invalidates them by derivation instead of an effect that clears state.
   const [reverseTarget, setReverseTarget] = useState(null);
@@ -457,6 +463,15 @@ export default function ShipyardOutbound() {
   }
 
   function openManualManifest() {
+    setManualSource(null);
+    setManualOpen(true);
+  }
+
+  // Only PARSED/CONFIRMED manifests can be derived from (the backend answers
+  // 409 for VOID); the button is hidden for VOID and for read-only roles.
+  function openChangeManifest() {
+    if (!selectedFormal) return;
+    setManualSource(selectedFormal);
     setManualOpen(true);
   }
 
@@ -515,9 +530,21 @@ export default function ShipyardOutbound() {
   // endpoint after the list refresh. `refreshFormalWorkspace` reports its own
   // error notice and returns false; keep that failure visible instead of
   // overwriting it with the success notice.
-  async function handleManualCreated(payload) {
+  async function handleManualCreated(payload, changeInfo) {
+    const parentNo = manualSource?.manifest?.manifest_no || '';
+    const isChange = Boolean(changeInfo) && Boolean(parentNo);
     const manifestId = payload?.manifest?.manifest_id;
     setManualOpen(false);
+    setManualSource(null);
+    // The child detail only links back to the parent by number, so the reason
+    // typed in the dialog is kept locally to render 「基于 … · 原因：…」 right
+    // after creation (a reload falls back to the number-only line).
+    if (isChange && manifestId && changeInfo?.changeReason) {
+      setChangeReasons((current) => ({
+        ...current,
+        [manifestId]: changeInfo.changeReason,
+      }));
+    }
     const refreshed = await refreshFormalWorkspace();
     if (!manifestId) {
       setNotice({
@@ -555,9 +582,14 @@ export default function ShipyardOutbound() {
     }
     setNotice({
       type: 'success',
-      message: t('shipyardOutbound.manual.success', {
-        manifestNo: payload?.manifest?.manifest_no || '',
-      }),
+      message: isChange
+        ? t('shipyardOutbound.change.created', {
+          manifestNo: payload?.manifest?.manifest_no || '',
+          parentNo,
+        })
+        : t('shipyardOutbound.manual.success', {
+          manifestNo: payload?.manifest?.manifest_no || '',
+        }),
     });
   }
 
@@ -779,7 +811,23 @@ export default function ShipyardOutbound() {
             <tbody>
               {formalManifests.map((item) => (
                 <tr key={item.manifest_id}>
-                  <td>{item.manifest_no}</td>
+                  <td>
+                    {item.manifest_no}
+                    {item.parent_manifest_no && (
+                      <div className="settings-note">
+                        {t('shipyardOutbound.change.listParent', {
+                          parentNo: item.parent_manifest_no,
+                        })}
+                      </div>
+                    )}
+                    {Number(item.child_count) > 0 && (
+                      <div className="settings-note">
+                        {t('shipyardOutbound.change.listChildCount', {
+                          count: item.child_count,
+                        })}
+                      </div>
+                    )}
+                  </td>
                   <td>{item.factory_shipment_no}</td>
                   <td>{item.source_file_name}</td>
                   <td>{item.line_count} / {item.total_quantity}</td>
@@ -849,8 +897,41 @@ export default function ShipyardOutbound() {
                   shortage: selectedFormal.validation.summary.total_shortage_quantity,
                 })}
               </p>
+              {selectedFormal.change?.parent && (
+                <p className="settings-note">
+                  <span>
+                    {changeReasons[selectedFormal.manifest.manifest_id]
+                      ? t('shipyardOutbound.change.parentNote', {
+                        parentNo: selectedFormal.change.parent.manifest_no,
+                        reason: changeReasons[selectedFormal.manifest.manifest_id],
+                      })
+                      : t('shipyardOutbound.change.parentOnly', {
+                        parentNo: selectedFormal.change.parent.manifest_no,
+                      })}
+                  </span>
+                  {' '}
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => openFormalManifest(
+                      selectedFormal.change.parent.manifest_id,
+                    )}
+                  >
+                    {t('shipyardOutbound.change.viewParent')}
+                  </button>
+                </p>
+              )}
             </div>
             <div className="shipyard-actions">
+              {canWrite
+                && ['PARSED', 'CONFIRMED'].includes(selectedFormal.manifest.status) && (
+                  <button
+                    className="btn"
+                    onClick={openChangeManifest}
+                    disabled={!!busy}
+                  >
+                    {t('shipyardOutbound.change.action')}
+                  </button>
+              )}
               {selectedFormal.manifest.status === 'PARSED' && (
                 <button
                   className="btn btn-primary"
@@ -957,6 +1038,41 @@ export default function ShipyardOutbound() {
               </tbody>
             </table>
           </div>
+          {!!selectedFormal.change?.children?.length && (
+            <div style={{ marginTop: 16 }}>
+              <h4>{t('shipyardOutbound.change.childrenTitle')}</h4>
+              <div className="table-wrap shipyard-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('shipyardOutbound.formal.columns.importNo')}</th>
+                      <th>{t('shipyardOutbound.change.childrenTime')}</th>
+                      <th>{t('shipyardOutbound.change.childrenReason')}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedFormal.change.children.map((child) => (
+                      <tr key={child.manifest_id}>
+                        <td>{child.manifest_no}</td>
+                        <td>{formatTime(child.created_at)}</td>
+                        <td>{child.change_reason}</td>
+                        <td>
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => openFormalManifest(child.manifest_id)}
+                            disabled={!!busy}
+                          >
+                            {t('shipyardOutbound.change.openChild')}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -1437,8 +1553,12 @@ export default function ShipyardOutbound() {
       {manualOpen && (
         <ManualOutboundManifestModal
           warehouseId={warehouseId}
+          source={manualSource}
           onCreated={handleManualCreated}
-          onClose={() => setManualOpen(false)}
+          onClose={() => {
+            setManualOpen(false);
+            setManualSource(null);
+          }}
         />
       )}
     </div>

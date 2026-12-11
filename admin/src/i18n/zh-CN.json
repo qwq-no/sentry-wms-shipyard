@@ -2817,6 +2817,31 @@
         "partial": "出库清单已创建，但未能加载最新清单 → 点「刷新」查看。"
       }
     },
+    "change": {
+      "action": "生成变更单",
+      "title": "生成变更单",
+      "note": "已按原清单逐行带出明细，可改数量、删行或加行；提交后生成一张新的变更单，原清单不变。",
+      "reason": "变更原因",
+      "reasonPlaceholder": "请填写本次变更的原因",
+      "reasonRequired": "请填写变更原因 → 补全后再提交。",
+      "reasonTooLong": "变更原因不能超过 500 个字符 → 删减后重试。",
+      "submit": "提交变更单",
+      "submitting": "提交中…",
+      "created": "已生成变更单 {{manifestNo}}（基于 {{parentNo}}）。",
+      "parentNote": "基于 {{parentNo}} 生成 · 原因：{{reason}}",
+      "parentOnly": "基于 {{parentNo}} 生成",
+      "viewParent": "查看原单",
+      "childrenTitle": "变更记录",
+      "childrenTime": "生成时间",
+      "childrenReason": "变更原因",
+      "openChild": "查看",
+      "listParent": "变更自 {{parentNo}}",
+      "listChildCount": "已变更 {{count}} 次",
+      "errors": {
+        "stateConflict": "该清单已作废，不能再生成变更单 → 刷新后改从其他清单生成。",
+        "notFound": "原清单不存在 → 刷新后重试。"
+      }
+    },
     "void": {
       "action": "作废",
       "title": "作废正式出库清单",

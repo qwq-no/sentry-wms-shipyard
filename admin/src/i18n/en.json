@@ -2817,6 +2817,31 @@
         "partial": "The outbound manifest was created but the latest version could not be loaded → click Refresh to view it."
       }
     },
+    "change": {
+      "action": "New change order",
+      "title": "New change order",
+      "note": "Lines were copied from the original manifest; you may change quantities, delete rows or add rows. The original manifest stays unchanged.",
+      "reason": "Change reason",
+      "reasonPlaceholder": "Why is this change needed?",
+      "reasonRequired": "Change reason is required → fill it in before submitting.",
+      "reasonTooLong": "Change reason must be 500 characters or fewer → shorten it and try again.",
+      "submit": "Submit change order",
+      "submitting": "Submitting…",
+      "created": "Change order {{manifestNo}} created (based on {{parentNo}}).",
+      "parentNote": "Based on {{parentNo}} · Reason: {{reason}}",
+      "parentOnly": "Based on {{parentNo}}",
+      "viewParent": "View original",
+      "childrenTitle": "Change history",
+      "childrenTime": "Created at",
+      "childrenReason": "Change reason",
+      "openChild": "Open",
+      "listParent": "Changed from {{parentNo}}",
+      "listChildCount": "Changed {{count}} times",
+      "errors": {
+        "stateConflict": "This manifest is voided and cannot be changed → refresh and pick another manifest.",
+        "notFound": "Original manifest not found → refresh and try again."
+      }
+    },
     "void": {
       "action": "Void",
       "title": "Void formal outbound manifest",

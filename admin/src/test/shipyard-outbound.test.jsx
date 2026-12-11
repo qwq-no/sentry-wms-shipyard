@@ -301,6 +301,101 @@ const twoPhotoPallets = [
   },
 ];
 
+// --- Change orders (B47) ---------------------------------------------------
+// A parent manifest's detail lines carry every manual-entry column, so the
+// change dialog can be seeded from them without another endpoint.
+function changeLine(overrides = {}) {
+  return {
+    source_row_no: '1',
+    ship_no: 'H9301',
+    engineering_no: 'E-01',
+    production_drawing_no: 'D-001',
+    manufacturer_name: '江南船厂',
+    material_code: 'MAT-001',
+    item_name: '船用支架',
+    item_spec: 'S-100',
+    demand_quantity: '4.000',
+    unit: '件',
+    demand_date: '2026-10-27',
+    expected_pallet_count: 2,
+    allocated_quantity: '4.000',
+    shortage_quantity: '0.000',
+    match_status: 'READY',
+    expected_tag_suffixes: [],
+    tasks: [],
+    ...overrides,
+  };
+}
+
+function changeDetail({
+  manifestId = 'change-parent',
+  manifestNo = 'OB-PARENT-001',
+  status = 'PARSED',
+  parent = null,
+  children = [],
+  lines = [changeLine()],
+} = {}) {
+  return {
+    manifest: {
+      manifest_id: manifestId,
+      manifest_no: manifestNo,
+      factory_shipment_no: `CX-${manifestNo}`,
+      source_file_name: `${manifestNo}.xlsx`,
+      status,
+    },
+    lines: lines.map((line, index) => ({
+      line_id: `${manifestId}-line-${index + 1}`,
+      ...line,
+    })),
+    order: null,
+    change: { parent, children },
+    validation: {
+      blocking_errors: [],
+      summary: {
+        line_count: lines.length,
+        task_count: 0,
+        shortage_line_count: 0,
+        total_shortage_quantity: '0.000',
+      },
+    },
+  };
+}
+
+function mockManifestWorkspace(details, { listItems = [] } = {}) {
+  vi.mocked(api.get).mockImplementation((path) => {
+    const detailMatch = path.match(
+      /^\/shipyard\/outbound\/formal-manifests\/([^/?]+)$/,
+    );
+    if (detailMatch) return okJson(details[detailMatch[1]] || {});
+    if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+      return okJson({ manifests: listItems });
+    }
+    if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
+    if (path.includes('/outbound/orders')) return okJson({ orders: [] });
+    return okJson({});
+  });
+}
+
+async function openManifestDetail(parentDetail) {
+  mockManifestWorkspace(
+    { [parentDetail.manifest.manifest_id]: parentDetail },
+    { listItems: [parentDetail.manifest] },
+  );
+  render(<ShipyardOutbound />);
+  await screen.findByText('导入正式出库清单');
+  fireEvent.click(await screen.findByRole('button', { name: '查看' }));
+  await screen.findByRole('heading', {
+    name: `正式出库清单预览 · ${parentDetail.manifest.manifest_no}`,
+  });
+}
+
+async function openChangeDialog(parentDetail) {
+  await openManifestDetail(parentDetail);
+  fireEvent.click(screen.getByRole('button', { name: '生成变更单' }));
+  const heading = screen.getByRole('heading', { name: '生成变更单' });
+  return heading.closest('.modal');
+}
+
 describe('ShipyardOutbound', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1911,5 +2006,341 @@ describe('ShipyardOutbound', () => {
     expect(
       screen.queryByText('请填写撤销原因 → 补全后再提交。'),
     ).toBeNull();
+  });
+
+  // --- Change orders (B47) -------------------------------------------------
+
+  it('变更单入口按状态与写权限显隐', async () => {
+    const parsed = changeDetail();
+    await openManifestDetail(parsed);
+    expect(screen.getByRole('button', { name: '生成变更单' })).toBeInTheDocument();
+  });
+
+  it('作废清单不显示变更单入口', async () => {
+    const voided = changeDetail({ status: 'VOID' });
+    await openManifestDetail(voided);
+    expect(screen.queryByRole('button', { name: '生成变更单' })).toBeNull();
+  });
+
+  it('只读角色不显示变更单入口', async () => {
+    mockRole.role = 'VIEWER';
+    const parsed = changeDetail();
+    await openManifestDetail(parsed);
+    expect(screen.queryByRole('button', { name: '生成变更单' })).toBeNull();
+  });
+
+  it('变更单弹窗按原清单预填表头与明细', async () => {
+    const parent = changeDetail({
+      lines: [
+        changeLine(),
+        changeLine({
+          source_row_no: '2',
+          material_code: 'MAT-002',
+          demand_quantity: '6.000',
+          expected_pallet_count: 3,
+        }),
+      ],
+    });
+    const dialog = await openChangeDialog(parent);
+
+    expect(within(dialog).getByLabelText('船厂出货单号').value)
+      .toBe('CX-OB-PARENT-001');
+    // The new manifest gets its own number, so the parent's is never copied.
+    expect(within(dialog).getByLabelText('出库清单号').value).toBe('');
+    expect(within(dialog).getByLabelText('船号 1').value).toBe('H9301');
+    expect(within(dialog).getByLabelText('厂家 1').value).toBe('江南船厂');
+    expect(within(dialog).getByLabelText('规格 1').value).toBe('S-100');
+    expect(within(dialog).getByLabelText('需求日期 1').value).toBe('2026-10-27');
+    expect(within(dialog).getByLabelText('需求数量 2').value).toBe('6.000');
+    expect(within(dialog).getByLabelText('预计托盘数 2').value).toBe('3');
+    expect(
+      within(dialog).getAllByRole('button', { name: /删除第/ }),
+    ).toHaveLength(2);
+    expect(within(dialog).getByLabelText('变更原因').value).toBe('');
+  });
+
+  it('提交变更单按契约发送父单、原因与改动后的明细', async () => {
+    const parent = changeDetail({
+      lines: [
+        changeLine(),
+        changeLine({ source_row_no: '2', material_code: 'MAT-002' }),
+      ],
+    });
+    const child = changeDetail({
+      manifestId: 'change-child',
+      manifestNo: 'OB-CHILD-001',
+      parent: { manifest_id: 'change-parent', manifest_no: 'OB-PARENT-001' },
+    });
+    const dialog = await openChangeDialog(parent);
+    vi.mocked(api.get).mockImplementation((path) => {
+      const detailMatch = path.match(
+        /^\/shipyard\/outbound\/formal-manifests\/([^/?]+)$/,
+      );
+      if (detailMatch) {
+        return okJson({
+          'change-parent': parent,
+          'change-child': child,
+        }[detailMatch[1]] || {});
+      }
+      if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+        return okJson({ manifests: [parent.manifest] });
+      }
+      if (path.includes('/outbound/reversals?')) {
+        return okJson({ items: [], total: 0 });
+      }
+      if (path.includes('/outbound/orders')) return okJson({ orders: [] });
+      return okJson({});
+    });
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(child),
+    });
+
+    fireEvent.change(within(dialog).getByLabelText('需求数量 1'), {
+      target: { value: '5' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除第 2 行' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '添加一行' }));
+    fillManualLine(dialog, 2, {
+      船号: 'H9302',
+      制作图号: 'D-002',
+      物料编码: 'MAT-NEW',
+      品名: '补录物料',
+      需求数量: '1',
+    });
+    fireEvent.change(within(dialog).getByLabelText('变更原因'), {
+      target: { value: '少报一件，补一行' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交变更单' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const [path, body] = api.post.mock.calls[0];
+    expect(path).toBe('/shipyard/outbound/manual-manifests');
+    expect(body.parent_manifest_id).toBe('change-parent');
+    expect(body.change_reason).toBe('少报一件，补一行');
+    expect(body.factory_shipment_no).toBe('CX-OB-PARENT-001');
+    expect(body.lines).toHaveLength(2);
+    expect(body.lines[0]).toEqual({
+      ship_no: 'H9301',
+      engineering_no: 'E-01',
+      production_drawing_no: 'D-001',
+      manufacturer_name: '江南船厂',
+      material_code: 'MAT-001',
+      item_name: '船用支架',
+      item_spec: 'S-100',
+      demand_quantity: '5',
+      unit: '件',
+      demand_date: '2026-10-27',
+      expected_pallet_count: 2,
+    });
+    expect(body.lines[1].material_code).toBe('MAT-NEW');
+    expect(body.lines[1].demand_quantity).toBe('1');
+  });
+
+  it('变更原因为空时不发请求并在弹窗内提示', async () => {
+    const dialog = await openChangeDialog(changeDetail());
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交变更单' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('请填写变更原因 → 补全后再提交。'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('变更原因'))
+      .toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByLabelText('变更原因')).toHaveFocus();
+  });
+
+  it('变更单创建成功后关闭弹窗、刷新清单、打开子单并提示', async () => {
+    const parent = changeDetail();
+    const child = changeDetail({
+      manifestId: 'change-child',
+      manifestNo: 'OB-CHILD-001',
+      parent: { manifest_id: 'change-parent', manifest_no: 'OB-PARENT-001' },
+    });
+    const dialog = await openChangeDialog(parent);
+    vi.mocked(api.get).mockImplementation((path) => {
+      const detailMatch = path.match(
+        /^\/shipyard\/outbound\/formal-manifests\/([^/?]+)$/,
+      );
+      if (detailMatch) {
+        return okJson({
+          'change-parent': parent,
+          'change-child': child,
+        }[detailMatch[1]] || {});
+      }
+      if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+        return okJson({ manifests: [parent.manifest, child.manifest] });
+      }
+      if (path.includes('/outbound/reversals?')) {
+        return okJson({ items: [], total: 0 });
+      }
+      if (path.includes('/outbound/orders')) return okJson({ orders: [] });
+      return okJson({});
+    });
+    const listCallsBefore = formalListCalls();
+    vi.mocked(api.post).mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve(child),
+    });
+
+    fireEvent.change(within(dialog).getByLabelText('变更原因'), {
+      target: { value: '改需求数量' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交变更单' }));
+
+    expect(await screen.findByText('已生成变更单 OB-CHILD-001（基于 OB-PARENT-001）。'))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '生成变更单' })).toBeNull();
+    expect(formalListCalls()).toBe(listCallsBefore + 1);
+    expect(
+      screen.getByRole('heading', { name: '正式出库清单预览 · OB-CHILD-001' }),
+    ).toBeInTheDocument();
+    // The dialog remembers the reason it just sent, so the fresh child detail
+    // can show it even though change.parent only carries the parent number.
+    expect(screen.getByText('基于 OB-PARENT-001 生成 · 原因：改需求数量'))
+      .toBeInTheDocument();
+  });
+
+  it('父单详情列出变更记录并可进入子单', async () => {
+    const parent = changeDetail({
+      children: [
+        {
+          manifest_id: 'change-child',
+          manifest_no: 'OB-CHILD-001',
+          created_at: '2026-12-11T10:00:00+08:00',
+          change_reason: '改需求数量',
+        },
+      ],
+    });
+    const child = changeDetail({
+      manifestId: 'change-child',
+      manifestNo: 'OB-CHILD-001',
+      parent: { manifest_id: 'change-parent', manifest_no: 'OB-PARENT-001' },
+    });
+    mockManifestWorkspace(
+      { 'change-parent': parent, 'change-child': child },
+      { listItems: [parent.manifest] },
+    );
+    render(<ShipyardOutbound />);
+    await screen.findByText('导入正式出库清单');
+    fireEvent.click(screen.getByRole('button', { name: '查看' }));
+    await screen.findByRole('heading', {
+      name: '正式出库清单预览 · OB-PARENT-001',
+    });
+
+    const heading = screen.getByRole('heading', { name: '变更记录' });
+    const block = heading.parentElement;
+    expect(within(block).getByText('OB-CHILD-001')).toBeInTheDocument();
+    expect(within(block).getByText('改需求数量')).toBeInTheDocument();
+
+    fireEvent.click(within(block).getByRole('button', { name: '查看' }));
+    expect(
+      await screen.findByRole('heading', {
+        name: '正式出库清单预览 · OB-CHILD-001',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('子单详情显示来源并可回到父单', async () => {
+    const parent = changeDetail();
+    const child = changeDetail({
+      manifestId: 'change-child',
+      manifestNo: 'OB-CHILD-001',
+      parent: { manifest_id: 'change-parent', manifest_no: 'OB-PARENT-001' },
+    });
+    mockManifestWorkspace(
+      {
+        'change-parent': parent,
+        'change-child': child,
+      },
+      { listItems: [child.manifest] },
+    );
+    render(<ShipyardOutbound />);
+    await screen.findByText('导入正式出库清单');
+    fireEvent.click(screen.getByRole('button', { name: '查看' }));
+    expect(await screen.findByText('基于 OB-PARENT-001 生成')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '查看原单' }));
+    expect(
+      await screen.findByRole('heading', {
+        name: '正式出库清单预览 · OB-PARENT-001',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('变更单冲突（清单已作废）显示本地中文，不透传后端原文', async () => {
+    const dialog = await openChangeDialog(changeDetail());
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_manifest_state_conflict',
+        message: 'server exploded',
+      }),
+    });
+
+    fireEvent.change(within(dialog).getByLabelText('变更原因'), {
+      target: { value: '改需求数量' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交变更单' }));
+
+    expect(
+      await within(dialog).findByText(
+        '该清单已作废，不能再生成变更单 → 刷新后改从其他清单生成。',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/server exploded/)).toBeNull();
+    expect(screen.getByRole('heading', { name: '生成变更单' })).toBeInTheDocument();
+  });
+
+  it('变更单单号冲突沿用既有文案，原清单不存在显示本地中文', async () => {
+    const dialog = await openChangeDialog(changeDetail());
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({ error: 'outbound_manifest_no_conflict' }),
+    });
+    fireEvent.change(within(dialog).getByLabelText('变更原因'), {
+      target: { value: '改需求数量' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交变更单' }));
+    expect(
+      await within(dialog).findByText('单号已存在 → 换一个单号。'),
+    ).toBeInTheDocument();
+
+    vi.mocked(api.post).mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve({ error: 'outbound_manifest_not_found' }),
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '提交变更单' }));
+    expect(
+      await within(dialog).findByText('原清单不存在 → 刷新后重试。'),
+    ).toBeInTheDocument();
+  });
+
+  it('清单列表显示变更自与已变更次数小字', async () => {
+    const child = changeDetail({
+      manifestId: 'change-child',
+      manifestNo: 'OB-CHILD-001',
+      parent: { manifest_id: 'change-parent', manifest_no: 'OB-PARENT-001' },
+    });
+    const parent = changeDetail({ children: [] });
+    mockManifestWorkspace(
+      { 'change-parent': parent, 'change-child': child },
+      {
+        listItems: [
+          { ...parent.manifest, child_count: 2 },
+          { ...child.manifest, parent_manifest_no: 'OB-PARENT-001' },
+        ],
+      },
+    );
+    render(<ShipyardOutbound />);
+
+    expect(await screen.findByText('变更自 OB-PARENT-001')).toBeInTheDocument();
+    expect(screen.getByText('已变更 2 次')).toBeInTheDocument();
   });
 });

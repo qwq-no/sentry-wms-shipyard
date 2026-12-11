@@ -29,6 +29,19 @@ function emptyLine() {
   return line;
 }
 
+// A change order starts from the parent manifest's lines copied column by
+// column. Numbers arrive JSON-typed (or as decimal strings), so everything is
+// stringified: the inputs are text and the payload builder trims strings only.
+function lineFromSource(sourceLine) {
+  const line = { key: nextLineKey };
+  nextLineKey += 1;
+  for (const column of COLUMNS) {
+    const value = sourceLine[column.name];
+    line[column.name] = value === null || value === undefined ? '' : String(value);
+  }
+  return line;
+}
+
 // Map the create endpoint's status codes to local copy. The backend's raw
 // message is deliberately never read or rendered.
 function manualErrorText(status, t) {
@@ -38,21 +51,57 @@ function manualErrorText(status, t) {
   return t('shipyardOutbound.manual.errors.generic');
 }
 
+// A derived manifest adds two failure modes on top of the manual ones: the
+// parent may have been voided meanwhile (409 state conflict) or deleted
+// (404). Only the error code decides between the two 409s, never the text.
+function changeErrorText(status, code, t) {
+  if (status === 409 && code === 'outbound_manifest_state_conflict') {
+    return t('shipyardOutbound.change.errors.stateConflict');
+  }
+  if (status === 404) return t('shipyardOutbound.change.errors.notFound');
+  return manualErrorText(status, t);
+}
+
+async function responseErrorCode(response) {
+  try {
+    const body = await response.json();
+    return typeof body?.error === 'string' ? body.error : '';
+  } catch {
+    return '';
+  }
+}
+
 export default function ManualOutboundManifestModal({
   warehouseId,
+  source,
   onCreated,
   onClose,
 }) {
   const { t } = useTranslation();
-  const [factoryShipmentNo, setFactoryShipmentNo] = useState('');
+  // `source` is the parent manifest detail when the dialog was opened from a
+  // manifest with 「生成变更单」. It is only read to seed the form; the payload
+  // never sends anything else from it.
+  const changeParent = source?.manifest?.manifest_id ? source.manifest : null;
+  const isChange = Boolean(changeParent);
+  const [factoryShipmentNo, setFactoryShipmentNo] = useState(
+    () => changeParent?.factory_shipment_no || '',
+  );
+  // The parent's manifest number is deliberately not copied: the new manifest
+  // gets its own number (blank = backend generates one), unlike every other
+  // header field which follows the parent by default.
   const [manifestNo, setManifestNo] = useState('');
-  const [lines, setLines] = useState(() => [emptyLine()]);
+  const [lines, setLines] = useState(() => {
+    const sourceLines = Array.isArray(source?.lines) ? source.lines : [];
+    return sourceLines.length ? sourceLines.map(lineFromSource) : [emptyLine()];
+  });
+  const [changeReason, setChangeReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // Identifies the input to mark invalid: { kind: 'header' } or
-  // { kind: 'line', lineKey, name }. Kept out of the request body.
+  // Identifies the input to mark invalid: { kind: 'header' }, { kind: 'reason' }
+  // or { kind: 'line', lineKey, name }. Kept out of the request body.
   const [invalid, setInvalid] = useState(null);
   const shipmentNoRef = useRef(null);
+  const reasonRef = useRef(null);
   const fieldRefs = useRef({});
 
   function requestClose() {
@@ -133,6 +182,19 @@ export default function ManualOutboundManifestModal({
       shipmentNoRef.current?.focus?.();
       return false;
     }
+    if (isChange) {
+      const reason = changeReason.trim();
+      if (!reason || [...reason].length > 500) {
+        setInvalid({ kind: 'reason' });
+        setError(t(
+          reason
+            ? 'shipyardOutbound.change.reasonTooLong'
+            : 'shipyardOutbound.change.reasonRequired',
+        ));
+        reasonRef.current?.focus?.();
+        return false;
+      }
+    }
     const missing = findLineFieldError();
     if (missing) {
       setInvalid({
@@ -198,16 +260,30 @@ export default function ManualOutboundManifestModal({
     };
     if (manifestNo.trim()) body.manifest_no = manifestNo.trim();
     body.lines = lines.map(linePayload);
+    if (isChange) {
+      // D-29: the pair is always sent together; the backend answers 400 if only
+      // one of them arrives, so the dialog never builds a half-filled pair.
+      body.parent_manifest_id = changeParent.manifest_id;
+      body.change_reason = changeReason.trim();
+    }
     setBusy(true);
     try {
       const response = await api.post('/shipyard/outbound/manual-manifests', body);
       if (!response.ok) {
-        setError(manualErrorText(response.status, t));
+        if (isChange) {
+          setError(changeErrorText(
+            response.status,
+            await responseErrorCode(response),
+            t,
+          ));
+        } else {
+          setError(manualErrorText(response.status, t));
+        }
         setBusy(false);
         return;
       }
       const payload = await response.json().catch(() => ({}));
-      await onCreated?.(payload);
+      await onCreated?.(payload, isChange ? { changeReason: changeReason.trim() } : null);
     } catch {
       setError(t('shipyardOutbound.manual.errors.generic'));
       setBusy(false);
@@ -224,7 +300,9 @@ export default function ManualOutboundManifestModal({
 
   return (
     <Modal
-      title={t('shipyardOutbound.manual.title')}
+      title={t(
+        isChange ? 'shipyardOutbound.change.title' : 'shipyardOutbound.manual.title',
+      )}
       onClose={requestClose}
       size="wide"
       footer={(
@@ -234,13 +312,25 @@ export default function ManualOutboundManifestModal({
           </button>
           <button className="btn btn-primary" onClick={submit} disabled={busy}>
             {busy
-              ? t('shipyardOutbound.manual.submitting')
-              : t('shipyardOutbound.manual.submit')}
+              ? t(
+                isChange
+                  ? 'shipyardOutbound.change.submitting'
+                  : 'shipyardOutbound.manual.submitting',
+              )
+              : t(
+                isChange
+                  ? 'shipyardOutbound.change.submit'
+                  : 'shipyardOutbound.manual.submit',
+              )}
           </button>
         </>
       )}
     >
-      <p className="settings-note">{t('shipyardOutbound.manual.note')}</p>
+      <p className="settings-note">
+        {t(
+          isChange ? 'shipyardOutbound.change.note' : 'shipyardOutbound.manual.note',
+        )}
+      </p>
       {error && <div className="form-error">{error}</div>}
       <div
         style={{
@@ -282,6 +372,27 @@ export default function ManualOutboundManifestModal({
           />
         </label>
       </div>
+      {isChange && (
+        <label
+          style={{
+            display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, marginBottom: 16,
+          }}
+        >
+          <span>{t('shipyardOutbound.change.reason')}</span>
+          <textarea
+            className="input"
+            ref={reasonRef}
+            value={changeReason}
+            aria-label={t('shipyardOutbound.change.reason')}
+            aria-invalid={invalid?.kind === 'reason'}
+            placeholder={t('shipyardOutbound.change.reasonPlaceholder')}
+            onChange={(event) => {
+              setChangeReason(event.target.value);
+              clearError();
+            }}
+          />
+        </label>
+      )}
       <div className="table-wrap" style={{ overflowX: 'auto' }}>
         <table className="lines-table">
           <thead>
