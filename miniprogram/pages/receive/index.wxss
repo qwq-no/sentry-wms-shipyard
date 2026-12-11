@@ -183,3 +183,92 @@
   font-size: 23rpx;
   line-height: 1.55;
 }
+
+.summary {
+  margin-top: 24rpx;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid #dde4ea;
+  border-radius: 20rpx;
+  background: #ffffff;
+}
+
+.summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.summary-title {
+  color: #123041;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.summary-asof {
+  color: #7b8a99;
+  font-size: 21rpx;
+}
+
+.summary-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12rpx;
+  margin-top: 18rpx;
+}
+
+.summary-overdue {
+  color: #9c3434;
+  font-weight: 700;
+}
+
+.summary-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.summary-fallback-text {
+  flex: 1;
+  min-width: 0;
+  color: #73420d;
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+
+.shortage-line {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-top: 18rpx;
+}
+
+.shortage-quantity {
+  color: #8a3030;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.shortage-action {
+  margin-top: 16rpx;
+  align-self: flex-start;
+}
+
+.shortage-error {
+  margin-top: 16rpx;
+  padding: 14rpx 16rpx;
+  border-left: 6rpx solid #b26a20;
+  border-radius: 10rpx;
+  color: #73420d;
+  background: #fff4e5;
+  font-size: 23rpx;
+  line-height: 1.5;
+}
+
+.sheet-subtitle {
+  margin-bottom: 8rpx;
+  color: #647684;
+  font-size: 23rpx;
+  line-height: 1.55;
+}
