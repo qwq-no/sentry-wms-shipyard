@@ -88,6 +88,46 @@ function unloadErrorMessage(status, body, t) {
   return t('shipyardOutbound.unload.errors.generic');
 }
 
+// The admin panel has no shared idempotency helper, so the return dialog owns
+// one: a retried request must carry the same key or it could create a second
+// return row. `crypto.randomUUID` is preferred; the timestamp fallback keeps
+// older runtimes (and jsdom test setups without randomUUID) working.
+function newReturnIdempotencyKey() {
+  const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return cryptoApi.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+// Map the return endpoint's status/code pair to local copy. The raw backend
+// message is never read. The three 409s are distinct situations: the order is
+// no longer LOADED, this ticket was already returned, or the ticket itself is
+// not OUTBOUND any more.
+function returnErrorMessage(status, body, t) {
+  if (status === 409) {
+    if (body?.error === 'outbound_order_state_conflict') {
+      return t('shipyardOutbound.return.errors.notLoaded');
+    }
+    if (body?.error === 'outbound_return_exists') {
+      return t('shipyardOutbound.return.errors.alreadyReturned');
+    }
+    if (body?.error === 'outbound_state_conflict') {
+      return t('shipyardOutbound.return.errors.ticketState');
+    }
+    return t('shipyardOutbound.return.errors.generic');
+  }
+  if (status === 404) {
+    if (body?.error === 'ticket_not_found') {
+      return t('shipyardOutbound.return.errors.ticketNotFound');
+    }
+    return t('shipyardOutbound.return.errors.orderNotFound');
+  }
+  if (status === 403) return t('shipyardOutbound.return.errors.forbidden');
+  if (status === 400) return t('shipyardOutbound.return.errors.invalid');
+  return t('shipyardOutbound.return.errors.generic');
+}
+
 async function loadFormalWorkspace(warehouseId, t) {
   const responses = await Promise.all([
     api.get(`/shipyard/outbound/formal-manifests?warehouse_id=${warehouseId}`),
@@ -147,6 +187,16 @@ export default function ShipyardOutbound() {
   const [unloadReason, setUnloadReason] = useState('');
   const [unloadError, setUnloadError] = useState('');
   const [unloadBusy, setUnloadBusy] = useState(false);
+  // Return-to-stock dialog (D-27). Same derivation rules as the unload dialog
+  // (warehouse + the exact order detail it was opened on), plus the
+  // idempotency key: generated once when the dialog opens, reused by every
+  // retry of that attempt, replaced only after a success.
+  const [returnTarget, setReturnTarget] = useState(null);
+  const [returnTicketId, setReturnTicketId] = useState('');
+  const [returnReason, setReturnReason] = useState('');
+  const [returnError, setReturnError] = useState('');
+  const [returnBusy, setReturnBusy] = useState(false);
+  const [returnKey, setReturnKey] = useState('');
   const [photoTask, setPhotoTask] = useState(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState({});
   const [manualOpen, setManualOpen] = useState(false);
@@ -193,6 +243,31 @@ export default function ShipyardOutbound() {
     setUnloadReason('');
     setUnloadError('');
   }
+
+  const returnOpen = Boolean(
+    returnTarget
+    && returnTarget.warehouseId === warehouseId
+    && returnTarget.order === selectedFormalOrder,
+  );
+  if (returnTarget && returnTarget.warehouseId !== warehouseId) {
+    setReturnTarget(null);
+    setReturnTicketId('');
+    setReturnReason('');
+    setReturnError('');
+  }
+
+  // A ticket is returnable only while it is OUTBOUND and this order has not
+  // already returned it. Dedupe by ticket: a ticket normally has one task, but
+  // the contract does not forbid more than one row for the same ticket.
+  const returnableTickets = (() => {
+    const seen = new Set();
+    return (selectedFormalOrder?.tasks || []).filter((task) => {
+      if (task.status !== 'OUTBOUND' || task.returned === true) return false;
+      if (!task.ticket_id || seen.has(task.ticket_id)) return false;
+      seen.add(task.ticket_id);
+      return true;
+    });
+  })();
 
   const refreshFormalWorkspace = useCallback(async () => {
     if (!warehouseId) {
@@ -689,6 +764,80 @@ export default function ShipyardOutbound() {
       setUnloadError(t('shipyardOutbound.unload.errors.generic'));
     } finally {
       setUnloadBusy(false);
+    }
+  }
+
+  function openReturn() {
+    if (!selectedFormalOrder || !selectedFormalOrderId) return;
+    setReturnTarget({
+      order: selectedFormalOrder,
+      orderId: selectedFormalOrderId,
+      warehouseId,
+    });
+    setReturnTicketId('');
+    setReturnReason('');
+    setReturnError('');
+    // One key per opened dialog: retrying the same attempt must reuse it.
+    setReturnKey(newReturnIdempotencyKey());
+  }
+
+  function closeReturn() {
+    if (returnBusy) return;
+    setReturnTarget(null);
+    setReturnTicketId('');
+    setReturnReason('');
+    setReturnError('');
+  }
+
+  // The backend derives the quantity from the ticket's own OUTBOUND ledger row,
+  // so only the ticket, the reason and the idempotency key are sent. A failed
+  // attempt keeps the key: pressing submit again is the same attempt.
+  async function submitReturn() {
+    if (returnBusy || !returnOpen) return;
+    if (!returnTicketId) {
+      setReturnError(t('shipyardOutbound.return.ticketRequired'));
+      return;
+    }
+    const reason = returnReason.trim();
+    if (!reason) {
+      setReturnError(t('shipyardOutbound.return.reasonRequired'));
+      return;
+    }
+    if ([...reason].length > 500) {
+      setReturnError(t('shipyardOutbound.return.reasonTooLong'));
+      return;
+    }
+    const orderId = returnTarget.orderId;
+    setReturnBusy(true);
+    setReturnError('');
+    try {
+      const response = await api.post(
+        `/shipyard/outbound/orders/${orderId}/returns`,
+        {
+          ticket_id: returnTicketId,
+          reason,
+          idempotency_key: returnKey || newReturnIdempotencyKey(),
+        },
+      );
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setReturnError(returnErrorMessage(response.status, body, t));
+        return;
+      }
+      setReturnTarget(null);
+      setReturnTicketId('');
+      setReturnReason('');
+      setReturnKey(newReturnIdempotencyKey());
+      const refreshed = await refreshFormalWorkspace();
+      if (!refreshed) return;
+      setNotice({
+        type: 'success',
+        message: t('shipyardOutbound.return.success'),
+      });
+    } catch {
+      setReturnError(t('shipyardOutbound.return.errors.generic'));
+    } finally {
+      setReturnBusy(false);
     }
   }
 
@@ -1282,9 +1431,14 @@ export default function ShipyardOutbound() {
               </p>
             </div>
             {canWrite && selectedFormalOrder.order.status === 'LOADED' && (
-              <button className="btn btn-sm" onClick={openUnload}>
-                {t('shipyardOutbound.unload.action')}
-              </button>
+              <div className="shipyard-actions">
+                <button className="btn btn-sm" onClick={openUnload}>
+                  {t('shipyardOutbound.unload.action')}
+                </button>
+                <button className="btn btn-sm" onClick={openReturn}>
+                  {t('shipyardOutbound.return.action')}
+                </button>
+              </div>
             )}
           </div>
           <div className="table-wrap shipyard-table-wrap">
@@ -1344,7 +1498,14 @@ export default function ShipyardOutbound() {
                         ? `${task.confirmation.outbound_by} · ${formatTime(task.confirmation.outbound_at)}`
                         : '—'}
                     </td>
-                    <td><Status value={task.status} /></td>
+                    <td>
+                      <Status value={task.status} />
+                      {task.returned && (
+                        <div className="settings-note">
+                          {t('shipyardOutbound.return.returned')}
+                        </div>
+                      )}
+                    </td>
                     <td>
                       {canWrite && task.status === 'OUTBOUND' && (
                         <button
@@ -1367,6 +1528,35 @@ export default function ShipyardOutbound() {
               </tbody>
             </table>
           </div>
+          {!!selectedFormalOrder.returns?.length && (
+            <div style={{ marginTop: 16 }}>
+              <h4>{t('shipyardOutbound.return.recordsTitle')}</h4>
+              <div className="table-wrap shipyard-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t('shipyardOutbound.return.columns.ticketNo')}</th>
+                      <th>{t('shipyardOutbound.return.columns.quantity')}</th>
+                      <th>{t('shipyardOutbound.return.columns.reason')}</th>
+                      <th>{t('shipyardOutbound.return.columns.returnedBy')}</th>
+                      <th>{t('shipyardOutbound.return.columns.createdAt')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedFormalOrder.returns.map((record) => (
+                      <tr key={record.return_id}>
+                        <td>{record.ticket_no}</td>
+                        <td>{record.quantity}</td>
+                        <td>{record.reason}</td>
+                        <td>{record.returned_by}</td>
+                        <td>{formatTime(record.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -1529,6 +1719,80 @@ export default function ShipyardOutbound() {
             />
           </label>
           {unloadError && <div className="shipyard-error-text">{unloadError}</div>}
+        </Modal>
+      )}
+
+      {returnOpen && (
+        <Modal
+          title={t('shipyardOutbound.return.title')}
+          onClose={returnBusy ? undefined : closeReturn}
+          footer={(
+            <>
+              <button
+                className="btn"
+                onClick={closeReturn}
+                disabled={returnBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={submitReturn}
+                disabled={returnBusy || !returnableTickets.length}
+              >
+                {returnBusy
+                  ? t('shipyardOutbound.return.submitting')
+                  : t('shipyardOutbound.return.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">{t('shipyardOutbound.return.note')}</p>
+          <div className="settings-note">
+            <div>
+              {t('shipyardOutbound.unload.orderNo')}
+              {' '}
+              {selectedFormalOrder?.order?.outbound_order_no || '—'}
+            </div>
+          </div>
+          <label>
+            <span>{t('shipyardOutbound.return.ticket')}</span>
+            <select
+              className="form-input"
+              value={returnTicketId}
+              onChange={(event) => {
+                setReturnTicketId(event.target.value);
+                setReturnError('');
+              }}
+              aria-label={t('shipyardOutbound.return.ticket')}
+            >
+              <option value="">{t('shipyardOutbound.return.ticketPlaceholder')}</option>
+              {returnableTickets.map((task) => (
+                <option key={task.ticket_id} value={task.ticket_id}>
+                  {task.ticket_no}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!returnableTickets.length && (
+            <div className="shipyard-error-text">
+              {t('shipyardOutbound.return.noTickets')}
+            </div>
+          )}
+          <label>
+            <span>{t('shipyardOutbound.return.reason')}</span>
+            <textarea
+              className="input"
+              value={returnReason}
+              onChange={(event) => {
+                setReturnReason(event.target.value);
+                setReturnError('');
+              }}
+              placeholder={t('shipyardOutbound.return.reasonPlaceholder')}
+              aria-label={t('shipyardOutbound.return.reason')}
+            />
+          </label>
+          {returnError && <div className="shipyard-error-text">{returnError}</div>}
         </Modal>
       )}
 

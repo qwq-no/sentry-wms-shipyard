@@ -2883,6 +2883,41 @@
         "generic": "撤销装车失败 → 稍后重试。"
       }
     },
+    "return": {
+      "action": "退回入库",
+      "title": "退回入库",
+      "note": "退回只把这一票货放回库存，出库单与装车记录保持不变。",
+      "ticket": "退回票货",
+      "ticketPlaceholder": "选择要退回的票货",
+      "noTickets": "该单没有可退回的票货 → 刷新后查看单据状态。",
+      "reason": "退回原因",
+      "reasonPlaceholder": "请填写退回入库的原因",
+      "reasonRequired": "请填写退回原因 → 补全后再提交。",
+      "reasonTooLong": "退回原因不能超过 500 个字符 → 删减后重试。",
+      "ticketRequired": "请选择要退回的票货 → 选择后再提交。",
+      "submit": "确认退回",
+      "submitting": "退回中…",
+      "success": "票货已退回入库。",
+      "returned": "已退回",
+      "recordsTitle": "退回记录",
+      "columns": {
+        "ticketNo": "票号",
+        "quantity": "退回数量",
+        "reason": "退回原因",
+        "returnedBy": "操作人",
+        "createdAt": "操作时间"
+      },
+      "errors": {
+        "notLoaded": "该单据当前不是已装车 → 刷新后查看单据状态。",
+        "alreadyReturned": "该票货已经退回入库 → 刷新后查看单据状态。",
+        "ticketState": "该票货当前状态不允许退回 → 刷新后查看票货状态。",
+        "orderNotFound": "出库单不存在 → 刷新后重试。",
+        "ticketNotFound": "该票货不属于这张出库单 → 刷新后重新选择。",
+        "forbidden": "当前账号没有退回入库的权限 → 联系管理员开通权限。",
+        "invalid": "提交内容不符合要求 → 检查票货与原因后重试。",
+        "generic": "退回入库失败 → 稍后重试。"
+      }
+    },
     "reverse": {
       "action": "撤销出库",
       "title": "撤销出库",

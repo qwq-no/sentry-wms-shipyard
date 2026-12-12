@@ -1361,6 +1361,28 @@ describe('ShipyardOutbound', () => {
     total_fulfilled_quantity: '4.000',
   };
 
+  // One outbound task row of the loaded order. The return dialog reads
+  // `ticket_id`/`returned` from these rows, so they carry the same fields the
+  // backend sends (B53).
+  function returnTask(overrides = {}) {
+    return {
+      task_id: 'task-load',
+      source_row_no: '1',
+      material_code: 'MAT-LOAD',
+      item_name: '撤装车物料',
+      item_spec: 'S-LOAD',
+      ticket_id: 'ticket-load',
+      ticket_no: 'T-LOAD',
+      location_path_snapshot: 'C 区 / C3',
+      planned_quantity: '4.000',
+      expected_tag_suffixes: ['1-1'],
+      status: 'OUTBOUND',
+      returned: false,
+      confirmation: null,
+      ...overrides,
+    };
+  }
+
   function loadedOrderDetail(status = 'LOADED') {
     return {
       order: {
@@ -1379,20 +1401,31 @@ describe('ShipyardOutbound', () => {
           : null,
       },
       summary: { pending_task_count: 0, outbound_task_count: 1 },
-      tasks: [{
-        task_id: 'task-load',
-        source_row_no: '1',
-        material_code: 'MAT-LOAD',
-        item_name: '撤装车物料',
-        item_spec: 'S-LOAD',
-        ticket_no: 'T-LOAD',
-        location_path_snapshot: 'C 区 / C3',
-        planned_quantity: '4.000',
-        expected_tag_suffixes: ['1-1'],
-        status: 'OUTBOUND',
-        confirmation: null,
-      }],
+      returns: [],
+      tasks: [returnTask()],
     };
+  }
+
+  // Same workspace as `mockLoadedWorkspace`, but the caller owns the detail
+  // object so a test can swap in the post-return payload before the refresh.
+  function mockReturnWorkspace(detail) {
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/orders/order-load')) return okJson(detail);
+      if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
+      if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/orders')) {
+        return okJson({ orders: [{ ...loadedOrderRow, status: detail.order.status }] });
+      }
+      return okJson({});
+    });
+  }
+
+  function returnDetail({ tasks = [returnTask()], returns = [] } = {}) {
+    return { ...loadedOrderDetail(), tasks, returns };
+  }
+
+  function returnDialog() {
+    return screen.getByRole('heading', { name: '退回入库' }).closest('.modal');
   }
 
   function mockLoadedWorkspace({ status = 'LOADED' } = {}) {
@@ -2062,6 +2095,314 @@ describe('ShipyardOutbound', () => {
     expect(
       screen.queryByText('请填写撤销原因 → 补全后再提交。'),
     ).toBeNull();
+  });
+
+  // --- Return to stock (B55) ------------------------------------------------
+
+  it('退回入库入口只在已装车单据与主管角色下出现', async () => {
+    mockLoadedWorkspace();
+    const loaded = await openLoadedOrder();
+    expect(screen.getByRole('button', { name: '退回入库' })).toBeInTheDocument();
+    expect(screen.queryByText('退回记录')).toBeNull();
+    loaded.unmount();
+
+    vi.clearAllMocks();
+    mockLoadedWorkspace({ status: 'OUTBOUND' });
+    const outbound = await openLoadedOrder();
+    expect(screen.queryByRole('button', { name: '退回入库' })).toBeNull();
+    outbound.unmount();
+
+    vi.clearAllMocks();
+    mockRole.role = 'RECEIVER';
+    mockLoadedWorkspace();
+    await openLoadedOrder();
+    expect(screen.queryByRole('button', { name: '退回入库' })).toBeNull();
+  });
+
+  it('退回弹窗只列出本单未退回的已出库票货', async () => {
+    mockReturnWorkspace(returnDetail({
+      tasks: [
+        returnTask(),
+        returnTask({
+          task_id: 'task-2',
+          ticket_id: 'ticket-2',
+          ticket_no: 'T-2',
+          returned: true,
+        }),
+        returnTask({
+          task_id: 'task-3',
+          ticket_id: 'ticket-3',
+          ticket_no: 'T-3',
+          status: 'RETURNED',
+        }),
+      ],
+    }));
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    const dialog = returnDialog();
+
+    const options = within(dialog).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['选择要退回的票货', 'T-LOAD']);
+    expect(within(dialog).queryByText('T-2')).toBeNull();
+    expect(within(dialog).queryByText('T-3')).toBeNull();
+    expect(within(dialog).getByText(/OUT-LOAD/)).toBeInTheDocument();
+  });
+
+  it('没有可退回票货时弹窗提示并禁用提交', async () => {
+    mockReturnWorkspace(returnDetail({
+      tasks: [returnTask({ returned: true, status: 'RETURNED' })],
+    }));
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    const dialog = returnDialog();
+
+    expect(
+      within(dialog).getByText('该单没有可退回的票货 → 刷新后查看单据状态。'),
+    ).toBeInTheDocument();
+    const submit = within(dialog).getByRole('button', { name: '确认退回' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('退回原因为空时不发请求并在弹窗内提示', async () => {
+    mockReturnWorkspace(returnDetail());
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    fireEvent.change(screen.getByLabelText('退回票货'), {
+      target: { value: 'ticket-load' },
+    });
+    fireEvent.change(screen.getByLabelText('退回原因'), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('请填写退回原因 → 补全后再提交。'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '退回入库' }),
+    ).toBeInTheDocument();
+  });
+
+  it('未选票货或原因超长时本地拦截，不发请求', async () => {
+    mockReturnWorkspace(returnDetail());
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    fireEvent.change(screen.getByLabelText('退回原因'), {
+      target: { value: '装错船' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('请选择要退回的票货 → 选择后再提交。'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('退回票货'), {
+      target: { value: 'ticket-load' },
+    });
+    fireEvent.change(screen.getByLabelText('退回原因'), {
+      target: { value: 'x'.repeat(501) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('退回原因不能超过 500 个字符 → 删减后重试。'),
+    ).toBeInTheDocument();
+  });
+
+  const returnedRecord = {
+    return_id: 'return-1',
+    ticket_id: 'ticket-load',
+    ticket_no: 'T-LOAD',
+    quantity: '4.000',
+    reason: '装错船，退回仓库',
+    returned_by: '张班长',
+    created_at: '2026-12-12T09:30:00+08:00',
+  };
+
+  it('提交退回只发三个键，成功后关弹窗、刷新详情与列表并提示', async () => {
+    const returned = returnDetail({
+      tasks: [returnTask({ status: 'RETURNED', returned: true })],
+      returns: [returnedRecord],
+    });
+    mockReturnWorkspace(returnDetail());
+    vi.mocked(api.post).mockResolvedValue(okJson({ return: {}, ticket: {} }));
+    await openLoadedOrder();
+    await waitFor(() => expect(loadedOrderDetailCalls()).toBe(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    fireEvent.change(screen.getByLabelText('退回票货'), {
+      target: { value: 'ticket-load' },
+    });
+    fireEvent.change(screen.getByLabelText('退回原因'), {
+      target: { value: '  装错船，退回仓库  ' },
+    });
+    // The refresh after a successful return reads the returned payload.
+    mockReturnWorkspace(returned);
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [path, body] = api.post.mock.calls.at(-1);
+    expect(path).toBe('/shipyard/outbound/orders/order-load/returns');
+    expect(Object.keys(body)).toEqual([
+      'ticket_id',
+      'reason',
+      'idempotency_key',
+    ]);
+    expect(body.ticket_id).toBe('ticket-load');
+    expect(body.reason).toBe('装错船，退回仓库');
+    expect(body.idempotency_key.length).toBeGreaterThanOrEqual(8);
+
+    expect(await screen.findByText('票货已退回入库。')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '退回入库' })).toBeNull();
+    await waitFor(() => expect(loadedOrderDetailCalls()).toBe(2));
+    expect(orderListCalls()).toBe(2);
+    expect(await screen.findByText('退回记录')).toBeInTheDocument();
+    expect(await screen.findByText('已退回')).toBeInTheDocument();
+  });
+
+  it('退回失败重试复用同一幂等键，成功后再开弹窗换新键', async () => {
+    mockReturnWorkspace(returnDetail());
+    vi.mocked(api.post).mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'outbound_return_exists',
+        message: 'ticket already returned',
+      }),
+    });
+    await openLoadedOrder();
+
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    fireEvent.change(screen.getByLabelText('退回票货'), {
+      target: { value: 'ticket-load' },
+    });
+    fireEvent.change(screen.getByLabelText('退回原因'), {
+      target: { value: '装错船' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+
+    expect(
+      await screen.findByText('该票货已经退回入库 → 刷新后查看单据状态。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/ticket already returned/)).toBeNull();
+    const firstKey = api.post.mock.calls.at(-1)[1].idempotency_key;
+
+    vi.mocked(api.post).mockResolvedValue(okJson({ return: {}, ticket: {} }));
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(api.post.mock.calls.at(-1)[1].idempotency_key).toBe(firstKey);
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '退回入库' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+    fireEvent.change(screen.getByLabelText('退回票货'), {
+      target: { value: 'ticket-load' },
+    });
+    fireEvent.change(screen.getByLabelText('退回原因'), {
+      target: { value: '装错船' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(3));
+    expect(api.post.mock.calls.at(-1)[1].idempotency_key).not.toBe(firstKey);
+  });
+
+  it('退回三类 409 各自本地化，不透传后端原文', async () => {
+    const cases = [
+      [
+        'outbound_order_state_conflict',
+        '该单据当前不是已装车 → 刷新后查看单据状态。',
+      ],
+      [
+        'outbound_return_exists',
+        '该票货已经退回入库 → 刷新后查看单据状态。',
+      ],
+      [
+        'outbound_state_conflict',
+        '该票货当前状态不允许退回 → 刷新后查看票货状态。',
+      ],
+    ];
+    for (const [code, expected] of cases) {
+      vi.clearAllMocks();
+      mockReturnWorkspace(returnDetail());
+      vi.mocked(api.post).mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: () => Promise.resolve({
+          error: code,
+          message: `backend says ${code}`,
+        }),
+      });
+      const view = await openLoadedOrder();
+      fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+      fireEvent.change(screen.getByLabelText('退回票货'), {
+        target: { value: 'ticket-load' },
+      });
+      fireEvent.change(screen.getByLabelText('退回原因'), {
+        target: { value: '装错船' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+      expect(screen.queryByText(new RegExp(`backend says ${code}`))).toBeNull();
+      expect(screen.queryByText(new RegExp(code))).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('退回 404/403/400 各自本地化，且不渲染后端原文', async () => {
+    const cases = [
+      [404, 'ticket_not_found', '该票货不属于这张出库单 → 刷新后重新选择。'],
+      [404, 'outbound_order_not_found', '出库单不存在 → 刷新后重试。'],
+      [403, 'role_forbidden', '当前账号没有退回入库的权限 → 联系管理员开通权限。'],
+      [400, 'validation_error', '提交内容不符合要求 → 检查票货与原因后重试。'],
+    ];
+    for (const [status, code, expected] of cases) {
+      vi.clearAllMocks();
+      mockReturnWorkspace(returnDetail());
+      vi.mocked(api.post).mockResolvedValue({
+        ok: false,
+        status,
+        json: () => Promise.resolve({
+          error: code,
+          message: `backend says ${code}`,
+        }),
+      });
+      const view = await openLoadedOrder();
+      fireEvent.click(screen.getByRole('button', { name: '退回入库' }));
+      fireEvent.change(screen.getByLabelText('退回票货'), {
+        target: { value: 'ticket-load' },
+      });
+      fireEvent.change(screen.getByLabelText('退回原因'), {
+        target: { value: '装错船' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '确认退回' }));
+
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+      expect(screen.queryByText(new RegExp(`backend says ${code}`))).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('已退回的票货显示已退回标记与退回记录表', async () => {
+    mockReturnWorkspace(returnDetail({
+      tasks: [returnTask({ status: 'RETURNED', returned: true })],
+      returns: [returnedRecord],
+    }));
+    await openLoadedOrder();
+
+    expect(await screen.findByText('已退回')).toBeInTheDocument();
+    expect(screen.getByText('退回记录')).toBeInTheDocument();
+    expect(screen.getByText('退回数量')).toBeInTheDocument();
+    expect(screen.getByText('张班长')).toBeInTheDocument();
+    expect(screen.getByText('装错船，退回仓库')).toBeInTheDocument();
+    expect(screen.getAllByText('4.000').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/2026/)).toBeInTheDocument();
   });
 
   // --- Change orders (B47) -------------------------------------------------

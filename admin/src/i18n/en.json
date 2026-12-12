@@ -2883,6 +2883,41 @@
         "generic": "Undoing the loading failed → try again."
       }
     },
+    "return": {
+      "action": "Return to stock",
+      "title": "Return to stock",
+      "note": "Returning puts this one ticket back into stock; the outbound order and its loading record stay as they are.",
+      "ticket": "Ticket to return",
+      "ticketPlaceholder": "Choose the ticket to return",
+      "noTickets": "No ticket on this order can be returned → refresh to check the order status.",
+      "reason": "Return reason",
+      "reasonPlaceholder": "Enter the reason for returning to stock",
+      "reasonRequired": "A return reason is required → fill it in before submitting.",
+      "reasonTooLong": "The return reason cannot exceed 500 characters → shorten it and try again.",
+      "ticketRequired": "Choose the ticket to return → select one before submitting.",
+      "submit": "Confirm return",
+      "submitting": "Returning…",
+      "success": "The ticket is back in stock.",
+      "returned": "Returned",
+      "recordsTitle": "Returns",
+      "columns": {
+        "ticketNo": "Ticket",
+        "quantity": "Returned quantity",
+        "reason": "Reason",
+        "returnedBy": "Returned by",
+        "createdAt": "Returned at"
+      },
+      "errors": {
+        "notLoaded": "This order is not loaded right now → refresh to check its status.",
+        "alreadyReturned": "This ticket is already back in stock → refresh to check the order status.",
+        "ticketState": "The ticket status does not allow a return → refresh to check the ticket.",
+        "orderNotFound": "The outbound order does not exist → refresh and try again.",
+        "ticketNotFound": "This ticket does not belong to the order → refresh and choose again.",
+        "forbidden": "Your account may not return to stock → ask an administrator for access.",
+        "invalid": "The request was rejected → check the ticket and reason, then try again.",
+        "generic": "Returning to stock failed → try again."
+      }
+    },
     "reverse": {
       "action": "Reverse",
       "title": "Reverse outbound",
