@@ -41,6 +41,14 @@ import urllib.parse
 import urllib.request
 from decimal import Decimal, InvalidOperation
 
+# Windows 控制台/重定向默认可能是 GBK；先把 stdout 固定成 UTF-8，
+# 这样 --help 与正文里的中文不会被拆成乱码。
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
 # tests/shipyard/helpers.py 里的 1x1 PNG：服务端只嗅探 PNG magic + IHDR，
 # 不需要真实像素数据，所以这里照抄同一份字节，保证上传一定被接受。
 PNG_BYTES = (
@@ -1237,12 +1245,6 @@ def parse_args(argv):
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(encoding="utf-8")
-        except (OSError, ValueError):
-            pass
-
     mode = "APPLY（会写库）" if args.apply else "DRY-RUN（只读）"
     print("=" * 72)
     print(f"B58 船厂出库端到端冒烟 · {mode}")
