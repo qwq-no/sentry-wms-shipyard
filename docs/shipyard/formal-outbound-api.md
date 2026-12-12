@@ -295,6 +295,7 @@ OCR 服务未配置或暂时不可用时，照片和 `FAILED` 识别记录仍会
 | 409 `outbound_order_state_conflict` | 出库单不是 `LOADED` |
 | 409 `outbound_state_conflict` | 票状态不是 `OUTBOUND`，或退回后超过收货数量 |
 | 409 `outbound_return_exists` | 同一单同一票已退回 |
+| 409 `outbound_return_key_conflict` | 同一幂等键被用于另一张票（防御，正常流程不会出现） |
 | 404 `ticket_not_found` | 票不属于该出库单 |
 
 出库单详情新增顶层 `returns[]`（`return_id`/`ticket_id`/`ticket_no`/`quantity`/`reason`/
