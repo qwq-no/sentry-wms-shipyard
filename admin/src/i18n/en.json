@@ -2775,6 +2775,15 @@
       "PARTIAL": "Partially received",
       "CLOSED": "Closed",
       "VOID": "Voided"
+    },
+    "ticketStatus": {
+      "EXPECTED": "Expected",
+      "PARTIAL": "Partially received",
+      "IN_STOCK": "In stock",
+      "ALLOCATED": "Allocated",
+      "OUTBOUND": "Outbound",
+      "CANCELLED": "Cancelled",
+      "EXCEPTION": "Pending disposition"
     }
   },
   "shipyardOutbound": {

@@ -2775,6 +2775,15 @@
       "PARTIAL": "部分收货",
       "CLOSED": "已关闭",
       "VOID": "已作废"
+    },
+    "ticketStatus": {
+      "EXPECTED": "待到货",
+      "PARTIAL": "部分到货",
+      "IN_STOCK": "在库",
+      "ALLOCATED": "已分配",
+      "OUTBOUND": "已出库",
+      "CANCELLED": "已取消",
+      "EXCEPTION": "待处置"
     }
   },
   "shipyardOutbound": {

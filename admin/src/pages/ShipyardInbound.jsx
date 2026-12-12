@@ -42,12 +42,16 @@ function lineIsAbnormal(line) {
   return line.zone_status === 'MISSING' || line.binding?.status !== 'MATCHED';
 }
 
-function StatusTag({ value }) {
+// The list and the detail header share one copy space for manifest states; the
+// ticket column needs its own, because a ticket's PARTIAL means "partially
+// arrived", not "partially received". Unknown codes still fall back to the raw
+// value in both spaces.
+function StatusTag({ value, scope = 'status' }) {
   const { t } = useTranslation();
   if (!value) return <span>—</span>;
   return (
     <span className={`shipyard-status shipyard-status-${String(value).toLowerCase()}`}>
-      {t(`shipyardInbound.status.${value}`, { defaultValue: value })}
+      {t(`shipyardInbound.${scope}.${value}`, { defaultValue: value })}
     </span>
   );
 }
@@ -512,7 +516,7 @@ export default function ShipyardInbound() {
     {
       key: 'status',
       label: t('shipyardInbound.tickets.columns.status'),
-      render: (ticket) => <StatusTag value={ticket.status} />,
+      render: (ticket) => <StatusTag value={ticket.status} scope="ticketStatus" />,
     },
     {
       key: 'shortage_status',

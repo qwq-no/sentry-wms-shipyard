@@ -233,6 +233,16 @@ async function openDetail(detail = ticketsPayload, refreshedDetail = detail) {
   await screen.findByRole('heading', { name: '票货与缺件' });
 }
 
+// The manifest header and the ticket rows read from two separate copy spaces,
+// so a test can set the manifest state and the ticket states independently.
+function ticketDetail(tickets, manifestStatus = 'CONFIRMED') {
+  return {
+    ...ticketsPayload,
+    manifest: { ...ticketsPayload.manifest, status: manifestStatus },
+    tickets,
+  };
+}
+
 function mockList(manifests = []) {
   api.get.mockImplementation((path) => {
     if (path.startsWith('/shipyard/inbound/manifests?')) {
@@ -420,7 +430,7 @@ describe('ShipyardInbound', () => {
     expect(screen.getByText('计划')).toBeInTheDocument();
     expect(screen.getByText('已收')).toBeInTheDocument();
     expect(screen.getByText('缺件')).toBeInTheDocument();
-    expect(screen.getByText('在库')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '在库' })).toBeInTheDocument();
     expect(screen.getByText('托盘数')).toBeInTheDocument();
     expect(screen.getByText('区域 / 库位')).toBeInTheDocument();
     expect(screen.getByText('票货状态')).toBeInTheDocument();
@@ -430,6 +440,55 @@ describe('ShipyardInbound', () => {
     expect(screen.getByText('4.000')).toBeInTheDocument();
     expect(screen.getByText('B 区 / B9')).toBeInTheDocument();
     expect(screen.getByText('REPORTED')).toBeInTheDocument();
+  });
+
+  // --- Ticket status labels (B57) -------------------------------------------
+  // `ticketsPayload` carries one PARTIAL ticket and one IN_STOCK ticket, so the
+  // detail view already exercises two of the seven ticket states.
+
+  it('票货在库状态显示中文，且页面不出现 IN_STOCK', async () => {
+    await openDetail();
+
+    const row = screen.getByText('T-20261209-002').closest('tr');
+    expect(within(row).getByText('在库')).toBeInTheDocument();
+    expect(screen.queryByText('IN_STOCK')).toBeNull();
+  });
+
+  it('票货待到货/已分配/已出库/已取消/待处置各自显示中文', async () => {
+    const base = ticketsPayload.tickets[0];
+    await openDetail(ticketDetail([
+      { ...base, ticket_id: 't-expected', ticket_no: 'T-EXPECTED', status: 'EXPECTED' },
+      { ...base, ticket_id: 't-allocated', ticket_no: 'T-ALLOCATED', status: 'ALLOCATED' },
+      { ...base, ticket_id: 't-outbound', ticket_no: 'T-OUTBOUND', status: 'OUTBOUND' },
+      { ...base, ticket_id: 't-cancelled', ticket_no: 'T-CANCELLED', status: 'CANCELLED' },
+      { ...base, ticket_id: 't-exception', ticket_no: 'T-EXCEPTION', status: 'EXCEPTION' },
+    ]));
+
+    expect(screen.getByText('待到货')).toBeInTheDocument();
+    expect(screen.getByText('已分配')).toBeInTheDocument();
+    expect(screen.getByText('已出库')).toBeInTheDocument();
+    expect(screen.getByText('已取消')).toBeInTheDocument();
+    expect(screen.getByText('待处置')).toBeInTheDocument();
+    expect(screen.queryByText('EXPECTED')).toBeNull();
+    expect(screen.queryByText('ALLOCATED')).toBeNull();
+    expect(screen.queryByText('OUTBOUND')).toBeNull();
+    expect(screen.queryByText('CANCELLED')).toBeNull();
+    expect(screen.queryByText('EXCEPTION')).toBeNull();
+  });
+
+  it('PARTIAL 在票货列显示部分到货，入库单抬头仍显示部分收货', async () => {
+    await openDetail(ticketDetail([ticketsPayload.tickets[0]], 'PARTIAL'));
+
+    expect(screen.getByText('部分到货')).toBeInTheDocument();
+    expect(screen.getByText('部分收货')).toBeInTheDocument();
+  });
+
+  it('未知票货状态仍回退显示原始码', async () => {
+    await openDetail(ticketDetail([
+      { ...ticketsPayload.tickets[0], status: 'PENDING_REVIEW' },
+    ]));
+
+    expect(screen.getByText('PENDING_REVIEW')).toBeInTheDocument();
   });
 
   it('有缺件的票货显示报送按钮并打开弹窗', async () => {
