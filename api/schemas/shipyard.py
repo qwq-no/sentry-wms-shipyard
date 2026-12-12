@@ -319,6 +319,32 @@ class UnloadOutboundOrderRequest(BaseModel):
         return _strip_required_text(value)
 
 
+class CreateOutboundReturnRequest(BaseModel):
+    """Put one whole ticket of a loaded order back into stock (退回入库, B53).
+
+    The quantity is never accepted from the caller: it is derived from the
+    ticket's latest OUTBOUND ledger row (D-27), so a return can only undo the
+    movement the system itself recorded.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_id: UUID
+    reason: str = Field(..., min_length=1, max_length=500)
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+    client_device_id: str | None = Field(None, max_length=128)
+
+    @field_validator("reason", "idempotency_key", mode="before")
+    @classmethod
+    def strip_return_required(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+    @field_validator("client_device_id")
+    @classmethod
+    def strip_return_client_device(cls, value: str | None) -> str | None:
+        return _strip_text(value) or None
+
+
 # --- Manual outbound manifest (B22) ---------------------------------------
 # A manual manifest is created directly as PARSED, so every NOT NULL column of
 # shipyard_outbound_manifest_lines must be produced here; a field left out

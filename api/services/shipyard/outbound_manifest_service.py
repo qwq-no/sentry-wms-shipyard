@@ -1674,6 +1674,41 @@ def get_outbound_order_payload(
         {"outbound_order_id": outbound_order_id},
     ).fetchall()
     tasks = _order_tasks(db, outbound_order_id)
+    # D-27 returns: one row per ticket that already went back to stock. The
+    # flags below let the detail page mark a ticket without a second request.
+    returns = db.execute(
+        text(
+            """
+            SELECT r.return_id, r.ticket_id, t.ticket_no, r.quantity,
+                   r.reason, r.returned_by, r.created_at
+              FROM shipyard_outbound_returns r
+              JOIN shipyard_cargo_tickets t ON t.ticket_id = r.ticket_id
+             WHERE r.outbound_order_id = :outbound_order_id
+             ORDER BY r.created_at, r.return_id
+            """
+        ),
+        {"outbound_order_id": outbound_order_id},
+    ).fetchall()
+    returned_ticket_ids = {str(row.ticket_id) for row in returns}
+    # Order lines carry the outbound manifest's own ticket_no, not the cargo
+    # ticket number, so the line flag has to go through the task relation.
+    returned_line_ids = {
+        str(task.order_line_id)
+        for task in tasks
+        if str(task.ticket_id) in returned_ticket_ids
+    }
+    return_payloads = [
+        {
+            "return_id": str(row.return_id),
+            "ticket_id": str(row.ticket_id),
+            "ticket_no": row.ticket_no,
+            "quantity": _decimal_text(row.quantity),
+            "reason": row.reason,
+            "returned_by": row.returned_by,
+            "created_at": _iso(row.created_at),
+        }
+        for row in returns
+    ]
     task_payloads = []
     for task in tasks:
         pallets = db.execute(
@@ -1722,6 +1757,7 @@ def get_outbound_order_payload(
                 "expected_tag_suffixes": list(task.expected_tag_suffixes),
                 "location_path_snapshot": task.location_path_snapshot,
                 "status": task.status,
+                "returned": str(task.ticket_id) in returned_ticket_ids,
                 "confirmation": (
                     {
                         "confirmation_id": str(task.confirmation_id),
@@ -1770,6 +1806,7 @@ def get_outbound_order_payload(
                 )
             ),
             "status": line.status,
+            "returned": str(line.order_line_id) in returned_line_ids,
             "demand_date": _iso(line.demand_date),
             "tasks": [
                 task
@@ -1831,6 +1868,7 @@ def get_outbound_order_payload(
         },
         "lines": line_payloads,
         "tasks": task_payloads,
+        "returns": return_payloads,
         "summary": {
             "line_count": len(lines),
             "task_count": len(tasks),

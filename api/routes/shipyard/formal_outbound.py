@@ -17,6 +17,7 @@ from schemas.shipyard import (
     ConfirmOutboundLoadingRequest,
     ConfirmOutboundManifestRequest,
     ConfirmOutboundTaskRequest,
+    CreateOutboundReturnRequest,
     ManualOutboundManifestRequest,
     UnloadOutboundOrderRequest,
     VoidInboundManifestRequest,
@@ -41,6 +42,7 @@ from services.shipyard.outbound_manifest_service import (
     list_outbound_orders,
     void_outbound_manifest,
 )
+from services.shipyard.outbound_return_service import create_outbound_return
 from services.shipyard.outbound_turnover_service import (
     EXCEPTION_PHOTO_KINDS,
     OUTBOUND_EXCEPTION_ROLES,
@@ -602,6 +604,33 @@ def unload_shipyard_outbound_order(outbound_order_id, validated):
             outbound_order_id=str(outbound_order_id),
             reason=validated.reason,
             unloaded_by=g.current_user["username"],
+        )
+    )
+
+
+@shipyard_bp.post("/outbound/orders/<uuid:outbound_order_id>/returns")
+@require_auth
+@require_shipyard_roles(*FORMAL_OUTBOUND_EDIT_ROLES)
+@require_admin_or_page_permission(OUTBOUND_PAGE)
+@validate_body(CreateOutboundReturnRequest)
+@with_db
+def create_shipyard_outbound_return(outbound_order_id, validated):
+    # D-27: the return lives on the order detail page, but only the ticket
+    # moves -- the order, loading confirmation, task and pallets stay as they
+    # are, so the warehouse check has to go through the order header.
+    current = get_outbound_order_payload(
+        g.db,
+        outbound_order_id=str(outbound_order_id),
+    )
+    ok, denied = check_warehouse_access(current["order"]["warehouse_id"])
+    if not ok:
+        return denied
+    return jsonify(
+        create_outbound_return(
+            g.db,
+            outbound_order_id=str(outbound_order_id),
+            validated=validated,
+            returned_by=g.current_user["username"],
         )
     )
 

@@ -167,6 +167,24 @@ class OutboundReversalExistsError(ShipyardConflictError):
     code = "outbound_reversal_exists"
 
 
+class OutboundOrderStateConflictError(ShipyardStateError):
+    """D-27: only a LOADED order can take a ticket back into stock."""
+
+    code = "outbound_order_state_conflict"
+
+
+class OutboundReturnExistsError(ShipyardConflictError):
+    """The same ticket was already returned on this outbound order."""
+
+    code = "outbound_return_exists"
+
+
+class OutboundReturnKeyReuseError(ShipyardConflictError):
+    """An idempotency key was reused for a different ticket on the same order."""
+
+    code = "outbound_return_key_conflict"
+
+
 class OutboundReversalNotFoundError(ShipyardNotFoundError):
     code = "outbound_reversal_not_found"
 
