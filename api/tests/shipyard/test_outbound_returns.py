@@ -2,8 +2,10 @@
 
 A loaded order may take a whole ticket back into the warehouse: the ticket goes
 ``OUTBOUND -> IN_STOCK``, its ``on_hand_quantity`` is restored and one positive
-``RETURN`` ledger row records the balance. The order, its loading confirmation,
-the outbound task and the pallet statuses stay exactly as they were.
+``RETURN`` ledger row records the balance. Since B54 / D-33 the ticket's outbound
+task becomes ``RETURNED`` and its pallets go back to ``STORED``, so the ticket
+can be allocated to a later outbound order; the order and its loading
+confirmation stay exactly as they were.
 """
 
 import os
@@ -14,11 +16,12 @@ import psycopg2
 import pytest
 
 from db_test_context import get_raw_connection
-from shipyard.helpers import (
-    outbound_manifest_bytes,
-    upload_outbound_manifest,
-)
+from shipyard.helpers import ensure_outbound_schema
 from tests.shipyard.test_outbound_reversals import _load, _outbound_ticket
+
+# The returns tests need both the RETURN ledger kind (102) and the RETURNED task
+# status / STORED pallets (103); assert them before collection finishes.
+ensure_outbound_schema()
 
 ORDERS_URL = "/api/shipyard/outbound/orders/{order_id}"
 RETURNS_URL = ORDERS_URL + "/returns"
@@ -396,14 +399,18 @@ def test_return_puts_the_ticket_back_in_stock_and_writes_one_ledger_row(
     assert details["ticket_status"] == "IN_STOCK"
     assert details["balance_after"] == "4.000"
 
-    # D-27: only the ticket moves.
+    # D-27 / D-33: the order and its loading stay put; the task becomes history
+    # and the pallets are physically back on the floor.
     order = _order_row(order_id)
     assert order[0] == "LOADED"
-    assert [row[1] for row in _task_rows(order_id)] == ["OUTBOUND"]
+    assert [row[1] for row in _task_rows(order_id)] == ["RETURNED"]
     loading = _loading_rows(order_id)
     assert len(loading) == 1
     assert loading[0][1] is None
-    assert _pallets(ticket_id) == [("OUTBOUND", 2)]
+    assert _pallets(ticket_id) == [("STORED", 2)]
+    assert details["previous_task_status"] == "OUTBOUND"
+    assert details["task_status"] == "RETURNED"
+    assert details["restored_pallet_count"] == 2
 
 
 # --- refusals -------------------------------------------------------------
@@ -786,52 +793,19 @@ def test_detail_payload_lists_the_return_and_marks_the_ticket(
     assert set(after_line) == set(before_line)
     assert set(after_task) == set(before_task)
     assert set(after_body["order"]) == set(before_body["order"])
-    assert after_body["summary"] == before_body["summary"]
+    # D-33: the task is history now, so only the live-task counter moves.
+    assert after_body["summary"]["outbound_task_count"] == 0
+    assert {
+        key: value
+        for key, value in after_body["summary"].items()
+        if key != "outbound_task_count"
+    } == {
+        key: value
+        for key, value in before_body["summary"].items()
+        if key != "outbound_task_count"
+    }
 
 
-def test_a_returned_ticket_is_in_stock_but_reallocation_is_still_blocked(
-    client, auth_headers, monkeypatch
-):
-    """Pin the D-27 side effect the task book asks about.
-
-    The return only moves the ticket: the old outbound task and the pallet rows
-    stay as they are, so the normal allocation query (which excludes tickets
-    that already have a task) does not pick the ticket up again. Re-outbounding
-    the same ticket therefore needs a decision the task book does not make; the
-    report raises it instead of guessing.
-    """
-    flow = _loaded_order(client, auth_headers, monkeypatch)
-    order_id = flow["order"]["outbound_order_id"]
-    ticket_id = flow["ticket"]["ticket_id"]
-    assert _return(client, auth_headers, order_id, ticket_id).status_code == 200
-
-    preview = upload_outbound_manifest(
-        client,
-        auth_headers,
-        outbound_manifest_bytes(
-            ship_no=flow["ship_no"],
-            factory_shipment_no=f"CX-RET-{uuid.uuid4().hex[:8]}",
-            material_code="MAT-REV",
-            item_name="船用支架",
-            item_spec="S-REV",
-            demand_quantity=4,
-        ),
-        file_name=f"outbound-return-{uuid.uuid4().hex}.xlsx",
-    )
-    assert preview.status_code == 201, preview.get_json()
-    manifest_id = preview.get_json()["manifest"]["manifest_id"]
-    confirmed = client.post(
-        f"/api/shipyard/outbound/formal-manifests/{manifest_id}/confirm",
-        json={},
-        headers=auth_headers,
-    )
-
-    assert confirmed.status_code == 200, confirmed.get_json()
-    new_order = confirmed.get_json()
-    assert new_order["order"]["outbound_order_id"] != order_id
-    assert new_order["tasks"] == []
-    assert new_order["lines"][0]["status"] == "SHORTAGE"
-    # The stock is back and stays back; the old task and pallets are untouched.
-    assert _ticket_row(ticket_id)[:3] == ("IN_STOCK", 4, 4)
-    assert [row[1] for row in _task_rows(order_id)] == ["OUTBOUND"]
-    assert _pallets(ticket_id) == [("OUTBOUND", 2)]
+# B54 / D-33 replaced the old "a returned ticket cannot be allocated again"
+# test (which pinned a defect, not a requirement): the re-allocation and
+# re-outbound chain now lives in tests/shipyard/test_ticket_active_task.py.

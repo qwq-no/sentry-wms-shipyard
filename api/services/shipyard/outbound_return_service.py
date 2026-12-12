@@ -2,11 +2,11 @@
 
 The movement is ticket-level, exactly like the outbound it undoes: the ticket
 goes ``OUTBOUND -> IN_STOCK``, its ``on_hand_quantity`` is restored and one
-positive ``RETURN`` ledger row records the balance. The outbound order, its
-loading confirmation, the outbound task and the pallet statuses are
-deliberately untouched -- D-27 keeps "where the goods physically are" an
-operator decision, and the next outbound has to go through the normal
-allocation path again.
+positive ``RETURN`` ledger row records the balance. D-33 closes the loop: the
+ticket's own outbound task becomes ``RETURNED`` (history, not live work) and all
+of its pallets go back to ``STORED``, so the normal allocation path can pick the
+ticket up again for a later outbound order. The outbound order and its loading
+confirmation stay exactly as they were.
 
 The returned quantity is never supplied by the caller: it is the opposite of
 the ticket's latest ``OUTBOUND`` ledger delta, so a return can only undo a
@@ -26,6 +26,11 @@ from constants import (
     SHIPYARD_LEDGER_OUTBOUND,
     SHIPYARD_LEDGER_RETURN,
     SHIPYARD_OUTBOUND_ORDER_LOADED,
+    SHIPYARD_OUTBOUND_TASK_EXCEPTION,
+    SHIPYARD_OUTBOUND_TASK_OUTBOUND,
+    SHIPYARD_OUTBOUND_TASK_PENDING,
+    SHIPYARD_OUTBOUND_TASK_RETURNED,
+    SHIPYARD_PALLET_STORED,
     SHIPYARD_TICKET_IN_STOCK,
     SHIPYARD_TICKET_OUTBOUND,
 )
@@ -46,6 +51,14 @@ _RETURN_SELECT = """
       FROM shipyard_outbound_returns r
      WHERE r.outbound_order_id = :outbound_order_id
 """
+
+# D-33: a ticket may hold at most one task in these states; everything else is
+# finished history and may coexist with a fresh task.
+_ACTIVE_TASK_STATUSES = [
+    SHIPYARD_OUTBOUND_TASK_PENDING,
+    SHIPYARD_OUTBOUND_TASK_OUTBOUND,
+    SHIPYARD_OUTBOUND_TASK_EXCEPTION,
+]
 
 
 def _iso(value: Any) -> str | None:
@@ -334,6 +347,58 @@ def create_outbound_return(
             "ticket_id": str(ticket.ticket_id),
         },
     ).fetchone()
+    # D-33: the ticket's live task becomes history and its pallets are back on
+    # the floor. Both are needed before the normal allocation can pick it up.
+    live_tasks = db.execute(
+        text(
+            """
+            SELECT task_id, task_no, status
+              FROM shipyard_outbound_tasks
+             WHERE outbound_order_id = :outbound_order_id
+               AND ticket_id = :ticket_id
+               AND status = ANY(:active_statuses)
+             ORDER BY created_at, task_no
+             FOR UPDATE
+            """
+        ),
+        {
+            "outbound_order_id": outbound_order_id,
+            "ticket_id": str(ticket.ticket_id),
+            "active_statuses": _ACTIVE_TASK_STATUSES,
+        },
+    ).fetchall()
+    if live_tasks:
+        db.execute(
+            text(
+                """
+                UPDATE shipyard_outbound_tasks
+                   SET status = :returned, updated_at = NOW()
+                 WHERE outbound_order_id = :outbound_order_id
+                   AND ticket_id = :ticket_id
+                   AND status = ANY(:active_statuses)
+                """
+            ),
+            {
+                "returned": SHIPYARD_OUTBOUND_TASK_RETURNED,
+                "outbound_order_id": outbound_order_id,
+                "ticket_id": str(ticket.ticket_id),
+                "active_statuses": _ACTIVE_TASK_STATUSES,
+            },
+        )
+    restored_pallets = db.execute(
+        text(
+            """
+            UPDATE shipyard_pallet_units
+               SET status = :stored, updated_at = NOW()
+             WHERE ticket_id = :ticket_id
+               AND status <> :stored
+            """
+        ),
+        {
+            "stored": SHIPYARD_PALLET_STORED,
+            "ticket_id": str(ticket.ticket_id),
+        },
+    ).rowcount
     db.execute(
         text(
             """
@@ -379,6 +444,14 @@ def create_outbound_return(
             "ticket_status": updated.status,
             "balance_after": _decimal_text(updated.on_hand_quantity),
             "ledger_source_id": str(inserted.return_id),
+            "task_id": str(live_tasks[0].task_id) if live_tasks else None,
+            "task_no": live_tasks[0].task_no if live_tasks else None,
+            "previous_task_status": live_tasks[0].status if live_tasks else None,
+            "task_status": SHIPYARD_OUTBOUND_TASK_RETURNED if live_tasks else None,
+            "returned_task_ids": [
+                str(task.task_id) for task in live_tasks
+            ],
+            "restored_pallet_count": restored_pallets,
         },
     )
     db.commit()

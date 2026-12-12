@@ -185,6 +185,12 @@ class OutboundReturnKeyReuseError(ShipyardConflictError):
     code = "outbound_return_key_conflict"
 
 
+class OutboundTaskConflictError(ShipyardConflictError):
+    """D-33: a ticket already has live work, so it cannot take a second task."""
+
+    code = "outbound_task_conflict"
+
+
 class OutboundReversalNotFoundError(ShipyardNotFoundError):
     code = "outbound_reversal_not_found"
 

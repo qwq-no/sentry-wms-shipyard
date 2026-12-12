@@ -3433,3 +3433,26 @@ CREATE TABLE IF NOT EXISTS shipyard_outbound_returns (
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_return_warehouse
     ON shipyard_outbound_returns (warehouse_id, created_at);
+
+-- mig 103: one *active* task per ticket (一票一活跃任务, D-33). A returned or
+-- reversed ticket may be allocated again; only PENDING/OUTBOUND/EXCEPTION tasks
+-- are exclusive. RETURNED keeps the returned task in the history. The lifetime
+-- one-confirmation-per-pallet guard is dropped for the same reason.
+DO $$
+BEGIN
+    ALTER TABLE shipyard_outbound_tasks
+        DROP CONSTRAINT IF EXISTS uq_shipyard_outbound_task_ticket;
+    ALTER TABLE shipyard_outbound_tasks
+        DROP CONSTRAINT IF EXISTS shipyard_outbound_task_status;
+    ALTER TABLE shipyard_outbound_tasks
+        ADD CONSTRAINT shipyard_outbound_task_status
+        CHECK (status IN (
+            'PENDING', 'OUTBOUND', 'EXCEPTION', 'REVERSED', 'RETURNED'
+        ));
+    ALTER TABLE shipyard_outbound_confirmation_pallets
+        DROP CONSTRAINT IF EXISTS uq_shipyard_outbound_confirmation_pallet;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_outbound_task_active_ticket
+    ON shipyard_outbound_tasks (ticket_id)
+    WHERE status IN ('PENDING', 'OUTBOUND', 'EXCEPTION');

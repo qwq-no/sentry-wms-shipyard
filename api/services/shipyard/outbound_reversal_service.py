@@ -30,6 +30,7 @@ from constants import (
     SHIPYARD_OUTBOUND_REVERSAL_RETURNED,
     SHIPYARD_OUTBOUND_TASK_OUTBOUND,
     SHIPYARD_OUTBOUND_TASK_REVERSED,
+    SHIPYARD_PALLET_STORED,
     SHIPYARD_TICKET_CANCELLED,
     SHIPYARD_TICKET_EXCEPTION,
     SHIPYARD_TICKET_IN_STOCK,
@@ -466,6 +467,22 @@ def _resolve(
         )
         new_status = SHIPYARD_OUTBOUND_REVERSAL_RESTOCKED
         action = ACTION_SHIPYARD_OUTBOUND_REVERSAL_RESTOCKED
+        # D-33: the goods are physically back, so the pallets are on the floor
+        # again and the ticket can be allocated to a later outbound order.
+        restored_pallets = db.execute(
+            text(
+                """
+                UPDATE shipyard_pallet_units
+                   SET status = :stored, updated_at = NOW()
+                 WHERE ticket_id = :ticket_id
+                   AND status <> :stored
+                """
+            ),
+            {
+                "stored": SHIPYARD_PALLET_STORED,
+                "ticket_id": str(ticket.ticket_id),
+            },
+        ).rowcount
     else:
         updated = db.execute(
             text(
@@ -520,6 +537,7 @@ def _resolve(
             "previous_ticket_status": ticket.status,
             "ticket_status": updated.status,
             "quantity": _decimal_text(quantity) if restock else None,
+            "restored_pallet_count": restored_pallets if restock else None,
             "note": note,
         },
     )

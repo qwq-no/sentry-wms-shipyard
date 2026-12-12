@@ -29,6 +29,7 @@ from constants import (
     SHIPYARD_OUTBOUND_MANIFEST_PARSED,
     SHIPYARD_OUTBOUND_MANIFEST_VOID,
     SHIPYARD_OUTBOUND_ORDER_PENDING,
+    SHIPYARD_OUTBOUND_TASK_EXCEPTION,
     SHIPYARD_OUTBOUND_TASK_OUTBOUND,
     SHIPYARD_OUTBOUND_TASK_PENDING,
     SHIPYARD_STATUS_ACTIVE,
@@ -44,6 +45,7 @@ from services.shipyard.errors import (
     OutboundManifestNotFoundError,
     OutboundManifestStateError,
     OutboundOrderNotFoundError,
+    OutboundTaskConflictError,
     ShipyardValidationError,
     WarehouseNotFoundError,
 )
@@ -54,6 +56,14 @@ _BINDING_FIELD_LABELS = {
     "production_drawing_no": "制作图号",
     "manufacturer_name": "厂家",
 }
+
+# D-33: a ticket may hold at most one task in these states. RETURNED / REVERSED
+# tasks are history and never block a new allocation.
+_ACTIVE_TASK_STATUSES = [
+    SHIPYARD_OUTBOUND_TASK_PENDING,
+    SHIPYARD_OUTBOUND_TASK_OUTBOUND,
+    SHIPYARD_OUTBOUND_TASK_EXCEPTION,
+]
 
 
 def _iso(value: Any) -> str | None:
@@ -304,6 +314,7 @@ def _inventory_rows(
                    SELECT 1
                      FROM shipyard_outbound_tasks ot
                     WHERE ot.ticket_id = t.ticket_id
+                      AND ot.status = ANY(:active_task_statuses)
                )
              ORDER BY t.created_at, t.ticket_no
              {lock}
@@ -320,6 +331,7 @@ def _inventory_rows(
             "engineering_no": _normalized(line.engineering_no),
             "production_drawing_no": _normalized(line.production_drawing_no),
             "manufacturer_name": _normalized(manufacturer_name),
+            "active_task_statuses": _ACTIVE_TASK_STATUSES,
         },
     ).fetchall()
 
@@ -1393,6 +1405,35 @@ def confirm_outbound_manifest(
             },
         ).fetchone()
         for task in allocation["tasks"]:
+            # D-33 defence in depth: allocation already skips tickets with live
+            # work, so only a concurrent writer can get here. Refuse loudly
+            # instead of scrapping the other task, and let the partial unique
+            # index be the final backstop.
+            live_task = db.execute(
+                text(
+                    """
+                    SELECT task_id, status
+                      FROM shipyard_outbound_tasks
+                     WHERE ticket_id = :ticket_id
+                       AND status = ANY(:active_task_statuses)
+                     LIMIT 1
+                    """
+                ),
+                {
+                    "ticket_id": task["ticket_id"],
+                    "active_task_statuses": _ACTIVE_TASK_STATUSES,
+                },
+            ).fetchone()
+            if live_task is not None:
+                raise OutboundTaskConflictError(
+                    "该票货已有进行中的出库任务，不能重复分配",
+                    {
+                        "ticket_id": task["ticket_id"],
+                        "ticket_no": task["ticket_no"],
+                        "task_id": str(live_task.task_id),
+                        "status": live_task.status,
+                    },
+                )
             task_no = (f"{outbound_order_no}-{line.source_row_no}-{task['ticket_no']}")[
                 :160
             ]

@@ -1,7 +1,10 @@
 """Shared fixtures for shipyard API workflow tests."""
 
+import os
 from io import BytesIO
+from pathlib import Path
 
+import psycopg2
 from db_test_context import get_raw_connection
 from openpyxl import Workbook
 
@@ -11,6 +14,29 @@ PNG_BYTES = (
     b"\x00\x00\x00\x01\x00\x00\x00\x01"
     b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
 )
+
+
+def ensure_outbound_schema():
+    """Make the shared test database carry the current shipped-outbound schema.
+
+    Historic migration tests re-apply older migrations to the same database
+    (093 rebuilds the outbound task status CHECK without ``RETURNED``), so the
+    modules that exercise returns and re-outbound assert the schema they need at
+    import time instead of depending on another file's test order. Re-running
+    every statement is safe: the migrations are idempotent.
+    """
+    migrations = Path(__file__).resolve().parents[3] / "db" / "migrations"
+    connection = psycopg2.connect(os.environ["DATABASE_URL"])
+    connection.autocommit = True
+    try:
+        cursor = connection.cursor()
+        for name in (
+            "102_shipyard_outbound_returns.sql",
+            "103_shipyard_ticket_active_task.sql",
+        ):
+            cursor.execute((migrations / name).read_text(encoding="utf-8"))
+    finally:
+        connection.close()
 
 
 def workbook_bytes(rows, title="外高桥"):
