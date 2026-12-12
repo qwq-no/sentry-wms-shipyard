@@ -2405,6 +2405,48 @@ describe('ShipyardOutbound', () => {
     expect(screen.getByText(/2026/)).toBeInTheDocument();
   });
 
+  // --- Task status labels (B56) --------------------------------------------
+
+  it('已退回任务显示本地中文「已退回」，不透出后端原始码', async () => {
+    mockReturnWorkspace(returnDetail({
+      tasks: [returnTask({ status: 'RETURNED', returned: true })],
+      returns: [returnedRecord],
+    }));
+    await openLoadedOrder();
+
+    expect(await screen.findByText('已退回')).toBeInTheDocument();
+    expect(screen.queryByText('RETURNED')).toBeNull();
+  });
+
+  it('已撤销与待处置任务各自显示本地中文', async () => {
+    mockReturnWorkspace(returnDetail({
+      tasks: [
+        returnTask({ status: 'REVERSED' }),
+        returnTask({
+          task_id: 'task-2',
+          ticket_no: 'T-2',
+          source_row_no: '2',
+          status: 'EXCEPTION',
+        }),
+      ],
+    }));
+    await openLoadedOrder();
+
+    expect(await screen.findByText('已撤销')).toBeInTheDocument();
+    expect(screen.getByText('待处置')).toBeInTheDocument();
+    expect(screen.queryByText('REVERSED')).toBeNull();
+    expect(screen.queryByText('EXCEPTION')).toBeNull();
+  });
+
+  it('未知任务状态仍回退显示原始码', async () => {
+    mockReturnWorkspace(returnDetail({
+      tasks: [returnTask({ status: 'PENDING_REVIEW' })],
+    }));
+    await openLoadedOrder();
+
+    expect(await screen.findByText('PENDING_REVIEW')).toBeInTheDocument();
+  });
+
   // --- Change orders (B47) -------------------------------------------------
 
   it('变更单入口按状态与写权限显隐', async () => {

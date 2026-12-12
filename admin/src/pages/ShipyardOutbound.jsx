@@ -41,6 +41,9 @@ const FORMAL_STATUS = {
   SHORTAGE: 'shipyardOutbound.status.SHORTAGE',
   READY: 'shipyardOutbound.status.READY',
   ALLOCATED: 'shipyardOutbound.status.ALLOCATED',
+  EXCEPTION: 'shipyardOutbound.status.EXCEPTION',
+  REVERSED: 'shipyardOutbound.status.REVERSED',
+  RETURNED: 'shipyardOutbound.status.RETURNED',
 };
 
 function formatTime(value) {
@@ -1500,7 +1503,7 @@ export default function ShipyardOutbound() {
                     </td>
                     <td>
                       <Status value={task.status} />
-                      {task.returned && (
+                      {task.returned && task.status !== 'RETURNED' && (
                         <div className="settings-note">
                           {t('shipyardOutbound.return.returned')}
                         </div>

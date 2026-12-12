@@ -3019,7 +3019,10 @@
       "LOADED": "已装车",
       "SHORTAGE": "库存不足",
       "READY": "可生成",
-      "ALLOCATED": "已分配"
+      "ALLOCATED": "已分配",
+      "EXCEPTION": "待处置",
+      "REVERSED": "已撤销",
+      "RETURNED": "已退回"
     },
     "errors": {
       "loadManifests": "无法读取正式出库清单 → 点「刷新」重试。",

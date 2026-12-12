@@ -3019,7 +3019,10 @@
       "LOADED": "Loaded",
       "SHORTAGE": "Insufficient stock",
       "READY": "Ready to generate",
-      "ALLOCATED": "Allocated"
+      "ALLOCATED": "Allocated",
+      "EXCEPTION": "Pending disposition",
+      "REVERSED": "Reversed",
+      "RETURNED": "Returned"
     },
     "errors": {
       "loadManifests": "Could not load formal outbound manifests → click Refresh and try again.",
