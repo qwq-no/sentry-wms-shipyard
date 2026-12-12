@@ -274,6 +274,32 @@ OCR 服务未配置或暂时不可用时，照片和 `FAILED` 识别记录仍会
 `GET /api/shipyard/outbound/reversals?warehouse_id=&status=&limit=&offset=` 返回撤销单列表，
 状态为 `ACTIVE` / `RESTOCKED` / `RETURNED`，按创建时间倒序；`pending_days` 供列表提示待处置天数。
 
+## 退回入库
+
+`POST /api/shipyard/outbound/orders/<outbound_order_id>/returns`
+
+```json
+{ "ticket_id": "...", "reason": "装错船，退回仓库", "idempotency_key": "..." }
+```
+
+已装车（`LOADED`）的出库单可按**票**整票退回：票货 `OUTBOUND → IN_STOCK`、库存加回、写一条正向
+`RETURN` 流水（`source_id` = 退回记录）、该票任务 `→ RETURNED`、该票全部托盘 `→ STORED`。
+出库单状态、装车确认与历史任务记录都不动（发过这一车是事实）。**退回数量不接受客户端传入**，
+取该票最近一条 `OUTBOUND` 流水的相反数。
+
+权限为主管 / `ADMIN` + 页面键 `shipyard-outbound`；`UNIQUE(outbound_order_id, ticket_id)`；
+`idempotency_key` 重放返回原记录。退回后该票可重新分配出库（一票一**活跃**任务，D-33）。
+
+| 错误 | 场景 |
+| --- | --- |
+| 409 `outbound_order_state_conflict` | 出库单不是 `LOADED` |
+| 409 `outbound_state_conflict` | 票状态不是 `OUTBOUND`，或退回后超过收货数量 |
+| 409 `outbound_return_exists` | 同一单同一票已退回 |
+| 404 `ticket_not_found` | 票不属于该出库单 |
+
+出库单详情新增顶层 `returns[]`（`return_id`/`ticket_id`/`ticket_no`/`quantity`/`reason`/
+`returned_by`/`created_at`）与逐票的 `returned` 标记。
+
 ## 微信小程序
 
 `miniprogram/` 提供：
@@ -290,7 +316,11 @@ HTTPS API 域名、微信 request/uploadFile 合法域名和真实 AppID。
 
 - 船厂库存仍以 `shipyard_cargo_tickets`/`shipyard_stock_ledger` 为权威账，尚未
   同步到 Sentry 通用 `items`/`inventory` 聚合表。
-- 当前没有主管异常强出、撤销装车确认和撤销审批流；出库撤销已实现（无审批、不回退库存，见「撤销出库」节）。
+- 出库侧已实现：**主管异常强出**（按托、三张照片，D-31）、**撤销出库**（无审批、不回退库存）、
+  **撤销装车**（软作废，可重新装车，D-26）、**退回入库**（按票，D-27/D-33）；
+  仍未做：撤销审批流（D-03）、码头交接签收与回单（开放问题 13/17）。
+- **一票一活跃任务**（D-33）：一张票在同一时刻最多一条 `PENDING`/`OUTBOUND`/`EXCEPTION` 任务，
+  历史任务（`REVERSED`/`RETURNED`）保留；退回或撤销回库后可再次出库。
 - 公网 OCR 会把吊牌原图发送到所配置的云服务，现场需知悉该数据流向；
 - 首期只接百度通用高精度文字识别，真实吊牌识别率需用现场样本验证和调优；
 - 当前自动化测试使用固定 OCR 结果，未使用真实百度凭据，不能把 mock 结果当成现场
