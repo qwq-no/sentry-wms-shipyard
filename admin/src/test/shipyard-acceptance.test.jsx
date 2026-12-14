@@ -1201,4 +1201,134 @@ describe('ShipyardAcceptance', () => {
     expect(screen.queryByRole('heading', { name: '差异单 IN-EX-1' })).toBeNull();
     await waitFor(() => expect(screen.queryByText('IN-EX-1')).toBeNull());
   });
+
+  // --- B67 manual quality verdict + quarantine resolution --------------------
+
+  function exceptionDetailCalls() {
+    return api.get.mock.calls
+      .map((call) => String(call[0]))
+      .filter((path) => path.startsWith('/shipyard/inbound/receipt-exceptions/e-1?'));
+  }
+
+  async function openExceptionModal(detail = exceptionDetailPayload) {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1, exceptionDetail: detail });
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByText('IN-EX-1'));
+    const heading = await screen.findByRole('heading', { name: '差异单 IN-EX-1' });
+    return { modal: heading.closest('.modal'), section };
+  }
+
+  it('待处理差异单的物料行有「修改」入口', async () => {
+    const { modal } = await openExceptionModal();
+    expect(within(modal).getByRole('button', { name: '修改' })).toBeInTheDocument();
+  });
+
+  it('已关闭的差异单不显示「修改」入口', async () => {
+    const closedDetail = {
+      ...exceptionDetailPayload,
+      exception: {
+        ...exceptionDetailPayload.exception,
+        exception_id: 'e-2',
+        manifest_no: 'IN-EX-2',
+        status: 'CLOSED',
+      },
+    };
+    mockApi({
+      exceptions: [exceptionClosed],
+      exceptionsTotal: 1,
+      exceptionDetail: closedDetail,
+    });
+    await renderLoaded();
+    const closedSection = await exceptionSection();
+    fireEvent.click(within(closedSection).getByText('IN-EX-2'));
+    const closedModal = (await screen.findByRole('heading', { name: '差异单 IN-EX-2' }))
+      .closest('.modal');
+    expect(within(closedModal).queryByRole('button', { name: '修改' })).toBeNull();
+  });
+
+  it('合格 + 不合格超过计划数量时本地拦截，不发请求', async () => {
+    const { modal } = await openExceptionModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '修改' }));
+
+    const dialog = (await screen.findByRole('heading', { name: '修改质量判定 · DN-900' }))
+      .closest('.modal');
+    expect(within(dialog).getByLabelText('合格数量')).toHaveValue('7.000');
+    expect(within(dialog).getByLabelText('不合格数量')).toHaveValue('1.000');
+    fireEvent.change(within(dialog).getByLabelText('合格数量'), { target: { value: '9' } });
+    fireEvent.change(within(dialog).getByLabelText('不合格数量'), { target: { value: '2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    expect(await within(dialog).findByText(
+      '合格数量 + 不合格数量超过计划数量 10.000 → 调整后再保存。',
+    )).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('质量判定只提交改动过的三个键，成功后刷新详情与列表', async () => {
+    const { modal } = await openExceptionModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '修改' }));
+    const dialog = (await screen.findByRole('heading', { name: '修改质量判定 · DN-900' }))
+      .closest('.modal');
+    api.patch.mockResolvedValue(okJson({ exception: exceptionOpen }));
+
+    fireEvent.change(within(dialog).getByLabelText('合格数量'), { target: { value: '6' } });
+    fireEvent.change(within(dialog).getByLabelText('不合格数量'), { target: { value: '2' } });
+    fireEvent.change(within(dialog).getByLabelText('不合格原因'), {
+      target: { value: '边角变形' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    const [path, body] = api.patch.mock.calls[0];
+    expect(path).toBe(
+      '/shipyard/inbound/receipt-exceptions/e-1/lines/ml-1?warehouse_id=1',
+    );
+    expect(Object.keys(body).sort()).toEqual([
+      'accepted_quantity',
+      'rejected_quantity',
+      'rejected_reason',
+    ]);
+    expect(body).toEqual({
+      accepted_quantity: 6,
+      rejected_quantity: 2,
+      rejected_reason: '边角变形',
+    });
+    expect(await screen.findByText('质量判定已更新。')).toBeInTheDocument();
+    await waitFor(() => expect(exceptionDetailCalls().length).toBeGreaterThan(1));
+  });
+
+  it('409 差异单已关闭用本地文案，不回显后端原文', async () => {
+    const { modal } = await openExceptionModal();
+    fireEvent.click(within(modal).getByRole('button', { name: '修改' }));
+    const dialog = (await screen.findByRole('heading', { name: '修改质量判定 · DN-900' }))
+      .closest('.modal');
+    api.patch.mockResolvedValue(errorJson('receipt_exception_state_conflict', 409, 'closed!'));
+
+    fireEvent.change(within(dialog).getByLabelText('不合格数量'), { target: { value: '2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    expect(await within(dialog).findByText('差异单已关闭 → 刷新后查看状态。'))
+      .toBeInTheDocument();
+    expect(within(dialog).queryByText('closed!')).toBeNull();
+  });
+
+  it('关单处理结果包含「已隔离待检」并排在「已接受」之后', async () => {
+    mockApi({ exceptions: [exceptionOpen], exceptionsTotal: 1 });
+    await renderLoaded();
+    const section = await exceptionSection();
+    fireEvent.click(within(section).getByRole('button', { name: '关闭差异单' }));
+
+    const modal = (await screen.findByRole('heading', { name: '关闭差异单 IN-EX-1' }))
+      .closest('.modal');
+    const radios = within(modal).getAllByRole('radio');
+    expect(radios.map((radio) => radio.value)).toEqual([
+      'REPLENISHED',
+      'ACCEPTED',
+      'QUARANTINED',
+      'RETURNED',
+      'ADJUSTED',
+    ]);
+    expect(within(modal).getByRole('radio', { name: '已隔离待检' })).toBeInTheDocument();
+  });
 });

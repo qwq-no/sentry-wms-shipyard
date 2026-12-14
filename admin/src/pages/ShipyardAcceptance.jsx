@@ -19,7 +19,15 @@ const MAX_REVISION_NOTE = 500;
 const EXCEPTION_PAGE_SIZE = 50;
 const EXCEPTION_MAX_LIMIT = 200;
 // Close resolutions are a closed enum; this order is the radio order.
-const EXCEPTION_RESOLUTIONS = ['REPLENISHED', 'ACCEPTED', 'RETURNED', 'ADJUSTED'];
+// B67 / D-37 adds QUARANTINED (the stock itself was split off on the inventory
+// screen), ordered right after ACCEPTED.
+const EXCEPTION_RESOLUTIONS = [
+  'REPLENISHED',
+  'ACCEPTED',
+  'QUARANTINED',
+  'RETURNED',
+  'ADJUSTED',
+];
 // Close note limit from the B30 contract, counted in code points.
 const MAX_EXCEPTION_NOTE = 500;
 
@@ -106,6 +114,24 @@ const EXCEPTION_ERROR_KEY_BY_CODE = {
   receipt_exception_state_conflict: 'shipyardAcceptance.exception.errors.conflict',
   role_forbidden: 'shipyardAcceptance.exception.errors.forbidden',
 };
+
+// B67 / D-37: the quality verdict is a manual entry on an OPEN exception line.
+// The backend accepts non-negative numbers with at most three decimals and, when
+// the line has a planned quantity, `accepted + rejected <= planned`; both rules
+// are also enforced here so a wrong number never leaves the browser.
+const LINE_QUANTITY_PATTERN = /^\d+(\.\d{1,3})?$/;
+
+const EXCEPTION_LINE_ERROR_KEY_BY_CODE = {
+  receipt_exception_line_quantity_invalid:
+    'shipyardAcceptance.exception.lineEdit.errors.overPlanned',
+  receipt_exception_state_conflict: 'shipyardAcceptance.exception.lineEdit.errors.closed',
+  receipt_exception_line_not_found: 'shipyardAcceptance.exception.lineEdit.errors.notFound',
+  role_forbidden: 'shipyardAcceptance.exception.lineEdit.errors.forbidden',
+};
+
+function lineQuantityText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
 
 // `short_delivery` is `planned - received`; a negative value means the manifest
 // was over-delivered and must not be coloured or labelled as a shortfall.
@@ -325,6 +351,14 @@ export default function ShipyardAcceptance() {
   const [closeError, setCloseError] = useState('');
   const [backfillConfirmOpen, setBackfillConfirmOpen] = useState(false);
   const [backfillBusy, setBackfillBusy] = useState(false);
+
+  // B67: manual quality verdict on one OPEN exception material line.
+  const [lineEdit, setLineEdit] = useState(null);
+  const [lineAccepted, setLineAccepted] = useState('');
+  const [lineRejected, setLineRejected] = useState('');
+  const [lineReason, setLineReason] = useState('');
+  const [lineBusy, setLineBusy] = useState(false);
+  const [lineError, setLineError] = useState('');
 
   // Switching warehouse clears synchronously during render, before the new
   // warehouse's rows can be shown or clicked.
@@ -1069,6 +1103,119 @@ export default function ShipyardAcceptance() {
     }
   }
 
+  function openLineEdit(line) {
+    setLineEdit(line);
+    setLineAccepted(lineQuantityText(line?.accepted_quantity));
+    setLineRejected(lineQuantityText(line?.rejected_quantity));
+    setLineReason(line?.rejected_reason || '');
+    setLineError('');
+  }
+
+  function dismissLineEdit() {
+    if (lineBusy) return;
+    setLineEdit(null);
+    setLineAccepted('');
+    setLineRejected('');
+    setLineReason('');
+    setLineError('');
+  }
+
+  async function submitLineEdit() {
+    if (!lineEdit || lineBusy || !warehouseId || !exceptionDetailId) return;
+    const warehouseAtStart = warehouseId;
+    const accepted = lineAccepted.trim();
+    const rejected = lineRejected.trim();
+    const reason = lineReason.trim();
+    setLineError('');
+
+    for (const value of [accepted, rejected]) {
+      if (value && !LINE_QUANTITY_PATTERN.test(value)) {
+        setLineError(t('shipyardAcceptance.exception.lineEdit.errors.invalidQuantity'));
+        return;
+      }
+    }
+
+    // `planned_quantity` is null on a material line whose material never matched
+    // the manifest; the backend then skips the sum rule, so the page does too.
+    const planned = lineEdit.planned_quantity;
+    if (planned !== null && planned !== undefined && planned !== '') {
+      const total = (accepted ? Number(accepted) : Number(lineEdit.accepted_quantity) || 0)
+        + (rejected ? Number(rejected) : Number(lineEdit.rejected_quantity) || 0);
+      if (total > Number(planned)) {
+        setLineError(t('shipyardAcceptance.exception.lineEdit.errors.overPlanned', {
+          planned: String(planned),
+        }));
+        return;
+      }
+    }
+
+    // Only the fields the operator actually changed travel; the backend keeps
+    // the stored value of anything omitted.
+    const originalAccepted = lineQuantityText(lineEdit.accepted_quantity);
+    const originalRejected = lineQuantityText(lineEdit.rejected_quantity);
+    const originalReason = lineEdit.rejected_reason || '';
+    const body = {};
+    if (accepted && accepted !== originalAccepted) body.accepted_quantity = Number(accepted);
+    if (rejected && rejected !== originalRejected) body.rejected_quantity = Number(rejected);
+    if (reason !== originalReason) body.rejected_reason = reason;
+
+    if (Object.keys(body).length === 0) {
+      setLineError(t('shipyardAcceptance.exception.lineEdit.errors.noChange'));
+      return;
+    }
+
+    setLineBusy(true);
+    try {
+      const response = await api.patch(
+        '/shipyard/inbound/receipt-exceptions/'
+        + `${encodeURIComponent(exceptionDetailId)}/lines/`
+        + `${encodeURIComponent(lineEdit.line_id)}?warehouse_id=${warehouseId}`,
+        body,
+      );
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      if (response?.ok) {
+        setLineEdit(null);
+        setLineAccepted('');
+        setLineRejected('');
+        setLineReason('');
+        setExceptionNotice({
+          type: 'success',
+          message: t('shipyardAcceptance.exception.lineEdit.success'),
+        });
+        refreshExceptions();
+        setExceptionDetailNonce((value) => value + 1);
+        return;
+      }
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+      const key = data?.error ? EXCEPTION_LINE_ERROR_KEY_BY_CODE[data.error] : null;
+      if (key) {
+        setLineError(t(key));
+        return;
+      }
+      if (response?.status === 409) {
+        setLineError(t('shipyardAcceptance.exception.lineEdit.errors.closed'));
+        return;
+      }
+      setLineError(
+        response?.status === 404
+          ? t('shipyardAcceptance.exception.lineEdit.errors.notFound')
+          : response?.status === 403
+            ? t('shipyardAcceptance.exception.lineEdit.errors.forbidden')
+            : t('shipyardAcceptance.exception.lineEdit.errors.generic'),
+      );
+    } catch {
+      if (warehouseIdRef.current !== warehouseAtStart) return;
+      setLineError(t('shipyardAcceptance.exception.lineEdit.errors.generic'));
+    } finally {
+      setLineBusy(false);
+    }
+  }
+
   async function runBackfill() {
     if (!warehouseId || backfillBusy) return;
     const warehouseAtStart = warehouseId;
@@ -1524,6 +1671,7 @@ export default function ShipyardAcceptance() {
                         <th>{t('shipyardAcceptance.exception.totals.accepted')}</th>
                         <th>{t('shipyardAcceptance.exception.totals.rejected')}</th>
                         <th>{t('shipyardAcceptance.itemColumns.unqualified_reason')}</th>
+                        <th />
                       </tr>
                     </thead>
                     <tbody>
@@ -1536,6 +1684,17 @@ export default function ShipyardAcceptance() {
                           <td className="mono">{displayValue(line?.accepted_quantity)}</td>
                           <td className="mono">{displayValue(line?.rejected_quantity)}</td>
                           <td>{displayValue(line?.rejected_reason)}</td>
+                          <td>
+                            {exceptionDetail?.status === 'OPEN' && line?.line_id && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() => openLineEdit(line)}
+                              >
+                                {t('shipyardAcceptance.exception.lineEdit.action')}
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1576,6 +1735,84 @@ export default function ShipyardAcceptance() {
               )}
             </>
           )}
+        </Modal>
+      )}
+
+      {lineEdit && (
+        <Modal
+          title={t('shipyardAcceptance.exception.lineEdit.title', {
+            deliveryNoteNo: lineEdit.delivery_note_no || '—',
+          })}
+          onClose={dismissLineEdit}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={dismissLineEdit}
+                disabled={lineBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={submitLineEdit}
+                disabled={lineBusy}
+              >
+                {lineBusy
+                  ? t('shipyardAcceptance.exception.lineEdit.submitting')
+                  : t('shipyardAcceptance.exception.lineEdit.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">
+            {t('shipyardAcceptance.exception.lineEdit.hint')}
+          </p>
+          {lineError && (
+            <div role="alert" className="form-error">
+              {lineError}
+            </div>
+          )}
+          <div className="detail-grid detail-grid-2col">
+            <span className="detail-label">
+              {t('shipyardAcceptance.exception.totals.planned')}
+            </span>
+            <span className="mono">{displayValue(lineEdit.planned_quantity)}</span>
+          </div>
+          <label>
+            <span>{t('shipyardAcceptance.exception.lineEdit.accepted')}</span>
+            <input
+              type="text"
+              className="form-input"
+              inputMode="decimal"
+              aria-label={t('shipyardAcceptance.exception.lineEdit.accepted')}
+              value={lineAccepted}
+              onChange={(event) => setLineAccepted(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>{t('shipyardAcceptance.exception.lineEdit.rejected')}</span>
+            <input
+              type="text"
+              className="form-input"
+              inputMode="decimal"
+              aria-label={t('shipyardAcceptance.exception.lineEdit.rejected')}
+              value={lineRejected}
+              onChange={(event) => setLineRejected(event.target.value)}
+            />
+          </label>
+          <label>
+            <span>{t('shipyardAcceptance.exception.lineEdit.reason')}</span>
+            <textarea
+              className="form-input"
+              aria-label={t('shipyardAcceptance.exception.lineEdit.reason')}
+              placeholder={t('shipyardAcceptance.exception.lineEdit.reasonPlaceholder')}
+              value={lineReason}
+              onChange={(event) => setLineReason(event.target.value)}
+            />
+          </label>
         </Modal>
       )}
 

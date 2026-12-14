@@ -2574,9 +2574,31 @@
       "resolution": {
         "REPLENISHED": "Replenished",
         "ACCEPTED": "Accepted",
+        "QUARANTINED": "Quarantined",
         "RETURNED": "Returned",
         "ADJUSTED": "Adjusted",
         "none": "Not resolved"
+      },
+      "lineEdit": {
+        "action": "Edit",
+        "title": "Edit quality verdict · {{deliveryNoteNo}}",
+        "accepted": "Accepted quantity",
+        "rejected": "Rejected quantity",
+        "reason": "Rejection reason",
+        "reasonPlaceholder": "Enter the rejection reason (optional)",
+        "hint": "This only records the numbers: accepted + rejected cannot exceed the planned quantity. To quarantine the rejected stock, use the inventory screen.",
+        "submit": "Save",
+        "submitting": "Saving…",
+        "success": "Quality verdict updated.",
+        "errors": {
+          "invalidQuantity": "Quantity is not valid → enter a non-negative number with at most three decimals.",
+          "overPlanned": "Accepted + rejected exceeds the planned quantity {{planned}} → adjust and save again.",
+          "noChange": "Nothing changed → edit one field before saving.",
+          "closed": "This receipt exception is closed → refresh to check its status.",
+          "notFound": "That line does not belong to this exception → refresh and try again.",
+          "forbidden": "Your account may not edit quality verdicts → ask an administrator for access.",
+          "generic": "Saving failed → try again."
+        }
       },
       "detail": {
         "title": "Receipt Exception {{manifestNo}}",
@@ -3388,6 +3410,39 @@
         "generic": "The action failed → try again."
       }
     },
+    "quarantine": {
+      "column": "Quarantine",
+      "pass": "Pass to stock",
+      "reject": "Reject",
+      "passTitle": "Quarantine · pass to stock {{ticketNo}}",
+      "rejectTitle": "Quarantine · reject {{ticketNo}}",
+      "note": "The decision writes a stock ledger row with this reason and cannot be undone.",
+      "reasonIn": "Quarantine reason:",
+      "bin": "Target bin",
+      "binPlaceholder": "Choose the target bin",
+      "reason": "Decision reason",
+      "reasonPlaceholder": "Enter the reason for this decision",
+      "noBins": "This warehouse has no normal bin available → configure a non-quarantine bin in zones and bins first.",
+      "submitPass": "Confirm return to stock",
+      "submitReject": "Confirm rejection",
+      "submitting": "Submitting…",
+      "success": {
+        "pass": "The stock is back in normal stock.",
+        "reject": "The ticket was rejected back to the factory."
+      },
+      "errors": {
+        "reasonRequired": "A decision reason is required → fill it in before submitting.",
+        "reasonTooLong": "The reason cannot exceed 500 characters → shorten it and try again.",
+        "binRequired": "Choose the target bin → select one before submitting.",
+        "binInvalid": "That bin is not in a normal area → choose another bin.",
+        "binNotFound": "The target bin does not exist → refresh and choose again.",
+        "stateConflict": "The ticket status does not allow this decision → refresh to check it.",
+        "notFound": "The ticket does not exist → refresh and try again.",
+        "forbidden": "Your account may not decide quarantined stock → ask an administrator for access.",
+        "generic": "The decision failed → try again.",
+        "binsLoad": "Loading bins failed → try again."
+      }
+    },
     "statusOptions": {
       "EXPECTED": "EXPECTED",
       "PARTIAL": "PARTIAL",
@@ -3395,7 +3450,8 @@
       "ALLOCATED": "ALLOCATED",
       "OUTBOUND": "OUTBOUND",
       "CANCELLED": "CANCELLED",
-      "EXCEPTION": "EXCEPTION"
+      "EXCEPTION": "EXCEPTION",
+      "QUARANTINED": "QUARANTINED"
     },
     "errors": {
       "generic": "Could not load shipyard inventory → try again.",

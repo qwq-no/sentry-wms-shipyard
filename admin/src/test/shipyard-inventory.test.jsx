@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -1447,5 +1447,121 @@ describe('ShipyardInventory temporary storage', () => {
         '该库位定置给 H9302 号船，本次有 1 票（H9301）不属于该船，确定继续？',
       ),
     ).toBeInTheDocument();
+  });
+
+  // --- B67 quarantine exits (D-38) ------------------------------------------
+
+  const quarantinedTicket = {
+    ...ticketPayload,
+    ticket_id: 't-q',
+    ticket_no: 'TK-Q',
+    status: 'QUARANTINED',
+    quarantine_reason: '外观划伤',
+    quarantined_at: '2026-12-10T08:00:00',
+  };
+
+  async function openQuarantineDialog(decision) {
+    mockApi({ items: [quarantinedTicket, ticketPayload], total: 2 });
+    await renderLoaded();
+    const row = screen.getByText('TK-Q').closest('tr');
+    fireEvent.click(within(row).getByRole('button', {
+      name: decision === 'PASS' ? '合格回库' : '退厂',
+    }));
+    const title = decision === 'PASS'
+      ? '隔离处置 · 合格回库 TK-Q'
+      : '隔离处置 · 退厂 TK-Q';
+    const heading = await screen.findByRole('heading', { name: title });
+    return heading.closest('.modal');
+  }
+
+  it('只有隔离待检的行显示「合格回库」「退厂」，其它行没有', async () => {
+    mockApi({ items: [quarantinedTicket, ticketPayload], total: 2 });
+    await renderLoaded();
+
+    const quarantinedRow = screen.getByText('TK-Q').closest('tr');
+    expect(within(quarantinedRow).getByRole('button', { name: '合格回库' }))
+      .toBeInTheDocument();
+    expect(within(quarantinedRow).getByRole('button', { name: '退厂' })).toBeInTheDocument();
+
+    const normalRow = screen.getByText('TK-001').closest('tr');
+    expect(within(normalRow).queryByRole('button', { name: '合格回库' })).toBeNull();
+    expect(within(normalRow).queryByRole('button', { name: '退厂' })).toBeNull();
+  });
+
+  it('合格回库未选库位不发请求，选了以后 body 带 decision/reason/bin_id 并刷新列表', async () => {
+    const dialog = await openQuarantineDialog('PASS');
+    const listCallsBefore = listPathCalls().length;
+    api.post.mockResolvedValue(okPost({ ticket: { ticket_id: 't-q', status: 'IN_STOCK' } }));
+
+    fireEvent.change(within(dialog).getByLabelText('处置原因'), {
+      target: { value: '质检通过' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认回库' }));
+
+    expect(await within(dialog).findByText('请选择目标库位 → 选一个再提交。'))
+      .toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.change(await within(dialog).findByLabelText('目标库位'), {
+      target: { value: '6' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认回库' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls[0]).toEqual([
+      '/shipyard/inbound/tickets/t-q/quarantine/release',
+      { decision: 'PASS', reason: '质检通过', bin_id: 6 },
+    ]);
+    expect(await screen.findByText('已合格回库。')).toBeInTheDocument();
+    await waitFor(() => expect(listPathCalls().length).toBeGreaterThan(listCallsBefore));
+  });
+
+  it('退厂不请求库位，body 只有 decision 与 reason', async () => {
+    const dialog = await openQuarantineDialog('REJECT');
+    api.post.mockResolvedValue(okPost({ ticket: { ticket_id: 't-q', status: 'CANCELLED' } }));
+
+    expect(binsPathCalls()).toHaveLength(0);
+    expect(within(dialog).queryByLabelText('目标库位')).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('处置原因'), {
+      target: { value: '供应商拉回' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认退厂' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls[0]).toEqual([
+      '/shipyard/inbound/tickets/t-q/quarantine/release',
+      { decision: 'REJECT', reason: '供应商拉回' },
+    ]);
+    expect(await screen.findByText('已退厂。')).toBeInTheDocument();
+  });
+
+  it('409 状态不符与 400 库位非法各用本地文案，不回显后端原文', async () => {
+    const dialog = await openQuarantineDialog('PASS');
+    fireEvent.change(within(dialog).getByLabelText('处置原因'), {
+      target: { value: '质检通过' },
+    });
+    fireEvent.change(await within(dialog).findByLabelText('目标库位'), {
+      target: { value: '6' },
+    });
+
+    api.post.mockResolvedValueOnce(failedPost('quarantine_state_conflict', 409));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认回库' }));
+    expect(await within(dialog).findByText('票货当前状态不能处置 → 刷新后查看状态。'))
+      .toBeInTheDocument();
+
+    api.post.mockResolvedValueOnce(failedPost('quarantine_release_bin_invalid', 400));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认回库' }));
+    expect(await within(dialog).findByText('目标库位不是普通区库位 → 重选库位。'))
+      .toBeInTheDocument();
+    expect(within(dialog).queryByText('quarantine_release_bin_invalid')).toBeNull();
+  });
+
+  it('只读角色看不到隔离处置列', async () => {
+    authState.role = 'VIEWER';
+    mockApi({ items: [quarantinedTicket], total: 1 });
+    await renderLoaded();
+
+    expect(screen.queryByRole('button', { name: '合格回库' })).toBeNull();
+    expect(screen.queryByText('隔离处置')).toBeNull();
   });
 });

@@ -6,7 +6,17 @@ import DataTable from '../components/DataTable.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
 
-const ZONE_TYPES = ['RECEIVING', 'STORAGE', 'PICKING', 'STAGING', 'SHIPPING'];
+// B67 / D-38: `QUARANTINE` must be selectable here, otherwise a warehouse has
+// no quarantine zone and the quarantine endpoint answers `quarantine_zone_missing`.
+// Codes are shown verbatim, exactly like the five types above them.
+const ZONE_TYPES = [
+  'RECEIVING',
+  'STORAGE',
+  'PICKING',
+  'STAGING',
+  'SHIPPING',
+  'QUARANTINE',
+];
 
 export default function Zones() {
   const { t } = useTranslation();
