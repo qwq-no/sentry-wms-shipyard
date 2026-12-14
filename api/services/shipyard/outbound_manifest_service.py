@@ -49,6 +49,12 @@ from services.shipyard.errors import (
     ShipyardValidationError,
     WarehouseNotFoundError,
 )
+# D-36: the order detail lists its handovers; the payload shape is shared with
+# the upload endpoint so the UI renders both paths identically.
+from services.shipyard.outbound_handover_service import (
+    handover_payload,
+    photo_summary,
+)
 from services.shipyard.outbound_manifest_parser import parse_outbound_workbook
 
 _BINDING_FIELD_LABELS = {
@@ -1881,6 +1887,47 @@ def get_outbound_order_payload(
         ),
         {"outbound_order_id": outbound_order_id},
     ).fetchone()
+    handovers = db.execute(
+        text(
+            """
+            SELECT h.handover_id, h.received_by, h.received_at, h.note,
+                   h.created_by, h.created_at,
+                   p.photo_id, p.photo_kind, p.tag_suffix, p.file_name,
+                   p.content_type, p.file_size, p.file_sha256,
+                   p.uploaded_by, p.created_at AS photo_created_at,
+                   p.purged_at, p.voided_at, p.void_reason
+              FROM shipyard_outbound_handovers h
+              LEFT JOIN shipyard_photos p ON p.photo_id = h.photo_id
+             WHERE h.outbound_order_id = :outbound_order_id
+             ORDER BY h.received_at DESC, h.created_at DESC, h.handover_id
+            """
+        ),
+        {"outbound_order_id": outbound_order_id},
+    ).fetchall()
+    handover_payloads = [
+        handover_payload(
+            row,
+            photo_summary(
+                photo_id=row.photo_id,
+                photo_kind=row.photo_kind,
+                tag_suffix=row.tag_suffix,
+                file_name=row.file_name,
+                content_type=row.content_type,
+                file_size=row.file_size,
+                file_sha256=row.file_sha256,
+                uploaded_by=row.uploaded_by,
+                # The photo's own timestamp, aliased in the SELECT above so it
+                # cannot collide with the handover's created_at.
+                created_at=row.photo_created_at,
+                purged_at=row.purged_at,
+                voided_at=row.voided_at,
+                void_reason=row.void_reason,
+            )
+            if row.photo_id
+            else None,
+        )
+        for row in handovers
+    ]
     return {
         "order": {
             "outbound_order_id": str(order.outbound_order_id),
@@ -1910,6 +1957,7 @@ def get_outbound_order_payload(
         "lines": line_payloads,
         "tasks": task_payloads,
         "returns": return_payloads,
+        "handovers": handover_payloads,
         "summary": {
             "line_count": len(lines),
             "task_count": len(tasks),
@@ -2001,3 +2049,4 @@ def list_outbound_orders(
             for row in rows
         ]
     }
+

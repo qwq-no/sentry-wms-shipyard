@@ -3573,3 +3573,88 @@ CREATE TRIGGER shipyard_photos_append_only
     BEFORE UPDATE OR DELETE ON shipyard_photos
     FOR EACH ROW EXECUTE FUNCTION shipyard_photos_append_only();
 
+
+-- mig 105: receiver handover (回单签收, B63 / D-36).
+-- A handover photo is order-level, so `ticket_id` may be NULL and
+-- `outbound_order_id` carries the anchor; one photo must hang off one of the
+-- two. `HANDOVER` joins the photo kinds and, like the three exception photos,
+-- is watermarked (D-35). Repeated back-fill is allowed: the newest
+-- `received_at` is the current handover, hence no UNIQUE constraint.
+
+ALTER TABLE shipyard_photos
+    ALTER COLUMN ticket_id DROP NOT NULL;
+
+ALTER TABLE shipyard_photos
+    ADD COLUMN IF NOT EXISTS outbound_order_id UUID
+        REFERENCES shipyard_outbound_orders(outbound_order_id)
+        ON DELETE RESTRICT;
+
+DO $$
+BEGIN
+    ALTER TABLE shipyard_photos
+        DROP CONSTRAINT IF EXISTS shipyard_photo_anchor;
+    ALTER TABLE shipyard_photos
+        ADD CONSTRAINT shipyard_photo_anchor
+        CHECK (ticket_id IS NOT NULL OR outbound_order_id IS NOT NULL);
+END $$;
+
+COMMENT ON COLUMN shipyard_photos.outbound_order_id IS
+    'D-36: order-level photo (HANDOVER). ticket_id is NULL for these rows.';
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_photo_outbound_order
+    ON shipyard_photos (outbound_order_id, created_at)
+    WHERE outbound_order_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION shipyard_photos_outbound_anchor_immutable()
+RETURNS trigger AS $$
+BEGIN
+    IF NEW.outbound_order_id IS DISTINCT FROM OLD.outbound_order_id THEN
+        RAISE EXCEPTION
+            'shipyard_photos.outbound_order_id is immutable (D-35/D-36)'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS shipyard_photos_outbound_anchor ON shipyard_photos;
+CREATE TRIGGER shipyard_photos_outbound_anchor
+    BEFORE UPDATE ON shipyard_photos
+    FOR EACH ROW EXECUTE FUNCTION shipyard_photos_outbound_anchor_immutable();
+
+DO $$
+BEGIN
+    ALTER TABLE shipyard_photos
+        DROP CONSTRAINT IF EXISTS shipyard_photo_kind;
+    ALTER TABLE shipyard_photos
+        ADD CONSTRAINT shipyard_photo_kind
+        CHECK (photo_kind IN (
+            'PALLET', 'GROUP', 'AREA', 'DIFFERENCE', 'LOADING', 'EXCEPTION',
+            'HANDOVER'
+        ));
+END $$;
+
+CREATE TABLE IF NOT EXISTS shipyard_outbound_handovers (
+    handover_id      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    warehouse_id     INT NOT NULL REFERENCES warehouses(warehouse_id),
+    outbound_order_id UUID NOT NULL
+                         REFERENCES shipyard_outbound_orders(outbound_order_id)
+                         ON DELETE RESTRICT,
+    received_by      VARCHAR(100) NOT NULL,
+    received_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    note             VARCHAR(500),
+    photo_id         UUID REFERENCES shipyard_photos(photo_id)
+                         ON DELETE RESTRICT,
+    created_by       VARCHAR(100) NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT shipyard_outbound_handover_received_by
+        CHECK (btrim(received_by) <> ''),
+    CONSTRAINT shipyard_outbound_handover_note
+        CHECK (note IS NULL OR btrim(note) <> '')
+);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_order
+    ON shipyard_outbound_handovers (outbound_order_id, received_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_warehouse
+    ON shipyard_outbound_handovers (warehouse_id, created_at);

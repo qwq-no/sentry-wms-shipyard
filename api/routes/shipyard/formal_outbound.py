@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from io import BytesIO
 
 from flask import g, jsonify, request, send_file
@@ -29,6 +30,7 @@ from services.shipyard.errors import (
     PhotoPurgedError,
     WarehouseNotFoundError,
 )
+from services.shipyard.outbound_handover_service import create_handover
 from services.shipyard.outbound_manifest_parser import (
     OutboundManifestParseError,
 )
@@ -640,6 +642,121 @@ def create_shipyard_outbound_return(outbound_order_id, validated):
             returned_by=g.current_user["username"],
         )
     )
+
+
+@shipyard_bp.post("/outbound/orders/<uuid:outbound_order_id>/handovers")
+@require_auth
+@require_shipyard_roles(*FORMAL_OUTBOUND_MOBILE_ROLES)
+@require_admin_or_page_permission(OUTBOUND_PAGE)
+@with_db
+def create_shipyard_outbound_handover(outbound_order_id):
+    """Record the receiver's signature for a loaded order (回单签收, D-36).
+
+    The photo is optional: the signature itself is the fact, the photo of the
+    signed paper is the evidence. D-36 allows repeated back-fill, so a second
+    call simply adds another handover instead of conflicting with the first.
+    """
+    if not request.mimetype.startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 提交签收",
+            }
+        ), 415
+
+    current = get_outbound_order_payload(
+        g.db,
+        outbound_order_id=str(outbound_order_id),
+    )
+    ok, denied = check_warehouse_access(current["order"]["warehouse_id"])
+    if not ok:
+        return denied
+
+    received_by = (request.form.get("received_by") or "").strip()
+    if not received_by:
+        return jsonify(
+            {
+                "error": "received_by_required",
+                "message": "签收人不能为空",
+            }
+        ), 400
+    if len(received_by) > 100:
+        return jsonify(
+            {
+                "error": "received_by_too_long",
+                "message": "签收人最长 100 个字符",
+            }
+        ), 400
+
+    note = (request.form.get("note") or "").strip() or None
+    if note is not None and len(note) > 500:
+        return jsonify(
+            {
+                "error": "note_too_long",
+                "message": "备注最长 500 个字符",
+            }
+        ), 400
+
+    received_at_raw = (request.form.get("received_at") or "").strip()
+    try:
+        received_at = _parse_received_at(received_at_raw) if received_at_raw else None
+    except ValueError:
+        return jsonify(
+            {
+                "error": "invalid_received_at",
+                "message": "received_at 必须是 ISO8601 时间，例如 2026-12-14T15:00:00+08:00",
+            }
+        ), 400
+
+    # B62: the same decodability gate as every other photo upload, so an
+    # unparseable image is rejected before anything is written (415).
+    upload = None
+    uploaded = request.files.get("file")
+    if uploaded is not None and uploaded.filename:
+        try:
+            content = read_upload_bytes(uploaded)
+            content_type = detect_image_content_type(content)
+            ensure_decodable(content, content_type)
+        except UploadTooLargeError as exc:
+            return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+        except UnsupportedImageError as exc:
+            return jsonify({"error": "unsupported_file_type", "message": str(exc)}), 415
+        upload = {
+            "content": content,
+            "content_type": content_type,
+            "file_name": safe_upload_name(
+                uploaded.filename,
+                fallback="outbound-handover",
+            ),
+        }
+
+    return jsonify(
+        create_handover(
+            g.db,
+            outbound_order_id=str(outbound_order_id),
+            received_by=received_by,
+            received_at=received_at,
+            note=note,
+            upload=upload,
+            created_by=g.current_user["username"],
+        )
+    ), 201
+
+
+def _parse_received_at(value: str) -> datetime:
+    """Parse the optional ISO8601 `received_at` form field.
+
+    A trailing `Z` is normalised to `+00:00` (Python 3.11 accepts both, but the
+    explicit form keeps the intent readable). A value *without* an offset is
+    read as UTC: the server cannot know which plant the phone stands in, and
+    guessing a local zone would silently shift the timestamp. Clients should
+    send an offset, which the document example does.
+    """
+    normalised = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+    parsed = datetime.fromisoformat(normalised)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
 
 
 @shipyard_bp.get("/outbound/photos/<uuid:photo_id>")

@@ -597,7 +597,9 @@ def get_outbound_photo(db, *, photo_id: str) -> dict[str, Any]:
                    created_at, purged_at, voided_at, void_reason
               FROM shipyard_photos
              WHERE photo_id = :photo_id
-               AND outbound_task_id IS NOT NULL
+               -- D-36: a handover photo has no task; its anchor is the order.
+               AND (outbound_task_id IS NOT NULL
+                    OR outbound_order_id IS NOT NULL)
             """
         ),
         {"photo_id": photo_id},
@@ -607,7 +609,8 @@ def get_outbound_photo(db, *, photo_id: str) -> dict[str, Any]:
     return {
         **_photo_payload(row),
         "warehouse_id": row.warehouse_id,
-        "ticket_id": str(row.ticket_id),
+        # NULL for a handover photo: it hangs off the order, not the ticket.
+        "ticket_id": str(row.ticket_id) if row.ticket_id else None,
         "file_bytes": bytes(row.file_bytes) if row.file_bytes else None,
     }
 

@@ -755,7 +755,18 @@ def test_detail_payload_lists_the_return_and_marks_the_ticket(
     before = client.get(ORDERS_URL.format(order_id=order_id), headers=auth_headers)
     assert before.status_code == 200, before.get_json()
     before_body = before.get_json()
-    assert set(before_body) == {"order", "lines", "tasks", "returns", "summary"}
+    # B63 / D-36 added the top-level `handovers` list (the receiver's signature,
+    # independent of the loading confirmation), so the detail now carries six
+    # top-level keys; the other five and every nested key are unchanged.
+    assert set(before_body) == {
+        "order",
+        "lines",
+        "tasks",
+        "returns",
+        "handovers",
+        "summary",
+    }
+    assert before_body["handovers"] == []
     assert before_body["returns"] == []
     before_line = before_body["lines"][0]
     before_task = before_body["tasks"][0]
