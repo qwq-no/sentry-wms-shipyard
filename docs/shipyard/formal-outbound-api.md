@@ -301,6 +301,9 @@ OCR 服务未配置或暂时不可用时，照片和 `FAILED` 识别记录仍会
 出库单详情新增顶层 `returns[]`（`return_id`/`ticket_id`/`ticket_no`/`quantity`/`reason`/
 `returned_by`/`created_at`）与逐票的 `returned` 标记。
 
+托盘口径：退回只把该票**确实出库**（`OUTBOUND`）的托盘恢复为 `STORED`；
+`EXCEPTION` 托（码头标了错件/破损）的标记会保留，`EXPECTED`/`RECEIVED` 的托不会被动。
+
 ## 微信小程序
 
 `miniprogram/` 提供：
