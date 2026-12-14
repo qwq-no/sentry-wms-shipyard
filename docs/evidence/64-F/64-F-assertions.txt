@@ -102,9 +102,9 @@ function pad(value) {
   return String(value).padStart(2, '0');
 }
 
-// `value` is any Date-parsable ISO-8601 string (with `Z`, with an offset, or
-// without a zone — the last one is read by Date as local time, matching how the
-// backend serialises naive timestamps).
+// `value` is any Date-parsable ISO-8601 string. The backend serialises its
+// TIMESTAMPTZ columns with an explicit offset (or `Z`), so the moment is
+// unambiguous and only the display zone is fixed here.
 function formatBeijing(value) {
   if (!value) return '';
   const time = new Date(value).getTime();
