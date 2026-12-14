@@ -60,6 +60,7 @@ from services.shipyard.label_recognition_service import (
     save_label_recognition,
 )
 from services.shipyard.manifest_service import get_manifest_payload
+from services.shipyard.photo_watermark import watermark_photo
 from services.shipyard.ticket_split_service import (
     apply_ticket_splits,
     plan_ticket_splits,
@@ -438,6 +439,15 @@ def _photo_payload(row) -> dict[str, Any]:
         "content_type": row.content_type,
         "file_size": row.file_size,
         "file_sha256": row.file_sha256,
+        # B61: the verify endpoint calls the same digest "sha256"; expose both so
+        # the detail payload and the verify response agree without dropping the
+        # long-standing key. `purged_at` is set once the retention purge cleared
+        # the bytes (D-39).
+        "sha256": row.file_sha256,
+        "purged_at": _iso(row.purged_at),
+        # D-40: a mistaken upload is marked here; its bytes are kept.
+        "voided_at": _iso(row.voided_at),
+        "void_reason": row.void_reason,
         "uploaded_by": row.uploaded_by,
         "created_at": _iso(row.created_at),
     }
@@ -613,6 +623,15 @@ def save_ticket_photo(
             {"content_type": content_type},
         )
     suffix = _normalize_suffix(tag_suffix)
+    # D-35: burn the watermark before hashing, so `file_sha256` covers exactly
+    # the bytes a reader will get back.
+    content = watermark_photo(
+        db,
+        content=content,
+        content_type=content_type,
+        warehouse_id=context.warehouse_id,
+        actor=uploaded_by,
+    )
     row = db.execute(
         text(
             """
@@ -627,7 +646,7 @@ def save_ticket_photo(
             RETURNING photo_id, ticket_id, warehouse_id, receipt_id,
                       pallet_id, tag_suffix, photo_kind, file_name,
                       content_type, file_size, file_sha256, uploaded_by,
-                      created_at
+                      created_at, purged_at, voided_at, void_reason
             """
         ),
         {
@@ -783,7 +802,8 @@ def get_photo(db, *, photo_id: str) -> dict[str, Any]:
             SELECT photo_id, ticket_id, warehouse_id, receipt_id,
                    pallet_id, tag_suffix, photo_kind, file_name,
                    content_type, file_size, file_sha256, file_bytes,
-                   uploaded_by, created_at
+                   uploaded_by, created_at, purged_at, voided_at,
+                   void_reason
               FROM shipyard_photos
              WHERE photo_id = :photo_id
             """
@@ -797,7 +817,8 @@ def get_photo(db, *, photo_id: str) -> dict[str, Any]:
     payload["ticket_id"] = str(row.ticket_id)
     payload["receipt_id"] = str(row.receipt_id) if row.receipt_id else None
     payload["pallet_id"] = str(row.pallet_id) if row.pallet_id else None
-    payload["file_bytes"] = bytes(row.file_bytes)
+    # D-39: the retention purge leaves the row behind without bytes.
+    payload["file_bytes"] = bytes(row.file_bytes) if row.file_bytes else None
     return payload
 
 

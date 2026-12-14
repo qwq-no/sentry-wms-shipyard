@@ -16,7 +16,7 @@ from schemas.shipyard import (
     ReceiveTicketRequest,
     ShortageReportRequest,
 )
-from services.shipyard.errors import PalletValidationError
+from services.shipyard.errors import PalletValidationError, PhotoPurgedError
 from services.shipyard.label_mismatch_service import (
     try_record_label_mismatch,
 )
@@ -151,6 +151,13 @@ def download_shipyard_photo(photo_id):
     ok, denied = check_warehouse_access(photo["warehouse_id"])
     if not ok:
         return denied
+    if photo["file_bytes"] is None:
+        # D-39: the row (and its hash) survive the retention purge, the bytes do
+        # not; 410 tells the client "gone on purpose" instead of a 500.
+        raise PhotoPurgedError(
+            "照片原图已按保留期清理（元数据与哈希仍可查）",
+            {"photo_id": photo["photo_id"], "purged_at": photo["purged_at"]},
+        )
     return send_file(
         BytesIO(photo["file_bytes"]),
         mimetype=photo["content_type"],

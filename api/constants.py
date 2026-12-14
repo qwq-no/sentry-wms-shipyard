@@ -472,6 +472,10 @@ ACTION_SHIPYARD_RECEIPT_EXCEPTION_UPDATED = "SHIPYARD_RECEIPT_EXCEPTION_UPDATED"
 ACTION_SHIPYARD_RECEIPT_EXCEPTION_CLOSED = "SHIPYARD_RECEIPT_EXCEPTION_CLOSED"
 # D-23: one audit row per rejected receipt whose label fields did not match.
 ACTION_SHIPYARD_LABEL_MISMATCHED = "SHIPYARD_LABEL_MISMATCHED"
+# D-39: one audit row per manual retention purge (photo count + freed bytes).
+ACTION_SHIPYARD_PHOTO_PURGED = "SHIPYARD_PHOTO_PURGED"
+# D-40: one audit row per mistaken upload marked void (bytes are kept).
+ACTION_SHIPYARD_PHOTO_VOIDED = "SHIPYARD_PHOTO_VOIDED"
 
 # mig 061: source of truth for the per-page web-admin
 # permission grid. Keys MATCH the React admin URL slugs so the sidebar

@@ -96,6 +96,19 @@ class PhotoNotFoundError(ShipyardNotFoundError):
     code = "photo_not_found"
 
 
+class PhotoPurgedError(ShipyardServiceError):
+    """The bytes of this photo were cleared by the retention purge (D-39)."""
+
+    code = "photo_purged"
+    status_code = 410
+
+
+class PhotoAlreadyVoidedError(ShipyardConflictError):
+    """A mistaken upload can only be voided once (D-40)."""
+
+    code = "photo_already_voided"
+
+
 class ShortageStateError(ShipyardStateError):
     code = "shortage_state_conflict"
 

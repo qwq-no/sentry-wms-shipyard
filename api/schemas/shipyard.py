@@ -665,3 +665,36 @@ class BackfillReceiptExceptionsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     warehouse_id: int = Field(..., gt=0)
+
+
+class PurgeShipyardPhotosRequest(BaseModel):
+    """Clear the bytes of photos past the retention window (D-39, B61).
+
+    ``confirm`` is a literal so an accidental POST without the operator typing
+    the word cannot wipe a photo library. ``limit`` guards the blast radius of
+    one call; the service clamps it to 1..1000 with a 200 default.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: Literal["PURGE"]
+    limit: int | None = Field(None, gt=0, le=1000)
+
+class VoidShipyardPhotoRequest(BaseModel):
+    """Mark a mistaken upload as void (D-40, B61).
+
+    The bytes stay: a voided photo is still readable and its digest still
+    matches, so the record survives while the upload is marked as a mistake.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_void_reason(cls, value: str) -> str:
+        reason = value.strip()
+        if not reason:
+            raise ValueError("必须填写作废原因")
+        return reason

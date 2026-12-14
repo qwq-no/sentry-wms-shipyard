@@ -26,6 +26,7 @@ from services.shipyard.errors import (
     OutboundExceptionRoleError,
     OutboundManifestNoConflictError,
     OutboundManifestStateError,
+    PhotoPurgedError,
     WarehouseNotFoundError,
 )
 from services.shipyard.outbound_manifest_parser import (
@@ -507,6 +508,9 @@ def upload_outbound_exception_photo(task_id):
         content=content,
         uploaded_by=g.current_user["username"],
         photo_kind=photo_kind,
+        # D-35: the three exception photos carry the burned-in provenance
+        # watermark; the plain label-recognition upload above does not.
+        watermark=True,
     )
     photo = payload["photo"]
     return jsonify(
@@ -645,6 +649,12 @@ def download_outbound_photo(photo_id):
     ok, denied = check_warehouse_access(photo["warehouse_id"])
     if not ok:
         return denied
+    if photo["file_bytes"] is None:
+        # D-39: bytes cleared by the retention purge; the row and hash remain.
+        raise PhotoPurgedError(
+            "照片原图已按保留期清理（元数据与哈希仍可查）",
+            {"photo_id": photo["photo_id"], "purged_at": photo["purged_at"]},
+        )
     return send_file(
         BytesIO(photo["file_bytes"]),
         mimetype=photo["content_type"],

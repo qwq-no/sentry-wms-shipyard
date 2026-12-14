@@ -62,6 +62,7 @@ from services.shipyard.label_recognition_service import (
 from services.shipyard.outbound_manifest_service import (
     get_outbound_order_payload,
 )
+from services.shipyard.photo_watermark import watermark_photo
 from utils.uploads import MAX_UPLOAD_BYTES
 
 ALLOWED_PHOTO_CONTENT_TYPES = {
@@ -262,6 +263,13 @@ def _photo_payload(row) -> dict[str, Any]:
         "content_type": row.content_type,
         "file_size": row.file_size,
         "file_sha256": row.file_sha256,
+        # B61: same alias as the receipt photo payload; `purged_at` is stamped
+        # when the retention purge clears the bytes (D-39).
+        "sha256": row.file_sha256,
+        "purged_at": _iso(row.purged_at),
+        # D-40: a mistaken upload is marked here; its bytes are kept.
+        "voided_at": _iso(row.voided_at),
+        "void_reason": row.void_reason,
         "uploaded_by": row.uploaded_by,
         "created_at": _iso(row.created_at),
     }
@@ -277,6 +285,7 @@ def save_outbound_task_photo(
     content: bytes,
     uploaded_by: str,
     photo_kind: str = SHIPYARD_PHOTO_PALLET,
+    watermark: bool = False,
 ) -> dict[str, Any]:
     context = _task_context(db, task_id)
     if context is None:
@@ -325,6 +334,16 @@ def save_outbound_task_photo(
             "照片格式必须是 JPEG、PNG 或 WebP",
             {"content_type": content_type},
         )
+    # D-35: only the three exception photos are evidence of a released pallet;
+    # the ordinary label-recognition photo keeps its original bytes.
+    if watermark:
+        content = watermark_photo(
+            db,
+            content=content,
+            content_type=content_type,
+            warehouse_id=context.warehouse_id,
+            actor=uploaded_by,
+        )
     row = db.execute(
         text(
             """
@@ -339,7 +358,8 @@ def save_outbound_task_photo(
             RETURNING photo_id, ticket_id, warehouse_id, receipt_id,
                       pallet_id, tag_suffix, photo_kind, file_name,
                       content_type, file_size, file_sha256, uploaded_by,
-                      outbound_task_id, outbound_confirmation_id, created_at
+                      outbound_task_id, outbound_confirmation_id, created_at,
+                      purged_at, voided_at, void_reason
             """
         ),
         {
@@ -574,7 +594,7 @@ def get_outbound_photo(db, *, photo_id: str) -> dict[str, Any]:
                    outbound_task_id, outbound_confirmation_id,
                    tag_suffix, photo_kind, file_name, content_type,
                    file_size, file_sha256, file_bytes, uploaded_by,
-                   created_at
+                   created_at, purged_at, voided_at, void_reason
               FROM shipyard_photos
              WHERE photo_id = :photo_id
                AND outbound_task_id IS NOT NULL
@@ -588,7 +608,7 @@ def get_outbound_photo(db, *, photo_id: str) -> dict[str, Any]:
         **_photo_payload(row),
         "warehouse_id": row.warehouse_id,
         "ticket_id": str(row.ticket_id),
-        "file_bytes": bytes(row.file_bytes),
+        "file_bytes": bytes(row.file_bytes) if row.file_bytes else None,
     }
 
 

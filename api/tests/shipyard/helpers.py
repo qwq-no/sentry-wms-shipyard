@@ -33,6 +33,7 @@ def ensure_outbound_schema():
         for name in (
             "102_shipyard_outbound_returns.sql",
             "103_shipyard_ticket_active_task.sql",
+            "104_shipyard_photo_governance.sql",
         ):
             cursor.execute((migrations / name).read_text(encoding="utf-8"))
     finally:
