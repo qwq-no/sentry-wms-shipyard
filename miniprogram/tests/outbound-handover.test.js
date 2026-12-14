@@ -337,6 +337,26 @@ test('403 and a broken network each get a local message', async () => {
   );
 });
 
+test('timestamps render in Beijing time even when the process runs in another zone', async () => {
+  const { page } = setup({
+    details: loadedDetail({
+      tasks: [{
+        task_id: 'task-1',
+        status: 'OUTBOUND',
+        confirmation: { outbound_by: '李四', outbound_at: '2026-12-14T06:05:00Z' },
+      }],
+      handovers: [handoverRecord({ received_at: '2026-12-14T07:20:00Z' })],
+    }),
+  });
+  await page.openOrder('order-load');
+  await settle();
+
+  assert.equal(page.data.selectedOrder.tasks[0].outbound_at_text, '12-14 14:05');
+  assert.equal(page.data.selectedOrder.handovers[0].time_text, '12-14 15:20');
+  assert.equal(page.data.latestHandoverText, '已签收：张三 · 12-14 15:20');
+  assert.equal(page.data.selectedOrder.order.loading.loaded_at_text, '12-14 15:00');
+});
+
 test('records list the sign-off and an authenticated photo download can be previewed', async () => {
   const { page, state } = setup({
     details: loadedDetail({
@@ -357,6 +377,7 @@ test('records list the sign-off and an authenticated photo download can be previ
   );
   assert.equal(state.downloads[0].header.Authorization, 'Bearer t');
   assert.equal(page.data.latestHandoverText, '已签收：张三 · 12-14 15:20');
+  assert.equal(page.data.selectedOrder.order.loading.loaded_at_text, '12-14 15:00');
   assert.equal(page.data.selectedOrder.handovers[0].local_path, '/tmp/handover.jpg');
 
   page.previewHandoverPhoto({ currentTarget: { dataset: { id: 'handover-1' } } });

@@ -72,7 +72,7 @@
         {{item.can_outbound ? '开始整票出库' : '查看核销记录'}}
       </button>
       <view wx:if="{{item.confirmation}}" class="confirmation">
-        {{item.confirmation.outbound_by}} · {{item.confirmation.outbound_at}}
+        {{item.confirmation.outbound_by}} · {{item.confirmation.outbound_at_text}}
       </view>
     </view>
 
@@ -86,7 +86,7 @@
     </view>
     <view wx:elif="{{selectedOrder.order.status === 'LOADED'}}">
       <view class="loading-done">
-        已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at}} 确认装车
+        已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at_text}} 确认装车
       </view>
       <view wx:if="{{latestHandoverText}}" class="handover-latest">{{latestHandoverText}}</view>
       <view wx:if="{{canHandover}}" class="sticky-actions">

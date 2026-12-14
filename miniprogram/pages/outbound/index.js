@@ -1,5 +1,6 @@
 const { request, upload } = require('../../utils/request');
 const { getApiBase, requireSession } = require('../../utils/session');
+const { formatBeijing } = require('../../utils/time');
 const {
   clearSubmissionKey,
   getOrCreateSubmissionKey,
@@ -40,16 +41,34 @@ function canRecordHandover(session) {
   return HANDOVER_ROLES.includes(role);
 }
 
-function padNumber(value) {
-  return String(value).padStart(2, '0');
-}
-
-function handoverTimeText(value) {
-  if (!value) return '';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return `${padNumber(parsed.getMonth() + 1)}-${padNumber(parsed.getDate())} `
-    + `${padNumber(parsed.getHours())}:${padNumber(parsed.getMinutes())}`;
+// One decorator for both entry paths (`openOrder` and the loading confirmation
+// response) so every timestamp on this page — loading time, task confirmation
+// time and handover time — goes through the same Beijing formatter.
+function decorateDetail(data) {
+  const loading = data.order.loading
+    ? {
+      ...data.order.loading,
+      loaded_at_text: formatBeijing(data.order.loading.loaded_at),
+    }
+    : data.order.loading;
+  const tasks = (data.tasks || []).map((task) => ({
+    ...task,
+    status_label: STATUS_LABELS[task.status] || task.status,
+    status_class: statusClass(task.status),
+    suffix_text: (task.expected_tag_suffixes || []).join('、'),
+    can_outbound: task.status === 'PENDING',
+    batch_text: (task.pallets || [])[0]?.batch_no || '—',
+    outbound_at_text: task.confirmation
+      ? formatBeijing(task.confirmation.outbound_at)
+      : '',
+  }));
+  const handovers = (data.handovers || []).map((item) => ({
+    ...item,
+    time_text: formatBeijing(item.received_at),
+    has_photo: Boolean(item.photo && item.photo.photo_id),
+    local_path: '',
+  }));
+  return { ...data, order: { ...data.order, loading }, tasks, handovers };
 }
 
 // The handover endpoint only accepts multipart/form-data (it answers 415 to
@@ -189,21 +208,8 @@ Page({
       const data = await request({
         path: `/shipyard/outbound/mobile/orders/${orderId}`,
       });
-      const tasks = (data.tasks || []).map((task) => ({
-        ...task,
-        status_label: STATUS_LABELS[task.status] || task.status,
-        status_class: statusClass(task.status),
-        suffix_text: (task.expected_tag_suffixes || []).join('、'),
-        can_outbound: task.status === 'PENDING',
-        batch_text: (task.pallets || [])[0]?.batch_no || '—',
-      }));
-      const handovers = (data.handovers || []).map((item) => ({
-        ...item,
-        time_text: handoverTimeText(item.received_at),
-        has_photo: Boolean(item.photo && item.photo.photo_id),
-        local_path: '',
-      }));
-      const selectedOrder = { ...data, tasks, handovers };
+      const selectedOrder = decorateDetail(data);
+      const { handovers } = selectedOrder;
       const latestHandoverText = handovers.length
         ? `已签收：${handovers[0].received_by} · ${handovers[0].time_text}`
         : '';
@@ -462,21 +468,19 @@ Page({
           });
           clearSubmissionKey(submissionScope);
           wx.showToast({ title: '装车已确认', icon: 'success' });
+          const selectedOrder = decorateDetail(data);
+          const { handovers } = selectedOrder;
           this.setData({
-            selectedOrder: {
-              ...data,
-              tasks: data.tasks.map((task) => ({
-                ...task,
-                status_label: STATUS_LABELS[task.status] || task.status,
-                status_class: statusClass(task.status),
-                suffix_text: (task.expected_tag_suffixes || []).join('、'),
-                can_outbound: task.status === 'PENDING',
-                batch_text: (task.pallets || [])[0]?.batch_no || '—',
-              })),
-            },
+            selectedOrder,
             selectedOrderId: data.order.outbound_order_id,
             loadingUncertain: false,
+            canHandover: canRecordHandover(this.data.session)
+              && data.order.status === 'LOADED',
+            latestHandoverText: handovers.length
+              ? `已签收：${handovers[0].received_by} · ${handovers[0].time_text}`
+              : '',
           });
+          this.downloadHandoverPhotos(handovers);
           await this.loadOrders();
         } catch (error) {
           if (isAmbiguousSubmissionError(error)) {
