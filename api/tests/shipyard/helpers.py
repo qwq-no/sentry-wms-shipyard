@@ -214,6 +214,32 @@ def first_bin():
     return row
 
 
+def mark_pallet_status(ticket_id, status, *, limit=1):
+    """Force the first ``limit`` pallets of a ticket into ``status``.
+
+    The dock flags individual pallets (wrong part / damaged) as ``EXCEPTION``;
+    that flag has to survive a return-to-stock or a reversal restock, so tests
+    need a way to plant it before the state change.
+    """
+    conn = get_raw_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """
+        UPDATE shipyard_pallet_units
+           SET status = %s
+         WHERE pallet_id IN (
+               SELECT pallet_id
+                 FROM shipyard_pallet_units
+                WHERE ticket_id = %s
+                ORDER BY tag_suffix
+                LIMIT %s
+         )
+        """,
+        (status, ticket_id, limit),
+    )
+    cur.close()
+
+
 def create_binding(client, headers, ship_no, drawing="D-001"):
     response = client.post(
         "/api/shipyard/bindings",

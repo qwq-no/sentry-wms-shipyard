@@ -19,6 +19,7 @@ from db_test_context import get_raw_connection
 from shipyard.helpers import (
     PNG_BYTES,
     ensure_outbound_schema,
+    mark_pallet_status,
     outbound_manifest_bytes,
     upload_outbound_manifest,
 )
@@ -382,6 +383,46 @@ def test_a_restocked_ticket_can_be_allocated_and_shipped_again(
         "RESTOCK",
         "OUTBOUND",
     ]
+
+
+def test_return_keeps_an_exception_pallet_flagged(
+    client, auth_headers, monkeypatch
+):
+    flow = _loaded_order(client, auth_headers, monkeypatch)
+    ticket_id = flow["ticket"]["ticket_id"]
+    # The dock flags one pallet as an exception (wrong part / damaged) while the
+    # rest of the ticket ships normally.
+    mark_pallet_status(ticket_id, "EXCEPTION")
+
+    response = _return(
+        client, auth_headers, flow["order"]["outbound_order_id"], ticket_id
+    )
+
+    assert response.status_code == 200, response.get_json()
+    # Only the pallet that actually shipped comes back as STORED; the exception
+    # flag is a physical fact about the goods, not a property of the shipment.
+    assert _pallets(ticket_id) == [("EXCEPTION", 1), ("STORED", 1)]
+
+
+def test_restock_keeps_an_exception_pallet_flagged(
+    client, auth_headers, monkeypatch
+):
+    flow = _outbound_ticket(client, auth_headers, monkeypatch)
+    ticket_id = flow["ticket"]["ticket_id"]
+    mark_pallet_status(ticket_id, "EXCEPTION")
+    reversal = _reverse(client, auth_headers, flow["task"]["task_id"]).get_json()[
+        "reversal"
+    ]
+
+    response = client.post(
+        RESTOCK_URL.format(reversal_id=reversal["reversal_id"]),
+        json={"note": "重新上架"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200, response.get_json()
+    assert response.get_json()["ticket"]["status"] == "IN_STOCK"
+    assert _pallets(ticket_id) == [("EXCEPTION", 1), ("STORED", 1)]
 
 
 def test_the_ticket_keeps_both_tasks_as_history(

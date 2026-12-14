@@ -394,6 +394,12 @@ SHIPYARD_OUTBOUND_MANIFEST_CONFIRMED = "CONFIRMED"
 SHIPYARD_OUTBOUND_MANIFEST_VOID = "VOID"
 SHIPYARD_OUTBOUND_TASK_PENDING = "PENDING"
 SHIPYARD_OUTBOUND_TASK_OUTBOUND = "OUTBOUND"
+# Same spelling as the ticket's EXCEPTION but a different meaning: the ticket
+# value says "goods are under exception handling", this one is only kept in the
+# active-task set as a defensive net for historical rows. Nothing in the code
+# base writes it today -- a reversal resolves to REVERSED and a return to
+# RETURNED -- so treat it as a reserved value: do not delete it, do not start
+# emitting it without a product decision.
 SHIPYARD_OUTBOUND_TASK_EXCEPTION = "EXCEPTION"
 SHIPYARD_OUTBOUND_TASK_REVERSED = "REVERSED"
 # D-33: the ticket came back to stock, so its task is history, not live work.

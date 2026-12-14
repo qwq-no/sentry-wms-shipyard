@@ -24,6 +24,9 @@
     python tools/e2e_shipyard_smoke.py                    # 只读预览
     python tools/e2e_shipyard_smoke.py --apply            # 真正跑四条链
     python tools/e2e_shipyard_smoke.py --apply --ticket-id <uuid>
+
+`--apply` 默认只允许指向本机回环（127.0.0.1 / localhost / ::1），
+写远端环境必须显式加 `--allow-remote`。
 """
 
 from __future__ import annotations
@@ -46,6 +49,11 @@ from decimal import Decimal, InvalidOperation
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8")
     except (OSError, ValueError):
         pass
 
@@ -1213,6 +1221,23 @@ def _production_sources(container: str) -> list[str]:
     return sources
 
 
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def loopback_host(base_url: str) -> bool:
+    """True only for this machine: 127.0.0.1 / localhost / ::1."""
+    host = urllib.parse.urlsplit(base_url).hostname or ""
+    return host.lower() in LOOPBACK_HOSTS
+
+
+def print_apply_banner(args) -> None:
+    """Loud banner so a real write run is never mistaken for a dry-run."""
+    line = "!" * 72
+    print(line)
+    print(f"!! APPLY（会写库）· 目标 {args.base_url} · 仓库 {args.warehouse_id} · --apply")
+    print(line)
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         description="船厂出库端到端冒烟（A 装车闸门 / B 退回入库 / C 再出库 / D 撤销链）",
@@ -1223,8 +1248,14 @@ def parse_args(argv):
         action="store_true",
         help="真正写库；不加则只读预览（默认）",
     )
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="允许 --apply 指向非本机地址（默认拒绝，防止误写远端库）",
+    )
     parser.add_argument("--base-url", default="http://127.0.0.1:5000")
     parser.add_argument("--username", default="demo_shipyard_manager")
+    # 仅本地演示账号的口令（不是生产凭据，生产环境由部署注入）。
     parser.add_argument("--password", default="ShipyardDemo2026!")
     parser.add_argument("--warehouse-id", type=int, default=1)
     parser.add_argument("--ticket-id", default=None,
@@ -1245,11 +1276,20 @@ def parse_args(argv):
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    if args.apply and not loopback_host(args.base_url) and not args.allow_remote:
+        print(
+            f"拒绝：--apply 只允许指向本机（127.0.0.1 / localhost / ::1），"
+            f"当前是 {args.base_url}；确认要写远端环境请显式加 --allow-remote。",
+            file=sys.stderr,
+        )
+        return 2
     mode = "APPLY（会写库）" if args.apply else "DRY-RUN（只读）"
     print("=" * 72)
     print(f"B58 船厂出库端到端冒烟 · {mode}")
     print(f"目标 {args.base_url} · 仓库 {args.warehouse_id} · 账号 {args.username}")
     print("=" * 72)
+    if args.apply:
+        print_apply_banner(args)
 
     for source in _production_sources(args.db_container):
         if source.endswith("=production"):

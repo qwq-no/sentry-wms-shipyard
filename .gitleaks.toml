@@ -53,6 +53,7 @@ regexes = [
   '''b49-evidence-ae44580c-c6a4-4c1a-ae62-dba7d42caa37''',
   '''b49-evidence-25319be1-9ea5-4997-8210-b7cd5540b524''',
   # NOTE(merge wang -> main): 前两条（REPLACE_WITH_64_HEX_CHARACTERS、
-  # pickup-outbound-test-001）在 origin/main 的 c8abb1f 里已经加过，
-  # 合并时本文件必然冲突；解法是两边条目取并集，不要删任何一条。
+  # pickup-outbound-test-001）在 c8abb1f 里已经加过；该提交目前只在
+  # origin/codex/feat-shipyard-prelaunch-20261109 上（不在 origin/main）。
+  # 那条分支合进来时本文件必然冲突；解法是两边条目取并集，不要删任何一条。
 ]

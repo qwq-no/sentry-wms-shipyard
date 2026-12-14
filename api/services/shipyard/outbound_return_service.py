@@ -30,6 +30,7 @@ from constants import (
     SHIPYARD_OUTBOUND_TASK_OUTBOUND,
     SHIPYARD_OUTBOUND_TASK_PENDING,
     SHIPYARD_OUTBOUND_TASK_RETURNED,
+    SHIPYARD_PALLET_OUTBOUND,
     SHIPYARD_PALLET_STORED,
     SHIPYARD_TICKET_IN_STOCK,
     SHIPYARD_TICKET_OUTBOUND,
@@ -385,17 +386,23 @@ def create_outbound_return(
                 "active_statuses": _ACTIVE_TASK_STATUSES,
             },
         )
+    # D-33: the ticket's live task becomes history and its pallets are back on
+    # the floor. Both are needed before the normal allocation can pick it up.
+    # Only pallets that actually left the warehouse (OUTBOUND) are restored:
+    # an EXCEPTION pallet was flagged at the dock (wrong part / damaged) and
+    # its flag must survive the return, so it is deliberately left alone.
     restored_pallets = db.execute(
         text(
             """
             UPDATE shipyard_pallet_units
                SET status = :stored, updated_at = NOW()
              WHERE ticket_id = :ticket_id
-               AND status <> :stored
+               AND status = :outbound
             """
         ),
         {
             "stored": SHIPYARD_PALLET_STORED,
+            "outbound": SHIPYARD_PALLET_OUTBOUND,
             "ticket_id": str(ticket.ticket_id),
         },
     ).rowcount
