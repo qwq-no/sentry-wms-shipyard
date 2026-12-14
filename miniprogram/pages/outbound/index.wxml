@@ -84,7 +84,7 @@
         {{loadingUncertain ? '重试确认整单装车' : '确认整单装车'}}
       </button>
     </view>
-    <block wx:elif="{{selectedOrder.order.status === 'LOADED'}}">
+    <view wx:elif="{{selectedOrder.order.status === 'LOADED'}}">
       <view class="loading-done">
         已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at}} 确认装车
       </view>
@@ -94,7 +94,7 @@
           登记签收
         </button>
       </view>
-    </block>
+    </view>
     <view wx:elif="{{selectedOrder.summary.shortage_line_count > 0}}" class="notice">
       该出库单仍有库存缺口，补齐前不能确认整单装车。
     </view>
