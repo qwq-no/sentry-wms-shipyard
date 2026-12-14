@@ -82,6 +82,7 @@ from routes.shipyard import (  # noqa: F401
     inventory,
     outbound_reversal,
     photo_governance,
+    quarantine,
     receipt_exceptions,
     receipts,
     reports,

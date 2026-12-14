@@ -22,6 +22,7 @@ from middleware.db import with_db
 from schemas.shipyard import (
     BackfillReceiptExceptionsRequest,
     CloseReceiptExceptionRequest,
+    UpdateReceiptExceptionLineRequest,
 )
 from services.shipyard.receipt_exception_service import (
     EXCEPTION_STATUSES,
@@ -29,15 +30,20 @@ from services.shipyard.receipt_exception_service import (
     close_exception,
     get_exception,
     list_exceptions,
+    update_exception_line,
 )
 from utils.validation import validate_body
 
 from . import require_shipyard_roles, shipyard_bp
+from .receipts import RECEIPT_WRITE_ROLES
 
 _DEFAULT_LIMIT = 50
 _MAX_LIMIT = 200
 
 EXCEPTION_WRITE_ROLES = ("SHIPYARD_MANAGER",)
+# D-37: the quality verdict is entered on the acceptance screen, i.e. by the
+# same people who receive the cargo (the closing decision stays manager-only).
+EXCEPTION_LINE_EDIT_ROLES = RECEIPT_WRITE_ROLES
 
 
 def _invalid(code: str, **details):
@@ -151,6 +157,35 @@ def close_inbound_receipt_exception(exception_id, validated):
             resolution=validated.resolution,
             note=validated.note,
             closed_by=g.current_user["username"],
+        )
+    )
+
+
+@shipyard_bp.patch(
+    "/inbound/receipt-exceptions/<uuid:exception_id>/lines/<uuid:line_id>"
+)
+@require_auth
+@require_shipyard_roles(*EXCEPTION_LINE_EDIT_ROLES)
+@require_admin_or_page_permission("inbound")
+@validate_body(UpdateReceiptExceptionLineRequest)
+@with_db
+def update_inbound_receipt_exception_line(exception_id, line_id, validated):
+    warehouse_id = _query_warehouse_id()
+    if warehouse_id is None:
+        return _invalid("invalid_warehouse_id")
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        update_exception_line(
+            g.db,
+            warehouse_id=warehouse_id,
+            exception_id=str(exception_id),
+            line_id=str(line_id),
+            accepted_quantity=validated.accepted_quantity,
+            rejected_quantity=validated.rejected_quantity,
+            rejected_reason=validated.rejected_reason,
+            actor=g.current_user["username"],
         )
     )
 

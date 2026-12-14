@@ -24,6 +24,7 @@ from sqlalchemy import text
 from constants import (
     ACTION_SHIPYARD_RECEIPT_EXCEPTION_CLOSED,
     ACTION_SHIPYARD_RECEIPT_EXCEPTION_CREATED,
+    ACTION_SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED,
     ACTION_SHIPYARD_RECEIPT_EXCEPTION_UPDATED,
     SHIPYARD_MANIFEST_CONFIRMED,
     SHIPYARD_MANIFEST_PARTIAL,
@@ -33,8 +34,11 @@ from constants import (
 )
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
+    ReceiptExceptionLineNotFoundError,
+    ReceiptExceptionLineQuantityError,
     ReceiptExceptionNotFoundError,
     ReceiptExceptionStateError,
+    ShipyardValidationError,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -934,6 +938,155 @@ def close_exception(
     )
     db.commit()
     return get_exception(db, warehouse_id=warehouse_id, exception_id=exception_id)
+
+
+def update_exception_line(
+    db,
+    *,
+    warehouse_id: int,
+    exception_id: str,
+    line_id: str,
+    accepted_quantity: Decimal | None = None,
+    rejected_quantity: Decimal | None = None,
+    rejected_reason: str | None = None,
+    actor: str,
+) -> dict[str, Any]:
+    """Manually record the quality verdict on one exception line (D-37, B66).
+
+    Only an open exception may be edited. The numbers are *bookkeeping*: this
+    endpoint writes no ticket, no stock and no ledger row. Splitting the
+    rejected share into quarantine is the separate quarantine endpoint -- record
+    first, then split.
+
+    ``accepted + rejected <= planned`` is checked when the line has a planned
+    quantity (a MATERIAL line whose material never matched the manifest has
+    none); a missing field keeps its stored value, so a client can patch just
+    the rejected count.
+    """
+
+    exception = _exception_row(
+        db,
+        warehouse_id=warehouse_id,
+        exception_id=exception_id,
+        for_update=True,
+    )
+    if exception.status != SHIPYARD_RECEIPT_EXCEPTION_OPEN:
+        raise ReceiptExceptionStateError(
+            "差异单已关闭，不能再改数量",
+            {
+                "exception_id": str(exception.exception_id),
+                "status": exception.status,
+            },
+        )
+
+    line = db.execute(
+        text(
+            """
+            SELECT line_id, line_kind, planned_quantity, accepted_quantity,
+                   rejected_quantity, rejected_reason, ticket_id
+              FROM shipyard_receipt_exception_lines
+             WHERE line_id = :line_id
+               AND exception_id = :exception_id
+             FOR UPDATE
+            """
+        ),
+        {"line_id": line_id, "exception_id": exception_id},
+    ).fetchone()
+    if line is None:
+        raise ReceiptExceptionLineNotFoundError(
+            "差异单行不存在", {"line_id": line_id, "exception_id": exception_id}
+        )
+
+    if accepted_quantity is None and rejected_quantity is None and rejected_reason is None:
+        raise ShipyardValidationError(
+            "至少提供一个要修改的字段",
+            {"line_id": line_id, "fields": ["accepted_quantity", "rejected_quantity", "rejected_reason"]},
+        )
+
+    old = {
+        "accepted_quantity": _decimal_text(line.accepted_quantity),
+        "rejected_quantity": _decimal_text(line.rejected_quantity),
+        "rejected_reason": line.rejected_reason,
+    }
+    new_accepted = (
+        Decimal(accepted_quantity)
+        if accepted_quantity is not None
+        else _quantity(line.accepted_quantity)
+    )
+    new_rejected = (
+        Decimal(rejected_quantity)
+        if rejected_quantity is not None
+        else _quantity(line.rejected_quantity)
+    )
+    new_reason = (
+        rejected_reason if rejected_reason is not None else line.rejected_reason
+    )
+
+    planned = _quantity(line.planned_quantity)
+    if planned is not None:
+        total = (new_accepted or Decimal("0")) + (new_rejected or Decimal("0"))
+        if total > planned:
+            raise ReceiptExceptionLineQuantityError(
+                "合格数量与不合格数量之和不能超过计划数量",
+                {
+                    "line_id": line_id,
+                    "planned_quantity": _decimal_text(planned),
+                    "accepted_quantity": _decimal_text(new_accepted),
+                    "rejected_quantity": _decimal_text(new_rejected),
+                    "sum": _decimal_text(total),
+                },
+            )
+
+    db.execute(
+        text(
+            """
+            UPDATE shipyard_receipt_exception_lines
+               SET accepted_quantity = :accepted_quantity,
+                   rejected_quantity = :rejected_quantity,
+                   rejected_reason = :rejected_reason
+             WHERE line_id = :line_id
+            """
+        ),
+        {
+            "accepted_quantity": new_accepted,
+            "rejected_quantity": new_rejected,
+            "rejected_reason": new_reason,
+            "line_id": line_id,
+        },
+    )
+    write_audit_log(
+        db,
+        action_type=ACTION_SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED,
+        entity_type="shipyard_receipt_exception_line",
+        entity_id=0,
+        user_id=actor,
+        warehouse_id=warehouse_id,
+        details={
+            "exception_id": exception_id,
+            "manifest_id": str(exception.manifest_id),
+            "manifest_no": exception.manifest_no,
+            "line_id": line_id,
+            "line_kind": line.line_kind,
+            "ticket_id": str(line.ticket_id) if line.ticket_id else None,
+            "old": old,
+            "new": {
+                "accepted_quantity": _decimal_text(new_accepted),
+                "rejected_quantity": _decimal_text(new_rejected),
+                "rejected_reason": new_reason,
+            },
+        },
+    )
+    db.commit()
+
+    updated = db.execute(
+        text(f"{_LINE_SELECT} WHERE line_id = :line_id"),  # nosec B608
+        {"line_id": line_id},
+    ).fetchone()
+    return {
+        "exception_id": exception_id,
+        "status": exception.status,
+        "line": _line_payload(updated),
+    }
 
 
 def backfill(db, *, warehouse_id: int, actor: str) -> dict[str, int]:

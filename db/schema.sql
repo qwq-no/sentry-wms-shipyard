@@ -3658,3 +3658,52 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_order
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_warehouse
     ON shipyard_outbound_handovers (warehouse_id, created_at);
+
+-- mig 106: rejected-quantity quarantine (不合格隔离待检, B66 / D-37, D-38).
+-- The rejected share of an arrival becomes its own ticket in `QUARANTINED`
+-- state and moves to a `QUARANTINE` zone; the allocation candidates only accept
+-- IN_STOCK/PARTIAL, so quarantined stock cannot ship by accident.
+-- NOTE: cargo tickets have no warehouse column (the warehouse hangs off the
+-- manifest), so the partial index is keyed by the bin of the quarantine zone.
+
+DO $$
+BEGIN
+    ALTER TABLE shipyard_cargo_tickets
+        DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_status;
+    ALTER TABLE shipyard_cargo_tickets
+        ADD CONSTRAINT shipyard_cargo_ticket_status
+        CHECK (status IN (
+            'EXPECTED', 'PARTIAL', 'IN_STOCK', 'ALLOCATED', 'OUTBOUND',
+            'CANCELLED', 'EXCEPTION', 'QUARANTINED'
+        ));
+END $$;
+
+ALTER TABLE shipyard_cargo_tickets
+    ADD COLUMN IF NOT EXISTS quarantined_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS quarantine_reason VARCHAR(500);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'shipyard_cargo_ticket_quarantine_reason'
+    ) THEN
+        ALTER TABLE shipyard_cargo_tickets
+            ADD CONSTRAINT shipyard_cargo_ticket_quarantine_reason
+            CHECK (
+                quarantine_reason IS NULL
+                OR btrim(quarantine_reason) <> ''
+            );
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_quarantine
+    ON shipyard_cargo_tickets (assigned_bin_id, created_at)
+    WHERE status = 'QUARANTINED';
+
+COMMENT ON COLUMN shipyard_cargo_tickets.quarantined_at IS
+    'D-38：进入隔离的时刻；质检合格回库时清空';
+COMMENT ON COLUMN shipyard_cargo_tickets.quarantine_reason IS
+    'D-38：不合格原因，两个出口都保留作历史';
+COMMENT ON INDEX ix_shipyard_cargo_ticket_quarantine IS
+    'D-38：隔离列表（票表无 warehouse_id，按隔离区 bin 走）';

@@ -284,3 +284,58 @@ class ReceiptExceptionNotFoundError(ShipyardNotFoundError):
 
 class ReceiptExceptionStateError(ShipyardStateError):
     code = "receipt_exception_state_conflict"
+
+
+class ReceiptExceptionLineNotFoundError(ShipyardNotFoundError):
+    """The line does not belong to this exception (or does not exist)."""
+
+    code = "receipt_exception_line_not_found"
+
+
+class ReceiptExceptionLineQuantityError(ShipyardValidationError):
+    """D-37: accepted + rejected must fit inside the planned quantity."""
+
+    code = "receipt_exception_line_quantity_invalid"
+    status_code = 400
+
+
+class QuarantineZoneMissingError(ShipyardConflictError):
+    """D-38: no `QUARANTINE` zone with a bin exists in this warehouse.
+
+    Deliberately not a 422/500 and deliberately without a hidden fallback bin:
+    quarantine is a physical place, so an unconfigured warehouse must be fixed
+    in the area configuration instead of parking bad stock somewhere random.
+    """
+
+    code = "quarantine_zone_missing"
+
+
+class QuarantineWouldEmptyTicketError(ShipyardValidationError):
+    """Splitting this quantity off would leave nothing on the source ticket."""
+
+    code = "quarantine_would_empty_ticket"
+    status_code = 400
+
+
+class QuarantineQuantityError(ShipyardValidationError):
+    """The quantity to quarantine is not a positive slice of the on-hand stock."""
+
+    code = "quarantine_quantity_invalid"
+    status_code = 400
+
+
+class QuarantineStateError(ShipyardStateError):
+    """Only a `QUARANTINED` ticket can be released from quarantine."""
+
+    code = "quarantine_state_conflict"
+
+
+class QuarantineReleaseBinError(ShipyardValidationError):
+    """The PASS exit needs an active, non-quarantine bin of the same warehouse."""
+
+    code = "quarantine_release_bin_invalid"
+    status_code = 400
+
+
+class QuarantineReleaseBinNotFoundError(ShipyardNotFoundError):
+    code = "quarantine_release_bin_not_found"

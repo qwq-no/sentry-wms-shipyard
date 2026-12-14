@@ -667,6 +667,66 @@ class BackfillReceiptExceptionsRequest(BaseModel):
     warehouse_id: int = Field(..., gt=0)
 
 
+class QuarantineTicketRequest(BaseModel):
+    """Split the rejected share of a ticket into quarantine (D-37 / D-38)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    quantity: Decimal = Field(..., gt=0, max_digits=18, decimal_places=3)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_quarantine_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
+class QuarantineReleaseRequest(BaseModel):
+    """One of the two quarantine exits (D-38).
+
+    ``PASS`` puts the ticket back into normal stock and needs the normal-area
+    bin it returns to; ``REJECT`` sends it back to the factory (``CANCELLED``).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["PASS", "REJECT"]
+    reason: str = Field(..., min_length=1, max_length=500)
+    bin_id: int | None = Field(None, gt=0)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_release_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
+class UpdateReceiptExceptionLineRequest(BaseModel):
+    """Manual quality-verdict entry on one exception line (D-37).
+
+    Recording the numbers is deliberately separate from quarantining the stock:
+    the operator first writes down what the acceptance sheet missed, then splits
+    the rejected share off with the quarantine endpoint.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    accepted_quantity: Decimal | None = Field(
+        None, ge=0, max_digits=18, decimal_places=3
+    )
+    rejected_quantity: Decimal | None = Field(
+        None, ge=0, max_digits=18, decimal_places=3
+    )
+    rejected_reason: str | None = Field(None, max_length=500)
+
+    @field_validator("rejected_reason")
+    @classmethod
+    def strip_rejected_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        reason = value.strip()
+        return reason or None
+
+
 class PurgeShipyardPhotosRequest(BaseModel):
     """Clear the bytes of photos past the retention window (D-39, B61).
 

@@ -17,6 +17,7 @@ from constants import (
     SHIPYARD_SHORTAGE_NONE,
     SHIPYARD_TICKET_EXPECTED,
     SHIPYARD_TICKET_PARTIAL,
+    SHIPYARD_TICKET_QUARANTINED,
 )
 
 TICKET_STATUSES = (
@@ -27,6 +28,8 @@ TICKET_STATUSES = (
     "OUTBOUND",
     "CANCELLED",
     "EXCEPTION",
+    # D-38: the quarantine list is the normal ticket list filtered by status.
+    SHIPYARD_TICKET_QUARANTINED,
 )
 
 _DEFAULT_LIMIT = 50
@@ -58,6 +61,8 @@ SELECT t.ticket_id,
        t.location_path_snapshot,
        t.temporary_since,
        t.temporary_reason,
+       t.quarantined_at,
+       t.quarantine_reason,
        t.created_at,
        (SELECT COUNT(*)::int
           FROM shipyard_pallet_units p
@@ -247,6 +252,8 @@ def _ticket_payload(row) -> dict[str, Any]:
         "location_path": row.location_path_snapshot,
         "temporary_since": _iso(row.temporary_since),
         "temporary_reason": row.temporary_reason,
+        "quarantined_at": _iso(row.quarantined_at),
+        "quarantine_reason": row.quarantine_reason,
         "created_at": _iso(row.created_at),
     }
 

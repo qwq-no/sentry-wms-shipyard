@@ -357,6 +357,9 @@ SHIPYARD_TICKET_ALLOCATED = "ALLOCATED"
 SHIPYARD_TICKET_OUTBOUND = "OUTBOUND"
 SHIPYARD_TICKET_CANCELLED = "CANCELLED"
 SHIPYARD_TICKET_EXCEPTION = "EXCEPTION"
+# 不合格隔离待检 (B66 / D-37): the rejected share of an arrival lives in its own
+# ticket, in a QUARANTINE zone. Allocation only accepts IN_STOCK/PARTIAL.
+SHIPYARD_TICKET_QUARANTINED = "QUARANTINED"
 
 SHIPYARD_PALLET_RECEIVED = "RECEIVED"
 SHIPYARD_PALLET_STORED = "STORED"
@@ -481,6 +484,17 @@ ACTION_SHIPYARD_LABEL_MISMATCHED = "SHIPYARD_LABEL_MISMATCHED"
 ACTION_SHIPYARD_PHOTO_PURGED = "SHIPYARD_PHOTO_PURGED"
 # D-40: one audit row per mistaken upload marked void (bytes are kept).
 ACTION_SHIPYARD_PHOTO_VOIDED = "SHIPYARD_PHOTO_VOIDED"
+# D-37 / D-38: the rejected share of a ticket was split off into quarantine.
+ACTION_SHIPYARD_TICKET_QUARANTINED = "SHIPYARD_TICKET_QUARANTINED"
+# D-38: a quarantine ticket left the quarantine zone (pass back to stock or
+# reject to the factory). One audit row per decision.
+ACTION_SHIPYARD_TICKET_QUARANTINE_RESOLVED = (
+    "SHIPYARD_TICKET_QUARANTINE_RESOLVED"
+)
+# D-37: a human corrected accepted/rejected quantities on an exception line.
+ACTION_SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED = (
+    "SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED"
+)
 
 # mig 061: source of truth for the per-page web-admin
 # permission grid. Keys MATCH the React admin URL slugs so the sidebar
