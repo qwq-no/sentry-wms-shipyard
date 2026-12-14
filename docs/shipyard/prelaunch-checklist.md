@@ -25,6 +25,8 @@
 - [ ] **2. 生产编排核对** —— `docker-compose.prod.yml` + `docker-compose.ops.yml`（监控/备份 sidecar）
       + `ops/backup.Dockerfile` + `proxy/nginx.conf`。确认：HTTPS 终结位置、证书、CORS 白名单、
       `API_BIND_HOST`/`ADMIN_BIND_HOST` 不对公网直开。负责人：运维。
+- [ ] **2b. 依赖安装链路** —— 本机 `docker compose build api` 曾因 `pypi.org` 不可达失败（B61 记）：
+      部署机必须能装 `api/requirements.txt`（含 `Pillow`），或配好可用镜像源；**镜像源不要写进仓库**。
 - [ ] **3. 数据库迁移窗口** —— 迁移**不能自动回滚**（回滚 = 恢复备份）。需要：窗口、双人复核、
       迁移前后逐表行数比对、失败即回滚的判定线。`db/schema.sql` 空库直建是兜底路径，但**不等于**升级路径。
 - [ ] **4. 首次计划备份 + 隔离恢复** —— 按 `recovery-drill.md` 的流程在生产**同构**环境做一遍，
