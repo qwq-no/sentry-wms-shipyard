@@ -3011,6 +3011,22 @@
       "batchNo": "批次",
       "photoAt": "拍摄时间"
     },
+    "handover": {
+      "none": "未登记签收",
+      "summary": "已签收：{{receivedBy}} · {{receivedAt}}",
+      "recordsTitle": "签收记录",
+      "readOnlyNote": "签收由现场在小程序登记，管理端只读。",
+      "columns": {
+        "receivedBy": "签收人",
+        "receivedAt": "签收时间",
+        "note": "备注",
+        "photo": "回单照片"
+      },
+      "photoView": "查看",
+      "photoTitle": "回单照片",
+      "photoNote": "签收人 {{receivedBy}} 上传的回单照片。",
+      "photoAt": "上传时间"
+    },
     "page": {
       "title": "船厂正式出库",
       "warehouseRequired": "请先在顶部选择仓库。",

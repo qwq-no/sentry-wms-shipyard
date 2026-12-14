@@ -46,16 +46,36 @@ const FORMAL_STATUS = {
   RETURNED: 'shipyardOutbound.status.RETURNED',
 };
 
+// D-36: business times are shown in Beijing time (fixed UTC+8), not in the
+// machine's zone. Same approach as the mini program's `formatBeijing`: shift
+// the instant and read the UTC parts, because `toLocaleString` with a
+// `timeZone` option is not reliable on every runtime.
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+
 function formatTime(value) {
   if (!value) return '—';
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : parsed.toLocaleString('zh-CN', { hour12: false });
+  if (Number.isNaN(parsed.getTime())) return value;
+  const shifted = new Date(parsed.getTime() + BEIJING_OFFSET_MS);
+  const pad = (number) => String(number).padStart(2, '0');
+  const date = `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}`;
+  return `${date} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
 }
 
 function palletPhotos(task) {
   return (task.pallets || []).filter((pallet) => pallet.photo_id);
+}
+
+// D-36: a handover may be recorded more than once, so the detail shows the
+// newest receipt in the header and keeps every record in the table below.
+// The backend already orders them newest-first; sorting again keeps the UI
+// right for any caller and costs nothing for the handful of rows involved.
+function handoverRecords(detail) {
+  return [...(detail?.handovers || [])].sort(
+    (left, right) => (
+      (Date.parse(right.received_at) || 0) - (Date.parse(left.received_at) || 0)
+    ),
+  );
 }
 
 async function requireJson(response, fallback) {
@@ -201,6 +221,7 @@ export default function ShipyardOutbound() {
   const [returnBusy, setReturnBusy] = useState(false);
   const [returnKey, setReturnKey] = useState('');
   const [photoTask, setPhotoTask] = useState(null);
+  const [handoverPhoto, setHandoverPhoto] = useState(null);
   const [failedPhotoIds, setFailedPhotoIds] = useState({});
   const [manualOpen, setManualOpen] = useState(false);
   // Parent manifest detail when the manual dialog is opened as 「生成变更单」;
@@ -271,6 +292,13 @@ export default function ShipyardOutbound() {
       return true;
     });
   })();
+
+  // The newest receipt wins the header line; the table below keeps them all.
+  const formalHandovers = handoverRecords(selectedFormalOrder);
+  const latestHandover = formalHandovers[0] || null;
+  // Signatures belong to the loaded state (they are recorded on site once the
+  // truck is loaded), so the section only shows for LOADED orders.
+  const showHandovers = selectedFormalOrder?.order?.status === 'LOADED';
 
   const refreshFormalWorkspace = useCallback(async () => {
     if (!warehouseId) {
@@ -519,6 +547,14 @@ export default function ShipyardOutbound() {
   function closeTaskPhotos() {
     setPhotoTask(null);
     setFailedPhotoIds({});
+  }
+
+  function openHandoverPhoto(record) {
+    setHandoverPhoto(record);
+  }
+
+  function closeHandoverPhoto() {
+    setHandoverPhoto(null);
   }
 
   function markPhotoFailed(photoId) {
@@ -1431,6 +1467,17 @@ export default function ShipyardOutbound() {
                 })}
                 {' · '}
                 <Status value={selectedFormalOrder.order.status} />
+                {showHandovers && (
+                  <>
+                    {' · '}
+                    {latestHandover
+                      ? t('shipyardOutbound.handover.summary', {
+                        receivedBy: latestHandover.received_by,
+                        receivedAt: formatTime(latestHandover.received_at),
+                      })
+                      : t('shipyardOutbound.handover.none')}
+                  </>
+                )}
               </p>
             </div>
             {canWrite && selectedFormalOrder.order.status === 'LOADED' && (
@@ -1560,6 +1607,47 @@ export default function ShipyardOutbound() {
               </div>
             </div>
           )}
+          {showHandovers && (
+            <div style={{ marginTop: 16 }}>
+              <h4>{t('shipyardOutbound.handover.recordsTitle')}</h4>
+              <p className="settings-note">
+                {t('shipyardOutbound.handover.readOnlyNote')}
+              </p>
+              {!!formalHandovers.length && (
+                <div className="table-wrap shipyard-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{t('shipyardOutbound.handover.columns.receivedBy')}</th>
+                        <th>{t('shipyardOutbound.handover.columns.receivedAt')}</th>
+                        <th>{t('shipyardOutbound.handover.columns.note')}</th>
+                        <th>{t('shipyardOutbound.handover.columns.photo')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {formalHandovers.map((record) => (
+                        <tr key={record.handover_id}>
+                          <td>{record.received_by}</td>
+                          <td>{formatTime(record.received_at)}</td>
+                          <td>{record.note || '—'}</td>
+                          <td>
+                            {record.photo ? (
+                              <button
+                                className="btn btn-sm"
+                                onClick={() => openHandoverPhoto(record)}
+                              >
+                                {t('shipyardOutbound.handover.photoView')}
+                              </button>
+                            ) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -1611,6 +1699,46 @@ export default function ShipyardOutbound() {
                 </figcaption>
               </figure>
             ))}
+          </div>
+        </Modal>
+      )}
+
+      {handoverPhoto && (
+        <Modal
+          title={t('shipyardOutbound.handover.photoTitle')}
+          onClose={closeHandoverPhoto}
+          footer={(
+            <button className="btn" onClick={closeHandoverPhoto}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <p className="settings-note">
+            {t('shipyardOutbound.handover.photoNote', {
+              receivedBy: handoverPhoto.received_by || '—',
+            })}
+          </p>
+          <div className="shipyard-photo-grid">
+            <figure className="shipyard-photo">
+              {failedPhotoIds[handoverPhoto.photo.photo_id] ? (
+                <div className="shipyard-photo-fallback">
+                  {t('shipyardOutbound.photos.loadFailed')}
+                </div>
+              ) : (
+                <img
+                  src={`/api/shipyard/outbound/photos/${encodeURIComponent(handoverPhoto.photo.photo_id)}`}
+                  alt={t('shipyardOutbound.handover.photoTitle')}
+                  onError={() => markPhotoFailed(handoverPhoto.photo.photo_id)}
+                />
+              )}
+              <figcaption className="shipyard-photo-meta">
+                <div>
+                  <span>{t('shipyardOutbound.handover.photoAt')}</span>
+                  {' '}
+                  {formatTime(handoverPhoto.photo.created_at)}
+                </div>
+              </figcaption>
+            </figure>
           </div>
         </Modal>
       )}

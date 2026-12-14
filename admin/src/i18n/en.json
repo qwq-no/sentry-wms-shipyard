@@ -3011,6 +3011,22 @@
       "batchNo": "Batch",
       "photoAt": "Photo time"
     },
+    "handover": {
+      "none": "No signature recorded",
+      "summary": "Signed for: {{receivedBy}} · {{receivedAt}}",
+      "recordsTitle": "Signatures",
+      "readOnlyNote": "Signatures are recorded on site in the mini program; this page is read-only.",
+      "columns": {
+        "receivedBy": "Signed by",
+        "receivedAt": "Signed at",
+        "note": "Note",
+        "photo": "Receipt photo"
+      },
+      "photoView": "View",
+      "photoTitle": "Receipt photo",
+      "photoNote": "Receipt photo uploaded by {{receivedBy}}.",
+      "photoAt": "Uploaded at"
+    },
     "page": {
       "title": "Shipyard outbound",
       "warehouseRequired": "Select a warehouse at the top first.",

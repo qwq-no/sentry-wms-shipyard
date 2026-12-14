@@ -2405,6 +2405,146 @@ describe('ShipyardOutbound', () => {
     expect(screen.getByText(/2026/)).toBeInTheDocument();
   });
 
+  // --- Handover display (B65) ----------------------------------------------
+
+  // B63 sends the handovers on the order detail, newest first. The fixtures
+  // below deliberately hand them over out of order so the page's own sort is
+  // what the assertion exercises.
+  function handoverRecord(overrides = {}) {
+    return {
+      handover_id: 'handover-1',
+      received_by: '王师傅',
+      received_at: '2026-12-14T15:20:00+08:00',
+      note: '现场清点无误',
+      photo: null,
+      created_by: 'OUTBOUND',
+      created_at: '2026-12-14T15:21:00+08:00',
+      ...overrides,
+    };
+  }
+
+  function handoverPhotoSummary(photoId = 'photo-h1') {
+    return {
+      photo_id: photoId,
+      photo_kind: 'HANDOVER',
+      tag_suffix: null,
+      file_name: 'receipt.jpg',
+      content_type: 'image/jpeg',
+      file_size: 2048,
+      file_sha256: 'sha256',
+      created_at: '2026-12-14T15:20:30+08:00',
+    };
+  }
+
+  function handoverDetail(handovers) {
+    return { ...loadedOrderDetail(), handovers };
+  }
+
+  function handoverSection() {
+    return screen.getByRole('columnheader', { name: '签收人' }).closest('table');
+  }
+
+  it('未登记签收时不渲染签收表，抬头显示未登记签收', async () => {
+    mockReturnWorkspace(handoverDetail([]));
+    await openLoadedOrder();
+
+    expect(await screen.findByText(/未登记签收/)).toBeInTheDocument();
+    expect(screen.getByText('签收记录')).toBeInTheDocument();
+    expect(screen.getByText('签收由现场在小程序登记，管理端只读。')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: '签收人' })).toBeNull();
+  });
+
+  it('有签收记录时抬头显示签收人与时间，表格列出签收人、备注与时间', async () => {
+    mockReturnWorkspace(handoverDetail([handoverRecord()]));
+    await openLoadedOrder();
+
+    expect(await screen.findByText(/已签收：王师傅/)).toBeInTheDocument();
+    const table = handoverSection();
+    const row = within(table).getAllByRole('row')[1];
+    expect(within(row).getByText('王师傅')).toBeInTheDocument();
+    expect(within(row).getByText('现场清点无误')).toBeInTheDocument();
+    expect(within(row).getByText(/2026/)).toBeInTheDocument();
+  });
+
+  it('签收时间按北京时间（固定 UTC+8）显示，不随本机时区变化', async () => {
+    mockReturnWorkspace(handoverDetail([
+      handoverRecord({ received_at: '2026-12-14T07:20:00Z' }),
+    ]));
+    await openLoadedOrder();
+
+    const row = within(handoverSection()).getAllByRole('row')[1];
+    expect(within(row).getAllByRole('cell')[1].textContent).toBe('2026-12-14 15:20');
+  });
+
+  it('多条签收记录按签收时间倒序，最新一条进抬头', async () => {
+    mockReturnWorkspace(handoverDetail([
+      handoverRecord({
+        handover_id: 'handover-mid',
+        received_by: '李工',
+        received_at: '2026-12-14T15:00:00+08:00',
+      }),
+      handoverRecord({
+        handover_id: 'handover-new',
+        received_by: '王师傅',
+        received_at: '2026-12-14T16:10:00+08:00',
+      }),
+      handoverRecord({
+        handover_id: 'handover-old',
+        received_by: '赵师傅',
+        received_at: '2026-12-14T14:20:00+08:00',
+      }),
+    ]));
+    await openLoadedOrder();
+
+    expect(await screen.findByText(/已签收：王师傅/)).toBeInTheDocument();
+    const rows = within(handoverSection()).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent))
+      .toEqual(['王师傅', '李工', '赵师傅']);
+  });
+
+  it('有回单照片才出现查看按钮，点击后用既有照片路径打开', async () => {
+    mockReturnWorkspace(handoverDetail([
+      handoverRecord({
+        handover_id: 'handover-new',
+        received_by: '王师傅',
+        received_at: '2026-12-14T16:10:00+08:00',
+        photo: handoverPhotoSummary('photo/handover-1'),
+      }),
+      handoverRecord({
+        handover_id: 'handover-old',
+        received_by: '赵师傅',
+        received_at: '2026-12-14T14:20:00+08:00',
+      }),
+    ]));
+    await openLoadedOrder();
+
+    const table = handoverSection();
+    const rows = within(table).getAllByRole('row').slice(1);
+    // Only the row that carries a photo gets a button; a photo-less receipt
+    // stays an em dash rather than an empty cell.
+    expect(within(table).getAllByRole('button', { name: '查看' })).toHaveLength(1);
+    expect(within(rows[1]).getAllByRole('cell')[3].textContent).toBe('—');
+    const view = within(rows[0]).getByRole('button', { name: '查看' });
+    fireEvent.click(view);
+
+    const dialog = screen.getByRole('heading', { name: '回单照片' }).closest('.modal');
+    expect(within(dialog).getByText(/王师傅/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('img').getAttribute('src')).toBe(
+      `/api/shipyard/outbound/photos/${encodeURIComponent('photo/handover-1')}`,
+    );
+  });
+
+  it('未装车的单据不显示签收区', async () => {
+    mockReturnWorkspace({
+      ...loadedOrderDetail('OUTBOUND'),
+      handovers: [handoverRecord()],
+    });
+    await openLoadedOrder();
+
+    expect(screen.queryByText('签收记录')).toBeNull();
+    expect(screen.queryByText(/已签收：/)).toBeNull();
+  });
+
   // --- Task status labels (B56) --------------------------------------------
 
   it('已退回任务显示本地中文「已退回」，不透出后端原始码', async () => {
