@@ -1,5 +1,5 @@
-const { request } = require('../../utils/request');
-const { requireSession } = require('../../utils/session');
+const { request, upload } = require('../../utils/request');
+const { getApiBase, requireSession } = require('../../utils/session');
 const {
   clearSubmissionKey,
   getOrCreateSubmissionKey,
@@ -31,6 +31,90 @@ function loadingSubmissionScope(session, orderId) {
   return `loading-submit:${session.user.username}:${orderId}`;
 }
 
+// D-36: whoever hands the goods over may also record the receiver's signature;
+// the backend allows the same roles as the rest of the mobile outbound flow.
+const HANDOVER_ROLES = ['SHIPYARD_MANAGER', 'OUTBOUND'];
+
+function canRecordHandover(session) {
+  const role = session && session.user ? session.user.role : '';
+  return HANDOVER_ROLES.includes(role);
+}
+
+function padNumber(value) {
+  return String(value).padStart(2, '0');
+}
+
+function handoverTimeText(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return `${padNumber(parsed.getMonth() + 1)}-${padNumber(parsed.getDate())} `
+    + `${padNumber(parsed.getHours())}:${padNumber(parsed.getMinutes())}`;
+}
+
+// The handover endpoint only accepts multipart/form-data (it answers 415 to
+// JSON and form-urlencoded), yet D-36 makes the reply-slip photo optional and
+// `wx.uploadFile` cannot send a file-less multipart body. So the photo branch
+// keeps using wx.uploadFile, and the photo-less branch assembles the multipart
+// body itself and posts those bytes with wx.request.
+function utf8Bytes(text) {
+  const bytes = [];
+  for (const character of text) {
+    const code = character.codePointAt(0);
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(
+        0xe0 | (code >> 12),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+function handoverMultipart(fields) {
+  const boundary = `wxhandover${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+  const lines = [];
+  Object.keys(fields).forEach((name) => {
+    lines.push(
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="${name}"`,
+      '',
+      fields[name],
+    );
+  });
+  lines.push(`--${boundary}--`, '');
+  return { boundary, body: utf8Bytes(lines.join('\r\n')).buffer };
+}
+
+function handoverErrorMessage(error) {
+  const statusCode = error.statusCode || 0;
+  const message = error.message || '';
+  if (statusCode === 409) return '单据未装车，刷新后重试';
+  if (statusCode === 413) return '回单照片超过 10 MB，请压缩后重拍';
+  if (statusCode === 415) {
+    if (message.includes('分辨率')) return '回单照片分辨率过大，请压缩后重拍';
+    if (message.includes('仅支持')) return '回单照片只支持 JPEG、PNG 或 WebP';
+    return '回单照片无法解析，请重拍或换一张';
+  }
+  if (statusCode === 403) return '当前账号没有签收权限，请联系主管';
+  if (statusCode === 404) return '出库单不存在，刷新后重试';
+  if (statusCode === 400) return '签收信息不完整，请检查后重试';
+  if (statusCode === 0) return '网络连接失败，请检查网络后重试';
+  return '登记签收失败，请稍后重试';
+}
+
 Page({
   data: {
     session: null,
@@ -43,6 +127,14 @@ Page({
     busy: false,
     loadingUncertain: false,
     loading: false,
+    canHandover: false,
+    latestHandoverText: '',
+    handoverVisible: false,
+    handoverReceivedBy: '',
+    handoverNote: '',
+    handoverPhotoPath: '',
+    handoverError: '',
+    handoverBusy: false,
   },
 
   onLoad() {
@@ -105,7 +197,16 @@ Page({
         can_outbound: task.status === 'PENDING',
         batch_text: (task.pallets || [])[0]?.batch_no || '—',
       }));
-      const selectedOrder = { ...data, tasks };
+      const handovers = (data.handovers || []).map((item) => ({
+        ...item,
+        time_text: handoverTimeText(item.received_at),
+        has_photo: Boolean(item.photo && item.photo.photo_id),
+        local_path: '',
+      }));
+      const selectedOrder = { ...data, tasks, handovers };
+      const latestHandoverText = handovers.length
+        ? `已签收：${handovers[0].received_by} · ${handovers[0].time_text}`
+        : '';
       const loadingScope = loadingSubmissionScope(
         this.data.session,
         data.order.outbound_order_id,
@@ -121,7 +222,11 @@ Page({
         selectedOrder,
         selectedOrderId: selectedOrder.order.outbound_order_id,
         loadingUncertain,
+        canHandover: canRecordHandover(this.data.session)
+          && data.order.status === 'LOADED',
+        latestHandoverText,
       });
+      this.downloadHandoverPhotos(handovers);
       this.applyFilter(this.data.filter, selectedOrder);
     } catch (error) {
       wx.showToast({ title: error.message, icon: 'none' });
@@ -159,6 +264,170 @@ Page({
     wx.navigateTo({
       url: `/pages/outbound/task?taskId=${taskId}&orderId=${orderId}`,
     });
+  },
+
+  // Reply-slip photos are served by an authenticated endpoint, and <image>
+  // cannot send an Authorization header: download each photo once and keep the
+  // temporary path for the thumbnail and the preview.
+  async downloadHandoverPhotos(handovers) {
+    const session = this.data.session;
+    const pending = (handovers || []).filter(
+      (item) => item.photo && item.photo.photo_id,
+    );
+    if (!pending.length) return;
+    const paths = {};
+    for (const item of pending) {
+      try {
+        const result = await new Promise((resolve, reject) => {
+          wx.downloadFile({
+            url: `${getApiBase()}/shipyard/outbound/photos/${item.photo.photo_id}`,
+            header: session ? { Authorization: `Bearer ${session.token}` } : {},
+            success: resolve,
+            fail: reject,
+          });
+        });
+        if (result.statusCode === 200 && result.tempFilePath) {
+          paths[item.handover_id] = result.tempFilePath;
+        }
+      } catch {
+        // A missing thumbnail must not hide the record itself.
+      }
+    }
+    const order = this.data.selectedOrder;
+    if (!order || !Object.keys(paths).length) return;
+    this.setData({
+      selectedOrder: {
+        ...order,
+        handovers: order.handovers.map((item) => (
+          paths[item.handover_id]
+            ? { ...item, local_path: paths[item.handover_id] }
+            : item
+        )),
+      },
+    });
+  },
+
+  openHandover() {
+    const order = this.data.selectedOrder;
+    if (!order || !this.data.canHandover || this.data.handoverBusy) return;
+    this.setData({
+      handoverVisible: true,
+      handoverReceivedBy: '',
+      handoverNote: '',
+      handoverPhotoPath: '',
+      handoverError: '',
+    });
+  },
+
+  closeHandover() {
+    if (this.data.handoverBusy) return;
+    this.setData({
+      handoverVisible: false,
+      handoverReceivedBy: '',
+      handoverNote: '',
+      handoverPhotoPath: '',
+      handoverError: '',
+    });
+  },
+
+  onReceivedByInput(event) {
+    this.setData({ handoverReceivedBy: event.detail.value, handoverError: '' });
+  },
+
+  onNoteInput(event) {
+    this.setData({ handoverNote: event.detail.value, handoverError: '' });
+  },
+
+  async chooseHandoverPhoto() {
+    if (this.data.handoverBusy) return;
+    try {
+      const media = await wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['camera', 'album'],
+        sizeType: ['compressed'],
+      });
+      const filePath = media.tempFiles[0].tempFilePath;
+      this.setData({ handoverPhotoPath: filePath, handoverError: '' });
+    } catch (error) {
+      if (error.errMsg && error.errMsg.includes('cancel')) return;
+      this.setData({ handoverError: '选择照片失败，请重试' });
+    }
+  },
+
+  clearHandoverPhoto() {
+    if (this.data.handoverBusy) return;
+    this.setData({ handoverPhotoPath: '' });
+  },
+
+  // Back-filling a signature is deliberately not idempotent (D-36: every call
+  // adds a new record), so there is no submission key here. Repeats are
+  // prevented by the busy flag plus the one-shot layer instead.
+  async submitHandover() {
+    const order = this.data.selectedOrder;
+    if (!order || this.data.handoverBusy) return;
+    const receivedBy = (this.data.handoverReceivedBy || '').trim();
+    const note = (this.data.handoverNote || '').trim();
+    if (!receivedBy) {
+      this.setData({ handoverError: '请填写签收人姓名' });
+      return;
+    }
+    if (receivedBy.length > 100) {
+      this.setData({ handoverError: '签收人姓名最多 100 个字，请缩短后重试' });
+      return;
+    }
+    if (note.length > 500) {
+      this.setData({ handoverError: '备注最多 500 个字，请缩短后重试' });
+      return;
+    }
+    const fields = { received_by: receivedBy };
+    if (note) fields.note = note;
+    const orderId = order.order.outbound_order_id;
+    const path = `/shipyard/outbound/orders/${orderId}/handovers`;
+    this.setData({ handoverBusy: true, handoverError: '' });
+    try {
+      if (this.data.handoverPhotoPath) {
+        await upload({
+          path,
+          filePath: this.data.handoverPhotoPath,
+          formData: fields,
+          timeout: 45000,
+        });
+      } else {
+        const { boundary, body } = handoverMultipart(fields);
+        await request({
+          path,
+          method: 'POST',
+          header: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+          data: body,
+          timeout: 45000,
+        });
+      }
+      this.setData({
+        handoverVisible: false,
+        handoverReceivedBy: '',
+        handoverNote: '',
+        handoverPhotoPath: '',
+      });
+      wx.showToast({ title: '已登记签收', icon: 'success' });
+      await this.openOrder(orderId);
+      await this.loadOrders();
+    } catch (error) {
+      this.setData({ handoverError: handoverErrorMessage(error) });
+    } finally {
+      this.setData({ handoverBusy: false });
+    }
+  },
+
+  previewHandoverPhoto(event) {
+    const handoverId = event.currentTarget.dataset.id;
+    const order = this.data.selectedOrder;
+    if (!order) return;
+    const record = (order.handovers || []).find(
+      (item) => item.handover_id === handoverId,
+    );
+    if (!record || !record.local_path) return;
+    wx.previewImage({ current: record.local_path, urls: [record.local_path] });
   },
 
   confirmLoading() {
