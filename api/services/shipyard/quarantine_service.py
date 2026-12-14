@@ -10,7 +10,10 @@ Two moves, one policy:
   per-line advisory lock, ``split_from_ticket_id``, ``SUM(declared)`` conserved,
   source may not be emptied -- but it moves *quantity*, not pallets: the
   quarantine decision is made on the received count, there is no pallet suffix
-  to move, and the source keeps its pallet labels.
+  to move, and the source keeps its own pallet labels. The new ticket does get
+  **one** synthetic pallet (``1-1``, ``STORED``), because the bad share is one
+  physical pallet for the outbound scan path; the REJECT exit marks it
+  ``OUTBOUND`` when it leaves the warehouse.
 * ``release_quarantine`` is the second half: quality control either passes the
   ticket back into normal stock (``IN_STOCK`` + a normal-area bin) or rejects it
   back to the factory (``CANCELLED``, on-hand zero, one negative ``ADJUSTMENT``
@@ -34,6 +37,8 @@ from constants import (
     ACTION_SHIPYARD_TICKET_QUARANTINED,
     SHIPYARD_LEDGER_ADJUSTMENT,
     SHIPYARD_MANIFEST_VOID,
+    SHIPYARD_PALLET_OUTBOUND,
+    SHIPYARD_PALLET_STORED,
     SHIPYARD_SHORTAGE_NONE,
     SHIPYARD_TICKET_CANCELLED,
     SHIPYARD_TICKET_IN_STOCK,
@@ -57,6 +62,9 @@ QUARANTINE_SOURCE_STATUSES = (SHIPYARD_TICKET_IN_STOCK, SHIPYARD_TICKET_PARTIAL)
 PASS_DECISION = "PASS"
 REJECT_DECISION = "REJECT"
 QUARANTINE_DECISIONS = (PASS_DECISION, REJECT_DECISION)
+# The quarantined share is one physical pallet of its own; its tag starts at
+# the first slot so the outbound scan format (``1-1``) is already valid.
+QUARANTINE_PALLET_SUFFIX = "1-1"
 
 _QUANTUM = Decimal("0.001")
 
@@ -92,8 +100,7 @@ def _location_path(zone_code: Any, bin_code: Any) -> str:
     return " / ".join(dict.fromkeys(parts))
 
 
-def _ticket_payload(row) -> dict[str, Any]:
-    return {
+def _ticket_payload(row) -> dict[str, Any]:    return {
         "ticket_id": str(row.ticket_id),
         "ticket_no": row.ticket_no,
         "inbound_line_id": str(row.inbound_line_id),
@@ -121,6 +128,32 @@ def _ticket_payload(row) -> dict[str, Any]:
         "quarantine_reason": row.quarantine_reason,
         "created_at": _iso(row.created_at),
     }
+
+
+def _pallet_payload(row) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {
+        "pallet_id": str(row.pallet_id),
+        "tag_suffix": row.tag_suffix,
+        "status": row.status,
+        "received_by": row.received_by,
+        "received_at": _iso(row.received_at),
+    }
+
+
+def _ticket_pallets(db, ticket_id: str):
+    return db.execute(
+        text(
+            """
+            SELECT pallet_id, tag_suffix, status, received_by, received_at
+              FROM shipyard_pallet_units
+             WHERE ticket_id = :ticket_id
+             ORDER BY created_at, pallet_id
+            """
+        ),
+        {"ticket_id": ticket_id},
+    ).fetchall()
 
 
 def _locked_ticket(db, *, warehouse_id: int, ticket_id: str):
@@ -297,7 +330,7 @@ def create_quarantine(
             VALUES
                 (:ticket_no, :inbound_line_id, :item_id,
                  :declared_quantity, :received_quantity, :on_hand_quantity,
-                 NULL, :assigned_bin_id,
+                 :expected_pallet_count, :assigned_bin_id,
                  :location_path_snapshot, :stock_lot_number,
                  :status, :shortage_status, :part_index, :split_from_ticket_id,
                  NOW(), :quarantine_reason, :created_by)
@@ -311,6 +344,7 @@ def create_quarantine(
             "declared_quantity": wanted,
             "received_quantity": wanted,
             "on_hand_quantity": wanted,
+            "expected_pallet_count": 1,
             "assigned_bin_id": bin_row.bin_id,
             "location_path_snapshot": location_path,
             "stock_lot_number": str(uuid.uuid4()),
@@ -320,6 +354,28 @@ def create_quarantine(
             "split_from_ticket_id": str(ticket.ticket_id),
             "quarantine_reason": reason,
             "created_by": actor,
+        },
+    ).fetchone()
+
+    # The bad share is one physical pallet of its own: the outbound scan path
+    # works on pallets, and REJECT has to be able to mark it OUTBOUND.
+    pallet = db.execute(
+        text(
+            """
+            INSERT INTO shipyard_pallet_units
+                (ticket_id, tag_suffix, label_fields, status,
+                 received_by, received_at)
+            VALUES
+                (:ticket_id, :tag_suffix, '{}'::jsonb, :status,
+                 :received_by, NOW())
+            RETURNING pallet_id, tag_suffix, status, received_by, received_at
+            """
+        ),
+        {
+            "ticket_id": str(new_ticket.ticket_id),
+            "tag_suffix": QUARANTINE_PALLET_SUFFIX,
+            "status": SHIPYARD_PALLET_STORED,
+            "received_by": actor,
         },
     ).fetchone()
 
@@ -364,6 +420,8 @@ def create_quarantine(
             "location_path_snapshot": location_path,
             "source_on_hand_after": _decimal_text(remaining_on_hand),
             "source_declared_after": _decimal_text(remaining_declared),
+            "pallet_id": str(pallet.pallet_id),
+            "tag_suffix": pallet.tag_suffix,
         },
     )
     db.commit()
@@ -377,6 +435,7 @@ def create_quarantine(
     return {
         "quarantine": _ticket_payload(quarantine),
         "ticket": _ticket_payload(source),
+        "pallet": _pallet_payload(pallet),
     }
 
 
@@ -484,6 +543,20 @@ def release_quarantine(
                 },
             ).fetchone()
             ledger_id = str(ledger.ledger_id)
+        # The quarantine pallet leaves with the goods; PASS keeps it STORED.
+        db.execute(
+            text(
+                """
+                UPDATE shipyard_pallet_units
+                   SET status = :status, updated_at = NOW()
+                 WHERE ticket_id = :ticket_id
+                """
+            ),
+            {
+                "status": SHIPYARD_PALLET_OUTBOUND,
+                "ticket_id": str(ticket.ticket_id),
+            },
+        )
         location_path = ticket.location_path_snapshot
 
     write_audit_log(
@@ -506,6 +579,11 @@ def release_quarantine(
             "quantity": _decimal_text(ticket.on_hand_quantity),
             "quarantine_reason": ticket.quarantine_reason,
             "ledger_id": ledger_id,
+            "pallet_status": (
+                SHIPYARD_PALLET_OUTBOUND
+                if decision == REJECT_DECISION
+                else SHIPYARD_PALLET_STORED
+            ),
         },
     )
     db.commit()
@@ -513,8 +591,10 @@ def release_quarantine(
     resolved = _locked_ticket(
         db, warehouse_id=warehouse_id, ticket_id=ticket_id
     )
+    pallets = _ticket_pallets(db, ticket_id)
     return {
         "ticket": _ticket_payload(resolved),
         "decision": decision,
         "ledger_id": ledger_id,
+        "pallet": _pallet_payload(pallets[0]) if pallets else None,
     }

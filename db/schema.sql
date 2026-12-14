@@ -3701,6 +3701,18 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_quarantine
     ON shipyard_cargo_tickets (assigned_bin_id, created_at)
     WHERE status = 'QUARANTINED';
 
+-- D-37: 差异单处置第四个值——隔离待检。
+DO $$
+BEGIN
+    ALTER TABLE shipyard_receipt_exceptions
+        DROP CONSTRAINT IF EXISTS shipyard_receipt_exception_resolution;
+    ALTER TABLE shipyard_receipt_exceptions
+        ADD CONSTRAINT shipyard_receipt_exception_resolution
+        CHECK (resolution IS NULL
+               OR resolution IN ('REPLENISHED', 'ACCEPTED', 'RETURNED',
+                                 'ADJUSTED', 'QUARANTINED'));
+END $$;
+
 COMMENT ON COLUMN shipyard_cargo_tickets.quarantined_at IS
     'D-38：进入隔离的时刻；质检合格回库时清空';
 COMMENT ON COLUMN shipyard_cargo_tickets.quarantine_reason IS

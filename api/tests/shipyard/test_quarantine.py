@@ -235,8 +235,19 @@ def _audit_rows(action_type):
     )
 
 
-def _ledger_rows(ticket_id):
+def _pallets(ticket_id):
     return _sql(
+        """
+        SELECT pallet_id, tag_suffix, status, received_by, received_at
+          FROM shipyard_pallet_units
+         WHERE ticket_id = %s
+         ORDER BY created_at, pallet_id
+        """,
+        (ticket_id,),
+    )
+
+
+def _ledger_rows(ticket_id):    return _sql(
         """
         SELECT source_type, quantity_delta, balance_after, actor, bin_id
           FROM shipyard_stock_ledger
@@ -329,6 +340,15 @@ def _patch_line(client, headers, exception_id, line_id, body):
     )
 
 
+def _close(client, headers, exception_id, resolution):
+    return client.post(
+        "/api/shipyard/inbound/receipt-exceptions/"
+        f"{exception_id}/close?warehouse_id=1",
+        json={"resolution": resolution},
+        headers=headers,
+    )
+
+
 # --------------------------------------------------------------------------- #
 # migration
 # --------------------------------------------------------------------------- #
@@ -371,6 +391,18 @@ def test_migration_106_is_idempotent_and_adds_the_quarantine_schema():
     )
     assert "btrim" in reason_check
 
+    resolution_check = _scalar(
+        """
+        SELECT pg_get_constraintdef(oid)
+          FROM pg_constraint
+         WHERE conname = 'shipyard_receipt_exception_resolution'
+           AND conrelid = 'shipyard_receipt_exceptions'::regclass
+        """
+    )
+    assert "'QUARANTINED'" in resolution_check
+    for value in ("REPLENISHED", "ACCEPTED", "RETURNED", "ADJUSTED"):
+        assert f"'{value}'" in resolution_check
+
     index_definition = _scalar(
         """
         SELECT indexdef
@@ -387,6 +419,7 @@ def test_migration_106_is_idempotent_and_adds_the_quarantine_schema():
     assert "'QUARANTINED'" in schema
     assert "ix_shipyard_cargo_ticket_quarantine" in schema
     assert "quarantined_at TIMESTAMPTZ" in schema
+    assert "'ADJUSTED', 'QUARANTINED'" in schema
 
 
 # --------------------------------------------------------------------------- #
@@ -494,6 +527,67 @@ def test_split_two_of_ten_keeps_the_line_total_and_creates_a_quarantine_ticket(
     assert details["quantity"] == "2.000"
     assert details["reason"] == "外观划伤"
     assert details["zone_code"] == zone["zone_code"]
+
+
+def test_quarantine_creates_one_stored_pallet_on_the_new_ticket(
+    client, auth_headers
+):
+    ticket = _received_ticket(client, auth_headers)
+    _quarantine_zone()
+
+    response = _quarantine(client, auth_headers, ticket["ticket_id"], "2")
+
+    assert response.status_code == 201, response.get_json()
+    body = response.get_json()
+    quarantine_id = body["quarantine"]["ticket_id"]
+    assert body["pallet"]["tag_suffix"] == "1-1"
+    assert body["pallet"]["status"] == "STORED"
+    assert body["pallet"]["received_by"] == "admin"
+    assert body["quarantine"]["expected_pallet_count"] == 1
+
+    pallets = _pallets(quarantine_id)
+    assert len(pallets) == 1
+    assert pallets[0][1] == "1-1"
+    assert pallets[0][2] == "STORED"
+    # The source ticket keeps only its own pallets: the synthetic one is new.
+    assert _pallets(ticket["ticket_id"]) == []
+
+    audits = _audit_rows("SHIPYARD_TICKET_QUARANTINED")
+    assert audits[0][0]["pallet_id"] == body["pallet"]["pallet_id"]
+    assert audits[0][0]["tag_suffix"] == "1-1"
+
+
+def test_reject_marks_the_quarantine_pallet_outbound_and_pass_keeps_it_stored(
+    client, auth_headers
+):
+    rejected = _received_ticket(client, auth_headers)
+    rejected_zone = _quarantine_zone()
+    assert rejected_zone["zone_type"] == "QUARANTINE"
+    rejected_q = _quarantine(
+        client, auth_headers, rejected["ticket_id"], "2"
+    ).get_json()["quarantine"]["ticket_id"]
+
+    rejected_release = _release(
+        client, auth_headers, rejected_q, "REJECT"
+    )
+    assert rejected_release.status_code == 200, rejected_release.get_json()
+    assert rejected_release.get_json()["pallet"]["status"] == "OUTBOUND"
+    rejected_pallets = _pallets(rejected_q)
+    assert len(rejected_pallets) == 1
+    assert rejected_pallets[0][2] == "OUTBOUND"
+
+    passed = _received_ticket(client, auth_headers)
+    passed_q = _quarantine(
+        client, auth_headers, passed["ticket_id"], "2"
+    ).get_json()["quarantine"]["ticket_id"]
+    passed_release = _release(
+        client, auth_headers, passed_q, "PASS", bin_id=first_bin()[0]
+    )
+    assert passed_release.status_code == 200, passed_release.get_json()
+    assert passed_release.get_json()["pallet"]["status"] == "STORED"
+    passed_pallets = _pallets(passed_q)
+    assert len(passed_pallets) == 1
+    assert passed_pallets[0][2] == "STORED"
 
 
 def test_quarantined_ticket_is_not_an_allocation_candidate(client, auth_headers):
@@ -853,3 +947,41 @@ def test_exception_line_patch_rejects_an_empty_body(client, auth_headers):
 
     assert response.status_code == 400, response.get_json()
     assert response.get_json()["error"] == "shipyard_validation_error"
+
+
+def test_exception_can_be_closed_as_quarantined(client, auth_headers):
+    ticket = _received_ticket(client, auth_headers)
+    exception_id, _line_id = _exception_with_line(ticket)
+
+    response = _close(client, auth_headers, exception_id, "QUARANTINED")
+
+    assert response.status_code == 200, response.get_json()
+    body = response.get_json()
+    assert body["exception"]["status"] == "CLOSED"
+    assert body["exception"]["resolution"] == "QUARANTINED"
+    assert body["exception"]["closed_at"] is not None
+
+    detail = client.get(
+        f"/api/shipyard/inbound/receipt-exceptions/{exception_id}"
+        "?warehouse_id=1",
+        headers=auth_headers,
+    )
+    assert detail.status_code == 200, detail.get_json()
+    assert detail.get_json()["exception"]["resolution"] == "QUARANTINED"
+
+    audits = _audit_rows("SHIPYARD_RECEIPT_EXCEPTION_CLOSED")
+    assert audits[-1][0]["resolution"] == "QUARANTINED"
+    assert audits[-1][0]["exception_id"] == str(exception_id)
+
+    again = _close(client, auth_headers, exception_id, "QUARANTINED")
+    assert again.status_code == 409, again.get_json()
+
+
+def test_close_still_rejects_an_unknown_resolution(client, auth_headers):
+    ticket = _received_ticket(client, auth_headers)
+    exception_id, _line_id = _exception_with_line(ticket)
+
+    response = _close(client, auth_headers, exception_id, "LOST")
+
+    assert response.status_code == 400, response.get_json()
+    assert response.get_json()["error"] == "validation_error"

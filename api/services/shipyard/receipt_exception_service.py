@@ -44,7 +44,14 @@ from services.shipyard.errors import (
 _LOGGER = logging.getLogger(__name__)
 
 EXCEPTION_STATUSES = (SHIPYARD_RECEIPT_EXCEPTION_OPEN, SHIPYARD_RECEIPT_EXCEPTION_CLOSED)
-EXCEPTION_RESOLUTIONS = ("REPLENISHED", "ACCEPTED", "RETURNED", "ADJUSTED")
+EXCEPTION_RESOLUTIONS = (
+    "REPLENISHED",
+    "ACCEPTED",
+    "RETURNED",
+    "ADJUSTED",
+    # D-37: the rejected share went into quarantine instead of leaving/binning.
+    "QUARANTINED",
+)
 LINE_KIND_MATERIAL = "MATERIAL"
 LINE_KIND_TICKET = "TICKET"
 

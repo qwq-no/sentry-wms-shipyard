@@ -20,7 +20,13 @@
 --      warehouse column of their own (the warehouse hangs off the inbound
 --      manifest), so the index cannot be ``(warehouse_id, status)``; the list
 --      joins bins anyway, so it is keyed by ``assigned_bin_id`` and filtered
---      to quarantined rows only.
+--      to quarantined rows only;
+--   4. shipyard_receipt_exceptions.resolution gains 'QUARANTINED' (D-37: the
+--      fourth disposition next to REPLENISHED / ACCEPTED / RETURNED / ADJUSTED).
+--
+-- The quarantine split itself also plants one pallet row on the new ticket
+-- (see quarantine_service): the bad share is one physical pallet, and the
+-- REJECT exit marks it OUTBOUND when it leaves the warehouse.
 --
 -- Re-running this migration must be safe (IF [NOT] EXISTS / DO blocks).
 
@@ -69,6 +75,19 @@ END $$;
 CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_quarantine
     ON shipyard_cargo_tickets (assigned_bin_id, created_at)
     WHERE status = 'QUARANTINED';
+
+-- 4) 差异单处置值：隔离待检 ------------------------------------------------
+
+DO $$
+BEGIN
+    ALTER TABLE shipyard_receipt_exceptions
+        DROP CONSTRAINT IF EXISTS shipyard_receipt_exception_resolution;
+    ALTER TABLE shipyard_receipt_exceptions
+        ADD CONSTRAINT shipyard_receipt_exception_resolution
+        CHECK (resolution IS NULL
+               OR resolution IN ('REPLENISHED', 'ACCEPTED', 'RETURNED',
+                                 'ADJUSTED', 'QUARANTINED'));
+END $$;
 
 COMMENT ON COLUMN shipyard_cargo_tickets.quarantined_at IS
     'D-38：进入隔离的时刻；质检合格回库时清空';

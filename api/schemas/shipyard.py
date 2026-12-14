@@ -647,7 +647,9 @@ class CloseReceiptExceptionRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    resolution: Literal["REPLENISHED", "ACCEPTED", "RETURNED", "ADJUSTED"]
+    resolution: Literal[
+        "REPLENISHED", "ACCEPTED", "RETURNED", "ADJUSTED", "QUARANTINED"
+    ]
     note: str | None = Field(None, max_length=500)
 
     @field_validator("note")
