@@ -1,0 +1,365 @@
+
+### 1 PRE 拆票前该 inbound_line 汇总
+{
+  "SUM(declared_quantity)": "10.000",
+  "SUM(received_quantity)": "10.000",
+  "SUM(on_hand_quantity)": "10.000",
+  "ticket_count": 1
+}
+
+### 2 隔离区未配置 -> HTTP 409
+{
+  "error": "quarantine_zone_missing",
+  "message": "仓库还没有隔离区，请先在区域配置里建一个隔离区（含至少一个库位）",
+  "warehouse_id": 1,
+  "zone_type": "QUARANTINE"
+}
+
+### 3 整票隔离 -> HTTP 400
+{
+  "error": "quarantine_would_empty_ticket",
+  "message": "不能把整张票都隔离：原票至少要留下一点",
+  "on_hand_quantity": "10.000",
+  "quantity": "10.000",
+  "remaining_on_hand_quantity": "0.000",
+  "ticket_id": "54947db7-e41e-4e4a-9242-3559f302315b",
+  "ticket_no": "SY-20261214-8A5BD3B594AB"
+}
+
+### 4 隔离区
+{
+  "bin_id": 17,
+  "bin_code": "BT47D4ADAF",
+  "zone_id": 7,
+  "zone_code": "ZT47D4ADAF",
+  "zone_type": "QUARANTINE"
+}
+
+### 5 拆 2/10 出隔离 -> HTTP 201
+{
+  "quarantine": {
+    "assigned_bin_id": 17,
+    "bin_code": "BT47D4ADAF",
+    "created_at": "2026-12-14T09:22:20.496401+00:00",
+    "declared_quantity": "2.000",
+    "expected_pallet_count": null,
+    "inbound_line_id": "e1c651bb-aece-4cd5-a1ab-e3da2d4074fd",
+    "item_id": null,
+    "location_path_snapshot": "ZT47D4ADAF / BT47D4ADAF",
+    "manifest_id": "19d4e9c1-ab1a-4401-a9f8-9f252da53a4c",
+    "manifest_no": "IN-B66-202df624aa",
+    "on_hand_quantity": "2.000",
+    "part_index": 2,
+    "quarantine_reason": "外观划伤",
+    "quarantined_at": "2026-12-14T09:22:20.496401+00:00",
+    "received_quantity": "2.000",
+    "split_from_ticket_id": "54947db7-e41e-4e4a-9242-3559f302315b",
+    "status": "QUARANTINED",
+    "stock_lot_number": "f5565b8f-f04e-4dc4-b632-04d85a7c3805",
+    "ticket_id": "d8a5a640-8073-4198-abef-5c749f2d02a5",
+    "ticket_no": "SY-20261214-87F07318E80E",
+    "warehouse_id": 1,
+    "zone_code": "ZT47D4ADAF",
+    "zone_name": "ZT47D4ADAF 区域",
+    "zone_type": "QUARANTINE"
+  },
+  "ticket": {
+    "assigned_bin_id": 1,
+    "bin_code": "RECV-01",
+    "created_at": "2026-12-14T09:22:20.496401+00:00",
+    "declared_quantity": "8.000",
+    "expected_pallet_count": null,
+    "inbound_line_id": "e1c651bb-aece-4cd5-a1ab-e3da2d4074fd",
+    "item_id": null,
+    "location_path_snapshot": "RCV / RECV-01",
+    "manifest_id": "19d4e9c1-ab1a-4401-a9f8-9f252da53a4c",
+    "manifest_no": "IN-B66-202df624aa",
+    "on_hand_quantity": "8.000",
+    "part_index": 1,
+    "quarantine_reason": null,
+    "quarantined_at": null,
+    "received_quantity": "8.000",
+    "split_from_ticket_id": null,
+    "status": "IN_STOCK",
+    "stock_lot_number": "0c93d833-da04-4125-b3ab-d4681bb204fd",
+    "ticket_id": "54947db7-e41e-4e4a-9242-3559f302315b",
+    "ticket_no": "SY-20261214-8A5BD3B594AB",
+    "warehouse_id": 1,
+    "zone_code": "RCV",
+    "zone_name": "Receiving Area",
+    "zone_type": "RECEIVING"
+  }
+}
+
+### 6 POST 拆票后该 inbound_line 汇总
+{
+  "SUM(declared_quantity)": "10.000",
+  "SUM(received_quantity)": "10.000",
+  "SUM(on_hand_quantity)": "10.000",
+  "ticket_count": 2
+}
+
+### 7 该 inbound_line 的票
+[
+  {
+    "ticket_no": "SY-20261214-8A5BD3B594AB",
+    "status": "IN_STOCK",
+    "declared": "8.000",
+    "received": "8.000",
+    "on_hand": "8.000",
+    "location_path": "RCV / RECV-01",
+    "quarantined_at": "None",
+    "quarantine_reason": null,
+    "part_index": 1,
+    "split_from": "None"
+  },
+  {
+    "ticket_no": "SY-20261214-87F07318E80E",
+    "status": "QUARANTINED",
+    "declared": "2.000",
+    "received": "2.000",
+    "on_hand": "2.000",
+    "location_path": "ZT47D4ADAF / BT47D4ADAF",
+    "quarantined_at": "2026-12-14 09:22:20.496401+00:00",
+    "quarantine_reason": "外观划伤",
+    "part_index": 2,
+    "split_from": "54947db7-e41e-4e4a-9242-3559f302315b"
+  }
+]
+
+### 8 分配候选 SQL（status IN IN_STOCK/PARTIAL）
+[
+  "54947db7-e41e-4e4a-9242-3559f302315b"
+]
+
+### 9 隔离票不在候选 / 原票仍在候选
+{
+  "quarantine_ticket_id": "d8a5a640-8073-4198-abef-5c749f2d02a5",
+  "quarantine_in_candidates": false,
+  "source_in_candidates": true
+}
+
+### 10 隔离列表 -> HTTP 200
+{
+  "items": [
+    {
+      "batch_nos": [],
+      "bin_code": "BT47D4ADAF",
+      "bin_id": 17,
+      "created_at": "2026-12-14T09:22:20.496401+00:00",
+      "declared_quantity": "2.000",
+      "engineering_no": "",
+      "expected_pallet_count": null,
+      "item_name": "舾装件",
+      "item_spec": null,
+      "location_path": "ZT47D4ADAF / BT47D4ADAF",
+      "manufacturer_name": "测试船舶配件有限公司",
+      "material_code": "MAT-C725A323",
+      "on_hand_quantity": "2.000",
+      "pallet_count": 0,
+      "production_drawing_no": "D-001",
+      "quarantine_reason": "外观划伤",
+      "quarantined_at": "2026-12-14T09:22:20.496401+00:00",
+      "received_quantity": "2.000",
+      "ship_no": "H5F8AE9",
+      "shortage_quantity": "0.000",
+      "shortage_status": "NONE",
+      "status": "QUARANTINED",
+      "tag_suffixes": [],
+      "temporary_reason": null,
+      "temporary_since": null,
+      "ticket_id": "d8a5a640-8073-4198-abef-5c749f2d02a5",
+      "ticket_no": "SY-20261214-87F07318E80E",
+      "zone_code": "ZT47D4ADAF",
+      "zone_id": 7,
+      "zone_name": "ZT47D4ADAF 区域",
+      "zone_type": "QUARANTINE"
+    }
+  ],
+  "limit": 50,
+  "offset": 0,
+  "total": 1
+}
+
+### 11 PASS 回正常区 -> HTTP 200
+{
+  "decision": "PASS",
+  "ledger_id": null,
+  "ticket": {
+    "assigned_bin_id": 1,
+    "bin_code": "RECV-01",
+    "created_at": "2026-12-14T09:22:20.496401+00:00",
+    "declared_quantity": "2.000",
+    "expected_pallet_count": null,
+    "inbound_line_id": "e1c651bb-aece-4cd5-a1ab-e3da2d4074fd",
+    "item_id": null,
+    "location_path_snapshot": "RCV / RECV-01",
+    "manifest_id": "19d4e9c1-ab1a-4401-a9f8-9f252da53a4c",
+    "manifest_no": "IN-B66-202df624aa",
+    "on_hand_quantity": "2.000",
+    "part_index": 2,
+    "quarantine_reason": "外观划伤",
+    "quarantined_at": null,
+    "received_quantity": "2.000",
+    "split_from_ticket_id": "54947db7-e41e-4e4a-9242-3559f302315b",
+    "status": "IN_STOCK",
+    "stock_lot_number": "f5565b8f-f04e-4dc4-b632-04d85a7c3805",
+    "ticket_id": "d8a5a640-8073-4198-abef-5c749f2d02a5",
+    "ticket_no": "SY-20261214-87F07318E80E",
+    "warehouse_id": 1,
+    "zone_code": "RCV",
+    "zone_name": "Receiving Area",
+    "zone_type": "RECEIVING"
+  }
+}
+
+### 12 PASS 后候选
+[
+  "54947db7-e41e-4e4a-9242-3559f302315b",
+  "d8a5a640-8073-4198-abef-5c749f2d02a5"
+]
+
+### 13 PASS 后票行
+{
+  "status": "IN_STOCK",
+  "bin_id": 1,
+  "location_path": "RCV / RECV-01",
+  "quarantined_at": "None",
+  "quarantine_reason": "外观划伤",
+  "ledger": []
+}
+
+### 14 PASS 审计
+[
+  {
+    "reason": "质检合格",
+    "decision": "PASS",
+    "quantity": "2.000",
+    "ledger_id": null,
+    "ticket_id": "d8a5a640-8073-4198-abef-5c749f2d02a5",
+    "ticket_no": "SY-20261214-87F07318E80E",
+    "from_bin_id": 17,
+    "manifest_id": "19d4e9c1-ab1a-4401-a9f8-9f252da53a4c",
+    "manifest_no": "IN-B66-202df624aa",
+    "to_location_path": "RCV / RECV-01",
+    "quarantine_reason": "外观划伤",
+    "from_location_path": "ZT47D4ADAF / BT47D4ADAF"
+  }
+]
+
+### 15 REJECT 退厂 -> HTTP 200
+{
+  "decision": "REJECT",
+  "ledger_id": "1",
+  "ticket": {
+    "assigned_bin_id": 17,
+    "bin_code": "BT47D4ADAF",
+    "created_at": "2026-12-14T09:22:20.496401+00:00",
+    "declared_quantity": "2.000",
+    "expected_pallet_count": null,
+    "inbound_line_id": "d6583c8a-7e95-4222-8fef-6c108fcce681",
+    "item_id": null,
+    "location_path_snapshot": "ZT47D4ADAF / BT47D4ADAF",
+    "manifest_id": "d3aee2ad-8804-4326-adbc-1e69de3067fc",
+    "manifest_no": "IN-B66-7e13f6ed50",
+    "on_hand_quantity": "0.000",
+    "part_index": 2,
+    "quarantine_reason": "外观划伤",
+    "quarantined_at": "2026-12-14T09:22:20.496401+00:00",
+    "received_quantity": "2.000",
+    "split_from_ticket_id": "2cb46e51-8a68-4f3a-b0be-ebe14be2c000",
+    "status": "CANCELLED",
+    "stock_lot_number": "60cd5f61-b63d-45c0-93d8-925644c56ce9",
+    "ticket_id": "e0eef8db-0233-44d9-a174-f7399f7faf6e",
+    "ticket_no": "SY-20261214-FBDBD99BF2B8",
+    "warehouse_id": 1,
+    "zone_code": "ZT47D4ADAF",
+    "zone_name": "ZT47D4ADAF 区域",
+    "zone_type": "QUARANTINE"
+  }
+}
+
+### 16 REJECT 后票行
+{
+  "status": "CANCELLED",
+  "declared": "2.000",
+  "received": "2.000",
+  "on_hand": "0.000",
+  "quarantine_reason": "外观划伤"
+}
+
+### 17 REJECT 后 ADJUSTMENT 流水
+[
+  {
+    "source_type": "ADJUSTMENT",
+    "quantity_delta": "-2.000",
+    "balance_after": "0.000",
+    "actor": "admin",
+    "bin_id": 17
+  }
+]
+
+### 18 REJECT 审计
+[
+  {
+    "reason": "厂家返修",
+    "decision": "REJECT",
+    "quantity": "2.000",
+    "ledger_id": "1",
+    "ticket_id": "e0eef8db-0233-44d9-a174-f7399f7faf6e",
+    "ticket_no": "SY-20261214-FBDBD99BF2B8",
+    "from_bin_id": 17,
+    "manifest_id": "d3aee2ad-8804-4326-adbc-1e69de3067fc",
+    "manifest_no": "IN-B66-7e13f6ed50",
+    "to_location_path": "ZT47D4ADAF / BT47D4ADAF",
+    "quarantine_reason": "外观划伤",
+    "from_location_path": "ZT47D4ADAF / BT47D4ADAF"
+  }
+]
+
+### 19 差异单行人工改数量 -> HTTP 200
+{
+  "exception_id": "991462e2-a962-4da2-a013-29ea81546647",
+  "line": {
+    "accepted_quantity": "7.000",
+    "delivery_note_no": null,
+    "inbound_line_id": null,
+    "item_spec": null,
+    "line_id": "d10bf6dd-aa37-491f-85e5-a2ff01b7a019",
+    "line_kind": "TICKET",
+    "material_code": null,
+    "planned_quantity": "10.000",
+    "received_quantity": null,
+    "rejected_quantity": "3.000",
+    "rejected_reason": "外观划伤 + 变形",
+    "shortage_status": null,
+    "ticket_id": "1657ae75-7911-4642-9318-4b254a6c8bc0"
+  },
+  "status": "OPEN"
+}
+
+### 20 改数量后不动库存
+{
+  "ticket_on_hand": "10.000",
+  "ticket_ledger_rows": 0,
+  "audit": {
+    "new": {
+      "rejected_reason": "外观划伤 + 变形",
+      "accepted_quantity": "7.000",
+      "rejected_quantity": "3.000"
+    },
+    "old": {
+      "rejected_reason": "外观划伤",
+      "accepted_quantity": "8.000",
+      "rejected_quantity": "1.000"
+    },
+    "line_id": "d10bf6dd-aa37-491f-85e5-a2ff01b7a019",
+    "line_kind": "TICKET",
+    "ticket_id": "1657ae75-7911-4642-9318-4b254a6c8bc0",
+    "manifest_id": "56bb94c7-49e0-469d-9e82-375a0b8b4afd",
+    "manifest_no": "IN-B66-c947b89035",
+    "exception_id": "991462e2-a962-4da2-a013-29ea81546647"
+  }
+}
+.
+1 passed in 7.03s
