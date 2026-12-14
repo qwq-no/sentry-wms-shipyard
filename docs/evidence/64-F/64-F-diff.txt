@@ -1,6 +1,3 @@
-warning: in the working copy of 'miniprogram/pages/outbound/index.js', LF will be replaced by CRLF the next time Git touches it
-warning: in the working copy of 'miniprogram/pages/outbound/index.wxml', LF will be replaced by CRLF the next time Git touches it
-warning: in the working copy of 'miniprogram/pages/outbound/index.wxss', LF will be replaced by CRLF the next time Git touches it
 diff --git a/miniprogram/pages/outbound/index.js b/miniprogram/pages/outbound/index.js
 index f98ee55..7a8edf2 100644
 --- a/miniprogram/pages/outbound/index.js
@@ -321,7 +318,7 @@ index f98ee55..7a8edf2 100644
      const order = this.data.selectedOrder;
      if (!order || order.order.status !== 'OUTBOUND') return;
 diff --git a/miniprogram/pages/outbound/index.wxml b/miniprogram/pages/outbound/index.wxml
-index 8475a49..3c5cf78 100644
+index 8475a49..ffa7f85 100644
 --- a/miniprogram/pages/outbound/index.wxml
 +++ b/miniprogram/pages/outbound/index.wxml
 @@ -84,11 +84,92 @@
@@ -330,8 +327,7 @@ index 8475a49..3c5cf78 100644
      </view>
 -    <view wx:elif="{{selectedOrder.order.status === 'LOADED'}}" class="loading-done">
 -      已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at}} 确认装车
--    </view>
-+    <block wx:elif="{{selectedOrder.order.status === 'LOADED'}}">
++    <view wx:elif="{{selectedOrder.order.status === 'LOADED'}}">
 +      <view class="loading-done">
 +        已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at}} 确认装车
 +      </view>
@@ -341,7 +337,7 @@ index 8475a49..3c5cf78 100644
 +          登记签收
 +        </button>
 +      </view>
-+    </block>
+     </view>
      <view wx:elif="{{selectedOrder.summary.shortage_line_count > 0}}" class="notice">
        该出库单仍有库存缺口，补齐前不能确认整单装车。
      </view>
@@ -507,3 +503,4 @@ index 8fbc964..e770e84 100644
 +.picker-actions .button-primary {
 +  flex: 1;
 +}
+=== new file: miniprogram/tests/outbound-handover.test.js (12 cases, 11,479 B) ===
