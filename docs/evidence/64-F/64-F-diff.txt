@@ -1,16 +1,19 @@
+warning: in the working copy of 'miniprogram/pages/outbound/index.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'miniprogram/pages/outbound/index.wxml', LF will be replaced by CRLF the next time Git touches it
 diff --git a/miniprogram/pages/outbound/index.js b/miniprogram/pages/outbound/index.js
-index f98ee55..7a8edf2 100644
+index f98ee55..ce603d0 100644
 --- a/miniprogram/pages/outbound/index.js
 +++ b/miniprogram/pages/outbound/index.js
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,6 @@
 -const { request } = require('../../utils/request');
 -const { requireSession } = require('../../utils/session');
 +const { request, upload } = require('../../utils/request');
 +const { getApiBase, requireSession } = require('../../utils/session');
++const { formatBeijing } = require('../../utils/time');
  const {
    clearSubmissionKey,
    getOrCreateSubmissionKey,
-@@ -31,6 +31,90 @@ function loadingSubmissionScope(session, orderId) {
+@@ -31,6 +32,108 @@ function loadingSubmissionScope(session, orderId) {
    return `loading-submit:${session.user.username}:${orderId}`;
  }
  
@@ -23,16 +26,34 @@ index f98ee55..7a8edf2 100644
 +  return HANDOVER_ROLES.includes(role);
 +}
 +
-+function padNumber(value) {
-+  return String(value).padStart(2, '0');
-+}
-+
-+function handoverTimeText(value) {
-+  if (!value) return '';
-+  const parsed = new Date(value);
-+  if (Number.isNaN(parsed.getTime())) return value;
-+  return `${padNumber(parsed.getMonth() + 1)}-${padNumber(parsed.getDate())} `
-+    + `${padNumber(parsed.getHours())}:${padNumber(parsed.getMinutes())}`;
++// One decorator for both entry paths (`openOrder` and the loading confirmation
++// response) so every timestamp on this page — loading time, task confirmation
++// time and handover time — goes through the same Beijing formatter.
++function decorateDetail(data) {
++  const loading = data.order.loading
++    ? {
++      ...data.order.loading,
++      loaded_at_text: formatBeijing(data.order.loading.loaded_at),
++    }
++    : data.order.loading;
++  const tasks = (data.tasks || []).map((task) => ({
++    ...task,
++    status_label: STATUS_LABELS[task.status] || task.status,
++    status_class: statusClass(task.status),
++    suffix_text: (task.expected_tag_suffixes || []).join('、'),
++    can_outbound: task.status === 'PENDING',
++    batch_text: (task.pallets || [])[0]?.batch_no || '—',
++    outbound_at_text: task.confirmation
++      ? formatBeijing(task.confirmation.outbound_at)
++      : '',
++  }));
++  const handovers = (data.handovers || []).map((item) => ({
++    ...item,
++    time_text: formatBeijing(item.received_at),
++    has_photo: Boolean(item.photo && item.photo.photo_id),
++    local_path: '',
++  }));
++  return { ...data, order: { ...data.order, loading }, tasks, handovers };
 +}
 +
 +// The handover endpoint only accepts multipart/form-data (it answers 415 to
@@ -101,7 +122,7 @@ index f98ee55..7a8edf2 100644
  Page({
    data: {
      session: null,
-@@ -43,6 +127,14 @@ Page({
+@@ -43,6 +146,14 @@ Page({
      busy: false,
      loadingUncertain: false,
      loading: false,
@@ -116,25 +137,28 @@ index f98ee55..7a8edf2 100644
    },
  
    onLoad() {
-@@ -105,7 +197,16 @@ Page({
-         can_outbound: task.status === 'PENDING',
-         batch_text: (task.pallets || [])[0]?.batch_no || '—',
-       }));
+@@ -97,15 +208,11 @@ Page({
+       const data = await request({
+         path: `/shipyard/outbound/mobile/orders/${orderId}`,
+       });
+-      const tasks = (data.tasks || []).map((task) => ({
+-        ...task,
+-        status_label: STATUS_LABELS[task.status] || task.status,
+-        status_class: statusClass(task.status),
+-        suffix_text: (task.expected_tag_suffixes || []).join('、'),
+-        can_outbound: task.status === 'PENDING',
+-        batch_text: (task.pallets || [])[0]?.batch_no || '—',
+-      }));
 -      const selectedOrder = { ...data, tasks };
-+      const handovers = (data.handovers || []).map((item) => ({
-+        ...item,
-+        time_text: handoverTimeText(item.received_at),
-+        has_photo: Boolean(item.photo && item.photo.photo_id),
-+        local_path: '',
-+      }));
-+      const selectedOrder = { ...data, tasks, handovers };
++      const selectedOrder = decorateDetail(data);
++      const { handovers } = selectedOrder;
 +      const latestHandoverText = handovers.length
 +        ? `已签收：${handovers[0].received_by} · ${handovers[0].time_text}`
 +        : '';
        const loadingScope = loadingSubmissionScope(
          this.data.session,
          data.order.outbound_order_id,
-@@ -121,7 +222,11 @@ Page({
+@@ -121,7 +228,11 @@ Page({
          selectedOrder,
          selectedOrderId: selectedOrder.order.outbound_order_id,
          loadingUncertain,
@@ -146,7 +170,7 @@ index f98ee55..7a8edf2 100644
        this.applyFilter(this.data.filter, selectedOrder);
      } catch (error) {
        wx.showToast({ title: error.message, icon: 'none' });
-@@ -161,6 +266,170 @@ Page({
+@@ -161,6 +272,170 @@ Page({
      });
    },
  
@@ -317,10 +341,50 @@ index f98ee55..7a8edf2 100644
    confirmLoading() {
      const order = this.data.selectedOrder;
      if (!order || order.order.status !== 'OUTBOUND') return;
+@@ -193,21 +468,19 @@ Page({
+           });
+           clearSubmissionKey(submissionScope);
+           wx.showToast({ title: '装车已确认', icon: 'success' });
++          const selectedOrder = decorateDetail(data);
++          const { handovers } = selectedOrder;
+           this.setData({
+-            selectedOrder: {
+-              ...data,
+-              tasks: data.tasks.map((task) => ({
+-                ...task,
+-                status_label: STATUS_LABELS[task.status] || task.status,
+-                status_class: statusClass(task.status),
+-                suffix_text: (task.expected_tag_suffixes || []).join('、'),
+-                can_outbound: task.status === 'PENDING',
+-                batch_text: (task.pallets || [])[0]?.batch_no || '—',
+-              })),
+-            },
++            selectedOrder,
+             selectedOrderId: data.order.outbound_order_id,
+             loadingUncertain: false,
++            canHandover: canRecordHandover(this.data.session)
++              && data.order.status === 'LOADED',
++            latestHandoverText: handovers.length
++              ? `已签收：${handovers[0].received_by} · ${handovers[0].time_text}`
++              : '',
+           });
++          this.downloadHandoverPhotos(handovers);
+           await this.loadOrders();
+         } catch (error) {
+           if (isAmbiguousSubmissionError(error)) {
 diff --git a/miniprogram/pages/outbound/index.wxml b/miniprogram/pages/outbound/index.wxml
-index 8475a49..ffa7f85 100644
+index 8475a49..d473dd6 100644
 --- a/miniprogram/pages/outbound/index.wxml
 +++ b/miniprogram/pages/outbound/index.wxml
+@@ -72,7 +72,7 @@
+         {{item.can_outbound ? '开始整票出库' : '查看核销记录'}}
+       </button>
+       <view wx:if="{{item.confirmation}}" class="confirmation">
+-        {{item.confirmation.outbound_by}} · {{item.confirmation.outbound_at}}
++        {{item.confirmation.outbound_by}} · {{item.confirmation.outbound_at_text}}
+       </view>
+     </view>
+ 
 @@ -84,11 +84,92 @@
          {{loadingUncertain ? '重试确认整单装车' : '确认整单装车'}}
        </button>
@@ -329,7 +393,7 @@ index 8475a49..ffa7f85 100644
 -      已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at}} 确认装车
 +    <view wx:elif="{{selectedOrder.order.status === 'LOADED'}}">
 +      <view class="loading-done">
-+        已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at}} 确认装车
++        已由 {{selectedOrder.order.loading.loaded_by}} 于 {{selectedOrder.order.loading.loaded_at_text}} 确认装车
 +      </view>
 +      <view wx:if="{{latestHandoverText}}" class="handover-latest">{{latestHandoverText}}</view>
 +      <view wx:if="{{canHandover}}" class="sticky-actions">
@@ -503,4 +567,29 @@ index 8fbc964..e770e84 100644
 +.picker-actions .button-primary {
 +  flex: 1;
 +}
-=== new file: miniprogram/tests/outbound-handover.test.js (12 cases, 11,479 B) ===
+=== new file: miniprogram/utils/time.js ===
+// The mini program always shows Beijing time, no matter what time zone the
+// device (or the test process) reports. We deliberately do NOT use
+// toLocaleString with `timeZone: 'Asia/Shanghai'`: iOS WeChat ships an
+// incomplete Intl implementation and silently ignores that option on some
+// models, which would leave the display on the device time zone.
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+function pad(value) {
+  return String(value).padStart(2, '0');
+}
+
+// `value` is any Date-parsable ISO-8601 string (with `Z`, with an offset, or
+// without a zone — the last one is read by Date as local time, matching how the
+// backend serialises naive timestamps).
+function formatBeijing(value) {
+  if (!value) return '';
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) return value;
+  const shifted = new Date(time + BEIJING_OFFSET_MS);
+  return `${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())} `
+    + `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+}
+
+module.exports = { formatBeijing };
+=== new files: miniprogram/tests/outbound-handover.test.js, miniprogram/tests/time.test.js （内容见仓库） ===
