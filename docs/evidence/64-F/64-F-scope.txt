@@ -1,0 +1,18 @@
+=== new files ===
+ M miniprogram/pages/outbound/index.js
+ M miniprogram/pages/outbound/index.wxml
+ M miniprogram/pages/outbound/index.wxss
+?? docs/evidence/64-F/
+?? miniprogram/tests/outbound-handover.test.js
+=== paths outside miniprogram/ (excluding docs/evidence) ===
+=== diffstat ===
+ miniprogram/pages/outbound/index.js   | 275 +++++++++++++++++++++++++++++++++-
+ miniprogram/pages/outbound/index.wxml |  87 ++++++++++-
+ miniprogram/pages/outbound/index.wxss |  79 ++++++++++
+ 3 files changed, 435 insertions(+), 6 deletions(-)
+
+Name                      Length
+----                      ------
+outbound-handover.test.js  11479
+
+
