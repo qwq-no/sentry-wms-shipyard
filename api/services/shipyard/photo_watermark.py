@@ -11,15 +11,23 @@ label is ``YYYY-MM-DD HH:MM:SS · 仓库名 · 操作人``:
 * the operator is the account that uploaded the photo.
 
 The watermark is drawn last, at the bottom-right corner, over a translucent
-band so it stays readable on both dark and light photos. The image size is not
-changed; only pixels are painted.
+band so it stays readable on both dark and light photos. The pixel count is not
+changed; only pixels are painted. Two exceptions, both intentional:
 
-Failure policy -- *never block an upload*: existing deployments and tests store
-images whose bytes pass the magic-byte sniff but do not decode (the shared
-fixture is a 16-byte PNG header). If Pillow cannot decode the bytes, or the
-re-encoded image would exceed the upload limit, the original bytes are stored
-unchanged and a warning is logged. Upload validation itself is deliberately
-untouched (B61 scope) -- the watermark is best effort on top of it.
+* the photo is rotated upright with the EXIF orientation tag first
+  (``ImageOps.exif_transpose``), so the label is not burned in sideways and the
+  tag is not written back -- a phone photo that carries ``orientation=6`` will
+  come out with width and height swapped;
+* JPEG re-encoding drops EXIF entirely (there is no metadata to leak, and the
+  client cannot re-interpret the stored pixels).
+
+Failure policy -- *never block an upload*: since B62 the upload endpoints call
+``utils.uploads.ensure_decodable`` before the bytes reach here, so decodable
+input is a precondition rather than a hope. The only expected fallback is the
+size check: if painting the label pushes the payload past the upload limit, the
+original bytes are stored unchanged. A decode or re-encode failure is a
+programming error (validation was bypassed); it is logged at ERROR and still
+stores the original bytes instead of failing the request.
 """
 
 from __future__ import annotations
@@ -27,7 +35,7 @@ from __future__ import annotations
 import logging
 from io import BytesIO
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from sqlalchemy import text
 
 from utils.uploads import MAX_UPLOAD_BYTES
@@ -125,27 +133,33 @@ def _encode(image: Image.Image, image_format: str) -> bytes:
 
 
 def _decode(content: bytes) -> Image.Image | None:
+    """Decode the bytes upright (EXIF orientation applied), or ``None``."""
     try:
         with Image.open(BytesIO(content)) as opened:
             opened.load()
-            return opened.copy()
-    except Exception:  # noqa: BLE001 - undecodable bytes are not an upload error
+            # Returns a detached copy either way, so the closed file handle is
+            # never touched again.
+            return ImageOps.exif_transpose(opened)
+    except Exception:  # noqa: BLE001 - the caller decides what a failure means
         return None
 
 
 def apply_watermark(content: bytes, content_type: str, label: str) -> bytes:
     """Return ``content`` with the watermark burned in, or ``content`` as-is.
 
-    Decoding failures, encoder failures and an over-limit result all fall back
-    to the original bytes with a warning; the caller stores whatever comes back.
+    Undecodable bytes, encoder failures and an over-limit result all fall back
+    to the original bytes; the caller stores whatever comes back. Only the
+    over-limit case is expected in production -- the upload endpoints reject
+    undecodable bytes before this point.
     """
     image_format = _SAVE_FORMAT.get(content_type)
     if image_format is None or not content:
         return content
     image = _decode(content)
     if image is None:
-        _LOGGER.warning(
-            "shipyard photo watermark skipped: undecodable image "
+        _LOGGER.error(
+            "shipyard photo watermark skipped: undecodable image reached the "
+            "watermark, upload validation was bypassed "
             "(content_type=%s, bytes=%d)",
             content_type,
             len(content),
@@ -184,9 +198,9 @@ def watermark_photo(
 ) -> bytes:
     """Convenience wrapper used by both photo write paths.
 
-    The database clock / warehouse-name lookup only runs for bytes that
-    actually decode, so the stub images used across the existing suite cost
-    nothing extra.
+    The database clock / warehouse-name lookup only runs for bytes that actually
+    decode. Undecodable bytes cannot reach a write path any more (the endpoint
+    returns 415 first), so that branch is a defensive last resort.
     """
     if content_type not in _SAVE_FORMAT or not content:
         return content

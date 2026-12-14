@@ -34,6 +34,7 @@ from utils.uploads import (
     UnsupportedImageError,
     UploadTooLargeError,
     detect_image_content_type,
+    ensure_decodable,
     read_upload_bytes,
     safe_upload_name,
 )
@@ -72,6 +73,7 @@ def recognize_inbound_ticket_label(ticket_id):
     try:
         content = read_upload_bytes(uploaded)
         content_type = detect_image_content_type(content)
+        ensure_decodable(content, content_type)
     except UploadTooLargeError as exc:
         return jsonify({"error": "file_too_large", "message": str(exc)}), 413
     except UnsupportedImageError as exc:

@@ -21,6 +21,7 @@ from PIL import Image, ImageChops
 
 from db_test_context import get_raw_connection
 from shipyard.helpers import (
+    BROKEN_PNG_BYTES,
     PNG_BYTES,
     confirm_manifest,
     create_binding,
@@ -428,13 +429,16 @@ def test_outbound_exception_photos_are_watermarked(
     assert _open(stored).size == _open(original).size
 
 
-def test_undecodable_upload_is_stored_untouched_with_a_warning(caplog):
-    # The shared 16-byte PNG header stub is exactly the "not an image" case.
+def test_undecodable_bytes_are_stored_untouched_with_an_error(caplog):
+    # B62: upload validation rejects undecodable bytes, so this is the defensive
+    # last resort of the watermark -- it logs at ERROR and never blocks a write.
+    # The historical PNG header stub (magic + IHDR, no IDAT) is that case.
     result = photo_watermark.apply_watermark(
-        PNG_BYTES, "image/png", "2026-12-14 09:30:00 · 仓 · 人"
+        BROKEN_PNG_BYTES, "image/png", "2026-12-14 09:30:00 · 仓 · 人"
     )
-    assert result == PNG_BYTES
+    assert result == BROKEN_PNG_BYTES
     assert "watermark skipped" in caplog.text
+    assert "validation was bypassed" in caplog.text
 
 
 # --- tamper guard ---------------------------------------------------------
