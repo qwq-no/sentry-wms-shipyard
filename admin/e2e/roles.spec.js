@@ -137,6 +137,11 @@ async function findGateFixture() {
   }
 }
 
+let gateFixture;
+test.beforeAll(async () => {
+  gateFixture = await findGateFixture();
+});
+
 async function openTicketDetail(page, ticketNo) {
   await page.getByRole('link', { name: SIDEBAR_LINKS.inventory, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-inventory$/);
@@ -197,7 +202,7 @@ for (const roleCase of ROLE_CASES) {
 
 for (const role of ['outbound', 'viewer']) {
   test(`写入口门禁：${role.toUpperCase()} 无拆票/撤销装车/退回入库`, async ({ page }) => {
-    const { ticket, order } = await findGateFixture();
+    const { ticket, order } = gateFixture;
     await loginFresh(page, role);
 
     const ticketModal = await openTicketDetail(page, ticket.ticket_no);
@@ -217,7 +222,7 @@ for (const role of ['outbound', 'viewer']) {
 }
 
 test('写入口门禁：ADMIN 同一票据与装车单可见三个写按钮', async ({ page }) => {
-  const { ticket, order } = await findGateFixture();
+  const { ticket, order } = gateFixture;
   await loginFresh(page, 'admin');
 
   const ticketModal = await openTicketDetail(page, ticket.ticket_no);
