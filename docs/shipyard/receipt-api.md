@@ -126,6 +126,15 @@ POST /api/shipyard/inbound/tickets/<ticket_id>/quarantine/release
 
 **④ 差异单关闭**支持 `QUARANTINED` 作为处置值（与 `REPLENISHED`/`ACCEPTED`/`RETURNED`/`ADJUSTED` 并列）。
 
+### 错件记录（D-23 / D-47）
+
+吊牌字段与票货/清单不符时，系统写一条 `shipyard_label_mismatches`（票、厂家、船号、扫描值、期望值、操作人、时间）；
+现场在**拍摄识别**阶段就被拦下，因此记录如今在**识别时**写入（带 `photo_id`/`recognition_id`，
+同一张照片只记一条），确认被拒的旧路径不再对同一照片重复记。
+到货没有“序号”——把错件记录按 `created_at` 与该票 `shipyard_receipts.received_at` 对齐即可看时间线。
+`report_service.quality_report` 的「厂家错件率」= `shipyard_label_mismatches` 计数 ÷ 到货票数，
+口径为“扫到不符的次数”（含现场剔除的）。按 D-30 不提供查询页面/接口，只查库或审计。
+
 ### 查看照片
 
 `GET /api/shipyard/photos/<photo_id>`
