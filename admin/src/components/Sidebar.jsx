@@ -6,11 +6,12 @@ import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
 // Each NAV item carries a page_key matching api/constants.py
-// ALL_PAGE_KEYS. Sidebar filters by the user's allowed_pages so a
-// USER without the grant never sees the link (and the backend
-// rejects direct URL hits via @require_admin_or_page_permission).
-// Dashboard intentionally has no page_key: it is reachable by any
-// authenticated user so the badges below populate.
+// ALL_PAGE_KEYS. Sidebar filters non-ADMIN users by the user's
+// allowed_pages so a USER without the grant never sees the link (and
+// the backend rejects direct URL hits via
+// @require_admin_or_page_permission). Dashboard has pageKey
+// 'dashboard' and is filtered like any other entry; ADMIN bypasses
+// page-key filtering.
 const NAV = [
   {
     labelKey: 'nav.group.floor',
@@ -165,12 +166,25 @@ export default function Sidebar() {
     });
   }, [location.pathname, warehouseId]);
 
+  const isAdmin = user?.role === 'ADMIN';
+  const allowedPages = Array.isArray(user?.allowed_pages)
+    ? user.allowed_pages
+    : [];
+  const canSeePage = (item) => {
+    if (isAdmin) return true;
+    if (item.pageKey) return allowedPages.includes(item.pageKey);
+    if (Array.isArray(item.pageKeys)) {
+      return item.pageKeys.some((pageKey) => allowedPages.includes(pageKey));
+    }
+    return true;
+  };
+
   const navGroups = NAV.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
       if (item.to === '/pos-activity' && !posActivityEnabled) return false;
       if (item.roles && !item.roles.includes(user?.role)) return false;
-      return true;
+      return canSeePage(item);
     }),
   })).filter((group) => group.items.length > 0);
 

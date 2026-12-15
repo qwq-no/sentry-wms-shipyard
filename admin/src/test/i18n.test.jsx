@@ -13,9 +13,15 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 // The shell fires background GETs (auth/me, warehouses, dashboard,
 // system-info). None of them is the target here; stub them all as ok.
+// /auth/me must look like a signed-in ADMIN so the sidebar renders its
+// page-key-gated links; every other endpoint can still return {}.
 vi.mock('../api.js', () => ({
   api: {
-    get: vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) })),
+    get: vi.fn((url) => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(url === '/auth/me' ? { role: 'ADMIN' } : {}),
+    })),
     post: vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })),
     put: vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })),
     delete: vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })),
