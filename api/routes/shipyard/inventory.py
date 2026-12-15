@@ -1,4 +1,5 @@
-"""Read-only shipyard inventory endpoints and bin relocation (B24)."""
+"""Read-only shipyard inventory endpoints, bin relocation (B24) and manual
+ticket splitting (B68 / D-44)."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from middleware.auth_middleware import (
     require_auth,
 )
 from middleware.db import with_db
-from schemas.shipyard import TicketMoveRequest
+from schemas.shipyard import ManualTicketSplitRequest, TicketMoveRequest
 from services.shipyard.inventory_query_service import (
     TICKET_STATUSES,
     get_ticket,
@@ -23,6 +24,7 @@ from services.shipyard.ticket_move_service import (
     list_moves,
     move_ticket,
 )
+from services.shipyard.ticket_split_service import split_ticket_manually
 from utils.validation import validate_body
 
 from . import require_shipyard_roles, shipyard_bp
@@ -233,5 +235,29 @@ def move_inventory_ticket(ticket_id, validated):
         reason=validated.reason,
         moved_by=g.current_user["username"],
         temporary=validated.temporary,
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post("/inbound/tickets/<uuid:ticket_id>/split")
+@require_auth
+@require_shipyard_roles(*INVENTORY_EDIT_ROLES)
+@require_admin_or_page_permission("inventory")
+@validate_body(ManualTicketSplitRequest)
+@with_db
+def split_inbound_ticket(ticket_id, validated):
+    # The warehouse comes from the ticket itself; the caller cannot name
+    # another warehouse in the body.
+    context = get_ticket_context(g.db, str(ticket_id))
+    ok, denied = check_warehouse_access(context.warehouse_id)
+    if not ok:
+        return denied
+    payload = split_ticket_manually(
+        g.db,
+        warehouse_id=context.warehouse_id,
+        ticket_id=str(ticket_id),
+        tag_suffixes=validated.tag_suffixes,
+        reason=validated.reason,
+        split_by=g.current_user["username"],
     )
     return jsonify(payload)

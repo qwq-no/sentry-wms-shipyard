@@ -558,6 +558,30 @@ class TicketMoveRequest(BaseModel):
         return _strip_required_text(value)
 
 
+class ManualTicketSplitRequest(BaseModel):
+    """Split an in-stock ticket by pallet selection (在库票手动拆票, B68 / D-44).
+
+    The quantity is derived from the selected pallets' shares on the ticket;
+    the caller only names the pallets and gives a reason. The warehouse comes
+    from the ticket itself.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tag_suffixes: list[str] = Field(..., min_length=1, max_length=100)
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("tag_suffixes")
+    @classmethod
+    def strip_manual_split_suffixes(cls, value: list[str]) -> list[str]:
+        return [_strip_required_text(item) for item in value]
+
+    @field_validator("reason")
+    @classmethod
+    def strip_manual_split_reason(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
 class ReverseOutboundTaskRequest(BaseModel):
     """Reverse one whole-ticket outbound confirmation (出库撤销, B26).
 

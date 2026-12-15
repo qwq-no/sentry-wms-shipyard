@@ -78,6 +78,12 @@ class TicketSplitEmptySourceError(ShipyardServiceError):
     status_code = 422
 
 
+class TicketSplitSelectionError(ShipyardValidationError):
+    """Manual in-stock ticket split: bad pallet selection (B68 / D-44)."""
+
+    code = "ticket_split_selection_invalid"
+
+
 class PalletValidationError(ShipyardServiceError):
     code = "pallet_validation_failed"
     status_code = 422
