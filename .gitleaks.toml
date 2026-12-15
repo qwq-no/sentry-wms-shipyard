@@ -52,6 +52,11 @@ regexes = [
   '''outbound-7f3c1d2a''',
   '''b49-evidence-ae44580c-c6a4-4c1a-ae62-dba7d42caa37''',
   '''b49-evidence-25319be1-9ea5-4997-8210-b7cd5540b524''',
+  # docs/evidence/71/71-environment.txt:38 (commit 683d013): the Docker image
+  # ID of sentry-admin printed after `docker compose build`. The default
+  # sentry-access-token rule reads this 64-hex digest as a Sentry token.
+  # Exact value only: any other digest or real Sentry token is still caught.
+  '''45dabf86a0fb0746dded40d2ac3b6032d64fa996028e3e1adf490c303c56bb86''',
   # NOTE(merge wang -> main): 前两条（REPLACE_WITH_64_HEX_CHARACTERS、
   # pickup-outbound-test-001）在 c8abb1f 里已经加过；该提交目前只在
   # origin/codex/feat-shipyard-prelaunch-20261109 上（不在 origin/main）。
