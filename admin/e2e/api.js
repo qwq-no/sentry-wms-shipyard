@@ -1,19 +1,27 @@
 import { request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { ACCOUNTS, DEFAULT_PASSWORD } from './fixtures.js';
 
-// B74: HTTP-only fixtures and read-back helpers for the admin business-chain
-// specs. Nothing here touches the database; all writes go through the same
-// public API the UI uses. run.ps1 restores the dev database after the run.
+// B74/B75: HTTP-only fixtures and read-back helpers for the admin specs.
+// Nothing here touches the database; all writes go through the same public
+// API the UI uses. run.ps1 restores the dev database after the run.
 const BASE_URL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8090';
 const WAREHOUSE_ID = 1;
-const USERNAME = process.env.E2E_USERNAME || 'demo_shipyard_manager';
-const PASSWORD = process.env.E2E_PASSWORD || 'ShipyardDemo2026!';
+const DEFAULT_ROLE = 'manager';
+const PASSWORD = process.env.E2E_PASSWORD || DEFAULT_PASSWORD;
 // B74 deviation: the dev warehouse has no QUARANTINE zone/bin, so the
 // quarantine chain seeds one through the admin warehouse API. The manager
 // account (used for every business write) has no "zones" permission. run.ps1
 // restores the database, so the zone/bin disappear with the test data.
-const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME || 'demo_shipyard_admin';
+const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME || ACCOUNTS.admin;
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || PASSWORD;
+
+function usernameFor(roleOrUsername) {
+  if (roleOrUsername === DEFAULT_ROLE && process.env.E2E_USERNAME) {
+    return process.env.E2E_USERNAME;
+  }
+  return ACCOUNTS[roleOrUsername] || roleOrUsername;
+}
 
 // Real 1x1 RGBA PNG (IHDR + IDAT + IEND), same fixture as
 // api/tests/shipyard/helpers.py. The old magic+IHDR stub is rejected by the
@@ -60,10 +68,11 @@ async function loginContext(context, username, password) {
  * Create an authenticated API context using the same cookie + CSRF flow as
  * the admin SPA. The returned object is disposed with `dispose()`.
  */
-export async function createApi() {
+export async function createApi(roleOrUsername = DEFAULT_ROLE) {
+  const username = usernameFor(roleOrUsername);
   const context = await request.newContext({ baseURL: BASE_URL });
   try {
-    const csrfHeaders = await loginContext(context, USERNAME, PASSWORD);
+    const csrfHeaders = await loginContext(context, username, PASSWORD);
 
     async function getJson(path, label = `GET ${path}`) {
       const response = await context.get(`/api${path}`);
@@ -76,6 +85,32 @@ export async function createApi() {
         headers: csrfHeaders,
       });
       return bodyOf(response, label);
+    }
+
+    async function rawResult(response) {
+      const text = await response.text();
+      let body = null;
+      try {
+        body = text ? JSON.parse(text) : null;
+      } catch {
+        body = null;
+      }
+      return { status: response.status(), ok: response.ok(), body, text };
+    }
+
+    // B75: raw request helpers keep the HTTP status available so permission
+    // tests can assert 403 without bodyOf throwing.
+    async function rawGet(path) {
+      const response = await context.get(`/api${path}`);
+      return rawResult(response);
+    }
+
+    async function rawPost(path, data) {
+      const response = await context.post(`/api${path}`, {
+        data,
+        headers: csrfHeaders,
+      });
+      return rawResult(response);
     }
 
     async function postPhoto(path, fields, label) {
@@ -319,6 +354,8 @@ export async function createApi() {
       findTicketByNo,
       getOrder,
       reversalsForTask,
+      rawGet,
+      rawPost,
       createLoadedOrder,
       quarantineTicket,
       ensureQuarantineBin,

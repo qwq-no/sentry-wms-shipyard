@@ -6,14 +6,15 @@ const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 
 // B71: demo accounts from api/scripts/seed_shipyard_demo_users.py. `role` can
 // be one of these short keys or a raw username; both resolve to a real login.
-const ACCOUNTS = {
+export const ACCOUNTS = {
   admin: 'demo_shipyard_admin',
   manager: 'demo_shipyard_manager',
   receiver: 'demo_shipyard_receiver',
   outbound: 'demo_shipyard_outbound',
+  viewer: 'demo_shipyard_viewer',
 };
 
-const DEFAULT_PASSWORD = 'ShipyardDemo2026!';
+export const DEFAULT_PASSWORD = 'ShipyardDemo2026!';
 
 // The task book asks for the cache under `.run/`; run.ps1 mounts the repo
 // root `.run/` at `/app/.run/` inside the Playwright container, so the same
