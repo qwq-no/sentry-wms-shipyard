@@ -37,14 +37,7 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      const userData = await login(username, password);
-      if (userData && userData.role !== 'ADMIN') {
-        // V-045: the login() context function already called /auth/logout
-        // to clear the cookies for non-admin users. Just surface the error.
-        setError(t('errors.not_authorized_contact_admin'));
-        setLoading(false);
-        return;
-      }
+      await login(username, password);
       navigate('/');
     } catch (err) {
       setError(err.message === 'Not authorized' ? t('errors.not_authorized_contact_admin') : t('errors.bad_credentials'));

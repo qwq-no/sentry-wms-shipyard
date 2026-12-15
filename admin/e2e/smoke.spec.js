@@ -15,9 +15,12 @@ test('打开一张已装车出库单的退回入库弹窗并取消，不提交',
     }
   });
 
-  // Login.jsx rejects non-ADMIN accounts on the UI login page, so the smoke
-  // uses the demo admin account (ADMIN passes the outbound write gate too).
-  await loginAs(page, 'admin');
+  // B72: the login page accepts any valid account (page permissions decide
+  // what each page can do), so the smoke logs in as the shipyard manager.
+  await loginAs(page, 'manager');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('link', { name: '船厂正式出库' })).toBeVisible();
+  await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
 
   await page.getByRole('link', { name: '船厂正式出库' }).click();
   await expect(page).toHaveURL(/\/shipyard-outbound$/);
