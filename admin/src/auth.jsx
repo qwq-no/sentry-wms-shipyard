@@ -56,8 +56,20 @@ export function AuthProvider({ children }) {
     // Per-page permissions decide what they can actually do; the
     // sidebar hides ungranted pages and the api gate returns 403 for
     // direct URL hits. Any user with valid credentials proceeds.
-    setUser(data.user);
-    return data.user;
+    //
+    // The login response user (User.to_dict()) does not include
+    // allowed_pages; only /auth/me does. Hydrate from /auth/me after a
+    // successful login, falling back to the login response user if the
+    // refresh fails so login itself still succeeds.
+    let hydratedUser = null;
+    try {
+      hydratedUser = await refreshUser();
+    } catch {
+      hydratedUser = null;
+    }
+    const finalUser = hydratedUser || data.user;
+    setUser(finalUser);
+    return finalUser;
   }
 
   async function logout() {
