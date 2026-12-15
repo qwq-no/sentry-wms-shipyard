@@ -3279,6 +3279,30 @@
         "generic": "Could not reassign the cargo ticket → try again."
       }
     },
+    "split": {
+      "action": "Split ticket",
+      "title": "Split ticket {{ticketNo}}",
+      "note": "Tick the pallets that move to a new ticket; the source ticket keeps the unticked pallets.",
+      "palletsTitle": "Pallets on this ticket",
+      "selectPallet": "Select pallet {{tagSuffix}}",
+      "reason": "Split reason",
+      "reasonPlaceholder": "Enter the split reason (required, up to 500 characters)",
+      "submit": "Confirm split",
+      "submitting": "Submitting…",
+      "success": "Ticket split: new ticket {{ticketNo}}",
+      "emptyPallets": "This ticket has no pallet to split → refresh and try again.",
+      "errors": {
+        "selectionRequired": "Select at least one pallet → tick the pallets to move out.",
+        "selectionAll": "The ticket cannot be emptied → leave at least one pallet behind.",
+        "reasonRequired": "Enter a split reason → fill it in before submitting.",
+        "reasonTooLong": "The reason cannot exceed 500 characters → shorten it and try again.",
+        "selectionInvalid": "The split selection is invalid → leave at least one pallet, avoid duplicates, and pick pallets from this ticket only.",
+        "stateConflict": "This cargo ticket status does not allow splitting → refresh and check its status.",
+        "notFound": "That cargo ticket no longer exists → refresh the list.",
+        "forbidden": "Your account may not split cargo tickets → ask an administrator for access.",
+        "generic": "Could not split the cargo ticket → try again."
+      }
+    },
     "batchMove": {
       "action": "Batch move",
       "title": "Batch move ({{count}} tickets)",

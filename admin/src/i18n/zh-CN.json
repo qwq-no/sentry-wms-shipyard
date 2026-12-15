@@ -3279,6 +3279,30 @@
         "generic": "改派失败 → 稍后重试。"
       }
     },
+    "split": {
+      "action": "拆票",
+      "title": "拆票 {{ticketNo}}",
+      "note": "勾选要拆出去的托；新票单独成票，原票保留未勾选的托。",
+      "palletsTitle": "本票的托",
+      "selectPallet": "选择托 {{tagSuffix}}",
+      "reason": "拆票原因",
+      "reasonPlaceholder": "填写拆票原因（必填，最多 500 字）",
+      "submit": "确认拆票",
+      "submitting": "提交中…",
+      "success": "已拆票：新票 {{ticketNo}}",
+      "emptyPallets": "该票没有可拆的托 → 刷新后重试。",
+      "errors": {
+        "selectionRequired": "至少选择一托 → 勾选要拆出去的托。",
+        "selectionAll": "不能把整票拆空 → 至少留一托。",
+        "reasonRequired": "请填写拆票原因 → 补全后再提交。",
+        "reasonTooLong": "拆票原因不能超过 500 个字符 → 删减后重试。",
+        "selectionInvalid": "拆票选择无效 → 至少留一托、不要重复，且只能选本票的托。",
+        "stateConflict": "票货当前状态不允许拆票 → 刷新后查看状态。",
+        "notFound": "该票货已不存在 → 刷新列表后重试。",
+        "forbidden": "当前账号没有拆票权限 → 联系管理员开通权限。",
+        "generic": "拆票失败 → 稍后重试。"
+      }
+    },
     "batchMove": {
       "action": "批量换位置",
       "title": "批量换位置（{{count}} 票）",

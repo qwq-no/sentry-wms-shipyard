@@ -1565,3 +1565,125 @@ describe('ShipyardInventory temporary storage', () => {
     expect(screen.queryByText('隔离处置')).toBeNull();
   });
 });
+
+describe('ShipyardInventory ticket split', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    warehouseState.warehouseId = 1;
+    authState.role = 'ADMIN';
+    window.localStorage.clear();
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  async function openSplitDialog(options = {}) {
+    await renderAndOpenDetail({ detailStatus: 'IN_STOCK', ...options });
+    fireEvent.click(await screen.findByRole('button', { name: '拆票' }));
+    const heading = await screen.findByRole('heading', { name: '拆票 TK-001' });
+    return heading.closest('.modal');
+  }
+
+  it('非可拆状态不显示拆票入口', async () => {
+    mockApi({ detailStatus: 'EXPECTED' });
+    render(<ShipyardInventory />);
+    await screen.findAllByText('A / A 区');
+    fireEvent.click(await screen.findByText('TK-001'));
+
+    expect(await screen.findByText('票货 TK-001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '拆票' })).toBeNull();
+  });
+
+  it('只读角色不显示拆票入口', async () => {
+    authState.role = 'VIEWER';
+    await renderAndOpenDetail({ detailStatus: 'IN_STOCK' });
+
+    expect(screen.queryByRole('button', { name: '拆票' })).toBeNull();
+  });
+
+  it('全选被本地拦住，不发请求', async () => {
+    const dialog = await openSplitDialog();
+
+    fireEvent.click(within(dialog).getByLabelText('选择托 P-01'));
+    fireEvent.click(within(dialog).getByLabelText('选择托 P-02'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认拆票' }));
+
+    expect(await within(dialog).findByText('不能把整票拆空 → 至少留一托。'))
+      .toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('原因为空时前端拦截，不发请求', async () => {
+    const dialog = await openSplitDialog();
+
+    fireEvent.click(within(dialog).getByLabelText('选择托 P-01'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认拆票' }));
+
+    expect(await within(dialog).findByText('请填写拆票原因 → 补全后再提交。'))
+      .toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('提交路径与 body 正确，body 只有 tag_suffixes 与 reason 两个键', async () => {
+    const dialog = await openSplitDialog();
+    api.post.mockResolvedValueOnce(okPost({
+      split: { new_ticket_no: 'TK-001-2' },
+      source_ticket: {},
+      new_ticket: {},
+    }));
+
+    fireEvent.click(within(dialog).getByLabelText('选择托 P-01'));
+    fireEvent.change(within(dialog).getByLabelText('拆票原因'), {
+      target: { value: '  拆分急件  ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认拆票' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const [path, body] = api.post.mock.calls[0];
+    expect(path).toBe('/shipyard/inbound/tickets/t-1/split');
+    expect(body).toEqual({ tag_suffixes: ['P-01'], reason: '拆分急件' });
+    expect(Object.keys(body)).toEqual(['tag_suffixes', 'reason']);
+  });
+
+  it('成功后关闭弹窗、提示新票号并刷新列表与详情', async () => {
+    const dialog = await openSplitDialog();
+    api.post.mockResolvedValueOnce(okPost({
+      split: { new_ticket_no: 'TK-001-2' },
+      source_ticket: {},
+      new_ticket: {},
+    }));
+    expect(detailPathCalls().length).toBe(1);
+    expect(listPathCalls().length).toBe(1);
+
+    fireEvent.click(within(dialog).getByLabelText('选择托 P-01'));
+    fireEvent.change(within(dialog).getByLabelText('拆票原因'), {
+      target: { value: '拆分急件' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认拆票' }));
+
+    expect(await screen.findByText('已拆票：新票 TK-001-2')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '拆票 TK-001' })).toBeNull();
+    await waitFor(() => expect(detailPathCalls().length).toBe(2));
+    await waitFor(() => expect(listPathCalls().length).toBe(2));
+  });
+
+  it('400 选择无效与 409 状态冲突各用本地文案，不回显后端原文', async () => {
+    const dialog = await openSplitDialog();
+    fireEvent.click(within(dialog).getByLabelText('选择托 P-01'));
+    fireEvent.change(within(dialog).getByLabelText('拆票原因'), {
+      target: { value: '拆分急件' },
+    });
+
+    api.post.mockResolvedValueOnce(failedPost('ticket_split_selection_invalid', 400));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认拆票' }));
+    expect(await within(dialog).findByText(
+      '拆票选择无效 → 至少留一托、不要重复，且只能选本票的托。',
+    )).toBeInTheDocument();
+    expect(within(dialog).queryByText('ticket_split_selection_invalid')).toBeNull();
+
+    api.post.mockResolvedValueOnce(failedPost('ticket_state_conflict', 409));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认拆票' }));
+    expect(await within(dialog).findByText(
+      '票货当前状态不允许拆票 → 刷新后查看状态。',
+    )).toBeInTheDocument();
+    expect(within(dialog).queryByText('ticket_state_conflict')).toBeNull();
+  });
+});

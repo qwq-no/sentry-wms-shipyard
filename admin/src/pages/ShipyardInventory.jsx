@@ -9,6 +9,7 @@ import ShipyardCountCreateModal from '../components/ShipyardCountCreateModal.jsx
 import ShipyardCountDetailModal from '../components/ShipyardCountDetailModal.jsx';
 import TicketBatchMoveModal from '../components/TicketBatchMoveModal.jsx';
 import TicketMoveModal from '../components/TicketMoveModal.jsx';
+import TicketSplitModal from '../components/TicketSplitModal.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
@@ -134,6 +135,8 @@ export default function ShipyardInventory() {
   // list requests to run again after a successful move without changing the
   // open ticket or the active filters.
   const [moveOpen, setMoveOpen] = useState(false);
+  // B69: manual split dialog, opened from the ticket detail modal.
+  const [splitOpen, setSplitOpen] = useState(false);
   // B67: one of the two quarantine exits, opened from a QUARANTINED row.
   const [quarantineTarget, setQuarantineTarget] = useState(null);
 
@@ -461,12 +464,14 @@ export default function ShipyardInventory() {
     setDetailState({ loading: true, data: null, error: '' });
     setMovesState(null);
     setMoveOpen(false);
+    setSplitOpen(false);
   }
 
   function closeDetail() {
     setDetailTicketId(null);
     setDetailState(null);
     setMoveOpen(false);
+    setSplitOpen(false);
     setMovesState(null);
   }
 
@@ -475,6 +480,19 @@ export default function ShipyardInventory() {
     setNotice({ type: 'success', message: t('shipyardInventory.move.success') });
     // The detail modal stays open behind the move modal, so reload the ticket,
     // its move history and the list (zone / location columns changed).
+    setDetailNonce((value) => value + 1);
+    setListNonce((value) => value + 1);
+  }
+
+  function handleSplit(data) {
+    setSplitOpen(false);
+    const newTicketNo = data?.split?.new_ticket_no || data?.new_ticket?.ticket_no || '—';
+    setNotice({
+      type: 'success',
+      message: t('shipyardInventory.split.success', { ticketNo: newTicketNo }),
+    });
+    // The split changes both tickets: reload the open detail (pallets and
+    // status) and the list (a new ticket row was created).
     setDetailNonce((value) => value + 1);
     setListNonce((value) => value + 1);
   }
@@ -1138,7 +1156,10 @@ export default function ShipyardInventory() {
           {!detailState.loading && !detailState.error && detailState.data && (
             <>
               {canWrite && MOVEABLE_STATUSES.includes(detailState.data.status) && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12 }}>
+                  <button type="button" className="btn" onClick={() => setSplitOpen(true)}>
+                    {t('shipyardInventory.split.action')}
+                  </button>
                   <button type="button" className="btn" onClick={() => setMoveOpen(true)}>
                     {t('shipyardInventory.move.action')}
                   </button>
@@ -1216,6 +1237,14 @@ export default function ShipyardInventory() {
           ticket={detailState.data}
           onClose={() => setMoveOpen(false)}
           onMoved={handleMoved}
+        />
+      )}
+
+      {splitOpen && detailState?.data && (
+        <TicketSplitModal
+          ticket={detailState.data}
+          onClose={() => setSplitOpen(false)}
+          onSplit={handleSplit}
         />
       )}
 
