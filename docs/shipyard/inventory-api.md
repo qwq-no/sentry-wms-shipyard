@@ -55,7 +55,7 @@
 | --- | --- | --- |
 | GET | `/inbound/receipt-exceptions` | 列表 `{items,total}`；`warehouse_id` 必填，可选 `status`/`manifest_id`/分页 |
 | GET | `/inbound/receipt-exceptions/<exception_id>` | 详情 `{exception, material_lines[], ticket_lines[], totals}` |
-| POST | `/inbound/receipt-exceptions/<exception_id>/close` | body `{resolution, note?}`；`resolution ∈ REPLENISHED/ACCEPTED/RETURNED/ADJUSTED`；非 `OPEN` → 409 |
+| POST | `/inbound/receipt-exceptions/<exception_id>/close` | body `{resolution, note?}`；`resolution ∈ REPLENISHED/ACCEPTED/RETURNED/ADJUSTED/QUARANTINED`；非 `OPEN` → 409 |
 | POST | `/inbound/receipt-exceptions/backfill` | body `{warehouse_id}`；为历史已确认清单补建，返回 `{created, scanned}`，幂等 |
 
 - 一张入库清单一张差异单（`UNIQUE(manifest_id)`），多次到货累加到同一张；
@@ -65,7 +65,26 @@
 - 不写库存流水、不改票货数量、不改缺件状态机，缺件仍走既有五状态机并可由行上的 `shortage_status` 关联。
 - 口径见 [D-19](decision-log.md)。
 
-## 五、报表（34）
+## 五、在库票手动拆票
+
+`POST /api/shipyard/inbound/tickets/<ticket_id>/split`
+
+```json
+{ "tag_suffixes": ["1-1", "1-2"], "reason": "急单先提这两托" }
+```
+
+按**托**选，把一张在库票拆成两张：权限 `SHIPYARD_MANAGER`（`ADMIN` 直通）+ 页面键 `inventory` + 仓库隔离。
+只能拆 `IN_STOCK`/`PARTIAL`；`QUARANTINED`/`ALLOCATED`/`OUTBOUND`/`EXPECTED` → 409 `ticket_state_conflict`。
+
+- 数量按选中托的份额切分（`_pallet_shares(on_hand, 托数)`，末托吸收舍入余数），`Σ` 守恒；
+- 新票 `part_index` 递增、`split_from_ticket_id` 指向原票、同区同库位同状态、新 `stock_lot_number`；
+  选中托的 `ticket_id` 改归新票；原票三数量同步扣减；
+- 写一条 `shipyard_ticket_splits` 与审计 `SHIPYARD_TICKET_SPLIT`；**不写库存流水**（在库总量不变）；
+- 选择非法（空/重复/不属于本票/**全选拆空**）→ 400 `ticket_split_selection_invalid`；
+- 拆完两张票都自然在分配候选里（分配查询按状态过滤，不用改）；
+- 这是**通用能力**，任何需要拆票的场景都能用（D-44/D-45）。
+
+## 六、报表（34）
 
 全部 `GET`、只读，页面键 `inventory`，`warehouse_id` 必填（跨仓 403）。不做金额与操作效率（D-22）。
 
@@ -87,7 +106,7 @@
 - 错件次数来自 `shipyard_label_mismatches`（D-23）：吊牌字段与票货不符即记一条并**拒收**，行为不变；
 - 差异行上的厂家/船号只在建档时写入，历史行保持 `null`。
 
-## 六、当前限制
+## 七、当前限制
 
 - 差异单只有后端与列表接口，现场端界面未做；
 - 盘点不冻结库存，也不阻断出库；
