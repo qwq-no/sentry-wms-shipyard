@@ -29,29 +29,6 @@ function usernameFor(role) {
 }
 
 /**
- * The warehouse picker is driven by sessionStorage and only lists
- * `/api/admin/warehouses`, which a SHIPYARD_MANAGER is not granted (403). The
- * manager account itself carries `warehouse_id` on `/auth/me`, so seed the
- * session value the same way a picker selection would and reload.
- */
-async function ensureWarehouseSelected(page) {
-  const hasWarehouse = await page.evaluate(() => Boolean(sessionStorage.getItem('sentry_warehouse_id')));
-  if (hasWarehouse) return;
-
-  const user = await page.evaluate(async () => {
-    const res = await fetch('/api/auth/me', { credentials: 'include' });
-    return res.ok ? res.json() : null;
-  });
-  const warehouseId = user && (user.warehouse_id
-    || (Array.isArray(user.warehouse_ids) ? user.warehouse_ids[0] : null));
-  if (!warehouseId) return;
-
-  await page.evaluate((id) => sessionStorage.setItem('sentry_warehouse_id', String(id)), warehouseId);
-  await page.reload();
-  await page.locator('nav.sidebar').waitFor({ state: 'visible', timeout: 15000 });
-}
-
-/**
  * Log in through the real login page (form submit → main shell). The session
  * cookie is then saved as Playwright storageState under `.run/e2e-ui/<role>.json`
  * so later runs can reuse it; an expired or rejected cache falls back to a
@@ -77,7 +54,6 @@ export async function loginAs(page, role = 'manager') {
       }
       await page.goto('/');
       await page.locator('nav.sidebar').waitFor({ state: 'visible', timeout: 5000 });
-      await ensureWarehouseSelected(page);
       return;
     } catch {
       // Cached cookie expired or the shell did not appear: log in again.
@@ -102,7 +78,6 @@ export async function loginAs(page, role = 'manager') {
     );
   }
   await page.locator('nav.sidebar').waitFor({ state: 'visible', timeout: 15000 });
-  await ensureWarehouseSelected(page);
 
   fs.mkdirSync(STATE_DIR, { recursive: true });
   await page.context().storageState({ path: cacheFile });

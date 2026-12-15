@@ -21,6 +21,9 @@ test('打开一张已装车出库单的退回入库弹窗并取消，不提交',
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('link', { name: '船厂正式出库' })).toBeVisible();
   await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
+  // B73: the manager has no "warehouses" page grant; the topbar picker must
+  // still show the warehouse seeded from the login-only /warehouses/list API.
+  await expect(page.locator('span.topbar-wh-picker')).toContainText('APT-LAB');
 
   await page.getByRole('link', { name: '船厂正式出库' }).click();
   await expect(page).toHaveURL(/\/shipyard-outbound$/);
