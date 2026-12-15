@@ -51,6 +51,7 @@ from services.shipyard.errors import (
     TicketNotFoundError,
     TicketStateError,
 )
+from services.shipyard.label_mismatch_service import record_label_mismatch
 from services.shipyard.label_ocr import recognize_label_image
 from services.shipyard.label_recognition_service import (
     append_required_field_mismatches,
@@ -784,6 +785,20 @@ def recognize_ticket_label_photo(
         status=status,
         actor=uploaded_by,
     )
+    if mismatches:
+        # D-47: a blocking mismatch is recorded right here, with the photo and
+        # recognition that produced it. The same photo records at most once; a
+        # replay is a no-op through the partial unique index.
+        mismatch_payload = _label_mismatch_payload(
+            context,
+            scan,
+            {"mismatches": mismatches},
+            uploaded_by,
+        )
+        mismatch_payload["photo_id"] = photo["photo_id"]
+        mismatch_payload["recognition_id"] = recognition["recognition_id"]
+        record_label_mismatch(db, payload=mismatch_payload)
+        db.commit()
     return {
         "matched": status == SHIPYARD_LABEL_RECOGNITION_MATCHED,
         "needs_suffix": suffix is None,
@@ -1244,6 +1259,10 @@ def confirm_ticket_receipt(
             exc.label_mismatch = _label_mismatch_payload(
                 context, effective_scan, exc.details, received_by
             )
+            # D-47: carry the photo/recognition so a recognition-stage record
+            # for this photo is not written a second time here.
+            exc.label_mismatch["photo_id"] = str(scan.photo_id)
+            exc.label_mismatch["recognition_id"] = str(recognition.recognition_id)
             raise
         required_mismatches: list[dict[str, Any]] = []
         append_required_field_mismatches(

@@ -865,6 +865,10 @@ def test_migration_096_is_idempotent_and_declared_in_schema():
             "expected_fields": ("jsonb", "NO"),
             "actor": ("character varying", "NO"),
             "created_at": ("timestamp with time zone", "NO"),
+            # B70 / mig 107: recognition-stage mismatches carry the photo and
+            # recognition; historical rows keep both NULL.
+            "photo_id": ("uuid", "YES"),
+            "recognition_id": ("uuid", "YES"),
         }
 
         cursor.execute(

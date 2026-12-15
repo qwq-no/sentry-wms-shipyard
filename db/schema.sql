@@ -3719,3 +3719,49 @@ COMMENT ON COLUMN shipyard_cargo_tickets.quarantine_reason IS
     'D-38：不合格原因，两个出口都保留作历史';
 COMMENT ON INDEX ix_shipyard_cargo_ticket_quarantine IS
     'D-38：隔离列表（票表无 warehouse_id，按隔离区 bin 走）';
+
+-- mig 107: record label mismatches at recognition time (识别阶段即记错件,
+-- B70 / D-47). A mismatch that blocks the pallet at OCR now leaves one row
+-- with the photo and recognition that produced it; one photo records at most
+-- one row (partial unique index), and historical rows keep NULL photo_id.
+-- No receipt sequence is added: the timeline is matched by timestamp.
+
+ALTER TABLE shipyard_label_mismatches
+    ADD COLUMN IF NOT EXISTS photo_id UUID,
+    ADD COLUMN IF NOT EXISTS recognition_id UUID;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'shipyard_label_mismatches_photo_id_fkey'
+    ) THEN
+        ALTER TABLE shipyard_label_mismatches
+            ADD CONSTRAINT shipyard_label_mismatches_photo_id_fkey
+            FOREIGN KEY (photo_id) REFERENCES shipyard_photos(photo_id)
+            ON DELETE RESTRICT;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'shipyard_label_mismatches_recognition_id_fkey'
+    ) THEN
+        ALTER TABLE shipyard_label_mismatches
+            ADD CONSTRAINT shipyard_label_mismatches_recognition_id_fkey
+            FOREIGN KEY (recognition_id)
+            REFERENCES shipyard_label_recognitions(recognition_id);
+    END IF;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_label_mismatch_photo
+    ON shipyard_label_mismatches (photo_id)
+    WHERE photo_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_ticket
+    ON shipyard_label_mismatches (ticket_id, created_at);
+
+COMMENT ON COLUMN shipyard_label_mismatches.photo_id IS
+    'D-47：触发错件的吊牌照片；历史行可为 NULL';
+COMMENT ON COLUMN shipyard_label_mismatches.recognition_id IS
+    'D-47：产生本次比对的识别记录';
+COMMENT ON INDEX uq_shipyard_label_mismatch_photo IS
+    'D-47：同一张照片只记一条错件（部分唯一索引）';
