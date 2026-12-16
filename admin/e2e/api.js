@@ -115,6 +115,26 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
       return rawResult(response);
     }
 
+    // B89: generic raw helpers so the extended E2E specs can exercise PUT /
+    // PATCH / DELETE / multipart endpoints without adding one helper per
+    // endpoint. They still go through the public HTTP API.
+    async function rawJson(method, path, data) {
+      const response = await context.fetch(`/api${path}`, {
+        method,
+        data,
+        headers: csrfHeaders,
+      });
+      return rawResult(response);
+    }
+
+    async function rawUpload(path, multipart) {
+      const response = await context.post(`/api${path}`, {
+        headers: csrfHeaders,
+        multipart,
+      });
+      return rawResult(response);
+    }
+
     async function postPhoto(path, fields, label) {
       const response = await context.post(`/api${path}`, {
         headers: csrfHeaders,
@@ -424,6 +444,8 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
       reversalsForTask,
       rawGet,
       rawPost,
+      rawJson,
+      rawUpload,
       createLoadedOrder,
       createParsedManifest,
       setQuarantineZonesActive,

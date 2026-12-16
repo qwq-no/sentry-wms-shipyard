@@ -37,8 +37,13 @@ test('B88 ADMIN 在库存页创建隔离票并合格回库', async ({ page }) =>
   const metrics = {};
   try {
     const tickets = await api.listTickets({ status: 'IN_STOCK' });
+    // B89: the backend also refuses to empty declared_quantity. After other
+    // specs run, on_hand can exceed declared (count adjustment), so require
+    // both quantities (and received) to leave room for a 1-unit quarantine.
     const source = (tickets.items || []).find(
-      (row) => Number(row.on_hand_quantity) > 1,
+      (row) => Number(row.on_hand_quantity) > 1
+        && Number(row.declared_quantity) > 1
+        && Number(row.received_quantity) > 1,
     );
     expect(source, '需要一张在库数量大于 1 的 IN_STOCK 票货').toBeTruthy();
     await api.ensureQuarantineBin();
@@ -144,7 +149,9 @@ test('B88 无隔离区时给出友好提示且不改票货', async ({ page }) =>
   try {
     const tickets = await api.listTickets({ status: 'IN_STOCK' });
     const source = (tickets.items || []).find(
-      (row) => Number(row.on_hand_quantity) > 1,
+      (row) => Number(row.on_hand_quantity) > 1
+        && Number(row.declared_quantity) > 1
+        && Number(row.received_quantity) > 1,
     );
     expect(source, '需要一张在库数量大于 1 的 IN_STOCK 票货').toBeTruthy();
     const before = await api.getTicket(source.ticket_id);

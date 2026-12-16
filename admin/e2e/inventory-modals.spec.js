@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
@@ -21,7 +22,15 @@ test('库存票货详情无横向滚动，盘点二次确认自动进入视口',
   const api = await createApi();
   try {
     const ticketData = await api.listTickets({ status: 'IN_STOCK' });
-    const ticket = (ticketData.items || []).find((row) => row.pallet_count > 0);
+    // B89: pick a ticket that is also countable (on_hand > 0) and use its
+    // own zone. The summary's ticket_count includes non-countable statuses
+    // (cancelled/quarantined), so choosing a "has tickets" zone can now pick
+    // a zone whose tickets cannot open a count.
+    const ticket = (ticketData.items || []).find(
+      (row) => row.pallet_count > 0
+        && Number(row.on_hand_quantity) > 0
+        && row.zone_id,
+    );
     expect(ticket, '需要一张 IN_STOCK 票货用于打开详情').toBeTruthy();
 
     const summaryResult = await api.rawGet(
@@ -29,9 +38,9 @@ test('库存票货详情无横向滚动，盘点二次确认自动进入视口',
     );
     expect(summaryResult.ok, `读取库存汇总失败：${summaryResult.text}`).toBe(true);
     const zone = (summaryResult.body.zones || []).find(
-      (row) => Number(row.ticket_count) > 0,
+      (row) => row.zone_id === ticket.zone_id,
     );
-    expect(zone, '需要至少一个有票货的盘点区域').toBeTruthy();
+    expect(zone, '需要票货所在的可盘点区域').toBeTruthy();
 
     const countWrites = [];
     page.on('request', (request) => {
