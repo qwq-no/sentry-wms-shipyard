@@ -1,7 +1,7 @@
 <view class="page">
   <view class="hero">
     <view class="row">
-      <view>
+      <view class="grow">
         <view class="chip">{{session.user.role}}</view>
         <view class="hero-title">{{session.user.full_name || session.user.username}}</view>
       </view>

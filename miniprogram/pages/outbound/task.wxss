@@ -156,14 +156,16 @@
 }
 
 .exception-button {
+  flex: 0 0 auto;
+  width: 208rpx !important;
+  height: 88rpx;
   margin: 0;
-  padding: 0 20rpx;
-  min-height: 56rpx;
+  padding: 0;
   color: #8a4a13;
   background: #fdf1e3;
-  border-radius: 10rpx;
+  border-radius: 14rpx;
   font-size: 22rpx;
-  line-height: 56rpx;
+  line-height: 88rpx;
 }
 
 .exception-button::after {
