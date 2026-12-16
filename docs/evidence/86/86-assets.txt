@@ -1,0 +1,5 @@
+served js:  index-_COM_zi0.js  6cf1e34878ba3c1324ff2aa8b8916576d96ffa0c3a07e9df034ea5cce85bbbff
+served css: index-J9BOmRo4.css 0deaa65995211a8e8e8366c18086e051cc3d2cadf7291949d04322c56715d3c3
+local dist js size:  773113 bytes
+local dist css size:  25012 bytes
+8090 served filenames and SHA256 match local dist for both assets.

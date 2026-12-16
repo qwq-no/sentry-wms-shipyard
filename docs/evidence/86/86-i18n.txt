@@ -1,0 +1,5 @@
+zh-CN.json 2833 leaf keys
+en.json    2833 leaf keys
+parity diff 0
+nav.noAvailablePages zh-CN: 当前账号没有可用的管理端页面，请使用小程序作业。
+nav.noAvailablePages en:    This account has no available admin pages. Please use the mini program to work.

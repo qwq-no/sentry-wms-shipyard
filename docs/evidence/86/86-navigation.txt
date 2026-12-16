@@ -1,0 +1,19 @@
+B86 navigation screenshots (1440x900, zh-CN, cached real session)
+
+role      final URL
+admin     http://127.0.0.1:8090/shipyard-inventory
+manager   http://127.0.0.1:8090/shipyard-inventory
+outbound  http://127.0.0.1:8090/shipyard-inventory
+viewer    http://127.0.0.1:8090/shipyard-inventory
+receiver  http://127.0.0.1:8090/ (shows: 当前账号没有可用的管理端页面，请使用小程序作业。)
+
+hidden path redirect:
+manager GET http://127.0.0.1:8090/settings -> http://127.0.0.1:8090/shipyard-inventory
+
+files:
+  role-admin.png
+  role-manager.png
+  role-outbound.png
+  role-viewer.png
+  role-receiver.png
+  hidden-path-redirect-settings.png

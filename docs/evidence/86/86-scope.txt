@@ -1,0 +1,35 @@
+B86 scope
+
+base: 71fd7da (B84 evidence)
+code commit:
+4ecbaa1 feat(admin): 隐藏船厂用不到的旧 WMS 页面（B86）
+
+current git status --short:
+?? docs/evidence/86/
+
+code diffstat since base:
+ admin/e2e/roles.spec.js                     | 106 ++++++++++++---
+ admin/e2e/smoke.spec.js                     |   2 +-
+ admin/src/App.jsx                           | 162 +++++++++--------------
+ admin/src/components/Sidebar.jsx            | 193 +---------------------------
+ admin/src/i18n/en.json                      |   3 +-
+ admin/src/i18n/zh-CN.json                   |   3 +-
+ admin/src/navigation.js                     | 112 ++++++++++++++++
+ admin/src/pages/Data.jsx                    |  10 +-
+ admin/src/test/admin-navigation.test.jsx    |  81 ++++++++++++
+ admin/src/test/i18n-keys.test.js            |  11 ++
+ admin/src/test/i18n.test.jsx                |  12 +-
+ admin/src/test/sidebar-permissions.test.jsx |  99 ++++++++++----
+ 12 files changed, 446 insertions(+), 348 deletions(-)
+
+Boundary:
+  only admin/ frontend (App.jsx, navigation.js, Sidebar.jsx, Data.jsx, i18n, affected tests/E2E)
+  and docs/evidence/86/;
+  no backend, database, permission template, legacy page component deletion, dependency,
+  or migration changes; old page component files remain in the repo; nothing pushed.
+
+Prerequisite note:
+  B85 (ShipyardReports path/tab) is not present in this worktree (HEAD before B86 was B84
+  evidence 71fd7da). B86 was implemented on that base as assigned. B85's reports.spec.js
+  does not exist, so this run has the old 14 E2E tests plus B86's new E2E test (15 total),
+  not a B85 report-tab E2E.

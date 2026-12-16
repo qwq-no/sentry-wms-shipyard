@@ -1,0 +1,50 @@
+B86 verification summary (Node 20.19.0)
+
+admin npm test:
+  48 test files passed
+  495 tests passed
+  exit 0
+  baseline: 47 files / 488 tests (B84)
+  added: 6 navigation/landing tests (admin-navigation.test.jsx)
+       + 1 i18n assertion for the no-available-pages copy
+  updated: sidebar 5-role matrix, shell menu text, roles/smoke E2E semantics
+
+changed-file lint:
+  npx eslint --global process src/App.jsx src/navigation.js src/components/Sidebar.jsx
+    src/pages/Data.jsx src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx
+    src/test/i18n.test.jsx src/test/i18n-keys.test.js e2e/roles.spec.js e2e/smoke.spec.js
+  exit 0, no output
+  note: --global process only supplies the existing Node global used by test/e2e files;
+        ESLint config and runtime code were not changed.
+
+i18n leaf-key count:
+  zh-CN.json 2833
+  en.json    2833
+  parity diff 0
+  added: nav.noAvailablePages (zh-CN and en)
+
+production build:
+  assets/index-_COM_zi0.js   773113 bytes
+  assets/index-J9BOmRo4.css   25012 bytes
+  previous B84: JS 1171075 bytes / CSS 33095 bytes
+  reduction follows from removing the hidden legacy pages from App's static imports
+  (legacy page component files remain in the repo).
+
+8090 served assets (SHA256 matches local dist):
+  index-_COM_zi0.js  6cf1e34878ba3c1324ff2aa8b8916576d96ffa0c3a07e9df034ea5cce85bbbff
+  index-J9BOmRo4.css 0deaa65995211a8e8e8366c18086e051cc3d2cadf7291949d04322c56715d3c3
+
+E2E:
+  tools/e2e_ui/run.ps1 -Mode host
+  15 passed (25.0s)
+  old 14 tests plus 1 new hidden-path redirect test
+  backup/restore verified, 8 key row counts match
+  B85 reports.spec.js is absent from this base (B85 not developed), so no report-tab E2E.
+
+navigation evidence:
+  5 role screenshots + hidden-path redirect screenshot under docs/evidence/86/
+
+scope:
+  only admin/ frontend and docs/evidence/86;
+  no backend, database, permission-template, dependency or migration changes;
+  old page components are not deleted; nothing pushed.
