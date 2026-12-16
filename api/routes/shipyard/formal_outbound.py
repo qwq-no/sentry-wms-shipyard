@@ -73,6 +73,10 @@ XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml
 OUTBOUND_PAGE = "shipyard-outbound"
 FORMAL_OUTBOUND_EDIT_ROLES = ("SHIPYARD_MANAGER",)
 FORMAL_OUTBOUND_MOBILE_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND")
+# B91: the photo is a read-only display resource of the outbound page, so
+# VIEWER may read it too; write/mobile task endpoints keep the narrower role
+# tuple above.
+OUTBOUND_PHOTO_READ_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND", "VIEWER")
 
 
 def _limit() -> int:
@@ -761,7 +765,7 @@ def _parse_received_at(value: str) -> datetime:
 
 @shipyard_bp.get("/outbound/photos/<uuid:photo_id>")
 @require_auth
-@require_shipyard_roles(*FORMAL_OUTBOUND_MOBILE_ROLES)
+@require_shipyard_roles(*OUTBOUND_PHOTO_READ_ROLES)
 @require_admin_or_page_permission(OUTBOUND_PAGE)
 @with_db
 def download_outbound_photo(photo_id):

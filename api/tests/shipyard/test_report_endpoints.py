@@ -75,7 +75,14 @@ def _login(client, username, password):
     return {"Authorization": f"Bearer {response.get_json()['token']}"}
 
 
-def _scoped_user(client, admin_headers, *, page_keys, warehouse_ids):
+def _scoped_user(
+    client,
+    admin_headers,
+    *,
+    page_keys,
+    warehouse_ids,
+    role="VIEWER",
+):
     username = f"report-{uuid.uuid4().hex[:12]}"
     password = "ReportDemo2026!"
     created = client.post(
@@ -84,7 +91,7 @@ def _scoped_user(client, admin_headers, *, page_keys, warehouse_ids):
             "username": username,
             "password": password,
             "full_name": "report scope",
-            "role": "VIEWER",
+            "role": role,
             "warehouse_ids": warehouse_ids,
         },
         headers=admin_headers,
@@ -793,17 +800,65 @@ def test_material_row_manufacturer_requires_a_unique_match(client, auth_headers)
 def test_report_endpoints_need_the_inventory_page(client):
     admin_headers = _login(client, "admin", "admin")
     scoped = _scoped_user(
-        client, admin_headers, page_keys=["dashboard"], warehouse_ids=[1]
+        client,
+        admin_headers,
+        role="SHIPYARD_MANAGER",
+        page_keys=["dashboard"],
+        warehouse_ids=[1],
     )
     for path in REPORT_PATHS:
         response = client.get(f"{path}?warehouse_id=1", headers=scoped)
         assert response.status_code == 403, (path, response.get_json())
 
 
+def test_report_endpoints_only_allow_admin_and_shipyard_manager(
+    client, auth_headers
+):
+    admin_headers = _login(client, "admin", "admin")
+    # Every non-manager role here holds the inventory page key, so a 403
+    # proves the business-role gate and not the page-key gate.
+    for role in ("OUTBOUND", "VIEWER", "RECEIVER"):
+        denied_headers = _scoped_user(
+            client,
+            admin_headers,
+            role=role,
+            page_keys=["inventory"],
+            warehouse_ids=[1],
+        )
+        for path in REPORT_PATHS:
+            response = client.get(f"{path}?warehouse_id=1", headers=denied_headers)
+            assert response.status_code == 403, (
+                role,
+                path,
+                response.get_json(),
+            )
+            assert response.get_json() == {
+                "error": "role_forbidden",
+                "required_roles": ["SHIPYARD_MANAGER"],
+            }
+
+    manager_headers = _scoped_user(
+        client,
+        admin_headers,
+        role="SHIPYARD_MANAGER",
+        page_keys=["inventory"],
+        warehouse_ids=[1],
+    )
+    for path in REPORT_PATHS:
+        allowed = client.get(f"{path}?warehouse_id=1", headers=manager_headers)
+        assert allowed.status_code == 200, (path, allowed.get_json())
+        admin = client.get(f"{path}?warehouse_id=1", headers=auth_headers)
+        assert admin.status_code == 200, (path, admin.get_json())
+
+
 def test_report_endpoints_reject_cross_warehouse_reads(client, auth_headers):
     admin_headers = _login(client, "admin", "admin")
     scoped = _scoped_user(
-        client, admin_headers, page_keys=["inventory"], warehouse_ids=[1]
+        client,
+        admin_headers,
+        role="SHIPYARD_MANAGER",
+        page_keys=["inventory"],
+        warehouse_ids=[1],
     )
     for path in REPORT_PATHS:
         denied = client.get(f"{path}?warehouse_id=2", headers=scoped)

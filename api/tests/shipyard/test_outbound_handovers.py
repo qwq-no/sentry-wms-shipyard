@@ -703,3 +703,92 @@ def _column_index(table, column):
         (table,),
     )
     return [row[0] for row in columns].index(column)
+
+def test_outbound_photo_read_allows_viewer_without_widening_other_gates(
+    client, auth_headers, monkeypatch
+):
+    flow = _loaded_order(client, auth_headers, monkeypatch)
+    order_id = flow["order"]["outbound_order_id"]
+    response = _handover(
+        client,
+        auth_headers,
+        order_id,
+        received_at="2026-12-14T15:00:00+08:00",
+    )
+    assert response.status_code == 201, response.get_json()
+    photo_id = response.get_json()["photo"]["photo_id"]
+    stored = bytes(
+        _one(
+            "SELECT file_bytes FROM shipyard_photos WHERE photo_id = %s",
+            (photo_id,),
+        )[0]
+    )
+
+    viewer = _create_role_user(
+        client,
+        auth_headers,
+        role="VIEWER",
+        page_keys=["shipyard-outbound"],
+        warehouse_ids=[1],
+    )
+    download = client.get(PHOTO_URL.format(photo_id=photo_id), headers=viewer)
+    assert download.status_code == 200, download.get_json()
+    assert download.data == stored
+    verify = client.get(
+        f"/api/shipyard/photos/{photo_id}/verify",
+        headers=viewer,
+    )
+    assert verify.status_code == 200, verify.get_json()
+    assert verify.get_json()["match"] is True
+
+    for role in ("SHIPYARD_MANAGER", "OUTBOUND"):
+        role_headers = _create_role_user(
+            client,
+            auth_headers,
+            role=role,
+            page_keys=["shipyard-outbound"],
+            warehouse_ids=[1],
+        )
+        allowed = client.get(
+            PHOTO_URL.format(photo_id=photo_id),
+            headers=role_headers,
+        )
+        assert allowed.status_code == 200, (role, allowed.get_json())
+        assert allowed.data == stored
+    admin_download = client.get(
+        PHOTO_URL.format(photo_id=photo_id),
+        headers=auth_headers,
+    )
+    assert admin_download.status_code == 200, admin_download.get_json()
+
+    no_page = _create_role_user(
+        client,
+        auth_headers,
+        role="VIEWER",
+        page_keys=["dashboard"],
+        warehouse_ids=[1],
+    )
+    denied = client.get(PHOTO_URL.format(photo_id=photo_id), headers=no_page)
+    assert denied.status_code == 403, denied.get_json()
+    assert denied.get_json()["error"] == "Permission denied"
+
+    other_warehouse = _create_role_user(
+        client,
+        auth_headers,
+        role="VIEWER",
+        page_keys=["shipyard-outbound"],
+        warehouse_ids=[2],
+    )
+    cross = client.get(
+        PHOTO_URL.format(photo_id=photo_id),
+        headers=other_warehouse,
+    )
+    assert cross.status_code == 403, cross.get_json()
+    assert cross.get_json()["error"] == "Access denied for this warehouse"
+
+    mobile = client.get(
+        "/api/shipyard/outbound/mobile/orders?warehouse_id=1",
+        headers=viewer,
+    )
+    assert mobile.status_code == 403, mobile.get_json()
+    assert mobile.get_json()["error"] == "role_forbidden"

@@ -2,7 +2,10 @@
 
 Seven GETs, all aggregated server side and all scoped to a warehouse given in
 the query string. They reuse the existing ``inventory`` page key -- a report is
-a read view of inventory, and D-22 adds no new key -- and never write.
+a read view of inventory, and D-22 adds no new key -- and never write. B91
+adds the business-role gate matching the admin navigation: reports are only
+for ADMIN (automatic) and SHIPYARD_MANAGER, even if another role holds the
+``inventory`` page key.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from services.shipyard.report_service import (
     undelivered_report,
 )
 
-from . import shipyard_bp
+from . import require_shipyard_roles, shipyard_bp
 
 _DEFAULT_LIMIT = 50
 _MAX_LIMIT = 200
@@ -73,6 +76,7 @@ def _scoped_warehouse():
 
 @shipyard_bp.get("/reports/receiving")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_receiving():
@@ -84,6 +88,7 @@ def get_report_receiving():
 
 @shipyard_bp.get("/reports/undelivered")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_undelivered():
@@ -103,6 +108,7 @@ def get_report_undelivered():
 
 @shipyard_bp.get("/reports/outbound")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_outbound():
@@ -114,6 +120,7 @@ def get_report_outbound():
 
 @shipyard_bp.get("/reports/by-ship")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_by_ship():
@@ -125,6 +132,7 @@ def get_report_by_ship():
 
 @shipyard_bp.get("/reports/exception-aging")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_exception_aging():
@@ -136,6 +144,7 @@ def get_report_exception_aging():
 
 @shipyard_bp.get("/reports/count-accuracy")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_count_accuracy():
@@ -153,6 +162,7 @@ def get_report_count_accuracy():
 
 @shipyard_bp.get("/reports/quality")
 @require_auth
+@require_shipyard_roles("SHIPYARD_MANAGER")
 @require_admin_or_page_permission("inventory")
 @with_db
 def get_report_quality():
