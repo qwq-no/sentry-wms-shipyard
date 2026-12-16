@@ -454,6 +454,11 @@ a {
   border-bottom-color: var(--accent);
 }
 
+/* B85: report tabs wrap instead of overflowing on narrow screens. */
+.report-tabs {
+  flex-wrap: wrap;
+}
+
 /* ── Related records tree ─────────────────────────
    The parent/child family of a sales order, rendered inside the SO
    modal. Depth is expressed as left padding on the first cell so a

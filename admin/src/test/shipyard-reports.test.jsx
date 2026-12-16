@@ -168,17 +168,17 @@ const qualityPayload = {
 };
 
 function defaultRoutes(url, overrides) {
-  if (url.startsWith('/reports/receiving')) return okJson(overrides.receiving ?? receivingPayload);
-  if (url.startsWith('/reports/undelivered')) {
+  if (url.startsWith('/shipyard/reports/receiving')) return okJson(overrides.receiving ?? receivingPayload);
+  if (url.startsWith('/shipyard/reports/undelivered')) {
     return okJson(overrides.undelivered ?? undeliveredPayload);
   }
-  if (url.startsWith('/reports/outbound')) return okJson(overrides.outbound ?? outboundPayload);
-  if (url.startsWith('/reports/by-ship')) return okJson(overrides.byShip ?? byShipPayload);
-  if (url.startsWith('/reports/exception-aging')) return okJson(overrides.aging ?? agingPayload);
-  if (url.startsWith('/reports/count-accuracy')) {
+  if (url.startsWith('/shipyard/reports/outbound')) return okJson(overrides.outbound ?? outboundPayload);
+  if (url.startsWith('/shipyard/reports/by-ship')) return okJson(overrides.byShip ?? byShipPayload);
+  if (url.startsWith('/shipyard/reports/exception-aging')) return okJson(overrides.aging ?? agingPayload);
+  if (url.startsWith('/shipyard/reports/count-accuracy')) {
     return okJson(overrides.countAccuracy ?? countAccuracyPayload);
   }
-  if (url.startsWith('/reports/quality')) return okJson(overrides.quality ?? qualityPayload);
+  if (url.startsWith('/shipyard/reports/quality')) return okJson(overrides.quality ?? qualityPayload);
   // Sidebar probes (only used by the navigation test).
   if (url.startsWith('/admin/settings/pos_activity_enabled')) {
     return okJson({ value: 'false' });
@@ -211,6 +211,10 @@ function section(testId) {
   return screen.getByTestId(testId);
 }
 
+function openTab(label) {
+  fireEvent.click(screen.getByRole('button', { name: label }));
+}
+
 beforeEach(() => {
   warehouseState.warehouseId = 1;
   authState.role = 'ADMIN';
@@ -218,15 +222,19 @@ beforeEach(() => {
 });
 
 describe('船厂报表页', () => {
-  it('renders the six sections and the receiving cards', async () => {
+  it('opens on the receiving tab and renders only that section', async () => {
     await renderLoaded();
 
+    for (const label of ['今日收货', '未到货', '今日出库', '按船号库存', '未关闭差异单', '盘点与质量']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: '今日收货' })).toHaveClass('active');
     expect(screen.getByRole('heading', { name: '今日收货' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '未到货' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '今日出库' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '按船号库存' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '未关闭差异单' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '盘点与质量' })).toBeInTheDocument();
+    expect(screen.queryByTestId('report-section-undelivered')).toBeNull();
+    expect(screen.queryByTestId('report-section-outbound')).toBeNull();
+    expect(screen.queryByTestId('report-section-by-ship')).toBeNull();
+    expect(screen.queryByTestId('report-section-aging')).toBeNull();
+    expect(screen.queryByTestId('report-section-count-quality')).toBeNull();
 
     const receiving = within(section('report-section-receiving'));
     expect(receiving.getByText('待收货票数')).toBeInTheDocument();
@@ -238,11 +246,44 @@ describe('船厂报表页', () => {
 
     // 更新时间取自 receiving.as_of，整页只有这一处。
     expect(screen.getByText('更新时间：2026-12-10')).toBeInTheDocument();
-    expect(reportCalls('/reports/receiving')).toEqual(['/reports/receiving?warehouse_id=1']);
+    expect(reportCalls('/shipyard/reports/receiving')).toEqual(['/shipyard/reports/receiving?warehouse_id=1']);
+  });
+
+  it('requests all seven reports under /shipyard/reports/', async () => {
+    await renderLoaded();
+
+    const urls = api.get.mock.calls
+      .map((call) => call[0])
+      .filter((url) => typeof url === 'string' && url.includes('/shipyard/reports/'));
+    expect(urls).toHaveLength(7);
+    for (const name of [
+      'receiving', 'undelivered', 'outbound', 'by-ship',
+      'exception-aging', 'count-accuracy', 'quality',
+    ]) {
+      expect(urls.some((url) => url.startsWith(`/shipyard/reports/${name}?`))).toBe(true);
+    }
+    expect(reportCalls('/reports/')).toEqual([]);
+  });
+
+  it('switches tabs without refetching and renders only the active block', async () => {
+    await renderLoaded();
+    const callsAfterLoad = api.get.mock.calls.length;
+
+    openTab('今日出库');
+    expect(screen.getByRole('button', { name: '今日出库' })).toHaveClass('active');
+    expect(section('report-section-outbound')).toBeInTheDocument();
+    expect(screen.queryByTestId('report-section-receiving')).toBeNull();
+
+    openTab('盘点与质量');
+    expect(screen.getByTestId('report-section-count-quality')).toBeInTheDocument();
+    expect(section('report-count-accuracy')).toBeInTheDocument();
+    expect(section('report-quality')).toBeInTheDocument();
+    expect(api.get.mock.calls.length).toBe(callsAfterLoad);
   });
 
   it('renders the undelivered columns, totals and the CSV export switch', async () => {
     await renderLoaded();
+    openTab('未到货');
 
     const undelivered = within(section('report-section-undelivered'));
     expect(undelivered.getByText('清单号')).toBeInTheDocument();
@@ -255,13 +296,14 @@ describe('船厂报表页', () => {
     ).toBeInTheDocument();
     expect(undelivered.getByText('第 1 / 1 页（共 120 条）')).toBeInTheDocument();
     expect(undelivered.getByRole('button', { name: '导出 CSV' })).toBeInTheDocument();
-    expect(reportCalls('/reports/undelivered')).toEqual([
-      '/reports/undelivered?warehouse_id=1&limit=50&offset=0',
+    expect(reportCalls('/shipyard/reports/undelivered')).toEqual([
+      '/shipyard/reports/undelivered?warehouse_id=1&limit=50&offset=0',
     ]);
   });
 
   it('flags only overdue rows with the danger tag', async () => {
     await renderLoaded();
+    openTab('未到货');
 
     const undelivered = within(section('report-section-undelivered'));
     expect(undelivered.getByText('5 天').className).toContain('tag-danger');
@@ -270,20 +312,22 @@ describe('船厂报表页', () => {
 
   it('loads more undelivered rows 50 at a time', async () => {
     await renderLoaded();
+    openTab('未到货');
 
     const undelivered = within(section('report-section-undelivered'));
     fireEvent.click(undelivered.getByRole('button', { name: '加载更多（已显示 2 行）' }));
 
     await waitFor(() => {
-      expect(reportCalls('/reports/undelivered')).toEqual([
-        '/reports/undelivered?warehouse_id=1&limit=50&offset=0',
-        '/reports/undelivered?warehouse_id=1&limit=100&offset=0',
+      expect(reportCalls('/shipyard/reports/undelivered')).toEqual([
+        '/shipyard/reports/undelivered?warehouse_id=1&limit=50&offset=0',
+        '/shipyard/reports/undelivered?warehouse_id=1&limit=100&offset=0',
       ]);
     });
   });
 
   it('renders the six outbound cards', async () => {
     await renderLoaded();
+    openTab('今日出库');
 
     const outbound = within(section('report-section-outbound'));
     expect(outbound.getByText('待出库任务')).toBeInTheDocument();
@@ -291,11 +335,12 @@ describe('船厂报表页', () => {
     expect(outbound.getByText('已装车单')).toBeInTheDocument();
     expect(outbound.getByText('1')).toBeInTheDocument();
     expect(outbound.getByText('缺货行')).toBeInTheDocument();
-    expect(reportCalls('/reports/outbound')).toEqual(['/reports/outbound?warehouse_id=1']);
+    expect(reportCalls('/shipyard/reports/outbound')).toEqual(['/shipyard/reports/outbound?warehouse_id=1']);
   });
 
   it('shows inventory by ship without any amount column', async () => {
     await renderLoaded();
+    openTab('按船号库存');
 
     const byShip = within(section('report-section-by-ship'));
     expect(byShip.getByText('H9302')).toBeInTheDocument();
@@ -311,6 +356,7 @@ describe('船厂报表页', () => {
 
   it('labels multi-manufacturer and unassigned exceptions and sorts by days open', async () => {
     await renderLoaded();
+    openTab('未关闭差异单');
 
     const aging = within(section('report-section-aging'));
     expect(aging.getByText('多厂家')).toBeInTheDocument();
@@ -328,6 +374,7 @@ describe('船厂报表页', () => {
 
   it('computes the on-time rate and shows a dash when the denominator is zero', async () => {
     await renderLoaded();
+    openTab('盘点与质量');
 
     const quality = within(section('report-quality'));
     expect(quality.getByText('75.0%')).toBeInTheDocument();
@@ -340,6 +387,7 @@ describe('船厂报表页', () => {
 
   it('renders the count accuracy block and the quality table', async () => {
     await renderLoaded();
+    openTab('盘点与质量');
 
     const count = within(section('report-count-accuracy'));
     expect(count.getByText('盘点单数')).toBeInTheDocument();
@@ -348,16 +396,16 @@ describe('船厂报表页', () => {
     expect(count.getByText('4.000')).toBeInTheDocument();
     expect(count.getByText('调整流水条数')).toBeInTheDocument();
 
-    expect(reportCalls('/reports/count-accuracy')).toEqual([
-      '/reports/count-accuracy?warehouse_id=1&days=30',
+    expect(reportCalls('/shipyard/reports/count-accuracy')).toEqual([
+      '/shipyard/reports/count-accuracy?warehouse_id=1&days=30',
     ]);
-    expect(reportCalls('/reports/quality')).toEqual(['/reports/quality?warehouse_id=1']);
+    expect(reportCalls('/shipyard/reports/quality')).toEqual(['/shipyard/reports/quality?warehouse_id=1']);
   });
 
   it('keeps a failing section local and retries just that section', async () => {
     let failing = true;
     api.get.mockImplementation((url) => {
-      if (url.startsWith('/reports/receiving') && failing) return errorJson('internal_error');
+      if (url.startsWith('/shipyard/reports/receiving') && failing) return errorJson('internal_error');
       return defaultRoutes(url, {});
     });
 
@@ -369,16 +417,20 @@ describe('船厂报表页', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('报表加载失败');
-    // 其它区块不受影响。
-    expect(within(section('report-section-outbound')).getByText('待出库任务')).toBeInTheDocument();
+    // 其它 tab 不受影响。
+    openTab('未到货');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(within(section('report-section-undelivered')).getByText('DN-100')).toBeInTheDocument();
 
+    openTab('今日收货');
+    const retryAlert = screen.getByRole('alert');
     failing = false;
-    fireEvent.click(within(alert).getByRole('button', { name: '重试' }));
+    fireEvent.click(within(retryAlert).getByRole('button', { name: '重试' }));
 
     await screen.findByText('更新时间：2026-12-10');
-    expect(reportCalls('/reports/receiving')).toEqual([
-      '/reports/receiving?warehouse_id=1',
-      '/reports/receiving?warehouse_id=1',
+    expect(reportCalls('/shipyard/reports/receiving')).toEqual([
+      '/shipyard/reports/receiving?warehouse_id=1',
+      '/shipyard/reports/receiving?warehouse_id=1',
     ]);
   });
 
@@ -388,7 +440,7 @@ describe('船厂报表页', () => {
       resolveFirst = () => resolve(okJson({ ...receivingPayload, as_of: '2026-01-01' }));
     });
     api.get.mockImplementation((url) => {
-      if (url === '/reports/receiving?warehouse_id=1') return firstResponse;
+      if (url === '/shipyard/reports/receiving?warehouse_id=1') return firstResponse;
       return defaultRoutes(url, {});
     });
 
@@ -401,7 +453,7 @@ describe('船厂报表页', () => {
     // Wait until the first (still pending) request is actually on the wire, so
     // this test really covers "late response for the old warehouse".
     await waitFor(() => {
-      expect(reportCalls('/reports/receiving')).toEqual(['/reports/receiving?warehouse_id=1']);
+      expect(reportCalls('/shipyard/reports/receiving')).toEqual(['/shipyard/reports/receiving?warehouse_id=1']);
     });
 
     warehouseState.warehouseId = 2;
@@ -412,9 +464,9 @@ describe('船厂报表页', () => {
     );
 
     await screen.findByText('更新时间：2026-12-10');
-    expect(reportCalls('/reports/receiving')).toEqual([
-      '/reports/receiving?warehouse_id=1',
-      '/reports/receiving?warehouse_id=2',
+    expect(reportCalls('/shipyard/reports/receiving')).toEqual([
+      '/shipyard/reports/receiving?warehouse_id=1',
+      '/shipyard/reports/receiving?warehouse_id=2',
     ]);
 
     await act(async () => {
@@ -434,14 +486,15 @@ describe('船厂报表页', () => {
     mockApi({ undelivered: { items: rows, totals: {} } });
 
     await renderLoaded();
+    openTab('未到货');
 
     const undelivered = within(section('report-section-undelivered'));
     fireEvent.click(undelivered.getByRole('button', { name: '加载更多（已显示 50 行）' }));
 
     await waitFor(() => {
-      expect(reportCalls('/reports/undelivered')).toEqual([
-        '/reports/undelivered?warehouse_id=1&limit=50&offset=0',
-        '/reports/undelivered?warehouse_id=1&limit=100&offset=0',
+      expect(reportCalls('/shipyard/reports/undelivered')).toEqual([
+        '/shipyard/reports/undelivered?warehouse_id=1&limit=50&offset=0',
+        '/shipyard/reports/undelivered?warehouse_id=1&limit=100&offset=0',
       ]);
     });
   });
@@ -456,9 +509,13 @@ describe('船厂报表页', () => {
 
     await renderLoaded();
 
+    openTab('未到货');
     expect(within(section('report-section-undelivered')).getByText('暂无未到货清单')).toBeInTheDocument();
+    openTab('未关闭差异单');
     expect(within(section('report-section-aging')).getByText('暂无未关闭差异单')).toBeInTheDocument();
+    openTab('盘点与质量');
     expect(within(section('report-quality')).getByText('暂无厂家质量数据')).toBeInTheDocument();
+    openTab('按船号库存');
     expect(within(section('report-section-by-ship')).getByText('暂无在库票货')).toBeInTheDocument();
   });
 

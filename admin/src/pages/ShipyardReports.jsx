@@ -14,6 +14,16 @@ const UNDELIVERED_MAX_LIMIT = 200;
 // 盘点口径固定近 30 天（D-22）。端点支持 days 覆盖，但页面不提供时间筛选。
 const COUNT_WINDOW_DAYS = 30;
 
+// B85: 六类报表各占一个 tab；tab 名复用区块标题，避免新增文案键。
+const REPORT_TABS = [
+  { id: 'receiving', labelKey: 'shipyardReports.sections.receiving' },
+  { id: 'undelivered', labelKey: 'shipyardReports.sections.undelivered' },
+  { id: 'outbound', labelKey: 'shipyardReports.sections.outbound' },
+  { id: 'byShip', labelKey: 'shipyardReports.sections.byShip' },
+  { id: 'aging', labelKey: 'shipyardReports.sections.aging' },
+  { id: 'countQuality', labelKey: 'shipyardReports.sections.countQuality' },
+];
+
 const CARD_GRID = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
@@ -202,24 +212,45 @@ function ReportsBody({ warehouseId }) {
   const { t } = useTranslation();
   const fallback = t('shipyardReports.errors.generic');
   const [undeliveredLimit, setUndeliveredLimit] = useState(UNDELIVERED_PAGE_SIZE);
+  const [activeTab, setActiveTab] = useState('receiving');
 
-  const receiving = useReportSection({ path: '/reports/receiving', warehouseId, fallback });
+  const receiving = useReportSection({
+    path: '/shipyard/reports/receiving',
+    warehouseId,
+    fallback,
+  });
   const undelivered = useReportSection({
-    path: '/reports/undelivered',
+    path: '/shipyard/reports/undelivered',
     warehouseId,
     query: `limit=${undeliveredLimit}&offset=0`,
     fallback,
   });
-  const outbound = useReportSection({ path: '/reports/outbound', warehouseId, fallback });
-  const byShip = useReportSection({ path: '/reports/by-ship', warehouseId, fallback });
-  const aging = useReportSection({ path: '/reports/exception-aging', warehouseId, fallback });
+  const outbound = useReportSection({
+    path: '/shipyard/reports/outbound',
+    warehouseId,
+    fallback,
+  });
+  const byShip = useReportSection({
+    path: '/shipyard/reports/by-ship',
+    warehouseId,
+    fallback,
+  });
+  const aging = useReportSection({
+    path: '/shipyard/reports/exception-aging',
+    warehouseId,
+    fallback,
+  });
   const countAccuracy = useReportSection({
-    path: '/reports/count-accuracy',
+    path: '/shipyard/reports/count-accuracy',
     warehouseId,
     query: `days=${COUNT_WINDOW_DAYS}`,
     fallback,
   });
-  const quality = useReportSection({ path: '/reports/quality', warehouseId, fallback });
+  const quality = useReportSection({
+    path: '/shipyard/reports/quality',
+    warehouseId,
+    fallback,
+  });
 
   const loadingText = t('common.loading');
   const retryLabel = t('common.retry');
@@ -390,6 +421,20 @@ function ReportsBody({ warehouseId }) {
 
   return (
     <>
+      <div className="data-tabs report-tabs">
+        {REPORT_TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`data-tab${activeTab === item.id ? ' active' : ''}`}
+            onClick={() => setActiveTab(item.id)}
+          >
+            {t(item.labelKey)}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'receiving' && (
       <ReportBlock
         title={t('shipyardReports.sections.receiving')}
         section={receiving}
@@ -427,7 +472,9 @@ function ReportsBody({ warehouseId }) {
           </div>
         )}
       </ReportBlock>
+      )}
 
+      {activeTab === 'undelivered' && (
       <ReportBlock
         title={t('shipyardReports.sections.undelivered')}
         section={undelivered}
@@ -475,7 +522,9 @@ function ReportsBody({ warehouseId }) {
           </>
         )}
       </ReportBlock>
+      )}
 
+      {activeTab === 'outbound' && (
       <ReportBlock
         title={t('shipyardReports.sections.outbound')}
         section={outbound}
@@ -512,7 +561,9 @@ function ReportsBody({ warehouseId }) {
           </div>
         )}
       </ReportBlock>
+      )}
 
+      {activeTab === 'byShip' && (
       <ReportBlock
         title={t('shipyardReports.sections.byShip')}
         section={byShip}
@@ -541,7 +592,9 @@ function ReportsBody({ warehouseId }) {
           </>
         )}
       </ReportBlock>
+      )}
 
+      {activeTab === 'aging' && (
       <ReportBlock
         title={t('shipyardReports.sections.aging')}
         section={aging}
@@ -559,7 +612,9 @@ function ReportsBody({ warehouseId }) {
           />
         )}
       </ReportBlock>
+      )}
 
+      {activeTab === 'countQuality' && (
       <ReportBlock
         title={t('shipyardReports.sections.countQuality')}
         section={{ loading: false, error: '', data: {} }}
@@ -618,6 +673,7 @@ function ReportsBody({ warehouseId }) {
           </>
         )}
       </ReportBlock>
+      )}
     </>
   );
 }
