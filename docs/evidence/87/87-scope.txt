@@ -1,0 +1,27 @@
+B87 scope
+
+base commit: a9143fb (B85 evidence; admin 48 files / 497 tests; E2E 16; i18n 2,833)
+code commit: d86f2ae
+
+diffstat (d86f2ae^..d86f2ae):
+ admin/e2e/inventory-modals.spec.js                | 172 ++++++++++++++++++++++
+ admin/src/App.css                                 |   6 +
+ admin/src/components/ShipyardCountDetailModal.jsx |  19 ++-
+ admin/src/test/shipyard-inventory.test.jsx        |   2 +
+ 4 files changed, 197 insertions(+), 2 deletions(-)
+
+Product changes:
+- admin/src/App.css: add .modal.modal-lg { width: 820px; }
+- admin/src/components/ShipyardCountDetailModal.jsx: scroll the count confirm block into view and focus it when it opens
+
+Test changes:
+- admin/src/test/shipyard-inventory.test.jsx: assert focus on the existing approve/cancel confirmation cases
+- admin/e2e/inventory-modals.spec.js: new 1440x900 modal geometry + count confirmation visibility E2E
+
+Evidence (not part of the code commit):
+- docs/evidence/87/: tests/build/E2E/deploy/lint logs, asset hashes, i18n counts, diff, scope, summary, screenshots and modal metrics
+
+Boundaries:
+- No backend/API/permission/navigation/other-page/i18n-key/dependency/migration changes.
+- No .modal or .modal-wide change; no global overflow-x masking.
+- No STATUS.md change. Not pushed.

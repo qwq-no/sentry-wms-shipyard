@@ -1,0 +1,29 @@
+{
+  "capturedAt": "2026-12-16T06:33:04.072Z",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "ticketNo": "SY-20261216-8D2F9009BCB2",
+  "detailModal": {
+    "width": 820,
+    "clientWidth": 820,
+    "scrollWidth": 820
+  },
+  "batchMoveModal": {
+    "width": 820,
+    "clientWidth": 820,
+    "scrollWidth": 820
+  },
+  "countModal": {
+    "width": 820,
+    "clientWidth": 820,
+    "scrollWidth": 820
+  },
+  "confirm": {
+    "top": 295,
+    "bottom": 339,
+    "viewportHeight": 900
+  },
+  "countWriteRequests": []
+}

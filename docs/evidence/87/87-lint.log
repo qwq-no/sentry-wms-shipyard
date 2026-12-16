@@ -1,0 +1,2 @@
+command: npx eslint --global process src/components/ShipyardCountDetailModal.jsx src/test/shipyard-inventory.test.jsx e2e/inventory-modals.spec.js
+exit code: 0

@@ -1,0 +1,5 @@
+served js: index-2hjKXarq.js  d13b19733cc546921f4cf1cbb680a8b021db5a604c4224a5d4e95408842cab4f
+local  js: index-2hjKXarq.js  d13b19733cc546921f4cf1cbb680a8b021db5a604c4224a5d4e95408842cab4f  (774074 bytes)
+served css: index-CQ8BAaPH.css  02f4d34c99201f7a65b6352165ba0f01b56c65c745ef98f137a0454d9f251287
+local  css: index-CQ8BAaPH.css  02f4d34c99201f7a65b6352165ba0f01b56c65c745ef98f137a0454d9f251287  (25068 bytes)
+8090 served filenames and SHA256 match local dist for both assets.
