@@ -1,31 +1,21 @@
-B80 scope
+B80 scope (including rework)
 
-git status --short:
-M  .gitignore
-M  miniprogram/app.wxss
-M  miniprogram/package.json
-M  miniprogram/pages/home/index.js
-M  miniprogram/pages/home/index.wxml
-M  miniprogram/pages/receive/index.js
-M  miniprogram/pages/receive/index.wxml
-M  miniprogram/project.config.json
-A  miniprogram/tests/home.test.js
-A  miniprogram/tests/receive-time.test.js
-?? docs/evidence/80/
+base: 79c118b
+code commits:
+1f6a0ca fix(miniprogram): 移除输入框行高覆盖以稳定占位符（B80）
+688bdc3 fix(miniprogram): 修复登录输入框、首页入口与收货时间（B80）
 
-staged files:
-.gitignore
-miniprogram/app.wxss
-miniprogram/package.json
-miniprogram/pages/home/index.js
-miniprogram/pages/home/index.wxml
-miniprogram/pages/receive/index.js
-miniprogram/pages/receive/index.wxml
-miniprogram/project.config.json
-miniprogram/tests/home.test.js
-miniprogram/tests/receive-time.test.js
+current git status --short:
+ M docs/evidence/80/80-diff.txt
+ M docs/evidence/80/80-login-inputs.jpg
+ M docs/evidence/80/80-receive-input.jpg
+ M docs/evidence/80/80-simulator.txt
+ M docs/evidence/80/80-tests.log
+ M docs/evidence/80/80-tests.txt
+?? docs/evidence/80/80-login-focus.jpg
+?? docs/evidence/80/80-login-typed.jpg
 
-staged stat:
+code diffstat since base:
  .gitignore                             |   3 +
  miniprogram/app.wxss                   |   5 ++
  miniprogram/package.json               |   2 +-
@@ -36,7 +26,8 @@ staged stat:
  miniprogram/project.config.json        |  30 +++++++-
  miniprogram/tests/home.test.js         | 130 +++++++++++++++++++++++++++++++++
  miniprogram/tests/receive-time.test.js |  57 +++++++++++++++
- 10 files changed, 263 insertions(+), 9 deletions(-)
+ miniprogram/tests/structure.test.js    |   9 +++
+ 11 files changed, 272 insertions(+), 9 deletions(-)
 
 ignored private config:
 .gitignore:69:miniprogram/project.private.config.json	miniprogram/project.private.config.json

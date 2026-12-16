@@ -1,6 +1,17 @@
 B80 WeChat DevTools simulator verification (MCP)
 project: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
-time: 2026-12-16 11:45-11:47 +08:00
+time: 2026-12-16 11:45-11:58 +08:00
+
+0) Login input rework after review feedback
+- Final .input rule: height: 88rpx; padding: 0 22rpx; with NO line-height override.
+- The previous vertical padding + 44rpx line-height combination was removed because it
+  made placeholder/value placement unstable on focus.
+- With a temporary focus binding used only for this screenshot check (removed from the
+  final code), the empty account field kept its "员工账号" placeholder in place while
+  focused, then the placeholder disappeared when the value was entered; the typed value
+  sits on the same baseline. See:
+  docs/evidence/80/80-login-focus.jpg
+  docs/evidence/80/80-login-typed.jpg
 
 1) Login page inputs
 - After clearing shipyard_session and reLaunch to /pages/login/index, screenshot:

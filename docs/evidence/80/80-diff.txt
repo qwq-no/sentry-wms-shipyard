@@ -10,7 +10,7 @@ index 05ed3c6..3d1166e 100644
 +# 微信开发者工具个人配置（不提交）
 +miniprogram/project.private.config.json
 diff --git a/miniprogram/app.wxss b/miniprogram/app.wxss
-index becad74..b5aaf2a 100644
+index becad74..96abc5c 100644
 --- a/miniprogram/app.wxss
 +++ b/miniprogram/app.wxss
 @@ -197,6 +197,11 @@ textarea {
@@ -19,7 +19,7 @@ index becad74..b5aaf2a 100644
  
 +.input {
 +  height: 88rpx;
-+  line-height: 44rpx;
++  padding: 0 22rpx;
 +}
 +
  .textarea {
@@ -413,4 +413,21 @@ index 0000000..27722d0
 +    page.data.manifests.map((item) => item.created_at_text),
 +    ['12-11 16:42', '', 'not-a-date'],
 +  );
++});
+diff --git a/miniprogram/tests/structure.test.js b/miniprogram/tests/structure.test.js
+index a4f4602..54ed543 100644
+--- a/miniprogram/tests/structure.test.js
++++ b/miniprogram/tests/structure.test.js
+@@ -35,3 +35,12 @@ test('normal receiving and formal-outbound pages use camera capture only', () =>
+     assert.ok(source.includes('chooseMedia'), page);
+   }
+ });
++
++test('the shared input keeps a fixed height without a line-height override', () => {
++  const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
++  const match = css.match(/\.input\s*\{([^}]*)\}/);
++  assert.ok(match, '.input rule exists');
++  assert.match(match[1], /height:\s*88rpx;/);
++  assert.match(match[1], /padding:\s*0 22rpx;/);
++  assert.doesNotMatch(match[1], /line-height\s*:/);
 +});
