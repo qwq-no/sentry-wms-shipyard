@@ -225,7 +225,7 @@ describe('船厂报表页', () => {
     expect(screen.getByRole('heading', { name: '未到货' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '今日出库' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '按船号库存' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '异常老化' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '未关闭差异单' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '盘点与质量' })).toBeInTheDocument();
 
     const receiving = within(section('report-section-receiving'));

@@ -21,7 +21,7 @@ const SIDEBAR_LINKS = {
   inboundImport: '船厂入库导入',
   acceptance: '到货验收单',
   inboundActivity: '入库动态',
-  settings: '船厂后台设置',
+  settings: '船号与区域配置',
   auditLog: '审计日志',
   masterData: '基础数据',
 };

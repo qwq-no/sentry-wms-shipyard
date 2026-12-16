@@ -895,7 +895,7 @@ describe('ShipyardInventory counts', () => {
     fireEvent.click(await screen.findByRole('button', { name: '确认调整' }));
     expect(await screen.findByTestId('count-confirm')).toBeInTheDocument();
     expect(
-      screen.getByText('确认后将按账面差异写入 ADJUSTMENT 流水并覆盖库存，操作不可撤销。'),
+      screen.getByText('确认后将按账面差异写入库存调整流水并覆盖库存，操作不可撤销。'),
     ).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
 
@@ -1029,8 +1029,8 @@ async function openBatchMove(items) {
   items.forEach((row) => {
     fireEvent.click(screen.getByLabelText(`选择票货 ${row.ticket_no}`));
   });
-  fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
-  await screen.findByText(`批量换位置（${items.length} 票）`);
+  fireEvent.click(screen.getByRole('button', { name: '批量改派库位' }));
+  await screen.findByText(`批量改派库位（${items.length} 票）`);
 }
 
 describe('ShipyardInventory batch move', () => {
@@ -1044,7 +1044,7 @@ describe('ShipyardInventory batch move', () => {
 
   it('票货列表有勾选列与全选当前页，勾选后按钮可用并显示已选票数', async () => {
     await renderBatchList([batchTicketA, batchTicketB]);
-    const batchButton = screen.getByRole('button', { name: '批量换位置' });
+    const batchButton = screen.getByRole('button', { name: '批量改派库位' });
     expect(batchButton).toBeDisabled();
     expect(screen.queryByText('已选 1 票')).toBeNull();
 
@@ -1066,12 +1066,12 @@ describe('ShipyardInventory batch move', () => {
     expect(batchButton).toBeDisabled();
   });
 
-  it('VIEWER 不显示勾选列与批量换位置按钮', async () => {
+  it('VIEWER 不显示勾选列与批量改派库位按钮', async () => {
     authState.role = 'VIEWER';
 
     await renderBatchList([batchTicketA]);
 
-    expect(screen.queryByRole('button', { name: '批量换位置' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '批量改派库位' })).toBeNull();
     expect(screen.queryByLabelText('全选当前页')).toBeNull();
     expect(screen.queryByLabelText('选择票货 TK-001')).toBeNull();
   });
@@ -1109,10 +1109,10 @@ describe('ShipyardInventory batch move', () => {
     expect(listPathCalls().length).toBe(1);
 
     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
-    fireEvent.change(await screen.findByLabelText('换位置原因'), {
+    fireEvent.change(await screen.findByLabelText('改派库位原因'), {
       target: { value: '  批量调整库位  ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(api.post.mock.calls[0]).toEqual([
@@ -1124,11 +1124,11 @@ describe('ShipyardInventory batch move', () => {
       { bin_id: 6, reason: '批量调整库位' },
     ]);
 
-    expect(await screen.findByText('批量换位置完成：成功 2 票。')).toBeInTheDocument();
-    expect(screen.queryByText('批量换位置（2 票）')).toBeNull();
+    expect(await screen.findByText('批量改派库位完成：成功 2 票。')).toBeInTheDocument();
+    expect(screen.queryByText('批量改派库位（2 票）')).toBeNull();
     await waitFor(() => expect(listPathCalls().length).toBe(2));
     expect(screen.queryByText('已选 2 票')).toBeNull();
-    expect(screen.getByRole('button', { name: '批量换位置' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '批量改派库位' })).toBeDisabled();
   });
 
   it('不勾限制且多船号：先弹混船确认，返回不提交、确认后才逐票提交', async () => {
@@ -1136,8 +1136,8 @@ describe('ShipyardInventory batch move', () => {
     api.post.mockResolvedValue(okPost({}));
 
     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '7' } });
-    fireEvent.change(await screen.findByLabelText('换位置原因'), { target: { value: '合并库位' } });
-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+    fireEvent.change(await screen.findByLabelText('改派库位原因'), { target: { value: '合并库位' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
 
     expect(
       await screen.findByText(
@@ -1150,7 +1150,7 @@ describe('ShipyardInventory batch move', () => {
     expect(screen.queryByText(/本次将把/)).toBeNull();
     expect(api.post).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
     fireEvent.click(await screen.findByRole('button', { name: '确认继续' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
@@ -1163,19 +1163,19 @@ describe('ShipyardInventory batch move', () => {
       .mockResolvedValueOnce(failedPost('ticket_move_not_allowed', 409));
 
     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
-    fireEvent.change(await screen.findByLabelText('换位置原因'), { target: { value: '批量调整' } });
-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+    fireEvent.change(await screen.findByLabelText('改派库位原因'), { target: { value: '批量调整' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
 
     expect(
-      (await screen.findAllByText('批量换位置完成：成功 1 票，失败 1 票。')).length,
+      (await screen.findAllByText('批量改派库位完成：成功 1 票，失败 1 票。')).length,
     ).toBeGreaterThan(0);
     expect(screen.getByText('失败票货（1 票）')).toBeInTheDocument();
     expect(screen.getByLabelText('失败票货（1 票）')).toHaveValue(
-      'TK-003: 当前状态不允许换位置 → 刷新后确认票货状态。',
+      'TK-003: 当前状态不允许改派库位 → 刷新后确认票货状态。',
     );
     expect(screen.queryByText(/ticket_move_not_allowed/)).toBeNull();
     expect(screen.getAllByRole('button', { name: '关闭' }).length).toBe(2);
-    expect(screen.queryByRole('button', { name: '确认批量换位置' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '确认批量改派库位' })).toBeNull();
   });
 
   it('翻页清空已选，避免把不在当前页的票带入批量', async () => {
@@ -1189,7 +1189,7 @@ describe('ShipyardInventory batch move', () => {
 
     await waitFor(() => expect(listPathCalls().length).toBe(2));
     expect(screen.queryByText('已选 1 票')).toBeNull();
-    expect(screen.getByRole('button', { name: '批量换位置' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '批量改派库位' })).toBeDisabled();
   });
 
   it('只允许同船号记忆到 localStorage，下次打开沿用', async () => {
@@ -1198,9 +1198,9 @@ describe('ShipyardInventory batch move', () => {
     expect(window.localStorage.getItem('shipyardInventory.move.sameShipOnly')).toBe('1');
 
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
-    expect(screen.queryByText('批量换位置（2 票）')).toBeNull();
+    expect(screen.queryByText('批量改派库位（2 票）')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
+    fireEvent.click(screen.getByRole('button', { name: '批量改派库位' }));
 
     expect(await screen.findByLabelText('只允许同船号')).toBeChecked();
     expect(screen.getByLabelText('候选票货 TK-002')).toBeDisabled();
@@ -1258,8 +1258,8 @@ async function openBatchMoveWithBins(items, bins) {
   items.forEach((row) => {
     fireEvent.click(screen.getByLabelText(`选择票货 ${row.ticket_no}`));
   });
-  fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
-  await screen.findByText(`批量换位置（${items.length} 票）`);
+  fireEvent.click(screen.getByRole('button', { name: '批量改派库位' }));
+  await screen.findByText(`批量改派库位（${items.length} 票）`);
   await screen.findByLabelText('目标库位');
 }
 
@@ -1420,8 +1420,8 @@ describe('ShipyardInventory temporary storage', () => {
 
     fireEvent.click(screen.getByLabelText('临时存放'));
     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
-    fireEvent.change(screen.getByLabelText('换位置原因'), { target: { value: '临时集中' } });
-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
+    fireEvent.change(screen.getByLabelText('改派库位原因'), { target: { value: '临时集中' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(api.post.mock.calls[0]).toEqual([
