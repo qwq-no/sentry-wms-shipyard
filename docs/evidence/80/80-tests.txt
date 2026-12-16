@@ -14,12 +14,13 @@ New unit file miniprogram/tests/receive-time.test.js (1 test):
      fixed ISO 2026-12-11T08:42:33.064178+00:00 -> 12-11 16:42;
      null -> empty; invalid string passes through.
 
-Additional rework test in miniprogram/tests/structure.test.js (1 test):
+Additional rework tests in miniprogram/tests/structure.test.js (2 tests):
   1. the shared input keeps a fixed height without a line-height override
+  2. inline row action buttons keep compact fixed dimensions
 
 Full mini-program suite (miniprogram/, npm test; script: node --test tests):
-  100 tests passed, exit 0.
-  Baseline was 91 tests; B80 adds 2 files and 9 tests.
+  101 tests passed, exit 0.
+  Baseline was 91 tests; B80 adds 2 files and 10 tests.
   Existing 91 tests and their assertions were not changed.
 
 Process time-zone independence:

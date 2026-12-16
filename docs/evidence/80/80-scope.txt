@@ -2,32 +2,35 @@ B80 scope (including rework)
 
 base: 79c118b
 code commits:
+b260f68 fix(miniprogram): 调整首页与出库页内联按钮排版（B80）
 1f6a0ca fix(miniprogram): 移除输入框行高覆盖以稳定占位符（B80）
 688bdc3 fix(miniprogram): 修复登录输入框、首页入口与收货时间（B80）
 
 current git status --short:
  M docs/evidence/80/80-diff.txt
- M docs/evidence/80/80-login-inputs.jpg
- M docs/evidence/80/80-receive-input.jpg
+ M docs/evidence/80/80-home-outbound.jpg
+ M docs/evidence/80/80-home-receiver.jpg
+ M docs/evidence/80/80-home-viewer.jpg
  M docs/evidence/80/80-simulator.txt
  M docs/evidence/80/80-tests.log
  M docs/evidence/80/80-tests.txt
-?? docs/evidence/80/80-login-focus.jpg
-?? docs/evidence/80/80-login-typed.jpg
+?? docs/evidence/80/80-outbound-exception-button.jpg
 
 code diffstat since base:
  .gitignore                             |   3 +
  miniprogram/app.wxss                   |   5 ++
  miniprogram/package.json               |   2 +-
  miniprogram/pages/home/index.js        |  32 ++++++++
- miniprogram/pages/home/index.wxml      |   9 ++-
+ miniprogram/pages/home/index.wxml      |  11 ++-
+ miniprogram/pages/home/index.wxss      |  10 ++-
+ miniprogram/pages/outbound/task.wxss   |  10 ++-
  miniprogram/pages/receive/index.js     |   2 +
  miniprogram/pages/receive/index.wxml   |   2 +-
  miniprogram/project.config.json        |  30 +++++++-
  miniprogram/tests/home.test.js         | 130 +++++++++++++++++++++++++++++++++
  miniprogram/tests/receive-time.test.js |  57 +++++++++++++++
- miniprogram/tests/structure.test.js    |   9 +++
- 11 files changed, 272 insertions(+), 9 deletions(-)
+ miniprogram/tests/structure.test.js    |  29 ++++++++
+ 13 files changed, 305 insertions(+), 18 deletions(-)
 
 ignored private config:
 .gitignore:69:miniprogram/project.private.config.json	miniprogram/project.private.config.json

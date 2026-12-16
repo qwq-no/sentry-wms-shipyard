@@ -66,3 +66,18 @@ viewer (demo_shipyard_viewer):
   [info] WeChatLib 3.7.12
   [log] autoTestInfo
 - simulator_refresh completed successfully; no compile error reported.
+
+6) Layout polish after review
+- Home hero: the user identity wrapper now uses .grow; the logout button is fixed to
+  112rpx wide and 88rpx high (narrower than the default stretched button, taller tap area).
+  Before: button measured 174.2 x 30px and receiver name wrapped to two lines.
+  After: button measures 58 x 45px, title column 261px wide, receiver/outbound/viewer
+  names all render on one line. Screenshots 80-home-*.jpg were refreshed.
+- Similar inline action found on outbound task page: the exception button was also using
+  the default stretched button width (184 x 29px). It now uses 208rpx x 88rpx
+  (measured 108 x 45px), leaving the row title room. Screenshot:
+  docs/evidence/80/80-outbound-exception-button.jpg
+  (the simulator page data was temporarily switched to PENDING only to expose the
+  pending-row button for this layout check; no API/backend write was made)
+- Width overrides on WeChat <button> need !important; without it the default button width
+  wins even when the class sets width, while height applies normally.

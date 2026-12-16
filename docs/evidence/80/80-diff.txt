@@ -108,9 +108,18 @@ index 3892e88..eaedf78 100644
        wx.showToast({ title: '请先选择仓库', icon: 'none' });
        return;
 diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
-index cc35a20..8046886 100644
+index cc35a20..39fd715 100644
 --- a/miniprogram/pages/home/index.wxml
 +++ b/miniprogram/pages/home/index.wxml
+@@ -1,7 +1,7 @@
+ <view class="page">
+   <view class="hero">
+     <view class="row">
+-      <view>
++      <view class="grow">
+         <view class="chip">{{session.user.role}}</view>
+         <view class="hero-title">{{session.user.full_name || session.user.username}}</view>
+       </view>
 @@ -27,20 +27,23 @@
    </view>
  
@@ -138,6 +147,54 @@ index cc35a20..8046886 100644
  
    <view class="card info-card">
      <view class="title">操作边界</view>
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index 052d266..b47bc0b 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -1,12 +1,14 @@
+ .hero-logout {
++  flex: 0 0 auto;
++  width: 112rpx !important;
++  height: 88rpx;
+   margin: 0;
+-  padding: 0 20rpx;
+-  min-height: 58rpx;
++  padding: 0;
+   color: #f7fbff;
+   background: rgba(255, 255, 255, 0.14);
+-  border-radius: 12rpx;
++  border-radius: 16rpx;
+   font-size: 24rpx;
+-  line-height: 58rpx;
++  line-height: 88rpx;
+ }
+ 
+ .hero-logout::after {
+diff --git a/miniprogram/pages/outbound/task.wxss b/miniprogram/pages/outbound/task.wxss
+index 0c8f785..5f52f5d 100644
+--- a/miniprogram/pages/outbound/task.wxss
++++ b/miniprogram/pages/outbound/task.wxss
+@@ -156,14 +156,16 @@
+ }
+ 
+ .exception-button {
++  flex: 0 0 auto;
++  width: 208rpx !important;
++  height: 88rpx;
+   margin: 0;
+-  padding: 0 20rpx;
+-  min-height: 56rpx;
++  padding: 0;
+   color: #8a4a13;
+   background: #fdf1e3;
+-  border-radius: 10rpx;
++  border-radius: 14rpx;
+   font-size: 22rpx;
+-  line-height: 56rpx;
++  line-height: 88rpx;
+ }
+ 
+ .exception-button::after {
 diff --git a/miniprogram/pages/receive/index.js b/miniprogram/pages/receive/index.js
 index 40903ff..0b70844 100644
 --- a/miniprogram/pages/receive/index.js
@@ -415,10 +472,10 @@ index 0000000..27722d0
 +  );
 +});
 diff --git a/miniprogram/tests/structure.test.js b/miniprogram/tests/structure.test.js
-index a4f4602..54ed543 100644
+index a4f4602..f218c71 100644
 --- a/miniprogram/tests/structure.test.js
 +++ b/miniprogram/tests/structure.test.js
-@@ -35,3 +35,12 @@ test('normal receiving and formal-outbound pages use camera capture only', () =>
+@@ -35,3 +35,32 @@ test('normal receiving and formal-outbound pages use camera capture only', () =>
      assert.ok(source.includes('chooseMedia'), page);
    }
  });
@@ -430,4 +487,24 @@ index a4f4602..54ed543 100644
 +  assert.match(match[1], /height:\s*88rpx;/);
 +  assert.match(match[1], /padding:\s*0 22rpx;/);
 +  assert.doesNotMatch(match[1], /line-height\s*:/);
++});
++
++test('inline row action buttons keep compact fixed dimensions', () => {
++  const home = fs.readFileSync(path.join(root, 'pages/home/index.wxss'), 'utf8');
++  const logout = home.match(/\.hero-logout\s*\{([^}]*)\}/);
++  assert.ok(logout, '.hero-logout rule exists');
++  assert.match(logout[1], /width:\s*112rpx\s*!important;/);
++  assert.match(logout[1], /height:\s*88rpx;/);
++
++  const task = fs.readFileSync(path.join(root, 'pages/outbound/task.wxss'), 'utf8');
++  const exception = task.match(/\.exception-button\s*\{([^}]*)\}/);
++  assert.ok(exception, '.exception-button rule exists');
++  assert.match(exception[1], /width:\s*208rpx\s*!important;/);
++  assert.match(exception[1], /height:\s*88rpx;/);
++
++  const homeTemplate = fs.readFileSync(
++    path.join(root, 'pages/home/index.wxml'),
++    'utf8',
++  );
++  assert.ok(homeTemplate.includes('<view class="grow">'));
 +});
