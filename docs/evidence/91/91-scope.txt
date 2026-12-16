@@ -1,0 +1,17 @@
+B91 diff/scope (before commit)
+===============================
+api/routes/shipyard/formal_outbound.py
+api/routes/shipyard/reports.py
+api/tests/shipyard/test_outbound_handovers.py
+api/tests/shipyard/test_report_endpoints.py
+
+ api/routes/shipyard/formal_outbound.py        |  6 +-
+ api/routes/shipyard/reports.py                | 14 ++++-
+ api/tests/shipyard/test_outbound_handovers.py | 89 +++++++++++++++++++++++++++
+ api/tests/shipyard/test_report_endpoints.py   | 63 +++++++++++++++++--
+ 4 files changed, 165 insertions(+), 7 deletions(-)
+ M api/routes/shipyard/formal_outbound.py
+ M api/routes/shipyard/reports.py
+ M api/tests/shipyard/test_outbound_handovers.py
+ M api/tests/shipyard/test_report_endpoints.py
+?? docs/evidence/91/

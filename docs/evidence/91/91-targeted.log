@@ -1,0 +1,12 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.0.3, pluggy-1.7.0 -- /usr/local/bin/python
+cachedir: .pytest_cache
+rootdir: /app
+plugins: cov-7.1.0
+collecting ... collected 2 items
+
+tests/shipyard/test_report_endpoints.py::test_report_endpoints_only_allow_admin_and_shipyard_manager PASSED [ 50%]
+tests/shipyard/test_outbound_handovers.py::test_outbound_photo_read_allows_viewer_without_widening_other_gates PASSED [100%]
+
+============================== 2 passed in 11.32s ==============================
+targeted_exit=0

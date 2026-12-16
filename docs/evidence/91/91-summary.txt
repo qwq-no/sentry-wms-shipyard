@@ -1,0 +1,49 @@
+B91 evidence summary
+====================
+Base: wang @ 3466988 (F89 evidence)
+Branch: wang
+Implementation commit: 1453ab7 fix(shipyard): 报表角色门禁与出库照片只读权限对齐（B91）
+
+Changed paths (4):
+- api/routes/shipyard/reports.py
+- api/routes/shipyard/formal_outbound.py
+- api/tests/shipyard/test_report_endpoints.py
+- api/tests/shipyard/test_outbound_handovers.py
+
+Behavior after change:
+- 7 GET /api/shipyard/reports/* keep require_admin_or_page_permission("inventory"),
+  warehouse access checks and SQL/fields unchanged, and add
+  require_shipyard_roles("SHIPYARD_MANAGER").
+- ADMIN and SHIPYARD_MANAGER (with inventory page key) -> 200.
+- OUTBOUND, VIEWER, RECEIVER (even when holding inventory) -> 403 role_forbidden.
+- GET /api/shipyard/outbound/photos/<photo_id> uses OUTBOUND_PHOTO_READ_ROLES =
+  (SHIPYARD_MANAGER, OUTBOUND, VIEWER) plus existing page key and warehouse check.
+- VIEWER -> 200 same stored bytes, verify still 200 and match=true; no page key -> 403;
+  cross-warehouse -> 403; SHIPYARD_MANAGER/OUTBOUND/ADMIN -> 200; VIEWER still
+  cannot call mobile orders (403 role_forbidden).
+- FORMAL_OUTBOUND_MOBILE_ROLES unchanged; no other photo or mobile route changed.
+
+Tests:
+- New: test_report_endpoints_only_allow_admin_and_shipyard_manager
+- New: test_outbound_photo_read_allows_viewer_without_widening_other_gates
+- Adapted existing fixtures for new role gate:
+  test_report_endpoints_need_the_inventory_page now uses SHIPYARD_MANAGER without
+  inventory (still proves page-key gate);
+  test_report_endpoints_reject_cross_warehouse_reads now uses SHIPYARD_MANAGER with
+  inventory (still proves warehouse isolation).
+- No report data assertion changed.
+
+Results:
+- Full gate: 3454 passed, 59 skipped, 11 warnings in 406.80s (previous 3452/59; +2)
+- Shipyard suite: 436 passed in 88.21s (previous 434; +2)
+- Targeted new tests: 2 passed in 11.32s
+- compileall: exit 0
+- No migration / no dependency / no frontend / no STATUS.md changes.
+
+Files:
+- 91-gate.log       full pytest output
+- 91-shipyard.log   shipyard suite output
+- 91-targeted.log   the two new tests, verbose
+- 91-compile.txt    compileall result
+- 91-diff.patch     implementation diff
+- 91-scope.txt      changed paths, diff stat, status before commit

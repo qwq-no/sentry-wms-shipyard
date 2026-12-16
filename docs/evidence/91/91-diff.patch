@@ -1,0 +1,299 @@
+diff --git a/api/routes/shipyard/formal_outbound.py b/api/routes/shipyard/formal_outbound.py
+index 455266f..e1a6f6a 100644
+--- a/api/routes/shipyard/formal_outbound.py
++++ b/api/routes/shipyard/formal_outbound.py
+@@ -73,6 +73,10 @@ XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml
+ OUTBOUND_PAGE = "shipyard-outbound"
+ FORMAL_OUTBOUND_EDIT_ROLES = ("SHIPYARD_MANAGER",)
+ FORMAL_OUTBOUND_MOBILE_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND")
++# B91: the photo is a read-only display resource of the outbound page, so
++# VIEWER may read it too; write/mobile task endpoints keep the narrower role
++# tuple above.
++OUTBOUND_PHOTO_READ_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND", "VIEWER")
+ 
+ 
+ def _limit() -> int:
+@@ -761,7 +765,7 @@ def _parse_received_at(value: str) -> datetime:
+ 
+ @shipyard_bp.get("/outbound/photos/<uuid:photo_id>")
+ @require_auth
+-@require_shipyard_roles(*FORMAL_OUTBOUND_MOBILE_ROLES)
++@require_shipyard_roles(*OUTBOUND_PHOTO_READ_ROLES)
+ @require_admin_or_page_permission(OUTBOUND_PAGE)
+ @with_db
+ def download_outbound_photo(photo_id):
+diff --git a/api/routes/shipyard/reports.py b/api/routes/shipyard/reports.py
+index 8cbcc6f..499dc97 100644
+--- a/api/routes/shipyard/reports.py
++++ b/api/routes/shipyard/reports.py
+@@ -2,7 +2,10 @@
+ 
+ Seven GETs, all aggregated server side and all scoped to a warehouse given in
+ the query string. They reuse the existing ``inventory`` page key -- a report is
+-a read view of inventory, and D-22 adds no new key -- and never write.
++a read view of inventory, and D-22 adds no new key -- and never write. B91
++adds the business-role gate matching the admin navigation: reports are only
++for ADMIN (automatic) and SHIPYARD_MANAGER, even if another role holds the
++``inventory`` page key.
+ """
+ 
+ from __future__ import annotations
+@@ -25,7 +28,7 @@ from services.shipyard.report_service import (
+     undelivered_report,
+ )
+ 
+-from . import shipyard_bp
++from . import require_shipyard_roles, shipyard_bp
+ 
+ _DEFAULT_LIMIT = 50
+ _MAX_LIMIT = 200
+@@ -73,6 +76,7 @@ def _scoped_warehouse():
+ 
+ @shipyard_bp.get("/reports/receiving")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_receiving():
+@@ -84,6 +88,7 @@ def get_report_receiving():
+ 
+ @shipyard_bp.get("/reports/undelivered")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_undelivered():
+@@ -103,6 +108,7 @@ def get_report_undelivered():
+ 
+ @shipyard_bp.get("/reports/outbound")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_outbound():
+@@ -114,6 +120,7 @@ def get_report_outbound():
+ 
+ @shipyard_bp.get("/reports/by-ship")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_by_ship():
+@@ -125,6 +132,7 @@ def get_report_by_ship():
+ 
+ @shipyard_bp.get("/reports/exception-aging")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_exception_aging():
+@@ -136,6 +144,7 @@ def get_report_exception_aging():
+ 
+ @shipyard_bp.get("/reports/count-accuracy")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_count_accuracy():
+@@ -153,6 +162,7 @@ def get_report_count_accuracy():
+ 
+ @shipyard_bp.get("/reports/quality")
+ @require_auth
++@require_shipyard_roles("SHIPYARD_MANAGER")
+ @require_admin_or_page_permission("inventory")
+ @with_db
+ def get_report_quality():
+diff --git a/api/tests/shipyard/test_outbound_handovers.py b/api/tests/shipyard/test_outbound_handovers.py
+index b21b2fa..2e2a9df 100644
+--- a/api/tests/shipyard/test_outbound_handovers.py
++++ b/api/tests/shipyard/test_outbound_handovers.py
+@@ -703,3 +703,92 @@ def _column_index(table, column):
+         (table,),
+     )
+     return [row[0] for row in columns].index(column)
++
++def test_outbound_photo_read_allows_viewer_without_widening_other_gates(
++    client, auth_headers, monkeypatch
++):
++    flow = _loaded_order(client, auth_headers, monkeypatch)
++    order_id = flow["order"]["outbound_order_id"]
++    response = _handover(
++        client,
++        auth_headers,
++        order_id,
++        received_at="2026-12-14T15:00:00+08:00",
++    )
++    assert response.status_code == 201, response.get_json()
++    photo_id = response.get_json()["photo"]["photo_id"]
++    stored = bytes(
++        _one(
++            "SELECT file_bytes FROM shipyard_photos WHERE photo_id = %s",
++            (photo_id,),
++        )[0]
++    )
++
++    viewer = _create_role_user(
++        client,
++        auth_headers,
++        role="VIEWER",
++        page_keys=["shipyard-outbound"],
++        warehouse_ids=[1],
++    )
++    download = client.get(PHOTO_URL.format(photo_id=photo_id), headers=viewer)
++    assert download.status_code == 200, download.get_json()
++    assert download.data == stored
++    verify = client.get(
++        f"/api/shipyard/photos/{photo_id}/verify",
++        headers=viewer,
++    )
++    assert verify.status_code == 200, verify.get_json()
++    assert verify.get_json()["match"] is True
++
++    for role in ("SHIPYARD_MANAGER", "OUTBOUND"):
++        role_headers = _create_role_user(
++            client,
++            auth_headers,
++            role=role,
++            page_keys=["shipyard-outbound"],
++            warehouse_ids=[1],
++        )
++        allowed = client.get(
++            PHOTO_URL.format(photo_id=photo_id),
++            headers=role_headers,
++        )
++        assert allowed.status_code == 200, (role, allowed.get_json())
++        assert allowed.data == stored
++    admin_download = client.get(
++        PHOTO_URL.format(photo_id=photo_id),
++        headers=auth_headers,
++    )
++    assert admin_download.status_code == 200, admin_download.get_json()
++
++    no_page = _create_role_user(
++        client,
++        auth_headers,
++        role="VIEWER",
++        page_keys=["dashboard"],
++        warehouse_ids=[1],
++    )
++    denied = client.get(PHOTO_URL.format(photo_id=photo_id), headers=no_page)
++    assert denied.status_code == 403, denied.get_json()
++    assert denied.get_json()["error"] == "Permission denied"
++
++    other_warehouse = _create_role_user(
++        client,
++        auth_headers,
++        role="VIEWER",
++        page_keys=["shipyard-outbound"],
++        warehouse_ids=[2],
++    )
++    cross = client.get(
++        PHOTO_URL.format(photo_id=photo_id),
++        headers=other_warehouse,
++    )
++    assert cross.status_code == 403, cross.get_json()
++    assert cross.get_json()["error"] == "Access denied for this warehouse"
++
++    mobile = client.get(
++        "/api/shipyard/outbound/mobile/orders?warehouse_id=1",
++        headers=viewer,
++    )
++    assert mobile.status_code == 403, mobile.get_json()
++    assert mobile.get_json()["error"] == "role_forbidden"
+diff --git a/api/tests/shipyard/test_report_endpoints.py b/api/tests/shipyard/test_report_endpoints.py
+index b97ca20..7f5e7e4 100644
+--- a/api/tests/shipyard/test_report_endpoints.py
++++ b/api/tests/shipyard/test_report_endpoints.py
+@@ -75,7 +75,14 @@ def _login(client, username, password):
+     return {"Authorization": f"Bearer {response.get_json()['token']}"}
+ 
+ 
+-def _scoped_user(client, admin_headers, *, page_keys, warehouse_ids):
++def _scoped_user(
++    client,
++    admin_headers,
++    *,
++    page_keys,
++    warehouse_ids,
++    role="VIEWER",
++):
+     username = f"report-{uuid.uuid4().hex[:12]}"
+     password = "ReportDemo2026!"
+     created = client.post(
+@@ -84,7 +91,7 @@ def _scoped_user(client, admin_headers, *, page_keys, warehouse_ids):
+             "username": username,
+             "password": password,
+             "full_name": "report scope",
+-            "role": "VIEWER",
++            "role": role,
+             "warehouse_ids": warehouse_ids,
+         },
+         headers=admin_headers,
+@@ -793,17 +800,65 @@ def test_material_row_manufacturer_requires_a_unique_match(client, auth_headers)
+ def test_report_endpoints_need_the_inventory_page(client):
+     admin_headers = _login(client, "admin", "admin")
+     scoped = _scoped_user(
+-        client, admin_headers, page_keys=["dashboard"], warehouse_ids=[1]
++        client,
++        admin_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["dashboard"],
++        warehouse_ids=[1],
+     )
+     for path in REPORT_PATHS:
+         response = client.get(f"{path}?warehouse_id=1", headers=scoped)
+         assert response.status_code == 403, (path, response.get_json())
+ 
+ 
++def test_report_endpoints_only_allow_admin_and_shipyard_manager(
++    client, auth_headers
++):
++    admin_headers = _login(client, "admin", "admin")
++    # Every non-manager role here holds the inventory page key, so a 403
++    # proves the business-role gate and not the page-key gate.
++    for role in ("OUTBOUND", "VIEWER", "RECEIVER"):
++        denied_headers = _scoped_user(
++            client,
++            admin_headers,
++            role=role,
++            page_keys=["inventory"],
++            warehouse_ids=[1],
++        )
++        for path in REPORT_PATHS:
++            response = client.get(f"{path}?warehouse_id=1", headers=denied_headers)
++            assert response.status_code == 403, (
++                role,
++                path,
++                response.get_json(),
++            )
++            assert response.get_json() == {
++                "error": "role_forbidden",
++                "required_roles": ["SHIPYARD_MANAGER"],
++            }
++
++    manager_headers = _scoped_user(
++        client,
++        admin_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inventory"],
++        warehouse_ids=[1],
++    )
++    for path in REPORT_PATHS:
++        allowed = client.get(f"{path}?warehouse_id=1", headers=manager_headers)
++        assert allowed.status_code == 200, (path, allowed.get_json())
++        admin = client.get(f"{path}?warehouse_id=1", headers=auth_headers)
++        assert admin.status_code == 200, (path, admin.get_json())
++
++
+ def test_report_endpoints_reject_cross_warehouse_reads(client, auth_headers):
+     admin_headers = _login(client, "admin", "admin")
+     scoped = _scoped_user(
+-        client, admin_headers, page_keys=["inventory"], warehouse_ids=[1]
++        client,
++        admin_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inventory"],
++        warehouse_ids=[1],
+     )
+     for path in REPORT_PATHS:
+         denied = client.get(f"{path}?warehouse_id=2", headers=scoped)
