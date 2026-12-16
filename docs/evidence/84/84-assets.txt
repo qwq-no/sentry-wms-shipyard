@@ -1,0 +1,3 @@
+served js:  index-CFyvBOLS.js  cf76fe3a08c49c738aef77457c5bda071b7815d37af4b14569bea6c8b2fbcb90
+served css: index-D0pvU-pQ.css d3fbec9c448f26668a0943ae3d63e1b217444457fa09f1fef08ce1954884f2ef
+8090 served filenames and SHA256 match local dist for both assets.

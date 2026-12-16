@@ -1,0 +1,17 @@
+B84 scope
+
+base: 282b642
+code commit:
+1a8bc5f fix(admin): 管理端中文文案与导航命名清理（B84）
+
+current git status --short:
+?? docs/evidence/84/
+
+code diffstat since base:
+ admin/e2e/roles.spec.js                     |   2 +-
+ admin/src/i18n/zh-CN.json                   | 134 ++++++++++++++--------------
+ admin/src/test/i18n-keys.test.js            |  80 +++++++++++++++++
+ admin/src/test/shipyard-inventory.test.jsx  |  52 +++++------
+ admin/src/test/shipyard-reports.test.jsx    |   2 +-
+ admin/src/test/sidebar-permissions.test.jsx |   4 +-
+ 6 files changed, 177 insertions(+), 97 deletions(-)

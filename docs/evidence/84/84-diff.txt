@@ -1,0 +1,716 @@
+diff --git a/admin/e2e/roles.spec.js b/admin/e2e/roles.spec.js
+index 10d19c0..404e1ad 100644
+--- a/admin/e2e/roles.spec.js
++++ b/admin/e2e/roles.spec.js
+@@ -21,7 +21,7 @@ const SIDEBAR_LINKS = {
+   inboundImport: '船厂入库导入',
+   acceptance: '到货验收单',
+   inboundActivity: '入库动态',
+-  settings: '船厂后台设置',
++  settings: '船号与区域配置',
+   auditLog: '审计日志',
+   masterData: '基础数据',
+ };
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index e1629f4..af9676b 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -30,7 +30,7 @@
+   },
+   "nav": {
+     "group": {
+-      "floor": "现场",
++      "floor": "库存作业",
+       "inbound": "入库",
+       "outbound": "出库",
+       "warehouse": "仓库",
+@@ -49,14 +49,14 @@
+     "shipyard-acceptance": "到货验收单",
+     "shipyard-inventory": "船厂库存看板",
+     "shipyard-reports": "船厂报表",
+-    "pos-activity": "POS 活动",
+-    "fraud": "反欺诈",
++    "pos-activity": "收银销售",
++    "fraud": "风险订单",
+     "backorders": "缺货补单",
+     "picking-tickets": "拣货单",
+     "returns": "退货",
+     "picking-batches": "拣货批次",
+     "items": "商品",
+-    "shipyard-settings": "船厂后台设置",
++    "shipyard-settings": "船号与区域配置",
+     "vendors": "供应商",
+     "adjustments": "库存调整",
+     "inter-warehouse-transfers": "库存调拨",
+@@ -107,14 +107,14 @@
+     "purchaseOrders": "无法加载采购订单。",
+     "putaway": "无法加载上架。",
+     "salesOrders": "无法加载销售订单。",
+-    "posActivity": "无法加载 POS 活动。",
+-    "fraud": "无法加载反欺诈队列。",
++    "posActivity": "无法加载收银销售。",
++    "fraud": "无法加载风险订单队列。",
+     "shipyardOutbound": "无法加载船厂正式出库单据。",
+     "shipyardInbound": "无法加载入库清单 → 刷新页面重试。",
+     "shipyardAcceptance": "无法加载到货验收单。",
+     "shipyardInventory": "无法加载船厂库存看板。",
+     "shipyardReports": "报表",
+-    "shipyardSettings": "无法加载船厂后台设置。",
++    "shipyardSettings": "无法加载船号与区域配置。",
+     "backorders": "无法加载缺货补单。",
+     "returns": "无法加载退货。",
+     "pickingTickets": "无法加载拣货单。",
+@@ -162,9 +162,9 @@
+     "password": "密码",
+     "newPassword": "新密码（留空则保持不变）",
+     "warehouses": "仓库",
+-    "fieldModuleAccess": "现场模块权限",
++    "fieldModuleAccess": "库存作业模块权限",
+     "webAdminPageAccess": "后台页面权限",
+-    "adminBypass": "ADMIN 角色不受页面权限限制，可访问全部后台页面。",
++    "adminBypass": "管理员角色不受页面权限限制，可访问全部后台页面。",
+     "noWarehouses": "未找到仓库",
+     "noUsers": "未找到用户",
+     "deleteConfirm": "确定吗？此操作无法撤销。",
+@@ -186,7 +186,7 @@
+       "sellPos": "销售（POS）"
+     },
+     "groups": {
+-      "floor": "现场",
++      "floor": "库存作业",
+       "inbound": "入库",
+       "outbound": "出库",
+       "warehouse": "仓库",
+@@ -202,7 +202,7 @@
+       "putaway": "上架",
+       "sales-orders": "销售订单",
+       "shipyard-outbound": "船厂正式出库",
+-      "fraud": "反欺诈",
++      "fraud": "风险订单",
+       "items": "商品",
+       "vendors": "供应商",
+       "adjustments": "库存调整",
+@@ -221,7 +221,7 @@
+       "imports": "导入",
+       "integrations": "集成",
+       "settings": "设置",
+-      "shipyard-settings": "船厂后台设置",
++      "shipyard-settings": "船号与区域配置",
+       "so-full-edit": "销售订单完全编辑（OPEN 之后，含 source_system 与明细增删改）"
+     }
+   },
+@@ -275,7 +275,7 @@
+     "tabs": {
+       "productivity": "绩效",
+       "received": "收货",
+-      "shippingHealth": "市场渠道健康",
++      "shippingHealth": "渠道发货情况",
+       "localPickup": "本地自提"
+     },
+     "range": {
+@@ -345,7 +345,7 @@
+     },
+     "shipping": {
+       "breakdown": "市场渠道明细",
+-      "empty": "尚未配置市场渠道。请在“设置 > 市场渠道健康”下按渠道添加，配置后这里会显示健康气泡。",
++      "empty": "尚未配置市场渠道。请在“设置 > 渠道发货情况”下按渠道添加，配置后这里会显示各渠道发货情况。",
+       "needToShip": "今日待发货订单",
+       "modalTitle": "{{label}} — 今日待发货订单",
+       "noOrders": "暂无可显示的订单。",
+@@ -375,7 +375,7 @@
+       "edit": "编辑",
+       "editTitle": "编辑订单",
+       "openOrder": "打开该订单",
+-      "editDisabled": "编辑已拣货订单需要 ADMIN 或 so-full-edit 权限",
++      "editDisabled": "编辑已拣货订单需要管理员或销售订单完全编辑权限",
+       "pickedUp": "已取货 ✓",
+       "pickupTitle": "标记该订单已取货（将发货）",
+       "working": "处理中…",
+@@ -386,14 +386,14 @@
+       "confirmBody": "将订单 <1>{{number}}</1>{{customer}} 标记为已取货？",
+       "confirmNote": "这会将订单标记为 <1>SHIPPED</1>：记录交接并释放订单，此处无法撤销。",
+       "permissionNeeded": "需要权限",
+-      "cannotPickup": "无法将 {{number}} 标记为已取货。这需要 ADMIN 角色或账号上的 so-full-edit 权限。",
++      "cannotPickup": "无法将 {{number}} 标记为已取货。这需要管理员角色或账号上的销售订单完全编辑权限。",
+       "notReadyTitle": "尚不可取货",
+       "notReadyBody": "{{number}} 当前为 {{status}}，尚未拣货。订单必须先拣货（PICKED）或打包（PACKED）才能标记为已取货。",
+       "couldNotPickup": "无法标记为已取货",
+-      "notAllowedPickup": "不允许：标记 {{number}} 已取货需要 ADMIN 或 so-full-edit 权限。",
++      "notAllowedPickup": "不允许：标记 {{number}} 已取货需要管理员或销售订单完全编辑权限。",
+       "couldNotPickupStatus": "无法将 {{number}} 标记为已取货（状态 {{status}}）。",
+       "selectWarehouse": "请选择仓库。",
+-      "noAccess": "您没有销售订单的访问权限。请联系管理员授予销售订单页面权限，并加上 so-full-edit 权限以完成自提。",
++      "noAccess": "您没有销售订单的访问权限。请联系管理员授予销售订单页面权限，并加上销售订单完全编辑权限以完成自提。",
+       "loadFailed": "无法加载本地自提订单。",
+       "editModalTitle": "编辑 {{number}}",
+       "customerName": "客户姓名",
+@@ -403,8 +403,8 @@
+       "priority": "优先级",
+       "memo": "备注",
+       "save": "保存",
+-      "editNotAllowedStatus": "该订单当前为 {{status}}；编辑它需要 ADMIN 或 so-full-edit 权限。",
+-      "editNotAllowed": "不允许：编辑已拣货订单需要 ADMIN 或 so-full-edit 权限。",
++      "editNotAllowedStatus": "该订单当前为 {{status}}；编辑它需要管理员或销售订单完全编辑权限。",
++      "editNotAllowed": "不允许：编辑已拣货订单需要管理员或销售订单完全编辑权限。",
+       "saveFailed": "保存失败。",
+       "ok": "确定"
+     }
+@@ -905,17 +905,17 @@
+     },
+     "pos": {
+       "title": "POS",
+-      "showActivity": "显示 POS 活动仪表盘",
+-      "showActivityNote": "在出库导航中新增「POS 活动」标签页，展示 POS 订单活动和每日 KPI。默认关闭；使用 POS 收银场景的部署可启用。"
++      "showActivity": "显示收银销售仪表盘",
++      "showActivityNote": "在出库导航中新增「收银销售」标签页，展示收银订单与每日 KPI。默认关闭；使用收银场景的部署可启用。"
+     },
+     "fraud": {
+-      "title": "反欺诈审核",
++      "title": "风险订单审核",
+       "autoFlag": "自动标记账单地址与收货地址不同的订单",
+-      "autoFlagNote": "反欺诈队列的一个内置启发式规则：启用后，入站订单的账单地址与收货地址（街道 / 城市 / 州 / 邮编，两侧均有填写）不一致时，会进入 FRAUD_REVIEW 并暂不参与拣货，直到客服清除。默认关闭。无论此设置如何，客服随时可以手动标记或清除订单。"
++      "autoFlagNote": "风险订单队列的一个内置启发式规则：启用后，入站订单的账单地址与收货地址（街道 / 城市 / 州 / 邮编，两侧均有填写）不一致时，会被标记为风险订单并暂不参与拣货，直到客服清除。默认关闭。无论此设置如何，客服随时可以手动标记或清除订单。"
+     },
+     "marketplace": {
+-      "title": "市场渠道健康",
+-      "noteBefore": "仪表盘 > 市场渠道健康视图中显示的渠道。来源会与每个销售订单的 ",
++      "title": "渠道发货情况",
++      "noteBefore": "仪表盘 > 渠道发货情况视图中显示的渠道。来源会与每个销售订单的 ",
+       "noteAfter": " 值逐字匹配（渠道映射写入的标签，或 POS 电话订单的 \"Phone Order\"）；标签是气泡上显示的名称。未配置渠道时该视图不显示任何内容——每新增一行，就多一个需要展示健康气泡的渠道。",
+       "originPlaceholder": "order_origin 值（如 AMAZON）",
+       "labelPlaceholder": "显示标签（如 Amazon）",
+@@ -1101,7 +1101,7 @@
+     "available": "可用的集成",
+     "intro": "将 Sentry 连接到外部 ERP 与电商平台。凭据在静态存储时加密，并按仓库隔离。",
+     "empty": {
+-      "body": "尚未注册任何连接器。将连接器模块放入 <1>api/connectors/</1> 并重启 API，即可在此处使用。请参阅<2>连接器框架指南</2>。"
++      "body": "尚未安装任何渠道连接器。如需接入 ERP 或电商平台，请联系系统管理员启用，详见<2>连接器框架指南</2>。"
+     },
+     "capabilities": "能力：{{capabilities}}",
+     "storedCredentials": "已存储的凭据：",
+@@ -1203,7 +1203,7 @@
+     }
+   },
+   "pos": {
+-    "title": "POS 活动",
++    "title": "收银销售",
+     "today": "今天",
+     "yesterday": "昨天",
+     "priorDay": "前一天",
+@@ -1588,7 +1588,7 @@
+       "qty": "数量",
+       "bin": "库位",
+       "empty": "暂无明细行",
+-      "receivingDisabled": "采购订单状态为 {{status}}；在采购订单为 OPEN 或 PARTIAL 之前无法收货。",
++      "receivingDisabled": "采购订单状态为 {{status}}；只有待收货或部分收货的采购订单才能收货。",
+       "lineError": "行 {{line}}：{{error}}"
+     },
+     "receipts": {
+@@ -1626,7 +1626,7 @@
+         "by": "经手人",
+         "end": "。"
+       },
+-      "note": "库存将从仓库可用池中扣减（优先扣减该收货的原始库位；若商品已完成上架，则回退到存放该商品的其他库位）。采购订单行的计数器与采购订单状态会同步更新，并触发 receipt.cancelled 事件，以便下游订阅方冲减入库数量。",
++      "note": "库存将优先从该收货的原始库位扣减；若商品已完成上架，则从存放该商品的其他库位扣减。采购订单行的计数器与采购订单状态会同步更新，并通知已订阅入库事件的下游系统冲减入库数量。",
+       "reason": "原因（可选，会记入审计日志）",
+       "reasonPlaceholder": "例如：重复扫码"
+     }
+@@ -1739,7 +1739,7 @@
+     },
+     "columns": {
+       "backorderNumber": "缺货补单号",
+-      "parentSo": "母订单 SO",
++      "parentSo": "原销售单号",
+       "customer": "客户",
+       "items": "商品",
+       "daysWaiting": "等待天数",
+@@ -1765,8 +1765,8 @@
+       "title": "取消缺货补单 {{soNumber}}？",
+       "reason": "原因",
+       "bodyPrefix": "取消后，订单",
+-      "bodyMiddle": "将标记为 CANCELLED。母订单 SO（",
+-      "bodySuffix": "）不受影响。集成发件箱与 Teams 频道会触发 backorder.cancelled 事件。"
++      "bodyMiddle": "将标记为已取消。原销售单（",
++      "bodySuffix": "）不受影响。已订阅取消事件的集成和 Teams 频道会收到通知。"
+     },
+     "cancelReasons": {
+       "found": "已在仓库找到",
+@@ -1792,7 +1792,7 @@
+     "filters": {
+       "status": "状态",
+       "hidePrinted": "隐藏已打印",
+-      "hidePrintedTitle": "隐藏拣货单已生成的订单（mig 064 printed_at）",
++      "hidePrintedTitle": "隐藏已生成拣货单的订单",
+       "multiOrders": "多订单",
+       "multiOrdersTitle": "仅显示与队列中其他订单共用收货地址的订单，并按地址聚类，便于合并装箱发货",
+       "longOrders": "长订单",
+@@ -2095,7 +2095,7 @@
+     }
+   },
+   "fraud": {
+-    "title": "反欺诈审核",
++    "title": "风险订单审核",
+     "address": {
+       "blank": "（空）"
+     },
+@@ -2202,7 +2202,7 @@
+     "editTitle": "编辑销售单 {{number}}",
+     "createRma": "创建退货授权（RMA）",
+     "back": "返回",
+-    "headerLocked": "销售单处于 {{status}} 状态时无法编辑表头。如需在 OPEN 之后更正，请让管理员授予 so-full-edit 覆盖权限。",
++    "headerLocked": "销售单处于 {{status}} 状态时无法编辑表头。如需在确认后更正，请让管理员授予销售订单完全编辑权限。",
+     "editingPastOpen": "正在编辑 OPEN 之后的销售单（{{status}}）。减少或删除已分配数量会释放拣货批次分配，并需要重新拣货。",
+     "tabs": {
+       "details": "详情",
+@@ -2311,7 +2311,7 @@
+       },
+       "sourceSystemTitle": {
+         "editable": "重新指定 ERP 来源标记（记录审计日志）",
+-        "locked": "重新指定需要 ADMIN 或 so-full-edit 覆盖权限"
++        "locked": "重新指定需要管理员或销售订单完全编辑权限"
+       },
+       "noneOption": "（无）",
+       "originPlaceholder": "例如：amazon、shopify-store-1、phone-order",
+@@ -2346,7 +2346,7 @@
+       "title": "部分履约 {{number}}",
+       "creating": "正在创建缺货补发单…",
+       "submit": "发运可用数量并创建缺货补发",
+-      "intro": "请输入每行无法发货的单位数量。缺货数量会转移到新的缺货补发单（{{number}}-BO，状态 WAITING_STOCK），原销售单继续履约剩余数量。数量减至零的明细行会被删除；低于已拣数量的行不可编辑。",
++      "intro": "请输入每行无法发货的单位数量。缺货数量会转移到新的缺货补发单（{{number}}-BO，状态为「等待库存」），原销售单继续履约剩余数量。数量减至零的明细行会被删除；低于已拣数量的行不可编辑。",
+       "noLines": "此订单没有明细行。",
+       "reason": "原因（自由文本，记录审计日志）",
+       "reasonPlaceholder": "例如：实盘数量不足"
+@@ -2383,7 +2383,7 @@
+       "releaseUncheckedTitle": "释放未勾选的拣货任务并保存",
+       "reverting": "回退中…",
+       "releaseAndSave": "释放并保存",
+-      "sideEffects": "副作用",
++      "sideEffects": "影响",
+       "unship": "<1>取消发货：</1>物流单号、承运商和发货时间将从表头清除。实物库存已经发出；如果包裹退回，请在外部系统中对账。",
+       "unpack": "<1>取消打包：</1>所有明细行的打包数量归零。不会移动库存（打包不涉及库位库存）。",
+       "noPickedUnits": "没有可释放的 PICKED 单位。",
+@@ -3000,7 +3000,7 @@
+       "restock": {
+         "action": "重新入库",
+         "title": "确认重新入库",
+-        "note": "确认后该票货数量加回库存并写 RESTOCK 流水，票货回到在库状态。",
++        "note": "确认后该票货数量加回库存并记一条重新入库流水，票货回到在库状态。",
+         "submit": "确认重新入库",
+         "submitting": "处理中…",
+         "success": "撤销单已重新入库。"
+@@ -3077,7 +3077,7 @@
+       "loadManifests": "无法读取正式出库清单 → 点「刷新」重试。",
+       "loadOrders": "无法读取正式出库单 → 点「刷新」重试。",
+       "loadTasks": "无法读取出库任务 → 点「刷新」重试。",
+-      "fileType": "首期只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。",
++      "fileType": "只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。",
+       "previewFailed": "正式出库清单识别失败 → 确认使用固定模板后重新上传。",
+       "blocking": "仍有阻断项 → 先处理清单中的绑定或字段错误，再重新确认。",
+       "confirmFailed": "生成正式出库单失败 → 刷新后重试。"
+@@ -3306,47 +3306,47 @@
+       }
+     },
+     "batchMove": {
+-      "action": "批量换位置",
+-      "title": "批量换位置（{{count}} 票）",
+-      "note": "逐票提交换位置，每票独立成功或失败；完成后刷新票货列表。",
++      "action": "批量改派库位",
++      "title": "批量改派库位（{{count}} 票）",
++      "note": "逐票提交改派库位，每票独立成功或失败；完成后刷新票货列表。",
+       "selectedCount": "已选 {{count}} 票",
+       "clearSelection": "清空选择",
+       "selectAll": "全选当前页",
+       "selectRow": "选择票货 {{ticketNo}}",
+       "candidateRow": "候选票货 {{ticketNo}}",
+-      "candidatesTitle": "本次换位置（{{count}} 票）",
++      "candidatesTitle": "本次改派库位（{{count}} 票）",
+       "sameShipOnly": "只允许同船号",
+       "sameShipFiltered": "已按船号 {{shipNo}} 过滤；取消勾选可选择其他船号",
+       "sameShipTrimmed": "只允许同船号：已保留船号 {{shipNo}}，取消其余 {{count}} 票",
+-      "noSelection": "请先勾选要换位置的票货 → 在列表左侧勾选后再试。",
++      "noSelection": "请先勾选要改派库位的票货 → 在列表左侧勾选后再试。",
+       "targetLabel": "目标库位",
+       "targetPlaceholder": "请选择目标库位",
+-      "reasonLabel": "换位置原因",
+-      "reasonPlaceholder": "请填写换位置原因（必填，最多 500 字）",
+-      "submit": "确认批量换位置",
++      "reasonLabel": "改派库位原因",
++      "reasonPlaceholder": "请填写改派库位原因（必填，最多 500 字）",
++      "submit": "确认批量改派库位",
+       "submitting": "提交中（{{done}}/{{total}}）…",
+       "mixedShipsTitle": "混船确认",
+       "mixedShipsConfirm": "本次将把 {{count}} 个船号（{{shipNos}}）的货搬到同一库位，确认继续？",
+       "mixedShipsOk": "确认继续",
+       "mixedShipsBack": "返回",
+-      "resultAllOk": "批量换位置完成：成功 {{count}} 票。",
+-      "resultPartial": "批量换位置完成：成功 {{ok}} 票，失败 {{failed}} 票。",
++      "resultAllOk": "批量改派库位完成：成功 {{count}} 票。",
++      "resultPartial": "批量改派库位完成：成功 {{ok}} 票，失败 {{failed}} 票。",
+       "failuresTitle": "失败票货（{{count}} 票）",
+       "copyFailures": "复制失败清单",
+       "copied": "已复制",
+       "emptyBins": "当前仓库没有可用的其他库位 → 先在基础数据中添加库位。",
+       "binsLoad": "库位加载失败 → 稍后重试。",
+       "errors": {
+-        "reasonRequired": "请填写换位置原因 → 补全后再提交。",
+-        "reasonTooLong": "换位置原因不能超过 500 个字符 → 删减后重试。",
++        "reasonRequired": "请填写改派库位原因 → 补全后再提交。",
++        "reasonTooLong": "改派库位原因不能超过 500 个字符 → 删减后重试。",
+         "targetRequired": "请选择目标库位 → 从下拉列表中选一个。",
+-        "notAllowed": "当前状态不允许换位置 → 刷新后确认票货状态。",
++        "notAllowed": "当前状态不允许改派库位 → 刷新后确认票货状态。",
+         "noop": "目标库位与当前库位相同 → 换一个库位。",
+         "notFound": "该票货已不存在 → 刷新列表后重试。",
+         "binNotFound": "目标库位不存在 → 重新选择库位。",
+         "binInactive": "目标库位已停用 → 换一个库位。",
+-        "forbidden": "当前账号没有换位置权限 → 联系管理员开通权限。",
+-        "generic": "换位置失败 → 稍后重试。"
++        "forbidden": "当前账号没有改派库位权限 → 联系管理员开通权限。",
++        "generic": "改派库位失败 → 稍后重试。"
+       }
+     },
+     "count": {
+@@ -3356,7 +3356,7 @@
+       "createNote": "创建后会把该区域的在库票货快照成明细行，随后逐行录入实盘数。",
+       "zoneLabel": "盘点区域",
+       "zonePlaceholder": "请选择一级区域",
+-      "emptyZones": "当前仓库暂无可盘区域 → 先去「船厂后台设置」配置区域定置。",
++      "emptyZones": "当前仓库暂无可盘区域 → 先去「船号与区域配置」配置区域定置。",
+       "noteLabel": "备注",
+       "notePlaceholder": "选填，最多 500 字",
+       "createSubmit": "创建盘点单",
+@@ -3411,7 +3411,7 @@
+       "submitted": "已提交复核，明细已锁定。",
+       "approve": "确认调整",
+       "approving": "确认中…",
+-      "approveConfirm": "确认后将按账面差异写入 ADJUSTMENT 流水并覆盖库存，操作不可撤销。",
++      "approveConfirm": "确认后将按账面差异写入库存调整流水并覆盖库存，操作不可撤销。",
+       "cancel": "取消盘点",
+       "cancelling": "取消中…",
+       "cancelConfirm": "取消后本次盘点作废，不会写入任何库存流水。",
+@@ -3470,13 +3470,13 @@
+       }
+     },
+     "statusOptions": {
+-      "EXPECTED": "EXPECTED",
+-      "PARTIAL": "PARTIAL",
+-      "IN_STOCK": "IN_STOCK",
+-      "ALLOCATED": "ALLOCATED",
+-      "OUTBOUND": "OUTBOUND",
+-      "CANCELLED": "CANCELLED",
+-      "EXCEPTION": "EXCEPTION",
++      "EXPECTED": "待到货",
++      "PARTIAL": "部分到货",
++      "IN_STOCK": "在库",
++      "ALLOCATED": "已分配",
++      "OUTBOUND": "已出库",
++      "CANCELLED": "已取消",
++      "EXCEPTION": "待处置",
+       "QUARANTINED": "隔离待检"
+     },
+     "errors": {
+@@ -3503,7 +3503,7 @@
+       "undelivered": "未到货",
+       "outbound": "今日出库",
+       "byShip": "按船号库存",
+-      "aging": "异常老化",
++      "aging": "未关闭差异单",
+       "countQuality": "盘点与质量"
+     },
+     "receiving": {
+@@ -3589,7 +3589,7 @@
+   },
+   "shipyardSettings": {
+     "page": {
+-      "title": "船厂后台设置",
++      "title": "船号与区域配置",
+       "warehouseRequired": "请先在顶部选择仓库。",
+       "loading": "读取中…",
+       "refresh": "刷新"
+diff --git a/admin/src/test/i18n-keys.test.js b/admin/src/test/i18n-keys.test.js
+index 4597c6f..d62b638 100644
+--- a/admin/src/test/i18n-keys.test.js
++++ b/admin/src/test/i18n-keys.test.js
+@@ -119,3 +119,83 @@ describe('language pack parity', () => {
+     delete i18n.store.data.en.translation['dashboard.fallbackProbe'];
+   });
+ });
++
++describe('B84 zh-CN 用户文案清理', () => {
++  it('导航与业务文案使用面向用户的新名称', () => {
++    const expected = {
++      'nav.group.floor': '库存作业',
++      'users.groups.floor': '库存作业',
++      'users.fieldModuleAccess': '库存作业模块权限',
++      'nav.fraud': '风险订单',
++      'users.pages.fraud': '风险订单',
++      'fraud.title': '风险订单审核',
++      'settings.fraud.title': '风险订单审核',
++      'fallback.fraud': '无法加载风险订单队列。',
++      'settings.fraud.autoFlagNote': '风险订单队列的一个内置启发式规则：启用后，入站订单的账单地址与收货地址（街道 / 城市 / 州 / 邮编，两侧均有填写）不一致时，会被标记为风险订单并暂不参与拣货，直到客服清除。默认关闭。无论此设置如何，客服随时可以手动标记或清除订单。',
++      'nav.shipyard-settings': '船号与区域配置',
++      'shipyardSettings.page.title': '船号与区域配置',
++      'users.pages.shipyard-settings': '船号与区域配置',
++      'fallback.shipyardSettings': '无法加载船号与区域配置。',
++      'shipyardInventory.count.emptyZones': '当前仓库暂无可盘区域 → 先去「船号与区域配置」配置区域定置。',
++      'dashboard.tabs.shippingHealth': '渠道发货情况',
++      'settings.marketplace.title': '渠道发货情况',
++      'dashboard.shipping.empty': '尚未配置市场渠道。请在“设置 > 渠道发货情况”下按渠道添加，配置后这里会显示各渠道发货情况。',
++      'settings.marketplace.noteBefore': '仪表盘 > 渠道发货情况视图中显示的渠道。来源会与每个销售订单的 ',
++      'nav.pos-activity': '收银销售',
++      'pos.title': '收银销售',
++      'fallback.posActivity': '无法加载收银销售。',
++      'settings.pos.showActivity': '显示收银销售仪表盘',
++      'settings.pos.showActivityNote': '在出库导航中新增「收银销售」标签页，展示收银订单与每日 KPI。默认关闭；使用收银场景的部署可启用。',
++      'shipyardInventory.statusOptions.EXPECTED': '待到货',
++      'shipyardInventory.statusOptions.PARTIAL': '部分到货',
++      'shipyardInventory.statusOptions.IN_STOCK': '在库',
++      'shipyardInventory.statusOptions.ALLOCATED': '已分配',
++      'shipyardInventory.statusOptions.OUTBOUND': '已出库',
++      'shipyardInventory.statusOptions.CANCELLED': '已取消',
++      'shipyardInventory.statusOptions.EXCEPTION': '待处置',
++      'shipyardReports.sections.aging': '未关闭差异单',
++      'shipyardInventory.batchMove.action': '批量改派库位',
++      'shipyardInventory.batchMove.title': '批量改派库位（{{count}} 票）',
++      'shipyardInventory.batchMove.note': '逐票提交改派库位，每票独立成功或失败；完成后刷新票货列表。',
++      'shipyardInventory.batchMove.candidatesTitle': '本次改派库位（{{count}} 票）',
++      'shipyardInventory.batchMove.noSelection': '请先勾选要改派库位的票货 → 在列表左侧勾选后再试。',
++      'shipyardInventory.batchMove.reasonLabel': '改派库位原因',
++      'shipyardInventory.batchMove.reasonPlaceholder': '请填写改派库位原因（必填，最多 500 字）',
++      'shipyardInventory.batchMove.submit': '确认批量改派库位',
++      'shipyardInventory.batchMove.resultAllOk': '批量改派库位完成：成功 {{count}} 票。',
++      'shipyardInventory.batchMove.resultPartial': '批量改派库位完成：成功 {{ok}} 票，失败 {{failed}} 票。',
++      'shipyardInventory.batchMove.errors.reasonRequired': '请填写改派库位原因 → 补全后再提交。',
++      'shipyardInventory.batchMove.errors.reasonTooLong': '改派库位原因不能超过 500 个字符 → 删减后重试。',
++      'shipyardInventory.batchMove.errors.notAllowed': '当前状态不允许改派库位 → 刷新后确认票货状态。',
++      'shipyardInventory.batchMove.errors.forbidden': '当前账号没有改派库位权限 → 联系管理员开通权限。',
++      'shipyardInventory.batchMove.errors.generic': '改派库位失败 → 稍后重试。',
++      'shipyardInventory.count.approveConfirm': '确认后将按账面差异写入库存调整流水并覆盖库存，操作不可撤销。',
++      'shipyardOutbound.reverse.restock.note': '确认后该票货数量加回库存并记一条重新入库流水，票货回到在库状态。',
++      'shipyardOutbound.errors.fileType': '只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。',
++      'receiving.lines.receivingDisabled': '采购订单状态为 {{status}}；只有待收货或部分收货的采购订单才能收货。',
++      'receiving.unreceive.note': '库存将优先从该收货的原始库位扣减；若商品已完成上架，则从存放该商品的其他库位扣减。采购订单行的计数器与采购订单状态会同步更新，并通知已订阅入库事件的下游系统冲减入库数量。',
++      'backorders.columns.parentSo': '原销售单号',
++      'backorders.cancel.bodyMiddle': '将标记为已取消。原销售单（',
++      'backorders.cancel.bodySuffix': '）不受影响。已订阅取消事件的集成和 Teams 频道会收到通知。',
++      'picking.filters.hidePrintedTitle': '隐藏已生成拣货单的订单',
++      'salesOrderModal.revert.sideEffects': '影响',
++      'salesOrderModal.headerLocked': '销售单处于 {{status}} 状态时无法编辑表头。如需在确认后更正，请让管理员授予销售订单完全编辑权限。',
++      'salesOrderModal.edit.sourceSystemTitle.locked': '重新指定需要管理员或销售订单完全编辑权限',
++      'salesOrderModal.partialFulfill.intro': '请输入每行无法发货的单位数量。缺货数量会转移到新的缺货补发单（{{number}}-BO，状态为「等待库存」），原销售单继续履约剩余数量。数量减至零的明细行会被删除；低于已拣数量的行不可编辑。',
++      'users.adminBypass': '管理员角色不受页面权限限制，可访问全部后台页面。',
++      'integrations.empty.body': '尚未安装任何渠道连接器。如需接入 ERP 或电商平台，请联系系统管理员启用，详见<2>连接器框架指南</2>。',
++      'dashboard.pickup.editDisabled': '编辑已拣货订单需要管理员或销售订单完全编辑权限',
++      'dashboard.pickup.cannotPickup': '无法将 {{number}} 标记为已取货。这需要管理员角色或账号上的销售订单完全编辑权限。',
++      'dashboard.pickup.notAllowedPickup': '不允许：标记 {{number}} 已取货需要管理员或销售订单完全编辑权限。',
++      'dashboard.pickup.noAccess': '您没有销售订单的访问权限。请联系管理员授予销售订单页面权限，并加上销售订单完全编辑权限以完成自提。',
++      'dashboard.pickup.editNotAllowedStatus': '该订单当前为 {{status}}；编辑它需要管理员或销售订单完全编辑权限。',
++      'dashboard.pickup.editNotAllowed': '不允许：编辑已拣货订单需要管理员或销售订单完全编辑权限。',
++    };
++    const zhMap = new Map(zhLeaves);
++    for (const [key, value] of Object.entries(expected)) {
++      expect(zhMap.get(key), key).toBe(value);
++    }
++    expect(zh.nav.group.floor).not.toContain('现场');
++    expect(zh.nav.fraud).not.toContain('反欺诈');
++  });
++});
+diff --git a/admin/src/test/shipyard-inventory.test.jsx b/admin/src/test/shipyard-inventory.test.jsx
+index 22987a0..538b3ba 100644
+--- a/admin/src/test/shipyard-inventory.test.jsx
++++ b/admin/src/test/shipyard-inventory.test.jsx
+@@ -895,7 +895,7 @@ describe('ShipyardInventory counts', () => {
+     fireEvent.click(await screen.findByRole('button', { name: '确认调整' }));
+     expect(await screen.findByTestId('count-confirm')).toBeInTheDocument();
+     expect(
+-      screen.getByText('确认后将按账面差异写入 ADJUSTMENT 流水并覆盖库存，操作不可撤销。'),
++      screen.getByText('确认后将按账面差异写入库存调整流水并覆盖库存，操作不可撤销。'),
+     ).toBeInTheDocument();
+     expect(api.post).not.toHaveBeenCalled();
+ 
+@@ -1029,8 +1029,8 @@ async function openBatchMove(items) {
+   items.forEach((row) => {
+     fireEvent.click(screen.getByLabelText(`选择票货 ${row.ticket_no}`));
+   });
+-  fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
+-  await screen.findByText(`批量换位置（${items.length} 票）`);
++  fireEvent.click(screen.getByRole('button', { name: '批量改派库位' }));
++  await screen.findByText(`批量改派库位（${items.length} 票）`);
+ }
+ 
+ describe('ShipyardInventory batch move', () => {
+@@ -1044,7 +1044,7 @@ describe('ShipyardInventory batch move', () => {
+ 
+   it('票货列表有勾选列与全选当前页，勾选后按钮可用并显示已选票数', async () => {
+     await renderBatchList([batchTicketA, batchTicketB]);
+-    const batchButton = screen.getByRole('button', { name: '批量换位置' });
++    const batchButton = screen.getByRole('button', { name: '批量改派库位' });
+     expect(batchButton).toBeDisabled();
+     expect(screen.queryByText('已选 1 票')).toBeNull();
+ 
+@@ -1066,12 +1066,12 @@ describe('ShipyardInventory batch move', () => {
+     expect(batchButton).toBeDisabled();
+   });
+ 
+-  it('VIEWER 不显示勾选列与批量换位置按钮', async () => {
++  it('VIEWER 不显示勾选列与批量改派库位按钮', async () => {
+     authState.role = 'VIEWER';
+ 
+     await renderBatchList([batchTicketA]);
+ 
+-    expect(screen.queryByRole('button', { name: '批量换位置' })).toBeNull();
++    expect(screen.queryByRole('button', { name: '批量改派库位' })).toBeNull();
+     expect(screen.queryByLabelText('全选当前页')).toBeNull();
+     expect(screen.queryByLabelText('选择票货 TK-001')).toBeNull();
+   });
+@@ -1109,10 +1109,10 @@ describe('ShipyardInventory batch move', () => {
+     expect(listPathCalls().length).toBe(1);
+ 
+     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
+-    fireEvent.change(await screen.findByLabelText('换位置原因'), {
++    fireEvent.change(await screen.findByLabelText('改派库位原因'), {
+       target: { value: '  批量调整库位  ' },
+     });
+-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
++    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
+ 
+     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+     expect(api.post.mock.calls[0]).toEqual([
+@@ -1124,11 +1124,11 @@ describe('ShipyardInventory batch move', () => {
+       { bin_id: 6, reason: '批量调整库位' },
+     ]);
+ 
+-    expect(await screen.findByText('批量换位置完成：成功 2 票。')).toBeInTheDocument();
+-    expect(screen.queryByText('批量换位置（2 票）')).toBeNull();
++    expect(await screen.findByText('批量改派库位完成：成功 2 票。')).toBeInTheDocument();
++    expect(screen.queryByText('批量改派库位（2 票）')).toBeNull();
+     await waitFor(() => expect(listPathCalls().length).toBe(2));
+     expect(screen.queryByText('已选 2 票')).toBeNull();
+-    expect(screen.getByRole('button', { name: '批量换位置' })).toBeDisabled();
++    expect(screen.getByRole('button', { name: '批量改派库位' })).toBeDisabled();
+   });
+ 
+   it('不勾限制且多船号：先弹混船确认，返回不提交、确认后才逐票提交', async () => {
+@@ -1136,8 +1136,8 @@ describe('ShipyardInventory batch move', () => {
+     api.post.mockResolvedValue(okPost({}));
+ 
+     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '7' } });
+-    fireEvent.change(await screen.findByLabelText('换位置原因'), { target: { value: '合并库位' } });
+-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
++    fireEvent.change(await screen.findByLabelText('改派库位原因'), { target: { value: '合并库位' } });
++    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
+ 
+     expect(
+       await screen.findByText(
+@@ -1150,7 +1150,7 @@ describe('ShipyardInventory batch move', () => {
+     expect(screen.queryByText(/本次将把/)).toBeNull();
+     expect(api.post).not.toHaveBeenCalled();
+ 
+-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
++    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
+     fireEvent.click(await screen.findByRole('button', { name: '确认继续' }));
+ 
+     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+@@ -1163,19 +1163,19 @@ describe('ShipyardInventory batch move', () => {
+       .mockResolvedValueOnce(failedPost('ticket_move_not_allowed', 409));
+ 
+     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
+-    fireEvent.change(await screen.findByLabelText('换位置原因'), { target: { value: '批量调整' } });
+-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
++    fireEvent.change(await screen.findByLabelText('改派库位原因'), { target: { value: '批量调整' } });
++    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
+ 
+     expect(
+-      (await screen.findAllByText('批量换位置完成：成功 1 票，失败 1 票。')).length,
++      (await screen.findAllByText('批量改派库位完成：成功 1 票，失败 1 票。')).length,
+     ).toBeGreaterThan(0);
+     expect(screen.getByText('失败票货（1 票）')).toBeInTheDocument();
+     expect(screen.getByLabelText('失败票货（1 票）')).toHaveValue(
+-      'TK-003: 当前状态不允许换位置 → 刷新后确认票货状态。',
++      'TK-003: 当前状态不允许改派库位 → 刷新后确认票货状态。',
+     );
+     expect(screen.queryByText(/ticket_move_not_allowed/)).toBeNull();
+     expect(screen.getAllByRole('button', { name: '关闭' }).length).toBe(2);
+-    expect(screen.queryByRole('button', { name: '确认批量换位置' })).toBeNull();
++    expect(screen.queryByRole('button', { name: '确认批量改派库位' })).toBeNull();
+   });
+ 
+   it('翻页清空已选，避免把不在当前页的票带入批量', async () => {
+@@ -1189,7 +1189,7 @@ describe('ShipyardInventory batch move', () => {
+ 
+     await waitFor(() => expect(listPathCalls().length).toBe(2));
+     expect(screen.queryByText('已选 1 票')).toBeNull();
+-    expect(screen.getByRole('button', { name: '批量换位置' })).toBeDisabled();
++    expect(screen.getByRole('button', { name: '批量改派库位' })).toBeDisabled();
+   });
+ 
+   it('只允许同船号记忆到 localStorage，下次打开沿用', async () => {
+@@ -1198,9 +1198,9 @@ describe('ShipyardInventory batch move', () => {
+     expect(window.localStorage.getItem('shipyardInventory.move.sameShipOnly')).toBe('1');
+ 
+     fireEvent.click(screen.getByRole('button', { name: '取消' }));
+-    expect(screen.queryByText('批量换位置（2 票）')).toBeNull();
++    expect(screen.queryByText('批量改派库位（2 票）')).toBeNull();
+ 
+-    fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
++    fireEvent.click(screen.getByRole('button', { name: '批量改派库位' }));
+ 
+     expect(await screen.findByLabelText('只允许同船号')).toBeChecked();
+     expect(screen.getByLabelText('候选票货 TK-002')).toBeDisabled();
+@@ -1258,8 +1258,8 @@ async function openBatchMoveWithBins(items, bins) {
+   items.forEach((row) => {
+     fireEvent.click(screen.getByLabelText(`选择票货 ${row.ticket_no}`));
+   });
+-  fireEvent.click(screen.getByRole('button', { name: '批量换位置' }));
+-  await screen.findByText(`批量换位置（${items.length} 票）`);
++  fireEvent.click(screen.getByRole('button', { name: '批量改派库位' }));
++  await screen.findByText(`批量改派库位（${items.length} 票）`);
+   await screen.findByLabelText('目标库位');
+ }
+ 
+@@ -1420,8 +1420,8 @@ describe('ShipyardInventory temporary storage', () => {
+ 
+     fireEvent.click(screen.getByLabelText('临时存放'));
+     fireEvent.change(await screen.findByLabelText('目标库位'), { target: { value: '6' } });
+-    fireEvent.change(screen.getByLabelText('换位置原因'), { target: { value: '临时集中' } });
+-    fireEvent.click(screen.getByRole('button', { name: '确认批量换位置' }));
++    fireEvent.change(screen.getByLabelText('改派库位原因'), { target: { value: '临时集中' } });
++    fireEvent.click(screen.getByRole('button', { name: '确认批量改派库位' }));
+ 
+     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+     expect(api.post.mock.calls[0]).toEqual([
+diff --git a/admin/src/test/shipyard-reports.test.jsx b/admin/src/test/shipyard-reports.test.jsx
+index 230741c..35b880d 100644
+--- a/admin/src/test/shipyard-reports.test.jsx
++++ b/admin/src/test/shipyard-reports.test.jsx
+@@ -225,7 +225,7 @@ describe('船厂报表页', () => {
+     expect(screen.getByRole('heading', { name: '未到货' })).toBeInTheDocument();
+     expect(screen.getByRole('heading', { name: '今日出库' })).toBeInTheDocument();
+     expect(screen.getByRole('heading', { name: '按船号库存' })).toBeInTheDocument();
+-    expect(screen.getByRole('heading', { name: '异常老化' })).toBeInTheDocument();
++    expect(screen.getByRole('heading', { name: '未关闭差异单' })).toBeInTheDocument();
+     expect(screen.getByRole('heading', { name: '盘点与质量' })).toBeInTheDocument();
+ 
+     const receiving = within(section('report-section-receiving'));
+diff --git a/admin/src/test/sidebar-permissions.test.jsx b/admin/src/test/sidebar-permissions.test.jsx
+index 640014f..c3d3f3b 100644
+--- a/admin/src/test/sidebar-permissions.test.jsx
++++ b/admin/src/test/sidebar-permissions.test.jsx
+@@ -28,7 +28,7 @@ const TARGET_LINKS = [
+   '船厂入库导入',
+   '到货验收单',
+   '入库动态',
+-  '船厂后台设置',
++  '船号与区域配置',
+   '审计日志',
+   '基础数据',
+ ];
+@@ -141,7 +141,7 @@ describe('侧栏页面权限过滤', () => {
+       '船厂报表',
+       '船厂入库导入',
+       '到货验收单',
+-      '船厂后台设置',
++      '船号与区域配置',
+       '基础数据',
+     ]);
+   });

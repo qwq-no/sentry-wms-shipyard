@@ -1,0 +1,5 @@
+command: npx eslint --global process src/test/i18n-keys.test.js src/test/shipyard-inventory.test.jsx src/test/shipyard-reports.test.jsx src/test/sidebar-permissions.test.jsx e2e/roles.spec.js
+exit: 0
+output: (none)
+
+note: --global process only supplies the existing Node global used by i18n-keys.test.js:90 and e2e/roles.spec.js:14; ESLint config and runtime code were not changed.

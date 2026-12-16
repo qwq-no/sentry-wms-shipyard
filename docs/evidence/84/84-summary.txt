@@ -1,0 +1,36 @@
+B84 verification summary (Node 20.19.0)
+
+admin npm test:
+  47 test files passed
+  488 tests passed
+  exit 0
+  baseline: 47 files / 487 tests; added 1 assertion in i18n-keys.test.js
+
+changed-file lint:
+  npx eslint --global process src/test/i18n-keys.test.js src/test/shipyard-inventory.test.jsx src/test/shipyard-reports.test.jsx src/test/sidebar-permissions.test.jsx e2e/roles.spec.js
+  exit 0, no output
+  note: --global process only supplies the existing Node global used by test/e2e files;
+        ESLint config and runtime code were not changed.
+
+i18n leaf-key count:
+  zh-CN.json 2832
+  en.json    2832
+  parity diff 0
+  changed values: 67 keys in zh-CN.json; keys added/removed: 0
+
+production build:
+  assets/index-CFyvBOLS.js  1171075 bytes (previous 1170955 bytes, +120)
+  assets/index-D0pvU-pQ.css   33095 bytes (unchanged; copy-only change, no CSS edits)
+
+8090 served assets (SHA256 matches local dist):
+  index-CFyvBOLS.js  cf76fe3a08c49c738aef77457c5bda071b7815d37af4b14569bea6c8b2fbcb90
+  index-D0pvU-pQ.css d3fbec9c448f26668a0943ae3d63e1b217444457fa09f1fef08ce1954884f2ef
+
+E2E:
+  tools/e2e_ui/run.ps1 -Mode host
+  14 passed (23.7s)
+  backup/restore verified, 8 key row counts match
+
+scope:
+  only admin/ copy, affected test assertions and docs/evidence/84;
+  no backend, miniprogram, dependency, permission, API or migration changes; nothing pushed.
