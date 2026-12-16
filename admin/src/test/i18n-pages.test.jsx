@@ -119,18 +119,18 @@ describe('P1a page translations', () => {
     expect(screen.getByText('No users found')).toBeInTheDocument();
   });
 
-  it('AuditLog renders its title and tabs in zh, then en', async () => {
+  it('AuditLog renders its title and audit filters in zh, then en', async () => {
     renderPage(<AuditLog />);
 
     expect(await screen.findByRole('heading', { name: '审计日志' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '商品历史' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('输入 SKU 或商品名称（至少 2 个字符）')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '商品历史' })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/SKU/)).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '票货收货' })).toBeInTheDocument();
 
     await act(async () => { await changeLocale('en'); });
 
     expect(screen.getByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Item History' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Type SKU or item name (min 2 chars)')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Ticket received' })).toBeInTheDocument();
   });
 
   it('Inventory renders its title and column headers in zh, then en', async () => {

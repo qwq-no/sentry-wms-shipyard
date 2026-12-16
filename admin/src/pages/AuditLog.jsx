@@ -4,51 +4,13 @@ import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
-
-// Action-type categorization drives the badge color in the table and
-// modal header. Categories map to existing tag-* classes in App.css so
-// the audit log shares a vocabulary with the rest of the admin (status
-// chips, etc.). Unknown actions fall back to tag-gray so a future
-// constant added without updating this map still renders sensibly.
-const ACTION_CATEGORY = {
-  RECEIVE: 'lifecycle', PUTAWAY: 'lifecycle', PICK: 'lifecycle',
-  PACK: 'lifecycle', SHIP: 'lifecycle', TRANSFER: 'lifecycle',
-  COUNT: 'success', ADJUST: 'warning',
-  RECEIVE_CANCEL: 'warning', SHIP_VOID: 'warning', CANCEL: 'warning',
-  TOKEN_ISSUE: 'security', TOKEN_ROTATE: 'security',
-  TOKEN_REVOKE: 'security', TOKEN_DELETE: 'danger',
-  WEBHOOK_SUBSCRIPTION_CREATE: 'config',
-  WEBHOOK_SUBSCRIPTION_UPDATE: 'config',
-  WEBHOOK_SUBSCRIPTION_DELETE_SOFT: 'warning',
-  WEBHOOK_SUBSCRIPTION_DELETE_HARD: 'danger',
-  WEBHOOK_SUBSCRIPTION_AUTO_PAUSE: 'warning',
-  WEBHOOK_SECRET_ROTATE: 'security',
-  WEBHOOK_DELIVERY_REPLAY_SINGLE: 'config',
-  WEBHOOK_DELIVERY_REPLAY_BATCH: 'config',
-  CONNECTOR_REGISTRY_CREATE: 'config',
-  CONNECTOR_REGISTRY_UPDATE: 'config',
-  CONNECTOR_REGISTRY_DELETE: 'warning',
-  CONSUMER_GROUP_CREATE: 'config',
-  CONSUMER_GROUP_UPDATE: 'config',
-  CONSUMER_GROUP_DELETE: 'warning',
-  SO_ADDRESS_EDITED: 'config',
-  TO_CREATED: 'lifecycle', TO_LINE_PICKED: 'lifecycle',
-  TO_SUBMITTED: 'lifecycle', TO_APPROVED: 'success',
-  TO_REJECTED: 'warning', TO_LINE_SHORT_CLOSED: 'warning',
-  TO_CANCELLED: 'warning', TO_DELETED: 'warning',
-  TO_CLOSED: 'success',
-};
-
-const CATEGORY_TAG_CLASS = {
-  lifecycle: 'tag-info',
-  security: 'tag-purple',
-  config: 'tag-gray',
-  warning: 'tag-warning',
-  danger: 'tag-danger',
-  success: 'tag-success',
-};
-
-const ACTION_VALUES = Object.keys(ACTION_CATEGORY).sort();
+import {
+  LEGACY_ACTION_VALUES,
+  SHIPYARD_ACTION_VALUES,
+  auditActionTagClass,
+  extractAuditBusinessId,
+  parseAuditDetails,
+} from '../audit.js';
 
 const FILTER_LABEL_STYLE = {
   display: 'block', fontSize: 10, fontWeight: 600,
@@ -65,15 +27,6 @@ function fmtTimestamp(iso) {
   }
 }
 
-function parseDetails(raw) {
-  if (!raw) return null;
-  try {
-    return typeof raw === 'string' ? JSON.parse(raw) : raw;
-  } catch {
-    return null;
-  }
-}
-
 function formatValue(v) {
   if (v === null || v === undefined) return '-';
   if (typeof v === 'object') return JSON.stringify(v);
@@ -81,39 +34,57 @@ function formatValue(v) {
 }
 
 function ActionBadge({ action }) {
-  const category = ACTION_CATEGORY[action] || 'config';
+  const { t } = useTranslation();
+  const label = t(`audit.actions.${action}`, { defaultValue: action });
   return (
     <span
-      className={`tag ${CATEGORY_TAG_CLASS[category]}`}
+      className={`tag ${auditActionTagClass(action)}`}
+      title={action}
       style={{ fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: 0.4 }}
     >
-      {action}
+      {label}
     </span>
   );
 }
 
 function EntityCell({ row }) {
-  if (!row.entity_type) {
+  const { t } = useTranslation();
+  const identifier = extractAuditBusinessId(row.details)
+    || (typeof row.entity_name === 'string' && row.entity_name.trim()
+      ? row.entity_name.trim()
+      : null);
+  const entityLabel = row.entity_type
+    ? t(`audit.entities.${row.entity_type}`, { defaultValue: row.entity_type })
+    : null;
+  const entityId = Number(row.entity_id) > 0 ? String(row.entity_id) : null;
+  if (!entityLabel && !identifier) {
     return <span style={{ color: 'var(--text-tertiary)' }}>-</span>;
   }
   return (
     <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
-      <span style={{
-        fontSize: 10, fontWeight: 600, color: 'var(--text-tertiary)',
-        textTransform: 'uppercase', letterSpacing: 0.4,
-      }}>
-        {row.entity_type}
-      </span>
-      {row.entity_name && (
-        <span className="mono" style={{ fontSize: 12 }}>{row.entity_name}</span>
+      {entityLabel && (
+        <span
+          title={row.entity_type || undefined}
+          style={{
+            fontSize: 10, fontWeight: 600, color: 'var(--text-tertiary)',
+            textTransform: 'uppercase', letterSpacing: 0.4,
+          }}
+        >
+          {entityLabel}
+        </span>
       )}
+      {identifier ? (
+        <span className="mono" style={{ fontSize: 12 }}>{identifier}</span>
+      ) : entityId ? (
+        <span className="mono" style={{ fontSize: 12 }}>#{entityId}</span>
+      ) : null}
     </div>
   );
 }
 
 function DetailsChips({ row }) {
   const { t } = useTranslation();
-  const parsed = useMemo(() => parseDetails(row.details), [row.details]);
+  const parsed = useMemo(() => parseAuditDetails(row.details), [row.details]);
   if (!parsed || Object.keys(parsed).length === 0) {
     return <span style={{ color: 'var(--text-tertiary)' }}>-</span>;
   }
@@ -150,201 +121,18 @@ function DetailsChips({ row }) {
   );
 }
 
-// Top-level tab switch. The Audit Log page historically opened on the
-// full audit feed; Item History is the default tab so a supervisor
-// chasing a SKU lands directly on the per-item lifecycle view.
-// Switching to the 'audit' tab restores the original full feed.
+// The shipyard admin logs every business action through the full audit feed.
+// The legacy SKU-based item-history view is intentionally not linked here
+// because shipyard tickets are not catalog items.
 export default function AuditLog() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState('item-history');
   return (
     <div>
       <PageHeader title={t('audit.title')} />
-      <div className="data-tabs" style={{ marginBottom: 16 }}>
-        <button
-          type="button"
-          className={`data-tab${tab === 'item-history' ? ' active' : ''}`}
-          onClick={() => setTab('item-history')}
-        >
-          {t('audit.tabItemHistory')}
-        </button>
-        <button
-          type="button"
-          className={`data-tab${tab === 'audit' ? ' active' : ''}`}
-          onClick={() => setTab('audit')}
-        >
-          {t('audit.tabAuditLog')}
-        </button>
-      </div>
-      {tab === 'item-history' ? <ItemHistoryView /> : <FullAuditLogView />}
+      <FullAuditLogView />
     </div>
   );
 }
-
-function ItemHistoryView() {
-  const { t } = useTranslation();
-  // SKU typeahead -> resolve to item_id -> /admin/audit-log?item_id=<id>.
-  // Two-character minimum keeps the catalog from returning a huge result
-  // set on a single-letter prefix; the dropdown caps at 25.
-  const [itemSearch, setItemSearch] = useState('');
-  const [itemResults, setItemResults] = useState([]);
-  const [itemSearching, setItemSearching] = useState(false);
-  const [item, setItem] = useState(null);
-  const [logs, setLogs] = useState([]);
-  const [pagination, setPagination] = useState(null);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState(null);
-  const [sortKey, setSortKey] = useState('created_at');
-  const [sortDir, setSortDir] = useState('desc');
-
-  useEffect(() => {
-    const q = itemSearch.trim();
-    if (q.length < 2 || item) {
-      setItemResults([]);
-      return;
-    }
-    setItemSearching(true);
-    const handle = setTimeout(async () => {
-      const res = await api.get(
-        `/admin/items?q=${encodeURIComponent(q)}&per_page=25&active=true`,
-        { silentPermissionDenied: true },
-      );
-      setItemSearching(false);
-      if (!res?.ok) return;
-      const data = await res.json();
-      setItemResults(data.items || []);
-    }, 200);
-    return () => clearTimeout(handle);
-  }, [itemSearch, item]);
-
-  useEffect(() => {
-    if (!item) {
-      setLogs([]);
-      setPagination(null);
-      return;
-    }
-    loadHistory();
-  }, [item, page, sortKey, sortDir]);  // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function loadHistory() {
-    setLoading(true);
-    const params = new URLSearchParams({
-      page, per_page: 50, item_id: item.item_id,
-      sort_by: sortKey, sort_direction: sortDir,
-    });
-    const res = await api.get(`/admin/audit-log?${params}`);
-    if (res?.ok) {
-      const data = await res.json();
-      setLogs(data.entries || []);
-      setPagination({
-        page: data.page, pages: data.pages,
-        total: data.total, per_page: data.per_page,
-      });
-    }
-    setLoading(false);
-  }
-
-  function pickItem(it) {
-    setItem(it);
-    setItemSearch(`${it.sku} - ${it.item_name}`);
-    setItemResults([]);
-    setPage(1);
-  }
-
-  function clearItem() {
-    setItem(null);
-    setItemSearch('');
-    setItemResults([]);
-    setLogs([]);
-    setPagination(null);
-    setPage(1);
-  }
-
-  function handleSort(key) {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-    setPage(1);
-  }
-
-  return (
-    <div>
-      <div style={{
-        position: 'relative', marginBottom: 16, maxWidth: 480,
-      }}>
-        <label style={FILTER_LABEL_STYLE}>
-          {t('audit.skuLabel')} {itemSearching && <span style={{ textTransform: 'none', fontWeight: 400 }}>{t('common.searching')}</span>}
-        </label>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input
-            className="form-input"
-            placeholder={t('audit.searchPlaceholder')}
-            value={itemSearch}
-            onChange={(e) => { setItemSearch(e.target.value); if (item) setItem(null); }}
-            autoComplete="off"
-          />
-          {item && (
-            <button className="btn btn-sm" onClick={clearItem}>{t('common.clear')}</button>
-          )}
-        </div>
-        {!item && itemResults.length > 0 && (
-          <div style={{
-            position: 'absolute', top: '100%', left: 0, right: 0,
-            maxHeight: 240, overflowY: 'auto', background: 'var(--white)',
-            border: '1px solid var(--border-dark)', borderRadius: 8,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.08)', zIndex: 100,
-            marginTop: 4,
-          }}>
-            {itemResults.map((it) => (
-              <div
-                key={it.item_id}
-                onMouseDown={() => pickItem(it)}
-                style={{
-                  padding: '8px 12px', cursor: 'pointer',
-                  borderBottom: '1px solid var(--border)', fontSize: 13,
-                }}
-              >
-                <strong className="mono">{it.sku}</strong>  -  {it.item_name}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {!item && (
-        <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-          {t('audit.hint')}
-        </p>
-      )}
-
-      {item && (
-        <AuditTable
-          logs={logs}
-          pagination={pagination}
-          onPageChange={setPage}
-          onRowClick={setSelected}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={handleSort}
-          emptyMessage={
-            loading
-              ? t('common.loading')
-              : t('audit.noEvents', { sku: item.sku })
-          }
-        />
-      )}
-
-      {selected && (
-        <AuditDetailModal entry={selected} onClose={() => setSelected(null)} />
-      )}
-    </div>
-  );
-}
-
 function FullAuditLogView() {
   const { t } = useTranslation();
   const [logs, setLogs] = useState([]);
@@ -356,12 +144,8 @@ function FullAuditLogView() {
   const [selected, setSelected] = useState(null);
   const [sortKey, setSortKey] = useState('created_at');
   const [sortDir, setSortDir] = useState('desc');
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => { loadLogs(); }, [page, filters, sortKey, sortDir]);
 
   async function loadLogs() {
-    setLoading(true);
     const params = new URLSearchParams({ page, per_page: 50 });
     if (filters.action_type) params.set('action_type', filters.action_type);
     if (filters.user_id) params.set('user_id', filters.user_id);
@@ -378,8 +162,12 @@ function FullAuditLogView() {
         total: data.total, per_page: data.per_page,
       });
     }
-    setLoading(false);
   }
+
+  // loadLogs only writes state after the API promise resolves, which the
+  // compiler's synchronous-effect check cannot see through the async call.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { loadLogs(); }, [page, filters, sortKey, sortDir]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function updateFilter(key, value) {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -406,10 +194,9 @@ function FullAuditLogView() {
     filters.start_date || filters.end_date
   );
 
-  const actionOptions = [
-    { value: '', label: t('audit.allActions') },
-    ...ACTION_VALUES.map((a) => ({ value: a, label: a })),
-  ];
+  const actionLabel = (action) => t(`audit.actions.${action}`, {
+    defaultValue: action,
+  });
 
   return (
     <div>
@@ -426,9 +213,17 @@ function FullAuditLogView() {
             value={filters.action_type}
             onChange={(e) => updateFilter('action_type', e.target.value)}
           >
-            {actionOptions.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
+            <option value="">{t('audit.allActions')}</option>
+            <optgroup label={t('audit.actionGroups.shipyard')}>
+              {SHIPYARD_ACTION_VALUES.map((action) => (
+                <option key={action} value={action}>{actionLabel(action)}</option>
+              ))}
+            </optgroup>
+            <optgroup label={t('audit.actionGroups.legacy')}>
+              {LEGACY_ACTION_VALUES.map((action) => (
+                <option key={action} value={action}>{actionLabel(action)}</option>
+              ))}
+            </optgroup>
           </select>
         </div>
         <div style={{ minWidth: 140 }}>
@@ -472,11 +267,9 @@ function FullAuditLogView() {
         sortDir={sortDir}
         onSort={handleSort}
         emptyMessage={
-          loading
-            ? t('common.loading')
-            : (hasFilters
-                ? t('audit.noMatch')
-                : t('audit.empty'))
+          hasFilters
+            ? t('audit.noMatch')
+            : t('audit.empty')
         }
       />
 
@@ -562,7 +355,7 @@ function AuditTable({
 
 function AuditDetailModal({ entry, onClose }) {
   const { t } = useTranslation();
-  const details = parseDetails(entry.details);
+  const details = parseAuditDetails(entry.details);
   const hasDetails = details && Object.keys(details).length > 0;
 
   function copyJson() {

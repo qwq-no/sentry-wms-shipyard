@@ -435,6 +435,12 @@ export async function gotoAudit(page) {
   await expect(
     page.getByRole('heading', { name: '审计日志', exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '商品历史', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('option', { name: '票货收货', exact: true }),
+  ).toHaveCount(1);
   await beat(page, 500);
 }
 
