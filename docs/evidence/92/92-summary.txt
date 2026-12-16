@@ -1,0 +1,51 @@
+B92 evidence summary
+====================
+Base: wang @ 3fcc4ee (B91 evidence; B91 code 1453ab7 is already in the tree)
+Batch: F92 (管理端正式出库页重组 + F89 前端缺陷修复)
+Branch: wang (local only, not pushed)
+
+Changed paths (19, see 92-scope.txt / 92-diff.txt):
+- admin/src/pages/ShipyardOutbound.jsx
+- admin/src/pages/ShipyardInventory.jsx
+- admin/src/App.jsx, admin/src/navigation.js
+- admin/src/i18n/zh-CN.json, admin/src/i18n/en.json
+- admin/src/test/shipyard-outbound.test.jsx, shipyard-inventory.test.jsx, admin-navigation.test.jsx
+- admin/e2e/** (layout selectors + F92 regressions; demo helper tab navigation)
+
+Behavior:
+- 正式出库页拆为「出库清单 / 出库单与任务 / 撤销记录」三个 tab，默认出库清单，只渲染当前 tab。
+- 操作提示按 tab/区块存放；切换 tab 不显示其他 tab 的提示；错误使用 role=alert，其余 role=status。
+- 「查看任务」成功/重复点击会聚焦并滚动到详情；404 清理选中态、刷新列表并在订单表附近提示。
+- 0 任务旧单改为准确说明，不再指向不存在的页面按钮。
+- O02：新上传的正式清单保持为当前预览；O06：照片弹窗标题和说明带任务/票货标识。
+- A04：/dashboard 加入隐藏路径；I02：切换仓库复位 temporaryOnly；R03：直达路由按导航可见性拦截；
+  O10：VIEWER 照片读取按 B91 放开，移除对应 test.fail。
+- 既有 21+73 条断言保留；仅调整因布局/路由前置条件影响的选择器和定位步骤。
+
+Results:
+- Unit: npm test -> 48 files / 517 passed (B89 baseline 48 / 507, +10).
+- Build: JS index-CgbI-4Jc.js 784,513 B; CSS index-CQ8BAaPH.css 25,068 B.
+- 8090 serves the same JS/CSS names and SHA256 as admin/dist (see 92-assets.txt).
+- E2E: tools/e2e_ui/run.ps1 -Mode host -> 97 passed (2.9m), Playwright exit 0, no test.fail,
+  backup/restore 8 row counts matched.
+- Demo: npx playwright test --config playwright.demo.config.js -> 4 passed (1.1m).
+  Videos were written to admin/.run/demo-videos and are intentionally not committed.
+- i18n: zh 2860 / en 2860, onlyZh=0, onlyEn=0, empty=0 (B89 baseline 2853, +7).
+- ESLint on changed source/test/E2E files: exit 0.
+
+Database after the demo run:
+- Restored from .run/b89-baseline.dump, then verified:
+  tickets=20, outbound_orders=15, outbound_tasks=12, inbound_manifests=17,
+  acceptance_sheets=12, count_sessions=1, users=9.
+- (shipyard_outbound_manifests baseline is 18; the requested "manifests=17" is the inbound manifest table.)
+
+Notes / deviations:
+- B91 role gates were active in the running API for the final E2E (reports return 403 for OUTBOUND/VIEWER,
+  VIEWER photo reads return 200). No backend code was changed by F92.
+- For manual outbound orders the order line's ticket_no can be null; O06 uses
+  ticket_no -> task_no -> ticket_id -> "—" as the display fallback. This avoids a blank title/body without
+  changing the backend contract.
+- R03 general direct-route gate also covers no-permission inbound/data access: N07 now asserts
+  OUTBOUND/VIEWER redirect from /shipyard-inbound, and S06 asserts manager redirect from /data.
+- The Playwright Docker image is still unavailable on this host; the recorded run uses the documented
+  -Mode host fallback.

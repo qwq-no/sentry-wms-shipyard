@@ -1,0 +1,8 @@
+Restored from .run/b89-baseline.dump
+tickets=20
+outbound_orders=15
+outbound_tasks=12
+inbound_manifests=17
+acceptance_sheets=12
+count_sessions=1
+users=9

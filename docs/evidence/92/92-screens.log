@@ -1,0 +1,5 @@
+
+Running 1 test using 1 worker
+
+[1/1] [chromium] › e2e\f92-evidence.spec.js:18:1 › capture F92 evidence
+  1 passed (5.2s)

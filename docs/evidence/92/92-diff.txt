@@ -1,0 +1,1835 @@
+diff --git a/admin/e2e/business-chains.spec.js b/admin/e2e/business-chains.spec.js
+index ce7ef77..793b6e4 100644
+--- a/admin/e2e/business-chains.spec.js
++++ b/admin/e2e/business-chains.spec.js
+@@ -37,6 +37,7 @@ test('装车闸门 → 退回入库 → 撤销装车', async ({ page }) => {
+     await loginAs(page, 'manager');
+     await page.getByRole('link', { name: '船厂正式出库' }).click();
+     await expect(page).toHaveURL(/\/shipyard-outbound$/);
++    await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+ 
+     const ordersSection = page
+       .getByRole('heading', { name: '正式出库任务与装车' })
+diff --git a/admin/e2e/demo/demo-flows.js b/admin/e2e/demo/demo-flows.js
+index edbfc78..86fcaf4 100644
+--- a/admin/e2e/demo/demo-flows.js
++++ b/admin/e2e/demo/demo-flows.js
+@@ -298,6 +298,7 @@ export async function gotoOutbound(page) {
+ }
+ 
+ export async function openManifestPreview(page, manifestNo) {
++  await page.getByRole('tab', { name: '出库清单', exact: true }).click();
+   const formal = sectionByHeading(page, '导入正式出库清单');
+   const row = formal.locator('tbody tr').filter({ hasText: manifestNo });
+   await expect(row).toBeVisible({ timeout: 20_000 });
+@@ -379,6 +380,7 @@ export async function outboundChange(page, parentManifestNo, reason) {
+ }
+ 
+ export async function openOrderDetail(page, orderNo) {
++  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+   const orders = sectionByHeading(page, '正式出库任务与装车');
+   const row = orders.locator('tbody tr').filter({ hasText: orderNo });
+   await expect(row).toBeVisible({ timeout: 20_000 });
+diff --git a/admin/e2e/inbound.spec.js b/admin/e2e/inbound.spec.js
+index 7fac93e..9a5b7a3 100644
+--- a/admin/e2e/inbound.spec.js
++++ b/admin/e2e/inbound.spec.js
+@@ -561,16 +561,13 @@ test('N07 入库页控制台无错误，只读角色没有入库页入口', asyn
+       page.getByRole('link', { name: INBOUND_LINK, exact: true }),
+     ).toHaveCount(0);
+     await page.goto('/shipyard-inbound');
++    await expect(page).toHaveURL(/\/shipyard-inventory$/);
+     await expect(
+-      page.getByRole('button', { name: '识别入库清单', exact: true }),
+-    ).toHaveCount(0);
+-    await expect(page.locator('#shipyard-inbound-file')).toHaveCount(0);
+-    await expect(
+-      page.getByText(
+-        '当前账号只能查看入库清单，不能导入或作废 → 如需操作，请联系管理员开通权限。',
+-        { exact: true },
+-      ),
++      page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+     ).toBeVisible();
++    await expect(
++      page.getByRole('heading', { name: '入库清单导入', exact: true }),
++    ).toHaveCount(0);
+   }
+ 
+   const outbound = await createApi('outbound');
+diff --git a/admin/e2e/inventory-actions.spec.js b/admin/e2e/inventory-actions.spec.js
+index db14331..775d770 100644
+--- a/admin/e2e/inventory-actions.spec.js
++++ b/admin/e2e/inventory-actions.spec.js
+@@ -206,8 +206,8 @@ test('I02 库存筛选关键词船号状态区域临时存放与清空切换仓
+       await expect(shipInput).toHaveValue('');
+       await expect(statusSelect).toHaveValue('');
+       await expect(zoneSelect).toHaveValue('');
+-      // B89 defect: switching warehouses does not clear "只看临时存放" yet.
+-      // That expected assertion is isolated in the test.fail case below.
++      // F92: the temporary-only filter is reset together with the other
++      // filters; the dedicated I02 case below asserts that behaviour.
+ 
+       const otherSummary = requireOk(
+         await api.rawGet(`/shipyard/inventory/summary?warehouse_id=${other.id}`),
+@@ -240,11 +240,6 @@ test('I02 库存筛选关键词船号状态区域临时存放与清空切换仓
+ });
+ 
+ test('I02 切换仓库后只看临时存放筛选应恢复未勾选', async ({ page }) => {
+-  test.fail(
+-    true,
+-    'B89 缺陷：切换仓库时 ShipyardInventory 复位了搜索/船号/状态/区域，'
+-      + '但未复位 temporaryOnly，临时存放筛选会带到新仓库。',
+-  );
+   const api = await createApi('admin');
+   try {
+     await openInventory(page, 'admin');
+diff --git a/admin/e2e/outbound-actions.spec.js b/admin/e2e/outbound-actions.spec.js
+index 69120f2..e3223bc 100644
+--- a/admin/e2e/outbound-actions.spec.js
++++ b/admin/e2e/outbound-actions.spec.js
+@@ -1,3 +1,4 @@
++import { Buffer } from 'node:buffer';
+ import { test, expect } from '@playwright/test';
+ import { loginAs } from './fixtures.js';
+ import { createApi } from './api.js';
+@@ -43,6 +44,7 @@ async function openOutbound(page) {
+ }
+ 
+ async function openManifestPreview(page, manifestNo) {
++  await page.getByRole('tab', { name: '出库清单', exact: true }).click();
+   const formalSection = sectionByHeading(page, '导入正式出库清单');
+   const row = formalSection.locator('tbody tr').filter({ hasText: manifestNo });
+   await expect(row).toBeVisible({ timeout: 20000 });
+@@ -56,6 +58,7 @@ async function openManifestPreview(page, manifestNo) {
+ }
+ 
+ async function openOrderDetail(page, orderNo) {
++  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+   const ordersSection = sectionByHeading(page, '正式出库任务与装车');
+   const row = ordersSection.locator('tbody tr').filter({ hasText: orderNo });
+   await expect(row).toBeVisible({ timeout: 20000 });
+@@ -204,23 +207,16 @@ test('O02 正式出库清单上传：预览缺口、阻断时禁用确认并可
+     expect(normalApiLine.match_status).toBe('SHORTAGE');
+ 
+     const blocked = await uploadOutboundManifestFile(page, OUTBOUND_BLOCKED_FIXTURE);
+-    // B89 observed defect: immediately after a second upload the page
+-    // re-selects the previously open manifest (stale selectedFormalManifestId
+-    // inside refreshFormalWorkspace). Re-open the newly created blocked
+-    // manifest from the list so the blocker UI itself is still asserted; the
+-    // stale-preview defect is recorded in the B89 report.
+-    const formalSection = page
+-      .getByRole('heading', { name: '导入正式出库清单', exact: true })
+-      .locator('xpath=ancestor::section[1]');
+-    const blockedRow = formalSection
+-      .locator('tbody tr')
+-      .filter({ hasText: blocked.manifest.manifest_no });
+-    await expect(blockedRow).toBeVisible({ timeout: 15000 });
+-    await blockedRow.getByRole('button', { name: '查看', exact: true }).click();
++    // F92 O02: the newly uploaded manifest must become the preview, not the
++    // previously selected one.
+     await expect(page.getByRole('heading', {
+       name: `正式出库清单预览 · ${blocked.manifest.manifest_no}`,
+       exact: true,
+     })).toBeVisible({ timeout: 15000 });
++    await expect(page.getByRole('heading', {
++      name: `正式出库清单预览 · ${normal.manifest.manifest_no}`,
++      exact: true,
++    })).toHaveCount(0);
+     await expect(
+       page.getByText('BINDING_CONFIGURATION_REQUIRED', { exact: true }),
+     ).toBeVisible();
+@@ -517,12 +513,13 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态',
+ 
+     await expect(taskRow.getByRole('button', { name: /^照片 \d+$/ })).toBeVisible();
+     await taskRow.getByRole('button', { name: /^照片 \d+$/ }).click();
+-    const photoModal = modalWithTitle(page, '票货照片');
++    const photoTicketNo = apiTask.ticket_no
++      || apiTask.task_no
++      || apiTask.ticket_id
++      || '—';
++    const photoModal = modalWithTitle(page, `票货照片 · ${photoTicketNo}`);
+     await expect(photoModal).toBeVisible();
+-    // B89 observed defect: the modal's "票货 <no> 的照片。" line renders a
+-    // blank ticket number in the order-detail context. The photo itself is
+-    // still displayed, so assert the image (the blank text is recorded in
+-    // the B89 report rather than enshrined as expected copy).
++    await expect(photoModal).toContainText(`票货 ${photoTicketNo} 的照片。`);
+     await expect(photoModal.locator('.shipyard-photo img').first()).toBeVisible();
+     await photoModal.getByRole('button', { name: '关闭', exact: true }).click();
+     await expect(photoModal).toHaveCount(0);
+@@ -542,7 +539,7 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态',
+     await expect(handoverRow).toBeVisible();
+     await expect(handoverRow).toContainText(receivedBy);
+     await handoverRow.getByRole('button', { name: '查看', exact: true }).click();
+-    const handoverModal = modalWithTitle(page, '回单照片');
++    const handoverModal = modalWithTitle(page, `回单照片 · ${loaded.orderNo}`);
+     await expect(handoverModal).toBeVisible();
+     await expect(handoverModal.locator('.shipyard-photo img').first()).toBeVisible();
+     await handoverModal.getByRole('button', { name: '关闭', exact: true }).click();
+@@ -554,7 +551,7 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态',
+     );
+     await expect(
+       emptyDetail.getByText(
+-        '该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。',
++        '该出库单没有整票任务：确认清单时没有可用库存，因此未生成任务。补齐库存后需重新导入并确认出库清单；如需调整现有清单，请使用「生成变更单」。',
+         { exact: true },
+       ),
+     ).toBeVisible();
+@@ -602,6 +599,7 @@ test('O07 撤销出库：OUTBOUND 任务生成 ACTIVE 撤销单并重新入库',
+     expect(reversals[0].reason).toBe(reason);
+     expect((await api.getTicket(loaded.ticketId)).status).toBe('EXCEPTION');
+ 
++    await page.getByRole('tab', { name: '撤销记录', exact: true }).click();
+     const reversalSection = sectionByHeading(page, '出库撤销单');
+     const reversalRow = reversalSection
+       .locator('tbody tr')
+@@ -766,15 +764,19 @@ async function ensureReadOnlyFixture() {
+     await addHandover(api, loaded.orderId, { receivedBy, note });
+     const orderDetail = await api.getOrder(loaded.orderId);
+     expect(orderDetail.handovers.length).toBeGreaterThan(0);
++    const photoTask = orderDetail.tasks.find((row) => row.task_id === loaded.taskId);
+     expect(
+-      orderDetail.tasks.find((row) => row.task_id === loaded.taskId)
+-        ?.pallets.some((pallet) => pallet.photo_id),
++      photoTask?.pallets.some((pallet) => pallet.photo_id),
+     ).toBe(true);
+     readOnlyFixture = {
+       manifest: uploaded.manifest,
+       loaded,
+       receivedBy,
+       note,
++      photoTicketNo: photoTask.ticket_no
++        || photoTask.task_no
++        || photoTask.ticket_id
++        || '—',
+     };
+     return readOnlyFixture;
+   } finally {
+@@ -833,16 +835,17 @@ for (const role of ['outbound', 'viewer']) {
+     const photoButton = taskRow.getByRole('button', { name: /^照片 \d+$/ });
+     await expect(photoButton).toBeVisible();
+     await photoButton.click();
+-    const photoModal = modalWithTitle(page, '票货照片');
++    const photoModal = modalWithTitle(
++      page,
++      `票货照片 · ${fixture.photoTicketNo}`,
++    );
+     await expect(photoModal).toBeVisible();
+-    if (role === 'outbound') {
+-      const photoImage = photoModal.locator('.shipyard-photo img').first();
+-      await expect(photoImage).toBeVisible();
+-      await expect
+-        .poll(async () => photoImage.evaluate((image) => image.naturalWidth))
+-        .toBeGreaterThan(0);
+-      await expect(photoModal.getByText('图片无法加载')).toHaveCount(0);
+-    }
++    const photoImage = photoModal.locator('.shipyard-photo img').first();
++    await expect(photoImage).toBeVisible();
++    await expect
++      .poll(async () => photoImage.evaluate((image) => image.naturalWidth))
++      .toBeGreaterThan(0);
++    await expect(photoModal.getByText('图片无法加载')).toHaveCount(0);
+     await photoModal.getByRole('button', { name: '关闭', exact: true }).click();
+     await expect(photoModal).toHaveCount(0);
+ 
+@@ -854,26 +857,19 @@ for (const role of ['outbound', 'viewer']) {
+     });
+     await expect(handoverRow).toBeVisible();
+     await handoverRow.getByRole('button', { name: '查看', exact: true }).click();
+-    const handoverModal = modalWithTitle(page, '回单照片');
++    const handoverModal = modalWithTitle(page, `回单照片 · ${fixture.loaded.orderNo}`);
+     await expect(handoverModal).toBeVisible();
+-    if (role === 'outbound') {
+-      const handoverImage = handoverModal.locator('.shipyard-photo img').first();
+-      await expect(handoverImage).toBeVisible();
+-      await expect
+-        .poll(async () => handoverImage.evaluate((image) => image.naturalWidth))
+-        .toBeGreaterThan(0);
+-    }
++    const handoverImage = handoverModal.locator('.shipyard-photo img').first();
++    await expect(handoverImage).toBeVisible();
++    await expect
++      .poll(async () => handoverImage.evaluate((image) => image.naturalWidth))
++      .toBeGreaterThan(0);
+     await handoverModal.getByRole('button', { name: '关闭', exact: true }).click();
+     await expect(handoverModal).toHaveCount(0);
+   });
+ }
+ 
+ test('O10 VIEWER 查看出库照片应能加载图片', async ({ page }) => {
+-  test.fail(
+-    true,
+-    'B89 缺陷：VIEWER 访问 /api/shipyard/outbound/photos/<id> 返回 403，'
+-      + '票货照片与回单照片在前端显示“图片无法加载”。',
+-  );
+   const fixture = await ensureReadOnlyFixture();
+   await loginAs(page, 'viewer');
+   await openOutbound(page);
+@@ -882,7 +878,148 @@ test('O10 VIEWER 查看出库照片应能加载图片', async ({ page }) => {
+     hasText: fixture.loaded.beforeTicket.material_code,
+   });
+   await taskRow.getByRole('button', { name: /^照片 \d+$/ }).click();
+-  const photoModal = modalWithTitle(page, '票货照片');
++  const photoModal = modalWithTitle(
++    page,
++    `票货照片 · ${fixture.photoTicketNo}`,
++  );
+   await expect(photoModal).toBeVisible();
+-  await expect(photoModal.locator('.shipyard-photo img').first()).toBeVisible();
++  const photoImage = photoModal.locator('.shipyard-photo img').first();
++  await expect(photoImage).toBeVisible();
++  await expect
++    .poll(async () => photoImage.evaluate((image) => image.naturalWidth))
++    .toBeGreaterThan(0);
++});
++
++test('F92 出库页默认显示清单 tab，提示不串到其他 tab', async ({ page }) => {
++  await loginAs(page, 'manager');
++  await openOutbound(page);
++
++  await expect(page.getByRole('tab', { name: '出库清单', exact: true }))
++    .toHaveAttribute('aria-selected', 'true');
++  await expect(sectionByHeading(page, '导入正式出库清单')).toBeVisible();
++  await expect(
++    page.getByRole('heading', { name: '正式出库任务与装车', exact: true }),
++  ).toHaveCount(0);
++  await expect(
++    page.getByRole('heading', { name: '出库撤销单', exact: true }),
++  ).toHaveCount(0);
++
++  await page.locator('#shipyard-formal-outbound-file').setInputFiles({
++    name: 'bad.txt',
++    mimeType: 'text/plain',
++    buffer: Buffer.from('not a workbook'),
++  });
++  const message = '只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。';
++  await expect(page.locator('.shipyard-notice')).toContainText(message);
++
++  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
++  await expect(page.locator('.shipyard-notice')).toHaveCount(0);
++  await expect(
++    page.getByRole('heading', { name: '正式出库任务与装车', exact: true }),
++  ).toBeVisible();
++  await expect(
++    page.getByRole('heading', { name: '导入正式出库清单', exact: true }),
++  ).toHaveCount(0);
++
++  await page.getByRole('tab', { name: '出库清单', exact: true }).click();
++  await expect(page.locator('.shipyard-notice')).toContainText(message);
++});
++
++test('F92 查看任务 404：刷新订单列表、清空详情并就近提示', async ({ page }) => {
++  const api = await createApi();
++  try {
++    const loaded = await createLoadedOrderFixture(api, 'F92-404');
++    await loginAs(page, 'manager');
++    await openOutbound(page);
++
++    let hideOrder = false;
++    await page.route(
++      /\/api\/shipyard\/outbound\/orders\/[^/?]+$/,
++      async (route) => {
++        const url = new URL(route.request().url());
++        if (url.pathname === `/api/shipyard/outbound/orders/${loaded.orderId}`) {
++          hideOrder = true;
++          await route.fulfill({
++            status: 404,
++            contentType: 'application/json',
++            body: JSON.stringify({ error: 'outbound_order_not_found' }),
++          });
++          return;
++        }
++        await route.continue();
++      },
++    );
++    await page.route(/\/api\/shipyard\/outbound\/orders\?/, async (route) => {
++      if (!hideOrder) {
++        await route.continue();
++        return;
++      }
++      const response = await route.fetch();
++      const body = await response.json();
++      body.orders = (body.orders || []).filter(
++        (order) => order.outbound_order_id !== loaded.orderId,
++      );
++      await route.fulfill({ response, json: body });
++    });
++
++    await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
++    const ordersSection = sectionByHeading(page, '正式出库任务与装车');
++    const orderRow = ordersSection.locator('tbody tr').filter({
++      hasText: loaded.orderNo,
++    });
++    await expect(orderRow).toBeVisible({ timeout: 15000 });
++    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
++
++    const notice = page.locator('.shipyard-notice').filter({
++      hasText: '该出库单已不存在，列表已刷新 → 请从订单表重新选择。',
++    });
++    await expect(notice).toBeVisible({ timeout: 15000 });
++    await expect(orderRow).toHaveCount(0);
++    await expect(
++      page.getByRole('heading', {
++        name: `正式出库单 · ${loaded.orderNo}`,
++        exact: true,
++      }),
++    ).toHaveCount(0);
++    const noticeBox = await notice.boundingBox();
++    expect(noticeBox).not.toBeNull();
++    expect(noticeBox.y + noticeBox.height).toBeLessThan(1000);
++  } finally {
++    await api.dispose();
++  }
++});
++
++test('F92 重复点击同一张出库单仍发起请求并聚焦详情', async ({ page }) => {
++  const api = await createApi();
++  try {
++    const loaded = await createLoadedOrderFixture(api, 'F92-REPEAT');
++    await loginAs(page, 'manager');
++    await openOutbound(page);
++
++    const detailRequests = [];
++    page.on('request', (request) => {
++      const url = new URL(request.url());
++      if (url.pathname === `/api/shipyard/outbound/orders/${loaded.orderId}`) {
++        detailRequests.push(request);
++      }
++    });
++
++    const detail = await openOrderDetail(page, loaded.orderNo);
++    await expect(detail).toBeVisible();
++    await expect
++      .poll(() => page.evaluate(() => document.activeElement?.textContent || ''))
++      .toContain(loaded.orderNo);
++    const firstCount = detailRequests.length;
++
++    const orderRow = sectionByHeading(page, '正式出库任务与装车')
++      .locator('tbody tr')
++      .filter({ hasText: loaded.orderNo });
++    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
++    await expect.poll(() => detailRequests.length).toBe(firstCount + 1);
++    await expect
++      .poll(() => page.evaluate(() => document.activeElement?.textContent || ''))
++      .toContain(loaded.orderNo);
++  } finally {
++    await api.dispose();
++  }
+ });
+diff --git a/admin/e2e/permissions-global.spec.js b/admin/e2e/permissions-global.spec.js
+index 0b730f7..1272561 100644
+--- a/admin/e2e/permissions-global.spec.js
++++ b/admin/e2e/permissions-global.spec.js
+@@ -508,11 +508,6 @@ for (const role of ALL_ROLES) {
+ }
+ 
+ test('A04 /dashboard 旧路径应重定向到默认落地页', async ({ page }) => {
+-  test.fail(
+-    true,
+-    'B89 缺陷：/dashboard 未列入 App.jsx 的 HIDDEN_PATHS，直接访问会停留在 /dashboard；'
+-      + '既有的 /items、/cycle-counts、/purchase-orders 等隐藏路径重定向正常。',
+-  );
+   await loginFresh(page, 'manager');
+   await page.goto('/dashboard');
+   await expect(page).toHaveURL(/\/shipyard-inventory$/);
+diff --git a/admin/e2e/reports.spec.js b/admin/e2e/reports.spec.js
+index 2b5768a..b324a44 100644
+--- a/admin/e2e/reports.spec.js
++++ b/admin/e2e/reports.spec.js
+@@ -162,15 +162,6 @@ for (const role of ['outbound', 'viewer']) {
+   });
+ 
+   test(`R03 ${role.toUpperCase()} 直接访问报表 URL 应重定向且报表 API 应返回 403`, async ({ page }) => {
+-    test.fail(
+-      true,
+-      `B89 缺陷：${role.toUpperCase()} 直接访问 /shipyard-reports 未重定向，且 7 个报表 API 依赖 inventory 页面键返回 200（期望 403）`,
+-    );
+-    test.info().annotations.push({
+-      type: 'defect',
+-      description: 'B89 R03: reports endpoints only require the inventory page key, which OUTBOUND/VIEWER hold',
+-    });
+-
+     await loginAs(page, role);
+     await page.goto('/shipyard-reports');
+     await expect.soft(page).toHaveURL(/\/shipyard-inventory$/);
+diff --git a/admin/e2e/roles.spec.js b/admin/e2e/roles.spec.js
+index a5e622e..6dfc317 100644
+--- a/admin/e2e/roles.spec.js
++++ b/admin/e2e/roles.spec.js
+@@ -198,6 +198,7 @@ async function closeModal(modal) {
+ async function openOrderDetail(page, orderNo) {
+   await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
+   await expect(page).toHaveURL(/\/shipyard-outbound$/);
++  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+ 
+   const ordersSection = page
+     .getByRole('heading', { name: '正式出库任务与装车' })
+diff --git a/admin/e2e/settings-users-audit.spec.js b/admin/e2e/settings-users-audit.spec.js
+index 278600d..a460538 100644
+--- a/admin/e2e/settings-users-audit.spec.js
++++ b/admin/e2e/settings-users-audit.spec.js
+@@ -761,13 +761,13 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
+     page.getByRole('link', { name: '基础数据', exact: true }),
+   ).toHaveCount(0);
+ 
+-  // /data has no readable tab for the manager: it shows the no-access text
+-  // instead of a tab strip.
++  // F92 R03: the manager has no readable tab under /data anymore, so the
++  // direct route goes back to the default landing page instead of rendering
++  // the warehouse-data shell.
+   await page.goto('/data');
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+   await expect(
+-    page.getByText('你的账号未获得任何仓库数据页面的访问权限。', {
+-      exact: true,
+-    }),
++    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+   ).toBeVisible();
+   await expect(page.locator('.data-tabs')).toHaveCount(0);
+ 
+diff --git a/admin/e2e/smoke.spec.js b/admin/e2e/smoke.spec.js
+index 5039c2b..1c4d9d5 100644
+--- a/admin/e2e/smoke.spec.js
++++ b/admin/e2e/smoke.spec.js
+@@ -27,6 +27,7 @@ test('打开一张已装车出库单的退回入库弹窗并取消，不提交',
+ 
+   await page.getByRole('link', { name: '船厂正式出库' }).click();
+   await expect(page).toHaveURL(/\/shipyard-outbound$/);
++  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+ 
+   const ordersHeading = page.getByRole('heading', { name: '正式出库任务与装车' });
+   await expect(ordersHeading).toBeVisible({ timeout: 20000 });
+diff --git a/admin/src/App.jsx b/admin/src/App.jsx
+index eabee28..66c2422 100644
+--- a/admin/src/App.jsx
++++ b/admin/src/App.jsx
+@@ -1,7 +1,7 @@
+ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+ import { useTranslation } from 'react-i18next';
+ import { useAuth } from './auth.jsx';
+-import { getLandingPath } from './navigation.js';
++import { canAccessPath, getLandingPath, HIDDEN_PATHS } from './navigation.js';
+ import ErrorBoundary from './components/ErrorBoundary.jsx';
+ import Layout from './components/Layout.jsx';
+ import Login from './pages/Login.jsx';
+@@ -19,44 +19,6 @@ import ShipyardInventory from './pages/ShipyardInventory.jsx';
+ import ShipyardReports from './pages/ShipyardReports.jsx';
+ import ShipyardSettings from './pages/ShipyardSettings.jsx';
+ 
+-// B86: legacy WMS pages stay in the repo but are no longer routed. Every
+-// hidden URL falls back to `/`, where DefaultLanding picks the first page the
+-// signed-in user can use.
+-const HIDDEN_PATHS = [
+-  '/inventory',
+-  '/cycle-counts',
+-  '/count-approvals',
+-  '/purchase-orders',
+-  '/receiving',
+-  '/putaway',
+-  '/inbound',
+-  '/sales-orders',
+-  '/pos-activity',
+-  '/fraud',
+-  '/backorders',
+-  '/picking-tickets',
+-  '/picking-tickets/print-all',
+-  '/picking-tickets/:soId/print',
+-  '/picking-batches',
+-  '/returns',
+-  '/returns/*',
+-  '/rma',
+-  '/items',
+-  '/vendors',
+-  '/adjustments',
+-  '/inter-warehouse-transfers',
+-  '/transfer-orders',
+-  '/api-tokens',
+-  '/consumer-groups',
+-  '/webhooks',
+-  '/channels',
+-  '/notifications',
+-  '/imports',
+-  '/integrations',
+-  '/settings',
+-  '/preferred-bins',
+-];
+-
+ function DefaultLanding() {
+   const { user } = useAuth();
+   const { t } = useTranslation();
+@@ -84,12 +46,22 @@ function ProtectedRoute({ children }) {
+   return children;
+ }
+ 
++function PageAccess({ children }) {
++  const { user } = useAuth();
++  const location = useLocation();
++  if (!canAccessPath(user, location.pathname)) {
++    const target = getLandingPath(user);
++    return <Navigate to={target || '/'} replace />;
++  }
++  return children;
++}
++
+ export default function App() {
+   const { t } = useTranslation();
+   return (
+     <Routes>
+       <Route path="/login" element={<Login />} />
+-      <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
++      <Route element={<ProtectedRoute><PageAccess><Layout /></PageAccess></ProtectedRoute>}>
+         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
+         <Route path="/" element={<DefaultLanding />} />
+         <Route path="/shipyard-inventory" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInventory')}><ShipyardInventory /></ErrorBoundary>} />
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 945ecdb..e3bf9f6 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -3031,6 +3031,7 @@
+       "view": "Photos: {{photos}}",
+       "none": "No photos",
+       "title": "Cargo ticket photos",
++      "titleWithTicket": "Cargo ticket photos · {{ticketNo}}",
+       "note": "Photos attached to cargo ticket {{ticketNo}}.",
+       "loadFailed": "Image could not be loaded",
+       "batchNo": "Batch",
+@@ -3049,6 +3050,7 @@
+       },
+       "photoView": "View",
+       "photoTitle": "Receipt photo",
++      "photoTitleWithOrder": "Receipt photo · {{orderNo}}",
+       "photoNote": "Receipt photo uploaded by {{receivedBy}}.",
+       "photoAt": "Uploaded at"
+     },
+@@ -3058,6 +3060,11 @@
+       "loading": "Loading…",
+       "refresh": "Refresh"
+     },
++    "tabs": {
++      "manifests": "Outbound manifests",
++      "orders": "Outbound orders & tasks",
++      "reversals": "Reversal records"
++    },
+     "status": {
+       "PARSED": "Pending confirmation",
+       "CONFIRMED": "Outbound order created",
+@@ -3081,7 +3088,9 @@
+       "fileType": "Only the factory .xlsx formal outbound manifest is accepted for now → re-export the file and upload it again.",
+       "previewFailed": "Could not read the formal outbound manifest → confirm the fixed template and upload it again.",
+       "blocking": "Blocking issues remain → fix the binding or field errors in the manifest, then confirm again.",
+-      "confirmFailed": "Could not generate the formal outbound order → refresh and try again."
++      "confirmFailed": "Could not generate the formal outbound order → refresh and try again.",
++      "orderNotFound": "That outbound order no longer exists; the list has been refreshed → choose another order from the table.",
++      "orderNotFoundRefreshFailed": "That outbound order no longer exists, but refreshing the list failed → click Refresh and try again."
+     },
+     "formal": {
+       "sectionTitle": "Import formal outbound manifest",
+@@ -3156,7 +3165,7 @@
+         "outboundByTime": "Outbound by / time",
+         "status": "Status"
+       },
+-      "empty": "This outbound order has no executable full-ticket task → clear the stock shortfall first, then refresh this page."
++      "empty": "This outbound order has no full-ticket tasks: no stock was available when the manifest was confirmed, so no tasks were created. After replenishing stock, re-import and confirm the outbound manifest; to adjust the existing manifest, use Create change order."
+     },
+     "listSeparator": ", "
+   },
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 143ddf3..7c31060 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -3031,6 +3031,7 @@
+       "view": "照片 {{photos}}",
+       "none": "无照片",
+       "title": "票货照片",
++      "titleWithTicket": "票货照片 · {{ticketNo}}",
+       "note": "票货 {{ticketNo}} 的照片。",
+       "loadFailed": "图片无法加载",
+       "batchNo": "批次",
+@@ -3049,6 +3050,7 @@
+       },
+       "photoView": "查看",
+       "photoTitle": "回单照片",
++      "photoTitleWithOrder": "回单照片 · {{orderNo}}",
+       "photoNote": "签收人 {{receivedBy}} 上传的回单照片。",
+       "photoAt": "上传时间"
+     },
+@@ -3058,6 +3060,11 @@
+       "loading": "读取中…",
+       "refresh": "刷新"
+     },
++    "tabs": {
++      "manifests": "出库清单",
++      "orders": "出库单与任务",
++      "reversals": "撤销记录"
++    },
+     "status": {
+       "PARSED": "待确认",
+       "CONFIRMED": "已生成出库单",
+@@ -3081,7 +3088,9 @@
+       "fileType": "只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。",
+       "previewFailed": "正式出库清单识别失败 → 确认使用固定模板后重新上传。",
+       "blocking": "仍有阻断项 → 先处理清单中的绑定或字段错误，再重新确认。",
+-      "confirmFailed": "生成正式出库单失败 → 刷新后重试。"
++      "confirmFailed": "生成正式出库单失败 → 刷新后重试。",
++      "orderNotFound": "该出库单已不存在，列表已刷新 → 请从订单表重新选择。",
++      "orderNotFoundRefreshFailed": "该出库单已不存在，但列表刷新失败 → 点「刷新」重试。"
+     },
+     "formal": {
+       "sectionTitle": "导入正式出库清单",
+@@ -3156,7 +3165,7 @@
+         "outboundByTime": "出库人 / 时间",
+         "status": "状态"
+       },
+-      "empty": "该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。"
++      "empty": "该出库单没有整票任务：确认清单时没有可用库存，因此未生成任务。补齐库存后需重新导入并确认出库清单；如需调整现有清单，请使用「生成变更单」。"
+     },
+     "listSeparator": "、"
+   },
+diff --git a/admin/src/navigation.js b/admin/src/navigation.js
+index 5e31a91..65bcfe5 100644
+--- a/admin/src/navigation.js
++++ b/admin/src/navigation.js
+@@ -1,3 +1,42 @@
++// B86: legacy WMS pages stay in the repo but are no longer routed. Every
++// hidden URL falls back to `/`, where DefaultLanding picks the first page the
++// signed-in user can use. F92 adds the old /dashboard URL to this list.
++export const HIDDEN_PATHS = [
++  '/dashboard',
++  '/inventory',
++  '/cycle-counts',
++  '/count-approvals',
++  '/purchase-orders',
++  '/receiving',
++  '/putaway',
++  '/inbound',
++  '/sales-orders',
++  '/pos-activity',
++  '/fraud',
++  '/backorders',
++  '/picking-tickets',
++  '/picking-tickets/print-all',
++  '/picking-tickets/:soId/print',
++  '/picking-batches',
++  '/returns',
++  '/returns/*',
++  '/rma',
++  '/items',
++  '/vendors',
++  '/adjustments',
++  '/inter-warehouse-transfers',
++  '/transfer-orders',
++  '/api-tokens',
++  '/consumer-groups',
++  '/webhooks',
++  '/channels',
++  '/notifications',
++  '/imports',
++  '/integrations',
++  '/settings',
++  '/preferred-bins',
++];
++
+ // B86: the shipyard admin only exposes the pages the shipyard workflow uses.
+ // Keep this list as the single source for both the sidebar and the `/`
+ // default landing; hidden WMS pages keep their component/API code but are no
+@@ -86,6 +125,35 @@ export function canSeeItem(item, user) {
+   return true;
+ }
+ 
++const DATA_ROUTE_KEYS = {
++  warehouses: 'warehouses',
++  bins: 'bins',
++  zones: 'zones',
++};
++
++// R03: direct URLs must obey the same navigation visibility as the sidebar.
++// Unknown paths (including the old hidden WMS routes handled in App.jsx) are
++// left to their existing redirects and route definitions.
++export function canAccessPath(user, pathname) {
++  const path = String(pathname || '/').replace(/\/+$/, '') || '/';
++  if (path === '/' || path === '/login' || path === '/change-password') return true;
++
++  const dataMatch = /^\/data\/([^/]+)$/.exec(path);
++  if (dataMatch) {
++    const pageKey = DATA_ROUTE_KEYS[dataMatch[1]];
++    if (!pageKey) return true;
++    if (user?.role === 'ADMIN') return true;
++    const allowedPages = Array.isArray(user?.allowed_pages) ? user.allowed_pages : [];
++    return allowedPages.includes(pageKey);
++  }
++
++  const item = NAV
++    .flatMap((group) => group.items)
++    .find((candidate) => candidate.to === path);
++  if (!item) return true;
++  return canSeeItem(item, user);
++}
++
+ export function visibleNavGroups(user) {
+   return NAV.map((group) => ({
+     ...group,
+diff --git a/admin/src/pages/ShipyardInventory.jsx b/admin/src/pages/ShipyardInventory.jsx
+index 0a839b7..44eb229 100644
+--- a/admin/src/pages/ShipyardInventory.jsx
++++ b/admin/src/pages/ShipyardInventory.jsx
+@@ -186,6 +186,7 @@ export default function ShipyardInventory() {
+     setShipNo('');
+     setStatus('');
+     setZoneId('');
++    setTemporaryOnly(false);
+     setDetailState(null);
+     setDetailTicketId(null);
+     setMoveOpen(false);
+diff --git a/admin/src/pages/ShipyardOutbound.jsx b/admin/src/pages/ShipyardOutbound.jsx
+index 1eefca4..f49c503 100644
+--- a/admin/src/pages/ShipyardOutbound.jsx
++++ b/admin/src/pages/ShipyardOutbound.jsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { api } from '../api.js';
+ import ManualOutboundManifestModal from '../components/ManualOutboundManifestModal.jsx';
+@@ -11,6 +11,12 @@ import { useWarehouse } from '../warehouse.jsx';
+ 
+ const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+ 
++const OUTBOUND_TABS = [
++  { id: 'manifests', labelKey: 'shipyardOutbound.tabs.manifests' },
++  { id: 'orders', labelKey: 'shipyardOutbound.tabs.orders' },
++  { id: 'reversals', labelKey: 'shipyardOutbound.tabs.reversals' },
++];
++
+ // A reversal ticket is only listed by the backend, which owns the state
+ // machine; these maps only pick the local label and badge colour.
+ const REVERSAL_STATUS_KEY = {
+@@ -193,7 +199,30 @@ export default function ShipyardOutbound() {
+   const [factoryShipmentNo, setFactoryShipmentNo] = useState('');
+   const [loading, setLoading] = useState(true);
+   const [busy, setBusy] = useState('');
+-  const [notice, setNotice] = useState(null);
++  const [activeTab, setActiveTab] = useState('manifests');
++  const activeTabRef = useRef(activeTab);
++  const [orderViewNonce, setOrderViewNonce] = useState(0);
++  const [notice, setNoticeState] = useState(null);
++
++  useEffect(() => {
++    activeTabRef.current = activeTab;
++  }, [activeTab]);
++
++  // F92: notices are scoped to the tab/block that triggered them. The default
++  // follows the currently visible tab so navigation-level failures (initial
++  // load, header refresh) still land next to what the user can see.
++  function setNotice(next, scope = null) {
++    if (!next) {
++      setNoticeState(null);
++      return;
++    }
++    const fallback = activeTabRef.current === 'orders'
++      ? 'orders'
++      : activeTabRef.current === 'reversals'
++        ? 'reversals'
++        : 'manifests';
++    setNoticeState({ ...next, scope: scope || fallback });
++  }
+   const [voidManifest, setVoidManifest] = useState(null);
+   const [voidReason, setVoidReason] = useState('');
+   const [voidError, setVoidError] = useState('');
+@@ -300,7 +329,24 @@ export default function ShipyardOutbound() {
+   // truck is loaded), so the section only shows for LOADED orders.
+   const showHandovers = selectedFormalOrder?.order?.status === 'LOADED';
+ 
+-  const refreshFormalWorkspace = useCallback(async () => {
++  async function reloadFormalLists(scope = null) {
++    if (!warehouseId) return false;
++    try {
++      const data = await loadFormalWorkspace(warehouseId, t);
++      setFormalManifests(data.formalManifests);
++      setFormalOrders(data.formalOrders);
++      return true;
++    } catch (error) {
++      setNotice({ type: 'error', message: error.message }, scope);
++      return false;
++    }
++  }
++
++  // `overrides` lets an action that just received a fresh detail choose
++  // exactly which IDs are reloaded. Without it, uploading a second manifest
++  // or confirming a manifest would refetch the previously selected rows and
++  // overwrite the new detail (O02).
++  async function refreshFormalWorkspace(scope = null, overrides = {}) {
+     if (!warehouseId) {
+       setLoading(false);
+       return false;
+@@ -310,17 +356,23 @@ export default function ShipyardOutbound() {
+       const data = await loadFormalWorkspace(warehouseId, t);
+       setFormalManifests(data.formalManifests);
+       setFormalOrders(data.formalOrders);
+-      if (selectedFormalOrderId) {
++      const orderId = overrides.orderId !== undefined
++        ? overrides.orderId
++        : selectedFormalOrderId;
++      const manifestId = overrides.manifestId !== undefined
++        ? overrides.manifestId
++        : selectedFormalManifestId;
++      if (orderId) {
+         const response = await api.get(
+-          `/shipyard/outbound/orders/${selectedFormalOrderId}`,
++          `/shipyard/outbound/orders/${orderId}`,
+         );
+         setSelectedFormalOrder(
+           await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
+         );
+       }
+-      if (selectedFormalManifestId) {
++      if (manifestId) {
+         const response = await api.get(
+-          `/shipyard/outbound/formal-manifests/${selectedFormalManifestId}`,
++          `/shipyard/outbound/formal-manifests/${manifestId}`,
+         );
+         setSelectedFormal(
+           await requireJson(response, t('shipyardOutbound.errors.loadManifests')),
+@@ -328,12 +380,12 @@ export default function ShipyardOutbound() {
+       }
+       return true;
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setNotice({ type: 'error', message: error.message }, scope);
+       return false;
+     } finally {
+       setLoading(false);
+     }
+-  }, [warehouseId, selectedFormalManifestId, selectedFormalOrderId, t]);
++  }
+ 
+   useEffect(() => {
+     if (!warehouseId) return undefined;
+@@ -402,11 +454,11 @@ export default function ShipyardOutbound() {
+ 
+   useEffect(() => {
+     if (!selectedFormalOrderId) return;
+-    formalOrderRef.current?.scrollIntoView?.({
+-      behavior: 'smooth',
+-      block: 'start',
+-    });
+-  }, [selectedFormalOrderId]);
++    const node = formalOrderRef.current;
++    if (!node) return;
++    node.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
++    node.focus?.({ preventScroll: true });
++  }, [selectedFormalOrderId, orderViewNonce]);
+ 
+   function acceptFormalFile(file) {
+     if (!file) return;
+@@ -414,7 +466,7 @@ export default function ShipyardOutbound() {
+       setNotice({
+         type: 'error',
+         message: t('shipyardOutbound.errors.fileType'),
+-      });
++      }, 'manifests');
+       return;
+     }
+     setSelectedFormalFile(file);
+@@ -458,10 +510,10 @@ export default function ShipyardOutbound() {
+             lines: summary.line_count || 0,
+             tasks: summary.task_count || 0,
+           }),
+-      });
+-      await refreshFormalWorkspace();
++      }, 'manifests');
++      await reloadFormalLists('manifests');
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setNotice({ type: 'error', message: error.message }, 'manifests');
+     } finally {
+       setBusy('');
+     }
+@@ -478,7 +530,7 @@ export default function ShipyardOutbound() {
+         await requireJson(response, t('shipyardOutbound.errors.loadManifests')),
+       );
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setNotice({ type: 'error', message: error.message }, 'manifests');
+     } finally {
+       setBusy('');
+     }
+@@ -490,7 +542,7 @@ export default function ShipyardOutbound() {
+       setNotice({
+         type: 'error',
+         message: t('shipyardOutbound.errors.blocking'),
+-      });
++      }, 'manifests');
+       return;
+     }
+     const manifestId = selectedFormal.manifest.manifest_id;
+@@ -504,17 +556,23 @@ export default function ShipyardOutbound() {
+         response,
+         t('shipyardOutbound.errors.confirmFailed'),
+       );
+-      setSelectedFormalOrder(order);
+-      setNotice({
+-        type: order.summary?.shortage_line_count ? 'warning' : 'success',
+-        message: t('shipyardOutbound.formal.confirmSuccess', {
+-          orderNo: order.order?.outbound_order_no || '',
+-          tasks: order.summary?.task_count || 0,
+-        }),
++      setActiveTab('orders');
++      const refreshed = await refreshFormalWorkspace('detail', {
++        orderId: null,
++        manifestId,
+       });
+-      await refreshFormalWorkspace();
++      setSelectedFormalOrder(order);
++      if (refreshed) {
++        setNotice({
++          type: order.summary?.shortage_line_count ? 'warning' : 'success',
++          message: t('shipyardOutbound.formal.confirmSuccess', {
++            orderNo: order.order?.outbound_order_no || '',
++            tasks: order.summary?.task_count || 0,
++          }),
++        }, 'detail');
++      }
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setNotice({ type: 'error', message: error.message }, 'manifests');
+     } finally {
+       setBusy('');
+     }
+@@ -522,18 +580,36 @@ export default function ShipyardOutbound() {
+ 
+   async function openFormalOrder(orderId) {
+     setBusy(`formal-order-${orderId}`);
+-    setSelectedFormal(null);
++    setActiveTab('orders');
+     // Switching the open order drops any reversal dialog aimed at the previous
+     // one; a stale task/reversal id would otherwise post against the wrong row.
+     setReverseTarget(null);
+     setResolveTarget(null);
+     try {
+       const response = await api.get(`/shipyard/outbound/orders/${orderId}`);
++      if (response.status === 404) {
++        // The list may be stale (another session voided or replaced the
++        // order). Drop the dead selection, refresh the list and explain it
++        // next to the order table instead of leaving a page-level error.
++        setSelectedFormalOrder(null);
++        const refreshed = await reloadFormalLists('orders');
++        setNotice({
++          type: 'error',
++          message: t(
++            refreshed
++              ? 'shipyardOutbound.errors.orderNotFound'
++              : 'shipyardOutbound.errors.orderNotFoundRefreshFailed',
++          ),
++        }, 'orders');
++        return;
++      }
+       setSelectedFormalOrder(
+         await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
+       );
++      // The same order click still needs an explicit response (scroll/focus).
++      setOrderViewNonce((current) => current + 1);
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setNotice({ type: 'error', message: error.message }, 'orders');
+     } finally {
+       setBusy('');
+     }
+@@ -604,21 +680,21 @@ export default function ShipyardOutbound() {
+   async function handleReversed(task) {
+     setReverseTarget(null);
+     setReversalsNonce((current) => current + 1);
+-    const refreshed = await refreshFormalWorkspace();
++    const refreshed = await refreshFormalWorkspace('detail');
+     if (!refreshed) return;
+     setNotice({
+       type: 'success',
+       message: t('shipyardOutbound.reverse.success', {
+         ticketNo: task.ticket_no || '',
+       }),
+-    });
++    }, 'detail');
+   }
+ 
+   async function handleResolved() {
+     const action = resolveTarget?.action;
+     setResolveTarget(null);
+     setReversalsNonce((current) => current + 1);
+-    const refreshed = await refreshFormalWorkspace();
++    const refreshed = await refreshFormalWorkspace('reversals');
+     if (!refreshed) return;
+     setNotice({
+       type: 'success',
+@@ -627,7 +703,7 @@ export default function ShipyardOutbound() {
+           ? 'shipyardOutbound.reverse.restock.success'
+           : 'shipyardOutbound.reverse.return.success',
+       ),
+-    });
++    }, 'reversals');
+   }
+ 
+   function retryReversals() {
+@@ -659,12 +735,12 @@ export default function ShipyardOutbound() {
+         [manifestId]: changeInfo.changeReason,
+       }));
+     }
+-    const refreshed = await refreshFormalWorkspace();
++    const refreshed = await reloadFormalLists('manifests');
+     if (!manifestId) {
+       setNotice({
+         type: 'error',
+         message: t('shipyardOutbound.manual.errors.partial'),
+-      });
++      }, 'manifests');
+       return;
+     }
+     let detail;
+@@ -683,7 +759,7 @@ export default function ShipyardOutbound() {
+       setNotice({
+         type: 'error',
+         message: t('shipyardOutbound.manual.errors.detailLoad'),
+-      });
++      }, 'manifests');
+       return;
+     }
+     setSelectedFormal(detail);
+@@ -691,7 +767,7 @@ export default function ShipyardOutbound() {
+       setNotice({
+         type: 'error',
+         message: t('shipyardOutbound.manual.errors.partial'),
+-      });
++      }, 'manifests');
+       return;
+     }
+     setNotice({
+@@ -704,7 +780,7 @@ export default function ShipyardOutbound() {
+         : t('shipyardOutbound.manual.success', {
+           manifestNo: payload?.manifest?.manifest_no || '',
+         }),
+-    });
++    }, 'manifests');
+   }
+ 
+   async function submitVoid() {
+@@ -734,11 +810,13 @@ export default function ShipyardOutbound() {
+       }
+       setVoidManifest(null);
+       setVoidReason('');
+-      await refreshFormalWorkspace();
+-      setNotice({
+-        type: 'success',
+-        message: t('shipyardOutbound.void.success', { manifestNo }),
+-      });
++      const refreshed = await refreshFormalWorkspace('manifests');
++      if (refreshed) {
++        setNotice({
++          type: 'success',
++          message: t('shipyardOutbound.void.success', { manifestNo }),
++        }, 'manifests');
++      }
+     } catch {
+       setVoidError(t('shipyardOutbound.void.errors.generic'));
+     } finally {
+@@ -793,12 +871,12 @@ export default function ShipyardOutbound() {
+       }
+       setUnloadTarget(null);
+       setUnloadReason('');
+-      const refreshed = await refreshFormalWorkspace();
++      const refreshed = await refreshFormalWorkspace('detail');
+       if (!refreshed) return;
+       setNotice({
+         type: 'success',
+         message: t('shipyardOutbound.unload.success'),
+-      });
++      }, 'detail');
+     } catch {
+       setUnloadError(t('shipyardOutbound.unload.errors.generic'));
+     } finally {
+@@ -867,12 +945,12 @@ export default function ShipyardOutbound() {
+       setReturnTicketId('');
+       setReturnReason('');
+       setReturnKey(newReturnIdempotencyKey());
+-      const refreshed = await refreshFormalWorkspace();
++      const refreshed = await refreshFormalWorkspace('detail');
+       if (!refreshed) return;
+       setNotice({
+         type: 'success',
+         message: t('shipyardOutbound.return.success'),
+-      });
++      }, 'detail');
+     } catch {
+       setReturnError(t('shipyardOutbound.return.errors.generic'));
+     } finally {
+@@ -880,6 +958,21 @@ export default function ShipyardOutbound() {
+     }
+   }
+ 
++  function noticeFor(scope) {
++    if (!notice || notice.scope !== scope) return null;
++    return (
++      <div
++        className={`shipyard-notice shipyard-notice-${notice.type}`}
++        role={notice.type === 'error' ? 'alert' : 'status'}
++      >
++        <span>{notice.message}</span>
++        <button className="btn btn-sm" onClick={() => setNotice(null)}>
++          {t('common.close')}
++        </button>
++      </div>
++    );
++  }
++
+   if (!warehouseId) {
+     return (
+       <div>
+@@ -894,7 +987,7 @@ export default function ShipyardOutbound() {
+       <PageHeader title={t('shipyardOutbound.page.title')}>
+         <button
+           className="btn"
+-          onClick={refreshFormalWorkspace}
++          onClick={() => refreshFormalWorkspace()}
+           disabled={loading || !!busy}
+         >
+           {loading
+@@ -903,19 +996,25 @@ export default function ShipyardOutbound() {
+         </button>
+       </PageHeader>
+ 
+-      {notice && (
+-        <div
+-          className={`shipyard-notice shipyard-notice-${notice.type}`}
+-          role="status"
+-        >
+-          <span>{notice.message}</span>
+-          <button className="btn btn-sm" onClick={() => setNotice(null)}>
+-            {t('common.close')}
++      <div className="data-tabs" role="tablist" aria-label={t('shipyardOutbound.page.title')}>
++        {OUTBOUND_TABS.map((tab) => (
++          <button
++            key={tab.id}
++            type="button"
++            role="tab"
++            aria-selected={activeTab === tab.id}
++            className={`data-tab${activeTab === tab.id ? ' active' : ''}`}
++            onClick={() => setActiveTab(tab.id)}
++          >
++            {t(tab.labelKey)}
+           </button>
+-        </div>
+-      )}
++        ))}
++      </div>
+ 
+-      <section className="settings-section">
++      {activeTab === 'manifests' && (
++        <>
++          {noticeFor('manifests')}
++          <section className="settings-section">
+         <div className="shipyard-section-heading">
+           <div>
+             <h3>{t('shipyardOutbound.formal.sectionTitle')}</h3>
+@@ -1267,8 +1366,13 @@ export default function ShipyardOutbound() {
+           )}
+         </section>
+       )}
++        </>
++      )}
+ 
+-      <section className="settings-section">
++      {activeTab === 'orders' && (
++        <>
++          {noticeFor('orders')}
++          <section className="settings-section">
+         <div className="shipyard-section-heading">
+           <div>
+             <h3>{t('shipyardOutbound.orders.sectionTitle')}</h3>
+@@ -1329,8 +1433,13 @@ export default function ShipyardOutbound() {
+           </table>
+         </div>
+       </section>
++        </>
++      )}
+ 
+-      {hasOutboundOrders && (
++      {activeTab === 'reversals' && (
++        <>
++          {noticeFor('reversals')}
++          {hasOutboundOrders && (
+         <section className="settings-section">
+           <div className="shipyard-section-heading">
+             <div>
+@@ -1449,9 +1558,12 @@ export default function ShipyardOutbound() {
+           )}
+         </section>
+       )}
++        </>
++      )}
+ 
+-      {selectedFormalOrder && (
+-        <section className="settings-section" ref={formalOrderRef}>
++      {activeTab === 'orders' && selectedFormalOrder && (
++        <>
++        <section className="settings-section" ref={formalOrderRef} tabIndex={-1}>
+           <div className="shipyard-section-heading">
+             <div>
+               <h3>
+@@ -1495,6 +1607,7 @@ export default function ShipyardOutbound() {
+               </div>
+             )}
+           </div>
++          {noticeFor('detail')}
+           <div className="table-wrap shipyard-table-wrap">
+             <table>
+               <thead>
+@@ -1653,11 +1766,17 @@ export default function ShipyardOutbound() {
+             </div>
+           )}
+         </section>
++        </>
+       )}
+ 
+       {photoTask && (
+         <Modal
+-          title={t('shipyardOutbound.photos.title')}
++          title={t('shipyardOutbound.photos.titleWithTicket', {
++            ticketNo: photoTask.ticket_no
++              || photoTask.task_no
++              || photoTask.ticket_id
++              || '—',
++          })}
+           onClose={closeTaskPhotos}
+           footer={(
+             <button className="btn" onClick={closeTaskPhotos}>
+@@ -1667,7 +1786,10 @@ export default function ShipyardOutbound() {
+         >
+           <p className="settings-note">
+             {t('shipyardOutbound.photos.note', {
+-              ticketNo: photoTask.ticket_no || '',
++              ticketNo: photoTask.ticket_no
++                || photoTask.task_no
++                || photoTask.ticket_id
++                || '—',
+             })}
+           </p>
+           <div className="shipyard-photo-grid">
+@@ -1709,7 +1831,9 @@ export default function ShipyardOutbound() {
+ 
+       {handoverPhoto && (
+         <Modal
+-          title={t('shipyardOutbound.handover.photoTitle')}
++          title={t('shipyardOutbound.handover.photoTitleWithOrder', {
++            orderNo: selectedFormalOrder?.order?.outbound_order_no || '—',
++          })}
+           onClose={closeHandoverPhoto}
+           footer={(
+             <button className="btn" onClick={closeHandoverPhoto}>
+diff --git a/admin/src/test/admin-navigation.test.jsx b/admin/src/test/admin-navigation.test.jsx
+index a899932..f169139 100644
+--- a/admin/src/test/admin-navigation.test.jsx
++++ b/admin/src/test/admin-navigation.test.jsx
+@@ -1,6 +1,8 @@
+ import { describe, expect, it } from 'vitest';
+ import {
++  canAccessPath,
+   getLandingPath,
++  HIDDEN_PATHS,
+   visibleNavGroups,
+ } from '../navigation.js';
+ 
+@@ -79,3 +81,42 @@ describe('管理端白名单与默认落地（B86）', () => {
+     })).toBe('/audit-log');
+   });
+ });
++
++describe('F92 直达路由与旧路径拦截', () => {
++  it('A04 /dashboard 加入隐藏路径重定向', () => {
++    expect(HIDDEN_PATHS).toContain('/dashboard');
++  });
++
++  it('R03 直达路由按导航可见性放行或拦截', () => {
++    const outboundOnly = {
++      role: 'OUTBOUND',
++      allowed_pages: ['shipyard-outbound'],
++    };
++    expect(canAccessPath(outboundOnly, '/shipyard-outbound')).toBe(true);
++    expect(canAccessPath(outboundOnly, '/shipyard-reports')).toBe(false);
++    expect(canAccessPath(outboundOnly, '/shipyard-inbound')).toBe(false);
++
++    const viewer = { role: 'VIEWER', allowed_pages: ['shipyard-outbound'] };
++    expect(canAccessPath(viewer, '/shipyard-outbound')).toBe(true);
++    expect(canAccessPath(viewer, '/shipyard-reports')).toBe(false);
++
++    const receiver = { role: 'RECEIVER', allowed_pages: [] };
++    expect(canAccessPath(receiver, '/shipyard-inbound')).toBe(false);
++    expect(canAccessPath(receiver, '/shipyard-acceptance')).toBe(false);
++    expect(canAccessPath(receiver, '/shipyard-outbound')).toBe(false);
++
++    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-reports')).toBe(true);
++    expect(canAccessPath({ role: 'ADMIN' }, '/users')).toBe(true);
++    expect(canAccessPath(MANAGER, '/shipyard-reports')).toBe(true);
++    expect(canAccessPath(MANAGER, '/users')).toBe(false);
++    expect(canAccessPath(MANAGER, '/data')).toBe(false);
++  });
++
++  it('R03 基础数据直达页按具体 tab 权限判断', () => {
++    const binUser = { role: 'USER', allowed_pages: ['bins'] };
++    expect(canAccessPath(binUser, '/data')).toBe(true);
++    expect(canAccessPath(binUser, '/data/bins')).toBe(true);
++    expect(canAccessPath(binUser, '/data/warehouses')).toBe(false);
++    expect(canAccessPath({ role: 'ADMIN' }, '/data/warehouses')).toBe(true);
++  });
++});
+diff --git a/admin/src/test/shipyard-inventory.test.jsx b/admin/src/test/shipyard-inventory.test.jsx
+index 2db360d..ce9f0ec 100644
+--- a/admin/src/test/shipyard-inventory.test.jsx
++++ b/admin/src/test/shipyard-inventory.test.jsx
+@@ -1316,6 +1316,27 @@ describe('ShipyardInventory temporary storage', () => {
+     expect(listPathCalls()[2]).not.toContain('temporary');
+   });
+ 
++  it('切换仓库时复位「只看临时存放」', async () => {
++    mockApi();
++    const view = render(<ShipyardInventory />);
++    await screen.findByText('TK-001');
++
++    fireEvent.click(screen.getByLabelText('只看临时存放'));
++    await waitFor(() => expect(listPathCalls().length).toBe(2));
++    expect(listPathCalls()[1]).toContain('temporary=true');
++
++    warehouseState.warehouseId = 2;
++    view.rerender(<ShipyardInventory />);
++    await waitFor(() => {
++      expect(listPathCalls().some((path) => path.includes('warehouse_id=2'))).toBe(true);
++    });
++    const newWarehouseCall = listPathCalls()
++      .filter((path) => path.includes('warehouse_id=2'))
++      .at(-1);
++    expect(newWarehouseCall).not.toContain('temporary=true');
++    expect(screen.getByLabelText('只看临时存放')).not.toBeChecked();
++  });
++
+   it('单票勾选「临时存放」提交 temporary: true', async () => {
+     await renderAndOpenMove({ detailStatus: 'IN_STOCK' });
+     api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));
+diff --git a/admin/src/test/shipyard-outbound.test.jsx b/admin/src/test/shipyard-outbound.test.jsx
+index a81545c..36fc572 100644
+--- a/admin/src/test/shipyard-outbound.test.jsx
++++ b/admin/src/test/shipyard-outbound.test.jsx
+@@ -593,6 +593,7 @@ describe('ShipyardOutbound', () => {
+     });
+ 
+     render(<ShipyardOutbound />);
++    fireEvent.click(await screen.findByRole('tab', { name: '出库单与任务' }));
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     expect(await screen.findByText('正式出库单 · OUT-LIVE')).toBeInTheDocument();
+ 
+@@ -692,13 +693,17 @@ describe('ShipyardOutbound', () => {
+     mockPhotoOrder([photoTask(twoPhotoPallets)]);
+     render(<ShipyardOutbound />);
+ 
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     await screen.findByText('正式出库单 · OUT-PHOTO');
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+ 
+     expect(
+-      await screen.findByRole('heading', { name: '票货照片' }),
++      await screen.findByRole('heading', {
++        name: '票货照片 · TICKET-PHOTO',
++        exact: true,
++      }),
+     ).toBeInTheDocument();
+     const images = screen.getAllByRole('img');
+     expect(images).toHaveLength(2);
+@@ -722,22 +727,24 @@ describe('ShipyardOutbound', () => {
+     ]);
+     render(<ShipyardOutbound />);
+ 
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     await screen.findByText('正式出库单 · OUT-PHOTO');
+ 
+     expect(screen.getByText('无照片')).toBeInTheDocument();
+     expect(screen.queryByRole('button', { name: /照片/ })).toBeNull();
+-    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
++    expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
+   });
+ 
+   it('单张图片加载失败时显示占位且不影响其它照片', async () => {
+     mockPhotoOrder([photoTask(twoPhotoPallets)]);
+     render(<ShipyardOutbound />);
+ 
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     await screen.findByText('正式出库单 · OUT-PHOTO');
+     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+-    await screen.findByRole('heading', { name: '票货照片' });
++    await screen.findByRole('heading', { name: /^票货照片 · / });
+ 
+     fireEvent.error(screen.getAllByRole('img')[0]);
+ 
+@@ -754,19 +761,20 @@ describe('ShipyardOutbound', () => {
+     mockPhotoOrder([photoTask(twoPhotoPallets)]);
+     render(<ShipyardOutbound />);
+ 
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     await screen.findByText('正式出库单 · OUT-PHOTO');
+     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+-    await screen.findByRole('heading', { name: '票货照片' });
++    await screen.findByRole('heading', { name: /^票货照片 · / });
+     fireEvent.error(screen.getAllByRole('img')[0]);
+     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+ 
+     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+-    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
++    expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+     expect(
+-      await screen.findByRole('heading', { name: '票货照片' }),
++      await screen.findByRole('heading', { name: /^票货照片 · / }),
+     ).toBeInTheDocument();
+     expect(screen.queryByText('图片无法加载')).toBeNull();
+     expect(screen.getAllByRole('img')).toHaveLength(2);
+@@ -781,11 +789,12 @@ describe('ShipyardOutbound', () => {
+     ]);
+     render(<ShipyardOutbound />);
+ 
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     await screen.findByText('正式出库单 · OUT-PHOTO');
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
+-    await screen.findByRole('heading', { name: '票货照片' });
++    await screen.findByRole('heading', { name: /^票货照片 · / });
+ 
+     const images = screen.getAllByRole('img');
+     expect(images).toHaveLength(1);
+@@ -813,19 +822,20 @@ describe('ShipyardOutbound', () => {
+     mockPhotoOrder([photoTask(twoPhotoPallets), secondTask]);
+     render(<ShipyardOutbound />);
+ 
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     await screen.findByText('正式出库单 · OUT-PHOTO');
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+-    await screen.findByRole('heading', { name: '票货照片' });
++    await screen.findByRole('heading', { name: /^票货照片 · / });
+     fireEvent.error(screen.getAllByRole('img')[0]);
+     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+ 
+     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+-    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
++    expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
+-    await screen.findByRole('heading', { name: '票货照片' });
++    await screen.findByRole('heading', { name: /^票货照片 · / });
+     expect(screen.queryByText('图片无法加载')).toBeNull();
+     const images = screen.getAllByRole('img');
+     expect(images).toHaveLength(1);
+@@ -1376,8 +1386,13 @@ describe('ShipyardOutbound', () => {
+     ).length;
+   }
+ 
++  function selectOutboundTab(name) {
++    fireEvent.click(screen.getByRole('tab', { name }));
++  }
++
+   async function openReverseOrder() {
+     const view = render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     expect(await screen.findByText('正式出库单 · OUT-REV')).toBeInTheDocument();
+     return view;
+@@ -1527,11 +1542,18 @@ describe('ShipyardOutbound', () => {
+ 
+   async function openLoadedOrder() {
+     const view = render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
+     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+     expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
+     return view;
+   }
+ 
++  function openReversalList() {
++    const view = render(<ShipyardOutbound />);
++    selectOutboundTab('撤销记录');
++    return view;
++  }
++
+   function unloadDialog() {
+     return screen.getByRole('heading', { name: '撤销装车' }).closest('.modal');
+   }
+@@ -1551,7 +1573,7 @@ describe('ShipyardOutbound', () => {
+   it('只读角色看得到撤销单列表但没有撤销与处置按钮', async () => {
+     mockRole.role = 'RECEIVER';
+     mockReverseWorkspace({ items: [activeReversal] });
+-    await openReverseOrder();
++    openReversalList();
+ 
+     expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
+     expect(screen.queryByRole('button', { name: '撤销出库' })).toBeNull();
+@@ -1777,7 +1799,7 @@ describe('ShipyardOutbound', () => {
+         },
+       ],
+     });
+-    await openReverseOrder();
++    openReversalList();
+ 
+     expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
+     expect(screen.getByText('待处置')).toBeInTheDocument();
+@@ -1794,7 +1816,7 @@ describe('ShipyardOutbound', () => {
+         { ...activeReversal, reversal_id: 'rev-new', pending_days: 3 },
+       ],
+     });
+-    await openReverseOrder();
++    openReversalList();
+ 
+     const overdue = await screen.findByText('9 天');
+     expect(overdue.className).toContain('tag-danger');
+@@ -1804,7 +1826,7 @@ describe('ShipyardOutbound', () => {
+   it('重新入库按契约发送备注并在成功后刷新列表', async () => {
+     mockReverseWorkspace({ items: [activeReversal] });
+     vi.mocked(api.post).mockResolvedValue(okJson({}));
+-    await openReverseOrder();
++    openReversalList();
+     await waitFor(() => expect(reversalListCalls()).toBe(1));
+ 
+     fireEvent.click(screen.getByRole('button', { name: '重新入库' }));
+@@ -1829,7 +1851,7 @@ describe('ShipyardOutbound', () => {
+   it('退回客户不带备注时只发送空对象并刷新列表', async () => {
+     mockReverseWorkspace({ items: [activeReversal] });
+     vi.mocked(api.post).mockResolvedValue(okJson({}));
+-    await openReverseOrder();
++    openReversalList();
+     await waitFor(() => expect(reversalListCalls()).toBe(1));
+ 
+     fireEvent.click(screen.getByRole('button', { name: '退回客户' }));
+@@ -1855,7 +1877,7 @@ describe('ShipyardOutbound', () => {
+         message: 'reversal already resolved',
+       }),
+     });
+-    await openReverseOrder();
++    openReversalList();
+ 
+     fireEvent.click(await screen.findByRole('button', { name: '重新入库' }));
+     fireEvent.click(screen.getByRole('button', { name: '确认重新入库' }));
+@@ -1883,7 +1905,7 @@ describe('ShipyardOutbound', () => {
+       }
+       return fallback(path);
+     });
+-    await openReverseOrder();
++    openReversalList();
+ 
+     expect(
+       await screen.findByText('无法读取出库撤销单 → 点「重试」。'),
+@@ -2110,6 +2132,7 @@ describe('ShipyardOutbound', () => {
+   it('换开另一张单据会关闭撤销装车弹窗且不复用旧原因', async () => {
+     mockTwoLoadedOrders();
+     render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
+     fireEvent.click((await screen.findAllByRole('button', { name: '查看任务' }))[0]);
+     expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
+ 
+@@ -2561,7 +2584,10 @@ describe('ShipyardOutbound', () => {
+     const view = within(rows[0]).getByRole('button', { name: '查看' });
+     fireEvent.click(view);
+ 
+-    const dialog = screen.getByRole('heading', { name: '回单照片' }).closest('.modal');
++    const dialog = screen.getByRole('heading', {
++      name: '回单照片 · OUT-LOAD',
++      exact: true,
++    }).closest('.modal');
+     expect(within(dialog).getByText(/王师傅/)).toBeInTheDocument();
+     expect(within(dialog).getByRole('img').getAttribute('src')).toBe(
+       `/api/shipyard/outbound/photos/${encodeURIComponent('photo/handover-1')}`,
+@@ -2956,4 +2982,186 @@ describe('ShipyardOutbound', () => {
+     expect(await screen.findByText('变更自 OB-PARENT-001')).toBeInTheDocument();
+     expect(screen.getByText('已变更 2 次')).toBeInTheDocument();
+   });
++
++  it('F92 默认只渲染出库清单 tab，切换后只渲染对应区块', async () => {
++    mockReverseWorkspace();
++    render(<ShipyardOutbound />);
++
++    expect(await screen.findByRole('tab', { name: '出库清单' }))
++      .toHaveAttribute('aria-selected', 'true');
++    expect(await screen.findByRole('heading', { name: '导入正式出库清单' }))
++      .toBeInTheDocument();
++    expect(screen.queryByRole('heading', { name: '正式出库任务与装车' })).toBeNull();
++
++    selectOutboundTab('出库单与任务');
++    expect(await screen.findByRole('heading', { name: '正式出库任务与装车' }))
++      .toBeInTheDocument();
++    expect(screen.queryByRole('heading', { name: '导入正式出库清单' })).toBeNull();
++
++    selectOutboundTab('撤销记录');
++    expect(await screen.findByRole('heading', { name: '出库撤销单' }))
++      .toBeInTheDocument();
++    expect(screen.queryByRole('heading', { name: '正式出库任务与装车' })).toBeNull();
++  });
++
++  it('F92 清单 tab 的提示不会显示在其他 tab', async () => {
++    const { container } = render(<ShipyardOutbound />);
++    await screen.findByRole('heading', { name: '导入正式出库清单' });
++
++    const invalid = new File(['not xlsx'], 'bad.txt', { type: 'text/plain' });
++    fireEvent.change(container.querySelector('#shipyard-formal-outbound-file'), {
++      target: { files: [invalid] },
++    });
++    const message = '只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。';
++    expect(await screen.findByText(message)).toBeInTheDocument();
++
++    selectOutboundTab('出库单与任务');
++    expect(screen.queryByText(message)).toBeNull();
++
++    selectOutboundTab('出库清单');
++    expect(screen.getByText(message)).toBeInTheDocument();
++  });
++
++  it('F92 O02 连续上传两张清单后预览必须指向第二张', async () => {
++    const first = {
++      ...formalDetail,
++      manifest: {
++        ...formalDetail.manifest,
++        manifest_id: 'formal-new-1',
++        manifest_no: 'OB-NEW-1',
++      },
++      lines: [{ ...formalDetail.lines[0], material_code: 'MAT-NEW-1' }],
++    };
++    const second = {
++      ...formalDetail,
++      manifest: {
++        ...formalDetail.manifest,
++        manifest_id: 'formal-new-2',
++        manifest_no: 'OB-NEW-2',
++      },
++      lines: [{ ...formalDetail.lines[0], material_code: 'MAT-NEW-2' }],
++    };
++    vi.mocked(api.postForm)
++      .mockResolvedValueOnce(okJson(first))
++      .mockResolvedValueOnce(okJson(second));
++    vi.mocked(api.get).mockImplementation((path) => {
++      if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
++        return okJson({ manifests: [first.manifest, second.manifest] });
++      }
++      if (path.includes('/outbound/orders')) return okJson(formalOrders);
++      return okJson({});
++    });
++    const { container } = render(<ShipyardOutbound />);
++    await screen.findByRole('heading', { name: '导入正式出库清单' });
++
++    const upload = (name) => {
++      fireEvent.change(container.querySelector('#shipyard-formal-outbound-file'), {
++        target: {
++          files: [
++            new File(['xlsx'], name, {
++              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
++            }),
++          ],
++        },
++      });
++      fireEvent.click(screen.getByRole('button', { name: '识别并匹配库存' }));
++    };
++
++    upload('first.xlsx');
++    expect(await screen.findByRole('heading', {
++      name: '正式出库清单预览 · OB-NEW-1',
++      exact: true,
++    })).toBeInTheDocument();
++
++    upload('second.xlsx');
++    expect(await screen.findByRole('heading', {
++      name: '正式出库清单预览 · OB-NEW-2',
++      exact: true,
++    })).toBeInTheDocument();
++    expect(screen.queryByRole('heading', {
++      name: '正式出库清单预览 · OB-NEW-1',
++      exact: true,
++    })).toBeNull();
++    expect(screen.getByText('MAT-NEW-2')).toBeInTheDocument();
++  });
++
++  it('F92 重复点击同一张出库单仍滚动并聚焦详情', async () => {
++    mockLoadedWorkspace();
++    const scrollIntoView = vi.fn();
++    const originalScroll = Element.prototype.scrollIntoView;
++    Element.prototype.scrollIntoView = scrollIntoView;
++    try {
++      render(<ShipyardOutbound />);
++      selectOutboundTab('出库单与任务');
++      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
++      const heading = await screen.findByRole('heading', {
++        name: '正式出库单 · OUT-LOAD',
++        exact: true,
++      });
++      const section = heading.closest('section');
++      await waitFor(() => {
++        expect(scrollIntoView).toHaveBeenCalled();
++        expect(document.activeElement).toBe(section);
++      });
++      const firstCallCount = scrollIntoView.mock.calls.length;
++
++      fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
++      await waitFor(() => {
++        expect(scrollIntoView.mock.calls.length).toBeGreaterThan(firstCallCount);
++      });
++      expect(loadedOrderDetailCalls()).toBe(2);
++      expect(document.activeElement).toBe(section);
++    } finally {
++      if (originalScroll) {
++        Element.prototype.scrollIntoView = originalScroll;
++      } else {
++        delete Element.prototype.scrollIntoView;
++      }
++    }
++  });
++
++  it('F92 查看任务 404 时刷新列表、清空详情并在订单表附近提示', async () => {
++    let orderRows = [loadedOrderRow];
++    vi.mocked(api.get).mockImplementation((path) => {
++      if (path.includes('/outbound/orders/order-load')) {
++        orderRows = [];
++        return Promise.resolve({
++          ok: false,
++          status: 404,
++          json: () => Promise.resolve({ error: 'outbound_order_not_found' }),
++        });
++      }
++      if (path.includes('/outbound/reversals?')) {
++        return okJson({ items: [], total: 0 });
++      }
++      if (path.includes('formal-manifests')) return okJson(formalManifests);
++      if (path.includes('/outbound/orders')) return okJson({ orders: orderRows });
++      return okJson({});
++    });
++    render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
++    expect(await screen.findByText('OUT-LOAD')).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
++
++    expect(
++      await screen.findByText('该出库单已不存在，列表已刷新 → 请从订单表重新选择。'),
++    ).toBeInTheDocument();
++    expect(screen.queryByText('OUT-LOAD')).toBeNull();
++    expect(screen.queryByRole('heading', {
++      name: '正式出库单 · OUT-LOAD',
++      exact: true,
++    })).toBeNull();
++    expect(orderListCalls()).toBe(2);
++  });
++
++  it('F92 0 任务旧单显示准确说明，不再暗示页面不存在的按钮', async () => {
++    mockPhotoOrder([]);
++    render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
++    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
++    expect(await screen.findByText(/确认清单时没有可用库存/)).toBeInTheDocument();
++    expect(screen.queryByText(/先处理库存缺口/)).toBeNull();
++    expect(screen.getByText(/重新导入并确认出库清单/)).toBeInTheDocument();
++    expect(screen.getByText(/使用「生成变更单」/)).toBeInTheDocument();
++  });
+ });

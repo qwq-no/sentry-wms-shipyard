@@ -1,0 +1,14 @@
+F92 asset verification
+======================
+Local dist (admin/dist):
+- assets/index-CgbI-4Jc.js 784513 bytes  SHA256 DF4278B120CCC1FB3A4C7766954B04E2ADA3408D5C8C44A7CEC34F2AC24089FE
+- assets/index-CQ8BAaPH.css 25068 bytes  SHA256 02F4D34C99201F7A65B6352165BA0F01B56C65C745EF98F137A0454D9F251287
+
+8090 (sentry-admin):
+- index.html references the same JS/CSS names.
+- Downloaded assets have identical SHA256 values (verified by Get-FileHash).
+
+Build output:
+- JS 784.51 kB (gzip 216.26 kB)
+- CSS 25.06 kB (gzip 5.38 kB)
+- vite build exit 0
