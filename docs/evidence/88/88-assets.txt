@@ -1,0 +1,6 @@
+local  index-C5yzVI0q.js 780757 c49ba021646232efde083b52c77ca8c3aeb5c870f52fb1a0f397d6b2f84d389a
+remote index-C5yzVI0q.js 780757 c49ba021646232efde083b52c77ca8c3aeb5c870f52fb1a0f397d6b2f84d389a
+local  index-CQ8BAaPH.css 25068 02f4d34c99201f7a65b6352165ba0f01b56c65c745ef98f137a0454d9f251287
+remote index-CQ8BAaPH.css 25068 02f4d34c99201f7a65b6352165ba0f01b56c65c745ef98f137a0454d9f251287
+index.html js ref: index-C5yzVI0q.js
+index.html css ref: index-CQ8BAaPH.css

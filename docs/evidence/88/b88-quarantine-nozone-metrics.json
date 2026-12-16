@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2026-12-16T07:26:08.731Z",
+  "ticketNo": "SY-20261211-8FD327DCC78C",
+  "deactivatedZoneIds": [
+    18
+  ],
+  "expectedMessage": "仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。",
+  "statusBefore": "IN_STOCK",
+  "statusAfter": "IN_STOCK",
+  "onHandBefore": "4.000",
+  "onHandAfter": "4.000",
+  "palletCountBefore": 2,
+  "palletCountAfter": 2
+}

@@ -1,0 +1,16 @@
+{
+  "capturedAt": "2026-12-16T07:26:07.025Z",
+  "sourceTicket": {
+    "ticketNo": "SY-20261216-EC5E748908BF",
+    "onHandBefore": "2.000",
+    "statusBefore": "IN_STOCK",
+    "onHandAfter": "1.000"
+  },
+  "createdTicket": {
+    "ticketNo": "SY-20261216-B940B0673EAB",
+    "ticketId": "901d86c6-1556-441d-a55e-aaa67204f36a",
+    "status": "QUARANTINED",
+    "onHand": "1.000",
+    "statusAfterRelease": "IN_STOCK"
+  }
+}

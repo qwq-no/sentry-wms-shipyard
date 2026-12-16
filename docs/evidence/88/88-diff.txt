@@ -1,0 +1,1146 @@
+diff --git a/admin/e2e/api.js b/admin/e2e/api.js
+index 8968b40..f41726e 100644
+--- a/admin/e2e/api.js
++++ b/admin/e2e/api.js
+@@ -1,5 +1,7 @@
+ import { request } from '@playwright/test';
+ import { randomUUID } from 'node:crypto';
++import process from 'node:process';
++import { Buffer } from 'node:buffer';
+ import { ACCOUNTS, DEFAULT_PASSWORD } from './fixtures.js';
+ 
+ // B74/B75: HTTP-only fixtures and read-back helpers for the admin specs.
+@@ -283,6 +285,72 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
+       };
+     }
+ 
++    // B88: build a PARSED formal manifest without confirming it, so the
++    // read-only role can open a preview that has a write-confirm button for
++    // ADMIN/SHIPYARD_MANAGER only.
++    async function createParsedManifest(ticketId) {
++      const ticket = await getTicket(ticketId);
++      const manifest = await postJson(
++        '/shipyard/outbound/manual-manifests',
++        {
++          warehouse_id: WAREHOUSE_ID,
++          factory_shipment_no: `B88-${randomUUID().slice(0, 8).toUpperCase()}`,
++          lines: [
++            {
++              ship_no: ticket.ship_no || 'B88-SHIP',
++              engineering_no: ticket.engineering_no || null,
++              production_drawing_no: ticket.production_drawing_no || 'D-B88',
++              manufacturer_name: ticket.manufacturer_name || null,
++              material_code: ticket.material_code,
++              item_name: ticket.item_name,
++              item_spec: ticket.item_spec || null,
++              demand_quantity: '1',
++              expected_pallet_count: ticket.pallet_count || null,
++            },
++          ],
++        },
++        '创建 B88 正式出库清单',
++      );
++      if (!manifest.manifest?.manifest_id) {
++        throw new Error('B88 手工出库单没有 manifest_id');
++      }
++      return manifest.manifest;
++    }
++
++    // B88: temporarily flip QUARANTINE zones so the missing-zone error can be
++    // exercised from the UI. Returns the ids that actually changed.
++    async function setQuarantineZonesActive(active, zoneIds = null) {
++      const adminContext = await request.newContext({ baseURL: BASE_URL });
++      try {
++        const adminHeaders = await loginContext(
++          adminContext,
++          ADMIN_USERNAME,
++          ADMIN_PASSWORD,
++        );
++        const response = await adminContext.get(
++          `/api/admin/zones?warehouse_id=${WAREHOUSE_ID}&per_page=1000`,
++        );
++        const zonesData = await bodyOf(response, '读取区域');
++        const zones = (zonesData.zones || []).filter(
++          (row) => row.zone_type === 'QUARANTINE'
++            && (!zoneIds || zoneIds.includes(row.zone_id)),
++        );
++        const changed = [];
++        for (const zone of zones) {
++          if ((zone.is_active !== false) === active) continue;
++          const update = await adminContext.put(`/api/admin/zones/${zone.zone_id}`, {
++            data: { is_active: active },
++            headers: adminHeaders,
++          });
++          await bodyOf(update, `更新隔离区 ${zone.zone_id}`);
++          changed.push(zone.zone_id);
++        }
++        return changed;
++      } finally {
++        await adminContext.dispose();
++      }
++    }
++
+     async function quarantineTicket(ticketId, quantity = 1, reason = 'B74 E2E 隔离种子') {
+       return postJson(
+         `/shipyard/inbound/tickets/${ticketId}/quarantine`,
+@@ -357,6 +425,8 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
+       rawGet,
+       rawPost,
+       createLoadedOrder,
++      createParsedManifest,
++      setQuarantineZonesActive,
+       quarantineTicket,
+       ensureQuarantineBin,
+     };
+diff --git a/admin/e2e/inventory-quarantine.spec.js b/admin/e2e/inventory-quarantine.spec.js
+new file mode 100644
+index 0000000..3a0a7fe
+--- /dev/null
++++ b/admin/e2e/inventory-quarantine.spec.js
+@@ -0,0 +1,203 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import process from 'node:process';
++import { fileURLToPath } from 'node:url';
++import { test, expect } from '@playwright/test';
++import { loginAs } from './fixtures.js';
++import { createApi } from './api.js';
++
++// B88: the inventory screen gets a create-quarantine entry, and the source
++// ticket can only be split when the warehouse has a quarantine zone/bin.
++const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
++const EVIDENCE_OUT = process.env.B88_EVIDENCE_OUT || path.join(ADMIN_ROOT, '.run');
++const VIEWPORT = { width: 1440, height: 900 };
++const ZONE_MISSING_MESSAGE = '仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。';
++
++function evidencePath(name) {
++  fs.mkdirSync(EVIDENCE_OUT, { recursive: true });
++  return path.join(EVIDENCE_OUT, name);
++}
++
++function ticketRow(page, ticketNo) {
++  return page
++    .locator('section.shipyard-ticket-list tbody tr')
++    .filter({ hasText: ticketNo })
++    .first();
++}
++
++async function openInventory(page) {
++  await loginAs(page, 'admin');
++  await page.getByRole('link', { name: '船厂库存看板' }).click();
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
++}
++
++test('B88 ADMIN 在库存页创建隔离票并合格回库', async ({ page }) => {
++  await page.setViewportSize(VIEWPORT);
++  const api = await createApi();
++  const metrics = {};
++  try {
++    const tickets = await api.listTickets({ status: 'IN_STOCK' });
++    const source = (tickets.items || []).find(
++      (row) => Number(row.on_hand_quantity) > 1,
++    );
++    expect(source, '需要一张在库数量大于 1 的 IN_STOCK 票货').toBeTruthy();
++    await api.ensureQuarantineBin();
++    metrics.sourceTicket = {
++      ticketNo: source.ticket_no,
++      onHandBefore: source.on_hand_quantity,
++      statusBefore: source.status,
++    };
++
++    await openInventory(page);
++    await page.getByLabel('搜索票货').fill(source.ticket_no);
++    const sourceRow = ticketRow(page, source.ticket_no);
++    await expect(sourceRow).toBeVisible({ timeout: 15000 });
++    await sourceRow.getByRole('button', { name: '隔离', exact: true }).click();
++
++    const createModal = page.locator('.modal').filter({
++      has: page.getByRole('heading', {
++        name: `创建隔离票 ${source.ticket_no}`,
++        exact: true,
++      }),
++    });
++    await expect(createModal).toBeVisible();
++    await expect(createModal.getByText(source.ticket_no, { exact: true })).toBeVisible();
++    await expect(createModal.getByText(source.on_hand_quantity, { exact: true })).toBeVisible();
++    await createModal.getByLabel('隔离数量').fill('1');
++    await createModal.getByLabel('隔离原因').fill('B88 E2E：外观划伤');
++    await page.screenshot({ path: evidencePath('b88-quarantine-create.png') });
++    await createModal.getByRole('button', { name: '确认隔离', exact: true }).click();
++
++    const notice = page.getByText(/^已创建隔离票 .+。$/);
++    await expect(notice).toBeVisible({ timeout: 15000 });
++    const noticeText = (await notice.textContent())?.trim() || '';
++    const match = noticeText.match(/^已创建隔离票 (.+)。$/);
++    const createdTicketNo = match?.[1];
++    expect(createdTicketNo, `无法从成功提示取出新票号：${noticeText}`).toBeTruthy();
++
++    const createdTicket = await api.findTicketByNo(createdTicketNo);
++    expect(createdTicket, `API 查不到新隔离票 ${createdTicketNo}`).toBeTruthy();
++    expect(createdTicket.status).toBe('QUARANTINED');
++    expect(Number(createdTicket.on_hand_quantity)).toBe(1);
++    const sourceAfter = await api.getTicket(source.ticket_id);
++    expect(Number(sourceAfter.on_hand_quantity)).toBe(Number(source.on_hand_quantity) - 1);
++    metrics.createdTicket = {
++      ticketNo: createdTicketNo,
++      ticketId: createdTicket.ticket_id,
++      status: createdTicket.status,
++      onHand: createdTicket.on_hand_quantity,
++    };
++    metrics.sourceTicket.onHandAfter = sourceAfter.on_hand_quantity;
++    await page.screenshot({ path: evidencePath('b88-quarantine-created.png') });
++
++    await page.getByLabel('搜索票货').fill(createdTicketNo);
++    await page
++      .locator('.filter-bar')
++      .getByLabel('状态', { exact: true })
++      .selectOption('QUARANTINED');
++    const newRow = ticketRow(page, createdTicketNo);
++    await expect(newRow).toBeVisible({ timeout: 15000 });
++    await expect(
++      newRow.getByRole('button', { name: '合格回库', exact: true }),
++    ).toBeVisible();
++    await newRow.getByRole('button', { name: '合格回库', exact: true }).click();
++
++    const releaseModal = page.locator('.modal').filter({
++      has: page.getByRole('heading', {
++        name: `隔离处置 · 合格回库 ${createdTicketNo}`,
++        exact: true,
++      }),
++    });
++    await expect(releaseModal).toBeVisible();
++    const binSelect = releaseModal.getByLabel('目标库位');
++    await expect
++      .poll(async () => binSelect.locator('option').count(), { timeout: 10000 })
++      .toBeGreaterThan(1);
++    await binSelect.selectOption({ index: 1 });
++    await releaseModal.getByLabel('处置原因').fill('B88 E2E：质检通过');
++    await page.screenshot({ path: evidencePath('b88-quarantine-release.png') });
++    await releaseModal.getByRole('button', { name: '确认回库', exact: true }).click();
++    await expect(page.getByText('已合格回库。', { exact: true })).toBeVisible({
++      timeout: 15000,
++    });
++
++    await expect.poll(
++      async () => (await api.getTicket(createdTicket.ticket_id)).status,
++      { timeout: 10000 },
++    ).toBe('IN_STOCK');
++    await expect(newRow).toHaveCount(0);
++    metrics.createdTicket.statusAfterRelease = 'IN_STOCK';
++    await page.screenshot({ path: evidencePath('b88-quarantine-released.png') });
++    fs.writeFileSync(
++      evidencePath('b88-quarantine-metrics.json'),
++      JSON.stringify({ capturedAt: new Date().toISOString(), ...metrics }, null, 2),
++    );
++  } finally {
++    await api.dispose();
++  }
++});
++
++test('B88 无隔离区时给出友好提示且不改票货', async ({ page }) => {
++  await page.setViewportSize(VIEWPORT);
++  const api = await createApi();
++  const deactivated = await api.setQuarantineZonesActive(false);
++  try {
++    const tickets = await api.listTickets({ status: 'IN_STOCK' });
++    const source = (tickets.items || []).find(
++      (row) => Number(row.on_hand_quantity) > 1,
++    );
++    expect(source, '需要一张在库数量大于 1 的 IN_STOCK 票货').toBeTruthy();
++    const before = await api.getTicket(source.ticket_id);
++
++    await openInventory(page);
++    await page.getByLabel('搜索票货').fill(source.ticket_no);
++    const sourceRow = ticketRow(page, source.ticket_no);
++    await expect(sourceRow).toBeVisible({ timeout: 15000 });
++    await sourceRow.getByRole('button', { name: '隔离', exact: true }).click();
++
++    const createModal = page.locator('.modal').filter({
++      has: page.getByRole('heading', {
++        name: `创建隔离票 ${source.ticket_no}`,
++        exact: true,
++      }),
++    });
++    await expect(createModal).toBeVisible();
++    await createModal.getByLabel('隔离数量').fill('1');
++    await createModal.getByLabel('隔离原因').fill('B88 E2E：无隔离区');
++    await createModal.getByRole('button', { name: '确认隔离', exact: true }).click();
++
++    await expect(createModal.getByRole('alert')).toContainText(ZONE_MISSING_MESSAGE);
++    await expect(createModal).toBeVisible();
++    await page.screenshot({ path: evidencePath('b88-quarantine-no-zone.png') });
++
++    const after = await api.getTicket(source.ticket_id);
++    expect(after.status).toBe(before.status);
++    expect(after.on_hand_quantity).toBe(before.on_hand_quantity);
++    expect(after.pallet_count).toBe(before.pallet_count);
++
++    fs.writeFileSync(
++      evidencePath('b88-quarantine-nozone-metrics.json'),
++      JSON.stringify(
++        {
++          capturedAt: new Date().toISOString(),
++          ticketNo: source.ticket_no,
++          deactivatedZoneIds: deactivated,
++          expectedMessage: ZONE_MISSING_MESSAGE,
++          statusBefore: before.status,
++          statusAfter: after.status,
++          onHandBefore: before.on_hand_quantity,
++          onHandAfter: after.on_hand_quantity,
++          palletCountBefore: before.pallet_count,
++          palletCountAfter: after.pallet_count,
++        },
++        null,
++        2,
++      ),
++    );
++  } finally {
++    if (deactivated.length > 0) {
++      await api.setQuarantineZonesActive(true, deactivated);
++    }
++    await api.dispose();
++  }
++});
+diff --git a/admin/e2e/roles.spec.js b/admin/e2e/roles.spec.js
+index a39b8c1..a5e622e 100644
+--- a/admin/e2e/roles.spec.js
++++ b/admin/e2e/roles.spec.js
+@@ -1,5 +1,6 @@
+ import fs from 'node:fs';
+ import path from 'node:path';
++import process from 'node:process';
+ import { fileURLToPath } from 'node:url';
+ import { test, expect } from '@playwright/test';
+ import { loginAs } from './fixtures.js';
+@@ -306,6 +307,56 @@ test('写入口门禁：ADMIN 同一票据与装车单可见三个写按钮', as
+   ).toBeVisible();
+ });
+ 
++for (const role of ['outbound', 'viewer']) {
++  test(`B88 只读角色 ${role.toUpperCase()} 在正式出库页看不到上传区与确认按钮，仍能查看清单`, async ({ page }) => {
++    const api = await createApi();
++    let manifest;
++    try {
++      const tickets = await api.listTickets({ status: 'IN_STOCK' });
++      const ticket = (tickets.items || []).find(
++        (row) => row.production_drawing_no && row.pallet_count > 0,
++      );
++      expect(ticket, '需要一张 IN_STOCK 票货生成 PARSED 清单').toBeTruthy();
++      manifest = await api.createParsedManifest(ticket.ticket_id);
++    } finally {
++      await api.dispose();
++    }
++
++    await loginFresh(page, role);
++    await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
++    await expect(page).toHaveURL(/\/shipyard-outbound$/);
++    await expect(
++      page.getByRole('heading', { name: '导入正式出库清单', exact: true }),
++    ).toBeVisible();
++
++    await expect(page.locator('.shipyard-dropzone')).toHaveCount(0);
++    await expect(page.locator('#shipyard-formal-outbound-file')).toHaveCount(0);
++    await expect(
++      page.getByRole('button', { name: '识别并匹配库存', exact: true }),
++    ).toHaveCount(0);
++    await expect(
++      page.getByRole('button', { name: '手工出库单', exact: true }),
++    ).toHaveCount(0);
++
++    const formalSection = page
++      .getByRole('heading', { name: '导入正式出库清单', exact: true })
++      .locator('xpath=ancestor::section[1]');
++    const row = formalSection.locator('tbody tr').filter({ hasText: manifest.manifest_no });
++    await expect(row).toBeVisible({ timeout: 15000 });
++    await row.getByRole('button', { name: '查看', exact: true }).click();
++    await expect(page.getByRole('heading', {
++      name: `正式出库清单预览 · ${manifest.manifest_no}`,
++      exact: true,
++    })).toBeVisible();
++    await expect(
++      page.getByRole('button', { name: '确认并生成正式出库单', exact: true }),
++    ).toHaveCount(0);
++    await expect(
++      page.getByRole('link', { name: '下载原文件', exact: true }),
++    ).toBeVisible();
++  });
++}
++
+ function ticketSnapshots(items) {
+   return (items || [])
+     .map((row) => ({
+diff --git a/admin/src/components/QuarantineCreateModal.jsx b/admin/src/components/QuarantineCreateModal.jsx
+new file mode 100644
+index 0000000..befd27e
+--- /dev/null
++++ b/admin/src/components/QuarantineCreateModal.jsx
+@@ -0,0 +1,173 @@
++import { useState } from 'react';
++import { useTranslation } from 'react-i18next';
++import { api } from '../api.js';
++import Modal from './Modal.jsx';
++
++const REASON_MAX_CODE_POINTS = 500;
++const QUANTITY_PATTERN = /^\d+(\.\d{1,3})?$/;
++
++// Backend contract for POST /shipyard/inbound/tickets/<id>/quarantine (B88).
++// The raw backend `error` text is never rendered.
++const ERROR_KEY_BY_CODE = {
++  quarantine_quantity_invalid: 'shipyardInventory.quarantine.create.errors.quantityExceeds',
++  quarantine_would_empty_ticket: 'shipyardInventory.quarantine.create.errors.wouldEmpty',
++  quarantine_zone_missing: 'shipyardInventory.quarantine.create.errors.zoneMissing',
++  ticket_not_found: 'shipyardInventory.quarantine.create.errors.notFound',
++  role_forbidden: 'shipyardInventory.quarantine.create.errors.forbidden',
++};
++
++// B88: split an IN_STOCK/PARTIAL ticket into a new QUARANTINED ticket. The
++// backend remains the only judge of quantity, status and zone configuration;
++// the local checks only keep obvious mistakes from producing a request.
++export default function QuarantineCreateModal({
++  ticket,
++  onClose,
++  onCreated,
++}) {
++  const { t } = useTranslation();
++  const [quantity, setQuantity] = useState('');
++  const [reason, setReason] = useState('');
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState(false);
++
++  async function handleSubmit(event) {
++    event.preventDefault();
++    if (busy) return;
++
++    const quantityText = quantity.trim();
++    if (!quantityText) {
++      setError(t('shipyardInventory.quarantine.create.errors.quantityRequired'));
++      return;
++    }
++    if (!QUANTITY_PATTERN.test(quantityText)) {
++      setError(t('shipyardInventory.quarantine.create.errors.quantityInvalid'));
++      return;
++    }
++    const wanted = Number(quantityText);
++    const onHand = Number(ticket.on_hand_quantity);
++    if (!Number.isFinite(wanted) || wanted <= 0) {
++      setError(t('shipyardInventory.quarantine.create.errors.quantityInvalid'));
++      return;
++    }
++    if (Number.isFinite(onHand) && wanted > onHand) {
++      setError(t('shipyardInventory.quarantine.create.errors.quantityExceeds'));
++      return;
++    }
++    if (Number.isFinite(onHand) && wanted >= onHand) {
++      setError(t('shipyardInventory.quarantine.create.errors.wouldEmpty'));
++      return;
++    }
++
++    const trimmedReason = reason.trim();
++    if (!trimmedReason) {
++      setError(t('shipyardInventory.quarantine.create.errors.reasonRequired'));
++      return;
++    }
++    if (Array.from(trimmedReason).length > REASON_MAX_CODE_POINTS) {
++      setError(t('shipyardInventory.quarantine.errors.reasonTooLong'));
++      return;
++    }
++
++    setBusy(true);
++    setError('');
++    try {
++      const response = await api.post(
++        `/shipyard/inbound/tickets/${encodeURIComponent(ticket.ticket_id)}/quarantine`,
++        { quantity: wanted, reason: trimmedReason },
++      );
++      if (!response?.ok) {
++        let data = null;
++        try {
++          data = await response.json();
++        } catch {
++          data = null;
++        }
++        const key = data?.error ? ERROR_KEY_BY_CODE[data.error] : null;
++        setError(key
++          ? t(key)
++          : response?.status === 403
++            ? t('shipyardInventory.quarantine.create.errors.forbidden')
++            : t('shipyardInventory.quarantine.create.errors.generic'));
++        return;
++      }
++      const data = await response.json();
++      onCreated(data);
++    } catch {
++      setError(t('shipyardInventory.quarantine.create.errors.generic'));
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  return (
++    <Modal
++      title={t('shipyardInventory.quarantine.create.title', { ticketNo: ticket.ticket_no })}
++      onClose={busy ? undefined : onClose}
++      footer={(
++        <>
++          <button type="button" className="btn" onClick={onClose} disabled={busy}>
++            {t('common.cancel')}
++          </button>
++          <button
++            type="submit"
++            form="quarantine-create-form"
++            className="btn btn-primary"
++            disabled={busy}
++          >
++            {busy
++              ? t('shipyardInventory.quarantine.submitting')
++              : t('shipyardInventory.quarantine.create.submit')}
++          </button>
++        </>
++      )}
++    >
++      <form id="quarantine-create-form" onSubmit={handleSubmit}>
++        <p style={{ marginTop: 0 }}>
++          {t('shipyardInventory.quarantine.create.note')}
++        </p>
++
++        <div className="detail-grid detail-grid-2col">
++          <span className="detail-label">
++            {t('shipyardInventory.quarantine.create.ticketNo')}
++          </span>
++          <span className="mono">{ticket.ticket_no}</span>
++          <span className="detail-label">
++            {t('shipyardInventory.quarantine.create.onHand')}
++          </span>
++          <span>{ticket.on_hand_quantity}</span>
++        </div>
++
++        {error && (
++          <div role="alert" className="form-error">
++            {error}
++          </div>
++        )}
++
++        <label>
++          <span>{t('shipyardInventory.quarantine.create.quantity')}</span>
++          <input
++            type="number"
++            min="0"
++            step="0.001"
++            className="form-input"
++            aria-label={t('shipyardInventory.quarantine.create.quantity')}
++            placeholder={t('shipyardInventory.quarantine.create.quantityPlaceholder')}
++            value={quantity}
++            onChange={(event) => setQuantity(event.target.value)}
++          />
++        </label>
++
++        <label>
++          <span>{t('shipyardInventory.quarantine.create.reason')}</span>
++          <textarea
++            className="form-input"
++            aria-label={t('shipyardInventory.quarantine.create.reason')}
++            placeholder={t('shipyardInventory.quarantine.create.reasonPlaceholder')}
++            value={reason}
++            onChange={(event) => setReason(event.target.value)}
++          />
++        </label>
++      </form>
++    </Modal>
++  );
++}
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 06d7940..945ecdb 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -3453,6 +3453,30 @@
+       "submitPass": "Confirm return to stock",
+       "submitReject": "Confirm rejection",
+       "submitting": "Submitting…",
++      "create": {
++        "title": "Create quarantine ticket {{ticketNo}}",
++        "action": "Quarantine",
++        "note": "Quarantine splits the given quantity off the source ticket into a new ticket in the quarantine zone; it cannot be undone.",
++        "ticketNo": "Ticket",
++        "onHand": "On hand",
++        "quantity": "Quarantine quantity",
++        "quantityPlaceholder": "Enter the quantity to quarantine",
++        "reason": "Quarantine reason",
++        "reasonPlaceholder": "Enter the quarantine reason",
++        "submit": "Confirm quarantine",
++        "success": "Quarantine ticket {{ticketNo}} created.",
++        "errors": {
++          "quantityRequired": "A quarantine quantity is required → fill it in before submitting.",
++          "quantityInvalid": "The quarantine quantity must be greater than 0 with at most 3 decimals → fix it and try again.",
++          "quantityExceeds": "The quarantine quantity cannot exceed the on-hand quantity → fix it and try again.",
++          "wouldEmpty": "The whole ticket cannot be quarantined → leave some stock on the source ticket.",
++          "reasonRequired": "A quarantine reason is required → fill it in before submitting.",
++          "zoneMissing": "This warehouse has no quarantine zone → create a QUARANTINE zone in Data → Zones and add a bin.",
++          "notFound": "The ticket does not exist → refresh and try again.",
++          "forbidden": "Your account may not create quarantine tickets → ask an administrator for access.",
++          "generic": "Quarantine failed → try again."
++        }
++      },
+       "success": {
+         "pass": "The stock is back in normal stock.",
+         "reject": "The ticket was rejected back to the factory."
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 19f9461..143ddf3 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -3453,6 +3453,30 @@
+       "submitPass": "确认回库",
+       "submitReject": "确认退厂",
+       "submitting": "提交中…",
++      "create": {
++        "title": "创建隔离票 {{ticketNo}}",
++        "action": "隔离",
++        "note": "隔离会把指定数量从原票拆到隔离区的新票，提交后不可撤销。",
++        "ticketNo": "票号",
++        "onHand": "在库数量",
++        "quantity": "隔离数量",
++        "quantityPlaceholder": "输入要隔离的数量",
++        "reason": "隔离原因",
++        "reasonPlaceholder": "填写隔离原因",
++        "submit": "确认隔离",
++        "success": "已创建隔离票 {{ticketNo}}。",
++        "errors": {
++          "quantityRequired": "请填写隔离数量 → 补全后再提交。",
++          "quantityInvalid": "隔离数量必须是大于 0 的数字，最多 3 位小数 → 修改后再提交。",
++          "quantityExceeds": "隔离数量不能超过在库数量 → 修改后再提交。",
++          "wouldEmpty": "不能把整票都隔离 → 原票至少留一点。",
++          "reasonRequired": "请填写隔离原因 → 补全后再提交。",
++          "zoneMissing": "仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。",
++          "notFound": "票货不存在 → 刷新后重试。",
++          "forbidden": "当前账号没有创建隔离票的权限 → 联系管理员开通权限。",
++          "generic": "隔离失败 → 稍后重试。"
++        }
++      },
+       "success": {
+         "pass": "已合格回库。",
+         "reject": "已退厂。"
+diff --git a/admin/src/pages/ShipyardInventory.jsx b/admin/src/pages/ShipyardInventory.jsx
+index 0b47c20..0a839b7 100644
+--- a/admin/src/pages/ShipyardInventory.jsx
++++ b/admin/src/pages/ShipyardInventory.jsx
+@@ -4,6 +4,7 @@ import { api } from '../api.js';
+ import DataTable from '../components/DataTable.jsx';
+ import Modal from '../components/Modal.jsx';
+ import PageHeader from '../components/PageHeader.jsx';
++import QuarantineCreateModal from '../components/QuarantineCreateModal.jsx';
+ import QuarantineReleaseModal from '../components/QuarantineReleaseModal.jsx';
+ import ShipyardCountCreateModal from '../components/ShipyardCountCreateModal.jsx';
+ import ShipyardCountDetailModal from '../components/ShipyardCountDetailModal.jsx';
+@@ -108,6 +109,7 @@ export default function ShipyardInventory() {
+   const [summary, setSummary] = useState(null);
+   const [summaryLoading, setSummaryLoading] = useState(false);
+   const [summaryError, setSummaryError] = useState('');
++  const [summaryNonce, setSummaryNonce] = useState(0);
+ 
+   const [items, setItems] = useState([]);
+   const [total, setTotal] = useState(0);
+@@ -139,6 +141,8 @@ export default function ShipyardInventory() {
+   const [splitOpen, setSplitOpen] = useState(false);
+   // B67: one of the two quarantine exits, opened from a QUARANTINED row.
+   const [quarantineTarget, setQuarantineTarget] = useState(null);
++  // B88: create an isolated ticket from an IN_STOCK/PARTIAL row.
++  const [quarantineCreateTarget, setQuarantineCreateTarget] = useState(null);
+ 
+   // Batch move (B37). `selectedTicketIds` is kept in tick order on purpose:
+   // the first ticked ticket is the vessel anchor for "same vessel only".
+@@ -172,6 +176,7 @@ export default function ShipyardInventory() {
+     setDataWarehouseId(warehouseId);
+     setSummary(null);
+     setSummaryError('');
++    setSummaryNonce(0);
+     setItems([]);
+     setTotal(0);
+     setListError('');
+@@ -191,6 +196,7 @@ export default function ShipyardInventory() {
+     setNotice(null);
+     setDetailNonce(0);
+     setListNonce(0);
++    setQuarantineCreateTarget(null);
+     setCountsLimit(COUNT_PAGE_SIZE);
+     setCountsNonce(0);
+     setCountsData(null);
+@@ -279,7 +285,7 @@ export default function ShipyardInventory() {
+     return () => {
+       cancelled = true;
+     };
+-  }, [warehouseId, describeError, t]);
++  }, [warehouseId, summaryNonce, describeError, t]);
+ 
+   useEffect(() => {
+     if (!warehouseId) return undefined;
+@@ -506,6 +512,27 @@ export default function ShipyardInventory() {
+     setQuarantineTarget(null);
+   }
+ 
++  function openQuarantineCreate(ticket) {
++    if (!ticket?.ticket_id) return;
++    setQuarantineCreateTarget(ticket);
++  }
++
++  function closeQuarantineCreate() {
++    setQuarantineCreateTarget(null);
++  }
++
++  function handleQuarantineCreated(data) {
++    const newTicketNo = data?.quarantine?.ticket_no || '—';
++    setQuarantineCreateTarget(null);
++    setNotice({
++      type: 'success',
++      message: t('shipyardInventory.quarantine.create.success', { ticketNo: newTicketNo }),
++    });
++    setListNonce((value) => value + 1);
++    setSummaryNonce((value) => value + 1);
++    if (detailTicketId) setDetailNonce((value) => value + 1);
++  }
++
+   function handleQuarantineReleased(decision) {
+     setQuarantineTarget(null);
+     setNotice({
+@@ -515,6 +542,7 @@ export default function ShipyardInventory() {
+         : t('shipyardInventory.quarantine.success.pass'),
+     });
+     setListNonce((value) => value + 1);
++    setSummaryNonce((value) => value + 1);
+     // The ticket can be open in the detail modal behind the release dialog;
+     // reload it so the status (and the move button) match the release.
+     if (detailTicketId) setDetailNonce((value) => value + 1);
+@@ -737,33 +765,53 @@ export default function ShipyardInventory() {
+       render: (row) => formatDateTime(row.created_at),
+     },
+     // B67 / D-38: the two quality-control exits, only on quarantined rows.
++    // B88: IN_STOCK/PARTIAL rows get the create-quarantine entry here.
+     ...(canQuarantine ? [{
+       key: 'quarantine_actions',
+       label: t('shipyardInventory.quarantine.column'),
+-      render: (row) => (row.status === 'QUARANTINED' ? (
+-        <div style={{ display: 'flex', gap: 4 }}>
+-          <button
+-            type="button"
+-            className="btn btn-sm"
+-            onClick={(event) => {
+-              event.stopPropagation();
+-              openQuarantine(row, 'PASS');
+-            }}
+-          >
+-            {t('shipyardInventory.quarantine.pass')}
+-          </button>
+-          <button
+-            type="button"
+-            className="btn btn-sm"
+-            onClick={(event) => {
+-              event.stopPropagation();
+-              openQuarantine(row, 'REJECT');
+-            }}
+-          >
+-            {t('shipyardInventory.quarantine.reject')}
+-          </button>
+-        </div>
+-      ) : null),
++      render: (row) => {
++        if (row.status === 'QUARANTINED') {
++          return (
++            <div style={{ display: 'flex', gap: 4 }}>
++              <button
++                type="button"
++                className="btn btn-sm"
++                onClick={(event) => {
++                  event.stopPropagation();
++                  openQuarantine(row, 'PASS');
++                }}
++              >
++                {t('shipyardInventory.quarantine.pass')}
++              </button>
++              <button
++                type="button"
++                className="btn btn-sm"
++                onClick={(event) => {
++                  event.stopPropagation();
++                  openQuarantine(row, 'REJECT');
++                }}
++              >
++                {t('shipyardInventory.quarantine.reject')}
++              </button>
++            </div>
++          );
++        }
++        if (MOVEABLE_STATUSES.includes(row.status)) {
++          return (
++            <button
++              type="button"
++              className="btn btn-sm"
++              onClick={(event) => {
++                event.stopPropagation();
++                openQuarantineCreate(row);
++              }}
++            >
++              {t('shipyardInventory.quarantine.create.action')}
++            </button>
++          );
++        }
++        return null;
++      },
+     }] : []),
+   ];
+ 
+@@ -1258,6 +1306,14 @@ export default function ShipyardInventory() {
+         />
+       )}
+ 
++      {quarantineCreateTarget && (
++        <QuarantineCreateModal
++          ticket={quarantineCreateTarget}
++          onClose={closeQuarantineCreate}
++          onCreated={handleQuarantineCreated}
++        />
++      )}
++
+       {batchMoveOpen && batchTickets.length > 0 && (
+         <TicketBatchMoveModal
+           warehouseId={warehouseId}
+diff --git a/admin/src/pages/ShipyardOutbound.jsx b/admin/src/pages/ShipyardOutbound.jsx
+index 2396459..1eefca4 100644
+--- a/admin/src/pages/ShipyardOutbound.jsx
++++ b/admin/src/pages/ShipyardOutbound.jsx
+@@ -929,59 +929,63 @@ export default function ShipyardOutbound() {
+             </button>
+           )}
+         </div>
+-        <div className="shipyard-actions shipyard-formal-meta">
+-          <label>
+-            <span>{t('shipyardOutbound.formal.factoryShipmentNoLabel')}</span>
+-            <input
+-              className="input"
+-              value={factoryShipmentNo}
+-              onChange={(event) => setFactoryShipmentNo(event.target.value)}
+-              placeholder={t('shipyardOutbound.formal.factoryShipmentNoPlaceholder')}
+-            />
+-          </label>
+-        </div>
+-        <div
+-          className={`shipyard-dropzone${formalDragging ? ' is-dragging' : ''}`}
+-          onDragEnter={(event) => {
+-            event.preventDefault();
+-            setFormalDragging(true);
+-          }}
+-          onDragOver={(event) => event.preventDefault()}
+-          onDragLeave={(event) => {
+-            event.preventDefault();
+-            setFormalDragging(false);
+-          }}
+-          onDrop={(event) => {
+-            event.preventDefault();
+-            setFormalDragging(false);
+-            acceptFormalFile(event.dataTransfer.files?.[0]);
+-          }}
+-        >
+-          <input
+-            ref={formalFileRef}
+-            id="shipyard-formal-outbound-file"
+-            type="file"
+-            accept=".xlsx"
+-            onChange={(event) => acceptFormalFile(event.target.files?.[0])}
+-          />
+-          <label htmlFor="shipyard-formal-outbound-file">
+-            <strong>
+-              {selectedFormalFile
+-                ? selectedFormalFile.name
+-                : t('shipyardOutbound.formal.dropHint')}
+-            </strong>
+-            <span>{t('shipyardOutbound.formal.templateHint')}</span>
+-          </label>
+-          <button
+-            className="btn btn-primary"
+-            onClick={uploadFormalManifest}
+-            disabled={!selectedFormalFile || busy === 'formal-upload'}
+-          >
+-            {busy === 'formal-upload'
+-              ? t('shipyardOutbound.formal.uploading')
+-              : t('shipyardOutbound.formal.upload')}
+-          </button>
+-        </div>
++        {canWrite && (
++          <>
++            <div className="shipyard-actions shipyard-formal-meta">
++              <label>
++                <span>{t('shipyardOutbound.formal.factoryShipmentNoLabel')}</span>
++                <input
++                  className="input"
++                  value={factoryShipmentNo}
++                  onChange={(event) => setFactoryShipmentNo(event.target.value)}
++                  placeholder={t('shipyardOutbound.formal.factoryShipmentNoPlaceholder')}
++                />
++              </label>
++            </div>
++            <div
++              className={`shipyard-dropzone${formalDragging ? ' is-dragging' : ''}`}
++              onDragEnter={(event) => {
++                event.preventDefault();
++                setFormalDragging(true);
++              }}
++              onDragOver={(event) => event.preventDefault()}
++              onDragLeave={(event) => {
++                event.preventDefault();
++                setFormalDragging(false);
++              }}
++              onDrop={(event) => {
++                event.preventDefault();
++                setFormalDragging(false);
++                acceptFormalFile(event.dataTransfer.files?.[0]);
++              }}
++            >
++              <input
++                ref={formalFileRef}
++                id="shipyard-formal-outbound-file"
++                type="file"
++                accept=".xlsx"
++                onChange={(event) => acceptFormalFile(event.target.files?.[0])}
++              />
++              <label htmlFor="shipyard-formal-outbound-file">
++                <strong>
++                  {selectedFormalFile
++                    ? selectedFormalFile.name
++                    : t('shipyardOutbound.formal.dropHint')}
++                </strong>
++                <span>{t('shipyardOutbound.formal.templateHint')}</span>
++              </label>
++              <button
++                className="btn btn-primary"
++                onClick={uploadFormalManifest}
++                disabled={!selectedFormalFile || busy === 'formal-upload'}
++              >
++                {busy === 'formal-upload'
++                  ? t('shipyardOutbound.formal.uploading')
++                  : t('shipyardOutbound.formal.upload')}
++              </button>
++            </div>
++          </>
++        )}
+ 
+         <div className="table-wrap shipyard-table-wrap">
+           <table>
+@@ -1120,7 +1124,7 @@ export default function ShipyardOutbound() {
+                     {t('shipyardOutbound.change.action')}
+                   </button>
+               )}
+-              {selectedFormal.manifest.status === 'PARSED' && (
++              {selectedFormal.manifest.status === 'PARSED' && canWrite && (
+                 <button
+                   className="btn btn-primary"
+                   onClick={confirmFormalManifest}
+diff --git a/admin/src/test/shipyard-inventory.test.jsx b/admin/src/test/shipyard-inventory.test.jsx
+index 38da41e..2db360d 100644
+--- a/admin/src/test/shipyard-inventory.test.jsx
++++ b/admin/src/test/shipyard-inventory.test.jsx
+@@ -1568,6 +1568,163 @@ describe('ShipyardInventory temporary storage', () => {
+   });
+ });
+ 
++describe('ShipyardInventory quarantine creation (B88)', () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    warehouseState.warehouseId = 1;
++    authState.role = 'ADMIN';
++    window.localStorage.clear();
++    await i18n.changeLanguage('zh-CN');
++  });
++
++  function summaryPathCalls() {
++    return api.get.mock.calls
++      .map((call) => call[0])
++      .filter((path) => String(path).startsWith('/shipyard/inventory/summary?'));
++  }
++
++  async function openCreateDialog(ticket = ticketPayload) {
++    mockApi({ items: [ticket], total: 1 });
++    await renderLoaded();
++    const row = screen.getByText(ticket.ticket_no).closest('tr');
++    fireEvent.click(within(row).getByRole('button', { name: '隔离' }));
++    const heading = await screen.findByRole('heading', {
++      name: `创建隔离票 ${ticket.ticket_no}`,
++    });
++    return heading.closest('.modal');
++  }
++
++  for (const role of ['ADMIN', 'SHIPYARD_MANAGER']) {
++    it(`${role} 在可隔离行看到「隔离」`, async () => {
++      authState.role = role;
++      mockApi({ items: [ticketPayload], total: 1 });
++      await renderLoaded();
++
++      const row = screen.getByText('TK-001').closest('tr');
++      expect(within(row).getByRole('button', { name: '隔离' })).toBeInTheDocument();
++    });
++  }
++
++  for (const role of ['VIEWER', 'OUTBOUND']) {
++    it(`${role} 看不到隔离处置列与隔离入口`, async () => {
++      authState.role = role;
++      mockApi({ items: [ticketPayload], total: 1 });
++      await renderLoaded();
++
++      expect(screen.queryByText('隔离处置')).toBeNull();
++      expect(screen.queryByRole('button', { name: '隔离' })).toBeNull();
++    });
++  }
++
++  it('只有 IN_STOCK/PARTIAL 行提供隔离入口，其他状态不提供', async () => {
++    const inStock = { ...ticketPayload, ticket_id: 't-stock', ticket_no: 'TK-STOCK', status: 'IN_STOCK' };
++    const expected = { ...ticketPayload, ticket_id: 't-exp', ticket_no: 'TK-EXP', status: 'EXPECTED' };
++    mockApi({ items: [inStock, expected], total: 2 });
++    await renderLoaded();
++
++    const stockRow = screen.getByText('TK-STOCK').closest('tr');
++    expect(within(stockRow).getByRole('button', { name: '隔离' })).toBeInTheDocument();
++    const expectedRow = screen.getByText('TK-EXP').closest('tr');
++    expect(within(expectedRow).queryByRole('button', { name: '隔离' })).toBeNull();
++  });
++
++  it('弹窗显示票号与在库数量，空数量/非法数量/超过在库/拆空/空原因都在本地拦住', async () => {
++    const dialog = await openCreateDialog();
++    expect(within(dialog).getByText('TK-001')).toBeInTheDocument();
++    expect(within(dialog).getByText('6.000')).toBeInTheDocument();
++
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++    expect(await within(dialog).findByText('请填写隔离数量 → 补全后再提交。'))
++      .toBeInTheDocument();
++    expect(api.post).not.toHaveBeenCalled();
++
++    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '0' } });
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++    expect(await within(dialog).findByText(
++      '隔离数量必须是大于 0 的数字，最多 3 位小数 → 修改后再提交。',
++    )).toBeInTheDocument();
++    expect(api.post).not.toHaveBeenCalled();
++
++    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '7' } });
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++    expect(await within(dialog).findByText(
++      '隔离数量不能超过在库数量 → 修改后再提交。',
++    )).toBeInTheDocument();
++    expect(api.post).not.toHaveBeenCalled();
++
++    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '6' } });
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++    expect(await within(dialog).findByText(
++      '不能把整票都隔离 → 原票至少留一点。',
++    )).toBeInTheDocument();
++    expect(api.post).not.toHaveBeenCalled();
++
++    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '1' } });
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++    expect(await within(dialog).findByText('请填写隔离原因 → 补全后再提交。'))
++      .toBeInTheDocument();
++    expect(api.post).not.toHaveBeenCalled();
++
++    fireEvent.change(within(dialog).getByLabelText('隔离原因'), {
++      target: { value: '原'.repeat(501) },
++    });
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++    expect(await within(dialog).findByText(
++      '处置原因不能超过 500 个字符 → 删减后重试。',
++    )).toBeInTheDocument();
++    expect(api.post).not.toHaveBeenCalled();
++  });
++
++  it('提交路径与 body 正确，成功后关闭弹窗、提示新票号并刷新列表与看板汇总', async () => {
++    const dialog = await openCreateDialog();
++    const listBefore = listPathCalls().length;
++    const summaryBefore = summaryPathCalls().length;
++    api.post.mockResolvedValueOnce(okPost({
++      quarantine: { ticket_no: 'TK-Q-NEW', status: 'QUARANTINED' },
++      ticket: { ticket_id: 't-1', status: 'IN_STOCK' },
++      pallet: {},
++    }));
++
++    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '1.5' } });
++    fireEvent.change(within(dialog).getByLabelText('隔离原因'), {
++      target: { value: '  外观划伤  ' },
++    });
++    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++
++    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
++    expect(api.post.mock.calls[0]).toEqual([
++      '/shipyard/inbound/tickets/t-1/quarantine',
++      { quantity: 1.5, reason: '外观划伤' },
++    ]);
++    expect(await screen.findByText('已创建隔离票 TK-Q-NEW。')).toBeInTheDocument();
++    expect(screen.queryByRole('heading', { name: '创建隔离票 TK-001' })).toBeNull();
++    await waitFor(() => expect(listPathCalls().length).toBeGreaterThan(listBefore));
++    await waitFor(() => expect(summaryPathCalls().length).toBeGreaterThan(summaryBefore));
++  });
++
++  it('各错误码使用本地文案，不回显后端原文', async () => {
++    const dialog = await openCreateDialog();
++    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '1' } });
++    fireEvent.change(within(dialog).getByLabelText('隔离原因'), {
++      target: { value: '外观划伤' },
++    });
++    const cases = [
++      ['quarantine_quantity_invalid', 400, '隔离数量不能超过在库数量 → 修改后再提交。'],
++      ['quarantine_would_empty_ticket', 400, '不能把整票都隔离 → 原票至少留一点。'],
++      ['quarantine_zone_missing', 409, '仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。'],
++      ['ticket_not_found', 404, '票货不存在 → 刷新后重试。'],
++      ['role_forbidden', 403, '当前账号没有创建隔离票的权限 → 联系管理员开通权限。'],
++      ['unexpected_backend_error', 500, '隔离失败 → 稍后重试。'],
++    ];
++    for (const [code, status, expected] of cases) {
++      api.post.mockResolvedValueOnce(failedPost(code, status));
++      fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
++      expect(await within(dialog).findByText(expected)).toBeInTheDocument();
++      expect(within(dialog).queryByText(code)).toBeNull();
++    }
++  });
++});
++
+ describe('ShipyardInventory ticket split', () => {
+   beforeEach(async () => {
+     vi.clearAllMocks();
+diff --git a/admin/src/test/shipyard-outbound.test.jsx b/admin/src/test/shipyard-outbound.test.jsx
+index 46ff8cc..a81545c 100644
+--- a/admin/src/test/shipyard-outbound.test.jsx
++++ b/admin/src/test/shipyard-outbound.test.jsx
+@@ -1101,6 +1101,40 @@ describe('ShipyardOutbound', () => {
+     expect(screen.queryByRole('button', { name: '手工出库单' })).toBeNull();
+   });
+ 
++  for (const role of ['OUTBOUND', 'VIEWER']) {
++    it(`B88 ${role} 看不到正式出库上传区与确认按钮，仍可查看清单详情`, async () => {
++      mockRole.role = role;
++      vi.mocked(api.get).mockImplementation((path) => {
++        if (path.endsWith('/formal-manifests/formal-1')) {
++          return okJson(formalDetail);
++        }
++        if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
++          return okJson({ manifests: [formalDetail.manifest] });
++        }
++        if (path.includes('/outbound/orders')) return okJson(formalOrders);
++        if (path.includes('/outbound/reversals?')) {
++          return okJson({ items: [], total: 0 });
++        }
++        return okJson({});
++      });
++      const { container } = render(<ShipyardOutbound />);
++
++      expect(await screen.findByText('导入正式出库清单')).toBeInTheDocument();
++      expect(container.querySelector('.shipyard-dropzone')).toBeNull();
++      expect(container.querySelector('#shipyard-formal-outbound-file')).toBeNull();
++      expect(screen.queryByRole('button', { name: '识别并匹配库存' })).toBeNull();
++      expect(screen.queryByRole('button', { name: '手工出库单' })).toBeNull();
++
++      fireEvent.click(await screen.findByRole('button', { name: '查看' }));
++      expect(await screen.findByRole('heading', {
++        name: `正式出库清单预览 · ${formalDetail.manifest.manifest_no}`,
++      })).toBeInTheDocument();
++      expect(screen.getByText('MAT-001')).toBeInTheDocument();
++      expect(screen.queryByRole('button', { name: '确认并生成正式出库单' })).toBeNull();
++      expect(screen.getByRole('link', { name: '下载原文件' })).toBeInTheDocument();
++    });
++  }
++
+   it('manifest_no 有值时发送，未填的可选字段不出现在 body', async () => {
+     const detail = manualDetailFixture({
+       manifestId: 'manual-optional',

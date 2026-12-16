@@ -1,0 +1,28 @@
+B88 管理端只读角色入口收口 + 隔离票创建入口（F88）
+
+base commit : 29125bc (B87 evidence; admin 48/497; E2E 17; i18n 2,833)
+code commit : 4796489
+
+Unit tests  : npm test (Node 20.19.0) -> 48 files / 507 passed
+              inventory suite 76 passed (B88 new: visibility, validation, success refresh, error mapping)
+              outbound suite 87 passed (B88 new: OUTBOUND/VIEWER upload + preview confirm gates)
+ESLint      : changed JS files (src + e2e) exit 0, 0 findings
+i18n        : zh-CN 2853 / en 2853 / key parity diff 0 (20 new keys, no removals)
+
+Build       : JS  index-C5yzVI0q.js    780757 bytes  sha256 c49ba021646232efde083b52c77ca8c3aeb5c870f52fb1a0f397d6b2f84d389a
+              CSS index-CQ8BAaPH.css   25068 bytes   sha256 02f4d34c99201f7a65b6352165ba0f01b56c65c745ef98f137a0454d9f251287
+Deploy      : sentry-admin rebuilt; 8090 served JS/CSS names, lengths and SHA256 match local admin/dist
+
+E2E         : tools/e2e_ui/run.ps1 -Mode host -> 21 passed (host fallback)
+              backup/restore verified on 8 key row counts
+              B88 new cases: ADMIN create quarantine -> pass to stock; missing quarantine zone message;
+              OUTBOUND/VIEWER hidden upload area + confirm button while list/preview remain readable
+UI flows    : create modal shows ticket no + on-hand quantity; success notice names the new QUARANTINED ticket;
+              source ticket on-hand decreased; new ticket can use existing pass-to-stock;
+              missing zone shows the localized guidance and leaves the ticket unchanged
+
+Evidence    : docs/evidence/88/ (tests, build, deploy, E2E, lint, assets, i18n, diff, scope,
+              summary, 5 screenshots + create/missing-zone metrics)
+Boundary    : only admin pages/components/tests/i18n/E2E and docs/evidence/88;
+              no backend/API/permission model/other pages/migration/dependency change,
+              no STATUS.md change, not pushed.

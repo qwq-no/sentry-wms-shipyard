@@ -1,0 +1,37 @@
+B88 scope
+
+base commit: 29125bc (B87 evidence; admin 48 files / 497 tests; E2E 17; i18n 2,833)
+code commit: 4796489
+
+diffstat (4796489^..4796489):
+ admin/e2e/api.js                               |  70 +++++++++
+ admin/e2e/inventory-quarantine.spec.js         | 203 +++++++++++++++++++++++++
+ admin/e2e/roles.spec.js                        |  51 +++++++
+ admin/src/components/QuarantineCreateModal.jsx | 173 +++++++++++++++++++++
+ admin/src/i18n/en.json                         |  24 +++
+ admin/src/i18n/zh-CN.json                      |  24 +++
+ admin/src/pages/ShipyardInventory.jsx          | 106 ++++++++++---
+ admin/src/pages/ShipyardOutbound.jsx           | 112 +++++++-------
+ admin/src/test/shipyard-inventory.test.jsx     | 157 +++++++++++++++++++
+ admin/src/test/shipyard-outbound.test.jsx      |  34 +++++
+ 10 files changed, 875 insertions(+), 79 deletions(-)
+
+Product changes:
+- admin/src/pages/ShipyardOutbound.jsx: hide the formal upload area (factory shipment no input, dropzone, file input, upload button) and the PARSED confirm button without canWrite
+- admin/src/pages/ShipyardInventory.jsx: add the create-quarantine entry on IN_STOCK/PARTIAL rows, refresh list and board summary after create/release
+- admin/src/components/QuarantineCreateModal.jsx: new create-quarantine modal with local quantity/reason checks and localized error codes
+- admin/src/i18n/zh-CN.json, admin/src/i18n/en.json: add 20 matching quarantine-create keys
+
+Test changes:
+- admin/src/test/shipyard-inventory.test.jsx: 8 new quarantine-create tests (visibility, validation, success refresh, localized errors)
+- admin/src/test/shipyard-outbound.test.jsx: 2 new read-only upload/preview gate tests
+- admin/e2e/inventory-quarantine.spec.js: new create + pass-to-stock and missing-quarantine-zone UI E2E
+- admin/e2e/roles.spec.js: 2 new read-only outbound upload/preview gate E2E
+- admin/e2e/api.js: helper for a PARSED manual manifest and temporary quarantine-zone toggling
+
+Evidence (not part of the code commit):
+- docs/evidence/88/: tests/build/E2E/deploy/lint logs, asset hashes, i18n counts, diff, scope, summary, screenshots and metrics
+
+Boundaries:
+- No backend/API/permission model/other pages/migration/dependency changes.
+- No STATUS.md change. Not pushed.
