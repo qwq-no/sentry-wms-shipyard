@@ -72,7 +72,8 @@
     "audit-log": "Audit log",
     "imports": "Import",
     "integrations": "Integrations",
-    "settings": "Settings"
+    "settings": "Settings",
+    "noAvailablePages": "This account has no available admin pages. Please use the mini program to work."
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",

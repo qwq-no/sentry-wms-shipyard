@@ -20,13 +20,47 @@ const SIDEBAR_LINKS = {
   outbound: '船厂正式出库',
   inboundImport: '船厂入库导入',
   acceptance: '到货验收单',
-  inboundActivity: '入库动态',
   settings: '船号与区域配置',
   auditLog: '审计日志',
+  users: '用户',
   masterData: '基础数据',
 };
 
-// B75 role facts from the task book: visible/absent links per seeded account.
+// B86: legacy WMS navigation labels must never render for any role.
+const HIDDEN_LEGACY_LINKS = [
+  '仪表盘',
+  '库存',
+  '盘点',
+  '盘点审批',
+  '采购订单',
+  '收货',
+  '上架',
+  '销售订单',
+  '收银销售',
+  '风险订单',
+  '缺货补单',
+  '拣货单',
+  '退货',
+  '拣货批次',
+  '商品',
+  '供应商',
+  '库存调整',
+  '库存调拨',
+  '调拨单',
+  'API 令牌',
+  '入库动态',
+  '消费组',
+  'Webhook',
+  '渠道',
+  '通知',
+  '导入',
+  '集成',
+  '设置',
+];
+
+// B86 role facts: visible/absent links per seeded account after hiding the
+// legacy WMS pages. RECEIVER keeps only the old inbound dashboard grant, so it
+// has no whitelisted admin page and sees the no-access message instead.
 const ROLE_CASES = [
   {
     role: 'admin',
@@ -36,12 +70,13 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.outbound,
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.acceptance,
-      SIDEBAR_LINKS.inboundActivity,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.auditLog,
+      SIDEBAR_LINKS.users,
       SIDEBAR_LINKS.masterData,
     ],
     hidden: [],
+    noPages: false,
   },
   {
     role: 'manager',
@@ -51,25 +86,17 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.outbound,
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.acceptance,
-      SIDEBAR_LINKS.inboundActivity,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.auditLog,
     ],
-    hidden: [SIDEBAR_LINKS.masterData],
+    hidden: [SIDEBAR_LINKS.users, SIDEBAR_LINKS.masterData],
+    noPages: false,
   },
   {
     role: 'receiver',
-    visible: [SIDEBAR_LINKS.inboundActivity],
-    hidden: [
-      SIDEBAR_LINKS.inventory,
-      SIDEBAR_LINKS.reports,
-      SIDEBAR_LINKS.outbound,
-      SIDEBAR_LINKS.inboundImport,
-      SIDEBAR_LINKS.acceptance,
-      SIDEBAR_LINKS.settings,
-      SIDEBAR_LINKS.auditLog,
-      SIDEBAR_LINKS.masterData,
-    ],
+    visible: [],
+    hidden: Object.values(SIDEBAR_LINKS),
+    noPages: true,
   },
   {
     role: 'outbound',
@@ -78,18 +105,18 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.reports,
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.acceptance,
-      SIDEBAR_LINKS.inboundActivity,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.auditLog,
+      SIDEBAR_LINKS.users,
       SIDEBAR_LINKS.masterData,
     ],
+    noPages: false,
   },
   {
     role: 'viewer',
     visible: [
       SIDEBAR_LINKS.inventory,
       SIDEBAR_LINKS.outbound,
-      SIDEBAR_LINKS.inboundActivity,
       SIDEBAR_LINKS.auditLog,
     ],
     hidden: [
@@ -97,8 +124,10 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.acceptance,
       SIDEBAR_LINKS.settings,
+      SIDEBAR_LINKS.users,
       SIDEBAR_LINKS.masterData,
     ],
+    noPages: false,
   },
 ];
 
@@ -187,18 +216,55 @@ async function openOrderDetail(page, orderNo) {
 for (const roleCase of ROLE_CASES) {
   test(`角色 ${roleCase.role}：真实登录、仓库选择器与侧栏门禁`, async ({ page }) => {
     await loginFresh(page, roleCase.role);
-    await expect(page).toHaveURL(/\/$/);
+    if (roleCase.noPages) {
+      await expect(page).toHaveURL(/\/$/);
+      await expect(
+        page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', { exact: true }),
+      ).toBeVisible();
+    } else {
+      // B86 default landing: the first whitelisted page (all these roles
+      // can read Shipyard Inventory).
+      await expect(page).toHaveURL(/\/shipyard-inventory$/);
+      await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
+        .toBeVisible();
+    }
     await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
     await expect(page.locator('span.topbar-wh-picker')).toContainText('APT-LAB');
 
     for (const name of roleCase.visible) {
       await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
     }
-    for (const name of roleCase.hidden) {
+    for (const name of [...roleCase.hidden, ...HIDDEN_LEGACY_LINKS]) {
       await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
     }
   });
 }
+
+test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async ({ page }) => {
+  await loginFresh(page, 'manager');
+
+  const hiddenPaths = [
+    { path: '/sales-orders', role: 'heading', name: '销售单' },
+    { path: '/cycle-counts', role: 'button', name: '新建盘点' },
+    { path: '/settings', role: 'heading', name: '设置' },
+    { path: '/inventory', role: 'heading', name: '库存' },
+    { path: '/data/preferred-bins', role: 'heading', name: '首选库位' },
+    { path: '/picking-tickets/print-all' },
+    { path: '/returns/rma' },
+  ];
+
+  for (const hidden of hiddenPaths) {
+    await page.goto(hidden.path);
+    await expect(page).toHaveURL(/\/shipyard-inventory$/);
+    await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
+      .toBeVisible();
+    if (hidden.role) {
+      await expect(
+        page.getByRole(hidden.role, { name: hidden.name, exact: true }),
+      ).toHaveCount(0);
+    }
+  }
+});
 
 for (const role of ['outbound', 'viewer']) {
   test(`写入口门禁：${role.toUpperCase()} 无拆票/撤销装车/退回入库`, async ({ page }) => {

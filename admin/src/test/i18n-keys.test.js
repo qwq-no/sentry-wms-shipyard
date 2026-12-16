@@ -199,3 +199,14 @@ describe('B84 zh-CN 用户文案清理', () => {
     expect(zh.nav.fraud).not.toContain('反欺诈');
   });
 });
+
+describe('B86 无可用管理端页面提示', () => {
+  it('中英文案同步且中文与任务书一致', () => {
+    expect(zh.nav.noAvailablePages).toBe(
+      '当前账号没有可用的管理端页面，请使用小程序作业。',
+    );
+    expect(en.nav.noAvailablePages).toBe(
+      'This account has no available admin pages. Please use the mini program to work.',
+    );
+  });
+});

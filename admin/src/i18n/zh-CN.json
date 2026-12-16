@@ -72,7 +72,8 @@
     "audit-log": "审计日志",
     "imports": "导入",
     "integrations": "集成",
-    "settings": "设置"
+    "settings": "设置",
+    "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",

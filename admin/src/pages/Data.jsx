@@ -2,11 +2,10 @@ import { NavLink, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth.jsx';
 
-// Warehouse-layout pages (Warehouses / Bins / Zones / Preferred Bins)
-// consolidated under a single /data parent with a tab strip. The
-// sub-pages render as Outlet children so each one keeps its own
-// PageHeader + state without any changes; the only new chrome is the
-// tab strip below.
+// Warehouse-layout pages (Warehouses / Bins / Zones) consolidated under a
+// single /data parent with a tab strip. The sub-pages render as Outlet
+// children so each one keeps its own PageHeader + state without any changes;
+// the only new chrome is the tab strip below. B86 hides Preferred Bins.
 //
 // Per-tab grants honor the existing page_keys so a USER with only
 // 'bins' sees the bins tab and is redirected to it on /data. ADMIN
@@ -17,7 +16,6 @@ const TABS = [
   { to: 'warehouses', labelKey: 'data.tabs.warehouses', pageKey: 'warehouses' },
   { to: 'bins', labelKey: 'data.tabs.bins', pageKey: 'bins' },
   { to: 'zones', labelKey: 'data.tabs.zones', pageKey: 'zones' },
-  { to: 'preferred-bins', labelKey: 'data.tabs.preferredBins', pageKey: 'preferred-bins' },
 ];
 
 export default function Data() {

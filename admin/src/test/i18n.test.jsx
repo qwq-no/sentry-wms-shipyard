@@ -62,7 +62,7 @@ describe('i18n shell', () => {
   it('defaults to Chinese and syncs <html lang>', async () => {
     renderShell();
 
-    expect(await screen.findByText('仪表盘')).toBeInTheDocument();
+    expect(await screen.findByText('船厂库存看板')).toBeInTheDocument();
     expect(screen.getByText('船厂正式出库')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('搜索商品、库位、订单…')).toBeInTheDocument();
     expect(i18n.language).toBe('zh-CN');
@@ -72,13 +72,13 @@ describe('i18n shell', () => {
   it('switches the shell to English and persists the choice', async () => {
     const view = renderShell();
 
-    await screen.findByText('仪表盘');
+    await screen.findByText('船厂库存看板');
 
     fireEvent.click(screen.getByRole('button', { name: '语言' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'English' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Dashboard')).toBeInTheDocument();
+      expect(screen.getByText('Shipyard Inventory')).toBeInTheDocument();
     });
     expect(screen.getByText('Shipyard Outbound')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Search items, bins, orders...')).toBeInTheDocument();
@@ -94,17 +94,17 @@ describe('i18n shell', () => {
 
   it('switches back to Chinese', async () => {
     renderShell();
-    await screen.findByText('仪表盘');
+    await screen.findByText('船厂库存看板');
 
     fireEvent.click(screen.getByRole('button', { name: '语言' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'English' }));
-    await screen.findByText('Dashboard');
+    await screen.findByText('Shipyard Inventory');
 
     fireEvent.click(screen.getByRole('button', { name: 'Language' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '中文' }));
 
     await waitFor(() => {
-      expect(screen.getByText('仪表盘')).toBeInTheDocument();
+      expect(screen.getByText('船厂库存看板')).toBeInTheDocument();
     });
     expect(screen.getByPlaceholderText('搜索商品、库位、订单…')).toBeInTheDocument();
     expect(i18n.language).toBe('zh-CN');
