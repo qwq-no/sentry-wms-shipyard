@@ -1,0 +1,15 @@
+B82 scope
+
+base: 3392405
+code commit:
+6d601e4 feat(miniprogram): 收货清单按清单状态分类并补测试（B82）
+
+current git status --short:
+?? docs/evidence/82/
+
+code diffstat since base:
+ miniprogram/pages/receive/index.js           |  62 ++++++++-
+ miniprogram/pages/receive/index.wxml         |  37 ++++-
+ miniprogram/pages/receive/index.wxss         |  24 ++++
+ miniprogram/tests/receive-categories.test.js | 194 +++++++++++++++++++++++++++
+ 4 files changed, 313 insertions(+), 4 deletions(-)

@@ -1,0 +1,41 @@
+B82 小程序模拟器复核（2026-12-16，Asia/Shanghai）
+项目：sentry-wms-shipyard/miniprogram
+AppID：wxc0ef75fa9d1e6bdb（测试 AppID）
+账号：demo_shipyard_receiver（凭据与鉴权头已省略）
+
+1) 默认分类
+- 刷新后进入收货页，区标题为「到货清单」，5 个分类依次为
+  待收货 / 部分到货 / 待确认 / 已到齐 / 已作废，默认选中「待收货」。
+- 页面 data：category = "confirmed"；manifests 仍为完整 17 条
+  （CLOSED 7、CONFIRMED 4、PARSED 3、PARTIAL 3、VOID 0）；
+  visibleManifests 为其中 4 条，状态全部为 CONFIRMED，卡片显示「待收货」。
+- 截图：docs/evidence/82/82-confirmed.jpg
+
+2) 切换分类
+- 点击「部分到货」：category = "partial"，visibleManifests 3 条，全部 PARTIAL；
+  截图：docs/evidence/82/82-partial.jpg
+- 点击「待确认」：category = "parsed"，visibleManifests 3 条，全部 PARSED；
+  截图：docs/evidence/82/82-parsed.jpg
+- 点击「已到齐」：category = "closed"，visibleManifests 7 条，全部 CLOSED；
+  截图：docs/evidence/82/82-closed.jpg
+- 点击「已作废」：category = "void"，visibleManifests 为空，空态为
+  「当前没有已作废清单」；截图：docs/evidence/82/82-void-empty.jpg
+- 开发库 VOID 记录为 0，模拟器未出现已作废卡片；VOID →「已作废」的映射由
+  receive-categories.test.js 的「each category only shows its own manifest status」覆盖，
+  不会直接显示裸码 VOID。
+
+3) 汇总与详情
+- 未到货汇总正常（未到票数 9、未到件数 69、部分到行数 3、逾期未到 0）。
+- 点击默认分类第一条清单，打开 IN-B39-EVID-844B624E，票货任务正常展开；
+  截图：docs/evidence/82/82-detail.jpg
+- 切到「部分到货」后，selectedManifestId 仍为 opened manifest，
+  selectedManifest 未被清空，当前选中清单保持；截图：
+  docs/evidence/82/82-switch-retains-selection.jpg
+
+4) 接口与日志
+- 收货页接口仍为现有接口：
+  GET /api/shipyard/inbound/manifests?warehouse_id=1 -> 200
+  GET /api/shipyard/inbound/summary?warehouse_id=1 -> 200
+  GET /api/shipyard/inbound/manifests/{id} -> 200
+- 未新增服务端筛选/分页；清单接口默认最新 50 条的限制保持不变。
+- console 过滤 error / exception / fail 无匹配。
