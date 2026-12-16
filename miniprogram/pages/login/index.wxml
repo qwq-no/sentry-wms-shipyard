@@ -10,16 +10,6 @@
     <view class="subtitle">账号、角色和仓库权限由 Sentry WMS 后台统一管理。</view>
 
     <view class="field">
-      <view class="label">API 地址</view>
-      <input
-        class="input"
-        value="{{apiBase}}"
-        placeholder="https://wms.example.com/api"
-        data-field="apiBase"
-        bindinput="onApiBaseInput"
-      />
-    </view>
-    <view class="field">
       <view class="label">账号</view>
       <input
         class="input"

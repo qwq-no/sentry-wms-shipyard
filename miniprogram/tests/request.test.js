@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { request } = require('../utils/request');
+const config = require('../config');
 
 test('keeps API details and turns them into a field-level recovery message', async () => {
   global.wx = {
@@ -43,6 +44,28 @@ test('keeps API details and turns them into a field-level recovery message', asy
       assert.equal(error.response.data.error, 'validation_error');
       return true;
     },
+  );
+});
+
+test('uses config API address even when the session has a stale apiBase', async () => {
+  let requestedUrl = '';
+  global.wx = {
+    getStorageSync: () => ({
+      token: 'test-token',
+      apiBase: 'http://old',
+      loginTimestamp: Date.now(),
+    }),
+    request: (options) => {
+      requestedUrl = options.url;
+      options.success({ statusCode: 200, data: { ok: true } });
+    },
+  };
+
+  await request({ path: '/health' });
+
+  assert.equal(
+    requestedUrl,
+    `${config.defaultApiBase.replace(/\/+$/, '')}/health`,
   );
 });
 

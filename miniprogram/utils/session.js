@@ -18,9 +18,9 @@ function getSession() {
 function saveSession(session) {
   const next = {
     ...session,
-    apiBase: normalizeApiBase(session.apiBase),
     loginTimestamp: session.loginTimestamp || Date.now(),
   };
+  delete next.apiBase;
   wx.setStorageSync(SESSION_KEY, next);
   const app = getApp();
   if (app) app.globalData.session = next;
@@ -38,8 +38,7 @@ function normalizeApiBase(value) {
 }
 
 function getApiBase() {
-  const session = getSession();
-  return session ? session.apiBase : defaultApiBase;
+  return normalizeApiBase(defaultApiBase);
 }
 
 function requireSession() {

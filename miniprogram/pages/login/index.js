@@ -1,14 +1,8 @@
 const { request } = require('../../utils/request');
-const {
-  getApiBase,
-  getSession,
-  normalizeApiBase,
-  saveSession,
-} = require('../../utils/session');
+const { getSession, saveSession } = require('../../utils/session');
 
 Page({
   data: {
-    apiBase: '',
     username: '',
     password: '',
     busy: false,
@@ -18,13 +12,7 @@ Page({
     const existing = getSession();
     if (existing) {
       wx.reLaunch({ url: '/pages/home/index' });
-      return;
     }
-    this.setData({ apiBase: getApiBase() });
-  },
-
-  onApiBaseInput(event) {
-    this.setData({ apiBase: event.detail.value });
   },
 
   onUsernameInput(event) {
@@ -36,9 +24,8 @@ Page({
   },
 
   async login() {
-    const apiBase = normalizeApiBase(this.data.apiBase);
-    if (!apiBase || !this.data.username.trim() || !this.data.password) {
-      wx.showToast({ title: '请填写服务器、账号和密码', icon: 'none' });
+    if (!this.data.username.trim() || !this.data.password) {
+      wx.showToast({ title: '请填写账号和密码', icon: 'none' });
       return;
     }
     this.setData({ busy: true });
@@ -50,10 +37,8 @@ Page({
           username: this.data.username.trim(),
           password: this.data.password,
         },
-        apiBase,
       });
       saveSession({
-        apiBase,
         token: response.token,
         user: response.user,
         warehouseId: response.user.warehouse_id
