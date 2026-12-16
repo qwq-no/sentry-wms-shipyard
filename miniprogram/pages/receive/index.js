@@ -25,6 +25,7 @@ const STATUS_LABELS = {
   CONFIRMED: '待收货',
   PARTIAL: '部分到货',
   CLOSED: '已到齐',
+  VOID: '已作废',
   PENDING: '待收货',
   RECEIVED: '已到货',
   EXPECTED: '待收货',
@@ -32,6 +33,51 @@ const STATUS_LABELS = {
   OUTBOUND: '已出库',
   EXCEPTION: '异常',
 };
+
+const CATEGORY_STATUS = {
+  confirmed: 'CONFIRMED',
+  partial: 'PARTIAL',
+  parsed: 'PARSED',
+  closed: 'CLOSED',
+  void: 'VOID',
+};
+
+function manifestTimestamp(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const normalized = text.includes('T') ? text : text.replace(' ', 'T');
+  const parsed = Date.parse(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function compareManifests(left, right) {
+  const leftTime = manifestTimestamp(left?.created_at);
+  const rightTime = manifestTimestamp(right?.created_at);
+  if (leftTime === null && rightTime === null) {
+    // fall through to the manifest_id tiebreaker
+  } else if (leftTime === null) {
+    return 1;
+  } else if (rightTime === null) {
+    return -1;
+  } else if (leftTime !== rightTime) {
+    return rightTime - leftTime;
+  }
+  const leftId = String(left?.manifest_id || '');
+  const rightId = String(right?.manifest_id || '');
+  if (leftId < rightId) return -1;
+  if (leftId > rightId) return 1;
+  return 0;
+}
+
+function visibleManifestsFor(manifests, category) {
+  const status = CATEGORY_STATUS[category];
+  if (!status) return [];
+  return (Array.isArray(manifests) ? manifests : [])
+    .filter((item) => item && item.status === status)
+    .sort(compareManifests);
+}
 
 function statusClass(status) {
   if (['CLOSED', 'RECEIVED', 'IN_STOCK'].includes(status)) return 'chip-success';
@@ -128,6 +174,8 @@ Page({
     session: null,
     warehouseId: 1,
     manifests: [],
+    category: 'confirmed',
+    visibleManifests: [],
     selectedManifest: null,
     selectedManifestId: '',
     selectedTicket: null,
@@ -191,6 +239,15 @@ Page({
     this.persistDraft();
   },
 
+  onCategoryTap(event) {
+    const category = event?.currentTarget?.dataset?.category;
+    if (!CATEGORY_STATUS[category]) return;
+    this.setData({
+      category,
+      visibleManifests: visibleManifestsFor(this.data.manifests, category),
+    });
+  },
+
   async loadManifests() {
     this.setData({ loading: true });
     try {
@@ -203,7 +260,10 @@ Page({
         status_class: statusClass(item.status),
         created_at_text: formatBeijing(item.created_at),
       }));
-      this.setData({ manifests });
+      this.setData({
+        manifests,
+        visibleManifests: visibleManifestsFor(manifests, this.data.category),
+      });
       if (this.pendingDraft) {
         const draft = this.pendingDraft;
         this.pendingDraft = null;

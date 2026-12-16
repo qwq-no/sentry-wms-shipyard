@@ -1,3 +1,27 @@
+.category-tabs {
+  margin: 0 4rpx 20rpx;
+  white-space: nowrap;
+}
+
+.category-tab {
+  display: inline-block;
+  margin-right: 14rpx;
+  padding: 12rpx 24rpx;
+  border: 1rpx solid #dde4ea;
+  border-radius: 999rpx;
+  color: #365266;
+  background: #ffffff;
+  font-size: 26rpx;
+  line-height: 1.4;
+}
+
+.category-tab-active {
+  border-color: #2f6f9f;
+  color: #ffffff;
+  background: #2f6f9f;
+  font-weight: 700;
+}
+
 .manifest-metrics {
   margin-top: 24rpx;
 }

@@ -44,11 +44,42 @@
     </view>
   </view>
 
-  <view class="section-title">待收货清单</view>
+  <view class="section-title">到货清单</view>
+  <scroll-view class="category-tabs" scroll-x>
+    <view
+      class="category-tab {{category === 'confirmed' ? 'category-tab-active' : ''}}"
+      data-category="confirmed"
+      bindtap="onCategoryTap"
+    >待收货</view>
+    <view
+      class="category-tab {{category === 'partial' ? 'category-tab-active' : ''}}"
+      data-category="partial"
+      bindtap="onCategoryTap"
+    >部分到货</view>
+    <view
+      class="category-tab {{category === 'parsed' ? 'category-tab-active' : ''}}"
+      data-category="parsed"
+      bindtap="onCategoryTap"
+    >待确认</view>
+    <view
+      class="category-tab {{category === 'closed' ? 'category-tab-active' : ''}}"
+      data-category="closed"
+      bindtap="onCategoryTap"
+    >已到齐</view>
+    <view
+      class="category-tab {{category === 'void' ? 'category-tab-active' : ''}}"
+      data-category="void"
+      bindtap="onCategoryTap"
+    >已作废</view>
+  </scroll-view>
   <view wx:if="{{loading}}" class="empty">正在读取到货清单…</view>
-  <view wx:elif="{{!manifests.length}}" class="empty">当前仓库没有到货清单</view>
+  <view wx:elif="{{!visibleManifests.length && category === 'confirmed'}}" class="empty">当前没有待收货清单</view>
+  <view wx:elif="{{!visibleManifests.length && category === 'partial'}}" class="empty">当前没有部分到货清单</view>
+  <view wx:elif="{{!visibleManifests.length && category === 'parsed'}}" class="empty">当前没有待确认清单</view>
+  <view wx:elif="{{!visibleManifests.length && category === 'closed'}}" class="empty">当前没有已到齐清单</view>
+  <view wx:elif="{{!visibleManifests.length && category === 'void'}}" class="empty">当前没有已作废清单</view>
   <view
-    wx:for="{{manifests}}"
+    wx:for="{{visibleManifests}}"
     wx:key="manifest_id"
     class="card {{selectedManifestId === item.manifest_id ? 'card-active' : ''}}"
     data-id="{{item.manifest_id}}"
