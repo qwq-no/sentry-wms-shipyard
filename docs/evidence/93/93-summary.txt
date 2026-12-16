@@ -1,0 +1,46 @@
+F93 审计日志页按船厂口径整理 + 管理端演示视频重录
+==================================================
+
+代码：1f6e375（本地 wang，未推送）
+基线：F92 后的 wang（9bf7b9d）
+
+结果
+----
+- 单元：50 files / 525 passed（F92 48/517，新增 audit helpers 5 + audit page 3 + i18n-pages 更新）
+- 构建：exit 0，JS index-CWEUemnv.js 793,499 B；CSS index-CQ8BAaPH.css 25,068 B
+- E2E：tools/e2e_ui/run.ps1 -Mode host，97 passed（2.9m），无 test.fail
+- Demo：playwright.demo.config.js，4 passed（1.1m），4 条 webm 重录并转换 4 条 mp4
+- 8080/8090：sentry-admin 已重建，8090 引用的 JS/CSS 与本地 dist SHA256 一致
+- i18n：zh=2951、en=2951、onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0
+- lint：变更文件 exit 0
+- 库还原：E2E wrapper 8 项一致；demo 后从 .run/e2e-ui-backup-20261216-181353.dump 还原，
+  核对 tickets=20 / outbound_orders=15 / outbound_tasks=12 / inbound_manifests=17 /
+  outbound_manifests=18 / acceptance_sheets=12 / count_sessions=1 / users=9 / audit_log=259
+
+实现
+----
+- AuditLog 默认直接显示全量审计流水，移除旧「商品历史」tab 与 SKU 查询入口。
+- 全部 39 个 SHIPYARD_* 动作与 39 个旧 WMS 动作加入中英标签；未知动作回退原始码且 title 保留原始码。
+- 动作筛选按「船厂动作 / 旧 WMS 动作」分组，value 传原始 action_type。
+- 11 个 shipyard_* 实体类型中英标签；从 details 提取业务标识（ticket_no/manifest_no/
+  outbound_order_no/task_no/ship_no/material_code/acceptance_no 等），支持 after/before/applied 嵌套。
+- entity_id=0 不作为业务号展示；详情弹窗保留完整 JSON；筛选/分页/排序/只读行为不变。
+- S05 扩展默认流水、动作筛选、中文动作/实体/业务号断言；demo gotoAudit 增加新入口断言。
+- i18n 新增 audit.actionGroups/actions/entities 共 91 个叶子 key（单包 2860 → 2951）。
+
+偏差 / 备注
+-----------
+- 单元首轮出现 1 次 shipyard-outbound.test.jsx「子单详情显示来源并可回到父单」加载竞态；
+  单独复跑、全量复跑均通过，未改该无关测试文件。
+- 旧 audit.* SKU 文案 key 按任务书保留（已无页面入口）。
+- 视频文件不提交，仅提交 JSON、关键帧与截图；E2E 为 host 回退。
+- 旧 WMS 动作也补了中文标签（计划允许保留旧动作；未改后端契约）。
+
+证据
+----
+93-tests.log / 93-build.log / 93-e2e.log / 93-demo.log / 93-lint.log / 93-i18n.txt /
+93-assets.txt / 93-db-baseline.txt / 93-diff.txt / 93-scope.txt / 93-screens.log /
+93-coverage.md / 93-summary.txt / 93-demo-videos.json /
+93-audit-default.png / 93-audit-filter.png / 93-audit-detail.png /
+93-video-01-*.png / 93-video-02-*.png / 93-video-03-*.png / 93-video-04-*.png /
+b89-demo-*.png（本次 demo 重拍）

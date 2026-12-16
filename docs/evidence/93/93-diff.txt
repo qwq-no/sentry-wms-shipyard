@@ -1,0 +1,795 @@
+diff --git a/admin/e2e/demo/demo-flows.js b/admin/e2e/demo/demo-flows.js
+index 86fcaf4..d3df150 100644
+--- a/admin/e2e/demo/demo-flows.js
++++ b/admin/e2e/demo/demo-flows.js
+@@ -435,6 +435,12 @@ export async function gotoAudit(page) {
+   await expect(
+     page.getByRole('heading', { name: '审计日志', exact: true }),
+   ).toBeVisible();
++  await expect(
++    page.getByRole('button', { name: '商品历史', exact: true }),
++  ).toHaveCount(0);
++  await expect(
++    page.getByRole('option', { name: '票货收货', exact: true }),
++  ).toHaveCount(1);
+   await beat(page, 500);
+ }
+ 
+diff --git a/admin/e2e/settings-users-audit.spec.js b/admin/e2e/settings-users-audit.spec.js
+index a460538..36e9406 100644
+--- a/admin/e2e/settings-users-audit.spec.js
++++ b/admin/e2e/settings-users-audit.spec.js
+@@ -680,6 +680,17 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
+       expect(seeded.status, `创建审计夹具失败：${seeded.text}`).toBe(201);
+     }
+ 
++    // One deterministic shipyard audit row whose details candidate is nested
++    // under `after.ship_no` (not the legacy top-level SKU fields).
++    const markerShipNo = `E89-AUD-FILTER-${suffix.toUpperCase()}`;
++    const markedBinding = await api.rawPost('/shipyard/bindings', {
++      ship_no: markerShipNo,
++      engineering_no: `E89-AUD-FILTER-${suffix}`,
++      production_drawing_no: `E89-AUD-FILTER-DWG-${suffix}`,
++      manufacturer_name: 'E89 审计筛选夹具',
++    });
++    expect(markedBinding.status, `创建审计筛选夹具失败：${markedBinding.text}`).toBe(201);
++
+     const auditPageOne = await api.rawGet(
+       '/admin/audit-log?page=1&per_page=50&sort_by=created_at&sort_direction=desc',
+     );
+@@ -689,15 +700,34 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
+     expect(total).toBeGreaterThanOrEqual(51);
+     expect(pages).toBeGreaterThanOrEqual(2);
+ 
++    const manifestAudit = await api.rawGet(
++      '/admin/audit-log?page=1&per_page=1&action_type=SHIPYARD_INBOUND_MANIFEST_PARSED&sort_by=created_at&sort_direction=desc',
++    );
++    expect(manifestAudit.status, manifestAudit.text).toBe(200);
++    const manifestEntry = manifestAudit.body?.entries?.[0];
++    expect(manifestEntry).toBeTruthy();
++    const manifestDetails = typeof manifestEntry.details === 'string'
++      ? JSON.parse(manifestEntry.details)
++      : manifestEntry.details;
++    const manifestNo = manifestDetails?.manifest_no;
++    expect(manifestNo).toBeTruthy();
++
+     await loginAs(page, 'admin');
+     await page.getByRole('link', { name: '审计日志', exact: true }).click();
+     await expect(page).toHaveURL(/\/audit-log$/);
+     await expect(
+       page.getByRole('heading', { name: '审计日志', exact: true }),
+     ).toBeVisible();
+-    await page
+-      .getByRole('button', { name: '审计日志', exact: true })
+-      .click();
++
++    // F93: the default landing is the full audit feed. The legacy SKU item
++    // history tab must not block or hide the shipyard feed.
++    await expect(
++      page.getByRole('button', { name: '商品历史', exact: true }),
++    ).toHaveCount(0);
++    await expect(page.getByPlaceholder(/SKU/)).toHaveCount(0);
++    await expect(
++      page.getByRole('option', { name: '票货收货', exact: true }),
++    ).toHaveCount(1);
+ 
+     const pagination = page.locator('.pagination');
+     await expect(pagination).toContainText(
+@@ -732,6 +762,26 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
+       `第 1 / ${pages} 页（共 ${total} 条）`,
+     );
+ 
++    // Shipyard actions are selectable by their raw value and the row shows a
++    // localized action/entity plus an identifier pulled from details.
++    await fieldAfterLabel(page, '操作')
++      .selectOption('SHIPYARD_PROJECT_BINDING_CREATED');
++    const bindingRow = page.locator('tbody tr')
++      .filter({ hasText: markerShipNo }).first();
++    await expect(bindingRow).toBeVisible();
++    await expect(bindingRow).toContainText('创建船号绑定');
++    await expect(bindingRow).toContainText('船号绑定');
++    await expect(bindingRow).toContainText(markerShipNo);
++
++    await fieldAfterLabel(page, '操作')
++      .selectOption('SHIPYARD_INBOUND_MANIFEST_PARSED');
++    const manifestRow = page.locator('tbody tr')
++      .filter({ hasText: manifestNo }).first();
++    await expect(manifestRow).toBeVisible();
++    await expect(manifestRow).toContainText('解析入库清单');
++    await expect(manifestRow).toContainText('入库清单');
++    await expect(manifestRow).toContainText(manifestNo);
++
+     // Read-only: no create/edit/delete/save entry on the page or in the
+     // detail modal.
+     await expect(
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index e3bf9f6..f58bfcf 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -248,7 +248,104 @@
+     "modalTitle": "Audit log entry",
+     "device": "Device",
+     "warehouse": "Warehouse",
+-    "logId": "Log ID"
++    "logId": "Log ID",
++    "actionGroups": {
++      "shipyard": "Shipyard actions",
++      "legacy": "Legacy WMS actions"
++    },
++    "actions": {
++      "RECEIVE": "Receive",
++      "PUTAWAY": "Put away",
++      "PICK": "Pick",
++      "PACK": "Pack",
++      "SHIP": "Ship",
++      "TRANSFER": "Transfer",
++      "COUNT": "Count",
++      "ADJUST": "Adjust",
++      "RECEIVE_CANCEL": "Cancel receive",
++      "SHIP_VOID": "Void shipment",
++      "CANCEL": "Cancel",
++      "TOKEN_ISSUE": "Issue token",
++      "TOKEN_ROTATE": "Rotate token",
++      "TOKEN_REVOKE": "Revoke token",
++      "TOKEN_DELETE": "Delete token",
++      "WEBHOOK_SUBSCRIPTION_CREATE": "Create webhook subscription",
++      "WEBHOOK_SUBSCRIPTION_UPDATE": "Update webhook subscription",
++      "WEBHOOK_SUBSCRIPTION_DELETE_SOFT": "Soft-delete webhook subscription",
++      "WEBHOOK_SUBSCRIPTION_DELETE_HARD": "Hard-delete webhook subscription",
++      "WEBHOOK_SUBSCRIPTION_AUTO_PAUSE": "Auto-pause webhook subscription",
++      "WEBHOOK_SECRET_ROTATE": "Rotate webhook secret",
++      "WEBHOOK_DELIVERY_REPLAY_SINGLE": "Replay webhook delivery",
++      "WEBHOOK_DELIVERY_REPLAY_BATCH": "Replay webhook deliveries",
++      "CONNECTOR_REGISTRY_CREATE": "Create connector",
++      "CONNECTOR_REGISTRY_UPDATE": "Update connector",
++      "CONNECTOR_REGISTRY_DELETE": "Delete connector",
++      "CONSUMER_GROUP_CREATE": "Create consumer group",
++      "CONSUMER_GROUP_UPDATE": "Update consumer group",
++      "CONSUMER_GROUP_DELETE": "Delete consumer group",
++      "SO_ADDRESS_EDITED": "Edit sales-order address",
++      "TO_CREATED": "Create transfer order",
++      "TO_LINE_PICKED": "Pick transfer line",
++      "TO_SUBMITTED": "Submit transfer order",
++      "TO_APPROVED": "Approve transfer order",
++      "TO_REJECTED": "Reject transfer order",
++      "TO_LINE_SHORT_CLOSED": "Close short transfer line",
++      "TO_CANCELLED": "Cancel transfer order",
++      "TO_DELETED": "Delete transfer order",
++      "TO_CLOSED": "Close transfer order",
++      "SHIPYARD_ACCEPTANCE_SHEET_REVISED": "Acceptance sheet revised",
++      "SHIPYARD_COUNT_APPROVED": "Count approved",
++      "SHIPYARD_COUNT_CANCELLED": "Count cancelled",
++      "SHIPYARD_COUNT_CREATED": "Count created",
++      "SHIPYARD_COUNT_SUBMITTED": "Count submitted",
++      "SHIPYARD_INBOUND_MANIFEST_CONFIRMED": "Inbound manifest confirmed",
++      "SHIPYARD_INBOUND_MANIFEST_PARSED": "Inbound manifest parsed",
++      "SHIPYARD_INBOUND_MANIFEST_VOIDED": "Inbound manifest voided",
++      "SHIPYARD_LABEL_MISMATCHED": "Label mismatched",
++      "SHIPYARD_OUTBOUND_EXCEPTION": "Outbound exception released",
++      "SHIPYARD_OUTBOUND_HANDOVER": "Outbound handover signed",
++      "SHIPYARD_OUTBOUND_LOADED": "Outbound order loaded",
++      "SHIPYARD_OUTBOUND_MANIFEST_CHANGED": "Outbound manifest changed",
++      "SHIPYARD_OUTBOUND_MANIFEST_CONFIRMED": "Outbound manifest confirmed",
++      "SHIPYARD_OUTBOUND_MANIFEST_MANUAL": "Manual outbound manifest",
++      "SHIPYARD_OUTBOUND_MANIFEST_PARSED": "Outbound manifest parsed",
++      "SHIPYARD_OUTBOUND_MANIFEST_VOIDED": "Outbound manifest voided",
++      "SHIPYARD_OUTBOUND_REVERSAL_RESTOCKED": "Outbound reversal restocked",
++      "SHIPYARD_OUTBOUND_REVERSAL_RETURNED": "Outbound reversal returned",
++      "SHIPYARD_OUTBOUND_REVERSED": "Outbound reversed",
++      "SHIPYARD_OUTBOUND_UNLOADED": "Outbound order unloaded",
++      "SHIPYARD_PHOTO_PURGED": "Photos purged",
++      "SHIPYARD_PHOTO_VOIDED": "Photo voided",
++      "SHIPYARD_PROJECT_BINDING_CREATED": "Ship binding created",
++      "SHIPYARD_PROJECT_BINDING_UPDATED": "Ship binding updated",
++      "SHIPYARD_RECEIPT_EXCEPTION_CLOSED": "Receipt exception closed",
++      "SHIPYARD_RECEIPT_EXCEPTION_CREATED": "Receipt exception created",
++      "SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED": "Receipt exception line updated",
++      "SHIPYARD_RECEIPT_EXCEPTION_UPDATED": "Receipt exception updated",
++      "SHIPYARD_SHORTAGE_UPDATED": "Shortage updated",
++      "SHIPYARD_TICKET_MOVED": "Ticket moved",
++      "SHIPYARD_TICKET_OUTBOUND": "Ticket outbound",
++      "SHIPYARD_TICKET_QUARANTINE_RESOLVED": "Quarantine resolved",
++      "SHIPYARD_TICKET_QUARANTINED": "Ticket quarantined",
++      "SHIPYARD_TICKET_RECEIVED": "Ticket received",
++      "SHIPYARD_TICKET_RETURNED": "Ticket returned",
++      "SHIPYARD_TICKET_SPLIT": "Ticket split",
++      "SHIPYARD_ZONE_SHIP_MAPPING_CREATED": "Zone-ship mapping created",
++      "SHIPYARD_ZONE_SHIP_MAPPING_UPDATED": "Zone-ship mapping updated"
++    },
++    "entities": {
++      "shipyard_acceptance_sheet": "Acceptance sheet",
++      "shipyard_cargo_ticket": "Cargo ticket",
++      "shipyard_count": "Count sheet",
++      "shipyard_inbound_manifest": "Inbound manifest",
++      "shipyard_outbound_manifest": "Outbound manifest",
++      "shipyard_outbound_order": "Outbound order",
++      "shipyard_outbound_reversal": "Outbound reversal",
++      "shipyard_outbound_task": "Outbound task",
++      "shipyard_project_binding": "Ship binding",
++      "shipyard_receipt_exception": "Receipt exception",
++      "shipyard_zone_ship_mapping": "Zone-ship mapping"
++    }
+   },
+   "errors": {
+     "validation_error": "One or more fields have invalid values.",
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 7c31060..f22cb30 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -248,7 +248,104 @@
+     "modalTitle": "审计日志条目",
+     "device": "设备",
+     "warehouse": "仓库",
+-    "logId": "日志 ID"
++    "logId": "日志 ID",
++    "actionGroups": {
++      "shipyard": "船厂动作",
++      "legacy": "旧 WMS 动作"
++    },
++    "actions": {
++      "RECEIVE": "收货",
++      "PUTAWAY": "上架",
++      "PICK": "拣货",
++      "PACK": "打包",
++      "SHIP": "发货",
++      "TRANSFER": "调拨",
++      "COUNT": "盘点",
++      "ADJUST": "调整",
++      "RECEIVE_CANCEL": "撤销收货",
++      "SHIP_VOID": "作废发货",
++      "CANCEL": "取消",
++      "TOKEN_ISSUE": "签发令牌",
++      "TOKEN_ROTATE": "轮换令牌",
++      "TOKEN_REVOKE": "撤销令牌",
++      "TOKEN_DELETE": "删除令牌",
++      "WEBHOOK_SUBSCRIPTION_CREATE": "创建 Webhook 订阅",
++      "WEBHOOK_SUBSCRIPTION_UPDATE": "修改 Webhook 订阅",
++      "WEBHOOK_SUBSCRIPTION_DELETE_SOFT": "软删除 Webhook 订阅",
++      "WEBHOOK_SUBSCRIPTION_DELETE_HARD": "永久删除 Webhook 订阅",
++      "WEBHOOK_SUBSCRIPTION_AUTO_PAUSE": "自动暂停 Webhook 订阅",
++      "WEBHOOK_SECRET_ROTATE": "轮换 Webhook 密钥",
++      "WEBHOOK_DELIVERY_REPLAY_SINGLE": "重放单条 Webhook 投递",
++      "WEBHOOK_DELIVERY_REPLAY_BATCH": "批量重放 Webhook 投递",
++      "CONNECTOR_REGISTRY_CREATE": "创建连接器",
++      "CONNECTOR_REGISTRY_UPDATE": "修改连接器",
++      "CONNECTOR_REGISTRY_DELETE": "删除连接器",
++      "CONSUMER_GROUP_CREATE": "创建消费组",
++      "CONSUMER_GROUP_UPDATE": "修改消费组",
++      "CONSUMER_GROUP_DELETE": "删除消费组",
++      "SO_ADDRESS_EDITED": "修改销售订单地址",
++      "TO_CREATED": "创建调拨单",
++      "TO_LINE_PICKED": "调拨拣货",
++      "TO_SUBMITTED": "提交调拨单",
++      "TO_APPROVED": "审核通过调拨单",
++      "TO_REJECTED": "驳回调拨单",
++      "TO_LINE_SHORT_CLOSED": "短拣关闭调拨行",
++      "TO_CANCELLED": "取消调拨单",
++      "TO_DELETED": "删除调拨单",
++      "TO_CLOSED": "关闭调拨单",
++      "SHIPYARD_ACCEPTANCE_SHEET_REVISED": "修正验收单",
++      "SHIPYARD_COUNT_APPROVED": "盘点审核通过",
++      "SHIPYARD_COUNT_CANCELLED": "取消盘点单",
++      "SHIPYARD_COUNT_CREATED": "创建盘点单",
++      "SHIPYARD_COUNT_SUBMITTED": "提交盘点单",
++      "SHIPYARD_INBOUND_MANIFEST_CONFIRMED": "确认入库清单",
++      "SHIPYARD_INBOUND_MANIFEST_PARSED": "解析入库清单",
++      "SHIPYARD_INBOUND_MANIFEST_VOIDED": "作废入库清单",
++      "SHIPYARD_LABEL_MISMATCHED": "标签不匹配",
++      "SHIPYARD_OUTBOUND_EXCEPTION": "出库异常放行",
++      "SHIPYARD_OUTBOUND_HANDOVER": "出库签收",
++      "SHIPYARD_OUTBOUND_LOADED": "整单装车",
++      "SHIPYARD_OUTBOUND_MANIFEST_CHANGED": "生成出库变更单",
++      "SHIPYARD_OUTBOUND_MANIFEST_CONFIRMED": "确认出库清单",
++      "SHIPYARD_OUTBOUND_MANIFEST_MANUAL": "手工出库清单",
++      "SHIPYARD_OUTBOUND_MANIFEST_PARSED": "解析出库清单",
++      "SHIPYARD_OUTBOUND_MANIFEST_VOIDED": "作废出库清单",
++      "SHIPYARD_OUTBOUND_REVERSAL_RESTOCKED": "撤销出库回库",
++      "SHIPYARD_OUTBOUND_REVERSAL_RETURNED": "撤销出库退回",
++      "SHIPYARD_OUTBOUND_REVERSED": "撤销出库",
++      "SHIPYARD_OUTBOUND_UNLOADED": "撤销装车",
++      "SHIPYARD_PHOTO_PURGED": "清理照片",
++      "SHIPYARD_PHOTO_VOIDED": "作废照片",
++      "SHIPYARD_PROJECT_BINDING_CREATED": "创建船号绑定",
++      "SHIPYARD_PROJECT_BINDING_UPDATED": "修改船号绑定",
++      "SHIPYARD_RECEIPT_EXCEPTION_CLOSED": "关闭收货差异单",
++      "SHIPYARD_RECEIPT_EXCEPTION_CREATED": "创建收货差异单",
++      "SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED": "修正收货差异行",
++      "SHIPYARD_RECEIPT_EXCEPTION_UPDATED": "更新收货差异单",
++      "SHIPYARD_SHORTAGE_UPDATED": "更新欠货",
++      "SHIPYARD_TICKET_MOVED": "票货改派",
++      "SHIPYARD_TICKET_OUTBOUND": "票货出库",
++      "SHIPYARD_TICKET_QUARANTINE_RESOLVED": "隔离处理完成",
++      "SHIPYARD_TICKET_QUARANTINED": "票货隔离",
++      "SHIPYARD_TICKET_RECEIVED": "票货收货",
++      "SHIPYARD_TICKET_RETURNED": "票货退回入库",
++      "SHIPYARD_TICKET_SPLIT": "拆票",
++      "SHIPYARD_ZONE_SHIP_MAPPING_CREATED": "创建区域船号映射",
++      "SHIPYARD_ZONE_SHIP_MAPPING_UPDATED": "修改区域船号映射"
++    },
++    "entities": {
++      "shipyard_acceptance_sheet": "验收单",
++      "shipyard_cargo_ticket": "货票",
++      "shipyard_count": "盘点单",
++      "shipyard_inbound_manifest": "入库清单",
++      "shipyard_outbound_manifest": "出库清单",
++      "shipyard_outbound_order": "出库单",
++      "shipyard_outbound_reversal": "撤销记录",
++      "shipyard_outbound_task": "出库任务",
++      "shipyard_project_binding": "船号绑定",
++      "shipyard_receipt_exception": "收货差异单",
++      "shipyard_zone_ship_mapping": "区域船号映射"
++    }
+   },
+   "errors": {
+     "validation_error": "部分字段值不合法。",
+diff --git a/admin/src/pages/AuditLog.jsx b/admin/src/pages/AuditLog.jsx
+index 0e80f62..57e7a56 100644
+--- a/admin/src/pages/AuditLog.jsx
++++ b/admin/src/pages/AuditLog.jsx
+@@ -4,51 +4,13 @@ import { api } from '../api.js';
+ import DataTable from '../components/DataTable.jsx';
+ import PageHeader from '../components/PageHeader.jsx';
+ import Modal from '../components/Modal.jsx';
+-
+-// Action-type categorization drives the badge color in the table and
+-// modal header. Categories map to existing tag-* classes in App.css so
+-// the audit log shares a vocabulary with the rest of the admin (status
+-// chips, etc.). Unknown actions fall back to tag-gray so a future
+-// constant added without updating this map still renders sensibly.
+-const ACTION_CATEGORY = {
+-  RECEIVE: 'lifecycle', PUTAWAY: 'lifecycle', PICK: 'lifecycle',
+-  PACK: 'lifecycle', SHIP: 'lifecycle', TRANSFER: 'lifecycle',
+-  COUNT: 'success', ADJUST: 'warning',
+-  RECEIVE_CANCEL: 'warning', SHIP_VOID: 'warning', CANCEL: 'warning',
+-  TOKEN_ISSUE: 'security', TOKEN_ROTATE: 'security',
+-  TOKEN_REVOKE: 'security', TOKEN_DELETE: 'danger',
+-  WEBHOOK_SUBSCRIPTION_CREATE: 'config',
+-  WEBHOOK_SUBSCRIPTION_UPDATE: 'config',
+-  WEBHOOK_SUBSCRIPTION_DELETE_SOFT: 'warning',
+-  WEBHOOK_SUBSCRIPTION_DELETE_HARD: 'danger',
+-  WEBHOOK_SUBSCRIPTION_AUTO_PAUSE: 'warning',
+-  WEBHOOK_SECRET_ROTATE: 'security',
+-  WEBHOOK_DELIVERY_REPLAY_SINGLE: 'config',
+-  WEBHOOK_DELIVERY_REPLAY_BATCH: 'config',
+-  CONNECTOR_REGISTRY_CREATE: 'config',
+-  CONNECTOR_REGISTRY_UPDATE: 'config',
+-  CONNECTOR_REGISTRY_DELETE: 'warning',
+-  CONSUMER_GROUP_CREATE: 'config',
+-  CONSUMER_GROUP_UPDATE: 'config',
+-  CONSUMER_GROUP_DELETE: 'warning',
+-  SO_ADDRESS_EDITED: 'config',
+-  TO_CREATED: 'lifecycle', TO_LINE_PICKED: 'lifecycle',
+-  TO_SUBMITTED: 'lifecycle', TO_APPROVED: 'success',
+-  TO_REJECTED: 'warning', TO_LINE_SHORT_CLOSED: 'warning',
+-  TO_CANCELLED: 'warning', TO_DELETED: 'warning',
+-  TO_CLOSED: 'success',
+-};
+-
+-const CATEGORY_TAG_CLASS = {
+-  lifecycle: 'tag-info',
+-  security: 'tag-purple',
+-  config: 'tag-gray',
+-  warning: 'tag-warning',
+-  danger: 'tag-danger',
+-  success: 'tag-success',
+-};
+-
+-const ACTION_VALUES = Object.keys(ACTION_CATEGORY).sort();
++import {
++  LEGACY_ACTION_VALUES,
++  SHIPYARD_ACTION_VALUES,
++  auditActionTagClass,
++  extractAuditBusinessId,
++  parseAuditDetails,
++} from '../audit.js';
+ 
+ const FILTER_LABEL_STYLE = {
+   display: 'block', fontSize: 10, fontWeight: 600,
+@@ -65,15 +27,6 @@ function fmtTimestamp(iso) {
+   }
+ }
+ 
+-function parseDetails(raw) {
+-  if (!raw) return null;
+-  try {
+-    return typeof raw === 'string' ? JSON.parse(raw) : raw;
+-  } catch {
+-    return null;
+-  }
+-}
+-
+ function formatValue(v) {
+   if (v === null || v === undefined) return '-';
+   if (typeof v === 'object') return JSON.stringify(v);
+@@ -81,39 +34,57 @@ function formatValue(v) {
+ }
+ 
+ function ActionBadge({ action }) {
+-  const category = ACTION_CATEGORY[action] || 'config';
++  const { t } = useTranslation();
++  const label = t(`audit.actions.${action}`, { defaultValue: action });
+   return (
+     <span
+-      className={`tag ${CATEGORY_TAG_CLASS[category]}`}
++      className={`tag ${auditActionTagClass(action)}`}
++      title={action}
+       style={{ fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: 0.4 }}
+     >
+-      {action}
++      {label}
+     </span>
+   );
+ }
+ 
+ function EntityCell({ row }) {
+-  if (!row.entity_type) {
++  const { t } = useTranslation();
++  const identifier = extractAuditBusinessId(row.details)
++    || (typeof row.entity_name === 'string' && row.entity_name.trim()
++      ? row.entity_name.trim()
++      : null);
++  const entityLabel = row.entity_type
++    ? t(`audit.entities.${row.entity_type}`, { defaultValue: row.entity_type })
++    : null;
++  const entityId = Number(row.entity_id) > 0 ? String(row.entity_id) : null;
++  if (!entityLabel && !identifier) {
+     return <span style={{ color: 'var(--text-tertiary)' }}>-</span>;
+   }
+   return (
+     <div style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
+-      <span style={{
+-        fontSize: 10, fontWeight: 600, color: 'var(--text-tertiary)',
+-        textTransform: 'uppercase', letterSpacing: 0.4,
+-      }}>
+-        {row.entity_type}
+-      </span>
+-      {row.entity_name && (
+-        <span className="mono" style={{ fontSize: 12 }}>{row.entity_name}</span>
++      {entityLabel && (
++        <span
++          title={row.entity_type || undefined}
++          style={{
++            fontSize: 10, fontWeight: 600, color: 'var(--text-tertiary)',
++            textTransform: 'uppercase', letterSpacing: 0.4,
++          }}
++        >
++          {entityLabel}
++        </span>
+       )}
++      {identifier ? (
++        <span className="mono" style={{ fontSize: 12 }}>{identifier}</span>
++      ) : entityId ? (
++        <span className="mono" style={{ fontSize: 12 }}>#{entityId}</span>
++      ) : null}
+     </div>
+   );
+ }
+ 
+ function DetailsChips({ row }) {
+   const { t } = useTranslation();
+-  const parsed = useMemo(() => parseDetails(row.details), [row.details]);
++  const parsed = useMemo(() => parseAuditDetails(row.details), [row.details]);
+   if (!parsed || Object.keys(parsed).length === 0) {
+     return <span style={{ color: 'var(--text-tertiary)' }}>-</span>;
+   }
+@@ -150,201 +121,18 @@ function DetailsChips({ row }) {
+   );
+ }
+ 
+-// Top-level tab switch. The Audit Log page historically opened on the
+-// full audit feed; Item History is the default tab so a supervisor
+-// chasing a SKU lands directly on the per-item lifecycle view.
+-// Switching to the 'audit' tab restores the original full feed.
++// The shipyard admin logs every business action through the full audit feed.
++// The legacy SKU-based item-history view is intentionally not linked here
++// because shipyard tickets are not catalog items.
+ export default function AuditLog() {
+   const { t } = useTranslation();
+-  const [tab, setTab] = useState('item-history');
+   return (
+     <div>
+       <PageHeader title={t('audit.title')} />
+-      <div className="data-tabs" style={{ marginBottom: 16 }}>
+-        <button
+-          type="button"
+-          className={`data-tab${tab === 'item-history' ? ' active' : ''}`}
+-          onClick={() => setTab('item-history')}
+-        >
+-          {t('audit.tabItemHistory')}
+-        </button>
+-        <button
+-          type="button"
+-          className={`data-tab${tab === 'audit' ? ' active' : ''}`}
+-          onClick={() => setTab('audit')}
+-        >
+-          {t('audit.tabAuditLog')}
+-        </button>
+-      </div>
+-      {tab === 'item-history' ? <ItemHistoryView /> : <FullAuditLogView />}
+-    </div>
+-  );
+-}
+-
+-function ItemHistoryView() {
+-  const { t } = useTranslation();
+-  // SKU typeahead -> resolve to item_id -> /admin/audit-log?item_id=<id>.
+-  // Two-character minimum keeps the catalog from returning a huge result
+-  // set on a single-letter prefix; the dropdown caps at 25.
+-  const [itemSearch, setItemSearch] = useState('');
+-  const [itemResults, setItemResults] = useState([]);
+-  const [itemSearching, setItemSearching] = useState(false);
+-  const [item, setItem] = useState(null);
+-  const [logs, setLogs] = useState([]);
+-  const [pagination, setPagination] = useState(null);
+-  const [page, setPage] = useState(1);
+-  const [loading, setLoading] = useState(false);
+-  const [selected, setSelected] = useState(null);
+-  const [sortKey, setSortKey] = useState('created_at');
+-  const [sortDir, setSortDir] = useState('desc');
+-
+-  useEffect(() => {
+-    const q = itemSearch.trim();
+-    if (q.length < 2 || item) {
+-      setItemResults([]);
+-      return;
+-    }
+-    setItemSearching(true);
+-    const handle = setTimeout(async () => {
+-      const res = await api.get(
+-        `/admin/items?q=${encodeURIComponent(q)}&per_page=25&active=true`,
+-        { silentPermissionDenied: true },
+-      );
+-      setItemSearching(false);
+-      if (!res?.ok) return;
+-      const data = await res.json();
+-      setItemResults(data.items || []);
+-    }, 200);
+-    return () => clearTimeout(handle);
+-  }, [itemSearch, item]);
+-
+-  useEffect(() => {
+-    if (!item) {
+-      setLogs([]);
+-      setPagination(null);
+-      return;
+-    }
+-    loadHistory();
+-  }, [item, page, sortKey, sortDir]);  // eslint-disable-line react-hooks/exhaustive-deps
+-
+-  async function loadHistory() {
+-    setLoading(true);
+-    const params = new URLSearchParams({
+-      page, per_page: 50, item_id: item.item_id,
+-      sort_by: sortKey, sort_direction: sortDir,
+-    });
+-    const res = await api.get(`/admin/audit-log?${params}`);
+-    if (res?.ok) {
+-      const data = await res.json();
+-      setLogs(data.entries || []);
+-      setPagination({
+-        page: data.page, pages: data.pages,
+-        total: data.total, per_page: data.per_page,
+-      });
+-    }
+-    setLoading(false);
+-  }
+-
+-  function pickItem(it) {
+-    setItem(it);
+-    setItemSearch(`${it.sku} - ${it.item_name}`);
+-    setItemResults([]);
+-    setPage(1);
+-  }
+-
+-  function clearItem() {
+-    setItem(null);
+-    setItemSearch('');
+-    setItemResults([]);
+-    setLogs([]);
+-    setPagination(null);
+-    setPage(1);
+-  }
+-
+-  function handleSort(key) {
+-    if (sortKey === key) {
+-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+-    } else {
+-      setSortKey(key);
+-      setSortDir('asc');
+-    }
+-    setPage(1);
+-  }
+-
+-  return (
+-    <div>
+-      <div style={{
+-        position: 'relative', marginBottom: 16, maxWidth: 480,
+-      }}>
+-        <label style={FILTER_LABEL_STYLE}>
+-          {t('audit.skuLabel')} {itemSearching && <span style={{ textTransform: 'none', fontWeight: 400 }}>{t('common.searching')}</span>}
+-        </label>
+-        <div style={{ display: 'flex', gap: 8 }}>
+-          <input
+-            className="form-input"
+-            placeholder={t('audit.searchPlaceholder')}
+-            value={itemSearch}
+-            onChange={(e) => { setItemSearch(e.target.value); if (item) setItem(null); }}
+-            autoComplete="off"
+-          />
+-          {item && (
+-            <button className="btn btn-sm" onClick={clearItem}>{t('common.clear')}</button>
+-          )}
+-        </div>
+-        {!item && itemResults.length > 0 && (
+-          <div style={{
+-            position: 'absolute', top: '100%', left: 0, right: 0,
+-            maxHeight: 240, overflowY: 'auto', background: 'var(--white)',
+-            border: '1px solid var(--border-dark)', borderRadius: 8,
+-            boxShadow: '0 4px 12px rgba(0,0,0,0.08)', zIndex: 100,
+-            marginTop: 4,
+-          }}>
+-            {itemResults.map((it) => (
+-              <div
+-                key={it.item_id}
+-                onMouseDown={() => pickItem(it)}
+-                style={{
+-                  padding: '8px 12px', cursor: 'pointer',
+-                  borderBottom: '1px solid var(--border)', fontSize: 13,
+-                }}
+-              >
+-                <strong className="mono">{it.sku}</strong>  -  {it.item_name}
+-              </div>
+-            ))}
+-          </div>
+-        )}
+-      </div>
+-
+-      {!item && (
+-        <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+-          {t('audit.hint')}
+-        </p>
+-      )}
+-
+-      {item && (
+-        <AuditTable
+-          logs={logs}
+-          pagination={pagination}
+-          onPageChange={setPage}
+-          onRowClick={setSelected}
+-          sortKey={sortKey}
+-          sortDir={sortDir}
+-          onSort={handleSort}
+-          emptyMessage={
+-            loading
+-              ? t('common.loading')
+-              : t('audit.noEvents', { sku: item.sku })
+-          }
+-        />
+-      )}
+-
+-      {selected && (
+-        <AuditDetailModal entry={selected} onClose={() => setSelected(null)} />
+-      )}
++      <FullAuditLogView />
+     </div>
+   );
+ }
+-
+ function FullAuditLogView() {
+   const { t } = useTranslation();
+   const [logs, setLogs] = useState([]);
+@@ -356,12 +144,8 @@ function FullAuditLogView() {
+   const [selected, setSelected] = useState(null);
+   const [sortKey, setSortKey] = useState('created_at');
+   const [sortDir, setSortDir] = useState('desc');
+-  const [loading, setLoading] = useState(false);
+-
+-  useEffect(() => { loadLogs(); }, [page, filters, sortKey, sortDir]);
+ 
+   async function loadLogs() {
+-    setLoading(true);
+     const params = new URLSearchParams({ page, per_page: 50 });
+     if (filters.action_type) params.set('action_type', filters.action_type);
+     if (filters.user_id) params.set('user_id', filters.user_id);
+@@ -378,9 +162,13 @@ function FullAuditLogView() {
+         total: data.total, per_page: data.per_page,
+       });
+     }
+-    setLoading(false);
+   }
+ 
++  // loadLogs only writes state after the API promise resolves, which the
++  // compiler's synchronous-effect check cannot see through the async call.
++  // eslint-disable-next-line react-hooks/set-state-in-effect
++  useEffect(() => { loadLogs(); }, [page, filters, sortKey, sortDir]); // eslint-disable-line react-hooks/exhaustive-deps
++
+   function updateFilter(key, value) {
+     setFilters((prev) => ({ ...prev, [key]: value }));
+     setPage(1);
+@@ -406,10 +194,9 @@ function FullAuditLogView() {
+     filters.start_date || filters.end_date
+   );
+ 
+-  const actionOptions = [
+-    { value: '', label: t('audit.allActions') },
+-    ...ACTION_VALUES.map((a) => ({ value: a, label: a })),
+-  ];
++  const actionLabel = (action) => t(`audit.actions.${action}`, {
++    defaultValue: action,
++  });
+ 
+   return (
+     <div>
+@@ -426,9 +213,17 @@ function FullAuditLogView() {
+             value={filters.action_type}
+             onChange={(e) => updateFilter('action_type', e.target.value)}
+           >
+-            {actionOptions.map((o) => (
+-              <option key={o.value} value={o.value}>{o.label}</option>
+-            ))}
++            <option value="">{t('audit.allActions')}</option>
++            <optgroup label={t('audit.actionGroups.shipyard')}>
++              {SHIPYARD_ACTION_VALUES.map((action) => (
++                <option key={action} value={action}>{actionLabel(action)}</option>
++              ))}
++            </optgroup>
++            <optgroup label={t('audit.actionGroups.legacy')}>
++              {LEGACY_ACTION_VALUES.map((action) => (
++                <option key={action} value={action}>{actionLabel(action)}</option>
++              ))}
++            </optgroup>
+           </select>
+         </div>
+         <div style={{ minWidth: 140 }}>
+@@ -472,11 +267,9 @@ function FullAuditLogView() {
+         sortDir={sortDir}
+         onSort={handleSort}
+         emptyMessage={
+-          loading
+-            ? t('common.loading')
+-            : (hasFilters
+-                ? t('audit.noMatch')
+-                : t('audit.empty'))
++          hasFilters
++            ? t('audit.noMatch')
++            : t('audit.empty')
+         }
+       />
+ 
+@@ -562,7 +355,7 @@ function AuditTable({
+ 
+ function AuditDetailModal({ entry, onClose }) {
+   const { t } = useTranslation();
+-  const details = parseDetails(entry.details);
++  const details = parseAuditDetails(entry.details);
+   const hasDetails = details && Object.keys(details).length > 0;
+ 
+   function copyJson() {
+diff --git a/admin/src/test/i18n-pages.test.jsx b/admin/src/test/i18n-pages.test.jsx
+index ee547c4..6ae78b7 100644
+--- a/admin/src/test/i18n-pages.test.jsx
++++ b/admin/src/test/i18n-pages.test.jsx
+@@ -119,18 +119,18 @@ describe('P1a page translations', () => {
+     expect(screen.getByText('No users found')).toBeInTheDocument();
+   });
+ 
+-  it('AuditLog renders its title and tabs in zh, then en', async () => {
++  it('AuditLog renders its title and audit filters in zh, then en', async () => {
+     renderPage(<AuditLog />);
+ 
+     expect(await screen.findByRole('heading', { name: '审计日志' })).toBeInTheDocument();
+-    expect(screen.getByRole('button', { name: '商品历史' })).toBeInTheDocument();
+-    expect(screen.getByPlaceholderText('输入 SKU 或商品名称（至少 2 个字符）')).toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: '商品历史' })).not.toBeInTheDocument();
++    expect(screen.queryByPlaceholderText(/SKU/)).not.toBeInTheDocument();
++    expect(screen.getByRole('option', { name: '票货收货' })).toBeInTheDocument();
+ 
+     await act(async () => { await changeLocale('en'); });
+ 
+     expect(screen.getByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
+-    expect(screen.getByRole('button', { name: 'Item History' })).toBeInTheDocument();
+-    expect(screen.getByPlaceholderText('Type SKU or item name (min 2 chars)')).toBeInTheDocument();
++    expect(screen.getByRole('option', { name: 'Ticket received' })).toBeInTheDocument();
+   });
+ 
+   it('Inventory renders its title and column headers in zh, then en', async () => {

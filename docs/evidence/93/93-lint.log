@@ -1,0 +1,2 @@
+command: npx eslint src/audit.js src/pages/AuditLog.jsx src/test/audit.test.js src/test/audit-log.test.jsx src/test/i18n-pages.test.jsx e2e/settings-users-audit.spec.js e2e/demo/demo-flows.js
+exit: 0

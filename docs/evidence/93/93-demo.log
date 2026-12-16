@@ -1,0 +1,9 @@
+
+Running 4 tests using 1 worker
+
+  ok 1 [chromium] › e2e\demo\01-admin-全链路.spec.js:135:1 › 01-admin-全链路 (27.8s)
+  ok 2 [chromium] › e2e\demo\02-manager-作业链.spec.js:153:1 › 02-manager-作业链 (22.5s)
+  ok 3 [chromium] › e2e\demo\03-readonly-权限.spec.js:14:1 › 03-readonly-权限 (7.1s)
+  ok 4 [chromium] › e2e\demo\04-receiver-无页面.spec.js:13:1 › 04-receiver-无页面 (3.6s)
+
+  4 passed (1.1m)

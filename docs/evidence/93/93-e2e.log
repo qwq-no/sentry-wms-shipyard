@@ -1,0 +1,141 @@
+=== [1/3] backup dev database 'sentry' ===
+backup: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-ui-backup-20261216-181353.dump (552526 bytes)
+rows before (also the restore target):
+  IN_STOCK_tickets=11
+  LOADED_orders=5
+  outbound_orders=15
+  outbound_returns=5
+  outbound_reversals=7
+  outbound_tasks=12
+  tickets=20
+  ticket_splits=4
+=== [2/3] run Playwright (admin/e2e) ===
+Playwright image 'mcr.microsoft.com/playwright:v1.66.0-noble' not available; running admin/e2e on the host (deviation from the container requirement).
+
+> admin@1.37.0 e2e
+> playwright test
+
+
+Running 97 tests using 1 worker
+
+  ok  1 [chromium] › e2e\acceptance.spec.js:97:1 › C01 上传真实验收单图片 → 字段/明细/警告正确并自动匹配送货单清单 (3.6s)
+  ok  2 [chromium] › e2e\acceptance.spec.js:239:1 › C02 非法/过大图片与重复图片给出本地化错误且不新建记录 (2.7s)
+  ok  3 [chromium] › e2e\acceptance.spec.js:322:1 › C03 验收单详情/差异同时覆盖无差异与有差异（含类型、数量、差额） (2.5s)
+  ok  4 [chromium] › e2e\acceptance.spec.js:425:1 › C04 修正字段/明细并保存，无变化与超长修正说明有提示 (1.9s)
+  ok  5 [chromium] › e2e\acceptance.spec.js:494:1 › C05 差异单 OPEN/CLOSED/全部筛选，打开明细与票货行区域 (2.5s)
+  ok  6 [chromium] › e2e\acceptance.spec.js:558:1 › C06 行编辑合格/不合格/原因，校验数量上限、无变化与已关闭 (2.3s)
+  ok  7 [chromium] › e2e\acceptance.spec.js:660:1 › C07 关闭差异单覆盖两种处置与备注校验，关闭后不可重复关闭 (3.5s)
+  ok  8 [chromium] › e2e\acceptance.spec.js:739:1 › C08 差异单回填取消不发请求，确认后成功提示并刷新 (916ms)
+  ok  9 [chromium] › e2e\acceptance.spec.js:782:1 › C09 验收单上传后刷新数据保持且控制台无错误 (1.7s)
+  ok 10 [chromium] › e2e\business-chains.spec.js:25:1 › 装车闸门 → 退回入库 → 撤销装车 (3.3s)
+  ok 11 [chromium] › e2e\business-chains.spec.js:148:1 › 拆票：只拆 1 托，原票少 1 托、新票存在 (1.3s)
+  ok 12 [chromium] › e2e\business-chains.spec.js:215:1 › 隔离合格回库：隔离 1 件后从库存页合格回库 (1.5s)
+  ok 13 [chromium] › e2e\inbound.spec.js:93:1 › N01 上传合法入库清单 xlsx → 预览行/汇总正确且状态为已解析 (1.4s)
+  ok 14 [chromium] › e2e\inbound.spec.js:147:1 › N02 确认入库单生成票货，重复/非已解析确认被拒并提示本地化错误 (1.8s)
+  ok 15 [chromium] › e2e\inbound.spec.js:225:1 › N03 缺船号绑定/区域时阻断并可跳到配置页，配置后可确认 (2.0s)
+  ok 16 [chromium] › e2e\inbound.spec.js:311:1 › N04 已解析清单作废需要原因并变为已作废，非已解析不可作废 (2.1s)
+  ok 17 [chromium] › e2e\inbound.spec.js:372:1 › N05 缺件申报支持已报工厂/补货在途，备注必填且限长 (1.9s)
+  ok 18 [chromium] › e2e\inbound.spec.js:441:1 › N06 票货照片空态/有图，以及非法、重复清单文件的本地化错误 (2.7s)
+  ok 19 [chromium] › e2e\inbound.spec.js:540:1 › N07 入库页控制台无错误，只读角色没有入库页入口 (1.3s)
+  ok 20 [chromium] › e2e\inventory-actions.spec.js:30:1 › I01 看板汇总与票货列表数字与接口一致 (1.4s)
+  ok 21 [chromium] › e2e\inventory-actions.spec.js:93:1 › I02 库存筛选关键词船号状态区域临时存放与清空切换仓库恢复 (2.6s)
+  ok 22 [chromium] › e2e\inventory-actions.spec.js:242:1 › I02 切换仓库后只看临时存放筛选应恢复未勾选 (961ms)
+  ok 23 [chromium] › e2e\inventory-actions.spec.js:273:1 › I03 拆票负向校验：原因必填、整票拆空被拒绝且不改票货 (1.5s)
+  ok 24 [chromium] › e2e\inventory-actions.spec.js:354:1 › I04 改派：目标库位与原因必填，成功后库位和改派记录更新 (1.4s)
+  ok 25 [chromium] › e2e\inventory-actions.spec.js:429:1 › I05 批量改派：清空选择后同船多选成功 (1.5s)
+  ok 26 [chromium] › e2e\inventory-actions.spec.js:525:1 › I05 批量改派：混船确认返回不提交，继续后成功 (1.7s)
+  ok 27 [chromium] › e2e\inventory-actions.spec.js:611:1 › I05 批量改派：部分失败时保留弹窗并列出失败票货 (1.7s)
+  ok 28 [chromium] › e2e\inventory-actions.spec.js:694:1 › I08 隔离退厂：原因必填，REJECT 后票货 CANCELLED 并记录原因 (1.8s)
+  ok 29 [chromium] › e2e\inventory-actions.spec.js:794:1 › I09 盘点：区域必选、实盘未录全报错、保存提交后锁定 (1.9s)
+  ok 30 [chromium] › e2e\inventory-actions.spec.js:891:1 › I10 盘点确认调整：有差异写入并提示 applied/skipped (1.5s)
+  ok 31 [chromium] › e2e\inventory-actions.spec.js:979:1 › I10 盘点取消：DRAFT/SUBMITTED 二次确认，返回不提交 (2.2s)
+  ok 32 [chromium] › e2e\inventory-actions.spec.js:1087:3 › I11 只读角色 OUTBOUND 无写入口且可查看列表、详情与盘点单 (1.4s)
+  ok 33 [chromium] › e2e\inventory-actions.spec.js:1087:3 › I11 只读角色 VIEWER 无写入口且可查看列表、详情与盘点单 (1.3s)
+  ok 34 [chromium] › e2e\inventory-modals.spec.js:20:1 › 库存票货详情无横向滚动，盘点二次确认自动进入视口 (2.0s)
+  ok 35 [chromium] › e2e\inventory-quarantine.spec.js:34:1 › B88 ADMIN 在库存页创建隔离票并合格回库 (2.5s)
+  ok 36 [chromium] › e2e\inventory-quarantine.spec.js:145:1 › B88 无隔离区时给出友好提示且不改票货 (1.9s)
+  ok 37 [chromium] › e2e\outbound-actions.spec.js:104:1 › O01 手工出库清单：增删行、必填校验、提交生成 PARSED 清单 (1.6s)
+  ok 38 [chromium] › e2e\outbound-actions.spec.js:179:1 › O02 正式出库清单上传：预览缺口、阻断时禁用确认并可跳转配置 (3.3s)
+  ok 39 [chromium] › e2e\outbound-actions.spec.js:250:1 › O03 确认出库单：生成订单与整票任务，重复确认幂等且状态冲突有提示 (4.0s)
+  ok 40 [chromium] › e2e\outbound-actions.spec.js:344:1 › O04 变更单：原因必填、生成子清单并支持父子跳转与关系展示 (3.0s)
+  ok 41 [chromium] › e2e\outbound-actions.spec.js:429:1 › O05 作废 PARSED 出库清单：原因必填后 VOID 且不再提供确认入口 (1.4s)
+  ok 42 [chromium] › e2e\outbound-actions.spec.js:491:1 › O06 订单/任务详情：行、区域、照片、交接记录与空态 (3.3s)
+  ok 43 [chromium] › e2e\outbound-actions.spec.js:563:1 › O07 撤销出库：OUTBOUND 任务生成 ACTIVE 撤销单并重新入库 (2.8s)
+  ok 44 [chromium] › e2e\outbound-actions.spec.js:635:1 › O08 撤销装车：LOADED 单据回到 OUTBOUND 且任务保持已出库 (1.6s)
+  ok 45 [chromium] › e2e\outbound-actions.spec.js:674:1 › O09 退回入库：按票退回后票回 IN_STOCK，重复退回被拒 (2.8s)
+  ok 46 [chromium] › e2e\outbound-actions.spec.js:788:3 › O10 只读角色 OUTBOUND：可下载原文件、查看照片与交接记录且无写入口 (4.3s)
+  ok 47 [chromium] › e2e\outbound-actions.spec.js:788:3 › O10 只读角色 VIEWER：可下载原文件、查看照片与交接记录且无写入口 (3.1s)
+  ok 48 [chromium] › e2e\outbound-actions.spec.js:872:1 › O10 VIEWER 查看出库照片应能加载图片 (1.6s)
+  ok 49 [chromium] › e2e\outbound-actions.spec.js:893:1 › F92 出库页默认显示清单 tab，提示不串到其他 tab (710ms)
+  ok 50 [chromium] › e2e\outbound-actions.spec.js:928:1 › F92 查看任务 404：刷新订单列表、清空详情并就近提示 (1.4s)
+  ok 51 [chromium] › e2e\outbound-actions.spec.js:992:1 › F92 重复点击同一张出库单仍发起请求并聚焦详情 (2.3s)
+  ok 52 [chromium] › e2e\permissions-global.spec.js:95:1 › A01 错误密码停留登录页，错误提示在密码框下方且不泄露账号是否存在 (963ms)
+  ok 53 [chromium] › e2e\permissions-global.spec.js:133:3 › A05 OUTBOUND 库存页只读：无勾选列、批量改派、拆票、改派、隔离与发起盘点 (1.8s)
+  ok 54 [chromium] › e2e\permissions-global.spec.js:133:3 › A05 VIEWER 库存页只读：无勾选列、批量改派、拆票、改派、隔离与发起盘点 (1.7s)
+  ok 55 [chromium] › e2e\permissions-global.spec.js:230:3 › A07 OUTBOUND 越权写接口与无权页面接口返回 403 且数据不变 (827ms)
+  ok 56 [chromium] › e2e\permissions-global.spec.js:230:3 › A07 VIEWER 越权写接口与无权页面接口返回 403 且数据不变 (801ms)
+  ok 57 [chromium] › e2e\permissions-global.spec.js:230:3 › A07 RECEIVER 越权写接口与无权页面接口返回 403 且数据不变 (805ms)
+  ok 58 [chromium] › e2e\permissions-global.spec.js:319:3 › A08 ADMIN 仓库选择器只显示可用仓库并随切换刷新看板与列表 (1.4s)
+  ok 59 [chromium] › e2e\permissions-global.spec.js:319:3 › A08 MANAGER 仓库选择器只显示可用仓库并随切换刷新看板与列表 (1.3s)
+  ok 60 [chromium] › e2e\permissions-global.spec.js:373:3 › A09 ADMIN 中英文切换正常、无 raw key 且可切回中文 (1.4s)
+  ok 61 [chromium] › e2e\permissions-global.spec.js:373:3 › A09 MANAGER 中英文切换正常、无 raw key 且可切回中文 (1.4s)
+  ok 62 [chromium] › e2e\permissions-global.spec.js:373:3 › A09 OUTBOUND 中英文切换正常、无 raw key 且可切回中文 (1.4s)
+  ok 63 [chromium] › e2e\permissions-global.spec.js:373:3 › A09 VIEWER 中英文切换正常、无 raw key 且可切回中文 (1.5s)
+  ok 64 [chromium] › e2e\permissions-global.spec.js:373:3 › A09 RECEIVER 中英文切换正常、无 raw key 且可切回中文 (1.0s)
+  ok 65 [chromium] › e2e\permissions-global.spec.js:475:3 › A10 ADMIN 页面正常加载无未捕获异常且不出现 role=alert (1.1s)
+  ok 66 [chromium] › e2e\permissions-global.spec.js:475:3 › A10 MANAGER 页面正常加载无未捕获异常且不出现 role=alert (1.0s)
+  ok 67 [chromium] › e2e\permissions-global.spec.js:475:3 › A10 OUTBOUND 页面正常加载无未捕获异常且不出现 role=alert (974ms)
+  ok 68 [chromium] › e2e\permissions-global.spec.js:475:3 › A10 VIEWER 页面正常加载无未捕获异常且不出现 role=alert (926ms)
+  ok 69 [chromium] › e2e\permissions-global.spec.js:475:3 › A10 RECEIVER 页面正常加载无未捕获异常且不出现 role=alert (748ms)
+  ok 70 [chromium] › e2e\permissions-global.spec.js:510:1 › A04 /dashboard 旧路径应重定向到默认落地页 (988ms)
+  ok 71 [chromium] › e2e\reports.spec.js:34:1 › 船厂报表依次切换六个 tab，全部请求走 /api/shipyard/reports/ 且无报错 (1.2s)
+  ok 72 [chromium] › e2e\reports.spec.js:108:1 › R02 报表单 tab 请求失败被隔离，点击重试后仅该 tab 恢复 (802ms)
+  ok 73 [chromium] › e2e\reports.spec.js:153:3 › R03 OUTBOUND 侧栏不显示船厂报表入口 (504ms)
+  ok 74 [chromium] › e2e\reports.spec.js:164:3 › R03 OUTBOUND 直接访问报表 URL 应重定向且报表 API 应返回 403 (886ms)
+  ok 75 [chromium] › e2e\reports.spec.js:153:3 › R03 VIEWER 侧栏不显示船厂报表入口 (525ms)
+  ok 76 [chromium] › e2e\reports.spec.js:164:3 › R03 VIEWER 直接访问报表 URL 应重定向且报表 API 应返回 403 (864ms)
+  ok 77 [chromium] › e2e\reports.spec.js:189:1 › R04 报表刷新与重新进入后数字与接口一致，空态与加载更多与接口一致 (2.1s)
+  ok 78 [chromium] › e2e\roles.spec.js:219:3 › 角色 admin：真实登录、仓库选择器与侧栏门禁 (1.5s)
+  ok 79 [chromium] › e2e\roles.spec.js:219:3 › 角色 manager：真实登录、仓库选择器与侧栏门禁 (1.6s)
+  ok 80 [chromium] › e2e\roles.spec.js:219:3 › 角色 receiver：真实登录、仓库选择器与侧栏门禁 (967ms)
+  ok 81 [chromium] › e2e\roles.spec.js:219:3 › 角色 outbound：真实登录、仓库选择器与侧栏门禁 (1.6s)
+  ok 82 [chromium] › e2e\roles.spec.js:219:3 › 角色 viewer：真实登录、仓库选择器与侧栏门禁 (1.6s)
+  ok 83 [chromium] › e2e\roles.spec.js:245:1 › 隐藏的旧 WMS 路径直接访问时重定向到默认落地页 (2.2s)
+  ok 84 [chromium] › e2e\roles.spec.js:272:3 › 写入口门禁：OUTBOUND 无拆票/撤销装车/退回入库 (1.5s)
+  ok 85 [chromium] › e2e\roles.spec.js:272:3 › 写入口门禁：VIEWER 无拆票/撤销装车/退回入库 (1.5s)
+  ok 86 [chromium] › e2e\roles.spec.js:292:1 › 写入口门禁：ADMIN 同一票据与装车单可见三个写按钮 (1.7s)
+  ok 87 [chromium] › e2e\roles.spec.js:312:3 › B88 只读角色 OUTBOUND 在正式出库页看不到上传区与确认按钮，仍能查看清单 (1.6s)
+  ok 88 [chromium] › e2e\roles.spec.js:312:3 › B88 只读角色 VIEWER 在正式出库页看不到上传区与确认按钮，仍能查看清单 (1.6s)
+  ok 89 [chromium] › e2e\roles.spec.js:374:1 › 越权 API：RECEIVER 读取库存票返回 403 且数据不变 (671ms)
+  ok 90 [chromium] › e2e\roles.spec.js:392:1 › 越权 API：VIEWER 拆票返回 403 且原票未变、无新票 (695ms)
+  ok 91 [chromium] › e2e\settings-users-audit.spec.js:46:1 › S01 船号绑定：新建、编辑、启停与重复冲突提示 (1.9s)
+  ok 92 [chromium] › e2e\settings-users-audit.spec.js:147:1 › S02 库位映射：新建、编辑、主映射切换与启停 (2.3s)
+  ok 93 [chromium] › e2e\settings-users-audit.spec.js:304:1 › S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验 (3.4s)
+  ok 94 [chromium] › e2e\settings-users-audit.spec.js:551:1 › S04 用户：新建与页面权限、编辑、重置密码、删除与不能删自己 (2.8s)
+  ok 95 [chromium] › e2e\settings-users-audit.spec.js:665:1 › S05 审计日志：加载、筛选、分页与只读无写入口 (2.3s)
+  ok 96 [chromium] › e2e\settings-users-audit.spec.js:805:1 › S06 主管：无基础数据/用户页且直接 URL 被拦截 (1.9s)
+  ok 97 [chromium] › e2e\smoke.spec.js:7:1 › 打开一张已装车出库单的退回入库弹窗并取消，不提交 (1.9s)
+
+  97 passed (2.9m)
+Playwright exit code: 0
+=== [3/3] restore dev database ===
+rows after tests (before restore):
+  IN_STOCK_tickets=6
+  LOADED_orders=10
+  outbound_orders=27
+  outbound_returns=7
+  outbound_reversals=8
+  outbound_tasks=23
+  tickets=45
+  ticket_splits=5
+rows after restore:
+  IN_STOCK_tickets=11
+  LOADED_orders=5
+  outbound_orders=15
+  outbound_returns=5
+  outbound_reversals=7
+  outbound_tasks=12
+  tickets=20
+  ticket_splits=4
+restore verified: key row counts match the pre-run backup (C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-ui-backup-20261216-181353.dump).
+=== summary: Playwright exit=0, restore exit=0 ===

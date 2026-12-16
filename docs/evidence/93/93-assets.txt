@@ -1,0 +1,14 @@
+F93 asset verification
+======================
+Local dist (admin/dist):
+- assets/index-CWEUemnv.js 793499 bytes  SHA256 484E8A44BE0CF7802585FD3D9BE74A5B3E3134C8375F236A119EDDEE23CFA3E7
+- assets/index-CQ8BAaPH.css 25068 bytes  SHA256 02F4D34C99201F7A65B6352165BA0F01B56C65C745EF98F137A0454D9F251287
+
+8090 (sentry-admin):
+- index.html references the same JS/CSS names.
+- Downloaded assets have identical SHA256 values (verified by Get-FileHash).
+
+Build output:
+- JS 793.49 kB (gzip 218.90 kB)
+- CSS 25.06 kB (gzip 5.38 kB)
+- vite build exit 0

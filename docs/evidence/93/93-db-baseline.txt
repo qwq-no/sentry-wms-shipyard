@@ -1,0 +1,15 @@
+F93 database restore check
+==========================
+After the E2E run the wrapper restored the pre-run backup and verified its 8 key counts.
+After the demo run the dev database was restored from the same pre-run backup:
+  .run/e2e-ui-backup-20261216-181353.dump
+and the requested baseline tables were checked (no concurrent plan/backend task running):
+  tickets=20
+  outbound_orders=15
+  outbound_tasks=12
+  inbound_manifests=17
+  outbound_manifests=18
+  acceptance_sheets=12
+  count_sessions=1
+  users=9
+  audit_log=259

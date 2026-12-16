@@ -1,0 +1,18 @@
+ admin/e2e/demo/demo-flows.js           |   6 +
+ admin/e2e/settings-users-audit.spec.js |  56 +++++-
+ admin/src/i18n/en.json                 |  99 +++++++++-
+ admin/src/i18n/zh-CN.json              |  99 +++++++++-
+ admin/src/pages/AuditLog.jsx           | 337 +++++++--------------------------
+ admin/src/test/i18n-pages.test.jsx     |  10 +-
+ 6 files changed, 325 insertions(+), 282 deletions(-)
+
+ M admin/e2e/demo/demo-flows.js
+ M admin/e2e/settings-users-audit.spec.js
+ M admin/src/i18n/en.json
+ M admin/src/i18n/zh-CN.json
+ M admin/src/pages/AuditLog.jsx
+ M admin/src/test/i18n-pages.test.jsx
+?? admin/src/audit.js
+?? admin/src/test/audit-log.test.jsx
+?? admin/src/test/audit.test.js
+?? docs/evidence/93/

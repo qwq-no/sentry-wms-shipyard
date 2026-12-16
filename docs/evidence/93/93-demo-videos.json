@@ -1,0 +1,58 @@
+[
+  {
+    "title": "01-admin-全链路",
+    "webm": "01-admin-全链路.webm",
+    "webmBytes": 10098512,
+    "webmSeconds": 26.9,
+    "mp4": "01-admin-全链路.mp4",
+    "mp4Bytes": 3541884,
+    "mp4Seconds": 26.9,
+    "keyframes": [
+      "93-video-01-mid.png",
+      "93-video-01-late.png",
+      "93-video-01-end.png"
+    ]
+  },
+  {
+    "title": "02-manager-作业链",
+    "webm": "02-manager-作业链.webm",
+    "webmBytes": 8876948,
+    "webmSeconds": 22.6,
+    "mp4": "02-manager-作业链.mp4",
+    "mp4Bytes": 3433089,
+    "mp4Seconds": 22.6,
+    "keyframes": [
+      "93-video-02-mid.png",
+      "93-video-02-late.png",
+      "93-video-02-end.png"
+    ]
+  },
+  {
+    "title": "03-readonly-权限",
+    "webm": "03-readonly-权限.webm",
+    "webmBytes": 3258539,
+    "webmSeconds": 8.0,
+    "mp4": "03-readonly-权限.mp4",
+    "mp4Bytes": 1401404,
+    "mp4Seconds": 8.0,
+    "keyframes": [
+      "93-video-03-mid.png",
+      "93-video-03-late.png",
+      "93-video-03-end.png"
+    ]
+  },
+  {
+    "title": "04-receiver-无页面",
+    "webm": "04-receiver-无页面.webm",
+    "webmBytes": 185858,
+    "webmSeconds": 4.7,
+    "mp4": "04-receiver-无页面.mp4",
+    "mp4Bytes": 67321,
+    "mp4Seconds": 4.7,
+    "keyframes": [
+      "93-video-04-mid.png",
+      "93-video-04-late.png",
+      "93-video-04-end.png"
+    ]
+  }
+]
