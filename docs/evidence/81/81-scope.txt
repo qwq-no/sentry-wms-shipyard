@@ -1,0 +1,18 @@
+B81 scope
+
+base: 5ca70b1
+code commit:
+df3b6e8 fix(miniprogram): API 地址仅由配置提供并移除登录页输入（B81）
+
+current git status --short:
+?? docs/evidence/81/
+
+code diffstat since base:
+ miniprogram/README.md                     |   5 +-
+ miniprogram/config.js                     |   1 +
+ miniprogram/pages/login/index.js          |  21 +----
+ miniprogram/pages/login/index.wxml        |  10 ---
+ miniprogram/tests/api-base-config.test.js | 129 ++++++++++++++++++++++++++++++
+ miniprogram/tests/request.test.js         |  23 ++++++
+ miniprogram/utils/session.js              |   5 +-
+ 7 files changed, 161 insertions(+), 33 deletions(-)

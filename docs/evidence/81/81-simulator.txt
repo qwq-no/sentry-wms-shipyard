@@ -1,0 +1,23 @@
+B81 小程序模拟器复核（2026-12-16，Asia/Shanghai）
+项目：sentry-wms-shipyard/miniprogram
+AppID：wxc0ef75fa9d1e6bdb（测试 AppID）
+
+1) 登录页
+- 刷新并重新打开项目窗口后，登录页只显示「账号」「密码」两个输入，不再出现「API 地址」。
+- 页面 data: { username: "", password: "", busy: false }，无 apiBase 字段。
+- 截图：docs/evidence/81/81-login-no-api-field.jpg
+
+2) 配置地址登录
+- 使用演示收货员账号 demo_shipyard_receiver 通过登录页 login 处理函数登录成功，进入 pages/home/index。
+- 截图：docs/evidence/81/81-login-receiver-home.jpg
+- network（请求体、登录凭据和鉴权头已省略）：
+  POST http://127.0.0.1:5000/api/auth/login -> 200
+  GET  http://127.0.0.1:5000/api/warehouses/list -> 200
+- 两个请求的地址均以 miniprogram/config.js 的 defaultApiBase
+  「http://127.0.0.1:5000/api」为前缀；登录请求未携带任何 apiBase 字段。
+
+3) 登录后会话
+- wx.getStorageSync('shipyard_session') 的键：
+  ["token", "user", "warehouseId", "loginTimestamp"]
+- hasApiBase: false。
+- console 中过滤 error / exception / fail 无匹配。

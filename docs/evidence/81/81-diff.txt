@@ -1,0 +1,310 @@
+commit df3b6e8115a2949d4ada7ba215cc3e928b5ae5c0
+Author: wang <2335060221@st.usst.edu.cn>
+Date:   Wed Dec 16 12:21:49 2026 +0800
+
+    fix(miniprogram): API 地址仅由配置提供并移除登录页输入（B81）
+
+diff --git a/miniprogram/README.md b/miniprogram/README.md
+index 60b57e1..314d165 100644
+--- a/miniprogram/README.md
++++ b/miniprogram/README.md
+@@ -16,8 +16,9 @@
+ 
+ 1. 使用微信开发者工具打开本目录。
+ 2. 在 `project.config.json` 中替换正式小程序 AppID；本地可使用测试号。
+-3. 登录页填写 API 根地址，例如 `https://wms.example.com/api`。正式环境必须使用
+-   HTTPS，并将域名加入微信小程序 request/uploadFile 合法域名。
++3. API 根地址只在 `miniprogram/config.js` 的 `defaultApiBase` 配置（当前保留本地联调值）。
++   正式环境必须改为正式 HTTPS 地址，并将域名加入微信小程序 request/uploadFile 合法域名；
++   登录页不提供 API 地址输入。
+ 4. 为操作员配置 `RECEIVER` 或 `OUTBOUND` 角色，并确认账号已绑定仓库。页面权限
+    分别需要包含 `inbound` 或 `shipyard-outbound`。正式出库的列表、详情、拍照
+    识别、整票核销、装车确认和照片下载同时校验角色与 `shipyard-outbound` 页面
+diff --git a/miniprogram/config.js b/miniprogram/config.js
+index a4d8340..845c49c 100644
+--- a/miniprogram/config.js
++++ b/miniprogram/config.js
+@@ -1,3 +1,4 @@
++// 现场 API 地址只在此配置；部署前改为正式 HTTPS 地址。
+ module.exports = {
+   defaultApiBase: 'http://127.0.0.1:5000/api',
+   sessionTimeoutMs: 8 * 60 * 60 * 1000,
+diff --git a/miniprogram/pages/login/index.js b/miniprogram/pages/login/index.js
+index 608d059..44a01e4 100644
+--- a/miniprogram/pages/login/index.js
++++ b/miniprogram/pages/login/index.js
+@@ -1,14 +1,8 @@
+ const { request } = require('../../utils/request');
+-const {
+-  getApiBase,
+-  getSession,
+-  normalizeApiBase,
+-  saveSession,
+-} = require('../../utils/session');
++const { getSession, saveSession } = require('../../utils/session');
+ 
+ Page({
+   data: {
+-    apiBase: '',
+     username: '',
+     password: '',
+     busy: false,
+@@ -18,13 +12,7 @@ Page({
+     const existing = getSession();
+     if (existing) {
+       wx.reLaunch({ url: '/pages/home/index' });
+-      return;
+     }
+-    this.setData({ apiBase: getApiBase() });
+-  },
+-
+-  onApiBaseInput(event) {
+-    this.setData({ apiBase: event.detail.value });
+   },
+ 
+   onUsernameInput(event) {
+@@ -36,9 +24,8 @@ Page({
+   },
+ 
+   async login() {
+-    const apiBase = normalizeApiBase(this.data.apiBase);
+-    if (!apiBase || !this.data.username.trim() || !this.data.password) {
+-      wx.showToast({ title: '请填写服务器、账号和密码', icon: 'none' });
++    if (!this.data.username.trim() || !this.data.password) {
++      wx.showToast({ title: '请填写账号和密码', icon: 'none' });
+       return;
+     }
+     this.setData({ busy: true });
+@@ -50,10 +37,8 @@ Page({
+           username: this.data.username.trim(),
+           password: this.data.password,
+         },
+-        apiBase,
+       });
+       saveSession({
+-        apiBase,
+         token: response.token,
+         user: response.user,
+         warehouseId: response.user.warehouse_id
+diff --git a/miniprogram/pages/login/index.wxml b/miniprogram/pages/login/index.wxml
+index f209051..bebc027 100644
+--- a/miniprogram/pages/login/index.wxml
++++ b/miniprogram/pages/login/index.wxml
+@@ -9,16 +9,6 @@
+     <view class="title">账号登录</view>
+     <view class="subtitle">账号、角色和仓库权限由 Sentry WMS 后台统一管理。</view>
+ 
+-    <view class="field">
+-      <view class="label">API 地址</view>
+-      <input
+-        class="input"
+-        value="{{apiBase}}"
+-        placeholder="https://wms.example.com/api"
+-        data-field="apiBase"
+-        bindinput="onApiBaseInput"
+-      />
+-    </view>
+     <view class="field">
+       <view class="label">账号</view>
+       <input
+diff --git a/miniprogram/tests/api-base-config.test.js b/miniprogram/tests/api-base-config.test.js
+new file mode 100644
+index 0000000..2675538
+--- /dev/null
++++ b/miniprogram/tests/api-base-config.test.js
+@@ -0,0 +1,129 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const root = path.resolve(__dirname, '..');
++
++function requireFresh(relativePath) {
++  const modulePath = require.resolve(path.join(root, relativePath));
++  delete require.cache[modulePath];
++  return require(modulePath);
++}
++
++test('login page has no API address input and never forwards apiBase', async () => {
++  const wxml = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8');
++  const js = fs.readFileSync(path.join(root, 'pages/login/index.js'), 'utf8');
++  assert.equal(wxml.includes('API 地址'), false);
++  assert.equal(wxml.includes('apiBase'), false);
++  assert.equal(wxml.includes('onApiBaseInput'), false);
++  assert.equal(js.includes('apiBase'), false);
++  assert.equal(js.includes('onApiBaseInput'), false);
++
++  const requests = [];
++  const saved = [];
++  const toasts = [];
++  const relaunched = [];
++  installMock('utils/session.js', {
++    getSession: () => null,
++    saveSession: (session) => {
++      saved.push(session);
++      return session;
++    },
++  });
++  installMock('utils/request.js', {
++    request: async (options) => {
++      requests.push(options);
++      return {
++        token: 'test-token',
++        user: {
++          username: 'receiver',
++          warehouse_id: 1,
++        },
++      };
++    },
++  });
++  global.wx = {
++    showToast: (options) => toasts.push(options),
++    reLaunch: (options) => relaunched.push(options),
++  };
++
++  const page = instantiate(loadPage('pages/login/index.js'));
++  await page.login();
++  assert.equal(requests.length, 0);
++  assert.equal(toasts[0].title, '请填写账号和密码');
++
++  page.data.username = ' receiver ';
++  page.data.password = 'secret';
++  await page.login();
++
++  assert.equal(requests.length, 1);
++  assert.equal(requests[0].path, '/auth/login');
++  assert.equal(Object.hasOwn(requests[0], 'apiBase'), false);
++  assert.deepEqual(requests[0].data, {
++    username: 'receiver',
++    password: 'secret',
++  });
++  assert.equal(saved.length, 1);
++  assert.equal(Object.hasOwn(saved[0], 'apiBase'), false);
++  assert.equal(relaunched[0].url, '/pages/home/index');
++});
++
++test('getApiBase uses normalized config address and ignores old session apiBase', () => {
++  installMock('config.js', {
++    defaultApiBase: 'https://api.test/api///',
++    sessionTimeoutMs: 8 * 60 * 60 * 1000,
++  });
++  const { getApiBase } = requireFresh('utils/session.js');
++
++  global.wx = {
++    getStorageSync: () => ({
++      token: 'old-token',
++      apiBase: 'http://old',
++      loginTimestamp: Date.now(),
++    }),
++  };
++
++  assert.equal(getApiBase(), 'https://api.test/api');
++});
++
++test('saveSession does not persist apiBase', () => {
++  installMock('config.js', {
++    defaultApiBase: 'https://api.test/api///',
++    sessionTimeoutMs: 8 * 60 * 60 * 1000,
++  });
++  const { saveSession } = requireFresh('utils/session.js');
++  let stored = null;
++  global.getApp = () => ({ globalData: {} });
++  global.wx = {
++    setStorageSync: (key, value) => {
++      stored = { key, value };
++    },
++  };
++
++  const saved = saveSession({
++    apiBase: 'http://old',
++    token: 'test-token',
++    user: { username: 'receiver' },
++    warehouseId: 1,
++  });
++
++  assert.equal(Object.hasOwn(saved, 'apiBase'), false);
++  assert.equal(Object.hasOwn(stored.value, 'apiBase'), false);
++  assert.equal(stored.value.token, 'test-token');
++  assert.equal(stored.value.warehouseId, 1);
++  assert.equal(typeof stored.value.loginTimestamp, 'number');
++});
++
++test('README points API address configuration at config.js', () => {
++  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
++  assert.ok(readme.includes('`miniprogram/config.js`'));
++  assert.ok(readme.includes('`defaultApiBase`'));
++  assert.equal(readme.includes('登录页填写 API 根地址'), false);
++});
+diff --git a/miniprogram/tests/request.test.js b/miniprogram/tests/request.test.js
+index 2893cc9..ca0efc6 100644
+--- a/miniprogram/tests/request.test.js
++++ b/miniprogram/tests/request.test.js
+@@ -2,6 +2,7 @@ const test = require('node:test');
+ const assert = require('node:assert/strict');
+ 
+ const { request } = require('../utils/request');
++const config = require('../config');
+ 
+ test('keeps API details and turns them into a field-level recovery message', async () => {
+   global.wx = {
+@@ -46,6 +47,28 @@ test('keeps API details and turns them into a field-level recovery message', asy
+   );
+ });
+ 
++test('uses config API address even when the session has a stale apiBase', async () => {
++  let requestedUrl = '';
++  global.wx = {
++    getStorageSync: () => ({
++      token: 'test-token',
++      apiBase: 'http://old',
++      loginTimestamp: Date.now(),
++    }),
++    request: (options) => {
++      requestedUrl = options.url;
++      options.success({ statusCode: 200, data: { ok: true } });
++    },
++  };
++
++  await request({ path: '/health' });
++
++  assert.equal(
++    requestedUrl,
++    `${config.defaultApiBase.replace(/\/+$/, '')}/health`,
++  );
++});
++
+ test('marks transport failures as ambiguous writes', async () => {
+   global.wx = {
+     getStorageSync: () => ({
+diff --git a/miniprogram/utils/session.js b/miniprogram/utils/session.js
+index 4ba3121..34bc270 100644
+--- a/miniprogram/utils/session.js
++++ b/miniprogram/utils/session.js
+@@ -18,9 +18,9 @@ function getSession() {
+ function saveSession(session) {
+   const next = {
+     ...session,
+-    apiBase: normalizeApiBase(session.apiBase),
+     loginTimestamp: session.loginTimestamp || Date.now(),
+   };
++  delete next.apiBase;
+   wx.setStorageSync(SESSION_KEY, next);
+   const app = getApp();
+   if (app) app.globalData.session = next;
+@@ -38,8 +38,7 @@ function normalizeApiBase(value) {
+ }
+ 
+ function getApiBase() {
+-  const session = getSession();
+-  return session ? session.apiBase : defaultApiBase;
++  return normalizeApiBase(defaultApiBase);
+ }
+ 
+ function requireSession() {
