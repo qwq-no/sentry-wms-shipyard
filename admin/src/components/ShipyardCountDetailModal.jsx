@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import Modal from './Modal.jsx';
@@ -87,6 +87,15 @@ export default function ShipyardCountDetailModal({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
   const [confirmAction, setConfirmAction] = useState(null);
+  const confirmRef = useRef(null);
+
+  useEffect(() => {
+    if (!confirmAction) return;
+    const node = confirmRef.current;
+    if (!node) return;
+    node.scrollIntoView?.({ block: 'center' });
+    node.focus?.({ preventScroll: true });
+  }, [confirmAction]);
 
   // Single place that adopts a `{session, lines}` payload: the draft inputs are
   // rebuilt from the server values, so a save can never leave a stale baseline.
@@ -399,7 +408,13 @@ export default function ShipyardCountDetailModal({
           </div>
 
           {confirmAction && (
-            <div className="settings-note" data-testid="count-confirm" style={{ marginTop: 16 }}>
+            <div
+              ref={confirmRef}
+              className="settings-note"
+              data-testid="count-confirm"
+              tabIndex={-1}
+              style={{ marginTop: 16, outline: 'none' }}
+            >
               <p style={{ marginTop: 0 }}>
                 {confirmAction === 'approve'
                   ? t('shipyardInventory.count.approveConfirm')

@@ -894,6 +894,7 @@ describe('ShipyardInventory counts', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '确认调整' }));
     expect(await screen.findByTestId('count-confirm')).toBeInTheDocument();
+    expect(screen.getByTestId('count-confirm')).toHaveFocus();
     expect(
       screen.getByText('确认后将按账面差异写入库存调整流水并覆盖库存，操作不可撤销。'),
     ).toBeInTheDocument();
@@ -929,6 +930,7 @@ describe('ShipyardInventory counts', () => {
     expect(
       await screen.findByText('取消后本次盘点作废，不会写入任何库存流水。'),
     ).toBeInTheDocument();
+    expect(screen.getByTestId('count-confirm')).toHaveFocus();
 
     api.post.mockResolvedValueOnce(okPost(countDetail({
       status: 'CANCELLED',
