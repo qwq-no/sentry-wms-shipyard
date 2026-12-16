@@ -40,6 +40,7 @@ nav:
   - 首页: index.md
   - 部署: deployment.md
   - 船厂仓储:
+      - 使用说明: shipyard/usage-guide.md
       - 基线与状态: shipyard/baseline.md
       - 入库清单: shipyard/inbound-api.md
       - 拍照识别收货: shipyard/receipt-api.md
