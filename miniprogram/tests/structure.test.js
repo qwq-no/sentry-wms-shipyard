@@ -35,3 +35,12 @@ test('normal receiving and formal-outbound pages use camera capture only', () =>
     assert.ok(source.includes('chooseMedia'), page);
   }
 });
+
+test('the shared input keeps a fixed height without a line-height override', () => {
+  const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
+  const match = css.match(/\.input\s*\{([^}]*)\}/);
+  assert.ok(match, '.input rule exists');
+  assert.match(match[1], /height:\s*88rpx;/);
+  assert.match(match[1], /padding:\s*0 22rpx;/);
+  assert.doesNotMatch(match[1], /line-height\s*:/);
+});

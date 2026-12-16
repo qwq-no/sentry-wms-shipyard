@@ -199,7 +199,7 @@ textarea {
 
 .input {
   height: 88rpx;
-  line-height: 44rpx;
+  padding: 0 22rpx;
 }
 
 .textarea {
