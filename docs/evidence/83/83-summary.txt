@@ -1,0 +1,45 @@
+B83 verification summary (Node 20.19.0)
+
+admin npm test:
+  47 test files passed
+  487 tests passed
+  exit 0
+  baseline: 46 files / 483 tests; new file login-redesign.test.jsx 4 tests
+
+changed-file lint:
+  npx eslint src/pages/Login.jsx src/test/login-redesign.test.jsx
+  exit 0, no output
+
+i18n leaf-key count:
+  zh-CN.json 2832
+  en.json    2832
+  parity diff 0
+
+production build:
+  assets/index-DPobsXOC.js  1170955 bytes
+  assets/index-D0pvU-pQ.css   33095 bytes
+
+8090 served assets (SHA256 matches local dist):
+  index-DPobsXOC.js  e2f64eb52e104b7cfb8abfe6434b7e209f2acbf809f45eca354ff5f3bf899cb3
+  index-D0pvU-pQ.css d3fbec9c448f26668a0943ae3d63e1b217444457fa09f1fef08ce1954884f2ef
+
+Playwright host screenshots:
+  1440x900, 1024x768, 960x800, 820x1180, 390x844, 1280x650, plus 1440x900 error state
+  all viewports: document horizontalOverflow=false
+  desktop >=961: login-card width 400
+  short height 1280x650: document height 680, button bottom 498.3, scroll allowed, button not clipped
+  error state: small login-error line rendered below the password input and above the submit button;
+    password value empty; inline style null
+
+E2E:
+  tools/e2e_ui/run.ps1 -Mode host
+  14 passed (23.4s)
+  backup/restore verified, 8 key row counts match
+
+user-requested deviations from plan:
+  removed the brand tagline completely (no UI text, no i18n key)
+  enlarged Sentry WMS brand text: 34px desktop / 26px <=960 / 23px <=480
+  login i18n additions are heading + subheading only; packs are 2832 each
+  moved login error/success feedback from between heading and form to a compact line
+    below the password input, above the submit button; error is plain small text,
+    not a filled alert block, and does not shift the submit button for a one-line message

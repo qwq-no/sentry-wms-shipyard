@@ -1,0 +1,605 @@
+ admin/src/App.css                      | 33 ++++++++++++++-------------------
+ admin/src/pages/Login.jsx              | 18 +++++++++---------
+ admin/src/test/login-redesign.test.jsx |  7 +++++++
+ 3 files changed, 30 insertions(+), 28 deletions(-)
+ admin/src/App.css                      | 287 +++++++++++++++++++++++++++++++--
+ admin/src/i18n/en.json                 |   4 +-
+ admin/src/i18n/zh-CN.json              |   4 +-
+ admin/src/pages/Login.jsx              | 109 +++++++------
+ admin/src/test/login-redesign.test.jsx | 110 +++++++++++++
+ 5 files changed, 440 insertions(+), 74 deletions(-)
+diff --git a/admin/src/App.css b/admin/src/App.css
+index 2c25248..cab7915 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -987,36 +987,125 @@ a {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+-  height: 100vh;
+-  background: var(--bg);
++  min-height: 100vh;
++  padding: 40px 32px;
++  background:
++    radial-gradient(circle at 10% 12%, rgba(196, 114, 42, 0.14), transparent 34%),
++    radial-gradient(circle at 90% 88%, rgba(252, 244, 227, 0.9), transparent 40%),
++    var(--bg);
+ }
+ 
+-.login-card {
++.login-shell {
++  display: grid;
++  grid-template-columns: 46% 54%;
++  width: min(1120px, 100%);
++  min-height: 600px;
++  overflow: hidden;
+   background: var(--white);
+-  border: 1px solid var(--border);
+-  border-radius: var(--radius-lg);
+-  padding: 32px;
+-  width: 340px;
++  border: 1px solid rgba(184, 115, 51, 0.28);
++  border-radius: 18px;
++  box-shadow:
++    0 28px 64px rgba(42, 37, 32, 0.14),
++    0 4px 16px rgba(42, 37, 32, 0.06);
+ }
+ 
+-.login-logo {
++.login-brand {
++  position: relative;
+   display: flex;
+-  align-items: center;
+-  gap: 8px;
+-  font-weight: 600;
+-  font-size: 16px;
+-  margin-bottom: 24px;
++  flex-direction: column;
+   justify-content: center;
++  min-width: 0;
++  padding: 56px 52px;
++  overflow: hidden;
++  color: #fdf4e3;
++  background:
++    radial-gradient(circle at 82% 16%, rgba(196, 114, 42, 0.34), transparent 36%),
++    repeating-linear-gradient(135deg, rgba(184, 115, 51, 0.07) 0 1px, transparent 1px 26px),
++    linear-gradient(145deg, #332c25 0%, #2a2520 58%, #211d19 100%);
++  border-right: 1px solid rgba(184, 115, 51, 0.6);
+ }
+ 
+-.login-card .form-group {
+-  margin-bottom: 16px;
++.login-brand::after {
++  content: '';
++  position: absolute;
++  left: 0;
++  bottom: 48px;
++  width: 100%;
++  height: 1px;
++  background: linear-gradient(90deg, rgba(184, 115, 51, 0.75), rgba(184, 115, 51, 0));
++  opacity: 0.55;
+ }
+ 
+-.login-card .btn-primary {
++.login-brand-mark {
++  position: relative;
++  z-index: 1;
++  display: flex;
++  align-items: center;
++  gap: 20px;
++}
++
++.login-brand-mark svg {
++  display: block;
++  flex: none;
++  border-radius: 10px;
++  box-shadow:
++    0 8px 20px rgba(0, 0, 0, 0.28),
++    0 0 0 1px rgba(253, 244, 227, 0.18);
++}
++
++.login-brand-name {
++  font-size: 34px;
++  font-weight: 650;
++  line-height: 1.1;
++  letter-spacing: 0.4px;
++  color: #fdf4e3;
++}
++
++.login-panel {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  min-width: 0;
++  padding: 48px 40px;
++  background:
++    radial-gradient(circle at 80% 0%, rgba(252, 244, 227, 0.75), transparent 46%),
++    var(--white);
++}
++
++.login-card {
+   width: 100%;
++  max-width: 400px;
++  padding: 36px 36px 34px;
++  background: var(--white);
++  border: 1px solid var(--border);
++  border-radius: 12px;
++  box-shadow:
++    0 16px 36px rgba(42, 37, 32, 0.08),
++    0 2px 6px rgba(42, 37, 32, 0.04);
++}
++
++.login-heading {
++  font-size: 23px;
++  font-weight: 650;
++  line-height: 1.25;
++  letter-spacing: -0.2px;
++  color: var(--text);
++}
++
++.login-subheading {
++  margin: 8px 0 28px;
++  font-size: 13px;
++  line-height: 1.6;
++  color: var(--text-secondary);
++}
++
++.login-feedback {
++  display: flex;
++  flex-direction: column;
+   justify-content: center;
+-  padding: 9px 14px;
++  gap: 4px;
++  min-height: 18px;
++  margin: 2px 0 8px;
+ }
+ 
+ .login-error {
+@@ -1028,6 +1117,165 @@ a {
+   margin-bottom: 16px;
+ }
+ 
++.login-card .login-error,
++.login-card .login-success {
++  margin: 0;
++  padding: 0;
++  border: 0;
++  background: transparent;
++  font-size: 12px;
++  line-height: 1.5;
++}
++
++.login-card .login-error {
++  color: var(--danger);
++}
++
++.login-card .login-success {
++  color: var(--success);
++}
++
++.login-card .form-group {
++  margin-bottom: 18px;
++}
++
++.login-card .form-group.login-password-group {
++  margin-bottom: 0;
++}
++
++.login-card .form-group label {
++  margin-bottom: 6px;
++  font-size: 13px;
++  font-weight: 600;
++}
++
++.login-card .form-input {
++  height: 44px;
++  padding: 10px 12px;
++  font-size: 14px;
++  border-color: var(--border-dark);
++  transition: border-color 0.15s, box-shadow 0.15s;
++}
++
++.login-card .form-input:focus {
++  border-color: var(--accent);
++  box-shadow: 0 0 0 3px rgba(142, 39, 21, 0.14);
++}
++
++.login-card .btn-primary {
++  width: 100%;
++  height: 44px;
++  justify-content: center;
++  margin-top: 0;
++  padding: 0 16px;
++  font-size: 14px;
++  font-weight: 600;
++  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
++}
++
++.login-card .btn-primary:hover:not(:disabled) {
++  background: var(--accent-hover);
++  border-color: var(--accent-hover);
++}
++
++.login-card .btn-primary:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++}
++
++.login-card .btn-primary:disabled {
++  opacity: 0.62;
++  cursor: not-allowed;
++}
++
++@media (max-width: 960px) {
++  .login-page {
++    padding: 24px 20px;
++  }
++
++  .login-shell {
++    grid-template-columns: minmax(0, 1fr);
++    width: min(560px, 100%);
++    min-height: 0;
++    border-radius: 16px;
++  }
++
++  .login-brand {
++    padding: 22px 28px;
++    border-right: none;
++    border-bottom: 1px solid rgba(184, 115, 51, 0.6);
++  }
++
++  .login-brand::after {
++    display: none;
++  }
++
++  .login-brand-mark {
++    gap: 16px;
++  }
++
++  .login-brand-mark svg {
++    width: 44px;
++    height: 44px;
++  }
++
++  .login-brand-name {
++    font-size: 26px;
++  }
++
++  .login-panel {
++    padding: 28px 24px 32px;
++  }
++
++  .login-card {
++    padding: 30px 28px;
++  }
++}
++
++@media (max-width: 480px) {
++  .login-page {
++    padding: 12px;
++  }
++
++  .login-shell {
++    border-radius: 14px;
++  }
++
++  .login-brand {
++    padding: 18px;
++  }
++
++  .login-brand-mark {
++    gap: 12px;
++  }
++
++  .login-brand-mark svg {
++    width: 40px;
++    height: 40px;
++  }
++
++  .login-brand-name {
++    font-size: 23px;
++  }
++
++  .login-panel {
++    padding: 20px 12px 22px;
++  }
++
++  .login-card {
++    padding: 22px 18px 20px;
++    border-radius: 10px;
++  }
++
++  .login-heading {
++    font-size: 22px;
++  }
++
++  .login-card .form-group {
++    margin-bottom: 14px;
++  }
++}
++
+ /* ── Activity List ────────────────────────────── */
+ 
+ .activity-list {
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 5a9f340..3efd4dc 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -84,7 +84,9 @@
+     "password": "Password",
+     "signIn": "Sign in",
+     "signingIn": "Signing in...",
+-    "brandName": "Sentry WMS"
++    "brandName": "Sentry WMS",
++    "heading": "Welcome back",
++    "subheading": "Sign in with your assigned admin account"
+   },
+   "layout": {
+     "permTitle": "Permissions Error",
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 45aca13..e1629f4 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -84,7 +84,9 @@
+     "password": "密码",
+     "signIn": "登录",
+     "signingIn": "登录中…",
+-    "brandName": "Sentry WMS"
++    "brandName": "Sentry WMS",
++    "heading": "欢迎回来",
++    "subheading": "请使用分配的账号登录管理端"
+   },
+   "layout": {
+     "permTitle": "权限错误",
+diff --git a/admin/src/pages/Login.jsx b/admin/src/pages/Login.jsx
+index cf574b7..fdbe5af 100644
+--- a/admin/src/pages/Login.jsx
++++ b/admin/src/pages/Login.jsx
+@@ -16,7 +16,7 @@ export default function Login() {
+   // does not survive the AuthProvider state flip that logout() triggers
+   // between navigations. Read + clear on mount so the banner shows once
+   // and a later login does not re-surface it.
+-  const [flashMessage, setFlashMessage] = useState(() => {
++  const [flashMessage] = useState(() => {
+     try {
+       return sessionStorage.getItem('login_flash_message') || '';
+     } catch {
+@@ -49,62 +49,61 @@ export default function Login() {
+ 
+   return (
+     <div className="login-page">
+-      <div className="login-card">
+-        <div className="login-logo">
+-          <svg width="24" height="24" viewBox="0 0 32 32">
+-            <rect x="1" y="1" width="30" height="30" rx="5" fill="#8e2715"/>
+-            <rect x="7" y="6" width="7.5" height="20" rx="1.5" fill="none" stroke="#FCF4E3" strokeWidth="1.6"/>
+-            <rect x="17.5" y="6" width="7.5" height="20" rx="1.5" fill="none" stroke="#FCF4E3" strokeWidth="1.6"/>
+-            <line x1="8.5" y1="12" x2="13" y2="12" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
+-            <line x1="8.5" y1="16" x2="13" y2="16" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
+-            <line x1="8.5" y1="20" x2="13" y2="20" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
+-            <line x1="19" y1="12" x2="23.5" y2="12" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
+-            <line x1="19" y1="16" x2="23.5" y2="16" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
+-            <line x1="19" y1="20" x2="23.5" y2="20" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
+-          </svg>
+-          {t('login.brandName')}
+-        </div>
+-        {flashMessage && (
+-          <div
+-            role="status"
+-            className="login-success"
+-            style={{
+-              background: 'var(--success-bg, #e6f3ea)',
+-              color: 'var(--success, #0f5132)',
+-              padding: '10px 14px',
+-              borderRadius: 6,
+-              marginBottom: 16,
+-              fontSize: 14,
+-            }}
+-          >
+-            {flashMessage}
++      <div className="login-shell">
++        <aside className="login-brand">
++          <div className="login-brand-mark">
++            <svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true">
++              <rect x="1" y="1" width="30" height="30" rx="5" fill="#8e2715"/>
++              <rect x="7" y="6" width="7.5" height="20" rx="1.5" fill="none" stroke="#FCF4E3" strokeWidth="1.6"/>
++              <rect x="17.5" y="6" width="7.5" height="20" rx="1.5" fill="none" stroke="#FCF4E3" strokeWidth="1.6"/>
++              <line x1="8.5" y1="12" x2="13" y2="12" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
++              <line x1="8.5" y1="16" x2="13" y2="16" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
++              <line x1="8.5" y1="20" x2="13" y2="20" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
++              <line x1="19" y1="12" x2="23.5" y2="12" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
++              <line x1="19" y1="16" x2="23.5" y2="16" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
++              <line x1="19" y1="20" x2="23.5" y2="20" stroke="#FCF4E3" strokeWidth="1" opacity="0.4"/>
++            </svg>
++            <span className="login-brand-name">{t('login.brandName')}</span>
+           </div>
+-        )}
+-        {error && <div className="login-error">{error}</div>}
+-        <form onSubmit={handleSubmit}>
+-          <div className="form-group">
+-            <label>{t('login.username')}</label>
+-            <input
+-              className="form-input"
+-              type="text"
+-              value={username}
+-              onChange={(e) => setUsername(e.target.value)}
+-              autoFocus
+-            />
++        </aside>
++        <main className="login-panel">
++          <div className="login-card">
++            <h1 className="login-heading">{t('login.heading')}</h1>
++            <p className="login-subheading">{t('login.subheading')}</p>
++            <form onSubmit={handleSubmit}>
++              <div className="form-group">
++                <label>{t('login.username')}</label>
++                <input
++                  className="form-input"
++                  type="text"
++                  value={username}
++                  onChange={(e) => setUsername(e.target.value)}
++                  autoFocus
++                />
++              </div>
++              <div className="form-group login-password-group">
++                <label>{t('login.password')}</label>
++                <input
++                  className="form-input"
++                  type="password"
++                  value={password}
++                  onChange={(e) => setPassword(e.target.value)}
++                />
++              </div>
++              <div className="login-feedback">
++                {flashMessage && (
++                  <div role="status" className="login-success">
++                    {flashMessage}
++                  </div>
++                )}
++                {error && <div className="login-error">{error}</div>}
++              </div>
++              <button className="btn btn-primary" type="submit" disabled={loading}>
++                {loading ? t('login.signingIn') : t('login.signIn')}
++              </button>
++            </form>
+           </div>
+-          <div className="form-group">
+-            <label>{t('login.password')}</label>
+-            <input
+-              className="form-input"
+-              type="password"
+-              value={password}
+-              onChange={(e) => setPassword(e.target.value)}
+-            />
+-          </div>
+-          <button className="btn btn-primary" type="submit" disabled={loading}>
+-            {loading ? t('login.signingIn') : t('login.signIn')}
+-          </button>
+-        </form>
++        </main>
+       </div>
+     </div>
+   );
+diff --git a/admin/src/test/login-redesign.test.jsx b/admin/src/test/login-redesign.test.jsx
+new file mode 100644
+index 0000000..abcf76a
+--- /dev/null
++++ b/admin/src/test/login-redesign.test.jsx
+@@ -0,0 +1,117 @@
++import { describe, it, expect, vi, beforeEach } from 'vitest';
++import { fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { MemoryRouter } from 'react-router-dom';
++import { AuthProvider } from '../auth.jsx';
++import Login from '../pages/Login.jsx';
++import i18n from '../i18n/index.js';
++
++function mockFetch({ loginOk = false } = {}) {
++  return vi.fn().mockImplementation((input, options = {}) => {
++    const url = typeof input === 'string' ? input : input.url;
++    if (url.includes('/api/auth/me')) {
++      return Promise.resolve({
++        status: 401,
++        ok: false,
++        json: async () => ({ error: 'Unauthorized' }),
++      });
++    }
++    if (url.includes('/api/auth/login') && options.method === 'POST') {
++      return Promise.resolve({
++        status: loginOk ? 200 : 401,
++        ok: loginOk,
++        json: async () => (loginOk ? { user: {} } : { error: 'Invalid username or password' }),
++      });
++    }
++    return Promise.resolve({ status: 200, ok: true, json: async () => ({}) });
++  });
++}
++
++function renderLogin() {
++  return render(
++    <MemoryRouter initialEntries={['/login']}>
++      <AuthProvider>
++        <Login />
++      </AuthProvider>
++    </MemoryRouter>,
++  );
++}
++
++beforeEach(() => {
++  localStorage.clear();
++  sessionStorage.clear();
++  vi.restoreAllMocks();
++});
++
++describe('login page redesign', () => {
++  it('renders the brand column and keeps the form inside login-card', async () => {
++    vi.stubGlobal('fetch', mockFetch());
++    const { container } = renderLogin();
++    await screen.findByRole('button', { name: '登录' });
++
++    expect(container.querySelector('.login-page > .login-shell')).not.toBeNull();
++    const brand = container.querySelector('.login-shell > .login-brand');
++    expect(brand).not.toBeNull();
++    expect(brand.querySelector('svg')).toHaveAttribute('width', '56');
++    expect(brand.querySelector('.login-brand-name')).toHaveTextContent('Sentry WMS');
++    expect(brand.querySelector('.login-brand-tagline')).toBeNull();
++
++    const card = container.querySelector('.login-shell > .login-panel .login-card');
++    expect(card).not.toBeNull();
++    expect(card.querySelector('.login-heading')).toHaveTextContent('欢迎回来');
++    expect(card.querySelector('.login-subheading')).toHaveTextContent(
++      '请使用分配的账号登录管理端',
++    );
++    expect(card.querySelectorAll('input')).toHaveLength(2);
++    expect(card.querySelector('button[type="submit"]')).toHaveTextContent('登录');
++    const form = card.querySelector('form');
++    const formChildren = [...form.children];
++    const passwordGroup = card.querySelector('input[type="password"]').closest('.form-group');
++    const feedback = card.querySelector('.login-feedback');
++    const submit = card.querySelector('button[type="submit"]');
++    expect(formChildren.indexOf(passwordGroup)).toBeLessThan(formChildren.indexOf(feedback));
++    expect(formChildren.indexOf(feedback)).toBeLessThan(formChildren.indexOf(submit));
++  });
++
++  it('keeps the flash message as a role=status login-success without inline styles', async () => {
++    sessionStorage.setItem('login_flash_message', '密码已修改');
++    vi.stubGlobal('fetch', mockFetch());
++    renderLogin();
++
++    const status = await screen.findByRole('status');
++    expect(status).toHaveClass('login-success');
++    expect(status).toHaveTextContent('密码已修改');
++    expect(status.getAttribute('style')).toBeNull();
++    await waitFor(() => {
++      expect(sessionStorage.getItem('login_flash_message')).toBeNull();
++    });
++  });
++
++  it('shows a failed login inside the fixed feedback slot and clears the password', async () => {
++    vi.stubGlobal('fetch', mockFetch({ loginOk: false }));
++    const { container } = renderLogin();
++    await screen.findByRole('button', { name: '登录' });
++
++    fireEvent.change(container.querySelector('input[type="text"]'), {
++      target: { value: 'demo_shipyard_manager' },
++    });
++    fireEvent.change(container.querySelector('input[type="password"]'), {
++      target: { value: 'wrong-password' },
++    });
++    fireEvent.click(screen.getByRole('button', { name: '登录' }));
++
++    const error = await screen.findByText('用户名或密码错误');
++    expect(error).toHaveClass('login-error');
++    expect(error.closest('.login-feedback')).not.toBeNull();
++    expect(container.querySelector('input[type="password"]').value).toBe('');
++    expect(screen.getByRole('button', { name: '登录' })).toBeEnabled();
++  });
++
++  it('adds the heading and subheading copy in both locales', () => {
++    expect(i18n.t('login.heading', { lng: 'zh-CN' })).toBe('欢迎回来');
++    expect(i18n.t('login.subheading', { lng: 'zh-CN' })).toBe('请使用分配的账号登录管理端');
++    expect(i18n.t('login.heading', { lng: 'en' })).toBe('Welcome back');
++    expect(i18n.t('login.subheading', { lng: 'en' })).toBe(
++      'Sign in with your assigned admin account',
++    );
++  });
++});

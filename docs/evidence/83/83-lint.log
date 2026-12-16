@@ -1,0 +1,6 @@
+
+C:\Users\wang\IdeaProjects\sentry-wms-shipyard\admin\src\pages\Login.jsx
+  19:24  error  'setFlashMessage' is assigned a value but never used. Allowed unused vars must match /^[A-Z_]/u  no-unused-vars
+
+✖ 1 problem (1 error, 0 warnings)
+

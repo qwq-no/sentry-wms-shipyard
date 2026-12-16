@@ -1,0 +1,17 @@
+B83 scope
+
+base: bd25982
+code commits:
+d6670b6 feat(admin): 管理端登录页品牌双栏重做并补测试（B83）
+0e3be95 fix(admin): 登录失败提示改为输入框下方小字（B83）
+
+current git status --short:
+?? docs/evidence/83/
+
+code diffstat since base:
+ admin/src/App.css                      | 282 +++++++++++++++++++++++++++++++--
+ admin/src/i18n/en.json                 |   4 +-
+ admin/src/i18n/zh-CN.json              |   4 +-
+ admin/src/pages/Login.jsx              | 109 +++++++------
+ admin/src/test/login-redesign.test.jsx | 117 ++++++++++++++
+ 5 files changed, 442 insertions(+), 74 deletions(-)
