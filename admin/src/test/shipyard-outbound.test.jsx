@@ -1101,6 +1101,40 @@ describe('ShipyardOutbound', () => {
     expect(screen.queryByRole('button', { name: '手工出库单' })).toBeNull();
   });
 
+  for (const role of ['OUTBOUND', 'VIEWER']) {
+    it(`B88 ${role} 看不到正式出库上传区与确认按钮，仍可查看清单详情`, async () => {
+      mockRole.role = role;
+      vi.mocked(api.get).mockImplementation((path) => {
+        if (path.endsWith('/formal-manifests/formal-1')) {
+          return okJson(formalDetail);
+        }
+        if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+          return okJson({ manifests: [formalDetail.manifest] });
+        }
+        if (path.includes('/outbound/orders')) return okJson(formalOrders);
+        if (path.includes('/outbound/reversals?')) {
+          return okJson({ items: [], total: 0 });
+        }
+        return okJson({});
+      });
+      const { container } = render(<ShipyardOutbound />);
+
+      expect(await screen.findByText('导入正式出库清单')).toBeInTheDocument();
+      expect(container.querySelector('.shipyard-dropzone')).toBeNull();
+      expect(container.querySelector('#shipyard-formal-outbound-file')).toBeNull();
+      expect(screen.queryByRole('button', { name: '识别并匹配库存' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '手工出库单' })).toBeNull();
+
+      fireEvent.click(await screen.findByRole('button', { name: '查看' }));
+      expect(await screen.findByRole('heading', {
+        name: `正式出库清单预览 · ${formalDetail.manifest.manifest_no}`,
+      })).toBeInTheDocument();
+      expect(screen.getByText('MAT-001')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '确认并生成正式出库单' })).toBeNull();
+      expect(screen.getByRole('link', { name: '下载原文件' })).toBeInTheDocument();
+    });
+  }
+
   it('manifest_no 有值时发送，未填的可选字段不出现在 body', async () => {
     const detail = manualDetailFixture({
       manifestId: 'manual-optional',

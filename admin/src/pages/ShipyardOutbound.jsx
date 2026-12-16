@@ -929,59 +929,63 @@ export default function ShipyardOutbound() {
             </button>
           )}
         </div>
-        <div className="shipyard-actions shipyard-formal-meta">
-          <label>
-            <span>{t('shipyardOutbound.formal.factoryShipmentNoLabel')}</span>
-            <input
-              className="input"
-              value={factoryShipmentNo}
-              onChange={(event) => setFactoryShipmentNo(event.target.value)}
-              placeholder={t('shipyardOutbound.formal.factoryShipmentNoPlaceholder')}
-            />
-          </label>
-        </div>
-        <div
-          className={`shipyard-dropzone${formalDragging ? ' is-dragging' : ''}`}
-          onDragEnter={(event) => {
-            event.preventDefault();
-            setFormalDragging(true);
-          }}
-          onDragOver={(event) => event.preventDefault()}
-          onDragLeave={(event) => {
-            event.preventDefault();
-            setFormalDragging(false);
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            setFormalDragging(false);
-            acceptFormalFile(event.dataTransfer.files?.[0]);
-          }}
-        >
-          <input
-            ref={formalFileRef}
-            id="shipyard-formal-outbound-file"
-            type="file"
-            accept=".xlsx"
-            onChange={(event) => acceptFormalFile(event.target.files?.[0])}
-          />
-          <label htmlFor="shipyard-formal-outbound-file">
-            <strong>
-              {selectedFormalFile
-                ? selectedFormalFile.name
-                : t('shipyardOutbound.formal.dropHint')}
-            </strong>
-            <span>{t('shipyardOutbound.formal.templateHint')}</span>
-          </label>
-          <button
-            className="btn btn-primary"
-            onClick={uploadFormalManifest}
-            disabled={!selectedFormalFile || busy === 'formal-upload'}
-          >
-            {busy === 'formal-upload'
-              ? t('shipyardOutbound.formal.uploading')
-              : t('shipyardOutbound.formal.upload')}
-          </button>
-        </div>
+        {canWrite && (
+          <>
+            <div className="shipyard-actions shipyard-formal-meta">
+              <label>
+                <span>{t('shipyardOutbound.formal.factoryShipmentNoLabel')}</span>
+                <input
+                  className="input"
+                  value={factoryShipmentNo}
+                  onChange={(event) => setFactoryShipmentNo(event.target.value)}
+                  placeholder={t('shipyardOutbound.formal.factoryShipmentNoPlaceholder')}
+                />
+              </label>
+            </div>
+            <div
+              className={`shipyard-dropzone${formalDragging ? ' is-dragging' : ''}`}
+              onDragEnter={(event) => {
+                event.preventDefault();
+                setFormalDragging(true);
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={(event) => {
+                event.preventDefault();
+                setFormalDragging(false);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                setFormalDragging(false);
+                acceptFormalFile(event.dataTransfer.files?.[0]);
+              }}
+            >
+              <input
+                ref={formalFileRef}
+                id="shipyard-formal-outbound-file"
+                type="file"
+                accept=".xlsx"
+                onChange={(event) => acceptFormalFile(event.target.files?.[0])}
+              />
+              <label htmlFor="shipyard-formal-outbound-file">
+                <strong>
+                  {selectedFormalFile
+                    ? selectedFormalFile.name
+                    : t('shipyardOutbound.formal.dropHint')}
+                </strong>
+                <span>{t('shipyardOutbound.formal.templateHint')}</span>
+              </label>
+              <button
+                className="btn btn-primary"
+                onClick={uploadFormalManifest}
+                disabled={!selectedFormalFile || busy === 'formal-upload'}
+              >
+                {busy === 'formal-upload'
+                  ? t('shipyardOutbound.formal.uploading')
+                  : t('shipyardOutbound.formal.upload')}
+              </button>
+            </div>
+          </>
+        )}
 
         <div className="table-wrap shipyard-table-wrap">
           <table>
@@ -1120,7 +1124,7 @@ export default function ShipyardOutbound() {
                     {t('shipyardOutbound.change.action')}
                   </button>
               )}
-              {selectedFormal.manifest.status === 'PARSED' && (
+              {selectedFormal.manifest.status === 'PARSED' && canWrite && (
                 <button
                   className="btn btn-primary"
                   onClick={confirmFormalManifest}

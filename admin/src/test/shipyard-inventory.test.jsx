@@ -1568,6 +1568,163 @@ describe('ShipyardInventory temporary storage', () => {
   });
 });
 
+describe('ShipyardInventory quarantine creation (B88)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    warehouseState.warehouseId = 1;
+    authState.role = 'ADMIN';
+    window.localStorage.clear();
+    await i18n.changeLanguage('zh-CN');
+  });
+
+  function summaryPathCalls() {
+    return api.get.mock.calls
+      .map((call) => call[0])
+      .filter((path) => String(path).startsWith('/shipyard/inventory/summary?'));
+  }
+
+  async function openCreateDialog(ticket = ticketPayload) {
+    mockApi({ items: [ticket], total: 1 });
+    await renderLoaded();
+    const row = screen.getByText(ticket.ticket_no).closest('tr');
+    fireEvent.click(within(row).getByRole('button', { name: '隔离' }));
+    const heading = await screen.findByRole('heading', {
+      name: `创建隔离票 ${ticket.ticket_no}`,
+    });
+    return heading.closest('.modal');
+  }
+
+  for (const role of ['ADMIN', 'SHIPYARD_MANAGER']) {
+    it(`${role} 在可隔离行看到「隔离」`, async () => {
+      authState.role = role;
+      mockApi({ items: [ticketPayload], total: 1 });
+      await renderLoaded();
+
+      const row = screen.getByText('TK-001').closest('tr');
+      expect(within(row).getByRole('button', { name: '隔离' })).toBeInTheDocument();
+    });
+  }
+
+  for (const role of ['VIEWER', 'OUTBOUND']) {
+    it(`${role} 看不到隔离处置列与隔离入口`, async () => {
+      authState.role = role;
+      mockApi({ items: [ticketPayload], total: 1 });
+      await renderLoaded();
+
+      expect(screen.queryByText('隔离处置')).toBeNull();
+      expect(screen.queryByRole('button', { name: '隔离' })).toBeNull();
+    });
+  }
+
+  it('只有 IN_STOCK/PARTIAL 行提供隔离入口，其他状态不提供', async () => {
+    const inStock = { ...ticketPayload, ticket_id: 't-stock', ticket_no: 'TK-STOCK', status: 'IN_STOCK' };
+    const expected = { ...ticketPayload, ticket_id: 't-exp', ticket_no: 'TK-EXP', status: 'EXPECTED' };
+    mockApi({ items: [inStock, expected], total: 2 });
+    await renderLoaded();
+
+    const stockRow = screen.getByText('TK-STOCK').closest('tr');
+    expect(within(stockRow).getByRole('button', { name: '隔离' })).toBeInTheDocument();
+    const expectedRow = screen.getByText('TK-EXP').closest('tr');
+    expect(within(expectedRow).queryByRole('button', { name: '隔离' })).toBeNull();
+  });
+
+  it('弹窗显示票号与在库数量，空数量/非法数量/超过在库/拆空/空原因都在本地拦住', async () => {
+    const dialog = await openCreateDialog();
+    expect(within(dialog).getByText('TK-001')).toBeInTheDocument();
+    expect(within(dialog).getByText('6.000')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+    expect(await within(dialog).findByText('请填写隔离数量 → 补全后再提交。'))
+      .toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+    expect(await within(dialog).findByText(
+      '隔离数量必须是大于 0 的数字，最多 3 位小数 → 修改后再提交。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '7' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+    expect(await within(dialog).findByText(
+      '隔离数量不能超过在库数量 → 修改后再提交。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '6' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+    expect(await within(dialog).findByText(
+      '不能把整票都隔离 → 原票至少留一点。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '1' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+    expect(await within(dialog).findByText('请填写隔离原因 → 补全后再提交。'))
+      .toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText('隔离原因'), {
+      target: { value: '原'.repeat(501) },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+    expect(await within(dialog).findByText(
+      '处置原因不能超过 500 个字符 → 删减后重试。',
+    )).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('提交路径与 body 正确，成功后关闭弹窗、提示新票号并刷新列表与看板汇总', async () => {
+    const dialog = await openCreateDialog();
+    const listBefore = listPathCalls().length;
+    const summaryBefore = summaryPathCalls().length;
+    api.post.mockResolvedValueOnce(okPost({
+      quarantine: { ticket_no: 'TK-Q-NEW', status: 'QUARANTINED' },
+      ticket: { ticket_id: 't-1', status: 'IN_STOCK' },
+      pallet: {},
+    }));
+
+    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '1.5' } });
+    fireEvent.change(within(dialog).getByLabelText('隔离原因'), {
+      target: { value: '  外观划伤  ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post.mock.calls[0]).toEqual([
+      '/shipyard/inbound/tickets/t-1/quarantine',
+      { quantity: 1.5, reason: '外观划伤' },
+    ]);
+    expect(await screen.findByText('已创建隔离票 TK-Q-NEW。')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '创建隔离票 TK-001' })).toBeNull();
+    await waitFor(() => expect(listPathCalls().length).toBeGreaterThan(listBefore));
+    await waitFor(() => expect(summaryPathCalls().length).toBeGreaterThan(summaryBefore));
+  });
+
+  it('各错误码使用本地文案，不回显后端原文', async () => {
+    const dialog = await openCreateDialog();
+    fireEvent.change(within(dialog).getByLabelText('隔离数量'), { target: { value: '1' } });
+    fireEvent.change(within(dialog).getByLabelText('隔离原因'), {
+      target: { value: '外观划伤' },
+    });
+    const cases = [
+      ['quarantine_quantity_invalid', 400, '隔离数量不能超过在库数量 → 修改后再提交。'],
+      ['quarantine_would_empty_ticket', 400, '不能把整票都隔离 → 原票至少留一点。'],
+      ['quarantine_zone_missing', 409, '仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。'],
+      ['ticket_not_found', 404, '票货不存在 → 刷新后重试。'],
+      ['role_forbidden', 403, '当前账号没有创建隔离票的权限 → 联系管理员开通权限。'],
+      ['unexpected_backend_error', 500, '隔离失败 → 稍后重试。'],
+    ];
+    for (const [code, status, expected] of cases) {
+      api.post.mockResolvedValueOnce(failedPost(code, status));
+      fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+      expect(await within(dialog).findByText(expected)).toBeInTheDocument();
+      expect(within(dialog).queryByText(code)).toBeNull();
+    }
+  });
+});
+
 describe('ShipyardInventory ticket split', () => {
   beforeEach(async () => {
     vi.clearAllMocks();

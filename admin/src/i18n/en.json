@@ -3453,6 +3453,30 @@
       "submitPass": "Confirm return to stock",
       "submitReject": "Confirm rejection",
       "submitting": "Submitting…",
+      "create": {
+        "title": "Create quarantine ticket {{ticketNo}}",
+        "action": "Quarantine",
+        "note": "Quarantine splits the given quantity off the source ticket into a new ticket in the quarantine zone; it cannot be undone.",
+        "ticketNo": "Ticket",
+        "onHand": "On hand",
+        "quantity": "Quarantine quantity",
+        "quantityPlaceholder": "Enter the quantity to quarantine",
+        "reason": "Quarantine reason",
+        "reasonPlaceholder": "Enter the quarantine reason",
+        "submit": "Confirm quarantine",
+        "success": "Quarantine ticket {{ticketNo}} created.",
+        "errors": {
+          "quantityRequired": "A quarantine quantity is required → fill it in before submitting.",
+          "quantityInvalid": "The quarantine quantity must be greater than 0 with at most 3 decimals → fix it and try again.",
+          "quantityExceeds": "The quarantine quantity cannot exceed the on-hand quantity → fix it and try again.",
+          "wouldEmpty": "The whole ticket cannot be quarantined → leave some stock on the source ticket.",
+          "reasonRequired": "A quarantine reason is required → fill it in before submitting.",
+          "zoneMissing": "This warehouse has no quarantine zone → create a QUARANTINE zone in Data → Zones and add a bin.",
+          "notFound": "The ticket does not exist → refresh and try again.",
+          "forbidden": "Your account may not create quarantine tickets → ask an administrator for access.",
+          "generic": "Quarantine failed → try again."
+        }
+      },
       "success": {
         "pass": "The stock is back in normal stock.",
         "reject": "The ticket was rejected back to the factory."

@@ -1,5 +1,7 @@
 import { request } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import process from 'node:process';
+import { Buffer } from 'node:buffer';
 import { ACCOUNTS, DEFAULT_PASSWORD } from './fixtures.js';
 
 // B74/B75: HTTP-only fixtures and read-back helpers for the admin specs.
@@ -283,6 +285,72 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
       };
     }
 
+    // B88: build a PARSED formal manifest without confirming it, so the
+    // read-only role can open a preview that has a write-confirm button for
+    // ADMIN/SHIPYARD_MANAGER only.
+    async function createParsedManifest(ticketId) {
+      const ticket = await getTicket(ticketId);
+      const manifest = await postJson(
+        '/shipyard/outbound/manual-manifests',
+        {
+          warehouse_id: WAREHOUSE_ID,
+          factory_shipment_no: `B88-${randomUUID().slice(0, 8).toUpperCase()}`,
+          lines: [
+            {
+              ship_no: ticket.ship_no || 'B88-SHIP',
+              engineering_no: ticket.engineering_no || null,
+              production_drawing_no: ticket.production_drawing_no || 'D-B88',
+              manufacturer_name: ticket.manufacturer_name || null,
+              material_code: ticket.material_code,
+              item_name: ticket.item_name,
+              item_spec: ticket.item_spec || null,
+              demand_quantity: '1',
+              expected_pallet_count: ticket.pallet_count || null,
+            },
+          ],
+        },
+        '创建 B88 正式出库清单',
+      );
+      if (!manifest.manifest?.manifest_id) {
+        throw new Error('B88 手工出库单没有 manifest_id');
+      }
+      return manifest.manifest;
+    }
+
+    // B88: temporarily flip QUARANTINE zones so the missing-zone error can be
+    // exercised from the UI. Returns the ids that actually changed.
+    async function setQuarantineZonesActive(active, zoneIds = null) {
+      const adminContext = await request.newContext({ baseURL: BASE_URL });
+      try {
+        const adminHeaders = await loginContext(
+          adminContext,
+          ADMIN_USERNAME,
+          ADMIN_PASSWORD,
+        );
+        const response = await adminContext.get(
+          `/api/admin/zones?warehouse_id=${WAREHOUSE_ID}&per_page=1000`,
+        );
+        const zonesData = await bodyOf(response, '读取区域');
+        const zones = (zonesData.zones || []).filter(
+          (row) => row.zone_type === 'QUARANTINE'
+            && (!zoneIds || zoneIds.includes(row.zone_id)),
+        );
+        const changed = [];
+        for (const zone of zones) {
+          if ((zone.is_active !== false) === active) continue;
+          const update = await adminContext.put(`/api/admin/zones/${zone.zone_id}`, {
+            data: { is_active: active },
+            headers: adminHeaders,
+          });
+          await bodyOf(update, `更新隔离区 ${zone.zone_id}`);
+          changed.push(zone.zone_id);
+        }
+        return changed;
+      } finally {
+        await adminContext.dispose();
+      }
+    }
+
     async function quarantineTicket(ticketId, quantity = 1, reason = 'B74 E2E 隔离种子') {
       return postJson(
         `/shipyard/inbound/tickets/${ticketId}/quarantine`,
@@ -357,6 +425,8 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
       rawGet,
       rawPost,
       createLoadedOrder,
+      createParsedManifest,
+      setQuarantineZonesActive,
       quarantineTicket,
       ensureQuarantineBin,
     };

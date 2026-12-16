@@ -3453,6 +3453,30 @@
       "submitPass": "确认回库",
       "submitReject": "确认退厂",
       "submitting": "提交中…",
+      "create": {
+        "title": "创建隔离票 {{ticketNo}}",
+        "action": "隔离",
+        "note": "隔离会把指定数量从原票拆到隔离区的新票，提交后不可撤销。",
+        "ticketNo": "票号",
+        "onHand": "在库数量",
+        "quantity": "隔离数量",
+        "quantityPlaceholder": "输入要隔离的数量",
+        "reason": "隔离原因",
+        "reasonPlaceholder": "填写隔离原因",
+        "submit": "确认隔离",
+        "success": "已创建隔离票 {{ticketNo}}。",
+        "errors": {
+          "quantityRequired": "请填写隔离数量 → 补全后再提交。",
+          "quantityInvalid": "隔离数量必须是大于 0 的数字，最多 3 位小数 → 修改后再提交。",
+          "quantityExceeds": "隔离数量不能超过在库数量 → 修改后再提交。",
+          "wouldEmpty": "不能把整票都隔离 → 原票至少留一点。",
+          "reasonRequired": "请填写隔离原因 → 补全后再提交。",
+          "zoneMissing": "仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。",
+          "notFound": "票货不存在 → 刷新后重试。",
+          "forbidden": "当前账号没有创建隔离票的权限 → 联系管理员开通权限。",
+          "generic": "隔离失败 → 稍后重试。"
+        }
+      },
       "success": {
         "pass": "已合格回库。",
         "reject": "已退厂。"

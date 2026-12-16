@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
@@ -305,6 +306,56 @@ test('写入口门禁：ADMIN 同一票据与装车单可见三个写按钮', as
     detail.getByRole('button', { name: '退回入库', exact: true }),
   ).toBeVisible();
 });
+
+for (const role of ['outbound', 'viewer']) {
+  test(`B88 只读角色 ${role.toUpperCase()} 在正式出库页看不到上传区与确认按钮，仍能查看清单`, async ({ page }) => {
+    const api = await createApi();
+    let manifest;
+    try {
+      const tickets = await api.listTickets({ status: 'IN_STOCK' });
+      const ticket = (tickets.items || []).find(
+        (row) => row.production_drawing_no && row.pallet_count > 0,
+      );
+      expect(ticket, '需要一张 IN_STOCK 票货生成 PARSED 清单').toBeTruthy();
+      manifest = await api.createParsedManifest(ticket.ticket_id);
+    } finally {
+      await api.dispose();
+    }
+
+    await loginFresh(page, role);
+    await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
+    await expect(page).toHaveURL(/\/shipyard-outbound$/);
+    await expect(
+      page.getByRole('heading', { name: '导入正式出库清单', exact: true }),
+    ).toBeVisible();
+
+    await expect(page.locator('.shipyard-dropzone')).toHaveCount(0);
+    await expect(page.locator('#shipyard-formal-outbound-file')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: '识别并匹配库存', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: '手工出库单', exact: true }),
+    ).toHaveCount(0);
+
+    const formalSection = page
+      .getByRole('heading', { name: '导入正式出库清单', exact: true })
+      .locator('xpath=ancestor::section[1]');
+    const row = formalSection.locator('tbody tr').filter({ hasText: manifest.manifest_no });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.getByRole('button', { name: '查看', exact: true }).click();
+    await expect(page.getByRole('heading', {
+      name: `正式出库清单预览 · ${manifest.manifest_no}`,
+      exact: true,
+    })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '确认并生成正式出库单', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: '下载原文件', exact: true }),
+    ).toBeVisible();
+  });
+}
 
 function ticketSnapshots(items) {
   return (items || [])
