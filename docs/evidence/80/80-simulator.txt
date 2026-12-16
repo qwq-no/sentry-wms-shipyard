@@ -1,0 +1,57 @@
+B80 WeChat DevTools simulator verification (MCP)
+project: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
+time: 2026-12-16 11:45-11:47 +08:00
+
+1) Login page inputs
+- After clearing shipyard_session and reLaunch to /pages/login/index, screenshot:
+  docs/evidence/80/80-login-inputs.jpg
+- API 地址, 账号, 密码 three inputs render with complete text/placeholder; no clipped descenders.
+- API address value: http://127.0.0.1:5000/api
+
+2) Home permissions (real login page handler)
+receiver (demo_shipyard_receiver):
+  route: pages/home/index
+  role: RECEIVER
+  allowed_functions: ["shipyard_receive"]
+  canReceive: true
+  canOutbound: false
+  screenshot: docs/evidence/80/80-home-receiver.jpg
+  rendered work card: 收货任务 only
+
+outbound (demo_shipyard_outbound):
+  route: pages/home/index
+  role: OUTBOUND
+  allowed_functions: ["shipyard_outbound"]
+  canReceive: false
+  canOutbound: true
+  screenshot: docs/evidence/80/80-home-outbound.jpg
+  rendered work card: 出库与装车 only
+
+viewer (demo_shipyard_viewer):
+  route: pages/home/index
+  role: VIEWER
+  allowed_functions: []
+  canReceive: false
+  canOutbound: false
+  screenshot: docs/evidence/80/80-home-viewer.jpg
+  rendered: no work cards; sentence 当前账号暂无现场作业权限，请联系主管分配权限。
+
+3) Receiving page creation time
+- receiver session, route: pages/receive/index
+- loaded manifest sample:
+  created_at: 2026-12-11T08:42:33.064178+00:00
+  created_at_text: 12-11 16:42
+- all loaded manifests have created_at_text in MM-DD HH:mm (Beijing) form.
+- screenshot: docs/evidence/80/80-receive-time.jpg
+
+4) Other .input spot check
+- Opened a CONFIRMED manifest and a receivable ticket, then started the ticket workbench.
+- The quantity .input displays its value 4 completely; screenshot:
+  docs/evidence/80/80-receive-input.jpg
+
+5) Console / compile check
+- get_simulator_console grep -i -E "error|exception|fail": no matches
+- full console buffer after navigation contained only:
+  [info] WeChatLib 3.7.12
+  [log] autoTestInfo
+- simulator_refresh completed successfully; no compile error reported.

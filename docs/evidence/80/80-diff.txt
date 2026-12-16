@@ -1,0 +1,416 @@
+diff --git a/.gitignore b/.gitignore
+index 05ed3c6..3d1166e 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -64,3 +64,6 @@ docs/协作交接/
+ 
+ # 本地运行产物
+ .run/
++
++# 微信开发者工具个人配置（不提交）
++miniprogram/project.private.config.json
+diff --git a/miniprogram/app.wxss b/miniprogram/app.wxss
+index becad74..b5aaf2a 100644
+--- a/miniprogram/app.wxss
++++ b/miniprogram/app.wxss
+@@ -197,6 +197,11 @@ textarea {
+   background: #f9fbfc;
+ }
+ 
++.input {
++  height: 88rpx;
++  line-height: 44rpx;
++}
++
+ .textarea {
+   min-height: 150rpx;
+ }
+diff --git a/miniprogram/package.json b/miniprogram/package.json
+index c616462..272192f 100644
+--- a/miniprogram/package.json
++++ b/miniprogram/package.json
+@@ -3,6 +3,6 @@
+   "private": true,
+   "version": "0.1.0",
+   "scripts": {
+-    "test": "node --test tests/*.test.js"
++    "test": "node --test tests"
+   }
+ }
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index 3892e88..eaedf78 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -1,12 +1,35 @@
+ const { request } = require('../../utils/request');
+ const { clearSession, requireSession, saveSession } = require('../../utils/session');
+ 
++const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
++const RECEIVER_WORK_FUNCTIONS = ['shipyard_receive'];
++const OUTBOUND_WORK_FUNCTIONS = ['shipyard_outbound'];
++
++function resolveWorkPermissions(session) {
++  const user = (session && session.user) || {};
++  if (Array.isArray(user.allowed_functions)) {
++    return {
++      canReceive: user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]),
++      canOutbound: user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]),
++    };
++  }
++  if (BOTH_WORK_ROLES.includes(user.role)) {
++    return { canReceive: true, canOutbound: true };
++  }
++  return {
++    canReceive: user.role === 'RECEIVER',
++    canOutbound: user.role === 'OUTBOUND',
++  };
++}
++
+ Page({
+   data: {
+     session: null,
+     warehouseId: '',
+     warehouses: [],
+     warehouseName: '',
++    canReceive: false,
++    canOutbound: false,
+   },
+ 
+   onShow() {
+@@ -15,6 +38,7 @@ Page({
+     this.setData({
+       session,
+       warehouseId: String(session.warehouseId || ''),
++      ...resolveWorkPermissions(session),
+     });
+     this.loadWarehouses(session);
+   },
+@@ -72,6 +96,10 @@ Page({
+   },
+ 
+   openReceive() {
++    if (!this.data.canReceive) {
++      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
++      return;
++    }
+     if (!this.data.warehouseId) {
+       wx.showToast({ title: '请先选择仓库', icon: 'none' });
+       return;
+@@ -80,6 +108,10 @@ Page({
+   },
+ 
+   openOutbound() {
++    if (!this.data.canOutbound) {
++      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
++      return;
++    }
+     if (!this.data.warehouseId) {
+       wx.showToast({ title: '请先选择仓库', icon: 'none' });
+       return;
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index cc35a20..8046886 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -27,20 +27,23 @@
+   </view>
+ 
+   <view class="section-title">现场作业</view>
+-  <view class="work-grid">
+-    <view class="work-card receive-card" bindtap="openReceive">
++  <view class="work-grid" wx:if="{{canReceive || canOutbound}}">
++    <view class="work-card receive-card" wx:if="{{canReceive}}" bindtap="openReceive">
+       <view class="work-kicker">INBOUND</view>
+       <view class="work-title">收货任务</view>
+       <view class="work-desc">到货清单、逐托拍照识别与实收入库</view>
+       <view class="work-arrow">→</view>
+     </view>
+-    <view class="work-card outbound-card" bindtap="openOutbound">
++    <view class="work-card outbound-card" wx:if="{{canOutbound}}" bindtap="openOutbound">
+       <view class="work-kicker">OUTBOUND</view>
+       <view class="work-title">出库与装车</view>
+       <view class="work-desc">整票多吊牌核验、库存扣减与整单装车</view>
+       <view class="work-arrow">→</view>
+     </view>
+   </view>
++  <view class="empty" wx:if="{{!canReceive && !canOutbound}}">
++    当前账号暂无现场作业权限，请联系主管分配权限。
++  </view>
+ 
+   <view class="card info-card">
+     <view class="title">操作边界</view>
+diff --git a/miniprogram/pages/receive/index.js b/miniprogram/pages/receive/index.js
+index 40903ff..0b70844 100644
+--- a/miniprogram/pages/receive/index.js
++++ b/miniprogram/pages/receive/index.js
+@@ -10,6 +10,7 @@ const {
+ const { request, upload } = require('../../utils/request');
+ const { normalizeSuffix } = require('../../utils/pallet');
+ const { requireSession } = require('../../utils/session');
++const { formatBeijing } = require('../../utils/time');
+ const {
+   clearDraft,
+   clearSubmissionKey,
+@@ -200,6 +201,7 @@ Page({
+         ...item,
+         status_label: STATUS_LABELS[item.status] || item.status,
+         status_class: statusClass(item.status),
++        created_at_text: formatBeijing(item.created_at),
+       }));
+       this.setData({ manifests });
+       if (this.pendingDraft) {
+diff --git a/miniprogram/pages/receive/index.wxml b/miniprogram/pages/receive/index.wxml
+index 43d0d2e..b7d55ca 100644
+--- a/miniprogram/pages/receive/index.wxml
++++ b/miniprogram/pages/receive/index.wxml
+@@ -63,7 +63,7 @@
+     </view>
+     <view class="grid-2 manifest-metrics">
+       <view><view class="label">票数</view><view class="value">{{item.line_count}}</view></view>
+-      <view><view class="label">创建时间</view><view class="value time">{{item.created_at}}</view></view>
++      <view><view class="label">创建时间</view><view class="value time">{{item.created_at_text}}</view></view>
+     </view>
+   </view>
+ 
+diff --git a/miniprogram/project.config.json b/miniprogram/project.config.json
+index 8d29f34..dbc3e3b 100644
+--- a/miniprogram/project.config.json
++++ b/miniprogram/project.config.json
+@@ -1,5 +1,5 @@
+ {
+-  "appid": "touristappid",
++  "appid": "wxc0ef75fa9d1e6bdb",
+   "compileType": "miniprogram",
+   "libVersion": "3.7.12",
+   "miniprogramRoot": "./",
+@@ -9,6 +9,28 @@
+     "es6": true,
+     "enhance": true,
+     "postcss": true,
+-    "minified": true
+-  }
+-}
++    "minified": true,
++    "compileWorklet": false,
++    "uglifyFileName": false,
++    "uploadWithSourceMap": true,
++    "packNpmManually": false,
++    "packNpmRelationList": [],
++    "minifyWXSS": true,
++    "minifyWXML": true,
++    "localPlugins": false,
++    "disableUseStrict": false,
++    "useCompilerPlugins": false,
++    "condition": false,
++    "babelSetting": {
++      "ignore": [],
++      "disablePlugins": [],
++      "outputPath": ""
++    }
++  },
++  "simulatorPluginLibVersion": {},
++  "packOptions": {
++    "ignore": [],
++    "include": []
++  },
++  "editorSetting": {}
++}
+\ No newline at end of file
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+new file mode 100644
+index 0000000..81e1d39
+--- /dev/null
++++ b/miniprogram/tests/home.test.js
+@@ -0,0 +1,130 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++let toasts;
++let navigations;
++
++function loadHome(session) {
++  installMock('utils/session.js', {
++    requireSession: () => session,
++    saveSession: (next) => next,
++    clearSession: () => {},
++  });
++  installMock('utils/request.js', {
++    request: async () => ({ warehouses: [] }),
++  });
++  toasts = [];
++  navigations = [];
++  global.wx = {
++    showToast: (options) => toasts.push(options),
++    navigateTo: (options) => navigations.push(options),
++    reLaunch: (options) => navigations.push(options),
++    showModal: () => {},
++  };
++  const page = instantiate(loadPage('pages/home/index.js'));
++  page.onShow();
++  return page;
++}
++
++test('a receiver only sees the receiving task entry', () => {
++  const page = loadHome({
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++    },
++    warehouseId: 1,
++  });
++  assert.equal(page.data.canReceive, true);
++  assert.equal(page.data.canOutbound, false);
++});
++
++test('an outbound operator only sees the outbound task entry', () => {
++  const page = loadHome({
++    user: {
++      role: 'OUTBOUND',
++      allowed_functions: ['shipyard_outbound'],
++    },
++    warehouseId: 1,
++  });
++  assert.equal(page.data.canReceive, false);
++  assert.equal(page.data.canOutbound, true);
++});
++
++test('managers and admins see both work entries', () => {
++  for (const role of ['SHIPYARD_MANAGER', 'ADMIN']) {
++    const page = loadHome({
++      user: {
++        role,
++        allowed_functions: ['shipyard_receive', 'shipyard_outbound'],
++      },
++      warehouseId: 1,
++    });
++    assert.equal(page.data.canReceive, true, role);
++    assert.equal(page.data.canOutbound, true, role);
++  }
++});
++
++test('a role without field functions sees neither work entry', () => {
++  const page = loadHome({
++    user: {
++      role: 'VIEWER',
++      allowed_functions: [],
++    },
++    warehouseId: 1,
++  });
++  assert.equal(page.data.canReceive, false);
++  assert.equal(page.data.canOutbound, false);
++});
++
++test('missing allowed_functions falls back to the user role', () => {
++  const expectations = {
++    RECEIVER: [true, false],
++    OUTBOUND: [false, true],
++    SHIPYARD_MANAGER: [true, true],
++    ADMIN: [true, true],
++    VIEWER: [false, false],
++  };
++  for (const [role, [canReceive, canOutbound]] of Object.entries(expectations)) {
++    const page = loadHome({
++      user: { role },
++      warehouseId: 1,
++    });
++    assert.equal(page.data.canReceive, canReceive, `${role} receive`);
++    assert.equal(page.data.canOutbound, canOutbound, `${role} outbound`);
++  }
++});
++
++test('the home template gates each card and shows the fallback sentence', () => {
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages/home/index.wxml'),
++    'utf8',
++  );
++  assert.ok(template.includes('wx:if="{{canReceive}}"'));
++  assert.ok(template.includes('wx:if="{{canOutbound}}"'));
++  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound}}"'));
++  assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
++});
++
++test('blocked task methods toast and never navigate', () => {
++  const page = loadHome({
++    user: {
++      role: 'VIEWER',
++      allowed_functions: [],
++    },
++    warehouseId: 1,
++  });
++  page.openReceive();
++  page.openOutbound();
++  assert.deepEqual(
++    toasts.map((item) => item.title),
++    ['当前账号没有该作业权限', '当前账号没有该作业权限'],
++  );
++  assert.equal(navigations.length, 0);
++});
+diff --git a/miniprogram/tests/receive-time.test.js b/miniprogram/tests/receive-time.test.js
+new file mode 100644
+index 0000000..27722d0
+--- /dev/null
++++ b/miniprogram/tests/receive-time.test.js
+@@ -0,0 +1,57 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++test('manifest creation time is formatted in Beijing time with safe fallbacks', async () => {
++  const session = {
++    user: { username: 'receiver' },
++    warehouseId: 1,
++  };
++  installMock('utils/session.js', {
++    requireSession: () => session,
++  });
++  installMock('utils/request.js', {
++    request: async () => ({
++      manifests: [
++        {
++          manifest_id: 'manifest-1',
++          manifest_no: 'IN-1',
++          status: 'CLOSED',
++          created_at: '2026-12-11T08:42:33.064178+00:00',
++        },
++        {
++          manifest_id: 'manifest-2',
++          manifest_no: 'IN-2',
++          status: 'CLOSED',
++          created_at: null,
++        },
++        {
++          manifest_id: 'manifest-3',
++          manifest_no: 'IN-3',
++          status: 'CLOSED',
++          created_at: 'not-a-date',
++        },
++      ],
++    }),
++    upload: async () => ({}),
++  });
++  global.wx = {
++    showToast: () => {},
++    showModal: () => {},
++  };
++
++  const page = instantiate(loadPage('pages/receive/index.js'));
++  page.data.session = session;
++  page.data.warehouseId = 1;
++
++  await page.loadManifests();
++
++  assert.deepEqual(
++    page.data.manifests.map((item) => item.created_at_text),
++    ['12-11 16:42', '', 'not-a-date'],
++  );
++});

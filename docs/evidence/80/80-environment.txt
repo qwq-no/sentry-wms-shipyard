@@ -1,0 +1,12 @@
+batch: B80
+time: 2026-12-16 11:48:50 +08:00
+branch: wang
+head: 79c118b
+node: v20.19.0
+npm: 10.8.2
+appid: wxc0ef75fa9d1e6bdb
+private_config_ignored: .gitignore:69:miniprogram/project.private.config.json	miniprogram/project.private.config.json
+test_script: node --test tests
+wechat_devtools_mcp: enabled
+simulator_project: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
+api_base: http://127.0.0.1:5000/api

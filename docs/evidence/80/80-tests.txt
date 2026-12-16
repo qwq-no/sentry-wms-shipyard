@@ -1,0 +1,29 @@
+B80 test inventory
+
+New unit file miniprogram/tests/home.test.js (7 tests):
+  1. a receiver only sees the receiving task entry
+  2. an outbound operator only sees the outbound task entry
+  3. managers and admins see both work entries
+  4. a role without field functions sees neither work entry
+  5. missing allowed_functions falls back to the user role
+  6. the home template gates each card and shows the fallback sentence
+  7. blocked task methods toast and never navigate
+
+New unit file miniprogram/tests/receive-time.test.js (1 test):
+  1. manifest creation time is formatted in Beijing time with safe fallbacks
+     fixed ISO 2026-12-11T08:42:33.064178+00:00 -> 12-11 16:42;
+     null -> empty; invalid string passes through.
+
+Full mini-program suite (miniprogram/, npm test; script: node --test tests):
+  99 tests passed, exit 0.
+  Baseline was 91 tests; B80 adds 2 files and 8 tests.
+  Existing 91 tests and their assertions were not changed.
+
+Process time-zone independence:
+  TZ=UTC node --test tests/receive-time.test.js -> 1 passed.
+  TZ=America/New_York node --test tests/receive-time.test.js -> 1 passed.
+
+WeChat DevTools simulator (MCP):
+  Login inputs visible; receiver/outbound/viewer home entries match permissions;
+  receive page creation times are MM-DD HH:mm; console has no error/exception/fail.
+  See 80-simulator.txt and the six JPG screenshots in this directory.

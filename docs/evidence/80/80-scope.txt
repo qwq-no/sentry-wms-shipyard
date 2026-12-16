@@ -1,0 +1,42 @@
+B80 scope
+
+git status --short:
+M  .gitignore
+M  miniprogram/app.wxss
+M  miniprogram/package.json
+M  miniprogram/pages/home/index.js
+M  miniprogram/pages/home/index.wxml
+M  miniprogram/pages/receive/index.js
+M  miniprogram/pages/receive/index.wxml
+M  miniprogram/project.config.json
+A  miniprogram/tests/home.test.js
+A  miniprogram/tests/receive-time.test.js
+?? docs/evidence/80/
+
+staged files:
+.gitignore
+miniprogram/app.wxss
+miniprogram/package.json
+miniprogram/pages/home/index.js
+miniprogram/pages/home/index.wxml
+miniprogram/pages/receive/index.js
+miniprogram/pages/receive/index.wxml
+miniprogram/project.config.json
+miniprogram/tests/home.test.js
+miniprogram/tests/receive-time.test.js
+
+staged stat:
+ .gitignore                             |   3 +
+ miniprogram/app.wxss                   |   5 ++
+ miniprogram/package.json               |   2 +-
+ miniprogram/pages/home/index.js        |  32 ++++++++
+ miniprogram/pages/home/index.wxml      |   9 ++-
+ miniprogram/pages/receive/index.js     |   2 +
+ miniprogram/pages/receive/index.wxml   |   2 +-
+ miniprogram/project.config.json        |  30 +++++++-
+ miniprogram/tests/home.test.js         | 130 +++++++++++++++++++++++++++++++++
+ miniprogram/tests/receive-time.test.js |  57 +++++++++++++++
+ 10 files changed, 263 insertions(+), 9 deletions(-)
+
+ignored private config:
+.gitignore:69:miniprogram/project.private.config.json	miniprogram/project.private.config.json
