@@ -37,6 +37,7 @@ test('装车闸门 → 退回入库 → 撤销装车', async ({ page }) => {
     await loginAs(page, 'manager');
     await page.getByRole('link', { name: '船厂正式出库' }).click();
     await expect(page).toHaveURL(/\/shipyard-outbound$/);
+    await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
 
     const ordersSection = page
       .getByRole('heading', { name: '正式出库任务与装车' })

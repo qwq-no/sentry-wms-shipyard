@@ -1316,6 +1316,27 @@ describe('ShipyardInventory temporary storage', () => {
     expect(listPathCalls()[2]).not.toContain('temporary');
   });
 
+  it('切换仓库时复位「只看临时存放」', async () => {
+    mockApi();
+    const view = render(<ShipyardInventory />);
+    await screen.findByText('TK-001');
+
+    fireEvent.click(screen.getByLabelText('只看临时存放'));
+    await waitFor(() => expect(listPathCalls().length).toBe(2));
+    expect(listPathCalls()[1]).toContain('temporary=true');
+
+    warehouseState.warehouseId = 2;
+    view.rerender(<ShipyardInventory />);
+    await waitFor(() => {
+      expect(listPathCalls().some((path) => path.includes('warehouse_id=2'))).toBe(true);
+    });
+    const newWarehouseCall = listPathCalls()
+      .filter((path) => path.includes('warehouse_id=2'))
+      .at(-1);
+    expect(newWarehouseCall).not.toContain('temporary=true');
+    expect(screen.getByLabelText('只看临时存放')).not.toBeChecked();
+  });
+
   it('单票勾选「临时存放」提交 temporary: true', async () => {
     await renderAndOpenMove({ detailStatus: 'IN_STOCK' });
     api.post.mockResolvedValueOnce(okPost({ ticket: {}, move: {} }));

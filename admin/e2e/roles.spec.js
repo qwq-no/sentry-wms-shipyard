@@ -198,6 +198,7 @@ async function closeModal(modal) {
 async function openOrderDetail(page, orderNo) {
   await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-outbound$/);
+  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
 
   const ordersSection = page
     .getByRole('heading', { name: '正式出库任务与装车' })

@@ -298,6 +298,7 @@ export async function gotoOutbound(page) {
 }
 
 export async function openManifestPreview(page, manifestNo) {
+  await page.getByRole('tab', { name: '出库清单', exact: true }).click();
   const formal = sectionByHeading(page, '导入正式出库清单');
   const row = formal.locator('tbody tr').filter({ hasText: manifestNo });
   await expect(row).toBeVisible({ timeout: 20_000 });
@@ -379,6 +380,7 @@ export async function outboundChange(page, parentManifestNo, reason) {
 }
 
 export async function openOrderDetail(page, orderNo) {
+  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
   const orders = sectionByHeading(page, '正式出库任务与装车');
   const row = orders.locator('tbody tr').filter({ hasText: orderNo });
   await expect(row).toBeVisible({ timeout: 20_000 });

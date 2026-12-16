@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canAccessPath,
   getLandingPath,
+  HIDDEN_PATHS,
   visibleNavGroups,
 } from '../navigation.js';
 
@@ -77,5 +79,44 @@ describe('管理端白名单与默认落地（B86）', () => {
       role: 'USER',
       allowed_pages: ['audit-log'],
     })).toBe('/audit-log');
+  });
+});
+
+describe('F92 直达路由与旧路径拦截', () => {
+  it('A04 /dashboard 加入隐藏路径重定向', () => {
+    expect(HIDDEN_PATHS).toContain('/dashboard');
+  });
+
+  it('R03 直达路由按导航可见性放行或拦截', () => {
+    const outboundOnly = {
+      role: 'OUTBOUND',
+      allowed_pages: ['shipyard-outbound'],
+    };
+    expect(canAccessPath(outboundOnly, '/shipyard-outbound')).toBe(true);
+    expect(canAccessPath(outboundOnly, '/shipyard-reports')).toBe(false);
+    expect(canAccessPath(outboundOnly, '/shipyard-inbound')).toBe(false);
+
+    const viewer = { role: 'VIEWER', allowed_pages: ['shipyard-outbound'] };
+    expect(canAccessPath(viewer, '/shipyard-outbound')).toBe(true);
+    expect(canAccessPath(viewer, '/shipyard-reports')).toBe(false);
+
+    const receiver = { role: 'RECEIVER', allowed_pages: [] };
+    expect(canAccessPath(receiver, '/shipyard-inbound')).toBe(false);
+    expect(canAccessPath(receiver, '/shipyard-acceptance')).toBe(false);
+    expect(canAccessPath(receiver, '/shipyard-outbound')).toBe(false);
+
+    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-reports')).toBe(true);
+    expect(canAccessPath({ role: 'ADMIN' }, '/users')).toBe(true);
+    expect(canAccessPath(MANAGER, '/shipyard-reports')).toBe(true);
+    expect(canAccessPath(MANAGER, '/users')).toBe(false);
+    expect(canAccessPath(MANAGER, '/data')).toBe(false);
+  });
+
+  it('R03 基础数据直达页按具体 tab 权限判断', () => {
+    const binUser = { role: 'USER', allowed_pages: ['bins'] };
+    expect(canAccessPath(binUser, '/data')).toBe(true);
+    expect(canAccessPath(binUser, '/data/bins')).toBe(true);
+    expect(canAccessPath(binUser, '/data/warehouses')).toBe(false);
+    expect(canAccessPath({ role: 'ADMIN' }, '/data/warehouses')).toBe(true);
   });
 });

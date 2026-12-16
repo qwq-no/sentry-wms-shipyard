@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
@@ -43,6 +44,7 @@ async function openOutbound(page) {
 }
 
 async function openManifestPreview(page, manifestNo) {
+  await page.getByRole('tab', { name: '出库清单', exact: true }).click();
   const formalSection = sectionByHeading(page, '导入正式出库清单');
   const row = formalSection.locator('tbody tr').filter({ hasText: manifestNo });
   await expect(row).toBeVisible({ timeout: 20000 });
@@ -56,6 +58,7 @@ async function openManifestPreview(page, manifestNo) {
 }
 
 async function openOrderDetail(page, orderNo) {
+  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
   const ordersSection = sectionByHeading(page, '正式出库任务与装车');
   const row = ordersSection.locator('tbody tr').filter({ hasText: orderNo });
   await expect(row).toBeVisible({ timeout: 20000 });
@@ -204,23 +207,16 @@ test('O02 正式出库清单上传：预览缺口、阻断时禁用确认并可�
     expect(normalApiLine.match_status).toBe('SHORTAGE');
 
     const blocked = await uploadOutboundManifestFile(page, OUTBOUND_BLOCKED_FIXTURE);
-    // B89 observed defect: immediately after a second upload the page
-    // re-selects the previously open manifest (stale selectedFormalManifestId
-    // inside refreshFormalWorkspace). Re-open the newly created blocked
-    // manifest from the list so the blocker UI itself is still asserted; the
-    // stale-preview defect is recorded in the B89 report.
-    const formalSection = page
-      .getByRole('heading', { name: '导入正式出库清单', exact: true })
-      .locator('xpath=ancestor::section[1]');
-    const blockedRow = formalSection
-      .locator('tbody tr')
-      .filter({ hasText: blocked.manifest.manifest_no });
-    await expect(blockedRow).toBeVisible({ timeout: 15000 });
-    await blockedRow.getByRole('button', { name: '查看', exact: true }).click();
+    // F92 O02: the newly uploaded manifest must become the preview, not the
+    // previously selected one.
     await expect(page.getByRole('heading', {
       name: `正式出库清单预览 · ${blocked.manifest.manifest_no}`,
       exact: true,
     })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', {
+      name: `正式出库清单预览 · ${normal.manifest.manifest_no}`,
+      exact: true,
+    })).toHaveCount(0);
     await expect(
       page.getByText('BINDING_CONFIGURATION_REQUIRED', { exact: true }),
     ).toBeVisible();
@@ -517,12 +513,13 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态', 
 
     await expect(taskRow.getByRole('button', { name: /^照片 \d+$/ })).toBeVisible();
     await taskRow.getByRole('button', { name: /^照片 \d+$/ }).click();
-    const photoModal = modalWithTitle(page, '票货照片');
+    const photoTicketNo = apiTask.ticket_no
+      || apiTask.task_no
+      || apiTask.ticket_id
+      || '—';
+    const photoModal = modalWithTitle(page, `票货照片 · ${photoTicketNo}`);
     await expect(photoModal).toBeVisible();
-    // B89 observed defect: the modal's "票货 <no> 的照片。" line renders a
-    // blank ticket number in the order-detail context. The photo itself is
-    // still displayed, so assert the image (the blank text is recorded in
-    // the B89 report rather than enshrined as expected copy).
+    await expect(photoModal).toContainText(`票货 ${photoTicketNo} 的照片。`);
     await expect(photoModal.locator('.shipyard-photo img').first()).toBeVisible();
     await photoModal.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(photoModal).toHaveCount(0);
@@ -542,7 +539,7 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态', 
     await expect(handoverRow).toBeVisible();
     await expect(handoverRow).toContainText(receivedBy);
     await handoverRow.getByRole('button', { name: '查看', exact: true }).click();
-    const handoverModal = modalWithTitle(page, '回单照片');
+    const handoverModal = modalWithTitle(page, `回单照片 · ${loaded.orderNo}`);
     await expect(handoverModal).toBeVisible();
     await expect(handoverModal.locator('.shipyard-photo img').first()).toBeVisible();
     await handoverModal.getByRole('button', { name: '关闭', exact: true }).click();
@@ -554,7 +551,7 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态', 
     );
     await expect(
       emptyDetail.getByText(
-        '该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。',
+        '该出库单没有整票任务：确认清单时没有可用库存，因此未生成任务。补齐库存后需重新导入并确认出库清单；如需调整现有清单，请使用「生成变更单」。',
         { exact: true },
       ),
     ).toBeVisible();
@@ -602,6 +599,7 @@ test('O07 撤销出库：OUTBOUND 任务生成 ACTIVE 撤销单并重新入库',
     expect(reversals[0].reason).toBe(reason);
     expect((await api.getTicket(loaded.ticketId)).status).toBe('EXCEPTION');
 
+    await page.getByRole('tab', { name: '撤销记录', exact: true }).click();
     const reversalSection = sectionByHeading(page, '出库撤销单');
     const reversalRow = reversalSection
       .locator('tbody tr')
@@ -766,15 +764,19 @@ async function ensureReadOnlyFixture() {
     await addHandover(api, loaded.orderId, { receivedBy, note });
     const orderDetail = await api.getOrder(loaded.orderId);
     expect(orderDetail.handovers.length).toBeGreaterThan(0);
+    const photoTask = orderDetail.tasks.find((row) => row.task_id === loaded.taskId);
     expect(
-      orderDetail.tasks.find((row) => row.task_id === loaded.taskId)
-        ?.pallets.some((pallet) => pallet.photo_id),
+      photoTask?.pallets.some((pallet) => pallet.photo_id),
     ).toBe(true);
     readOnlyFixture = {
       manifest: uploaded.manifest,
       loaded,
       receivedBy,
       note,
+      photoTicketNo: photoTask.ticket_no
+        || photoTask.task_no
+        || photoTask.ticket_id
+        || '—',
     };
     return readOnlyFixture;
   } finally {
@@ -833,16 +835,17 @@ for (const role of ['outbound', 'viewer']) {
     const photoButton = taskRow.getByRole('button', { name: /^照片 \d+$/ });
     await expect(photoButton).toBeVisible();
     await photoButton.click();
-    const photoModal = modalWithTitle(page, '票货照片');
+    const photoModal = modalWithTitle(
+      page,
+      `票货照片 · ${fixture.photoTicketNo}`,
+    );
     await expect(photoModal).toBeVisible();
-    if (role === 'outbound') {
-      const photoImage = photoModal.locator('.shipyard-photo img').first();
-      await expect(photoImage).toBeVisible();
-      await expect
-        .poll(async () => photoImage.evaluate((image) => image.naturalWidth))
-        .toBeGreaterThan(0);
-      await expect(photoModal.getByText('图片无法加载')).toHaveCount(0);
-    }
+    const photoImage = photoModal.locator('.shipyard-photo img').first();
+    await expect(photoImage).toBeVisible();
+    await expect
+      .poll(async () => photoImage.evaluate((image) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    await expect(photoModal.getByText('图片无法加载')).toHaveCount(0);
     await photoModal.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(photoModal).toHaveCount(0);
 
@@ -854,26 +857,19 @@ for (const role of ['outbound', 'viewer']) {
     });
     await expect(handoverRow).toBeVisible();
     await handoverRow.getByRole('button', { name: '查看', exact: true }).click();
-    const handoverModal = modalWithTitle(page, '回单照片');
+    const handoverModal = modalWithTitle(page, `回单照片 · ${fixture.loaded.orderNo}`);
     await expect(handoverModal).toBeVisible();
-    if (role === 'outbound') {
-      const handoverImage = handoverModal.locator('.shipyard-photo img').first();
-      await expect(handoverImage).toBeVisible();
-      await expect
-        .poll(async () => handoverImage.evaluate((image) => image.naturalWidth))
-        .toBeGreaterThan(0);
-    }
+    const handoverImage = handoverModal.locator('.shipyard-photo img').first();
+    await expect(handoverImage).toBeVisible();
+    await expect
+      .poll(async () => handoverImage.evaluate((image) => image.naturalWidth))
+      .toBeGreaterThan(0);
     await handoverModal.getByRole('button', { name: '关闭', exact: true }).click();
     await expect(handoverModal).toHaveCount(0);
   });
 }
 
 test('O10 VIEWER 查看出库照片应能加载图片', async ({ page }) => {
-  test.fail(
-    true,
-    'B89 缺陷：VIEWER 访问 /api/shipyard/outbound/photos/<id> 返回 403，'
-      + '票货照片与回单照片在前端显示“图片无法加载”。',
-  );
   const fixture = await ensureReadOnlyFixture();
   await loginAs(page, 'viewer');
   await openOutbound(page);
@@ -882,7 +878,148 @@ test('O10 VIEWER 查看出库照片应能加载图片', async ({ page }) => {
     hasText: fixture.loaded.beforeTicket.material_code,
   });
   await taskRow.getByRole('button', { name: /^照片 \d+$/ }).click();
-  const photoModal = modalWithTitle(page, '票货照片');
+  const photoModal = modalWithTitle(
+    page,
+    `票货照片 · ${fixture.photoTicketNo}`,
+  );
   await expect(photoModal).toBeVisible();
-  await expect(photoModal.locator('.shipyard-photo img').first()).toBeVisible();
+  const photoImage = photoModal.locator('.shipyard-photo img').first();
+  await expect(photoImage).toBeVisible();
+  await expect
+    .poll(async () => photoImage.evaluate((image) => image.naturalWidth))
+    .toBeGreaterThan(0);
+});
+
+test('F92 出库页默认显示清单 tab，提示不串到其他 tab', async ({ page }) => {
+  await loginAs(page, 'manager');
+  await openOutbound(page);
+
+  await expect(page.getByRole('tab', { name: '出库清单', exact: true }))
+    .toHaveAttribute('aria-selected', 'true');
+  await expect(sectionByHeading(page, '导入正式出库清单')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '正式出库任务与装车', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: '出库撤销单', exact: true }),
+  ).toHaveCount(0);
+
+  await page.locator('#shipyard-formal-outbound-file').setInputFiles({
+    name: 'bad.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not a workbook'),
+  });
+  const message = '只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。';
+  await expect(page.locator('.shipyard-notice')).toContainText(message);
+
+  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+  await expect(page.locator('.shipyard-notice')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: '正式出库任务与装车', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '导入正式出库清单', exact: true }),
+  ).toHaveCount(0);
+
+  await page.getByRole('tab', { name: '出库清单', exact: true }).click();
+  await expect(page.locator('.shipyard-notice')).toContainText(message);
+});
+
+test('F92 查看任务 404：刷新订单列表、清空详情并就近提示', async ({ page }) => {
+  const api = await createApi();
+  try {
+    const loaded = await createLoadedOrderFixture(api, 'F92-404');
+    await loginAs(page, 'manager');
+    await openOutbound(page);
+
+    let hideOrder = false;
+    await page.route(
+      /\/api\/shipyard\/outbound\/orders\/[^/?]+$/,
+      async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === `/api/shipyard/outbound/orders/${loaded.orderId}`) {
+          hideOrder = true;
+          await route.fulfill({
+            status: 404,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'outbound_order_not_found' }),
+          });
+          return;
+        }
+        await route.continue();
+      },
+    );
+    await page.route(/\/api\/shipyard\/outbound\/orders\?/, async (route) => {
+      if (!hideOrder) {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      const body = await response.json();
+      body.orders = (body.orders || []).filter(
+        (order) => order.outbound_order_id !== loaded.orderId,
+      );
+      await route.fulfill({ response, json: body });
+    });
+
+    await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+    const ordersSection = sectionByHeading(page, '正式出库任务与装车');
+    const orderRow = ordersSection.locator('tbody tr').filter({
+      hasText: loaded.orderNo,
+    });
+    await expect(orderRow).toBeVisible({ timeout: 15000 });
+    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
+
+    const notice = page.locator('.shipyard-notice').filter({
+      hasText: '该出库单已不存在，列表已刷新 → 请从订单表重新选择。',
+    });
+    await expect(notice).toBeVisible({ timeout: 15000 });
+    await expect(orderRow).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', {
+        name: `正式出库单 · ${loaded.orderNo}`,
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    const noticeBox = await notice.boundingBox();
+    expect(noticeBox).not.toBeNull();
+    expect(noticeBox.y + noticeBox.height).toBeLessThan(1000);
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('F92 重复点击同一张出库单仍发起请求并聚焦详情', async ({ page }) => {
+  const api = await createApi();
+  try {
+    const loaded = await createLoadedOrderFixture(api, 'F92-REPEAT');
+    await loginAs(page, 'manager');
+    await openOutbound(page);
+
+    const detailRequests = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === `/api/shipyard/outbound/orders/${loaded.orderId}`) {
+        detailRequests.push(request);
+      }
+    });
+
+    const detail = await openOrderDetail(page, loaded.orderNo);
+    await expect(detail).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent || ''))
+      .toContain(loaded.orderNo);
+    const firstCount = detailRequests.length;
+
+    const orderRow = sectionByHeading(page, '正式出库任务与装车')
+      .locator('tbody tr')
+      .filter({ hasText: loaded.orderNo });
+    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
+    await expect.poll(() => detailRequests.length).toBe(firstCount + 1);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent || ''))
+      .toContain(loaded.orderNo);
+  } finally {
+    await api.dispose();
+  }
 });

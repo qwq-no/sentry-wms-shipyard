@@ -3031,6 +3031,7 @@
       "view": "照片 {{photos}}",
       "none": "无照片",
       "title": "票货照片",
+      "titleWithTicket": "票货照片 · {{ticketNo}}",
       "note": "票货 {{ticketNo}} 的照片。",
       "loadFailed": "图片无法加载",
       "batchNo": "批次",
@@ -3049,6 +3050,7 @@
       },
       "photoView": "查看",
       "photoTitle": "回单照片",
+      "photoTitleWithOrder": "回单照片 · {{orderNo}}",
       "photoNote": "签收人 {{receivedBy}} 上传的回单照片。",
       "photoAt": "上传时间"
     },
@@ -3057,6 +3059,11 @@
       "warehouseRequired": "请先在顶部选择仓库。",
       "loading": "读取中…",
       "refresh": "刷新"
+    },
+    "tabs": {
+      "manifests": "出库清单",
+      "orders": "出库单与任务",
+      "reversals": "撤销记录"
     },
     "status": {
       "PARSED": "待确认",
@@ -3081,7 +3088,9 @@
       "fileType": "只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。",
       "previewFailed": "正式出库清单识别失败 → 确认使用固定模板后重新上传。",
       "blocking": "仍有阻断项 → 先处理清单中的绑定或字段错误，再重新确认。",
-      "confirmFailed": "生成正式出库单失败 → 刷新后重试。"
+      "confirmFailed": "生成正式出库单失败 → 刷新后重试。",
+      "orderNotFound": "该出库单已不存在，列表已刷新 → 请从订单表重新选择。",
+      "orderNotFoundRefreshFailed": "该出库单已不存在，但列表刷新失败 → 点「刷新」重试。"
     },
     "formal": {
       "sectionTitle": "导入正式出库清单",
@@ -3156,7 +3165,7 @@
         "outboundByTime": "出库人 / 时间",
         "status": "状态"
       },
-      "empty": "该出库单没有可执行整票任务 → 先处理库存缺口，再刷新本页。"
+      "empty": "该出库单没有整票任务：确认清单时没有可用库存，因此未生成任务。补齐库存后需重新导入并确认出库清单；如需调整现有清单，请使用「生成变更单」。"
     },
     "listSeparator": "、"
   },

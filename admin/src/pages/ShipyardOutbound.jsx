@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import ManualOutboundManifestModal from '../components/ManualOutboundManifestModal.jsx';
@@ -10,6 +10,12 @@ import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
 const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+
+const OUTBOUND_TABS = [
+  { id: 'manifests', labelKey: 'shipyardOutbound.tabs.manifests' },
+  { id: 'orders', labelKey: 'shipyardOutbound.tabs.orders' },
+  { id: 'reversals', labelKey: 'shipyardOutbound.tabs.reversals' },
+];
 
 // A reversal ticket is only listed by the backend, which owns the state
 // machine; these maps only pick the local label and badge colour.
@@ -193,7 +199,30 @@ export default function ShipyardOutbound() {
   const [factoryShipmentNo, setFactoryShipmentNo] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
-  const [notice, setNotice] = useState(null);
+  const [activeTab, setActiveTab] = useState('manifests');
+  const activeTabRef = useRef(activeTab);
+  const [orderViewNonce, setOrderViewNonce] = useState(0);
+  const [notice, setNoticeState] = useState(null);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  // F92: notices are scoped to the tab/block that triggered them. The default
+  // follows the currently visible tab so navigation-level failures (initial
+  // load, header refresh) still land next to what the user can see.
+  function setNotice(next, scope = null) {
+    if (!next) {
+      setNoticeState(null);
+      return;
+    }
+    const fallback = activeTabRef.current === 'orders'
+      ? 'orders'
+      : activeTabRef.current === 'reversals'
+        ? 'reversals'
+        : 'manifests';
+    setNoticeState({ ...next, scope: scope || fallback });
+  }
   const [voidManifest, setVoidManifest] = useState(null);
   const [voidReason, setVoidReason] = useState('');
   const [voidError, setVoidError] = useState('');
@@ -300,7 +329,24 @@ export default function ShipyardOutbound() {
   // truck is loaded), so the section only shows for LOADED orders.
   const showHandovers = selectedFormalOrder?.order?.status === 'LOADED';
 
-  const refreshFormalWorkspace = useCallback(async () => {
+  async function reloadFormalLists(scope = null) {
+    if (!warehouseId) return false;
+    try {
+      const data = await loadFormalWorkspace(warehouseId, t);
+      setFormalManifests(data.formalManifests);
+      setFormalOrders(data.formalOrders);
+      return true;
+    } catch (error) {
+      setNotice({ type: 'error', message: error.message }, scope);
+      return false;
+    }
+  }
+
+  // `overrides` lets an action that just received a fresh detail choose
+  // exactly which IDs are reloaded. Without it, uploading a second manifest
+  // or confirming a manifest would refetch the previously selected rows and
+  // overwrite the new detail (O02).
+  async function refreshFormalWorkspace(scope = null, overrides = {}) {
     if (!warehouseId) {
       setLoading(false);
       return false;
@@ -310,17 +356,23 @@ export default function ShipyardOutbound() {
       const data = await loadFormalWorkspace(warehouseId, t);
       setFormalManifests(data.formalManifests);
       setFormalOrders(data.formalOrders);
-      if (selectedFormalOrderId) {
+      const orderId = overrides.orderId !== undefined
+        ? overrides.orderId
+        : selectedFormalOrderId;
+      const manifestId = overrides.manifestId !== undefined
+        ? overrides.manifestId
+        : selectedFormalManifestId;
+      if (orderId) {
         const response = await api.get(
-          `/shipyard/outbound/orders/${selectedFormalOrderId}`,
+          `/shipyard/outbound/orders/${orderId}`,
         );
         setSelectedFormalOrder(
           await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
         );
       }
-      if (selectedFormalManifestId) {
+      if (manifestId) {
         const response = await api.get(
-          `/shipyard/outbound/formal-manifests/${selectedFormalManifestId}`,
+          `/shipyard/outbound/formal-manifests/${manifestId}`,
         );
         setSelectedFormal(
           await requireJson(response, t('shipyardOutbound.errors.loadManifests')),
@@ -328,12 +380,12 @@ export default function ShipyardOutbound() {
       }
       return true;
     } catch (error) {
-      setNotice({ type: 'error', message: error.message });
+      setNotice({ type: 'error', message: error.message }, scope);
       return false;
     } finally {
       setLoading(false);
     }
-  }, [warehouseId, selectedFormalManifestId, selectedFormalOrderId, t]);
+  }
 
   useEffect(() => {
     if (!warehouseId) return undefined;
@@ -402,11 +454,11 @@ export default function ShipyardOutbound() {
 
   useEffect(() => {
     if (!selectedFormalOrderId) return;
-    formalOrderRef.current?.scrollIntoView?.({
-      behavior: 'smooth',
-      block: 'start',
-    });
-  }, [selectedFormalOrderId]);
+    const node = formalOrderRef.current;
+    if (!node) return;
+    node.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    node.focus?.({ preventScroll: true });
+  }, [selectedFormalOrderId, orderViewNonce]);
 
   function acceptFormalFile(file) {
     if (!file) return;
@@ -414,7 +466,7 @@ export default function ShipyardOutbound() {
       setNotice({
         type: 'error',
         message: t('shipyardOutbound.errors.fileType'),
-      });
+      }, 'manifests');
       return;
     }
     setSelectedFormalFile(file);
@@ -458,10 +510,10 @@ export default function ShipyardOutbound() {
             lines: summary.line_count || 0,
             tasks: summary.task_count || 0,
           }),
-      });
-      await refreshFormalWorkspace();
+      }, 'manifests');
+      await reloadFormalLists('manifests');
     } catch (error) {
-      setNotice({ type: 'error', message: error.message });
+      setNotice({ type: 'error', message: error.message }, 'manifests');
     } finally {
       setBusy('');
     }
@@ -478,7 +530,7 @@ export default function ShipyardOutbound() {
         await requireJson(response, t('shipyardOutbound.errors.loadManifests')),
       );
     } catch (error) {
-      setNotice({ type: 'error', message: error.message });
+      setNotice({ type: 'error', message: error.message }, 'manifests');
     } finally {
       setBusy('');
     }
@@ -490,7 +542,7 @@ export default function ShipyardOutbound() {
       setNotice({
         type: 'error',
         message: t('shipyardOutbound.errors.blocking'),
-      });
+      }, 'manifests');
       return;
     }
     const manifestId = selectedFormal.manifest.manifest_id;
@@ -504,17 +556,23 @@ export default function ShipyardOutbound() {
         response,
         t('shipyardOutbound.errors.confirmFailed'),
       );
-      setSelectedFormalOrder(order);
-      setNotice({
-        type: order.summary?.shortage_line_count ? 'warning' : 'success',
-        message: t('shipyardOutbound.formal.confirmSuccess', {
-          orderNo: order.order?.outbound_order_no || '',
-          tasks: order.summary?.task_count || 0,
-        }),
+      setActiveTab('orders');
+      const refreshed = await refreshFormalWorkspace('detail', {
+        orderId: null,
+        manifestId,
       });
-      await refreshFormalWorkspace();
+      setSelectedFormalOrder(order);
+      if (refreshed) {
+        setNotice({
+          type: order.summary?.shortage_line_count ? 'warning' : 'success',
+          message: t('shipyardOutbound.formal.confirmSuccess', {
+            orderNo: order.order?.outbound_order_no || '',
+            tasks: order.summary?.task_count || 0,
+          }),
+        }, 'detail');
+      }
     } catch (error) {
-      setNotice({ type: 'error', message: error.message });
+      setNotice({ type: 'error', message: error.message }, 'manifests');
     } finally {
       setBusy('');
     }
@@ -522,18 +580,36 @@ export default function ShipyardOutbound() {
 
   async function openFormalOrder(orderId) {
     setBusy(`formal-order-${orderId}`);
-    setSelectedFormal(null);
+    setActiveTab('orders');
     // Switching the open order drops any reversal dialog aimed at the previous
     // one; a stale task/reversal id would otherwise post against the wrong row.
     setReverseTarget(null);
     setResolveTarget(null);
     try {
       const response = await api.get(`/shipyard/outbound/orders/${orderId}`);
+      if (response.status === 404) {
+        // The list may be stale (another session voided or replaced the
+        // order). Drop the dead selection, refresh the list and explain it
+        // next to the order table instead of leaving a page-level error.
+        setSelectedFormalOrder(null);
+        const refreshed = await reloadFormalLists('orders');
+        setNotice({
+          type: 'error',
+          message: t(
+            refreshed
+              ? 'shipyardOutbound.errors.orderNotFound'
+              : 'shipyardOutbound.errors.orderNotFoundRefreshFailed',
+          ),
+        }, 'orders');
+        return;
+      }
       setSelectedFormalOrder(
         await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
       );
+      // The same order click still needs an explicit response (scroll/focus).
+      setOrderViewNonce((current) => current + 1);
     } catch (error) {
-      setNotice({ type: 'error', message: error.message });
+      setNotice({ type: 'error', message: error.message }, 'orders');
     } finally {
       setBusy('');
     }
@@ -604,21 +680,21 @@ export default function ShipyardOutbound() {
   async function handleReversed(task) {
     setReverseTarget(null);
     setReversalsNonce((current) => current + 1);
-    const refreshed = await refreshFormalWorkspace();
+    const refreshed = await refreshFormalWorkspace('detail');
     if (!refreshed) return;
     setNotice({
       type: 'success',
       message: t('shipyardOutbound.reverse.success', {
         ticketNo: task.ticket_no || '',
       }),
-    });
+    }, 'detail');
   }
 
   async function handleResolved() {
     const action = resolveTarget?.action;
     setResolveTarget(null);
     setReversalsNonce((current) => current + 1);
-    const refreshed = await refreshFormalWorkspace();
+    const refreshed = await refreshFormalWorkspace('reversals');
     if (!refreshed) return;
     setNotice({
       type: 'success',
@@ -627,7 +703,7 @@ export default function ShipyardOutbound() {
           ? 'shipyardOutbound.reverse.restock.success'
           : 'shipyardOutbound.reverse.return.success',
       ),
-    });
+    }, 'reversals');
   }
 
   function retryReversals() {
@@ -659,12 +735,12 @@ export default function ShipyardOutbound() {
         [manifestId]: changeInfo.changeReason,
       }));
     }
-    const refreshed = await refreshFormalWorkspace();
+    const refreshed = await reloadFormalLists('manifests');
     if (!manifestId) {
       setNotice({
         type: 'error',
         message: t('shipyardOutbound.manual.errors.partial'),
-      });
+      }, 'manifests');
       return;
     }
     let detail;
@@ -683,7 +759,7 @@ export default function ShipyardOutbound() {
       setNotice({
         type: 'error',
         message: t('shipyardOutbound.manual.errors.detailLoad'),
-      });
+      }, 'manifests');
       return;
     }
     setSelectedFormal(detail);
@@ -691,7 +767,7 @@ export default function ShipyardOutbound() {
       setNotice({
         type: 'error',
         message: t('shipyardOutbound.manual.errors.partial'),
-      });
+      }, 'manifests');
       return;
     }
     setNotice({
@@ -704,7 +780,7 @@ export default function ShipyardOutbound() {
         : t('shipyardOutbound.manual.success', {
           manifestNo: payload?.manifest?.manifest_no || '',
         }),
-    });
+    }, 'manifests');
   }
 
   async function submitVoid() {
@@ -734,11 +810,13 @@ export default function ShipyardOutbound() {
       }
       setVoidManifest(null);
       setVoidReason('');
-      await refreshFormalWorkspace();
-      setNotice({
-        type: 'success',
-        message: t('shipyardOutbound.void.success', { manifestNo }),
-      });
+      const refreshed = await refreshFormalWorkspace('manifests');
+      if (refreshed) {
+        setNotice({
+          type: 'success',
+          message: t('shipyardOutbound.void.success', { manifestNo }),
+        }, 'manifests');
+      }
     } catch {
       setVoidError(t('shipyardOutbound.void.errors.generic'));
     } finally {
@@ -793,12 +871,12 @@ export default function ShipyardOutbound() {
       }
       setUnloadTarget(null);
       setUnloadReason('');
-      const refreshed = await refreshFormalWorkspace();
+      const refreshed = await refreshFormalWorkspace('detail');
       if (!refreshed) return;
       setNotice({
         type: 'success',
         message: t('shipyardOutbound.unload.success'),
-      });
+      }, 'detail');
     } catch {
       setUnloadError(t('shipyardOutbound.unload.errors.generic'));
     } finally {
@@ -867,17 +945,32 @@ export default function ShipyardOutbound() {
       setReturnTicketId('');
       setReturnReason('');
       setReturnKey(newReturnIdempotencyKey());
-      const refreshed = await refreshFormalWorkspace();
+      const refreshed = await refreshFormalWorkspace('detail');
       if (!refreshed) return;
       setNotice({
         type: 'success',
         message: t('shipyardOutbound.return.success'),
-      });
+      }, 'detail');
     } catch {
       setReturnError(t('shipyardOutbound.return.errors.generic'));
     } finally {
       setReturnBusy(false);
     }
+  }
+
+  function noticeFor(scope) {
+    if (!notice || notice.scope !== scope) return null;
+    return (
+      <div
+        className={`shipyard-notice shipyard-notice-${notice.type}`}
+        role={notice.type === 'error' ? 'alert' : 'status'}
+      >
+        <span>{notice.message}</span>
+        <button className="btn btn-sm" onClick={() => setNotice(null)}>
+          {t('common.close')}
+        </button>
+      </div>
+    );
   }
 
   if (!warehouseId) {
@@ -894,7 +987,7 @@ export default function ShipyardOutbound() {
       <PageHeader title={t('shipyardOutbound.page.title')}>
         <button
           className="btn"
-          onClick={refreshFormalWorkspace}
+          onClick={() => refreshFormalWorkspace()}
           disabled={loading || !!busy}
         >
           {loading
@@ -903,19 +996,25 @@ export default function ShipyardOutbound() {
         </button>
       </PageHeader>
 
-      {notice && (
-        <div
-          className={`shipyard-notice shipyard-notice-${notice.type}`}
-          role="status"
-        >
-          <span>{notice.message}</span>
-          <button className="btn btn-sm" onClick={() => setNotice(null)}>
-            {t('common.close')}
+      <div className="data-tabs" role="tablist" aria-label={t('shipyardOutbound.page.title')}>
+        {OUTBOUND_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={`data-tab${activeTab === tab.id ? ' active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {t(tab.labelKey)}
           </button>
-        </div>
-      )}
+        ))}
+      </div>
 
-      <section className="settings-section">
+      {activeTab === 'manifests' && (
+        <>
+          {noticeFor('manifests')}
+          <section className="settings-section">
         <div className="shipyard-section-heading">
           <div>
             <h3>{t('shipyardOutbound.formal.sectionTitle')}</h3>
@@ -1267,8 +1366,13 @@ export default function ShipyardOutbound() {
           )}
         </section>
       )}
+        </>
+      )}
 
-      <section className="settings-section">
+      {activeTab === 'orders' && (
+        <>
+          {noticeFor('orders')}
+          <section className="settings-section">
         <div className="shipyard-section-heading">
           <div>
             <h3>{t('shipyardOutbound.orders.sectionTitle')}</h3>
@@ -1329,8 +1433,13 @@ export default function ShipyardOutbound() {
           </table>
         </div>
       </section>
+        </>
+      )}
 
-      {hasOutboundOrders && (
+      {activeTab === 'reversals' && (
+        <>
+          {noticeFor('reversals')}
+          {hasOutboundOrders && (
         <section className="settings-section">
           <div className="shipyard-section-heading">
             <div>
@@ -1449,9 +1558,12 @@ export default function ShipyardOutbound() {
           )}
         </section>
       )}
+        </>
+      )}
 
-      {selectedFormalOrder && (
-        <section className="settings-section" ref={formalOrderRef}>
+      {activeTab === 'orders' && selectedFormalOrder && (
+        <>
+        <section className="settings-section" ref={formalOrderRef} tabIndex={-1}>
           <div className="shipyard-section-heading">
             <div>
               <h3>
@@ -1495,6 +1607,7 @@ export default function ShipyardOutbound() {
               </div>
             )}
           </div>
+          {noticeFor('detail')}
           <div className="table-wrap shipyard-table-wrap">
             <table>
               <thead>
@@ -1653,11 +1766,17 @@ export default function ShipyardOutbound() {
             </div>
           )}
         </section>
+        </>
       )}
 
       {photoTask && (
         <Modal
-          title={t('shipyardOutbound.photos.title')}
+          title={t('shipyardOutbound.photos.titleWithTicket', {
+            ticketNo: photoTask.ticket_no
+              || photoTask.task_no
+              || photoTask.ticket_id
+              || '—',
+          })}
           onClose={closeTaskPhotos}
           footer={(
             <button className="btn" onClick={closeTaskPhotos}>
@@ -1667,7 +1786,10 @@ export default function ShipyardOutbound() {
         >
           <p className="settings-note">
             {t('shipyardOutbound.photos.note', {
-              ticketNo: photoTask.ticket_no || '',
+              ticketNo: photoTask.ticket_no
+                || photoTask.task_no
+                || photoTask.ticket_id
+                || '—',
             })}
           </p>
           <div className="shipyard-photo-grid">
@@ -1709,7 +1831,9 @@ export default function ShipyardOutbound() {
 
       {handoverPhoto && (
         <Modal
-          title={t('shipyardOutbound.handover.photoTitle')}
+          title={t('shipyardOutbound.handover.photoTitleWithOrder', {
+            orderNo: selectedFormalOrder?.order?.outbound_order_no || '—',
+          })}
           onClose={closeHandoverPhoto}
           footer={(
             <button className="btn" onClick={closeHandoverPhoto}>

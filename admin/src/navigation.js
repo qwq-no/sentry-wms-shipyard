@@ -1,3 +1,42 @@
+// B86: legacy WMS pages stay in the repo but are no longer routed. Every
+// hidden URL falls back to `/`, where DefaultLanding picks the first page the
+// signed-in user can use. F92 adds the old /dashboard URL to this list.
+export const HIDDEN_PATHS = [
+  '/dashboard',
+  '/inventory',
+  '/cycle-counts',
+  '/count-approvals',
+  '/purchase-orders',
+  '/receiving',
+  '/putaway',
+  '/inbound',
+  '/sales-orders',
+  '/pos-activity',
+  '/fraud',
+  '/backorders',
+  '/picking-tickets',
+  '/picking-tickets/print-all',
+  '/picking-tickets/:soId/print',
+  '/picking-batches',
+  '/returns',
+  '/returns/*',
+  '/rma',
+  '/items',
+  '/vendors',
+  '/adjustments',
+  '/inter-warehouse-transfers',
+  '/transfer-orders',
+  '/api-tokens',
+  '/consumer-groups',
+  '/webhooks',
+  '/channels',
+  '/notifications',
+  '/imports',
+  '/integrations',
+  '/settings',
+  '/preferred-bins',
+];
+
 // B86: the shipyard admin only exposes the pages the shipyard workflow uses.
 // Keep this list as the single source for both the sidebar and the `/`
 // default landing; hidden WMS pages keep their component/API code but are no
@@ -84,6 +123,35 @@ export function canSeeItem(item, user) {
     return item.pageKeys.some((pageKey) => allowedPages.includes(pageKey));
   }
   return true;
+}
+
+const DATA_ROUTE_KEYS = {
+  warehouses: 'warehouses',
+  bins: 'bins',
+  zones: 'zones',
+};
+
+// R03: direct URLs must obey the same navigation visibility as the sidebar.
+// Unknown paths (including the old hidden WMS routes handled in App.jsx) are
+// left to their existing redirects and route definitions.
+export function canAccessPath(user, pathname) {
+  const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+  if (path === '/' || path === '/login' || path === '/change-password') return true;
+
+  const dataMatch = /^\/data\/([^/]+)$/.exec(path);
+  if (dataMatch) {
+    const pageKey = DATA_ROUTE_KEYS[dataMatch[1]];
+    if (!pageKey) return true;
+    if (user?.role === 'ADMIN') return true;
+    const allowedPages = Array.isArray(user?.allowed_pages) ? user.allowed_pages : [];
+    return allowedPages.includes(pageKey);
+  }
+
+  const item = NAV
+    .flatMap((group) => group.items)
+    .find((candidate) => candidate.to === path);
+  if (!item) return true;
+  return canSeeItem(item, user);
 }
 
 export function visibleNavGroups(user) {

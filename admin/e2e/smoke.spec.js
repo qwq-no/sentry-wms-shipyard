@@ -27,6 +27,7 @@ test('打开一张已装车出库单的退回入库弹窗并取消，不提交',
 
   await page.getByRole('link', { name: '船厂正式出库' }).click();
   await expect(page).toHaveURL(/\/shipyard-outbound$/);
+  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
 
   const ordersHeading = page.getByRole('heading', { name: '正式出库任务与装车' });
   await expect(ordersHeading).toBeVisible({ timeout: 20000 });

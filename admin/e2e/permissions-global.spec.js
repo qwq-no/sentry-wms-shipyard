@@ -508,11 +508,6 @@ for (const role of ALL_ROLES) {
 }
 
 test('A04 /dashboard 旧路径应重定向到默认落地页', async ({ page }) => {
-  test.fail(
-    true,
-    'B89 缺陷：/dashboard 未列入 App.jsx 的 HIDDEN_PATHS，直接访问会停留在 /dashboard；'
-      + '既有的 /items、/cycle-counts、/purchase-orders 等隐藏路径重定向正常。',
-  );
   await loginFresh(page, 'manager');
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/shipyard-inventory$/);

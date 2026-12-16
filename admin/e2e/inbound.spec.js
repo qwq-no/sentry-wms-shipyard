@@ -561,16 +561,13 @@ test('N07 入库页控制台无错误，只读角色没有入库页入口', asyn
       page.getByRole('link', { name: INBOUND_LINK, exact: true }),
     ).toHaveCount(0);
     await page.goto('/shipyard-inbound');
+    await expect(page).toHaveURL(/\/shipyard-inventory$/);
     await expect(
-      page.getByRole('button', { name: '识别入库清单', exact: true }),
-    ).toHaveCount(0);
-    await expect(page.locator('#shipyard-inbound-file')).toHaveCount(0);
-    await expect(
-      page.getByText(
-        '当前账号只能查看入库清单，不能导入或作废 → 如需操作，请联系管理员开通权限。',
-        { exact: true },
-      ),
+      page.getByRole('heading', { name: '船厂库存看板', exact: true }),
     ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: '入库清单导入', exact: true }),
+    ).toHaveCount(0);
   }
 
   const outbound = await createApi('outbound');

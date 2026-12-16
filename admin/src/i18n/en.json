@@ -3031,6 +3031,7 @@
       "view": "Photos: {{photos}}",
       "none": "No photos",
       "title": "Cargo ticket photos",
+      "titleWithTicket": "Cargo ticket photos · {{ticketNo}}",
       "note": "Photos attached to cargo ticket {{ticketNo}}.",
       "loadFailed": "Image could not be loaded",
       "batchNo": "Batch",
@@ -3049,6 +3050,7 @@
       },
       "photoView": "View",
       "photoTitle": "Receipt photo",
+      "photoTitleWithOrder": "Receipt photo · {{orderNo}}",
       "photoNote": "Receipt photo uploaded by {{receivedBy}}.",
       "photoAt": "Uploaded at"
     },
@@ -3057,6 +3059,11 @@
       "warehouseRequired": "Select a warehouse at the top first.",
       "loading": "Loading…",
       "refresh": "Refresh"
+    },
+    "tabs": {
+      "manifests": "Outbound manifests",
+      "orders": "Outbound orders & tasks",
+      "reversals": "Reversal records"
     },
     "status": {
       "PARSED": "Pending confirmation",
@@ -3081,7 +3088,9 @@
       "fileType": "Only the factory .xlsx formal outbound manifest is accepted for now → re-export the file and upload it again.",
       "previewFailed": "Could not read the formal outbound manifest → confirm the fixed template and upload it again.",
       "blocking": "Blocking issues remain → fix the binding or field errors in the manifest, then confirm again.",
-      "confirmFailed": "Could not generate the formal outbound order → refresh and try again."
+      "confirmFailed": "Could not generate the formal outbound order → refresh and try again.",
+      "orderNotFound": "That outbound order no longer exists; the list has been refreshed → choose another order from the table.",
+      "orderNotFoundRefreshFailed": "That outbound order no longer exists, but refreshing the list failed → click Refresh and try again."
     },
     "formal": {
       "sectionTitle": "Import formal outbound manifest",
@@ -3156,7 +3165,7 @@
         "outboundByTime": "Outbound by / time",
         "status": "Status"
       },
-      "empty": "This outbound order has no executable full-ticket task → clear the stock shortfall first, then refresh this page."
+      "empty": "This outbound order has no full-ticket tasks: no stock was available when the manifest was confirmed, so no tasks were created. After replenishing stock, re-import and confirm the outbound manifest; to adjust the existing manifest, use Create change order."
     },
     "listSeparator": ", "
   },

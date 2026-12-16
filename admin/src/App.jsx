@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './auth.jsx';
-import { getLandingPath } from './navigation.js';
+import { canAccessPath, getLandingPath, HIDDEN_PATHS } from './navigation.js';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
@@ -18,44 +18,6 @@ import ShipyardAcceptance from './pages/ShipyardAcceptance.jsx';
 import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardReports from './pages/ShipyardReports.jsx';
 import ShipyardSettings from './pages/ShipyardSettings.jsx';
-
-// B86: legacy WMS pages stay in the repo but are no longer routed. Every
-// hidden URL falls back to `/`, where DefaultLanding picks the first page the
-// signed-in user can use.
-const HIDDEN_PATHS = [
-  '/inventory',
-  '/cycle-counts',
-  '/count-approvals',
-  '/purchase-orders',
-  '/receiving',
-  '/putaway',
-  '/inbound',
-  '/sales-orders',
-  '/pos-activity',
-  '/fraud',
-  '/backorders',
-  '/picking-tickets',
-  '/picking-tickets/print-all',
-  '/picking-tickets/:soId/print',
-  '/picking-batches',
-  '/returns',
-  '/returns/*',
-  '/rma',
-  '/items',
-  '/vendors',
-  '/adjustments',
-  '/inter-warehouse-transfers',
-  '/transfer-orders',
-  '/api-tokens',
-  '/consumer-groups',
-  '/webhooks',
-  '/channels',
-  '/notifications',
-  '/imports',
-  '/integrations',
-  '/settings',
-  '/preferred-bins',
-];
 
 function DefaultLanding() {
   const { user } = useAuth();
@@ -84,12 +46,22 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+function PageAccess({ children }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  if (!canAccessPath(user, location.pathname)) {
+    const target = getLandingPath(user);
+    return <Navigate to={target || '/'} replace />;
+  }
+  return children;
+}
+
 export default function App() {
   const { t } = useTranslation();
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+      <Route element={<ProtectedRoute><PageAccess><Layout /></PageAccess></ProtectedRoute>}>
         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
         <Route path="/" element={<DefaultLanding />} />
         <Route path="/shipyard-inventory" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInventory')}><ShipyardInventory /></ErrorBoundary>} />

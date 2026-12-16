@@ -761,13 +761,13 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
     page.getByRole('link', { name: '基础数据', exact: true }),
   ).toHaveCount(0);
 
-  // /data has no readable tab for the manager: it shows the no-access text
-  // instead of a tab strip.
+  // F92 R03: the manager has no readable tab under /data anymore, so the
+  // direct route goes back to the default landing page instead of rendering
+  // the warehouse-data shell.
   await page.goto('/data');
+  await expect(page).toHaveURL(/\/shipyard-inventory$/);
   await expect(
-    page.getByText('你的账号未获得任何仓库数据页面的访问权限。', {
-      exact: true,
-    }),
+    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
   ).toBeVisible();
   await expect(page.locator('.data-tabs')).toHaveCount(0);
 

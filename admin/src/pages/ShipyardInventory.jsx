@@ -186,6 +186,7 @@ export default function ShipyardInventory() {
     setShipNo('');
     setStatus('');
     setZoneId('');
+    setTemporaryOnly(false);
     setDetailState(null);
     setDetailTicketId(null);
     setMoveOpen(false);

@@ -206,8 +206,8 @@ test('I02 库存筛选关键词船号状态区域临时存放与清空切换仓�
       await expect(shipInput).toHaveValue('');
       await expect(statusSelect).toHaveValue('');
       await expect(zoneSelect).toHaveValue('');
-      // B89 defect: switching warehouses does not clear "只看临时存放" yet.
-      // That expected assertion is isolated in the test.fail case below.
+      // F92: the temporary-only filter is reset together with the other
+      // filters; the dedicated I02 case below asserts that behaviour.
 
       const otherSummary = requireOk(
         await api.rawGet(`/shipyard/inventory/summary?warehouse_id=${other.id}`),
@@ -240,11 +240,6 @@ test('I02 库存筛选关键词船号状态区域临时存放与清空切换仓�
 });
 
 test('I02 切换仓库后只看临时存放筛选应恢复未勾选', async ({ page }) => {
-  test.fail(
-    true,
-    'B89 缺陷：切换仓库时 ShipyardInventory 复位了搜索/船号/状态/区域，'
-      + '但未复位 temporaryOnly，临时存放筛选会带到新仓库。',
-  );
   const api = await createApi('admin');
   try {
     await openInventory(page, 'admin');

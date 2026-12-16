@@ -162,15 +162,6 @@ for (const role of ['outbound', 'viewer']) {
   });
 
   test(`R03 ${role.toUpperCase()} 直接访问报表 URL 应重定向且报表 API 应返回 403`, async ({ page }) => {
-    test.fail(
-      true,
-      `B89 缺陷：${role.toUpperCase()} 直接访问 /shipyard-reports 未重定向，且 7 个报表 API 依赖 inventory 页面键返回 200（期望 403）`,
-    );
-    test.info().annotations.push({
-      type: 'defect',
-      description: 'B89 R03: reports endpoints only require the inventory page key, which OUTBOUND/VIEWER hold',
-    });
-
     await loginAs(page, role);
     await page.goto('/shipyard-reports');
     await expect.soft(page).toHaveURL(/\/shipyard-inventory$/);

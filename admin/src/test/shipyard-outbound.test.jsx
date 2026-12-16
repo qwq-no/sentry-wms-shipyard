@@ -593,6 +593,7 @@ describe('ShipyardOutbound', () => {
     });
 
     render(<ShipyardOutbound />);
+    fireEvent.click(await screen.findByRole('tab', { name: '出库单与任务' }));
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     expect(await screen.findByText('正式出库单 · OUT-LIVE')).toBeInTheDocument();
 
@@ -692,13 +693,17 @@ describe('ShipyardOutbound', () => {
     mockPhotoOrder([photoTask(twoPhotoPallets)]);
     render(<ShipyardOutbound />);
 
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     await screen.findByText('正式出库单 · OUT-PHOTO');
 
     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
 
     expect(
-      await screen.findByRole('heading', { name: '票货照片' }),
+      await screen.findByRole('heading', {
+        name: '票货照片 · TICKET-PHOTO',
+        exact: true,
+      }),
     ).toBeInTheDocument();
     const images = screen.getAllByRole('img');
     expect(images).toHaveLength(2);
@@ -722,22 +727,24 @@ describe('ShipyardOutbound', () => {
     ]);
     render(<ShipyardOutbound />);
 
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     await screen.findByText('正式出库单 · OUT-PHOTO');
 
     expect(screen.getByText('无照片')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /照片/ })).toBeNull();
-    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
   });
 
   it('单张图片加载失败时显示占位且不影响其它照片', async () => {
     mockPhotoOrder([photoTask(twoPhotoPallets)]);
     render(<ShipyardOutbound />);
 
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     await screen.findByText('正式出库单 · OUT-PHOTO');
     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
-    await screen.findByRole('heading', { name: '票货照片' });
+    await screen.findByRole('heading', { name: /^票货照片 · / });
 
     fireEvent.error(screen.getAllByRole('img')[0]);
 
@@ -754,19 +761,20 @@ describe('ShipyardOutbound', () => {
     mockPhotoOrder([photoTask(twoPhotoPallets)]);
     render(<ShipyardOutbound />);
 
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     await screen.findByText('正式出库单 · OUT-PHOTO');
     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
-    await screen.findByRole('heading', { name: '票货照片' });
+    await screen.findByRole('heading', { name: /^票货照片 · / });
     fireEvent.error(screen.getAllByRole('img')[0]);
     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
     expect(
-      await screen.findByRole('heading', { name: '票货照片' }),
+      await screen.findByRole('heading', { name: /^票货照片 · / }),
     ).toBeInTheDocument();
     expect(screen.queryByText('图片无法加载')).toBeNull();
     expect(screen.getAllByRole('img')).toHaveLength(2);
@@ -781,11 +789,12 @@ describe('ShipyardOutbound', () => {
     ]);
     render(<ShipyardOutbound />);
 
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     await screen.findByText('正式出库单 · OUT-PHOTO');
 
     fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
-    await screen.findByRole('heading', { name: '票货照片' });
+    await screen.findByRole('heading', { name: /^票货照片 · / });
 
     const images = screen.getAllByRole('img');
     expect(images).toHaveLength(1);
@@ -813,19 +822,20 @@ describe('ShipyardOutbound', () => {
     mockPhotoOrder([photoTask(twoPhotoPallets), secondTask]);
     render(<ShipyardOutbound />);
 
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     await screen.findByText('正式出库单 · OUT-PHOTO');
 
     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
-    await screen.findByRole('heading', { name: '票货照片' });
+    await screen.findByRole('heading', { name: /^票货照片 · / });
     fireEvent.error(screen.getAllByRole('img')[0]);
     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    expect(screen.queryByRole('heading', { name: '票货照片' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
-    await screen.findByRole('heading', { name: '票货照片' });
+    await screen.findByRole('heading', { name: /^票货照片 · / });
     expect(screen.queryByText('图片无法加载')).toBeNull();
     const images = screen.getAllByRole('img');
     expect(images).toHaveLength(1);
@@ -1376,8 +1386,13 @@ describe('ShipyardOutbound', () => {
     ).length;
   }
 
+  function selectOutboundTab(name) {
+    fireEvent.click(screen.getByRole('tab', { name }));
+  }
+
   async function openReverseOrder() {
     const view = render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     expect(await screen.findByText('正式出库单 · OUT-REV')).toBeInTheDocument();
     return view;
@@ -1527,8 +1542,15 @@ describe('ShipyardOutbound', () => {
 
   async function openLoadedOrder() {
     const view = render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
     fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
     expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
+    return view;
+  }
+
+  function openReversalList() {
+    const view = render(<ShipyardOutbound />);
+    selectOutboundTab('撤销记录');
     return view;
   }
 
@@ -1551,7 +1573,7 @@ describe('ShipyardOutbound', () => {
   it('只读角色看得到撤销单列表但没有撤销与处置按钮', async () => {
     mockRole.role = 'RECEIVER';
     mockReverseWorkspace({ items: [activeReversal] });
-    await openReverseOrder();
+    openReversalList();
 
     expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '撤销出库' })).toBeNull();
@@ -1777,7 +1799,7 @@ describe('ShipyardOutbound', () => {
         },
       ],
     });
-    await openReverseOrder();
+    openReversalList();
 
     expect(await screen.findByText('客户要求撤回')).toBeInTheDocument();
     expect(screen.getByText('待处置')).toBeInTheDocument();
@@ -1794,7 +1816,7 @@ describe('ShipyardOutbound', () => {
         { ...activeReversal, reversal_id: 'rev-new', pending_days: 3 },
       ],
     });
-    await openReverseOrder();
+    openReversalList();
 
     const overdue = await screen.findByText('9 天');
     expect(overdue.className).toContain('tag-danger');
@@ -1804,7 +1826,7 @@ describe('ShipyardOutbound', () => {
   it('重新入库按契约发送备注并在成功后刷新列表', async () => {
     mockReverseWorkspace({ items: [activeReversal] });
     vi.mocked(api.post).mockResolvedValue(okJson({}));
-    await openReverseOrder();
+    openReversalList();
     await waitFor(() => expect(reversalListCalls()).toBe(1));
 
     fireEvent.click(screen.getByRole('button', { name: '重新入库' }));
@@ -1829,7 +1851,7 @@ describe('ShipyardOutbound', () => {
   it('退回客户不带备注时只发送空对象并刷新列表', async () => {
     mockReverseWorkspace({ items: [activeReversal] });
     vi.mocked(api.post).mockResolvedValue(okJson({}));
-    await openReverseOrder();
+    openReversalList();
     await waitFor(() => expect(reversalListCalls()).toBe(1));
 
     fireEvent.click(screen.getByRole('button', { name: '退回客户' }));
@@ -1855,7 +1877,7 @@ describe('ShipyardOutbound', () => {
         message: 'reversal already resolved',
       }),
     });
-    await openReverseOrder();
+    openReversalList();
 
     fireEvent.click(await screen.findByRole('button', { name: '重新入库' }));
     fireEvent.click(screen.getByRole('button', { name: '确认重新入库' }));
@@ -1883,7 +1905,7 @@ describe('ShipyardOutbound', () => {
       }
       return fallback(path);
     });
-    await openReverseOrder();
+    openReversalList();
 
     expect(
       await screen.findByText('无法读取出库撤销单 → 点「重试」。'),
@@ -2110,6 +2132,7 @@ describe('ShipyardOutbound', () => {
   it('换开另一张单据会关闭撤销装车弹窗且不复用旧原因', async () => {
     mockTwoLoadedOrders();
     render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
     fireEvent.click((await screen.findAllByRole('button', { name: '查看任务' }))[0]);
     expect(await screen.findByText('正式出库单 · OUT-LOAD')).toBeInTheDocument();
 
@@ -2561,7 +2584,10 @@ describe('ShipyardOutbound', () => {
     const view = within(rows[0]).getByRole('button', { name: '查看' });
     fireEvent.click(view);
 
-    const dialog = screen.getByRole('heading', { name: '回单照片' }).closest('.modal');
+    const dialog = screen.getByRole('heading', {
+      name: '回单照片 · OUT-LOAD',
+      exact: true,
+    }).closest('.modal');
     expect(within(dialog).getByText(/王师傅/)).toBeInTheDocument();
     expect(within(dialog).getByRole('img').getAttribute('src')).toBe(
       `/api/shipyard/outbound/photos/${encodeURIComponent('photo/handover-1')}`,
@@ -2955,5 +2981,187 @@ describe('ShipyardOutbound', () => {
 
     expect(await screen.findByText('变更自 OB-PARENT-001')).toBeInTheDocument();
     expect(screen.getByText('已变更 2 次')).toBeInTheDocument();
+  });
+
+  it('F92 默认只渲染出库清单 tab，切换后只渲染对应区块', async () => {
+    mockReverseWorkspace();
+    render(<ShipyardOutbound />);
+
+    expect(await screen.findByRole('tab', { name: '出库清单' }))
+      .toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { name: '导入正式出库清单' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '正式出库任务与装车' })).toBeNull();
+
+    selectOutboundTab('出库单与任务');
+    expect(await screen.findByRole('heading', { name: '正式出库任务与装车' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '导入正式出库清单' })).toBeNull();
+
+    selectOutboundTab('撤销记录');
+    expect(await screen.findByRole('heading', { name: '出库撤销单' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '正式出库任务与装车' })).toBeNull();
+  });
+
+  it('F92 清单 tab 的提示不会显示在其他 tab', async () => {
+    const { container } = render(<ShipyardOutbound />);
+    await screen.findByRole('heading', { name: '导入正式出库清单' });
+
+    const invalid = new File(['not xlsx'], 'bad.txt', { type: 'text/plain' });
+    fireEvent.change(container.querySelector('#shipyard-formal-outbound-file'), {
+      target: { files: [invalid] },
+    });
+    const message = '只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。';
+    expect(await screen.findByText(message)).toBeInTheDocument();
+
+    selectOutboundTab('出库单与任务');
+    expect(screen.queryByText(message)).toBeNull();
+
+    selectOutboundTab('出库清单');
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
+  it('F92 O02 连续上传两张清单后预览必须指向第二张', async () => {
+    const first = {
+      ...formalDetail,
+      manifest: {
+        ...formalDetail.manifest,
+        manifest_id: 'formal-new-1',
+        manifest_no: 'OB-NEW-1',
+      },
+      lines: [{ ...formalDetail.lines[0], material_code: 'MAT-NEW-1' }],
+    };
+    const second = {
+      ...formalDetail,
+      manifest: {
+        ...formalDetail.manifest,
+        manifest_id: 'formal-new-2',
+        manifest_no: 'OB-NEW-2',
+      },
+      lines: [{ ...formalDetail.lines[0], material_code: 'MAT-NEW-2' }],
+    };
+    vi.mocked(api.postForm)
+      .mockResolvedValueOnce(okJson(first))
+      .mockResolvedValueOnce(okJson(second));
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.startsWith('/shipyard/outbound/formal-manifests?')) {
+        return okJson({ manifests: [first.manifest, second.manifest] });
+      }
+      if (path.includes('/outbound/orders')) return okJson(formalOrders);
+      return okJson({});
+    });
+    const { container } = render(<ShipyardOutbound />);
+    await screen.findByRole('heading', { name: '导入正式出库清单' });
+
+    const upload = (name) => {
+      fireEvent.change(container.querySelector('#shipyard-formal-outbound-file'), {
+        target: {
+          files: [
+            new File(['xlsx'], name, {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            }),
+          ],
+        },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '识别并匹配库存' }));
+    };
+
+    upload('first.xlsx');
+    expect(await screen.findByRole('heading', {
+      name: '正式出库清单预览 · OB-NEW-1',
+      exact: true,
+    })).toBeInTheDocument();
+
+    upload('second.xlsx');
+    expect(await screen.findByRole('heading', {
+      name: '正式出库清单预览 · OB-NEW-2',
+      exact: true,
+    })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {
+      name: '正式出库清单预览 · OB-NEW-1',
+      exact: true,
+    })).toBeNull();
+    expect(screen.getByText('MAT-NEW-2')).toBeInTheDocument();
+  });
+
+  it('F92 重复点击同一张出库单仍滚动并聚焦详情', async () => {
+    mockLoadedWorkspace();
+    const scrollIntoView = vi.fn();
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(<ShipyardOutbound />);
+      selectOutboundTab('出库单与任务');
+      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+      const heading = await screen.findByRole('heading', {
+        name: '正式出库单 · OUT-LOAD',
+        exact: true,
+      });
+      const section = heading.closest('section');
+      await waitFor(() => {
+        expect(scrollIntoView).toHaveBeenCalled();
+        expect(document.activeElement).toBe(section);
+      });
+      const firstCallCount = scrollIntoView.mock.calls.length;
+
+      fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
+      await waitFor(() => {
+        expect(scrollIntoView.mock.calls.length).toBeGreaterThan(firstCallCount);
+      });
+      expect(loadedOrderDetailCalls()).toBe(2);
+      expect(document.activeElement).toBe(section);
+    } finally {
+      if (originalScroll) {
+        Element.prototype.scrollIntoView = originalScroll;
+      } else {
+        delete Element.prototype.scrollIntoView;
+      }
+    }
+  });
+
+  it('F92 查看任务 404 时刷新列表、清空详情并在订单表附近提示', async () => {
+    let orderRows = [loadedOrderRow];
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/orders/order-load')) {
+        orderRows = [];
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          json: () => Promise.resolve({ error: 'outbound_order_not_found' }),
+        });
+      }
+      if (path.includes('/outbound/reversals?')) {
+        return okJson({ items: [], total: 0 });
+      }
+      if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/orders')) return okJson({ orders: orderRows });
+      return okJson({});
+    });
+    render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
+    expect(await screen.findByText('OUT-LOAD')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
+
+    expect(
+      await screen.findByText('该出库单已不存在，列表已刷新 → 请从订单表重新选择。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('OUT-LOAD')).toBeNull();
+    expect(screen.queryByRole('heading', {
+      name: '正式出库单 · OUT-LOAD',
+      exact: true,
+    })).toBeNull();
+    expect(orderListCalls()).toBe(2);
+  });
+
+  it('F92 0 任务旧单显示准确说明，不再暗示页面不存在的按钮', async () => {
+    mockPhotoOrder([]);
+    render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    expect(await screen.findByText(/确认清单时没有可用库存/)).toBeInTheDocument();
+    expect(screen.queryByText(/先处理库存缺口/)).toBeNull();
+    expect(screen.getByText(/重新导入并确认出库清单/)).toBeInTheDocument();
+    expect(screen.getByText(/使用「生成变更单」/)).toBeInTheDocument();
   });
 });
