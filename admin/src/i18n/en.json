@@ -84,7 +84,9 @@
     "password": "Password",
     "signIn": "Sign in",
     "signingIn": "Signing in...",
-    "brandName": "Sentry WMS"
+    "brandName": "Sentry WMS",
+    "heading": "Welcome back",
+    "subheading": "Sign in with your assigned admin account"
   },
   "layout": {
     "permTitle": "Permissions Error",

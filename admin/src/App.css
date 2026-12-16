@@ -987,36 +987,125 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
-  background: var(--bg);
+  min-height: 100vh;
+  padding: 40px 32px;
+  background:
+    radial-gradient(circle at 10% 12%, rgba(196, 114, 42, 0.14), transparent 34%),
+    radial-gradient(circle at 90% 88%, rgba(252, 244, 227, 0.9), transparent 40%),
+    var(--bg);
+}
+
+.login-shell {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  width: min(1120px, 100%);
+  min-height: 600px;
+  overflow: hidden;
+  background: var(--white);
+  border: 1px solid rgba(184, 115, 51, 0.28);
+  border-radius: 18px;
+  box-shadow:
+    0 28px 64px rgba(42, 37, 32, 0.14),
+    0 4px 16px rgba(42, 37, 32, 0.06);
+}
+
+.login-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 56px 52px;
+  overflow: hidden;
+  color: #fdf4e3;
+  background:
+    radial-gradient(circle at 82% 16%, rgba(196, 114, 42, 0.34), transparent 36%),
+    repeating-linear-gradient(135deg, rgba(184, 115, 51, 0.07) 0 1px, transparent 1px 26px),
+    linear-gradient(145deg, #332c25 0%, #2a2520 58%, #211d19 100%);
+  border-right: 1px solid rgba(184, 115, 51, 0.6);
+}
+
+.login-brand::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 48px;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(184, 115, 51, 0.75), rgba(184, 115, 51, 0));
+  opacity: 0.55;
+}
+
+.login-brand-mark {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.login-brand-mark svg {
+  display: block;
+  flex: none;
+  border-radius: 10px;
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(253, 244, 227, 0.18);
+}
+
+.login-brand-name {
+  font-size: 34px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: 0.4px;
+  color: #fdf4e3;
+}
+
+.login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 48px 40px;
+  background:
+    radial-gradient(circle at 80% 0%, rgba(252, 244, 227, 0.75), transparent 46%),
+    var(--white);
 }
 
 .login-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 36px 36px 34px;
   background: var(--white);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 32px;
-  width: 340px;
+  border-radius: 12px;
+  box-shadow:
+    0 16px 36px rgba(42, 37, 32, 0.08),
+    0 2px 6px rgba(42, 37, 32, 0.04);
 }
 
-.login-logo {
+.login-heading {
+  font-size: 23px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
+  color: var(--text);
+}
+
+.login-subheading {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.login-feedback {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   gap: 8px;
-  font-weight: 600;
-  font-size: 16px;
-  margin-bottom: 24px;
-  justify-content: center;
-}
-
-.login-card .form-group {
-  margin-bottom: 16px;
-}
-
-.login-card .btn-primary {
-  width: 100%;
-  justify-content: center;
-  padding: 9px 14px;
+  min-height: 48px;
+  margin: 18px 0 10px;
 }
 
 .login-error {
@@ -1026,6 +1115,170 @@ a {
   padding: 8px 12px;
   border-radius: var(--radius);
   margin-bottom: 16px;
+}
+
+.login-card .login-error,
+.login-card .login-success {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.login-card .login-error {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: rgba(142, 39, 21, 0.16);
+}
+
+.login-card .login-success {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: rgba(45, 122, 58, 0.16);
+}
+
+.login-card .form-group {
+  margin-bottom: 18px;
+}
+
+.login-card .form-group label {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login-card .form-input {
+  height: 44px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border-color: var(--border-dark);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.login-card .form-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(142, 39, 21, 0.14);
+}
+
+.login-card .btn-primary {
+  width: 100%;
+  height: 44px;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.login-card .btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.login-card .btn-primary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.login-card .btn-primary:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+@media (max-width: 960px) {
+  .login-page {
+    padding: 24px 20px;
+  }
+
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(560px, 100%);
+    min-height: 0;
+    border-radius: 16px;
+  }
+
+  .login-brand {
+    padding: 22px 28px;
+    border-right: none;
+    border-bottom: 1px solid rgba(184, 115, 51, 0.6);
+  }
+
+  .login-brand::after {
+    display: none;
+  }
+
+  .login-brand-mark {
+    gap: 16px;
+  }
+
+  .login-brand-mark svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .login-brand-name {
+    font-size: 26px;
+  }
+
+  .login-panel {
+    padding: 28px 24px 32px;
+  }
+
+  .login-card {
+    padding: 30px 28px;
+  }
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    padding: 12px;
+  }
+
+  .login-shell {
+    border-radius: 14px;
+  }
+
+  .login-brand {
+    padding: 18px;
+  }
+
+  .login-brand-mark {
+    gap: 12px;
+  }
+
+  .login-brand-mark svg {
+    width: 40px;
+    height: 40px;
+  }
+
+  .login-brand-name {
+    font-size: 23px;
+  }
+
+  .login-panel {
+    padding: 20px 12px 22px;
+  }
+
+  .login-card {
+    padding: 22px 18px 20px;
+    border-radius: 10px;
+  }
+
+  .login-heading {
+    font-size: 22px;
+  }
+
+  .login-feedback {
+    min-height: 46px;
+    margin: 14px 0 8px;
+  }
+
+  .login-card .form-group {
+    margin-bottom: 14px;
+  }
 }
 
 /* ── Activity List ────────────────────────────── */

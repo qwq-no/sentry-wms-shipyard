@@ -84,7 +84,9 @@
     "password": "密码",
     "signIn": "登录",
     "signingIn": "登录中…",
-    "brandName": "Sentry WMS"
+    "brandName": "Sentry WMS",
+    "heading": "欢迎回来",
+    "subheading": "请使用分配的账号登录管理端"
   },
   "layout": {
     "permTitle": "权限错误",
