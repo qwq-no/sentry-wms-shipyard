@@ -1,0 +1,23 @@
+git status --short:
+ M admin/e2e/api.js
+ M admin/e2e/inventory-modals.spec.js
+ M admin/e2e/inventory-quarantine.spec.js
+ M admin/e2e/reports.spec.js
+ M admin/playwright.config.js
+?? admin/e2e/acceptance.spec.js
+?? admin/e2e/demo/
+?? admin/e2e/fixtures/
+?? admin/e2e/inbound-helpers.js
+?? admin/e2e/inbound.spec.js
+?? admin/e2e/inventory-actions.spec.js
+?? admin/e2e/inventory-helpers.js
+?? admin/e2e/outbound-actions.spec.js
+?? admin/e2e/outbound-helpers.js
+?? admin/e2e/permissions-global.spec.js
+?? admin/e2e/settings-helpers.js
+?? admin/e2e/settings-users-audit.spec.js
+?? admin/playwright.demo.config.js
+?? docs/evidence/89/
+
+changed/new files outside admin/e2e, admin/playwright*.config.js, docs/evidence/89:
+(none)

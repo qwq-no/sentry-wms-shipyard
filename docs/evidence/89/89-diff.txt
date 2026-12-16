@@ -1,0 +1,62 @@
+B89 staged code diff (evidence commit is separate)
+
+git diff --cached --stat:
+ admin/e2e/acceptance.spec.js                       |  844 ++++++++++++++
+ admin/e2e/api.js                                   |   22 +
+ ...n-\345\205\250\351\223\276\350\267\257.spec.js" |  246 ++++
+ ...r-\344\275\234\344\270\232\351\223\276.spec.js" |  234 ++++
+ .../03-readonly-\346\235\203\351\231\220.spec.js"  |   96 ++
+ ...r-\346\227\240\351\241\265\351\235\242.spec.js" |   42 +
+ admin/e2e/demo/demo-flows.js                       |  474 ++++++++
+ admin/e2e/demo/demo-helpers.js                     |  100 ++
+ admin/e2e/fixtures/acceptance-DN-559368D6.png      |  Bin 0 -> 103473 bytes
+ admin/e2e/fixtures/inbound-manifest.xlsx           |  Bin 0 -> 5198 bytes
+ admin/e2e/fixtures/label-H9909-1-3.png             |  Bin 0 -> 87360 bytes
+ admin/e2e/fixtures/make_images.py                  |   85 ++
+ admin/e2e/fixtures/outbound-manifest-blocked.xlsx  |  Bin 0 -> 5223 bytes
+ admin/e2e/fixtures/outbound-manifest.xlsx          |  Bin 0 -> 5208 bytes
+ admin/e2e/inbound-helpers.js                       |  484 ++++++++
+ admin/e2e/inbound.spec.js                          |  585 ++++++++++
+ admin/e2e/inventory-actions.spec.js                | 1187 ++++++++++++++++++++
+ admin/e2e/inventory-helpers.js                     |  192 ++++
+ admin/e2e/inventory-modals.spec.js                 |   15 +-
+ admin/e2e/inventory-quarantine.spec.js             |   11 +-
+ admin/e2e/outbound-actions.spec.js                 |  888 +++++++++++++++
+ admin/e2e/outbound-helpers.js                      |  240 ++++
+ admin/e2e/permissions-global.spec.js               |  520 +++++++++
+ admin/e2e/reports.spec.js                          |  326 ++++++
+ admin/e2e/settings-helpers.js                      |   83 ++
+ admin/e2e/settings-users-audit.spec.js             |  809 +++++++++++++
+ admin/playwright.config.js                         |    4 +
+ admin/playwright.demo.config.js                    |   34 +
+ 28 files changed, 7516 insertions(+), 5 deletions(-)
+
+git diff --cached --name-status:
+A	admin/e2e/acceptance.spec.js
+M	admin/e2e/api.js
+A	"admin/e2e/demo/01-admin-\345\205\250\351\223\276\350\267\257.spec.js"
+A	"admin/e2e/demo/02-manager-\344\275\234\344\270\232\351\223\276.spec.js"
+A	"admin/e2e/demo/03-readonly-\346\235\203\351\231\220.spec.js"
+A	"admin/e2e/demo/04-receiver-\346\227\240\351\241\265\351\235\242.spec.js"
+A	admin/e2e/demo/demo-flows.js
+A	admin/e2e/demo/demo-helpers.js
+A	admin/e2e/fixtures/acceptance-DN-559368D6.png
+A	admin/e2e/fixtures/inbound-manifest.xlsx
+A	admin/e2e/fixtures/label-H9909-1-3.png
+A	admin/e2e/fixtures/make_images.py
+A	admin/e2e/fixtures/outbound-manifest-blocked.xlsx
+A	admin/e2e/fixtures/outbound-manifest.xlsx
+A	admin/e2e/inbound-helpers.js
+A	admin/e2e/inbound.spec.js
+A	admin/e2e/inventory-actions.spec.js
+A	admin/e2e/inventory-helpers.js
+M	admin/e2e/inventory-modals.spec.js
+M	admin/e2e/inventory-quarantine.spec.js
+A	admin/e2e/outbound-actions.spec.js
+A	admin/e2e/outbound-helpers.js
+A	admin/e2e/permissions-global.spec.js
+M	admin/e2e/reports.spec.js
+A	admin/e2e/settings-helpers.js
+A	admin/e2e/settings-users-audit.spec.js
+M	admin/playwright.config.js
+A	admin/playwright.demo.config.js

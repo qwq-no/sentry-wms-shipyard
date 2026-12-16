@@ -1,0 +1,38 @@
+[
+  {
+    "title": "01-admin-全链路",
+    "webm": "01-admin-全链路.webm",
+    "webmBytes": 9348032,
+    "webmSeconds": 25.5,
+    "mp4": "01-admin-全链路.mp4",
+    "mp4Bytes": 3986557,
+    "mp4Seconds": 25.5
+  },
+  {
+    "title": "02-manager-作业链",
+    "webm": "02-manager-作业链.webm",
+    "webmBytes": 7687585,
+    "webmSeconds": 22.0,
+    "mp4": "02-manager-作业链.mp4",
+    "mp4Bytes": 3605202,
+    "mp4Seconds": 22.0
+  },
+  {
+    "title": "03-readonly-权限",
+    "webm": "03-readonly-权限.webm",
+    "webmBytes": 3284109,
+    "webmSeconds": 7.6,
+    "mp4": "03-readonly-权限.mp4",
+    "mp4Bytes": 1537006,
+    "mp4Seconds": 7.6
+  },
+  {
+    "title": "04-receiver-无页面",
+    "webm": "04-receiver-无页面.webm",
+    "webmBytes": 191511,
+    "webmSeconds": 4.3,
+    "mp4": "04-receiver-无页面.mp4",
+    "mp4Bytes": 66747,
+    "mp4Seconds": 4.3
+  }
+]

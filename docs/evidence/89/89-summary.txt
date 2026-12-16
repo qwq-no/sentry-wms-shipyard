@@ -1,0 +1,96 @@
+B89（F89）管理端全角色全链路 Playwright 回归与演示视频 · 复核摘要
+====================================================================
+日期：2026-12-16
+基线：主干 978ebb8（B88 证据；admin 单测 48/507；默认 E2E 21；i18n 2,853）
+范围：只改 admin/e2e/**、admin/playwright*.config.js、admin/e2e/fixtures/**、docs/evidence/89/**；
+      未改 admin/src/**、api/**、miniprogram/**、迁移、依赖、STATUS.md。
+
+一、验证数字
+------------
+1. 单元测试（Node 20.19.0，admin）：
+   npm test → 48 files passed, 507 tests passed（与 B88 基线一致；本批未改产品代码）。
+   日志：docs/evidence/89/89-tests.log
+
+2. 构建：
+   npm run build → 成功。
+   产物与 B88 一致：JS index-C5yzVI0q.js 780,757 B；CSS index-CQ8BAaPH.css 25,068 B。
+   日志：docs/evidence/89/89-build.log
+
+3. 默认 E2E（tools/e2e_ui/run.ps1 -Mode host）：
+   94 passed（3.8m），Playwright exit=0，restore exit=0。
+   基线 21 条 + 本批新增 73 条 = 94 条。
+   说明：日志中带 x 的 5 条是 test.fail() 明确记录的已知缺陷（见第三节），
+   Playwright 将其计为 expected failure，整体结果仍为 94 passed。
+   Playwright 镜像 mcr.microsoft.com/playwright:v1.66.0-noble 本地不可用，
+   run.ps1 按脚本既有行为在 host 模式执行；备份/还原逻辑未改。
+   备份前/还原后 8 项行数一致：
+     IN_STOCK_tickets=11, LOADED_orders=5, outbound_orders=15, outbound_returns=5,
+     outbound_reversals=7, outbound_tasks=12, tickets=20, ticket_splits=4。
+   日志：docs/evidence/89/89-e2e.log
+   用例清单：docs/evidence/89/89-tests-list.txt（94 tests in 12 files）
+
+4. 演示视频（独立 demo config，不影响默认全量）：
+   npx playwright test --config playwright.demo.config.js → 4 passed（1.1m）。
+   默认 config 通过 testIgnore: ['demo/**'] 排除 e2e/demo，默认 npm run e2e 仍为 94 条且不录视频。
+   视频输出：admin/.run/demo-videos/（不入库），并额外转出 .mp4：
+     01-admin-全链路.webm    9,348,032 B  25.5 s   （.mp4 3,986,557 B）
+     02-manager-作业链.webm  7,687,585 B  22.0 s   （.mp4 3,605,202 B）
+     03-readonly-权限.webm   3,284,109 B   7.6 s   （.mp4 1,537,006 B）
+     04-receiver-无页面.webm   191,511 B   4.3 s   （.mp4    66,747 B）
+   视频信息：docs/evidence/89/b89-demo-videos.json
+   关键帧已入库 docs/evidence/89/b89-demo-0*.png。
+   演示 spec 一律从真实登录页开始，使用中文界面，动作是真实 UI 点击/填写；
+   夹具由 beforeAll 通过公开 HTTP API 准备，不录入视频。
+
+5. i18n：
+   admin/src/i18n/zh-CN.json 与 en.json 叶子 key 均为 2,853；差集 0。
+   本批未改 i18n 文件。记录：docs/evidence/89/89-i18n.txt
+
+6. Lint：
+   本批修改/新增的 e2e 与 playwright config 文件 eslint exit 0。
+   记录：docs/evidence/89/89-lint.log
+
+二、覆盖与新增内容
+------------------
+- A–G 每项到 spec/用例名的对照见 docs/evidence/89/89-coverage.md。
+- 新增 spec：
+  acceptance.spec.js、inbound.spec.js、inventory-actions.spec.js、
+  outbound-actions.spec.js、permissions-global.spec.js、settings-users-audit.spec.js；
+  扩展 reports.spec.js（R02/R03/R04）。
+- 扩展/修复既有用例夹具选择（不改行为断言）：
+  inventory-modals.spec.js 选出可盘点票货所在区域，避免新用例留下的非可盘票货区域被误选；
+  inventory-quarantine.spec.js 的 B88 隔离源票要求 declared/received/on_hand 均 > 1，
+  避免全量套件中盘点调整后 on_hand 大于 declared 的票被误选。
+- 夹具入库：inbound-manifest.xlsx、outbound-manifest.xlsx、outbound-manifest-blocked.xlsx、
+  acceptance-DN-559368D6.png、label-H9909-1-3.png、make_images.py。
+  acceptance 真实验收单 PNG 用于 C01 的真实 OCR；另加生成脚本，不再依赖 .run/demo-assets。
+- 范围/变更文件清单：docs/evidence/89/89-scope.txt
+
+三、产品缺陷与偏差（未改产品代码、未伪造绿灯）
+----------------------------------------------
+以 test.fail() 明确标记的 5 条：
+1. A04：/dashboard 不在 App.jsx 的 HIDDEN_PATHS，直接访问停留在 /dashboard，未重定向。
+2. I02：切换仓库时库存页复位了搜索/船号/状态/区域，但未复位“只看临时存放”；
+   任务书要求切换仓库恢复。
+3. R03（OUTBOUND 与 VIEWER 各 1 条）：直接访问 /shipyard-reports 不重定向；
+   7 个 /api/shipyard/reports/* 返回 200（端点只要求 inventory 页面键）。
+   侧栏入口按角色隐藏这一部分正常。
+4. O10：VIEWER 访问 /api/shipyard/outbound/photos/<id> 返回 403，
+   管理端票货照片/回单照片显示“图片无法加载”；OUTBOUND 角色正常。
+
+报告记录的其它偏差：
+5. O02：上传第二张清单时 refreshFormalWorkspace 用旧的 selectedFormalManifestId 回填，
+   预览被上一张清单覆盖；用例从列表“查看”新清单后继续验证阻断界面。
+6. O06：订单详情内“票货照片”弹窗的说明行渲染为“票货 的照片。”，缺票号；
+   图片本身正常显示。
+7. N07/C09：共享顶栏对 manager 也请求 /api/admin/system-info 与 /api/admin/warehouses，
+   后端返回 403，浏览器记录资源错误；用例过滤这两类预期 403，仍断言无 JS 异常与无其它控制台错误。
+8. C07：任务书要求关闭差异单“备注必填”，但契约/实现为备注可选、上限 500；
+   用例按实现断言“处置值必选 + 备注限长 + 关闭后不可重复关闭”，偏差在此记录。
+9. 拆票全选被禁：实际产品不是禁用提交按钮，而是提交后本地校验“不能把整票拆空 → 至少留一托。”；
+   用例按真实行为断言且确认未发 split 请求。
+
+四、结论
+--------
+本批 E2E 用例与 4 条演示视频已落地，默认 94 条与 demo 4 条均通过（含 5 条显式 expected failure）；
+单测、构建、i18n、备份/还原一致性与范围检查通过。产品缺陷 1–4 等计划会话决定修复批次，本批未越界修改产品代码。
