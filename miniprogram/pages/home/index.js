@@ -1,12 +1,35 @@
 const { request } = require('../../utils/request');
 const { clearSession, requireSession, saveSession } = require('../../utils/session');
 
+const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
+const RECEIVER_WORK_FUNCTIONS = ['shipyard_receive'];
+const OUTBOUND_WORK_FUNCTIONS = ['shipyard_outbound'];
+
+function resolveWorkPermissions(session) {
+  const user = (session && session.user) || {};
+  if (Array.isArray(user.allowed_functions)) {
+    return {
+      canReceive: user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]),
+      canOutbound: user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]),
+    };
+  }
+  if (BOTH_WORK_ROLES.includes(user.role)) {
+    return { canReceive: true, canOutbound: true };
+  }
+  return {
+    canReceive: user.role === 'RECEIVER',
+    canOutbound: user.role === 'OUTBOUND',
+  };
+}
+
 Page({
   data: {
     session: null,
     warehouseId: '',
     warehouses: [],
     warehouseName: '',
+    canReceive: false,
+    canOutbound: false,
   },
 
   onShow() {
@@ -15,6 +38,7 @@ Page({
     this.setData({
       session,
       warehouseId: String(session.warehouseId || ''),
+      ...resolveWorkPermissions(session),
     });
     this.loadWarehouses(session);
   },
@@ -72,6 +96,10 @@ Page({
   },
 
   openReceive() {
+    if (!this.data.canReceive) {
+      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
+      return;
+    }
     if (!this.data.warehouseId) {
       wx.showToast({ title: '请先选择仓库', icon: 'none' });
       return;
@@ -80,6 +108,10 @@ Page({
   },
 
   openOutbound() {
+    if (!this.data.canOutbound) {
+      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
+      return;
+    }
     if (!this.data.warehouseId) {
       wx.showToast({ title: '请先选择仓库', icon: 'none' });
       return;

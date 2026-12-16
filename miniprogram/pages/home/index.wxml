@@ -27,19 +27,22 @@
   </view>
 
   <view class="section-title">现场作业</view>
-  <view class="work-grid">
-    <view class="work-card receive-card" bindtap="openReceive">
+  <view class="work-grid" wx:if="{{canReceive || canOutbound}}">
+    <view class="work-card receive-card" wx:if="{{canReceive}}" bindtap="openReceive">
       <view class="work-kicker">INBOUND</view>
       <view class="work-title">收货任务</view>
       <view class="work-desc">到货清单、逐托拍照识别与实收入库</view>
       <view class="work-arrow">→</view>
     </view>
-    <view class="work-card outbound-card" bindtap="openOutbound">
+    <view class="work-card outbound-card" wx:if="{{canOutbound}}" bindtap="openOutbound">
       <view class="work-kicker">OUTBOUND</view>
       <view class="work-title">出库与装车</view>
       <view class="work-desc">整票多吊牌核验、库存扣减与整单装车</view>
       <view class="work-arrow">→</view>
     </view>
+  </view>
+  <view class="empty" wx:if="{{!canReceive && !canOutbound}}">
+    当前账号暂无现场作业权限，请联系主管分配权限。
   </view>
 
   <view class="card info-card">

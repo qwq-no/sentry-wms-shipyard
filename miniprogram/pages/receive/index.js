@@ -10,6 +10,7 @@ const {
 const { request, upload } = require('../../utils/request');
 const { normalizeSuffix } = require('../../utils/pallet');
 const { requireSession } = require('../../utils/session');
+const { formatBeijing } = require('../../utils/time');
 const {
   clearDraft,
   clearSubmissionKey,
@@ -200,6 +201,7 @@ Page({
         ...item,
         status_label: STATUS_LABELS[item.status] || item.status,
         status_class: statusClass(item.status),
+        created_at_text: formatBeijing(item.created_at),
       }));
       this.setData({ manifests });
       if (this.pendingDraft) {

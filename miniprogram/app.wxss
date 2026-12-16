@@ -197,6 +197,11 @@ textarea {
   background: #f9fbfc;
 }
 
+.input {
+  height: 88rpx;
+  line-height: 44rpx;
+}
+
 .textarea {
   min-height: 150rpx;
 }

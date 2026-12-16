@@ -64,3 +64,6 @@ docs/协作交接/
 
 # 本地运行产物
 .run/
+
+# 微信开发者工具个人配置（不提交）
+miniprogram/project.private.config.json

@@ -1,5 +1,5 @@
 {
-  "appid": "touristappid",
+  "appid": "wxc0ef75fa9d1e6bdb",
   "compileType": "miniprogram",
   "libVersion": "3.7.12",
   "miniprogramRoot": "./",
@@ -9,6 +9,28 @@
     "es6": true,
     "enhance": true,
     "postcss": true,
-    "minified": true
-  }
+    "minified": true,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "simulatorPluginLibVersion": {},
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "editorSetting": {}
 }
