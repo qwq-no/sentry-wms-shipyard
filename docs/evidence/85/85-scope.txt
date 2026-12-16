@@ -1,0 +1,21 @@
+B85 scope
+
+base: 323eb25 (B86 evidence)
+code commit:
+6f467e0 fix(admin): 修复船厂报表路径并改为分类 tab（B85）
+
+current git status --short:
+?? docs/evidence/85/
+
+code diffstat since base:
+ admin/e2e/reports.spec.js                |  80 +++++++++++++++++++
+ admin/src/App.css                        |   5 ++
+ admin/src/pages/ShipyardReports.jsx      |  70 ++++++++++++++--
+ admin/src/test/shipyard-reports.test.jsx | 133 ++++++++++++++++++++++---------
+ 4 files changed, 243 insertions(+), 45 deletions(-)
+
+Boundary:
+  only admin/src/pages/ShipyardReports.jsx, admin/src/test/shipyard-reports.test.jsx,
+  report E2E admin/e2e/reports.spec.js, admin/src/App.css and docs/evidence/85/;
+  no backend, permission template, navigation whitelist, migration, dependency, i18n key,
+  or other page changes; nothing pushed.

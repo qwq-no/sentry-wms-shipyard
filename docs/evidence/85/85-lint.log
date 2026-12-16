@@ -1,0 +1,2 @@
+command: npx eslint --global process src/pages/ShipyardReports.jsx src/test/shipyard-reports.test.jsx e2e/reports.spec.js
+exit: 0

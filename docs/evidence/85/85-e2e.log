@@ -1,0 +1,25 @@
+
+> admin@1.37.0 e2e
+> playwright test
+
+
+Running 16 tests using 1 worker
+
+  ok  1 [chromium] › e2e\business-chains.spec.js:25:1 › 装车闸门 → 退回入库 → 撤销装车 (4.4s)
+  ok  2 [chromium] › e2e\business-chains.spec.js:147:1 › 拆票：只拆 1 托，原票少 1 托、新票存在 (1.3s)
+  ok  3 [chromium] › e2e\business-chains.spec.js:214:1 › 隔离合格回库：隔离 1 件后从库存页合格回库 (1.6s)
+  ok  4 [chromium] › e2e\reports.spec.js:32:1 › 船厂报表依次切换六个 tab，全部请求走 /api/shipyard/reports/ 且无报错 (1.1s)
+  ok  5 [chromium] › e2e\roles.spec.js:217:3 › 角色 admin：真实登录、仓库选择器与侧栏门禁 (1.8s)
+  ok  6 [chromium] › e2e\roles.spec.js:217:3 › 角色 manager：真实登录、仓库选择器与侧栏门禁 (1.3s)
+  ok  7 [chromium] › e2e\roles.spec.js:217:3 › 角色 receiver：真实登录、仓库选择器与侧栏门禁 (896ms)
+  ok  8 [chromium] › e2e\roles.spec.js:217:3 › 角色 outbound：真实登录、仓库选择器与侧栏门禁 (1.2s)
+  ok  9 [chromium] › e2e\roles.spec.js:217:3 › 角色 viewer：真实登录、仓库选择器与侧栏门禁 (1.2s)
+  ok 10 [chromium] › e2e\roles.spec.js:243:1 › 隐藏的旧 WMS 路径直接访问时重定向到默认落地页 (1.9s)
+  ok 11 [chromium] › e2e\roles.spec.js:270:3 › 写入口门禁：OUTBOUND 无拆票/撤销装车/退回入库 (1.4s)
+  ok 12 [chromium] › e2e\roles.spec.js:270:3 › 写入口门禁：VIEWER 无拆票/撤销装车/退回入库 (1.3s)
+  ok 13 [chromium] › e2e\roles.spec.js:290:1 › 写入口门禁：ADMIN 同一票据与装车单可见三个写按钮 (1.4s)
+  ok 14 [chromium] › e2e\roles.spec.js:322:1 › 越权 API：RECEIVER 读取库存票返回 403 且数据不变 (689ms)
+  ok 15 [chromium] › e2e\roles.spec.js:340:1 › 越权 API：VIEWER 拆票返回 403 且原票未变、无新票 (698ms)
+  ok 16 [chromium] › e2e\smoke.spec.js:7:1 › 打开一张已装车出库单的退回入库弹窗并取消，不提交 (1.8s)
+
+  16 passed (27.8s)

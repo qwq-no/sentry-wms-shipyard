@@ -1,0 +1,51 @@
+B85 verification summary (Node 20.19.0)
+
+admin npm test:
+  48 test files passed
+  497 tests passed
+  exit 0
+  baseline: 48 files / 495 tests (B86)
+  added: 2 report tests (all 7 requests use /shipyard/reports/; tab switch
+         renders only the active block and does not refetch)
+  updated: default tab, six-tab click paths, failure isolation/retry,
+           warehouse switch and empty-state assertions
+
+changed-file lint:
+  npx eslint --global process src/pages/ShipyardReports.jsx
+    src/test/shipyard-reports.test.jsx e2e/reports.spec.js
+  exit 0, no output
+  note: --global process only supplies the existing Node global used by test/e2e files.
+  repo-wide `npx eslint --global process .` still reports pre-existing failures in
+  legacy/unrelated files (82 problems before this batch's targeted check); no ESLint
+  config or runtime code was changed.
+
+build:
+  dist/assets/index-CVK1YAUU.js   773,888 bytes
+  dist/assets/index-Dw86NMSZ.css   25,040 bytes
+  vite build exit 0
+
+deployed admin:
+  recomputed `docker compose build admin` and `docker compose up -d --no-deps
+  --force-recreate admin`; 8090 served asset filenames and SHA256 match local dist.
+
+E2E (`tools/e2e_ui/run.ps1 -Mode host`):
+  16 passed (previous 15 + 1 reports test)
+  reports test clicked all six tabs, saw no alert / 报表加载失败
+  7 report requests returned 200 under /api/shipyard/reports/; 0 under /api/reports/
+  database restore verified: 8 key row counts match the pre-run backup
+
+i18n:
+  zh-CN.json 2833 leaf keys
+  en.json    2833 leaf keys
+  parity diff 0 (no i18n keys changed; tabs reuse existing report section labels)
+
+evidence:
+  tab screenshots tab-1...tab-6 (1440x900, zh-CN, manager)
+  85-network.json: 7 requests 200, legacyRequests []
+  85-tests.log, 85-build.log, 85-lint.log, 85-e2e.log, 85-assets.txt, 85-i18n.txt,
+  85-diff.txt, 85-scope.txt
+
+deviations:
+  E2E ran on host because the Playwright container image was unavailable (same runner
+  deviation as B86); the reports spec writes its captured network record under
+  admin/.run/ for evidence collection and does not modify data.

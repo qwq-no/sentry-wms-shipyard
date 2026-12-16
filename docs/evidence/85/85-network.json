@@ -1,0 +1,34 @@
+{
+  "capturedAt": "2026-12-16T06:21:44.674Z",
+  "requests": [
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/receiving?warehouse_id=1",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/outbound?warehouse_id=1",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/undelivered?warehouse_id=1&limit=50&offset=0",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/by-ship?warehouse_id=1",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/exception-aging?warehouse_id=1",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/count-accuracy?warehouse_id=1&days=30",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8090/api/shipyard/reports/quality?warehouse_id=1",
+      "status": 200
+    }
+  ],
+  "legacyRequests": []
+}

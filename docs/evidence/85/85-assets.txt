@@ -1,0 +1,5 @@
+served js: index-CVK1YAUU.js  059f7d55fa39f60903bb2422d5e4514d6f87a2e9c0e18e8495fab9b0ea8f11c1
+served css: index-Dw86NMSZ.css  d4a13bd2279e7291072b38a2817b5e9efb44eaa81980e7eddbd638cf87b62f3b
+local dist js size:  773888 bytes
+local dist css size: 25040 bytes
+8090 served filenames and SHA256 match local dist for both assets.
