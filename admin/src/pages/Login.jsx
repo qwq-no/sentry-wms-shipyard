@@ -70,14 +70,6 @@ export default function Login() {
           <div className="login-card">
             <h1 className="login-heading">{t('login.heading')}</h1>
             <p className="login-subheading">{t('login.subheading')}</p>
-            <div className="login-feedback">
-              {flashMessage && (
-                <div role="status" className="login-success">
-                  {flashMessage}
-                </div>
-              )}
-              {error && <div className="login-error">{error}</div>}
-            </div>
             <form onSubmit={handleSubmit}>
               <div className="form-group">
                 <label>{t('login.username')}</label>
@@ -89,7 +81,7 @@ export default function Login() {
                   autoFocus
                 />
               </div>
-              <div className="form-group">
+              <div className="form-group login-password-group">
                 <label>{t('login.password')}</label>
                 <input
                   className="form-input"
@@ -97,6 +89,14 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
+              </div>
+              <div className="login-feedback">
+                {flashMessage && (
+                  <div role="status" className="login-success">
+                    {flashMessage}
+                  </div>
+                )}
+                {error && <div className="login-error">{error}</div>}
               </div>
               <button className="btn btn-primary" type="submit" disabled={loading}>
                 {loading ? t('login.signingIn') : t('login.signIn')}

@@ -63,6 +63,13 @@ describe('login page redesign', () => {
     );
     expect(card.querySelectorAll('input')).toHaveLength(2);
     expect(card.querySelector('button[type="submit"]')).toHaveTextContent('登录');
+    const form = card.querySelector('form');
+    const formChildren = [...form.children];
+    const passwordGroup = card.querySelector('input[type="password"]').closest('.form-group');
+    const feedback = card.querySelector('.login-feedback');
+    const submit = card.querySelector('button[type="submit"]');
+    expect(formChildren.indexOf(passwordGroup)).toBeLessThan(formChildren.indexOf(feedback));
+    expect(formChildren.indexOf(feedback)).toBeLessThan(formChildren.indexOf(submit));
   });
 
   it('keeps the flash message as a role=status login-success without inline styles', async () => {
