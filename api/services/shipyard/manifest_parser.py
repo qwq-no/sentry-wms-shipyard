@@ -23,6 +23,7 @@ from zipfile import BadZipFile
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
+from services.shipyard.tag_suffixes import TagSuffixError, normalize_tag_suffix
 from services.shipyard.xlsx_security import XlsxSecurityError, validate_xlsx_archive
 
 MAX_SCAN_ROWS = 5000
@@ -47,6 +48,8 @@ HEADER_ALIASES = {
     "cargo_category": ("螺丝", "货物类别", "备注"),
     "unit": ("单位",),
     "item_spec": ("型号规格", "规格型号", "型号"),
+    "expected_pallet_count": ("预计托盘数", "预计托数", "托数"),
+    "expected_tag_suffixes": ("托盘后缀", "吊牌后缀", "托盘清单"),
 }
 
 
@@ -66,6 +69,8 @@ class ParsedInboundLine:
     item_spec: str | None
     unit: str
     declared_quantity: Decimal
+    expected_pallet_count: int | None
+    expected_tag_suffixes: tuple[str, ...]
     raw_data: dict[str, Any]
 
 
@@ -143,6 +148,26 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     return str(value)
+
+
+def _parse_suffixes(value: Any) -> tuple[list[str], str | None]:
+    text = _to_text(value)
+    if not text:
+        return [], None
+    parts = [item.strip() for item in re.split(r"[,，、;；\s]+", text) if item.strip()]
+    if not parts:
+        return [], None
+    normalized: list[str] = []
+    for part in parts:
+        try:
+            suffix = normalize_tag_suffix(part)
+        except TagSuffixError as exc:
+            return [], f"托盘后缀格式无效：{part}（{exc}）"
+        assert suffix is not None
+        normalized.append(suffix)
+    if len(set(normalized)) != len(normalized):
+        return [], "托盘后缀存在重复"
+    return normalized, None
 
 
 def _cell(values: tuple[Any, ...], index: int | None) -> Any:
@@ -310,6 +335,55 @@ def _parse_business_row(
             }
         ]
 
+    suffixes, suffix_error = _parse_suffixes(
+        _cell(values, mapping.get("expected_tag_suffixes"))
+    )
+    if suffix_error:
+        return None, [
+            {
+                "code": "INVALID_TAG_SUFFIXES",
+                "excel_row": excel_row,
+                "ship_no": ship_no,
+                "message": suffix_error,
+            }
+        ]
+
+    count_raw = _cell(values, mapping.get("expected_pallet_count"))
+    expected_pallet_count = None
+    if _to_text(count_raw) is not None:
+        count_decimal = _to_decimal(count_raw)
+        if (
+            count_decimal is None
+            or count_decimal <= 0
+            or count_decimal != count_decimal.to_integral_value()
+        ):
+            return None, [
+                {
+                    "code": "INVALID_EXPECTED_PALLET_COUNT",
+                    "excel_row": excel_row,
+                    "ship_no": ship_no,
+                    "message": "预计托盘数必须为正整数",
+                }
+            ]
+        expected_pallet_count = int(count_decimal)
+    if suffixes and expected_pallet_count is None:
+        expected_pallet_count = len(suffixes)
+    if (
+        suffixes
+        and expected_pallet_count is not None
+        and len(suffixes) != expected_pallet_count
+    ):
+        return None, [
+            {
+                "code": "PALLET_SUFFIX_COUNT_MISMATCH",
+                "excel_row": excel_row,
+                "ship_no": ship_no,
+                "expected_pallet_count": expected_pallet_count,
+                "suffix_count": len(suffixes),
+                "message": "托盘后缀数量与预计托盘数不一致",
+            }
+        ]
+
     source_row_no = serial or str(excel_row)
     if source_row_no in seen_source_rows:
         return None, [
@@ -358,6 +432,8 @@ def _parse_business_row(
         item_spec=_to_text(_cell(values, mapping.get("item_spec"))),
         unit=_to_text(_cell(values, mapping.get("unit"))) or "件",
         declared_quantity=declared_quantity,
+        expected_pallet_count=expected_pallet_count,
+        expected_tag_suffixes=tuple(suffixes),
         raw_data=raw_data,
     )
     return line, []

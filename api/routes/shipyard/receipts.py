@@ -13,6 +13,7 @@ from middleware.auth_middleware import (
 )
 from middleware.db import with_db
 from schemas.shipyard import (
+    PalletPlanUpdateRequest,
     ReceiveTicketRequest,
     ShortageReportRequest,
 )
@@ -20,6 +21,7 @@ from services.shipyard.errors import PalletValidationError, PhotoPurgedError
 from services.shipyard.label_mismatch_service import (
     try_record_label_mismatch,
 )
+from services.shipyard.pallet_plan_service import update_ticket_pallet_plan
 from services.shipyard.receipt_exception_service import (
     try_record_ticket_receipt_exception,
 )
@@ -43,6 +45,8 @@ from utils.validation import validate_body
 from . import require_shipyard_roles, shipyard_bp
 
 RECEIPT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
+
+PALLET_PLAN_ROLES = ("SHIPYARD_MANAGER",)
 
 
 def _check_ticket_access(ticket_id):
@@ -120,6 +124,27 @@ def receive_inbound_ticket(ticket_id, validated):
         g.db,
         ticket_id=str(ticket_id),
         actor=g.current_user["username"],
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.put("/inbound/tickets/<uuid:ticket_id>/pallet-plan")
+@require_auth
+@require_shipyard_roles(*PALLET_PLAN_ROLES)
+@require_admin_or_page_permission("inbound")
+@validate_body(PalletPlanUpdateRequest)
+@with_db
+def update_inbound_ticket_pallet_plan(ticket_id, validated):
+    _context, ok, denied = _check_ticket_access(ticket_id)
+    if not ok:
+        return denied
+    payload = update_ticket_pallet_plan(
+        g.db,
+        warehouse_id=_context.warehouse_id,
+        ticket_id=str(ticket_id),
+        expected_pallet_count=validated.expected_pallet_count,
+        expected_tag_suffixes=validated.expected_tag_suffixes,
+        updated_by=g.current_user["username"],
     )
     return jsonify(payload)
 

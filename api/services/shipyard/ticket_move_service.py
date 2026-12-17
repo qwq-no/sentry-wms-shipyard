@@ -8,6 +8,7 @@ audit entry.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import text
@@ -15,6 +16,7 @@ from sqlalchemy import text
 from constants import (
     ACTION_SHIPYARD_TICKET_MOVED,
     SHIPYARD_MANIFEST_VOID,
+    SHIPYARD_PALLET_STORED,
     SHIPYARD_TICKET_IN_STOCK,
     SHIPYARD_TICKET_PARTIAL,
 )
@@ -49,6 +51,37 @@ _MAPPED_SHIPS_COLUMN = """
        ) AS mapped_ship_nos
 """
 
+# B94: a bin is occupied by tickets that still have stock on hand. Only their
+# STORED pallets count; quantities come from the ticket rows, not pallets.
+_OCCUPANCY_COLUMNS = """
+       (SELECT COUNT(*)::int
+          FROM shipyard_cargo_tickets t
+          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
+          JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
+         WHERE t.assigned_bin_id = b.bin_id
+           AND t.on_hand_quantity > 0
+           AND m.warehouse_id = :warehouse_id
+           AND m.status <> :void_status) AS ticket_count,
+       (SELECT COUNT(*)::int
+          FROM shipyard_pallet_units p
+          JOIN shipyard_cargo_tickets t ON t.ticket_id = p.ticket_id
+          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
+          JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
+         WHERE t.assigned_bin_id = b.bin_id
+           AND t.on_hand_quantity > 0
+           AND p.status = :stored_status
+           AND m.warehouse_id = :warehouse_id
+           AND m.status <> :void_status) AS pallet_count,
+       (SELECT COALESCE(SUM(t.on_hand_quantity), 0)
+          FROM shipyard_cargo_tickets t
+          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
+          JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
+         WHERE t.assigned_bin_id = b.bin_id
+           AND t.on_hand_quantity > 0
+           AND m.warehouse_id = :warehouse_id
+           AND m.status <> :void_status) AS on_hand_quantity
+"""
+
 _MOVE_SELECT = """
 SELECT m.move_id, m.warehouse_id, m.ticket_id,
        m.from_bin_id, m.to_bin_id,
@@ -69,8 +102,14 @@ def _location_path(zone_code: Any, bin_code: Any) -> str:
     return " / ".join(dict.fromkeys(parts))
 
 
-def _bin_payload(row) -> dict[str, Any]:
-    return {
+def _decimal_text(value: Any) -> str:
+    if value is None:
+        return "0.000"
+    return format(Decimal(str(value)), ".3f")
+
+
+def _bin_payload(row, *, include_occupancy: bool = False) -> dict[str, Any]:
+    payload = {
         "bin_id": row.bin_id,
         "bin_code": row.bin_code,
         "zone_id": row.zone_id,
@@ -81,6 +120,15 @@ def _bin_payload(row) -> dict[str, Any]:
         "location_path": _location_path(row.zone_code, row.bin_code),
         "mapped_ship_nos": list(row.mapped_ship_nos or []),
     }
+    if include_occupancy:
+        payload.update(
+            {
+                "ticket_count": int(row.ticket_count or 0),
+                "pallet_count": int(row.pallet_count or 0),
+                "on_hand_quantity": _decimal_text(row.on_hand_quantity),
+            }
+        )
+    return payload
 
 
 def _move_payload(row) -> dict[str, Any]:
@@ -99,7 +147,11 @@ def _move_payload(row) -> dict[str, Any]:
 
 
 def _query_bins(
-    db, *, warehouse_id: int, include_inactive: bool
+    db,
+    *,
+    warehouse_id: int,
+    include_inactive: bool,
+    include_occupancy: bool = False,
 ) -> list[dict[str, Any]]:
     """Bins of one warehouse; inactive zones are always excluded."""
 
@@ -107,11 +159,13 @@ def _query_bins(
     active_filter = "" if include_inactive else (
         "   AND COALESCE(b.is_active, TRUE) = TRUE\n"
     )
+    occupancy = ("," + _OCCUPANCY_COLUMNS) if include_occupancy else ""
     query = (
         "SELECT\n"  # nosec B608
         + _BIN_COLUMNS
         + ","
         + _MAPPED_SHIPS_COLUMN
+        + occupancy
         + "  FROM bins b\n"
         "  JOIN zones z ON z.zone_id = b.zone_id\n"
         " WHERE b.warehouse_id = :warehouse_id\n"
@@ -119,10 +173,18 @@ def _query_bins(
         + active_filter
         + " ORDER BY z.zone_code, b.bin_code, b.bin_id\n"
     )
-    rows = db.execute(
-        text(query), {"warehouse_id": warehouse_id}
-    ).fetchall()
-    return [_bin_payload(row) for row in rows]
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    if include_occupancy:
+        params.update(
+            {
+                "void_status": SHIPYARD_MANIFEST_VOID,
+                "stored_status": SHIPYARD_PALLET_STORED,
+            }
+        )
+    rows = db.execute(text(query), params).fetchall()
+    return [
+        _bin_payload(row, include_occupancy=include_occupancy) for row in rows
+    ]
 
 
 def list_bins(
@@ -135,8 +197,74 @@ def list_bins(
 
     return {
         "bins": _query_bins(
-            db, warehouse_id=warehouse_id, include_inactive=include_inactive
+            db,
+            warehouse_id=warehouse_id,
+            include_inactive=include_inactive,
+            include_occupancy=True,
         )
+    }
+
+
+def get_bin_detail(
+    db,
+    *,
+    warehouse_id: int,
+    bin_id: int,
+) -> dict[str, Any] | None:
+    """One bin with live occupancy and the tickets that occupy it (B94)."""
+
+    row = db.execute(
+        text(
+            "SELECT\n"  # nosec B608
+            + _BIN_COLUMNS
+            + ","
+            + _MAPPED_SHIPS_COLUMN
+            + ","
+            + _OCCUPANCY_COLUMNS
+            + "  FROM bins b\n"
+            "  JOIN zones z ON z.zone_id = b.zone_id\n"
+            " WHERE b.bin_id = :bin_id\n"
+            "   AND b.warehouse_id = :warehouse_id\n"
+        ),
+        {
+            "bin_id": bin_id,
+            "warehouse_id": warehouse_id,
+            "void_status": SHIPYARD_MANIFEST_VOID,
+            "stored_status": SHIPYARD_PALLET_STORED,
+        },
+    ).fetchone()
+    if row is None:
+        return None
+    ticket_ids = db.execute(
+        text(
+            """
+            SELECT t.ticket_id
+              FROM shipyard_cargo_tickets t
+              JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
+              JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
+             WHERE t.assigned_bin_id = :bin_id
+               AND t.on_hand_quantity > 0
+               AND m.warehouse_id = :warehouse_id
+               AND m.status <> :void_status
+             ORDER BY t.ticket_no
+            """
+        ),
+        {
+            "bin_id": bin_id,
+            "warehouse_id": warehouse_id,
+            "void_status": SHIPYARD_MANIFEST_VOID,
+        },
+    ).scalars().all()
+    tickets = []
+    for ticket_id in ticket_ids:
+        payload = get_ticket(
+            db, warehouse_id=warehouse_id, ticket_id=str(ticket_id)
+        )
+        if payload is not None:
+            tickets.append(payload)
+    return {
+        "bin": _bin_payload(row, include_occupancy=True),
+        "tickets": tickets,
     }
 
 

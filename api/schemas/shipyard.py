@@ -582,6 +582,19 @@ class ManualTicketSplitRequest(BaseModel):
         return _strip_required_text(value)
 
 
+class PalletPlanUpdateRequest(BaseModel):
+    """Manually set a cargo ticket's inbound pallet plan (B94).
+
+    Both plan fields are supplied; ``null`` count and an empty suffix list
+    clear that part of the plan. The warehouse comes from the ticket itself.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_pallet_count: int | None = Field(..., gt=0)
+    expected_tag_suffixes: list[str] = Field(..., max_length=200)
+
+
 class ReverseOutboundTaskRequest(BaseModel):
     """Reverse one whole-ticket outbound confirmation (出库撤销, B26).
 

@@ -177,6 +177,10 @@ def test_bin_list_is_warehouse_scoped_and_hides_inactive_bins(
         "is_active": True,
         "location_path": f"{active['zone_code']} / {active['bin_code']}",
         "mapped_ship_nos": [],
+        # B94: the inventory bin list also carries live occupancy.
+        "ticket_count": 0,
+        "pallet_count": 0,
+        "on_hand_quantity": "0.000",
     }
     ordered = [(item["zone_code"], item["bin_code"]) for item in bins]
     assert ordered == sorted(ordered)

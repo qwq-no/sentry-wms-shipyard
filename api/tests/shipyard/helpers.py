@@ -127,6 +127,8 @@ def single_line_manifest_bytes(
     material_code=None,
     item_name="舾装件",
     item_spec=None,
+    expected_pallet_count=None,
+    expected_tag_suffixes=None,
 ):
     headers = ["序号", "船号", "品名", "图号", "图名", "件数"]
     values = ["1", ship_no, item_name, drawing, "制作图A", quantity]
@@ -136,6 +138,12 @@ def single_line_manifest_bytes(
     if item_spec is not None:
         headers.insert(-1, "型号规格")
         values.insert(-1, item_spec)
+    if expected_pallet_count is not None:
+        headers.append("预计托盘数")
+        values.append(expected_pallet_count)
+    if expected_tag_suffixes is not None:
+        headers.append("托盘后缀")
+        values.append(expected_tag_suffixes)
     return workbook_bytes(
         [
             [manufacturer],

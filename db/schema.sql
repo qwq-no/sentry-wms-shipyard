@@ -2317,6 +2317,9 @@ CREATE TABLE IF NOT EXISTS shipyard_inbound_lines (
     item_spec               TEXT,
     unit                    VARCHAR(32) NOT NULL DEFAULT '件',
     declared_quantity       NUMERIC(18,3) NOT NULL,
+    -- mig 108: optional inbound pallet plan (B94); absent means NULL / empty.
+    expected_pallet_count   INT,
+    expected_tag_suffixes   TEXT[] NOT NULL DEFAULT '{}',
     assigned_bin_id         INT REFERENCES bins(bin_id),
     raw_data                JSONB NOT NULL DEFAULT '{}'::jsonb,
     status                  VARCHAR(24) NOT NULL DEFAULT 'PENDING',
@@ -2348,6 +2351,8 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
     declared_quantity       NUMERIC(18,3) NOT NULL,
     received_quantity       NUMERIC(18,3) NOT NULL DEFAULT 0,
     expected_pallet_count   INT,
+    -- mig 108: suffix plan copied from the inbound line on confirmation (B94).
+    expected_tag_suffixes   TEXT[] NOT NULL DEFAULT '{}',
     assigned_bin_id         INT NOT NULL REFERENCES bins(bin_id),
     location_path_snapshot  VARCHAR(255) NOT NULL,
     stock_lot_number        VARCHAR(50) NOT NULL,

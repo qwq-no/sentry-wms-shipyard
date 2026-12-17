@@ -220,6 +220,7 @@ def _manifest_lines(db, manifest_id: str):
                    engineering_no, production_drawing_no, drawing_name,
                    manufacturer_name, material_code, delivery_note_no, po_no,
                    item_name, item_spec, unit, declared_quantity,
+                   expected_pallet_count, expected_tag_suffixes,
                    assigned_bin_id, raw_data, status, created_at, updated_at
               FROM shipyard_inbound_lines
              WHERE manifest_id = :manifest_id
@@ -310,6 +311,8 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
                 "item_spec": line.item_spec,
                 "unit": line.unit,
                 "declared_quantity": _decimal_text(line.declared_quantity),
+                "expected_pallet_count": line.expected_pallet_count,
+                "expected_tag_suffixes": list(line.expected_tag_suffixes),
                 "assigned_bin_id": line.assigned_bin_id,
                 "suggested_bin": (
                     {
@@ -334,7 +337,8 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
             """
             SELECT t.ticket_id, t.ticket_no, t.inbound_line_id,
                    t.declared_quantity, t.received_quantity,
-                   t.on_hand_quantity, t.assigned_bin_id,
+                   t.on_hand_quantity, t.expected_pallet_count,
+                   t.expected_tag_suffixes, t.assigned_bin_id,
                    t.location_path_snapshot, t.stock_lot_number, t.status
                    , t.shortage_status, t.part_index, t.split_from_ticket_id,
                    (
@@ -362,6 +366,8 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
             "short_quantity": _decimal_text(
                 max(ticket.declared_quantity - ticket.received_quantity, Decimal(0))
             ),
+            "expected_pallet_count": ticket.expected_pallet_count,
+            "expected_tag_suffixes": list(ticket.expected_tag_suffixes or []),
             "assigned_bin_id": ticket.assigned_bin_id,
             "location_path_snapshot": ticket.location_path_snapshot,
             "stock_lot_number": ticket.stock_lot_number,
@@ -628,14 +634,17 @@ def create_manifest_preview(
                      engineering_no, production_drawing_no, drawing_name,
                      manufacturer_name, material_code, delivery_note_no, po_no,
                      item_name,
-                     item_spec, unit, declared_quantity, raw_data, status)
+                     item_spec, unit, declared_quantity,
+                     expected_pallet_count, expected_tag_suffixes,
+                     raw_data, status)
                 VALUES
                     (:manifest_id, :source_row_no, :source_row_hash, :ship_no,
                      :engineering_no, :production_drawing_no, :drawing_name,
                      :manufacturer_name, :material_code, :delivery_note_no,
                      :po_no, :item_name,
-                     :item_spec, :unit, :declared_quantity, :raw_data,
-                     :pending_status)
+                     :item_spec, :unit, :declared_quantity,
+                     :expected_pallet_count, :expected_tag_suffixes,
+                     :raw_data, :pending_status)
                 """
             ),
             {
@@ -654,6 +663,8 @@ def create_manifest_preview(
                 "item_spec": line.item_spec,
                 "unit": line.unit,
                 "declared_quantity": line.declared_quantity,
+                "expected_pallet_count": line.expected_pallet_count,
+                "expected_tag_suffixes": list(line.expected_tag_suffixes),
                 "raw_data": Json(line.raw_data),
                 "pending_status": SHIPYARD_LINE_PENDING,
             },
@@ -702,7 +713,8 @@ def confirm_manifest(db, *, manifest_id: str, confirmed_by: str) -> dict[str, An
             """
             SELECT line_id, source_row_no, ship_no, engineering_no,
                    production_drawing_no, manufacturer_name,
-                   item_name, declared_quantity, assigned_bin_id
+                   item_name, declared_quantity, assigned_bin_id,
+                   expected_pallet_count, expected_tag_suffixes
               FROM shipyard_inbound_lines
              WHERE manifest_id = :manifest_id
              ORDER BY source_row_no
@@ -763,12 +775,14 @@ def confirm_manifest(db, *, manifest_id: str, confirmed_by: str) -> dict[str, An
                 """
                 INSERT INTO shipyard_cargo_tickets
                     (ticket_no, inbound_line_id, declared_quantity,
-                     received_quantity, assigned_bin_id,
+                     received_quantity, expected_pallet_count,
+                     expected_tag_suffixes, assigned_bin_id,
                      location_path_snapshot, stock_lot_number, status,
                      created_by)
                 VALUES
                     (:ticket_no, :inbound_line_id, :declared_quantity,
-                     0, :assigned_bin_id, :location_path_snapshot,
+                     0, :expected_pallet_count, :expected_tag_suffixes,
+                     :assigned_bin_id, :location_path_snapshot,
                      :stock_lot_number, :ticket_status, :created_by)
                 RETURNING ticket_id, ticket_no
                 """
@@ -777,6 +791,8 @@ def confirm_manifest(db, *, manifest_id: str, confirmed_by: str) -> dict[str, An
                 "ticket_no": ticket_no,
                 "inbound_line_id": line.line_id,
                 "declared_quantity": line.declared_quantity,
+                "expected_pallet_count": line.expected_pallet_count,
+                "expected_tag_suffixes": list(line.expected_tag_suffixes),
                 "assigned_bin_id": zone.bin_id,
                 "location_path_snapshot": location_path,
                 "stock_lot_number": stock_lot_number,

@@ -62,6 +62,7 @@ from services.shipyard.label_recognition_service import (
 )
 from services.shipyard.manifest_service import get_manifest_payload
 from services.shipyard.photo_watermark import watermark_photo
+from services.shipyard.tag_suffixes import TagSuffixError, normalize_tag_suffix
 from services.shipyard.ticket_split_service import (
     apply_ticket_splits,
     plan_ticket_splits,
@@ -95,26 +96,10 @@ def _decimal_text(value: Decimal | int | str) -> str:
 
 
 def _normalize_suffix(value: str | None) -> str | None:
-    text = (value or "").strip()
-    if not text:
-        return None
-    parts = text.split("-")
-    if len(parts) != 2 or not all(part.isdigit() for part in parts):
-        raise PalletValidationError(
-            "托盘后缀必须使用 1-1、1-2 这样的格式",
-            {"tag_suffix": value},
-        )
-    if any(int(part) <= 0 for part in parts):
-        raise PalletValidationError(
-            "托盘后缀序号必须大于 0",
-            {"tag_suffix": value},
-        )
-    if len(text) > 32:
-        raise PalletValidationError(
-            "托盘后缀不能超过 32 个字符",
-            {"tag_suffix": value},
-        )
-    return text
+    try:
+        return normalize_tag_suffix(value)
+    except TagSuffixError as exc:
+        raise PalletValidationError(str(exc), {"tag_suffix": value}) from exc
 
 
 def _ticket_context(db, ticket_id: str, *, for_update: bool = False):
@@ -125,6 +110,7 @@ def _ticket_context(db, ticket_id: str, *, for_update: bool = False):
         SELECT t.ticket_id, t.ticket_no, t.inbound_line_id, t.item_id,
                t.declared_quantity, t.received_quantity,
                t.on_hand_quantity, t.expected_pallet_count,
+               t.expected_tag_suffixes,
                t.assigned_bin_id, t.location_path_snapshot,
                t.stock_lot_number, t.status, t.shortage_status,
                t.shortage_note,
@@ -207,6 +193,27 @@ def _normalized(value: str | None) -> str:
     return (value or "").strip().casefold()
 
 
+def _expected_suffix_plan_mismatch(context, suffix: str | None) -> dict[str, Any] | None:
+    """Return a mismatch when a scanned suffix is outside the ticket plan.
+
+    An empty plan means "not configured" and never restricts scanning. Partial
+    receipts do not require every planned suffix to arrive yet; this only
+    rejects a suffix that is not on the plan at all (B94).
+    """
+
+    expected = list(context.expected_tag_suffixes or [])
+    if not expected or suffix is None or suffix in expected:
+        return None
+    return {
+        "field": "tag_suffix",
+        "expected": expected,
+        "actual": suffix,
+        "reason": "NOT_IN_PALLET_PLAN",
+        "message": "托盘后缀不在清单预计清单内",
+        "unexpected_tag_suffixes": [suffix],
+    }
+
+
 def _scan_field_mismatches(
     context,
     scan,
@@ -273,6 +280,11 @@ def _scan_field_mismatches(
                     "reason": "MISMATCH",
                 }
             )
+    suffix_plan_mismatch = _expected_suffix_plan_mismatch(
+        context, getattr(scan, "tag_suffix", None)
+    )
+    if suffix_plan_mismatch:
+        mismatches.append(suffix_plan_mismatch)
     if scan.label_quantity is not None and (
         scan.label_quantity != context.declared_quantity
     ):
@@ -333,14 +345,30 @@ def _validate_scan_fields(
         require_expected_present=require_expected_present,
     )
     if mismatches:
-        raise PalletValidationError(
-            "吊牌字段与票货或清单不一致",
-            {
-                "ticket_id": str(context.ticket_id),
-                "tag_suffix": suffix,
-                "mismatches": mismatches,
-            },
+        plan_mismatch = next(
+            (
+                item
+                for item in mismatches
+                if item.get("reason") == "NOT_IN_PALLET_PLAN"
+            ),
+            None,
         )
+        details: dict[str, Any] = {
+            "ticket_id": str(context.ticket_id),
+            "tag_suffix": suffix,
+            "mismatches": mismatches,
+        }
+        if plan_mismatch is not None:
+            details["missing_tag_suffixes"] = []
+            details["unexpected_tag_suffixes"] = plan_mismatch.get(
+                "unexpected_tag_suffixes", []
+            )
+        message = (
+            "托盘后缀不在清单预计清单内"
+            if plan_mismatch is not None and len(mismatches) == 1
+            else "吊牌字段与票货或清单不一致"
+        )
+        raise PalletValidationError(message, details)
     return suffix
 
 
@@ -581,6 +609,7 @@ def _ticket_payload(context) -> dict[str, Any]:
         "received_quantity": _decimal_text(context.received_quantity),
         "on_hand_quantity": _decimal_text(context.on_hand_quantity),
         "expected_pallet_count": context.expected_pallet_count,
+        "expected_tag_suffixes": list(context.expected_tag_suffixes or []),
         "pallet_count": context.pallet_count,
         "short_quantity": _decimal_text(short_quantity),
         "assigned_bin_id": context.assigned_bin_id,
@@ -1348,6 +1377,37 @@ def confirm_ticket_receipt(
                 "resulting_pallet_count": total_pallet_count,
             },
         )
+    expected_suffixes = set(context.expected_tag_suffixes or [])
+    if expected_suffixes and new_received >= context.declared_quantity:
+        registered_suffixes = set(
+            db.execute(
+                text(
+                    """
+                    SELECT tag_suffix
+                      FROM shipyard_pallet_units
+                     WHERE ticket_id = :ticket_id
+                       AND tag_suffix IS NOT NULL
+                    """
+                ),
+                {"ticket_id": ticket_id},
+            ).scalars()
+        )
+        resulting_suffixes = registered_suffixes | {
+            suffix for suffix in suffixes if suffix
+        }
+        if resulting_suffixes != expected_suffixes:
+            missing_suffixes = sorted(expected_suffixes - resulting_suffixes)
+            unexpected_suffixes = sorted(resulting_suffixes - expected_suffixes)
+            raise PalletValidationError(
+                "整票数量已到齐，但托盘后缀与预计清单不一致",
+                {
+                    "ticket_id": ticket_id,
+                    "expected_tag_suffixes": sorted(expected_suffixes),
+                    "resulting_tag_suffixes": sorted(resulting_suffixes),
+                    "missing_tag_suffixes": missing_suffixes,
+                    "unexpected_tag_suffixes": unexpected_suffixes,
+                },
+            )
     if (
         context.expected_pallet_count is not None
         and new_received >= context.declared_quantity

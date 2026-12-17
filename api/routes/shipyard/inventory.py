@@ -20,6 +20,7 @@ from services.shipyard.inventory_query_service import (
 )
 from services.shipyard.receipt_service import get_ticket_context
 from services.shipyard.ticket_move_service import (
+    get_bin_detail,
     list_bins,
     list_moves,
     move_ticket,
@@ -192,6 +193,25 @@ def get_inventory_bins():
             include_inactive=raw in _TRUE_FLAGS,
         )
     )
+
+
+@shipyard_bp.get("/inventory/bins/<int:bin_id>")
+@require_auth
+@require_admin_or_page_permission("inventory")
+@with_db
+def get_inventory_bin_detail(bin_id):
+    warehouse_id = _warehouse_id()
+    if warehouse_id is None:
+        return _invalid("invalid_warehouse_id")
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    payload = get_bin_detail(
+        g.db, warehouse_id=warehouse_id, bin_id=bin_id
+    )
+    if payload is None:
+        return jsonify({"error": "bin_not_found"}), 404
+    return jsonify(payload)
 
 
 @shipyard_bp.get("/inventory/tickets/<uuid:ticket_id>/moves")
