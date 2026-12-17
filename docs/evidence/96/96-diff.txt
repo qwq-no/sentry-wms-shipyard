@@ -1,0 +1,2188 @@
+diff --git a/admin/e2e/acceptance.spec.js b/admin/e2e/acceptance.spec.js
+index b8928d9..be89b53 100644
+--- a/admin/e2e/acceptance.spec.js
++++ b/admin/e2e/acceptance.spec.js
+@@ -403,20 +403,20 @@ test('C03 验收单详情/差异同时覆盖无差异与有差异（含类型、
+     diffPanel = modal.locator('section[aria-label="与入库清单差异"]');
+     await expect(diffPanel).toBeVisible();
+     const totals = diffPanel.getByTestId('acceptance-diff-totals');
+-    await expect(totals).toContainText('10.000');
+-    await expect(totals).toContainText('7.000');
+-    await expect(totals).toContainText('-3.000');
++    await expect(totals).toContainText('10');
++    await expect(totals).toContainText('7');
++    await expect(totals).toContainText('-3');
+     const table = diffPanel.locator('table.data-table');
+     await expect(table).toBeVisible();
+     const quantityRow = table.locator('tbody tr').filter({ hasText: 'MAT-B89-IN-001' });
+     await expect(quantityRow).toContainText('数量不符');
+-    await expect(quantityRow).toContainText('-1.000');
++    await expect(quantityRow).toContainText('-1');
+     const missingRow = table.locator('tbody tr').filter({ hasText: 'MAT-B89-IN-002' });
+     await expect(missingRow).toContainText('入库清单有、验收单无');
+-    await expect(missingRow).toContainText('-4.000');
++    await expect(missingRow).toContainText('-4');
+     const extraRow = table.locator('tbody tr').filter({ hasText: 'EXTRA-B89' });
+     await expect(extraRow).toContainText('验收单多出');
+-    await expect(extraRow).toContainText('2.000');
++    await expect(extraRow).toContainText('2');
+   } finally {
+     await api.dispose();
+   }
+@@ -544,8 +544,8 @@ test('C05 差异单 OPEN/CLOSED/全部筛选，打开明细与票货行区域',
+       .locator('table.data-table')
+       .filter({ hasText: 'MAT-B89-IN-001' });
+     await expect(materialTable).toContainText(`DN-${tag}-open`);
+-    await expect(materialTable).toContainText('6.000');
+-    await expect(materialTable).toContainText('4.000');
++    await expect(materialTable).toContainText('6');
++    await expect(materialTable).toContainText('4');
+     await expect(materialTable).toContainText('划伤');
+     await expect(modal.getByRole('heading', { name: '票货行', exact: true }))
+       .toBeVisible();
+@@ -575,8 +575,8 @@ test('C06 行编辑合格/不合格/原因，校验数量上限、无变化与
+     const materialTable = detailModal
+       .locator('table.data-table')
+       .filter({ hasText: 'MAT-B89-IN-001' });
+-    await expect(materialTable).toContainText('4.000');
+-    await expect(materialTable).toContainText('1.000');
++    await expect(materialTable).toContainText('4');
++    await expect(materialTable).toContainText('1');
+     await expect(materialTable).toContainText('划伤');
+ 
+     await materialTable.getByRole('button', { name: '修改', exact: true }).click();
+@@ -596,7 +596,7 @@ test('C06 行编辑合格/不合格/原因，校验数量上限、无变化与
+     await editModal.getByRole('button', { name: '保存', exact: true }).click();
+     await expect(
+       editModal.getByText(
+-        '合格数量 + 不合格数量超过计划数量 6.000 → 调整后再保存。',
++        '合格数量 + 不合格数量超过计划数量 6 → 调整后再保存。',
+         { exact: true },
+       ),
+     ).toBeVisible();
+@@ -609,7 +609,7 @@ test('C06 行编辑合格/不合格/原因，校验数量上限、无变化与
+     await expect(
+       page.locator('.shipyard-notice').filter({ hasText: '质量判定已更新。' }),
+     ).toBeVisible();
+-    await expect(materialTable).toContainText('5.000');
++    await expect(materialTable).toContainText('5');
+     await expect(materialTable).toContainText('E2E 划伤');
+ 
+     let detailResponse = await api.rawGet(
+diff --git a/admin/e2e/bins.spec.js b/admin/e2e/bins.spec.js
+new file mode 100644
+index 0000000..89d792c
+--- /dev/null
++++ b/admin/e2e/bins.spec.js
+@@ -0,0 +1,92 @@
++import { test, expect } from '@playwright/test';
++import { createApi } from './api.js';
++import { loginAs } from './fixtures.js';
++import { formatQuantity } from '../src/utils/shipyardDisplay.js';
++import {
++  WAREHOUSE_ID,
++  VIEWPORT,
++  requireOk,
++  uniqueSuffix,
++  createZoneWithBins,
++  pickTicket,
++  moveTicketViaApi,
++} from './inventory-helpers.js';
++
++test.beforeEach(async ({ page }) => {
++  await page.setViewportSize(VIEWPORT);
++});
++
++// F96: the Bins page must show B94 shipyard occupancy in the list itself and
++// keep the detail on cargo tickets. The old SKU inventory endpoint must not be
++// called for the detail any more.
++test('B96 库位列表不点开可见船厂占用，详情显示船厂票货而非旧 SKU', async ({ page }) => {
++  const api = await createApi('admin');
++  try {
++    const fixture = await createZoneWithBins(api, 'B96', 1);
++    const bin = fixture.bins[0];
++    const ticket = await pickTicket(
++      api,
++      (row) => row.status === 'IN_STOCK' && Number(row.on_hand_quantity) > 0,
++      'B96 占用票货',
++    );
++    await moveTicketViaApi(
++      api,
++      ticket.ticket_id,
++      bin.bin_id,
++      `B96 ${uniqueSuffix()}`,
++      false,
++    );
++
++    const occupancy = requireOk(
++      await api.rawGet(
++        `/shipyard/inventory/bins?warehouse_id=${WAREHOUSE_ID}&include_inactive=true`,
++      ),
++      '读取船厂库位占用',
++    ).bins.find((row) => row.bin_id === bin.bin_id);
++    expect(occupancy, '新库位应出现在 B94 占用列表').toBeTruthy();
++    expect(occupancy.ticket_count).toBeGreaterThan(0);
++
++    const legacyDetailRequests = [];
++    page.on('request', (request) => {
++      const path = new URL(request.url()).pathname;
++      if (/^\/api\/admin\/bins\/\d+$/.test(path)) legacyDetailRequests.push(path);
++    });
++
++    await loginAs(page, 'admin');
++    await page.getByRole('link', { name: '基础数据', exact: true }).click();
++    const tabs = page.locator('.data-tabs');
++    await tabs.getByRole('link', { name: '库位', exact: true }).click();
++    await expect(page).toHaveURL(/\/data\/bins$/);
++    await expect(
++      page.getByRole('heading', { name: '库位', exact: true }),
++    ).toBeAttached();
++
++    await page.getByPlaceholder('按库位编码或条码搜索').fill(bin.bin_code);
++    const row = page.locator('table.data-table tbody tr')
++      .filter({ hasText: bin.bin_code })
++      .first();
++    await expect(row).toBeVisible();
++    const cells = row.locator('td');
++    await expect(cells.nth(4)).toHaveText(String(occupancy.ticket_count));
++    await expect(cells.nth(5)).toHaveText(String(occupancy.pallet_count));
++    await expect(cells.nth(6)).toHaveText(formatQuantity(occupancy.on_hand_quantity));
++
++    await row.click();
++    const modal = page.locator('.modal').filter({
++      has: page.getByRole('heading', { name: `库位 ${bin.bin_code}`, exact: true }),
++    });
++    await expect(modal).toBeVisible();
++    await expect(modal.getByText('当前占用票货', { exact: true })).toBeVisible();
++    const ticketRow = modal.locator('table.data-table tbody tr')
++      .filter({ hasText: ticket.ticket_no });
++    await expect(ticketRow).toHaveCount(1);
++    await expect(ticketRow).toContainText(ticket.ship_no);
++    await expect(ticketRow).toContainText(formatQuantity(ticket.on_hand_quantity));
++    await expect(ticketRow.getByText('在库', { exact: true })).toHaveAttribute('title', 'IN_STOCK');
++    await expect(modal.getByRole('columnheader', { name: 'SKU', exact: true })).toHaveCount(0);
++    await expect(modal).not.toContainText('库存信息');
++    expect(legacyDetailRequests, '详情不得再请求旧 /admin/bins/<id>').toEqual([]);
++  } finally {
++    await api.dispose();
++  }
++});
+diff --git a/admin/e2e/demo/demo-flows.js b/admin/e2e/demo/demo-flows.js
+index d3df150..a74201c 100644
+--- a/admin/e2e/demo/demo-flows.js
++++ b/admin/e2e/demo/demo-flows.js
+@@ -459,7 +459,7 @@ export async function gotoBaseData(page) {
+   for (const [tabName, headingName] of [
+     ['仓库', '仓库'],
+     ['库位', '库位'],
+-    ['区域', '库区'],
++    ['区域', '区域'],
+   ]) {
+     await tabs.getByRole('link', { name: tabName, exact: true }).click();
+     await expect(
+diff --git a/admin/e2e/inbound.spec.js b/admin/e2e/inbound.spec.js
+index b7cd3fc..62d76cd 100644
+--- a/admin/e2e/inbound.spec.js
++++ b/admin/e2e/inbound.spec.js
+@@ -123,9 +123,9 @@ test('N01 上传合法入库清单 xlsx → 预览行/汇总正确且状态为
+     await expect(firstLine).toContainText('H9909');
+     await expect(firstLine).toContainText('D-001');
+     await expect(firstLine).toContainText('S-B89-001');
+-    await expect(firstLine).toContainText('6.000 件');
++    await expect(firstLine).toContainText('6 件');
+     const secondLine = preview.locator('tbody tr').filter({ hasText: '栏杆立柱' });
+-    await expect(secondLine).toContainText('4.000 件');
++    await expect(secondLine).toContainText('4 件');
+     await expect(preview).not.toContainText('未配置');
+ 
+     const detail = await getManifestDetailByNo(api, manifestNo);
+diff --git a/admin/e2e/inventory-actions.spec.js b/admin/e2e/inventory-actions.spec.js
+index 775d770..e2e590c 100644
+--- a/admin/e2e/inventory-actions.spec.js
++++ b/admin/e2e/inventory-actions.spec.js
+@@ -1,5 +1,6 @@
+ import { test, expect } from '@playwright/test';
+ import { createApi } from './api.js';
++import { formatQuantity } from '../src/utils/shipyardDisplay.js';
+ import {
+   WAREHOUSE_ID,
+   VIEWPORT,
+@@ -56,8 +57,8 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
+       `${zone.zone_code} / ${zone.zone_name}`,
+       String(zone.ticket_count),
+       String(zone.pallet_count),
+-      zone.on_hand_quantity,
+-      zone.pending_quantity,
++      formatQuantity(zone.on_hand_quantity),
++      formatQuantity(zone.pending_quantity),
+       String(zone.shortage_ticket_count),
+       zone.ship_nos.length > 0 ? zone.ship_nos.join(', ') : '—',
+     ]));
+@@ -65,8 +66,8 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
+     expect(totalCells.map((cell) => cell.trim())).toEqual([
+       String(summary.totals.ticket_count),
+       String(summary.totals.pallet_count),
+-      summary.totals.on_hand_quantity,
+-      summary.totals.pending_quantity,
++      formatQuantity(summary.totals.on_hand_quantity),
++      formatQuantity(summary.totals.pending_quantity),
+       String(summary.totals.shortage_ticket_count),
+       summary.totals.ship_nos.length > 0 ? summary.totals.ship_nos.join(', ') : '—',
+     ]);
+@@ -81,6 +82,26 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
+         listSection.locator('tbody tr').filter({ hasText: item.ticket_no }).first(),
+       ).toBeVisible();
+     }
++    const sample = list.items.find((item) => item.ticket_no);
++    if (sample) {
++      const sampleRow = listSection.locator('tbody tr')
++        .filter({ hasText: sample.ticket_no })
++        .first();
++      const statusLabels = {
++        EXPECTED: '待到货',
++        PARTIAL: '部分到货',
++        IN_STOCK: '在库',
++        ALLOCATED: '已分配',
++        OUTBOUND: '已出库',
++        CANCELLED: '已取消',
++        EXCEPTION: '待处置',
++        QUARANTINED: '隔离待检',
++      };
++      const statusLabel = statusLabels[sample.status] || sample.status;
++      await expect(sampleRow.getByText(statusLabel, { exact: true }))
++        .toHaveAttribute('title', sample.status);
++      await expect(sampleRow).toContainText(formatQuantity(sample.on_hand_quantity));
++    }
+     const pages = Math.max(1, Math.ceil(list.total / 50));
+     await expect(listSection.locator('.pagination')).toContainText(
+       `第 1 / ${pages} 页（共 ${list.total} 条）`,
+diff --git a/admin/e2e/inventory-quarantine.spec.js b/admin/e2e/inventory-quarantine.spec.js
+index 7fd5ca5..b70cb6e 100644
+--- a/admin/e2e/inventory-quarantine.spec.js
++++ b/admin/e2e/inventory-quarantine.spec.js
+@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
+ import { test, expect } from '@playwright/test';
+ import { loginAs } from './fixtures.js';
+ import { createApi } from './api.js';
++import { formatQuantity } from '../src/utils/shipyardDisplay.js';
+ 
+ // B88: the inventory screen gets a create-quarantine entry, and the source
+ // ticket can only be split when the warehouse has a quarantine zone/bin.
+@@ -67,7 +68,7 @@ test('B88 ADMIN 在库存页创建隔离票并合格回库', async ({ page }) =>
+     });
+     await expect(createModal).toBeVisible();
+     await expect(createModal.getByText(source.ticket_no, { exact: true })).toBeVisible();
+-    await expect(createModal.getByText(source.on_hand_quantity, { exact: true })).toBeVisible();
++    await expect(createModal.getByText(formatQuantity(source.on_hand_quantity), { exact: true })).toBeVisible();
+     await createModal.getByLabel('隔离数量').fill('1');
+     await createModal.getByLabel('隔离原因').fill('B88 E2E：外观划伤');
+     await page.screenshot({ path: evidencePath('b88-quarantine-create.png') });
+diff --git a/admin/e2e/settings-users-audit.spec.js b/admin/e2e/settings-users-audit.spec.js
+index 36e9406..c922f8f 100644
+--- a/admin/e2e/settings-users-audit.spec.js
++++ b/admin/e2e/settings-users-audit.spec.js
+@@ -485,13 +485,13 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
+     await tabs.getByRole('link', { name: '区域', exact: true }).click();
+     await expect(page).toHaveURL(/\/data\/zones$/);
+     await expect(
+-      page.getByRole('heading', { name: '库区', exact: true }),
++      page.getByRole('heading', { name: '区域', exact: true }),
+     ).toBeVisible();
+ 
+     const zoneCode = `E89Z-${suffix}`.toUpperCase();
+     const zoneName = `E89 区域 ${suffix}`;
+-    await page.getByRole('button', { name: '新建库区', exact: true }).click();
+-    modal = modalByTitle(page, '新建库区');
++    await page.getByRole('button', { name: '新建区域', exact: true }).click();
++    modal = modalByTitle(page, '新建区域');
+     await expect(modal).toBeVisible();
+     const zoneTypeSelect = fieldAfterLabel(modal, '类型');
+     const quarantineOption = zoneTypeSelect.locator(
+@@ -501,8 +501,8 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
+     await expect(quarantineOption).toHaveText('QUARANTINE');
+     await modal.getByRole('button', { name: '保存', exact: true }).click();
+     await expect(modal.locator('.form-error')).toContainText('validation_error');
+-    await fieldAfterLabel(modal, '库区编码').fill(zoneCode);
+-    await fieldAfterLabel(modal, '库区名称').fill(zoneName);
++    await fieldAfterLabel(modal, '区域编码').fill(zoneCode);
++    await fieldAfterLabel(modal, '区域名称').fill(zoneName);
+     await zoneTypeSelect.selectOption('QUARANTINE');
+     await modal.getByRole('button', { name: '保存', exact: true }).click();
+     await expect(modal).toHaveCount(0);
+@@ -524,15 +524,15 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
+ 
+     const editedZoneName = `${zoneName}-改`;
+     await zoneRow.getByRole('button', { name: '编辑', exact: true }).click();
+-    modal = modalByTitle(page, '编辑库区');
++    modal = modalByTitle(page, '编辑区域');
+     await expect(modal).toBeVisible();
+-    await fieldAfterLabel(modal, '库区名称').fill(editedZoneName);
++    await fieldAfterLabel(modal, '区域名称').fill(editedZoneName);
+     await modal.getByRole('button', { name: '保存', exact: true }).click();
+     await expect(modal).toHaveCount(0);
+     await expect(zoneRow).toContainText(editedZoneName);
+ 
+     await zoneRow.getByRole('button', { name: '删除', exact: true }).click();
+-    modal = modalByTitle(page, `删除库区 ${zoneCode}？`);
++    modal = modalByTitle(page, `删除区域 ${zoneCode}？`);
+     await expect(modal).toBeVisible();
+     await modal.getByRole('button', { name: '删除', exact: true }).click();
+     await expect(modal).toHaveCount(0);
+diff --git a/admin/src/App.css b/admin/src/App.css
+index 5143dcc..a537e5c 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -362,6 +362,51 @@ a {
+ .page-header-actions {
+   display: flex;
+   gap: 8px;
++  margin-left: auto;
++}
++
++/* The page title stays available to assistive technology, while the visible
++   label comes from the active navigation item / data tab (F96). */
++.sr-only {
++  position: absolute;
++  width: 1px;
++  height: 1px;
++  padding: 0;
++  margin: -1px;
++  overflow: hidden;
++  clip: rect(0, 0, 0, 0);
++  white-space: nowrap;
++  border: 0;
++}
++
++/* Bins occupancy local load/error states (F96). */
++.bins-occupancy-alert,
++.bins-occupancy-loading {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++  margin-bottom: 12px;
++  padding: 8px 12px;
++  border-radius: 6px;
++  font-size: 13px;
++}
++
++.bins-occupancy-alert {
++  border: 1px solid rgba(220, 80, 80, 0.45);
++  background: rgba(220, 80, 80, 0.08);
++}
++
++.bins-occupancy-loading {
++  border: 1px solid var(--border);
++  color: var(--text-secondary);
++}
++
++.bins-detail-error {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
+ }
+ 
+ /* ── Put-Away bin tiles ───────────────── */
+diff --git a/admin/src/components/PageHeader.jsx b/admin/src/components/PageHeader.jsx
+index 40d5c0f..7a6328e 100644
+--- a/admin/src/components/PageHeader.jsx
++++ b/admin/src/components/PageHeader.jsx
+@@ -1,7 +1,7 @@
+-export default function PageHeader({ title, children }) {
++export default function PageHeader({ title, children, hideTitle = false }) {
+   return (
+     <div className="page-header">
+-      <h1>{title}</h1>
++      {title && <h1 className={hideTitle ? 'sr-only' : undefined}>{title}</h1>}
+       <div className="page-header-actions">{children}</div>
+     </div>
+   );
+diff --git a/admin/src/components/QuarantineCreateModal.jsx b/admin/src/components/QuarantineCreateModal.jsx
+index befd27e..8b862ad 100644
+--- a/admin/src/components/QuarantineCreateModal.jsx
++++ b/admin/src/components/QuarantineCreateModal.jsx
+@@ -2,6 +2,7 @@ import { useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { api } from '../api.js';
+ import Modal from './Modal.jsx';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
+ 
+ const REASON_MAX_CODE_POINTS = 500;
+ const QUANTITY_PATTERN = /^\d+(\.\d{1,3})?$/;
+@@ -134,7 +135,7 @@ export default function QuarantineCreateModal({
+           <span className="detail-label">
+             {t('shipyardInventory.quarantine.create.onHand')}
+           </span>
+-          <span>{ticket.on_hand_quantity}</span>
++          <span>{formatQuantity(ticket.on_hand_quantity)}</span>
+         </div>
+ 
+         {error && (
+diff --git a/admin/src/components/ShipyardCountDetailModal.jsx b/admin/src/components/ShipyardCountDetailModal.jsx
+index 589403c..2626147 100644
+--- a/admin/src/components/ShipyardCountDetailModal.jsx
++++ b/admin/src/components/ShipyardCountDetailModal.jsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { api } from '../api.js';
+ import Modal from './Modal.jsx';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
+ 
+ // Mirrors the backend validation on PUT /shipyard/inventory/counts/<id>/lines:
+ // a counted quantity is optional, but when present it must be >= 0 with at most
+@@ -33,10 +34,9 @@ function zoneLabel(session) {
+ }
+ 
+ // The text typed into the input: the backend sends decimal strings ("5.000")
+-// and `null` for an uncounted line.
++// and `null` for an uncounted line. Display drops only zero padding.
+ function countedInput(value) {
+-  if (value === null || value === undefined || value === '') return '';
+-  return String(value);
++  return formatQuantity(value, '');
+ }
+ 
+ async function readJson(response) {
+@@ -484,7 +484,7 @@ export default function ShipyardCountDetailModal({
+                       >
+                         <td className="mono">{line.ticket_no ?? '—'}</td>
+                         <td>{line.location_path || '—'}</td>
+-                        <td className="mono">{line.expected_quantity ?? '—'}</td>
++                        <td className="mono">{formatQuantity(line.expected_quantity)}</td>
+                         <td>
+                           {canEdit ? (
+                             <input
+@@ -503,7 +503,7 @@ export default function ShipyardCountDetailModal({
+                               }}
+                             />
+                           ) : (
+-                            <span className="mono">{line.counted_quantity ?? '—'}</span>
++                            <span className="mono">{formatQuantity(line.counted_quantity)}</span>
+                           )}
+                         </td>
+                         <td className="mono">{line.variance_quantity ?? '—'}</td>
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index dc39d9c..12d4626 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -1451,17 +1451,36 @@
+       "colZone": "Zone",
+       "colAisle": "Aisle",
+       "colPickSeq": "Pick Seq",
+-      "colActive": "Active",
+-      "colItem": "Item",
+-      "colOnHand": "On Hand",
+-      "colAllocated": "Allocated"
++      "colActive": "Active"
++    },
++    "occupancy": {
++      "ticketCount": "Cargo tickets",
++      "palletCount": "Pallets",
++      "onHand": "On hand",
++      "loading": "Loading shipyard occupancy…",
++      "loadFailed": "Could not load shipyard occupancy → press Retry; the list stays usable.",
++      "forbidden": "Your account may not view shipyard occupancy → the list stays usable; ask an administrator for the inventory page permission.",
++      "retry": "Retry"
+     },
+     "detail": {
+       "code": "Code",
+-      "title": "Bin {{code}}"
+-    },
+-    "section": {
+-      "inventory": "Inventory"
++      "title": "Bin {{code}}",
++      "loading": "Loading shipyard occupancy…",
++      "loadFailed": "Could not load shipyard occupancy → press Retry; legacy SKU inventory is never shown.",
++      "forbidden": "Your account may not view shipyard occupancy → ask an administrator for the inventory page permission.",
++      "locationPath": "Location",
++      "mappedShips": "Assigned vessels",
++      "noMappedShips": "Not assigned",
++      "occupancyTitle": "Cargo tickets occupying this bin",
++      "emptyTickets": "No cargo tickets occupy this bin → check other bins in Shipyard Inventory.",
++      "columns": {
++        "ticketNo": "Ticket",
++        "shipNo": "Vessel",
++        "material": "Material",
++        "quantity": "On hand",
++        "status": "Status",
++        "palletSuffixes": "Pallet suffixes"
++      }
+     },
+     "form": {
+       "selectType": "Select type",
+@@ -3645,14 +3664,14 @@
+       }
+     },
+     "statusOptions": {
+-      "EXPECTED": "EXPECTED",
+-      "PARTIAL": "PARTIAL",
+-      "IN_STOCK": "IN_STOCK",
+-      "ALLOCATED": "ALLOCATED",
+-      "OUTBOUND": "OUTBOUND",
+-      "CANCELLED": "CANCELLED",
+-      "EXCEPTION": "EXCEPTION",
+-      "QUARANTINED": "QUARANTINED"
++      "EXPECTED": "Expected",
++      "PARTIAL": "Partially received",
++      "IN_STOCK": "In stock",
++      "ALLOCATED": "Allocated",
++      "OUTBOUND": "Outbound",
++      "CANCELLED": "Cancelled",
++      "EXCEPTION": "Pending resolution",
++      "QUARANTINED": "Quarantine pending inspection"
+     },
+     "errors": {
+       "generic": "Could not load shipyard inventory → try again.",
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 637cd65..425c01b 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -1451,17 +1451,36 @@
+       "colZone": "区域",
+       "colAisle": "巷道",
+       "colPickSeq": "拣货顺序",
+-      "colActive": "活跃",
+-      "colItem": "商品",
+-      "colOnHand": "在手数量",
+-      "colAllocated": "已分配数量"
++      "colActive": "活跃"
++    },
++    "occupancy": {
++      "ticketCount": "票货数",
++      "palletCount": "托盘数",
++      "onHand": "在库数量",
++      "loading": "船厂占用加载中…",
++      "loadFailed": "船厂占用加载失败 → 点「重试」；列表仍可继续管理。",
++      "forbidden": "当前账号没有查看船厂占用的权限 → 列表仍可管理；需要时联系管理员开通「库存」页面权限。",
++      "retry": "重试"
+     },
+     "detail": {
+       "code": "编码",
+-      "title": "库位 {{code}}"
+-    },
+-    "section": {
+-      "inventory": "库存"
++      "title": "库位 {{code}}",
++      "loading": "正在读取船厂占用…",
++      "loadFailed": "船厂占用读取失败 → 点「重试」；不会显示旧 SKU 库存。",
++      "forbidden": "当前账号没有查看船厂占用的权限 → 联系管理员开通「库存」页面权限。",
++      "locationPath": "位置",
++      "mappedShips": "定置船号",
++      "noMappedShips": "未定置",
++      "occupancyTitle": "当前占用票货",
++      "emptyTickets": "该库位暂无占用票货 → 可在「船厂库存看板」查看其他库位。",
++      "columns": {
++        "ticketNo": "票号",
++        "shipNo": "船号",
++        "material": "物料",
++        "quantity": "在库数量",
++        "status": "状态",
++        "palletSuffixes": "托盘后缀"
++      }
+     },
+     "form": {
+       "selectType": "选择类型",
+@@ -2038,31 +2057,31 @@
+     }
+   },
+   "zones": {
+-    "title": "库区",
+-    "newZone": "新建库区",
+-    "editZone": "编辑库区",
+-    "empty": "未找到库区",
++    "title": "区域",
++    "newZone": "新建区域",
++    "editZone": "编辑区域",
++    "empty": "未找到区域",
+     "columns": {
+-      "zoneCode": "库区编码",
+-      "zoneName": "库区名称",
++      "zoneCode": "区域编码",
++      "zoneName": "区域名称",
+       "type": "类型",
+       "active": "启用"
+     },
+     "yes": "是",
+     "no": "否",
+     "form": {
+-      "zoneCode": "库区编码",
+-      "zoneName": "库区名称",
++      "zoneCode": "区域编码",
++      "zoneName": "区域名称",
+       "type": "类型",
+       "selectType": "请选择类型"
+     },
+     "delete": {
+-      "title": "删除库区 {{code}}？",
+-      "body": "此操作将永久删除该库区。已分配到此库区的库位需先改派或删除。"
++      "title": "删除区域 {{code}}？",
++      "body": "此操作将永久删除该区域。已分配到此区域的库位需先改派或删除。"
+     },
+     "error": {
+       "saveFailed": "保存失败",
+-      "deleteFailed": "删除库区失败"
++      "deleteFailed": "删除区域失败"
+     }
+   },
+   "putAway": {
+diff --git a/admin/src/pages/Bins.jsx b/admin/src/pages/Bins.jsx
+index b71b620..abd6a6f 100644
+--- a/admin/src/pages/Bins.jsx
++++ b/admin/src/pages/Bins.jsx
+@@ -1,4 +1,4 @@
+-import { useState, useEffect } from 'react';
++import { useState, useEffect, useRef } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { useSearchParams } from 'react-router-dom';
+ import { api } from '../api.js';
+@@ -6,6 +6,7 @@ import { useWarehouse } from '../warehouse.jsx';
+ import DataTable from '../components/DataTable.jsx';
+ import PageHeader from '../components/PageHeader.jsx';
+ import Modal from '../components/Modal.jsx';
++import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
+ 
+ const BIN_TYPES = [
+   { value: 'Staging', labelKey: 'bins.type.staging' },
+@@ -13,6 +14,11 @@ const BIN_TYPES = [
+   { value: 'Pickable', labelKey: 'bins.type.pickable' },
+ ];
+ 
++function mapBinsById(payload) {
++  const rows = Array.isArray(payload?.bins) ? payload.bins : [];
++  return Object.fromEntries(rows.map((row) => [row.bin_id, row]));
++}
++
+ export default function Bins() {
+   const { t } = useTranslation();
+   const { warehouseId } = useWarehouse();
+@@ -22,16 +28,82 @@ export default function Bins() {
+   const [pagination, setPagination] = useState(null);
+   const [page, setPage] = useState(1);
+   const [zones, setZones] = useState([]);
++  const [occupancy, setOccupancy] = useState({});
++  const [occupancyLoading, setOccupancyLoading] = useState(true);
++  const [occupancyError, setOccupancyError] = useState('');
++  const [occupancyNonce, setOccupancyNonce] = useState(0);
+   const [selected, setSelected] = useState(null);
+-  const [detail, setDetail] = useState(null);
++  const [detailState, setDetailState] = useState(null);
+   const [showCreate, setShowCreate] = useState(false);
+   const [editing, setEditing] = useState(false);
+   const [form, setForm] = useState({});
+   const [error, setError] = useState('');
+   const [deleteTarget, setDeleteTarget] = useState(null);
+   const [exporting, setExporting] = useState(false);
++  const detailRequestRef = useRef(0);
+ 
+-  useEffect(() => { if (warehouseId) { loadBins(); loadZones(); } }, [warehouseId, search, page]);  // eslint-disable-line react-hooks/exhaustive-deps
++  // Switching warehouse clears the previous warehouse's occupancy, selection
++  // and detail before this render commits. The effects below then fetch the
++  // new warehouse, so a late response from the old one can never be shown.
++  const [dataWarehouseId, setDataWarehouseId] = useState(warehouseId);
++  if (dataWarehouseId !== warehouseId) {
++    setDataWarehouseId(warehouseId);
++    setBins([]);
++    setPagination(null);
++    setPage(1);
++    setZones([]);
++    setOccupancy({});
++    setOccupancyLoading(true);
++    setOccupancyError('');
++    setSelected(null);
++    setDetailState(null);
++    setShowCreate(false);
++    setEditing(false);
++    setDeleteTarget(null);
++    setError('');
++  }
++
++  useEffect(() => {
++    if (warehouseId) { loadBins(); loadZones(); }
++  }, [warehouseId, search, page]); // eslint-disable-line react-hooks/exhaustive-deps
++
++  // B94 occupancy is loaded independently from the admin bin list. If it is
++  // forbidden or fails, the list remains usable and the occupancy cells show
++  // "—" with a local retry; the legacy SKU inventory is never used as fallback.
++  useEffect(() => {
++    if (!warehouseId) return undefined;
++    let cancelled = false;
++    Promise.resolve().then(async () => {
++      if (cancelled) return;
++      setOccupancyLoading(true);
++      setOccupancyError('');
++      try {
++        const res = await api.get(
++          `/shipyard/inventory/bins?warehouse_id=${warehouseId}&include_inactive=true`,
++        );
++        if (cancelled) return;
++        if (!res?.ok) {
++          setOccupancy({});
++          setOccupancyError(
++            res?.status === 403
++              ? t('bins.occupancy.forbidden')
++              : t('bins.occupancy.loadFailed'),
++          );
++          return;
++        }
++        const data = await res.json();
++        if (cancelled) return;
++        setOccupancy(mapBinsById(data));
++      } catch {
++        if (cancelled) return;
++        setOccupancy({});
++        setOccupancyError(t('bins.occupancy.loadFailed'));
++      } finally {
++        if (!cancelled) setOccupancyLoading(false);
++      }
++    });
++    return () => { cancelled = true; };
++  }, [warehouseId, occupancyNonce, t]);
+ 
+   async function loadBins() {
+     const params = new URLSearchParams({ warehouse_id: String(warehouseId), page, per_page: 50 });
+@@ -110,18 +182,46 @@ export default function Bins() {
+     }
+   }
+ 
+-  async function viewBin(bin) {
+-    setSelected(bin);
+-    setEditing(false);
+-    const res = await api.get(`/admin/bins/${bin.bin_id}`);
+-    if (res?.ok) {
++  async function loadDetail(bin) {
++    const requestId = detailRequestRef.current + 1;
++    detailRequestRef.current = requestId;
++    setDetailState({ loading: true, error: '', data: null });
++    try {
++      const res = await api.get(
++        `/shipyard/inventory/bins/${bin.bin_id}?warehouse_id=${warehouseId}`,
++      );
++      if (requestId !== detailRequestRef.current) return;
++      if (!res?.ok) {
++        setDetailState({
++          loading: false,
++          data: null,
++          error: res?.status === 403
++            ? t('bins.detail.forbidden')
++            : t('bins.detail.loadFailed'),
++        });
++        return;
++      }
+       const data = await res.json();
+-      const flat = { ...(data.bin || {}), inventory: data.inventory || [] };
+-      setDetail(flat);
+-      setForm(flat);
++      if (requestId !== detailRequestRef.current) return;
++      setDetailState({ loading: false, error: '', data });
++    } catch {
++      if (requestId !== detailRequestRef.current) return;
++      setDetailState({
++        loading: false,
++        data: null,
++        error: t('bins.detail.loadFailed'),
++      });
+     }
+   }
+ 
++  function viewBin(bin) {
++    setSelected(bin);
++    setEditing(false);
++    setError('');
++    setForm({ ...bin });
++    loadDetail(bin);
++  }
++
+   function openEditFromRow(r) {
+     setSelected(r);
+     setForm(r);
+@@ -129,6 +229,13 @@ export default function Bins() {
+     setError('');
+   }
+ 
++  function closeDetail() {
++    detailRequestRef.current += 1;
++    setSelected(null);
++    setDetailState(null);
++    setError('');
++  }
++
+   async function deleteBin() {
+     setError('');
+     const target = deleteTarget;
+@@ -158,7 +265,7 @@ export default function Bins() {
+       ? await api.put(`/admin/bins/${selected.bin_id}`, { ...body, is_active: !!form.is_active })
+       : await api.post('/admin/bins', { ...body, warehouse_id: warehouseId });
+     if (res?.ok) {
+-      setSelected(null); setDetail(null); setShowCreate(false); setEditing(false);
++      setSelected(null); setDetailState(null); setShowCreate(false); setEditing(false);
+       loadBins();
+     } else {
+       const data = await res?.json();
+@@ -166,11 +273,34 @@ export default function Bins() {
+     }
+   }
+ 
++  function occupancyCell(bin, field) {
++    if (occupancyError) return '—';
++    const row = occupancy[bin.bin_id];
++    if (!row) return occupancyLoading ? '…' : '0';
++    const value = row[field];
++    return formatQuantity(value ?? 0, '0');
++  }
++
+   const columns = [
+     { key: 'bin_code', label: t('bins.table.colBinCode'), mono: true },
+     { key: 'bin_barcode', label: t('bins.table.colBarcode'), mono: true },
+     { key: 'bin_type', label: t('bins.table.colType') },
+     { key: 'zone_name', label: t('bins.table.colZone') },
++    {
++      key: 'ticket_count',
++      label: t('bins.occupancy.ticketCount'),
++      render: (r) => occupancyCell(r, 'ticket_count'),
++    },
++    {
++      key: 'pallet_count',
++      label: t('bins.occupancy.palletCount'),
++      render: (r) => occupancyCell(r, 'pallet_count'),
++    },
++    {
++      key: 'on_hand_quantity',
++      label: t('bins.occupancy.onHand'),
++      render: (r) => occupancyCell(r, 'on_hand_quantity'),
++    },
+     { key: 'aisle', label: t('bins.table.colAisle') },
+     { key: 'pick_sequence', label: t('bins.table.colPickSeq') },
+     { key: 'is_active', label: t('bins.table.colActive'), render: (r) => r.is_active ? t('bins.yes') : t('bins.no') },
+@@ -182,11 +312,37 @@ export default function Bins() {
+     )},
+   ];
+ 
+-  const invCols = [
+-    { key: 'sku', label: 'SKU', mono: true },
+-    { key: 'item_name', label: t('bins.table.colItem') },
+-    { key: 'quantity_on_hand', label: t('bins.table.colOnHand') },
+-    { key: 'quantity_allocated', label: t('bins.table.colAllocated') },
++  const detailTicketColumns = [
++    { key: 'ticket_no', label: t('bins.detail.columns.ticketNo'), mono: true },
++    { key: 'ship_no', label: t('bins.detail.columns.shipNo'), mono: true },
++    {
++      key: 'material',
++      label: t('bins.detail.columns.material'),
++      render: (row) => (
++        [row.material_code, row.item_name, row.item_spec].filter(Boolean).join(' / ') || '—'
++      ),
++    },
++    {
++      key: 'on_hand_quantity',
++      label: t('bins.detail.columns.quantity'),
++      render: (row) => formatQuantity(row.on_hand_quantity),
++    },
++    {
++      key: 'status',
++      label: t('bins.detail.columns.status'),
++      render: (row) => (
++        <span title={row.status || ''}>{ticketStatusLabel(t, row.status)}</span>
++      ),
++    },
++    {
++      key: 'tag_suffixes',
++      label: t('bins.detail.columns.palletSuffixes'),
++      render: (row) => (
++        Array.isArray(row.tag_suffixes) && row.tag_suffixes.length > 0
++          ? row.tag_suffixes.join(', ')
++          : '—'
++      ),
++    },
+   ];
+ 
+   function renderForm() {
+@@ -233,9 +389,13 @@ export default function Bins() {
+     );
+   }
+ 
++  const detailBin = detailState?.data?.bin
++    ? { ...selected, ...detailState.data.bin }
++    : selected;
++
+   return (
+     <div>
+-      <PageHeader title={t('bins.title')}>
++      <PageHeader title={t('bins.title')} hideTitle>
+         <input
+           className="form-input"
+           style={{ maxWidth: 320, marginRight: 8 }}
+@@ -254,30 +414,68 @@ export default function Bins() {
+         </button>
+         <button className="btn btn-primary" onClick={() => { setForm({ is_active: true }); setShowCreate(true); setError(''); }}>{t('bins.newBin')}</button>
+       </PageHeader>
++
++      {occupancyError && (
++        <div className="bins-occupancy-alert" role="alert">
++          <span>{occupancyError}</span>
++          <button type="button" className="btn btn-sm" onClick={() => setOccupancyNonce((value) => value + 1)}>
++            {t('bins.occupancy.retry')}
++          </button>
++        </div>
++      )}
++      {!occupancyError && occupancyLoading && (
++        <div className="bins-occupancy-loading" role="status">
++          {t('bins.occupancy.loading')}
++        </div>
++      )}
++
+       <DataTable rowKey="bin_id" columns={columns} data={bins} pagination={pagination} onPageChange={setPage} onRowClick={viewBin} />
+ 
+-      {selected && detail && !editing && (
+-        <Modal title={t('bins.detail.title', { code: detail.bin_code })} onClose={() => { setSelected(null); setDetail(null); setError(''); }}
++      {selected && detailState && !editing && (
++        <Modal title={t('bins.detail.title', { code: selected.bin_code })} onClose={closeDetail} size="lg"
+           footer={
+-            <button className="btn" onClick={() => { setEditing(true); setForm(detail); setError(''); }}>{t('common.edit')}</button>
++            <button className="btn" onClick={() => { setEditing(true); setForm({ ...detailBin }); setError(''); }}>{t('common.edit')}</button>
+           }
+         >
+-          <div className="detail-grid">
+-            <span className="detail-label">{t('bins.detail.code')}</span><span className="mono">{detail.bin_code}</span>
+-            <span className="detail-label">{t('bins.table.colBarcode')}</span><span className="mono">{detail.bin_barcode}</span>
+-            <span className="detail-label">{t('bins.table.colType')}</span><span>{detail.bin_type}</span>
+-            <span className="detail-label">{t('bins.table.colZone')}</span><span>{detail.zone_name || '-'}</span>
+-            <span className="detail-label">{t('bins.table.colAisle')}</span><span>{detail.aisle || '-'}</span>
+-            <span className="detail-label">{t('bins.table.colPickSeq')}</span><span>{detail.pick_sequence ?? '-'}</span>
+-            <span className="detail-label">{t('bins.table.colActive')}</span><span>{detail.is_active ? t('bins.yes') : t('bins.no')}</span>
+-          </div>
+-          {detail.inventory && detail.inventory.length > 0 && (
++          {detailState.loading && (
++            <div role="status">{t('bins.detail.loading')}</div>
++          )}
++          {!detailState.loading && detailState.error && (
++            <div role="alert" className="form-error bins-detail-error">
++              <span>{detailState.error}</span>
++              <button type="button" className="btn btn-sm" onClick={() => loadDetail(selected)}>
++                {t('bins.occupancy.retry')}
++              </button>
++            </div>
++          )}
++          {!detailState.loading && !detailState.error && detailState.data && (
+             <>
+-              <div className="section-title">{t('bins.section.inventory')}</div>
+-              <DataTable rowKey="inventory_id" columns={invCols} data={detail.inventory} />
++              <div className="detail-grid">
++                <span className="detail-label">{t('bins.detail.code')}</span><span className="mono">{detailBin.bin_code}</span>
++                <span className="detail-label">{t('bins.table.colBarcode')}</span><span className="mono">{detailBin.bin_barcode || '—'}</span>
++                <span className="detail-label">{t('bins.table.colType')}</span><span>{detailBin.bin_type || '—'}</span>
++                <span className="detail-label">{t('bins.table.colZone')}</span><span>{detailBin.zone_name || '—'}</span>
++                <span className="detail-label">{t('bins.detail.locationPath')}</span><span>{detailBin.location_path || '—'}</span>
++                <span className="detail-label">{t('bins.detail.mappedShips')}</span>
++                <span>
++                  {Array.isArray(detailBin.mapped_ship_nos) && detailBin.mapped_ship_nos.length > 0
++                    ? detailBin.mapped_ship_nos.join(', ')
++                    : t('bins.detail.noMappedShips')}
++                </span>
++                <span className="detail-label">{t('bins.table.colAisle')}</span><span>{detailBin.aisle || '—'}</span>
++                <span className="detail-label">{t('bins.table.colPickSeq')}</span><span>{detailBin.pick_sequence ?? '—'}</span>
++                <span className="detail-label">{t('bins.table.colActive')}</span><span>{detailBin.is_active ? t('bins.yes') : t('bins.no')}</span>
++              </div>
++              <div className="section-title">{t('bins.detail.occupancyTitle')}</div>
++              <DataTable
++                rowKey="ticket_id"
++                columns={detailTicketColumns}
++                data={detailState.data.tickets || []}
++                emptyMessage={t('bins.detail.emptyTickets')}
++              />
++              {error && <div className="form-error" style={{ marginTop: 12 }}>{error}</div>}
+             </>
+           )}
+-          {error && <div className="form-error" style={{ marginTop: 12 }}>{error}</div>}
+         </Modal>
+       )}
+ 
+@@ -303,10 +501,10 @@ export default function Bins() {
+       {(editing || showCreate) && (
+         <Modal
+           title={editing ? t('bins.editTitle', { code: form.bin_code }) : t('bins.newBin')}
+-          onClose={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetail(null); }}
++          onClose={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetailState(null); }}
+           footer={
+             <>
+-              <button className="btn" onClick={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetail(null); }}>{t('common.cancel')}</button>
++              <button className="btn" onClick={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetailState(null); }}>{t('common.cancel')}</button>
+               <button className="btn btn-primary" onClick={saveBin}>{t('common.save')}</button>
+             </>
+           }
+diff --git a/admin/src/pages/ShipyardAcceptance.jsx b/admin/src/pages/ShipyardAcceptance.jsx
+index 8879bb7..20a24f6 100644
+--- a/admin/src/pages/ShipyardAcceptance.jsx
++++ b/admin/src/pages/ShipyardAcceptance.jsx
+@@ -7,6 +7,7 @@ import DataTable from '../components/DataTable.jsx';
+ import Modal from '../components/Modal.jsx';
+ import PageHeader from '../components/PageHeader.jsx';
+ import { useWarehouse } from '../warehouse.jsx';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
+ 
+ const PAGE_SIZE = 50;
+ const UPLOAD_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+@@ -131,7 +132,7 @@ const EXCEPTION_LINE_ERROR_KEY_BY_CODE = {
+ };
+ 
+ function lineQuantityText(value) {
+-  return value === null || value === undefined ? '' : String(value);
++  return value === null || value === undefined ? '' : formatQuantity(value, '');
+ }
+ 
+ // `short_delivery` is `planned - received`; a negative value means the manifest
+@@ -156,6 +157,10 @@ function displayValue(value) {
+   return value;
+ }
+ 
++function displayItemValue(key, value) {
++  return QUANTITY_KEYS.has(key) ? formatQuantity(value) : displayValue(value);
++}
++
+ // The edit form works on strings; comparison and the PATCH body use these
+ // normalised shapes so "10" and 10 (or " x " and "x") are not treated as
+ // changes.
+@@ -237,7 +242,7 @@ function ParsedItems({ items }) {
+     key,
+     label: t(`shipyardAcceptance.itemColumns.${key}`),
+     mono: ['material_code', 'item_spec', 'storage_location'].includes(key),
+-    render: (row) => displayValue(row?.[key]),
++    render: (row) => displayItemValue(key, row?.[key]),
+   }));
+   return (
+     <DataTable
+@@ -681,7 +686,7 @@ export default function ShipyardAcceptance() {
+       ITEM_KEYS.forEach((key) => {
+         row[key] = item?.[key] === null || item?.[key] === undefined
+           ? ''
+-          : String(item[key]);
++          : (QUANTITY_KEYS.has(key) ? formatQuantity(item[key], '') : String(item[key]));
+       });
+       return row;
+     }));
+@@ -1144,7 +1149,7 @@ export default function ShipyardAcceptance() {
+         + (rejected ? Number(rejected) : Number(lineEdit.rejected_quantity) || 0);
+       if (total > Number(planned)) {
+         setLineError(t('shipyardAcceptance.exception.lineEdit.errors.overPlanned', {
+-          planned: String(planned),
++          planned: formatQuantity(planned),
+         }));
+         return;
+       }
+@@ -1385,7 +1390,7 @@ export default function ShipyardAcceptance() {
+ 
+   return (
+     <div className="shipyard-page">
+-      <PageHeader title={t('shipyardAcceptance.title')}>
++      <PageHeader title={t('shipyardAcceptance.title')} hideTitle>
+         {warehouseId && (
+           <button
+             className="btn"
+@@ -1670,19 +1675,19 @@ export default function ShipyardAcceptance() {
+                 <span className="detail-label">
+                   {t('shipyardAcceptance.exception.totals.planned')}
+                 </span>
+-                <span className="mono">{displayValue(exceptionTotals.planned)}</span>
++                <span className="mono">{formatQuantity(exceptionTotals.planned)}</span>
+                 <span className="detail-label">
+                   {t('shipyardAcceptance.exception.totals.accepted')}
+                 </span>
+-                <span className="mono">{displayValue(exceptionTotals.accepted)}</span>
++                <span className="mono">{formatQuantity(exceptionTotals.accepted)}</span>
+                 <span className="detail-label">
+                   {t('shipyardAcceptance.exception.totals.rejected')}
+                 </span>
+-                <span className="mono">{displayValue(exceptionTotals.rejected)}</span>
++                <span className="mono">{formatQuantity(exceptionTotals.rejected)}</span>
+                 <span className="detail-label">
+                   {t('shipyardAcceptance.exception.totals.received')}
+                 </span>
+-                <span className="mono">{displayValue(exceptionTotals.received)}</span>
++                <span className="mono">{formatQuantity(exceptionTotals.received)}</span>
+                 <span className="detail-label">
+                   {t('shipyardAcceptance.exception.totals.shortDelivery')}
+                 </span>
+@@ -1691,9 +1696,9 @@ export default function ShipyardAcceptance() {
+                     // Negative short delivery is over-delivery: label it as such
+                     // and never as a shortfall (B30 contract).
+                     ? t('shipyardAcceptance.exception.detail.overDelivery', {
+-                      quantity: String(exceptionTotals.short_delivery).replace(/^-/, ''),
++                      quantity: formatQuantity(exceptionTotals.short_delivery).replace(/^-/, ''),
+                     })
+-                    : displayValue(exceptionTotals.short_delivery)}
++                    : formatQuantity(exceptionTotals.short_delivery)}
+                 </span>
+               </div>
+ 
+@@ -1736,9 +1741,9 @@ export default function ShipyardAcceptance() {
+                           <td className="mono">{displayValue(line?.delivery_note_no)}</td>
+                           <td className="mono">{displayValue(line?.material_code)}</td>
+                           <td className="mono">{displayValue(line?.item_spec)}</td>
+-                          <td className="mono">{displayValue(line?.planned_quantity)}</td>
+-                          <td className="mono">{displayValue(line?.accepted_quantity)}</td>
+-                          <td className="mono">{displayValue(line?.rejected_quantity)}</td>
++                          <td className="mono">{formatQuantity(line?.planned_quantity)}</td>
++                          <td className="mono">{formatQuantity(line?.accepted_quantity)}</td>
++                          <td className="mono">{formatQuantity(line?.rejected_quantity)}</td>
+                           <td>{displayValue(line?.rejected_reason)}</td>
+                           <td>
+                             {exceptionDetail?.status === 'OPEN' && line?.line_id && (
+@@ -1778,7 +1783,7 @@ export default function ShipyardAcceptance() {
+                       {exceptionTicketLines.map((line, index) => (
+                         <tr key={line?.line_id ?? `ticket-${index}`}>
+                           <td className="mono">{displayValue(line?.ticket_id)}</td>
+-                          <td className="mono">{displayValue(line?.received_quantity)}</td>
++                          <td className="mono">{formatQuantity(line?.received_quantity)}</td>
+                           <td>{displayValue(line?.shortage_status)}</td>
+                           <td>
+                             {line?.ticket_id && (
+@@ -1846,7 +1851,7 @@ export default function ShipyardAcceptance() {
+             <span className="detail-label">
+               {t('shipyardAcceptance.exception.totals.planned')}
+             </span>
+-            <span className="mono">{displayValue(lineEdit.planned_quantity)}</span>
++            <span className="mono">{formatQuantity(lineEdit.planned_quantity)}</span>
+           </div>
+           <label>
+             <span>{t('shipyardAcceptance.exception.lineEdit.accepted')}</span>
+@@ -2227,19 +2232,19 @@ export default function ShipyardAcceptance() {
+                           {t('shipyardAcceptance.diff.totals.manifestQuantity')}
+                         </span>
+                         <span className="mono">
+-                          {displayValue(diffData.totals?.manifest_quantity)}
++                          {formatQuantity(diffData.totals?.manifest_quantity)}
+                         </span>
+                         <span className="detail-label">
+                           {t('shipyardAcceptance.diff.totals.sheetQuantity')}
+                         </span>
+                         <span className="mono">
+-                          {displayValue(diffData.totals?.sheet_quantity)}
++                          {formatQuantity(diffData.totals?.sheet_quantity)}
+                         </span>
+                         <span className="detail-label">
+                           {t('shipyardAcceptance.diff.totals.difference')}
+                         </span>
+                         <span className="mono">
+-                          {displayValue(diffData.totals?.difference)}
++                          {formatQuantity(diffData.totals?.difference)}
+                         </span>
+                         <span className="detail-label">
+                           {t('shipyardAcceptance.diff.totals.mismatchCount')}
+@@ -2317,12 +2322,12 @@ export default function ShipyardAcceptance() {
+                                       <td>{displayValue(row?.item_name)}</td>
+                                       <td className="mono">{displayValue(row?.item_spec)}</td>
+                                       <td className="mono">
+-                                        {displayValue(row?.manifest_quantity)}
++                                        {formatQuantity(row?.manifest_quantity)}
+                                       </td>
+                                       <td className="mono">
+-                                        {displayValue(row?.sheet_quantity)}
++                                        {formatQuantity(row?.sheet_quantity)}
+                                       </td>
+-                                      <td className="mono">{displayValue(row?.difference)}</td>
++                                      <td className="mono">{formatQuantity(row?.difference)}</td>
+                                     </tr>
+                                   );
+                                 })}
+diff --git a/admin/src/pages/ShipyardInbound.jsx b/admin/src/pages/ShipyardInbound.jsx
+index 9e9ba4f..4d482eb 100644
+--- a/admin/src/pages/ShipyardInbound.jsx
++++ b/admin/src/pages/ShipyardInbound.jsx
+@@ -6,6 +6,7 @@ import DataTable from '../components/DataTable.jsx';
+ import Modal from '../components/Modal.jsx';
+ import PageHeader from '../components/PageHeader.jsx';
+ import { friendlyError } from '../utils/friendlyError.js';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
+ import { useAuth } from '../auth.jsx';
+ import { useWarehouse } from '../warehouse.jsx';
+ 
+@@ -576,7 +577,11 @@ export default function ShipyardInbound() {
+       render: (row) => row.expected_arrival_date || '—',
+     },
+     { key: 'line_count', label: t('shipyardInbound.columns.lineCount') },
+-    { key: 'total_quantity', label: t('shipyardInbound.columns.totalQuantity') },
++    {
++      key: 'total_quantity',
++      label: t('shipyardInbound.columns.totalQuantity'),
++      render: (row) => formatQuantity(row.total_quantity),
++    },
+     { key: 'created_by', label: t('shipyardInbound.columns.createdBy') },
+     {
+       key: 'created_at',
+@@ -615,7 +620,7 @@ export default function ShipyardInbound() {
+     {
+       key: 'declared_quantity',
+       label: t('shipyardInbound.columns.quantity'),
+-      render: (line) => `${line.declared_quantity ?? ''} ${line.unit || ''}`.trim(),
++      render: (line) => `${formatQuantity(line.declared_quantity)} ${line.unit || ''}`.trim(),
+     },
+     {
+       key: 'zone',
+@@ -650,22 +655,22 @@ export default function ShipyardInbound() {
+     {
+       key: 'declared_quantity',
+       label: t('shipyardInbound.tickets.columns.declared'),
+-      render: (ticket) => ticket.declared_quantity ?? '—',
++      render: (ticket) => formatQuantity(ticket.declared_quantity),
+     },
+     {
+       key: 'received_quantity',
+       label: t('shipyardInbound.tickets.columns.received'),
+-      render: (ticket) => ticket.received_quantity ?? '—',
++      render: (ticket) => formatQuantity(ticket.received_quantity),
+     },
+     {
+       key: 'short_quantity',
+       label: t('shipyardInbound.tickets.columns.short'),
+-      render: (ticket) => ticket.short_quantity ?? '—',
++      render: (ticket) => formatQuantity(ticket.short_quantity),
+     },
+     {
+       key: 'on_hand_quantity',
+       label: t('shipyardInbound.tickets.columns.onHand'),
+-      render: (ticket) => ticket.on_hand_quantity ?? '—',
++      render: (ticket) => formatQuantity(ticket.on_hand_quantity),
+     },
+     {
+       key: 'pallet_count',
+@@ -776,7 +781,7 @@ export default function ShipyardInbound() {
+ 
+   return (
+     <div className="shipyard-page">
+-      <PageHeader title={t('shipyardInbound.title')}>
++      <PageHeader title={t('shipyardInbound.title')} hideTitle>
+         <button
+           className="btn"
+           onClick={() => loadList()}
+@@ -937,7 +942,7 @@ export default function ShipyardInbound() {
+                 {' · '}
+                 {t('shipyardInbound.columns.totalQuantity')}
+                 {' '}
+-                {validation?.summary?.total_quantity ?? '0'}
++                {formatQuantity(validation?.summary?.total_quantity ?? '0')}
+               </p>
+             </div>
+             <div className="shipyard-actions">
+diff --git a/admin/src/pages/ShipyardInventory.jsx b/admin/src/pages/ShipyardInventory.jsx
+index 44eb229..00a3b69 100644
+--- a/admin/src/pages/ShipyardInventory.jsx
++++ b/admin/src/pages/ShipyardInventory.jsx
+@@ -12,6 +12,7 @@ import TicketBatchMoveModal from '../components/TicketBatchMoveModal.jsx';
+ import TicketMoveModal from '../components/TicketMoveModal.jsx';
+ import TicketSplitModal from '../components/TicketSplitModal.jsx';
+ import { friendlyError } from '../utils/friendlyError.js';
++import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
+ import { useAuth } from '../auth.jsx';
+ import { useWarehouse } from '../warehouse.jsx';
+ 
+@@ -722,14 +723,17 @@ export default function ShipyardInventory() {
+     {
+       key: 'declared_quantity',
+       label: t('shipyardInventory.columns.planned'),
++      render: (row) => formatQuantity(row.declared_quantity),
+     },
+     {
+       key: 'on_hand_quantity',
+       label: t('shipyardInventory.columns.onHand'),
++      render: (row) => formatQuantity(row.on_hand_quantity),
+     },
+     {
+       key: 'shortage_quantity',
+       label: t('shipyardInventory.columns.shortage'),
++      render: (row) => formatQuantity(row.shortage_quantity),
+     },
+     { key: 'pallet_count', label: t('shipyardInventory.columns.palletCount') },
+     {
+@@ -758,7 +762,13 @@ export default function ShipyardInventory() {
+         );
+       },
+     },
+-    { key: 'status', label: t('shipyardInventory.columns.status'), mono: true },
++    {
++      key: 'status',
++      label: t('shipyardInventory.columns.status'),
++      render: (row) => (
++        <span title={row.status || ''}>{ticketStatusLabel(t, row.status)}</span>
++      ),
++    },
+     {
+       key: 'created_at',
+       label: t('shipyardInventory.columns.createdAt'),
+@@ -922,7 +932,7 @@ export default function ShipyardInventory() {
+ 
+   return (
+     <div>
+-      <PageHeader title={t('shipyardInventory.title')} />
++      <PageHeader title={t('shipyardInventory.title')} hideTitle />
+ 
+       {!detailState && noticeNode}
+ 
+@@ -979,8 +989,8 @@ export default function ShipyardInventory() {
+                         <td>{zonePath(zone)}</td>
+                         <td>{zone.ticket_count}</td>
+                         <td>{zone.pallet_count}</td>
+-                        <td>{zone.on_hand_quantity}</td>
+-                        <td>{zone.pending_quantity}</td>
++                        <td>{formatQuantity(zone.on_hand_quantity)}</td>
++                        <td>{formatQuantity(zone.pending_quantity)}</td>
+                         <td>{zone.shortage_ticket_count}</td>
+                         <td>{joinList(zone.ship_nos)}</td>
+                       </tr>
+@@ -992,8 +1002,8 @@ export default function ShipyardInventory() {
+                         <th scope="row">{t('shipyardInventory.board.totals')}</th>
+                         <td>{totals.ticket_count}</td>
+                         <td>{totals.pallet_count}</td>
+-                        <td>{totals.on_hand_quantity}</td>
+-                        <td>{totals.pending_quantity}</td>
++                        <td>{formatQuantity(totals.on_hand_quantity)}</td>
++                        <td>{formatQuantity(totals.pending_quantity)}</td>
+                         <td>{totals.shortage_ticket_count}</td>
+                         <td>{joinList(totals.ship_nos)}</td>
+                       </tr>
+@@ -1235,19 +1245,21 @@ export default function ShipyardInventory() {
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.batchNos')}</span>
+                 <span>{joinList(detailState.data.batch_nos)}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.status')}</span>
+-                <span className="mono">{detailState.data.status ?? '—'}</span>
++                <span title={detailState.data.status || ''}>
++                  {ticketStatusLabel(t, detailState.data.status)}
++                </span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.zone')}</span>
+                 <span>{detailState.data.location_path || zonePath(detailState.data)}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.bin')}</span>
+                 <span className="mono">{detailState.data.bin_code ?? '—'}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.declaredQuantity')}</span>
+-                <span>{detailState.data.declared_quantity ?? '—'}</span>
++                <span>{formatQuantity(detailState.data.declared_quantity)}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.receivedQuantity')}</span>
+-                <span>{detailState.data.received_quantity ?? '—'}</span>
++                <span>{formatQuantity(detailState.data.received_quantity)}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.onHandQuantity')}</span>
+-                <span>{detailState.data.on_hand_quantity ?? '—'}</span>
++                <span>{formatQuantity(detailState.data.on_hand_quantity)}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.shortageQuantity')}</span>
+-                <span>{detailState.data.shortage_quantity ?? '—'}</span>
++                <span>{formatQuantity(detailState.data.shortage_quantity)}</span>
+                 <span className="detail-label">{t('shipyardInventory.detail.fields.createdAt')}</span>
+                 <span className="mono">{formatDateTime(detailState.data.created_at)}</span>
+               </div>
+diff --git a/admin/src/pages/ShipyardOutbound.jsx b/admin/src/pages/ShipyardOutbound.jsx
+index f49c503..6215ca2 100644
+--- a/admin/src/pages/ShipyardOutbound.jsx
++++ b/admin/src/pages/ShipyardOutbound.jsx
+@@ -8,6 +8,7 @@ import OutboundReverseModal from '../components/OutboundReverseModal.jsx';
+ import PageHeader from '../components/PageHeader.jsx';
+ import { useAuth } from '../auth.jsx';
+ import { useWarehouse } from '../warehouse.jsx';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
+ 
+ const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+ 
+@@ -976,7 +977,7 @@ export default function ShipyardOutbound() {
+   if (!warehouseId) {
+     return (
+       <div>
+-        <PageHeader title={t('shipyardOutbound.page.title')} />
++        <PageHeader title={t('shipyardOutbound.page.title')} hideTitle />
+         <div className="settings-section">{t('shipyardOutbound.page.warehouseRequired')}</div>
+       </div>
+     );
+@@ -984,7 +985,7 @@ export default function ShipyardOutbound() {
+ 
+   return (
+     <div className="shipyard-page">
+-      <PageHeader title={t('shipyardOutbound.page.title')}>
++      <PageHeader title={t('shipyardOutbound.page.title')} hideTitle>
+         <button
+           className="btn"
+           onClick={() => refreshFormalWorkspace()}
+@@ -1121,7 +1122,7 @@ export default function ShipyardOutbound() {
+                   </td>
+                   <td>{item.factory_shipment_no}</td>
+                   <td>{item.source_file_name}</td>
+-                  <td>{item.line_count} / {item.total_quantity}</td>
++                  <td>{item.line_count} / {formatQuantity(item.total_quantity)}</td>
+                   <td>
+                     <Status value={item.outbound_order_status || item.status} />
+                   </td>
+@@ -1291,8 +1292,8 @@ export default function ShipyardOutbound() {
+                         {line.production_drawing_no}
+                       </div>
+                     </td>
+-                    <td>{line.demand_quantity} {line.unit}</td>
+-                    <td>{line.allocated_quantity}</td>
++                    <td>{formatQuantity(line.demand_quantity)} {line.unit}</td>
++                    <td>{formatQuantity(line.allocated_quantity)}</td>
+                     <td
+                       className={
+                         Number(line.shortage_quantity) > 0
+@@ -1300,13 +1301,13 @@ export default function ShipyardOutbound() {
+                           : ''
+                       }
+                     >
+-                      {line.shortage_quantity}
++                      {formatQuantity(line.shortage_quantity)}
+                     </td>
+                     <td>
+                       {line.tasks.length
+                         ? line.tasks.map((task) => (
+                           <div key={task.ticket_id}>
+-                            {task.ticket_no} · {task.available_quantity}
++                            {task.ticket_no} · {formatQuantity(task.available_quantity)}
+                           </div>
+                         ))
+                         : '—'}
+@@ -1404,9 +1405,9 @@ export default function ShipyardOutbound() {
+                   <td>{item.task_count}</td>
+                   <td>{item.pending_task_count}</td>
+                   <td>
+-                    {item.total_required_quantity}
++                    {formatQuantity(item.total_required_quantity)}
+                     {' / '}
+-                    {item.total_fulfilled_quantity}
++                    {formatQuantity(item.total_fulfilled_quantity)}
+                   </td>
+                   <td><Status value={item.status} /></td>
+                   <td>
+@@ -1640,7 +1641,7 @@ export default function ShipyardOutbound() {
+                         {task.location_path_snapshot}
+                       </div>
+                     </td>
+-                    <td>{task.planned_quantity}</td>
++                    <td>{formatQuantity(task.planned_quantity)}</td>
+                     <td>
+                       {task.expected_tag_suffixes.join(
+                         t('shipyardOutbound.listSeparator'),
+@@ -1713,7 +1714,7 @@ export default function ShipyardOutbound() {
+                     {selectedFormalOrder.returns.map((record) => (
+                       <tr key={record.return_id}>
+                         <td>{record.ticket_no}</td>
+-                        <td>{record.quantity}</td>
++                        <td>{formatQuantity(record.quantity)}</td>
+                         <td>{record.reason}</td>
+                         <td>{record.returned_by}</td>
+                         <td>{formatTime(record.created_at)}</td>
+diff --git a/admin/src/pages/ShipyardReports.jsx b/admin/src/pages/ShipyardReports.jsx
+index 542ecac..92c9c1a 100644
+--- a/admin/src/pages/ShipyardReports.jsx
++++ b/admin/src/pages/ShipyardReports.jsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
+ import { api } from '../api.js';
+ import { useWarehouse } from '../warehouse.jsx';
+ import { friendlyError } from '../utils/friendlyError.js';
+@@ -285,19 +286,19 @@ function ReportsBody({ warehouseId }) {
+       key: 'declared_quantity',
+       label: t('shipyardReports.undelivered.columns.declaredQuantity'),
+       mono: true,
+-      render: (row) => displayValue(row.declared_quantity),
++      render: (row) => formatQuantity(row.declared_quantity),
+     },
+     {
+       key: 'received_quantity',
+       label: t('shipyardReports.undelivered.columns.receivedQuantity'),
+       mono: true,
+-      render: (row) => displayValue(row.received_quantity),
++      render: (row) => formatQuantity(row.received_quantity),
+     },
+     {
+       key: 'pending_quantity',
+       label: t('shipyardReports.undelivered.columns.pendingQuantity'),
+       mono: true,
+-      render: (row) => displayValue(row.pending_quantity),
++      render: (row) => formatQuantity(row.pending_quantity),
+     },
+     {
+       key: 'expected_arrival_date',
+@@ -329,7 +330,7 @@ function ReportsBody({ warehouseId }) {
+       key: 'on_hand_quantity',
+       label: t('shipyardReports.byShip.columns.onHand'),
+       mono: true,
+-      render: (row) => displayValue(row.on_hand_quantity),
++      render: (row) => formatQuantity(row.on_hand_quantity),
+     },
+   ];
+ 
+@@ -359,7 +360,7 @@ function ReportsBody({ warehouseId }) {
+       key: 'rejected_quantity',
+       label: t('shipyardReports.aging.columns.rejectedQuantity'),
+       mono: true,
+-      render: (row) => displayValue(row.rejected_quantity),
++      render: (row) => formatQuantity(row.rejected_quantity),
+     },
+     {
+       key: 'created_at',
+@@ -387,7 +388,7 @@ function ReportsBody({ warehouseId }) {
+       key: 'shortage_quantity',
+       label: t('shipyardReports.quality.columns.shortageQuantity'),
+       mono: true,
+-      render: (row) => displayValue(row.shortage_quantity),
++      render: (row) => formatQuantity(row.shortage_quantity),
+     },
+     {
+       key: 'label_mismatch_count',
+@@ -485,7 +486,7 @@ function ReportsBody({ warehouseId }) {
+           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+             {t('shipyardReports.undelivered.summary', {
+               tickets: displayValue(undeliveredTotals.pending_ticket_count),
+-              quantity: displayValue(undeliveredTotals.pending_quantity),
++              quantity: formatQuantity(undeliveredTotals.pending_quantity),
+               overdue: displayValue(undeliveredTotals.overdue_ticket_count),
+             })}
+           </span>
+@@ -585,7 +586,7 @@ function ReportsBody({ warehouseId }) {
+                 {t('shipyardReports.byShip.totals', {
+                   tickets: displayValue(byShipTotals.ticket_count),
+                   pallets: displayValue(byShipTotals.pallet_count),
+-                  onHand: displayValue(byShipTotals.on_hand_quantity),
++                  onHand: formatQuantity(byShipTotals.on_hand_quantity),
+                 })}
+               </div>
+             )}
+@@ -684,7 +685,7 @@ export default function ShipyardReports() {
+ 
+   return (
+     <div>
+-      <PageHeader title={t('shipyardReports.title')} />
++      <PageHeader title={t('shipyardReports.title')} hideTitle />
+ 
+       {!warehouseId && (
+         <div style={{ padding: 24, fontSize: 13, opacity: 0.6 }}>
+diff --git a/admin/src/pages/ShipyardSettings.jsx b/admin/src/pages/ShipyardSettings.jsx
+index 7de3412..79cd478 100644
+--- a/admin/src/pages/ShipyardSettings.jsx
++++ b/admin/src/pages/ShipyardSettings.jsx
+@@ -260,7 +260,7 @@ export default function ShipyardSettings() {
+   if (!warehouseId) {
+     return (
+       <div>
+-        <PageHeader title={t('shipyardSettings.page.title')} />
++        <PageHeader title={t('shipyardSettings.page.title')} hideTitle />
+         <div className="settings-section">{t('shipyardSettings.page.warehouseRequired')}</div>
+       </div>
+     );
+@@ -268,7 +268,7 @@ export default function ShipyardSettings() {
+ 
+   return (
+     <div className="shipyard-page">
+-      <PageHeader title={t('shipyardSettings.page.title')}>
++      <PageHeader title={t('shipyardSettings.page.title')} hideTitle>
+         <button className="btn" onClick={load} disabled={busy === 'load'}>
+           {busy === 'load'
+             ? t('shipyardSettings.page.loading')
+diff --git a/admin/src/pages/Warehouses.jsx b/admin/src/pages/Warehouses.jsx
+index e108b01..2bdff83 100644
+--- a/admin/src/pages/Warehouses.jsx
++++ b/admin/src/pages/Warehouses.jsx
+@@ -82,7 +82,7 @@ export default function Warehouses() {
+ 
+   return (
+     <div>
+-      <PageHeader title={t('warehouses.title')}>
++      <PageHeader title={t('warehouses.title')} hideTitle>
+         <button className="btn btn-primary" onClick={openCreate}>{t('warehouses.newWarehouse')}</button>
+       </PageHeader>
+ 
+diff --git a/admin/src/pages/Zones.jsx b/admin/src/pages/Zones.jsx
+index f5f52a5..107bff3 100644
+--- a/admin/src/pages/Zones.jsx
++++ b/admin/src/pages/Zones.jsx
+@@ -97,7 +97,7 @@ export default function Zones() {
+ 
+   return (
+     <div>
+-      <PageHeader title={t('zones.title')}>
++      <PageHeader title={t('zones.title')} hideTitle>
+         <button className="btn btn-primary" onClick={openCreate}>{t('zones.newZone')}</button>
+       </PageHeader>
+       <DataTable rowKey="zone_id" columns={columns} data={zones} emptyMessage={t('zones.empty')} />
+diff --git a/admin/src/test/bins-shipyard.test.jsx b/admin/src/test/bins-shipyard.test.jsx
+new file mode 100644
+index 0000000..c02a087
+--- /dev/null
++++ b/admin/src/test/bins-shipyard.test.jsx
+@@ -0,0 +1,264 @@
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
++import { MemoryRouter } from 'react-router-dom';
++
++const apiGetMock = vi.fn();
++const apiPostMock = vi.fn();
++const apiPutMock = vi.fn();
++const apiDeleteMock = vi.fn();
++
++vi.mock('../api.js', () => ({
++  api: {
++    get: (...args) => apiGetMock(...args),
++    post: (...args) => apiPostMock(...args),
++    put: (...args) => apiPutMock(...args),
++    delete: (...args) => apiDeleteMock(...args),
++  },
++}));
++
++const warehouseState = vi.hoisted(() => ({ warehouseId: 1 }));
++
++vi.mock('../warehouse.jsx', () => ({
++  useWarehouse: () => ({ warehouseId: warehouseState.warehouseId }),
++}));
++
++import i18n from '../i18n/index.js';
++import Bins from '../pages/Bins.jsx';
++
++function okJson(body) {
++  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
++}
++
++function errorJson(status, body = {}) {
++  return Promise.resolve({
++    ok: false,
++    status,
++    json: () => Promise.resolve(body),
++  });
++}
++
++const binOne = {
++  bin_id: 5,
++  zone_id: 11,
++  zone_name: 'A 区',
++  zone_code: 'A',
++  bin_code: 'A-01',
++  bin_barcode: 'B-005',
++  bin_type: 'Pickable',
++  aisle: 'A1',
++  pick_sequence: 1,
++  is_active: true,
++};
++
++const binTwo = {
++  ...binOne,
++  bin_id: 9,
++  zone_id: 12,
++  zone_name: 'B 区',
++  zone_code: 'B',
++  bin_code: 'B-02',
++  bin_barcode: 'B-009',
++};
++
++const occupancy = {
++  bin_id: 5,
++  ticket_count: 2,
++  pallet_count: 3,
++  on_hand_quantity: '6.000',
++  mapped_ship_nos: ['H9301', 'H9302'],
++};
++
++const detailTicket = {
++  ticket_id: 't-1',
++  ticket_no: 'TK-001',
++  ship_no: 'H9301',
++  material_code: 'M-001',
++  item_name: '船用支架',
++  item_spec: 'S-100',
++  on_hand_quantity: '6.000',
++  status: 'IN_STOCK',
++  tag_suffixes: ['1-1', '1-2'],
++};
++
++function binsFor(warehouseId) {
++  return warehouseId === 1 ? [binOne] : [binTwo];
++}
++
++function mockApi({
++  occupancyBins = [occupancy],
++  occupancyFailures = 0,
++  detail = { bin: occupancy, tickets: [detailTicket] },
++  detailStatus = 200,
++} = {}) {
++  let remainingOccupancyFailures = occupancyFailures;
++  apiGetMock.mockImplementation((path) => {
++    if (path.startsWith('/admin/bins')) {
++      const warehouseId = path.includes('warehouse_id=2') ? 2 : 1;
++      const bins = binsFor(warehouseId);
++      return okJson({ bins, page: 1, pages: 1, total: bins.length, per_page: 50 });
++    }
++    if (path.startsWith('/admin/zones')) {
++      return okJson({ zones: [{ zone_id: 11, zone_code: 'A', zone_name: 'A 区' }] });
++    }
++    if (path.startsWith('/shipyard/inventory/bins?')) {
++      if (remainingOccupancyFailures > 0) {
++        remainingOccupancyFailures -= 1;
++        return errorJson(403, { error: 'role_forbidden' });
++      }
++      const warehouseId = path.includes('warehouse_id=2') ? 2 : 1;
++      return okJson({
++        bins: warehouseId === 1
++          ? occupancyBins
++          : [{ ...occupancy, bin_id: 9, ticket_count: 1, pallet_count: 1, on_hand_quantity: '1.500' }],
++      });
++    }
++    if (path.startsWith('/shipyard/inventory/bins/5?')) {
++      if (detailStatus !== 200) return errorJson(detailStatus, { error: 'role_forbidden' });
++      return okJson(detail);
++    }
++    if (path.startsWith('/shipyard/inventory/bins/9?')) {
++      return okJson({
++        bin: { ...occupancy, bin_id: 9, bin_code: 'B-02', ticket_count: 1, pallet_count: 1, on_hand_quantity: '1.500' },
++        tickets: [],
++      });
++    }
++    return okJson({});
++  });
++}
++
++async function renderBins() {
++  const view = render(
++    <MemoryRouter>
++      <Bins />
++    </MemoryRouter>,
++  );
++  await screen.findByText('A-01');
++  return view;
++}
++
++function rowCells() {
++  const row = screen.getByText('A-01').closest('tr');
++  return within(row).getAllByRole('cell');
++}
++
++describe('Bins shipyard occupancy (F96)', () => {
++  beforeEach(async () => {
++    vi.clearAllMocks();
++    warehouseState.warehouseId = 1;
++    await i18n.changeLanguage('zh-CN');
++    mockApi();
++  });
++
++  it('shows ticket, pallet and on-hand occupancy in the list without opening a bin', async () => {
++    await renderBins();
++    await waitFor(() => expect(apiGetMock).toHaveBeenCalledWith(
++      '/shipyard/inventory/bins?warehouse_id=1&include_inactive=true',
++    ));
++
++    const cells = rowCells();
++    // Keep the admin columns, then the three B94 occupancy columns in order.
++    expect(cells[0]).toHaveTextContent('A-01');
++    expect(cells[4]).toHaveTextContent('2');
++    expect(cells[5]).toHaveTextContent('3');
++    expect(cells[6]).toHaveTextContent('6');
++    expect(cells[6]).not.toHaveTextContent('6.000');
++    expect(screen.getByRole('heading', { name: '库位' })).toHaveClass('sr-only');
++    // The legacy SKU inventory was not part of this list and is not fetched.
++    expect(apiGetMock.mock.calls.some(([path]) => path.startsWith('/admin/bins/5'))).toBe(false);
++  });
++
++  it('shows zeros when a bin has no occupancy', async () => {
++    mockApi({ occupancyBins: [] });
++    await renderBins();
++
++    const cells = rowCells();
++    expect(cells[4]).toHaveTextContent('0');
++    expect(cells[5]).toHaveTextContent('0');
++    expect(cells[6]).toHaveTextContent('0');
++  });
++
++  it('keeps the list usable when occupancy is forbidden and retries locally', async () => {
++    mockApi({ occupancyFailures: 1 });
++    await renderBins();
++
++    expect(await screen.findByText(
++      '当前账号没有查看船厂占用的权限 → 列表仍可管理；需要时联系管理员开通「库存」页面权限。',
++    )).toBeInTheDocument();
++    expect(rowCells()[4]).toHaveTextContent('—');
++    expect(screen.getByText('A-01')).toBeInTheDocument();
++
++    fireEvent.click(screen.getByRole('button', { name: '重试' }));
++    await waitFor(() => expect(rowCells()[4]).toHaveTextContent('2'));
++    expect(screen.queryByText(
++      '当前账号没有查看船厂占用的权限 → 列表仍可管理；需要时联系管理员开通「库存」页面权限。',
++    )).toBeNull();
++  });
++
++  it('opens B94 bin detail with cargo tickets and never shows legacy SKU inventory', async () => {
++    await renderBins();
++    await waitFor(() => expect(rowCells()[4]).toHaveTextContent('2'));
++
++    fireEvent.click(screen.getByText('A-01'));
++
++    expect(await screen.findByText('TK-001')).toBeInTheDocument();
++    expect(apiGetMock).toHaveBeenCalledWith('/shipyard/inventory/bins/5?warehouse_id=1');
++    expect(apiGetMock.mock.calls.some(([path]) => path === '/admin/bins/5')).toBe(false);
++    expect(screen.getByText('当前占用票货')).toBeInTheDocument();
++    expect(screen.getByText('H9301, H9302')).toBeInTheDocument();
++    expect(screen.getByText('M-001 / 船用支架 / S-100')).toBeInTheDocument();
++    expect(screen.getByText('1-1, 1-2')).toBeInTheDocument();
++    expect(screen.getByText('在库')).toBeInTheDocument();
++    expect(screen.queryByText('库存信息')).toBeNull();
++    expect(screen.queryByText('SKU')).toBeNull();
++  });
++
++  it('shows the empty occupancy state when the B94 detail has no tickets', async () => {
++    mockApi({ detail: { bin: occupancy, tickets: [] } });
++    await renderBins();
++    await waitFor(() => expect(rowCells()[4]).toHaveTextContent('2'));
++
++    fireEvent.click(screen.getByText('A-01'));
++
++    expect(await screen.findByText(
++      '该库位暂无占用票货 → 可在「船厂库存看板」查看其他库位。',
++    )).toBeInTheDocument();
++    expect(screen.queryByText('库存信息')).toBeNull();
++    expect(screen.queryByText('SKU')).toBeNull();
++  });
++
++  it('keeps an explicit error in the detail modal when B94 detail fails', async () => {
++    mockApi({ detailStatus: 403 });
++    await renderBins();
++    await waitFor(() => expect(rowCells()[4]).toHaveTextContent('2'));
++
++    fireEvent.click(screen.getByText('A-01'));
++
++    expect(await screen.findByText(
++      '当前账号没有查看船厂占用的权限 → 联系管理员开通「库存」页面权限。',
++    )).toBeInTheDocument();
++    expect(screen.queryByText('库存信息')).toBeNull();
++  });
++
++  it('reloads occupancy for the newly selected warehouse and drops the old row', async () => {
++    const view = await renderBins();
++    await waitFor(() => expect(rowCells()[4]).toHaveTextContent('2'));
++
++    warehouseState.warehouseId = 2;
++    view.rerender(
++      <MemoryRouter>
++        <Bins />
++      </MemoryRouter>,
++    );
++
++    expect(await screen.findByText('B-02')).toBeInTheDocument();
++    expect(screen.queryByText('A-01')).toBeNull();
++    expect(apiGetMock.mock.calls.some(([path]) => (
++      path.startsWith('/shipyard/inventory/bins?warehouse_id=2')
++    ))).toBe(true);
++    await waitFor(() => {
++      const cells = within(screen.getByText('B-02').closest('tr')).getAllByRole('cell');
++      expect(cells[4]).toHaveTextContent('1');
++      expect(cells[6]).toHaveTextContent('1.5');
++    });
++  });
++});
+diff --git a/admin/src/test/shipyard-acceptance.test.jsx b/admin/src/test/shipyard-acceptance.test.jsx
+index 2931ec3..df195f0 100644
+--- a/admin/src/test/shipyard-acceptance.test.jsx
++++ b/admin/src/test/shipyard-acceptance.test.jsx
+@@ -742,11 +742,11 @@ describe('ShipyardAcceptance', () => {
+     const totals = await screen.findByTestId('acceptance-diff-totals');
+     const diff = screen.getByRole('region', { name: '与入库清单差异' });
+     expect(within(totals).getByText('入库清单数量')).toBeInTheDocument();
+-    expect(within(totals).getByText('1020.000')).toBeInTheDocument();
++    expect(within(totals).getByText('1020')).toBeInTheDocument();
+     expect(within(totals).getByText('验收数量')).toBeInTheDocument();
+-    expect(within(totals).getByText('22.000')).toBeInTheDocument();
++    expect(within(totals).getByText('22')).toBeInTheDocument();
+     expect(within(totals).getByText('差额')).toBeInTheDocument();
+-    expect(within(totals).getByText('-998.000')).toBeInTheDocument();
++    expect(within(totals).getByText('-998')).toBeInTheDocument();
+     expect(within(totals).getByText('差异行数')).toBeInTheDocument();
+     expect(within(totals).getByText('3')).toBeInTheDocument();
+ 
+@@ -758,26 +758,26 @@ describe('ShipyardAcceptance', () => {
+       .toBeInTheDocument();
+   });
+ 
+-  it('差异数量按契约字符串原样渲染，不做数字格式化', async () => {
++  it('差异数量按整数展示，不显示 .000，也不加千分位', async () => {
+     mockApi();
+     await openDetail();
+     fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
+ 
+     // Wait for the first quantity under test: the region alone is the
+     // loading state.
+-    await screen.findByText('-2.000');
++    await screen.findByText('-2');
+     const diff = screen.getByRole('region', { name: '与入库清单差异' });
+-    expect(within(diff).getByText('-2.000')).toBeInTheDocument();
+-    expect(within(diff).getByText('1000.000')).toBeInTheDocument();
+-    expect(within(diff).getByText('-1000.000')).toBeInTheDocument();
+-    expect(within(diff).getByText('20.000')).toBeInTheDocument();
+-    expect(within(diff).getByText('18.000')).toBeInTheDocument();
+-    expect(within(diff).getAllByText('0.000')).toHaveLength(2);
+-    // No thousands separator / rounding may be introduced by the renderer.
+-    expect(within(diff).queryByText('1,000.000')).toBeNull();
+-    expect(within(diff).queryByText('1,020.000')).toBeNull();
+-    expect(within(diff).queryByText('1020')).toBeNull();
+-    expect(within(diff).queryByText('-998')).toBeNull();
++    expect(within(diff).getByText('-2')).toBeInTheDocument();
++    expect(within(diff).getByText('1000')).toBeInTheDocument();
++    expect(within(diff).getByText('-1000')).toBeInTheDocument();
++    expect(within(diff).getByText('20')).toBeInTheDocument();
++    expect(within(diff).getByText('18')).toBeInTheDocument();
++    expect(within(diff).getAllByText('0')).toHaveLength(2);
++    // No thousands separator may be introduced by the renderer.
++    expect(within(diff).queryByText('1,000')).toBeNull();
++    expect(within(diff).queryByText('1,020')).toBeNull();
++    expect(within(diff).queryByText('-2.000')).toBeNull();
++    expect(within(diff).queryByText('1000.000')).toBeNull();
+   });
+ 
+   it('未匹配入库清单时展示空态与 warnings 原文，不渲染清单号', async () => {
+@@ -802,9 +802,8 @@ describe('ShipyardAcceptance', () => {
+     await screen.findByText('未匹配入库清单');
+     const diff = screen.getByRole('region', { name: '与入库清单差异' });
+     const totals = within(diff).getByTestId('acceptance-diff-totals');
+-    // A zero must still render: displayValue must not turn 0 into an em dash.
+-    expect(within(totals).getAllByText('0.000')).toHaveLength(3);
+-    expect(within(totals).getByText('0')).toBeInTheDocument();
++    // A zero must still render as an integer, never as an em dash.
++    expect(within(totals).getAllByText('0')).toHaveLength(4);
+     expect(within(diff).getByText('未匹配入库清单')).toBeInTheDocument();
+     expect(within(diff).getByText('清单未匹配，仅按验收单数量统计。')).toBeInTheDocument();
+     expect(within(diff).getByText('无差异')).toBeInTheDocument();
+@@ -941,7 +940,7 @@ describe('ShipyardAcceptance', () => {
+     await screen.findByText('IN-002');
+     const diff = screen.getByRole('region', { name: '与入库清单差异' });
+     expect(within(diff).getByText('IN-002')).toBeInTheDocument();
+-    expect(within(diff).getByText('99.000')).toBeInTheDocument();
++    expect(within(diff).getByText('99')).toBeInTheDocument();
+     // The second response settled, so the entry button is usable again.
+     expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
+ 
+@@ -952,9 +951,9 @@ describe('ShipyardAcceptance', () => {
+     });
+ 
+     expect(within(diff).getByText('IN-002')).toBeInTheDocument();
+-    expect(within(diff).getByText('99.000')).toBeInTheDocument();
++    expect(within(diff).getByText('99')).toBeInTheDocument();
+     expect(within(diff).queryByText('IN-001')).toBeNull();
+-    expect(within(diff).queryByText('1020.000')).toBeNull();
++    expect(within(diff).queryByText('1020')).toBeNull();
+     expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
+   });
+ 
+@@ -1027,7 +1026,7 @@ describe('ShipyardAcceptance', () => {
+       .closest('.modal');
+     const totals = within(modal).getByTestId('receipt-exception-totals');
+     expect(within(totals).getByText('计划数量')).toBeInTheDocument();
+-    expect(within(totals).getByText('6.000')).toBeInTheDocument();
++    expect(within(totals).getByText('6')).toBeInTheDocument();
+     expect(within(modal).getByText('DN-900')).toBeInTheDocument();
+     expect(within(modal).getByText('划伤')).toBeInTheDocument();
+     expect(within(modal).getByText('t-1')).toBeInTheDocument();
+@@ -1055,8 +1054,8 @@ describe('ShipyardAcceptance', () => {
+     fireEvent.click(within(section).getByText('IN-EX-1'));
+ 
+     const totals = await screen.findByTestId('receipt-exception-totals');
+-    expect(within(totals).getByText('超交 2.500')).toBeInTheDocument();
+-    expect(within(totals).queryByText('-2.500')).toBeNull();
++    expect(within(totals).getByText('超交 2.5')).toBeInTheDocument();
++    expect(within(totals).queryByText('-2.5')).toBeNull();
+     expect(within(totals).getByText('欠交数量')).toBeInTheDocument();
+   });
+ 
+@@ -1327,14 +1326,14 @@ describe('ShipyardAcceptance', () => {
+ 
+     const dialog = (await screen.findByRole('heading', { name: '修改质量判定 · DN-900' }))
+       .closest('.modal');
+-    expect(within(dialog).getByLabelText('合格数量')).toHaveValue('7.000');
+-    expect(within(dialog).getByLabelText('不合格数量')).toHaveValue('1.000');
++    expect(within(dialog).getByLabelText('合格数量')).toHaveValue('7');
++    expect(within(dialog).getByLabelText('不合格数量')).toHaveValue('1');
+     fireEvent.change(within(dialog).getByLabelText('合格数量'), { target: { value: '9' } });
+     fireEvent.change(within(dialog).getByLabelText('不合格数量'), { target: { value: '2' } });
+     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+ 
+     expect(await within(dialog).findByText(
+-      '合格数量 + 不合格数量超过计划数量 10.000 → 调整后再保存。',
++      '合格数量 + 不合格数量超过计划数量 10 → 调整后再保存。',
+     )).toBeInTheDocument();
+     expect(api.patch).not.toHaveBeenCalled();
+   });
+diff --git a/admin/src/test/shipyard-inbound.test.jsx b/admin/src/test/shipyard-inbound.test.jsx
+index 56c4566..17979a9 100644
+--- a/admin/src/test/shipyard-inbound.test.jsx
++++ b/admin/src/test/shipyard-inbound.test.jsx
+@@ -442,7 +442,7 @@ describe('ShipyardInbound', () => {
+     expect(screen.getByText('缺件状态')).toBeInTheDocument();
+     expect(screen.getByText('操作')).toBeInTheDocument();
+     expect(screen.getByText('T-20261209-001')).toBeInTheDocument();
+-    expect(screen.getByText('4.000')).toBeInTheDocument();
++    expect(screen.getByText('4')).toBeInTheDocument();
+     expect(screen.getByText('B 区 / B9')).toBeInTheDocument();
+     expect(screen.getByText('REPORTED')).toBeInTheDocument();
+   });
+diff --git a/admin/src/test/shipyard-inventory.test.jsx b/admin/src/test/shipyard-inventory.test.jsx
+index ce9f0ec..4d36a90 100644
+--- a/admin/src/test/shipyard-inventory.test.jsx
++++ b/admin/src/test/shipyard-inventory.test.jsx
+@@ -257,19 +257,23 @@ describe('ShipyardInventory', () => {
+     await i18n.changeLanguage('zh-CN');
+   });
+ 
+-  it('看板渲染各区域与合计，数量按后端字符串原样显示', async () => {
++  it('看板渲染各区域与合计，件数去掉 .000 并保留有意义的小数', async () => {
+     mockApi();
+     await renderLoaded();
+ 
+     expect(screen.getByText('区域概览')).toBeInTheDocument();
+     expect(screen.getAllByText('B / B 区').length).toBeGreaterThan(0);
+-    expect(screen.getByText('12.500')).toBeInTheDocument();
+-    expect(screen.getByText('2.000')).toBeInTheDocument();
++    expect(screen.getByText('12.5')).toBeInTheDocument();
++    expect(screen.getAllByText('2').length).toBeGreaterThan(0);
+     expect(screen.getByText('H9301, H9302')).toBeInTheDocument();
+     expect(screen.getByText('合计')).toBeInTheDocument();
+-    expect(screen.getByText('14.500')).toBeInTheDocument();
++    expect(screen.getByText('14.5')).toBeInTheDocument();
+     expect(screen.getByText('H9301, H9302, H9303')).toBeInTheDocument();
+     expect(screen.getByText('数据截至 2026-12-09')).toBeInTheDocument();
++
++    const firstRow = screen.getByText('TK-001').closest('tr');
++    expect(within(firstRow).getByText('部分到货')).toHaveAttribute('title', 'PARTIAL');
++    expect(screen.getByRole('heading', { name: '船厂库存看板' })).toHaveClass('sr-only');
+   });
+ 
+   it('列表请求带 warehouse_id、limit=50，第二页 offset=50', async () => {
+@@ -1652,7 +1656,7 @@ describe('ShipyardInventory quarantine creation (B88)', () => {
+   it('弹窗显示票号与在库数量，空数量/非法数量/超过在库/拆空/空原因都在本地拦住', async () => {
+     const dialog = await openCreateDialog();
+     expect(within(dialog).getByText('TK-001')).toBeInTheDocument();
+-    expect(within(dialog).getByText('6.000')).toBeInTheDocument();
++    expect(within(dialog).getByText('6')).toBeInTheDocument();
+ 
+     fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
+     expect(await within(dialog).findByText('请填写隔离数量 → 补全后再提交。'))
+diff --git a/admin/src/test/shipyard-outbound.test.jsx b/admin/src/test/shipyard-outbound.test.jsx
+index 36fc572..a10aa57 100644
+--- a/admin/src/test/shipyard-outbound.test.jsx
++++ b/admin/src/test/shipyard-outbound.test.jsx
+@@ -2458,7 +2458,7 @@ describe('ShipyardOutbound', () => {
+     expect(screen.getByText('退回数量')).toBeInTheDocument();
+     expect(screen.getByText('张班长')).toBeInTheDocument();
+     expect(screen.getByText('装错船，退回仓库')).toBeInTheDocument();
+-    expect(screen.getAllByText('4.000').length).toBeGreaterThanOrEqual(2);
++    expect(screen.getAllByText('4').length).toBeGreaterThanOrEqual(2);
+     expect(screen.getByText(/2026/)).toBeInTheDocument();
+   });
+ 
+diff --git a/admin/src/test/shipyard-reports.test.jsx b/admin/src/test/shipyard-reports.test.jsx
+index 699eebb..6f78a29 100644
+--- a/admin/src/test/shipyard-reports.test.jsx
++++ b/admin/src/test/shipyard-reports.test.jsx
+@@ -292,7 +292,7 @@ describe('船厂报表页', () => {
+     expect(undelivered.getByText('逾期天数')).toBeInTheDocument();
+     expect(undelivered.getByText('DN-100')).toBeInTheDocument();
+     expect(
+-      undelivered.getByText('未到 12 票 · 未到数量 34.500 · 超时未到 2 票'),
++      undelivered.getByText('未到 12 票 · 未到数量 34.5 · 超时未到 2 票'),
+     ).toBeInTheDocument();
+     expect(undelivered.getByText('第 1 / 1 页（共 120 条）')).toBeInTheDocument();
+     expect(undelivered.getByRole('button', { name: '导出 CSV' })).toBeInTheDocument();
+@@ -345,8 +345,8 @@ describe('船厂报表页', () => {
+     const byShip = within(section('report-section-by-ship'));
+     expect(byShip.getByText('H9302')).toBeInTheDocument();
+     expect(byShip.getByText('在库件数')).toBeInTheDocument();
+-    expect(byShip.getByText('12.500')).toBeInTheDocument();
+-    expect(byShip.getByText('合计：票 4 · 托盘 6 · 在库 14.500')).toBeInTheDocument();
++    expect(byShip.getByText('12.5')).toBeInTheDocument();
++    expect(byShip.getByText('合计：票 4 · 托盘 6 · 在库 14.5')).toBeInTheDocument();
+ 
+     // D-22：报表不做金额，页面上不能出现「金额 / 单价」字样。
+     const text = section('report-section-by-ship').textContent || '';
+diff --git a/admin/src/test/shipyardDisplay.test.js b/admin/src/test/shipyardDisplay.test.js
+new file mode 100644
+index 0000000..b321031
+--- /dev/null
++++ b/admin/src/test/shipyardDisplay.test.js
+@@ -0,0 +1,44 @@
++import { beforeEach, describe, expect, it } from 'vitest';
++import i18n from '../i18n/index.js';
++import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
++
++describe('shipyard display helpers', () => {
++  beforeEach(async () => {
++    await i18n.changeLanguage('zh-CN');
++  });
++
++  it('formats decimal quantity strings as integers when the value is whole', () => {
++    expect(formatQuantity('6.000')).toBe('6');
++    expect(formatQuantity('1000.000')).toBe('1000');
++    expect(formatQuantity('0.000')).toBe('0');
++    expect(formatQuantity('-0.000')).toBe('0');
++    expect(formatQuantity('-2.000')).toBe('-2');
++    expect(formatQuantity(7)).toBe('7');
++  });
++
++  it('keeps meaningful decimals and non-piece text untouched', () => {
++    expect(formatQuantity('12.500')).toBe('12.5');
++    expect(formatQuantity('4.250')).toBe('4.25');
++    expect(formatQuantity('ABC-01')).toBe('ABC-01');
++  });
++
++  it('uses an em dash for missing values and respects an explicit fallback', () => {
++    expect(formatQuantity(null)).toBe('—');
++    expect(formatQuantity(undefined)).toBe('—');
++    expect(formatQuantity('')).toBe('—');
++    expect(formatQuantity('', '')).toBe('');
++  });
++
++  it('maps known ticket statuses to readable labels and keeps unknown codes', () => {
++    expect(ticketStatusLabel(i18n.t, 'IN_STOCK')).toBe('在库');
++    expect(ticketStatusLabel(i18n.t, 'QUARANTINED')).toBe('隔离待检');
++    expect(ticketStatusLabel(i18n.t, 'UNKNOWN_CODE')).toBe('UNKNOWN_CODE');
++    expect(ticketStatusLabel(i18n.t, null)).toBe('—');
++  });
++
++  it('uses English labels when the active language is English', async () => {
++    await i18n.changeLanguage('en');
++    expect(ticketStatusLabel(i18n.t, 'IN_STOCK')).toBe('In stock');
++    expect(ticketStatusLabel(i18n.t, 'QUARANTINED')).toBe('Quarantine pending inspection');
++  });
++});
+diff --git a/admin/src/test/zones-quarantine-type.test.jsx b/admin/src/test/zones-quarantine-type.test.jsx
+index 42558d8..e94dc8b 100644
+--- a/admin/src/test/zones-quarantine-type.test.jsx
++++ b/admin/src/test/zones-quarantine-type.test.jsx
+@@ -30,12 +30,12 @@ async function renderLoaded() {
+   render(<Zones />);
+   // The empty-state row means the zones request already settled, so the modal
+   // below opens on a quiet component.
+-  await screen.findByText('未找到库区');
++  await screen.findByText('未找到区域');
+ }
+ 
+ async function openCreateModal() {
+   await renderLoaded();
+-  fireEvent.click(screen.getByRole('button', { name: '新建库区' }));
++  fireEvent.click(screen.getByRole('button', { name: '新建区域' }));
+   return screen.getByRole('combobox');
+ }
+ 
+diff --git a/admin/src/utils/shipyardDisplay.js b/admin/src/utils/shipyardDisplay.js
+new file mode 100644
+index 0000000..ac03646
+--- /dev/null
++++ b/admin/src/utils/shipyardDisplay.js
+@@ -0,0 +1,22 @@
++// Display-only helpers for the shipyard admin. Backend contracts keep their
++// decimal strings ("6.000"); the UI drops only trailing zero padding so piece
++// counts read as integers while meaningful decimals survive.
++export function formatQuantity(value, empty = '—') {
++  if (value === null || value === undefined || value === '') return empty;
++  const text = String(value).trim();
++  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text;
++  const negative = text.startsWith('-');
++  const unsigned = negative ? text.slice(1) : text;
++  const [whole, fraction = ''] = unsigned.split('.');
++  const trimmedFraction = fraction.replace(/0+$/, '');
++  const trimmedWhole = whole.replace(/^0+(?=\d)/, '');
++  const body = trimmedFraction ? `${trimmedWhole}.${trimmedFraction}` : trimmedWhole;
++  return negative && body !== '0' ? `-${body}` : body;
++}
++
++// Ticket status labels come from the shipyard inventory status dictionary.
++// Unknown codes fall back to the raw code, never hidden.
++export function ticketStatusLabel(t, code) {
++  if (code === null || code === undefined || code === '') return '—';
++  return t(`shipyardInventory.statusOptions.${code}`, { defaultValue: String(code) });
++}

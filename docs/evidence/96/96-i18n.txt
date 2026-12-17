@@ -1,0 +1,4 @@
+zh=3006
+en=3006
+onlyZh=0
+onlyEn=0

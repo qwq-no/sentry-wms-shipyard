@@ -1,0 +1,462 @@
+{
+  "occupiedBin": {
+    "bin_id": 12,
+    "bin_code": "BULK-01",
+    "ticket_count": 7,
+    "pallet_count": 11,
+    "on_hand_quantity": "22.000"
+  },
+  "metrics": {
+    "bins-list-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 50,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1198,
+          "clientWidth": 1198,
+          "overflowX": false,
+          "columns": 11
+        }
+      ],
+      "modal": null
+    },
+    "bins-list-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 50,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1038,
+          "clientWidth": 1038,
+          "overflowX": false,
+          "columns": 11
+        }
+      ],
+      "modal": null
+    },
+    "bins-detail-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 50,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1198,
+          "clientWidth": 1198,
+          "overflowX": false,
+          "columns": 11
+        },
+        {
+          "scrollWidth": 778,
+          "clientWidth": 778,
+          "overflowX": false,
+          "columns": 6
+        }
+      ],
+      "modal": {
+        "width": 820,
+        "height": 740,
+        "left": 310,
+        "top": 80,
+        "scrollHeight": 740,
+        "clientHeight": 740,
+        "overflowY": false
+      }
+    },
+    "bins-detail-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 50,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1038,
+          "clientWidth": 1038,
+          "overflowX": false,
+          "columns": 11
+        },
+        {
+          "scrollWidth": 778,
+          "clientWidth": 778,
+          "overflowX": false,
+          "columns": 6
+        }
+      ],
+      "modal": {
+        "width": 820,
+        "height": 680,
+        "left": 230,
+        "top": 60,
+        "scrollHeight": 740,
+        "clientHeight": 680,
+        "overflowY": true
+      }
+    },
+    "zones-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1198,
+          "clientWidth": 1198,
+          "overflowX": false,
+          "columns": 5
+        }
+      ],
+      "modal": null
+    },
+    "zones-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1038,
+          "clientWidth": 1038,
+          "overflowX": false,
+          "columns": 5
+        }
+      ],
+      "modal": null
+    },
+    "warehouses-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1198,
+          "clientWidth": 1198,
+          "overflowX": false,
+          "columns": 5
+        }
+      ],
+      "modal": null
+    },
+    "warehouses-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1038,
+          "clientWidth": 1038,
+          "overflowX": false,
+          "columns": 5
+        }
+      ],
+      "modal": null
+    },
+    "inventory-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 0,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1198,
+          "clientWidth": 1198,
+          "overflowX": false,
+          "columns": 7
+        },
+        {
+          "scrollWidth": 1198,
+          "clientWidth": 1198,
+          "overflowX": false,
+          "columns": 14
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false,
+          "columns": 7
+        }
+      ],
+      "modal": null
+    },
+    "reports-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 0,
+      "visiblePageTitle": null,
+      "tables": [],
+      "modal": null
+    },
+    "inbound-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false,
+          "columns": 7
+        }
+      ],
+      "modal": null
+    },
+    "acceptance-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false,
+          "columns": 7
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false,
+          "columns": 8
+        }
+      ],
+      "modal": null
+    },
+    "outbound-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [],
+      "modal": null
+    },
+    "inventory-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 0,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 1038,
+          "clientWidth": 1038,
+          "overflowX": false,
+          "columns": 7
+        },
+        {
+          "scrollWidth": 1038,
+          "clientWidth": 1038,
+          "overflowX": false,
+          "columns": 14
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false,
+          "columns": 7
+        }
+      ],
+      "modal": null
+    },
+    "reports-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 0,
+      "visiblePageTitle": null,
+      "tables": [],
+      "modal": null
+    },
+    "inbound-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false,
+          "columns": 7
+        }
+      ],
+      "modal": null
+    },
+    "acceptance-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false,
+          "columns": 7
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false,
+          "columns": 8
+        }
+      ],
+      "modal": null
+    },
+    "outbound-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "pageHeaderHeight": 33,
+      "visiblePageTitle": null,
+      "tables": [],
+      "modal": null
+    }
+  },
+  "consoleErrors": []
+}
