@@ -1,5 +1,9 @@
 const { buildReceiptConfirmation } = require('../../utils/payload');
 const {
+  expectedSuffixText,
+  nextSuffixText,
+  notInPalletPlanText,
+  receiptPlanErrorText,
   remainingQuantity,
   scanProgress,
   splitErrorMessage,
@@ -157,6 +161,7 @@ function decorateTicket(ticket) {
     short_quantity_text: numberText(ticket.short_quantity),
     remaining_quantity_text: numberText(remainingQuantity(ticket)),
     pallet_progress_text: scanProgress(ticket, []).text,
+    expected_suffix_text: expectedSuffixText(ticket),
     can_receive: ['EXPECTED', 'PARTIAL'].includes(ticket.status),
   };
 }
@@ -360,11 +365,7 @@ Page({
       ),
       palletProgressText: progress.text,
       remainingQuantityText: remaining,
-      nextSuffix: progress.remaining === null
-        ? '可继续拍摄下一托'
-        : progress.remaining > 0
-          ? `还差 ${progress.remaining} 托`
-          : '',
+      nextSuffix: nextSuffixText(progress),
     });
     wx.showToast({ title: '已恢复上次收货草稿', icon: 'none' });
   },
@@ -524,11 +525,7 @@ Page({
         },
       ];
       const progress = scanProgress(ticket, scans);
-      const nextSuffix = progress.remaining === null
-        ? '可继续拍摄下一托'
-        : progress.remaining > 0
-          ? `还差 ${progress.remaining} 托`
-        : '';
+      const nextSuffix = nextSuffixText(progress);
       this.setData({
         scans,
         nextSuffix,
@@ -563,6 +560,9 @@ Page({
         const label = labels[item.field] || item.field;
         if (item.reason === 'REQUIRED') return `${label}未识别，请重拍`;
         if (item.reason === 'DUPLICATE') return `${label} ${item.actual || ''} 已使用`;
+        if (item.reason === 'NOT_IN_PALLET_PLAN') {
+          return notInPalletPlanText(item);
+        }
         if (item.reason === 'TOO_MANY') {
           return `本票托盘数量已满，预计 ${item.expected} 托`;
         }
@@ -622,11 +622,7 @@ Page({
     this.setData({
       scans,
       palletProgressText: progress.text,
-      nextSuffix: progress.remaining === null
-        ? '可继续拍摄下一托'
-        : progress.remaining > 0
-          ? `还差 ${progress.remaining} 托`
-          : '',
+      nextSuffix: nextSuffixText(progress),
     });
     this.persistDraft();
   },
@@ -913,6 +909,9 @@ Page({
       });
     } catch (error) {
       const splitFailure = groups.length ? splitErrorMessage(error) : '';
+      const planError = error.statusCode === 409
+        ? ''
+        : receiptPlanErrorText(error.response?.data);
       if (isAmbiguousSubmissionError(error)) {
         this.skipDraftPersist = false;
         this.submissionPending = false;
@@ -923,6 +922,17 @@ Page({
           content: '网络中断或服务暂不可用，操作可能已经完成。请重试上次提交，系统不会重复入库。',
           showCancel: false,
           confirmText: '知道了',
+        });
+      } else if (planError) {
+        this.skipDraftPersist = false;
+        this.submissionPending = false;
+        clearSubmissionKey(submissionScope);
+        this.setData({ submitUncertain: false });
+        this.persistDraft();
+        wx.showModal({
+          title: '托盘与预计清单不一致',
+          content: `${error.message || '收货未通过'}\n${planError}\n\n请调整已扫描托盘后重试。`,
+          showCancel: false,
         });
       } else if (splitFailure) {
         this.skipDraftPersist = false;

@@ -31,6 +31,17 @@
   color: #4d6476;
   font-size: 24rpx;
   font-weight: 600;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.plan-suffix {
+  margin-top: 18rpx;
+}
+
+.plan-suffix-value {
+  line-height: 1.5;
+  word-break: break-all;
 }
 
 .workbench-metrics {
@@ -63,9 +74,12 @@
 
 .next-suffix {
   margin-top: 18rpx;
+  padding: 0 8rpx;
   color: #215c83;
   font-weight: 700;
+  line-height: 1.5;
   text-align: center;
+  word-break: break-all;
 }
 
 .scans {

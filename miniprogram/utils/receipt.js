@@ -10,18 +10,77 @@ function remainingQuantity(ticket) {
   );
 }
 
+function normalizeSuffixes(values) {
+  if (!Array.isArray(values)) return [];
+  return values
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean);
+}
+
+function expectedSuffixText(ticket) {
+  const suffixes = normalizeSuffixes(ticket?.expected_tag_suffixes);
+  return suffixes.length ? suffixes.join('、') : '未配置';
+}
+
 function scanProgress(ticket, scans) {
   const expected = toNumber(ticket?.expected_pallet_count);
   const registered = toNumber(ticket?.pallet_count) + (scans?.length || 0);
   const remaining = expected ? Math.max(expected - registered, 0) : null;
+  const expectedSuffixes = normalizeSuffixes(ticket?.expected_tag_suffixes);
+  const scannedSuffixes = new Set(
+    (Array.isArray(scans) ? scans : [])
+      .map((scan) => String(scan?.suffix ?? '').trim())
+      .filter(Boolean),
+  );
+  const unscannedSuffixes = expectedSuffixes.filter(
+    (suffix) => !scannedSuffixes.has(suffix),
+  );
+  const baseText = expected
+    ? `${registered} / ${expected} 托`
+    : `已登记 ${registered} 托`;
   return {
     expected,
     registered,
     remaining,
-    text: expected
-      ? `${registered} / ${expected} 托`
-      : `已登记 ${registered} 托`,
+    expectedSuffixes,
+    unscannedSuffixes,
+    text: expectedSuffixes.length
+      ? `${baseText} · 预计后缀 ${expectedSuffixes.join('、')}`
+      : baseText,
   };
+}
+
+function nextSuffixText(progress) {
+  if (!progress) return '';
+  let text = '';
+  if (progress.remaining === null) {
+    text = '可继续拍摄下一托';
+  } else if (progress.remaining > 0) {
+    text = `还差 ${progress.remaining} 托`;
+  }
+  if (!text || !progress.unscannedSuffixes?.length) return text;
+  return `${text} · 本次未扫 ${progress.unscannedSuffixes.join('、')}`;
+}
+
+function notInPalletPlanText(item) {
+  const unexpected = normalizeSuffixes(item?.unexpected_tag_suffixes);
+  const actual = String(item?.actual ?? '').trim() || unexpected[0] || '';
+  const expected = normalizeSuffixes(item?.expected);
+  const base = actual
+    ? `托盘后缀 ${actual} 不在本票预计清单内`
+    : '托盘后缀不在本票预计清单内';
+  return expected.length ? `${base}（预计 ${expected.join('、')}）` : base;
+}
+
+function receiptPlanErrorText(data) {
+  if (!data || typeof data !== 'object') return '';
+  const missing = normalizeSuffixes(data.missing_tag_suffixes);
+  const unexpected = normalizeSuffixes(data.unexpected_tag_suffixes);
+  if (!missing.length && !unexpected.length) return '';
+  const lines = [];
+  if (missing.length) lines.push(`缺少预计后缀：${missing.join('、')}`);
+  if (unexpected.length) lines.push(`清单外后缀：${unexpected.join('、')}`);
+  return lines.join('\n');
 }
 
 function validateReceiptDraft({
@@ -142,6 +201,10 @@ function splitErrorMessage(error) {
 
 module.exports = {
   MAX_SPLIT_GROUPS,
+  expectedSuffixText,
+  nextSuffixText,
+  notInPalletPlanText,
+  receiptPlanErrorText,
   remainingQuantity,
   scanProgress,
   splitErrorMessage,

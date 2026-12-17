@@ -2,6 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
+  expectedSuffixText,
+  nextSuffixText,
+  notInPalletPlanText,
+  receiptPlanErrorText,
   remainingQuantity,
   scanProgress,
   validateReceiptDraft,
@@ -70,4 +74,52 @@ test('rejects more quantity than remains without inventing a reason', () => {
 
   assert.equal(result.ok, false);
   assert.match(result.error, /剩余应收 1/);
+});
+
+test('shows the planned suffixes and which ones this session has not scanned', () => {
+  const progress = scanProgress(
+    ticket({ expected_tag_suffixes: ['1-1', '1-2'] }),
+    [{ suffix: '1-1' }],
+  );
+
+  assert.equal(progress.text, '1 / 2 托 · 预计后缀 1-1、1-2');
+  assert.deepEqual(progress.unscannedSuffixes, ['1-2']);
+  assert.equal(nextSuffixText(progress), '还差 1 托 · 本次未扫 1-2');
+  assert.equal(expectedSuffixText(ticket({ expected_tag_suffixes: ['1-1', '1-2'] })), '1-1、1-2');
+  assert.equal(expectedSuffixText(ticket({ expected_tag_suffixes: [] })), '未配置');
+});
+
+test('keeps the old progress and next hint when no suffix plan is configured', () => {
+  const progress = scanProgress(
+    ticket({ expected_tag_suffixes: [] }),
+    [{ suffix: '1-1' }],
+  );
+
+  assert.equal(progress.text, '1 / 2 托');
+  assert.deepEqual(progress.expectedSuffixes, []);
+  assert.equal(nextSuffixText(progress), '还差 1 托');
+});
+
+test('describes a suffix outside the pallet plan without coercing an array', () => {
+  assert.equal(
+    notInPalletPlanText({
+      field: 'tag_suffix',
+      reason: 'NOT_IN_PALLET_PLAN',
+      actual: '1-3',
+      expected: ['1-1', '1-2'],
+    }),
+    '托盘后缀 1-3 不在本票预计清单内（预计 1-1、1-2）',
+  );
+});
+
+test('turns confirmation suffix details into readable missing and unexpected lists', () => {
+  assert.equal(
+    receiptPlanErrorText({
+      missing_tag_suffixes: ['1-2'],
+      unexpected_tag_suffixes: ['1-3'],
+    }),
+    '缺少预计后缀：1-2\n清单外后缀：1-3',
+  );
+  assert.equal(receiptPlanErrorText({ missing_tag_suffixes: [], unexpected_tag_suffixes: [] }), '');
+  assert.equal(receiptPlanErrorText({ message: '没有后缀详情' }), '');
 });
