@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -146,6 +147,8 @@ const ticketsPayload = {
       status: 'PARTIAL',
       shortage_status: null,
       pallet_count: 2,
+      expected_pallet_count: 2,
+      expected_tag_suffixes: ['1-1', '1-2'],
     },
     {
       ticket_id: 't-2',
@@ -160,6 +163,8 @@ const ticketsPayload = {
       status: 'IN_STOCK',
       shortage_status: 'REPORTED',
       pallet_count: 3,
+      expected_pallet_count: null,
+      expected_tag_suffixes: [],
     },
   ],
 };
@@ -228,7 +233,7 @@ function detailCalls() {
 
 async function openDetail(detail = ticketsPayload, refreshedDetail = detail) {
   mockInbound(detail, refreshedDetail);
-  render(<ShipyardInbound />);
+  render(<MemoryRouter><ShipyardInbound /></MemoryRouter>);
   fireEvent.click(await screen.findByText('IN-20261209-001'));
   await screen.findByRole('heading', { name: '票货与缺件' });
 }
@@ -266,7 +271,7 @@ async function parseManifest(payload) {
 
 async function renderLoaded() {
   mockList([]);
-  render(<ShipyardInbound />);
+  render(<MemoryRouter><ShipyardInbound /></MemoryRouter>);
   await screen.findByText('还没有导入过入库清单 → 点上方「导入入库清单」上传 .xlsx。');
 }
 
@@ -366,7 +371,7 @@ describe('ShipyardInbound', () => {
       },
     ]);
 
-    render(<ShipyardInbound />);
+    render(<MemoryRouter><ShipyardInbound /></MemoryRouter>);
 
     expect(await screen.findByText('2026-12-20')).toBeInTheDocument();
     expect(screen.getByText('IN-20261209-009')).toBeInTheDocument();
@@ -414,7 +419,7 @@ describe('ShipyardInbound', () => {
   it('无写权限时上传区不渲染，只读提示可见', async () => {
     authState.role = 'RECEIVER';
     mockList([]);
-    render(<ShipyardInbound />);
+    render(<MemoryRouter><ShipyardInbound /></MemoryRouter>);
 
     expect(
       await screen.findByText('当前账号只能查看入库清单，不能导入或作废 → 如需操作，请联系管理员开通权限。'),
@@ -617,9 +622,206 @@ describe('ShipyardInbound', () => {
     expect(screen.queryByRole('button', { name: '报送缺件' })).toBeNull();
   });
 
+  // --- B94/F95 inbound pallet plan -------------------------------------------
+
+  function openPalletDialog() {
+    const row = screen.getByText('T-20261209-001').closest('tr');
+    fireEvent.click(within(row).getByRole('button', { name: '维护预计托盘' }));
+    return screen.getByRole('heading', { name: '维护预计托盘' }).closest('.modal');
+  }
+
+  it('票货区显示预计托盘数与后缀，空值明确显示未配置和无', async () => {
+    await openDetail();
+
+    const firstRow = screen.getByText('T-20261209-001').closest('tr');
+    expect(within(firstRow).getByText('2 托')).toBeInTheDocument();
+    expect(within(firstRow).getByText('1-1、1-2')).toBeInTheDocument();
+
+    const secondRow = screen.getByText('T-20261209-002').closest('tr');
+    expect(within(secondRow).getByText('未配置')).toBeInTheDocument();
+    expect(within(secondRow).getByText('无')).toBeInTheDocument();
+  });
+
+  it('EXPECTED/PARTIAL 票货显示维护入口，其他状态与只读角色隐藏', async () => {
+    await openDetail(ticketDetail([
+      ticketsPayload.tickets[0],
+      ticketsPayload.tickets[1],
+      {
+        ...ticketsPayload.tickets[0],
+        ticket_id: 't-expected',
+        ticket_no: 'T-EXPECTED',
+        status: 'EXPECTED',
+      },
+    ]));
+
+    expect(screen.getAllByRole('button', { name: '维护预计托盘' })).toHaveLength(2);
+    expect(
+      within(screen.getByText('T-20261209-002').closest('tr'))
+        .queryByRole('button', { name: '维护预计托盘' }),
+    ).toBeNull();
+    expect(
+      within(screen.getByText('T-EXPECTED').closest('tr'))
+        .getByRole('button', { name: '维护预计托盘' }),
+    ).toBeInTheDocument();
+  });
+
+  it('只读角色不显示维护预计托盘入口', async () => {
+    authState.role = 'RECEIVER';
+    await openDetail();
+
+    expect(screen.queryByRole('button', { name: '维护预计托盘' })).toBeNull();
+  });
+
+  it('维护弹窗预填当前计划并拦截非法数量、后缀与数量不一致', async () => {
+    await openDetail();
+    const dialog = openPalletDialog();
+    const countInput = within(dialog).getByLabelText('预计托盘数');
+    const suffixInput = within(dialog).getByLabelText('托盘后缀');
+    expect(countInput).toHaveValue('2');
+    expect(suffixInput).toHaveValue('1-1, 1-2');
+
+    fireEvent.change(countInput, { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(
+      await within(dialog).findByText('预计托盘数必须是大于 0 的整数，或留空 → 修改后再保存。'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(countInput, { target: { value: '2' } });
+    fireEvent.change(suffixInput, { target: { value: '1-1, abc' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(
+      await within(dialog).findByText(
+        '托盘后缀格式应为 1-1、1-2 这样的「正整数-正整数」，并用逗号、空格或换行分隔 → 检查后重新填写。',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.change(suffixInput, { target: { value: '1-1, 1-2, 1-2' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(await within(dialog).findByText('托盘后缀不能重复 → 删除重复项后再保存。'))
+      .toBeInTheDocument();
+
+    fireEvent.change(suffixInput, { target: { value: '1-1, 1-2, 1-3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+    expect(
+      await within(dialog).findByText(
+        '托盘后缀数量（3）与预计托盘数（2）不一致 → 调整后再保存。',
+      ),
+    ).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('维护成功提交正确请求体，关闭弹窗、刷新详情并提示', async () => {
+    const refreshed = {
+      ...ticketsPayload,
+      tickets: [
+        {
+          ...ticketsPayload.tickets[0],
+          expected_pallet_count: 3,
+          expected_tag_suffixes: ['1-1', '1-2', '1-3'],
+        },
+        ticketsPayload.tickets[1],
+      ],
+    };
+    await openDetail(ticketsPayload, refreshed);
+    const dialog = openPalletDialog();
+    fireEvent.change(within(dialog).getByLabelText('预计托盘数'), { target: { value: '3' } });
+    fireEvent.change(within(dialog).getByLabelText('托盘后缀'), {
+      target: { value: '1-1\n1-2 1-3' },
+    });
+    api.put.mockResolvedValueOnce(okJson({ ticket: refreshed.tickets[0] }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledWith(
+        '/shipyard/inbound/tickets/t-1/pallet-plan',
+        {
+          expected_pallet_count: 3,
+          expected_tag_suffixes: ['1-1', '1-2', '1-3'],
+        },
+      );
+    });
+    await waitFor(() => expect(detailCalls()).toBe(2));
+    expect(screen.queryByRole('heading', { name: '维护预计托盘' })).toBeNull();
+    expect(
+      await screen.findByText('票号 T-20261209-001 的预计托盘计划已更新。'),
+    ).toBeInTheDocument();
+    const row = screen.getByText('T-20261209-001').closest('tr');
+    expect(within(row).getByText('3 托')).toBeInTheDocument();
+    expect(within(row).getByText('1-1、1-2、1-3')).toBeInTheDocument();
+  });
+
+  it('留空维护弹窗会提交 null 与空数组以清空计划', async () => {
+    const cleared = {
+      ...ticketsPayload,
+      tickets: [
+        {
+          ...ticketsPayload.tickets[0],
+          expected_pallet_count: null,
+          expected_tag_suffixes: [],
+        },
+        ticketsPayload.tickets[1],
+      ],
+    };
+    await openDetail(ticketsPayload, cleared);
+    const dialog = openPalletDialog();
+    fireEvent.change(within(dialog).getByLabelText('预计托盘数'), { target: { value: '' } });
+    fireEvent.change(within(dialog).getByLabelText('托盘后缀'), { target: { value: '' } });
+    api.put.mockResolvedValueOnce(okJson({ ticket: cleared.tickets[0] }));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      expect(api.put).toHaveBeenCalledWith(
+        '/shipyard/inbound/tickets/t-1/pallet-plan',
+        { expected_pallet_count: null, expected_tag_suffixes: [] },
+      );
+    });
+    await waitFor(() => expect(detailCalls()).toBe(2));
+    const row = screen.getByText('T-20261209-001').closest('tr');
+    expect(within(row).getByText('未配置')).toBeInTheDocument();
+    expect(within(row).getByText('无')).toBeInTheDocument();
+  });
+
+  it('维护遇到 409 在弹窗内显示本地化冲突文案', async () => {
+    await openDetail();
+    const dialog = openPalletDialog();
+    api.put.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: () => Promise.resolve({
+        error: 'ticket_state_conflict',
+        message: 'ticket status changed',
+      }),
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
+
+    expect(
+      await within(dialog).findByText('票货当前状态不允许维护预计托盘 → 刷新后查看状态。'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '维护预计托盘' })).toBeInTheDocument();
+    expect(screen.queryByText(/ticket status changed/)).toBeNull();
+  });
+
+  it('带 manifest_id/ticket_id 进入入库页会自动打开清单并标记目标票货', async () => {
+    mockInbound(ticketsPayload);
+    render(
+      <MemoryRouter initialEntries={['/shipyard-inbound?manifest_id=m-1&ticket_id=t-1']}>
+        <ShipyardInbound />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole('heading', { name: '票货与缺件' });
+    const row = screen.getByText('T-20261209-001').closest('tr');
+    expect(within(row).getByText('目标票货')).toBeInTheDocument();
+    const otherRow = screen.getByText('T-20261209-002').closest('tr');
+    expect(within(otherRow).queryByText('目标票货')).toBeNull();
+  });
+
   it('详情没有票货时不渲染票货与缺件区', async () => {
     mockInbound({ ...ticketsPayload, tickets: [] });
-    render(<ShipyardInbound />);
+    render(<MemoryRouter><ShipyardInbound /></MemoryRouter>);
     fireEvent.click(await screen.findByText('IN-20261209-001'));
     await screen.findByRole('heading', { name: '入库清单预览' });
 

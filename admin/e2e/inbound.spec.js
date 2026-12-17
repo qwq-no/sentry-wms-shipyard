@@ -537,6 +537,71 @@ test('N06 票货照片空态/有图，以及非法、重复清单文件的本地
   }
 });
 
+test('N08 票货维护预计托盘：空态、校验与成功刷新', async ({ page }) => {
+  const tag = uniqueTag('n08');
+  const manifestNo = `IN-E2E-${tag}`;
+  const api = await createApi('manager');
+  try {
+    const manifest = await createConfirmedManifestByApi(api, {
+      marker: tag,
+      manifestNo,
+    });
+    const before = await api.rawGet(
+      `/shipyard/inbound/manifests/${manifest.manifest_id}`,
+    );
+    expect(before.status).toBe(200);
+    const ticket = before.body.tickets[0];
+    expect(ticket).toBeTruthy();
+
+    await gotoInbound(page);
+    await openManifestRow(page, manifestNo);
+    const tickets = page.locator('.shipyard-tickets');
+    await expect(tickets).toBeVisible();
+    const row = tickets.locator('tbody tr').filter({ hasText: ticket.ticket_no });
+    await expect(row).toContainText('未配置');
+    await expect(row).toContainText('无');
+
+    await row.getByRole('button', { name: '维护预计托盘', exact: true }).click();
+    const modal = modalByHeading(page, '维护预计托盘');
+    await expect(modal).toBeVisible();
+    const countInput = modal.getByLabel('预计托盘数', { exact: true });
+    const suffixInput = modal.getByLabel('托盘后缀', { exact: true });
+    await expect(countInput).toHaveValue('');
+    await expect(suffixInput).toHaveValue('');
+
+    await countInput.fill('0');
+    await modal.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(
+      modal.getByText('预计托盘数必须是大于 0 的整数，或留空 → 修改后再保存。', { exact: true }),
+    ).toBeVisible();
+    await expect(modal).toBeVisible();
+
+    await countInput.fill('2');
+    await suffixInput.fill('1-1, 1-2');
+    await modal.getByRole('button', { name: '保存', exact: true }).click();
+    await expect(modal).toHaveCount(0);
+    await expect(
+      page.locator('.shipyard-notice').filter({
+        hasText: `票号 ${ticket.ticket_no} 的预计托盘计划已更新。`,
+      }),
+    ).toBeVisible();
+    await expect(row).toContainText('2 托');
+    await expect(row).toContainText('1-1、1-2');
+
+    const after = await api.rawGet(
+      `/shipyard/inbound/manifests/${manifest.manifest_id}`,
+    );
+    expect(after.status).toBe(200);
+    const updated = after.body.tickets.find(
+      (item) => item.ticket_id === ticket.ticket_id,
+    );
+    expect(updated.expected_pallet_count).toBe(2);
+    expect(updated.expected_tag_suffixes).toEqual(['1-1', '1-2']);
+  } finally {
+    await api.dispose();
+  }
+});
+
 test('N07 入库页控制台无错误，只读角色没有入库页入口', async ({ page }) => {
   const consoleErrors = [];
   page.on('console', (message) => {

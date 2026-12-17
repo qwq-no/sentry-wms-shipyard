@@ -15,7 +15,7 @@ import en from '../i18n/en.json';
 
 describe('audit presentation helpers', () => {
   it('covers every shipyard action constant and keeps legacy actions', () => {
-    expect(SHIPYARD_ACTION_VALUES).toHaveLength(39);
+    expect(SHIPYARD_ACTION_VALUES).toHaveLength(40);
     expect(new Set(SHIPYARD_ACTION_VALUES).size).toBe(SHIPYARD_ACTION_VALUES.length);
     expect(SHIPYARD_ACTION_VALUES.filter(
       (action) => LEGACY_ACTION_VALUES.includes(action),
@@ -35,6 +35,12 @@ describe('audit presentation helpers', () => {
       expect(zh.audit.entities[entity]).toBeTruthy();
       expect(en.audit.entities[entity]).toBeTruthy();
     }
+  });
+
+  it('labels the B94 pallet-plan action in both languages', () => {
+    expect(ACTION_CATEGORY.SHIPYARD_TICKET_PALLET_PLAN_UPDATED).toBe('config');
+    expect(zh.audit.actions.SHIPYARD_TICKET_PALLET_PLAN_UPDATED).toBe('维护预计托盘');
+    expect(en.audit.actions.SHIPYARD_TICKET_PALLET_PLAN_UPDATED).toBe('Pallet plan updated');
   });
 
   it('uses a safe tag class for unknown actions', () => {

@@ -325,6 +325,7 @@
       "SHIPYARD_SHORTAGE_UPDATED": "更新欠货",
       "SHIPYARD_TICKET_MOVED": "票货改派",
       "SHIPYARD_TICKET_OUTBOUND": "票货出库",
+      "SHIPYARD_TICKET_PALLET_PLAN_UPDATED": "维护预计托盘",
       "SHIPYARD_TICKET_QUARANTINE_RESOLVED": "隔离处理完成",
       "SHIPYARD_TICKET_QUARANTINED": "票货隔离",
       "SHIPYARD_TICKET_RECEIVED": "票货收货",
@@ -2711,6 +2712,20 @@
         "closedBy": "关闭人",
         "note": "备注"
       },
+      "next": {
+        "title": "后续处理",
+        "open": "差异单还未关闭 → 先关闭并选择处理结果；后续入口会显示在这里。",
+        "quarantineAction": "去库存页处理隔离",
+        "quarantineHint": "隔离仍在库存页完成：按票货状态「已隔离待检」筛选后操作。",
+        "replenishAction": "去入库页继续原票补收",
+        "replenishHint": "回到入库页，按原票继续补收。",
+        "returned": "未入库货物按退运记录，无库存动作。",
+        "accepted": "已按差异快照记录，无额外库存动作。",
+        "adjusted": "已按差异快照记录，无额外库存动作。",
+        "ticketColumn": "入库定位",
+        "ticketAction": "去入库页定位",
+        "unknown": "该处理结果暂无额外库存动作。"
+      },
       "totals": {
         "planned": "计划数量",
         "accepted": "合格数量",
@@ -2849,6 +2864,11 @@
       "title": "票货与缺件",
       "note": "入库清单生成的票货，以及收货与缺件状态。",
       "report": "报送缺件",
+      "plan": "维护预计托盘",
+      "planNone": "未配置",
+      "planCount": "{{count}} 托",
+      "suffixNone": "无",
+      "focus": "目标票货",
       "columns": {
         "ticketNo": "票号",
         "declared": "计划",
@@ -2856,10 +2876,34 @@
         "short": "缺件",
         "onHand": "在库",
         "pallets": "托盘数",
+        "expectedPallets": "预计托盘",
         "location": "区域 / 库位",
         "status": "票货状态",
         "shortageStatus": "缺件状态",
         "actions": "操作"
+      }
+    },
+    "pallet": {
+      "title": "维护预计托盘",
+      "note": "票号 {{ticketNo}}：预计托盘数与后缀清单用于收货核对，不会修改库存或票货状态。",
+      "countLabel": "预计托盘数",
+      "countPlaceholder": "正整数，留空表示未配置",
+      "suffixLabel": "托盘后缀",
+      "suffixPlaceholder": "例如 1-1、1-2，用逗号、空格或换行分隔；留空表示无",
+      "submit": "保存",
+      "submitting": "保存中…",
+      "success": "票号 {{ticketNo}} 的预计托盘计划已更新。",
+      "errors": {
+        "countInvalid": "预计托盘数必须是大于 0 的整数，或留空 → 修改后再保存。",
+        "suffixInvalid": "托盘后缀格式应为 1-1、1-2 这样的「正整数-正整数」，并用逗号、空格或换行分隔 → 检查后重新填写。",
+        "suffixDuplicate": "托盘后缀不能重复 → 删除重复项后再保存。",
+        "countMismatch": "托盘后缀数量（{{actual}}）与预计托盘数（{{expected}}）不一致 → 调整后再保存。",
+        "stateConflict": "票货当前状态不允许维护预计托盘 → 刷新后查看状态。",
+        "notFound": "票货不存在 → 刷新后重试。",
+        "validation": "预计托盘计划内容不合法 → 检查数量与后缀后重试。",
+        "forbidden": "当前账号没有维护预计托盘的权限 → 联系管理员开通权限。",
+        "refreshFailed": "预计托盘计划已保存，但详情刷新失败 → 请手动刷新。",
+        "generic": "保存失败 → 稍后重试。"
       }
     },
     "photos": {

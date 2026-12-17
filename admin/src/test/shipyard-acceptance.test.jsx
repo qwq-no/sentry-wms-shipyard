@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -288,7 +289,7 @@ function pickFile(name = 'sheet.png', type = 'image/png') {
 }
 
 async function renderLoaded() {
-  render(<ShipyardAcceptance />);
+  render(<MemoryRouter><ShipyardAcceptance /></MemoryRouter>);
   await screen.findByText('DN-001');
 }
 
@@ -467,7 +468,7 @@ describe('ShipyardAcceptance', () => {
   it('未选择仓库时只提示选择仓库，不发起任何请求', async () => {
     warehouseState.warehouseId = null;
     mockApi();
-    render(<ShipyardAcceptance />);
+    render(<MemoryRouter><ShipyardAcceptance /></MemoryRouter>);
 
     expect(await screen.findByText('请先在顶部选择仓库')).toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
@@ -1189,14 +1190,14 @@ describe('ShipyardAcceptance', () => {
       return base(path);
     });
 
-    const view = render(<ShipyardAcceptance />);
+    const view = render(<MemoryRouter><ShipyardAcceptance /></MemoryRouter>);
     await screen.findByText('DN-001');
     const section = await exceptionSection();
     fireEvent.click(within(section).getByText('IN-EX-1'));
     await screen.findByRole('heading', { name: '差异单 IN-EX-1' });
 
     warehouseState.warehouseId = 2;
-    view.rerender(<ShipyardAcceptance />);
+    view.rerender(<MemoryRouter><ShipyardAcceptance /></MemoryRouter>);
 
     expect(screen.queryByRole('heading', { name: '差异单 IN-EX-1' })).toBeNull();
     await waitFor(() => expect(screen.queryByText('IN-EX-1')).toBeNull());
@@ -1218,6 +1219,79 @@ describe('ShipyardAcceptance', () => {
     const heading = await screen.findByRole('heading', { name: '差异单 IN-EX-1' });
     return { modal: heading.closest('.modal'), section };
   }
+
+  function detailWithResolution(resolution) {
+    return {
+      ...exceptionDetailPayload,
+      exception: {
+        ...exceptionDetailPayload.exception,
+        status: 'CLOSED',
+        resolution,
+      },
+    };
+  }
+
+  it('待处理差异单在详情中提示先关闭，不显示虚假后续动作', async () => {
+    const { modal } = await openExceptionModal();
+    const next = within(modal).getByTestId('receipt-exception-next-step');
+
+    expect(within(next).getByText('后续处理')).toBeInTheDocument();
+    expect(within(next).getByText(
+      '差异单还未关闭 → 先关闭并选择处理结果；后续入口会显示在这里。',
+    )).toBeInTheDocument();
+    expect(within(next).queryByRole('link')).toBeNull();
+  });
+
+  it('QUARANTINED 差异单提供库存页隔离入口与说明', async () => {
+    const { modal } = await openExceptionModal(detailWithResolution('QUARANTINED'));
+    const next = within(modal).getByTestId('receipt-exception-next-step');
+
+    expect(within(next).getByRole('link', { name: '去库存页处理隔离' }))
+      .toHaveAttribute('href', '/shipyard-inventory');
+    expect(within(next).getByText(
+      '隔离仍在库存页完成：按票货状态「已隔离待检」筛选后操作。',
+    )).toBeInTheDocument();
+  });
+
+  it('REPLENISHED 差异单提供入库页继续原票补收入口', async () => {
+    const { modal } = await openExceptionModal(detailWithResolution('REPLENISHED'));
+    const next = within(modal).getByTestId('receipt-exception-next-step');
+
+    expect(within(next).getByRole('link', { name: '去入库页继续原票补收' }))
+      .toHaveAttribute('href', '/shipyard-inbound?manifest_id=m-1');
+    expect(within(next).getByText('回到入库页，按原票继续补收。')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['RETURNED', '未入库货物按退运记录，无库存动作。'],
+    ['ACCEPTED', '已按差异快照记录，无额外库存动作。'],
+    ['ADJUSTED', '已按差异快照记录，无额外库存动作。'],
+  ])('%s 差异单只显示说明，不提供额外库存动作', async (resolution, hint) => {
+    const { modal } = await openExceptionModal(detailWithResolution(resolution));
+    const next = within(modal).getByTestId('receipt-exception-next-step');
+
+    expect(within(next).getByText(hint)).toBeInTheDocument();
+    expect(within(next).queryByRole('link')).toBeNull();
+  });
+
+  it('TICKET 行显示票货标识并可带到入库页定位', async () => {
+    const { modal } = await openExceptionModal();
+
+    expect(within(modal).getByText('t-1')).toBeInTheDocument();
+    expect(within(modal).getByRole('link', { name: '去入库页定位' }))
+      .toHaveAttribute('href', '/shipyard-inbound?manifest_id=m-1&ticket_id=t-1');
+  });
+
+  it('MATERIAL 行没有 ticket_id 时不渲染票货定位链接也不报错', async () => {
+    const { modal } = await openExceptionModal();
+    const materialTable = within(modal)
+      .getAllByRole('table')
+      .find((table) => within(table).queryByText('M-1'));
+
+    expect(materialTable).toBeTruthy();
+    expect(within(materialTable).queryByRole('link')).toBeNull();
+    expect(within(materialTable).getByText('M-1')).toBeInTheDocument();
+  });
 
   it('待处理差异单的物料行有「修改」入口', async () => {
     const { modal } = await openExceptionModal();

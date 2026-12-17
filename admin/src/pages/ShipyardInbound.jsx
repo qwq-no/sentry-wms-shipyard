@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
@@ -42,6 +43,38 @@ function lineIsAbnormal(line) {
   return line.zone_status === 'MISSING' || line.binding?.status !== 'MATCHED';
 }
 
+const PALLET_SUFFIX_PATTERN = /^[1-9]\d*-[1-9]\d*$/;
+
+// Mirrors the B94 request contract closely enough to catch mistakes before a
+// round trip; the API remains the authority on suffix format and plan limits.
+function parsePalletPlan(countInput, suffixInput) {
+  const rawCount = String(countInput ?? '').trim();
+  let count = null;
+  if (rawCount) {
+    if (!/^[1-9]\d*$/.test(rawCount) || !Number.isSafeInteger(Number(rawCount))) {
+      return { error: 'countInvalid' };
+    }
+    count = Number(rawCount);
+  }
+
+  const suffixes = String(suffixInput ?? '')
+    .split(/[\s,，、]+/u)
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (suffixes.some(
+    (value) => value.length > 32 || !PALLET_SUFFIX_PATTERN.test(value),
+  )) {
+    return { error: 'suffixInvalid' };
+  }
+  if (new Set(suffixes).size !== suffixes.length) {
+    return { error: 'suffixDuplicate' };
+  }
+  if (count !== null && suffixes.length > 0 && suffixes.length !== count) {
+    return { error: 'countMismatch', actual: suffixes.length, expected: count };
+  }
+  return { count, suffixes };
+}
+
 // The list and the detail header share one copy space for manifest states; the
 // ticket column needs its own, because a ticket's PARTIAL means "partially
 // arrived", not "partially received". Unknown codes still fall back to the raw
@@ -61,8 +94,14 @@ export default function ShipyardInbound() {
   const { warehouseId } = useWarehouse();
   const auth = useAuth();
   const canWrite = MANIFEST_EDIT_ROLES.includes(auth?.user?.role);
+  const [searchParams] = useSearchParams();
+  const focusManifestId = searchParams.get('manifest_id');
+  const focusTicketId = searchParams.get('ticket_id');
 
   const fileRef = useRef(null);
+  // Only auto-open a deep-linked manifest once per id; a later click must not
+  // be overridden by the query string.
+  const deepLinkOpenedRef = useRef('');
   // Guards the detail load against out-of-order responses when an operator
   // clicks several manifest rows in a row.
   const openRequestRef = useRef(0);
@@ -87,6 +126,10 @@ export default function ShipyardInbound() {
   const [shortageStatus, setShortageStatus] = useState('REPORTED');
   const [shortageNote, setShortageNote] = useState('');
   const [shortageError, setShortageError] = useState('');
+  const [palletTicket, setPalletTicket] = useState(null);
+  const [palletCount, setPalletCount] = useState('');
+  const [palletSuffixes, setPalletSuffixes] = useState('');
+  const [palletError, setPalletError] = useState('');
   const [photoTicket, setPhotoTicket] = useState(null);
   // Photo ids whose <img> failed to load. Reset every time the modal opens or
   // the selected manifest changes so one ticket's failures never leak into
@@ -147,6 +190,7 @@ export default function ShipyardInbound() {
         setSelected(null);
         setNotice(null);
         setPhotoTicket(null);
+        setPalletTicket(null);
         setFailedPhotoIds({});
       }
       loadList(() => cancelled);
@@ -248,6 +292,21 @@ export default function ShipyardInbound() {
     }
   }
 
+  useEffect(() => {
+    // The warehouse context hydrates after the first render. Waiting for it
+    // matters because the warehouse-change effect clears any detail that was
+    // selected before the context changed, which would drop a deep link.
+    if (!warehouseId || !focusManifestId
+      || deepLinkOpenedRef.current === focusManifestId) return;
+    deepLinkOpenedRef.current = focusManifestId;
+    Promise.resolve().then(() => {
+      openManifest(focusManifestId);
+    });
+    // openManifest closes over the current busy/notice helpers; re-running on
+    // every render would reopen the manifest after the operator closes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusManifestId, warehouseId]);
+
   async function confirmManifest() {
     if (busy || !selected?.validation?.can_confirm) return;
     setBusy('confirm');
@@ -337,39 +396,131 @@ export default function ShipyardInbound() {
     setFailedPhotoIds({});
   }
 
+  async function describePalletError(response) {
+    let data = null;
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+    if (data?.error === 'ticket_state_conflict') {
+      return t('shipyardInbound.pallet.errors.stateConflict');
+    }
+    if (data?.error === 'ticket_not_found') {
+      return t('shipyardInbound.pallet.errors.notFound');
+    }
+    if (data?.error === 'shipyard_validation_error') {
+      return t('shipyardInbound.pallet.errors.validation');
+    }
+    if (response?.status === 403) {
+      return t('shipyardInbound.pallet.errors.forbidden');
+    }
+    return friendlyError(data, t('shipyardInbound.pallet.errors.generic'));
+  }
+
+  function openPalletPlan(ticket) {
+    setPalletTicket(ticket);
+    setPalletCount(
+      ticket.expected_pallet_count === null || ticket.expected_pallet_count === undefined
+        ? ''
+        : String(ticket.expected_pallet_count),
+    );
+    setPalletSuffixes(
+      Array.isArray(ticket.expected_tag_suffixes)
+        ? ticket.expected_tag_suffixes.join(', ')
+        : '',
+    );
+    setPalletError('');
+  }
+
+  function closePalletPlan() {
+    if (busy === 'pallet') return;
+    setPalletTicket(null);
+    setPalletError('');
+  }
+
+  async function submitPalletPlan() {
+    if (busy || !palletTicket) return;
+    const parsed = parsePalletPlan(palletCount, palletSuffixes);
+    if (parsed.error === 'countInvalid') {
+      setPalletError(t('shipyardInbound.pallet.errors.countInvalid'));
+      return;
+    }
+    if (parsed.error === 'suffixInvalid') {
+      setPalletError(t('shipyardInbound.pallet.errors.suffixInvalid'));
+      return;
+    }
+    if (parsed.error === 'suffixDuplicate') {
+      setPalletError(t('shipyardInbound.pallet.errors.suffixDuplicate'));
+      return;
+    }
+    if (parsed.error === 'countMismatch') {
+      setPalletError(t('shipyardInbound.pallet.errors.countMismatch', {
+        actual: parsed.actual,
+        expected: parsed.expected,
+      }));
+      return;
+    }
+
+    setBusy('pallet');
+    setPalletError('');
+    try {
+      const response = await api.put(
+        `/shipyard/inbound/tickets/${palletTicket.ticket_id}/pallet-plan`,
+        {
+          expected_pallet_count: parsed.count,
+          expected_tag_suffixes: parsed.suffixes,
+        },
+      );
+      if (!response.ok) {
+        setPalletError(await describePalletError(response));
+        return;
+      }
+      const ticketNo = palletTicket.ticket_no;
+      setPalletTicket(null);
+      const refreshed = await refreshSelected('shipyardInbound.pallet.errors.refreshFailed');
+      if (refreshed) {
+        setNotice({
+          type: 'success',
+          message: t('shipyardInbound.pallet.success', { ticketNo }),
+        });
+      }
+    } catch {
+      setPalletError(t('shipyardInbound.pallet.errors.generic'));
+    } finally {
+      setBusy('');
+    }
+  }
+
   function markPhotoFailed(photoId) {
     setFailedPhotoIds((current) => (
       current[photoId] ? current : { ...current, [photoId]: true }
     ));
   }
 
-  async function refreshSelected() {
+  async function refreshSelected(failureKey = 'shortage.errors.refreshFailed') {
     const manifestId = selected?.manifest?.manifest_id;
-    if (!manifestId) return;
+    if (!manifestId) return false;
     const requestId = openRequestRef.current + 1;
     openRequestRef.current = requestId;
     try {
       const response = await api.get(
         `/shipyard/inbound/manifests/${manifestId}`,
       );
-      if (requestId !== openRequestRef.current) return;
+      if (requestId !== openRequestRef.current) return false;
       if (!response.ok) {
-        setNotice({
-          type: 'error',
-          message: t('shortage.errors.refreshFailed'),
-        });
-        return;
+        setNotice({ type: 'error', message: t(failureKey) });
+        return false;
       }
       const data = await response.json();
-      if (requestId !== openRequestRef.current) return;
+      if (requestId !== openRequestRef.current) return false;
       setSelected(data);
+      return true;
     } catch {
       if (requestId === openRequestRef.current) {
-        setNotice({
-          type: 'error',
-          message: t('shortage.errors.refreshFailed'),
-        });
+        setNotice({ type: 'error', message: t(failureKey) });
       }
+      return false;
     }
   }
 
@@ -482,7 +633,20 @@ export default function ShipyardInbound() {
   ];
 
   const ticketColumns = [
-    { key: 'ticket_no', label: t('shipyardInbound.tickets.columns.ticketNo') },
+    {
+      key: 'ticket_no',
+      label: t('shipyardInbound.tickets.columns.ticketNo'),
+      render: (ticket) => (
+        <span className="shipyard-ticket-no">
+          {ticket.ticket_no}
+          {focusTicketId && String(ticket.ticket_id) === focusTicketId && (
+            <span className="tag tag-info">
+              {t('shipyardInbound.tickets.focus')}
+            </span>
+          )}
+        </span>
+      ),
+    },
     {
       key: 'declared_quantity',
       label: t('shipyardInbound.tickets.columns.declared'),
@@ -507,6 +671,30 @@ export default function ShipyardInbound() {
       key: 'pallet_count',
       label: t('shipyardInbound.tickets.columns.pallets'),
       render: (ticket) => ticket.pallet_count ?? '—',
+    },
+    {
+      key: 'expected_pallet_count',
+      label: t('shipyardInbound.tickets.columns.expectedPallets'),
+      render: (ticket) => {
+        const count = ticket.expected_pallet_count;
+        const suffixes = Array.isArray(ticket.expected_tag_suffixes)
+          ? ticket.expected_tag_suffixes
+          : [];
+        return (
+          <span className="shipyard-plan-cell">
+            <span>
+              {count === null || count === undefined
+                ? t('shipyardInbound.tickets.planNone')
+                : t('shipyardInbound.tickets.planCount', { count })}
+            </span>
+            <span className="shipyard-plan-suffix">
+              {suffixes.length
+                ? suffixes.join('、')
+                : t('shipyardInbound.tickets.suffixNone')}
+            </span>
+          </span>
+        );
+      },
     },
     {
       key: 'location_path_snapshot',
@@ -550,17 +738,34 @@ export default function ShipyardInbound() {
     {
       key: 'actions',
       label: t('shipyardInbound.tickets.columns.actions'),
-      render: (ticket) => (
-        canWrite && Number(ticket.short_quantity) > 0 ? (
-          <button
-            className="btn btn-sm"
-            onClick={() => openShortage(ticket)}
-            disabled={!!busy}
-          >
-            {t('shipyardInbound.tickets.report')}
-          </button>
-        ) : '—'
-      ),
+      render: (ticket) => {
+        const canPlan = canWrite
+          && (ticket.status === 'EXPECTED' || ticket.status === 'PARTIAL');
+        const canReportShortage = canWrite && Number(ticket.short_quantity) > 0;
+        if (!canPlan && !canReportShortage) return '—';
+        return (
+          <span className="shipyard-row-actions">
+            {canPlan && (
+              <button
+                className="btn btn-sm"
+                onClick={() => openPalletPlan(ticket)}
+                disabled={!!busy}
+              >
+                {t('shipyardInbound.tickets.plan')}
+              </button>
+            )}
+            {canReportShortage && (
+              <button
+                className="btn btn-sm"
+                onClick={() => openShortage(ticket)}
+                disabled={!!busy}
+              >
+                {t('shipyardInbound.tickets.report')}
+              </button>
+            )}
+          </span>
+        );
+      },
     },
   ];
 
@@ -942,6 +1147,69 @@ export default function ShipyardInbound() {
               </figure>
             ))}
           </div>
+        </Modal>
+      )}
+
+      {palletTicket && (
+        <Modal
+          title={t('shipyardInbound.pallet.title')}
+          onClose={busy === 'pallet' ? undefined : closePalletPlan}
+          footer={(
+            <>
+              <button
+                className="btn"
+                onClick={closePalletPlan}
+                disabled={busy === 'pallet'}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={submitPalletPlan}
+                disabled={!!busy}
+              >
+                {busy === 'pallet'
+                  ? t('shipyardInbound.pallet.submitting')
+                  : t('shipyardInbound.pallet.submit')}
+              </button>
+            </>
+          )}
+        >
+          <p className="settings-note">
+            {t('shipyardInbound.pallet.note', { ticketNo: palletTicket.ticket_no })}
+          </p>
+          <div className="shipyard-form">
+            <label>
+              <span>{t('shipyardInbound.pallet.countLabel')}</span>
+              <input
+                className="input"
+                type="text"
+                inputMode="numeric"
+                value={palletCount}
+                onChange={(event) => {
+                  setPalletCount(event.target.value);
+                  setPalletError('');
+                }}
+                placeholder={t('shipyardInbound.pallet.countPlaceholder')}
+                aria-label={t('shipyardInbound.pallet.countLabel')}
+              />
+            </label>
+            <label>
+              <span>{t('shipyardInbound.pallet.suffixLabel')}</span>
+              <textarea
+                className="input"
+                rows={3}
+                value={palletSuffixes}
+                onChange={(event) => {
+                  setPalletSuffixes(event.target.value);
+                  setPalletError('');
+                }}
+                placeholder={t('shipyardInbound.pallet.suffixPlaceholder')}
+                aria-label={t('shipyardInbound.pallet.suffixLabel')}
+              />
+            </label>
+          </div>
+          {palletError && <div className="shipyard-error-text">{palletError}</div>}
         </Modal>
       )}
 

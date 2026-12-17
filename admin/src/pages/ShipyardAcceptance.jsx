@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -1328,6 +1329,59 @@ export default function ShipyardAcceptance() {
     ? exceptionDetailState.data.ticket_lines
     : [];
   const exceptionTotals = exceptionDetailState?.data?.totals || {};
+  const exceptionResolution = exceptionDetail?.resolution || '';
+  const exceptionInboundLink = exceptionDetail?.manifest_id
+    ? `/shipyard-inbound?manifest_id=${encodeURIComponent(exceptionDetail.manifest_id)}`
+    : '/shipyard-inbound';
+
+  function inboundTicketLink(ticketId) {
+    const params = new URLSearchParams();
+    if (exceptionDetail?.manifest_id) {
+      params.set('manifest_id', exceptionDetail.manifest_id);
+    }
+    params.set('ticket_id', String(ticketId));
+    return `/shipyard-inbound?${params.toString()}`;
+  }
+
+  function renderExceptionNextStep() {
+    if (!exceptionDetail) return null;
+    const open = exceptionDetail.status === 'OPEN';
+    const resolution = exceptionResolution;
+    let action = null;
+    let hintKey = 'shipyardAcceptance.exception.next.unknown';
+
+    if (open) {
+      hintKey = 'shipyardAcceptance.exception.next.open';
+    } else if (resolution === 'QUARANTINED') {
+      hintKey = 'shipyardAcceptance.exception.next.quarantineHint';
+      action = (
+        <Link className="btn btn-sm" to="/shipyard-inventory">
+          {t('shipyardAcceptance.exception.next.quarantineAction')}
+        </Link>
+      );
+    } else if (resolution === 'REPLENISHED') {
+      hintKey = 'shipyardAcceptance.exception.next.replenishHint';
+      action = (
+        <Link className="btn btn-sm" to={exceptionInboundLink}>
+          {t('shipyardAcceptance.exception.next.replenishAction')}
+        </Link>
+      );
+    } else if (resolution === 'RETURNED') {
+      hintKey = 'shipyardAcceptance.exception.next.returned';
+    } else if (resolution === 'ACCEPTED') {
+      hintKey = 'shipyardAcceptance.exception.next.accepted';
+    } else if (resolution === 'ADJUSTED') {
+      hintKey = 'shipyardAcceptance.exception.next.adjusted';
+    }
+
+    return (
+      <div className="shipyard-next-step" data-testid="receipt-exception-next-step">
+        <h4>{t('shipyardAcceptance.exception.next.title')}</h4>
+        {action && <div className="shipyard-next-actions">{action}</div>}
+        <p className="settings-note">{t(hintKey)}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="shipyard-page">
@@ -1658,6 +1712,8 @@ export default function ShipyardAcceptance() {
                 <span>{displayValue(exceptionDetail?.closed_by)}</span>
               </div>
 
+              {renderExceptionNextStep()}
+
               <h4>{t('shipyardAcceptance.exception.detail.materialLines')}</h4>
               {exceptionMaterialLines.length > 0 ? (
                 <div className="data-table-wrapper" style={{ overflowX: 'auto' }}>
@@ -1715,6 +1771,7 @@ export default function ShipyardAcceptance() {
                         <th>{t('shipyardAcceptance.exception.columns.ticket')}</th>
                         <th>{t('shipyardAcceptance.exception.totals.received')}</th>
                         <th>{t('shipyardAcceptance.exception.columns.shortageStatus')}</th>
+                        <th>{t('shipyardAcceptance.exception.next.ticketColumn')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1723,6 +1780,16 @@ export default function ShipyardAcceptance() {
                           <td className="mono">{displayValue(line?.ticket_id)}</td>
                           <td className="mono">{displayValue(line?.received_quantity)}</td>
                           <td>{displayValue(line?.shortage_status)}</td>
+                          <td>
+                            {line?.ticket_id && (
+                              <Link
+                                className="btn btn-sm"
+                                to={inboundTicketLink(line.ticket_id)}
+                              >
+                                {t('shipyardAcceptance.exception.next.ticketAction')}
+                              </Link>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

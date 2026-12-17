@@ -325,6 +325,7 @@
       "SHIPYARD_SHORTAGE_UPDATED": "Shortage updated",
       "SHIPYARD_TICKET_MOVED": "Ticket moved",
       "SHIPYARD_TICKET_OUTBOUND": "Ticket outbound",
+      "SHIPYARD_TICKET_PALLET_PLAN_UPDATED": "Pallet plan updated",
       "SHIPYARD_TICKET_QUARANTINE_RESOLVED": "Quarantine resolved",
       "SHIPYARD_TICKET_QUARANTINED": "Ticket quarantined",
       "SHIPYARD_TICKET_RECEIVED": "Ticket received",
@@ -2711,6 +2712,20 @@
         "closedBy": "Closed By",
         "note": "Note"
       },
+      "next": {
+        "title": "Next steps",
+        "open": "This exception is still open → close it with a resolution first; the next step will appear here.",
+        "quarantineAction": "Go to inventory to quarantine",
+        "quarantineHint": "Quarantine is still completed on the inventory screen: filter by ticket status Quarantined.",
+        "replenishAction": "Go to inbound to receive the original ticket",
+        "replenishHint": "Return to the inbound screen and continue receiving against the original ticket.",
+        "returned": "Returned goods are recorded as a return; no stock action is needed.",
+        "accepted": "Recorded from the difference snapshot; no extra stock action is needed.",
+        "adjusted": "Recorded from the difference snapshot; no extra stock action is needed.",
+        "ticketColumn": "Inbound link",
+        "ticketAction": "Locate in inbound",
+        "unknown": "No extra stock action is defined for this resolution."
+      },
       "totals": {
         "planned": "Planned",
         "accepted": "Accepted",
@@ -2849,6 +2864,11 @@
       "title": "Cargo tickets and shortages",
       "note": "Cargo tickets generated from this inbound manifest, with receipt and shortage status.",
       "report": "Report shortage",
+      "plan": "Maintain pallet plan",
+      "planNone": "Not configured",
+      "planCount": "{{count}} pallets",
+      "suffixNone": "None",
+      "focus": "Target ticket",
       "columns": {
         "ticketNo": "Ticket no.",
         "declared": "Planned",
@@ -2856,10 +2876,34 @@
         "short": "Short",
         "onHand": "On hand",
         "pallets": "Pallets",
+        "expectedPallets": "Planned pallets",
         "location": "Zone / Bin",
         "status": "Ticket status",
         "shortageStatus": "Shortage status",
         "actions": "Actions"
+      }
+    },
+    "pallet": {
+      "title": "Maintain pallet plan",
+      "note": "Ticket {{ticketNo}}: the planned pallet count and suffix list are used for receipt checks; they do not change stock or ticket status.",
+      "countLabel": "Planned pallet count",
+      "countPlaceholder": "Positive integer; leave blank for not configured",
+      "suffixLabel": "Pallet suffixes",
+      "suffixPlaceholder": "e.g. 1-1, 1-2 separated by commas, spaces or new lines; leave blank for none",
+      "submit": "Save",
+      "submitting": "Saving…",
+      "success": "The pallet plan for ticket {{ticketNo}} has been updated.",
+      "errors": {
+        "countInvalid": "The planned pallet count must be a positive integer, or blank → fix it and save again.",
+        "suffixInvalid": "Each pallet suffix must be two positive integers separated by one hyphen (e.g. 1-1), separated by commas, spaces or new lines → check them and save again.",
+        "suffixDuplicate": "Pallet suffixes must not repeat → remove duplicates and save again.",
+        "countMismatch": "The suffix count ({{actual}}) does not match the planned pallet count ({{expected}}) → adjust and save again.",
+        "stateConflict": "This ticket status does not allow maintaining a pallet plan → refresh to check its status.",
+        "notFound": "The cargo ticket does not exist → refresh and try again.",
+        "validation": "The pallet plan is not valid → check the count and suffixes and try again.",
+        "forbidden": "Your account may not maintain pallet plans → ask an administrator for access.",
+        "refreshFailed": "The pallet plan was saved, but refreshing the details failed → refresh manually.",
+        "generic": "Saving failed → try again."
       }
     },
     "photos": {

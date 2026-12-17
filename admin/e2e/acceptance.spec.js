@@ -736,6 +736,66 @@ test('C07 关闭差异单覆盖两种处置与备注校验，关闭后不可重�
   }
 });
 
+test('C10 差异单关闭后按处理结果给出后续入口与说明', async ({ page }) => {
+  const tag = uniqueTag('c10');
+  const api = await createApi('manager');
+  try {
+    const quarantined = await createAcceptanceFixture(api, {
+      tag: `${tag}-q`,
+      confirmed: true,
+      fields: { delivery_note_no: `DN-${tag}-q` },
+      items: [materialItem()],
+      close: { resolution: 'QUARANTINED', note: `E2E 隔离处理 ${tag}` },
+    });
+    const replenished = await createAcceptanceFixture(api, {
+      tag: `${tag}-r`,
+      confirmed: true,
+      fields: { delivery_note_no: `DN-${tag}-r` },
+      items: [materialItem()],
+      close: { resolution: 'REPLENISHED', note: `E2E 补货处理 ${tag}` },
+    });
+    const returned = await createAcceptanceFixture(api, {
+      tag: `${tag}-t`,
+      confirmed: true,
+      fields: { delivery_note_no: `DN-${tag}-t` },
+      items: [materialItem()],
+      close: { resolution: 'RETURNED', note: `E2E 退运处理 ${tag}` },
+    });
+
+    await gotoAcceptance(page);
+    let modal = await openExceptionRow(page, quarantined.manifestNo);
+    const quarantineNext = modal.getByTestId('receipt-exception-next-step');
+    await expect(quarantineNext).toContainText('后续处理');
+    await expect(
+      quarantineNext.getByRole('link', { name: '去库存页处理隔离', exact: true }),
+    ).toHaveAttribute('href', '/shipyard-inventory');
+    await expect(quarantineNext).toContainText(
+      '隔离仍在库存页完成：按票货状态「已隔离待检」筛选后操作。',
+    );
+    await modal.locator('.modal-close').click();
+    await expect(modal).toHaveCount(0);
+
+    modal = await openExceptionRow(page, replenished.manifestNo);
+    const replenishNext = modal.getByTestId('receipt-exception-next-step');
+    await expect(
+      replenishNext.getByRole('link', { name: '去入库页继续原票补收', exact: true }),
+    ).toHaveAttribute(
+      'href',
+      `/shipyard-inbound?manifest_id=${replenished.manifestId}`,
+    );
+    await expect(replenishNext).toContainText('回到入库页，按原票继续补收。');
+    await modal.locator('.modal-close').click();
+    await expect(modal).toHaveCount(0);
+
+    modal = await openExceptionRow(page, returned.manifestNo);
+    const returnedNext = modal.getByTestId('receipt-exception-next-step');
+    await expect(returnedNext).toContainText('未入库货物按退运记录，无库存动作。');
+    await expect(returnedNext.getByRole('link')).toHaveCount(0);
+  } finally {
+    await api.dispose();
+  }
+});
+
 test('C08 差异单回填取消不发请求，确认后成功提示并刷新', async ({ page }) => {
   await gotoAcceptance(page);
   const backfillRequests = [];
