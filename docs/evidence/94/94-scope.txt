@@ -1,0 +1,40 @@
+B94 staged scope
+commit base: b4a29be
+
+M	api/constants.py
+M	api/routes/shipyard/inventory.py
+M	api/routes/shipyard/receipts.py
+M	api/schemas/shipyard.py
+M	api/services/shipyard/inventory_query_service.py
+M	api/services/shipyard/manifest_parser.py
+M	api/services/shipyard/manifest_service.py
+A	api/services/shipyard/pallet_plan_service.py
+M	api/services/shipyard/receipt_service.py
+A	api/services/shipyard/tag_suffixes.py
+M	api/services/shipyard/ticket_move_service.py
+M	api/tests/shipyard/helpers.py
+A	api/tests/shipyard/test_inbound_pallet_plan.py
+M	api/tests/shipyard/test_ticket_moves.py
+A	api/tests/test_108_shipyard_inbound_pallet_plan_migration.py
+A	db/migrations/108_shipyard_inbound_pallet_plan.sql
+M	db/schema.sql
+
+diffstat:
+ api/constants.py                                   |   4 +
+ api/routes/shipyard/inventory.py                   |  20 +
+ api/routes/shipyard/receipts.py                    |  25 +
+ api/schemas/shipyard.py                            |  13 +
+ api/services/shipyard/inventory_query_service.py   |   2 +
+ api/services/shipyard/manifest_parser.py           |  76 ++
+ api/services/shipyard/manifest_service.py          |  30 +-
+ api/services/shipyard/pallet_plan_service.py       | 193 ++++++
+ api/services/shipyard/receipt_service.py           | 114 ++-
+ api/services/shipyard/tag_suffixes.py              |  33 +
+ api/services/shipyard/ticket_move_service.py       | 144 +++-
+ api/tests/shipyard/helpers.py                      |   8 +
+ api/tests/shipyard/test_inbound_pallet_plan.py     | 769 +++++++++++++++++++++
+ api/tests/shipyard/test_ticket_moves.py            |   4 +
+ ...t_108_shipyard_inbound_pallet_plan_migration.py |  74 ++
+ db/migrations/108_shipyard_inbound_pallet_plan.sql |  36 +
+ db/schema.sql                                      |   5 +
+ 17 files changed, 1508 insertions(+), 42 deletions(-)

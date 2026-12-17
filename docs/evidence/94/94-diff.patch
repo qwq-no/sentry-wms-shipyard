@@ -1,0 +1,1976 @@
+diff --git a/api/constants.py b/api/constants.py
+index cd64b8c..efb62cc 100644
+--- a/api/constants.py
++++ b/api/constants.py
+@@ -444,6 +444,10 @@ ACTION_SHIPYARD_INBOUND_MANIFEST_CONFIRMED = "SHIPYARD_INBOUND_MANIFEST_CONFIRME
+ ACTION_SHIPYARD_INBOUND_MANIFEST_VOIDED = "SHIPYARD_INBOUND_MANIFEST_VOIDED"
+ ACTION_SHIPYARD_TICKET_RECEIVED = "SHIPYARD_TICKET_RECEIVED"
+ ACTION_SHIPYARD_TICKET_SPLIT = "SHIPYARD_TICKET_SPLIT"
++# B94: manual maintenance of the inbound expected pallet plan.
++ACTION_SHIPYARD_TICKET_PALLET_PLAN_UPDATED = (
++    "SHIPYARD_TICKET_PALLET_PLAN_UPDATED"
++)
+ ACTION_SHIPYARD_SHORTAGE_UPDATED = "SHIPYARD_SHORTAGE_UPDATED"
+ ACTION_SHIPYARD_OUTBOUND_MANIFEST_PARSED = "SHIPYARD_OUTBOUND_MANIFEST_PARSED"
+ ACTION_SHIPYARD_OUTBOUND_MANIFEST_MANUAL = "SHIPYARD_OUTBOUND_MANIFEST_MANUAL"
+diff --git a/api/routes/shipyard/inventory.py b/api/routes/shipyard/inventory.py
+index 19d7ab7..0c8afe9 100644
+--- a/api/routes/shipyard/inventory.py
++++ b/api/routes/shipyard/inventory.py
+@@ -20,6 +20,7 @@ from services.shipyard.inventory_query_service import (
+ )
+ from services.shipyard.receipt_service import get_ticket_context
+ from services.shipyard.ticket_move_service import (
++    get_bin_detail,
+     list_bins,
+     list_moves,
+     move_ticket,
+@@ -194,6 +195,25 @@ def get_inventory_bins():
+     )
+ 
+ 
++@shipyard_bp.get("/inventory/bins/<int:bin_id>")
++@require_auth
++@require_admin_or_page_permission("inventory")
++@with_db
++def get_inventory_bin_detail(bin_id):
++    warehouse_id = _warehouse_id()
++    if warehouse_id is None:
++        return _invalid("invalid_warehouse_id")
++    ok, denied = check_warehouse_access(warehouse_id)
++    if not ok:
++        return denied
++    payload = get_bin_detail(
++        g.db, warehouse_id=warehouse_id, bin_id=bin_id
++    )
++    if payload is None:
++        return jsonify({"error": "bin_not_found"}), 404
++    return jsonify(payload)
++
++
+ @shipyard_bp.get("/inventory/tickets/<uuid:ticket_id>/moves")
+ @require_auth
+ @require_admin_or_page_permission("inventory")
+diff --git a/api/routes/shipyard/receipts.py b/api/routes/shipyard/receipts.py
+index 71f0a6d..aa38660 100644
+--- a/api/routes/shipyard/receipts.py
++++ b/api/routes/shipyard/receipts.py
+@@ -13,6 +13,7 @@ from middleware.auth_middleware import (
+ )
+ from middleware.db import with_db
+ from schemas.shipyard import (
++    PalletPlanUpdateRequest,
+     ReceiveTicketRequest,
+     ShortageReportRequest,
+ )
+@@ -20,6 +21,7 @@ from services.shipyard.errors import PalletValidationError, PhotoPurgedError
+ from services.shipyard.label_mismatch_service import (
+     try_record_label_mismatch,
+ )
++from services.shipyard.pallet_plan_service import update_ticket_pallet_plan
+ from services.shipyard.receipt_exception_service import (
+     try_record_ticket_receipt_exception,
+ )
+@@ -44,6 +46,8 @@ from . import require_shipyard_roles, shipyard_bp
+ 
+ RECEIPT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
+ 
++PALLET_PLAN_ROLES = ("SHIPYARD_MANAGER",)
++
+ 
+ def _check_ticket_access(ticket_id):
+     context = get_ticket_context(g.db, str(ticket_id))
+@@ -124,6 +128,27 @@ def receive_inbound_ticket(ticket_id, validated):
+     return jsonify(payload)
+ 
+ 
++@shipyard_bp.put("/inbound/tickets/<uuid:ticket_id>/pallet-plan")
++@require_auth
++@require_shipyard_roles(*PALLET_PLAN_ROLES)
++@require_admin_or_page_permission("inbound")
++@validate_body(PalletPlanUpdateRequest)
++@with_db
++def update_inbound_ticket_pallet_plan(ticket_id, validated):
++    _context, ok, denied = _check_ticket_access(ticket_id)
++    if not ok:
++        return denied
++    payload = update_ticket_pallet_plan(
++        g.db,
++        warehouse_id=_context.warehouse_id,
++        ticket_id=str(ticket_id),
++        expected_pallet_count=validated.expected_pallet_count,
++        expected_tag_suffixes=validated.expected_tag_suffixes,
++        updated_by=g.current_user["username"],
++    )
++    return jsonify(payload)
++
++
+ @shipyard_bp.put("/inbound/tickets/<uuid:ticket_id>/shortage")
+ @require_auth
+ @require_shipyard_roles(*RECEIPT_WRITE_ROLES)
+diff --git a/api/schemas/shipyard.py b/api/schemas/shipyard.py
+index 3f08a4e..7d7a1e1 100644
+--- a/api/schemas/shipyard.py
++++ b/api/schemas/shipyard.py
+@@ -582,6 +582,19 @@ class ManualTicketSplitRequest(BaseModel):
+         return _strip_required_text(value)
+ 
+ 
++class PalletPlanUpdateRequest(BaseModel):
++    """Manually set a cargo ticket's inbound pallet plan (B94).
++
++    Both plan fields are supplied; ``null`` count and an empty suffix list
++    clear that part of the plan. The warehouse comes from the ticket itself.
++    """
++
++    model_config = ConfigDict(extra="forbid")
++
++    expected_pallet_count: int | None = Field(..., gt=0)
++    expected_tag_suffixes: list[str] = Field(..., max_length=200)
++
++
+ class ReverseOutboundTaskRequest(BaseModel):
+     """Reverse one whole-ticket outbound confirmation (出库撤销, B26).
+ 
+diff --git a/api/services/shipyard/inventory_query_service.py b/api/services/shipyard/inventory_query_service.py
+index 83dd03e..5efb086 100644
+--- a/api/services/shipyard/inventory_query_service.py
++++ b/api/services/shipyard/inventory_query_service.py
+@@ -50,6 +50,7 @@ SELECT t.ticket_id,
+        t.on_hand_quantity,
+        GREATEST(t.declared_quantity - t.received_quantity, 0) AS shortage_quantity,
+        t.expected_pallet_count,
++       t.expected_tag_suffixes,
+        t.status,
+        t.shortage_status,
+        z.zone_id,
+@@ -239,6 +240,7 @@ def _ticket_payload(row) -> dict[str, Any]:
+         "on_hand_quantity": _decimal_text(row.on_hand_quantity),
+         "shortage_quantity": _decimal_text(row.shortage_quantity),
+         "expected_pallet_count": row.expected_pallet_count,
++        "expected_tag_suffixes": list(row.expected_tag_suffixes or []),
+         "pallet_count": int(row.pallet_count or 0),
+         "tag_suffixes": list(row.tag_suffixes or []),
+         "status": row.status,
+diff --git a/api/services/shipyard/manifest_parser.py b/api/services/shipyard/manifest_parser.py
+index 0756426..940921b 100644
+--- a/api/services/shipyard/manifest_parser.py
++++ b/api/services/shipyard/manifest_parser.py
+@@ -23,6 +23,7 @@ from zipfile import BadZipFile
+ from openpyxl import load_workbook
+ from openpyxl.utils.exceptions import InvalidFileException
+ 
++from services.shipyard.tag_suffixes import TagSuffixError, normalize_tag_suffix
+ from services.shipyard.xlsx_security import XlsxSecurityError, validate_xlsx_archive
+ 
+ MAX_SCAN_ROWS = 5000
+@@ -47,6 +48,8 @@ HEADER_ALIASES = {
+     "cargo_category": ("螺丝", "货物类别", "备注"),
+     "unit": ("单位",),
+     "item_spec": ("型号规格", "规格型号", "型号"),
++    "expected_pallet_count": ("预计托盘数", "预计托数", "托数"),
++    "expected_tag_suffixes": ("托盘后缀", "吊牌后缀", "托盘清单"),
+ }
+ 
+ 
+@@ -66,6 +69,8 @@ class ParsedInboundLine:
+     item_spec: str | None
+     unit: str
+     declared_quantity: Decimal
++    expected_pallet_count: int | None
++    expected_tag_suffixes: tuple[str, ...]
+     raw_data: dict[str, Any]
+ 
+ 
+@@ -145,6 +150,26 @@ def _json_value(value: Any) -> Any:
+     return str(value)
+ 
+ 
++def _parse_suffixes(value: Any) -> tuple[list[str], str | None]:
++    text = _to_text(value)
++    if not text:
++        return [], None
++    parts = [item.strip() for item in re.split(r"[,，、;；\s]+", text) if item.strip()]
++    if not parts:
++        return [], None
++    normalized: list[str] = []
++    for part in parts:
++        try:
++            suffix = normalize_tag_suffix(part)
++        except TagSuffixError as exc:
++            return [], f"托盘后缀格式无效：{part}（{exc}）"
++        assert suffix is not None
++        normalized.append(suffix)
++    if len(set(normalized)) != len(normalized):
++        return [], "托盘后缀存在重复"
++    return normalized, None
++
++
+ def _cell(values: tuple[Any, ...], index: int | None) -> Any:
+     if index is None or index >= len(values):
+         return None
+@@ -310,6 +335,55 @@ def _parse_business_row(
+             }
+         ]
+ 
++    suffixes, suffix_error = _parse_suffixes(
++        _cell(values, mapping.get("expected_tag_suffixes"))
++    )
++    if suffix_error:
++        return None, [
++            {
++                "code": "INVALID_TAG_SUFFIXES",
++                "excel_row": excel_row,
++                "ship_no": ship_no,
++                "message": suffix_error,
++            }
++        ]
++
++    count_raw = _cell(values, mapping.get("expected_pallet_count"))
++    expected_pallet_count = None
++    if _to_text(count_raw) is not None:
++        count_decimal = _to_decimal(count_raw)
++        if (
++            count_decimal is None
++            or count_decimal <= 0
++            or count_decimal != count_decimal.to_integral_value()
++        ):
++            return None, [
++                {
++                    "code": "INVALID_EXPECTED_PALLET_COUNT",
++                    "excel_row": excel_row,
++                    "ship_no": ship_no,
++                    "message": "预计托盘数必须为正整数",
++                }
++            ]
++        expected_pallet_count = int(count_decimal)
++    if suffixes and expected_pallet_count is None:
++        expected_pallet_count = len(suffixes)
++    if (
++        suffixes
++        and expected_pallet_count is not None
++        and len(suffixes) != expected_pallet_count
++    ):
++        return None, [
++            {
++                "code": "PALLET_SUFFIX_COUNT_MISMATCH",
++                "excel_row": excel_row,
++                "ship_no": ship_no,
++                "expected_pallet_count": expected_pallet_count,
++                "suffix_count": len(suffixes),
++                "message": "托盘后缀数量与预计托盘数不一致",
++            }
++        ]
++
+     source_row_no = serial or str(excel_row)
+     if source_row_no in seen_source_rows:
+         return None, [
+@@ -358,6 +432,8 @@ def _parse_business_row(
+         item_spec=_to_text(_cell(values, mapping.get("item_spec"))),
+         unit=_to_text(_cell(values, mapping.get("unit"))) or "件",
+         declared_quantity=declared_quantity,
++        expected_pallet_count=expected_pallet_count,
++        expected_tag_suffixes=tuple(suffixes),
+         raw_data=raw_data,
+     )
+     return line, []
+diff --git a/api/services/shipyard/manifest_service.py b/api/services/shipyard/manifest_service.py
+index 868b1b1..33fe5d4 100644
+--- a/api/services/shipyard/manifest_service.py
++++ b/api/services/shipyard/manifest_service.py
+@@ -220,6 +220,7 @@ def _manifest_lines(db, manifest_id: str):
+                    engineering_no, production_drawing_no, drawing_name,
+                    manufacturer_name, material_code, delivery_note_no, po_no,
+                    item_name, item_spec, unit, declared_quantity,
++                   expected_pallet_count, expected_tag_suffixes,
+                    assigned_bin_id, raw_data, status, created_at, updated_at
+               FROM shipyard_inbound_lines
+              WHERE manifest_id = :manifest_id
+@@ -310,6 +311,8 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
+                 "item_spec": line.item_spec,
+                 "unit": line.unit,
+                 "declared_quantity": _decimal_text(line.declared_quantity),
++                "expected_pallet_count": line.expected_pallet_count,
++                "expected_tag_suffixes": list(line.expected_tag_suffixes),
+                 "assigned_bin_id": line.assigned_bin_id,
+                 "suggested_bin": (
+                     {
+@@ -334,7 +337,8 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
+             """
+             SELECT t.ticket_id, t.ticket_no, t.inbound_line_id,
+                    t.declared_quantity, t.received_quantity,
+-                   t.on_hand_quantity, t.assigned_bin_id,
++                   t.on_hand_quantity, t.expected_pallet_count,
++                   t.expected_tag_suffixes, t.assigned_bin_id,
+                    t.location_path_snapshot, t.stock_lot_number, t.status
+                    , t.shortage_status, t.part_index, t.split_from_ticket_id,
+                    (
+@@ -362,6 +366,8 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
+             "short_quantity": _decimal_text(
+                 max(ticket.declared_quantity - ticket.received_quantity, Decimal(0))
+             ),
++            "expected_pallet_count": ticket.expected_pallet_count,
++            "expected_tag_suffixes": list(ticket.expected_tag_suffixes or []),
+             "assigned_bin_id": ticket.assigned_bin_id,
+             "location_path_snapshot": ticket.location_path_snapshot,
+             "stock_lot_number": ticket.stock_lot_number,
+@@ -628,14 +634,17 @@ def create_manifest_preview(
+                      engineering_no, production_drawing_no, drawing_name,
+                      manufacturer_name, material_code, delivery_note_no, po_no,
+                      item_name,
+-                     item_spec, unit, declared_quantity, raw_data, status)
++                     item_spec, unit, declared_quantity,
++                     expected_pallet_count, expected_tag_suffixes,
++                     raw_data, status)
+                 VALUES
+                     (:manifest_id, :source_row_no, :source_row_hash, :ship_no,
+                      :engineering_no, :production_drawing_no, :drawing_name,
+                      :manufacturer_name, :material_code, :delivery_note_no,
+                      :po_no, :item_name,
+-                     :item_spec, :unit, :declared_quantity, :raw_data,
+-                     :pending_status)
++                     :item_spec, :unit, :declared_quantity,
++                     :expected_pallet_count, :expected_tag_suffixes,
++                     :raw_data, :pending_status)
+                 """
+             ),
+             {
+@@ -654,6 +663,8 @@ def create_manifest_preview(
+                 "item_spec": line.item_spec,
+                 "unit": line.unit,
+                 "declared_quantity": line.declared_quantity,
++                "expected_pallet_count": line.expected_pallet_count,
++                "expected_tag_suffixes": list(line.expected_tag_suffixes),
+                 "raw_data": Json(line.raw_data),
+                 "pending_status": SHIPYARD_LINE_PENDING,
+             },
+@@ -702,7 +713,8 @@ def confirm_manifest(db, *, manifest_id: str, confirmed_by: str) -> dict[str, An
+             """
+             SELECT line_id, source_row_no, ship_no, engineering_no,
+                    production_drawing_no, manufacturer_name,
+-                   item_name, declared_quantity, assigned_bin_id
++                   item_name, declared_quantity, assigned_bin_id,
++                   expected_pallet_count, expected_tag_suffixes
+               FROM shipyard_inbound_lines
+              WHERE manifest_id = :manifest_id
+              ORDER BY source_row_no
+@@ -763,12 +775,14 @@ def confirm_manifest(db, *, manifest_id: str, confirmed_by: str) -> dict[str, An
+                 """
+                 INSERT INTO shipyard_cargo_tickets
+                     (ticket_no, inbound_line_id, declared_quantity,
+-                     received_quantity, assigned_bin_id,
++                     received_quantity, expected_pallet_count,
++                     expected_tag_suffixes, assigned_bin_id,
+                      location_path_snapshot, stock_lot_number, status,
+                      created_by)
+                 VALUES
+                     (:ticket_no, :inbound_line_id, :declared_quantity,
+-                     0, :assigned_bin_id, :location_path_snapshot,
++                     0, :expected_pallet_count, :expected_tag_suffixes,
++                     :assigned_bin_id, :location_path_snapshot,
+                      :stock_lot_number, :ticket_status, :created_by)
+                 RETURNING ticket_id, ticket_no
+                 """
+@@ -777,6 +791,8 @@ def confirm_manifest(db, *, manifest_id: str, confirmed_by: str) -> dict[str, An
+                 "ticket_no": ticket_no,
+                 "inbound_line_id": line.line_id,
+                 "declared_quantity": line.declared_quantity,
++                "expected_pallet_count": line.expected_pallet_count,
++                "expected_tag_suffixes": list(line.expected_tag_suffixes),
+                 "assigned_bin_id": zone.bin_id,
+                 "location_path_snapshot": location_path,
+                 "stock_lot_number": stock_lot_number,
+diff --git a/api/services/shipyard/pallet_plan_service.py b/api/services/shipyard/pallet_plan_service.py
+new file mode 100644
+index 0000000..62df6c9
+--- /dev/null
++++ b/api/services/shipyard/pallet_plan_service.py
+@@ -0,0 +1,193 @@
++"""Manual maintenance of a cargo ticket's inbound pallet plan (B94).
++
++Only the two expected-plan fields change. Stock, receipts, pallet rows and the
++ticket status are deliberately untouched; the plan is a receipt hint.
++"""
++
++from __future__ import annotations
++
++from typing import Any
++
++from sqlalchemy import text
++
++from constants import (
++    ACTION_SHIPYARD_TICKET_PALLET_PLAN_UPDATED,
++    SHIPYARD_TICKET_EXPECTED,
++    SHIPYARD_TICKET_PARTIAL,
++)
++from services.audit_service import write_audit_log
++from services.shipyard.errors import (
++    ShipyardValidationError,
++    TicketNotFoundError,
++    TicketStateError,
++)
++from services.shipyard.inventory_query_service import get_ticket
++from services.shipyard.tag_suffixes import TagSuffixError, normalize_tag_suffix
++
++PALLET_PLAN_ALLOWED_STATUSES = (SHIPYARD_TICKET_EXPECTED, SHIPYARD_TICKET_PARTIAL)
++
++
++def _normalize_suffixes(values: list[str]) -> list[str]:
++    normalized: list[str] = []
++    for value in values:
++        try:
++            suffix = normalize_tag_suffix(value)
++        except TagSuffixError as exc:
++            raise ShipyardValidationError(
++                "预计托盘后缀格式无效", {"tag_suffix": value}
++            ) from exc
++        if suffix is None:
++            raise ShipyardValidationError(
++                "预计托盘后缀不能为空", {"tag_suffix": value}
++            )
++        normalized.append(suffix)
++    if len(set(normalized)) != len(normalized):
++        raise ShipyardValidationError(
++            "预计托盘后缀存在重复",
++            {"expected_tag_suffixes": normalized},
++        )
++    return normalized
++
++
++def update_ticket_pallet_plan(
++    db,
++    *,
++    warehouse_id: int,
++    ticket_id: str,
++    expected_pallet_count: int | None,
++    expected_tag_suffixes: list[str],
++    updated_by: str,
++) -> dict[str, Any]:
++    ticket = db.execute(
++        text(
++            """
++            SELECT t.ticket_id, t.ticket_no, t.status,
++                   t.expected_pallet_count, t.expected_tag_suffixes,
++                   m.warehouse_id
++              FROM shipyard_cargo_tickets t
++              JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++              JOIN shipyard_inbound_manifests m
++                ON m.manifest_id = l.manifest_id
++             WHERE t.ticket_id = :ticket_id
++               AND m.warehouse_id = :warehouse_id
++             FOR UPDATE OF t
++            """
++        ),
++        {"ticket_id": ticket_id, "warehouse_id": warehouse_id},
++    ).fetchone()
++    if ticket is None:
++        raise TicketNotFoundError("票货不存在")
++    if ticket.status not in PALLET_PLAN_ALLOWED_STATUSES:
++        raise TicketStateError(
++            "当前票货状态不允许维护预计托盘",
++            {
++                "ticket_id": str(ticket.ticket_id),
++                "status": ticket.status,
++                "allowed_statuses": list(PALLET_PLAN_ALLOWED_STATUSES),
++            },
++        )
++
++    normalized = _normalize_suffixes(list(expected_tag_suffixes))
++    if expected_pallet_count is not None:
++        if expected_pallet_count <= 0:
++            raise ShipyardValidationError(
++                "预计托盘数必须为正整数",
++                {"expected_pallet_count": expected_pallet_count},
++            )
++        if normalized and len(normalized) != expected_pallet_count:
++            raise ShipyardValidationError(
++                "托盘后缀数量与预计托盘数不一致",
++                {
++                    "expected_pallet_count": expected_pallet_count,
++                    "suffix_count": len(normalized),
++                },
++            )
++
++    registered_suffixes = {
++        row.tag_suffix
++        for row in db.execute(
++            text(
++                """
++                SELECT tag_suffix
++                  FROM shipyard_pallet_units
++                 WHERE ticket_id = :ticket_id
++                """
++            ),
++            {"ticket_id": ticket_id},
++        ).fetchall()
++        if row.tag_suffix
++    }
++    missing_registered = sorted(registered_suffixes - set(normalized))
++    if missing_registered:
++        raise ShipyardValidationError(
++            "预计托盘后缀清单必须包含已登记托盘后缀",
++            {
++                "ticket_id": str(ticket.ticket_id),
++                "missing_tag_suffixes": missing_registered,
++                "registered_tag_suffixes": sorted(registered_suffixes),
++            },
++        )
++    registered_pallet_count = int(
++        db.execute(
++            text(
++                """
++                SELECT COUNT(*)::int
++                  FROM shipyard_pallet_units
++                 WHERE ticket_id = :ticket_id
++                """
++            ),
++            {"ticket_id": ticket_id},
++        ).scalar_one()
++    )
++    if (
++        expected_pallet_count is not None
++        and expected_pallet_count < registered_pallet_count
++    ):
++        raise ShipyardValidationError(
++            "预计托盘数不能小于已登记托盘数",
++            {
++                "ticket_id": str(ticket.ticket_id),
++                "expected_pallet_count": expected_pallet_count,
++                "registered_pallet_count": registered_pallet_count,
++            },
++        )
++
++    old_pallet_count = ticket.expected_pallet_count
++    old_suffixes = list(ticket.expected_tag_suffixes or [])
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_cargo_tickets
++               SET expected_pallet_count = :expected_pallet_count,
++                   expected_tag_suffixes = :expected_tag_suffixes,
++                   updated_at = NOW()
++             WHERE ticket_id = :ticket_id
++            """
++        ),
++        {
++            "ticket_id": ticket_id,
++            "expected_pallet_count": expected_pallet_count,
++            "expected_tag_suffixes": normalized,
++        },
++    )
++    write_audit_log(
++        db,
++        action_type=ACTION_SHIPYARD_TICKET_PALLET_PLAN_UPDATED,
++        entity_type="shipyard_cargo_ticket",
++        entity_id=0,
++        user_id=updated_by,
++        warehouse_id=warehouse_id,
++        details={
++            "ticket_id": str(ticket.ticket_id),
++            "ticket_no": ticket.ticket_no,
++            "old_expected_pallet_count": old_pallet_count,
++            "old_expected_tag_suffixes": old_suffixes,
++            "new_expected_pallet_count": expected_pallet_count,
++            "new_expected_tag_suffixes": normalized,
++        },
++    )
++    db.commit()
++    payload = get_ticket(db, warehouse_id=warehouse_id, ticket_id=ticket_id)
++    if payload is None:  # pragma: no cover - defensive, row was just updated
++        raise TicketNotFoundError("票货不存在")
++    return {"ticket": payload}
+diff --git a/api/services/shipyard/receipt_service.py b/api/services/shipyard/receipt_service.py
+index 97fb6eb..41dcf9b 100644
+--- a/api/services/shipyard/receipt_service.py
++++ b/api/services/shipyard/receipt_service.py
+@@ -62,6 +62,7 @@ from services.shipyard.label_recognition_service import (
+ )
+ from services.shipyard.manifest_service import get_manifest_payload
+ from services.shipyard.photo_watermark import watermark_photo
++from services.shipyard.tag_suffixes import TagSuffixError, normalize_tag_suffix
+ from services.shipyard.ticket_split_service import (
+     apply_ticket_splits,
+     plan_ticket_splits,
+@@ -95,26 +96,10 @@ def _decimal_text(value: Decimal | int | str) -> str:
+ 
+ 
+ def _normalize_suffix(value: str | None) -> str | None:
+-    text = (value or "").strip()
+-    if not text:
+-        return None
+-    parts = text.split("-")
+-    if len(parts) != 2 or not all(part.isdigit() for part in parts):
+-        raise PalletValidationError(
+-            "托盘后缀必须使用 1-1、1-2 这样的格式",
+-            {"tag_suffix": value},
+-        )
+-    if any(int(part) <= 0 for part in parts):
+-        raise PalletValidationError(
+-            "托盘后缀序号必须大于 0",
+-            {"tag_suffix": value},
+-        )
+-    if len(text) > 32:
+-        raise PalletValidationError(
+-            "托盘后缀不能超过 32 个字符",
+-            {"tag_suffix": value},
+-        )
+-    return text
++    try:
++        return normalize_tag_suffix(value)
++    except TagSuffixError as exc:
++        raise PalletValidationError(str(exc), {"tag_suffix": value}) from exc
+ 
+ 
+ def _ticket_context(db, ticket_id: str, *, for_update: bool = False):
+@@ -125,6 +110,7 @@ def _ticket_context(db, ticket_id: str, *, for_update: bool = False):
+         SELECT t.ticket_id, t.ticket_no, t.inbound_line_id, t.item_id,
+                t.declared_quantity, t.received_quantity,
+                t.on_hand_quantity, t.expected_pallet_count,
++               t.expected_tag_suffixes,
+                t.assigned_bin_id, t.location_path_snapshot,
+                t.stock_lot_number, t.status, t.shortage_status,
+                t.shortage_note,
+@@ -207,6 +193,27 @@ def _normalized(value: str | None) -> str:
+     return (value or "").strip().casefold()
+ 
+ 
++def _expected_suffix_plan_mismatch(context, suffix: str | None) -> dict[str, Any] | None:
++    """Return a mismatch when a scanned suffix is outside the ticket plan.
++
++    An empty plan means "not configured" and never restricts scanning. Partial
++    receipts do not require every planned suffix to arrive yet; this only
++    rejects a suffix that is not on the plan at all (B94).
++    """
++
++    expected = list(context.expected_tag_suffixes or [])
++    if not expected or suffix is None or suffix in expected:
++        return None
++    return {
++        "field": "tag_suffix",
++        "expected": expected,
++        "actual": suffix,
++        "reason": "NOT_IN_PALLET_PLAN",
++        "message": "托盘后缀不在清单预计清单内",
++        "unexpected_tag_suffixes": [suffix],
++    }
++
++
+ def _scan_field_mismatches(
+     context,
+     scan,
+@@ -273,6 +280,11 @@ def _scan_field_mismatches(
+                     "reason": "MISMATCH",
+                 }
+             )
++    suffix_plan_mismatch = _expected_suffix_plan_mismatch(
++        context, getattr(scan, "tag_suffix", None)
++    )
++    if suffix_plan_mismatch:
++        mismatches.append(suffix_plan_mismatch)
+     if scan.label_quantity is not None and (
+         scan.label_quantity != context.declared_quantity
+     ):
+@@ -333,14 +345,30 @@ def _validate_scan_fields(
+         require_expected_present=require_expected_present,
+     )
+     if mismatches:
+-        raise PalletValidationError(
+-            "吊牌字段与票货或清单不一致",
+-            {
+-                "ticket_id": str(context.ticket_id),
+-                "tag_suffix": suffix,
+-                "mismatches": mismatches,
+-            },
++        plan_mismatch = next(
++            (
++                item
++                for item in mismatches
++                if item.get("reason") == "NOT_IN_PALLET_PLAN"
++            ),
++            None,
+         )
++        details: dict[str, Any] = {
++            "ticket_id": str(context.ticket_id),
++            "tag_suffix": suffix,
++            "mismatches": mismatches,
++        }
++        if plan_mismatch is not None:
++            details["missing_tag_suffixes"] = []
++            details["unexpected_tag_suffixes"] = plan_mismatch.get(
++                "unexpected_tag_suffixes", []
++            )
++        message = (
++            "托盘后缀不在清单预计清单内"
++            if plan_mismatch is not None and len(mismatches) == 1
++            else "吊牌字段与票货或清单不一致"
++        )
++        raise PalletValidationError(message, details)
+     return suffix
+ 
+ 
+@@ -581,6 +609,7 @@ def _ticket_payload(context) -> dict[str, Any]:
+         "received_quantity": _decimal_text(context.received_quantity),
+         "on_hand_quantity": _decimal_text(context.on_hand_quantity),
+         "expected_pallet_count": context.expected_pallet_count,
++        "expected_tag_suffixes": list(context.expected_tag_suffixes or []),
+         "pallet_count": context.pallet_count,
+         "short_quantity": _decimal_text(short_quantity),
+         "assigned_bin_id": context.assigned_bin_id,
+@@ -1348,6 +1377,37 @@ def confirm_ticket_receipt(
+                 "resulting_pallet_count": total_pallet_count,
+             },
+         )
++    expected_suffixes = set(context.expected_tag_suffixes or [])
++    if expected_suffixes and new_received >= context.declared_quantity:
++        registered_suffixes = set(
++            db.execute(
++                text(
++                    """
++                    SELECT tag_suffix
++                      FROM shipyard_pallet_units
++                     WHERE ticket_id = :ticket_id
++                       AND tag_suffix IS NOT NULL
++                    """
++                ),
++                {"ticket_id": ticket_id},
++            ).scalars()
++        )
++        resulting_suffixes = registered_suffixes | {
++            suffix for suffix in suffixes if suffix
++        }
++        if resulting_suffixes != expected_suffixes:
++            missing_suffixes = sorted(expected_suffixes - resulting_suffixes)
++            unexpected_suffixes = sorted(resulting_suffixes - expected_suffixes)
++            raise PalletValidationError(
++                "整票数量已到齐，但托盘后缀与预计清单不一致",
++                {
++                    "ticket_id": ticket_id,
++                    "expected_tag_suffixes": sorted(expected_suffixes),
++                    "resulting_tag_suffixes": sorted(resulting_suffixes),
++                    "missing_tag_suffixes": missing_suffixes,
++                    "unexpected_tag_suffixes": unexpected_suffixes,
++                },
++            )
+     if (
+         context.expected_pallet_count is not None
+         and new_received >= context.declared_quantity
+diff --git a/api/services/shipyard/tag_suffixes.py b/api/services/shipyard/tag_suffixes.py
+new file mode 100644
+index 0000000..30d4b5c
+--- /dev/null
++++ b/api/services/shipyard/tag_suffixes.py
+@@ -0,0 +1,33 @@
++"""Shared pallet tag-suffix normalization (B94).
++
++The inbound manifest parser, the manual pallet-plan endpoint and the receipt
++checks must agree on what a valid suffix looks like. The rules mirror the
++historical receipt normalization: two positive integer parts separated by a
++single hyphen (``1-1``), at most 32 characters after stripping whitespace.
++"""
++
++from __future__ import annotations
++
++
++class TagSuffixError(ValueError):
++    """A suffix fails the shared format rule."""
++
++
++def normalize_tag_suffix(value: str | None) -> str | None:
++    """Return the stripped suffix, ``None`` for blank input, or raise.
++
++    The stored spelling is kept exactly as entered (digits only, so there is
++    no case to fold); only surrounding whitespace is removed.
++    """
++
++    text = (value or "").strip()
++    if not text:
++        return None
++    parts = text.split("-")
++    if len(parts) != 2 or not all(part.isdigit() for part in parts):
++        raise TagSuffixError("托盘后缀必须使用 1-1、1-2 这样的格式")
++    if any(int(part) <= 0 for part in parts):
++        raise TagSuffixError("托盘后缀序号必须大于 0")
++    if len(text) > 32:
++        raise TagSuffixError("托盘后缀不能超过 32 个字符")
++    return text
+diff --git a/api/services/shipyard/ticket_move_service.py b/api/services/shipyard/ticket_move_service.py
+index 15aec1f..f2f14d7 100644
+--- a/api/services/shipyard/ticket_move_service.py
++++ b/api/services/shipyard/ticket_move_service.py
+@@ -8,6 +8,7 @@ audit entry.
+ 
+ from __future__ import annotations
+ 
++from decimal import Decimal
+ from typing import Any
+ 
+ from sqlalchemy import text
+@@ -15,6 +16,7 @@ from sqlalchemy import text
+ from constants import (
+     ACTION_SHIPYARD_TICKET_MOVED,
+     SHIPYARD_MANIFEST_VOID,
++    SHIPYARD_PALLET_STORED,
+     SHIPYARD_TICKET_IN_STOCK,
+     SHIPYARD_TICKET_PARTIAL,
+ )
+@@ -49,6 +51,37 @@ _MAPPED_SHIPS_COLUMN = """
+        ) AS mapped_ship_nos
+ """
+ 
++# B94: a bin is occupied by tickets that still have stock on hand. Only their
++# STORED pallets count; quantities come from the ticket rows, not pallets.
++_OCCUPANCY_COLUMNS = """
++       (SELECT COUNT(*)::int
++          FROM shipyard_cargo_tickets t
++          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++          JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
++         WHERE t.assigned_bin_id = b.bin_id
++           AND t.on_hand_quantity > 0
++           AND m.warehouse_id = :warehouse_id
++           AND m.status <> :void_status) AS ticket_count,
++       (SELECT COUNT(*)::int
++          FROM shipyard_pallet_units p
++          JOIN shipyard_cargo_tickets t ON t.ticket_id = p.ticket_id
++          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++          JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
++         WHERE t.assigned_bin_id = b.bin_id
++           AND t.on_hand_quantity > 0
++           AND p.status = :stored_status
++           AND m.warehouse_id = :warehouse_id
++           AND m.status <> :void_status) AS pallet_count,
++       (SELECT COALESCE(SUM(t.on_hand_quantity), 0)
++          FROM shipyard_cargo_tickets t
++          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++          JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
++         WHERE t.assigned_bin_id = b.bin_id
++           AND t.on_hand_quantity > 0
++           AND m.warehouse_id = :warehouse_id
++           AND m.status <> :void_status) AS on_hand_quantity
++"""
++
+ _MOVE_SELECT = """
+ SELECT m.move_id, m.warehouse_id, m.ticket_id,
+        m.from_bin_id, m.to_bin_id,
+@@ -69,8 +102,14 @@ def _location_path(zone_code: Any, bin_code: Any) -> str:
+     return " / ".join(dict.fromkeys(parts))
+ 
+ 
+-def _bin_payload(row) -> dict[str, Any]:
+-    return {
++def _decimal_text(value: Any) -> str:
++    if value is None:
++        return "0.000"
++    return format(Decimal(str(value)), ".3f")
++
++
++def _bin_payload(row, *, include_occupancy: bool = False) -> dict[str, Any]:
++    payload = {
+         "bin_id": row.bin_id,
+         "bin_code": row.bin_code,
+         "zone_id": row.zone_id,
+@@ -81,6 +120,15 @@ def _bin_payload(row) -> dict[str, Any]:
+         "location_path": _location_path(row.zone_code, row.bin_code),
+         "mapped_ship_nos": list(row.mapped_ship_nos or []),
+     }
++    if include_occupancy:
++        payload.update(
++            {
++                "ticket_count": int(row.ticket_count or 0),
++                "pallet_count": int(row.pallet_count or 0),
++                "on_hand_quantity": _decimal_text(row.on_hand_quantity),
++            }
++        )
++    return payload
+ 
+ 
+ def _move_payload(row) -> dict[str, Any]:
+@@ -99,7 +147,11 @@ def _move_payload(row) -> dict[str, Any]:
+ 
+ 
+ def _query_bins(
+-    db, *, warehouse_id: int, include_inactive: bool
++    db,
++    *,
++    warehouse_id: int,
++    include_inactive: bool,
++    include_occupancy: bool = False,
+ ) -> list[dict[str, Any]]:
+     """Bins of one warehouse; inactive zones are always excluded."""
+ 
+@@ -107,11 +159,13 @@ def _query_bins(
+     active_filter = "" if include_inactive else (
+         "   AND COALESCE(b.is_active, TRUE) = TRUE\n"
+     )
++    occupancy = ("," + _OCCUPANCY_COLUMNS) if include_occupancy else ""
+     query = (
+         "SELECT\n"  # nosec B608
+         + _BIN_COLUMNS
+         + ","
+         + _MAPPED_SHIPS_COLUMN
++        + occupancy
+         + "  FROM bins b\n"
+         "  JOIN zones z ON z.zone_id = b.zone_id\n"
+         " WHERE b.warehouse_id = :warehouse_id\n"
+@@ -119,10 +173,18 @@ def _query_bins(
+         + active_filter
+         + " ORDER BY z.zone_code, b.bin_code, b.bin_id\n"
+     )
+-    rows = db.execute(
+-        text(query), {"warehouse_id": warehouse_id}
+-    ).fetchall()
+-    return [_bin_payload(row) for row in rows]
++    params: dict[str, Any] = {"warehouse_id": warehouse_id}
++    if include_occupancy:
++        params.update(
++            {
++                "void_status": SHIPYARD_MANIFEST_VOID,
++                "stored_status": SHIPYARD_PALLET_STORED,
++            }
++        )
++    rows = db.execute(text(query), params).fetchall()
++    return [
++        _bin_payload(row, include_occupancy=include_occupancy) for row in rows
++    ]
+ 
+ 
+ def list_bins(
+@@ -135,11 +197,77 @@ def list_bins(
+ 
+     return {
+         "bins": _query_bins(
+-            db, warehouse_id=warehouse_id, include_inactive=include_inactive
++            db,
++            warehouse_id=warehouse_id,
++            include_inactive=include_inactive,
++            include_occupancy=True,
+         )
+     }
+ 
+ 
++def get_bin_detail(
++    db,
++    *,
++    warehouse_id: int,
++    bin_id: int,
++) -> dict[str, Any] | None:
++    """One bin with live occupancy and the tickets that occupy it (B94)."""
++
++    row = db.execute(
++        text(
++            "SELECT\n"  # nosec B608
++            + _BIN_COLUMNS
++            + ","
++            + _MAPPED_SHIPS_COLUMN
++            + ","
++            + _OCCUPANCY_COLUMNS
++            + "  FROM bins b\n"
++            "  JOIN zones z ON z.zone_id = b.zone_id\n"
++            " WHERE b.bin_id = :bin_id\n"
++            "   AND b.warehouse_id = :warehouse_id\n"
++        ),
++        {
++            "bin_id": bin_id,
++            "warehouse_id": warehouse_id,
++            "void_status": SHIPYARD_MANIFEST_VOID,
++            "stored_status": SHIPYARD_PALLET_STORED,
++        },
++    ).fetchone()
++    if row is None:
++        return None
++    ticket_ids = db.execute(
++        text(
++            """
++            SELECT t.ticket_id
++              FROM shipyard_cargo_tickets t
++              JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++              JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
++             WHERE t.assigned_bin_id = :bin_id
++               AND t.on_hand_quantity > 0
++               AND m.warehouse_id = :warehouse_id
++               AND m.status <> :void_status
++             ORDER BY t.ticket_no
++            """
++        ),
++        {
++            "bin_id": bin_id,
++            "warehouse_id": warehouse_id,
++            "void_status": SHIPYARD_MANIFEST_VOID,
++        },
++    ).scalars().all()
++    tickets = []
++    for ticket_id in ticket_ids:
++        payload = get_ticket(
++            db, warehouse_id=warehouse_id, ticket_id=str(ticket_id)
++        )
++        if payload is not None:
++            tickets.append(payload)
++    return {
++        "bin": _bin_payload(row, include_occupancy=True),
++        "tickets": tickets,
++    }
++
++
+ def list_receiving_bins(db, *, warehouse_id: int) -> dict[str, Any]:
+     """Bins a receiver may put cargo into (B43).
+ 
+diff --git a/api/tests/shipyard/helpers.py b/api/tests/shipyard/helpers.py
+index 6e00322..596aa71 100644
+--- a/api/tests/shipyard/helpers.py
++++ b/api/tests/shipyard/helpers.py
+@@ -127,6 +127,8 @@ def single_line_manifest_bytes(
+     material_code=None,
+     item_name="舾装件",
+     item_spec=None,
++    expected_pallet_count=None,
++    expected_tag_suffixes=None,
+ ):
+     headers = ["序号", "船号", "品名", "图号", "图名", "件数"]
+     values = ["1", ship_no, item_name, drawing, "制作图A", quantity]
+@@ -136,6 +138,12 @@ def single_line_manifest_bytes(
+     if item_spec is not None:
+         headers.insert(-1, "型号规格")
+         values.insert(-1, item_spec)
++    if expected_pallet_count is not None:
++        headers.append("预计托盘数")
++        values.append(expected_pallet_count)
++    if expected_tag_suffixes is not None:
++        headers.append("托盘后缀")
++        values.append(expected_tag_suffixes)
+     return workbook_bytes(
+         [
+             [manufacturer],
+diff --git a/api/tests/shipyard/test_inbound_pallet_plan.py b/api/tests/shipyard/test_inbound_pallet_plan.py
+new file mode 100644
+index 0000000..5dafb42
+--- /dev/null
++++ b/api/tests/shipyard/test_inbound_pallet_plan.py
+@@ -0,0 +1,769 @@
++"""Inbound pallet plan, receipt suffix checks and bin occupancy (B94)."""
++
++from __future__ import annotations
++
++import uuid
++from io import BytesIO
++
++import pytest
++from db_test_context import get_raw_connection
++from shipyard.helpers import (
++    PNG_BYTES,
++    confirm_manifest,
++    create_binding,
++    create_zone_mapping,
++    single_line_manifest_bytes,
++    upload_manifest,
++    workbook_bytes,
++)
++
++from services.shipyard import receipt_service
++from services.shipyard.label_ocr import LabelOcrResult
++from services.shipyard.manifest_parser import ManifestParseError, parse_inbound_workbook
++
++RECEIPTS_URL = "/api/shipyard/inbound/tickets/{ticket_id}/receipts"
++PALLET_PLAN_URL = "/api/shipyard/inbound/tickets/{ticket_id}/pallet-plan"
++BINS_URL = "/api/shipyard/inventory/bins"
++BIN_DETAIL_URL = "/api/shipyard/inventory/bins/{bin_id}"
++
++
++def _sql(query, params=None):
++    connection = get_raw_connection()
++    cursor = connection.cursor()
++    cursor.execute(query, params)
++    rows = cursor.fetchall() if cursor.description is not None else []
++    cursor.close()
++    return rows
++
++
++def _login(client, username, password):
++    response = client.post(
++        "/api/auth/login",
++        json={"username": username, "password": password},
++    )
++    assert response.status_code == 200, response.get_json()
++    return {"Authorization": f"Bearer {response.get_json()['token']}"}
++
++
++def _create_role_user(client, admin_headers, *, role, page_keys, warehouse_ids):
++    username = f"plan-{uuid.uuid4().hex[:12]}"
++    password = "RoleDemo2026!"
++    created = client.post(
++        "/api/admin/users",
++        json={
++            "username": username,
++            "password": password,
++            "full_name": f"{role} pallet plan",
++            "role": role,
++            "warehouse_ids": warehouse_ids,
++        },
++        headers=admin_headers,
++    )
++    assert created.status_code == 201, created.get_json()
++    permissions = client.put(
++        f"/api/admin/users/{created.get_json()['user_id']}/permissions",
++        json={"page_keys": page_keys},
++        headers=admin_headers,
++    )
++    assert permissions.status_code == 200, permissions.get_json()
++    return _login(client, username, password)
++
++
++def _create_bin(warehouse_id):
++    suffix = uuid.uuid4().hex[:8].upper()
++    zone_code = f"ZP{suffix}"
++    bin_code = f"BP{suffix}"
++    zone_id = _sql(
++        """
++        INSERT INTO zones
++            (warehouse_id, zone_code, zone_name, zone_type, is_active)
++        VALUES (%s, %s, %s, 'STORAGE', TRUE)
++        RETURNING zone_id
++        """,
++        (warehouse_id, zone_code, f"{zone_code} 区域"),
++    )[0][0]
++    bin_id = _sql(
++        """
++        INSERT INTO bins
++            (zone_id, warehouse_id, bin_code, bin_barcode, bin_type,
++             is_active, external_id)
++        VALUES (%s, %s, %s, %s, 'Pickable', TRUE, gen_random_uuid())
++        RETURNING bin_id
++        """,
++        (zone_id, warehouse_id, bin_code, bin_code),
++    )[0][0]
++    return {"bin_id": bin_id, "bin_code": bin_code, "zone_code": zone_code}
++
++
++def _planned_ticket(
++    client,
++    headers,
++    ship_no,
++    *,
++    quantity=4,
++    expected_pallet_count=2,
++    expected_tag_suffixes="1-1、1-2",
++    material_code="MAT-PLAN",
++    item_name="船用支架",
++    item_spec="S-PLAN",
++):
++    create_binding(client, headers, ship_no, drawing="D-001")
++    create_zone_mapping(client, headers, ship_no)
++    preview = upload_manifest(
++        client,
++        headers,
++        single_line_manifest_bytes(
++            ship_no,
++            quantity=quantity,
++            material_code=material_code,
++            item_name=item_name,
++            item_spec=item_spec,
++            expected_pallet_count=expected_pallet_count,
++            expected_tag_suffixes=expected_tag_suffixes,
++        ),
++        manifest_no=f"IN-PLAN-{uuid.uuid4().hex[:10]}",
++    )
++    assert preview.status_code == 201, preview.get_json()
++    details = preview.get_json()
++    ticket = confirm_manifest(
++        client, headers, details["manifest"]["manifest_id"]
++    )["tickets"][0]
++    return details, ticket
++
++
++def _labels(ship_no, suffixes, *, quantity=4, material_code="MAT-PLAN"):
++    return [
++        LabelOcrResult(
++            provider="baidu",
++            raw_text="",
++            raw_lines=[],
++            fields={
++                "ship_no": ship_no,
++                "engineering_no": ship_no,
++                "production_drawing_no": "D-001",
++                "material_code": material_code,
++                "item_name": "船用支架",
++                "item_spec": "S-PLAN",
++                "batch_no": f"{ship_no}-BATCH-1",
++                "tag_suffix": suffix,
++                "label_quantity": str(quantity),
++            },
++            confidence=0.98,
++        )
++        for suffix in suffixes
++    ]
++
++
++def _recognize(client, headers, ticket_id, monkeypatch, labels):
++    monkeypatch.setattr(
++        receipt_service,
++        "recognize_label_image",
++        lambda _content: labels.pop(0),
++    )
++    evidence = []
++    responses = []
++    for index in range(len(labels)):
++        response = client.post(
++            f"/api/shipyard/inbound/tickets/{ticket_id}/label-recognition",
++            data={"file": (BytesIO(PNG_BYTES), f"label-{index}.png")},
++            content_type="multipart/form-data",
++            headers=headers,
++        )
++        assert response.status_code == 201, response.get_json()
++        data = response.get_json()
++        evidence.append(
++            {
++                "tag_suffix": data["recognized"]["tag_suffix"],
++                "label_recognition_id": data["recognition"]["recognition_id"],
++                "photo_id": data["photo"]["photo_id"],
++            }
++        )
++        responses.append(data)
++    return evidence, responses
++
++
++def _receipt(client, headers, ticket_id, *, quantity, evidence):
++    return client.post(
++        RECEIPTS_URL.format(ticket_id=ticket_id),
++        json={
++            "idempotency_key": f"receipt-{uuid.uuid4()}",
++            "received_quantity": quantity,
++            "client_device_id": "WX-TEST",
++            "pallets": evidence,
++        },
++        headers=headers,
++    )
++
++
++def _plan_rows(ship_no):
++    return workbook_bytes(
++        [
++            ["测试船舶配件有限公司"],
++            ["2026舾装件发货清单"],
++            [
++                "序号",
++                "船号",
++                "品名",
++                "图名",
++                "件数",
++                "预计托盘数",
++                "托盘后缀",
++            ],
++            ["1", ship_no, "舾装件", "制作图A", 4, 2, "1-1、1-2"],
++            ["2", ship_no, "舾装件", "制作图B", 3, None, "2-1、2-2"],
++        ]
++    )
++
++
++def test_inbound_parser_reads_optional_plan_and_derives_count():
++    parsed = parse_inbound_workbook(_plan_rows("HPLAN1"))
++    assert parsed.lines[0].expected_pallet_count == 2
++    assert parsed.lines[0].expected_tag_suffixes == ("1-1", "1-2")
++    # Suffix-only rows derive the count from the list.
++    assert parsed.lines[1].expected_pallet_count == 2
++    assert parsed.lines[1].expected_tag_suffixes == ("2-1", "2-2")
++
++    no_plan = workbook_bytes(
++        [
++            ["测试船舶配件有限公司"],
++            ["2026舾装件发货清单"],
++            ["序号", "船号", "品名", "图名", "件数"],
++            ["1", "HPLAN2", "舾装件", "制作图A", 4],
++        ]
++    )
++    parsed_no_plan = parse_inbound_workbook(no_plan)
++    assert parsed_no_plan.lines[0].expected_pallet_count is None
++    assert parsed_no_plan.lines[0].expected_tag_suffixes == ()
++
++
++@pytest.mark.parametrize(
++    ("count", "suffixes", "code"),
++    [
++        ("abc", "1-1", "INVALID_EXPECTED_PALLET_COUNT"),
++        (2, "1-0", "INVALID_TAG_SUFFIXES"),
++        (2, "1-1、1-1", "INVALID_TAG_SUFFIXES"),
++        (3, "1-1、1-2", "PALLET_SUFFIX_COUNT_MISMATCH"),
++    ],
++)
++def test_inbound_parser_rejects_invalid_plan_values(count, suffixes, code):
++    content = workbook_bytes(
++        [
++            ["测试船舶配件有限公司"],
++            ["2026舾装件发货清单"],
++            [
++                "序号",
++                "船号",
++                "品名",
++                "图名",
++                "件数",
++                "预计托盘数",
++                "托盘后缀",
++            ],
++            ["1", "HPLAN3", "舾装件", "制作图A", 4, count, suffixes],
++        ]
++    )
++    with pytest.raises(ManifestParseError) as exc_info:
++        parse_inbound_workbook(content)
++    assert exc_info.value.diagnostics[0]["code"] == code
++
++
++def test_preview_confirm_and_ticket_queries_expose_the_plan(client, auth_headers):
++    details, ticket = _planned_ticket(client, auth_headers, "HPLAN4")
++    assert details["lines"][0]["expected_pallet_count"] == 2
++    assert details["lines"][0]["expected_tag_suffixes"] == ["1-1", "1-2"]
++
++    manifest = client.get(
++        f"/api/shipyard/inbound/manifests/{details['manifest']['manifest_id']}",
++        headers=auth_headers,
++    )
++    assert manifest.status_code == 200, manifest.get_json()
++    manifest_ticket = manifest.get_json()["tickets"][0]
++    assert manifest_ticket["expected_pallet_count"] == 2
++    assert manifest_ticket["expected_tag_suffixes"] == ["1-1", "1-2"]
++
++    listing = client.get(
++        "/api/shipyard/inventory/tickets?warehouse_id=1",
++        headers=auth_headers,
++    )
++    assert listing.status_code == 200
++    listed = next(
++        item
++        for item in listing.get_json()["items"]
++        if item["ticket_id"] == ticket["ticket_id"]
++    )
++    assert listed["expected_pallet_count"] == 2
++    assert listed["expected_tag_suffixes"] == ["1-1", "1-2"]
++
++    detail = client.get(
++        f"/api/shipyard/inventory/tickets/{ticket['ticket_id']}"
++        "?warehouse_id=1",
++        headers=auth_headers,
++    )
++    assert detail.status_code == 200
++    assert detail.get_json()["expected_tag_suffixes"] == ["1-1", "1-2"]
++
++
++def test_pallet_plan_endpoint_updates_plan_without_touching_stock(
++    client, auth_headers
++):
++    _details, ticket = _planned_ticket(
++        client,
++        auth_headers,
++        "HPLAN5",
++        expected_pallet_count=None,
++        expected_tag_suffixes=None,
++    )
++    response = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json={
++            "expected_pallet_count": 2,
++            "expected_tag_suffixes": [" 1-1 ", "1-2"],
++        },
++        headers=auth_headers,
++    )
++    assert response.status_code == 200, response.get_json()
++    payload = response.get_json()["ticket"]
++    assert payload["expected_pallet_count"] == 2
++    assert payload["expected_tag_suffixes"] == ["1-1", "1-2"]
++    assert payload["status"] == "EXPECTED"
++    assert payload["declared_quantity"] == "4.000"
++    assert payload["received_quantity"] == "0.000"
++    assert payload["on_hand_quantity"] == "0.000"
++    assert payload["pallet_count"] == 0
++
++    audit = _sql(
++        """
++        SELECT details
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_TICKET_PALLET_PLAN_UPDATED'
++           AND details->>'ticket_id' = %s
++        """,
++        (ticket["ticket_id"],),
++    )
++    assert len(audit) == 1
++    details = audit[0][0]
++    assert details["ticket_no"] == ticket["ticket_no"]
++    assert details["old_expected_pallet_count"] is None
++    assert details["old_expected_tag_suffixes"] == []
++    assert details["new_expected_pallet_count"] == 2
++    assert details["new_expected_tag_suffixes"] == ["1-1", "1-2"]
++
++    invalid = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json={
++            "expected_pallet_count": 2,
++            "expected_tag_suffixes": ["1-1", "abc"],
++        },
++        headers=auth_headers,
++    )
++    assert invalid.status_code == 400
++    mismatch = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json={
++            "expected_pallet_count": 3,
++            "expected_tag_suffixes": ["1-1", "1-2"],
++        },
++        headers=auth_headers,
++    )
++    assert mismatch.status_code == 400
++
++
++def test_pallet_plan_permissions_and_status_guard(client, auth_headers):
++    _details, ticket = _planned_ticket(
++        client,
++        auth_headers,
++        "HPLAN6",
++        expected_pallet_count=None,
++        expected_tag_suffixes=None,
++    )
++    manager = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    body = {"expected_pallet_count": 2, "expected_tag_suffixes": ["1-1", "1-2"]}
++    ok = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json=body,
++        headers=manager,
++    )
++    assert ok.status_code == 200, ok.get_json()
++
++    no_page = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["dashboard"],
++        warehouse_ids=[1],
++    )
++    denied_page = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json=body,
++        headers=no_page,
++    )
++    assert denied_page.status_code == 403
++    assert denied_page.get_json()["error"] == "Permission denied"
++
++    receiver = _create_role_user(
++        client,
++        auth_headers,
++        role="RECEIVER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    denied_role = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json=body,
++        headers=receiver,
++    )
++    assert denied_role.status_code == 403
++    assert denied_role.get_json()["error"] == "role_forbidden"
++
++    other_warehouse_manager = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        warehouse_ids=[2],
++    )
++    denied_warehouse = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json=body,
++        headers=other_warehouse_manager,
++    )
++    assert denied_warehouse.status_code == 403
++    assert denied_warehouse.get_json()["error"] == "Access denied for this warehouse"
++
++    _sql(
++        "UPDATE shipyard_cargo_tickets SET status = 'IN_STOCK' WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )
++    state = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json=body,
++        headers=auth_headers,
++    )
++    assert state.status_code == 409
++    assert state.get_json()["error"] == "ticket_state_conflict"
++
++
++def test_pallet_plan_keeps_registered_pallets(client, auth_headers, monkeypatch):
++    ship_no = "HPLAN7"
++    _details, ticket = _planned_ticket(client, auth_headers, ship_no)
++    evidence, _ = _recognize(
++        client, auth_headers, ticket["ticket_id"], monkeypatch, _labels(ship_no, ("1-1",))
++    )
++    partial = _receipt(
++        client, auth_headers, ticket["ticket_id"], quantity=2, evidence=evidence
++    )
++    assert partial.status_code == 200, partial.get_json()
++    assert partial.get_json()["ticket"]["status"] == "PARTIAL"
++
++    missing = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json={"expected_pallet_count": 1, "expected_tag_suffixes": ["1-2"]},
++        headers=auth_headers,
++    )
++    assert missing.status_code == 400
++    assert missing.get_json()["error"] == "shipyard_validation_error"
++    assert "1-1" in missing.get_json()["missing_tag_suffixes"]
++
++    kept = client.put(
++        PALLET_PLAN_URL.format(ticket_id=ticket["ticket_id"]),
++        json={"expected_pallet_count": 1, "expected_tag_suffixes": ["1-1"]},
++        headers=auth_headers,
++    )
++    assert kept.status_code == 200, kept.get_json()
++
++
++def test_receipt_rejects_suffix_outside_plan(client, auth_headers, monkeypatch):
++    ship_no = "HPLAN8"
++    _details, ticket = _planned_ticket(client, auth_headers, ship_no)
++    evidence, responses = _recognize(
++        client, auth_headers, ticket["ticket_id"], monkeypatch, _labels(ship_no, ("1-3",))
++    )
++    assert responses[0]["mismatches"][-1]["reason"] == "NOT_IN_PALLET_PLAN"
++    rejected = _receipt(
++        client, auth_headers, ticket["ticket_id"], quantity=4, evidence=evidence
++    )
++    assert rejected.status_code == 422, rejected.get_json()
++    body = rejected.get_json()
++    assert body["error"] == "pallet_validation_failed"
++    assert body["message"] == "托盘后缀不在清单预计清单内"
++    assert body["unexpected_tag_suffixes"] == ["1-3"]
++    assert body["missing_tag_suffixes"] == []
++
++
++def test_full_receipt_requires_all_planned_suffixes(client, auth_headers, monkeypatch):
++    ship_no = "HPLAN9"
++    _details, ticket = _planned_ticket(client, auth_headers, ship_no)
++    evidence, _ = _recognize(
++        client, auth_headers, ticket["ticket_id"], monkeypatch, _labels(ship_no, ("1-1",))
++    )
++    rejected = _receipt(
++        client, auth_headers, ticket["ticket_id"], quantity=4, evidence=evidence
++    )
++    assert rejected.status_code == 422, rejected.get_json()
++    details = rejected.get_json()
++    assert details["missing_tag_suffixes"] == ["1-2"]
++    assert details["unexpected_tag_suffixes"] == []
++    row = _sql(
++        "SELECT status, received_quantity FROM shipyard_cargo_tickets WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )[0]
++    assert row[0] == "EXPECTED"
++    assert str(row[1]) == "0.000"
++
++
++def test_partial_receipt_does_not_require_all_planned_suffixes(
++    client, auth_headers, monkeypatch
++):
++    ship_no = "HPLAN10"
++    _details, ticket = _planned_ticket(client, auth_headers, ship_no)
++    evidence, _ = _recognize(
++        client, auth_headers, ticket["ticket_id"], monkeypatch, _labels(ship_no, ("1-1",))
++    )
++    partial = _receipt(
++        client, auth_headers, ticket["ticket_id"], quantity=2, evidence=evidence
++    )
++    assert partial.status_code == 200, partial.get_json()
++    assert partial.get_json()["ticket"]["status"] == "PARTIAL"
++
++
++def test_planned_suffixes_pass_and_empty_plan_keeps_existing_count_check(
++    client, auth_headers, monkeypatch
++):
++    ship_no = "HPLAN11"
++    _details, ticket = _planned_ticket(client, auth_headers, ship_no)
++    evidence, _ = _recognize(
++        client,
++        auth_headers,
++        ticket["ticket_id"],
++        monkeypatch,
++        _labels(ship_no, ("1-1", "1-2")),
++    )
++    accepted = _receipt(
++        client, auth_headers, ticket["ticket_id"], quantity=4, evidence=evidence
++    )
++    assert accepted.status_code == 200, accepted.get_json()
++    assert accepted.get_json()["ticket"]["status"] == "IN_STOCK"
++
++    plain_ship = "HPLAN12"
++    _plain_details, plain_ticket = _planned_ticket(
++        client,
++        auth_headers,
++        plain_ship,
++        expected_pallet_count=1,
++        expected_tag_suffixes=None,
++    )
++    plain_evidence, _ = _recognize(
++        client,
++        auth_headers,
++        plain_ticket["ticket_id"],
++        monkeypatch,
++        _labels(plain_ship, ("2-1", "2-2")),
++    )
++    over = _receipt(
++        client,
++        auth_headers,
++        plain_ticket["ticket_id"],
++        quantity=4,
++        evidence=plain_evidence,
++    )
++    assert over.status_code == 422
++    assert over.get_json()["expected_pallet_count"] == 1
++    assert over.get_json()["resulting_pallet_count"] == 2
++
++
++def test_unconfigured_plan_does_not_restrict_suffixes(
++    client, auth_headers, monkeypatch
++):
++    ship_no = "HPLAN13"
++    _details, ticket = _planned_ticket(
++        client,
++        auth_headers,
++        ship_no,
++        expected_pallet_count=2,
++        expected_tag_suffixes=None,
++    )
++    evidence, _ = _recognize(
++        client,
++        auth_headers,
++        ticket["ticket_id"],
++        monkeypatch,
++        _labels(ship_no, ("7-1", "7-2")),
++    )
++    accepted = _receipt(
++        client, auth_headers, ticket["ticket_id"], quantity=4, evidence=evidence
++    )
++    assert accepted.status_code == 200, accepted.get_json()
++    assert accepted.get_json()["ticket"]["status"] == "IN_STOCK"
++
++
++def _create_plain_ticket(client, headers, ship_no, *, quantity=8):
++    create_binding(client, headers, ship_no, drawing="D-001")
++    create_zone_mapping(client, headers, ship_no)
++    preview = upload_manifest(
++        client,
++        headers,
++        single_line_manifest_bytes(
++            ship_no,
++            quantity=quantity,
++            material_code="MAT-PLAN",
++            item_name="船用支架",
++            item_spec="S-PLAN",
++        ),
++        manifest_no=f"IN-BIN-{uuid.uuid4().hex[:10]}",
++    )
++    assert preview.status_code == 201, preview.get_json()
++    return confirm_manifest(
++        client, headers, preview.get_json()["manifest"]["manifest_id"]
++    )["tickets"][0]
++
++
++def test_bin_list_and_detail_expose_occupancy(client, auth_headers):
++    tickets = [
++        _create_plain_ticket(client, auth_headers, f"HPLANB{index}")
++        for index in range(3)
++    ]
++    first, second, zero = tickets
++    bin_id = first["assigned_bin_id"]
++    assert second["assigned_bin_id"] == bin_id
++    assert zero["assigned_bin_id"] == bin_id
++
++    _sql(
++        """
++        UPDATE shipyard_cargo_tickets
++           SET status = 'IN_STOCK', received_quantity = 5, on_hand_quantity = 5
++         WHERE ticket_id = %s
++        """,
++        (first["ticket_id"],),
++    )
++    _sql(
++        """
++        UPDATE shipyard_cargo_tickets
++           SET status = 'PARTIAL', received_quantity = 3, on_hand_quantity = 3
++         WHERE ticket_id = %s
++        """,
++        (second["ticket_id"],),
++    )
++    for ticket, suffixes in (
++        (first, ("1-1", "1-2")),
++        (second, ("2-1", "2-2")),
++        (zero, ("3-1",)),
++    ):
++        for index, suffix in enumerate(suffixes):
++            status = "RECEIVED" if (ticket is second and index == 1) else "STORED"
++            _sql(
++                """
++                INSERT INTO shipyard_pallet_units
++                    (ticket_id, tag_suffix, batch_no, status, received_at)
++                VALUES (%s, %s, %s, %s, NOW())
++                """,
++                (ticket["ticket_id"], suffix, f"B94-{suffix}", status),
++            )
++
++    listing = client.get(f"{BINS_URL}?warehouse_id=1", headers=auth_headers)
++    assert listing.status_code == 200, listing.get_json()
++    entry = next(
++        item for item in listing.get_json()["bins"] if item["bin_id"] == bin_id
++    )
++    assert entry["ticket_count"] == 2
++    assert entry["pallet_count"] == 3
++    assert entry["on_hand_quantity"] == "8.000"
++    assert "mapped_ship_nos" in entry
++
++    detail = client.get(
++        f"{BIN_DETAIL_URL.format(bin_id=bin_id)}?warehouse_id=1",
++        headers=auth_headers,
++    )
++    assert detail.status_code == 200, detail.get_json()
++    body = detail.get_json()
++    assert body["bin"]["ticket_count"] == 2
++    assert body["bin"]["pallet_count"] == 3
++    assert body["bin"]["on_hand_quantity"] == "8.000"
++    assert {item["ticket_id"] for item in body["tickets"]} == {
++        first["ticket_id"],
++        second["ticket_id"],
++    }
++    first_payload = next(
++        item for item in body["tickets"] if item["ticket_id"] == first["ticket_id"]
++    )
++    assert first_payload["ship_no"] == "HPLANB0"
++    assert first_payload["material_code"] == "MAT-PLAN"
++    assert first_payload["item_name"] == "船用支架"
++    assert first_payload["declared_quantity"] == "8.000"
++    assert first_payload["received_quantity"] == "5.000"
++    assert first_payload["on_hand_quantity"] == "5.000"
++    assert first_payload["status"] == "IN_STOCK"
++    assert {pallet["tag_suffix"] for pallet in first_payload["pallets"]} == {
++        "1-1",
++        "1-2",
++    }
++    assert first_payload["tag_suffixes"] == ["1-1", "1-2"]
++
++    empty_bin = _create_bin(1)
++    empty = client.get(
++        f"{BIN_DETAIL_URL.format(bin_id=empty_bin['bin_id'])}?warehouse_id=1",
++        headers=auth_headers,
++    )
++    assert empty.status_code == 200, empty.get_json()
++    assert empty.get_json()["tickets"] == []
++    assert empty.get_json()["bin"]["ticket_count"] == 0
++    assert empty.get_json()["bin"]["pallet_count"] == 0
++    assert empty.get_json()["bin"]["on_hand_quantity"] == "0.000"
++
++    foreign = client.get(
++        f"{BIN_DETAIL_URL.format(bin_id=bin_id)}?warehouse_id=2",
++        headers=auth_headers,
++    )
++    assert foreign.status_code == 404
++    assert foreign.get_json() == {"error": "bin_not_found"}
++
++
++def test_bin_detail_needs_inventory_page_and_warehouse_access(
++    client, auth_headers
++):
++    bin_row = _create_bin(1)
++    receiver = _create_role_user(
++        client,
++        auth_headers,
++        role="RECEIVER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    denied_page = client.get(
++        f"{BIN_DETAIL_URL.format(bin_id=bin_row['bin_id'])}?warehouse_id=1",
++        headers=receiver,
++    )
++    assert denied_page.status_code == 403
++    assert denied_page.get_json()["error"] == "Permission denied"
++
++    manager_other = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inventory"],
++        warehouse_ids=[2],
++    )
++    denied_warehouse = client.get(
++        f"{BIN_DETAIL_URL.format(bin_id=bin_row['bin_id'])}?warehouse_id=1",
++        headers=manager_other,
++    )
++    assert denied_warehouse.status_code == 403
++    assert denied_warehouse.get_json()["error"] == "Access denied for this warehouse"
++
++    manager = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inventory"],
++        warehouse_ids=[1],
++    )
++    allowed = client.get(
++        f"{BIN_DETAIL_URL.format(bin_id=bin_row['bin_id'])}?warehouse_id=1",
++        headers=manager,
++    )
++    assert allowed.status_code == 200, allowed.get_json()
+diff --git a/api/tests/shipyard/test_ticket_moves.py b/api/tests/shipyard/test_ticket_moves.py
+index 9b4ad21..0f75dba 100644
+--- a/api/tests/shipyard/test_ticket_moves.py
++++ b/api/tests/shipyard/test_ticket_moves.py
+@@ -177,6 +177,10 @@ def test_bin_list_is_warehouse_scoped_and_hides_inactive_bins(
+         "is_active": True,
+         "location_path": f"{active['zone_code']} / {active['bin_code']}",
+         "mapped_ship_nos": [],
++        # B94: the inventory bin list also carries live occupancy.
++        "ticket_count": 0,
++        "pallet_count": 0,
++        "on_hand_quantity": "0.000",
+     }
+     ordered = [(item["zone_code"], item["bin_code"]) for item in bins]
+     assert ordered == sorted(ordered)
+diff --git a/api/tests/test_108_shipyard_inbound_pallet_plan_migration.py b/api/tests/test_108_shipyard_inbound_pallet_plan_migration.py
+new file mode 100644
+index 0000000..df00476
+--- /dev/null
++++ b/api/tests/test_108_shipyard_inbound_pallet_plan_migration.py
+@@ -0,0 +1,74 @@
++"""Migration 108 adds optional inbound pallet plan fields (B94)."""
++
++import os
++from pathlib import Path
++
++import psycopg2
++
++MIGRATION_PATH = (
++    Path(__file__).resolve().parents[2]
++    / "db"
++    / "migrations"
++    / "108_shipyard_inbound_pallet_plan.sql"
++)
++SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
++
++
++def _apply_migration(connection):
++    connection.cursor().execute(MIGRATION_PATH.read_text(encoding="utf-8"))
++
++
++def test_inbound_pallet_plan_columns_are_added_and_idempotent():
++    connection = psycopg2.connect(os.environ["DATABASE_URL"])
++    connection.autocommit = True
++    try:
++        # Both runs must succeed: re-applying the migration is a no-op.
++        _apply_migration(connection)
++        _apply_migration(connection)
++
++        cursor = connection.cursor()
++        cursor.execute(
++            """
++            SELECT table_name, column_name, data_type, is_nullable, column_default
++              FROM information_schema.columns
++             WHERE table_schema = 'public'
++               AND (
++                   (table_name = 'shipyard_inbound_lines'
++                    AND column_name IN (
++                        'expected_pallet_count', 'expected_tag_suffixes'
++                    ))
++                   OR (table_name = 'shipyard_cargo_tickets'
++                       AND column_name = 'expected_tag_suffixes')
++               )
++             ORDER BY table_name, column_name
++            """
++        )
++        columns = {
++            (row[0], row[1]): (row[2], row[3], row[4])
++            for row in cursor.fetchall()
++        }
++        assert set(columns) == {
++            ("shipyard_inbound_lines", "expected_pallet_count"),
++            ("shipyard_inbound_lines", "expected_tag_suffixes"),
++            ("shipyard_cargo_tickets", "expected_tag_suffixes"),
++        }
++        assert columns[("shipyard_inbound_lines", "expected_pallet_count")][:2] == (
++            "integer",
++            "YES",
++        )
++        for key in (
++            ("shipyard_inbound_lines", "expected_tag_suffixes"),
++            ("shipyard_cargo_tickets", "expected_tag_suffixes"),
++        ):
++            data_type, nullable, default = columns[key]
++            assert (data_type, nullable) == ("ARRAY", "NO")
++            assert "{}" in default
++    finally:
++        connection.close()
++
++
++def test_schema_sql_mirrors_migration_108():
++    schema = SCHEMA_PATH.read_text(encoding="utf-8")
++    assert "-- mig 108: optional inbound pallet plan" in schema
++    assert "expected_tag_suffixes   TEXT[] NOT NULL DEFAULT '{}'" in schema
++    assert "expected_pallet_count   INT,\n    expected_tag_suffixes" in schema
+diff --git a/db/migrations/108_shipyard_inbound_pallet_plan.sql b/db/migrations/108_shipyard_inbound_pallet_plan.sql
+new file mode 100644
+index 0000000..9c7fa95
+--- /dev/null
++++ b/db/migrations/108_shipyard_inbound_pallet_plan.sql
+@@ -0,0 +1,36 @@
++-- 108: inbound pallet plan fields (入库预计托盘数与后缀清单, B94).
++--
++-- The inbound manifest template may carry an expected pallet count and a
++-- suffix list. They are optional: historical rows and templates without the
++-- columns keep NULL / an empty array. The values are copied to cargo tickets
++-- when a manifest is confirmed so receipt validation can check the plan.
++--
++-- Schema changes:
++--
++--   1. shipyard_inbound_lines.expected_pallet_count INT NULL;
++--   2. shipyard_inbound_lines.expected_tag_suffixes TEXT[] NOT NULL DEFAULT '{}';
++--   3. shipyard_cargo_tickets.expected_tag_suffixes TEXT[] NOT NULL DEFAULT '{}'
++--      (expected_pallet_count already exists).
++--
++-- No existing data is rewritten. Re-running must be safe (IF NOT EXISTS).
++
++SET lock_timeout = '5s';
++SET statement_timeout = '120s';
++
++BEGIN;
++
++ALTER TABLE shipyard_inbound_lines
++    ADD COLUMN IF NOT EXISTS expected_pallet_count INTEGER,
++    ADD COLUMN IF NOT EXISTS expected_tag_suffixes TEXT[] NOT NULL DEFAULT '{}';
++
++ALTER TABLE shipyard_cargo_tickets
++    ADD COLUMN IF NOT EXISTS expected_tag_suffixes TEXT[] NOT NULL DEFAULT '{}';
++
++COMMENT ON COLUMN shipyard_inbound_lines.expected_pallet_count IS
++    'B94：入库清单行预计托盘数；未提供时为 NULL';
++COMMENT ON COLUMN shipyard_inbound_lines.expected_tag_suffixes IS
++    'B94：入库清单行预计托盘后缀清单；未提供时为空数组';
++COMMENT ON COLUMN shipyard_cargo_tickets.expected_tag_suffixes IS
++    'B94：票货预计托盘后缀清单；清单确认时从行复制，未提供时为空数组';
++
++COMMIT;
+diff --git a/db/schema.sql b/db/schema.sql
+index 1c3c3e0..335d809 100644
+--- a/db/schema.sql
++++ b/db/schema.sql
+@@ -2317,6 +2317,9 @@ CREATE TABLE IF NOT EXISTS shipyard_inbound_lines (
+     item_spec               TEXT,
+     unit                    VARCHAR(32) NOT NULL DEFAULT '件',
+     declared_quantity       NUMERIC(18,3) NOT NULL,
++    -- mig 108: optional inbound pallet plan (B94); absent means NULL / empty.
++    expected_pallet_count   INT,
++    expected_tag_suffixes   TEXT[] NOT NULL DEFAULT '{}',
+     assigned_bin_id         INT REFERENCES bins(bin_id),
+     raw_data                JSONB NOT NULL DEFAULT '{}'::jsonb,
+     status                  VARCHAR(24) NOT NULL DEFAULT 'PENDING',
+@@ -2348,6 +2351,8 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
+     declared_quantity       NUMERIC(18,3) NOT NULL,
+     received_quantity       NUMERIC(18,3) NOT NULL DEFAULT 0,
+     expected_pallet_count   INT,
++    -- mig 108: suffix plan copied from the inbound line on confirmation (B94).
++    expected_tag_suffixes   TEXT[] NOT NULL DEFAULT '{}',
+     assigned_bin_id         INT NOT NULL REFERENCES bins(bin_id),
+     location_path_snapshot  VARCHAR(255) NOT NULL,
+     stock_lot_number        VARCHAR(50) NOT NULL,

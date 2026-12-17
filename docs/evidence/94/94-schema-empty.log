@@ -1,0 +1,2 @@
+empty-schema columns: [('shipyard_cargo_tickets', 'expected_pallet_count', 'integer'), ('shipyard_cargo_tickets', 'expected_tag_suffixes', 'ARRAY'), ('shipyard_inbound_lines', 'expected_pallet_count', 'integer'), ('shipyard_inbound_lines', 'expected_tag_suffixes', 'ARRAY')]
+empty-schema build exit=0

@@ -1,0 +1,4 @@
+@ B94 migration 108
+sentry_test run1 exit=0
+sentry_test run2 exit=0
+sentry run exit=0

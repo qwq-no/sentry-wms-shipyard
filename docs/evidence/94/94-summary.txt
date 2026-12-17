@@ -1,0 +1,50 @@
+B94 后端：基本闭环——入库托盘计划与库位占用
+
+代码提交：8302f8b feat(shipyard): 入库托盘计划与库位占用（B94）
+证据提交：见本目录所在提交
+起点：b4a29be（F93 验收后主干）
+
+范围
+- 迁移 108：shipyard_inbound_lines 增加 expected_pallet_count（NULL）、
+  expected_tag_suffixes（TEXT[] NOT NULL DEFAULT '{}'）；
+  shipyard_cargo_tickets 增加 expected_tag_suffixes（TEXT[] NOT NULL DEFAULT '{}'）；
+  同步 db/schema.sql；历史行不改写。
+- 入库清单解析：新增可选别名 预计托盘数/预计托数/托数、
+  托盘后缀/吊牌后缀/托盘清单；缺失为 NULL/[]；格式、重复、数量不一致给行级诊断；
+  后缀清单可派生托盘数；确认时复制到票货；预览/清单详情/票货详情/收货 payload 返回。
+- 人工维护：PUT /api/shipyard/inbound/tickets/<ticket_id>/pallet-plan，
+  主管/管理员且具备 inbound 页面键；校验状态 EXPECTED/PARTIAL、后缀格式/重复、
+  数量一致、已登记托盘后缀与数量；只更新两个计划字段并写审计
+  SHIPYARD_TICKET_PALLET_PLAN_UPDATED。
+- 收货校验：预计后缀清单非空时，扫描后缀不在清单内拒绝；整票到齐时最终已登记
+  后缀集合须等于预计集合，错误含 missing_tag_suffixes / unexpected_tag_suffixes；
+  部分收货不强制齐套；未配置后缀时保持原数量/重复/前缀校验。
+- 库位占用：GET /api/shipyard/inventory/bins 增加 ticket_count、pallet_count、
+  on_hand_quantity（仍保留 mapped_ship_nos）；新增
+  GET /api/shipyard/inventory/bins/<bin_id> 返回 bin + 占用票货；
+  仅当前仓库、on_hand_quantity > 0 的票货，托盘仅计 STORED；
+  权限仍为 inventory 页面键，核仓库访问。
+
+数字
+- 全量：3472 passed / 59 skipped / 11 warnings，382.76 s
+  （基线 3454/59，+18，其中新增 16 项业务/接口用例 + 2 项迁移用例）。
+- 船厂套件：452 passed，107.49 s。
+- 定向新增：18 passed，13.72 s。
+- 迁移 108：sentry_test 连跑两次 exit=0，sentry 应用 exit=0；
+  空库 schema 直建 exit=0（expected_pallet_count/expected_tag_suffixes 列存在）。
+- 编译：compileall exit=0。
+- 代码范围：17 个文件，+1508/−42；0 前端、0 小程序、0 依赖；未推送。
+
+证据
+- 94-gate.log：全量 pytest 输出尾部。
+- 94-shipyard.log：船厂套件输出尾部。
+- 94-targeted.log：新增 16 项 + 迁移 2 项。
+- 94-migration.log：迁移 108 连跑与 sentry 应用。
+- 94-schema-empty.log：空库 schema 直建。
+- 94-compile.txt、94-diff.patch、94-scope.txt、94-summary.txt。
+
+说明
+- 复用 receipt_service 原后缀规范化口径，抽到 tag_suffixes.py，避免解析、
+  人工维护、收货三处规则漂移。
+- 既有 test_ticket_moves.py 的层级完整字典断言随 /inventory/bins 加法字段
+  补 3 个零值字段；未改既有金额/数量断言。
