@@ -30,12 +30,12 @@ async function renderLoaded() {
   render(<Zones />);
   // The empty-state row means the zones request already settled, so the modal
   // below opens on a quiet component.
-  await screen.findByText('未找到库区');
+  await screen.findByText('未找到区域');
 }
 
 async function openCreateModal() {
   await renderLoaded();
-  fireEvent.click(screen.getByRole('button', { name: '新建库区' }));
+  fireEvent.click(screen.getByRole('button', { name: '新建区域' }));
   return screen.getByRole('combobox');
 }
 

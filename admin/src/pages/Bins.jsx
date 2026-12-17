@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
@@ -6,12 +6,18 @@ import { useWarehouse } from '../warehouse.jsx';
 import DataTable from '../components/DataTable.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Modal from '../components/Modal.jsx';
+import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
 
 const BIN_TYPES = [
   { value: 'Staging', labelKey: 'bins.type.staging' },
   { value: 'PickableStaging', labelKey: 'bins.type.pickableStaging' },
   { value: 'Pickable', labelKey: 'bins.type.pickable' },
 ];
+
+function mapBinsById(payload) {
+  const rows = Array.isArray(payload?.bins) ? payload.bins : [];
+  return Object.fromEntries(rows.map((row) => [row.bin_id, row]));
+}
 
 export default function Bins() {
   const { t } = useTranslation();
@@ -22,16 +28,82 @@ export default function Bins() {
   const [pagination, setPagination] = useState(null);
   const [page, setPage] = useState(1);
   const [zones, setZones] = useState([]);
+  const [occupancy, setOccupancy] = useState({});
+  const [occupancyLoading, setOccupancyLoading] = useState(true);
+  const [occupancyError, setOccupancyError] = useState('');
+  const [occupancyNonce, setOccupancyNonce] = useState(0);
   const [selected, setSelected] = useState(null);
-  const [detail, setDetail] = useState(null);
+  const [detailState, setDetailState] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const detailRequestRef = useRef(0);
 
-  useEffect(() => { if (warehouseId) { loadBins(); loadZones(); } }, [warehouseId, search, page]);  // eslint-disable-line react-hooks/exhaustive-deps
+  // Switching warehouse clears the previous warehouse's occupancy, selection
+  // and detail before this render commits. The effects below then fetch the
+  // new warehouse, so a late response from the old one can never be shown.
+  const [dataWarehouseId, setDataWarehouseId] = useState(warehouseId);
+  if (dataWarehouseId !== warehouseId) {
+    setDataWarehouseId(warehouseId);
+    setBins([]);
+    setPagination(null);
+    setPage(1);
+    setZones([]);
+    setOccupancy({});
+    setOccupancyLoading(true);
+    setOccupancyError('');
+    setSelected(null);
+    setDetailState(null);
+    setShowCreate(false);
+    setEditing(false);
+    setDeleteTarget(null);
+    setError('');
+  }
+
+  useEffect(() => {
+    if (warehouseId) { loadBins(); loadZones(); }
+  }, [warehouseId, search, page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // B94 occupancy is loaded independently from the admin bin list. If it is
+  // forbidden or fails, the list remains usable and the occupancy cells show
+  // "—" with a local retry; the legacy SKU inventory is never used as fallback.
+  useEffect(() => {
+    if (!warehouseId) return undefined;
+    let cancelled = false;
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setOccupancyLoading(true);
+      setOccupancyError('');
+      try {
+        const res = await api.get(
+          `/shipyard/inventory/bins?warehouse_id=${warehouseId}&include_inactive=true`,
+        );
+        if (cancelled) return;
+        if (!res?.ok) {
+          setOccupancy({});
+          setOccupancyError(
+            res?.status === 403
+              ? t('bins.occupancy.forbidden')
+              : t('bins.occupancy.loadFailed'),
+          );
+          return;
+        }
+        const data = await res.json();
+        if (cancelled) return;
+        setOccupancy(mapBinsById(data));
+      } catch {
+        if (cancelled) return;
+        setOccupancy({});
+        setOccupancyError(t('bins.occupancy.loadFailed'));
+      } finally {
+        if (!cancelled) setOccupancyLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [warehouseId, occupancyNonce, t]);
 
   async function loadBins() {
     const params = new URLSearchParams({ warehouse_id: String(warehouseId), page, per_page: 50 });
@@ -110,22 +182,57 @@ export default function Bins() {
     }
   }
 
-  async function viewBin(bin) {
+  async function loadDetail(bin) {
+    const requestId = detailRequestRef.current + 1;
+    detailRequestRef.current = requestId;
+    setDetailState({ loading: true, error: '', data: null });
+    try {
+      const res = await api.get(
+        `/shipyard/inventory/bins/${bin.bin_id}?warehouse_id=${warehouseId}`,
+      );
+      if (requestId !== detailRequestRef.current) return;
+      if (!res?.ok) {
+        setDetailState({
+          loading: false,
+          data: null,
+          error: res?.status === 403
+            ? t('bins.detail.forbidden')
+            : t('bins.detail.loadFailed'),
+        });
+        return;
+      }
+      const data = await res.json();
+      if (requestId !== detailRequestRef.current) return;
+      setDetailState({ loading: false, error: '', data });
+    } catch {
+      if (requestId !== detailRequestRef.current) return;
+      setDetailState({
+        loading: false,
+        data: null,
+        error: t('bins.detail.loadFailed'),
+      });
+    }
+  }
+
+  function viewBin(bin) {
     setSelected(bin);
     setEditing(false);
-    const res = await api.get(`/admin/bins/${bin.bin_id}`);
-    if (res?.ok) {
-      const data = await res.json();
-      const flat = { ...(data.bin || {}), inventory: data.inventory || [] };
-      setDetail(flat);
-      setForm(flat);
-    }
+    setError('');
+    setForm({ ...bin });
+    loadDetail(bin);
   }
 
   function openEditFromRow(r) {
     setSelected(r);
     setForm(r);
     setEditing(true);
+    setError('');
+  }
+
+  function closeDetail() {
+    detailRequestRef.current += 1;
+    setSelected(null);
+    setDetailState(null);
     setError('');
   }
 
@@ -158,7 +265,7 @@ export default function Bins() {
       ? await api.put(`/admin/bins/${selected.bin_id}`, { ...body, is_active: !!form.is_active })
       : await api.post('/admin/bins', { ...body, warehouse_id: warehouseId });
     if (res?.ok) {
-      setSelected(null); setDetail(null); setShowCreate(false); setEditing(false);
+      setSelected(null); setDetailState(null); setShowCreate(false); setEditing(false);
       loadBins();
     } else {
       const data = await res?.json();
@@ -166,11 +273,34 @@ export default function Bins() {
     }
   }
 
+  function occupancyCell(bin, field) {
+    if (occupancyError) return '—';
+    const row = occupancy[bin.bin_id];
+    if (!row) return occupancyLoading ? '…' : '0';
+    const value = row[field];
+    return formatQuantity(value ?? 0, '0');
+  }
+
   const columns = [
     { key: 'bin_code', label: t('bins.table.colBinCode'), mono: true },
     { key: 'bin_barcode', label: t('bins.table.colBarcode'), mono: true },
     { key: 'bin_type', label: t('bins.table.colType') },
     { key: 'zone_name', label: t('bins.table.colZone') },
+    {
+      key: 'ticket_count',
+      label: t('bins.occupancy.ticketCount'),
+      render: (r) => occupancyCell(r, 'ticket_count'),
+    },
+    {
+      key: 'pallet_count',
+      label: t('bins.occupancy.palletCount'),
+      render: (r) => occupancyCell(r, 'pallet_count'),
+    },
+    {
+      key: 'on_hand_quantity',
+      label: t('bins.occupancy.onHand'),
+      render: (r) => occupancyCell(r, 'on_hand_quantity'),
+    },
     { key: 'aisle', label: t('bins.table.colAisle') },
     { key: 'pick_sequence', label: t('bins.table.colPickSeq') },
     { key: 'is_active', label: t('bins.table.colActive'), render: (r) => r.is_active ? t('bins.yes') : t('bins.no') },
@@ -182,11 +312,37 @@ export default function Bins() {
     )},
   ];
 
-  const invCols = [
-    { key: 'sku', label: 'SKU', mono: true },
-    { key: 'item_name', label: t('bins.table.colItem') },
-    { key: 'quantity_on_hand', label: t('bins.table.colOnHand') },
-    { key: 'quantity_allocated', label: t('bins.table.colAllocated') },
+  const detailTicketColumns = [
+    { key: 'ticket_no', label: t('bins.detail.columns.ticketNo'), mono: true },
+    { key: 'ship_no', label: t('bins.detail.columns.shipNo'), mono: true },
+    {
+      key: 'material',
+      label: t('bins.detail.columns.material'),
+      render: (row) => (
+        [row.material_code, row.item_name, row.item_spec].filter(Boolean).join(' / ') || '—'
+      ),
+    },
+    {
+      key: 'on_hand_quantity',
+      label: t('bins.detail.columns.quantity'),
+      render: (row) => formatQuantity(row.on_hand_quantity),
+    },
+    {
+      key: 'status',
+      label: t('bins.detail.columns.status'),
+      render: (row) => (
+        <span title={row.status || ''}>{ticketStatusLabel(t, row.status)}</span>
+      ),
+    },
+    {
+      key: 'tag_suffixes',
+      label: t('bins.detail.columns.palletSuffixes'),
+      render: (row) => (
+        Array.isArray(row.tag_suffixes) && row.tag_suffixes.length > 0
+          ? row.tag_suffixes.join(', ')
+          : '—'
+      ),
+    },
   ];
 
   function renderForm() {
@@ -233,9 +389,13 @@ export default function Bins() {
     );
   }
 
+  const detailBin = detailState?.data?.bin
+    ? { ...selected, ...detailState.data.bin }
+    : selected;
+
   return (
     <div>
-      <PageHeader title={t('bins.title')}>
+      <PageHeader title={t('bins.title')} hideTitle>
         <input
           className="form-input"
           style={{ maxWidth: 320, marginRight: 8 }}
@@ -254,30 +414,68 @@ export default function Bins() {
         </button>
         <button className="btn btn-primary" onClick={() => { setForm({ is_active: true }); setShowCreate(true); setError(''); }}>{t('bins.newBin')}</button>
       </PageHeader>
+
+      {occupancyError && (
+        <div className="bins-occupancy-alert" role="alert">
+          <span>{occupancyError}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setOccupancyNonce((value) => value + 1)}>
+            {t('bins.occupancy.retry')}
+          </button>
+        </div>
+      )}
+      {!occupancyError && occupancyLoading && (
+        <div className="bins-occupancy-loading" role="status">
+          {t('bins.occupancy.loading')}
+        </div>
+      )}
+
       <DataTable rowKey="bin_id" columns={columns} data={bins} pagination={pagination} onPageChange={setPage} onRowClick={viewBin} />
 
-      {selected && detail && !editing && (
-        <Modal title={t('bins.detail.title', { code: detail.bin_code })} onClose={() => { setSelected(null); setDetail(null); setError(''); }}
+      {selected && detailState && !editing && (
+        <Modal title={t('bins.detail.title', { code: selected.bin_code })} onClose={closeDetail} size="lg"
           footer={
-            <button className="btn" onClick={() => { setEditing(true); setForm(detail); setError(''); }}>{t('common.edit')}</button>
+            <button className="btn" onClick={() => { setEditing(true); setForm({ ...detailBin }); setError(''); }}>{t('common.edit')}</button>
           }
         >
-          <div className="detail-grid">
-            <span className="detail-label">{t('bins.detail.code')}</span><span className="mono">{detail.bin_code}</span>
-            <span className="detail-label">{t('bins.table.colBarcode')}</span><span className="mono">{detail.bin_barcode}</span>
-            <span className="detail-label">{t('bins.table.colType')}</span><span>{detail.bin_type}</span>
-            <span className="detail-label">{t('bins.table.colZone')}</span><span>{detail.zone_name || '-'}</span>
-            <span className="detail-label">{t('bins.table.colAisle')}</span><span>{detail.aisle || '-'}</span>
-            <span className="detail-label">{t('bins.table.colPickSeq')}</span><span>{detail.pick_sequence ?? '-'}</span>
-            <span className="detail-label">{t('bins.table.colActive')}</span><span>{detail.is_active ? t('bins.yes') : t('bins.no')}</span>
-          </div>
-          {detail.inventory && detail.inventory.length > 0 && (
+          {detailState.loading && (
+            <div role="status">{t('bins.detail.loading')}</div>
+          )}
+          {!detailState.loading && detailState.error && (
+            <div role="alert" className="form-error bins-detail-error">
+              <span>{detailState.error}</span>
+              <button type="button" className="btn btn-sm" onClick={() => loadDetail(selected)}>
+                {t('bins.occupancy.retry')}
+              </button>
+            </div>
+          )}
+          {!detailState.loading && !detailState.error && detailState.data && (
             <>
-              <div className="section-title">{t('bins.section.inventory')}</div>
-              <DataTable rowKey="inventory_id" columns={invCols} data={detail.inventory} />
+              <div className="detail-grid">
+                <span className="detail-label">{t('bins.detail.code')}</span><span className="mono">{detailBin.bin_code}</span>
+                <span className="detail-label">{t('bins.table.colBarcode')}</span><span className="mono">{detailBin.bin_barcode || '—'}</span>
+                <span className="detail-label">{t('bins.table.colType')}</span><span>{detailBin.bin_type || '—'}</span>
+                <span className="detail-label">{t('bins.table.colZone')}</span><span>{detailBin.zone_name || '—'}</span>
+                <span className="detail-label">{t('bins.detail.locationPath')}</span><span>{detailBin.location_path || '—'}</span>
+                <span className="detail-label">{t('bins.detail.mappedShips')}</span>
+                <span>
+                  {Array.isArray(detailBin.mapped_ship_nos) && detailBin.mapped_ship_nos.length > 0
+                    ? detailBin.mapped_ship_nos.join(', ')
+                    : t('bins.detail.noMappedShips')}
+                </span>
+                <span className="detail-label">{t('bins.table.colAisle')}</span><span>{detailBin.aisle || '—'}</span>
+                <span className="detail-label">{t('bins.table.colPickSeq')}</span><span>{detailBin.pick_sequence ?? '—'}</span>
+                <span className="detail-label">{t('bins.table.colActive')}</span><span>{detailBin.is_active ? t('bins.yes') : t('bins.no')}</span>
+              </div>
+              <div className="section-title">{t('bins.detail.occupancyTitle')}</div>
+              <DataTable
+                rowKey="ticket_id"
+                columns={detailTicketColumns}
+                data={detailState.data.tickets || []}
+                emptyMessage={t('bins.detail.emptyTickets')}
+              />
+              {error && <div className="form-error" style={{ marginTop: 12 }}>{error}</div>}
             </>
           )}
-          {error && <div className="form-error" style={{ marginTop: 12 }}>{error}</div>}
         </Modal>
       )}
 
@@ -303,10 +501,10 @@ export default function Bins() {
       {(editing || showCreate) && (
         <Modal
           title={editing ? t('bins.editTitle', { code: form.bin_code }) : t('bins.newBin')}
-          onClose={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetail(null); }}
+          onClose={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetailState(null); }}
           footer={
             <>
-              <button className="btn" onClick={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetail(null); }}>{t('common.cancel')}</button>
+              <button className="btn" onClick={() => { setEditing(false); setShowCreate(false); setSelected(null); setDetailState(null); }}>{t('common.cancel')}</button>
               <button className="btn btn-primary" onClick={saveBin}>{t('common.save')}</button>
             </>
           }

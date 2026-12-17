@@ -260,7 +260,7 @@ export default function ShipyardSettings() {
   if (!warehouseId) {
     return (
       <div>
-        <PageHeader title={t('shipyardSettings.page.title')} />
+        <PageHeader title={t('shipyardSettings.page.title')} hideTitle />
         <div className="settings-section">{t('shipyardSettings.page.warehouseRequired')}</div>
       </div>
     );
@@ -268,7 +268,7 @@ export default function ShipyardSettings() {
 
   return (
     <div className="shipyard-page">
-      <PageHeader title={t('shipyardSettings.page.title')}>
+      <PageHeader title={t('shipyardSettings.page.title')} hideTitle>
         <button className="btn" onClick={load} disabled={busy === 'load'}>
           {busy === 'load'
             ? t('shipyardSettings.page.loading')

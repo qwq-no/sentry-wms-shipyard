@@ -257,19 +257,23 @@ describe('ShipyardInventory', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
-  it('看板渲染各区域与合计，数量按后端字符串原样显示', async () => {
+  it('看板渲染各区域与合计，件数去掉 .000 并保留有意义的小数', async () => {
     mockApi();
     await renderLoaded();
 
     expect(screen.getByText('区域概览')).toBeInTheDocument();
     expect(screen.getAllByText('B / B 区').length).toBeGreaterThan(0);
-    expect(screen.getByText('12.500')).toBeInTheDocument();
-    expect(screen.getByText('2.000')).toBeInTheDocument();
+    expect(screen.getByText('12.5')).toBeInTheDocument();
+    expect(screen.getAllByText('2').length).toBeGreaterThan(0);
     expect(screen.getByText('H9301, H9302')).toBeInTheDocument();
     expect(screen.getByText('合计')).toBeInTheDocument();
-    expect(screen.getByText('14.500')).toBeInTheDocument();
+    expect(screen.getByText('14.5')).toBeInTheDocument();
     expect(screen.getByText('H9301, H9302, H9303')).toBeInTheDocument();
     expect(screen.getByText('数据截至 2026-12-09')).toBeInTheDocument();
+
+    const firstRow = screen.getByText('TK-001').closest('tr');
+    expect(within(firstRow).getByText('部分到货')).toHaveAttribute('title', 'PARTIAL');
+    expect(screen.getByRole('heading', { name: '船厂库存看板' })).toHaveClass('sr-only');
   });
 
   it('列表请求带 warehouse_id、limit=50，第二页 offset=50', async () => {
@@ -1652,7 +1656,7 @@ describe('ShipyardInventory quarantine creation (B88)', () => {
   it('弹窗显示票号与在库数量，空数量/非法数量/超过在库/拆空/空原因都在本地拦住', async () => {
     const dialog = await openCreateDialog();
     expect(within(dialog).getByText('TK-001')).toBeInTheDocument();
-    expect(within(dialog).getByText('6.000')).toBeInTheDocument();
+    expect(within(dialog).getByText('6')).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '确认隔离' }));
     expect(await within(dialog).findByText('请填写隔离数量 → 补全后再提交。'))

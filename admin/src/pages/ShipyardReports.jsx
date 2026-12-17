@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 import { api } from '../api.js';
 import { useWarehouse } from '../warehouse.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
@@ -285,19 +286,19 @@ function ReportsBody({ warehouseId }) {
       key: 'declared_quantity',
       label: t('shipyardReports.undelivered.columns.declaredQuantity'),
       mono: true,
-      render: (row) => displayValue(row.declared_quantity),
+      render: (row) => formatQuantity(row.declared_quantity),
     },
     {
       key: 'received_quantity',
       label: t('shipyardReports.undelivered.columns.receivedQuantity'),
       mono: true,
-      render: (row) => displayValue(row.received_quantity),
+      render: (row) => formatQuantity(row.received_quantity),
     },
     {
       key: 'pending_quantity',
       label: t('shipyardReports.undelivered.columns.pendingQuantity'),
       mono: true,
-      render: (row) => displayValue(row.pending_quantity),
+      render: (row) => formatQuantity(row.pending_quantity),
     },
     {
       key: 'expected_arrival_date',
@@ -329,7 +330,7 @@ function ReportsBody({ warehouseId }) {
       key: 'on_hand_quantity',
       label: t('shipyardReports.byShip.columns.onHand'),
       mono: true,
-      render: (row) => displayValue(row.on_hand_quantity),
+      render: (row) => formatQuantity(row.on_hand_quantity),
     },
   ];
 
@@ -359,7 +360,7 @@ function ReportsBody({ warehouseId }) {
       key: 'rejected_quantity',
       label: t('shipyardReports.aging.columns.rejectedQuantity'),
       mono: true,
-      render: (row) => displayValue(row.rejected_quantity),
+      render: (row) => formatQuantity(row.rejected_quantity),
     },
     {
       key: 'created_at',
@@ -387,7 +388,7 @@ function ReportsBody({ warehouseId }) {
       key: 'shortage_quantity',
       label: t('shipyardReports.quality.columns.shortageQuantity'),
       mono: true,
-      render: (row) => displayValue(row.shortage_quantity),
+      render: (row) => formatQuantity(row.shortage_quantity),
     },
     {
       key: 'label_mismatch_count',
@@ -485,7 +486,7 @@ function ReportsBody({ warehouseId }) {
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
             {t('shipyardReports.undelivered.summary', {
               tickets: displayValue(undeliveredTotals.pending_ticket_count),
-              quantity: displayValue(undeliveredTotals.pending_quantity),
+              quantity: formatQuantity(undeliveredTotals.pending_quantity),
               overdue: displayValue(undeliveredTotals.overdue_ticket_count),
             })}
           </span>
@@ -585,7 +586,7 @@ function ReportsBody({ warehouseId }) {
                 {t('shipyardReports.byShip.totals', {
                   tickets: displayValue(byShipTotals.ticket_count),
                   pallets: displayValue(byShipTotals.pallet_count),
-                  onHand: displayValue(byShipTotals.on_hand_quantity),
+                  onHand: formatQuantity(byShipTotals.on_hand_quantity),
                 })}
               </div>
             )}
@@ -684,7 +685,7 @@ export default function ShipyardReports() {
 
   return (
     <div>
-      <PageHeader title={t('shipyardReports.title')} />
+      <PageHeader title={t('shipyardReports.title')} hideTitle />
 
       {!warehouseId && (
         <div style={{ padding: 24, fontSize: 13, opacity: 0.6 }}>

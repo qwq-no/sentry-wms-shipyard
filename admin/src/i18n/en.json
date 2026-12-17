@@ -1451,17 +1451,36 @@
       "colZone": "Zone",
       "colAisle": "Aisle",
       "colPickSeq": "Pick Seq",
-      "colActive": "Active",
-      "colItem": "Item",
-      "colOnHand": "On Hand",
-      "colAllocated": "Allocated"
+      "colActive": "Active"
+    },
+    "occupancy": {
+      "ticketCount": "Cargo tickets",
+      "palletCount": "Pallets",
+      "onHand": "On hand",
+      "loading": "Loading shipyard occupancy…",
+      "loadFailed": "Could not load shipyard occupancy → press Retry; the list stays usable.",
+      "forbidden": "Your account may not view shipyard occupancy → the list stays usable; ask an administrator for the inventory page permission.",
+      "retry": "Retry"
     },
     "detail": {
       "code": "Code",
-      "title": "Bin {{code}}"
-    },
-    "section": {
-      "inventory": "Inventory"
+      "title": "Bin {{code}}",
+      "loading": "Loading shipyard occupancy…",
+      "loadFailed": "Could not load shipyard occupancy → press Retry; legacy SKU inventory is never shown.",
+      "forbidden": "Your account may not view shipyard occupancy → ask an administrator for the inventory page permission.",
+      "locationPath": "Location",
+      "mappedShips": "Assigned vessels",
+      "noMappedShips": "Not assigned",
+      "occupancyTitle": "Cargo tickets occupying this bin",
+      "emptyTickets": "No cargo tickets occupy this bin → check other bins in Shipyard Inventory.",
+      "columns": {
+        "ticketNo": "Ticket",
+        "shipNo": "Vessel",
+        "material": "Material",
+        "quantity": "On hand",
+        "status": "Status",
+        "palletSuffixes": "Pallet suffixes"
+      }
     },
     "form": {
       "selectType": "Select type",
@@ -3645,14 +3664,14 @@
       }
     },
     "statusOptions": {
-      "EXPECTED": "EXPECTED",
-      "PARTIAL": "PARTIAL",
-      "IN_STOCK": "IN_STOCK",
-      "ALLOCATED": "ALLOCATED",
-      "OUTBOUND": "OUTBOUND",
-      "CANCELLED": "CANCELLED",
-      "EXCEPTION": "EXCEPTION",
-      "QUARANTINED": "QUARANTINED"
+      "EXPECTED": "Expected",
+      "PARTIAL": "Partially received",
+      "IN_STOCK": "In stock",
+      "ALLOCATED": "Allocated",
+      "OUTBOUND": "Outbound",
+      "CANCELLED": "Cancelled",
+      "EXCEPTION": "Pending resolution",
+      "QUARANTINED": "Quarantine pending inspection"
     },
     "errors": {
       "generic": "Could not load shipyard inventory → try again.",

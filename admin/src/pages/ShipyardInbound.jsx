@@ -6,6 +6,7 @@ import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
@@ -576,7 +577,11 @@ export default function ShipyardInbound() {
       render: (row) => row.expected_arrival_date || '—',
     },
     { key: 'line_count', label: t('shipyardInbound.columns.lineCount') },
-    { key: 'total_quantity', label: t('shipyardInbound.columns.totalQuantity') },
+    {
+      key: 'total_quantity',
+      label: t('shipyardInbound.columns.totalQuantity'),
+      render: (row) => formatQuantity(row.total_quantity),
+    },
     { key: 'created_by', label: t('shipyardInbound.columns.createdBy') },
     {
       key: 'created_at',
@@ -615,7 +620,7 @@ export default function ShipyardInbound() {
     {
       key: 'declared_quantity',
       label: t('shipyardInbound.columns.quantity'),
-      render: (line) => `${line.declared_quantity ?? ''} ${line.unit || ''}`.trim(),
+      render: (line) => `${formatQuantity(line.declared_quantity)} ${line.unit || ''}`.trim(),
     },
     {
       key: 'zone',
@@ -650,22 +655,22 @@ export default function ShipyardInbound() {
     {
       key: 'declared_quantity',
       label: t('shipyardInbound.tickets.columns.declared'),
-      render: (ticket) => ticket.declared_quantity ?? '—',
+      render: (ticket) => formatQuantity(ticket.declared_quantity),
     },
     {
       key: 'received_quantity',
       label: t('shipyardInbound.tickets.columns.received'),
-      render: (ticket) => ticket.received_quantity ?? '—',
+      render: (ticket) => formatQuantity(ticket.received_quantity),
     },
     {
       key: 'short_quantity',
       label: t('shipyardInbound.tickets.columns.short'),
-      render: (ticket) => ticket.short_quantity ?? '—',
+      render: (ticket) => formatQuantity(ticket.short_quantity),
     },
     {
       key: 'on_hand_quantity',
       label: t('shipyardInbound.tickets.columns.onHand'),
-      render: (ticket) => ticket.on_hand_quantity ?? '—',
+      render: (ticket) => formatQuantity(ticket.on_hand_quantity),
     },
     {
       key: 'pallet_count',
@@ -776,7 +781,7 @@ export default function ShipyardInbound() {
 
   return (
     <div className="shipyard-page">
-      <PageHeader title={t('shipyardInbound.title')}>
+      <PageHeader title={t('shipyardInbound.title')} hideTitle>
         <button
           className="btn"
           onClick={() => loadList()}
@@ -937,7 +942,7 @@ export default function ShipyardInbound() {
                 {' · '}
                 {t('shipyardInbound.columns.totalQuantity')}
                 {' '}
-                {validation?.summary?.total_quantity ?? '0'}
+                {formatQuantity(validation?.summary?.total_quantity ?? '0')}
               </p>
             </div>
             <div className="shipyard-actions">

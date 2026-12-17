@@ -123,9 +123,9 @@ test('N01 上传合法入库清单 xlsx → 预览行/汇总正确且状态为�
     await expect(firstLine).toContainText('H9909');
     await expect(firstLine).toContainText('D-001');
     await expect(firstLine).toContainText('S-B89-001');
-    await expect(firstLine).toContainText('6.000 件');
+    await expect(firstLine).toContainText('6 件');
     const secondLine = preview.locator('tbody tr').filter({ hasText: '栏杆立柱' });
-    await expect(secondLine).toContainText('4.000 件');
+    await expect(secondLine).toContainText('4 件');
     await expect(preview).not.toContainText('未配置');
 
     const detail = await getManifestDetailByNo(api, manifestNo);

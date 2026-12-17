@@ -1451,17 +1451,36 @@
       "colZone": "区域",
       "colAisle": "巷道",
       "colPickSeq": "拣货顺序",
-      "colActive": "活跃",
-      "colItem": "商品",
-      "colOnHand": "在手数量",
-      "colAllocated": "已分配数量"
+      "colActive": "活跃"
+    },
+    "occupancy": {
+      "ticketCount": "票货数",
+      "palletCount": "托盘数",
+      "onHand": "在库数量",
+      "loading": "船厂占用加载中…",
+      "loadFailed": "船厂占用加载失败 → 点「重试」；列表仍可继续管理。",
+      "forbidden": "当前账号没有查看船厂占用的权限 → 列表仍可管理；需要时联系管理员开通「库存」页面权限。",
+      "retry": "重试"
     },
     "detail": {
       "code": "编码",
-      "title": "库位 {{code}}"
-    },
-    "section": {
-      "inventory": "库存"
+      "title": "库位 {{code}}",
+      "loading": "正在读取船厂占用…",
+      "loadFailed": "船厂占用读取失败 → 点「重试」；不会显示旧 SKU 库存。",
+      "forbidden": "当前账号没有查看船厂占用的权限 → 联系管理员开通「库存」页面权限。",
+      "locationPath": "位置",
+      "mappedShips": "定置船号",
+      "noMappedShips": "未定置",
+      "occupancyTitle": "当前占用票货",
+      "emptyTickets": "该库位暂无占用票货 → 可在「船厂库存看板」查看其他库位。",
+      "columns": {
+        "ticketNo": "票号",
+        "shipNo": "船号",
+        "material": "物料",
+        "quantity": "在库数量",
+        "status": "状态",
+        "palletSuffixes": "托盘后缀"
+      }
     },
     "form": {
       "selectType": "选择类型",
@@ -2038,31 +2057,31 @@
     }
   },
   "zones": {
-    "title": "库区",
-    "newZone": "新建库区",
-    "editZone": "编辑库区",
-    "empty": "未找到库区",
+    "title": "区域",
+    "newZone": "新建区域",
+    "editZone": "编辑区域",
+    "empty": "未找到区域",
     "columns": {
-      "zoneCode": "库区编码",
-      "zoneName": "库区名称",
+      "zoneCode": "区域编码",
+      "zoneName": "区域名称",
       "type": "类型",
       "active": "启用"
     },
     "yes": "是",
     "no": "否",
     "form": {
-      "zoneCode": "库区编码",
-      "zoneName": "库区名称",
+      "zoneCode": "区域编码",
+      "zoneName": "区域名称",
       "type": "类型",
       "selectType": "请选择类型"
     },
     "delete": {
-      "title": "删除库区 {{code}}？",
-      "body": "此操作将永久删除该库区。已分配到此库区的库位需先改派或删除。"
+      "title": "删除区域 {{code}}？",
+      "body": "此操作将永久删除该区域。已分配到此区域的库位需先改派或删除。"
     },
     "error": {
       "saveFailed": "保存失败",
-      "deleteFailed": "删除库区失败"
+      "deleteFailed": "删除区域失败"
     }
   },
   "putAway": {

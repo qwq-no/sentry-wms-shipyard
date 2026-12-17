@@ -362,6 +362,51 @@ a {
 .page-header-actions {
   display: flex;
   gap: 8px;
+  margin-left: auto;
+}
+
+/* The page title stays available to assistive technology, while the visible
+   label comes from the active navigation item / data tab (F96). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Bins occupancy local load/error states (F96). */
+.bins-occupancy-alert,
+.bins-occupancy-loading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.bins-occupancy-alert {
+  border: 1px solid rgba(220, 80, 80, 0.45);
+  background: rgba(220, 80, 80, 0.08);
+}
+
+.bins-occupancy-loading {
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.bins-detail-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 /* ── Put-Away bin tiles ───────────────── */

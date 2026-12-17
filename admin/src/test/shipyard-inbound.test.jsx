@@ -442,7 +442,7 @@ describe('ShipyardInbound', () => {
     expect(screen.getByText('缺件状态')).toBeInTheDocument();
     expect(screen.getByText('操作')).toBeInTheDocument();
     expect(screen.getByText('T-20261209-001')).toBeInTheDocument();
-    expect(screen.getByText('4.000')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('B 区 / B9')).toBeInTheDocument();
     expect(screen.getByText('REPORTED')).toBeInTheDocument();
   });

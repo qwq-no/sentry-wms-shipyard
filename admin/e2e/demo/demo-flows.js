@@ -459,7 +459,7 @@ export async function gotoBaseData(page) {
   for (const [tabName, headingName] of [
     ['仓库', '仓库'],
     ['库位', '库位'],
-    ['区域', '库区'],
+    ['区域', '区域'],
   ]) {
     await tabs.getByRole('link', { name: tabName, exact: true }).click();
     await expect(

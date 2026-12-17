@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createApi } from './api.js';
+import { formatQuantity } from '../src/utils/shipyardDisplay.js';
 import {
   WAREHOUSE_ID,
   VIEWPORT,
@@ -56,8 +57,8 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
       `${zone.zone_code} / ${zone.zone_name}`,
       String(zone.ticket_count),
       String(zone.pallet_count),
-      zone.on_hand_quantity,
-      zone.pending_quantity,
+      formatQuantity(zone.on_hand_quantity),
+      formatQuantity(zone.pending_quantity),
       String(zone.shortage_ticket_count),
       zone.ship_nos.length > 0 ? zone.ship_nos.join(', ') : '—',
     ]));
@@ -65,8 +66,8 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
     expect(totalCells.map((cell) => cell.trim())).toEqual([
       String(summary.totals.ticket_count),
       String(summary.totals.pallet_count),
-      summary.totals.on_hand_quantity,
-      summary.totals.pending_quantity,
+      formatQuantity(summary.totals.on_hand_quantity),
+      formatQuantity(summary.totals.pending_quantity),
       String(summary.totals.shortage_ticket_count),
       summary.totals.ship_nos.length > 0 ? summary.totals.ship_nos.join(', ') : '—',
     ]);
@@ -80,6 +81,26 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
       await expect(
         listSection.locator('tbody tr').filter({ hasText: item.ticket_no }).first(),
       ).toBeVisible();
+    }
+    const sample = list.items.find((item) => item.ticket_no);
+    if (sample) {
+      const sampleRow = listSection.locator('tbody tr')
+        .filter({ hasText: sample.ticket_no })
+        .first();
+      const statusLabels = {
+        EXPECTED: '待到货',
+        PARTIAL: '部分到货',
+        IN_STOCK: '在库',
+        ALLOCATED: '已分配',
+        OUTBOUND: '已出库',
+        CANCELLED: '已取消',
+        EXCEPTION: '待处置',
+        QUARANTINED: '隔离待检',
+      };
+      const statusLabel = statusLabels[sample.status] || sample.status;
+      await expect(sampleRow.getByText(statusLabel, { exact: true }))
+        .toHaveAttribute('title', sample.status);
+      await expect(sampleRow).toContainText(formatQuantity(sample.on_hand_quantity));
     }
     const pages = Math.max(1, Math.ceil(list.total / 50));
     await expect(listSection.locator('.pagination')).toContainText(

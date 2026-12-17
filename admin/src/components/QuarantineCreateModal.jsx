@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import Modal from './Modal.jsx';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 
 const REASON_MAX_CODE_POINTS = 500;
 const QUANTITY_PATTERN = /^\d+(\.\d{1,3})?$/;
@@ -134,7 +135,7 @@ export default function QuarantineCreateModal({
           <span className="detail-label">
             {t('shipyardInventory.quarantine.create.onHand')}
           </span>
-          <span>{ticket.on_hand_quantity}</span>
+          <span>{formatQuantity(ticket.on_hand_quantity)}</span>
         </div>
 
         {error && (

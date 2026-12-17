@@ -12,6 +12,7 @@ import TicketBatchMoveModal from '../components/TicketBatchMoveModal.jsx';
 import TicketMoveModal from '../components/TicketMoveModal.jsx';
 import TicketSplitModal from '../components/TicketSplitModal.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
+import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 
@@ -722,14 +723,17 @@ export default function ShipyardInventory() {
     {
       key: 'declared_quantity',
       label: t('shipyardInventory.columns.planned'),
+      render: (row) => formatQuantity(row.declared_quantity),
     },
     {
       key: 'on_hand_quantity',
       label: t('shipyardInventory.columns.onHand'),
+      render: (row) => formatQuantity(row.on_hand_quantity),
     },
     {
       key: 'shortage_quantity',
       label: t('shipyardInventory.columns.shortage'),
+      render: (row) => formatQuantity(row.shortage_quantity),
     },
     { key: 'pallet_count', label: t('shipyardInventory.columns.palletCount') },
     {
@@ -758,7 +762,13 @@ export default function ShipyardInventory() {
         );
       },
     },
-    { key: 'status', label: t('shipyardInventory.columns.status'), mono: true },
+    {
+      key: 'status',
+      label: t('shipyardInventory.columns.status'),
+      render: (row) => (
+        <span title={row.status || ''}>{ticketStatusLabel(t, row.status)}</span>
+      ),
+    },
     {
       key: 'created_at',
       label: t('shipyardInventory.columns.createdAt'),
@@ -922,7 +932,7 @@ export default function ShipyardInventory() {
 
   return (
     <div>
-      <PageHeader title={t('shipyardInventory.title')} />
+      <PageHeader title={t('shipyardInventory.title')} hideTitle />
 
       {!detailState && noticeNode}
 
@@ -979,8 +989,8 @@ export default function ShipyardInventory() {
                         <td>{zonePath(zone)}</td>
                         <td>{zone.ticket_count}</td>
                         <td>{zone.pallet_count}</td>
-                        <td>{zone.on_hand_quantity}</td>
-                        <td>{zone.pending_quantity}</td>
+                        <td>{formatQuantity(zone.on_hand_quantity)}</td>
+                        <td>{formatQuantity(zone.pending_quantity)}</td>
                         <td>{zone.shortage_ticket_count}</td>
                         <td>{joinList(zone.ship_nos)}</td>
                       </tr>
@@ -992,8 +1002,8 @@ export default function ShipyardInventory() {
                         <th scope="row">{t('shipyardInventory.board.totals')}</th>
                         <td>{totals.ticket_count}</td>
                         <td>{totals.pallet_count}</td>
-                        <td>{totals.on_hand_quantity}</td>
-                        <td>{totals.pending_quantity}</td>
+                        <td>{formatQuantity(totals.on_hand_quantity)}</td>
+                        <td>{formatQuantity(totals.pending_quantity)}</td>
                         <td>{totals.shortage_ticket_count}</td>
                         <td>{joinList(totals.ship_nos)}</td>
                       </tr>
@@ -1235,19 +1245,21 @@ export default function ShipyardInventory() {
                 <span className="detail-label">{t('shipyardInventory.detail.fields.batchNos')}</span>
                 <span>{joinList(detailState.data.batch_nos)}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.status')}</span>
-                <span className="mono">{detailState.data.status ?? '—'}</span>
+                <span title={detailState.data.status || ''}>
+                  {ticketStatusLabel(t, detailState.data.status)}
+                </span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.zone')}</span>
                 <span>{detailState.data.location_path || zonePath(detailState.data)}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.bin')}</span>
                 <span className="mono">{detailState.data.bin_code ?? '—'}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.declaredQuantity')}</span>
-                <span>{detailState.data.declared_quantity ?? '—'}</span>
+                <span>{formatQuantity(detailState.data.declared_quantity)}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.receivedQuantity')}</span>
-                <span>{detailState.data.received_quantity ?? '—'}</span>
+                <span>{formatQuantity(detailState.data.received_quantity)}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.onHandQuantity')}</span>
-                <span>{detailState.data.on_hand_quantity ?? '—'}</span>
+                <span>{formatQuantity(detailState.data.on_hand_quantity)}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.shortageQuantity')}</span>
-                <span>{detailState.data.shortage_quantity ?? '—'}</span>
+                <span>{formatQuantity(detailState.data.shortage_quantity)}</span>
                 <span className="detail-label">{t('shipyardInventory.detail.fields.createdAt')}</span>
                 <span className="mono">{formatDateTime(detailState.data.created_at)}</span>
               </div>

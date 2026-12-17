@@ -403,20 +403,20 @@ test('C03 验收单详情/差异同时覆盖无差异与有差异（含类型、
     diffPanel = modal.locator('section[aria-label="与入库清单差异"]');
     await expect(diffPanel).toBeVisible();
     const totals = diffPanel.getByTestId('acceptance-diff-totals');
-    await expect(totals).toContainText('10.000');
-    await expect(totals).toContainText('7.000');
-    await expect(totals).toContainText('-3.000');
+    await expect(totals).toContainText('10');
+    await expect(totals).toContainText('7');
+    await expect(totals).toContainText('-3');
     const table = diffPanel.locator('table.data-table');
     await expect(table).toBeVisible();
     const quantityRow = table.locator('tbody tr').filter({ hasText: 'MAT-B89-IN-001' });
     await expect(quantityRow).toContainText('数量不符');
-    await expect(quantityRow).toContainText('-1.000');
+    await expect(quantityRow).toContainText('-1');
     const missingRow = table.locator('tbody tr').filter({ hasText: 'MAT-B89-IN-002' });
     await expect(missingRow).toContainText('入库清单有、验收单无');
-    await expect(missingRow).toContainText('-4.000');
+    await expect(missingRow).toContainText('-4');
     const extraRow = table.locator('tbody tr').filter({ hasText: 'EXTRA-B89' });
     await expect(extraRow).toContainText('验收单多出');
-    await expect(extraRow).toContainText('2.000');
+    await expect(extraRow).toContainText('2');
   } finally {
     await api.dispose();
   }
@@ -544,8 +544,8 @@ test('C05 差异单 OPEN/CLOSED/全部筛选，打开明细与票货行区域', 
       .locator('table.data-table')
       .filter({ hasText: 'MAT-B89-IN-001' });
     await expect(materialTable).toContainText(`DN-${tag}-open`);
-    await expect(materialTable).toContainText('6.000');
-    await expect(materialTable).toContainText('4.000');
+    await expect(materialTable).toContainText('6');
+    await expect(materialTable).toContainText('4');
     await expect(materialTable).toContainText('划伤');
     await expect(modal.getByRole('heading', { name: '票货行', exact: true }))
       .toBeVisible();
@@ -575,8 +575,8 @@ test('C06 行编辑合格/不合格/原因，校验数量上限、无变化与�
     const materialTable = detailModal
       .locator('table.data-table')
       .filter({ hasText: 'MAT-B89-IN-001' });
-    await expect(materialTable).toContainText('4.000');
-    await expect(materialTable).toContainText('1.000');
+    await expect(materialTable).toContainText('4');
+    await expect(materialTable).toContainText('1');
     await expect(materialTable).toContainText('划伤');
 
     await materialTable.getByRole('button', { name: '修改', exact: true }).click();
@@ -596,7 +596,7 @@ test('C06 行编辑合格/不合格/原因，校验数量上限、无变化与�
     await editModal.getByRole('button', { name: '保存', exact: true }).click();
     await expect(
       editModal.getByText(
-        '合格数量 + 不合格数量超过计划数量 6.000 → 调整后再保存。',
+        '合格数量 + 不合格数量超过计划数量 6 → 调整后再保存。',
         { exact: true },
       ),
     ).toBeVisible();
@@ -609,7 +609,7 @@ test('C06 行编辑合格/不合格/原因，校验数量上限、无变化与�
     await expect(
       page.locator('.shipyard-notice').filter({ hasText: '质量判定已更新。' }),
     ).toBeVisible();
-    await expect(materialTable).toContainText('5.000');
+    await expect(materialTable).toContainText('5');
     await expect(materialTable).toContainText('E2E 划伤');
 
     let detailResponse = await api.rawGet(

@@ -7,6 +7,7 @@ import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { useWarehouse } from '../warehouse.jsx';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 
 const PAGE_SIZE = 50;
 const UPLOAD_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
@@ -131,7 +132,7 @@ const EXCEPTION_LINE_ERROR_KEY_BY_CODE = {
 };
 
 function lineQuantityText(value) {
-  return value === null || value === undefined ? '' : String(value);
+  return value === null || value === undefined ? '' : formatQuantity(value, '');
 }
 
 // `short_delivery` is `planned - received`; a negative value means the manifest
@@ -154,6 +155,10 @@ function formatDateTime(value) {
 function displayValue(value) {
   if (value === null || value === undefined || value === '') return '—';
   return value;
+}
+
+function displayItemValue(key, value) {
+  return QUANTITY_KEYS.has(key) ? formatQuantity(value) : displayValue(value);
 }
 
 // The edit form works on strings; comparison and the PATCH body use these
@@ -237,7 +242,7 @@ function ParsedItems({ items }) {
     key,
     label: t(`shipyardAcceptance.itemColumns.${key}`),
     mono: ['material_code', 'item_spec', 'storage_location'].includes(key),
-    render: (row) => displayValue(row?.[key]),
+    render: (row) => displayItemValue(key, row?.[key]),
   }));
   return (
     <DataTable
@@ -681,7 +686,7 @@ export default function ShipyardAcceptance() {
       ITEM_KEYS.forEach((key) => {
         row[key] = item?.[key] === null || item?.[key] === undefined
           ? ''
-          : String(item[key]);
+          : (QUANTITY_KEYS.has(key) ? formatQuantity(item[key], '') : String(item[key]));
       });
       return row;
     }));
@@ -1144,7 +1149,7 @@ export default function ShipyardAcceptance() {
         + (rejected ? Number(rejected) : Number(lineEdit.rejected_quantity) || 0);
       if (total > Number(planned)) {
         setLineError(t('shipyardAcceptance.exception.lineEdit.errors.overPlanned', {
-          planned: String(planned),
+          planned: formatQuantity(planned),
         }));
         return;
       }
@@ -1385,7 +1390,7 @@ export default function ShipyardAcceptance() {
 
   return (
     <div className="shipyard-page">
-      <PageHeader title={t('shipyardAcceptance.title')}>
+      <PageHeader title={t('shipyardAcceptance.title')} hideTitle>
         {warehouseId && (
           <button
             className="btn"
@@ -1670,19 +1675,19 @@ export default function ShipyardAcceptance() {
                 <span className="detail-label">
                   {t('shipyardAcceptance.exception.totals.planned')}
                 </span>
-                <span className="mono">{displayValue(exceptionTotals.planned)}</span>
+                <span className="mono">{formatQuantity(exceptionTotals.planned)}</span>
                 <span className="detail-label">
                   {t('shipyardAcceptance.exception.totals.accepted')}
                 </span>
-                <span className="mono">{displayValue(exceptionTotals.accepted)}</span>
+                <span className="mono">{formatQuantity(exceptionTotals.accepted)}</span>
                 <span className="detail-label">
                   {t('shipyardAcceptance.exception.totals.rejected')}
                 </span>
-                <span className="mono">{displayValue(exceptionTotals.rejected)}</span>
+                <span className="mono">{formatQuantity(exceptionTotals.rejected)}</span>
                 <span className="detail-label">
                   {t('shipyardAcceptance.exception.totals.received')}
                 </span>
-                <span className="mono">{displayValue(exceptionTotals.received)}</span>
+                <span className="mono">{formatQuantity(exceptionTotals.received)}</span>
                 <span className="detail-label">
                   {t('shipyardAcceptance.exception.totals.shortDelivery')}
                 </span>
@@ -1691,9 +1696,9 @@ export default function ShipyardAcceptance() {
                     // Negative short delivery is over-delivery: label it as such
                     // and never as a shortfall (B30 contract).
                     ? t('shipyardAcceptance.exception.detail.overDelivery', {
-                      quantity: String(exceptionTotals.short_delivery).replace(/^-/, ''),
+                      quantity: formatQuantity(exceptionTotals.short_delivery).replace(/^-/, ''),
                     })
-                    : displayValue(exceptionTotals.short_delivery)}
+                    : formatQuantity(exceptionTotals.short_delivery)}
                 </span>
               </div>
 
@@ -1736,9 +1741,9 @@ export default function ShipyardAcceptance() {
                           <td className="mono">{displayValue(line?.delivery_note_no)}</td>
                           <td className="mono">{displayValue(line?.material_code)}</td>
                           <td className="mono">{displayValue(line?.item_spec)}</td>
-                          <td className="mono">{displayValue(line?.planned_quantity)}</td>
-                          <td className="mono">{displayValue(line?.accepted_quantity)}</td>
-                          <td className="mono">{displayValue(line?.rejected_quantity)}</td>
+                          <td className="mono">{formatQuantity(line?.planned_quantity)}</td>
+                          <td className="mono">{formatQuantity(line?.accepted_quantity)}</td>
+                          <td className="mono">{formatQuantity(line?.rejected_quantity)}</td>
                           <td>{displayValue(line?.rejected_reason)}</td>
                           <td>
                             {exceptionDetail?.status === 'OPEN' && line?.line_id && (
@@ -1778,7 +1783,7 @@ export default function ShipyardAcceptance() {
                       {exceptionTicketLines.map((line, index) => (
                         <tr key={line?.line_id ?? `ticket-${index}`}>
                           <td className="mono">{displayValue(line?.ticket_id)}</td>
-                          <td className="mono">{displayValue(line?.received_quantity)}</td>
+                          <td className="mono">{formatQuantity(line?.received_quantity)}</td>
                           <td>{displayValue(line?.shortage_status)}</td>
                           <td>
                             {line?.ticket_id && (
@@ -1846,7 +1851,7 @@ export default function ShipyardAcceptance() {
             <span className="detail-label">
               {t('shipyardAcceptance.exception.totals.planned')}
             </span>
-            <span className="mono">{displayValue(lineEdit.planned_quantity)}</span>
+            <span className="mono">{formatQuantity(lineEdit.planned_quantity)}</span>
           </div>
           <label>
             <span>{t('shipyardAcceptance.exception.lineEdit.accepted')}</span>
@@ -2227,19 +2232,19 @@ export default function ShipyardAcceptance() {
                           {t('shipyardAcceptance.diff.totals.manifestQuantity')}
                         </span>
                         <span className="mono">
-                          {displayValue(diffData.totals?.manifest_quantity)}
+                          {formatQuantity(diffData.totals?.manifest_quantity)}
                         </span>
                         <span className="detail-label">
                           {t('shipyardAcceptance.diff.totals.sheetQuantity')}
                         </span>
                         <span className="mono">
-                          {displayValue(diffData.totals?.sheet_quantity)}
+                          {formatQuantity(diffData.totals?.sheet_quantity)}
                         </span>
                         <span className="detail-label">
                           {t('shipyardAcceptance.diff.totals.difference')}
                         </span>
                         <span className="mono">
-                          {displayValue(diffData.totals?.difference)}
+                          {formatQuantity(diffData.totals?.difference)}
                         </span>
                         <span className="detail-label">
                           {t('shipyardAcceptance.diff.totals.mismatchCount')}
@@ -2317,12 +2322,12 @@ export default function ShipyardAcceptance() {
                                       <td>{displayValue(row?.item_name)}</td>
                                       <td className="mono">{displayValue(row?.item_spec)}</td>
                                       <td className="mono">
-                                        {displayValue(row?.manifest_quantity)}
+                                        {formatQuantity(row?.manifest_quantity)}
                                       </td>
                                       <td className="mono">
-                                        {displayValue(row?.sheet_quantity)}
+                                        {formatQuantity(row?.sheet_quantity)}
                                       </td>
-                                      <td className="mono">{displayValue(row?.difference)}</td>
+                                      <td className="mono">{formatQuantity(row?.difference)}</td>
                                     </tr>
                                   );
                                 })}

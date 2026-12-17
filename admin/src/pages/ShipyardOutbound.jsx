@@ -8,6 +8,7 @@ import OutboundReverseModal from '../components/OutboundReverseModal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 
 const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
 
@@ -976,7 +977,7 @@ export default function ShipyardOutbound() {
   if (!warehouseId) {
     return (
       <div>
-        <PageHeader title={t('shipyardOutbound.page.title')} />
+        <PageHeader title={t('shipyardOutbound.page.title')} hideTitle />
         <div className="settings-section">{t('shipyardOutbound.page.warehouseRequired')}</div>
       </div>
     );
@@ -984,7 +985,7 @@ export default function ShipyardOutbound() {
 
   return (
     <div className="shipyard-page">
-      <PageHeader title={t('shipyardOutbound.page.title')}>
+      <PageHeader title={t('shipyardOutbound.page.title')} hideTitle>
         <button
           className="btn"
           onClick={() => refreshFormalWorkspace()}
@@ -1121,7 +1122,7 @@ export default function ShipyardOutbound() {
                   </td>
                   <td>{item.factory_shipment_no}</td>
                   <td>{item.source_file_name}</td>
-                  <td>{item.line_count} / {item.total_quantity}</td>
+                  <td>{item.line_count} / {formatQuantity(item.total_quantity)}</td>
                   <td>
                     <Status value={item.outbound_order_status || item.status} />
                   </td>
@@ -1291,8 +1292,8 @@ export default function ShipyardOutbound() {
                         {line.production_drawing_no}
                       </div>
                     </td>
-                    <td>{line.demand_quantity} {line.unit}</td>
-                    <td>{line.allocated_quantity}</td>
+                    <td>{formatQuantity(line.demand_quantity)} {line.unit}</td>
+                    <td>{formatQuantity(line.allocated_quantity)}</td>
                     <td
                       className={
                         Number(line.shortage_quantity) > 0
@@ -1300,13 +1301,13 @@ export default function ShipyardOutbound() {
                           : ''
                       }
                     >
-                      {line.shortage_quantity}
+                      {formatQuantity(line.shortage_quantity)}
                     </td>
                     <td>
                       {line.tasks.length
                         ? line.tasks.map((task) => (
                           <div key={task.ticket_id}>
-                            {task.ticket_no} · {task.available_quantity}
+                            {task.ticket_no} · {formatQuantity(task.available_quantity)}
                           </div>
                         ))
                         : '—'}
@@ -1404,9 +1405,9 @@ export default function ShipyardOutbound() {
                   <td>{item.task_count}</td>
                   <td>{item.pending_task_count}</td>
                   <td>
-                    {item.total_required_quantity}
+                    {formatQuantity(item.total_required_quantity)}
                     {' / '}
-                    {item.total_fulfilled_quantity}
+                    {formatQuantity(item.total_fulfilled_quantity)}
                   </td>
                   <td><Status value={item.status} /></td>
                   <td>
@@ -1640,7 +1641,7 @@ export default function ShipyardOutbound() {
                         {task.location_path_snapshot}
                       </div>
                     </td>
-                    <td>{task.planned_quantity}</td>
+                    <td>{formatQuantity(task.planned_quantity)}</td>
                     <td>
                       {task.expected_tag_suffixes.join(
                         t('shipyardOutbound.listSeparator'),
@@ -1713,7 +1714,7 @@ export default function ShipyardOutbound() {
                     {selectedFormalOrder.returns.map((record) => (
                       <tr key={record.return_id}>
                         <td>{record.ticket_no}</td>
-                        <td>{record.quantity}</td>
+                        <td>{formatQuantity(record.quantity)}</td>
                         <td>{record.reason}</td>
                         <td>{record.returned_by}</td>
                         <td>{formatTime(record.created_at)}</td>

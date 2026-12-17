@@ -2458,7 +2458,7 @@ describe('ShipyardOutbound', () => {
     expect(screen.getByText('退回数量')).toBeInTheDocument();
     expect(screen.getByText('张班长')).toBeInTheDocument();
     expect(screen.getByText('装错船，退回仓库')).toBeInTheDocument();
-    expect(screen.getAllByText('4.000').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('4').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/2026/)).toBeInTheDocument();
   });
 

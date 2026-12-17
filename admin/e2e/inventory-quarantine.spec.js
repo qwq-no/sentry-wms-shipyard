@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
+import { formatQuantity } from '../src/utils/shipyardDisplay.js';
 
 // B88: the inventory screen gets a create-quarantine entry, and the source
 // ticket can only be split when the warehouse has a quarantine zone/bin.
@@ -67,7 +68,7 @@ test('B88 ADMIN 在库存页创建隔离票并合格回库', async ({ page }) =>
     });
     await expect(createModal).toBeVisible();
     await expect(createModal.getByText(source.ticket_no, { exact: true })).toBeVisible();
-    await expect(createModal.getByText(source.on_hand_quantity, { exact: true })).toBeVisible();
+    await expect(createModal.getByText(formatQuantity(source.on_hand_quantity), { exact: true })).toBeVisible();
     await createModal.getByLabel('隔离数量').fill('1');
     await createModal.getByLabel('隔离原因').fill('B88 E2E：外观划伤');
     await page.screenshot({ path: evidencePath('b88-quarantine-create.png') });

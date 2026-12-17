@@ -742,11 +742,11 @@ describe('ShipyardAcceptance', () => {
     const totals = await screen.findByTestId('acceptance-diff-totals');
     const diff = screen.getByRole('region', { name: '与入库清单差异' });
     expect(within(totals).getByText('入库清单数量')).toBeInTheDocument();
-    expect(within(totals).getByText('1020.000')).toBeInTheDocument();
+    expect(within(totals).getByText('1020')).toBeInTheDocument();
     expect(within(totals).getByText('验收数量')).toBeInTheDocument();
-    expect(within(totals).getByText('22.000')).toBeInTheDocument();
+    expect(within(totals).getByText('22')).toBeInTheDocument();
     expect(within(totals).getByText('差额')).toBeInTheDocument();
-    expect(within(totals).getByText('-998.000')).toBeInTheDocument();
+    expect(within(totals).getByText('-998')).toBeInTheDocument();
     expect(within(totals).getByText('差异行数')).toBeInTheDocument();
     expect(within(totals).getByText('3')).toBeInTheDocument();
 
@@ -758,26 +758,26 @@ describe('ShipyardAcceptance', () => {
       .toBeInTheDocument();
   });
 
-  it('差异数量按契约字符串原样渲染，不做数字格式化', async () => {
+  it('差异数量按整数展示，不显示 .000，也不加千分位', async () => {
     mockApi();
     await openDetail();
     fireEvent.click(screen.getByRole('button', { name: '对比入库清单' }));
 
     // Wait for the first quantity under test: the region alone is the
     // loading state.
-    await screen.findByText('-2.000');
+    await screen.findByText('-2');
     const diff = screen.getByRole('region', { name: '与入库清单差异' });
-    expect(within(diff).getByText('-2.000')).toBeInTheDocument();
-    expect(within(diff).getByText('1000.000')).toBeInTheDocument();
-    expect(within(diff).getByText('-1000.000')).toBeInTheDocument();
-    expect(within(diff).getByText('20.000')).toBeInTheDocument();
-    expect(within(diff).getByText('18.000')).toBeInTheDocument();
-    expect(within(diff).getAllByText('0.000')).toHaveLength(2);
-    // No thousands separator / rounding may be introduced by the renderer.
-    expect(within(diff).queryByText('1,000.000')).toBeNull();
-    expect(within(diff).queryByText('1,020.000')).toBeNull();
-    expect(within(diff).queryByText('1020')).toBeNull();
-    expect(within(diff).queryByText('-998')).toBeNull();
+    expect(within(diff).getByText('-2')).toBeInTheDocument();
+    expect(within(diff).getByText('1000')).toBeInTheDocument();
+    expect(within(diff).getByText('-1000')).toBeInTheDocument();
+    expect(within(diff).getByText('20')).toBeInTheDocument();
+    expect(within(diff).getByText('18')).toBeInTheDocument();
+    expect(within(diff).getAllByText('0')).toHaveLength(2);
+    // No thousands separator may be introduced by the renderer.
+    expect(within(diff).queryByText('1,000')).toBeNull();
+    expect(within(diff).queryByText('1,020')).toBeNull();
+    expect(within(diff).queryByText('-2.000')).toBeNull();
+    expect(within(diff).queryByText('1000.000')).toBeNull();
   });
 
   it('未匹配入库清单时展示空态与 warnings 原文，不渲染清单号', async () => {
@@ -802,9 +802,8 @@ describe('ShipyardAcceptance', () => {
     await screen.findByText('未匹配入库清单');
     const diff = screen.getByRole('region', { name: '与入库清单差异' });
     const totals = within(diff).getByTestId('acceptance-diff-totals');
-    // A zero must still render: displayValue must not turn 0 into an em dash.
-    expect(within(totals).getAllByText('0.000')).toHaveLength(3);
-    expect(within(totals).getByText('0')).toBeInTheDocument();
+    // A zero must still render as an integer, never as an em dash.
+    expect(within(totals).getAllByText('0')).toHaveLength(4);
     expect(within(diff).getByText('未匹配入库清单')).toBeInTheDocument();
     expect(within(diff).getByText('清单未匹配，仅按验收单数量统计。')).toBeInTheDocument();
     expect(within(diff).getByText('无差异')).toBeInTheDocument();
@@ -941,7 +940,7 @@ describe('ShipyardAcceptance', () => {
     await screen.findByText('IN-002');
     const diff = screen.getByRole('region', { name: '与入库清单差异' });
     expect(within(diff).getByText('IN-002')).toBeInTheDocument();
-    expect(within(diff).getByText('99.000')).toBeInTheDocument();
+    expect(within(diff).getByText('99')).toBeInTheDocument();
     // The second response settled, so the entry button is usable again.
     expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
 
@@ -952,9 +951,9 @@ describe('ShipyardAcceptance', () => {
     });
 
     expect(within(diff).getByText('IN-002')).toBeInTheDocument();
-    expect(within(diff).getByText('99.000')).toBeInTheDocument();
+    expect(within(diff).getByText('99')).toBeInTheDocument();
     expect(within(diff).queryByText('IN-001')).toBeNull();
-    expect(within(diff).queryByText('1020.000')).toBeNull();
+    expect(within(diff).queryByText('1020')).toBeNull();
     expect(screen.getByRole('button', { name: '对比入库清单' })).toBeEnabled();
   });
 
@@ -1027,7 +1026,7 @@ describe('ShipyardAcceptance', () => {
       .closest('.modal');
     const totals = within(modal).getByTestId('receipt-exception-totals');
     expect(within(totals).getByText('计划数量')).toBeInTheDocument();
-    expect(within(totals).getByText('6.000')).toBeInTheDocument();
+    expect(within(totals).getByText('6')).toBeInTheDocument();
     expect(within(modal).getByText('DN-900')).toBeInTheDocument();
     expect(within(modal).getByText('划伤')).toBeInTheDocument();
     expect(within(modal).getByText('t-1')).toBeInTheDocument();
@@ -1055,8 +1054,8 @@ describe('ShipyardAcceptance', () => {
     fireEvent.click(within(section).getByText('IN-EX-1'));
 
     const totals = await screen.findByTestId('receipt-exception-totals');
-    expect(within(totals).getByText('超交 2.500')).toBeInTheDocument();
-    expect(within(totals).queryByText('-2.500')).toBeNull();
+    expect(within(totals).getByText('超交 2.5')).toBeInTheDocument();
+    expect(within(totals).queryByText('-2.5')).toBeNull();
     expect(within(totals).getByText('欠交数量')).toBeInTheDocument();
   });
 
@@ -1327,14 +1326,14 @@ describe('ShipyardAcceptance', () => {
 
     const dialog = (await screen.findByRole('heading', { name: '修改质量判定 · DN-900' }))
       .closest('.modal');
-    expect(within(dialog).getByLabelText('合格数量')).toHaveValue('7.000');
-    expect(within(dialog).getByLabelText('不合格数量')).toHaveValue('1.000');
+    expect(within(dialog).getByLabelText('合格数量')).toHaveValue('7');
+    expect(within(dialog).getByLabelText('不合格数量')).toHaveValue('1');
     fireEvent.change(within(dialog).getByLabelText('合格数量'), { target: { value: '9' } });
     fireEvent.change(within(dialog).getByLabelText('不合格数量'), { target: { value: '2' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '保存' }));
 
     expect(await within(dialog).findByText(
-      '合格数量 + 不合格数量超过计划数量 10.000 → 调整后再保存。',
+      '合格数量 + 不合格数量超过计划数量 10 → 调整后再保存。',
     )).toBeInTheDocument();
     expect(api.patch).not.toHaveBeenCalled();
   });

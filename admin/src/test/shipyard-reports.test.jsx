@@ -292,7 +292,7 @@ describe('船厂报表页', () => {
     expect(undelivered.getByText('逾期天数')).toBeInTheDocument();
     expect(undelivered.getByText('DN-100')).toBeInTheDocument();
     expect(
-      undelivered.getByText('未到 12 票 · 未到数量 34.500 · 超时未到 2 票'),
+      undelivered.getByText('未到 12 票 · 未到数量 34.5 · 超时未到 2 票'),
     ).toBeInTheDocument();
     expect(undelivered.getByText('第 1 / 1 页（共 120 条）')).toBeInTheDocument();
     expect(undelivered.getByRole('button', { name: '导出 CSV' })).toBeInTheDocument();
@@ -345,8 +345,8 @@ describe('船厂报表页', () => {
     const byShip = within(section('report-section-by-ship'));
     expect(byShip.getByText('H9302')).toBeInTheDocument();
     expect(byShip.getByText('在库件数')).toBeInTheDocument();
-    expect(byShip.getByText('12.500')).toBeInTheDocument();
-    expect(byShip.getByText('合计：票 4 · 托盘 6 · 在库 14.500')).toBeInTheDocument();
+    expect(byShip.getByText('12.5')).toBeInTheDocument();
+    expect(byShip.getByText('合计：票 4 · 托盘 6 · 在库 14.5')).toBeInTheDocument();
 
     // D-22：报表不做金额，页面上不能出现「金额 / 单价」字样。
     const text = section('report-section-by-ship').textContent || '';

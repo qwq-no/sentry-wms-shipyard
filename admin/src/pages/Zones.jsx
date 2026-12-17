@@ -97,7 +97,7 @@ export default function Zones() {
 
   return (
     <div>
-      <PageHeader title={t('zones.title')}>
+      <PageHeader title={t('zones.title')} hideTitle>
         <button className="btn btn-primary" onClick={openCreate}>{t('zones.newZone')}</button>
       </PageHeader>
       <DataTable rowKey="zone_id" columns={columns} data={zones} emptyMessage={t('zones.empty')} />

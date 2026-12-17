@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import Modal from './Modal.jsx';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 
 // Mirrors the backend validation on PUT /shipyard/inventory/counts/<id>/lines:
 // a counted quantity is optional, but when present it must be >= 0 with at most
@@ -33,10 +34,9 @@ function zoneLabel(session) {
 }
 
 // The text typed into the input: the backend sends decimal strings ("5.000")
-// and `null` for an uncounted line.
+// and `null` for an uncounted line. Display drops only zero padding.
 function countedInput(value) {
-  if (value === null || value === undefined || value === '') return '';
-  return String(value);
+  return formatQuantity(value, '');
 }
 
 async function readJson(response) {
@@ -484,7 +484,7 @@ export default function ShipyardCountDetailModal({
                       >
                         <td className="mono">{line.ticket_no ?? '—'}</td>
                         <td>{line.location_path || '—'}</td>
-                        <td className="mono">{line.expected_quantity ?? '—'}</td>
+                        <td className="mono">{formatQuantity(line.expected_quantity)}</td>
                         <td>
                           {canEdit ? (
                             <input
@@ -503,7 +503,7 @@ export default function ShipyardCountDetailModal({
                               }}
                             />
                           ) : (
-                            <span className="mono">{line.counted_quantity ?? '—'}</span>
+                            <span className="mono">{formatQuantity(line.counted_quantity)}</span>
                           )}
                         </td>
                         <td className="mono">{line.variance_quantity ?? '—'}</td>

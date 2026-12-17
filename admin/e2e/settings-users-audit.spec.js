@@ -485,13 +485,13 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
     await tabs.getByRole('link', { name: '区域', exact: true }).click();
     await expect(page).toHaveURL(/\/data\/zones$/);
     await expect(
-      page.getByRole('heading', { name: '库区', exact: true }),
+      page.getByRole('heading', { name: '区域', exact: true }),
     ).toBeVisible();
 
     const zoneCode = `E89Z-${suffix}`.toUpperCase();
     const zoneName = `E89 区域 ${suffix}`;
-    await page.getByRole('button', { name: '新建库区', exact: true }).click();
-    modal = modalByTitle(page, '新建库区');
+    await page.getByRole('button', { name: '新建区域', exact: true }).click();
+    modal = modalByTitle(page, '新建区域');
     await expect(modal).toBeVisible();
     const zoneTypeSelect = fieldAfterLabel(modal, '类型');
     const quarantineOption = zoneTypeSelect.locator(
@@ -501,8 +501,8 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
     await expect(quarantineOption).toHaveText('QUARANTINE');
     await modal.getByRole('button', { name: '保存', exact: true }).click();
     await expect(modal.locator('.form-error')).toContainText('validation_error');
-    await fieldAfterLabel(modal, '库区编码').fill(zoneCode);
-    await fieldAfterLabel(modal, '库区名称').fill(zoneName);
+    await fieldAfterLabel(modal, '区域编码').fill(zoneCode);
+    await fieldAfterLabel(modal, '区域名称').fill(zoneName);
     await zoneTypeSelect.selectOption('QUARANTINE');
     await modal.getByRole('button', { name: '保存', exact: true }).click();
     await expect(modal).toHaveCount(0);
@@ -524,15 +524,15 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
 
     const editedZoneName = `${zoneName}-改`;
     await zoneRow.getByRole('button', { name: '编辑', exact: true }).click();
-    modal = modalByTitle(page, '编辑库区');
+    modal = modalByTitle(page, '编辑区域');
     await expect(modal).toBeVisible();
-    await fieldAfterLabel(modal, '库区名称').fill(editedZoneName);
+    await fieldAfterLabel(modal, '区域名称').fill(editedZoneName);
     await modal.getByRole('button', { name: '保存', exact: true }).click();
     await expect(modal).toHaveCount(0);
     await expect(zoneRow).toContainText(editedZoneName);
 
     await zoneRow.getByRole('button', { name: '删除', exact: true }).click();
-    modal = modalByTitle(page, `删除库区 ${zoneCode}？`);
+    modal = modalByTitle(page, `删除区域 ${zoneCode}？`);
     await expect(modal).toBeVisible();
     await modal.getByRole('button', { name: '删除', exact: true }).click();
     await expect(modal).toHaveCount(0);

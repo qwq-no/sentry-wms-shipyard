@@ -82,7 +82,7 @@ export default function Warehouses() {
 
   return (
     <div>
-      <PageHeader title={t('warehouses.title')}>
+      <PageHeader title={t('warehouses.title')} hideTitle>
         <button className="btn btn-primary" onClick={openCreate}>{t('warehouses.newWarehouse')}</button>
       </PageHeader>
 
