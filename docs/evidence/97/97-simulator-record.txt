@@ -1,0 +1,22 @@
+F97 模拟器联调记录
+
+票货：SY-20261211-EA9D2D30B722（ticket_id=34f697ff-1b2b-45d3-bc41-84128c5502a7，manifest=393eee42-b430-44b4-9c3b-cd69034e95d8）
+原值：expected_pallet_count=NULL，expected_tag_suffixes={}
+临时值：expected_pallet_count=3，expected_tag_suffixes=1-1,1-2,1-3
+恢复后：expected_pallet_count=NULL，expected_tag_suffixes={}（见 97-plan-restored.txt）
+
+390 模拟器读取结果：
+expected_tag_suffixes=["1-1","1-2","1-3"]
+expected_suffix_text="1-1、1-2、1-3"
+expected_pallet_count=3
+palletProgressText="0 / 3 托 · 预计后缀 1-1、1-2、1-3"
+nextSuffix="还差 3 托 · 本次未扫 1-1、1-2、1-3"
+windowWidth=390
+
+375 模拟器读取结果：
+expected_suffix_text="1-1、1-2、1-3"
+palletProgressText="0 / 3 托 · 预计后缀 1-1、1-2、1-3"
+nextSuffix="还差 3 托 · 本次未扫 1-1、1-2、1-3"
+windowWidth=375
+
+说明：临时计划由测试脚本设置并在 finally 恢复；未提交收货，未改动票货数量、托盘或库存。

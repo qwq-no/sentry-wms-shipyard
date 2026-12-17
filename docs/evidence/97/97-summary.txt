@@ -1,0 +1,23 @@
+F97 小程序收货端：预计托盘后缀与缺托提示
+
+结论：完成，待验收。只改小程序收货端、纯展示工具与小程序测试；未改后端/管理端/迁移/依赖/STATUS.md。
+
+测试：
+- 小程序：node --test tests，122 passed（B94 基线 112，新增 10 项）。
+- 新增用例覆盖：预计后缀有/无展示、NOT_IN_PALLET_PLAN 友好文案、确认错误缺/多后缀提示、空后缀旧进度/旧提示不变、页面 mock 不吞原错误。
+- i18n：不适用（小程序文案固定中文）。
+- 未构建（小程序无构建产物）。
+
+实现要点：
+- 票货详情新增“预计后缀”：非空显示 1-1、1-2，空显示未配置；预计托盘数与既有字段保留。
+- 预计后缀非空时，扫描进度显示预计后缀，提示显示本次未扫；为空时保持原“已登记 N 托 / 还差 N 托”文案。
+- showLabelError 专门处理 reason=NOT_IN_PALLET_PLAN，提示“托盘后缀 X 不在本票预计清单内（预计 …）”，不再输出对象字符串。
+- 确认失败响应含 missing_tag_suffixes / unexpected_tag_suffixes 时，用可读弹窗列出缺少/清单外后缀；无法解析时保留原错误处理；409/网络不确定/拆票分支保持原逻辑。
+- 长后缀列表在票货详情、进度和提示中可换行，不撑爆布局。
+
+模拟器与联调：
+- 微信开发者工具 3.7.12：390×844（iPhone 12/13 Pro）与 375×667（iPhone 6/7/8）均检查。
+- 用现有零托盘票货临时设置预计后缀，脚本内记录原值并在 finally 恢复；恢复后查询为 expected_pallet_count=NULL、expected_tag_suffixes={}，见 97-plan-restored.txt。
+- 实际相机/OCR 未在模拟器驱动；NOT_IN_PALLET_PLAN 弹窗与确认错误文案由单测和页面调用覆盖，后端拒绝逻辑由已验收 B94 覆盖。
+
+证据：97-unit.log、97-plan-*.png、97-long-list-*.png、97-scan-list-390.png、97-label-error-*.png、97-plan-restored.txt。
