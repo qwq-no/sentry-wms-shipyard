@@ -1,0 +1,4 @@
+zh-CN.json 2989 leaf keys
+en.json    2989 leaf keys
+parity diff 0
+only zh: 0; only en: 0

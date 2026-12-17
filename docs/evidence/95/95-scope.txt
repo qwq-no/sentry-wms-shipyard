@@ -1,0 +1,27 @@
+== git status --short ==
+ M admin/e2e/acceptance.spec.js
+ M admin/e2e/inbound.spec.js
+ M admin/src/App.css
+ M admin/src/audit.js
+ M admin/src/i18n/en.json
+ M admin/src/i18n/zh-CN.json
+ M admin/src/pages/ShipyardAcceptance.jsx
+ M admin/src/pages/ShipyardInbound.jsx
+ M admin/src/test/audit.test.js
+ M admin/src/test/shipyard-acceptance.test.jsx
+ M admin/src/test/shipyard-inbound.test.jsx
+?? docs/evidence/95/
+
+== git diff --stat (code) ==
+ admin/e2e/acceptance.spec.js                |  60 ++++++
+ admin/e2e/inbound.spec.js                   |  65 ++++++
+ admin/src/App.css                           |  69 ++++++
+ admin/src/audit.js                          |   2 +
+ admin/src/i18n/en.json                      |  44 ++++
+ admin/src/i18n/zh-CN.json                   |  44 ++++
+ admin/src/pages/ShipyardAcceptance.jsx      |  67 ++++++
+ admin/src/pages/ShipyardInbound.jsx         | 318 +++++++++++++++++++++++++---
+ admin/src/test/audit.test.js                |   8 +-
+ admin/src/test/shipyard-acceptance.test.jsx |  82 ++++++-
+ admin/src/test/shipyard-inbound.test.jsx    | 212 ++++++++++++++++++-
+ 11 files changed, 936 insertions(+), 35 deletions(-)

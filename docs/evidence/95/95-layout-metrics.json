@@ -1,0 +1,267 @@
+{
+  "metrics": {
+    "inbound-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        }
+      ],
+      "modal": null
+    },
+    "inbound-modal-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        }
+      ],
+      "modal": {
+        "width": 480,
+        "height": 363,
+        "left": 480,
+        "top": 269,
+        "scrollHeight": 363,
+        "clientHeight": 363,
+        "overflowY": false
+      }
+    },
+    "inbound-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "tables": [
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        }
+      ],
+      "modal": null
+    },
+    "inbound-modal-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "tables": [
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        }
+      ],
+      "modal": {
+        "width": 480,
+        "height": 363,
+        "left": 400,
+        "top": 219,
+        "scrollHeight": 363,
+        "clientHeight": 363,
+        "overflowY": false
+      }
+    },
+    "acceptance-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        }
+      ],
+      "modal": null
+    },
+    "acceptance-quarantined-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1238,
+          "clientWidth": 1238,
+          "overflowX": false
+        }
+      ],
+      "modal": {
+        "width": 1280,
+        "height": 518,
+        "left": 80,
+        "top": 191,
+        "scrollHeight": 518,
+        "clientHeight": 518,
+        "overflowY": false
+      }
+    },
+    "acceptance-replenished-1440": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "document": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "scrollHeight": 900,
+        "clientHeight": 900
+      },
+      "tables": [
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1156,
+          "clientWidth": 1156,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 1238,
+          "clientWidth": 1238,
+          "overflowX": false
+        }
+      ],
+      "modal": {
+        "width": 1280,
+        "height": 518,
+        "left": 80,
+        "top": 191,
+        "scrollHeight": 518,
+        "clientHeight": 518,
+        "overflowY": false
+      }
+    },
+    "acceptance-1280": {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "scrollHeight": 800,
+        "clientHeight": 800
+      },
+      "tables": [
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        },
+        {
+          "scrollWidth": 996,
+          "clientWidth": 996,
+          "overflowX": false
+        }
+      ],
+      "modal": null
+    }
+  },
+  "consoleErrors": []
+}

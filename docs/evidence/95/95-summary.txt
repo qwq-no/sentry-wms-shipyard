@@ -1,0 +1,33 @@
+F95 基本闭环管理端：入库托盘计划、差异后续入口与排版自评
+
+结论：完成，待验收。前端只改管理端；未改后端/接口/迁移/小程序/依赖/旧 WMS 页面/STATUS.md。
+
+测试与构建：
+- 单元：50 files / 542 passed（F93 基线 50/525，新增 17 项）。
+- 构建：成功。JS index-Ba583uX7.js 804,586 B；CSS index-BneV5r-G.css 25,940 B。
+- 8090：sentry-admin 已按 dev override 重建；本地 dist 与服务端 JS/CSS 名称、SHA256 一致。
+- E2E：tools/e2e_ui/run.ps1 -Mode host，99 passed（F93 基线 97，新增 N08/C10），exit=0；宿主回退（Playwright 镜像不可用）。
+- E2E 备份/还原：关键行数一致，restore exit=0。
+- i18n：zh-CN 2989 / en 2989 叶子 key，onlyZh=0、onlyEn=0。
+- ESLint：变更文件 ESLint_EXIT=0。
+- 最终 dev 库：tickets=20、outbound_orders=15、outbound_tasks=12、inbound_manifests=17、acceptance_sheets=12、count_sessions=1、users=9、audit_log=260。
+
+实现要点：
+- 入库票货区新增“预计托盘”列，同时展示预计托盘数（空为“未配置”）与后缀清单（空为“无”）；不改变现有托盘数、缺件、票货状态、收货入口。
+- 仅 ADMIN/SHIPYARD_MANAGER 且票货状态为 EXPECTED/PARTIAL 显示“维护预计托盘”；弹窗支持数量/后缀维护或留空清空，本地校验数量、后缀格式、重复、数量与后缀数不一致；调用 B94 PUT pallet-plan，成功刷新详情并本地化错误。
+- 差异单详情按处理结果给出后续入口/说明：QUARANTINED → /shipyard-inventory；REPLENISHED → /shipyard-inbound?manifest_id=...；RETURNED/ACCEPTED/ADJUSTED 仅说明无库存动作；OPEN 提示先关闭并保留既有操作；不自动入库/隔离/修改库存。
+- TICKET 行提供“去入库页定位”，目标入库页自动打开 manifest 并按 ticket_id 标记；MATERIAL 行无 ticket_id 时不伪造链接。
+- 审计词表新增 SHIPYARD_TICKET_PALLET_PLAN_UPDATED（维护预计托盘 / Pallet plan updated）。
+
+排版自评与调整：
+- 1440×900、1280×800 检查入库页、入库维护弹窗、验收页与差异详情弹窗；页面与表格无横向滚动（95-layout-metrics.json）。
+- 修正维护弹窗 label/input 横排挤压：改为 shipyard-form 纵向堆叠，标签、输入框与按钮对齐，弹窗 480×363，无溢出滚动。
+- 差异详情弹窗 1280×518（1440 视口），后续处理块与物料行/票货行层级清晰，无表格横向滚动。
+- 入库票货列将预计数量与后缀合并为一列，避免在 1440 基础上继续增加窄列。
+- 1280 下票号与“无照片”按窄宽换行、操作按钮两行排列；仍可读且不横向滚动，未再压缩列宽。
+- 修复深链打开时序：入库页等仓库上下文就绪后再自动打开 manifest，避免详情被仓库切换清空。
+
+联调说明：
+- 运行中的 sentry-api 进程起初未加载 B94 pallet-plan 路由（404）；sentry-api 重启后加载 HTTP 200，未改后端代码/迁移，随后 N08 通过。
+- N08/C10 新增 E2E；E2E 数量 97→99。
+- 证据目录包含日志、范围/diff、i18n、资产校验、DB 基线、截图与版式指标。
