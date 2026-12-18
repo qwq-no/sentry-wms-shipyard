@@ -347,7 +347,7 @@ def _task_pallets(db, ticket_id: str):
         text(
             """
             SELECT pallet_id, tag_suffix, factory_pallet_no,
-                   installation_pallet_no, batch_no, status
+                   installation_pallet_no, batch_no, status, scan_pallet_id
               FROM shipyard_pallet_units
              WHERE ticket_id = :ticket_id
              ORDER BY tag_suffix NULLS FIRST, pallet_id
@@ -361,6 +361,10 @@ def _candidate_from_row(db, row, line) -> dict[str, Any]:
     pallets = _task_pallets(db, str(row.ticket_id))
     suffixes = [pallet.tag_suffix for pallet in pallets]
     suffix_set = set(suffixes)
+    # B103 finalization writes scan_pallet_id on every formal pallet it creates.
+    # Tickets with such a pallet follow the two-stage flow: inbound plan counts
+    # no longer describe what is actually pickable.
+    is_new_flow = any(pallet.scan_pallet_id is not None for pallet in pallets)
     blocking_reason = None
     if not pallets:
         blocking_reason = "票货没有已登记的托盘吊牌"
@@ -378,10 +382,17 @@ def _candidate_from_row(db, row, line) -> dict[str, Any]:
     elif line.expected_tag_suffixes and suffix_set != set(line.expected_tag_suffixes):
         blocking_reason = "库存托盘后缀与出库清单不一致"
     elif (
-        row.expected_pallet_count is not None
+        not is_new_flow
+        and row.expected_pallet_count is not None
         and len(pallets) != row.expected_pallet_count
     ):
         blocking_reason = "库存托盘数与入库票货预计托盘数不一致"
+    if line.expected_pallet_count is not None:
+        expected_pallet_count = line.expected_pallet_count
+    elif is_new_flow:
+        expected_pallet_count = len(pallets)
+    else:
+        expected_pallet_count = row.expected_pallet_count or len(pallets)
     return {
         "ticket_id": str(row.ticket_id),
         "ticket_no": row.ticket_no,
@@ -398,9 +409,7 @@ def _candidate_from_row(db, row, line) -> dict[str, Any]:
         "zone_name": row.zone_name,
         "location_path_snapshot": row.location_path_snapshot,
         "stock_lot_number": row.stock_lot_number,
-        "expected_pallet_count": (
-            line.expected_pallet_count or row.expected_pallet_count or len(pallets)
-        ),
+        "expected_pallet_count": expected_pallet_count,
         "tag_suffixes": suffixes,
         "pallets": [
             {
@@ -2049,4 +2058,3 @@ def list_outbound_orders(
             for row in rows
         ]
     }
-

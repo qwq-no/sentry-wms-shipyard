@@ -531,3 +531,49 @@ def test_outbound_role_can_use_mobile_tasks_but_cannot_import(
 
     # Keep the received ticket referenced to make the fixture intent explicit.
     assert ticket["status"] == "IN_STOCK"
+
+
+def test_old_flow_inbound_plan_pallet_count_mismatch_still_blocks(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    ticket = _received_material_ticket(client, auth_headers, monkeypatch)
+    connection = get_raw_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        UPDATE shipyard_cargo_tickets
+           SET expected_pallet_count = 3
+         WHERE ticket_id = %s
+        """,
+        (ticket["ticket_id"],),
+    )
+    cursor.close()
+
+    preview = upload_outbound_manifest(
+        client,
+        auth_headers,
+        outbound_manifest_bytes(
+            ship_no=ticket["ship_no"],
+            material_code="MAT-001",
+            item_name="船用支架",
+            demand_quantity=4,
+            expected_pallet_count=None,
+            suffixes=None,
+        ),
+        file_name=f"old-flow-plan-mismatch-{uuid.uuid4().hex}.xlsx",
+    )
+    assert preview.status_code == 201, preview.get_json()
+    data = preview.get_json()
+    line = data["lines"][0]
+    assert line["tasks"] == []
+    candidate = next(
+        item for item in line["candidates"] if item["ticket_id"] == ticket["ticket_id"]
+    )
+    assert candidate["eligible"] is False
+    assert candidate["blocking_reason"] == "库存托盘数与入库票货预计托盘数不一致"
+    assert any(
+        item["code"] == "TICKET_NOT_OUTBOUND_READY"
+        for item in line["diagnostics"]
+    )
