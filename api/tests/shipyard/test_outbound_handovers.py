@@ -70,7 +70,12 @@ def _current_handover_schema():
     would be undone by that test; a module-scoped fixture runs after it.
     """
     _apply_migration()
-    yield
+    try:
+        yield
+    finally:
+        # Leave the shared database on the current schema after this module;
+        # migration 105 alone restores the old photo anchor definition.
+        ensure_outbound_schema()
 
 
 def _sql(query, params=None):

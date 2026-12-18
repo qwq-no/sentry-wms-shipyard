@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 from io import BytesIO
 
+import pytest
+
 from db_test_context import get_raw_connection
 from services.shipyard.label_ocr import LabelOcrResult
 from services.shipyard import inbound_registration_service
@@ -14,11 +16,25 @@ from shipyard.helpers import (
     confirm_manifest,
     create_binding,
     create_zone_mapping,
+    ensure_outbound_schema,
     manifest_bytes,
     upload_manifest,
 )
 
 BATCHES_URL = "/api/shipyard/inbound/receipt-batches"
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _current_inbound_schema():
+    """Restore the shipped schema before this module runs.
+
+    Other modules re-apply historical migrations (105 resets the photo anchor),
+    and the shared test database makes test order observable. Re-running the
+    current migrations here keeps stage 1 tests independent of that order.
+    """
+
+    ensure_outbound_schema()
+    yield
 
 
 def _execute(sql, params=None):
@@ -347,6 +363,12 @@ def test_scan_ocr_failure_is_saved_then_manually_corrected(
     # OCR evidence keeps its own FAILED status; the scan is now manually filled.
     assert corrected["recognition_status"] == "FAILED"
 
+    synced_photo = _sql_one(
+        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
+        (scan["photo_id"],),
+    )
+    assert synced_photo[0] == "3-1"
+
     audit = _sql_one(
         """
         SELECT COUNT(*)
@@ -631,3 +653,126 @@ def test_scan_registration_rejects_invalid_fields(client, auth_headers):
     )
     assert unknown_batch.status_code == 404
     assert unknown_batch.get_json()["error"] == "warehouse_not_found"
+
+
+def test_scan_suffix_leading_zeros_and_correction_syncs_photo(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    response = _create_batch(client, auth_headers, source="NO_TICKET")
+    assert response.status_code == 201, response.get_json()
+    batch_id = response.get_json()["batch"]["batch_id"]
+    monkeypatch.setattr(
+        inbound_registration_service,
+        "recognize_label_image",
+        _fake_ocr("1-1"),
+    )
+
+    # Shared tag-suffix normalization keeps leading zeros, so the scan table
+    # constraint must accept the same spelling instead of returning 409.
+    created = _upload_scan(
+        client,
+        auth_headers,
+        batch_id,
+        actual_quantity=2,
+        quality_status="QUALIFIED",
+        tag_suffix="01-01",
+    )
+    assert created.status_code == 201, created.get_json()
+    scan = created.get_json()["scan_pallet"]
+    assert scan["tag_suffix"] == "01-01"
+    photo = _sql_one(
+        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
+        (scan["photo_id"],),
+    )
+    assert photo[0] == "01-01"
+
+    corrected = client.patch(
+        f"{_scan_url(batch_id)}/{scan['scan_id']}",
+        json={"tag_suffix": "02-03"},
+        headers=auth_headers,
+    )
+    assert corrected.status_code == 200, corrected.get_json()
+    assert corrected.get_json()["scan_pallet"]["tag_suffix"] == "02-03"
+    photo = _sql_one(
+        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
+        (scan["photo_id"],),
+    )
+    assert photo[0] == "02-03"
+
+
+def test_scan_ticket_id_must_belong_to_batch_manifest(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    manifest_a, confirmed_a = _prepare_manifest(client, auth_headers, "H101C")
+    _manifest_b, confirmed_b = _prepare_manifest(client, auth_headers, "H101D")
+    ticket_a = confirmed_a["tickets"][0]["ticket_id"]
+    ticket_b = confirmed_b["tickets"][0]["ticket_id"]
+    batch_response = _create_batch(
+        client,
+        auth_headers,
+        manifest_id=manifest_a,
+    )
+    assert batch_response.status_code == 201, batch_response.get_json()
+    batch_id = batch_response.get_json()["batch"]["batch_id"]
+    monkeypatch.setattr(
+        inbound_registration_service,
+        "recognize_label_image",
+        _fake_ocr("1-1"),
+    )
+
+    wrong_manifest = _upload_scan(
+        client,
+        auth_headers,
+        batch_id,
+        actual_quantity=1,
+        quality_status="QUALIFIED",
+        ticket_id=ticket_b,
+    )
+    assert wrong_manifest.status_code == 400
+    wrong_body = wrong_manifest.get_json()
+    assert wrong_body["error"] == "shipyard_validation_error"
+    assert wrong_body["ticket_id"] == ticket_b
+    assert wrong_body["manifest_id"] == manifest_a
+
+    missing_ticket = _upload_scan(
+        client,
+        auth_headers,
+        batch_id,
+        actual_quantity=1,
+        quality_status="QUALIFIED",
+        ticket_id=str(uuid.uuid4()),
+    )
+    assert missing_ticket.status_code == 404
+    assert missing_ticket.get_json()["error"] == "ticket_not_found"
+
+    no_ticket_batch_response = _create_batch(client, auth_headers)
+    assert no_ticket_batch_response.status_code == 201, (
+        no_ticket_batch_response.get_json()
+    )
+    no_ticket_batch_id = no_ticket_batch_response.get_json()["batch"]["batch_id"]
+    ticket_on_no_ticket = _upload_scan(
+        client,
+        auth_headers,
+        no_ticket_batch_id,
+        actual_quantity=1,
+        quality_status="QUALIFIED",
+        ticket_id=ticket_a,
+    )
+    assert ticket_on_no_ticket.status_code == 400
+    assert ticket_on_no_ticket.get_json()["error"] == "shipyard_validation_error"
+    assert ticket_on_no_ticket.get_json()["ticket_id"] == ticket_a
+
+    valid = _upload_scan(
+        client,
+        auth_headers,
+        batch_id,
+        actual_quantity=1,
+        quality_status="QUALIFIED",
+        ticket_id=ticket_a,
+    )
+    assert valid.status_code == 201, valid.get_json()
+    assert valid.get_json()["scan_pallet"]["ticket_id"] == ticket_a

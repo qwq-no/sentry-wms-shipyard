@@ -85,7 +85,10 @@ CREATE TABLE IF NOT EXISTS shipyard_inbound_scan_pallets (
     CONSTRAINT shipyard_inbound_scan_quality_reason
         CHECK (quality_reason IS NULL OR btrim(quality_reason) <> ''),
     CONSTRAINT shipyard_inbound_scan_tag_suffix
-        CHECK (tag_suffix IS NULL OR tag_suffix ~ '^[1-9][0-9]*-[1-9][0-9]*$'),
+        CHECK (
+            tag_suffix IS NULL
+            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
+        ),
     CONSTRAINT shipyard_inbound_scan_status
         CHECK (status IN ('SCANNED', 'VOID')),
     CONSTRAINT shipyard_inbound_scan_scanned_by
@@ -103,6 +106,20 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_scan_pallet_warehouse
 CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_scan_pallet_suffix
     ON shipyard_inbound_scan_pallets (warehouse_id, tag_suffix)
     WHERE tag_suffix IS NOT NULL;
+
+-- Keep an already-created table in sync with the shared tag-suffix
+-- normalizer, which keeps leading zeros but requires both parts to be > 0.
+DO $$
+BEGIN
+    ALTER TABLE shipyard_inbound_scan_pallets
+        DROP CONSTRAINT IF EXISTS shipyard_inbound_scan_tag_suffix;
+    ALTER TABLE shipyard_inbound_scan_pallets
+        ADD CONSTRAINT shipyard_inbound_scan_tag_suffix
+        CHECK (
+            tag_suffix IS NULL
+            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
+        );
+END $$;
 
 -- B101: no-ticket OCR evidence. The recognition no longer requires a cargo
 -- ticket; scan pallets carry the explicit link through recognition_id.

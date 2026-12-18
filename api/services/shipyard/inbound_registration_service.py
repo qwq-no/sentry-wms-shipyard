@@ -801,6 +801,17 @@ def update_scan_pallet(
         ),
         {**new_values, "scan_id": scan_id, "batch_id": batch_id},
     )
+    if "tag_suffix" in provided:
+        db.execute(
+            text(
+                """
+                UPDATE shipyard_photos
+                   SET tag_suffix = :tag_suffix
+                 WHERE photo_id = :photo_id
+                """
+            ),
+            {"tag_suffix": new_values["tag_suffix"], "photo_id": row.photo_id},
+        )
     write_audit_log(
         db,
         action_type=ACTION_SHIPYARD_INBOUND_SCAN_UPDATED,

@@ -3843,7 +3843,10 @@ CREATE TABLE IF NOT EXISTS shipyard_inbound_scan_pallets (
     CONSTRAINT shipyard_inbound_scan_quality_reason
         CHECK (quality_reason IS NULL OR btrim(quality_reason) <> ''),
     CONSTRAINT shipyard_inbound_scan_tag_suffix
-        CHECK (tag_suffix IS NULL OR tag_suffix ~ '^[1-9][0-9]*-[1-9][0-9]*$'),
+        CHECK (
+            tag_suffix IS NULL
+            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
+        ),
     CONSTRAINT shipyard_inbound_scan_status
         CHECK (status IN ('SCANNED', 'VOID')),
     CONSTRAINT shipyard_inbound_scan_scanned_by
@@ -3861,6 +3864,18 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_scan_pallet_warehouse
 CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_scan_pallet_suffix
     ON shipyard_inbound_scan_pallets (warehouse_id, tag_suffix)
     WHERE tag_suffix IS NOT NULL;
+
+DO $$
+BEGIN
+    ALTER TABLE shipyard_inbound_scan_pallets
+        DROP CONSTRAINT IF EXISTS shipyard_inbound_scan_tag_suffix;
+    ALTER TABLE shipyard_inbound_scan_pallets
+        ADD CONSTRAINT shipyard_inbound_scan_tag_suffix
+        CHECK (
+            tag_suffix IS NULL
+            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
+        );
+END $$;
 
 ALTER TABLE shipyard_label_recognitions
     ALTER COLUMN ticket_id DROP NOT NULL;
