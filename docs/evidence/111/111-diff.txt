@@ -1,0 +1,3042 @@
+diff --git a/admin/e2e/inbound-exception-helpers.js b/admin/e2e/inbound-exception-helpers.js
+new file mode 100644
+index 0000000..03edf07
+--- /dev/null
++++ b/admin/e2e/inbound-exception-helpers.js
+@@ -0,0 +1,104 @@
++import { apiOk } from './inbound-helpers.js';
++import {
++  STAGE2_ROWS,
++  assignStage2Scan,
++  createStage2Fixture,
++  uploadStage2Scan,
++} from './inbound-stage2-helpers.js';
++
++// F111: fixtures use the public B101/B103 APIs. Each fixture finalizes its own
++// batch so the B110 exception-list endpoints have Open records to drive the
++// page. run.ps1 restores the dev database after the suite.
++export async function createOverException(api, { tag }) {
++  const row = [...STAGE2_ROWS[0]];
++  row[7] = 4;
++  const fixture = await createStage2Fixture(api, { tag, rows: [row] });
++  const ticket = fixture.ticketForLine('MAT-F104-LONG-001', 4);
++  const scan = await uploadStage2Scan(api, {
++    batchId: fixture.batchId,
++    binId: fixture.binId,
++    suffix: '1-1',
++    quantity: 6,
++    qualityStatus: 'QUALIFIED',
++    marker: `${tag}-over`,
++  });
++  await assignStage2Scan(api, {
++    batchId: fixture.batchId,
++    scanId: scan.scan_id,
++    ticketId: ticket.ticket_id,
++    allocationType: 'OVER',
++    quantity: 6,
++    binId: fixture.binId,
++  });
++  const result = await apiOk(
++    api.rawJson('POST', `/shipyard/inbound/receipt-batches/${fixture.batchId}/finalize`, {}),
++    `最终入账 F111 超收夹具 ${tag}`,
++  );
++  const exception = (result.exceptions || []).find(
++    (item) => item.exception_type === 'OVER',
++  );
++  if (!exception) {
++    throw new Error(`F111 超收夹具 ${tag} 未生成 OVER 异常：${JSON.stringify(result.exceptions || [])}`);
++  }
++  return { fixture, ticket, scan, exception, result };
++}
++
++export async function createNoTicketException(api, { tag }) {
++  const batchPayload = await apiOk(
++    api.rawJson('POST', '/shipyard/inbound/receipt-batches', {
++      warehouse_id: 1,
++      source: 'NO_TICKET',
++      delivery_note_no: `DN-F111-NT-${tag}`,
++      arrival_date: '2026-12-18',
++    }),
++    `创建 F111 无票批次 ${tag}`,
++  );
++  const batchId = batchPayload.batch.batch_id;
++  const binsPayload = await apiOk(
++    api.rawGet('/shipyard/inbound/receiving-bins?warehouse_id=1'),
++    '读取 F111 无票夹具库位',
++  );
++  const bin = (binsPayload.bins || [])[0];
++  if (!bin) throw new Error('仓库 1 没有可用库位，无法创建 F111 无票夹具');
++  const scan = await uploadStage2Scan(api, {
++    batchId,
++    binId: bin.bin_id,
++    suffix: '9-1',
++    quantity: 2,
++    qualityStatus: 'QUALIFIED',
++    marker: `f111-nt-${tag}`,
++  });
++  await assignStage2Scan(api, {
++    batchId,
++    scanId: scan.scan_id,
++    ticketId: null,
++    allocationType: 'NO_TICKET',
++    quantity: 2,
++    binId: bin.bin_id,
++  });
++  const result = await apiOk(
++    api.rawJson('POST', `/shipyard/inbound/receipt-batches/${batchId}/finalize`, {}),
++    `最终入账 F111 无票夹具 ${tag}`,
++  );
++  const exception = (result.exceptions || []).find(
++    (item) => item.exception_type === 'NO_TICKET',
++  );
++  if (!exception) {
++    throw new Error(`F111 无票夹具 ${tag} 未生成 NO_TICKET 异常：${JSON.stringify(result.exceptions || [])}`);
++  }
++  return { batchId, scan, exception, result, bin };
++}
++
++export async function getExceptionByApi(api, exceptionId) {
++  return apiOk(
++    api.rawGet(`/shipyard/inbound/exceptions/${exceptionId}`),
++    `读取 F111 异常 ${exceptionId}`,
++  );
++}
++
++export async function listExceptionsByApi(api, query = '') {
++  return apiOk(
++    api.rawGet(`/shipyard/inbound/exceptions?warehouse_id=1&limit=200${query}`),
++    `读取 F111 异常列表${query}`,
++  );
++}
+diff --git a/admin/e2e/inbound-exceptions.spec.js b/admin/e2e/inbound-exceptions.spec.js
+new file mode 100644
+index 0000000..71179de
+--- /dev/null
++++ b/admin/e2e/inbound-exceptions.spec.js
+@@ -0,0 +1,302 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { test, expect } from '@playwright/test';
++import { loginAs } from './fixtures.js';
++import { createApi } from './api.js';
++import { uniqueTag } from './inbound-helpers.js';
++import {
++  STAGE2_LONG_ITEM,
++  STAGE2_LONG_SPEC,
++} from './inbound-stage2-helpers.js';
++import {
++  createNoTicketException,
++  createOverException,
++  getExceptionByApi,
++  listExceptionsByApi,
++} from './inbound-exception-helpers.js';
++
++const EVIDENCE_DIR = path.resolve(
++  path.dirname(fileURLToPath(import.meta.url)),
++  '../../docs/evidence/111',
++);
++const EXCEPTIONS_LINK = '入库异常处理';
++
++test.describe.configure({ mode: 'serial' });
++
++async function gotoExceptions(page) {
++  await loginAs(page, 'manager');
++  await page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
++  await expect(page).toHaveURL(/\/shipyard-inbound-exceptions$/);
++  await expect(
++    page.getByRole('heading', { name: '入库异常处理', exact: true }),
++  ).toBeVisible();
++}
++
++async function collectListMetrics(page) {
++  return page.evaluate(() => {
++    const list = document.querySelector('.inbound-exception-list');
++    const cards = [...document.querySelectorAll('.inbound-exception-card')];
++    const first = cards[0]?.getBoundingClientRect();
++    return {
++      viewport: { width: window.innerWidth, height: window.innerHeight },
++      docScrollWidth: document.documentElement.scrollWidth,
++      docClientWidth: document.documentElement.clientWidth,
++      horizontalOverflow: document.documentElement.scrollWidth
++        > document.documentElement.clientWidth + 1,
++      list: list
++        ? {
++          clientWidth: list.clientWidth,
++          scrollWidth: list.scrollWidth,
++          height: Math.round(list.getBoundingClientRect().height),
++        }
++        : null,
++      cards: cards.length,
++      firstCard: first
++        ? {
++          width: Math.round(first.width),
++          left: Math.round(first.left),
++          right: Math.round(first.right),
++        }
++        : null,
++    };
++  });
++}
++
++async function collectModalMetrics(page) {
++  return page.evaluate(() => {
++    const dialogs = [...document.querySelectorAll('.modal')];
++    const modal = dialogs[dialogs.length - 1];
++    if (!modal) return null;
++    const rect = modal.getBoundingClientRect();
++    const body = modal.querySelector('.modal-body');
++    return {
++      title: modal.querySelector('.modal-header h2')?.textContent || '',
++      width: Math.round(rect.width),
++      height: Math.round(rect.height),
++      left: Math.round(rect.left),
++      right: Math.round(rect.right),
++      top: Math.round(rect.top),
++      bottom: Math.round(rect.bottom),
++      bodyClientWidth: body?.clientWidth ?? null,
++      bodyScrollWidth: body?.scrollWidth ?? null,
++      bodyClientHeight: body?.clientHeight ?? null,
++      bodyScrollHeight: body?.scrollHeight ?? null,
++    };
++  });
++}
++
++test('T01 异常列表、详情与退回处置完整链路，已处理记录只读', async ({ page }) => {
++  const tag = uniqueTag('f111a');
++  const api = await createApi('manager');
++  let over;
++  let noTicket;
++  try {
++    over = await createOverException(api, { tag });
++    noTicket = await createNoTicketException(api, { tag });
++  } finally {
++    await api.dispose();
++  }
++
++  await gotoExceptions(page);
++  const overRow = page.getByTestId(`inbound-exception-row-${over.exception.exception_id}`);
++  await expect(overRow).toBeVisible({ timeout: 15000 });
++  await expect(overRow).toContainText('超收');
++  await expect(overRow).toContainText('后缀 1-1');
++  await expect(overRow).toContainText(STAGE2_LONG_ITEM);
++  await expect(overRow).toContainText(STAGE2_LONG_SPEC);
++  await expect(overRow).toContainText('处理方式 —');
++  await expect(overRow).toContainText('处理时间 —');
++
++  const noTicketRow = page.getByTestId(`inbound-exception-row-${noTicket.exception.exception_id}`);
++  await expect(noTicketRow).toBeVisible();
++  await expect(noTicketRow).toContainText('无票异常，票货特征为空。');
++  await expect(noTicketRow).toContainText('无票组');
++
++  await overRow.click();
++  const detail = page.getByRole('dialog', { name: '入库异常详情' });
++  await expect(detail).toBeVisible();
++  await expect(detail).toContainText('超收');
++  await expect(detail).toContainText(STAGE2_LONG_ITEM);
++  await expect(detail).toContainText(STAGE2_LONG_SPEC);
++  await expect(detail).toContainText('DN-F104-');
++  await expect(detail.getByTestId('inbound-exception-photo')).toBeVisible();
++  await expect(detail.getByTestId('inbound-exception-process-open')).toBeVisible();
++
++  await detail.getByTestId('inbound-exception-process-open').click();
++  const process = page.getByRole('dialog', { name: '处置入库异常 · 超收' });
++  await expect(process).toBeVisible();
++  await expect(process.getByRole('radio')).toHaveCount(2);
++  await process.getByRole('radio', { name: '退回', exact: true }).check();
++  await process.getByTestId('inbound-exception-note').fill('F111 超收部分退回供应商');
++  await process.getByTestId('inbound-exception-process-submit').click();
++
++  await expect(page.getByTestId('inbound-exceptions-notice')).toContainText(
++    '入库异常已处置：退回。列表与详情已刷新。',
++  );
++  await expect(process).toHaveCount(0);
++  await expect(detail).toContainText('异常已处理，仅可查看处置结果。');
++  await expect(detail).toContainText('F111 超收部分退回供应商');
++  await expect(detail.getByTestId('inbound-exception-process-open')).toHaveCount(0);
++
++  const readApi = await createApi('manager');
++  try {
++    const processed = await getExceptionByApi(readApi, over.exception.exception_id);
++    expect(processed.status).toBe('PROCESSED');
++    expect(processed.handling_method).toBe('RETURN');
++    expect(processed.note).toBe('F111 超收部分退回供应商');
++    const openList = await listExceptionsByApi(readApi, '&status=OPEN');
++    expect(openList.items.some((item) => item.exception_id === over.exception.exception_id))
++      .toBe(false);
++    const processedList = await listExceptionsByApi(readApi, '&status=PROCESSED');
++    expect(processedList.items.some((item) => item.exception_id === over.exception.exception_id))
++      .toBe(true);
++  } finally {
++    await readApi.dispose();
++  }
++
++  await detail.getByRole('button', { name: '关闭', exact: true }).click();
++  await expect(detail).toHaveCount(0);
++  await expect(overRow).toHaveCount(0);
++
++  await page.getByTestId('inbound-exceptions-status-filter').selectOption('PROCESSED');
++  const processedRow = page.getByTestId(`inbound-exception-row-${over.exception.exception_id}`);
++  await expect(processedRow).toBeVisible();
++  await processedRow.click();
++  const processedDetail = page.getByRole('dialog', { name: '入库异常详情' });
++  await expect(processedDetail).toContainText('异常已处理，仅可查看处置结果。');
++  await expect(processedDetail.getByTestId('inbound-exception-process-open')).toHaveCount(0);
++  await processedDetail.getByRole('button', { name: '关闭', exact: true }).click();
++
++  await page.getByTestId('inbound-exceptions-status-filter').selectOption('OPEN');
++  await noTicketRow.click();
++  const noTicketDetail = page.getByRole('dialog', { name: '入库异常详情' });
++  await expect(noTicketDetail).toContainText('无票异常，没有票货特征。');
++  await expect(noTicketDetail).toContainText('清单—');
++  await noTicketDetail.getByRole('button', { name: '关闭', exact: true }).click();
++});
++
++test('T02 长特征/长票号异常在 1440 与 1280 下的列表、详情与确认浮窗排版', async ({ page }) => {
++  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
++  const tag = uniqueTag('f111b');
++  const api = await createApi('manager');
++  let over;
++  try {
++    over = await createOverException(api, { tag });
++  } finally {
++    await api.dispose();
++  }
++
++  await gotoExceptions(page);
++  const row = page.getByTestId(`inbound-exception-row-${over.exception.exception_id}`);
++  await expect(row).toBeVisible({ timeout: 15000 });
++
++  const measurements = [];
++  for (const size of [
++    { width: 1440, height: 900, label: '1440x900' },
++    { width: 1280, height: 800, label: '1280x800' },
++  ]) {
++    await page.setViewportSize({ width: size.width, height: size.height });
++    await page.evaluate(() => window.scrollTo(0, 0));
++    const listMetrics = await collectListMetrics(page);
++    await expect(row).toContainText(STAGE2_LONG_ITEM);
++    await expect(row).toContainText(STAGE2_LONG_SPEC);
++    await page.screenshot({
++      path: path.join(EVIDENCE_DIR, `exception-list-${size.label}.png`),
++    });
++
++    await row.click();
++    const detail = page.getByRole('dialog', { name: '入库异常详情' });
++    await expect(detail).toBeVisible();
++    const detailMetrics = await collectModalMetrics(page);
++    await expect(detail).toContainText(STAGE2_LONG_ITEM);
++    await page.screenshot({
++      path: path.join(EVIDENCE_DIR, `exception-detail-${size.label}.png`),
++    });
++
++    await detail.getByTestId('inbound-exception-process-open').click();
++    const process = page.getByRole('dialog', { name: '处置入库异常 · 超收' });
++    await expect(process).toBeVisible();
++    const processMetrics = await collectModalMetrics(page);
++    await expect(process.getByTestId('inbound-exception-process')).toContainText(
++      '超收',
++    );
++    await page.screenshot({
++      path: path.join(EVIDENCE_DIR, `exception-confirm-${size.label}.png`),
++    });
++
++    measurements.push({
++      viewport: size.label,
++      list: listMetrics,
++      detail: detailMetrics,
++      confirm: processMetrics,
++    });
++
++    expect(listMetrics.horizontalOverflow).toBe(false);
++    expect(listMetrics.list.scrollWidth).toBeLessThanOrEqual(
++      listMetrics.list.clientWidth + 1,
++    );
++    expect(listMetrics.cards).toBeGreaterThanOrEqual(2);
++    expect(detailMetrics).not.toBeNull();
++    expect(detailMetrics.left).toBeGreaterThanOrEqual(0);
++    expect(detailMetrics.right).toBeLessThanOrEqual(size.width);
++    expect(detailMetrics.bodyScrollWidth).toBeLessThanOrEqual(
++      detailMetrics.bodyClientWidth + 1,
++    );
++    expect(processMetrics).not.toBeNull();
++    expect(processMetrics.left).toBeGreaterThanOrEqual(0);
++    expect(processMetrics.right).toBeLessThanOrEqual(size.width);
++    expect(processMetrics.top).toBeGreaterThanOrEqual(0);
++    expect(processMetrics.bottom).toBeLessThanOrEqual(size.height);
++    expect(processMetrics.bodyScrollWidth).toBeLessThanOrEqual(
++      processMetrics.bodyClientWidth + 1,
++    );
++
++    await process.getByRole('button', { name: '取消', exact: true }).click();
++    await expect(process).toHaveCount(0);
++    await detail.getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(detail).toHaveCount(0);
++  }
++
++  fs.writeFileSync(
++    path.join(EVIDENCE_DIR, '111-layout-metrics.json'),
++    `${JSON.stringify({ source: 'inbound-exceptions.spec.js T02', measurements }, null, 2)}\n`,
++  );
++});
++
++test('T03 VIEWER 可从侧栏进入并查看列表/详情，但无任何处置入口', async ({ page }) => {
++  await loginAs(page, 'viewer');
++  await page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
++  await expect(page).toHaveURL(/\/shipyard-inbound-exceptions$/);
++  await expect(
++    page.getByRole('heading', { name: '入库异常处理', exact: true }),
++  ).toBeVisible();
++  await expect(page.getByTestId('inbound-exceptions-loading')).toHaveCount(0);
++
++  const rows = page.locator('.inbound-exception-card');
++  await expect(rows.first()).toBeVisible({ timeout: 15000 });
++  await expect(page.getByTestId('inbound-exception-process-open')).toHaveCount(0);
++  await rows.first().click();
++  const detail = page.getByRole('dialog', { name: '入库异常详情' });
++  await expect(detail).toContainText('当前账号只读，不能处置入库异常。');
++  await expect(detail.getByTestId('inbound-exception-process-open')).toHaveCount(0);
++  await expect(detail.getByRole('button', { name: /处置/ })).toHaveCount(0);
++});
++
++test('T04 RECEIVER 与 OUTBOUND 直达异常处理页被拦截', async ({ page }) => {
++  await loginAs(page, 'receiver');
++  await page.goto('/shipyard-inbound-exceptions');
++  await expect(page).toHaveURL(/\/$/);
++  await expect(
++    page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', { exact: true }),
++  ).toBeVisible();
++  await expect(page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true })).toHaveCount(0);
++
++  await loginAs(page, 'outbound');
++  await page.goto('/shipyard-inbound-exceptions');
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
++  await expect(
++    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
++  ).toBeVisible();
++  await expect(page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true })).toHaveCount(0);
++});
+diff --git a/admin/e2e/roles.spec.js b/admin/e2e/roles.spec.js
+index 3f84e68..d08c9c7 100644
+--- a/admin/e2e/roles.spec.js
++++ b/admin/e2e/roles.spec.js
+@@ -22,6 +22,7 @@ const SIDEBAR_LINKS = {
+   outbound: '船厂正式出库',
+   inboundImport: '船厂入库导入',
+   inboundBatches: '入库分配确认',
++  inboundExceptions: '入库异常处理',
+   acceptance: '到货验收单',
+   settings: '船号与区域配置',
+   auditLog: '审计日志',
+@@ -74,6 +75,7 @@ const ROLE_CASES = [
+       SIDEBAR_LINKS.outbound,
+       SIDEBAR_LINKS.inboundImport,
+       SIDEBAR_LINKS.inboundBatches,
++      SIDEBAR_LINKS.inboundExceptions,
+       SIDEBAR_LINKS.acceptance,
+       SIDEBAR_LINKS.settings,
+       SIDEBAR_LINKS.auditLog,
+@@ -92,6 +94,7 @@ const ROLE_CASES = [
+       SIDEBAR_LINKS.outbound,
+       SIDEBAR_LINKS.inboundImport,
+       SIDEBAR_LINKS.inboundBatches,
++      SIDEBAR_LINKS.inboundExceptions,
+       SIDEBAR_LINKS.acceptance,
+       SIDEBAR_LINKS.settings,
+       SIDEBAR_LINKS.auditLog,
+@@ -113,6 +116,7 @@ const ROLE_CASES = [
+       SIDEBAR_LINKS.reports,
+       SIDEBAR_LINKS.inboundImport,
+       SIDEBAR_LINKS.inboundBatches,
++      SIDEBAR_LINKS.inboundExceptions,
+       SIDEBAR_LINKS.acceptance,
+       SIDEBAR_LINKS.settings,
+       SIDEBAR_LINKS.auditLog,
+@@ -126,6 +130,7 @@ const ROLE_CASES = [
+     visible: [
+       SIDEBAR_LINKS.inventory,
+       SIDEBAR_LINKS.outbound,
++      SIDEBAR_LINKS.inboundExceptions,
+       SIDEBAR_LINKS.auditLog,
+     ],
+     hidden: [
+diff --git a/admin/src/App.css b/admin/src/App.css
+index 8e2eb17..984d1a0 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -2469,3 +2469,368 @@ a {
+     grid-template-columns: minmax(0, 1fr);
+   }
+ }
++
++/* ── F111 inbound exception list/detail/processing ─────────────── */
++
++.inbound-exception-future-note {
++  margin-top: -6px;
++}
++
++.inbound-exception-toolbar {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 12px;
++  flex-wrap: wrap;
++  margin-bottom: 14px;
++}
++
++.inbound-exception-filters {
++  margin-bottom: 0;
++  flex: 1 1 360px;
++}
++
++.inbound-exception-count {
++  padding-top: 8px;
++  color: var(--text-secondary);
++  font-size: 12px;
++  white-space: nowrap;
++}
++
++.inbound-exception-list {
++  display: flex;
++  flex-direction: column;
++  gap: 10px;
++}
++
++.inbound-exception-card {
++  display: block;
++  width: 100%;
++  padding: 12px 14px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius-lg);
++  background: var(--white);
++  color: var(--text);
++  font: inherit;
++  text-align: left;
++  cursor: pointer;
++}
++
++.inbound-exception-card:hover {
++  border-color: var(--border-dark);
++  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
++}
++
++.inbound-exception-card:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++}
++
++.inbound-exception-card-head {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 10px;
++  flex-wrap: wrap;
++}
++
++.inbound-exception-card-title,
++.inbound-exception-detail-title {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  flex-wrap: wrap;
++  min-width: 0;
++}
++
++.inbound-exception-type {
++  font-size: 13px;
++  font-weight: 700;
++}
++
++.inbound-exception-type.type-SHORTAGE {
++  color: var(--warning);
++}
++
++.inbound-exception-type.type-OVER {
++  color: #7c3aed;
++}
++
++.inbound-exception-type.type-UNQUALIFIED {
++  color: var(--danger);
++}
++
++.inbound-exception-type.type-NO_TICKET {
++  color: var(--accent);
++}
++
++.inbound-exception-suffix {
++  color: var(--text-secondary);
++  font-size: 12px;
++  overflow-wrap: anywhere;
++}
++
++.inbound-exception-status {
++  padding: 2px 8px;
++  border: 1px solid transparent;
++  border-radius: 999px;
++  font-size: 11px;
++  font-weight: 600;
++  white-space: nowrap;
++}
++
++.inbound-exception-status.is-open {
++  border-color: #eadb9b;
++  background: var(--warning-bg);
++  color: var(--warning);
++}
++
++.inbound-exception-status.is-processed {
++  border-color: #b9ddbe;
++  background: var(--success-bg);
++  color: var(--success);
++}
++
++.inbound-exception-created {
++  color: var(--text-tertiary);
++  font-size: 11px;
++  white-space: nowrap;
++}
++
++.inbound-exception-features {
++  margin: 6px 0 8px;
++}
++
++.inbound-exception-no-ticket {
++  margin: 6px 0 8px;
++  padding: 8px 10px;
++  border: 1px dashed var(--border);
++  border-radius: var(--radius);
++  background: var(--surface);
++  color: var(--text-tertiary);
++  font-size: 12px;
++}
++
++.inbound-exception-card-meta,
++.inbound-exception-card-handling {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 4px 14px;
++  color: var(--text-secondary);
++  font-size: 12px;
++}
++
++.inbound-exception-card-meta > span,
++.inbound-exception-card-handling > span {
++  overflow-wrap: anywhere;
++}
++
++.inbound-exception-card-facts {
++  margin: 6px 0;
++}
++
++.inbound-exception-card-handling {
++  padding-top: 7px;
++  border-top: 1px dashed var(--border);
++}
++
++.inbound-exception-limit {
++  margin-top: 10px;
++}
++
++.inbound-exception-error {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 10px;
++  flex-wrap: wrap;
++  color: var(--danger);
++}
++
++.inbound-exception-detail-head {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 12px;
++  flex-wrap: wrap;
++  margin-bottom: 12px;
++}
++
++.inbound-exception-detail-id {
++  color: var(--text-tertiary);
++  font-size: 11px;
++  overflow-wrap: anywhere;
++}
++
++.inbound-exception-readonly {
++  margin-bottom: 12px;
++  font-size: 13px;
++}
++
++.inbound-exception-detail-section {
++  margin-bottom: 16px;
++}
++
++.inbound-exception-detail-section h4 {
++  margin: 0 0 8px;
++  color: var(--text-secondary);
++  font-size: 13px;
++  font-weight: 600;
++}
++
++.inbound-exception-detail-columns {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 18px;
++}
++
++.inbound-exception-detail-grid {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
++  gap: 8px 14px;
++}
++
++.inbound-exception-detail-item {
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  min-width: 0;
++}
++
++.inbound-exception-detail-label {
++  color: var(--text-secondary);
++  font-size: 11px;
++}
++
++.inbound-exception-detail-value {
++  font-size: 12px;
++  font-weight: 600;
++  overflow-wrap: anywhere;
++}
++
++.inbound-exception-photo-link {
++  display: inline-flex;
++  flex-direction: column;
++  gap: 5px;
++  margin-top: 8px;
++  color: var(--accent);
++  font-size: 12px;
++}
++
++.inbound-exception-photo {
++  display: block;
++  width: auto;
++  max-width: 260px;
++  max-height: 180px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius);
++  background: var(--surface);
++  object-fit: contain;
++}
++
++.inbound-exception-note {
++  margin: 0;
++  padding: 10px 12px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius);
++  background: var(--surface);
++  font-size: 13px;
++  line-height: 1.6;
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
++}
++
++.inbound-exception-process-summary {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  margin-bottom: 12px;
++  padding: 10px 12px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius);
++  background: var(--surface);
++  font-size: 12px;
++}
++
++.inbound-exception-process-line {
++  overflow-wrap: anywhere;
++}
++
++.inbound-exception-warning {
++  margin-bottom: 10px;
++}
++
++.inbound-exception-method-options {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++}
++
++.inbound-exception-method-option {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  padding: 7px 10px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius);
++  background: var(--white);
++  cursor: pointer;
++  font-size: 13px;
++}
++
++.inbound-exception-method-option.is-selected {
++  border-color: var(--accent);
++  box-shadow: 0 0 0 1px var(--accent);
++}
++
++.inbound-exception-method-option input {
++  margin: 0;
++}
++
++.inbound-exception-note-count {
++  margin-top: 3px;
++  color: var(--text-tertiary);
++  font-size: 11px;
++  text-align: right;
++}
++
++.inbound-exception-note-count.is-over {
++  color: var(--danger);
++}
++
++.inbound-exception-process-error {
++  margin-top: 12px;
++  padding: 9px 12px;
++  border: 1px solid #efc1ba;
++  border-radius: var(--radius);
++  background: var(--danger-bg);
++  color: var(--danger);
++  font-size: 13px;
++  overflow-wrap: anywhere;
++}
++
++@media (max-width: 1000px) {
++  .inbound-exception-detail-columns {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
++
++@media (max-width: 700px) {
++  .inbound-exception-toolbar {
++    flex-direction: column;
++    align-items: stretch;
++  }
++
++  .inbound-exception-filters .form-select {
++    width: 100%;
++  }
++
++  .inbound-exception-count {
++    padding-top: 0;
++    white-space: normal;
++  }
++
++  .inbound-exception-detail-grid {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
+diff --git a/admin/src/App.jsx b/admin/src/App.jsx
+index 5fa0caf..bdd4c46 100644
+--- a/admin/src/App.jsx
++++ b/admin/src/App.jsx
+@@ -15,6 +15,7 @@ import AuditLog from './pages/AuditLog.jsx';
+ import ShipyardOutbound from './pages/ShipyardOutbound.jsx';
+ import ShipyardInbound from './pages/ShipyardInbound.jsx';
+ import ShipyardInboundStage2 from './pages/ShipyardInboundStage2.jsx';
++import ShipyardInboundExceptions from './pages/ShipyardInboundExceptions.jsx';
+ import ShipyardAcceptance from './pages/ShipyardAcceptance.jsx';
+ import ShipyardInventory from './pages/ShipyardInventory.jsx';
+ import ShipyardReports from './pages/ShipyardReports.jsx';
+@@ -71,6 +72,7 @@ export default function App() {
+         <Route path="/shipyard-outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardOutbound')}><ShipyardOutbound /></ErrorBoundary>} />
+         <Route path="/shipyard-inbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInbound')}><ShipyardInbound /></ErrorBoundary>} />
+         <Route path="/shipyard-inbound-batches" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundStage2')}><ShipyardInboundStage2 /></ErrorBoundary>} />
++        <Route path="/shipyard-inbound-exceptions" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundExceptions')}><ShipyardInboundExceptions /></ErrorBoundary>} />
+         <Route path="/shipyard-acceptance" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardAcceptance')}><ShipyardAcceptance /></ErrorBoundary>} />
+         <Route path="/shipyard-reports" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardReports')}><ShipyardReports /></ErrorBoundary>} />
+         <Route path="/shipyard-settings" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardSettings')}><ShipyardSettings /></ErrorBoundary>} />
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 15100be..b076447 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -75,7 +75,8 @@
+     "integrations": "Integrations",
+     "settings": "Settings",
+     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
+-    "shipyard-inbound-batches": "Inbound batches"
++    "shipyard-inbound-batches": "Inbound batches",
++    "shipyard-inbound-exceptions": "Inbound exceptions"
+   },
+   "topbar": {
+     "searchPlaceholder": "Search items, bins, orders...",
+@@ -140,7 +141,8 @@
+     "adjustments": "Could not load adjustments.",
+     "transfers": "Could not load transfers.",
+     "transferOrders": "Could not load transfer orders.",
+-    "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again."
++    "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
++    "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again."
+   },
+   "inventory": {
+     "title": "Inventory",
+@@ -4101,5 +4103,150 @@
+       "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
+       "roleForbidden": "This role cannot perform stage 2 actions → contact an administrator."
+     }
++  },
++  "shipyardInboundExceptions": {
++    "title": "Inbound exceptions",
++    "subtitle": "View shortage, over-receipt, unqualified and no-ticket exceptions raised after stage 2 finalization. This page only records exception dispositions; it does not change tickets, pallets or inventory.",
++    "futureNote": "Dispositions that change inventory, such as recheck-to-qualified, over-receipt put-away and no-ticket claiming, will be provided in later batches.",
++    "warehouseRequired": "Select a warehouse first.",
++    "filters": {
++      "status": "Exception status",
++      "type": "Exception type",
++      "allTypes": "All types",
++      "statusOptions": {
++        "OPEN": "Pending",
++        "PROCESSED": "Processed",
++        "ALL": "All"
++      }
++    },
++    "list": {
++      "count": "{{total}} total",
++      "loading": "Loading exceptions…",
++      "empty": "No inbound exceptions match the current filters.",
++      "retry": "Retry",
++      "limitHint": "{{total}} exceptions match the current filters; showing the first {{shown}} → narrow the status or type filter."
++    },
++    "types": {
++      "SHORTAGE": "Shortage",
++      "OVER": "Over-receipt",
++      "UNQUALIFIED": "Unqualified",
++      "NO_TICKET": "No ticket"
++    },
++    "status": {
++      "OPEN": "Pending",
++      "PROCESSED": "Processed"
++    },
++    "features": {
++      "manufacturer": "Manufacturer",
++      "shipNo": "Ship no.",
++      "engineeringNo": "Engineering no.",
++      "drawingNo": "Drawing no.",
++      "materialCode": "Material code",
++      "itemName": "Item name",
++      "itemSpec": "Specification"
++    },
++    "quality": {
++      "QUALIFIED": "Qualified",
++      "UNQUALIFIED": "Unqualified"
++    },
++    "methods": {
++      "QUARANTINE": "Quarantine",
++      "RETURN": "Return",
++      "SCRAP": "Scrap",
++      "CLOSE": "Close shortage",
++      "REPLENISHED": "Closed by replenishment",
++      "RECHECK_QUALIFIED": "Recheck to qualified",
++      "ACCEPT_OVER": "Put away over-receipt",
++      "CLAIM_NO_TICKET": "Claim no-ticket"
++    },
++    "batchSources": {
++      "MANIFEST": "Manifest batch",
++      "NO_TICKET": "No-ticket batch"
++    },
++    "scanStatuses": {
++      "SCANNED": "Scanned",
++      "VOID": "Voided"
++    },
++    "card": {
++      "suffix": "Suffix",
++      "createdAt": "Created",
++      "batch": "Batch",
++      "manifest": "Manifest",
++      "ticket": "Ticket",
++      "group": "No-ticket group",
++      "quantity": "Quantity",
++      "actualQuantity": "Actual pieces",
++      "quality": "Quality",
++      "location": "Actual bin",
++      "handling": "Disposition",
++      "processedAt": "Processed at",
++      "processedBy": "Processed by",
++      "noTicketFeatures": "No-ticket exception; ticket features are empty."
++    },
++    "detail": {
++      "title": "Inbound exception detail",
++      "loading": "Loading exception detail…",
++      "retry": "Retry",
++      "process": "Process…",
++      "readOnly": "This account is read-only and cannot process inbound exceptions.",
++      "processedReadOnly": "This exception is processed; only the recorded disposition is shown.",
++      "ticketFeatures": "Ticket features",
++      "noTicketFeatures": "No-ticket exception; there are no ticket features.",
++      "exceptionInfo": "Exception information",
++      "processingInfo": "Processing information",
++      "documents": "Batch and documents",
++      "scan": "Scan pallet and photo",
++      "note": "Disposition note",
++      "emptyNote": "No note.",
++      "photoAlt": "Scan photo for {{type}} exception",
++      "openPhoto": "Open original",
++      "noPhoto": "No scan photo.",
++      "scanStatus": "Scan status",
++      "createdBy": "Created by",
++      "createdAt": "Created at",
++      "updatedAt": "Updated at",
++      "exceptionId": "Exception ID",
++      "batchSource": "Batch source",
++      "deliveryNote": "Delivery note",
++      "arrivalDate": "Arrival date",
++      "manifestId": "Manifest ID",
++      "ticketId": "Ticket ID",
++      "scanPallet": "Scan pallet"
++    },
++    "process": {
++      "title": "Process inbound exception · {{type}}",
++      "warning": "Only the exception disposition is recorded; tickets, pallets and inventory are not changed.",
++      "future": "Dispositions that change inventory, such as recheck-to-qualified, over-receipt put-away and no-ticket claiming, will be provided in later batches.",
++      "method": "Disposition",
++      "noteLabel": "Disposition note",
++      "notePlaceholder": "Enter a 1–500 character disposition note",
++      "noteCount": "{{count}} / 500",
++      "submit": "Confirm disposition",
++      "submitting": "Submitting…",
++      "cancel": "Cancel",
++      "success": "Inbound exception processed: {{method}}. The list and detail were refreshed.",
++      "stateChanged": "The exception state changed (it may have been processed by someone else) → the list and detail were refreshed; review the latest state.",
++      "methodRequired": "Select a disposition → choose one before submitting.",
++      "noteRequired": "Enter a disposition note → provide 1–500 characters before submitting.",
++      "noteTooLong": "The disposition note cannot exceed 500 characters → shorten it and try again.",
++      "noActions": "No disposition is available for this exception type → contact an administrator.",
++      "stale": "The exception is no longer pending, so the disposition form is disabled.",
++      "exceptionLine": "Exception: {{type}} · Suffix {{suffix}} · Bin {{location}}",
++      "ticketLine": "Ticket: {{ticket}}",
++      "batchLine": "Batch: {{batch}}",
++      "noTicket": "No-ticket exception (no ticket)"
++    },
++    "errors": {
++      "load": "Could not load exceptions → check the network or permission and retry.",
++      "notFound": "The exception does not exist or was removed → refresh and retry.",
++      "forbidden": "This account cannot view inbound exceptions → contact an administrator.",
++      "roleForbidden": "This account cannot access or process inbound exceptions → contact an administrator.",
++      "validation": "The disposition information is invalid → check the method and note and retry.",
++      "conflict": "The exception state changed → refresh and retry.",
++      "stateConflict": "The exception state changed (it may have been processed by someone else) → the list and detail were refreshed; review the latest state.",
++      "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
++      "process": "Could not process the exception → check the network or permission and retry.",
++      "generic": "The operation failed → check the network or permission and retry."
++    }
+   }
+ }
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 3a0aa74..d4b967e 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -75,7 +75,8 @@
+     "integrations": "集成",
+     "settings": "设置",
+     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
+-    "shipyard-inbound-batches": "入库分配确认"
++    "shipyard-inbound-batches": "入库分配确认",
++    "shipyard-inbound-exceptions": "入库异常处理"
+   },
+   "topbar": {
+     "searchPlaceholder": "搜索商品、库位、订单…",
+@@ -140,7 +141,8 @@
+     "adjustments": "无法加载库存调整。",
+     "transfers": "无法加载调拨。",
+     "transferOrders": "无法加载调拨单。",
+-    "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。"
++    "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
++    "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。"
+   },
+   "inventory": {
+     "title": "库存",
+@@ -4101,5 +4103,150 @@
+       "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
+       "roleForbidden": "当前角色无权执行阶段 2 操作 → 联系管理员。"
+     }
++  },
++  "shipyardInboundExceptions": {
++    "title": "入库异常处理",
++    "subtitle": "查看阶段 2 入账后产生的缺件、超收、不合格与无票异常。本页仅处置异常状态，不调整票货、托盘或库存。",
++    "futureNote": "复检转合格、超收入库、无票认领等需要改变库存的处置将在后续批次提供。",
++    "warehouseRequired": "请先选择仓库。",
++    "filters": {
++      "status": "异常状态",
++      "type": "异常类型",
++      "allTypes": "全部类型",
++      "statusOptions": {
++        "OPEN": "待处理",
++        "PROCESSED": "已处理",
++        "ALL": "全部"
++      }
++    },
++    "list": {
++      "count": "共 {{total}} 条",
++      "loading": "加载异常中…",
++      "empty": "当前筛选下没有入库异常。",
++      "retry": "重试",
++      "limitHint": "当前筛选共 {{total}} 条，已显示前 {{shown}} 条 → 请缩小状态或类型筛选。"
++    },
++    "types": {
++      "SHORTAGE": "缺件",
++      "OVER": "超收",
++      "UNQUALIFIED": "不合格",
++      "NO_TICKET": "无票"
++    },
++    "status": {
++      "OPEN": "待处理",
++      "PROCESSED": "已处理"
++    },
++    "features": {
++      "manufacturer": "厂家",
++      "shipNo": "船号",
++      "engineeringNo": "工程号",
++      "drawingNo": "图号",
++      "materialCode": "物料编码",
++      "itemName": "品名",
++      "itemSpec": "型号规格"
++    },
++    "quality": {
++      "QUALIFIED": "合格",
++      "UNQUALIFIED": "不合格"
++    },
++    "methods": {
++      "QUARANTINE": "隔离",
++      "RETURN": "退回",
++      "SCRAP": "废弃",
++      "CLOSE": "关闭缺件",
++      "REPLENISHED": "补货关闭",
++      "RECHECK_QUALIFIED": "复检转合格",
++      "ACCEPT_OVER": "超收入库",
++      "CLAIM_NO_TICKET": "无票认领"
++    },
++    "batchSources": {
++      "MANIFEST": "有清单批次",
++      "NO_TICKET": "无票批次"
++    },
++    "scanStatuses": {
++      "SCANNED": "已扫描",
++      "VOID": "已作废"
++    },
++    "card": {
++      "suffix": "后缀",
++      "createdAt": "创建",
++      "batch": "批次",
++      "manifest": "清单",
++      "ticket": "票号",
++      "group": "无票组",
++      "quantity": "数量",
++      "actualQuantity": "实际件数",
++      "quality": "质量",
++      "location": "实际库位",
++      "handling": "处理方式",
++      "processedAt": "处理时间",
++      "processedBy": "处理人",
++      "noTicketFeatures": "无票异常，票货特征为空。"
++    },
++    "detail": {
++      "title": "入库异常详情",
++      "loading": "加载异常详情…",
++      "retry": "重试",
++      "process": "处置…",
++      "readOnly": "当前账号只读，不能处置入库异常。",
++      "processedReadOnly": "异常已处理，仅可查看处置结果。",
++      "ticketFeatures": "票货特征",
++      "noTicketFeatures": "无票异常，没有票货特征。",
++      "exceptionInfo": "异常信息",
++      "processingInfo": "处理信息",
++      "documents": "批次与单据",
++      "scan": "扫描托盘与照片",
++      "note": "处置备注",
++      "emptyNote": "无备注。",
++      "photoAlt": "异常 {{type}} 的扫描照片",
++      "openPhoto": "查看原图",
++      "noPhoto": "无扫描照片。",
++      "scanStatus": "扫描状态",
++      "createdBy": "创建人",
++      "createdAt": "创建时间",
++      "updatedAt": "更新时间",
++      "exceptionId": "异常 ID",
++      "batchSource": "批次来源",
++      "deliveryNote": "送货单",
++      "arrivalDate": "到货日期",
++      "manifestId": "清单 ID",
++      "ticketId": "票货 ID",
++      "scanPallet": "扫描托盘"
++    },
++    "process": {
++      "title": "处置入库异常 · {{type}}",
++      "warning": "仅记录异常处置结果，不修改票货、托盘与库存。",
++      "future": "复检转合格、超收入库、无票认领等需要改变库存的处置将在后续批次提供。",
++      "method": "处置方式",
++      "noteLabel": "处置备注",
++      "notePlaceholder": "填写 1–500 个字符的处置说明",
++      "noteCount": "{{count}} / 500",
++      "submit": "确认处置",
++      "submitting": "提交中…",
++      "cancel": "取消",
++      "success": "入库异常已处置：{{method}}。列表与详情已刷新。",
++      "stateChanged": "异常状态已变化（可能已被他人处理）→ 已刷新列表与详情，请查看最新状态。",
++      "methodRequired": "请选择处置方式 → 选择后再提交。",
++      "noteRequired": "请填写处置备注 → 填写 1–500 个字符后再提交。",
++      "noteTooLong": "处置备注不能超过 500 个字符 → 删减后再提交。",
++      "noActions": "当前异常类型没有可用的处置方式 → 联系管理员。",
++      "stale": "异常已不是待处理状态，处置表单已停用。",
++      "exceptionLine": "异常：{{type}} · 后缀 {{suffix}} · 库位 {{location}}",
++      "ticketLine": "票货：{{ticket}}",
++      "batchLine": "批次：{{batch}}",
++      "noTicket": "无票异常（无票货）"
++    },
++    "errors": {
++      "load": "异常列表加载失败 → 检查网络或权限后重试。",
++      "notFound": "异常不存在或已删除 → 刷新后重试。",
++      "forbidden": "当前账号无权查看入库异常 → 联系管理员。",
++      "roleForbidden": "当前账号无权访问或处置入库异常 → 联系管理员。",
++      "validation": "处置信息校验失败 → 检查处置方式与备注后重试。",
++      "conflict": "异常状态已变化 → 刷新后重试。",
++      "stateConflict": "异常状态已变化（可能已被他人处理）→ 已刷新列表与详情，请查看最新状态。",
++      "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
++      "process": "处置失败 → 检查网络或权限后重试。",
++      "generic": "操作失败 → 检查网络或权限后重试。"
++    }
+   }
+ }
+diff --git a/admin/src/navigation.js b/admin/src/navigation.js
+index 62eeac1..6a78b39 100644
+--- a/admin/src/navigation.js
++++ b/admin/src/navigation.js
+@@ -78,6 +78,12 @@ export const NAV = [
+         pageKey: 'inbound',
+         roles: ['ADMIN', 'SHIPYARD_MANAGER'],
+       },
++      {
++        to: '/shipyard-inbound-exceptions',
++        labelKey: 'nav.shipyard-inbound-exceptions',
++        pageKey: 'inbound',
++        roles: ['ADMIN', 'SHIPYARD_MANAGER', 'VIEWER'],
++      },
+       {
+         to: '/shipyard-acceptance',
+         labelKey: 'nav.shipyard-acceptance',
+diff --git a/admin/src/pages/ShipyardInboundExceptions.jsx b/admin/src/pages/ShipyardInboundExceptions.jsx
+new file mode 100644
+index 0000000..c36c036
+--- /dev/null
++++ b/admin/src/pages/ShipyardInboundExceptions.jsx
+@@ -0,0 +1,1116 @@
++import { useEffect, useState } from 'react';
++import { useTranslation } from 'react-i18next';
++import { api } from '../api.js';
++import Modal from '../components/Modal.jsx';
++import PageHeader from '../components/PageHeader.jsx';
++import { useAuth } from '../auth.jsx';
++import { useWarehouse } from '../warehouse.jsx';
++import { formatQuantity } from '../utils/shipyardDisplay.js';
++
++// F111: read and process the new-flow inbound exceptions created by B103/B110.
++// The page only records exception dispositions; it never changes tickets,
++// pallets, inventory or the legacy receipt-exception objects.
++const EXCEPTIONS_PATH = '/shipyard/inbound/exceptions';
++const PAGE_LIMIT = 200;
++const READ_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'VIEWER'];
++const WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
++const STATUS_FILTERS = ['OPEN', 'PROCESSED', 'ALL'];
++const EXCEPTION_TYPES = ['SHORTAGE', 'OVER', 'UNQUALIFIED', 'NO_TICKET'];
++const FEATURE_FIELDS = [
++  ['manufacturer_name', 'features.manufacturer'],
++  ['ship_no', 'features.shipNo'],
++  ['engineering_no', 'features.engineeringNo'],
++  ['production_drawing_no', 'features.drawingNo'],
++  ['material_code', 'features.materialCode'],
++  ['item_name', 'features.itemName'],
++  ['item_spec', 'features.itemSpec'],
++];
++const ALLOWED_METHODS_BY_TYPE = {
++  UNQUALIFIED: ['QUARANTINE', 'RETURN', 'SCRAP'],
++  OVER: ['RETURN', 'SCRAP'],
++  NO_TICKET: ['RETURN', 'SCRAP'],
++  SHORTAGE: ['CLOSE'],
++};
++
++const ERROR_KEY_BY_CODE = {
++  inbound_exception_state_conflict: 'shipyardInboundExceptions.errors.stateConflict',
++  inbound_exception_not_found: 'shipyardInboundExceptions.errors.notFound',
++  role_forbidden: 'shipyardInboundExceptions.errors.roleForbidden',
++  shipyard_validation_error: 'shipyardInboundExceptions.errors.validation',
++  invalid_warehouse_id: 'shipyardInboundExceptions.errors.warehouse',
++  warehouse_not_found: 'shipyardInboundExceptions.errors.warehouse',
++  shipyard_state_conflict: 'shipyardInboundExceptions.errors.conflict',
++  shipyard_conflict: 'shipyardInboundExceptions.errors.conflict',
++};
++
++function textValue(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function shortId(value) {
++  const text = textValue(value);
++  return text ? text.slice(0, 8) : '—';
++}
++
++function formatDateTime(value) {
++  if (!value) return '—';
++  const parsed = new Date(value);
++  if (Number.isNaN(parsed.getTime())) return value;
++  const pad = (number) => String(number).padStart(2, '0');
++  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
++    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
++}
++
++function hasTicketFeatures(exception) {
++  if (exception?.ticket_id) return true;
++  return FEATURE_FIELDS.some(([key]) => Boolean(textValue(exception?.[key])));
++}
++
++function allowedHandlingMethods(exception) {
++  if (Array.isArray(exception?.allowed_handling_methods)) {
++    return exception.allowed_handling_methods.filter(
++      (method) => typeof method === 'string' && method,
++    );
++  }
++  return ALLOWED_METHODS_BY_TYPE[exception?.exception_type] || [];
++}
++
++async function readJson(response) {
++  try {
++    return await response.json();
++  } catch {
++    return null;
++  }
++}
++
++async function describeError(response, t, fallbackKey = 'errors.generic') {
++  let data = null;
++  try {
++    data = await response.json();
++  } catch {
++    data = null;
++  }
++  const code = data?.error;
++  if (code && ERROR_KEY_BY_CODE[code]) return t(ERROR_KEY_BY_CODE[code]);
++  if (response?.status === 403) return t('shipyardInboundExceptions.errors.forbidden');
++  if (response?.status === 404) return t('shipyardInboundExceptions.errors.notFound');
++  if (response?.status === 409) return t('shipyardInboundExceptions.errors.conflict');
++  if (response?.status === 400) return t('shipyardInboundExceptions.errors.validation');
++  return t(`shipyardInboundExceptions.${fallbackKey}`);
++}
++
++function typeLabel(t, code) {
++  if (!code) return '—';
++  return t(`shipyardInboundExceptions.types.${code}`, { defaultValue: String(code) });
++}
++
++function statusLabel(t, code) {
++  if (!code) return '—';
++  return t(`shipyardInboundExceptions.status.${code}`, { defaultValue: String(code) });
++}
++
++function qualityLabel(t, code) {
++  if (!code) return '—';
++  return t(`shipyardInboundExceptions.quality.${code}`, { defaultValue: String(code) });
++}
++
++function methodLabel(t, code) {
++  if (!code) return '—';
++  return t(`shipyardInboundExceptions.methods.${code}`, { defaultValue: String(code) });
++}
++
++function batchSourceLabel(t, code) {
++  if (!code) return '—';
++  return t(`shipyardInboundExceptions.batchSources.${code}`, { defaultValue: String(code) });
++}
++
++function scanStatusLabel(t, code) {
++  if (!code) return '—';
++  return t(`shipyardInboundExceptions.scanStatuses.${code}`, { defaultValue: String(code) });
++}
++
++function FeatureGrid({ entity, t }) {
++  return (
++    <div className="inbound-feature-grid inbound-exception-features">
++      {FEATURE_FIELDS.map(([key, labelKey]) => (
++        <div className="inbound-feature-item" key={key}>
++          <div className="inbound-feature-label">
++            {t(`shipyardInboundExceptions.${labelKey}`)}
++          </div>
++          <div className="inbound-feature-value">
++            {textValue(entity?.[key]) || '—'}
++          </div>
++        </div>
++      ))}
++    </div>
++  );
++}
++
++function DetailValue({ label, value }) {
++  return (
++    <div className="inbound-exception-detail-item">
++      <span className="inbound-exception-detail-label">{label}</span>
++      <span className="inbound-exception-detail-value">{value || '—'}</span>
++    </div>
++  );
++}
++
++function ExceptionCard({ exception, t, onOpen, testId }) {
++  const open = exception.status === 'OPEN';
++  return (
++    <button
++      type="button"
++      className="inbound-exception-card"
++      data-testid={testId}
++      onClick={() => onOpen(exception)}
++    >
++      <div className="inbound-exception-card-head">
++        <div className="inbound-exception-card-title">
++          <span className={`inbound-exception-type type-${exception.exception_type}`}>
++            {typeLabel(t, exception.exception_type)}
++          </span>
++          <span className="inbound-exception-suffix">
++            {t('shipyardInboundExceptions.card.suffix')}
++            {' '}
++            {textValue(exception.tag_suffix) || '—'}
++          </span>
++          <span className={`inbound-exception-status ${open ? 'is-open' : 'is-processed'}`}>
++            {statusLabel(t, exception.status)}
++          </span>
++        </div>
++        <span className="inbound-exception-created">
++          {t('shipyardInboundExceptions.card.createdAt')}
++          {' '}
++          {formatDateTime(exception.created_at)}
++        </span>
++      </div>
++
++      {hasTicketFeatures(exception) ? (
++        <FeatureGrid entity={exception} t={t} />
++      ) : (
++        <div className="inbound-exception-no-ticket">
++          {t('shipyardInboundExceptions.card.noTicketFeatures')}
++        </div>
++      )}
++
++      <div className="inbound-exception-card-meta">
++        <span>
++          {t('shipyardInboundExceptions.card.batch')}
++          {' '}
++          {shortId(exception.batch_id)}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.manifest')}
++          {' '}
++          {textValue(exception.manifest_no) || '—'}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.ticket')}
++          {' '}
++          {textValue(exception.ticket_no) || '—'}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.group')}
++          {' '}
++          {textValue(exception.no_ticket_group_id)
++            ? shortId(exception.no_ticket_group_id)
++            : '—'}
++        </span>
++      </div>
++
++      <div className="inbound-kv inbound-exception-card-facts">
++        <span>
++          {t('shipyardInboundExceptions.card.quantity')}
++          {' '}
++          {formatQuantity(exception.quantity)}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.actualQuantity')}
++          {' '}
++          {formatQuantity(exception.actual_quantity)}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.quality')}
++          {' '}
++          {qualityLabel(t, exception.quality_status)}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.location')}
++          {' '}
++          {textValue(exception.location_path) || '—'}
++        </span>
++      </div>
++
++      <div className="inbound-exception-card-handling">
++        <span>
++          {t('shipyardInboundExceptions.card.handling')}
++          {' '}
++          {methodLabel(t, exception.handling_method)}
++        </span>
++        <span>
++          {t('shipyardInboundExceptions.card.processedAt')}
++          {' '}
++          {formatDateTime(exception.processed_at)}
++        </span>
++        {exception.processed_by ? (
++          <span>
++            {t('shipyardInboundExceptions.card.processedBy')}
++            {' '}
++            {exception.processed_by}
++          </span>
++        ) : null}
++      </div>
++    </button>
++  );
++}
++
++export default function ShipyardInboundExceptions() {
++  const { t } = useTranslation();
++  const { warehouseId } = useWarehouse();
++  const auth = useAuth();
++  const canWrite = WRITE_ROLES.includes(auth?.user?.role);
++  const canRead = READ_ROLES.includes(auth?.user?.role);
++
++  const [statusFilter, setStatusFilter] = useState('OPEN');
++  const [typeFilter, setTypeFilter] = useState('');
++  const [listNonce, setListNonce] = useState(0);
++  const [items, setItems] = useState([]);
++  const [total, setTotal] = useState(0);
++  const [listState, setListState] = useState({ loading: false, error: '' });
++  const [notice, setNotice] = useState(null);
++
++  const [selectedId, setSelectedId] = useState('');
++  const [selectedWarehouse, setSelectedWarehouse] = useState(null);
++  const [detailNonce, setDetailNonce] = useState(0);
++  const [detail, setDetail] = useState(null);
++  const [detailState, setDetailState] = useState({ loading: false, error: '' });
++
++  const [processOpen, setProcessOpen] = useState(false);
++  const [processTarget, setProcessTarget] = useState(null);
++  const [processMethod, setProcessMethod] = useState('');
++  const [processNote, setProcessNote] = useState('');
++  const [processError, setProcessError] = useState('');
++  const [processStale, setProcessStale] = useState(false);
++  const [saving, setSaving] = useState(false);
++
++  useEffect(() => {
++    let cancelled = false;
++    Promise.resolve().then(() => {
++      if (cancelled) return;
++      setSelectedId('');
++      setSelectedWarehouse(null);
++      setDetail(null);
++      setDetailState({ loading: false, error: '' });
++      setProcessOpen(false);
++      setProcessTarget(null);
++      setProcessError('');
++      setProcessStale(false);
++      setNotice(null);
++    });
++    return () => {
++      cancelled = true;
++    };
++  }, [warehouseId]);
++
++  useEffect(() => {
++    let cancelled = false;
++    const params = new URLSearchParams({
++      warehouse_id: String(warehouseId),
++      limit: String(PAGE_LIMIT),
++    });
++    if (statusFilter !== 'ALL') params.set('status', statusFilter);
++    if (typeFilter) params.set('exception_type', typeFilter);
++
++    Promise.resolve().then(() => {
++      if (cancelled) return;
++      setItems([]);
++      setTotal(0);
++      setListState(warehouseId
++        ? { loading: true, error: '' }
++        : { loading: false, error: '' });
++    });
++    if (!warehouseId) {
++      return () => {
++        cancelled = true;
++      };
++    }
++
++    (async () => {
++      try {
++        const response = await api.get(`${EXCEPTIONS_PATH}?${params.toString()}`);
++        if (cancelled) return;
++        if (!response?.ok) {
++          const message = await describeError(response, t, 'errors.load');
++          if (!cancelled) setListState({ loading: false, error: message });
++          return;
++        }
++        const data = await readJson(response);
++        if (cancelled) return;
++        setItems(Array.isArray(data?.items) ? data.items : []);
++        setTotal(Number.isFinite(Number(data?.total))
++          ? Number(data.total)
++          : (Array.isArray(data?.items) ? data.items.length : 0));
++        setListState({ loading: false, error: '' });
++      } catch {
++        if (!cancelled) {
++          setListState({
++            loading: false,
++            error: t('shipyardInboundExceptions.errors.load'),
++          });
++        }
++      }
++    })();
++
++    return () => {
++      cancelled = true;
++    };
++  }, [warehouseId, statusFilter, typeFilter, listNonce, t]);
++
++  useEffect(() => {
++    let cancelled = false;
++    const shouldLoad = Boolean(
++      selectedId
++      && warehouseId
++      && Number(selectedWarehouse) === Number(warehouseId),
++    );
++    Promise.resolve().then(() => {
++      if (cancelled) return;
++      setDetail(null);
++      setDetailState(
++        shouldLoad
++          ? { loading: true, error: '' }
++          : { loading: false, error: '' },
++      );
++    });
++    if (!shouldLoad) {
++      return () => {
++        cancelled = true;
++      };
++    }
++
++    (async () => {
++      try {
++        const response = await api.get(`${EXCEPTIONS_PATH}/${selectedId}`);
++        if (cancelled) return;
++        if (!response?.ok) {
++          const message = await describeError(response, t, 'errors.load');
++          if (!cancelled) setDetailState({ loading: false, error: message });
++          return;
++        }
++        const data = await readJson(response);
++        if (cancelled) return;
++        if (!data) {
++          setDetailState({
++            loading: false,
++            error: t('shipyardInboundExceptions.errors.load'),
++          });
++          return;
++        }
++        setDetail(data);
++        setDetailState({ loading: false, error: '' });
++      } catch {
++        if (!cancelled) {
++          setDetailState({
++            loading: false,
++            error: t('shipyardInboundExceptions.errors.load'),
++          });
++        }
++      }
++    })();
++
++    return () => {
++      cancelled = true;
++    };
++  }, [warehouseId, selectedId, selectedWarehouse, detailNonce, t]);
++
++  const detailMatches = Boolean(
++    selectedId
++    && detail
++    && detail.exception_id === selectedId
++    && Number(detail.warehouse_id) === Number(warehouseId)
++    && Number(selectedWarehouse) === Number(warehouseId),
++  );
++  const selected = detailMatches ? detail : null;
++  const processMatches = Boolean(
++    processTarget
++    && processTarget.exception_id === selectedId
++    && Number(processTarget.warehouse_id) === Number(warehouseId),
++  );
++  const processView = (processMatches && selected) || processTarget;
++  const methods = allowedHandlingMethods(processView);
++  const processIsOpen = processView?.status === 'OPEN';
++  const canSubmit = Boolean(
++    processIsOpen
++    && !processStale
++    && methods.length > 0
++    && processMethod,
++  );
++
++  const openDetail = (exception) => {
++    setNotice(null);
++    setDetail(null);
++    setDetailState({ loading: true, error: '' });
++    setSelectedId(exception.exception_id);
++    setSelectedWarehouse(warehouseId);
++  };
++
++  const closeDetail = () => {
++    if (saving) return;
++    setSelectedId('');
++    setSelectedWarehouse(null);
++    setDetail(null);
++    setDetailState({ loading: false, error: '' });
++    setProcessOpen(false);
++    setProcessTarget(null);
++    setProcessError('');
++    setProcessStale(false);
++  };
++
++  const retryDetail = () => {
++    setDetail(null);
++    setDetailState({ loading: true, error: '' });
++    setDetailNonce((value) => value + 1);
++  };
++
++  const openProcess = () => {
++    if (!selected || selected.status !== 'OPEN' || !canWrite) return;
++    const nextMethods = allowedHandlingMethods(selected);
++    setProcessTarget(selected);
++    setProcessMethod(nextMethods[0] || '');
++    setProcessNote('');
++    setProcessError('');
++    setProcessStale(false);
++    setProcessOpen(true);
++  };
++
++  const closeProcess = () => {
++    if (saving) return;
++    setProcessOpen(false);
++    setProcessTarget(null);
++    setProcessNote('');
++    setProcessError('');
++    setProcessStale(false);
++  };
++
++  const submitProcess = async () => {
++    if (!processTarget || !processIsOpen || processStale || saving) return;
++    const note = processNote.trim();
++    const noteLength = Array.from(note).length;
++    if (!processMethod) {
++      setProcessError(t('shipyardInboundExceptions.process.methodRequired'));
++      return;
++    }
++    if (!note) {
++      setProcessError(t('shipyardInboundExceptions.process.noteRequired'));
++      return;
++    }
++    if (noteLength > 500) {
++      setProcessError(t('shipyardInboundExceptions.process.noteTooLong'));
++      return;
++    }
++
++    setSaving(true);
++    setProcessError('');
++    try {
++      const response = await api.post(
++        `${EXCEPTIONS_PATH}/${processTarget.exception_id}/process`,
++        { handling_method: processMethod, note },
++      );
++      if (!response?.ok) {
++        if (response?.status === 409) {
++          setProcessStale(true);
++          setProcessError(t('shipyardInboundExceptions.process.stateChanged'));
++          setDetailNonce((value) => value + 1);
++          setListNonce((value) => value + 1);
++          return;
++        }
++        setProcessError(await describeError(response, t, 'errors.process'));
++        return;
++      }
++
++      setProcessOpen(false);
++      setProcessTarget(null);
++      setProcessNote('');
++      setProcessError('');
++      setProcessStale(false);
++      setNotice({
++        type: 'success',
++        text: t('shipyardInboundExceptions.process.success', {
++          method: methodLabel(t, processMethod),
++        }),
++      });
++      setDetailNonce((value) => value + 1);
++      setListNonce((value) => value + 1);
++    } catch {
++      setProcessError(t('shipyardInboundExceptions.errors.process'));
++    } finally {
++      setSaving(false);
++    }
++  };
++
++  const listError = listState.error;
++  const hasMoreThanShown = total > items.length;
++
++  return (
++    <div
++      className="shipyard-page inbound-exception-page"
++      data-testid="inbound-exceptions-page"
++    >
++      <PageHeader title={t('shipyardInboundExceptions.title')} />
++      <p className="settings-note">{t('shipyardInboundExceptions.subtitle')}</p>
++      <p className="settings-note inbound-exception-future-note">
++        {t('shipyardInboundExceptions.futureNote')}
++      </p>
++
++      {!canRead ? (
++        <div className="inbound-empty" data-testid="inbound-exceptions-forbidden">
++          {t('shipyardInboundExceptions.errors.forbidden')}
++        </div>
++      ) : !warehouseId ? (
++        <div
++          className="inbound-empty"
++          data-testid="inbound-exceptions-warehouse-required"
++        >
++          {t('shipyardInboundExceptions.warehouseRequired')}
++        </div>
++      ) : (
++        <>
++          {notice && (
++            <div
++              className={`shipyard-notice shipyard-notice-${notice.type}`}
++              role={notice.type === 'error' ? 'alert' : 'status'}
++              data-testid="inbound-exceptions-notice"
++            >
++              <span>{notice.text}</span>
++              <button
++                type="button"
++                className="btn btn-sm"
++                onClick={() => setNotice(null)}
++              >
++                {t('common.close')}
++              </button>
++            </div>
++          )}
++
++          <section className="settings-section inbound-exception-panel">
++            <div className="inbound-exception-toolbar">
++              <div className="filter-bar inbound-exception-filters">
++                <select
++                  className="form-select"
++                  aria-label={t('shipyardInboundExceptions.filters.status')}
++                  data-testid="inbound-exceptions-status-filter"
++                  value={statusFilter}
++                  onChange={(event) => {
++                    setNotice(null);
++                    setStatusFilter(event.target.value);
++                  }}
++                >
++                  {STATUS_FILTERS.map((code) => (
++                    <option key={code} value={code}>
++                      {code === 'ALL'
++                        ? t('shipyardInboundExceptions.filters.statusOptions.ALL')
++                        : statusLabel(t, code)}
++                    </option>
++                  ))}
++                </select>
++                <select
++                  className="form-select"
++                  aria-label={t('shipyardInboundExceptions.filters.type')}
++                  data-testid="inbound-exceptions-type-filter"
++                  value={typeFilter}
++                  onChange={(event) => {
++                    setNotice(null);
++                    setTypeFilter(event.target.value);
++                  }}
++                >
++                  <option value="">
++                    {t('shipyardInboundExceptions.filters.allTypes')}
++                  </option>
++                  {EXCEPTION_TYPES.map((code) => (
++                    <option key={code} value={code}>
++                      {typeLabel(t, code)}
++                    </option>
++                  ))}
++                </select>
++              </div>
++              <div
++                className="inbound-exception-count"
++                data-testid="inbound-exceptions-count"
++              >
++                {listState.loading
++                  ? t('shipyardInboundExceptions.list.loading')
++                  : t('shipyardInboundExceptions.list.count', { total })}
++              </div>
++            </div>
++
++            {listState.loading && (
++              <div
++                className="inbound-empty"
++                data-testid="inbound-exceptions-loading"
++              >
++                {t('shipyardInboundExceptions.list.loading')}
++              </div>
++            )}
++
++            {listError && (
++              <div
++                className="inbound-empty inbound-exception-error"
++                role="alert"
++                data-testid="inbound-exceptions-error"
++              >
++                <span>{listError}</span>
++                <button
++                  type="button"
++                  className="btn btn-sm"
++                  data-testid="inbound-exceptions-retry"
++                  onClick={() => setListNonce((value) => value + 1)}
++                >
++                  {t('shipyardInboundExceptions.list.retry')}
++                </button>
++              </div>
++            )}
++
++            {!listState.loading && !listError && items.length === 0 && (
++              <div
++                className="inbound-empty"
++                data-testid="inbound-exceptions-empty"
++              >
++                {t('shipyardInboundExceptions.list.empty')}
++              </div>
++            )}
++
++            {!listState.loading && !listError && items.length > 0 && (
++              <>
++                <div
++                  className="inbound-exception-list"
++                  data-testid="inbound-exceptions-list"
++                >
++                  {items.map((exception) => (
++                    <ExceptionCard
++                      key={exception.exception_id}
++                      exception={exception}
++                      t={t}
++                      onOpen={openDetail}
++                      testId={`inbound-exception-row-${exception.exception_id}`}
++                    />
++                  ))}
++                </div>
++                {hasMoreThanShown && (
++                  <p
++                    className="settings-note inbound-exception-limit"
++                    data-testid="inbound-exceptions-limit"
++                  >
++                    {t('shipyardInboundExceptions.list.limitHint', {
++                      total,
++                      shown: items.length,
++                    })}
++                  </p>
++                )}
++              </>
++            )}
++          </section>
++
++          {selectedId && (
++            <Modal
++              title={t('shipyardInboundExceptions.detail.title')}
++              onClose={closeDetail}
++              size="wide"
++              footer={(
++                <>
++                  <button
++                    type="button"
++                    className="btn"
++                    onClick={closeDetail}
++                    disabled={saving}
++                  >
++                    {t('common.close')}
++                  </button>
++                  {selected
++                    && selected.status === 'OPEN'
++                    && canWrite
++                    && allowedHandlingMethods(selected).length > 0 && (
++                      <button
++                        type="button"
++                        className="btn btn-primary"
++                        data-testid="inbound-exception-process-open"
++                        onClick={openProcess}
++                        disabled={saving}
++                      >
++                        {t('shipyardInboundExceptions.detail.process')}
++                      </button>
++                    )}
++                </>
++              )}
++            >
++              <div data-testid="inbound-exception-detail">
++                {detailState.loading && (
++                  <div className="inbound-empty">
++                    {t('shipyardInboundExceptions.detail.loading')}
++                  </div>
++                )}
++                {detailState.error && (
++                  <div className="inbound-empty inbound-exception-error" role="alert">
++                    <span>{detailState.error}</span>
++                    <button
++                      type="button"
++                      className="btn btn-sm"
++                      data-testid="inbound-exception-detail-retry"
++                      onClick={retryDetail}
++                    >
++                      {t('shipyardInboundExceptions.detail.retry')}
++                    </button>
++                  </div>
++                )}
++                {selected && (
++                  <div className="inbound-exception-detail">
++                    <div className="inbound-exception-detail-head">
++                      <div className="inbound-exception-detail-title">
++                        <span className={`inbound-exception-type type-${selected.exception_type}`}>
++                          {typeLabel(t, selected.exception_type)}
++                        </span>
++                        <span className={`inbound-exception-status ${selected.status === 'OPEN' ? 'is-open' : 'is-processed'}`}>
++                          {statusLabel(t, selected.status)}
++                        </span>
++                        <span className="inbound-exception-suffix">
++                          {t('shipyardInboundExceptions.card.suffix')}
++                          {' '}
++                          {textValue(selected.tag_suffix) || '—'}
++                        </span>
++                      </div>
++                      <span className="inbound-exception-detail-id">
++                        {t('shipyardInboundExceptions.detail.exceptionId')}
++                        {' '}
++                        {selected.exception_id}
++                      </span>
++                    </div>
++
++                    {selected.status === 'PROCESSED' && (
++                      <div className="shipyard-notice shipyard-notice-success inbound-exception-readonly">
++                        {t('shipyardInboundExceptions.detail.processedReadOnly')}
++                      </div>
++                    )}
++                    {selected.status === 'OPEN' && !canWrite && (
++                      <div className="shipyard-notice shipyard-notice-warning inbound-exception-readonly">
++                        {t('shipyardInboundExceptions.detail.readOnly')}
++                      </div>
++                    )}
++
++                    <section className="inbound-exception-detail-section">
++                      <h4>{t('shipyardInboundExceptions.detail.ticketFeatures')}</h4>
++                      {hasTicketFeatures(selected) ? (
++                        <FeatureGrid entity={selected} t={t} />
++                      ) : (
++                        <div className="inbound-exception-no-ticket">
++                          {t('shipyardInboundExceptions.detail.noTicketFeatures')}
++                        </div>
++                      )}
++                    </section>
++
++                    <div className="inbound-exception-detail-columns">
++                      <section className="inbound-exception-detail-section">
++                        <h4>{t('shipyardInboundExceptions.detail.exceptionInfo')}</h4>
++                        <div className="inbound-exception-detail-grid">
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.quantity')}
++                            value={formatQuantity(selected.quantity)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.actualQuantity')}
++                            value={formatQuantity(selected.actual_quantity)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.quality')}
++                            value={qualityLabel(t, selected.quality_status)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.location')}
++                            value={textValue(selected.location_path)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.group')}
++                            value={textValue(selected.no_ticket_group_id)
++                              ? shortId(selected.no_ticket_group_id)
++                              : '—'}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.detail.scanStatus')}
++                            value={scanStatusLabel(t, selected.scan_status)}
++                          />
++                        </div>
++                      </section>
++
++                      <section className="inbound-exception-detail-section">
++                        <h4>{t('shipyardInboundExceptions.detail.processingInfo')}</h4>
++                        <div className="inbound-exception-detail-grid">
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.handling')}
++                            value={methodLabel(t, selected.handling_method)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.processedBy')}
++                            value={textValue(selected.processed_by)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.card.processedAt')}
++                            value={formatDateTime(selected.processed_at)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.detail.createdBy')}
++                            value={textValue(selected.created_by)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.detail.createdAt')}
++                            value={formatDateTime(selected.created_at)}
++                          />
++                          <DetailValue
++                            label={t('shipyardInboundExceptions.detail.updatedAt')}
++                            value={formatDateTime(selected.updated_at)}
++                          />
++                        </div>
++                      </section>
++                    </div>
++
++                    <section className="inbound-exception-detail-section">
++                      <h4>{t('shipyardInboundExceptions.detail.documents')}</h4>
++                      <div className="inbound-exception-detail-grid">
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.card.batch')}
++                          value={selected.batch_id}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.detail.batchSource')}
++                          value={batchSourceLabel(t, selected.batch_source)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.detail.deliveryNote')}
++                          value={textValue(selected.delivery_note_no)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.detail.arrivalDate')}
++                          value={textValue(selected.arrival_date)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.card.manifest')}
++                          value={textValue(selected.manifest_no)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.detail.manifestId')}
++                          value={textValue(selected.manifest_id)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.card.ticket')}
++                          value={textValue(selected.ticket_no)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.detail.ticketId')}
++                          value={textValue(selected.ticket_id)}
++                        />
++                      </div>
++                    </section>
++
++                    <section className="inbound-exception-detail-section">
++                      <h4>{t('shipyardInboundExceptions.detail.scan')}</h4>
++                      <div className="inbound-exception-detail-grid">
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.detail.scanPallet')}
++                          value={textValue(selected.scan_pallet_id)}
++                        />
++                        <DetailValue
++                          label={t('shipyardInboundExceptions.card.suffix')}
++                          value={textValue(selected.tag_suffix) || '—'}
++                        />
++                      </div>
++                      {selected.photo_url ? (
++                        <a
++                          className="inbound-exception-photo-link"
++                          href={selected.photo_url}
++                          target="_blank"
++                          rel="noreferrer"
++                        >
++                          <img
++                            className="inbound-exception-photo"
++                            src={selected.photo_url}
++                            alt={t('shipyardInboundExceptions.detail.photoAlt', {
++                              type: typeLabel(t, selected.exception_type),
++                            })}
++                            data-testid="inbound-exception-photo"
++                          />
++                          <span>
++                            {t('shipyardInboundExceptions.detail.openPhoto')}
++                            {selected.photo_file_name
++                              ? ` · ${selected.photo_file_name}`
++                              : ''}
++                          </span>
++                        </a>
++                      ) : (
++                        <p className="settings-note">
++                          {t('shipyardInboundExceptions.detail.noPhoto')}
++                        </p>
++                      )}
++                    </section>
++
++                    <section className="inbound-exception-detail-section">
++                      <h4>{t('shipyardInboundExceptions.detail.note')}</h4>
++                      <p className="inbound-exception-note">
++                        {textValue(selected.note)
++                          || t('shipyardInboundExceptions.detail.emptyNote')}
++                      </p>
++                    </section>
++                  </div>
++                )}
++              </div>
++            </Modal>
++          )}
++
++          {processOpen && processView && (
++            <Modal
++              title={t('shipyardInboundExceptions.process.title', {
++                type: typeLabel(t, processView.exception_type),
++              })}
++              onClose={closeProcess}
++              size="lg"
++              footer={(
++                <>
++                  <button
++                    type="button"
++                    className="btn"
++                    data-testid="inbound-exception-process-cancel"
++                    onClick={closeProcess}
++                    disabled={saving}
++                  >
++                    {t('shipyardInboundExceptions.process.cancel')}
++                  </button>
++                  {canSubmit && (
++                    <button
++                      type="button"
++                      className="btn btn-primary"
++                      data-testid="inbound-exception-process-submit"
++                      onClick={submitProcess}
++                      disabled={saving}
++                    >
++                      {saving
++                        ? t('shipyardInboundExceptions.process.submitting')
++                        : t('shipyardInboundExceptions.process.submit')}
++                    </button>
++                  )}
++                </>
++              )}
++            >
++              <div data-testid="inbound-exception-process">
++                <div className="inbound-exception-process-summary">
++                  <div className="inbound-exception-process-line">
++                    {t('shipyardInboundExceptions.process.exceptionLine', {
++                      type: typeLabel(t, processView.exception_type),
++                      suffix: textValue(processView.tag_suffix) || '—',
++                      location: textValue(processView.location_path) || '—',
++                    })}
++                  </div>
++                  <div className="inbound-exception-process-line">
++                    {t('shipyardInboundExceptions.process.ticketLine', {
++                      ticket: textValue(processView.ticket_no)
++                        || t('shipyardInboundExceptions.process.noTicket'),
++                    })}
++                  </div>
++                  <div className="inbound-exception-process-line">
++                    {t('shipyardInboundExceptions.process.batchLine', {
++                      batch: textValue(processView.batch_id) || '—',
++                    })}
++                  </div>
++                </div>
++
++                <div className="shipyard-notice shipyard-notice-warning inbound-exception-warning">
++                  {t('shipyardInboundExceptions.process.warning')}
++                </div>
++                <p className="settings-note">
++                  {t('shipyardInboundExceptions.process.future')}
++                </p>
++
++                {methods.length > 0 ? (
++                  <>
++                    <div className="form-group">
++                      <label id="inbound-exception-method-label">
++                        {t('shipyardInboundExceptions.process.method')}
++                      </label>
++                      <div
++                        className="inbound-exception-method-options"
++                        role="radiogroup"
++                        aria-labelledby="inbound-exception-method-label"
++                      >
++                        {methods.map((method) => (
++                          <label
++                            key={method}
++                            className={`inbound-exception-method-option ${processMethod === method ? 'is-selected' : ''}`}
++                          >
++                            <input
++                              type="radio"
++                              name="inbound_exception_method"
++                              value={method}
++                              checked={processMethod === method}
++                              disabled={processStale || !processIsOpen}
++                              onChange={(event) => {
++                                setProcessMethod(event.target.value);
++                                if (processError) setProcessError('');
++                              }}
++                            />
++                            <span>{methodLabel(t, method)}</span>
++                          </label>
++                        ))}
++                      </div>
++                    </div>
++
++                    <div className="form-group">
++                      <label htmlFor="inbound-exception-note">
++                        {t('shipyardInboundExceptions.process.noteLabel')}
++                      </label>
++                      <textarea
++                        id="inbound-exception-note"
++                        className="form-input"
++                        rows={4}
++                        value={processNote}
++                        placeholder={t('shipyardInboundExceptions.process.notePlaceholder')}
++                        data-testid="inbound-exception-note"
++                        disabled={processStale || !processIsOpen}
++                        onChange={(event) => {
++                          setProcessNote(event.target.value);
++                          if (processError) setProcessError('');
++                        }}
++                      />
++                      <div
++                        className={`inbound-exception-note-count ${Array.from(processNote.trim()).length > 500 ? 'is-over' : ''}`}
++                      >
++                        {t('shipyardInboundExceptions.process.noteCount', {
++                          count: Array.from(processNote.trim()).length,
++                        })}
++                      </div>
++                    </div>
++                  </>
++                ) : (
++                  <div className="inbound-empty">
++                    {t('shipyardInboundExceptions.process.noActions')}
++                  </div>
++                )}
++
++                {(processStale || !processIsOpen) && (
++                  <div className="shipyard-notice shipyard-notice-warning">
++                    {t('shipyardInboundExceptions.process.stale')}
++                  </div>
++                )}
++
++                {processError && (
++                  <div
++                    className="inbound-exception-process-error"
++                    role="alert"
++                    data-testid="inbound-exception-process-error"
++                  >
++                    {processError}
++                  </div>
++                )}
++              </div>
++            </Modal>
++          )}
++        </>
++      )}
++    </div>
++  );
++}
+diff --git a/admin/src/test/admin-navigation.test.jsx b/admin/src/test/admin-navigation.test.jsx
+index c984666..09ba30a 100644
+--- a/admin/src/test/admin-navigation.test.jsx
++++ b/admin/src/test/admin-navigation.test.jsx
+@@ -29,6 +29,7 @@ describe('管理端白名单与默认落地（B86）', () => {
+       '/shipyard-reports',
+       '/shipyard-inbound',
+       '/shipyard-inbound-batches',
++      '/shipyard-inbound-exceptions',
+       '/shipyard-acceptance',
+       '/shipyard-outbound',
+       '/shipyard-settings',
+@@ -161,6 +162,31 @@ describe('F92 直达路由与旧路径拦截', () => {
+     }, '/shipyard-inbound-batches')).toBe(false);
+   });
+ 
++  it('F111 入库异常处理按 inbound 页键对 ADMIN/SHIPYARD_MANAGER/VIEWER 开放', () => {
++    const viewer = {
++      role: 'VIEWER',
++      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'],
++    };
++    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-inbound-exceptions')).toBe(true);
++    expect(canAccessPath(MANAGER, '/shipyard-inbound-exceptions')).toBe(true);
++    expect(canAccessPath(viewer, '/shipyard-inbound-exceptions')).toBe(true);
++    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-inbound-exceptions');
++    expect(allPaths(MANAGER)).toContain('/shipyard-inbound-exceptions');
++    expect(allPaths(viewer)).toContain('/shipyard-inbound-exceptions');
++    expect(canAccessPath({
++      role: 'OUTBOUND',
++      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
++    }, '/shipyard-inbound-exceptions')).toBe(false);
++    expect(canAccessPath({
++      role: 'RECEIVER',
++      allowed_pages: ['dashboard', 'inbound'],
++    }, '/shipyard-inbound-exceptions')).toBe(false);
++    expect(canAccessPath({
++      role: 'USER',
++      allowed_pages: ['inbound'],
++    }, '/shipyard-inbound-exceptions')).toBe(false);
++  });
++
+   it('R03 基础数据直达页按具体 tab 权限判断', () => {
+     const binUser = { role: 'USER', allowed_pages: ['bins'] };
+     expect(canAccessPath(binUser, '/data')).toBe(true);
+diff --git a/admin/src/test/shipyard-inbound-exceptions.test.jsx b/admin/src/test/shipyard-inbound-exceptions.test.jsx
+new file mode 100644
+index 0000000..578d92b
+--- /dev/null
++++ b/admin/src/test/shipyard-inbound-exceptions.test.jsx
+@@ -0,0 +1,602 @@
++import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
++import { MemoryRouter } from 'react-router-dom';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++vi.mock('../api.js', () => ({
++  api: {
++    get: vi.fn(),
++    post: vi.fn(),
++    put: vi.fn(),
++    patch: vi.fn(),
++    delete: vi.fn(),
++  },
++}));
++
++const warehouseState = vi.hoisted(() => ({ warehouseId: 1 }));
++
++vi.mock('../warehouse.jsx', () => ({
++  useWarehouse: () => ({ warehouseId: warehouseState.warehouseId }),
++}));
++
++const authState = vi.hoisted(() => ({ user: { role: 'ADMIN' } }));
++
++vi.mock('../auth.jsx', () => ({
++  useAuth: () => ({ user: authState.user }),
++}));
++
++import { api } from '../api.js';
++import ShipyardInboundExceptions from '../pages/ShipyardInboundExceptions.jsx';
++
++const LIST_BASE = '/shipyard/inbound/exceptions?warehouse_id=1&limit=200';
++const OPEN_URL = `${LIST_BASE}&status=OPEN`;
++const UNQUALIFIED_ID = '11111111-1111-1111-1111-111111111111';
++const NO_TICKET_ID = '22222222-2222-2222-2222-222222222222';
++const PROCESSED_ID = '33333333-3333-3333-3333-333333333333';
++const UNQUALIFIED_DETAIL = `/shipyard/inbound/exceptions/${UNQUALIFIED_ID}`;
++const UNQUALIFIED_PROCESS = `/shipyard/inbound/exceptions/${UNQUALIFIED_ID}/process`;
++
++function okJson(data, status = 200) {
++  return Promise.resolve({
++    ok: true,
++    status,
++    json: () => Promise.resolve(data),
++  });
++}
++
++function errorJson(error, status = 500) {
++  return Promise.resolve({
++    ok: false,
++    status,
++    json: () => Promise.resolve({ error }),
++  });
++}
++
++function deferred() {
++  let resolve;
++  const promise = new Promise((done) => {
++    resolve = done;
++  });
++  return { promise, resolve };
++}
++
++function makeException(overrides = {}) {
++  return {
++    exception_id: UNQUALIFIED_ID,
++    batch_id: '44444444-4444-4444-4444-444444444444',
++    warehouse_id: 1,
++    exception_type: 'UNQUALIFIED',
++    status: 'OPEN',
++    ticket_id: '55555555-5555-5555-5555-555555555555',
++    ticket_no: 'T-111-001',
++    manifest_id: '66666666-6666-6666-6666-666666666666',
++    manifest_no: 'IN-111-001',
++    ship_no: 'H111',
++    engineering_no: 'E111',
++    production_drawing_no: 'D-111',
++    manufacturer_name: '船厂A',
++    material_code: 'MAT-111',
++    item_name: '舷梯支架',
++    item_spec: 'S-111',
++    expected_tag_suffixes: ['1-1'],
++    batch_source: 'MANIFEST',
++    delivery_note_no: 'DN-111',
++    arrival_date: '2026-12-18',
++    scan_pallet_id: '77777777-7777-7777-7777-777777777777',
++    scan_status: 'SCANNED',
++    no_ticket_group_id: null,
++    tag_suffix: '1-1',
++    actual_quantity: 2,
++    quantity: '2.000',
++    quality_status: 'UNQUALIFIED',
++    location_bin_id: 10,
++    location_path: 'A区 / A-01',
++    handling_method: null,
++    allowed_handling_methods: ['QUARANTINE', 'RETURN', 'SCRAP'],
++    note: null,
++    created_by: 'receiver',
++    created_at: '2026-12-18T09:00:00',
++    processed_by: null,
++    processed_at: null,
++    updated_at: '2026-12-18T09:00:00',
++    photo_id: 'photo-1',
++    photo_url: '/api/shipyard/photos/photo-1',
++    photo_file_name: 'label.png',
++    ...overrides,
++  };
++}
++
++const OPEN_UNQUALIFIED = makeException();
++const OPEN_NO_TICKET = makeException({
++  exception_id: NO_TICKET_ID,
++  exception_type: 'NO_TICKET',
++  ticket_id: null,
++  ticket_no: null,
++  manifest_id: null,
++  manifest_no: null,
++  ship_no: null,
++  engineering_no: null,
++  production_drawing_no: null,
++  manufacturer_name: null,
++  material_code: null,
++  item_name: null,
++  item_spec: null,
++  expected_tag_suffixes: [],
++  batch_source: 'NO_TICKET',
++  scan_pallet_id: '88888888-8888-8888-8888-888888888888',
++  no_ticket_group_id: '44444444-4444-4444-4444-444444444444',
++  tag_suffix: '9-1',
++  actual_quantity: 1,
++  quantity: '1.000',
++  quality_status: 'QUALIFIED',
++  location_path: 'B区 / B-02',
++  allowed_handling_methods: ['RETURN', 'SCRAP'],
++  note: '无票待认领',
++  photo_id: null,
++  photo_url: null,
++  photo_file_name: null,
++});
++const OPEN_OVER = makeException({
++  exception_id: '99999999-9999-9999-9999-999999999999',
++  exception_type: 'OVER',
++  allowed_handling_methods: ['RETURN', 'SCRAP'],
++});
++const PROCESSED_OVER = makeException({
++  exception_id: PROCESSED_ID,
++  exception_type: 'OVER',
++  status: 'PROCESSED',
++  handling_method: 'RETURN',
++  note: '超收部分退回',
++  processed_by: 'manager',
++  processed_at: '2026-12-18T10:00:00',
++  allowed_handling_methods: ['RETURN', 'SCRAP'],
++  photo_id: null,
++  photo_url: null,
++  photo_file_name: null,
++});
++
++function processedUnqualified() {
++  return makeException({
++    status: 'PROCESSED',
++    handling_method: 'RETURN',
++    note: '外观破损，退回供应商',
++    processed_by: 'manager',
++    processed_at: '2026-12-18T11:00:00',
++    updated_at: '2026-12-18T11:00:00',
++  });
++}
++
++let processed = false;
++let processMode = 'ok';
++let listMode = 'ok';
++let listFailureCount = 0;
++
++function listPayload(url) {
++  const search = url.split('?')[1] || '';
++  const params = new URLSearchParams(search);
++  const status = params.get('status');
++  const type = params.get('exception_type');
++  let items;
++  if (status === 'PROCESSED') {
++    items = [PROCESSED_OVER];
++  } else if (status === 'OPEN') {
++    items = processed ? [OPEN_NO_TICKET] : [OPEN_UNQUALIFIED, OPEN_OVER, OPEN_NO_TICKET];
++  } else {
++    items = processed
++      ? [PROCESSED_OVER, OPEN_OVER, OPEN_NO_TICKET]
++      : [OPEN_UNQUALIFIED, OPEN_OVER, OPEN_NO_TICKET, PROCESSED_OVER];
++  }
++  if (type) items = items.filter((item) => item.exception_type === type);
++  return { items, total: items.length, limit: 200, offset: 0 };
++}
++
++function setupApi() {
++  processed = false;
++  processMode = 'ok';
++  listMode = 'ok';
++  listFailureCount = 0;
++
++  api.get.mockReset();
++  api.post.mockReset();
++  api.put.mockReset();
++  api.patch.mockReset();
++  api.delete.mockReset();
++
++  api.get.mockImplementation((url) => {
++    if (url.startsWith('/shipyard/inbound/exceptions?')) {
++      if (listMode === 'unauthorized') return errorJson('role_forbidden', 403);
++      if (listMode === 'failure' && listFailureCount === 0) {
++        listFailureCount += 1;
++        return errorJson('internal_error', 500);
++      }
++      return okJson(listPayload(url));
++    }
++    if (url === UNQUALIFIED_DETAIL) {
++      return okJson(processed ? processedUnqualified() : OPEN_UNQUALIFIED);
++    }
++    if (url === `/shipyard/inbound/exceptions/${NO_TICKET_ID}`) {
++      return okJson(OPEN_NO_TICKET);
++    }
++    if (url === `/shipyard/inbound/exceptions/${PROCESSED_ID}`) {
++      return okJson(PROCESSED_OVER);
++    }
++    if (url === `/shipyard/inbound/exceptions/${OPEN_OVER.exception_id}`) {
++      return okJson(OPEN_OVER);
++    }
++    return errorJson('unexpected', 500);
++  });
++
++  api.post.mockImplementation((url, body) => {
++    if (url !== UNQUALIFIED_PROCESS) return errorJson('unexpected', 500);
++    if (processMode === 'conflict') {
++      processed = true;
++      return errorJson('inbound_exception_state_conflict', 409);
++    }
++    if (processMode === 'failure') return errorJson('internal_error', 500);
++    processed = true;
++    return okJson({
++      ...processedUnqualified(),
++      handling_method: body.handling_method,
++      note: body.note,
++    });
++  });
++}
++
++function renderPage() {
++  return render(
++    <MemoryRouter>
++      <ShipyardInboundExceptions />
++    </MemoryRouter>,
++  );
++}
++
++async function openRow(exceptionId) {
++  const row = await screen.findByTestId(`inbound-exception-row-${exceptionId}`);
++  fireEvent.click(row);
++  const dialog = await screen.findByRole('dialog', { name: '入库异常详情' });
++  await within(dialog).findByTestId('inbound-exception-detail');
++  return dialog;
++}
++
++beforeEach(() => {
++  authState.user = { role: 'ADMIN' };
++  warehouseState.warehouseId = 1;
++  setupApi();
++});
++
++describe('F111 入库异常列表与详情', () => {
++  it('默认按待处理加载，显示特征、数量、库位与处理信息，无票不伪造票货', async () => {
++    renderPage();
++
++    expect(await screen.findByTestId('inbound-exceptions-page')).toBeInTheDocument();
++    const row = await screen.findByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`);
++    await waitFor(() => {
++      expect(api.get).toHaveBeenCalledWith(OPEN_URL);
++    });
++    expect(row).toHaveTextContent('不合格');
++    expect(row).toHaveTextContent('船厂A');
++    expect(row).toHaveTextContent('H111');
++    expect(row).toHaveTextContent('E111');
++    expect(row).toHaveTextContent('D-111');
++    expect(row).toHaveTextContent('MAT-111');
++    expect(row).toHaveTextContent('舷梯支架');
++    expect(row).toHaveTextContent('S-111');
++    expect(row).toHaveTextContent('A区 / A-01');
++    expect(row).toHaveTextContent('处理方式 —');
++    expect(row).toHaveTextContent('处理时间 —');
++
++    const noTicketRow = screen.getByTestId(`inbound-exception-row-${NO_TICKET_ID}`);
++    expect(noTicketRow).toHaveTextContent('无票异常，票货特征为空。');
++    expect(noTicketRow).toHaveTextContent('B区 / B-02');
++    expect(within(noTicketRow).queryByText('船厂A')).toBeNull();
++    expect(within(noTicketRow).queryByText('T-111-001')).toBeNull();
++
++    const processedRow = screen.queryByTestId(`inbound-exception-row-${PROCESSED_ID}`);
++    expect(processedRow).toBeNull();
++    expect(api.post).not.toHaveBeenCalled();
++  });
++
++  it('状态和类型筛选按 B110 参数加载，空结果给出空态', async () => {
++    renderPage();
++    await screen.findByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`);
++
++    fireEvent.change(screen.getByTestId('inbound-exceptions-status-filter'), {
++      target: { value: 'PROCESSED' },
++    });
++    await screen.findByTestId(`inbound-exception-row-${PROCESSED_ID}`);
++    expect(api.get).toHaveBeenCalledWith(`${LIST_BASE}&status=PROCESSED`);
++
++    fireEvent.change(screen.getByTestId('inbound-exceptions-type-filter'), {
++      target: { value: 'OVER' },
++    });
++    await waitFor(() => {
++      expect(api.get).toHaveBeenCalledWith(
++        `${LIST_BASE}&status=PROCESSED&exception_type=OVER`,
++      );
++    });
++    expect(screen.getByTestId(`inbound-exception-row-${PROCESSED_ID}`)).toBeInTheDocument();
++
++    fireEvent.change(screen.getByTestId('inbound-exceptions-status-filter'), {
++      target: { value: 'ALL' },
++    });
++    await waitFor(() => {
++      expect(api.get).toHaveBeenCalledWith(`${LIST_BASE}&exception_type=OVER`);
++    });
++
++    fireEvent.change(screen.getByTestId('inbound-exceptions-type-filter'), {
++      target: { value: 'SHORTAGE' },
++    });
++    expect(await screen.findByTestId('inbound-exceptions-empty'))
++      .toHaveTextContent('当前筛选下没有入库异常。');
++  });
++
++  it('列表失败可在范围内重试，错误不透传后端原文', async () => {
++    listMode = 'failure';
++    renderPage();
++
++    const alert = await screen.findByTestId('inbound-exceptions-error');
++    expect(alert).toHaveTextContent('异常列表加载失败');
++    expect(alert).not.toHaveTextContent('internal_error');
++    expect(screen.queryByTestId('inbound-exceptions-list')).toBeNull();
++
++    fireEvent.click(screen.getByTestId('inbound-exceptions-retry'));
++    const row = await screen.findByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`);
++    expect(row).toBeInTheDocument();
++    expect(within(screen.getByTestId('inbound-exceptions-list')).getAllByRole('button'))
++      .toHaveLength(3);
++  });
++
++  it('点击行打开详情，展示特征、批次单据、扫描托盘照片与无票空特征', async () => {
++    renderPage();
++    const dialog = await openRow(UNQUALIFIED_ID);
++
++    expect(within(dialog).getByText('入库异常详情')).toBeInTheDocument();
++    expect(within(dialog).getByText('船厂A')).toBeInTheDocument();
++    expect(within(dialog).getByText('H111')).toBeInTheDocument();
++    expect(within(dialog).getByText('MAT-111')).toBeInTheDocument();
++    expect(within(dialog).getByText('DN-111')).toBeInTheDocument();
++    expect(within(dialog).getByText('IN-111-001')).toBeInTheDocument();
++    expect(within(dialog).getByText('A区 / A-01')).toBeInTheDocument();
++    expect(within(dialog).getByTestId('inbound-exception-photo'))
++      .toHaveAttribute('src', '/api/shipyard/photos/photo-1');
++    expect(within(dialog).getByText('无备注。')).toBeInTheDocument();
++    expect(within(dialog).getByTestId('inbound-exception-process-open')).toBeInTheDocument();
++
++    fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
++    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
++
++    fireEvent.click(screen.getByTestId(`inbound-exception-row-${NO_TICKET_ID}`));
++    const noTicketDialog = await screen.findByRole('dialog', { name: '入库异常详情' });
++    await within(noTicketDialog).findByTestId('inbound-exception-detail');
++    expect(within(noTicketDialog).getByText('无票异常，没有票货特征。')).toBeInTheDocument();
++    expect(within(noTicketDialog).getByText('无扫描照片。')).toBeInTheDocument();
++    expect(within(noTicketDialog).queryByTestId('inbound-exception-photo')).toBeNull();
++  });
++
++  it('已处理记录只读展示处置信息，不显示处置入口', async () => {
++    renderPage();
++    await screen.findByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`);
++    fireEvent.change(screen.getByTestId('inbound-exceptions-status-filter'), {
++      target: { value: 'PROCESSED' },
++    });
++    const dialog = await openRow(PROCESSED_ID);
++
++    expect(within(dialog).getByText('异常已处理，仅可查看处置结果。')).toBeInTheDocument();
++    expect(within(dialog).getByText('超收部分退回')).toBeInTheDocument();
++    expect(within(dialog).getAllByText('manager').length).toBeGreaterThan(0);
++    expect(within(dialog).queryByTestId('inbound-exception-process-open')).toBeNull();
++    expect(api.post).not.toHaveBeenCalled();
++  });
++
++  it('VIEWER 可查看列表与详情但没有处置入口', async () => {
++    authState.user = { role: 'VIEWER' };
++    renderPage();
++    const dialog = await openRow(UNQUALIFIED_ID);
++
++    expect(within(dialog).getByText('当前账号只读，不能处置入库异常。')).toBeInTheDocument();
++    expect(within(dialog).queryByTestId('inbound-exception-process-open')).toBeNull();
++    expect(api.post).not.toHaveBeenCalled();
++  });
++
++  it('未选择仓库时提示并且不请求列表', async () => {
++    warehouseState.warehouseId = null;
++    renderPage();
++
++    expect(await screen.findByTestId('inbound-exceptions-warehouse-required'))
++      .toHaveTextContent('请先选择仓库。');
++    expect(api.get).not.toHaveBeenCalled();
++  });
++});
++
++describe('F111 异常处置', () => {
++  it('处置前二次确认：只提供允许的方法，备注必填且不超过 500 码点', async () => {
++    renderPage();
++    const detail = await openRow(UNQUALIFIED_ID);
++    fireEvent.click(within(detail).getByTestId('inbound-exception-process-open'));
++    const processDialog = await screen.findByRole('dialog', { name: '处置入库异常 · 不合格' });
++
++    const radios = within(processDialog).getAllByRole('radio');
++    expect(radios).toHaveLength(3);
++    expect(within(processDialog).getByRole('radio', { name: '隔离' })).toBeChecked();
++    expect(within(processDialog).getByRole('radio', { name: '退回' })).toBeInTheDocument();
++    expect(within(processDialog).getByRole('radio', { name: '废弃' })).toBeInTheDocument();
++    expect(within(processDialog).queryByRole('radio', { name: '关闭缺件' })).toBeNull();
++
++    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
++    expect(await within(processDialog).findByRole('alert'))
++      .toHaveTextContent('请填写处置备注');
++    expect(api.post).not.toHaveBeenCalled();
++
++    const note = within(processDialog).getByTestId('inbound-exception-note');
++    fireEvent.change(note, { target: { value: '件'.repeat(501) } });
++    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
++    expect(await within(processDialog).findByRole('alert'))
++      .toHaveTextContent('处置备注不能超过 500 个字符');
++    expect(api.post).not.toHaveBeenCalled();
++  });
++
++  it('提交处置成功后刷新列表与详情，并关闭确认浮窗', async () => {
++    renderPage();
++    const detail = await openRow(UNQUALIFIED_ID);
++    fireEvent.click(within(detail).getByTestId('inbound-exception-process-open'));
++    const processDialog = await screen.findByRole('dialog', { name: '处置入库异常 · 不合格' });
++
++    fireEvent.click(within(processDialog).getByRole('radio', { name: '退回' }));
++    fireEvent.change(within(processDialog).getByTestId('inbound-exception-note'), {
++      target: { value: '外观破损，退回供应商' },
++    });
++    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
++
++    await waitFor(() => {
++      expect(api.post).toHaveBeenCalledWith(UNQUALIFIED_PROCESS, {
++        handling_method: 'RETURN',
++        note: '外观破损，退回供应商',
++      });
++    });
++    expect(await screen.findByTestId('inbound-exceptions-notice'))
++      .toHaveTextContent('入库异常已处置：退回。列表与详情已刷新。');
++    await waitFor(() => {
++      expect(screen.queryByRole('dialog', { name: '处置入库异常 · 不合格' })).toBeNull();
++    });
++    const refreshedDetail = screen.getByRole('dialog', { name: '入库异常详情' });
++    expect(await within(refreshedDetail).findByText('异常已处理，仅可查看处置结果。'))
++      .toBeInTheDocument();
++    expect(within(refreshedDetail).getByText('外观破损，退回供应商')).toBeInTheDocument();
++    expect(within(refreshedDetail).queryByTestId('inbound-exception-process-open')).toBeNull();
++    await waitFor(() => {
++      expect(screen.queryByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`)).toBeNull();
++    });
++    expect(api.get.mock.calls.filter(([url]) => url === OPEN_URL).length).toBeGreaterThanOrEqual(2);
++  });
++
++  it('409 刷新列表与详情并提示状态已变化，保留确认浮窗与备注输入', async () => {
++    processMode = 'conflict';
++    renderPage();
++    const detail = await openRow(UNQUALIFIED_ID);
++    fireEvent.click(within(detail).getByTestId('inbound-exception-process-open'));
++    const processDialog = await screen.findByRole('dialog', { name: '处置入库异常 · 不合格' });
++    fireEvent.change(within(processDialog).getByTestId('inbound-exception-note'), {
++      target: { value: '已由他人处理' },
++    });
++    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
++
++    expect(await within(processDialog).findByTestId('inbound-exception-process-error'))
++      .toHaveTextContent('异常状态已变化');
++    expect(within(processDialog).getByText('异常已不是待处理状态，处置表单已停用。'))
++      .toBeInTheDocument();
++    expect(within(processDialog).getByTestId('inbound-exception-note'))
++      .toBeDisabled();
++    expect(within(processDialog).getByTestId('inbound-exception-note'))
++      .toHaveValue('已由他人处理');
++    await waitFor(() => {
++      expect(within(processDialog).queryByTestId('inbound-exception-process-submit'))
++        .toBeNull();
++    });
++    expect(api.get.mock.calls.filter(([url]) => url === OPEN_URL).length).toBeGreaterThanOrEqual(2);
++    expect(api.get.mock.calls.filter(([url]) => url === UNQUALIFIED_DETAIL).length)
++      .toBeGreaterThanOrEqual(2);
++    expect(screen.queryByTestId('inbound-exceptions-notice')).toBeNull();
++  });
++
++  it('普通失败保留弹窗与输入，不显示后端原文，也不触发刷新', async () => {
++    processMode = 'failure';
++    renderPage();
++    const detail = await openRow(UNQUALIFIED_ID);
++    fireEvent.click(within(detail).getByTestId('inbound-exception-process-open'));
++    const processDialog = await screen.findByRole('dialog', { name: '处置入库异常 · 不合格' });
++    fireEvent.change(within(processDialog).getByTestId('inbound-exception-note'), {
++      target: { value: '退回处理' },
++    });
++    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
++
++    const alert = await within(processDialog).findByTestId('inbound-exception-process-error');
++    expect(alert).toHaveTextContent('处置失败');
++    expect(alert).not.toHaveTextContent('internal_error');
++    expect(within(processDialog).getByTestId('inbound-exception-note'))
++      .toHaveValue('退回处理');
++    expect(within(processDialog).getByTestId('inbound-exception-process-submit'))
++      .toBeInTheDocument();
++    expect(screen.getByRole('dialog', { name: '处置入库异常 · 不合格' })).toBeInTheDocument();
++  });
++
++  it('列表 403、详情 404 与网络错误均本地化展示', async () => {
++    listMode = 'unauthorized';
++    const first = renderPage();
++    const forbidden = await screen.findByTestId('inbound-exceptions-error');
++    expect(forbidden).toHaveTextContent('当前账号无权访问或处置入库异常');
++    expect(forbidden).not.toHaveTextContent('role_forbidden');
++    first.unmount();
++
++    setupApi();
++    api.get.mockImplementation((url) => {
++      if (url.startsWith('/shipyard/inbound/exceptions?')) {
++        return okJson({ items: [OPEN_UNQUALIFIED], total: 1, limit: 200, offset: 0 });
++      }
++      if (url === UNQUALIFIED_DETAIL) return errorJson('inbound_exception_not_found', 404);
++      return errorJson('unexpected', 500);
++    });
++    const second = renderPage();
++    const row = await screen.findByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`);
++    fireEvent.click(row);
++    const dialog = await screen.findByRole('dialog', { name: '入库异常详情' });
++    expect(await within(dialog).findByText('异常不存在或已删除 → 刷新后重试。'))
++      .toBeInTheDocument();
++    second.unmount();
++
++    setupApi();
++    api.get.mockRejectedValue(new Error('network down'));
++    renderPage();
++    expect(await screen.findByTestId('inbound-exceptions-error'))
++      .toHaveTextContent('异常列表加载失败');
++  });
++});
++
++describe('F111 仓库切换与迟到响应', () => {
++  it('切换仓库清理旧选择与旧数据，旧仓库迟到响应不覆盖新结果', async () => {
++    const first = deferred();
++    const calls = [];
++    api.get.mockImplementation((url) => {
++      calls.push(url);
++      if (url.startsWith('/shipyard/inbound/exceptions?')) {
++        if (url.includes('warehouse_id=1')) return first.promise;
++        return okJson({
++          items: [makeException({
++            exception_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
++            warehouse_id: 2,
++            tag_suffix: '2-2',
++            location_path: 'B区 / B-02',
++          })],
++          total: 1,
++          limit: 200,
++          offset: 0,
++        });
++      }
++      return errorJson('unexpected', 500);
++    });
++
++    const view = renderPage();
++    await waitFor(() => expect(calls.some((url) => url.includes('warehouse_id=1'))).toBe(true));
++
++    warehouseState.warehouseId = 2;
++    view.rerender(
++      <MemoryRouter>
++        <ShipyardInboundExceptions />
++      </MemoryRouter>,
++    );
++    const newRow = await screen.findByTestId(
++      'inbound-exception-row-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
++    );
++    expect(newRow).toHaveTextContent('B区 / B-02');
++
++    first.resolve(okJson({
++      items: [OPEN_UNQUALIFIED],
++      total: 1,
++      limit: 200,
++      offset: 0,
++    }));
++    await new Promise((resolve) => { setTimeout(resolve, 0); });
++    expect(screen.getByTestId(
++      'inbound-exception-row-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
++    )).toBeInTheDocument();
++    expect(screen.queryByTestId(`inbound-exception-row-${UNQUALIFIED_ID}`)).toBeNull();
++  });
++});
+diff --git a/admin/src/test/sidebar-permissions.test.jsx b/admin/src/test/sidebar-permissions.test.jsx
+index 3a16e75..454272a 100644
+--- a/admin/src/test/sidebar-permissions.test.jsx
++++ b/admin/src/test/sidebar-permissions.test.jsx
+@@ -29,6 +29,7 @@ const WHITELIST_LINKS = [
+   '船厂正式出库',
+   '船厂入库导入',
+   '入库分配确认',
++  '入库异常处理',
+   '到货验收单',
+   '船号与区域配置',
+   '审计日志',
+@@ -136,6 +137,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+       '船厂正式出库',
+       '船厂入库导入',
+       '入库分配确认',
++      '入库异常处理',
+       '到货验收单',
+       '船号与区域配置',
+       '审计日志',
+@@ -169,7 +171,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+     ]);
+   });
+ 
+-  it('viewer 五键：可见看板/出库/审计，其余白名单页不可见', async () => {
++  it('viewer 五键：可见看板/出库/审计/入库异常处理，其余白名单页不可见', async () => {
+     renderSidebar({
+       role: 'VIEWER',
+       allowed_pages: [
+@@ -182,7 +184,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+     });
+     await waitForSidebar();
+ 
+-    expectVisible(['船厂库存看板', '船厂正式出库', '审计日志']);
++    expectVisible(['船厂库存看板', '船厂正式出库', '入库异常处理', '审计日志']);
+     expectHidden([
+       '工作台',
+       '船厂报表',
+@@ -237,6 +239,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+       '船厂报表',
+       '船厂入库导入',
+       '入库分配确认',
++      '入库异常处理',
+       '到货验收单',
+       '用户',
+       ...HIDDEN_LINKS,

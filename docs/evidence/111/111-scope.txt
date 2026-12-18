@@ -1,0 +1,43 @@
+F111 变更范围
+
+任务书允许：admin/src/pages/**、navigation.js/App、i18n、相关单测/E2E/evidence。
+本批代码提交 c36fb6f 路径：
+admin/e2e/inbound-exception-helpers.js
+admin/e2e/inbound-exceptions.spec.js
+admin/e2e/roles.spec.js
+admin/src/App.css
+admin/src/App.jsx
+admin/src/i18n/en.json
+admin/src/i18n/zh-CN.json
+admin/src/navigation.js
+admin/src/pages/ShipyardInboundExceptions.jsx
+admin/src/test/admin-navigation.test.jsx
+admin/src/test/shipyard-inbound-exceptions.test.jsx
+admin/src/test/sidebar-permissions.test.jsx
+
+本批证据文件：
+docs/evidence/111/111-assets.txt
+docs/evidence/111/111-build.log
+docs/evidence/111/111-coverage.md
+docs/evidence/111/111-db-baseline.txt
+docs/evidence/111/111-deploy.log
+docs/evidence/111/111-diff-stat.txt
+docs/evidence/111/111-diff.txt
+docs/evidence/111/111-e2e.log
+docs/evidence/111/111-i18n.txt
+docs/evidence/111/111-layout-metrics.json
+docs/evidence/111/111-layout-review.md
+docs/evidence/111/111-lint.log
+docs/evidence/111/111-scope.txt
+docs/evidence/111/111-summary.txt
+docs/evidence/111/111-tests.log
+docs/evidence/111/exception-confirm-1280x800.png
+docs/evidence/111/exception-confirm-1440x900.png
+docs/evidence/111/exception-detail-1280x800.png
+docs/evidence/111/exception-detail-1440x900.png
+docs/evidence/111/exception-list-1280x800.png
+docs/evidence/111/exception-list-1440x900.png
+
+未改：api/**、db/**、miniprogram/**、admin/package.json、旧 WMS 页面、STATUS.md、台账。
+未改 F104 阶段 2、旧 ShipyardInbound、旧验收/差异单页面行为。
+未推送。

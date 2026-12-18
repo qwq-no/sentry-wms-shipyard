@@ -1,0 +1,103 @@
+{
+  "source": "inbound-exceptions.spec.js T02",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "list": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "horizontalOverflow": false,
+        "list": {
+          "clientWidth": 1158,
+          "scrollWidth": 1158,
+          "height": 828
+        },
+        "cards": 4,
+        "firstCard": {
+          "width": 1158,
+          "left": 237,
+          "right": 1395
+        }
+      },
+      "detail": {
+        "title": "入库异常详情",
+        "width": 1280,
+        "height": 765,
+        "left": 80,
+        "right": 1360,
+        "top": 68,
+        "bottom": 833,
+        "bodyClientWidth": 1280,
+        "bodyScrollWidth": 1280,
+        "bodyClientHeight": 649,
+        "bodyScrollHeight": 834
+      },
+      "confirm": {
+        "title": "处置入库异常 · 超收",
+        "width": 820,
+        "height": 562,
+        "left": 310,
+        "right": 1130,
+        "top": 169,
+        "bottom": 731,
+        "bodyClientWidth": 820,
+        "bodyScrollWidth": 820,
+        "bodyClientHeight": 446,
+        "bodyScrollHeight": 446
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "list": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docScrollWidth": 1280,
+        "docClientWidth": 1280,
+        "horizontalOverflow": false,
+        "list": {
+          "clientWidth": 998,
+          "scrollWidth": 998,
+          "height": 1002
+        },
+        "cards": 4,
+        "firstCard": {
+          "width": 998,
+          "left": 237,
+          "right": 1235
+        }
+      },
+      "detail": {
+        "title": "入库异常详情",
+        "width": 1216,
+        "height": 680,
+        "left": 32,
+        "right": 1248,
+        "top": 60,
+        "bottom": 740,
+        "bodyClientWidth": 1216,
+        "bodyScrollWidth": 1216,
+        "bodyClientHeight": 564,
+        "bodyScrollHeight": 879
+      },
+      "confirm": {
+        "title": "处置入库异常 · 超收",
+        "width": 820,
+        "height": 562,
+        "left": 230,
+        "right": 1050,
+        "top": 119,
+        "bottom": 681,
+        "bodyClientWidth": 820,
+        "bodyScrollWidth": 820,
+        "bodyClientHeight": 446,
+        "bodyScrollHeight": 446
+      }
+    }
+  ]
+}

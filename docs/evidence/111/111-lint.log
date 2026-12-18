@@ -1,0 +1,11 @@
+eslint exit 0
+changed JS files: 9
+admin/e2e/inbound-exception-helpers.js
+admin/e2e/inbound-exceptions.spec.js
+admin/e2e/roles.spec.js
+admin/src/App.jsx
+admin/src/navigation.js
+admin/src/pages/ShipyardInboundExceptions.jsx
+admin/src/test/admin-navigation.test.jsx
+admin/src/test/shipyard-inbound-exceptions.test.jsx
+admin/src/test/sidebar-permissions.test.jsx

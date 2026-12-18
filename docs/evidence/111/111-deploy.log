@@ -1,0 +1,17 @@
+F111 sentry-admin rebuild (local dev stack)
+
+# docker compose build admin
+...
+ sentry-wms-shipyard-admin  Built
+
+# docker compose up -d --no-deps admin
+ Container sentry-admin  Recreate
+ Container sentry-admin  Recreated
+ Container sentry-admin  Starting
+ Container sentry-admin  Started
+
+Note: a plain `docker compose up -d --build admin` was attempted first and failed
+while rebuilding the unrelated api dependency (pip could not download
+flask-cors==6.0.2). The api container was left untouched; only the admin image
+was rebuilt and recreated with --no-deps. The running api already served the
+B110 routes (unauthenticated /api/shipyard/inbound/exceptions returned 401).

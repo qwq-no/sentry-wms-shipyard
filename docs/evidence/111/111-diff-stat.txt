@@ -1,0 +1,13 @@
+ admin/e2e/inbound-exception-helpers.js             |  104 ++
+ admin/e2e/inbound-exceptions.spec.js               |  302 ++++++
+ admin/e2e/roles.spec.js                            |    5 +
+ admin/src/App.css                                  |  365 +++++++
+ admin/src/App.jsx                                  |    2 +
+ admin/src/i18n/en.json                             |  151 ++-
+ admin/src/i18n/zh-CN.json                          |  151 ++-
+ admin/src/navigation.js                            |    6 +
+ admin/src/pages/ShipyardInboundExceptions.jsx      | 1116 ++++++++++++++++++++
+ admin/src/test/admin-navigation.test.jsx           |   26 +
+ .../src/test/shipyard-inbound-exceptions.test.jsx  |  602 +++++++++++
+ admin/src/test/sidebar-permissions.test.jsx        |    7 +-
+ 12 files changed, 2831 insertions(+), 6 deletions(-)
