@@ -1,0 +1,54 @@
+B99 后端：船厂工作台汇总接口
+
+代码提交：8bd4c9b feat(shipyard): 新增船厂工作台汇总接口（B99）
+证据提交：见本目录所在提交
+起点：44a2ced（F98 证据提交；含 F98 代码 862a1ec）
+
+接口
+GET /api/shipyard/workbench/summary?warehouse_id=<id>
+返回字段：
+  warehouse_id, generated_at,
+  pending_receiving_tickets, pending_outbound_tickets, shortage_tickets,
+  open_receipt_exceptions, quarantined_tickets, active_reversals,
+  open_exception_total, overdue_receiving_tickets
+
+口径（服务注释与定向测试固定）
+- 所有计数限定 warehouse_id，排除 VOID 清单。
+- pending_receiving_tickets：非 VOID 清单下状态 EXPECTED/PARTIAL 的票数。
+- pending_outbound_tickets：状态 ALLOCATED 的票数。
+- shortage_tickets：非 VOID 清单下 EXPECTED/PARTIAL 且 shortage_status 为
+  PENDING_REPORT/REPORTED/IN_TRANSIT/PARTIAL_REPLENISHMENT 的票数。
+- open_receipt_exceptions：状态 OPEN 的收货差异单数。
+- quarantined_tickets：状态 QUARANTINED 的票数。
+- active_reversals：状态 ACTIVE 的撤销出库单数。
+- open_exception_total = open_receipt_exceptions + quarantined_tickets + active_reversals。
+- overdue_receiving_tickets：沿用 inbound_arrival_summary 口径
+  （EXPECTED/PARTIAL 且 expected_arrival_date < CURRENT_DATE）。
+- 只读：无写库、无审计写入（测试断言前/后 audit_log 行数不变）。
+
+权限与错误形状
+- 主管 SHIPYARD_MANAGER（ADMIN 自动通过）+ inventory 页面键。
+- 无页面键：403 {"error":"Permission denied","page_key":"inventory"}。
+- 非主管/管理员（RECEIVER/VIEWER）：403 role_forbidden。
+- 跨仓：403 {"error":"Access denied for this warehouse"}。
+- 无效/缺失 warehouse_id：400 {"error":"warehouse_id must be an integer"}。
+- 仓库不存在/停用：404 warehouse_not_found。
+
+数字
+- 全量后端门禁：3476 passed / 59 skipped / 11 warnings，415.77 s
+  （基线 3472/59，+4，全部为新增定向用例）。
+- 船厂套件：456 passed，95.56 s。
+- 新增定向：4 passed，8.60 s（空库/全状态计数与 VOID 排除、
+  权限角色/页面键、跨仓与无效 warehouse_id）。
+- 编译/import：compileall exit=0，import_ok。
+- 迁移：0 新增/0 修改（未动 db/migrations、db/schema.sql）。
+- 代码范围：4 个文件，+627；0 前端、0 小程序、0 依赖；未推送。
+
+证据
+- 99-gate.log：全量 pytest 输出尾部。
+- 99-shipyard.log：船厂套件输出尾部。
+- 99-targeted.log：新增 4 项用例明细。
+- 99-compile.txt：compileall 与 import_ok。
+- 99-diff.patch：代码提交完整 diff。
+- 99-scope.txt：代码改动范围与 diffstat。
+- 99-summary.txt：本摘要。

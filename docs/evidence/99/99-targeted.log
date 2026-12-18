@@ -1,0 +1,13 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.0.3, pluggy-1.7.0 -- /usr/local/bin/python
+cachedir: .pytest_cache
+rootdir: /app
+plugins: cov-7.1.0
+collecting ... collected 4 items
+
+tests/shipyard/test_workbench_summary.py::test_workbench_summary_is_zero_on_empty_warehouse PASSED [ 25%]
+tests/shipyard/test_workbench_summary.py::test_workbench_summary_counts_all_statuses_and_excludes_void PASSED [ 50%]
+tests/shipyard/test_workbench_summary.py::test_workbench_summary_requires_inventory_page_and_manager_role PASSED [ 75%]
+tests/shipyard/test_workbench_summary.py::test_workbench_summary_rejects_cross_warehouse_and_invalid PASSED [100%]
+
+============================== 4 passed in 8.60s ===============================

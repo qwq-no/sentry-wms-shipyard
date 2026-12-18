@@ -1,0 +1,11 @@
+ api/routes/shipyard/__init__.py              |   1 +
+ api/routes/shipyard/workbench.py             |  33 +++
+ api/services/shipyard/workbench_service.py   | 173 +++++++++++
+ api/tests/shipyard/test_workbench_summary.py | 420 +++++++++++++++++++++++++++
+ 4 files changed, 627 insertions(+)
+
+--name-status--
+M	api/routes/shipyard/__init__.py
+A	api/routes/shipyard/workbench.py
+A	api/services/shipyard/workbench_service.py
+A	api/tests/shipyard/test_workbench_summary.py
