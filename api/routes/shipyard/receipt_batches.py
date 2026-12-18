@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from flask import g, jsonify, request
+from pydantic import ValidationError
 
 from middleware.auth_middleware import (
     check_warehouse_access,
@@ -15,6 +16,7 @@ from middleware.db import with_db
 from schemas.shipyard import (
     CreateReceiptBatchRequest,
     UpdateInboundScanPalletRequest,
+    VoidInboundScanPalletRequest,
 )
 from services.shipyard.inbound_registration_service import (
     create_receipt_batch,
@@ -22,6 +24,7 @@ from services.shipyard.inbound_registration_service import (
     list_receipt_batches,
     register_scan_pallet,
     update_scan_pallet,
+    void_scan_pallet,
 )
 from utils.uploads import (
     UnsupportedImageError,
@@ -37,6 +40,60 @@ from . import require_shipyard_roles, shipyard_bp
 
 RECEIPT_BATCH_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 SCAN_EDIT_ROLES = ("SHIPYARD_MANAGER",)
+
+
+def _parse_void_body():
+    """Allow an empty body and a JSON body with an optional reason (B108)."""
+
+    raw_bytes = request.get_data(cache=True)
+    if not raw_bytes:
+        return VoidInboundScanPalletRequest(), None
+    if request.mimetype != "application/json":
+        return None, (
+            jsonify(
+                {
+                    "error": "unsupported_media_type",
+                    "message": "Content-Type must be application/json",
+                }
+            ),
+            415,
+        )
+    raw = request.get_json(silent=True)
+    if not isinstance(raw, dict):
+        return None, (
+            jsonify(
+                {
+                    "error": "validation_error",
+                    "details": [
+                        {
+                            "type": "model_attributes_type",
+                            "loc": [],
+                            "msg": "Body must be a JSON object",
+                        }
+                    ],
+                }
+            ),
+            400,
+        )
+    try:
+        return VoidInboundScanPalletRequest.model_validate(raw), None
+    except ValidationError as exc:
+        return None, (
+            jsonify(
+                {
+                    "error": "validation_error",
+                    "details": [
+                        {
+                            "type": error["type"],
+                            "loc": list(error["loc"]),
+                            "msg": error["msg"],
+                        }
+                        for error in exc.errors()
+                    ],
+                }
+            ),
+            400,
+        )
 
 
 def _parse_optional_bin_id(raw: str | None):
@@ -198,3 +255,28 @@ def _update_inbound_scan_pallet(batch_id, scan_id, validated):
 @with_db
 def update_inbound_scan_pallet(batch_id, scan_id, validated):
     return _update_inbound_scan_pallet(batch_id, scan_id, validated)
+
+
+@shipyard_bp.post(
+    "/inbound/receipt-batches/<uuid:batch_id>/scan-pallets/<uuid:scan_id>/void"
+)
+@require_auth
+@require_shipyard_roles(*SCAN_EDIT_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def void_inbound_scan_pallet(batch_id, scan_id):
+    payload = get_receipt_batch(g.db, batch_id=str(batch_id))
+    ok, denied = check_warehouse_access(payload["batch"]["warehouse_id"])
+    if not ok:
+        return denied
+    body, error = _parse_void_body()
+    if error is not None:
+        return error
+    result = void_scan_pallet(
+        g.db,
+        batch_id=str(batch_id),
+        scan_id=str(scan_id),
+        reason=body.reason,
+        actor=g.current_user["username"],
+    )
+    return jsonify(result)

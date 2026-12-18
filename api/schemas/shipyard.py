@@ -870,6 +870,24 @@ class UpdateInboundScanPalletRequest(BaseModel):
         return self
 
 
+class VoidInboundScanPalletRequest(BaseModel):
+    """Void an unposted stage 1 scan pallet (B108)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str | None = Field(None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_void_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("reason 不能为空")
+        return cleaned
+
+
 class AssignInboundScanPalletRequest(BaseModel):
     """Stage 2 allocation/classification for one scan pallet (B103).
 

@@ -123,7 +123,11 @@ def _ticket_filters(*, warehouse_id: int, q: str | None) -> tuple[str, dict[str,
                 OR EXISTS (
                     SELECT 1
                       FROM shipyard_inbound_scan_pallets s
+                      JOIN shipyard_receipt_batches rb
+                        ON rb.batch_id = s.batch_id
                      WHERE s.ticket_id = t.ticket_id
+                       AND s.status <> 'VOID'
+                       AND rb.status <> :void_status
                        AND s.tag_suffix ILIKE :q ESCAPE '!'
                 )
             )"""

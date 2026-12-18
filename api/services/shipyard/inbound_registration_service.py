@@ -17,10 +17,12 @@ from sqlalchemy import text
 from constants import (
     ACTION_SHIPYARD_INBOUND_SCAN_CREATED,
     ACTION_SHIPYARD_INBOUND_SCAN_UPDATED,
+    ACTION_SHIPYARD_INBOUND_SCAN_VOIDED,
     ACTION_SHIPYARD_RECEIPT_BATCH_CREATED,
     SHIPYARD_INBOUND_SCAN_QUALIFIED,
     SHIPYARD_INBOUND_SCAN_SCANNED,
     SHIPYARD_INBOUND_SCAN_UNQUALIFIED,
+    SHIPYARD_INBOUND_SCAN_VOID,
     SHIPYARD_LABEL_RECOGNITION_FAILED,
     SHIPYARD_LABEL_RECOGNITION_MATCHED,
     SHIPYARD_LABEL_RECOGNITION_NEEDS_REVIEW,
@@ -33,6 +35,7 @@ from constants import (
 )
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
+    InboundBatchFinalizedError,
     InboundScanNotFoundError,
     InboundScanStateError,
     ManifestNotFoundError,
@@ -887,6 +890,115 @@ def update_scan_pallet(
             "old": old_values,
             "new": new_values,
         },
+    )
+    db.commit()
+    updated = _scan_row(db, scan_id=scan_id)
+    return {"scan_pallet": _scan_payload(updated)}
+
+
+def void_scan_pallet(
+    db,
+    *,
+    batch_id: str,
+    scan_id: str,
+    reason: str | None = None,
+    actor: str,
+) -> dict[str, Any]:
+    """Void an unposted stage 1 scan without touching photos or stock (B108)."""
+
+    batch = _load_batch_row(db, batch_id=batch_id, for_update=True)
+    if batch.status == SHIPYARD_RECEIPT_BATCH_FINALIZED:
+        raise InboundBatchFinalizedError(
+            "收货批次已最终入账，不能作废扫描",
+            {"batch_id": batch_id, "status": batch.status},
+        )
+    if batch.status != SHIPYARD_RECEIPT_BATCH_OPEN:
+        raise InboundScanStateError(
+            "收货批次已作废，不能作废扫描",
+            {"batch_id": batch_id, "status": batch.status},
+        )
+    row = db.execute(
+        text(
+            """
+            SELECT scan_id, batch_id, warehouse_id, ticket_id, tag_suffix,
+                   actual_quantity, quality_status, quality_reason,
+                   quality_source, photo_id, recognition_id, scanned_by,
+                   scanned_at, physical_bin_id, status, note
+              FROM shipyard_inbound_scan_pallets
+             WHERE scan_id = :scan_id
+               AND batch_id = :batch_id
+             FOR UPDATE
+            """
+        ),
+        {"scan_id": scan_id, "batch_id": batch_id},
+    ).fetchone()
+    if row is None:
+        raise InboundScanNotFoundError("扫描记录不存在")
+
+    linked_pallet = db.execute(
+        text(
+            """
+            SELECT pallet_id
+              FROM shipyard_pallet_units
+             WHERE scan_pallet_id = :scan_id
+             LIMIT 1
+            """
+        ),
+        {"scan_id": scan_id},
+    ).fetchone()
+    if linked_pallet is not None:
+        raise InboundScanStateError(
+            "扫描记录已入账，不能作废",
+            {"scan_id": scan_id, "status": row.status, "posted": True},
+        )
+    if row.status == SHIPYARD_INBOUND_SCAN_VOID:
+        db.commit()
+        updated = _scan_row(db, scan_id=scan_id)
+        return {"scan_pallet": _scan_payload(updated)}
+    if row.status != SHIPYARD_INBOUND_SCAN_SCANNED:
+        raise InboundScanStateError(
+            "扫描记录状态不允许作废",
+            {"scan_id": scan_id, "status": row.status},
+        )
+
+    cleaned_reason = None
+    if reason is not None:
+        cleaned_reason = str(reason).strip()
+        if not cleaned_reason or len(cleaned_reason) > 500:
+            raise ShipyardValidationError("reason 长度必须为 1–500 个字符")
+
+    db.execute(
+        text(
+            """
+            UPDATE shipyard_inbound_scan_pallets
+               SET status = :void_status
+             WHERE scan_id = :scan_id
+               AND batch_id = :batch_id
+            """
+        ),
+        {
+            "void_status": SHIPYARD_INBOUND_SCAN_VOID,
+            "scan_id": scan_id,
+            "batch_id": batch_id,
+        },
+    )
+    details: dict[str, Any] = {
+        "batch_id": batch_id,
+        "scan_id": scan_id,
+        "tag_suffix": row.tag_suffix,
+        "old_status": row.status,
+        "new_status": SHIPYARD_INBOUND_SCAN_VOID,
+    }
+    if cleaned_reason is not None:
+        details["reason"] = cleaned_reason
+    write_audit_log(
+        db,
+        action_type=ACTION_SHIPYARD_INBOUND_SCAN_VOIDED,
+        entity_type="shipyard_inbound_scan_pallet",
+        entity_id=0,
+        user_id=actor,
+        warehouse_id=batch.warehouse_id,
+        details=details,
     )
     db.commit()
     updated = _scan_row(db, scan_id=scan_id)

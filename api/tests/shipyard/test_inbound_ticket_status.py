@@ -605,3 +605,91 @@ def test_no_ticket_group_is_not_attached_to_a_ticket(client, auth_headers):
     assert response.status_code == 200, response.get_json()
     assert response.get_json()["items"] == []
     assert response.get_json()["total"] == 0
+
+
+def test_ticket_status_suffix_search_excludes_void_scans_and_void_batches(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
+    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
+    monkeypatch.setattr(
+        inbound_registration_service,
+        "recognize_label_image",
+        _fake_ocr("9-1"),
+    )
+    batches = [
+        _create_batch(client, auth_headers, manifest_id=manifest_id)
+        for _ in range(3)
+    ]
+    suffixes = [
+        f"{uuid.uuid4().int % 900000 + 100000}-{index}"
+        for index in (1, 2, 3)
+    ]
+    scans = []
+    for batch, suffix in zip(batches, suffixes):
+        scan = _upload_scan(
+            client,
+            auth_headers,
+            batch["batch_id"],
+            suffix=suffix,
+            actual_quantity=1,
+        )
+        _assign(
+            client,
+            auth_headers,
+            batch["batch_id"],
+            scan["scan_id"],
+            allocation_type="NORMAL",
+            ticket_id=ticket["ticket_id"],
+        )
+        scans.append(scan)
+
+    voided = client.post(
+        f"{BATCHES_URL}/{batches[1]['batch_id']}/scan-pallets/"
+        f"{scans[1]['scan_id']}/void",
+        json={"reason": "重复扫描"},
+        headers=auth_headers,
+    )
+    assert voided.status_code == 200, voided.get_json()
+    _sql_exec(
+        "UPDATE shipyard_receipt_batches SET status = 'VOID' WHERE batch_id = %s",
+        (batches[2]["batch_id"],),
+    )
+
+    active = _status(
+        client,
+        auth_headers,
+        warehouse_id=1,
+        q=suffixes[0],
+        limit=10,
+    )
+    assert active.status_code == 200, active.get_json()
+    active_items = [
+        item
+        for item in active.get_json()["items"]
+        if item["ticket_id"] == ticket["ticket_id"]
+    ]
+    assert len(active_items) == 1
+    assert suffixes[0] in {
+        entry["tag_suffix"] for entry in active_items[0]["suffixes"]
+    }
+
+    for hidden_suffix in suffixes[1:]:
+        hidden = _status(
+            client,
+            auth_headers,
+            warehouse_id=1,
+            q=hidden_suffix,
+            limit=10,
+        )
+        assert hidden.status_code == 200, hidden.get_json()
+        assert hidden.get_json()["items"] == []
+        assert hidden.get_json()["total"] == 0
+
+    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
+    visible_suffixes = {entry["tag_suffix"] for entry in item["suffixes"]}
+    assert suffixes[0] in visible_suffixes
+    assert suffixes[1] not in visible_suffixes
+    assert suffixes[2] not in visible_suffixes
