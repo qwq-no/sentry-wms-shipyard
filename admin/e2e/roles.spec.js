@@ -196,6 +196,12 @@ async function closeModal(modal) {
 }
 
 async function openOrderDetail(page, orderNo) {
+  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
+  if (await existingDetail.count()) {
+    await existingDetail.locator('.modal-footer')
+      .getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(existingDetail).toHaveCount(0);
+  }
   await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-outbound$/);
   await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
@@ -212,7 +218,7 @@ async function openOrderDetail(page, orderNo) {
     exact: true,
   });
   await expect(detailHeading).toBeVisible({ timeout: 15000 });
-  return detailHeading.locator('xpath=ancestor::section[1]');
+  return detailHeading.locator('xpath=ancestor::*[@role="dialog"][1]');
 }
 
 for (const roleCase of ROLE_CASES) {

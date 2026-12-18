@@ -769,7 +769,9 @@ describe('ShipyardOutbound', () => {
     fireEvent.error(screen.getAllByRole('img')[0]);
     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(within(screen.getByRole('dialog', {
+      name: /^票货照片 · /,
+    })).getByRole('button', { name: '关闭' }));
     expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
@@ -831,7 +833,9 @@ describe('ShipyardOutbound', () => {
     fireEvent.error(screen.getAllByRole('img')[0]);
     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    fireEvent.click(within(screen.getByRole('dialog', {
+      name: /^票货照片 · /,
+    })).getByRole('button', { name: '关闭' }));
     expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
@@ -3085,39 +3089,24 @@ describe('ShipyardOutbound', () => {
     expect(screen.getByText('MAT-NEW-2')).toBeInTheDocument();
   });
 
-  it('F92 重复点击同一张出库单仍滚动并聚焦详情', async () => {
+  it('F98 重复打开同一张出库单仍请求最新详情并聚焦浮窗', async () => {
     mockLoadedWorkspace();
-    const scrollIntoView = vi.fn();
-    const originalScroll = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = scrollIntoView;
-    try {
-      render(<ShipyardOutbound />);
-      selectOutboundTab('出库单与任务');
-      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
-      const heading = await screen.findByRole('heading', {
-        name: '正式出库单 · OUT-LOAD',
-        exact: true,
-      });
-      const section = heading.closest('section');
-      await waitFor(() => {
-        expect(scrollIntoView).toHaveBeenCalled();
-        expect(document.activeElement).toBe(section);
-      });
-      const firstCallCount = scrollIntoView.mock.calls.length;
+    render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: '正式出库单 · OUT-LOAD',
+    });
+    expect(within(dialog).getByText('MAT-LOAD')).toBeInTheDocument();
+    expect(dialog.closest('section')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
 
-      fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
-      await waitFor(() => {
-        expect(scrollIntoView.mock.calls.length).toBeGreaterThan(firstCallCount);
-      });
-      expect(loadedOrderDetailCalls()).toBe(2);
-      expect(document.activeElement).toBe(section);
-    } finally {
-      if (originalScroll) {
-        Element.prototype.scrollIntoView = originalScroll;
-      } else {
-        delete Element.prototype.scrollIntoView;
-      }
-    }
+    fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
+    await waitFor(() => expect(loadedOrderDetailCalls()).toBe(2));
+    expect(screen.getByRole('dialog', {
+      name: '正式出库单 · OUT-LOAD',
+    })).toBe(dialog);
+    expect(document.activeElement).toBe(dialog);
   });
 
   it('F92 查看任务 404 时刷新列表、清空详情并在订单表附近提示', async () => {
@@ -3163,5 +3152,97 @@ describe('ShipyardOutbound', () => {
     expect(screen.queryByText(/先处理库存缺口/)).toBeNull();
     expect(screen.getByText(/重新导入并确认出库清单/)).toBeInTheDocument();
     expect(screen.getByText(/使用「生成变更单」/)).toBeInTheDocument();
+  });
+
+  it('F98 订单详情在宽浮窗中，关闭按钮、遮罩与 ESC 关闭后不残留', async () => {
+    mockLoadedWorkspace();
+    render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
+    const open = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+      return screen.findByRole('dialog', {
+        name: '正式出库单 · OUT-LOAD',
+      });
+    };
+
+    let dialog = await open();
+    expect(dialog).toHaveClass('modal', 'modal-wide');
+    expect(within(dialog).getByText(/CX-LOAD/)).toBeInTheDocument();
+    expect(within(dialog).getByText('MAT-LOAD')).toBeInTheDocument();
+    expect(dialog.closest('section')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog', {
+      name: '正式出库单 · OUT-LOAD',
+    })).toBeNull();
+    expect(screen.queryByText('MAT-LOAD')).toBeNull();
+
+    dialog = await open();
+    fireEvent.click(dialog.parentElement);
+    expect(screen.queryByRole('dialog', {
+      name: '正式出库单 · OUT-LOAD',
+    })).toBeNull();
+    expect(screen.queryByText('MAT-LOAD')).toBeNull();
+
+    dialog = await open();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', {
+      name: '正式出库单 · OUT-LOAD',
+    })).toBeNull();
+    expect(screen.getByRole('button', { name: '查看任务' })).toBeInTheDocument();
+  });
+
+  it('F98 浮窗内子弹窗按 ESC 只关闭顶层，再按一次关闭详情', async () => {
+    mockPhotoOrder([photoTask(twoPhotoPallets)]);
+    render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
+    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+    const detail = await screen.findByRole('dialog', {
+      name: '正式出库单 · OUT-PHOTO',
+    });
+    fireEvent.click(within(detail).getByRole('button', { name: '照片 2' }));
+    expect(await screen.findByRole('dialog', {
+      name: '票货照片 · TICKET-PHOTO',
+    })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', {
+      name: '票货照片 · TICKET-PHOTO',
+    })).toBeNull();
+    expect(screen.getByRole('dialog', {
+      name: '正式出库单 · OUT-PHOTO',
+    })).toBe(detail);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', {
+      name: '正式出库单 · OUT-PHOTO',
+    })).toBeNull();
+  });
+
+  it('F98 查看任务加载失败不打开空白浮窗，提示留在订单表附近', async () => {
+    mockLoadedWorkspace();
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes('/outbound/orders/order-load')) {
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          json: () => Promise.resolve({}),
+        });
+      }
+      if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
+      if (path.includes('formal-manifests')) return okJson(formalManifests);
+      if (path.includes('/outbound/orders')) return okJson({ orders: [loadedOrderRow] });
+      return okJson({});
+    });
+    render(<ShipyardOutbound />);
+    selectOutboundTab('出库单与任务');
+    expect(await screen.findByText('OUT-LOAD')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
+
+    expect(await screen.findByText('无法读取出库任务 → 点「刷新」重试。'))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {
+      name: '正式出库单 · OUT-LOAD',
+    })).toBeNull();
+    expect(screen.getByRole('button', { name: '查看任务' })).toBeInTheDocument();
   });
 });

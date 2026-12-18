@@ -364,6 +364,12 @@ export async function outboundConfirm(page, manifestNo) {
 }
 
 export async function outboundChange(page, parentManifestNo, reason) {
+  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
+  if (await existingDetail.count()) {
+    await existingDetail.locator('.modal-footer')
+      .getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(existingDetail).toHaveCount(0);
+  }
   const preview = await openManifestPreview(page, parentManifestNo);
   await preview.getByRole('button', { name: '生成变更单', exact: true }).click();
   const modal = modalByHeading(page, '生成变更单');
@@ -380,6 +386,12 @@ export async function outboundChange(page, parentManifestNo, reason) {
 }
 
 export async function openOrderDetail(page, orderNo) {
+  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
+  if (await existingDetail.count()) {
+    await existingDetail.locator('.modal-footer')
+      .getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(existingDetail).toHaveCount(0);
+  }
   await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
   const orders = sectionByHeading(page, '正式出库任务与装车');
   const row = orders.locator('tbody tr').filter({ hasText: orderNo });
@@ -390,7 +402,7 @@ export async function openOrderDetail(page, orderNo) {
     exact: true,
   });
   await expect(heading).toBeVisible({ timeout: 15_000 });
-  return heading.locator('xpath=ancestor::section[1]');
+  return heading.locator('xpath=ancestor::*[@role="dialog"][1]');
 }
 
 export async function outboundUnload(page, orderNo, reason) {
@@ -406,6 +418,9 @@ export async function outboundUnload(page, orderNo, reason) {
     '装车已撤销，单据回到已出库。',
   );
   await beat(page, 600);
+  await detail.locator('.modal-footer')
+    .getByRole('button', { name: '关闭', exact: true }).click();
+  await expect(detail).toHaveCount(0);
 }
 
 export async function walkReports(page) {

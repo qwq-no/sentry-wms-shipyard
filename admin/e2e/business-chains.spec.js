@@ -53,7 +53,7 @@ test('装车闸门 → 退回入库 → 撤销装车', async ({ page }) => {
       exact: true,
     });
     await expect(detailHeading).toBeVisible({ timeout: 15000 });
-    const detailSection = detailHeading.locator('xpath=ancestor::section[1]');
+    const detailSection = detailHeading.locator('xpath=ancestor::*[@role="dialog"][1]');
 
     // 装车闸门（负向）：任务仍 OUTBOUND，但订单 LOADED 时撤销出库必须被挡。
     await detailSection

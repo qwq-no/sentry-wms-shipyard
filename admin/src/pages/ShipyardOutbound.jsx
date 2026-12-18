@@ -190,7 +190,6 @@ export default function ShipyardOutbound() {
   const canWrite = OUTBOUND_WRITE_ROLES.includes(auth?.user?.role);
   const formalFileRef = useRef(null);
   const formalPreviewRef = useRef(null);
-  const formalOrderRef = useRef(null);
   const [formalManifests, setFormalManifests] = useState([]);
   const [formalOrders, setFormalOrders] = useState([]);
   const [selectedFormal, setSelectedFormal] = useState(null);
@@ -202,7 +201,6 @@ export default function ShipyardOutbound() {
   const [busy, setBusy] = useState('');
   const [activeTab, setActiveTab] = useState('manifests');
   const activeTabRef = useRef(activeTab);
-  const [orderViewNonce, setOrderViewNonce] = useState(0);
   const [notice, setNoticeState] = useState(null);
 
   useEffect(() => {
@@ -453,14 +451,6 @@ export default function ShipyardOutbound() {
     });
   }, [selectedFormalManifestId]);
 
-  useEffect(() => {
-    if (!selectedFormalOrderId) return;
-    const node = formalOrderRef.current;
-    if (!node) return;
-    node.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    node.focus?.({ preventScroll: true });
-  }, [selectedFormalOrderId, orderViewNonce]);
-
   function acceptFormalFile(file) {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.xlsx')) {
@@ -607,13 +597,23 @@ export default function ShipyardOutbound() {
       setSelectedFormalOrder(
         await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
       );
-      // The same order click still needs an explicit response (scroll/focus).
-      setOrderViewNonce((current) => current + 1);
     } catch (error) {
       setNotice({ type: 'error', message: error.message }, 'orders');
     } finally {
       setBusy('');
     }
+  }
+
+  function closeFormalOrder() {
+    setSelectedFormalOrder(null);
+    setPhotoTask(null);
+    setFailedPhotoIds({});
+    setHandoverPhoto(null);
+    setReverseTarget(null);
+    setResolveTarget(null);
+    setNoticeState((current) => (
+      current?.scope === 'detail' ? null : current
+    ));
   }
 
   function openTaskPhotos(task) {
@@ -1563,15 +1563,21 @@ export default function ShipyardOutbound() {
       )}
 
       {activeTab === 'orders' && selectedFormalOrder && (
-        <>
-        <section className="settings-section" ref={formalOrderRef} tabIndex={-1}>
+        <Modal
+          title={t('shipyardOutbound.detail.title', {
+            orderNo: selectedFormalOrder.order.outbound_order_no,
+          })}
+          size="wide"
+          onClose={closeFormalOrder}
+          footer={(
+            <button className="btn" onClick={closeFormalOrder}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <div className="shipyard-order-detail">
           <div className="shipyard-section-heading">
             <div>
-              <h3>
-                {t('shipyardOutbound.detail.title', {
-                  orderNo: selectedFormalOrder.order.outbound_order_no,
-                })}
-              </h3>
               <p className="settings-note">
                 {selectedFormalOrder.order.factory_shipment_no}
                 {' · '}
@@ -1766,8 +1772,8 @@ export default function ShipyardOutbound() {
               )}
             </div>
           )}
-        </section>
-        </>
+          </div>
+        </Modal>
       )}
 
       {photoTask && (
