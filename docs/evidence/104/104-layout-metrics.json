@@ -1,0 +1,161 @@
+{
+  "source": "inbound-stage2.spec.js T02",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "page": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "horizontalOverflow": false,
+        "layout": {
+          "width": 1200,
+          "height": 2099,
+          "left": 216,
+          "right": 1416
+        },
+        "batchList": {
+          "width": 278,
+          "height": 214,
+          "left": 237,
+          "right": 515,
+          "clientWidth": 278,
+          "scrollWidth": 278,
+          "cards": 2
+        },
+        "detailPanel": {
+          "width": 864,
+          "height": 2083,
+          "left": 552,
+          "right": 1416,
+          "clientWidth": 862,
+          "scrollWidth": 862
+        },
+        "scanCards": [
+          {
+            "width": 822,
+            "height": 639
+          },
+          {
+            "width": 822,
+            "height": 627
+          },
+          {
+            "width": 822,
+            "height": 639
+          }
+        ],
+        "candidateLists": [
+          {
+            "options": 3,
+            "clientWidth": 790,
+            "scrollWidth": 790,
+            "maxHeight": "220px"
+          },
+          {
+            "options": 3,
+            "clientWidth": 790,
+            "scrollWidth": 790,
+            "maxHeight": "220px"
+          },
+          {
+            "options": 3,
+            "clientWidth": 790,
+            "scrollWidth": 790,
+            "maxHeight": "220px"
+          }
+        ]
+      },
+      "modal": {
+        "width": 1280,
+        "height": 510,
+        "left": 80,
+        "right": 1360,
+        "bodyClientHeight": 394,
+        "bodyScrollHeight": 394
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "page": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docScrollWidth": 1280,
+        "docClientWidth": 1280,
+        "bodyScrollWidth": 1280,
+        "horizontalOverflow": false,
+        "layout": {
+          "width": 1040,
+          "height": 2333,
+          "left": 216,
+          "right": 1256
+        },
+        "batchList": {
+          "width": 278,
+          "height": 214,
+          "left": 237,
+          "right": 515,
+          "clientWidth": 278,
+          "scrollWidth": 278,
+          "cards": 2
+        },
+        "detailPanel": {
+          "width": 704,
+          "height": 2317,
+          "left": 552,
+          "right": 1256,
+          "clientWidth": 702,
+          "scrollWidth": 702
+        },
+        "scanCards": [
+          {
+            "width": 662,
+            "height": 690
+          },
+          {
+            "width": 662,
+            "height": 690
+          },
+          {
+            "width": 662,
+            "height": 690
+          }
+        ],
+        "candidateLists": [
+          {
+            "options": 3,
+            "clientWidth": 630,
+            "scrollWidth": 630,
+            "maxHeight": "220px"
+          },
+          {
+            "options": 3,
+            "clientWidth": 630,
+            "scrollWidth": 630,
+            "maxHeight": "220px"
+          },
+          {
+            "options": 3,
+            "clientWidth": 630,
+            "scrollWidth": 630,
+            "maxHeight": "220px"
+          }
+        ]
+      },
+      "modal": {
+        "width": 1216,
+        "height": 510,
+        "left": 32,
+        "right": 1248,
+        "bodyClientHeight": 394,
+        "bodyScrollHeight": 394
+      }
+    }
+  ]
+}

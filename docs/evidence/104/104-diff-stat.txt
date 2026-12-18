@@ -1,0 +1,13 @@
+ admin/e2e/inbound-stage2-helpers.js             |  153 ++
+ admin/e2e/inbound-stage2.spec.js                |  326 ++++
+ admin/e2e/roles.spec.js                         |    5 +
+ admin/src/App.css                               |  381 +++++
+ admin/src/App.jsx                               |    2 +
+ admin/src/i18n/en.json                          |  214 ++-
+ admin/src/i18n/zh-CN.json                       |  214 ++-
+ admin/src/navigation.js                         |    6 +
+ admin/src/pages/ShipyardInboundStage2.jsx       | 1903 +++++++++++++++++++++++
+ admin/src/test/admin-navigation.test.jsx        |   20 +
+ admin/src/test/shipyard-inbound-stage2.test.jsx |  765 +++++++++
+ admin/src/test/sidebar-permissions.test.jsx     |   13 +-
+ 12 files changed, 3997 insertions(+), 5 deletions(-)

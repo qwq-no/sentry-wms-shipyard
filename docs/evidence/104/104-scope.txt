@@ -1,0 +1,42 @@
+F104 变更范围
+
+任务书允许：admin/src/pages/**、navigation.js/App、i18n、相关单测/E2E/evidence。
+本批代码提交 0e0c536 路径：
+admin/e2e/inbound-stage2-helpers.js
+admin/e2e/inbound-stage2.spec.js
+admin/e2e/roles.spec.js
+admin/src/App.css
+admin/src/App.jsx
+admin/src/i18n/en.json
+admin/src/i18n/zh-CN.json
+admin/src/navigation.js
+admin/src/pages/ShipyardInboundStage2.jsx
+admin/src/test/admin-navigation.test.jsx
+admin/src/test/shipyard-inbound-stage2.test.jsx
+admin/src/test/sidebar-permissions.test.jsx
+
+本批证据文件：
+docs/evidence/104/104-assets.txt
+docs/evidence/104/104-build.log
+docs/evidence/104/104-coverage.md
+docs/evidence/104/104-db-baseline.txt
+docs/evidence/104/104-deploy.log
+docs/evidence/104/104-diff-stat.txt
+docs/evidence/104/104-diff.txt
+docs/evidence/104/104-e2e.log
+docs/evidence/104/104-i18n.txt
+docs/evidence/104/104-layout-metrics.json
+docs/evidence/104/104-layout-review.md
+docs/evidence/104/104-lint.log
+docs/evidence/104/104-scope.txt
+docs/evidence/104/104-summary.txt
+docs/evidence/104/104-tests.log
+docs/evidence/104/stage2-assignment-1280x800.png
+docs/evidence/104/stage2-assignment-1440x900.png
+docs/evidence/104/stage2-confirm-1280x800.png
+docs/evidence/104/stage2-confirm-1440x900.png
+docs/evidence/104/stage2-list-detail-1280x800.png
+docs/evidence/104/stage2-list-detail-1440x900.png
+
+未改：api/**、db/**、miniprogram/**、admin/package.json、旧 WMS 页面、STATUS.md。
+工作树中其他会话的未提交 api/** 改动与 docs/evidence/108/ 未触碰、未提交。
