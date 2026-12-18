@@ -1,0 +1,50 @@
+B109 出库适配：新流程票货按实际在库合格托盘 —— 证据摘要
+
+代码提交：437774b feat(shipyard): 出库候选按新流程实际在库托盘适配（B109）
+证据提交：见 git log（docs(evidence)，本地未推送）
+迁移：无（任务书明确 0 迁移）
+分支：wang（单工作区并行，本地未推送）
+
+一、适配规则
+- 新流程票货判定：该票货的 shipyard_pallet_units 中存在任意一条
+  scan_pallet_id IS NOT NULL 的正式托盘（B103 最终入账为合格托盘写入该字段）。
+- 新流程候选不再用入库票货计划 expected_pallet_count / 入库计划后缀阻断；
+  实际托盘仍必须有后缀、无重复后缀、全部 STORED，on_hand_quantity > 0，
+  票货状态仍仅 IN_STOCK/PARTIAL，既有校验保留。
+- 出库清单行自身显式 expected_pallet_count/expected_tag_suffixes 仍优先作为
+  需求约束；不匹配继续按原阻断原因返回，不自动放宽。
+- 清单行未指定 expected_pallet_count 时：新流程票货 candidate/task 的
+  expected_pallet_count 取实际在库托盘数；旧流程票货仍按原
+  “清单行值优先、否则入库计划值、否则实际托盘数”取数。
+- 旧流程票货（无 scan_pallet_id）入库计划托数不一致仍按原规则阻断。
+- 实际后缀来源不变（现有正式托盘 tag_suffix 清单）；不改 API 字段形状。
+- 保留整票 FIFO、不自动拆票、不自动合并、已用票货跳过、活跃任务约束、
+  确认与扣库逻辑；缺件/不合格/超收/无票/待确认扫描不创建正式托盘、
+  不进入出库候选。
+
+二、验证数字
+- 全量后端门禁：3510 passed / 59 skipped / 11 warnings（437.87 s；基线
+  3506/59，+4）。
+- 船厂套件：488 passed（122.65 s；基线 484，+4）。
+- B109 定向（-k "new_flow or old_flow"）：4 passed, 8 deselected（7.03 s）。
+  新增用例：新流程实际托盘数小于入库计划托数时候选 eligible、任务实际托数、
+  确认出库只含实际 STORED 托盘；新流程清单行显式托数/后缀不匹配仍阻断、
+  匹配可分配；PARTIAL/缺件新流程票货仅合格在库托盘参与整票分配且不拆票；
+  旧流程入库计划托数不一致仍阻断。
+- 编译/导入：compileall 相关 3 个文件 + import app => import_ok。
+- 既有断言：未修改；新增 4 条测试（新文件 3 条 + test_shipyard_formal_outbound 1 条）。
+- 0 前端/0 小程序/0 迁移/0 旧 /admin 改动；不改 STATUS.md/台账；未推送。
+
+三、偏差
+- 仅在 _task_pallets 查询补充读取 scan_pallet_id 作为新流程判定依据，
+  不新增字段输出；其余输出字段形状不变。
+- 未修改异常处理、无票/超收后续动作、旧数据迁移、出库单/任务/撤销/退回/装车。
+
+四、证据文件
+- 109-targeted.log（定向 4 passed）
+- 109-gate.log（全量 3510/59）
+- 109-shipyard.log（船厂套件 488）
+- 109-compile.txt（import_ok）
+- 109-scope.txt（范围）
+- 109-diff.patch（代码提交完整 diff）
+- 109-summary.txt（本文件）

@@ -1,0 +1,18 @@
+B109 出库适配：新流程票货按实际在库合格托盘 —— 范围（后端）
+代码提交：437774b feat(shipyard): 出库候选按新流程实际在库托盘适配（B109）
+
+本批代码文件:
+  api/services/shipyard/outbound_manifest_service.py
+  api/tests/shipyard/test_outbound_new_flow.py
+  api/tests/shipyard/test_shipyard_formal_outbound.py
+
+git show --stat（代码提交）:
+437774b feat(shipyard): 出库候选按新流程实际在库托盘适配（B109）
+
+ api/services/shipyard/outbound_manifest_service.py |  20 +-
+ api/tests/shipyard/test_outbound_new_flow.py       | 431 +++++++++++++++++++++
+ .../shipyard/test_shipyard_formal_outbound.py      |  46 +++
+ 3 files changed, 491 insertions(+), 6 deletions(-)
+
+前端/小程序/迁移/旧 admin: 0 改动（本批未触碰）
+未改 STATUS.md / 台账；未推送
