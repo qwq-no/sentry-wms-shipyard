@@ -1,0 +1,4 @@
+schema.sql applied to empty database sentry_schema_101: exit=0
+tables=101
+new_table_columns=25
+label_recognitions.ticket_id.nullable=YES

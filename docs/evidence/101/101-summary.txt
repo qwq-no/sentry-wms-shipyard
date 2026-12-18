@@ -1,0 +1,83 @@
+B101 入库阶段 1 扫描批次与托盘登记 —— 证据摘要
+
+代码提交：758a0ce feat(shipyard): 新增入库阶段1扫描批次与托盘登记（B101）
+迁移：109（接在 108 后）
+
+一、接口
+1. POST /api/shipyard/inbound/receipt-batches
+   请求 JSON：warehouse_id、manifest_id 或 source=NO_TICKET、delivery_note_no、arrival_date
+   201 返回：{"batch": {...}}
+2. GET /api/shipyard/inbound/receipt-batches?warehouse_id=<id>&status=<OPEN|VOID>
+   200 返回：{"batches": [{..., scan_pallet_count}]}
+3. GET /api/shipyard/inbound/receipt-batches/<batch_id>
+   200 返回：{"batch": {..., scan_pallets: [...]}, "scan_pallets": [...]}
+4. POST /api/shipyard/inbound/receipt-batches/<batch_id>/scan-pallets
+   multipart/form-data：file（吊牌照片）、actual_quantity、quality_status、
+   quality_reason、quality_source、tag_suffix、physical_bin_id、ticket_id、note
+   201 返回：{"scan_pallet": {...}}
+5. PUT/PATCH /api/shipyard/inbound/receipt-batches/<batch_id>/scan-pallets/<scan_id>
+   请求 JSON：actual_quantity、quality_status、quality_reason、quality_source、
+   tag_suffix、physical_bin_id、note（至少一项）
+   200 返回：{"scan_pallet": {...}}
+
+二、字段口径
+- 批次：batch_id、warehouse_id、manifest_id、manifest_no、source（MANIFEST/NO_TICKET）、
+  status（OPEN/VOID）、delivery_note_no、arrival_date、created_by、created_at、
+  scan_pallet_count。
+- 扫描托盘：scan_id、batch_id、warehouse_id、ticket_id、tag_suffix、recognized
+  （tag_suffix 是否已补齐）、actual_quantity（整数 >0）、quality_status
+  （QUALIFIED/UNQUALIFIED）、quality_reason、quality_source（默认 MANUAL）、
+  photo_id、recognition_id、recognition_status（MATCHED/NEEDS_REVIEW/FAILED）、
+  recognition_fields、recognition_error、physical_bin_id、status（SCANNED/VOID）、
+  note、scanned_by、scanned_at。
+- 同一批次允许重复 tag_suffix；不按票货/后缀全局去重。
+- OCR 失败仍保存照片、FAILED 识别记录与扫描记录；tag_suffix 为空时 recognized=false，
+  之后可由主管/管理员补录。
+- 阶段 1 不创建 shipyard_cargo_tickets / shipyard_pallet_units / inventory /
+  shipyard_stock_ledger / shipyard_receipts / shipyard_receipt_exceptions /
+  shipyard_label_mismatches。
+
+三、权限与错误
+- 批次创建/列表/详情/扫描创建：SHIPYARD_MANAGER 或 RECEIVER（ADMIN 自动允许）
+  + inbound 页面键 + 仓库访问。
+- 扫描修正：SHIPYARD_MANAGER（ADMIN 自动允许）+ inbound 页面键 + 仓库访问。
+- 缺少页面键：403 {"error":"Permission denied","page_key":"inbound"}。
+- 角色不符：403 role_forbidden。
+- 跨仓：403 {"error":"Access denied for this warehouse"}。
+- 仓库不存在：404 warehouse_not_found；批次/扫描不存在：404 receipt_batch_not_found /
+  inbound_scan_not_found。
+- 无效 warehouse_id/physical_bin_id/ticket_id、actual_quantity<=0、quality_status/
+  tag_suffix 不合法：400。
+- 批次/扫描 VOID 后修改或新增：409 inbound_scan_state_conflict。
+
+四、迁移 / schema
+- 新表：shipyard_receipt_batches、shipyard_inbound_scan_pallets。
+- shipyard_label_recognitions.ticket_id 改为可空。
+- shipyard_photos 增加 receipt_batch_id（阶段 1 照片锚点），照片锚点约束改为
+  ticket_id / outbound_order_id / receipt_batch_id 三者至少其一，并增加锚点不可变触发器。
+- schema.sql 同步；历史数据不改。
+- sentry_test 连跑两次 ok；sentry 应用一次 ok；空库 schema.sql 直建 exit=0
+  （101 张表、新表 25 列、label_recognitions.ticket_id 可空 YES）。
+
+五、清单特征汇总
+- list_manifests 每条 manifest 与 get_manifest 的 manifest 增加：
+  manufacturer_names、ship_nos、delivery_note_nos（来自清单行，非空去重排序数组）。
+- 已有字段不变；空清单返回空数组。
+
+六、验证数字
+- 全量后端门禁：3483 passed / 59 skipped / 11 warnings（410.43 s；基线 3476/59，+7）
+- 船厂套件：461 passed（101.16 s）
+- 定向：7 passed（8.85 s）
+- 编译/导入：import_ok
+- 0 前端 / 0 小程序 / 0 旧 /admin 改动 / 0 阶段 2 写入 / 0 推送
+
+七、证据文件
+- 101-migration.log
+- 101-schema-empty.log
+- 101-gate.log
+- 101-shipyard.log
+- 101-targeted.log
+- 101-compile.txt
+- 101-scope.txt
+- 101-diff.patch
+- 101-summary.txt
