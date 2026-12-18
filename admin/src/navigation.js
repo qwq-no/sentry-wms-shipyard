@@ -73,6 +73,12 @@ export const NAV = [
         roles: ['ADMIN', 'SHIPYARD_MANAGER'],
       },
       {
+        to: '/shipyard-inbound-batches',
+        labelKey: 'nav.shipyard-inbound-batches',
+        pageKey: 'inbound',
+        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
+      },
+      {
         to: '/shipyard-acceptance',
         labelKey: 'nav.shipyard-acceptance',
         pageKey: 'inbound',

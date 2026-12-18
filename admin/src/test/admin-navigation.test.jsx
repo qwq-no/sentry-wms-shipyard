@@ -28,6 +28,7 @@ describe('管理端白名单与默认落地（B86）', () => {
       '/shipyard-inventory',
       '/shipyard-reports',
       '/shipyard-inbound',
+      '/shipyard-inbound-batches',
       '/shipyard-acceptance',
       '/shipyard-outbound',
       '/shipyard-settings',
@@ -139,6 +140,25 @@ describe('F92 直达路由与旧路径拦截', () => {
     expect(canAccessPath({ role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] }, '/shipyard-workbench')).toBe(false);
     expect(allPaths(MANAGER)).toContain('/shipyard-workbench');
     expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-workbench');
+  });
+
+  it('F104 入库分配确认按 inbound 页键仅对 ADMIN/SHIPYARD_MANAGER 开放', () => {
+    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-inbound-batches')).toBe(true);
+    expect(canAccessPath(MANAGER, '/shipyard-inbound-batches')).toBe(true);
+    expect(allPaths(MANAGER)).toContain('/shipyard-inbound-batches');
+    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-inbound-batches');
+    expect(canAccessPath({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+    }, '/shipyard-inbound-batches')).toBe(false);
+    expect(canAccessPath({
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
+    }, '/shipyard-inbound-batches')).toBe(false);
+    expect(canAccessPath({
+      role: 'RECEIVER',
+      allowed_pages: ['dashboard', 'inbound'],
+    }, '/shipyard-inbound-batches')).toBe(false);
   });
 
   it('R03 基础数据直达页按具体 tab 权限判断', () => {

@@ -74,7 +74,8 @@
     "imports": "Import",
     "integrations": "Integrations",
     "settings": "Settings",
-    "noAvailablePages": "This account has no available admin pages. Please use the mini program to work."
+    "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
+    "shipyard-inbound-batches": "Inbound batches"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -138,7 +139,8 @@
     "integrations": "Could not load integrations.",
     "adjustments": "Could not load adjustments.",
     "transfers": "Could not load transfers.",
-    "transferOrders": "Could not load transfer orders."
+    "transferOrders": "Could not load transfer orders.",
+    "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again."
   },
   "inventory": {
     "title": "Inventory",
@@ -3890,6 +3892,214 @@
       "empty": "No zone mappings yet → add one with the form above.",
       "yes": "Yes",
       "no": "No"
+    }
+  },
+  "shipyardInboundStage2": {
+    "title": "Inbound assignment / confirmation",
+    "subtitle": "Stage 2: verify scanned pallets by feature, assign tickets and finalize the receipt.",
+    "warehouseRequired": "Select a warehouse at the top → choose a warehouse to load pending batches.",
+    "refresh": "Refresh",
+    "sections": {
+      "batches": "Pending scan batches",
+      "pallets": "Scan pallets and assignment",
+      "result": "Finalization result"
+    },
+    "batches": {
+      "loading": "Loading batches…",
+      "empty": "No pending scan batches in this warehouse → scan stage 1 pallets in the mini program and return.",
+      "source": "Source",
+      "manifest": "Manifest",
+      "arrival": "Arrival",
+      "noManifest": "Batch without manifest",
+      "deliveryNote": "Delivery note {{no}}",
+      "scanCount": "{{count}} pallets",
+      "fallbackTitle": "Batch {{id}}"
+    },
+    "sourceOptions": {
+      "MANIFEST": "Manifest batch",
+      "NO_TICKET": "No-manifest batch"
+    },
+    "statusOptions": {
+      "OPEN": "Pending",
+      "FINALIZED": "Finalized",
+      "VOID": "Void"
+    },
+    "detail": {
+      "empty": "Select a batch on the left → review pallets and candidate tickets, then assign them.",
+      "loading": "Loading batch detail…",
+      "batchId": "Batch",
+      "manifestLine": "Manifest",
+      "finalizedAt": "Finalized at",
+      "finalizedBy": "Finalized by",
+      "noScans": "This batch has no scan pallets → add stage 1 scan pallets first."
+    },
+    "feature": {
+      "manufacturer": "Manufacturer",
+      "shipNo": "Ship no.",
+      "engineeringNo": "Engineering no.",
+      "drawingNo": "Drawing no.",
+      "materialCode": "Material code",
+      "itemName": "Item",
+      "itemSpec": "Spec",
+      "batchNo": "Batch",
+      "factoryPalletNo": "Factory pallet no.",
+      "installationPalletNo": "Installation pallet no.",
+      "destination": "Destination",
+      "labelQuantity": "Label quantity",
+      "ticketNo": "Ticket no.",
+      "fallback": "No recognized feature"
+    },
+    "scan": {
+      "headingFallback": "Pallet {{suffix}}",
+      "headingFallbackId": "Scan pallet {{id}}",
+      "ocrSuffix": "OCR suffix",
+      "noSuffix": "No suffix recognized",
+      "recognitionOptions": {
+        "MATCHED": "Matched",
+        "NEEDS_REVIEW": "Needs review",
+        "FAILED": "Failed"
+      },
+      "voidTag": "Void",
+      "readonlyState": "Current classification: {{outcome}}",
+      "actualQuantity": "Actual pieces",
+      "quality": "Quality",
+      "location": "Current bin",
+      "ticket": "Ticket",
+      "missingTicket": "No ticket selected",
+      "qualityReason": "Unqualified reason",
+      "note": "Note",
+      "photoAlt": "Pallet label photo for {{suffix}}",
+      "photo": "Open photo",
+      "noPhoto": "No photo",
+      "allocation": "Classification",
+      "allocationPlaceholder": "Select a classification",
+      "allocationOptions": {
+        "UNASSIGNED": "Unassigned",
+        "NORMAL": "Qualified receipt",
+        "OVER": "Over-receipt",
+        "NO_TICKET": "No ticket"
+      },
+      "qualityOptions": {
+        "QUALIFIED": "Qualified",
+        "UNQUALIFIED": "Unqualified"
+      },
+      "bin": "Actual bin",
+      "binDefault": "Use the ticket default bin",
+      "noBinOptions": "No active bin in this warehouse → leave blank or maintain bins first.",
+      "changeReason": "Change reason",
+      "changeReasonPlaceholder": "Required when actual pieces change",
+      "candidateTitle": "Candidate tickets (shown by feature; never auto-selected)",
+      "selectedCandidate": "Selected {{ticketNo}} (planned {{quantity}})",
+      "save": "Save assignment",
+      "saving": "Saving…",
+      "saveHint": "Batch {{batchId}} stays editable until finalization.",
+      "saveError": "Save failed → retry.",
+      "saved": "Assignment for pallet {{suffix}} saved.",
+      "candidatesError": "Candidate tickets failed to load → refresh the batch detail and retry.",
+      "noCandidates": "This manifest has no candidate tickets → mark the pallet as No ticket.",
+      "noCandidatesNoManifest": "A no-manifest batch has no candidate tickets → mark it as No ticket, then finalize.",
+      "alias": "Same feature {{index}}",
+      "declared": "Planned {{quantity}}",
+      "received": "Received {{quantity}}",
+      "shortage": "Short {{quantity}}",
+      "matchBadge": "Matched {{count}} fields",
+      "matchNone": "No matching feature",
+      "allocationRequired": "Select a classification → choose one before saving.",
+      "ticketRequired": "NORMAL/OVER classifications require a ticket → select a ticket before saving.",
+      "quantityInvalid": "Actual pieces must be a positive integer → correct and save again.",
+      "reasonRequired": "Changing actual pieces requires a change reason → add one before saving.",
+      "readOnly": "This role is read-only for stage 2.",
+      "statusVoid": "This scan pallet is void and cannot be edited.",
+      "finalizedReadOnly": "The batch is finalized; results are read-only."
+    },
+    "finalize": {
+      "open": "Finalize…",
+      "title": "Confirm finalization",
+      "warning": "Finalization cannot be edited on this page. Review tickets, pallets, exceptions, shortages, over-receipts and no-ticket pallets first.",
+      "confirm": "Finalize batch",
+      "cancel": "Cancel",
+      "submitting": "Finalizing…",
+      "success": "Batch finalized.",
+      "error": "Finalization failed → check the validation message and retry.",
+      "blockedUnassigned": "Some pallets are unclassified → finish assigning them before finalizing.",
+      "blockedEmpty": "The batch has no pallets to finalize → add stage 1 scan pallets first.",
+      "tickets": "Tickets in this batch",
+      "pallets": "Pallets in this batch",
+      "emptyList": "None",
+      "ticketQty": "Planned {{declared}} / received {{received}} / qualified now {{qualified}} / projected shortage {{shortage}}",
+      "noShortage": "No projected shortage",
+      "palletLine": "{{heading}} · suffix {{suffix}} · {{quantity}} pcs · {{outcome}}",
+      "exceptionLine": "{{heading}} · suffix {{suffix}} · {{quantity}} pcs · {{outcome}}",
+      "unqualified": "Unqualified",
+      "over": "Over-receipt",
+      "noTicket": "No ticket",
+      "shortage": "Shortage",
+      "projectedShortage": "Projected shortage {{quantity}}",
+      "totalScans": "Scan pallets total {{count}}",
+      "qualifiedSummary": "Qualified {{count}} pallets / {{quantity}} pcs",
+      "exceptionSummary": "Exceptions {{count}} pallets",
+      "outcomes": {
+        "NORMAL": "Qualified receipt",
+        "UNQUALIFIED": "Unqualified",
+        "OVER": "Over-receipt",
+        "NO_TICKET": "No ticket",
+        "UNASSIGNED": "Unassigned"
+      }
+    },
+    "result": {
+      "missing": "This batch is finalized but has no result snapshot → refresh or contact an administrator.",
+      "empty": "None",
+      "noTicket": "No ticket",
+      "summary": "Tickets {{tickets}} · Pallets {{pallets}} · Exceptions {{exceptions}} · Receipts {{receipts}}",
+      "tickets": "Ticket results",
+      "pallets": "Qualified pallets received",
+      "exceptions": "Exception records",
+      "shortages": "Shortages",
+      "receipts": "Receipt records",
+      "exceptionTypes": {
+        "SHORTAGE": "Shortage",
+        "OVER": "Over-receipt",
+        "UNQUALIFIED": "Unqualified",
+        "NO_TICKET": "No ticket"
+      },
+      "exceptionStatus": {
+        "OPEN": "Open",
+        "PROCESSED": "Processed"
+      },
+      "palletStatus": {
+        "STORED": "Stored"
+      },
+      "columns": {
+        "feature": "Feature",
+        "ticketNo": "Ticket no.",
+        "suffix": "Suffix",
+        "exceptionType": "Exception type",
+        "quantity": "Quantity",
+        "status": "Status",
+        "location": "Bin",
+        "note": "Note",
+        "declared": "Planned",
+        "received": "Received",
+        "onHand": "On hand",
+        "shortage": "Shortage",
+        "actualQuantity": "Actual pieces",
+        "receivedAt": "Received at",
+        "receiptId": "Receipt",
+        "balanceAfter": "Balance after"
+      }
+    },
+    "errors": {
+      "generic": "Operation failed → check the network or permissions and retry.",
+      "load": "Loading failed → retry.",
+      "forbidden": "This role cannot perform this action → contact an administrator.",
+      "validation": "Validation failed → check classification, ticket, pieces, bin and quantities, then retry.",
+      "conflict": "The data changed → refresh and retry.",
+      "notFound": "The record does not exist or was removed → refresh and retry.",
+      "finalized": "The batch is finalized and cannot be edited → refresh to view the result.",
+      "scanState": "The scan pallet state changed and cannot be edited → refresh and retry.",
+      "ticketState": "The ticket state changed and cannot be assigned → refresh and retry.",
+      "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
+      "roleForbidden": "This role cannot perform stage 2 actions → contact an administrator."
     }
   }
 }

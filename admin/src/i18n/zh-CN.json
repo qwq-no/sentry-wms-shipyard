@@ -74,7 +74,8 @@
     "imports": "导入",
     "integrations": "集成",
     "settings": "设置",
-    "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。"
+    "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
+    "shipyard-inbound-batches": "入库分配确认"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -138,7 +139,8 @@
     "integrations": "无法加载集成。",
     "adjustments": "无法加载库存调整。",
     "transfers": "无法加载调拨。",
-    "transferOrders": "无法加载调拨单。"
+    "transferOrders": "无法加载调拨单。",
+    "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。"
   },
   "inventory": {
     "title": "库存",
@@ -3890,6 +3892,214 @@
       "empty": "还没有区域定置 → 在上方表单新增定置。",
       "yes": "是",
       "no": "否"
+    }
+  },
+  "shipyardInboundStage2": {
+    "title": "入库分配/确认",
+    "subtitle": "阶段 2：按特征核对扫描托盘、分配票货并最终入账。",
+    "warehouseRequired": "请先在顶部选择仓库 → 选择仓库后查看待处理批次。",
+    "refresh": "刷新",
+    "sections": {
+      "batches": "待处理扫描批次",
+      "pallets": "扫描托盘与分配",
+      "result": "最终入账结果"
+    },
+    "batches": {
+      "loading": "正在读取批次…",
+      "empty": "当前仓库没有待处理扫描批次 → 在小程序完成阶段 1 扫描后再回来。",
+      "source": "来源",
+      "manifest": "清单",
+      "arrival": "到货",
+      "noManifest": "无清单批次",
+      "deliveryNote": "送货单 {{no}}",
+      "scanCount": "{{count}} 托",
+      "fallbackTitle": "批次 {{id}}"
+    },
+    "sourceOptions": {
+      "MANIFEST": "清单批次",
+      "NO_TICKET": "无清单批次"
+    },
+    "statusOptions": {
+      "OPEN": "待处理",
+      "FINALIZED": "已最终入账",
+      "VOID": "已作废"
+    },
+    "detail": {
+      "empty": "请选择左侧批次 → 查看托盘、候选票货并完成分配。",
+      "loading": "正在读取批次详情…",
+      "batchId": "批次",
+      "manifestLine": "清单",
+      "finalizedAt": "入账时间",
+      "finalizedBy": "入账人",
+      "noScans": "该批次没有扫描托盘 → 先在阶段 1 添加扫描托盘。"
+    },
+    "feature": {
+      "manufacturer": "厂家",
+      "shipNo": "船号",
+      "engineeringNo": "工程号",
+      "drawingNo": "图号",
+      "materialCode": "物料编码",
+      "itemName": "品名",
+      "itemSpec": "规格",
+      "batchNo": "批次",
+      "factoryPalletNo": "托盘号",
+      "installationPalletNo": "安装托盘号",
+      "destination": "目的地",
+      "labelQuantity": "标签数量",
+      "ticketNo": "票号",
+      "fallback": "无识别特征"
+    },
+    "scan": {
+      "headingFallback": "托盘 {{suffix}}",
+      "headingFallbackId": "扫描托盘 {{id}}",
+      "ocrSuffix": "OCR 后缀",
+      "noSuffix": "未识别到后缀",
+      "recognitionOptions": {
+        "MATCHED": "已匹配",
+        "NEEDS_REVIEW": "待复核",
+        "FAILED": "识别失败"
+      },
+      "voidTag": "已作废",
+      "readonlyState": "当前分类：{{outcome}}",
+      "actualQuantity": "实际件数",
+      "quality": "质量",
+      "location": "当前库位",
+      "ticket": "票货",
+      "missingTicket": "未指定票货",
+      "qualityReason": "不合格原因",
+      "note": "备注",
+      "photoAlt": "托盘 {{suffix}} 的吊牌照片",
+      "photo": "查看照片",
+      "noPhoto": "无照片",
+      "allocation": "分类",
+      "allocationPlaceholder": "请选择分类",
+      "allocationOptions": {
+        "UNASSIGNED": "未分类",
+        "NORMAL": "合格入账",
+        "OVER": "超收",
+        "NO_TICKET": "无票"
+      },
+      "qualityOptions": {
+        "QUALIFIED": "合格",
+        "UNQUALIFIED": "不合格"
+      },
+      "bin": "实际库位",
+      "binDefault": "跟随票货默认库位",
+      "noBinOptions": "当前仓库没有可用库位 → 可留空或先维护库位。",
+      "changeReason": "修改原因",
+      "changeReasonPlaceholder": "修改实际件数时必填",
+      "candidateTitle": "候选票货（按特征显示，不自动选择）",
+      "selectedCandidate": "已选票货 {{ticketNo}}（计划 {{quantity}}）",
+      "save": "保存归属与分类",
+      "saving": "保存中…",
+      "saveHint": "批次 {{batchId}} 保存后仍可修改，最终入账后只读。",
+      "saveError": "保存失败 → 重试。",
+      "saved": "托盘 {{suffix}} 的归属与分类已保存。",
+      "candidatesError": "候选票货加载失败 → 刷新批次详情后重试。",
+      "noCandidates": "该清单没有候选票货 → 只能标记无票。",
+      "noCandidatesNoManifest": "无清单批次没有候选票货 → 标记无票后最终入账。",
+      "alias": "同特征 {{index}}",
+      "declared": "计划 {{quantity}}",
+      "received": "已收 {{quantity}}",
+      "shortage": "缺件 {{quantity}}",
+      "matchBadge": "匹配 {{count}} 项",
+      "matchNone": "未匹配特征",
+      "allocationRequired": "请选择分类 → 选择后再保存。",
+      "ticketRequired": "NORMAL/OVER 分类必须选择票货 → 选择票货后再保存。",
+      "quantityInvalid": "实际件数必须是大于 0 的整数 → 修改后再保存。",
+      "reasonRequired": "修改实际件数时请填写修改原因 → 补充原因后再保存。",
+      "readOnly": "当前角色只读，不能修改阶段 2。",
+      "statusVoid": "扫描托盘已作废，不能修改。",
+      "finalizedReadOnly": "批次已最终入账，结果只读。"
+    },
+    "finalize": {
+      "open": "最终入账…",
+      "title": "确认最终入账",
+      "warning": "最终入账后不可在本页直接修改，请核对本批票货、托盘、异常、缺件、超收与无票结果。",
+      "confirm": "确认入账",
+      "cancel": "取消",
+      "submitting": "入账中…",
+      "success": "批次已最终入账。",
+      "error": "最终入账失败 → 检查校验提示后重试。",
+      "blockedUnassigned": "存在未分类托盘 → 先完成分配再最终入账。",
+      "blockedEmpty": "批次没有可入账的扫描托盘 → 先在阶段 1 添加扫描托盘。",
+      "tickets": "本批票货",
+      "pallets": "本批托盘",
+      "emptyList": "无",
+      "ticketQty": "计划 {{declared}} / 已收 {{received}} / 本次合格 {{qualified}} / 预计缺件 {{shortage}}",
+      "noShortage": "无预计缺件",
+      "palletLine": "{{heading}} · 后缀 {{suffix}} · {{quantity}} 件 · {{outcome}}",
+      "exceptionLine": "{{heading}} · 后缀 {{suffix}} · {{quantity}} 件 · {{outcome}}",
+      "unqualified": "不合格",
+      "over": "超收",
+      "noTicket": "无票",
+      "shortage": "缺件",
+      "projectedShortage": "预计缺件 {{quantity}}",
+      "totalScans": "扫描托盘合计 {{count}}",
+      "qualifiedSummary": "合格 {{count}} 托 / {{quantity}} 件",
+      "exceptionSummary": "异常 {{count}} 托",
+      "outcomes": {
+        "NORMAL": "合格入账",
+        "UNQUALIFIED": "不合格",
+        "OVER": "超收",
+        "NO_TICKET": "无票",
+        "UNASSIGNED": "未分类"
+      }
+    },
+    "result": {
+      "missing": "已最终入账但没有结果快照 → 刷新页面或联系管理员。",
+      "empty": "无",
+      "noTicket": "无票",
+      "summary": "票货 {{tickets}} · 托盘 {{pallets}} · 异常单 {{exceptions}} · 收据 {{receipts}}",
+      "tickets": "票货结果",
+      "pallets": "合格托盘入账",
+      "exceptions": "异常单",
+      "shortages": "缺件",
+      "receipts": "收货记录",
+      "exceptionTypes": {
+        "SHORTAGE": "缺件",
+        "OVER": "超收",
+        "UNQUALIFIED": "不合格",
+        "NO_TICKET": "无票"
+      },
+      "exceptionStatus": {
+        "OPEN": "待处理",
+        "PROCESSED": "已处理"
+      },
+      "palletStatus": {
+        "STORED": "已入库"
+      },
+      "columns": {
+        "feature": "特征",
+        "ticketNo": "票号",
+        "suffix": "后缀",
+        "exceptionType": "异常类型",
+        "quantity": "数量",
+        "status": "状态",
+        "location": "库位",
+        "note": "备注",
+        "declared": "计划",
+        "received": "已收",
+        "onHand": "在手",
+        "shortage": "缺件",
+        "actualQuantity": "实际件数",
+        "receivedAt": "入账时间",
+        "receiptId": "收据",
+        "balanceAfter": "结余"
+      }
+    },
+    "errors": {
+      "generic": "操作失败 → 检查网络或权限后重试。",
+      "load": "加载失败 → 重试。",
+      "forbidden": "当前角色无权执行该操作 → 联系管理员。",
+      "validation": "校验失败 → 检查分类、票货、件数、库位与数量后重试。",
+      "conflict": "数据已变化 → 刷新后重试。",
+      "notFound": "记录不存在或已删除 → 刷新后重试。",
+      "finalized": "批次已最终入账，不能修改 → 刷新查看结果。",
+      "scanState": "扫描托盘状态已变化，不能修改 → 刷新后重试。",
+      "ticketState": "票货状态已变化，不能分配 → 刷新后重试。",
+      "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
+      "roleForbidden": "当前角色无权执行阶段 2 操作 → 联系管理员。"
     }
   }
 }
