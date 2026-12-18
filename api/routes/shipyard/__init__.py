@@ -86,4 +86,5 @@ from routes.shipyard import (  # noqa: F401
     receipt_exceptions,
     receipts,
     reports,
+    workbench,
 )
