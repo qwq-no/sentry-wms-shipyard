@@ -23,10 +23,10 @@ const {
 } = require('../../utils/workflow');
 const {
   decorateTicket,
-  numberText,
   receiptDraftScope,
   receiptSubmissionScope,
 } = require('../../utils/receive-page');
+const { formatQuantity } = require('../../utils/quantity');
 
 function normalizeParam(value) {
   if (value === null || value === undefined) return '';
@@ -185,11 +185,11 @@ Page({
     this.setData({
       selectedTicket: ticket,
       scans: [],
-      quantity: numberText(remaining),
+      quantity: formatQuantity(remaining),
       differenceReason: '',
       submitUncertain: false,
       palletProgressText: progress.text,
-      remainingQuantityText: numberText(remaining),
+      remainingQuantityText: formatQuantity(remaining),
       nextSuffix: nextSuffixText(progress),
     });
     return false;
@@ -212,7 +212,7 @@ Page({
       };
     });
     const progress = scanProgress(ticket, restoredScans);
-    const remaining = numberText(remainingQuantity(ticket));
+    const remaining = formatQuantity(remainingQuantity(ticket));
     this.skipDraftPersist = false;
     this.submissionPending = false;
     this.setData({
@@ -518,7 +518,7 @@ Page({
     const location = result?.receipt?.location_path_snapshot || '';
     const splits = Array.isArray(result?.splits) ? result.splits : [];
     if (!splits.length) {
-      return `${name}\n实收 ${result.ticket.received_quantity} 件\n区域 ${location}`;
+      return `${name}\n实收 ${formatQuantity(result.ticket.received_quantity, '')} 件\n区域 ${location}`;
     }
     // `receipt.received_quantity` is only the part left on the source ticket
     // (B39); the pallets moved elsewhere sit in `splits[]`.
@@ -532,8 +532,8 @@ Page({
       ?? 0,
     );
     const totalQuantity = sourceQuantity + splitQuantity;
-    return `${name}\n本次共收 ${numberText(totalQuantity)} 件，`
-      + `其中拆到别处 ${numberText(splitQuantity)} 件`
+    return `${name}\n本次共收 ${formatQuantity(totalQuantity)} 件，`
+      + `其中拆到别处 ${formatQuantity(splitQuantity)} 件`
       + `（${splits.length} 个库位）\n区域 ${location}`;
   },
 

@@ -58,7 +58,7 @@
         <view class="area-value">{{item.location_path_snapshot}}</view>
       </view>
       <view class="grid-3 task-metrics">
-        <view><view class="label">整票件数</view><view class="value">{{item.planned_quantity}}</view></view>
+        <view><view class="label">整票件数</view><view class="value">{{item.planned_quantity_text}}</view></view>
         <view><view class="label">托盘数</view><view class="value">{{item.expected_pallet_count}}</view></view>
         <view><view class="label">批次</view><view class="value small-value">{{item.batch_text}}</view></view>
       </view>

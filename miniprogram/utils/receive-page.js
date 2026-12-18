@@ -1,3 +1,4 @@
+const { formatQuantity } = require('./quantity');
 const {
   expectedSuffixText,
   remainingQuantity,
@@ -69,11 +70,6 @@ function statusClass(status) {
   return '';
 }
 
-function numberText(value) {
-  const number = Number(value || 0);
-  return Number.isInteger(number) ? String(number) : number.toFixed(3);
-}
-
 const SHORTAGE_LABELS = {
   PENDING_REPORT: '待报工厂',
   REPORTED: '已报工厂',
@@ -107,7 +103,9 @@ function shortageView(ticket) {
   return {
     shortage_label: label,
     shortage_class: SHORTAGE_CLASSES[status] || '',
-    shortage_quantity_text: label && quantity > 0 ? numberText(quantity) : '',
+    shortage_quantity_text: label && quantity > 0
+      ? formatQuantity(quantity, '')
+      : '',
     shortage_action: action ? action.status : '',
     shortage_action_label: action ? action.label : '',
   };
@@ -124,10 +122,10 @@ function shortageErrorText(error) {
 function summaryView(payload) {
   return {
     as_of: payload.as_of || '',
-    pending_ticket_count: numberText(payload.pending_ticket_count),
-    pending_quantity: numberText(payload.pending_quantity),
-    partial_line_count: numberText(payload.partial_line_count),
-    overdue_ticket_count: numberText(payload.overdue_ticket_count),
+    pending_ticket_count: formatQuantity(payload.pending_ticket_count),
+    pending_quantity: formatQuantity(payload.pending_quantity),
+    partial_line_count: formatQuantity(payload.partial_line_count),
+    overdue_ticket_count: formatQuantity(payload.overdue_ticket_count),
     overdue: Number(payload.overdue_ticket_count || 0) > 0,
   };
 }
@@ -138,8 +136,10 @@ function decorateTicket(ticket) {
     ...shortageView(ticket),
     status_label: STATUS_LABELS[ticket.status] || ticket.status,
     status_class: statusClass(ticket.status),
-    short_quantity_text: numberText(ticket.short_quantity),
-    remaining_quantity_text: numberText(remainingQuantity(ticket)),
+    declared_quantity_text: formatQuantity(ticket.declared_quantity),
+    received_quantity_text: formatQuantity(ticket.received_quantity),
+    short_quantity_text: formatQuantity(ticket.short_quantity),
+    remaining_quantity_text: formatQuantity(remainingQuantity(ticket)),
     pallet_progress_text: scanProgress(ticket, []).text,
     expected_suffix_text: expectedSuffixText(ticket),
     can_receive: ['EXPECTED', 'PARTIAL'].includes(ticket.status),
@@ -164,7 +164,6 @@ module.exports = {
   compareManifests,
   decorateTicket,
   manifestTimestamp,
-  numberText,
   receiptDraftScope,
   receiptSubmissionScope,
   shortageErrorText,

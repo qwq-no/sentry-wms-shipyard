@@ -26,8 +26,8 @@
       </view>
       <view class="divider"></view>
       <view class="grid-3">
-        <view><view class="label">整票计划</view><view class="value">{{item.declared_quantity}}</view></view>
-        <view><view class="label">已收</view><view class="value">{{item.received_quantity}}</view></view>
+        <view><view class="label">整票计划</view><view class="value">{{item.declared_quantity_text}}</view></view>
+        <view><view class="label">已收</view><view class="value">{{item.received_quantity_text}}</view></view>
         <view><view class="label">剩余应收</view><view class="value">{{item.remaining_quantity_text}}</view></view>
       </view>
       <view class="pallet-progress">{{item.pallet_progress_text}}</view>

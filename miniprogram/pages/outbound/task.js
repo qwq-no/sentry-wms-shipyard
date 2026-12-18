@@ -5,6 +5,7 @@ const {
   normalizeSuffix,
 } = require('../../utils/pallet');
 const { requireSession } = require('../../utils/session');
+const { formatQuantity } = require('../../utils/quantity');
 const {
   clearDraft,
   clearSubmissionKey,
@@ -200,6 +201,7 @@ Page({
       const decoratedTask = {
         ...task,
         suffix_text: (task.expected_tag_suffixes || []).join('、'),
+        planned_quantity_text: formatQuantity(task.planned_quantity),
       };
       this.setData({
         task: decoratedTask,
@@ -713,7 +715,7 @@ Page({
         result.exception_count || released.length || 0,
       );
       const lines = [
-        `扣减 ${result.confirmation.quantity} 件`,
+        `扣减 ${formatQuantity(result.confirmation.quantity, '')} 件`,
         `区域 ${result.confirmation.location_path_snapshot}`,
         `出库单状态 ${result.order.status}`,
       ];

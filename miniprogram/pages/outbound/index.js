@@ -1,6 +1,7 @@
 const { request, upload } = require('../../utils/request');
 const { getApiBase, requireSession } = require('../../utils/session');
 const { formatBeijing } = require('../../utils/time');
+const { formatQuantity } = require('../../utils/quantity');
 const {
   clearSubmissionKey,
   getOrCreateSubmissionKey,
@@ -21,11 +22,6 @@ function statusClass(status) {
   if (status === 'LOADED') return 'chip-success';
   if (['PARTIAL', 'IN_PROGRESS', 'EXCEPTION'].includes(status)) return 'chip-warning';
   return '';
-}
-
-function numberText(value) {
-  const number = Number(value || 0);
-  return Number.isInteger(number) ? String(number) : number.toFixed(3);
 }
 
 function loadingSubmissionScope(session, orderId) {
@@ -55,6 +51,7 @@ function decorateDetail(data) {
     ...task,
     status_label: STATUS_LABELS[task.status] || task.status,
     status_class: statusClass(task.status),
+    planned_quantity_text: formatQuantity(task.planned_quantity),
     suffix_text: (task.expected_tag_suffixes || []).join('、'),
     can_outbound: task.status === 'PENDING',
     batch_text: (task.pallets || [])[0]?.batch_no || '—',
@@ -181,7 +178,7 @@ Page({
         ...item,
         status_label: STATUS_LABELS[item.status] || item.status,
         status_class: statusClass(item.status),
-        progress_text: `${numberText(item.total_fulfilled_quantity)} / ${numberText(item.total_required_quantity)}`,
+        progress_text: `${formatQuantity(item.total_fulfilled_quantity)} / ${formatQuantity(item.total_required_quantity)}`,
       }));
       this.setData({ orders });
       if (this.data.selectedOrder) {

@@ -16,7 +16,7 @@
         <view class="area-value">{{selectedTicket.location_path_snapshot}}</view>
       </view>
       <view class="grid-2">
-        <view><view class="label">整票计划</view><view class="value">{{selectedTicket.declared_quantity}} 件</view></view>
+        <view><view class="label">整票计划</view><view class="value">{{selectedTicket.declared_quantity_text}} 件</view></view>
         <view><view class="label">预计托盘</view><view class="value">{{selectedTicket.expected_pallet_count || '未配置'}}</view></view>
       </view>
       <view class="plan-suffix">
@@ -24,7 +24,7 @@
         <view class="value plan-suffix-value">{{selectedTicket.expected_suffix_text || '未配置'}}</view>
       </view>
       <view class="grid-2 workbench-metrics">
-        <view><view class="label">已收 / 剩余</view><view class="value">{{selectedTicket.received_quantity}} / {{remainingQuantityText}}</view></view>
+        <view><view class="label">已收 / 剩余</view><view class="value">{{selectedTicket.received_quantity_text}} / {{remainingQuantityText}}</view></view>
         <view><view class="label">本次已识别托盘</view><view class="value">{{palletProgressText}}</view></view>
       </view>
 
