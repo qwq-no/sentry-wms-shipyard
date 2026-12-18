@@ -1,0 +1,7 @@
+exit=0
+tables=102
+exception_columns=22
+pallet_new_columns=2
+batch_new_columns=3
+audit_log_fk=0
+allocation_constraint=CHECK (((allocation_type IS NULL) OR (((allocation_type)::text = ANY ((ARRAY['NORMAL'::character varying, 'OVER'::character varying])::text[])) AND (ticket_id IS NOT NULL)) OR (((allocation_type)::text = 'NO_TICKET'::text) AND (ticket_id IS NULL))))

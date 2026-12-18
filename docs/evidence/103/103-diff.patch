@@ -1,0 +1,4199 @@
+diff --git a/api/constants.py b/api/constants.py
+index 9a66a57..b09533a 100644
+--- a/api/constants.py
++++ b/api/constants.py
+@@ -476,12 +476,28 @@ ACTION_SHIPYARD_OUTBOUND_UNLOADED = "SHIPYARD_OUTBOUND_UNLOADED"
+ ACTION_SHIPYARD_OUTBOUND_HANDOVER = "SHIPYARD_OUTBOUND_HANDOVER"
+ SHIPYARD_RECEIPT_BATCH_OPEN = "OPEN"
+ SHIPYARD_RECEIPT_BATCH_VOID = "VOID"
++SHIPYARD_RECEIPT_BATCH_FINALIZED = "FINALIZED"
+ SHIPYARD_RECEIPT_BATCH_SOURCE_MANIFEST = "MANIFEST"
+ SHIPYARD_RECEIPT_BATCH_SOURCE_NO_TICKET = "NO_TICKET"
+ SHIPYARD_INBOUND_SCAN_SCANNED = "SCANNED"
+ SHIPYARD_INBOUND_SCAN_VOID = "VOID"
+ SHIPYARD_INBOUND_SCAN_QUALIFIED = "QUALIFIED"
+ SHIPYARD_INBOUND_SCAN_UNQUALIFIED = "UNQUALIFIED"
++SHIPYARD_INBOUND_ALLOCATION_NORMAL = "NORMAL"
++SHIPYARD_INBOUND_ALLOCATION_OVER = "OVER"
++SHIPYARD_INBOUND_ALLOCATION_NO_TICKET = "NO_TICKET"
++SHIPYARD_INBOUND_EXCEPTION_SHORTAGE = "SHORTAGE"
++SHIPYARD_INBOUND_EXCEPTION_OVER = "OVER"
++SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED = "UNQUALIFIED"
++SHIPYARD_INBOUND_EXCEPTION_NO_TICKET = "NO_TICKET"
++SHIPYARD_INBOUND_EXCEPTION_OPEN = "OPEN"
++SHIPYARD_INBOUND_EXCEPTION_PROCESSED = "PROCESSED"
++SHIPYARD_INBOUND_HANDLING_REPLENISHED = "REPLENISHED"
++SHIPYARD_INBOUND_SUFFIX_IN_STOCK = "IN_STOCK"
++SHIPYARD_INBOUND_SUFFIX_EXCEPTION = "EXCEPTION"
++SHIPYARD_INBOUND_SUFFIX_PENDING = "PENDING"
++SHIPYARD_INBOUND_SUFFIX_OUTBOUND = "OUTBOUND"
++SHIPYARD_INBOUND_SUFFIX_NOT_ARRIVED = "NOT_ARRIVED"
+ 
+ ACTION_SHIPYARD_ACCEPTANCE_SHEET_REVISED = "SHIPYARD_ACCEPTANCE_SHEET_REVISED"
+ ACTION_SHIPYARD_COUNT_CREATED = "SHIPYARD_COUNT_CREATED"
+@@ -512,6 +528,19 @@ ACTION_SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED = (
+ ACTION_SHIPYARD_RECEIPT_BATCH_CREATED = "SHIPYARD_RECEIPT_BATCH_CREATED"
+ ACTION_SHIPYARD_INBOUND_SCAN_CREATED = "SHIPYARD_INBOUND_SCAN_CREATED"
+ ACTION_SHIPYARD_INBOUND_SCAN_UPDATED = "SHIPYARD_INBOUND_SCAN_UPDATED"
++# B103: inbound stage 2 assignment, finalization and exceptions.
++ACTION_SHIPYARD_INBOUND_ASSIGNMENT_UPDATED = (
++    "SHIPYARD_INBOUND_ASSIGNMENT_UPDATED"
++)
++ACTION_SHIPYARD_INBOUND_BATCH_FINALIZED = (
++    "SHIPYARD_INBOUND_BATCH_FINALIZED"
++)
++ACTION_SHIPYARD_INBOUND_EXCEPTION_CREATED = (
++    "SHIPYARD_INBOUND_EXCEPTION_CREATED"
++)
++ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED = (
++    "SHIPYARD_INBOUND_EXCEPTION_UPDATED"
++)
+ 
+ # mig 061: source of truth for the per-page web-admin
+ # permission grid. Keys MATCH the React admin URL slugs so the sidebar
+diff --git a/api/routes/shipyard/__init__.py b/api/routes/shipyard/__init__.py
+index 411f6a7..b95a992 100644
+--- a/api/routes/shipyard/__init__.py
++++ b/api/routes/shipyard/__init__.py
+@@ -79,6 +79,7 @@ from routes.shipyard import (  # noqa: F401
+     counts,
+     formal_outbound,
+     inbound,
++    inbound_stage2,
+     inventory,
+     outbound_reversal,
+     photo_governance,
+diff --git a/api/routes/shipyard/inbound_stage2.py b/api/routes/shipyard/inbound_stage2.py
+new file mode 100644
+index 0000000..2213827
+--- /dev/null
++++ b/api/routes/shipyard/inbound_stage2.py
+@@ -0,0 +1,143 @@
++"""Inbound stage 2 allocation/finalization and ticket suffix status (B103)."""
++
++from __future__ import annotations
++
++from uuid import UUID
++
++from flask import g, jsonify, request
++
++from middleware.auth_middleware import check_warehouse_access, require_auth
++from middleware.auth_middleware import require_admin_or_page_permission
++from middleware.db import with_db
++from schemas.shipyard import AssignInboundScanPalletRequest
++from services.shipyard.inbound_finalization_service import (
++    assign_scan_pallet,
++    finalize_receipt_batch,
++    list_candidates,
++)
++from services.shipyard.inbound_registration_service import get_receipt_batch
++from services.shipyard.inbound_ticket_status_service import list_ticket_status
++from utils.validation import validate_body
++
++from . import require_shipyard_roles, shipyard_bp
++
++STAGE2_EDIT_ROLES = ("SHIPYARD_MANAGER",)
++TICKET_STATUS_ROLES = (
++    "SHIPYARD_MANAGER",
++    "RECEIVER",
++    "OUTBOUND",
++    "VIEWER",
++)
++
++
++def _batch_warehouse_or_response(batch_id):
++    payload = get_receipt_batch(g.db, batch_id=str(batch_id))
++    ok, denied = check_warehouse_access(payload["batch"]["warehouse_id"])
++    if not ok:
++        return None, denied
++    return payload["batch"], None
++
++
++@shipyard_bp.get("/inbound/receipt-batches/<uuid:batch_id>/candidates")
++@require_auth
++@require_shipyard_roles(*STAGE2_EDIT_ROLES)
++@require_admin_or_page_permission("inbound")
++@with_db
++def get_inbound_candidates(batch_id):
++    _batch, denied = _batch_warehouse_or_response(batch_id)
++    if denied is not None:
++        return denied
++    raw_scan_id = (request.args.get("scan_id") or "").strip()
++    scan_id = None
++    if raw_scan_id:
++        try:
++            scan_id = str(UUID(raw_scan_id))
++        except ValueError:
++            return jsonify({"error": "scan_id must be a UUID"}), 400
++    return jsonify(
++        list_candidates(
++            g.db,
++            batch_id=str(batch_id),
++            scan_id=scan_id,
++        )
++    )
++
++
++@shipyard_bp.put(
++    "/inbound/receipt-batches/<uuid:batch_id>/scan-pallets/<uuid:scan_id>/assignment"
++)
++@shipyard_bp.patch(
++    "/inbound/receipt-batches/<uuid:batch_id>/scan-pallets/<uuid:scan_id>/assignment"
++)
++@require_auth
++@require_shipyard_roles(*STAGE2_EDIT_ROLES)
++@require_admin_or_page_permission("inbound")
++@validate_body(AssignInboundScanPalletRequest)
++@with_db
++def assign_inbound_scan_pallet(batch_id, scan_id, validated):
++    _batch, denied = _batch_warehouse_or_response(batch_id)
++    if denied is not None:
++        return denied
++    result = assign_scan_pallet(
++        g.db,
++        batch_id=str(batch_id),
++        scan_id=str(scan_id),
++        changes=validated.model_dump(exclude_unset=True),
++        actor=g.current_user["username"],
++    )
++    return jsonify(result)
++
++
++@shipyard_bp.post("/inbound/receipt-batches/<uuid:batch_id>/finalize")
++@require_auth
++@require_shipyard_roles(*STAGE2_EDIT_ROLES)
++@require_admin_or_page_permission("inbound")
++@with_db
++def finalize_inbound_receipt_batch(batch_id):
++    _batch, denied = _batch_warehouse_or_response(batch_id)
++    if denied is not None:
++        return denied
++    return jsonify(
++        finalize_receipt_batch(
++            g.db,
++            batch_id=str(batch_id),
++            actor=g.current_user["username"],
++        )
++    )
++
++
++@shipyard_bp.get("/inbound/ticket-status")
++@require_auth
++@require_shipyard_roles(*TICKET_STATUS_ROLES)
++@with_db
++def get_inbound_ticket_status():
++    try:
++        warehouse_id = int(request.args.get("warehouse_id", ""))
++    except (TypeError, ValueError):
++        return jsonify({"error": "invalid_warehouse_id"}), 400
++    ok, denied = check_warehouse_access(warehouse_id)
++    if not ok:
++        return denied
++
++    try:
++        limit = int(request.args.get("limit", "50"))
++    except (TypeError, ValueError):
++        return jsonify({"error": "invalid_limit"}), 400
++    if limit < 1 or limit > 200:
++        return jsonify({"error": "invalid_limit"}), 400
++    try:
++        offset = int(request.args.get("offset", "0"))
++    except (TypeError, ValueError):
++        return jsonify({"error": "invalid_offset"}), 400
++    if offset < 0:
++        return jsonify({"error": "invalid_offset"}), 400
++    q = (request.args.get("q") or "").strip() or None
++    return jsonify(
++        list_ticket_status(
++            g.db,
++            warehouse_id=warehouse_id,
++            q=q,
++            limit=limit,
++            offset=offset,
++        )
++    )
+diff --git a/api/schemas/shipyard.py b/api/schemas/shipyard.py
+index c70ddf1..f9c9222 100644
+--- a/api/schemas/shipyard.py
++++ b/api/schemas/shipyard.py
+@@ -868,3 +868,42 @@ class UpdateInboundScanPalletRequest(BaseModel):
+         if not self.model_fields_set:
+             raise ValueError("至少提供一个要修改的字段")
+         return self
++
++
++class AssignInboundScanPalletRequest(BaseModel):
++    """Stage 2 allocation/classification for one scan pallet (B103).
++
++    Only supplied keys change. ``allocation_type`` must be NORMAL, OVER or
++    NO_TICKET; NORMAL/OVER require ``ticket_id`` and NO_TICKET clears it.
++    """
++
++    model_config = ConfigDict(extra="forbid")
++
++    ticket_id: UUID | None = None
++    allocation_type: Literal["NORMAL", "OVER", "NO_TICKET"] | None = None
++    quality_status: Literal["QUALIFIED", "UNQUALIFIED"] | None = None
++    quality_reason: str | None = Field(None, max_length=500)
++    actual_quantity: int | None = Field(None, gt=0)
++    physical_bin_id: int | None = Field(None, gt=0)
++    note: str | None = Field(None, max_length=500)
++    change_reason: str | None = Field(None, max_length=500)
++
++    @field_validator(
++        "quality_reason",
++        "note",
++        "change_reason",
++    )
++    @classmethod
++    def strip_optional_stage2_text(cls, value: str | None) -> str | None:
++        if value is None:
++            return None
++        cleaned = value.strip()
++        return cleaned or None
++
++    @model_validator(mode="after")
++    def require_change(self):
++        if not self.model_fields_set:
++            raise ValueError("至少提供一个要修改的字段")
++        if "allocation_type" in self.model_fields_set and self.allocation_type is None:
++            raise ValueError("allocation_type 不能为空")
++        return self
+diff --git a/api/services/shipyard/errors.py b/api/services/shipyard/errors.py
+index ffc4c77..2732e69 100644
+--- a/api/services/shipyard/errors.py
++++ b/api/services/shipyard/errors.py
+@@ -363,3 +363,15 @@ class InboundScanStateError(ShipyardStateError):
+     """Stage 1 scan cannot be changed once its batch is void/frozen (B101)."""
+ 
+     code = "inbound_scan_state_conflict"
++
++
++class InboundBatchFinalizedError(ShipyardStateError):
++    """Batch was already finalized; assignment cannot change it (B103)."""
++
++    code = "inbound_batch_finalized"
++
++
++class InvalidWarehouseError(ShipyardValidationError):
++    """Read-only ticket-status query received a missing/inactive warehouse."""
++
++    code = "invalid_warehouse_id"
+diff --git a/api/services/shipyard/inbound_finalization_service.py b/api/services/shipyard/inbound_finalization_service.py
+new file mode 100644
+index 0000000..bc50af0
+--- /dev/null
++++ b/api/services/shipyard/inbound_finalization_service.py
+@@ -0,0 +1,1472 @@
++"""Inbound stage 2: allocation, exceptions and batch finalization (B103)."""
++
++from __future__ import annotations
++
++import json
++from datetime import datetime, timezone
++from decimal import Decimal
++from typing import Any
++
++from psycopg2.extras import Json
++from sqlalchemy import text
++
++from constants import (
++    ACTION_SHIPYARD_INBOUND_ASSIGNMENT_UPDATED,
++    ACTION_SHIPYARD_INBOUND_BATCH_FINALIZED,
++    ACTION_SHIPYARD_INBOUND_EXCEPTION_CREATED,
++    ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED,
++    SHIPYARD_INBOUND_ALLOCATION_NO_TICKET,
++    SHIPYARD_INBOUND_ALLOCATION_NORMAL,
++    SHIPYARD_INBOUND_ALLOCATION_OVER,
++    SHIPYARD_INBOUND_EXCEPTION_NO_TICKET,
++    SHIPYARD_INBOUND_EXCEPTION_OPEN,
++    SHIPYARD_INBOUND_EXCEPTION_OVER,
++    SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++    SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++    SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED,
++    SHIPYARD_INBOUND_HANDLING_REPLENISHED,
++    SHIPYARD_INBOUND_SCAN_QUALIFIED,
++    SHIPYARD_INBOUND_SCAN_SCANNED,
++    SHIPYARD_INBOUND_SCAN_UNQUALIFIED,
++    SHIPYARD_INBOUND_SCAN_VOID,
++    SHIPYARD_LEDGER_RECEIPT,
++    SHIPYARD_PALLET_STORED,
++    SHIPYARD_RECEIPT_BATCH_FINALIZED,
++    SHIPYARD_RECEIPT_BATCH_OPEN,
++    SHIPYARD_RECEIPT_BATCH_VOID,
++    SHIPYARD_SHORTAGE_IN_TRANSIT,
++    SHIPYARD_SHORTAGE_NONE,
++    SHIPYARD_SHORTAGE_PARTIAL_REPLENISHMENT,
++    SHIPYARD_SHORTAGE_PENDING_REPORT,
++    SHIPYARD_SHORTAGE_REPLENISHED,
++    SHIPYARD_SHORTAGE_REPORTED,
++    SHIPYARD_TICKET_ALLOCATED,
++    SHIPYARD_TICKET_CANCELLED,
++    SHIPYARD_TICKET_EXCEPTION,
++    SHIPYARD_TICKET_EXPECTED,
++    SHIPYARD_TICKET_IN_STOCK,
++    SHIPYARD_TICKET_OUTBOUND,
++    SHIPYARD_TICKET_PARTIAL,
++    SHIPYARD_TICKET_QUARANTINED,
++)
++from services.audit_service import write_audit_log
++from services.shipyard.errors import (
++    InboundBatchFinalizedError,
++    InboundScanNotFoundError,
++    InboundScanStateError,
++    ReceiptBatchNotFoundError,
++    ShipyardValidationError,
++    TicketNotFoundError,
++    TicketStateError,
++)
++from services.shipyard.inbound_registration_service import (
++    _location_path,
++    load_scan_payload,
++)
++
++_ALLOCATION_TYPES = {
++    SHIPYARD_INBOUND_ALLOCATION_NORMAL,
++    SHIPYARD_INBOUND_ALLOCATION_OVER,
++    SHIPYARD_INBOUND_ALLOCATION_NO_TICKET,
++}
++_QUALITY_STATUSES = {
++    SHIPYARD_INBOUND_SCAN_QUALIFIED,
++    SHIPYARD_INBOUND_SCAN_UNQUALIFIED,
++}
++_BLOCKED_TICKET_STATUSES = {
++    SHIPYARD_TICKET_ALLOCATED,
++    SHIPYARD_TICKET_OUTBOUND,
++    SHIPYARD_TICKET_CANCELLED,
++    SHIPYARD_TICKET_QUARANTINED,
++}
++_EDITABLE_ASSIGNMENT_FIELDS = {
++    "ticket_id", "allocation_type", "quality_status", "quality_reason",
++    "actual_quantity", "physical_bin_id", "note", "change_reason",
++}
++_CANDIDATE_FIELDS = (
++    "manufacturer_name", "ship_no", "engineering_no",
++    "production_drawing_no", "material_code", "item_name", "item_spec",
++)
++_QUANTUM = Decimal("0.001")
++
++_BATCH_SELECT = """
++    SELECT b.batch_id, b.warehouse_id, b.manifest_id, b.source, b.status,
++           b.delivery_note_no, b.arrival_date, b.created_by, b.created_at,
++           b.finalized_at, b.finalized_by, b.finalization_result,
++           m.manifest_no
++      FROM shipyard_receipt_batches b
++      LEFT JOIN shipyard_inbound_manifests m
++        ON m.manifest_id = b.manifest_id
++     WHERE b.batch_id = :batch_id
++"""
++
++_SCAN_SELECT = """
++    SELECT s.scan_id, s.batch_id, s.warehouse_id, s.ticket_id,
++           s.allocation_type, s.tag_suffix, s.actual_quantity,
++           s.quality_status, s.quality_reason, s.quality_source,
++           s.photo_id, s.recognition_id, s.status, s.note,
++           s.scanned_by, s.scanned_at, s.physical_bin_id,
++           r.fields AS recognition_fields,
++           b.bin_code, z.zone_code, z.zone_name
++      FROM shipyard_inbound_scan_pallets s
++      JOIN shipyard_label_recognitions r
++        ON r.recognition_id = s.recognition_id
++      LEFT JOIN bins b ON b.bin_id = s.physical_bin_id
++      LEFT JOIN zones z ON z.zone_id = b.zone_id
++"""
++
++_TICKET_SELECT = """
++    SELECT t.ticket_id, t.ticket_no, t.inbound_line_id, t.declared_quantity,
++           t.received_quantity, t.on_hand_quantity, t.expected_tag_suffixes,
++           t.expected_pallet_count, t.assigned_bin_id,
++           t.location_path_snapshot, t.status, t.shortage_status,
++           t.split_from_ticket_id, t.part_index,
++           l.ship_no, l.engineering_no, l.production_drawing_no,
++           l.manufacturer_name, l.material_code, l.item_name, l.item_spec,
++           m.manifest_id, m.warehouse_id
++      FROM shipyard_cargo_tickets t
++      JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++      JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
++     WHERE t.ticket_id = :ticket_id
++"""
++
++
++def _iso(value: Any) -> str | None:
++    if value is None:
++        return None
++    if isinstance(value, datetime):
++        return value.isoformat()
++    return str(value)
++
++
++def _decimal(value: Any) -> Decimal:
++    if value is None:
++        return Decimal("0")
++    return Decimal(str(value))
++
++
++def _decimal_text(value: Any) -> str:
++    if value is None:
++        return "0.000"
++    return format(_decimal(value).quantize(_QUANTUM), ".3f")
++
++
++def _load_batch(db, *, batch_id: str, for_update: bool = False):
++    lock = " FOR UPDATE OF b" if for_update else ""
++    row = db.execute(text(_BATCH_SELECT + lock), {"batch_id": batch_id}).fetchone()
++    if row is None:
++        raise ReceiptBatchNotFoundError("收货批次不存在")
++    return row
++
++
++def _load_scan(db, *, batch_id: str, scan_id: str, for_update: bool = False):
++    lock = " FOR UPDATE OF s" if for_update else ""
++    row = db.execute(
++        text(
++            _SCAN_SELECT
++            + " WHERE s.scan_id = :scan_id AND s.batch_id = :batch_id"
++            + lock
++        ),
++        {"scan_id": scan_id, "batch_id": batch_id},
++    ).fetchone()
++    return dict(row._mapping) if row is not None else None
++
++
++def _load_scan_rows(db, *, batch_id: str, for_update: bool = False) -> list[dict[str, Any]]:
++    lock = " FOR UPDATE OF s" if for_update else ""
++    rows = db.execute(
++        text(
++            _SCAN_SELECT
++            + " WHERE s.batch_id = :batch_id ORDER BY s.scanned_at, s.scan_id"
++            + lock
++        ),
++        {"batch_id": batch_id},
++    ).fetchall()
++    return [dict(row._mapping) for row in rows]
++
++
++def _load_ticket(db, *, ticket_id: str, for_update: bool = False):
++    lock = " FOR UPDATE OF t" if for_update else ""
++    row = db.execute(
++        text(_TICKET_SELECT + lock),
++        {"ticket_id": ticket_id},
++    ).fetchone()
++    return dict(row._mapping) if row is not None else None
++
++
++def _validate_ticket_for_batch(batch, ticket: dict[str, Any]) -> None:
++    if batch.manifest_id is None:
++        raise ShipyardValidationError(
++            "无票批次不能关联票货",
++            {"ticket_id": str(ticket["ticket_id"])},
++        )
++    if str(ticket["manifest_id"]) != str(batch.manifest_id):
++        raise ShipyardValidationError(
++            "票货不属于当前批次的入库清单",
++            {
++                "ticket_id": str(ticket["ticket_id"]),
++                "manifest_id": str(batch.manifest_id),
++            },
++        )
++    if int(ticket["warehouse_id"]) != int(batch.warehouse_id):
++        raise ShipyardValidationError(
++            "票货不属于当前仓库",
++            {"ticket_id": str(ticket["ticket_id"])},
++        )
++
++
++def _ensure_ticket_assignable(ticket: dict[str, Any]) -> None:
++    if (
++        ticket["status"] in _BLOCKED_TICKET_STATUSES
++        or ticket["split_from_ticket_id"] is not None
++    ):
++        raise TicketStateError(
++            "票货当前状态不允许入库分配/最终入账",
++            {
++                "ticket_id": str(ticket["ticket_id"]),
++                "status": ticket["status"],
++            },
++        )
++
++
++def _validate_ticket_reference(db, *, batch, ticket_id: str | None) -> dict[str, Any] | None:
++    if ticket_id is None:
++        return None
++    ticket = _load_ticket(db, ticket_id=ticket_id)
++    if ticket is None:
++        raise TicketNotFoundError("票货不存在")
++    _validate_ticket_for_batch(batch, ticket)
++    _ensure_ticket_assignable(ticket)
++    return ticket
++
++
++def _active_bin(db, *, warehouse_id: int, bin_id: int | None):
++    if bin_id is None:
++        return None
++    row = db.execute(
++        text(
++            """
++            SELECT b.bin_id, b.bin_code, b.warehouse_id,
++                   z.zone_code, z.zone_name
++              FROM bins b
++              JOIN zones z ON z.zone_id = b.zone_id
++             WHERE b.bin_id = :bin_id
++               AND b.warehouse_id = :warehouse_id
++               AND COALESCE(b.is_active, TRUE) = TRUE
++               AND COALESCE(z.is_active, TRUE) = TRUE
++            """
++        ),
++        {"bin_id": bin_id, "warehouse_id": warehouse_id},
++    ).fetchone()
++    if row is None:
++        raise ShipyardValidationError(
++            "physical_bin_id 必须是当前仓库启用的库位",
++            {"physical_bin_id": bin_id, "warehouse_id": warehouse_id},
++        )
++    return row
++
++
++def _require_positive_int(value: Any, field: str) -> int:
++    try:
++        quantity = int(value)
++    except (TypeError, ValueError):
++        raise ShipyardValidationError(
++            f"{field} 必须是正整数", {field: value}
++        ) from None
++    if quantity <= 0:
++        raise ShipyardValidationError(
++            f"{field} 必须是正整数", {field: value}
++        )
++    return quantity
++
++
++def _normalize_quality(value: str | None) -> str:
++    status = (value or "").strip().upper()
++    if status not in _QUALITY_STATUSES:
++        raise ShipyardValidationError(
++            "quality_status 必须是 QUALIFIED 或 UNQUALIFIED",
++            {"quality_status": value},
++        )
++    return status
++
++
++def list_candidates(db, *, batch_id: str, scan_id: str | None = None) -> dict[str, Any]:
++    """Return manifest tickets ranked by feature matches, never auto-picked."""
++
++    batch = _load_batch(db, batch_id=batch_id)
++    scan = None
++    if scan_id is not None:
++        scan = _load_scan(db, batch_id=batch_id, scan_id=scan_id)
++        if scan is None:
++            raise InboundScanNotFoundError("扫描记录不存在")
++    if batch.manifest_id is None:
++        return {
++            "batch_id": str(batch.batch_id),
++            "scan_id": str(scan["scan_id"]) if scan else None,
++            "candidates": [],
++            "total": 0,
++        }
++
++    rows = db.execute(
++        text(
++            """
++            SELECT t.ticket_id, t.ticket_no, t.declared_quantity,
++                   t.received_quantity, t.on_hand_quantity,
++                   GREATEST(t.declared_quantity - t.received_quantity, 0)
++                       AS shortage_quantity,
++                   t.expected_tag_suffixes, t.status, t.shortage_status,
++                   l.ship_no, l.engineering_no, l.production_drawing_no,
++                   l.manufacturer_name, l.material_code,
++                   l.item_name, l.item_spec
++              FROM shipyard_cargo_tickets t
++              JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++              JOIN shipyard_inbound_manifests m
++                ON m.manifest_id = l.manifest_id
++             WHERE m.manifest_id = :manifest_id
++               AND m.warehouse_id = :warehouse_id
++             ORDER BY t.ticket_no, t.ticket_id
++            """
++        ),
++        {
++            "manifest_id": str(batch.manifest_id),
++            "warehouse_id": int(batch.warehouse_id),
++        },
++    ).fetchall()
++    scan_fields = dict(scan.get("recognition_fields") or {}) if scan else {}
++    candidates: list[dict[str, Any]] = []
++    for row in rows:
++        matched: list[str] = []
++        for field in _CANDIDATE_FIELDS:
++            scan_value = str(scan_fields.get(field) or "").strip().casefold()
++            ticket_value = str(row._mapping[field] or "").strip().casefold()
++            if scan_value and ticket_value and scan_value == ticket_value:
++                matched.append(field)
++        candidates.append(
++            {
++                "ticket_id": str(row.ticket_id),
++                "ticket_no": row.ticket_no,
++                "ship_no": row.ship_no,
++                "engineering_no": row.engineering_no,
++                "production_drawing_no": row.production_drawing_no,
++                "manufacturer_name": row.manufacturer_name,
++                "material_code": row.material_code,
++                "item_name": row.item_name,
++                "item_spec": row.item_spec,
++                "declared_quantity": _decimal_text(row.declared_quantity),
++                "received_quantity": _decimal_text(row.received_quantity),
++                "on_hand_quantity": _decimal_text(row.on_hand_quantity),
++                "shortage_quantity": _decimal_text(row.shortage_quantity),
++                "expected_tag_suffixes": list(row.expected_tag_suffixes or []),
++                "status": row.status,
++                "shortage_status": row.shortage_status,
++                "match_fields": matched,
++                "match_score": len(matched),
++                "is_match": bool(matched),
++            }
++        )
++    candidates.sort(
++        key=lambda item: (
++            -int(item["match_score"]),
++            str(item["ticket_no"]),
++            str(item["ticket_id"]),
++        )
++    )
++    return {
++        "batch_id": str(batch.batch_id),
++        "scan_id": str(scan["scan_id"]) if scan else None,
++        "candidates": candidates,
++        "total": len(candidates),
++    }
++
++
++def assign_scan_pallet(
++    db,
++    *,
++    batch_id: str,
++    scan_id: str,
++    changes: dict[str, Any],
++    actor: str,
++) -> dict[str, Any]:
++    """Apply a stage 2 allocation/reclassification and audit old/new values."""
++
++    batch = _load_batch(db, batch_id=batch_id, for_update=True)
++    if batch.status == SHIPYARD_RECEIPT_BATCH_FINALIZED:
++        raise InboundBatchFinalizedError(
++            "收货批次已最终入账，不能修改分配",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++    if batch.status != SHIPYARD_RECEIPT_BATCH_OPEN:
++        raise InboundScanStateError(
++            "收货批次已作废，不能修改分配",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++    scan = _load_scan(db, batch_id=batch_id, scan_id=scan_id, for_update=True)
++    if scan is None:
++        raise InboundScanNotFoundError("扫描记录不存在")
++    if scan["status"] != SHIPYARD_INBOUND_SCAN_SCANNED:
++        raise InboundScanStateError(
++            "扫描记录已作废，不能修改分配",
++            {"scan_id": scan_id, "status": scan["status"]},
++        )
++    provided = {key for key in changes if key in _EDITABLE_ASSIGNMENT_FIELDS}
++    if not provided:
++        raise ShipyardValidationError("至少提供一个要修改的字段")
++
++    old = {
++        "ticket_id": str(scan["ticket_id"]) if scan["ticket_id"] else None,
++        "allocation_type": scan["allocation_type"],
++        "quality_status": scan["quality_status"],
++        "quality_reason": scan["quality_reason"],
++        "actual_quantity": int(scan["actual_quantity"]),
++        "physical_bin_id": scan["physical_bin_id"],
++        "note": scan["note"],
++    }
++    new = dict(old)
++    if "allocation_type" in provided:
++        allocation_type = changes["allocation_type"]
++        if allocation_type not in _ALLOCATION_TYPES:
++            raise ShipyardValidationError(
++                "allocation_type 必须是 NORMAL、OVER 或 NO_TICKET",
++                {"allocation_type": allocation_type},
++            )
++        new["allocation_type"] = allocation_type
++    if "ticket_id" in provided:
++        raw_ticket_id = changes["ticket_id"]
++        new["ticket_id"] = str(raw_ticket_id) if raw_ticket_id else None
++
++    if new["allocation_type"] == SHIPYARD_INBOUND_ALLOCATION_NO_TICKET:
++        if "ticket_id" in provided and changes["ticket_id"] is not None:
++            raise ShipyardValidationError(
++                "NO_TICKET 分类不能指定票货",
++                {"ticket_id": str(changes["ticket_id"])},
++            )
++        new["ticket_id"] = None
++    elif new["allocation_type"] in (
++        SHIPYARD_INBOUND_ALLOCATION_NORMAL,
++        SHIPYARD_INBOUND_ALLOCATION_OVER,
++    ):
++        if new["ticket_id"] is None:
++            raise ShipyardValidationError(
++                "NORMAL/OVER 分类必须指定票货",
++                {"allocation_type": new["allocation_type"]},
++            )
++    if new["ticket_id"] is not None:
++        _validate_ticket_reference(db, batch=batch, ticket_id=new["ticket_id"])
++    if "quality_status" in provided:
++        new["quality_status"] = _normalize_quality(changes["quality_status"])
++    if "quality_reason" in provided:
++        reason = (changes["quality_reason"] or "").strip() or None
++        if len(reason or "") > 500:
++            raise ShipyardValidationError("quality_reason 不能超过 500 个字符")
++        new["quality_reason"] = reason
++    if "actual_quantity" in provided:
++        new["actual_quantity"] = _require_positive_int(
++            changes["actual_quantity"], "actual_quantity"
++        )
++    if "physical_bin_id" in provided:
++        raw_bin = changes["physical_bin_id"]
++        if raw_bin is not None:
++            _active_bin(
++                db,
++                warehouse_id=int(batch.warehouse_id),
++                bin_id=int(raw_bin),
++            )
++        new["physical_bin_id"] = raw_bin
++    if "note" in provided:
++        note = (changes["note"] or "").strip() or None
++        if len(note or "") > 500:
++            raise ShipyardValidationError("note 不能超过 500 个字符")
++        new["note"] = note
++    change_reason = None
++    if "change_reason" in provided:
++        change_reason = (changes["change_reason"] or "").strip() or None
++        if len(change_reason or "") > 500:
++            raise ShipyardValidationError("change_reason 不能超过 500 个字符")
++
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_inbound_scan_pallets
++               SET ticket_id = :ticket_id,
++                   allocation_type = :allocation_type,
++                   quality_status = :quality_status,
++                   quality_reason = :quality_reason,
++                   actual_quantity = :actual_quantity,
++                   physical_bin_id = :physical_bin_id,
++                   note = :note
++             WHERE scan_id = :scan_id
++               AND batch_id = :batch_id
++            """
++        ),
++        {**new, "scan_id": scan_id, "batch_id": batch_id},
++    )
++    changed_fields = [key for key in old if old.get(key) != new.get(key)]
++    write_audit_log(
++        db,
++        action_type=ACTION_SHIPYARD_INBOUND_ASSIGNMENT_UPDATED,
++        entity_type="shipyard_inbound_scan_pallet",
++        entity_id=0,
++        user_id=actor,
++        warehouse_id=int(batch.warehouse_id),
++        details={
++            "scan_id": scan_id,
++            "batch_id": batch_id,
++            "allocation_type_before": old["allocation_type"],
++            "allocation_type_after": new["allocation_type"],
++            "ticket_id_before": old["ticket_id"],
++            "ticket_id_after": new["ticket_id"],
++            "actual_quantity_before": old["actual_quantity"],
++            "actual_quantity_after": new["actual_quantity"],
++            "quality_status_before": old["quality_status"],
++            "quality_status_after": new["quality_status"],
++            "quality_reason_before": old["quality_reason"],
++            "quality_reason_after": new["quality_reason"],
++            "physical_bin_id_before": old["physical_bin_id"],
++            "physical_bin_id_after": new["physical_bin_id"],
++            "note_before": old["note"],
++            "note_after": new["note"],
++            "change_reason": change_reason,
++            "changed_fields": changed_fields,
++        },
++    )
++    db.commit()
++    return {"scan_pallet": load_scan_payload(db, scan_id=scan_id)}
++
++
++def _scan_outcome(scan: dict[str, Any]) -> str:
++    allocation = scan["allocation_type"]
++    if allocation == SHIPYARD_INBOUND_ALLOCATION_NO_TICKET:
++        return SHIPYARD_INBOUND_EXCEPTION_NO_TICKET
++    if scan["quality_status"] == SHIPYARD_INBOUND_SCAN_UNQUALIFIED:
++        return SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED
++    if allocation == SHIPYARD_INBOUND_ALLOCATION_OVER:
++        return SHIPYARD_INBOUND_EXCEPTION_OVER
++    return SHIPYARD_INBOUND_ALLOCATION_NORMAL
++
++
++def _shortage_status_after_receipt(
++    *,
++    current_status: str,
++    previous_received: Decimal,
++    new_received: Decimal,
++    declared_quantity: Decimal,
++) -> str:
++    if new_received >= declared_quantity:
++        if previous_received == 0:
++            return SHIPYARD_SHORTAGE_NONE
++        return SHIPYARD_SHORTAGE_REPLENISHED
++    if current_status in (
++        SHIPYARD_SHORTAGE_REPORTED,
++        SHIPYARD_SHORTAGE_IN_TRANSIT,
++    ):
++        return SHIPYARD_SHORTAGE_PARTIAL_REPLENISHMENT
++    if current_status == SHIPYARD_SHORTAGE_PARTIAL_REPLENISHMENT:
++        return current_status
++    return SHIPYARD_SHORTAGE_PENDING_REPORT
++
++
++def _insert_exception(
++    db,
++    *,
++    batch,
++    scan: dict[str, Any] | None,
++    exception_type: str,
++    ticket_id: str | None,
++    quantity: Any,
++    actual_quantity: int | None,
++    quality_status: str | None,
++    bin_id: int | None,
++    location_path: str | None,
++    no_ticket_group_id: str | None,
++    handling_method: str | None,
++    note: str | None,
++    actor: str,
++) -> str:
++    row = db.execute(
++        text(
++            """
++            INSERT INTO shipyard_inbound_exceptions
++                (batch_id, warehouse_id, exception_type, ticket_id,
++                 scan_pallet_id, no_ticket_group_id, tag_suffix,
++                 actual_quantity, quantity, quality_status,
++                 location_bin_id, location_path_snapshot, status,
++                 handling_method, note, created_by)
++            VALUES
++                (:batch_id, :warehouse_id, :exception_type, :ticket_id,
++                 :scan_pallet_id, :no_ticket_group_id, :tag_suffix,
++                 :actual_quantity, :quantity, :quality_status,
++                 :location_bin_id, :location_path_snapshot, :status,
++                 :handling_method, :note, :created_by)
++            RETURNING exception_id
++            """
++        ),
++        {
++            "batch_id": str(batch.batch_id),
++            "warehouse_id": int(batch.warehouse_id),
++            "exception_type": exception_type,
++            "ticket_id": ticket_id,
++            "scan_pallet_id": str(scan["scan_id"]) if scan else None,
++            "no_ticket_group_id": no_ticket_group_id,
++            "tag_suffix": scan["tag_suffix"] if scan else None,
++            "actual_quantity": actual_quantity,
++            "quantity": quantity,
++            "quality_status": quality_status,
++            "location_bin_id": bin_id,
++            "location_path_snapshot": location_path,
++            "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++            "handling_method": handling_method,
++            "note": note,
++            "created_by": actor,
++        },
++    ).fetchone()
++    exception_id = str(row.exception_id)
++    audit_id = write_audit_log(
++        db,
++        action_type=ACTION_SHIPYARD_INBOUND_EXCEPTION_CREATED,
++        entity_type="shipyard_inbound_exception",
++        entity_id=0,
++        user_id=actor,
++        warehouse_id=int(batch.warehouse_id),
++        details={
++            "exception_id": exception_id,
++            "batch_id": str(batch.batch_id),
++            "exception_type": exception_type,
++            "ticket_id": ticket_id,
++            "scan_pallet_id": str(scan["scan_id"]) if scan else None,
++            "quantity": _decimal_text(quantity),
++            "no_ticket_group_id": no_ticket_group_id,
++        },
++    )
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_inbound_exceptions
++               SET audit_log_id = :audit_log_id
++             WHERE exception_id = :exception_id
++            """
++        ),
++        {"audit_log_id": audit_id, "exception_id": exception_id},
++    )
++    return exception_id
++
++
++def _exception_payload(row) -> dict[str, Any]:
++    return {
++        "exception_id": str(row.exception_id),
++        "batch_id": str(row.batch_id),
++        "warehouse_id": row.warehouse_id,
++        "exception_type": row.exception_type,
++        "status": row.status,
++        "ticket_id": str(row.ticket_id) if row.ticket_id else None,
++        "scan_pallet_id": (
++            str(row.scan_pallet_id) if row.scan_pallet_id else None
++        ),
++        "no_ticket_group_id": (
++            str(row.no_ticket_group_id) if row.no_ticket_group_id else None
++        ),
++        "tag_suffix": row.tag_suffix,
++        "actual_quantity": row.actual_quantity,
++        "quantity": _decimal_text(row.quantity),
++        "quality_status": row.quality_status,
++        "location_bin_id": row.location_bin_id,
++        "location_path": row.location_path_snapshot,
++        "handling_method": row.handling_method,
++        "note": row.note,
++        "created_by": row.created_by,
++        "created_at": _iso(row.created_at),
++        "processed_by": row.processed_by,
++        "processed_at": _iso(row.processed_at),
++        "audit_log_id": row.audit_log_id,
++    }
++
++
++def _load_exception(db, exception_id: str) -> dict[str, Any]:
++    row = db.execute(
++        text(
++            """
++            SELECT exception_id, batch_id, warehouse_id, exception_type,
++                   status, ticket_id, scan_pallet_id, no_ticket_group_id,
++                   tag_suffix, actual_quantity, quantity, quality_status,
++                   location_bin_id, location_path_snapshot,
++                   handling_method, note, created_by, created_at,
++                   processed_by, processed_at, audit_log_id
++              FROM shipyard_inbound_exceptions
++             WHERE exception_id = :exception_id
++            """
++        ),
++        {"exception_id": exception_id},
++    ).fetchone()
++    return _exception_payload(row)
++
++
++def _load_ticket_result(db, ticket_id: str) -> dict[str, Any]:
++    row = db.execute(
++        text(
++            """
++            SELECT ticket_id, ticket_no, declared_quantity,
++                   received_quantity, on_hand_quantity,
++                   GREATEST(declared_quantity - received_quantity, 0)
++                       AS shortage_quantity,
++                   status, shortage_status, assigned_bin_id,
++                   location_path_snapshot
++              FROM shipyard_cargo_tickets
++             WHERE ticket_id = :ticket_id
++            """
++        ),
++        {"ticket_id": ticket_id},
++    ).fetchone()
++    return {
++        "ticket_id": str(row.ticket_id),
++        "ticket_no": row.ticket_no,
++        "declared_quantity": _decimal_text(row.declared_quantity),
++        "received_quantity": _decimal_text(row.received_quantity),
++        "on_hand_quantity": _decimal_text(row.on_hand_quantity),
++        "shortage_quantity": _decimal_text(row.shortage_quantity),
++        "status": row.status,
++        "shortage_status": row.shortage_status,
++        "assigned_bin_id": row.assigned_bin_id,
++        "location_path": row.location_path_snapshot,
++    }
++
++
++def _load_pallet_result(db, pallet_id: str) -> dict[str, Any]:
++    row = db.execute(
++        text(
++            """
++            SELECT p.pallet_id, p.ticket_id, p.tag_suffix,
++                   p.actual_quantity, p.scan_pallet_id, p.status,
++                   p.received_at, p.label_fields, rp.receipt_id
++              FROM shipyard_pallet_units p
++              LEFT JOIN shipyard_receipt_pallets rp
++                ON rp.pallet_id = p.pallet_id
++             WHERE p.pallet_id = :pallet_id
++            """
++        ),
++        {"pallet_id": pallet_id},
++    ).fetchone()
++    return {
++        "pallet_id": str(row.pallet_id),
++        "ticket_id": str(row.ticket_id),
++        "tag_suffix": row.tag_suffix,
++        "actual_quantity": row.actual_quantity,
++        "scan_pallet_id": (
++            str(row.scan_pallet_id) if row.scan_pallet_id else None
++        ),
++        "status": row.status,
++        "receipt_id": str(row.receipt_id) if row.receipt_id else None,
++        "received_at": _iso(row.received_at),
++        "label_fields": dict(row.label_fields or {}),
++    }
++
++
++def _load_receipt_result(db, receipt_id: str) -> dict[str, Any]:
++    row = db.execute(
++        text(
++            """
++            SELECT receipt_id, ticket_id, idempotency_key,
++                   previous_received_quantity, received_quantity,
++                   balance_after, resulting_ticket_status,
++                   bin_id, location_path_snapshot, received_by,
++                   received_at
++              FROM shipyard_receipts
++             WHERE receipt_id = :receipt_id
++            """
++        ),
++        {"receipt_id": receipt_id},
++    ).fetchone()
++    return {
++        "receipt_id": str(row.receipt_id),
++        "ticket_id": str(row.ticket_id),
++        "idempotency_key": row.idempotency_key,
++        "previous_received_quantity": _decimal_text(
++            row.previous_received_quantity
++        ),
++        "received_quantity": _decimal_text(row.received_quantity),
++        "balance_after": _decimal_text(row.balance_after),
++        "resulting_ticket_status": row.resulting_ticket_status,
++        "bin_id": row.bin_id,
++        "location_path": row.location_path_snapshot,
++        "received_by": row.received_by,
++        "received_at": _iso(row.received_at),
++    }
++
++
++def _batch_result_payload(batch, *, scan_count: int, finalized_at: str, actor: str) -> dict[str, Any]:
++    return {
++        "batch_id": str(batch.batch_id),
++        "warehouse_id": int(batch.warehouse_id),
++        "manifest_id": str(batch.manifest_id) if batch.manifest_id else None,
++        "manifest_no": batch.manifest_no,
++        "source": batch.source,
++        "status": SHIPYARD_RECEIPT_BATCH_FINALIZED,
++        "delivery_note_no": batch.delivery_note_no,
++        "arrival_date": (
++            batch.arrival_date.isoformat() if batch.arrival_date else None
++        ),
++        "created_by": batch.created_by,
++        "created_at": _iso(batch.created_at),
++        "scan_pallet_count": scan_count,
++        "finalized": True,
++        "finalized_at": finalized_at,
++        "finalized_by": actor,
++    }
++
++
++def finalize_receipt_batch(db, *, batch_id: str, actor: str) -> dict[str, Any]:
++    """Finalize a whole batch exactly once; repeated calls return the snapshot."""
++
++    batch = _load_batch(db, batch_id=batch_id, for_update=True)
++    if batch.status == SHIPYARD_RECEIPT_BATCH_FINALIZED:
++        stored = batch.finalization_result
++        if isinstance(stored, str):
++            stored = json.loads(stored)
++        if stored is not None:
++            return stored
++        raise InboundBatchFinalizedError(
++            "收货批次已最终入账",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++    if batch.status == SHIPYARD_RECEIPT_BATCH_VOID:
++        raise InboundScanStateError(
++            "收货批次已作废，不能最终入账",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++    if batch.status != SHIPYARD_RECEIPT_BATCH_OPEN:
++        raise InboundScanStateError(
++            "收货批次状态不允许最终入账",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++
++    active_scans = [
++        scan
++        for scan in _load_scan_rows(db, batch_id=batch_id, for_update=True)
++        if scan["status"] != SHIPYARD_INBOUND_SCAN_VOID
++    ]
++    if not active_scans:
++        raise ShipyardValidationError(
++            "批次没有可入账的扫描托盘",
++            {"batch_id": batch_id},
++        )
++    unassigned = [
++        str(scan["scan_id"])
++        for scan in active_scans
++        if scan["allocation_type"] is None
++    ]
++    if unassigned:
++        raise ShipyardValidationError(
++            "存在未分类/未归属的扫描托盘，不能最终入账",
++            {"batch_id": batch_id, "scan_ids": unassigned},
++        )
++
++    ticket_ids: list[str] = []
++    for scan in active_scans:
++        allocation = scan["allocation_type"]
++        if allocation not in _ALLOCATION_TYPES:
++            raise ShipyardValidationError(
++                "扫描托盘分类无效",
++                {"scan_id": str(scan["scan_id"]), "allocation_type": allocation},
++            )
++        if allocation == SHIPYARD_INBOUND_ALLOCATION_NO_TICKET:
++            if scan["ticket_id"] is not None:
++                raise ShipyardValidationError(
++                    "无票分类不能关联票货",
++                    {"scan_id": str(scan["scan_id"])},
++                )
++        else:
++            if scan["ticket_id"] is None:
++                raise ShipyardValidationError(
++                    "NORMAL/OVER 分类必须指定票货",
++                    {"scan_id": str(scan["scan_id"])},
++                )
++            ticket_ids.append(str(scan["ticket_id"]))
++
++    unique_ticket_ids = sorted(set(ticket_ids))
++    tickets: dict[str, dict[str, Any]] = {}
++    for ticket_id in unique_ticket_ids:
++        ticket = _load_ticket(db, ticket_id=ticket_id, for_update=True)
++        if ticket is None:
++            raise TicketNotFoundError("票货不存在")
++        _validate_ticket_for_batch(batch, ticket)
++        _ensure_ticket_assignable(ticket)
++        tickets[ticket_id] = ticket
++
++    for scan in active_scans:
++        scan["outcome"] = _scan_outcome(scan)
++
++    scans_by_ticket: dict[str, list[dict[str, Any]]] = {
++        ticket_id: [] for ticket_id in unique_ticket_ids
++    }
++    no_ticket_scans: list[dict[str, Any]] = []
++    for scan in active_scans:
++        if scan["outcome"] == SHIPYARD_INBOUND_EXCEPTION_NO_TICKET:
++            no_ticket_scans.append(scan)
++            continue
++        scans_by_ticket[str(scan["ticket_id"])].append(scan)
++
++    plans: dict[str, dict[str, Any]] = {}
++    for ticket_id, ticket in tickets.items():
++        ticket_scans = scans_by_ticket[ticket_id]
++        normal_scans = [
++            scan
++            for scan in ticket_scans
++            if scan["outcome"] == SHIPYARD_INBOUND_ALLOCATION_NORMAL
++        ]
++        exception_scans = [
++            scan
++            for scan in ticket_scans
++            if scan["outcome"] != SHIPYARD_INBOUND_ALLOCATION_NORMAL
++        ]
++        normal_quantity = sum(int(scan["actual_quantity"]) for scan in normal_scans)
++        declared = _decimal(ticket["declared_quantity"])
++        previous_received = _decimal(ticket["received_quantity"])
++        previous_on_hand = _decimal(ticket["on_hand_quantity"])
++        remaining = declared - previous_received
++        if Decimal(normal_quantity) > remaining:
++            raise ShipyardValidationError(
++                "合格实收超过票货剩余数量，整托不可拆；请标记超收",
++                {
++                    "ticket_id": ticket_id,
++                    "ticket_no": ticket["ticket_no"],
++                    "declared_quantity": _decimal_text(declared),
++                    "received_quantity": _decimal_text(previous_received),
++                    "remaining_quantity": _decimal_text(remaining),
++                    "qualified_quantity": normal_quantity,
++                },
++            )
++
++        normal_bin_id: int | None = None
++        normal_location: str | None = None
++        if normal_scans:
++            suffix_keys = [scan["tag_suffix"] or "" for scan in normal_scans]
++            if len(set(suffix_keys)) != len(suffix_keys):
++                raise ShipyardValidationError(
++                    "同一票货的合格托盘后缀不能重复",
++                    {"ticket_id": ticket_id, "tag_suffixes": sorted(set(suffix_keys))},
++                )
++            existing_suffixes = {
++                row.tag_suffix or ""
++                for row in db.execute(
++                    text(
++                        "SELECT tag_suffix FROM shipyard_pallet_units"
++                        " WHERE ticket_id = :ticket_id"
++                    ),
++                    {"ticket_id": ticket_id},
++                ).fetchall()
++            }
++            conflicts = sorted(set(suffix_keys) & existing_suffixes)
++            if conflicts:
++                raise ShipyardValidationError(
++                    "正式托盘后缀与票货已有托盘冲突",
++                    {"ticket_id": ticket_id, "tag_suffixes": conflicts},
++                )
++            bins = {
++                int(scan["physical_bin_id"])
++                if scan["physical_bin_id"] is not None
++                else int(ticket["assigned_bin_id"])
++                for scan in normal_scans
++            }
++            if len(bins) > 1:
++                raise ShipyardValidationError(
++                    "同一票货的合格托盘必须使用同一实际库位",
++                    {"ticket_id": ticket_id, "bin_ids": sorted(bins)},
++                )
++            normal_bin_id = next(iter(bins))
++            bin_row = _active_bin(
++                db,
++                warehouse_id=int(batch.warehouse_id),
++                bin_id=normal_bin_id,
++            )
++            normal_location = _location_path(bin_row.zone_code, bin_row.bin_code)
++            if previous_on_hand > 0 and normal_bin_id != int(ticket["assigned_bin_id"]):
++                raise ShipyardValidationError(
++                    "已有库存的票货，合格托盘库位必须与票货当前库位一致",
++                    {
++                        "ticket_id": ticket_id,
++                        "assigned_bin_id": int(ticket["assigned_bin_id"]),
++                        "physical_bin_id": normal_bin_id,
++                    },
++                )
++
++        new_received = previous_received + Decimal(normal_quantity)
++        new_on_hand = previous_on_hand + Decimal(normal_quantity)
++        shortage_quantity = max(declared - new_received, Decimal("0"))
++        if normal_scans:
++            ticket_status = (
++                SHIPYARD_TICKET_IN_STOCK
++                if new_received >= declared
++                else SHIPYARD_TICKET_PARTIAL
++            )
++            shortage_status = _shortage_status_after_receipt(
++                current_status=ticket["shortage_status"],
++                previous_received=previous_received,
++                new_received=new_received,
++                declared_quantity=declared,
++            )
++        else:
++            ticket_status = ticket["status"]
++            if exception_scans and ticket_status == SHIPYARD_TICKET_EXPECTED:
++                ticket_status = SHIPYARD_TICKET_EXCEPTION
++            shortage_status = ticket["shortage_status"]
++            if shortage_quantity > 0 and shortage_status in (
++                SHIPYARD_SHORTAGE_NONE,
++                SHIPYARD_SHORTAGE_REPLENISHED,
++            ):
++                shortage_status = SHIPYARD_SHORTAGE_PENDING_REPORT
++
++        plans[ticket_id] = {
++            "ticket": ticket,
++            "normal_scans": normal_scans,
++            "exception_scans": exception_scans,
++            "normal_quantity": normal_quantity,
++            "declared": declared,
++            "previous_received": previous_received,
++            "previous_on_hand": previous_on_hand,
++            "new_received": new_received,
++            "new_on_hand": new_on_hand,
++            "shortage_quantity": shortage_quantity,
++            "normal_bin_id": normal_bin_id,
++            "normal_location": normal_location,
++            "ticket_status": ticket_status,
++            "shortage_status": shortage_status,
++        }
++
++    exception_ids: list[str] = []
++    pallet_ids: list[str] = []
++    receipt_ids: list[str] = []
++    finalized_at = datetime.now(timezone.utc).isoformat()
++    idempotency_key = f"inbound-batch:{batch_id}"
++
++    for ticket_id in sorted(
++        unique_ticket_ids,
++        key=lambda value: (str(tickets[value]["ticket_no"]), value),
++    ):
++        plan = plans[ticket_id]
++        ticket = plan["ticket"]
++        normal_scans = plan["normal_scans"]
++        exception_scans = plan["exception_scans"]
++        normal_quantity = plan["normal_quantity"]
++        receipt_id: str | None = None
++        if normal_quantity > 0:
++            receipt_row = db.execute(
++                text(
++                    """
++                    INSERT INTO shipyard_receipts
++                        (ticket_id, idempotency_key,
++                         previous_received_quantity, received_quantity,
++                         balance_after, resulting_ticket_status,
++                         bin_id, location_path_snapshot,
++                         client_device_id, received_by)
++                    VALUES
++                        (:ticket_id, :idempotency_key,
++                         :previous_received_quantity, :received_quantity,
++                         :balance_after, :resulting_ticket_status,
++                         :bin_id, :location_path_snapshot,
++                         :client_device_id, :received_by)
++                    RETURNING receipt_id
++                    """
++                ),
++                {
++                    "ticket_id": ticket_id,
++                    "idempotency_key": idempotency_key,
++                    "previous_received_quantity": plan["previous_received"],
++                    "received_quantity": normal_quantity,
++                    "balance_after": plan["new_on_hand"],
++                    "resulting_ticket_status": plan["ticket_status"],
++                    "bin_id": plan["normal_bin_id"],
++                    "location_path_snapshot": plan["normal_location"],
++                    "client_device_id": "INBOUND-BATCH",
++                    "received_by": actor,
++                },
++            ).fetchone()
++            receipt_id = str(receipt_row.receipt_id)
++            receipt_ids.append(receipt_id)
++            db.execute(
++                text(
++                    """
++                    INSERT INTO shipyard_stock_ledger
++                        (ticket_id, source_type, source_id, quantity_delta,
++                         balance_after, warehouse_id, bin_id,
++                         location_path_snapshot, actor)
++                    VALUES
++                        (:ticket_id, :source_type, :source_id, :quantity_delta,
++                         :balance_after, :warehouse_id, :bin_id,
++                         :location_path_snapshot, :actor)
++                    """
++                ),
++                {
++                    "ticket_id": ticket_id,
++                    "source_type": SHIPYARD_LEDGER_RECEIPT,
++                    "source_id": receipt_id,
++                    "quantity_delta": normal_quantity,
++                    "balance_after": plan["new_on_hand"],
++                    "warehouse_id": int(batch.warehouse_id),
++                    "bin_id": plan["normal_bin_id"],
++                    "location_path_snapshot": plan["normal_location"],
++                    "actor": actor,
++                },
++            )
++            for scan in normal_scans:
++                label_fields = dict(scan.get("recognition_fields") or {})
++                pallet = db.execute(
++                    text(
++                        """
++                        INSERT INTO shipyard_pallet_units
++                            (ticket_id, tag_suffix, factory_pallet_no,
++                             installation_pallet_no, batch_no, label_fields,
++                             status, received_by, received_at,
++                             actual_quantity, scan_pallet_id)
++                        VALUES
++                            (:ticket_id, :tag_suffix, :factory_pallet_no,
++                             :installation_pallet_no, :batch_no,
++                             :label_fields, :status, :received_by, NOW(),
++                             :actual_quantity, :scan_pallet_id)
++                        RETURNING pallet_id
++                        """
++                    ),
++                    {
++                        "ticket_id": ticket_id,
++                        "tag_suffix": scan["tag_suffix"],
++                        "factory_pallet_no": label_fields.get("factory_pallet_no"),
++                        "installation_pallet_no": label_fields.get(
++                            "installation_pallet_no"
++                        ),
++                        "batch_no": label_fields.get("batch_no"),
++                        "label_fields": Json(label_fields),
++                        "status": SHIPYARD_PALLET_STORED,
++                        "received_by": actor,
++                        "actual_quantity": int(scan["actual_quantity"]),
++                        "scan_pallet_id": str(scan["scan_id"]),
++                    },
++                ).fetchone()
++                pallet_id = str(pallet.pallet_id)
++                pallet_ids.append(pallet_id)
++                db.execute(
++                    text(
++                        """
++                        INSERT INTO shipyard_receipt_pallets
++                            (receipt_id, pallet_id, tag_suffix)
++                        VALUES
++                            (:receipt_id, :pallet_id, :tag_suffix)
++                        """
++                    ),
++                    {
++                        "receipt_id": receipt_id,
++                        "pallet_id": pallet_id,
++                        "tag_suffix": scan["tag_suffix"],
++                    },
++                )
++                db.execute(
++                    text(
++                        """
++                        UPDATE shipyard_photos
++                           SET receipt_id = :receipt_id,
++                               pallet_id = :pallet_id
++                         WHERE photo_id = :photo_id
++                        """
++                    ),
++                    {
++                        "receipt_id": receipt_id,
++                        "pallet_id": pallet_id,
++                        "photo_id": str(scan["photo_id"]),
++                    },
++                )
++
++        assigned_bin_id = int(ticket["assigned_bin_id"])
++        assigned_location = ticket["location_path_snapshot"]
++        if normal_quantity > 0 and plan["previous_on_hand"] == 0:
++            assigned_bin_id = int(plan["normal_bin_id"])
++            assigned_location = plan["normal_location"]
++        db.execute(
++            text(
++                """
++                UPDATE shipyard_cargo_tickets
++                   SET received_quantity = :received_quantity,
++                       on_hand_quantity = :on_hand_quantity,
++                       status = :status,
++                       shortage_status = :shortage_status,
++                       assigned_bin_id = :assigned_bin_id,
++                       location_path_snapshot = :location_path_snapshot,
++                       updated_at = NOW()
++                 WHERE ticket_id = :ticket_id
++                """
++            ),
++            {
++                "ticket_id": ticket_id,
++                "received_quantity": plan["new_received"],
++                "on_hand_quantity": plan["new_on_hand"],
++                "status": plan["ticket_status"],
++                "shortage_status": plan["shortage_status"],
++                "assigned_bin_id": assigned_bin_id,
++                "location_path_snapshot": assigned_location,
++            },
++        )
++
++        for scan in exception_scans:
++            scan_bin_id = (
++                int(scan["physical_bin_id"])
++                if scan["physical_bin_id"] is not None
++                else assigned_bin_id
++            )
++            scan_bin = _active_bin(
++                db,
++                warehouse_id=int(batch.warehouse_id),
++                bin_id=scan_bin_id,
++            )
++            exception_ids.append(
++                _insert_exception(
++                    db,
++                    batch=batch,
++                    scan=scan,
++                    exception_type=scan["outcome"],
++                    ticket_id=ticket_id,
++                    quantity=int(scan["actual_quantity"]),
++                    actual_quantity=int(scan["actual_quantity"]),
++                    quality_status=scan["quality_status"],
++                    bin_id=scan_bin_id,
++                    location_path=_location_path(
++                        scan_bin.zone_code, scan_bin.bin_code
++                    ),
++                    no_ticket_group_id=None,
++                    handling_method=None,
++                    note=scan["note"],
++                    actor=actor,
++                )
++            )
++
++        shortage_quantity = plan["shortage_quantity"]
++        if shortage_quantity > 0:
++            existing = db.execute(
++                text(
++                    """
++                    SELECT exception_id, quantity
++                      FROM shipyard_inbound_exceptions
++                     WHERE ticket_id = :ticket_id
++                       AND exception_type = :exception_type
++                       AND status = :status
++                     ORDER BY created_at, exception_id
++                     LIMIT 1
++                     FOR UPDATE
++                    """
++                ),
++                {
++                    "ticket_id": ticket_id,
++                    "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                    "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++                },
++            ).fetchone()
++            if existing is not None:
++                old_quantity = _decimal(existing.quantity)
++                db.execute(
++                    text(
++                        """
++                        UPDATE shipyard_inbound_exceptions
++                           SET quantity = :quantity,
++                               location_bin_id = :location_bin_id,
++                               location_path_snapshot = :location_path_snapshot,
++                               updated_at = NOW()
++                         WHERE exception_id = :exception_id
++                        """
++                    ),
++                    {
++                        "quantity": shortage_quantity,
++                        "location_bin_id": assigned_bin_id,
++                        "location_path_snapshot": assigned_location,
++                        "exception_id": str(existing.exception_id),
++                    },
++                )
++                write_audit_log(
++                    db,
++                    action_type=ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED,
++                    entity_type="shipyard_inbound_exception",
++                    entity_id=0,
++                    user_id=actor,
++                    warehouse_id=int(batch.warehouse_id),
++                    details={
++                        "exception_id": str(existing.exception_id),
++                        "batch_id": batch_id,
++                        "ticket_id": ticket_id,
++                        "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                        "quantity_before": _decimal_text(old_quantity),
++                        "quantity_after": _decimal_text(shortage_quantity),
++                        "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++                    },
++                )
++                exception_ids.append(str(existing.exception_id))
++            else:
++                exception_ids.append(
++                    _insert_exception(
++                        db,
++                        batch=batch,
++                        scan=None,
++                        exception_type=SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                        ticket_id=ticket_id,
++                        quantity=shortage_quantity,
++                        actual_quantity=None,
++                        quality_status=None,
++                        bin_id=assigned_bin_id,
++                        location_path=assigned_location,
++                        no_ticket_group_id=None,
++                        handling_method=None,
++                        note=None,
++                        actor=actor,
++                    )
++                )
++        else:
++            open_shortages = db.execute(
++                text(
++                    """
++                    SELECT exception_id
++                      FROM shipyard_inbound_exceptions
++                     WHERE ticket_id = :ticket_id
++                       AND exception_type = :exception_type
++                       AND status = :status
++                     ORDER BY created_at, exception_id
++                     FOR UPDATE
++                    """
++                ),
++                {
++                    "ticket_id": ticket_id,
++                    "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                    "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++                },
++            ).fetchall()
++            for row in open_shortages:
++                db.execute(
++                    text(
++                        """
++                        UPDATE shipyard_inbound_exceptions
++                           SET status = :processed,
++                               handling_method = :handling_method,
++                               processed_by = :processed_by,
++                               processed_at = NOW(),
++                               updated_at = NOW(),
++                               note = COALESCE(note, '后续补收已关闭缺件')
++                         WHERE exception_id = :exception_id
++                        """
++                    ),
++                    {
++                        "processed": SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++                        "handling_method": SHIPYARD_INBOUND_HANDLING_REPLENISHED,
++                        "processed_by": actor,
++                        "exception_id": str(row.exception_id),
++                    },
++                )
++                write_audit_log(
++                    db,
++                    action_type=ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED,
++                    entity_type="shipyard_inbound_exception",
++                    entity_id=0,
++                    user_id=actor,
++                    warehouse_id=int(batch.warehouse_id),
++                    details={
++                        "exception_id": str(row.exception_id),
++                        "batch_id": batch_id,
++                        "ticket_id": ticket_id,
++                        "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                        "status_before": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++                        "status_after": SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++                        "handling_method": SHIPYARD_INBOUND_HANDLING_REPLENISHED,
++                    },
++                )
++                exception_ids.append(str(row.exception_id))
++
++    no_ticket_group_id = str(batch.batch_id)
++    for scan in no_ticket_scans:
++        scan_bin_id = (
++            int(scan["physical_bin_id"])
++            if scan["physical_bin_id"] is not None
++            else None
++        )
++        scan_location = None
++        if scan_bin_id is not None:
++            scan_bin = _active_bin(
++                db,
++                warehouse_id=int(batch.warehouse_id),
++                bin_id=scan_bin_id,
++            )
++            scan_location = _location_path(scan_bin.zone_code, scan_bin.bin_code)
++        exception_ids.append(
++            _insert_exception(
++                db,
++                batch=batch,
++                scan=scan,
++                exception_type=SHIPYARD_INBOUND_EXCEPTION_NO_TICKET,
++                ticket_id=None,
++                quantity=int(scan["actual_quantity"]),
++                actual_quantity=int(scan["actual_quantity"]),
++                quality_status=scan["quality_status"],
++                bin_id=scan_bin_id,
++                location_path=scan_location,
++                no_ticket_group_id=no_ticket_group_id,
++                handling_method=None,
++                note=scan["note"],
++                actor=actor,
++            )
++        )
++
++    ticket_results = [
++        _load_ticket_result(db, ticket_id)
++        for ticket_id in sorted(
++            unique_ticket_ids,
++            key=lambda value: (str(tickets[value]["ticket_no"]), value),
++        )
++    ]
++    pallet_results = [_load_pallet_result(db, pallet_id) for pallet_id in pallet_ids]
++    exception_results = [
++        _load_exception(db, exception_id) for exception_id in exception_ids
++    ]
++    receipt_results = [
++        _load_receipt_result(db, receipt_id) for receipt_id in receipt_ids
++    ]
++    result = {
++        "batch": _batch_result_payload(
++            batch,
++            scan_count=len(active_scans),
++            finalized_at=finalized_at,
++            actor=actor,
++        ),
++        "tickets": ticket_results,
++        "pallets": pallet_results,
++        "exceptions": exception_results,
++        "receipts": receipt_results,
++    }
++    write_audit_log(
++        db,
++        action_type=ACTION_SHIPYARD_INBOUND_BATCH_FINALIZED,
++        entity_type="shipyard_receipt_batch",
++        entity_id=0,
++        user_id=actor,
++        warehouse_id=int(batch.warehouse_id),
++        details={
++            "phase": "batch_finalized",
++            "batch_id": batch_id,
++            "ticket_ids": [item["ticket_id"] for item in ticket_results],
++            "pallet_ids": pallet_ids,
++            "exception_ids": exception_ids,
++            "receipt_ids": receipt_ids,
++            "ticket_count": len(ticket_results),
++            "pallet_count": len(pallet_results),
++            "exception_count": len(exception_results),
++        },
++    )
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_receipt_batches
++               SET status = :finalized,
++                   finalized_at = :finalized_at,
++                   finalized_by = :finalized_by,
++                   finalization_result = CAST(:result AS jsonb)
++             WHERE batch_id = :batch_id
++            """
++        ),
++        {
++            "finalized": SHIPYARD_RECEIPT_BATCH_FINALIZED,
++            "finalized_at": finalized_at,
++            "finalized_by": actor,
++            "result": json.dumps(result, ensure_ascii=False),
++            "batch_id": batch_id,
++        },
++    )
++    db.commit()
++    return result
+diff --git a/api/services/shipyard/inbound_registration_service.py b/api/services/shipyard/inbound_registration_service.py
+index 7def5d6..d2e8a7b 100644
+--- a/api/services/shipyard/inbound_registration_service.py
++++ b/api/services/shipyard/inbound_registration_service.py
+@@ -25,6 +25,7 @@ from constants import (
+     SHIPYARD_LABEL_RECOGNITION_MATCHED,
+     SHIPYARD_LABEL_RECOGNITION_NEEDS_REVIEW,
+     SHIPYARD_PHOTO_PALLET,
++    SHIPYARD_RECEIPT_BATCH_FINALIZED,
+     SHIPYARD_RECEIPT_BATCH_OPEN,
+     SHIPYARD_RECEIPT_BATCH_SOURCE_MANIFEST,
+     SHIPYARD_RECEIPT_BATCH_SOURCE_NO_TICKET,
+@@ -73,14 +74,26 @@ _SCAN_SELECT = """
+            s.tag_suffix, s.actual_quantity, s.quality_status,
+            s.quality_reason, s.quality_source, s.photo_id,
+            s.recognition_id, s.scanned_by, s.scanned_at,
+-           s.physical_bin_id, s.status, s.note,
++           s.physical_bin_id, s.status, s.note, s.allocation_type,
+            r.status AS recognition_status,
+            r.error_code AS recognition_error_code,
+            r.error_message AS recognition_error_message,
+-           r.fields AS recognition_fields
++           r.fields AS recognition_fields,
++           ph.file_name AS photo_file_name,
++           ph.content_type AS photo_content_type,
++           ph.file_size AS photo_file_size,
++           b.bin_code AS physical_bin_code,
++           z.zone_code AS physical_zone_code,
++           z.zone_name AS physical_zone_name
+       FROM shipyard_inbound_scan_pallets s
+       JOIN shipyard_label_recognitions r
+         ON r.recognition_id = s.recognition_id
++      LEFT JOIN shipyard_photos ph
++        ON ph.photo_id = s.photo_id
++      LEFT JOIN bins b
++        ON b.bin_id = s.physical_bin_id
++      LEFT JOIN zones z
++        ON z.zone_id = b.zone_id
+ """
+ 
+ 
+@@ -92,6 +105,13 @@ def _iso(value: Any) -> str | None:
+     return str(value)
+ 
+ 
++def _location_path(zone_code: Any, bin_code: Any) -> str | None:
++    parts = [str(value).strip() for value in (zone_code, bin_code) if value]
++    if not parts:
++        return None
++    return " / ".join(dict.fromkeys(parts))
++
++
+ def _check_warehouse(db, warehouse_id: int) -> None:
+     row = db.execute(
+         text(
+@@ -178,7 +198,12 @@ def _require_active_bin(db, *, warehouse_id: int, bin_id: int | None) -> None:
+         )
+ 
+ 
+-def _batch_payload(row, *, scan_pallets: list[dict[str, Any]] | None = None) -> dict[str, Any]:
++def _batch_payload(
++    row,
++    *,
++    scan_pallets: list[dict[str, Any]] | None = None,
++    finalization_result: Any = None,
++) -> dict[str, Any]:
+     payload = {
+         "batch_id": str(row.batch_id),
+         "warehouse_id": row.warehouse_id,
+@@ -191,9 +216,14 @@ def _batch_payload(row, *, scan_pallets: list[dict[str, Any]] | None = None) ->
+         "created_by": row.created_by,
+         "created_at": _iso(row.created_at),
+         "scan_pallet_count": int(row.scan_pallet_count),
++        "finalized": row.status == SHIPYARD_RECEIPT_BATCH_FINALIZED,
++        "finalized_at": _iso(row.finalized_at),
++        "finalized_by": row.finalized_by,
+     }
+     if scan_pallets is not None:
+         payload["scan_pallets"] = scan_pallets
++    if finalization_result is not None:
++        payload["finalization_result"] = finalization_result
+     return payload
+ 
+ 
+@@ -222,6 +252,26 @@ def _scan_payload(row) -> dict[str, Any]:
+         "recognition_fields": dict(row.recognition_fields or {}),
+         "recognition_error": error,
+         "physical_bin_id": row.physical_bin_id,
++        "physical_bin_code": row.physical_bin_code,
++        "physical_location_path": _location_path(
++            row.physical_zone_code, row.physical_bin_code
++        ),
++        "photo_url": f"/api/shipyard/photos/{row.photo_id}",
++        "photo": {
++            "photo_id": str(row.photo_id),
++            "file_name": row.photo_file_name,
++            "content_type": row.photo_content_type,
++            "file_size": (
++                int(row.photo_file_size)
++                if row.photo_file_size is not None
++                else None
++            ),
++            "url": f"/api/shipyard/photos/{row.photo_id}",
++        },
++        "allocation_type": row.allocation_type,
++        "assignment_status": (
++            "ASSIGNED" if row.allocation_type is not None else "UNASSIGNED"
++        ),
+         "status": row.status,
+         "note": row.note,
+         "scanned_by": row.scanned_by,
+@@ -234,6 +284,7 @@ def _batch_select(where_clause: str, *, for_update: bool = False) -> str:
+     return f"""
+         SELECT b.batch_id, b.warehouse_id, b.manifest_id, b.source, b.status,
+                b.delivery_note_no, b.arrival_date, b.created_by, b.created_at,
++               b.finalized_at, b.finalized_by, b.finalization_result,
+                m.manifest_no,
+                (
+                    SELECT COUNT(*)
+@@ -285,6 +336,13 @@ def _scan_row(db, *, scan_id: str):
+     return row
+ 
+ 
++def load_scan_payload(db, *, scan_id: str) -> dict[str, Any] | None:
++    """Return the shared scan payload (used by stage 1 and stage 2 APIs)."""
++
++    row = _scan_row(db, scan_id=scan_id)
++    return _scan_payload(row) if row is not None else None
++
++
+ def create_receipt_batch(
+     db,
+     *,
+@@ -414,7 +472,11 @@ def get_receipt_batch(db, *, batch_id: str) -> dict[str, Any]:
+     row = _load_batch_row(db, batch_id=batch_id)
+     scans = _scan_rows(db, batch_id=batch_id)
+     return {
+-        "batch": _batch_payload(row, scan_pallets=scans),
++        "batch": _batch_payload(
++            row,
++            scan_pallets=scans,
++            finalization_result=row.finalization_result,
++        ),
+         "scan_pallets": scans,
+     }
+ 
+diff --git a/api/services/shipyard/inbound_ticket_status_service.py b/api/services/shipyard/inbound_ticket_status_service.py
+new file mode 100644
+index 0000000..0637b7e
+--- /dev/null
++++ b/api/services/shipyard/inbound_ticket_status_service.py
+@@ -0,0 +1,440 @@
++"""Read-only ticket/pallet suffix status query for inbound (B103)."""
++
++from __future__ import annotations
++
++from decimal import Decimal
++from typing import Any
++
++from sqlalchemy import text
++
++from constants import (
++    SHIPYARD_INBOUND_EXCEPTION_OPEN,
++    SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++    SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED,
++    SHIPYARD_INBOUND_SUFFIX_EXCEPTION,
++    SHIPYARD_INBOUND_SUFFIX_IN_STOCK,
++    SHIPYARD_INBOUND_SUFFIX_NOT_ARRIVED,
++    SHIPYARD_INBOUND_SUFFIX_OUTBOUND,
++    SHIPYARD_INBOUND_SUFFIX_PENDING,
++    SHIPYARD_MANIFEST_VOID,
++    SHIPYARD_RECEIPT_BATCH_FINALIZED,
++    SHIPYARD_RECEIPT_BATCH_VOID,
++    SHIPYARD_TICKET_QUARANTINED,
++)
++from services.shipyard.errors import InvalidWarehouseError
++
++_DEFAULT_LIMIT = 50
++_MAX_LIMIT = 200
++_QUANTUM = Decimal("0.001")
++
++_PALLET_STATUS_MAP = {
++    "EXPECTED": SHIPYARD_INBOUND_SUFFIX_NOT_ARRIVED,
++    "RECEIVED": SHIPYARD_INBOUND_SUFFIX_PENDING,
++    "STORED": SHIPYARD_INBOUND_SUFFIX_IN_STOCK,
++    "OUTBOUND": SHIPYARD_INBOUND_SUFFIX_OUTBOUND,
++    "EXCEPTION": SHIPYARD_INBOUND_SUFFIX_EXCEPTION,
++}
++
++_TICKET_SELECT = """
++    SELECT t.ticket_id, t.ticket_no, t.declared_quantity,
++           t.received_quantity, t.on_hand_quantity,
++           GREATEST(t.declared_quantity - t.received_quantity, 0)
++               AS shortage_quantity,
++           t.expected_tag_suffixes, t.status, t.shortage_status,
++           t.assigned_bin_id, t.location_path_snapshot, t.created_at,
++           l.ship_no, l.engineering_no, l.production_drawing_no,
++           l.manufacturer_name, l.material_code, l.item_name, l.item_spec,
++           m.warehouse_id, b.bin_code, z.zone_code, z.zone_name
++      FROM shipyard_cargo_tickets t
++      JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++      JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id
++      JOIN bins b ON b.bin_id = t.assigned_bin_id
++      JOIN zones z ON z.zone_id = b.zone_id
++"""
++
++
++def _decimal_text(value: Any) -> str:
++    if value is None:
++        return "0.000"
++    return format(Decimal(str(value)).quantize(_QUANTUM), ".3f")
++
++
++def _iso(value: Any) -> str | None:
++    if value is None:
++        return None
++    return value.isoformat() if hasattr(value, "isoformat") else str(value)
++
++
++def _like_pattern(value: str) -> str:
++    escaped = value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
++    return f"%{escaped}%"
++
++
++def _location_path(zone_code: Any, bin_code: Any) -> str | None:
++    parts = [str(value).strip() for value in (zone_code, bin_code) if value]
++    if not parts:
++        return None
++    return " / ".join(dict.fromkeys(parts))
++
++
++def _warehouse_exists(db, warehouse_id: int) -> bool:
++    row = db.execute(
++        text(
++            """
++            SELECT 1
++              FROM warehouses
++             WHERE warehouse_id = :warehouse_id
++               AND is_active = TRUE
++            """
++        ),
++        {"warehouse_id": warehouse_id},
++    ).fetchone()
++    return row is not None
++
++
++def _ticket_filters(*, warehouse_id: int, q: str | None) -> tuple[str, dict[str, Any]]:
++    clauses = ["m.warehouse_id = :warehouse_id", "m.status <> :void_status"]
++    params: dict[str, Any] = {
++        "warehouse_id": warehouse_id,
++        "void_status": SHIPYARD_MANIFEST_VOID,
++    }
++    if q:
++        clauses.append(
++            """(
++                t.ticket_no ILIKE :q ESCAPE '!'
++                OR l.ship_no ILIKE :q ESCAPE '!'
++                OR l.engineering_no ILIKE :q ESCAPE '!'
++                OR l.production_drawing_no ILIKE :q ESCAPE '!'
++                OR l.manufacturer_name ILIKE :q ESCAPE '!'
++                OR l.material_code ILIKE :q ESCAPE '!'
++                OR l.item_name ILIKE :q ESCAPE '!'
++                OR l.item_spec ILIKE :q ESCAPE '!'
++                OR EXISTS (
++                    SELECT 1
++                      FROM unnest(t.expected_tag_suffixes) AS suffix
++                     WHERE suffix ILIKE :q ESCAPE '!'
++                )
++                OR EXISTS (
++                    SELECT 1
++                      FROM shipyard_pallet_units p
++                     WHERE p.ticket_id = t.ticket_id
++                       AND p.tag_suffix ILIKE :q ESCAPE '!'
++                )
++                OR EXISTS (
++                    SELECT 1
++                      FROM shipyard_inbound_scan_pallets s
++                     WHERE s.ticket_id = t.ticket_id
++                       AND s.tag_suffix ILIKE :q ESCAPE '!'
++                )
++            )"""
++        )
++        params["q"] = _like_pattern(q)
++    return " AND ".join(clauses), params
++
++
++def _load_pallets(db, ticket_id: str) -> list[dict[str, Any]]:
++    rows = db.execute(
++        text(
++            """
++            SELECT p.pallet_id, p.tag_suffix, p.status, p.actual_quantity,
++                   p.scan_pallet_id, p.batch_no, p.received_at,
++                   s.quality_status, s.photo_id, s.batch_id,
++                   s.allocation_type, rb.status AS batch_status,
++                   b.bin_code, z.zone_code
++              FROM shipyard_pallet_units p
++              LEFT JOIN shipyard_inbound_scan_pallets s
++                ON s.scan_id = p.scan_pallet_id
++              LEFT JOIN shipyard_receipt_batches rb
++                ON rb.batch_id = s.batch_id
++              LEFT JOIN bins b ON b.bin_id = s.physical_bin_id
++              LEFT JOIN zones z ON z.zone_id = b.zone_id
++             WHERE p.ticket_id = :ticket_id
++             ORDER BY p.created_at, p.pallet_id
++            """
++        ),
++        {"ticket_id": ticket_id},
++    ).fetchall()
++    return [dict(row._mapping) for row in rows]
++
++
++def _load_scans(db, ticket_id: str) -> list[dict[str, Any]]:
++    rows = db.execute(
++        text(
++            """
++            SELECT s.scan_id, s.batch_id, s.tag_suffix, s.actual_quantity,
++                   s.quality_status, s.photo_id, s.status,
++                   s.allocation_type, s.scanned_at,
++                   rb.status AS batch_status,
++                   p.pallet_id AS linked_pallet_id,
++                   b.bin_code, z.zone_code
++              FROM shipyard_inbound_scan_pallets s
++              JOIN shipyard_receipt_batches rb
++                ON rb.batch_id = s.batch_id
++              LEFT JOIN shipyard_pallet_units p
++                ON p.scan_pallet_id = s.scan_id
++              LEFT JOIN bins b ON b.bin_id = s.physical_bin_id
++              LEFT JOIN zones z ON z.zone_id = b.zone_id
++             WHERE s.ticket_id = :ticket_id
++               AND s.status <> 'VOID'
++               AND rb.status <> :void_status
++             ORDER BY s.scanned_at, s.scan_id
++            """
++        ),
++        {"ticket_id": ticket_id, "void_status": SHIPYARD_RECEIPT_BATCH_VOID},
++    ).fetchall()
++    return [dict(row._mapping) for row in rows]
++
++
++def _load_open_exceptions(db, ticket_id: str) -> list[dict[str, Any]]:
++    rows = db.execute(
++        text(
++            """
++            SELECT exception_id, exception_type, scan_pallet_id,
++                   quantity, no_ticket_group_id
++              FROM shipyard_inbound_exceptions
++             WHERE ticket_id = :ticket_id
++               AND status = :status
++             ORDER BY created_at, exception_id
++            """
++        ),
++        {"ticket_id": ticket_id, "status": SHIPYARD_INBOUND_EXCEPTION_OPEN},
++    ).fetchall()
++    return [dict(row._mapping) for row in rows]
++
++
++def _entry(
++    *,
++    tag_suffix: str | None,
++    status: str,
++    exception_types: list[str],
++    actual_quantity: int | None,
++    quality_status: str | None,
++    location_path: str | None,
++    record_source: str,
++    scan_id: str | None = None,
++    pallet_id: str | None = None,
++    batch_id: str | None = None,
++    photo_id: str | None = None,
++) -> dict[str, Any]:
++    return {
++        "tag_suffix": tag_suffix,
++        "status": status,
++        "exception_types": exception_types,
++        "actual_quantity": actual_quantity,
++        "quality_status": quality_status,
++        "location_path": location_path,
++        "record_source": record_source,
++        "scan_id": scan_id,
++        "pallet_id": pallet_id,
++        "batch_id": batch_id,
++        "photo_id": photo_id,
++    }
++
++
++def _ticket_item(db, row) -> dict[str, Any]:
++    ticket = dict(row._mapping)
++    ticket_id = str(ticket["ticket_id"])
++    ticket_location = ticket["location_path_snapshot"]
++    ticket_quarantined = ticket["status"] == SHIPYARD_TICKET_QUARANTINED
++    pallets = _load_pallets(db, ticket_id)
++    scans = _load_scans(db, ticket_id)
++    exceptions = _load_open_exceptions(db, ticket_id)
++    types_by_scan: dict[str, set[str]] = {}
++    ticket_types: set[str] = set()
++    open_shortage = False
++    for exception in exceptions:
++        ticket_types.add(exception["exception_type"])
++        if exception["exception_type"] == SHIPYARD_INBOUND_EXCEPTION_SHORTAGE:
++            open_shortage = True
++        if exception["scan_pallet_id"] is not None:
++            types_by_scan.setdefault(
++                str(exception["scan_pallet_id"]), set()
++            ).add(exception["exception_type"])
++
++    entries: list[dict[str, Any]] = []
++    for pallet in pallets:
++        scan_id = (
++            str(pallet["scan_pallet_id"]) if pallet["scan_pallet_id"] else None
++        )
++        exception_types = sorted(types_by_scan.get(scan_id or "", set()))
++        status = _PALLET_STATUS_MAP.get(
++            pallet["status"], SHIPYARD_INBOUND_SUFFIX_PENDING
++        )
++        if ticket_quarantined and status == SHIPYARD_INBOUND_SUFFIX_IN_STOCK:
++            status = SHIPYARD_INBOUND_SUFFIX_EXCEPTION
++            if not exception_types:
++                exception_types = [SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED]
++        location = (
++            _location_path(pallet["zone_code"], pallet["bin_code"])
++            if pallet["zone_code"] or pallet["bin_code"]
++            else ticket_location
++        )
++        entries.append(
++            _entry(
++                tag_suffix=pallet["tag_suffix"],
++                status=status,
++                exception_types=exception_types,
++                actual_quantity=pallet["actual_quantity"],
++                quality_status=pallet["quality_status"],
++                location_path=location,
++                record_source="FORMAL_PALLET",
++                scan_id=scan_id,
++                pallet_id=str(pallet["pallet_id"]),
++                batch_id=(
++                    str(pallet["batch_id"]) if pallet["batch_id"] else None
++                ),
++                photo_id=(
++                    str(pallet["photo_id"]) if pallet["photo_id"] else None
++                ),
++            )
++        )
++    for scan in scans:
++        if scan["linked_pallet_id"] is not None:
++            continue
++        scan_id = str(scan["scan_id"])
++        exception_types = sorted(types_by_scan.get(scan_id, set()))
++        if scan["batch_status"] == SHIPYARD_RECEIPT_BATCH_FINALIZED:
++            status = (
++                SHIPYARD_INBOUND_SUFFIX_EXCEPTION
++                if exception_types
++                else SHIPYARD_INBOUND_SUFFIX_PENDING
++            )
++        else:
++            status = SHIPYARD_INBOUND_SUFFIX_PENDING
++        location = (
++            _location_path(scan["zone_code"], scan["bin_code"])
++            if scan["zone_code"] or scan["bin_code"]
++            else ticket_location
++        )
++        entries.append(
++            _entry(
++                tag_suffix=scan["tag_suffix"],
++                status=status,
++                exception_types=exception_types,
++                actual_quantity=int(scan["actual_quantity"]),
++                quality_status=scan["quality_status"],
++                location_path=location,
++                record_source="STAGE1_SCAN",
++                scan_id=scan_id,
++                batch_id=str(scan["batch_id"]),
++                photo_id=str(scan["photo_id"]) if scan["photo_id"] else None,
++            )
++        )
++
++    expected_suffixes = list(ticket["expected_tag_suffixes"] or [])
++    actual_suffixes = {
++        entry["tag_suffix"] for entry in entries if entry["tag_suffix"]
++    }
++    shortage_flag = (
++        _decimal_text(ticket["shortage_quantity"]) != "0.000" or open_shortage
++    )
++    for suffix in expected_suffixes:
++        if suffix in actual_suffixes:
++            continue
++        entries.append(
++            _entry(
++                tag_suffix=suffix,
++                status=SHIPYARD_INBOUND_SUFFIX_NOT_ARRIVED,
++                exception_types=(
++                    [SHIPYARD_INBOUND_EXCEPTION_SHORTAGE]
++                    if shortage_flag
++                    else []
++                ),
++                actual_quantity=None,
++                quality_status=None,
++                location_path=None,
++                record_source="EXPECTED",
++            )
++        )
++    if not expected_suffixes and not entries and shortage_flag:
++        entries.append(
++            _entry(
++                tag_suffix=None,
++                status=SHIPYARD_INBOUND_SUFFIX_NOT_ARRIVED,
++                exception_types=[SHIPYARD_INBOUND_EXCEPTION_SHORTAGE],
++                actual_quantity=None,
++                quality_status=None,
++                location_path=None,
++                record_source="SHORTAGE",
++            )
++        )
++    entries.sort(
++        key=lambda item: (
++            item["tag_suffix"] is None,
++            item["tag_suffix"] or "",
++            item["record_source"],
++            str(item["scan_id"] or item["pallet_id"] or ""),
++        )
++    )
++    return {
++        "ticket_id": ticket_id,
++        "ticket_no": ticket["ticket_no"],
++        "warehouse_id": int(ticket["warehouse_id"]),
++        "manufacturer_name": ticket["manufacturer_name"],
++        "ship_no": ticket["ship_no"],
++        "engineering_no": ticket["engineering_no"],
++        "production_drawing_no": ticket["production_drawing_no"],
++        "material_code": ticket["material_code"],
++        "item_name": ticket["item_name"],
++        "item_spec": ticket["item_spec"],
++        "declared_quantity": _decimal_text(ticket["declared_quantity"]),
++        "received_quantity": _decimal_text(ticket["received_quantity"]),
++        "on_hand_quantity": _decimal_text(ticket["on_hand_quantity"]),
++        "shortage_quantity": _decimal_text(ticket["shortage_quantity"]),
++        "status": ticket["status"],
++        "shortage_status": ticket["shortage_status"],
++        "assigned_bin_id": ticket["assigned_bin_id"],
++        "bin_code": ticket["bin_code"],
++        "zone_code": ticket["zone_code"],
++        "location_path": ticket_location,
++        "expected_tag_suffixes": expected_suffixes,
++        "exception_types": sorted(ticket_types),
++        "suffixes": entries,
++    }
++
++
++def list_ticket_status(
++    db,
++    *,
++    warehouse_id: int,
++    q: str | None = None,
++    limit: int = _DEFAULT_LIMIT,
++    offset: int = 0,
++) -> dict[str, Any]:
++    """Read-only ticket/suffix status list; never writes stock or audit."""
++
++    if not _warehouse_exists(db, warehouse_id):
++        raise InvalidWarehouseError(
++            "仓库不存在或已停用",
++            {"warehouse_id": warehouse_id},
++        )
++    where_sql, params = _ticket_filters(warehouse_id=warehouse_id, q=q)
++    total = db.execute(
++        text(
++            "SELECT COUNT(*)::int AS total"
++            " FROM shipyard_cargo_tickets t"
++            " JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id"
++            " JOIN shipyard_inbound_manifests m ON m.manifest_id = l.manifest_id"
++            " JOIN bins b ON b.bin_id = t.assigned_bin_id"
++            " JOIN zones z ON z.zone_id = b.zone_id"
++            " WHERE "
++            + where_sql
++        ),
++        params,
++    ).scalar_one()
++    rows = db.execute(
++        text(
++            _TICKET_SELECT
++            + " WHERE "
++            + where_sql
++            + " ORDER BY t.created_at DESC, t.ticket_no, t.ticket_id"
++            " LIMIT :limit OFFSET :offset"
++        ),
++        {**params, "limit": limit, "offset": offset},
++    ).fetchall()
++    return {
++        "items": [_ticket_item(db, row) for row in rows],
++        "total": int(total),
++        "limit": limit,
++        "offset": offset,
++    }
+diff --git a/api/tests/shipyard/helpers.py b/api/tests/shipyard/helpers.py
+index 22509be..1b6b6a1 100644
+--- a/api/tests/shipyard/helpers.py
++++ b/api/tests/shipyard/helpers.py
+@@ -50,6 +50,7 @@ def ensure_outbound_schema():
+             "104_shipyard_photo_governance.sql",
+             "105_shipyard_outbound_handovers.sql",
+             "109_shipyard_inbound_scan_registration.sql",
++            "110_shipyard_inbound_assignment_finalization.sql",
+         ):
+             cursor.execute((migrations / name).read_text(encoding="utf-8"))
+     finally:
+diff --git a/api/tests/shipyard/test_inbound_finalization.py b/api/tests/shipyard/test_inbound_finalization.py
+new file mode 100644
+index 0000000..5f26beb
+--- /dev/null
++++ b/api/tests/shipyard/test_inbound_finalization.py
+@@ -0,0 +1,786 @@
++"""Inbound stage 2 allocation, exceptions and finalization (B103)."""
++
++from __future__ import annotations
++
++import uuid
++from io import BytesIO
++
++import pytest
++
++from db_test_context import get_raw_connection
++from services.shipyard import inbound_registration_service
++from services.shipyard.label_ocr import LabelOcrResult
++from shipyard.helpers import (
++    PNG_BYTES,
++    confirm_manifest,
++    create_binding,
++    create_zone_mapping,
++    ensure_outbound_schema,
++    manifest_bytes,
++    single_line_manifest_bytes,
++    upload_manifest,
++)
++
++BATCHES_URL = "/api/shipyard/inbound/receipt-batches"
++
++
++@pytest.fixture(autouse=True, scope="module")
++def _current_inbound_schema():
++    ensure_outbound_schema()
++    yield
++
++
++def _sql_one(sql, params=None):
++    connection = get_raw_connection()
++    cursor = connection.cursor()
++    cursor.execute(sql, params)
++    row = cursor.fetchone()
++    cursor.close()
++    return row
++
++
++def _sql_exec(sql, params=None):
++    connection = get_raw_connection()
++    cursor = connection.cursor()
++    cursor.execute(sql, params)
++    cursor.close()
++
++
++def _table_count(table):
++    return _sql_one(f"SELECT COUNT(*) FROM {table}")[0]  # noqa: S608
++
++
++def _login(client, username, password):
++    response = client.post(
++        "/api/auth/login",
++        json={"username": username, "password": password},
++    )
++    assert response.status_code == 200, response.get_json()
++    return {"Authorization": f"Bearer {response.get_json()['token']}"}
++
++
++def _create_role_user(
++    client,
++    admin_headers,
++    *,
++    role,
++    page_keys,
++    warehouse_ids=None,
++):
++    username = f"stage2-{uuid.uuid4().hex[:12]}"
++    password = "RoleDemo2026!"
++    response = client.post(
++        "/api/admin/users",
++        json={
++            "username": username,
++            "password": password,
++            "full_name": f"{role} stage2",
++            "role": role,
++            "warehouse_ids": warehouse_ids or [1],
++        },
++        headers=admin_headers,
++    )
++    assert response.status_code == 201, response.get_json()
++    user_id = response.get_json()["user_id"]
++    permissions = client.put(
++        f"/api/admin/users/{user_id}/permissions",
++        json={"page_keys": page_keys},
++        headers=admin_headers,
++    )
++    assert permissions.status_code == 200, permissions.get_json()
++    return _login(client, username, password)
++
++
++def _fake_ocr(fields=None, suffix="1-1"):
++    payload = {"tag_suffix": suffix}
++    if fields:
++        payload.update(fields)
++
++    def _recognize(_content):
++        return LabelOcrResult(
++            provider="test",
++            raw_text="吊牌",
++            raw_lines=["吊牌"],
++            fields=payload,
++            confidence=0.99,
++        )
++
++    return _recognize
++
++
++def _prepare_manifest(client, headers, ship_no, *, quantity=4, drawing="D-001"):
++    create_binding(client, headers, ship_no, drawing=drawing)
++    create_zone_mapping(client, headers, ship_no)
++    preview = upload_manifest(
++        client,
++        headers,
++        single_line_manifest_bytes(
++            ship_no,
++            quantity=quantity,
++            drawing=drawing,
++            item_name="舾装件",
++        ),
++        manifest_no=f"IN-103-{uuid.uuid4().hex[:10]}",
++    )
++    assert preview.status_code == 201, preview.get_json()
++    manifest_id = preview.get_json()["manifest"]["manifest_id"]
++    confirmed = confirm_manifest(client, headers, manifest_id)
++    return manifest_id, confirmed["tickets"][0]
++
++
++def _prepare_multi_manifest(client, headers, ship_no):
++    for drawing in ("D-001", "D-002"):
++        create_binding(client, headers, ship_no, drawing=drawing)
++    create_zone_mapping(client, headers, ship_no)
++    preview = upload_manifest(
++        client,
++        headers,
++        manifest_bytes(ship_no),
++        manifest_no=f"IN-103M-{uuid.uuid4().hex[:10]}",
++    )
++    assert preview.status_code == 201, preview.get_json()
++    manifest_id = preview.get_json()["manifest"]["manifest_id"]
++    confirmed = confirm_manifest(client, headers, manifest_id)
++    return manifest_id, confirmed["tickets"]
++
++
++def _create_batch(client, headers, *, manifest_id=None, source=None, warehouse_id=1):
++    body = {"warehouse_id": warehouse_id}
++    if manifest_id is not None:
++        body["manifest_id"] = manifest_id
++    else:
++        body["source"] = source or "NO_TICKET"
++    response = client.post(BATCHES_URL, json=body, headers=headers)
++    assert response.status_code == 201, response.get_json()
++    return response.get_json()["batch"]
++
++
++def _upload_scan(client, headers, batch_id, *, suffix="1-1", **form):
++    data = {"file": (BytesIO(PNG_BYTES), "label.png")}
++    payload = {
++        "actual_quantity": 1,
++        "quality_status": "QUALIFIED",
++        "tag_suffix": suffix,
++        **form,
++    }
++    for key, value in payload.items():
++        if value is not None:
++            data[key] = str(value)
++    response = client.post(
++        f"{BATCHES_URL}/{batch_id}/scan-pallets",
++        data=data,
++        content_type="multipart/form-data",
++        headers=headers,
++    )
++    assert response.status_code == 201, response.get_json()
++    return response.get_json()["scan_pallet"]
++
++
++def _assign(client, headers, batch_id, scan_id, **body):
++    return client.patch(
++        f"{BATCHES_URL}/{batch_id}/scan-pallets/{scan_id}/assignment",
++        json=body,
++        headers=headers,
++    )
++
++
++def _finalize(client, headers, batch_id):
++    return client.post(f"{BATCHES_URL}/{batch_id}/finalize", headers=headers)
++
++
++def test_candidates_rank_feature_matches_without_auto_assignment(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, tickets = _prepare_multi_manifest(client, auth_headers, ship_no)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr(
++            {
++                "ship_no": ship_no,
++                "production_drawing_no": "D-001",
++                "manufacturer_name": "测试船舶配件有限公司",
++                "item_name": "舾装件",
++            },
++            "1-1",
++        ),
++    )
++    scan = _upload_scan(client, auth_headers, batch["batch_id"], actual_quantity=2)
++    assert scan["ticket_id"] is None
++    assert scan["allocation_type"] is None
++
++    response = client.get(
++        f"{BATCHES_URL}/{batch['batch_id']}/candidates?scan_id={scan['scan_id']}",
++        headers=auth_headers,
++    )
++    assert response.status_code == 200, response.get_json()
++    payload = response.get_json()
++    assert payload["total"] == len(tickets) == 2
++    ranked = payload["candidates"]
++    d001 = _sql_one(
++        """
++        SELECT t.ticket_id
++          FROM shipyard_cargo_tickets t
++          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++         WHERE l.manifest_id = %s
++           AND l.production_drawing_no = 'D-001'
++        """,
++        (manifest_id,),
++    )
++    assert ranked[0]["ticket_id"] == str(d001[0])
++    assert ranked[0]["is_match"] is True
++    assert "production_drawing_no" in ranked[0]["match_fields"]
++    assert ranked[0]["match_score"] > ranked[1]["match_score"]
++
++    unchanged = _sql_one(
++        "SELECT ticket_id, allocation_type FROM shipyard_inbound_scan_pallets"
++        " WHERE scan_id = %s",
++        (scan["scan_id"],),
++    )
++    assert unchanged[0] is None
++    assert unchanged[1] is None
++
++
++def test_assignment_audits_old_new_values_and_exposes_location(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, tickets = _prepare_multi_manifest(client, auth_headers, ship_no)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr({"ship_no": ship_no}, "1-1"),
++    )
++    scan = _upload_scan(client, auth_headers, batch["batch_id"], actual_quantity=2)
++    old_ticket, new_ticket = tickets[0]["ticket_id"], tickets[1]["ticket_id"]
++    assigned = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=old_ticket,
++        actual_quantity=3,
++        change_reason="复核件数",
++    )
++    assert assigned.status_code == 200, assigned.get_json()
++    scan_after = assigned.get_json()["scan_pallet"]
++    assert scan_after["allocation_type"] == "NORMAL"
++    assert scan_after["ticket_id"] == old_ticket
++    assert scan_after["actual_quantity"] == 3
++    assert scan_after["photo_url"].endswith(scan["photo_id"])
++
++    changed = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        ticket_id=new_ticket,
++        change_reason="同特征改派",
++    )
++    assert changed.status_code == 200, changed.get_json()
++    assert changed.get_json()["scan_pallet"]["ticket_id"] == new_ticket
++    audit = _sql_one(
++        """
++        SELECT details
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_ASSIGNMENT_UPDATED'
++           AND details->>'scan_id' = %s
++         ORDER BY log_id DESC
++         LIMIT 1
++        """,
++        (scan["scan_id"],),
++    )
++    assert audit is not None
++    details = audit[0]
++    assert details["ticket_id_before"] == old_ticket
++    assert details["ticket_id_after"] == new_ticket
++    assert details["actual_quantity_before"] == 3
++    assert details["actual_quantity_after"] == 3
++    assert details["change_reason"] == "同特征改派"
++
++    detail = client.get(
++        f"{BATCHES_URL}/{batch['batch_id']}",
++        headers=auth_headers,
++    )
++    assert detail.status_code == 200, detail.get_json()
++    scan_payload = detail.get_json()["scan_pallets"][0]
++    assert scan_payload["assignment_status"] == "ASSIGNED"
++    assert scan_payload["allocation_type"] == "NORMAL"
++    assert scan_payload["photo"]["photo_id"] == scan["photo_id"]
++    assert "photo_url" in scan_payload
++
++
++def test_finalize_qualified_pallets_books_stock_and_is_idempotent(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr({"ship_no": ship_no}, "1-1"),
++    )
++    first = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="1-1", actual_quantity=2
++    )
++    second = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="1-2", actual_quantity=2
++    )
++    for scan in (first, second):
++        response = _assign(
++            client,
++            auth_headers,
++            batch["batch_id"],
++            scan["scan_id"],
++            allocation_type="NORMAL",
++            ticket_id=ticket["ticket_id"],
++        )
++        assert response.status_code == 200, response.get_json()
++
++    finalized = _finalize(client, auth_headers, batch["batch_id"])
++    assert finalized.status_code == 200, finalized.get_json()
++    result = finalized.get_json()
++    assert result["batch"]["status"] == "FINALIZED"
++    assert result["batch"]["finalized"] is True
++    assert len(result["pallets"]) == 2
++    assert {item["actual_quantity"] for item in result["pallets"]} == {2}
++    assert len(result["receipts"]) == 1
++    assert result["receipts"][0]["received_quantity"] == "4.000"
++    assert result["exceptions"] == []
++    ticket_result = result["tickets"][0]
++    assert ticket_result["received_quantity"] == "4.000"
++    assert ticket_result["on_hand_quantity"] == "4.000"
++    assert ticket_result["shortage_quantity"] == "0.000"
++    assert ticket_result["status"] == "IN_STOCK"
++
++    assert _table_count("shipyard_pallet_units") >= 2
++    ledger = _sql_one(
++        """
++        SELECT COUNT(*), COALESCE(SUM(quantity_delta), 0)
++          FROM shipyard_stock_ledger
++         WHERE ticket_id = %s AND source_type = 'RECEIPT'
++        """,
++        (ticket["ticket_id"],),
++    )
++    assert ledger[0] == 1
++    assert str(ledger[1]) == "4.000"
++    photo_links = _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM shipyard_photos
++         WHERE photo_id IN (%s, %s)
++           AND receipt_id IS NOT NULL
++           AND pallet_id IS NOT NULL
++        """,
++        (first["photo_id"], second["photo_id"]),
++    )
++    assert photo_links[0] == 2
++
++    pallet_count = _table_count("shipyard_pallet_units")
++    receipt_count = _table_count("shipyard_receipts")
++    ledger_count = _table_count("shipyard_stock_ledger")
++    repeated = _finalize(client, auth_headers, batch["batch_id"])
++    assert repeated.status_code == 200, repeated.get_json()
++    assert repeated.get_json() == result
++    assert _table_count("shipyard_pallet_units") == pallet_count
++    assert _table_count("shipyard_receipts") == receipt_count
++    assert _table_count("shipyard_stock_ledger") == ledger_count
++
++    locked = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        first["scan_id"],
++        actual_quantity=3,
++    )
++    assert locked.status_code == 409
++    assert locked.get_json()["error"] == "inbound_batch_finalized"
++    stage1_locked = client.patch(
++        f"{BATCHES_URL}/{batch['batch_id']}/scan-pallets/{first['scan_id']}",
++        json={"actual_quantity": 3},
++        headers=auth_headers,
++    )
++    assert stage1_locked.status_code == 409
++    assert stage1_locked.get_json()["error"] == "inbound_scan_state_conflict"
++
++
++def test_finalize_unqualified_creates_exception_and_shortage_without_stock(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr({"ship_no": ship_no}, "1-1"),
++    )
++    scan = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="1-1",
++        actual_quantity=3,
++        quality_status="UNQUALIFIED",
++        quality_reason="外观破损",
++    )
++    assigned = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    assert assigned.status_code == 200, assigned.get_json()
++    finalized = _finalize(client, auth_headers, batch["batch_id"])
++    assert finalized.status_code == 200, finalized.get_json()
++    result = finalized.get_json()
++    assert result["pallets"] == []
++    assert result["receipts"] == []
++    types = {item["exception_type"]: item for item in result["exceptions"]}
++    assert set(types) == {"UNQUALIFIED", "SHORTAGE"}
++    unqualified = types["UNQUALIFIED"]
++    assert unqualified["quantity"] == "3.000"
++    assert unqualified["actual_quantity"] == 3
++    assert unqualified["ticket_id"] == ticket["ticket_id"]
++    assert unqualified["scan_pallet_id"] == scan["scan_id"]
++    assert unqualified["status"] == "OPEN"
++    shortage = types["SHORTAGE"]
++    assert shortage["quantity"] == "4.000"
++    assert shortage["scan_pallet_id"] is None
++    assert shortage["status"] == "OPEN"
++    ticket_result = result["tickets"][0]
++    assert ticket_result["received_quantity"] == "0.000"
++    assert ticket_result["on_hand_quantity"] == "0.000"
++    assert ticket_result["status"] == "EXCEPTION"
++    ledger = _sql_one(
++        "SELECT COUNT(*) FROM shipyard_stock_ledger WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )
++    assert ledger[0] == 0
++
++
++def test_finalize_over_is_whole_pallet_and_rejects_partial_normal(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr({"ship_no": ship_no}, "1-1"),
++    )
++    scan = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="1-1", actual_quantity=6
++    )
++    normal = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    assert normal.status_code == 200, normal.get_json()
++    rejected = _finalize(client, auth_headers, batch["batch_id"])
++    assert rejected.status_code == 400, rejected.get_json()
++    assert rejected.get_json()["error"] == "shipyard_validation_error"
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_pallet_units WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )[0] == 0
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_inbound_exceptions WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )[0] == 0
++
++    over = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="OVER",
++    )
++    assert over.status_code == 200, over.get_json()
++    finalized = _finalize(client, auth_headers, batch["batch_id"])
++    assert finalized.status_code == 200, finalized.get_json()
++    result = finalized.get_json()
++    assert result["pallets"] == []
++    assert result["receipts"] == []
++    over_rows = [
++        item for item in result["exceptions"] if item["exception_type"] == "OVER"
++    ]
++    assert len(over_rows) == 1
++    assert over_rows[0]["quantity"] == "6.000"
++    assert over_rows[0]["actual_quantity"] == 6
++    assert over_rows[0]["ticket_id"] == ticket["ticket_id"]
++    ticket_result = result["tickets"][0]
++    assert ticket_result["received_quantity"] == "0.000"
++    assert ticket_result["on_hand_quantity"] == "0.000"
++
++
++def test_finalize_no_ticket_creates_group_exception_and_no_ticket(
++    client,
++    auth_headers,
++):
++    batch = _create_batch(client, auth_headers, source="NO_TICKET")
++    before_tickets = _table_count("shipyard_cargo_tickets")
++    first = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="8-1", actual_quantity=2
++    )
++    second = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="8-2", actual_quantity=3
++    )
++    for scan in (first, second):
++        response = _assign(
++            client,
++            auth_headers,
++            batch["batch_id"],
++            scan["scan_id"],
++            allocation_type="NO_TICKET",
++        )
++        assert response.status_code == 200, response.get_json()
++        assert response.get_json()["scan_pallet"]["ticket_id"] is None
++    forbidden = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        first["scan_id"],
++        allocation_type="NO_TICKET",
++        ticket_id=uuid.uuid4(),
++    )
++    assert forbidden.status_code == 400
++
++    finalized = _finalize(client, auth_headers, batch["batch_id"])
++    assert finalized.status_code == 200, finalized.get_json()
++    result = finalized.get_json()
++    assert {item["exception_type"] for item in result["exceptions"]} == {
++        "NO_TICKET"
++    }
++    assert len(result["exceptions"]) == 2
++    assert all(item["ticket_id"] is None for item in result["exceptions"])
++    assert all(
++        item["no_ticket_group_id"] == batch["batch_id"]
++        for item in result["exceptions"]
++    )
++    assert result["pallets"] == []
++    assert result["receipts"] == []
++    assert result["tickets"] == []
++    assert _table_count("shipyard_cargo_tickets") == before_tickets
++
++
++def test_shortage_is_updated_then_closed_by_later_replenishment(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr({"ship_no": ship_no}, "1-1"),
++    )
++    first_batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    first_scan = _upload_scan(
++        client, auth_headers, first_batch["batch_id"], suffix="1-1", actual_quantity=2
++    )
++    assert _assign(
++        client,
++        auth_headers,
++        first_batch["batch_id"],
++        first_scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    ).status_code == 200
++    first = _finalize(client, auth_headers, first_batch["batch_id"])
++    assert first.status_code == 200, first.get_json()
++    first_result = first.get_json()
++    assert first_result["tickets"][0]["received_quantity"] == "2.000"
++    assert first_result["tickets"][0]["status"] == "PARTIAL"
++    assert first_result["tickets"][0]["shortage_status"] == "PENDING_REPORT"
++    shortage_ids = [
++        item["exception_id"]
++        for item in first_result["exceptions"]
++        if item["exception_type"] == "SHORTAGE"
++    ]
++    assert len(shortage_ids) == 1
++    shortage_id = shortage_ids[0]
++
++    second_batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    second_scan = _upload_scan(
++        client, auth_headers, second_batch["batch_id"], suffix="1-2", actual_quantity=2
++    )
++    assert _assign(
++        client,
++        auth_headers,
++        second_batch["batch_id"],
++        second_scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    ).status_code == 200
++    second = _finalize(client, auth_headers, second_batch["batch_id"])
++    assert second.status_code == 200, second.get_json()
++    second_result = second.get_json()
++    assert second_result["tickets"][0]["received_quantity"] == "4.000"
++    assert second_result["tickets"][0]["on_hand_quantity"] == "4.000"
++    assert second_result["tickets"][0]["status"] == "IN_STOCK"
++    assert second_result["tickets"][0]["shortage_status"] == "REPLENISHED"
++    closed = [
++        item for item in second_result["exceptions"]
++        if item["exception_id"] == shortage_id
++    ]
++    assert len(closed) == 1
++    assert closed[0]["status"] == "PROCESSED"
++    assert closed[0]["handling_method"] == "REPLENISHED"
++    assert closed[0]["processed_by"] is not None
++    assert _sql_one(
++        """
++        SELECT COUNT(*) FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s AND exception_type = 'SHORTAGE'
++           AND status = 'OPEN'
++        """,
++        (ticket["ticket_id"],),
++    )[0] == 0
++    ledger = _sql_one(
++        """
++        SELECT COUNT(*), COALESCE(SUM(quantity_delta), 0)
++          FROM shipyard_stock_ledger
++         WHERE ticket_id = %s
++        """,
++        (ticket["ticket_id"],),
++    )
++    assert ledger[0] == 2
++    assert str(ledger[1]) == "4.000"
++
++
++def test_finalize_requires_assignment_and_rejects_foreign_ticket(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    other_ship = f"H{uuid.uuid4().hex[:8].upper()}"
++    _other_manifest, other_ticket = _prepare_manifest(
++        client, auth_headers, other_ship, quantity=2
++    )
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr({"ship_no": ship_no}, "1-1"),
++    )
++    scan = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="1-1", actual_quantity=2
++    )
++    unassigned = _finalize(client, auth_headers, batch["batch_id"])
++    assert unassigned.status_code == 400
++    assert unassigned.get_json()["error"] == "shipyard_validation_error"
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_pallet_units WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )[0] == 0
++
++    foreign = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=other_ticket["ticket_id"],
++    )
++    assert foreign.status_code == 400, foreign.get_json()
++    missing = _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=uuid.uuid4(),
++    )
++    assert missing.status_code == 404
++    assert missing.get_json()["error"] == "ticket_not_found"
++
++
++def test_stage2_permissions_and_cross_warehouse(client, auth_headers):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    scan = _upload_scan(
++        client, auth_headers, batch["batch_id"], suffix="1-1", actual_quantity=2
++    )
++    receiver = _create_role_user(
++        client,
++        auth_headers,
++        role="RECEIVER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    denied = _assign(
++        client,
++        receiver,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    assert denied.status_code == 403
++    assert denied.get_json()["error"] == "role_forbidden"
++    denied_finalize = _finalize(client, receiver, batch["batch_id"])
++    assert denied_finalize.status_code == 403
++    denied_candidates = client.get(
++        f"{BATCHES_URL}/{batch['batch_id']}/candidates",
++        headers=receiver,
++    )
++    assert denied_candidates.status_code == 403
++
++    manager = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    allowed = _assign(
++        client,
++        manager,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    assert allowed.status_code == 200, allowed.get_json()
++
++    scoped = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        warehouse_ids=[2],
++    )
++    cross_candidates = client.get(
++        f"{BATCHES_URL}/{batch['batch_id']}/candidates",
++        headers=scoped,
++    )
++    assert cross_candidates.status_code == 403
++    assert cross_candidates.get_json() == {"error": "Access denied for this warehouse"}
++    cross_finalize = _finalize(client, scoped, batch["batch_id"])
++    assert cross_finalize.status_code == 403
+diff --git a/api/tests/shipyard/test_inbound_ticket_status.py b/api/tests/shipyard/test_inbound_ticket_status.py
+new file mode 100644
+index 0000000..880522f
+--- /dev/null
++++ b/api/tests/shipyard/test_inbound_ticket_status.py
+@@ -0,0 +1,607 @@
++"""Read-only ticket/pallet suffix status query (B103)."""
++
++from __future__ import annotations
++
++import uuid
++from io import BytesIO
++
++import pytest
++
++from db_test_context import get_raw_connection
++from services.shipyard import inbound_registration_service
++from services.shipyard.label_ocr import LabelOcrResult
++from shipyard.helpers import (
++    PNG_BYTES,
++    confirm_manifest,
++    create_binding,
++    create_zone_mapping,
++    ensure_outbound_schema,
++    manifest_bytes,
++    single_line_manifest_bytes,
++    upload_manifest,
++)
++
++BATCHES_URL = "/api/shipyard/inbound/receipt-batches"
++STATUS_URL = "/api/shipyard/inbound/ticket-status"
++
++
++@pytest.fixture(autouse=True, scope="module")
++def _current_inbound_schema():
++    ensure_outbound_schema()
++    yield
++
++
++def _sql_one(sql, params=None):
++    connection = get_raw_connection()
++    cursor = connection.cursor()
++    cursor.execute(sql, params)
++    row = cursor.fetchone()
++    cursor.close()
++    return row
++
++
++def _sql_exec(sql, params=None):
++    connection = get_raw_connection()
++    cursor = connection.cursor()
++    cursor.execute(sql, params)
++    cursor.close()
++
++
++def _table_count(table):
++    return _sql_one(f"SELECT COUNT(*) FROM {table}")[0]  # noqa: S608
++
++
++def _login(client, username, password):
++    response = client.post(
++        "/api/auth/login",
++        json={"username": username, "password": password},
++    )
++    assert response.status_code == 200, response.get_json()
++    return {"Authorization": f"Bearer {response.get_json()['token']}"}
++
++
++def _create_role_user(
++    client,
++    admin_headers,
++    *,
++    role,
++    page_keys,
++    warehouse_ids=None,
++):
++    username = f"status-{uuid.uuid4().hex[:12]}"
++    password = "RoleDemo2026!"
++    response = client.post(
++        "/api/admin/users",
++        json={
++            "username": username,
++            "password": password,
++            "full_name": f"{role} status",
++            "role": role,
++            "warehouse_ids": warehouse_ids or [1],
++        },
++        headers=admin_headers,
++    )
++    assert response.status_code == 201, response.get_json()
++    user_id = response.get_json()["user_id"]
++    permissions = client.put(
++        f"/api/admin/users/{user_id}/permissions",
++        json={"page_keys": page_keys},
++        headers=admin_headers,
++    )
++    assert permissions.status_code == 200, permissions.get_json()
++    return _login(client, username, password)
++
++
++def _fake_ocr(suffix="1-1"):
++    def _recognize(_content):
++        return LabelOcrResult(
++            provider="test",
++            raw_text="吊牌",
++            raw_lines=["吊牌"],
++            fields={"tag_suffix": suffix},
++            confidence=0.99,
++        )
++
++    return _recognize
++
++
++def _prepare_manifest(client, headers, ship_no, *, quantity=4, drawing="D-001"):
++    create_binding(client, headers, ship_no, drawing=drawing)
++    create_zone_mapping(client, headers, ship_no)
++    preview = upload_manifest(
++        client,
++        headers,
++        single_line_manifest_bytes(
++            ship_no,
++            quantity=quantity,
++            drawing=drawing,
++            item_name="舾装件",
++        ),
++        manifest_no=f"IN-103S-{uuid.uuid4().hex[:10]}",
++    )
++    assert preview.status_code == 201, preview.get_json()
++    manifest_id = preview.get_json()["manifest"]["manifest_id"]
++    confirmed = confirm_manifest(client, headers, manifest_id)
++    return manifest_id, confirmed["tickets"][0]
++
++
++def _create_batch(client, headers, *, manifest_id=None, source=None):
++    body = {"warehouse_id": 1}
++    if manifest_id is not None:
++        body["manifest_id"] = manifest_id
++    else:
++        body["source"] = source or "NO_TICKET"
++    response = client.post(BATCHES_URL, json=body, headers=headers)
++    assert response.status_code == 201, response.get_json()
++    return response.get_json()["batch"]
++
++
++def _upload_scan(client, headers, batch_id, *, suffix="1-1", **form):
++    data = {"file": (BytesIO(PNG_BYTES), "label.png")}
++    payload = {
++        "actual_quantity": 1,
++        "quality_status": "QUALIFIED",
++        "tag_suffix": suffix,
++        **form,
++    }
++    for key, value in payload.items():
++        if value is not None:
++            data[key] = str(value)
++    response = client.post(
++        f"{BATCHES_URL}/{batch_id}/scan-pallets",
++        data=data,
++        content_type="multipart/form-data",
++        headers=headers,
++    )
++    assert response.status_code == 201, response.get_json()
++    return response.get_json()["scan_pallet"]
++
++
++def _assign(client, headers, batch_id, scan_id, **body):
++    response = client.patch(
++        f"{BATCHES_URL}/{batch_id}/scan-pallets/{scan_id}/assignment",
++        json=body,
++        headers=headers,
++    )
++    assert response.status_code == 200, response.get_json()
++    return response.get_json()["scan_pallet"]
++
++
++def _finalize(client, headers, batch_id):
++    response = client.post(f"{BATCHES_URL}/{batch_id}/finalize", headers=headers)
++    assert response.status_code == 200, response.get_json()
++    return response.get_json()
++
++
++def _status(client, headers, **params):
++    return client.get(STATUS_URL, query_string=params, headers=headers)
++
++
++def _find_ticket(client, headers, ticket_no):
++    response = _status(client, headers, warehouse_id=1, q=ticket_no, limit=10)
++    assert response.status_code == 200, response.get_json()
++    matches = [
++        item for item in response.get_json()["items"]
++        if item["ticket_no"] == ticket_no
++    ]
++    assert len(matches) == 1
++    return matches[0]
++
++
++def test_ticket_status_shows_in_stock_exception_shortage_and_not_arrived(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    plan = client.put(
++        f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/pallet-plan",
++        json={
++            "expected_pallet_count": 3,
++            "expected_tag_suffixes": ["1-1", "1-2", "1-3"],
++        },
++        headers=auth_headers,
++    )
++    assert plan.status_code == 200, plan.get_json()
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("1-1"),
++    )
++    normal = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="1-1",
++        actual_quantity=2,
++    )
++    unqualified = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="1-2",
++        actual_quantity=1,
++        quality_status="UNQUALIFIED",
++        quality_reason="破损",
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        normal["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        unqualified["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    _finalize(client, auth_headers, batch["batch_id"])
++
++    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
++    assert item["declared_quantity"] == "4.000"
++    assert item["received_quantity"] == "2.000"
++    assert item["on_hand_quantity"] == "2.000"
++    assert item["shortage_quantity"] == "2.000"
++    assert item["status"] == "PARTIAL"
++    assert "SHORTAGE" in item["exception_types"]
++    assert "UNQUALIFIED" in item["exception_types"]
++    assert item["expected_tag_suffixes"] == ["1-1", "1-2", "1-3"]
++
++    by_suffix = {entry["tag_suffix"]: entry for entry in item["suffixes"]}
++    assert by_suffix["1-1"]["status"] == "IN_STOCK"
++    assert by_suffix["1-1"]["exception_types"] == []
++    assert by_suffix["1-1"]["actual_quantity"] == 2
++    assert by_suffix["1-1"]["quality_status"] == "QUALIFIED"
++    assert by_suffix["1-1"]["record_source"] == "FORMAL_PALLET"
++
++    assert by_suffix["1-2"]["status"] == "EXCEPTION"
++    assert by_suffix["1-2"]["exception_types"] == ["UNQUALIFIED"]
++    assert by_suffix["1-2"]["actual_quantity"] == 1
++    assert by_suffix["1-2"]["quality_status"] == "UNQUALIFIED"
++    assert by_suffix["1-2"]["record_source"] == "STAGE1_SCAN"
++
++    assert by_suffix["1-3"]["status"] == "NOT_ARRIVED"
++    assert by_suffix["1-3"]["exception_types"] == ["SHORTAGE"]
++    assert by_suffix["1-3"]["actual_quantity"] is None
++
++
++def test_ticket_status_shows_over_exception(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("1-1"),
++    )
++    scan = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="1-1",
++        actual_quantity=6,
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="OVER",
++        ticket_id=ticket["ticket_id"],
++    )
++    _finalize(client, auth_headers, batch["batch_id"])
++    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
++    assert item["received_quantity"] == "0.000"
++    assert item["shortage_quantity"] == "4.000"
++    assert "OVER" in item["exception_types"]
++    assert "SHORTAGE" in item["exception_types"]
++    entry = next(
++        entry for entry in item["suffixes"] if entry["tag_suffix"] == "1-1"
++    )
++    assert entry["status"] == "EXCEPTION"
++    assert entry["exception_types"] == ["OVER"]
++    assert entry["actual_quantity"] == 6
++    assert entry["record_source"] == "STAGE1_SCAN"
++
++
++def test_ticket_status_maps_old_pallet_states(client, auth_headers):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    _manifest_id, ticket = _prepare_manifest(
++        client, auth_headers, ship_no, quantity=10
++    )
++    statuses = [
++        ("1-1", "EXPECTED"),
++        ("1-2", "RECEIVED"),
++        ("1-3", "STORED"),
++        ("1-4", "OUTBOUND"),
++        ("1-5", "EXCEPTION"),
++    ]
++    for suffix, status in statuses:
++        _sql_exec(
++            """
++            INSERT INTO shipyard_pallet_units
++                (ticket_id, tag_suffix, label_fields, status)
++            VALUES (%s, %s, '{}'::jsonb, %s)
++            """,
++            (ticket["ticket_id"], suffix, status),
++        )
++    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
++    by_suffix = {entry["tag_suffix"]: entry for entry in item["suffixes"]}
++    expected_status = {
++        "1-1": "NOT_ARRIVED",
++        "1-2": "PENDING",
++        "1-3": "IN_STOCK",
++        "1-4": "OUTBOUND",
++        "1-5": "EXCEPTION",
++    }
++    for suffix, status in expected_status.items():
++        entry = by_suffix[suffix]
++        assert entry["status"] == status
++        assert entry["record_source"] == "FORMAL_PALLET"
++        assert entry["actual_quantity"] is None
++        assert entry["location_path"] == item["location_path"]
++
++
++def test_ticket_status_does_not_report_quarantined_pallet_as_in_stock(
++    client,
++    auth_headers,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    _manifest_id, ticket = _prepare_manifest(
++        client, auth_headers, ship_no, quantity=4
++    )
++    _sql_exec(
++        """
++        INSERT INTO shipyard_pallet_units
++            (ticket_id, tag_suffix, label_fields, status)
++        VALUES (%s, '3-1', '{}'::jsonb, 'STORED')
++        """,
++        (ticket["ticket_id"],),
++    )
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets SET status = 'QUARANTINED'"
++        " WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )
++    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
++    entry = next(
++        entry for entry in item["suffixes"] if entry["tag_suffix"] == "3-1"
++    )
++    assert entry["status"] == "EXCEPTION"
++    assert entry["exception_types"] == ["UNQUALIFIED"]
++    assert entry["record_source"] == "FORMAL_PALLET"
++
++
++def test_ticket_status_keeps_duplicate_suffix_records_and_falls_back(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("2-2"),
++    )
++    first = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="2-2",
++        actual_quantity=1,
++    )
++    second = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="2-2",
++        actual_quantity=2,
++    )
++    for scan in (first, second):
++        _assign(
++            client,
++            auth_headers,
++            batch["batch_id"],
++            scan["scan_id"],
++            allocation_type="NORMAL",
++            ticket_id=ticket["ticket_id"],
++        )
++    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
++    assert item["expected_tag_suffixes"] == []
++    duplicates = [
++        entry for entry in item["suffixes"] if entry["tag_suffix"] == "2-2"
++    ]
++    assert len(duplicates) == 2
++    assert {entry["actual_quantity"] for entry in duplicates} == {1, 2}
++    assert all(entry["status"] == "PENDING" for entry in duplicates)
++    assert all(entry["record_source"] == "STAGE1_SCAN" for entry in duplicates)
++    assert {entry["scan_id"] for entry in duplicates} == {
++        first["scan_id"],
++        second["scan_id"],
++    }
++
++
++def test_ticket_status_search_pagination_and_read_only(client, auth_headers):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    for drawing in ("D-001", "D-002"):
++        create_binding(client, auth_headers, ship_no, drawing=drawing)
++    create_zone_mapping(client, auth_headers, ship_no)
++    preview = upload_manifest(
++        client,
++        auth_headers,
++        manifest_bytes(ship_no),
++        manifest_no=f"IN-103P-{uuid.uuid4().hex[:10]}",
++    )
++    assert preview.status_code == 201, preview.get_json()
++    manifest_id = preview.get_json()["manifest"]["manifest_id"]
++    tickets = confirm_manifest(client, auth_headers, manifest_id)["tickets"]
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    unique_suffix = f"{uuid.uuid4().int % 90000 + 10000}-{uuid.uuid4().int % 90 + 9}"
++    scan = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix=unique_suffix,
++        actual_quantity=1,
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=tickets[0]["ticket_id"],
++    )
++
++    counts_before = {
++        table: _table_count(table)
++        for table in (
++            "audit_log",
++            "shipyard_inbound_exceptions",
++            "shipyard_stock_ledger",
++            "shipyard_pallet_units",
++            "shipyard_receipts",
++            "shipyard_cargo_tickets",
++        )
++    }
++    by_ship = _status(client, auth_headers, warehouse_id=1, q=ship_no, limit=1)
++    assert by_ship.status_code == 200, by_ship.get_json()
++    first_page = by_ship.get_json()
++    assert first_page["total"] == 2
++    assert first_page["limit"] == 1
++    assert first_page["offset"] == 0
++    assert len(first_page["items"]) == 1
++    second_page = _status(
++        client, auth_headers, warehouse_id=1, q=ship_no, limit=1, offset=1
++    )
++    assert second_page.status_code == 200, second_page.get_json()
++    assert second_page.get_json()["total"] == 2
++    assert (
++        second_page.get_json()["items"][0]["ticket_id"]
++        != first_page["items"][0]["ticket_id"]
++    )
++    by_drawing = _status(
++        client, auth_headers, warehouse_id=1, q="D-002", limit=10
++    )
++    assert by_drawing.status_code == 200, by_drawing.get_json()
++    assert any(
++        item["ship_no"] == ship_no
++        and item["production_drawing_no"] == "D-002"
++        for item in by_drawing.get_json()["items"]
++    )
++    by_suffix = _status(
++        client,
++        auth_headers,
++        warehouse_id=1,
++        q=unique_suffix,
++        limit=10,
++    )
++    assert by_suffix.status_code == 200, by_suffix.get_json()
++    assert any(
++        item["ticket_id"] == tickets[0]["ticket_id"]
++        for item in by_suffix.get_json()["items"]
++    )
++    empty = _status(
++        client,
++        auth_headers,
++        warehouse_id=1,
++        q=f"NO-SUCH-{uuid.uuid4().hex}",
++        limit=10,
++    )
++    assert empty.status_code == 200, empty.get_json()
++    assert empty.get_json()["items"] == []
++    assert empty.get_json()["total"] == 0
++
++    counts_after = {table: _table_count(table) for table in counts_before}
++    assert counts_after == counts_before
++
++
++def test_ticket_status_roles_and_invalid_warehouse(client, auth_headers):
++    for role in ("SHIPYARD_MANAGER", "RECEIVER", "OUTBOUND", "VIEWER"):
++        headers = _create_role_user(
++            client,
++            auth_headers,
++            role=role,
++            page_keys=[],
++            warehouse_ids=[1],
++        )
++        response = _status(client, headers, warehouse_id=1, limit=1)
++        assert response.status_code == 200, (role, response.get_json())
++
++    user = _create_role_user(
++        client,
++        auth_headers,
++        role="USER",
++        page_keys=[],
++        warehouse_ids=[1],
++    )
++    denied = _status(client, user, warehouse_id=1, limit=1)
++    assert denied.status_code == 403
++    assert denied.get_json()["error"] == "role_forbidden"
++
++    scoped = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=[],
++        warehouse_ids=[2],
++    )
++    cross = _status(client, scoped, warehouse_id=1, limit=1)
++    assert cross.status_code == 403
++    assert cross.get_json() == {"error": "Access denied for this warehouse"}
++
++    invalid = client.get(f"{STATUS_URL}?warehouse_id=abc", headers=auth_headers)
++    assert invalid.status_code == 400
++    assert invalid.get_json() == {"error": "invalid_warehouse_id"}
++    missing = _status(client, auth_headers, warehouse_id=9999)
++    assert missing.status_code == 400
++    assert missing.get_json()["error"] == "invalid_warehouse_id"
++    bad_limit = _status(client, auth_headers, warehouse_id=1, limit=0)
++    assert bad_limit.status_code == 400
++    assert bad_limit.get_json() == {"error": "invalid_limit"}
++    bad_offset = _status(client, auth_headers, warehouse_id=1, offset=-1)
++    assert bad_offset.status_code == 400
++    assert bad_offset.get_json() == {"error": "invalid_offset"}
++
++
++def test_no_ticket_group_is_not_attached_to_a_ticket(client, auth_headers):
++    batch = _create_batch(client, auth_headers, source="NO_TICKET")
++    suffix = f"{uuid.uuid4().int % 900000 + 100000}-{uuid.uuid4().int % 90 + 9}"
++    scan = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix=suffix,
++        actual_quantity=1,
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NO_TICKET",
++    )
++    _finalize(client, auth_headers, batch["batch_id"])
++    response = _status(
++        client,
++        auth_headers,
++        warehouse_id=1,
++        q=suffix,
++        limit=10,
++    )
++    assert response.status_code == 200, response.get_json()
++    assert response.get_json()["items"] == []
++    assert response.get_json()["total"] == 0
+diff --git a/api/tests/shipyard/test_shipyard_permission_matrix.py b/api/tests/shipyard/test_shipyard_permission_matrix.py
+index ffcf7e4..d920b20 100644
+--- a/api/tests/shipyard/test_shipyard_permission_matrix.py
++++ b/api/tests/shipyard/test_shipyard_permission_matrix.py
+@@ -92,6 +92,13 @@ def test_every_shipyard_route_requires_a_page_permission(client, auth_headers):
+                 method,
+                 manager_without_shipyard_page,
+             )
++            if route == "/api/shipyard/inbound/ticket-status":
++                # B103: the read-only status query is role+warehouse scoped and
++                # deliberately does not require the inventory page key. Without
++                # warehouse_id it reaches its validation handler (400), not the
++                # page-key guard (403).
++                assert response.status_code == 400, response.get_json()
++                continue
+             assert response.status_code == 403, (
+                 route,
+                 method,
+diff --git a/db/migrations/110_shipyard_inbound_assignment_finalization.sql b/db/migrations/110_shipyard_inbound_assignment_finalization.sql
+new file mode 100644
+index 0000000..2071e6e
+--- /dev/null
++++ b/db/migrations/110_shipyard_inbound_assignment_finalization.sql
+@@ -0,0 +1,207 @@
++-- 110: inbound stage 2 assignment and batch finalization (B103).
++--
++-- Stage 1 scan pallets now receive a supervisor allocation/classification.
++-- Batch finalization turns qualified pallets into formal pallets, receipts,
++-- stock ledger rows and updates ticket quantities; every other outcome is
++-- recorded in the new stage 2 exception table. Old receipt exceptions and old
++-- pallet semantics stay untouched. Re-running is safe.
++
++SET lock_timeout = '5s';
++SET statement_timeout = '120s';
++
++BEGIN;
++
++ALTER TABLE shipyard_receipt_batches
++    ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPTZ,
++    ADD COLUMN IF NOT EXISTS finalized_by VARCHAR(100),
++    ADD COLUMN IF NOT EXISTS finalization_result JSONB;
++
++DO $$
++BEGIN
++    ALTER TABLE shipyard_receipt_batches
++        DROP CONSTRAINT IF EXISTS shipyard_receipt_batch_status;
++    ALTER TABLE shipyard_receipt_batches
++        ADD CONSTRAINT shipyard_receipt_batch_status
++        CHECK (status IN ('OPEN', 'VOID', 'FINALIZED'));
++END $$;
++
++DO $$
++BEGIN
++    IF NOT EXISTS (
++        SELECT 1 FROM pg_constraint
++         WHERE conname = 'shipyard_receipt_batch_finalized'
++    ) THEN
++        ALTER TABLE shipyard_receipt_batches
++            ADD CONSTRAINT shipyard_receipt_batch_finalized
++            CHECK (
++                (
++                    status = 'FINALIZED'
++                    AND finalized_at IS NOT NULL
++                    AND finalized_by IS NOT NULL
++                )
++                OR (
++                    status <> 'FINALIZED'
++                    AND finalized_at IS NULL
++                    AND finalized_by IS NULL
++                )
++            );
++    END IF;
++END $$;
++
++ALTER TABLE shipyard_pallet_units
++    ADD COLUMN IF NOT EXISTS actual_quantity INTEGER,
++    ADD COLUMN IF NOT EXISTS scan_pallet_id UUID
++        REFERENCES shipyard_inbound_scan_pallets(scan_id)
++        ON DELETE SET NULL;
++
++DO $$
++BEGIN
++    IF NOT EXISTS (
++        SELECT 1 FROM pg_constraint
++         WHERE conname = 'shipyard_pallet_actual_quantity'
++    ) THEN
++        ALTER TABLE shipyard_pallet_units
++            ADD CONSTRAINT shipyard_pallet_actual_quantity
++            CHECK (actual_quantity IS NULL OR actual_quantity > 0);
++    END IF;
++END $$;
++
++CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_pallet_scan_pallet
++    ON shipyard_pallet_units (scan_pallet_id)
++    WHERE scan_pallet_id IS NOT NULL;
++
++ALTER TABLE shipyard_inbound_scan_pallets
++    ADD COLUMN IF NOT EXISTS allocation_type VARCHAR(16);
++
++DO $$
++BEGIN
++    ALTER TABLE shipyard_inbound_scan_pallets
++        DROP CONSTRAINT IF EXISTS shipyard_inbound_scan_allocation_type;
++    ALTER TABLE shipyard_inbound_scan_pallets
++        ADD CONSTRAINT shipyard_inbound_scan_allocation_type
++        CHECK (
++            allocation_type IS NULL
++            OR (
++                allocation_type IN ('NORMAL', 'OVER')
++                AND ticket_id IS NOT NULL
++            )
++            OR (
++                allocation_type = 'NO_TICKET'
++                AND ticket_id IS NULL
++            )
++        );
++END $$;
++
++CREATE TABLE IF NOT EXISTS shipyard_inbound_exceptions (
++    exception_id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
++    batch_id             UUID NOT NULL
++                             REFERENCES shipyard_receipt_batches(batch_id)
++                             ON DELETE RESTRICT,
++    warehouse_id         INT NOT NULL
++                             REFERENCES warehouses(warehouse_id)
++                             ON DELETE RESTRICT,
++    exception_type       VARCHAR(16) NOT NULL,
++    ticket_id            UUID
++                             REFERENCES shipyard_cargo_tickets(ticket_id)
++                             ON DELETE RESTRICT,
++    scan_pallet_id       UUID
++                             REFERENCES shipyard_inbound_scan_pallets(scan_id)
++                             ON DELETE SET NULL,
++    no_ticket_group_id   UUID,
++    tag_suffix           VARCHAR(32),
++    actual_quantity      INTEGER,
++    quantity             NUMERIC(18,3) NOT NULL,
++    quality_status       VARCHAR(16),
++    location_bin_id      INT REFERENCES bins(bin_id) ON DELETE RESTRICT,
++    location_path_snapshot VARCHAR(255),
++    status               VARCHAR(16) NOT NULL DEFAULT 'OPEN',
++    handling_method      VARCHAR(32),
++    note                 VARCHAR(500),
++    created_by           VARCHAR(100) NOT NULL,
++    created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
++    processed_by         VARCHAR(100),
++    processed_at         TIMESTAMPTZ,
++    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
++    audit_log_id         BIGINT,
++    CONSTRAINT shipyard_inbound_exception_type
++        CHECK (exception_type IN (
++            'SHORTAGE', 'OVER', 'UNQUALIFIED', 'NO_TICKET'
++        )),
++    CONSTRAINT shipyard_inbound_exception_status
++        CHECK (status IN ('OPEN', 'PROCESSED')),
++    CONSTRAINT shipyard_inbound_exception_quantity
++        CHECK (quantity > 0),
++    CONSTRAINT shipyard_inbound_exception_actual_quantity
++        CHECK (actual_quantity IS NULL OR actual_quantity > 0),
++    CONSTRAINT shipyard_inbound_exception_quality
++        CHECK (
++            quality_status IS NULL
++            OR quality_status IN ('QUALIFIED', 'UNQUALIFIED')
++        ),
++    CONSTRAINT shipyard_inbound_exception_no_ticket_group
++        CHECK (
++            exception_type <> 'NO_TICKET'
++            OR no_ticket_group_id IS NOT NULL
++        ),
++    CONSTRAINT shipyard_inbound_exception_created_by
++        CHECK (btrim(created_by) <> ''),
++    CONSTRAINT shipyard_inbound_exception_processed
++        CHECK (
++            (
++                status = 'PROCESSED'
++                AND processed_at IS NOT NULL
++                AND processed_by IS NOT NULL
++            )
++            OR (
++                status = 'OPEN'
++                AND processed_at IS NULL
++                AND processed_by IS NULL
++            )
++        )
++);
++
++-- audit_log is append-only and the test harness TRUNCATEs it between runs;
++-- keep the audit id as a plain reference without a blocking foreign key.
++ALTER TABLE shipyard_inbound_exceptions
++    DROP CONSTRAINT IF EXISTS shipyard_inbound_exceptions_audit_log_id_fkey;
++
++CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_exception_batch
++    ON shipyard_inbound_exceptions (batch_id, created_at);
++
++CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_exception_ticket
++    ON shipyard_inbound_exceptions (ticket_id, status, created_at)
++    WHERE ticket_id IS NOT NULL;
++
++CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_exception_warehouse
++    ON shipyard_inbound_exceptions (warehouse_id, status, exception_type);
++
++CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_inbound_exception_scan
++    ON shipyard_inbound_exceptions (scan_pallet_id)
++    WHERE scan_pallet_id IS NOT NULL;
++
++CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_inbound_exception_open_shortage
++    ON shipyard_inbound_exceptions (ticket_id)
++    WHERE exception_type = 'SHORTAGE'
++      AND status = 'OPEN'
++      AND ticket_id IS NOT NULL;
++
++COMMENT ON TABLE shipyard_receipt_batches IS
++    'B101/B103：入库阶段 1 收货批次；FINALIZED 表示阶段 2 已最终入账';
++COMMENT ON COLUMN shipyard_receipt_batches.finalization_result IS
++    'B103：最终入账返回快照，用于重复提交幂等返回';
++COMMENT ON TABLE shipyard_inbound_scan_pallets IS
++    'B101/B103：入库阶段 1 扫描托盘登记；allocation_type 为阶段 2 分类';
++COMMENT ON COLUMN shipyard_inbound_scan_pallets.allocation_type IS
++    'B103：NORMAL/OVER/NO_TICKET；NULL 表示尚未分类';
++COMMENT ON TABLE shipyard_pallet_units IS
++    '正式托盘；B103 增加 actual_quantity 与阶段 1 扫描记录关联';
++COMMENT ON COLUMN shipyard_pallet_units.actual_quantity IS
++    'B103：阶段 2 生成正式托盘时的整托实际件数；旧数据为空';
++COMMENT ON COLUMN shipyard_pallet_units.scan_pallet_id IS
++    'B103：生成该正式托盘的阶段 1 扫描记录';
++COMMENT ON TABLE shipyard_inbound_exceptions IS
++    'B103：入库阶段 2 异常/无票组根记录（SHORTAGE/OVER/UNQUALIFIED/NO_TICKET）';
++COMMENT ON COLUMN shipyard_inbound_exceptions.no_ticket_group_id IS
++    'B103：无票组标识；同批次无票托盘共用批次 ID，后续可认领';
++
++COMMIT;
+diff --git a/db/schema.sql b/db/schema.sql
+index fe95211..607c7ad 100644
+--- a/db/schema.sql
++++ b/db/schema.sql
+@@ -3927,3 +3927,195 @@ COMMENT ON COLUMN shipyard_photos.receipt_batch_id IS
+     'B101：阶段 1 扫描照片所属收货批次；无票货照片的锚点';
+ COMMENT ON COLUMN shipyard_label_recognitions.ticket_id IS
+     'B101：票货识别必填；阶段 1 无票扫描识别可为 NULL';
++
++-- mig 110: inbound stage 2 assignment and batch finalization (B103).
++ALTER TABLE shipyard_receipt_batches
++    ADD COLUMN IF NOT EXISTS finalized_at TIMESTAMPTZ,
++    ADD COLUMN IF NOT EXISTS finalized_by VARCHAR(100),
++    ADD COLUMN IF NOT EXISTS finalization_result JSONB;
++
++DO $$
++BEGIN
++    ALTER TABLE shipyard_receipt_batches
++        DROP CONSTRAINT IF EXISTS shipyard_receipt_batch_status;
++    ALTER TABLE shipyard_receipt_batches
++        ADD CONSTRAINT shipyard_receipt_batch_status
++        CHECK (status IN ('OPEN', 'VOID', 'FINALIZED'));
++END $$;
++
++DO $$
++BEGIN
++    IF NOT EXISTS (
++        SELECT 1 FROM pg_constraint
++         WHERE conname = 'shipyard_receipt_batch_finalized'
++    ) THEN
++        ALTER TABLE shipyard_receipt_batches
++            ADD CONSTRAINT shipyard_receipt_batch_finalized
++            CHECK (
++                (
++                    status = 'FINALIZED'
++                    AND finalized_at IS NOT NULL
++                    AND finalized_by IS NOT NULL
++                )
++                OR (
++                    status <> 'FINALIZED'
++                    AND finalized_at IS NULL
++                    AND finalized_by IS NULL
++                )
++            );
++    END IF;
++END $$;
++
++ALTER TABLE shipyard_pallet_units
++    ADD COLUMN IF NOT EXISTS actual_quantity INTEGER,
++    ADD COLUMN IF NOT EXISTS scan_pallet_id UUID
++        REFERENCES shipyard_inbound_scan_pallets(scan_id)
++        ON DELETE SET NULL;
++
++DO $$
++BEGIN
++    IF NOT EXISTS (
++        SELECT 1 FROM pg_constraint
++         WHERE conname = 'shipyard_pallet_actual_quantity'
++    ) THEN
++        ALTER TABLE shipyard_pallet_units
++            ADD CONSTRAINT shipyard_pallet_actual_quantity
++            CHECK (actual_quantity IS NULL OR actual_quantity > 0);
++    END IF;
++END $$;
++
++CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_pallet_scan_pallet
++    ON shipyard_pallet_units (scan_pallet_id)
++    WHERE scan_pallet_id IS NOT NULL;
++
++ALTER TABLE shipyard_inbound_scan_pallets
++    ADD COLUMN IF NOT EXISTS allocation_type VARCHAR(16);
++
++DO $$
++BEGIN
++    ALTER TABLE shipyard_inbound_scan_pallets
++        DROP CONSTRAINT IF EXISTS shipyard_inbound_scan_allocation_type;
++    ALTER TABLE shipyard_inbound_scan_pallets
++        ADD CONSTRAINT shipyard_inbound_scan_allocation_type
++        CHECK (
++            allocation_type IS NULL
++            OR (
++                allocation_type IN ('NORMAL', 'OVER')
++                AND ticket_id IS NOT NULL
++            )
++            OR (
++                allocation_type = 'NO_TICKET'
++                AND ticket_id IS NULL
++            )
++        );
++END $$;
++
++CREATE TABLE IF NOT EXISTS shipyard_inbound_exceptions (
++    exception_id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
++    batch_id             UUID NOT NULL
++                             REFERENCES shipyard_receipt_batches(batch_id)
++                             ON DELETE RESTRICT,
++    warehouse_id         INT NOT NULL
++                             REFERENCES warehouses(warehouse_id)
++                             ON DELETE RESTRICT,
++    exception_type       VARCHAR(16) NOT NULL,
++    ticket_id            UUID
++                             REFERENCES shipyard_cargo_tickets(ticket_id)
++                             ON DELETE RESTRICT,
++    scan_pallet_id       UUID
++                             REFERENCES shipyard_inbound_scan_pallets(scan_id)
++                             ON DELETE SET NULL,
++    no_ticket_group_id   UUID,
++    tag_suffix           VARCHAR(32),
++    actual_quantity      INTEGER,
++    quantity             NUMERIC(18,3) NOT NULL,
++    quality_status       VARCHAR(16),
++    location_bin_id      INT REFERENCES bins(bin_id) ON DELETE RESTRICT,
++    location_path_snapshot VARCHAR(255),
++    status               VARCHAR(16) NOT NULL DEFAULT 'OPEN',
++    handling_method      VARCHAR(32),
++    note                 VARCHAR(500),
++    created_by           VARCHAR(100) NOT NULL,
++    created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
++    processed_by         VARCHAR(100),
++    processed_at         TIMESTAMPTZ,
++    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
++    audit_log_id         BIGINT,
++    CONSTRAINT shipyard_inbound_exception_type
++        CHECK (exception_type IN (
++            'SHORTAGE', 'OVER', 'UNQUALIFIED', 'NO_TICKET'
++        )),
++    CONSTRAINT shipyard_inbound_exception_status
++        CHECK (status IN ('OPEN', 'PROCESSED')),
++    CONSTRAINT shipyard_inbound_exception_quantity
++        CHECK (quantity > 0),
++    CONSTRAINT shipyard_inbound_exception_actual_quantity
++        CHECK (actual_quantity IS NULL OR actual_quantity > 0),
++    CONSTRAINT shipyard_inbound_exception_quality
++        CHECK (
++            quality_status IS NULL
++            OR quality_status IN ('QUALIFIED', 'UNQUALIFIED')
++        ),
++    CONSTRAINT shipyard_inbound_exception_no_ticket_group
++        CHECK (
++            exception_type <> 'NO_TICKET'
++            OR no_ticket_group_id IS NOT NULL
++        ),
++    CONSTRAINT shipyard_inbound_exception_created_by
++        CHECK (btrim(created_by) <> ''),
++    CONSTRAINT shipyard_inbound_exception_processed
++        CHECK (
++            (
++                status = 'PROCESSED'
++                AND processed_at IS NOT NULL
++                AND processed_by IS NOT NULL
++            )
++            OR (
++                status = 'OPEN'
++                AND processed_at IS NULL
++                AND processed_by IS NULL
++            )
++        )
++);
++
++ALTER TABLE shipyard_inbound_exceptions
++    DROP CONSTRAINT IF EXISTS shipyard_inbound_exceptions_audit_log_id_fkey;
++
++CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_exception_batch
++    ON shipyard_inbound_exceptions (batch_id, created_at);
++
++CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_exception_ticket
++    ON shipyard_inbound_exceptions (ticket_id, status, created_at)
++    WHERE ticket_id IS NOT NULL;
++
++CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_exception_warehouse
++    ON shipyard_inbound_exceptions (warehouse_id, status, exception_type);
++
++CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_inbound_exception_scan
++    ON shipyard_inbound_exceptions (scan_pallet_id)
++    WHERE scan_pallet_id IS NOT NULL;
++
++CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_inbound_exception_open_shortage
++    ON shipyard_inbound_exceptions (ticket_id)
++    WHERE exception_type = 'SHORTAGE'
++      AND status = 'OPEN'
++      AND ticket_id IS NOT NULL;
++
++COMMENT ON TABLE shipyard_receipt_batches IS
++    'B101/B103：入库阶段 1 收货批次；FINALIZED 表示阶段 2 已最终入账';
++COMMENT ON COLUMN shipyard_receipt_batches.finalization_result IS
++    'B103：最终入账返回快照，用于重复提交幂等返回';
++COMMENT ON TABLE shipyard_inbound_scan_pallets IS
++    'B101/B103：入库阶段 1 扫描托盘登记；allocation_type 为阶段 2 分类';
++COMMENT ON COLUMN shipyard_inbound_scan_pallets.allocation_type IS
++    'B103：NORMAL/OVER/NO_TICKET；NULL 表示尚未分类';
++COMMENT ON TABLE shipyard_pallet_units IS
++    '正式托盘；B103 增加 actual_quantity 与阶段 1 扫描记录关联';
++COMMENT ON COLUMN shipyard_pallet_units.actual_quantity IS
++    'B103：阶段 2 生成正式托盘时的整托实际件数；旧数据为空';
++COMMENT ON COLUMN shipyard_pallet_units.scan_pallet_id IS
++    'B103：生成该正式托盘的阶段 1 扫描记录';
++COMMENT ON TABLE shipyard_inbound_exceptions IS
++    'B103：入库阶段 2 异常/无票组根记录（SHORTAGE/OVER/UNQUALIFIED/NO_TICKET）';
++COMMENT ON COLUMN shipyard_inbound_exceptions.no_ticket_group_id IS
++    'B103：无票组标识；同批次无票托盘共用批次 ID，后续可认领';

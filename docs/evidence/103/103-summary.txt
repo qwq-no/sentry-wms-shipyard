@@ -1,0 +1,124 @@
+B103 入库阶段 2：分配、异常确认与最终入账 —— 证据摘要
+
+代码提交：9e1d5be feat(shipyard): 新增入库阶段2分配与最终入账（B103）
+证据提交：见 git log（docs(evidence)，本地未推送）
+迁移：110（接在 109 后）
+分支：wang（单工作区并行，本地未推送）
+
+一、接口
+1. GET /api/shipyard/inbound/receipt-batches/<batch_id>/candidates?scan_id=<scan_id>
+   返回 {batch_id, scan_id, candidates[], total}；候选为该批次清单内票货，
+   按 ship_no/engineering_no/production_drawing_no/manufacturer_name/
+   material_code/item_name/item_spec 与扫描 OCR 字段匹配计分并稳定排序；
+   不自动替用户选择或合并票货。
+2. PUT/PATCH /api/shipyard/inbound/receipt-batches/<batch_id>/scan-pallets/<scan_id>/assignment
+   请求 JSON（至少一项）：ticket_id、allocation_type（NORMAL/OVER/NO_TICKET）、
+   quality_status、quality_reason、actual_quantity、physical_bin_id、note、
+   change_reason；返回 {scan_pallet: {...}}。
+   NORMAL/OVER 必须指定当前批次清单/仓库内有效票货；NO_TICKET 必须清空票货。
+3. POST /api/shipyard/inbound/receipt-batches/<batch_id>/finalize
+   批级最终入账；返回 {batch, tickets[], pallets[], exceptions[], receipts[]}。
+   首次入账后批次 status=FINALIZED；重复调用 200 返回同一快照，不重复写。
+4. GET /api/shipyard/inbound/ticket-status?warehouse_id=&q=&limit=&offset=
+   只读票货/后缀状态；返回 {items[], total, limit, offset}，与现有列表分页一致。
+   每张票货含特征字段、ticket_id/ticket_no、status、declared/received/on_hand/
+   shortage、expected_tag_suffixes、exception_types、suffixes[]。
+   suffixes[] 含 tag_suffix、status、exception_types、actual_quantity、
+   quality_status、location_path、record_source、scan_id/pallet_id/batch_id/photo_id。
+
+二、B101 读取增强
+- 批次详情/列表的 batch 增加 finalized、finalized_at、finalized_by；
+  已入账批次详情的 batch 内返回 finalization_result。
+- 扫描托盘增加 allocation_type、assignment_status、physical_bin_code、
+  physical_location_path、photo_url、photo（photo_id/file_name/content_type/
+  file_size/url）；OCR 特征等原有字段不变。
+
+三、阶段 2 语义
+- 分类：NORMAL（合格且正常）、OVER（整托超收）、NO_TICKET（无票），
+  质量 UNQUALIFIED 独立保留；有效结果为 UNQUALIFIED > OVER > NORMAL，
+  NO_TICKET 直接进入无票异常。
+- 最终入账前必须每个有效扫描托盘都已分类/归属；数量必须 > 0。
+- 合格托盘：同一票货剩余可收数量必须覆盖整托件数，超出直接 400，要求标记
+  OVER；同一票货合格托盘不得重复后缀（受旧托盘唯一约束）、必须使用同一实际
+  库位；已存在库存的票货必须使用票货当前库位；随后创建正式托盘（actual_quantity/
+  scan_pallet_id/STORED）、票货收货记录与 receipt_pallet 关联、库存流水
+  （source_type=RECEIPT, source_id=receipt_id）、增加 received/on_hand，
+  更新票货状态（PARTIAL/IN_STOCK）与缺件状态。
+- 不合格/超收/无票：不创建正式托盘、不增加库存/流水，写
+  shipyard_inbound_exceptions（OPEN），记录票货/扫描托盘/实际件数/数量/
+  库位/操作人时间/审计关联；无票异常 ticket_id=NULL、
+  no_ticket_group_id=批次 ID（同批次无票托盘共用无票组根）。
+- 缺件：按 declared - 最新 received 计算；不足时创建/更新该票唯一 OPEN
+  SHORTAGE 异常，后续补收使缺件为 0 时关闭并写 handling_method=REPLENISHED、
+  processed_by/processed_at，不重复计库存。
+- 超收：仅明确标记 OVER 的整托进入超收异常；不拆分单托、不把超收部分变为
+  可用库存；本批不实现超收后续入库/退回动作。
+- 已入账批次禁止分配修改、阶段 1 扫描修改/新增；已作废批次禁止入账。
+- 不创建子票、不自动合并同特征票；阻挡 CANCELLED/QUARANTINED/ALLOCATED/
+  OUTBOUND 或拆票子票入库。
+- 所有分配/异常创建、更新、关闭及批级入账写审计；异常行 audit_log_id 记录
+  审计 ID（为兼容 audit_log 测试截断，不设阻塞外键）。
+
+四、权限与错误
+- 阶段 2 候选/分配/入账：SHIPYARD_MANAGER（ADMIN 自动允许）+ inbound 页面键 +
+  仓库访问。
+- 票货状态只读：SHIPYARD_MANAGER/RECEIVER/OUTBOUND/VIEWER（ADMIN 自动允许）+
+  仓库访问；不要求 inventory 页面键。
+- 跨仓 403 Access denied for this warehouse；角色不符 403 role_forbidden；
+  缺页面键 403 Permission denied。
+- 无效 warehouse_id 400 invalid_warehouse_id；limit/offset 非法 400；
+  批次不存在 404 receipt_batch_not_found；扫描不存在 404 inbound_scan_not_found；
+  票货不存在 404 ticket_not_found；已入账批次再分配 409 inbound_batch_finalized；
+  阶段 1 修改已入账批次 409 inbound_scan_state_conflict；票货状态冲突 409
+  ticket_state_conflict；其他校验 400 shipyard_validation_error。
+
+五、只读状态映射
+- 新流程正式托盘 STORED -> IN_STOCK；旧正式托盘状态映射：
+  EXPECTED -> NOT_ARRIVED、RECEIVED -> PENDING、STORED -> IN_STOCK、
+  OUTBOUND -> OUTBOUND、EXCEPTION -> EXCEPTION。
+- 阶段 1 未入账扫描 -> PENDING；已入账异常扫描 -> EXCEPTION 并带异常类型；
+  已入账正常扫描通过关联正式托盘展示。
+- 同一后缀多条扫描/托盘逐条返回，不丢行；无预计后缀时回退已有扫描/托盘记录，
+  无记录但存在缺件时返回合成 NOT_ARRIVED + SHORTAGE 记录。
+- 有预计后缀但无实际记录 -> NOT_ARRIVED；有缺件时带 SHORTAGE。
+- 异常类型含 UNQUALIFIED/OVER/SHORTAGE；无票托盘不挂到任何票货。
+- 旧 QUARANTINED 票的合成/在库托盘显示 EXCEPTION/UNQUALIFIED，不显示为可用
+  库存；旧拆票/隔离按现有票货与托盘记录如实返回，不伪造归属。
+- 只读查询只执行 SELECT，不写库存/异常/审计。
+
+六、迁移 110 / schema
+- shipyard_receipt_batches：增加 finalized_at/finalized_by/finalization_result；
+  状态 CHECK 追加 FINALIZED，并增加 FINALIZED/非 FINALIZED 字段配对约束。
+- shipyard_pallet_units：增加 actual_quantity（>0，旧数据可空）、
+  scan_pallet_id（FK scan_id，部分唯一索引）；不改旧字段语义。
+- shipyard_inbound_scan_pallets：增加 allocation_type（NORMAL/OVER/NO_TICKET，
+  与 ticket_id 联动 CHECK）。
+- 新表 shipyard_inbound_exceptions（22 列）：异常类型/状态/票货可空/批次必填/
+  扫描托盘可空/无票组/后缀/实际件数/数量/质量/库位/处理方式/备注/操作人时间/
+  audit_log_id；含类型/状态/数量/无票组/处理配对 CHECK，批次/票货/仓库索引，
+  扫描唯一异常索引、票唯一 OPEN 缺件索引。
+- 已建库 DROP 旧约束再 ADD 新约束；audit_log_id 兼容截断，无外键。
+- sentry_test 连跑两次 exit=0；sentry 应用一次 exit=0；空库 schema.sql 直建
+  exit=0（102 张表、异常表 22 列、托盘新增 2 列、批次新增 3 列、
+  audit_log 外键数 0、allocation 约束含 NORMAL/OVER/NO_TICKET 与 ticket 联动）。
+
+七、验证数字
+- 全量后端门禁：3502 passed / 59 skipped / 11 warnings（428.00 s；基线
+  3485/59，+17）。
+- 船厂套件：480 passed（113.23 s；基线 463，+17）。
+- B103 定向：17 passed（14.08 s；finalization 9 + ticket-status 8）。
+- 编译/导入：compileall + import_ok。
+- 既有断言改动：仅 test_shipyard_permission_matrix.py 为
+  /inbound/ticket-status 增加“无页面键、到校验处理返回 400”的例外说明。
+- 0 前端/0 小程序/0 旧 /admin 改动；不改 STATUS.md；未推送。
+
+八、证据文件
+- 103-migration.log
+- 103-schema-empty.log
+- 103-gate.log
+- 103-shipyard.log
+- 103-targeted.log
+- 103-compile.txt
+- 103-scope.txt
+- 103-diff.patch
+- 103-summary.txt
