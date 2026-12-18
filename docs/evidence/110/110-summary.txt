@@ -1,0 +1,55 @@
+B110 入库异常后续处置（第一阶段，不改变库存） —— 证据摘要
+
+代码提交：c97299e feat(shipyard): 新增入库异常列表详情与非库存处置（B110）
+证据提交：见 git log（docs(evidence)，本地未推送）
+迁移：无（任务书明确 0 迁移）
+分支：wang（单工作区并行，本地未推送）
+
+一、实现规则
+- 新增 GET /api/shipyard/inbound/exceptions（仓库 + status/exception_type
+  过滤 + limit/offset 分页）和 GET /api/shipyard/inbound/exceptions/<id>。
+  返回异常、票货/清单特征、批次/扫描、后缀、件数/数量/质量、实际库位、
+  无票组、处理状态/方式/备注/处理人时间、扫描照片；无票异常票货为空。
+- 新增 POST /api/shipyard/inbound/exceptions/<id>/process，请求
+  {handling_method, note}；note 去掉首尾空白后必填 1–500 码点；仅 OPEN 可处理，
+  重复调用返回 409 inbound_exception_state_conflict 且不重复写审计。
+- 处置码白名单：UNQUALIFIED=QUARANTINE/RETURN/SCRAP；
+  OVER=RETURN/SCRAP；NO_TICKET=RETURN/SCRAP；SHORTAGE=CLOSE。
+  RECHECK_QUALIFIED/ACCEPT_OVER/CLAIM_NO_TICKET 不在本批接收范围。
+- 处理只更新异常 status=PROCESSED、handling_method、note、
+  processed_by/processed_at/updated_at，并写
+  SHIPYARD_INBOUND_EXCEPTION_PROCESSED 审计；不修改票货、正式托盘、
+  库存流水、扫描、照片、批次，不自动拆票/合并/建隔离库位。
+- 票货托盘状态对齐：扫描/托盘条目增加 exception_status、handling_method；
+  已处理异常扫描仍保留异常历史但不显示为待确认，已关闭缺件不再作为
+  OPEN 缺件或可用库存展示；ticket 级 exception_types 仅保留 OPEN 异常。
+- 权限：读取 ADMIN/SHIPYARD_MANAGER/VIEWER + inbound 页面键 + 仓库；
+  处理 ADMIN/SHIPYARD_MANAGER + inbound 页面键 + 仓库；RECEIVER/OUTBOUND/
+  VIEWER 不能处理。跨仓 403、不存在 404、参数/处置码 400。
+
+二、验证数字
+- 全量后端门禁：3515 passed / 59 skipped / 11 warnings（370.26 s；基线
+  3510/59，本批 +5）。
+- B110 定向（test_inbound_exceptions + test_inbound_ticket_status）：
+  14 passed（11.76 s）。
+- 编译：相关 7 个代码文件 + 1 个测试文件 py_compile 通过（compile_ok）。
+- 既有断言：未修改；新增 5 条测试（api/tests/shipyard/test_inbound_exceptions.py）。
+- 0 前端/0 小程序/0 迁移/0 旧 /admin / 0 旧 receipt_exceptions 改动；
+  不改 STATUS.md/台账；未推送。
+
+三、偏差
+- 列表/详情额外返回 allowed_handling_methods（按异常类型给出本批允许处置码）
+  供 F111 对接，属于新增字段，不影响既有接口形状。
+- 新增 InboundExceptionNotFoundError / InboundExceptionStateError 及
+  SHIPYARD_INBOUND_EXCEPTION_PROCESSED 审计动作常量，状态树与其他文件无改名。
+- 票货托盘状态条目增加 exception_status/handling_method 字段为兼容性新增，
+  不删除/不改名既有字段；历史异常类型保留在 exception_types 中，当前处理
+  状态由 exception_status 明确区分。
+
+四、证据文件
+- 110-targeted.log（定向 14 passed）
+- 110-gate.log（全量 3515/59）
+- 110-compile.txt（compile_ok）
+- 110-scope.txt（范围）
+- 110-diff.patch（代码提交完整 diff）
+- 110-summary.txt（本文件）

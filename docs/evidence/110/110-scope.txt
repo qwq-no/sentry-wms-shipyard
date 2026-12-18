@@ -1,0 +1,28 @@
+B110 入库异常后续处置（第一阶段，不改变库存） —— 范围（后端）
+代码提交：c97299e feat(shipyard): 新增入库异常列表详情与非库存处置（B110）
+
+本批代码文件:
+  api/constants.py
+  api/routes/shipyard/__init__.py
+  api/routes/shipyard/inbound_exceptions.py
+  api/schemas/shipyard.py
+  api/services/shipyard/errors.py
+  api/services/shipyard/inbound_exception_service.py
+  api/services/shipyard/inbound_ticket_status_service.py
+  api/tests/shipyard/test_inbound_exceptions.py
+
+git show --stat（代码提交）:
+c97299e feat(shipyard): 新增入库异常列表详情与非库存处置（B110）
+
+ api/constants.py                                   |   7 +
+ api/routes/shipyard/__init__.py                    |   1 +
+ api/routes/shipyard/inbound_exceptions.py          | 119 +++
+ api/schemas/shipyard.py                            |  23 +
+ api/services/shipyard/errors.py                    |  12 +
+ api/services/shipyard/inbound_exception_service.py | 345 ++++++++
+ .../shipyard/inbound_ticket_status_service.py      |  68 +-
+ api/tests/shipyard/test_inbound_exceptions.py      | 927 +++++++++++++++++++++
+ 8 files changed, 1481 insertions(+), 21 deletions(-)
+
+前端/小程序/迁移/旧 /admin / 旧 shipyard_receipt_exceptions: 0 改动（本批未触碰）
+未改 STATUS.md / 台账；未推送
