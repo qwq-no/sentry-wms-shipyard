@@ -1,0 +1,17 @@
+commit 862a1ec5cd9093bc330c824cfe3d516543ce5b68
+Author:     wang <2335060221@st.usst.edu.cn>
+AuthorDate: Fri Dec 18 13:38:57 2026 +0800
+Commit:     wang <2335060221@st.usst.edu.cn>
+CommitDate: Fri Dec 18 13:38:57 2026 +0800
+
+    feat(admin): 出库单详情改为浮窗（F98）
+
+ admin/e2e/business-chains.spec.js         |   2 +-
+ admin/e2e/demo/demo-flows.js              |  17 +-
+ admin/e2e/outbound-actions.spec.js        | 279 ++++++++++++++++++++++++++++--
+ admin/e2e/roles.spec.js                   |   8 +-
+ admin/src/App.css                         |  10 +-
+ admin/src/components/Modal.jsx            |  64 ++++++-
+ admin/src/pages/ShipyardOutbound.jsx      |  48 ++---
+ admin/src/test/shipyard-outbound.test.jsx | 147 ++++++++++++----
+ 8 files changed, 504 insertions(+), 71 deletions(-)

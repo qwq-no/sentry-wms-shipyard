@@ -1,0 +1,152 @@
+{
+  "404": {
+    "dialogCount": 0,
+    "noticeVisible": true
+  },
+  "1440x900": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "dialog": {
+      "x": 80,
+      "y": 68,
+      "width": 1280,
+      "height": 765,
+      "top": 68,
+      "bottom": 833,
+      "right": 1360
+    },
+    "header": {
+      "x": 80,
+      "y": 68,
+      "width": 1280,
+      "height": 59,
+      "top": 68,
+      "bottom": 126,
+      "right": 1360
+    },
+    "body": {
+      "x": 80,
+      "y": 126,
+      "width": 1280,
+      "height": 649,
+      "top": 126,
+      "bottom": 775,
+      "right": 1360,
+      "clientHeight": 649,
+      "scrollHeight": 1028,
+      "overflowY": "auto",
+      "scrollTop": 0
+    },
+    "footer": {
+      "x": 80,
+      "y": 775,
+      "width": 1280,
+      "height": 58,
+      "top": 775,
+      "bottom": 833,
+      "right": 1360
+    },
+    "actions": {
+      "x": 1192,
+      "y": 146,
+      "width": 148,
+      "height": 26,
+      "top": 146,
+      "bottom": 172,
+      "right": 1340
+    },
+    "table": {
+      "x": 100,
+      "y": 186,
+      "width": 1240,
+      "height": 125,
+      "top": 186,
+      "bottom": 311,
+      "right": 1340,
+      "clientWidth": 1238,
+      "scrollWidth": 1238
+    },
+    "rows": 17,
+    "contentScrollTop": 0,
+    "document": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "bodyAtBottom": true
+  },
+  "1280x800": {
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "dialog": {
+      "x": 32,
+      "y": 60,
+      "width": 1216,
+      "height": 680,
+      "top": 60,
+      "bottom": 740,
+      "right": 1248
+    },
+    "header": {
+      "x": 32,
+      "y": 60,
+      "width": 1216,
+      "height": 59,
+      "top": 60,
+      "bottom": 119,
+      "right": 1248
+    },
+    "body": {
+      "x": 32,
+      "y": 119,
+      "width": 1216,
+      "height": 564,
+      "top": 119,
+      "bottom": 682,
+      "right": 1248,
+      "clientHeight": 564,
+      "scrollHeight": 1028,
+      "overflowY": "auto",
+      "scrollTop": 0
+    },
+    "footer": {
+      "x": 32,
+      "y": 682,
+      "width": 1216,
+      "height": 58,
+      "top": 682,
+      "bottom": 740,
+      "right": 1248
+    },
+    "actions": {
+      "x": 1080,
+      "y": 139,
+      "width": 148,
+      "height": 26,
+      "top": 139,
+      "bottom": 165,
+      "right": 1228
+    },
+    "table": {
+      "x": 52,
+      "y": 179,
+      "width": 1176,
+      "height": 125,
+      "top": 179,
+      "bottom": 303,
+      "right": 1228,
+      "clientWidth": 1174,
+      "scrollWidth": 1174
+    },
+    "rows": 17,
+    "contentScrollTop": 0,
+    "document": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "bodyAtBottom": true
+  }
+}

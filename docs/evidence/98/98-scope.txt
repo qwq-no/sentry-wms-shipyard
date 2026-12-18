@@ -1,0 +1,35 @@
+F98 scope
+
+Code commit: 862a1ec
+
+Code files:
+admin/e2e/business-chains.spec.js
+admin/e2e/demo/demo-flows.js
+admin/e2e/outbound-actions.spec.js
+admin/e2e/roles.spec.js
+admin/src/App.css
+admin/src/components/Modal.jsx
+admin/src/pages/ShipyardOutbound.jsx
+admin/src/test/shipyard-outbound.test.jsx
+
+Evidence files:
+docs/evidence/98/98-assets.txt
+docs/evidence/98/98-build.log
+docs/evidence/98/98-coverage.md
+docs/evidence/98/98-db-baseline.txt
+docs/evidence/98/98-demo.log
+docs/evidence/98/98-deploy.log
+docs/evidence/98/98-diff-stat.txt
+docs/evidence/98/98-diff.txt
+docs/evidence/98/98-e2e.log
+docs/evidence/98/98-i18n.txt
+docs/evidence/98/98-layout-metrics.json
+docs/evidence/98/98-lint.log
+docs/evidence/98/98-summary.txt
+docs/evidence/98/98-tests.log
+docs/evidence/98/outbound-after-close-1440x900.png
+docs/evidence/98/outbound-detail-1280x800.png
+docs/evidence/98/outbound-detail-1440x900.png
+docs/evidence/98/outbound-detail-404-1440x900.png
+docs/evidence/98/outbound-detail-long-scrolled-1280x800.png
+docs/evidence/98/outbound-detail-long-scrolled-1440x900.png

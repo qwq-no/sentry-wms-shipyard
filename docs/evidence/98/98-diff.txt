@@ -1,0 +1,890 @@
+commit 862a1ec5cd9093bc330c824cfe3d516543ce5b68
+Author:     wang <2335060221@st.usst.edu.cn>
+AuthorDate: Fri Dec 18 13:38:57 2026 +0800
+Commit:     wang <2335060221@st.usst.edu.cn>
+CommitDate: Fri Dec 18 13:38:57 2026 +0800
+
+    feat(admin): 出库单详情改为浮窗（F98）
+
+diff --git a/admin/e2e/business-chains.spec.js b/admin/e2e/business-chains.spec.js
+index 793b6e4..c5998ca 100644
+--- a/admin/e2e/business-chains.spec.js
++++ b/admin/e2e/business-chains.spec.js
+@@ -53,7 +53,7 @@ test('装车闸门 → 退回入库 → 撤销装车', async ({ page }) => {
+       exact: true,
+     });
+     await expect(detailHeading).toBeVisible({ timeout: 15000 });
+-    const detailSection = detailHeading.locator('xpath=ancestor::section[1]');
++    const detailSection = detailHeading.locator('xpath=ancestor::*[@role="dialog"][1]');
+ 
+     // 装车闸门（负向）：任务仍 OUTBOUND，但订单 LOADED 时撤销出库必须被挡。
+     await detailSection
+diff --git a/admin/e2e/demo/demo-flows.js b/admin/e2e/demo/demo-flows.js
+index a74201c..4415de0 100644
+--- a/admin/e2e/demo/demo-flows.js
++++ b/admin/e2e/demo/demo-flows.js
+@@ -364,6 +364,12 @@ export async function outboundConfirm(page, manifestNo) {
+ }
+ 
+ export async function outboundChange(page, parentManifestNo, reason) {
++  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
++  if (await existingDetail.count()) {
++    await existingDetail.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(existingDetail).toHaveCount(0);
++  }
+   const preview = await openManifestPreview(page, parentManifestNo);
+   await preview.getByRole('button', { name: '生成变更单', exact: true }).click();
+   const modal = modalByHeading(page, '生成变更单');
+@@ -380,6 +386,12 @@ export async function outboundChange(page, parentManifestNo, reason) {
+ }
+ 
+ export async function openOrderDetail(page, orderNo) {
++  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
++  if (await existingDetail.count()) {
++    await existingDetail.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(existingDetail).toHaveCount(0);
++  }
+   await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+   const orders = sectionByHeading(page, '正式出库任务与装车');
+   const row = orders.locator('tbody tr').filter({ hasText: orderNo });
+@@ -390,7 +402,7 @@ export async function openOrderDetail(page, orderNo) {
+     exact: true,
+   });
+   await expect(heading).toBeVisible({ timeout: 15_000 });
+-  return heading.locator('xpath=ancestor::section[1]');
++  return heading.locator('xpath=ancestor::*[@role="dialog"][1]');
+ }
+ 
+ export async function outboundUnload(page, orderNo, reason) {
+@@ -406,6 +418,9 @@ export async function outboundUnload(page, orderNo, reason) {
+     '装车已撤销，单据回到已出库。',
+   );
+   await beat(page, 600);
++  await detail.locator('.modal-footer')
++    .getByRole('button', { name: '关闭', exact: true }).click();
++  await expect(detail).toHaveCount(0);
+ }
+ 
+ export async function walkReports(page) {
+diff --git a/admin/e2e/outbound-actions.spec.js b/admin/e2e/outbound-actions.spec.js
+index e3223bc..ceecd15 100644
+--- a/admin/e2e/outbound-actions.spec.js
++++ b/admin/e2e/outbound-actions.spec.js
+@@ -1,4 +1,7 @@
+ import { Buffer } from 'node:buffer';
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
+ import { test, expect } from '@playwright/test';
+ import { loginAs } from './fixtures.js';
+ import { createApi } from './api.js';
+@@ -22,6 +25,10 @@ test.describe.configure({ mode: 'serial' });
+ 
+ const OUTBOUND_LINK = '船厂正式出库';
+ const CONFIRM_BUTTON = '确认并生成正式出库单';
++const EVIDENCE_DIR = path.resolve(
++  path.dirname(fileURLToPath(import.meta.url)),
++  '../../docs/evidence/98',
++);
+ 
+ function sectionByHeading(page, name) {
+   return page
+@@ -58,6 +65,12 @@ async function openManifestPreview(page, manifestNo) {
+ }
+ 
+ async function openOrderDetail(page, orderNo) {
++  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
++  if (await existingDetail.count()) {
++    await existingDetail.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(existingDetail).toHaveCount(0);
++  }
+   await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+   const ordersSection = sectionByHeading(page, '正式出库任务与装车');
+   const row = ordersSection.locator('tbody tr').filter({ hasText: orderNo });
+@@ -68,7 +81,7 @@ async function openOrderDetail(page, orderNo) {
+     exact: true,
+   });
+   await expect(heading).toBeVisible({ timeout: 15000 });
+-  return heading.locator('xpath=ancestor::section[1]');
++  return heading.locator('xpath=ancestor::*[@role="dialog"][1]');
+ }
+ 
+ async function uploadOutboundManifestFile(page, fixturePath) {
+@@ -286,12 +299,15 @@ test('O03 确认出库单：生成订单与整票任务，重复确认幂等且
+       exact: true,
+     });
+     await expect(detailHeading).toBeVisible({ timeout: 15000 });
+-    const detailSection = detailHeading.locator('xpath=ancestor::section[1]');
++    const detailSection = detailHeading.locator('xpath=ancestor::*[@role="dialog"][1]');
+     const detailRow = detailSection.locator('tbody tr').filter({
+       hasText: fixture.ticket.material_code,
+     });
+     await expect(detailRow).toContainText(fixture.ticket.material_code);
+     await expect(detailRow).toContainText('待出库');
++    await detailSection.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(detailSection).toHaveCount(0);
+ 
+     const duplicate = await api.rawPost(
+       `/shipyard/outbound/formal-manifests/${fixture.manifestId}/confirm`,
+@@ -498,7 +514,7 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态',
+ 
+     await loginAs(page, 'manager');
+     await openOutbound(page);
+-    const detail = await openOrderDetail(page, loaded.orderNo);
++    let detail = await openOrderDetail(page, loaded.orderNo);
+     const apiOrder = await api.getOrder(loaded.orderId);
+     const apiTask = apiOrder.tasks.find((row) => row.task_id === loaded.taskId);
+     expect(apiTask?.location_path_snapshot).toBeTruthy();
+@@ -528,7 +544,11 @@ test('O06 订单/任务详情：行、区域、照片、交接记录与空态',
+     expect(handover.handover.received_by).toBe(receivedBy);
+     expect(handover.photo).toBeTruthy();
+ 
++    await detail.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(detail).toHaveCount(0);
+     await page.getByRole('button', { name: '刷新', exact: true }).click();
++    detail = await openOrderDetail(page, loaded.orderNo);
+     await expect(
+       detail.getByText(new RegExp(`已签收：${receivedBy}`)),
+     ).toBeVisible();
+@@ -588,6 +608,9 @@ test('O07 撤销出库：OUTBOUND 任务生成 ACTIVE 撤销单并重新入库',
+     await modal.getByRole('button', { name: '确认撤销', exact: true }).click();
+     await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText('出库任务已撤销');
++    await detail.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(detail).toHaveCount(0);
+ 
+     const reversedOrder = await api.getOrder(loaded.orderId);
+     expect(
+@@ -925,6 +948,233 @@ test('F92 出库页默认显示清单 tab，提示不串到其他 tab', async ({
+   await expect(page.locator('.shipyard-notice')).toContainText(message);
+ });
+ 
++test('F98 出库详情浮窗排版：1440/1280、长订单、关闭与 404', async ({ page }) => {
++  const api = await createApi();
++  try {
++    const loaded = await createLoadedOrderFixture(api, 'F98-LAYOUT');
++    const receivedPrefix = uniqueKey('F98-QA');
++    for (let index = 1; index <= 16; index += 1) {
++      await addHandover(api, loaded.orderId, {
++        receivedBy: `${receivedPrefix}-${index}`,
++        note: uniqueKey(`F98-NOTE-${index}`),
++      });
++    }
++    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
++    await loginAs(page, 'manager');
++    await openOutbound(page);
++    const detailName = `正式出库单 · ${loaded.orderNo}`;
++    const metrics = {};
++
++    for (const viewport of [
++      { width: 1440, height: 900, name: '1440x900' },
++      { width: 1280, height: 800, name: '1280x800' },
++    ]) {
++      await page.setViewportSize({ width: viewport.width, height: viewport.height });
++      const detail = await openOrderDetail(page, loaded.orderNo);
++      await expect(detail.locator('.shipyard-order-detail')).toBeVisible();
++      await expect(
++        detail.getByRole('button', { name: '撤销装车', exact: true }),
++      ).toBeVisible();
++      await expect(
++        detail.getByRole('button', { name: '退回入库', exact: true }),
++      ).toBeVisible();
++      await page.screenshot({
++        path: path.join(EVIDENCE_DIR, `outbound-detail-${viewport.name}.png`),
++      });
++      metrics[viewport.name] = await page.evaluate(() => {
++        const bounds = (node) => {
++          if (!node) return null;
++          const rect = node.getBoundingClientRect();
++          return {
++            x: Math.round(rect.x),
++            y: Math.round(rect.y),
++            width: Math.round(rect.width),
++            height: Math.round(rect.height),
++            top: Math.round(rect.top),
++            bottom: Math.round(rect.bottom),
++            right: Math.round(rect.right),
++          };
++        };
++        const dialog = document.querySelector('[role="dialog"]');
++        const body = dialog.querySelector('.modal-body');
++        const table = body.querySelector('.shipyard-table-wrap');
++        const content = document.querySelector('.content');
++        return {
++          viewport: { width: window.innerWidth, height: window.innerHeight },
++          dialog: bounds(dialog),
++          header: bounds(dialog.querySelector('.modal-header')),
++          body: {
++            ...bounds(body),
++            clientHeight: body.clientHeight,
++            scrollHeight: body.scrollHeight,
++            overflowY: window.getComputedStyle(body).overflowY,
++            scrollTop: body.scrollTop,
++          },
++          footer: bounds(dialog.querySelector('.modal-footer')),
++          actions: bounds(body.querySelector('.shipyard-actions')),
++          table: {
++            ...bounds(table),
++            clientWidth: table.clientWidth,
++            scrollWidth: table.scrollWidth,
++          },
++          rows: body.querySelectorAll('tbody tr').length,
++          contentScrollTop: content.scrollTop,
++          document: {
++            scrollWidth: document.documentElement.scrollWidth,
++            clientWidth: document.documentElement.clientWidth,
++          },
++        };
++      });
++      expect(metrics[viewport.name].dialog.x).toBeGreaterThanOrEqual(0);
++      expect(metrics[viewport.name].dialog.y).toBeGreaterThanOrEqual(0);
++      expect(metrics[viewport.name].dialog.right)
++        .toBeLessThanOrEqual(viewport.width);
++      expect(metrics[viewport.name].dialog.bottom)
++        .toBeLessThanOrEqual(viewport.height);
++      expect(metrics[viewport.name].body.scrollHeight)
++        .toBeGreaterThan(metrics[viewport.name].body.clientHeight);
++      expect(metrics[viewport.name].table.scrollWidth)
++        .toBeLessThanOrEqual(metrics[viewport.name].table.clientWidth);
++      expect(metrics[viewport.name].document.scrollWidth)
++        .toBeLessThanOrEqual(metrics[viewport.name].document.clientWidth);
++
++      await detail.locator('.modal-body').evaluate((node) => {
++        node.scrollTop = node.scrollHeight;
++      });
++      await page.screenshot({
++        path: path.join(
++          EVIDENCE_DIR,
++          `outbound-detail-long-scrolled-${viewport.name}.png`,
++        ),
++      });
++      await expect(
++        detail.locator('.modal-footer')
++          .getByRole('button', { name: '关闭', exact: true }),
++      ).toBeInViewport();
++      await expect(
++        detail.getByRole('button', { name: `关闭 ${detailName}`, exact: true }),
++      ).toBeInViewport();
++      metrics[viewport.name].bodyAtBottom = await detail
++        .locator('.modal-body')
++        .evaluate((node) => (
++          node.scrollTop + node.clientHeight >= node.scrollHeight - 1
++        ));
++      expect(metrics[viewport.name].bodyAtBottom).toBe(true);
++
++      await detail.locator('.modal-footer')
++        .getByRole('button', { name: '关闭', exact: true }).click();
++      await expect(detail).toHaveCount(0);
++      await expect(page.locator('.shipyard-order-detail')).toHaveCount(0);
++      if (viewport.width === 1440) {
++        await page.screenshot({
++          path: path.join(EVIDENCE_DIR, 'outbound-after-close-1440x900.png'),
++        });
++      }
++    }
++
++    await page.setViewportSize({ width: 1440, height: 900 });
++    await page.route(
++      /\/api\/shipyard\/outbound\/orders\/[^/?]+$/,
++      async (route) => {
++        const url = new URL(route.request().url());
++        if (url.pathname === `/api/shipyard/outbound/orders/${loaded.orderId}`) {
++          await route.fulfill({
++            status: 404,
++            contentType: 'application/json',
++            body: JSON.stringify({ error: 'outbound_order_not_found' }),
++          });
++          return;
++        }
++        await route.continue();
++      },
++    );
++    const orderRow = sectionByHeading(page, '正式出库任务与装车')
++      .locator('tbody tr')
++      .filter({ hasText: loaded.orderNo });
++    await expect(orderRow).toBeVisible({ timeout: 15000 });
++    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
++    await expect(
++      page.locator('.shipyard-notice').filter({
++        hasText: '该出库单已不存在，列表已刷新 → 请从订单表重新选择。',
++      }),
++    ).toBeVisible({ timeout: 15000 });
++    await expect(page.getByRole('dialog', {
++      name: detailName,
++      exact: true,
++    })).toHaveCount(0);
++    await page.screenshot({
++      path: path.join(EVIDENCE_DIR, 'outbound-detail-404-1440x900.png'),
++    });
++    metrics['404'] = {
++      dialogCount: await page.getByRole('dialog', { name: detailName }).count(),
++      noticeVisible: true,
++    };
++    fs.writeFileSync(
++      path.join(EVIDENCE_DIR, '98-layout-metrics.json'),
++      `${JSON.stringify(metrics, null, 2)}\n`,
++    );
++  } finally {
++    await api.dispose();
++  }
++});
++
++test('F98 订单详情在宽浮窗中，关闭按钮/遮罩/ESC 关闭后不残留', async ({ page }) => {
++  const api = await createApi();
++  try {
++    const emptyOrder = await createShortageOrder(api);
++    const orderNo = emptyOrder.order.outbound_order_no;
++    await loginAs(page, 'manager');
++    await openOutbound(page);
++    await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
++    const orderRow = sectionByHeading(page, '正式出库任务与装车')
++      .locator('tbody tr')
++      .filter({ hasText: orderNo });
++    await expect(orderRow).toBeVisible({ timeout: 20000 });
++    await orderRow.scrollIntoViewIfNeeded();
++    const scrollBefore = await page.locator('.content').evaluate((node) => node.scrollTop);
++    const detailName = `正式出库单 · ${orderNo}`;
++
++    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
++    let dialog = page.getByRole('dialog', { name: detailName, exact: true });
++    await expect(dialog).toBeVisible({ timeout: 15000 });
++    await expect(dialog).toHaveClass(/modal-wide/);
++    await expect(dialog.locator('.shipyard-order-detail')).toBeVisible();
++    expect(await page.locator('.content').evaluate((node) => node.scrollTop))
++      .toBe(scrollBefore);
++    const viewport = await page.evaluate(() => ({
++      width: window.innerWidth,
++      height: window.innerHeight,
++    }));
++    const box = await dialog.boundingBox();
++    expect(box).not.toBeNull();
++    expect(box.x).toBeGreaterThanOrEqual(0);
++    expect(box.y).toBeGreaterThanOrEqual(0);
++    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
++    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
++
++    await dialog.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(dialog).toHaveCount(0);
++    await expect(page.locator('.shipyard-order-detail')).toHaveCount(0);
++
++    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
++    dialog = page.getByRole('dialog', { name: detailName, exact: true });
++    await expect(dialog).toBeVisible({ timeout: 15000 });
++    await page.keyboard.press('Escape');
++    await expect(dialog).toHaveCount(0);
++    await expect(page.locator('.shipyard-order-detail')).toHaveCount(0);
++
++    await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
++    dialog = page.getByRole('dialog', { name: detailName, exact: true });
++    await expect(dialog).toBeVisible({ timeout: 15000 });
++    await page.locator('.modal-overlay').last().click({ position: { x: 5, y: 5 } });
++    await expect(dialog).toHaveCount(0);
++    await expect(page.locator('.shipyard-order-detail')).toHaveCount(0);
++  } finally {
++    await api.dispose();
++  }
++});
++
+ test('F92 查看任务 404：刷新订单列表、清空详情并就近提示', async ({ page }) => {
+   const api = await createApi();
+   try {
+@@ -989,36 +1239,45 @@ test('F92 查看任务 404：刷新订单列表、清空详情并就近提示',
+   }
+ });
+ 
+-test('F92 重复点击同一张出库单仍发起请求并聚焦详情', async ({ page }) => {
++test('F98 关闭后重新打开同一张出库单仍请求最新详情并聚焦浮窗', async ({ page }) => {
+   const api = await createApi();
+   try {
+-    const loaded = await createLoadedOrderFixture(api, 'F92-REPEAT');
++    const emptyOrder = await createShortageOrder(api);
++    const orderNo = emptyOrder.order.outbound_order_no;
++    const orderId = emptyOrder.order.outbound_order_id;
+     await loginAs(page, 'manager');
+     await openOutbound(page);
+ 
+     const detailRequests = [];
+     page.on('request', (request) => {
+       const url = new URL(request.url());
+-      if (url.pathname === `/api/shipyard/outbound/orders/${loaded.orderId}`) {
++      if (url.pathname === `/api/shipyard/outbound/orders/${orderId}`) {
+         detailRequests.push(request);
+       }
+     });
+ 
+-    const detail = await openOrderDetail(page, loaded.orderNo);
++    const detail = await openOrderDetail(page, orderNo);
+     await expect(detail).toBeVisible();
+     await expect
+       .poll(() => page.evaluate(() => document.activeElement?.textContent || ''))
+-      .toContain(loaded.orderNo);
++      .toContain(orderNo);
+     const firstCount = detailRequests.length;
++    await page.keyboard.press('Escape');
++    await expect(detail).toHaveCount(0);
+ 
+     const orderRow = sectionByHeading(page, '正式出库任务与装车')
+       .locator('tbody tr')
+-      .filter({ hasText: loaded.orderNo });
++      .filter({ hasText: orderNo });
+     await orderRow.getByRole('button', { name: '查看任务', exact: true }).click();
+     await expect.poll(() => detailRequests.length).toBe(firstCount + 1);
++    const reopened = page.getByRole('dialog', {
++      name: `正式出库单 · ${orderNo}`,
++      exact: true,
++    });
++    await expect(reopened).toBeVisible();
+     await expect
+       .poll(() => page.evaluate(() => document.activeElement?.textContent || ''))
+-      .toContain(loaded.orderNo);
++      .toContain(orderNo);
+   } finally {
+     await api.dispose();
+   }
+diff --git a/admin/e2e/roles.spec.js b/admin/e2e/roles.spec.js
+index 6dfc317..cc93662 100644
+--- a/admin/e2e/roles.spec.js
++++ b/admin/e2e/roles.spec.js
+@@ -196,6 +196,12 @@ async function closeModal(modal) {
+ }
+ 
+ async function openOrderDetail(page, orderNo) {
++  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
++  if (await existingDetail.count()) {
++    await existingDetail.locator('.modal-footer')
++      .getByRole('button', { name: '关闭', exact: true }).click();
++    await expect(existingDetail).toHaveCount(0);
++  }
+   await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
+   await expect(page).toHaveURL(/\/shipyard-outbound$/);
+   await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
+@@ -212,7 +218,7 @@ async function openOrderDetail(page, orderNo) {
+     exact: true,
+   });
+   await expect(detailHeading).toBeVisible({ timeout: 15000 });
+-  return detailHeading.locator('xpath=ancestor::section[1]');
++  return detailHeading.locator('xpath=ancestor::*[@role="dialog"][1]');
+ }
+ 
+ for (const roleCase of ROLE_CASES) {
+diff --git a/admin/src/App.css b/admin/src/App.css
+index a537e5c..834de6a 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -812,7 +812,9 @@ a {
+   width: 480px;
+   max-width: 90vw;
+   max-height: 85vh;
+-  overflow-y: auto;
++  display: flex;
++  flex-direction: column;
++  overflow: hidden;
+ }
+ 
+ /* Wide variant for data-rich detail modals (SO, PO, etc.) so the
+@@ -833,6 +835,7 @@ a {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
++  flex-shrink: 0;
+   padding: 16px 20px;
+   border-bottom: 1px solid var(--border);
+ }
+@@ -918,11 +921,16 @@ a {
+ }
+ 
+ .modal-body {
++  min-height: 0;
++  flex: 0 1 auto;
++  overflow-y: auto;
++  overscroll-behavior: contain;
+   padding: 20px;
+ }
+ 
+ .modal-footer {
+   display: flex;
++  flex-shrink: 0;
+   justify-content: flex-end;
+   gap: 8px;
+   padding: 12px 20px;
+diff --git a/admin/src/components/Modal.jsx b/admin/src/components/Modal.jsx
+index e05982e..36c3585 100644
+--- a/admin/src/components/Modal.jsx
++++ b/admin/src/components/Modal.jsx
+@@ -3,17 +3,65 @@
+ // Related Records tab, where clicking a related record swaps the modal's
+ // contents in place and the operator needs a way back to where they
+ // started. Omitting it renders exactly what every other caller renders.
++import { useEffect, useId, useRef } from 'react';
+ import { useTranslation } from 'react-i18next';
+ 
++// Track mounted dialogs in mount order so Escape closes only the top-most one.
++// A child dialog (for example a confirmation opened from a detail modal) must
++// not take its parent down with it.
++const openModals = [];
++
+ export default function Modal({ title, onClose, children, footer, size, onBack, backLabel }) {
+   const { t } = useTranslation();
++  const titleId = useId();
++  const dialogRef = useRef(null);
++  const onCloseRef = useRef(onClose);
++
++  useEffect(() => {
++    onCloseRef.current = onClose;
++  }, [onClose]);
++
++  useEffect(() => {
++    dialogRef.current?.focus({ preventScroll: true });
++  }, []);
++
++  useEffect(() => {
++    openModals.push(titleId);
++    return () => {
++      const index = openModals.lastIndexOf(titleId);
++      if (index >= 0) openModals.splice(index, 1);
++    };
++  }, [titleId]);
++
++  useEffect(() => {
++    function handleKeyDown(event) {
++      if (event.key !== 'Escape' || event.defaultPrevented) return;
++      if (openModals[openModals.length - 1] !== titleId) return;
++      const close = onCloseRef.current;
++      if (!close) return;
++      event.preventDefault();
++      event.stopPropagation();
++      close();
++    }
++    document.addEventListener('keydown', handleKeyDown);
++    return () => document.removeEventListener('keydown', handleKeyDown);
++  }, [titleId]);
++
+   const className = size ? `modal modal-${size}` : 'modal';
+   const backText = backLabel
+     ? t('common.backTo', { target: backLabel })
+     : t('common.back');
+   return (
+     <div className="modal-overlay" onClick={onClose}>
+-      <div className={className} onClick={(e) => e.stopPropagation()}>
++      <div
++        className={className}
++        ref={dialogRef}
++        role="dialog"
++        aria-modal="true"
++        aria-labelledby={titleId}
++        tabIndex={-1}
++        onClick={(e) => e.stopPropagation()}
++      >
+         <div className="modal-header">
+           {onBack && (
+             <button
+@@ -27,8 +75,18 @@ export default function Modal({ title, onClose, children, footer, size, onBack,
+               &#8592;
+             </button>
+           )}
+-          <h2>{title}</h2>
+-          <button className="modal-close" onClick={onClose}>&times;</button>
++          <h2 id={titleId}>{title}</h2>
++          <button
++            type="button"
++            className="modal-close"
++            onClick={onClose}
++            aria-label={typeof title === 'string'
++              ? `${t('common.close')} ${title}`
++              : t('common.close')}
++            disabled={!onClose}
++          >
++            &times;
++          </button>
+         </div>
+         <div className="modal-body">{children}</div>
+         {footer && <div className="modal-footer">{footer}</div>}
+diff --git a/admin/src/pages/ShipyardOutbound.jsx b/admin/src/pages/ShipyardOutbound.jsx
+index 6215ca2..66d8842 100644
+--- a/admin/src/pages/ShipyardOutbound.jsx
++++ b/admin/src/pages/ShipyardOutbound.jsx
+@@ -190,7 +190,6 @@ export default function ShipyardOutbound() {
+   const canWrite = OUTBOUND_WRITE_ROLES.includes(auth?.user?.role);
+   const formalFileRef = useRef(null);
+   const formalPreviewRef = useRef(null);
+-  const formalOrderRef = useRef(null);
+   const [formalManifests, setFormalManifests] = useState([]);
+   const [formalOrders, setFormalOrders] = useState([]);
+   const [selectedFormal, setSelectedFormal] = useState(null);
+@@ -202,7 +201,6 @@ export default function ShipyardOutbound() {
+   const [busy, setBusy] = useState('');
+   const [activeTab, setActiveTab] = useState('manifests');
+   const activeTabRef = useRef(activeTab);
+-  const [orderViewNonce, setOrderViewNonce] = useState(0);
+   const [notice, setNoticeState] = useState(null);
+ 
+   useEffect(() => {
+@@ -453,14 +451,6 @@ export default function ShipyardOutbound() {
+     });
+   }, [selectedFormalManifestId]);
+ 
+-  useEffect(() => {
+-    if (!selectedFormalOrderId) return;
+-    const node = formalOrderRef.current;
+-    if (!node) return;
+-    node.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+-    node.focus?.({ preventScroll: true });
+-  }, [selectedFormalOrderId, orderViewNonce]);
+-
+   function acceptFormalFile(file) {
+     if (!file) return;
+     if (!file.name.toLowerCase().endsWith('.xlsx')) {
+@@ -607,8 +597,6 @@ export default function ShipyardOutbound() {
+       setSelectedFormalOrder(
+         await requireJson(response, t('shipyardOutbound.errors.loadTasks')),
+       );
+-      // The same order click still needs an explicit response (scroll/focus).
+-      setOrderViewNonce((current) => current + 1);
+     } catch (error) {
+       setNotice({ type: 'error', message: error.message }, 'orders');
+     } finally {
+@@ -616,6 +604,18 @@ export default function ShipyardOutbound() {
+     }
+   }
+ 
++  function closeFormalOrder() {
++    setSelectedFormalOrder(null);
++    setPhotoTask(null);
++    setFailedPhotoIds({});
++    setHandoverPhoto(null);
++    setReverseTarget(null);
++    setResolveTarget(null);
++    setNoticeState((current) => (
++      current?.scope === 'detail' ? null : current
++    ));
++  }
++
+   function openTaskPhotos(task) {
+     setPhotoTask(task);
+     setFailedPhotoIds({});
+@@ -1563,15 +1563,21 @@ export default function ShipyardOutbound() {
+       )}
+ 
+       {activeTab === 'orders' && selectedFormalOrder && (
+-        <>
+-        <section className="settings-section" ref={formalOrderRef} tabIndex={-1}>
++        <Modal
++          title={t('shipyardOutbound.detail.title', {
++            orderNo: selectedFormalOrder.order.outbound_order_no,
++          })}
++          size="wide"
++          onClose={closeFormalOrder}
++          footer={(
++            <button className="btn" onClick={closeFormalOrder}>
++              {t('common.close')}
++            </button>
++          )}
++        >
++          <div className="shipyard-order-detail">
+           <div className="shipyard-section-heading">
+             <div>
+-              <h3>
+-                {t('shipyardOutbound.detail.title', {
+-                  orderNo: selectedFormalOrder.order.outbound_order_no,
+-                })}
+-              </h3>
+               <p className="settings-note">
+                 {selectedFormalOrder.order.factory_shipment_no}
+                 {' · '}
+@@ -1766,8 +1772,8 @@ export default function ShipyardOutbound() {
+               )}
+             </div>
+           )}
+-        </section>
+-        </>
++          </div>
++        </Modal>
+       )}
+ 
+       {photoTask && (
+diff --git a/admin/src/test/shipyard-outbound.test.jsx b/admin/src/test/shipyard-outbound.test.jsx
+index a10aa57..58e1be1 100644
+--- a/admin/src/test/shipyard-outbound.test.jsx
++++ b/admin/src/test/shipyard-outbound.test.jsx
+@@ -769,7 +769,9 @@ describe('ShipyardOutbound', () => {
+     fireEvent.error(screen.getAllByRole('img')[0]);
+     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+ 
+-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
++    fireEvent.click(within(screen.getByRole('dialog', {
++      name: /^票货照片 · /,
++    })).getByRole('button', { name: '关闭' }));
+     expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 2' }));
+@@ -831,7 +833,9 @@ describe('ShipyardOutbound', () => {
+     fireEvent.error(screen.getAllByRole('img')[0]);
+     expect(await screen.findByText('图片无法加载')).toBeInTheDocument();
+ 
+-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
++    fireEvent.click(within(screen.getByRole('dialog', {
++      name: /^票货照片 · /,
++    })).getByRole('button', { name: '关闭' }));
+     expect(screen.queryByRole('heading', { name: /^票货照片 · / })).toBeNull();
+ 
+     fireEvent.click(screen.getByRole('button', { name: '照片 1' }));
+@@ -3085,39 +3089,24 @@ describe('ShipyardOutbound', () => {
+     expect(screen.getByText('MAT-NEW-2')).toBeInTheDocument();
+   });
+ 
+-  it('F92 重复点击同一张出库单仍滚动并聚焦详情', async () => {
++  it('F98 重复打开同一张出库单仍请求最新详情并聚焦浮窗', async () => {
+     mockLoadedWorkspace();
+-    const scrollIntoView = vi.fn();
+-    const originalScroll = Element.prototype.scrollIntoView;
+-    Element.prototype.scrollIntoView = scrollIntoView;
+-    try {
+-      render(<ShipyardOutbound />);
+-      selectOutboundTab('出库单与任务');
+-      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
+-      const heading = await screen.findByRole('heading', {
+-        name: '正式出库单 · OUT-LOAD',
+-        exact: true,
+-      });
+-      const section = heading.closest('section');
+-      await waitFor(() => {
+-        expect(scrollIntoView).toHaveBeenCalled();
+-        expect(document.activeElement).toBe(section);
+-      });
+-      const firstCallCount = scrollIntoView.mock.calls.length;
++    render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
++    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
++    const dialog = await screen.findByRole('dialog', {
++      name: '正式出库单 · OUT-LOAD',
++    });
++    expect(within(dialog).getByText('MAT-LOAD')).toBeInTheDocument();
++    expect(dialog.closest('section')).toBeNull();
++    await waitFor(() => expect(document.activeElement).toBe(dialog));
+ 
+-      fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
+-      await waitFor(() => {
+-        expect(scrollIntoView.mock.calls.length).toBeGreaterThan(firstCallCount);
+-      });
+-      expect(loadedOrderDetailCalls()).toBe(2);
+-      expect(document.activeElement).toBe(section);
+-    } finally {
+-      if (originalScroll) {
+-        Element.prototype.scrollIntoView = originalScroll;
+-      } else {
+-        delete Element.prototype.scrollIntoView;
+-      }
+-    }
++    fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
++    await waitFor(() => expect(loadedOrderDetailCalls()).toBe(2));
++    expect(screen.getByRole('dialog', {
++      name: '正式出库单 · OUT-LOAD',
++    })).toBe(dialog);
++    expect(document.activeElement).toBe(dialog);
+   });
+ 
+   it('F92 查看任务 404 时刷新列表、清空详情并在订单表附近提示', async () => {
+@@ -3164,4 +3153,96 @@ describe('ShipyardOutbound', () => {
+     expect(screen.getByText(/重新导入并确认出库清单/)).toBeInTheDocument();
+     expect(screen.getByText(/使用「生成变更单」/)).toBeInTheDocument();
+   });
++
++  it('F98 订单详情在宽浮窗中，关闭按钮、遮罩与 ESC 关闭后不残留', async () => {
++    mockLoadedWorkspace();
++    render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
++    const open = async () => {
++      fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
++      return screen.findByRole('dialog', {
++        name: '正式出库单 · OUT-LOAD',
++      });
++    };
++
++    let dialog = await open();
++    expect(dialog).toHaveClass('modal', 'modal-wide');
++    expect(within(dialog).getByText(/CX-LOAD/)).toBeInTheDocument();
++    expect(within(dialog).getByText('MAT-LOAD')).toBeInTheDocument();
++    expect(dialog.closest('section')).toBeNull();
++    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
++    expect(screen.queryByRole('dialog', {
++      name: '正式出库单 · OUT-LOAD',
++    })).toBeNull();
++    expect(screen.queryByText('MAT-LOAD')).toBeNull();
++
++    dialog = await open();
++    fireEvent.click(dialog.parentElement);
++    expect(screen.queryByRole('dialog', {
++      name: '正式出库单 · OUT-LOAD',
++    })).toBeNull();
++    expect(screen.queryByText('MAT-LOAD')).toBeNull();
++
++    dialog = await open();
++    fireEvent.keyDown(document, { key: 'Escape' });
++    expect(screen.queryByRole('dialog', {
++      name: '正式出库单 · OUT-LOAD',
++    })).toBeNull();
++    expect(screen.getByRole('button', { name: '查看任务' })).toBeInTheDocument();
++  });
++
++  it('F98 浮窗内子弹窗按 ESC 只关闭顶层，再按一次关闭详情', async () => {
++    mockPhotoOrder([photoTask(twoPhotoPallets)]);
++    render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
++    fireEvent.click(await screen.findByRole('button', { name: '查看任务' }));
++    const detail = await screen.findByRole('dialog', {
++      name: '正式出库单 · OUT-PHOTO',
++    });
++    fireEvent.click(within(detail).getByRole('button', { name: '照片 2' }));
++    expect(await screen.findByRole('dialog', {
++      name: '票货照片 · TICKET-PHOTO',
++    })).toBeInTheDocument();
++
++    fireEvent.keyDown(document, { key: 'Escape' });
++    expect(screen.queryByRole('dialog', {
++      name: '票货照片 · TICKET-PHOTO',
++    })).toBeNull();
++    expect(screen.getByRole('dialog', {
++      name: '正式出库单 · OUT-PHOTO',
++    })).toBe(detail);
++
++    fireEvent.keyDown(document, { key: 'Escape' });
++    expect(screen.queryByRole('dialog', {
++      name: '正式出库单 · OUT-PHOTO',
++    })).toBeNull();
++  });
++
++  it('F98 查看任务加载失败不打开空白浮窗，提示留在订单表附近', async () => {
++    mockLoadedWorkspace();
++    vi.mocked(api.get).mockImplementation((path) => {
++      if (path.includes('/outbound/orders/order-load')) {
++        return Promise.resolve({
++          ok: false,
++          status: 500,
++          json: () => Promise.resolve({}),
++        });
++      }
++      if (path.includes('/outbound/reversals?')) return okJson({ items: [], total: 0 });
++      if (path.includes('formal-manifests')) return okJson(formalManifests);
++      if (path.includes('/outbound/orders')) return okJson({ orders: [loadedOrderRow] });
++      return okJson({});
++    });
++    render(<ShipyardOutbound />);
++    selectOutboundTab('出库单与任务');
++    expect(await screen.findByText('OUT-LOAD')).toBeInTheDocument();
++    fireEvent.click(screen.getByRole('button', { name: '查看任务' }));
++
++    expect(await screen.findByText('无法读取出库任务 → 点「刷新」重试。'))
++      .toBeInTheDocument();
++    expect(screen.queryByRole('dialog', {
++      name: '正式出库单 · OUT-LOAD',
++    })).toBeNull();
++    expect(screen.getByRole('button', { name: '查看任务' })).toBeInTheDocument();
++  });
+ });
