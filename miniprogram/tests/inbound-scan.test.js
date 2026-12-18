@@ -610,6 +610,149 @@ test('manifest and ticket cards bind feature titles on the existing receiving pa
   assert.equal(decorateManifest(payload.manifest).feature_title, payload.manifest.feature_title);
 });
 
+test('manager void uses the B108 endpoint and keeps the record marked void', async () => {
+  setupSession({
+    user: {
+      username: 'manager',
+      role: 'SHIPYARD_MANAGER',
+      allowed_functions: ['shipyard_receive'],
+      allowed_pages: ['inbound'],
+    },
+  });
+  const calls = setupRequest(async () => ({
+    scan_pallet: {
+      scan_id: 's1',
+      tag_suffix: '1-1',
+      recognized: true,
+      actual_quantity: 3,
+      quality_status: 'QUALIFIED',
+      quality_reason: null,
+      physical_location_path: 'A 区 / A1',
+      photo_url: '/api/shipyard/photos/p1',
+      scanned_at: '2026-12-18T09:30:00+08:00',
+      scanned_by: 'receiver',
+      status: 'VOID',
+    },
+  }));
+  let modal = null;
+  const { toasts } = setupWx({
+    showModal: (options) => {
+      modal = options;
+      options.success({ confirm: true, cancel: false });
+    },
+  });
+  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
+  page.data.session = { token: 'token-value' };
+  page.data.batchId = 'b1';
+  page.data.batch = {
+    can_scan: true,
+    status: 'OPEN',
+    scan_pallet_count: 2,
+    scan_count_text: '2',
+  };
+  page.data.canEditScans = true;
+  page.data.scans = [scanView({
+    scan_id: 's1',
+    status: 'SCANNED',
+    tag_suffix: '1-1',
+    actual_quantity: 3,
+    quality_status: 'QUALIFIED',
+  }), scanView({
+    scan_id: 's2',
+    status: 'SCANNED',
+    tag_suffix: '1-2',
+    actual_quantity: 2,
+    quality_status: 'QUALIFIED',
+  })];
+
+  page.openVoid({ currentTarget: { dataset: { id: 's1' } } });
+  await flush();
+
+  assert.ok(modal);
+  assert.equal(modal.title, '作废扫描记录');
+  assert.equal(calls.length, 1);
+  assert.equal(
+    calls[0].path,
+    '/shipyard/inbound/receipt-batches/b1/scan-pallets/s1/void',
+  );
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].data, undefined);
+  assert.equal(page.data.scans[0].is_void, true);
+  assert.equal(page.data.scans[0].status_label, '已作废');
+  assert.equal(page.data.scans[1].is_void, false);
+  assert.equal(page.data.batch.scan_pallet_count, 1);
+  assert.equal(page.data.batch.scan_count_text, '1');
+  assert.match(toasts.at(-1).title, /扫描已作废/);
+});
+
+test('receiver and non-open batches cannot void a scan', async () => {
+  setupSession();
+  const calls = setupRequest(async () => ({ scan_pallet: { scan_id: 's1' } }));
+  const { toasts } = setupWx();
+  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
+  page.data.session = { token: 'token-value' };
+  page.data.batchId = 'b1';
+  page.data.batch = { can_scan: true, status: 'OPEN' };
+  page.data.canEditScans = false;
+  page.data.scans = [scanView({
+    scan_id: 's1',
+    status: 'SCANNED',
+    actual_quantity: 3,
+    quality_status: 'QUALIFIED',
+  })];
+
+  await page.voidScan('s1');
+  assert.equal(calls.length, 0);
+  assert.match(toasts.at(-1).title, /仅主管\/管理员可作废/);
+
+  page.data.canEditScans = true;
+  page.data.batch = { can_scan: false, status: 'FINALIZED' };
+  await page.voidScan('s1');
+  assert.equal(calls.length, 0);
+});
+
+test('void errors preserve scan state and surface the backend message', async () => {
+  setupSession({
+    user: {
+      username: 'manager',
+      role: 'SHIPYARD_MANAGER',
+      allowed_functions: ['shipyard_receive'],
+      allowed_pages: ['inbound'],
+    },
+  });
+  const calls = setupRequest(async () => {
+    const error = new Error('收货批次已最终入账，不能作废扫描');
+    error.statusCode = 409;
+    throw error;
+  });
+  const { toasts } = setupWx();
+  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
+  page.data.session = { token: 'token-value' };
+  page.data.batchId = 'b1';
+  page.data.batch = {
+    can_scan: true,
+    status: 'OPEN',
+    scan_pallet_count: 2,
+    scan_count_text: '2',
+  };
+  page.data.canEditScans = true;
+  page.data.scans = [scanView({
+    scan_id: 's1',
+    status: 'SCANNED',
+    tag_suffix: '1-1',
+    actual_quantity: 3,
+    quality_status: 'QUALIFIED',
+  })];
+
+  await page.voidScan('s1');
+
+  assert.equal(calls.length, 1);
+  assert.equal(page.data.scans[0].is_void, false);
+  assert.equal(page.data.batch.scan_count_text, '2');
+  assert.equal(page.data.busy, false);
+  assert.match(toasts.at(-1).title, /已最终入账/);
+});
+
 test('the stage 1 work template states no finalization and formats scan quantities', () => {
   const wxml = fs.readFileSync(
     path.resolve(__dirname, '..', 'pages', 'inbound-scan-work', 'index.wxml'),
@@ -620,4 +763,7 @@ test('the stage 1 work template states no finalization and formats scan quantiti
   assert.ok(wxml.includes('{{item.actual_quantity_text}}'));
   assert.equal(/\{\{item\.actual_quantity\}\}/.test(wxml), false);
   assert.ok(wxml.includes('{{batch.scan_count_text}}'));
+  assert.ok(wxml.includes('bindtap="openVoid"'));
+  assert.ok(wxml.includes('canEditScans && batch.can_scan && !item.is_void'));
+  assert.ok(wxml.includes('作废扫描'));
 });

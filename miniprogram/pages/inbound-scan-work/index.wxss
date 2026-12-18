@@ -82,6 +82,17 @@
   background: #eef5f9;
 }
 
+.mini-action-danger {
+  color: #ffffff;
+  background: #a23a3a;
+}
+
+.void-note {
+  border-left-color: #8a3030;
+  color: #7d2727;
+  background: #fbeaea;
+}
+
 .quality-options {
   display: flex;
   gap: 16rpx;

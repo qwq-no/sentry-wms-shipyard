@@ -44,6 +44,7 @@
         <view class="grow">
           <view class="title scan-suffix">托盘 {{item.suffix_text}}</view>
           <view wx:if="{{item.suffix_pending}}" class="pending-note">照片已留存，待补托盘后缀</view>
+          <view wx:if="{{item.is_void}}" class="pending-note void-note">该扫描已作废，不会入账；照片与识别记录保留</view>
           <view wx:if="{{item.ocr_text}}" class="subtitle ocr-text">{{item.ocr_text}}</view>
         </view>
         <view class="chip {{item.quality_class}}">{{item.quality_label}}</view>
@@ -75,12 +76,19 @@
           bindtap="previewPhoto"
         >查看照片</button>
         <button
-          wx:if="{{canEditScans && batch.can_scan}}"
+          wx:if="{{canEditScans && batch.can_scan && !item.is_void}}"
           class="mini-action"
           data-id="{{item.scan_id}}"
           bindtap="openEdit"
           disabled="{{busy}}"
         >修正</button>
+        <button
+          wx:if="{{canEditScans && batch.can_scan && !item.is_void}}"
+          class="mini-action mini-action-danger"
+          data-id="{{item.scan_id}}"
+          bindtap="openVoid"
+          disabled="{{busy}}"
+        >作废扫描</button>
       </view>
     </view>
 

@@ -44,6 +44,12 @@ function editFormFrom(scan) {
   };
 }
 
+function activeScanCount(scans) {
+  return (Array.isArray(scans) ? scans : [])
+    .filter((item) => item && !item.is_void && item.status !== 'VOID')
+    .length;
+}
+
 Page({
   data: {
     session: null,
@@ -125,11 +131,12 @@ Page({
         || data.batch?.scan_pallets
         || [];
       const scans = rawScans.map(scanView);
+      const count = activeScanCount(scans);
       this.setData({
         batch: {
           ...batch,
-          scan_pallet_count: scans.length,
-          scan_count_text: formatQuantity(scans.length, '0'),
+          scan_pallet_count: count,
+          scan_count_text: formatQuantity(count, '0'),
         },
         scans,
       });
@@ -250,12 +257,13 @@ Page({
           item.scan_id === decorated.scan_id ? decorated : item
         ))
         : [...this.data.scans, decorated];
+      const count = activeScanCount(scans);
       this.setData({
         scans,
         batch: {
           ...this.data.batch,
-          scan_pallet_count: scans.length,
-          scan_count_text: formatQuantity(scans.length, '0'),
+          scan_pallet_count: count,
+          scan_count_text: formatQuantity(count, '0'),
         },
         form: {
           ...this.data.form,
@@ -393,6 +401,64 @@ Page({
       wx.showToast({ title: '扫描记录已修正', icon: 'success' });
     } catch (error) {
       wx.showToast({ title: error?.message || '修正失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ busy: false });
+    }
+  },
+
+  openVoid(event) {
+    if (!this.data.canEditScans) {
+      wx.showToast({ title: '仅主管/管理员可作废扫描', icon: 'none' });
+      return;
+    }
+    if (!this.data.batch?.can_scan || this.data.busy) return;
+    const scanId = event?.currentTarget?.dataset?.id;
+    const scan = this.data.scans.find((item) => item.scan_id === scanId);
+    if (!scan || scan.is_void) return;
+    wx.showModal({
+      title: '作废扫描记录',
+      content: `托盘 ${scan.suffix_text} 将不再计入阶段 1 登记；照片和识别记录保留，不会影响票货、库存或异常。`,
+      confirmText: '作废',
+      confirmColor: '#8a3030',
+      success: (result) => {
+        if (result?.confirm) this.voidScan(scan.scan_id);
+      },
+    });
+  },
+
+  async voidScan(scanId) {
+    if (!this.data.canEditScans) {
+      wx.showToast({ title: '仅主管/管理员可作废扫描', icon: 'none' });
+      return;
+    }
+    if (!this.data.batch?.can_scan || this.data.busy) return;
+    const scan = this.data.scans.find((item) => item.scan_id === scanId);
+    if (!scan || scan.is_void) return;
+    this.setData({ busy: true });
+    try {
+      const result = await request({
+        path: `/shipyard/inbound/receipt-batches/${this.data.batchId}`
+          + `/scan-pallets/${scanId}/void`,
+        method: 'POST',
+      });
+      const updated = result?.scan_pallet;
+      if (!updated) throw new Error('作废接口未返回扫描记录');
+      const decorated = scanView(updated);
+      const scans = this.data.scans.map((item) => (
+        item.scan_id === decorated.scan_id ? decorated : item
+      ));
+      const count = activeScanCount(scans);
+      this.setData({
+        scans,
+        batch: {
+          ...this.data.batch,
+          scan_pallet_count: count,
+          scan_count_text: formatQuantity(count, '0'),
+        },
+      });
+      wx.showToast({ title: '扫描已作废，照片和识别记录仍保留', icon: 'none' });
+    } catch (error) {
+      wx.showToast({ title: error?.message || '作废失败，请重试', icon: 'none' });
     } finally {
       this.setData({ busy: false });
     }

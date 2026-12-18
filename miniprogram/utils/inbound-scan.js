@@ -21,6 +21,11 @@ const QUALITY_LABELS = {
   UNQUALIFIED: '不合格',
 };
 
+const SCAN_STATUS_LABELS = {
+  SCANNED: '已登记',
+  VOID: '已作废',
+};
+
 const RECOGNITION_STATUS_LABELS = {
   MATCHED: '已识别',
   NEEDS_REVIEW: '待复核',
@@ -260,6 +265,7 @@ function scanView(scan = {}) {
   const suffix = text(scan.tag_suffix);
   const qualityStatus = text(scan.quality_status).toUpperCase();
   const qualitySource = text(scan.quality_source);
+  const status = text(scan.status).toUpperCase() || 'SCANNED';
   return {
     ...scan,
     suffix_text: suffix || '待补后缀',
@@ -272,6 +278,8 @@ function scanView(scan = {}) {
     location_text: text(scan.physical_location_path) || '未指定库位',
     scanned_at_text: formatBeijing(scan.scanned_at),
     operator_text: text(scan.scanned_by) || '—',
+    is_void: status === 'VOID',
+    status_label: SCAN_STATUS_LABELS[status] || status,
   };
 }
 
@@ -282,6 +290,7 @@ module.exports = {
   RECOGNITION_FIELD_LABELS,
   RECOGNITION_STATUS_LABELS,
   SCAN_ROLES,
+  SCAN_STATUS_LABELS,
   SOURCE_LABELS,
   STATUS_LABELS,
   batchTitle,
