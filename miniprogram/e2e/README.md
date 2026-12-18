@@ -1,0 +1,69 @@
+# F90 小程序自动化回归与演示视频
+
+## 前置
+
+- Node 20.19.0；依赖用 `cd miniprogram && npm ci --ignore-scripts --no-audit --no-fund` 安装。
+- API `http://127.0.0.1:5000` 可用，微信开发者工具已登录并打开
+  `C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram`（测试 AppID
+  `wxc0ef75fa9d1e6bdb`），模拟器可见。
+- 服务端口已开启，并启用自动化：
+
+  ```powershell
+  & 'C:\Program Files (x86)\Tencent\微信web开发者工具\cli.bat' auto `
+    --project 'C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram' `
+    --auto-port 9420
+  ```
+
+- 本机 `ffmpeg`/`ffprobe` 在 PATH，用于三条演示视频。
+- OCR 使用本机已配置的百度高精度识别凭据，不在仓库或证据里记录密钥。
+
+## M01–M15 回归
+
+```powershell
+cd miniprogram
+powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+# Node 不在 PATH 时显式指定：
+# powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -NodeExe C:\path\to\node.exe
+```
+
+`run.ps1` 会在执行前 `pg_dump` 开发库 `sentry`，退出后强制 `pg_restore` 并核对 14 张业务/审计表的行数；
+任何还原失败都会返回非零。脚本只通过公开 HTTP API 造夹具，不修改产品代码、认证或数据库触发器。
+
+`run.js` 的每轮夹具：
+
+- 收货：`SY-20261209-4E33A37AA897`（PARTIAL），存入库清单
+  `IN-B09-EVID-8542d7`。
+- 出库：`SY-20261211-0F8077A0E811` 和 `SY-20261211-0EE9CC0D00FD`（均为 IN_STOCK），
+  用管理端 API 各建一张手工出库单并确认。
+- M12 额外建一张不存在的物料单，验证缺口单没有装车确认入口。
+
+结果写入 `docs/evidence/90/90-run.json`、`90-run.jsonl` 和 `screenshots/`。
+
+## 照片/OCR 方式
+
+- `wx.chooseMedia` mock 返回真实 PNG 路径；测试脚本先把 `e2e/fixtures/*.png` 的原始字节写入
+  小程序沙箱 `wx.env.USER_DATA_PATH`，再走页面里的真实 `wx.uploadFile` → 后端
+  `label-recognition` → 真实百度 OCR。
+- OCR 字段、批次号和托盘后缀在出库确认时由后端再次校验。
+- M05 错配夹具使用真实 OCR；M15 的 OCR 502 和接口 503 是 mock 响应，只验证错误展示。
+- `wx.showToast`/`wx.showModal`/`wx.previewImage` 被 mock 成记录调用并返回结果，避免原生
+  弹窗阻塞后续步骤；模态框里的标题/正文仍来自产品页面。
+
+## 演示视频
+
+```powershell
+cd miniprogram
+powershell -NoProfile -ExecutionPolicy Bypass -File e2e/record.ps1
+```
+
+`record.ps1` 把 DevTools 窗口置顶到 `(40,40)` / `1700x1000`，再调用 `run.ps1 -Entry videos.js`。
+`videos.js` 用 ffmpeg `gdigrab` 抓取屏幕区域 `(1100,160)` 起 `340x740` 的模拟器手机区域，输出到
+`.run/demo-videos/`（不入库）。视频清单、时长和字节数写入
+`docs/evidence/90/90-videos.json`。自动化期间的模态框是 mock，所以视频里不会出现系统弹窗本体；
+页面状态、OCR 扫描行、出库/装车/签收和异常留证均为真实操作结果。
+
+## 注意
+
+- 两个脚本都以开发库备份/还原为前提，不要直接对生产库运行。
+- 截图使用 `mini.screenshot`；视频使用桌面抓取，因此录制时不要遮挡或切换 DevTools 窗口。
+- 真实相机拍照无法在模拟器稳定驱动，本套件用夹具图片模拟拍照入口；不上传任何凭据或密钥。
