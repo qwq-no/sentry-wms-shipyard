@@ -371,6 +371,18 @@ class InboundBatchFinalizedError(ShipyardStateError):
     code = "inbound_batch_finalized"
 
 
+class InboundExceptionNotFoundError(ShipyardNotFoundError):
+    """New-flow inbound exception does not exist (B110)."""
+
+    code = "inbound_exception_not_found"
+
+
+class InboundExceptionStateError(ShipyardStateError):
+    """New-flow inbound exception is already processed (B110)."""
+
+    code = "inbound_exception_state_conflict"
+
+
 class InvalidWarehouseError(ShipyardValidationError):
     """Read-only ticket-status query received a missing/inactive warehouse."""
 

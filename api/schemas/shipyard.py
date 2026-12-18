@@ -925,3 +925,26 @@ class AssignInboundScanPalletRequest(BaseModel):
         if "allocation_type" in self.model_fields_set and self.allocation_type is None:
             raise ValueError("allocation_type 不能为空")
         return self
+
+
+class ProcessInboundExceptionRequest(BaseModel):
+    """Manually process one stage 2 inbound exception (B110).
+
+    Only non-inventory handling actions are accepted in this batch; the
+    per-exception-type allowlist is enforced by the service layer.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    handling_method: Literal["QUARANTINE", "RETURN", "SCRAP", "CLOSE"]
+    note: str
+
+    @field_validator("note")
+    @classmethod
+    def validate_note(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("note 不能为空")
+        if len(cleaned) > 500:
+            raise ValueError("note 不能超过 500 个字符")
+        return cleaned

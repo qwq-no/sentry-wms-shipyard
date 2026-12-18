@@ -79,6 +79,7 @@ from routes.shipyard import (  # noqa: F401
     counts,
     formal_outbound,
     inbound,
+    inbound_exceptions,
     inbound_stage2,
     inventory,
     outbound_reversal,

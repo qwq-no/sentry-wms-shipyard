@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from constants import (
     SHIPYARD_INBOUND_EXCEPTION_OPEN,
+    SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
     SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
     SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED,
     SHIPYARD_INBOUND_SUFFIX_EXCEPTION,
@@ -17,7 +18,6 @@ from constants import (
     SHIPYARD_INBOUND_SUFFIX_OUTBOUND,
     SHIPYARD_INBOUND_SUFFIX_PENDING,
     SHIPYARD_MANIFEST_VOID,
-    SHIPYARD_RECEIPT_BATCH_FINALIZED,
     SHIPYARD_RECEIPT_BATCH_VOID,
     SHIPYARD_TICKET_QUARANTINED,
 )
@@ -189,19 +189,18 @@ def _load_scans(db, ticket_id: str) -> list[dict[str, Any]]:
     return [dict(row._mapping) for row in rows]
 
 
-def _load_open_exceptions(db, ticket_id: str) -> list[dict[str, Any]]:
+def _load_exceptions(db, ticket_id: str) -> list[dict[str, Any]]:
     rows = db.execute(
         text(
             """
             SELECT exception_id, exception_type, scan_pallet_id,
-                   quantity, no_ticket_group_id
+                   quantity, no_ticket_group_id, status, handling_method
               FROM shipyard_inbound_exceptions
              WHERE ticket_id = :ticket_id
-               AND status = :status
              ORDER BY created_at, exception_id
             """
         ),
-        {"ticket_id": ticket_id, "status": SHIPYARD_INBOUND_EXCEPTION_OPEN},
+        {"ticket_id": ticket_id},
     ).fetchall()
     return [dict(row._mapping) for row in rows]
 
@@ -219,11 +218,15 @@ def _entry(
     pallet_id: str | None = None,
     batch_id: str | None = None,
     photo_id: str | None = None,
+    exception_status: str | None = None,
+    handling_method: str | None = None,
 ) -> dict[str, Any]:
     return {
         "tag_suffix": tag_suffix,
         "status": status,
         "exception_types": exception_types,
+        "exception_status": exception_status,
+        "handling_method": handling_method,
         "actual_quantity": actual_quantity,
         "quality_status": quality_status,
         "location_path": location_path,
@@ -242,18 +245,33 @@ def _ticket_item(db, row) -> dict[str, Any]:
     ticket_quarantined = ticket["status"] == SHIPYARD_TICKET_QUARANTINED
     pallets = _load_pallets(db, ticket_id)
     scans = _load_scans(db, ticket_id)
-    exceptions = _load_open_exceptions(db, ticket_id)
+    exceptions = _load_exceptions(db, ticket_id)
     types_by_scan: dict[str, set[str]] = {}
+    scan_exception_meta: dict[str, dict[str, Any]] = {}
     ticket_types: set[str] = set()
     open_shortage = False
+    has_shortage_history = False
     for exception in exceptions:
-        ticket_types.add(exception["exception_type"])
         if exception["exception_type"] == SHIPYARD_INBOUND_EXCEPTION_SHORTAGE:
-            open_shortage = True
+            has_shortage_history = True
         if exception["scan_pallet_id"] is not None:
-            types_by_scan.setdefault(
-                str(exception["scan_pallet_id"]), set()
-            ).add(exception["exception_type"])
+            scan_id = str(exception["scan_pallet_id"])
+            types_by_scan.setdefault(scan_id, set()).add(
+                exception["exception_type"]
+            )
+            meta = scan_exception_meta.setdefault(
+                scan_id, {"status": None, "handling_method": None}
+            )
+            if exception["status"] == SHIPYARD_INBOUND_EXCEPTION_OPEN:
+                meta["status"] = SHIPYARD_INBOUND_EXCEPTION_OPEN
+                meta["handling_method"] = None
+            elif meta["status"] != SHIPYARD_INBOUND_EXCEPTION_OPEN:
+                meta["status"] = SHIPYARD_INBOUND_EXCEPTION_PROCESSED
+                meta["handling_method"] = exception["handling_method"]
+        if exception["status"] == SHIPYARD_INBOUND_EXCEPTION_OPEN:
+            ticket_types.add(exception["exception_type"])
+            if exception["exception_type"] == SHIPYARD_INBOUND_EXCEPTION_SHORTAGE:
+                open_shortage = True
 
     entries: list[dict[str, Any]] = []
     for pallet in pallets:
@@ -261,6 +279,7 @@ def _ticket_item(db, row) -> dict[str, Any]:
             str(pallet["scan_pallet_id"]) if pallet["scan_pallet_id"] else None
         )
         exception_types = sorted(types_by_scan.get(scan_id or "", set()))
+        exception_meta = scan_exception_meta.get(scan_id or "", {})
         status = _PALLET_STATUS_MAP.get(
             pallet["status"], SHIPYARD_INBOUND_SUFFIX_PENDING
         )
@@ -290,6 +309,8 @@ def _ticket_item(db, row) -> dict[str, Any]:
                 photo_id=(
                     str(pallet["photo_id"]) if pallet["photo_id"] else None
                 ),
+                exception_status=exception_meta.get("status"),
+                handling_method=exception_meta.get("handling_method"),
             )
         )
     for scan in scans:
@@ -297,14 +318,12 @@ def _ticket_item(db, row) -> dict[str, Any]:
             continue
         scan_id = str(scan["scan_id"])
         exception_types = sorted(types_by_scan.get(scan_id, set()))
-        if scan["batch_status"] == SHIPYARD_RECEIPT_BATCH_FINALIZED:
-            status = (
-                SHIPYARD_INBOUND_SUFFIX_EXCEPTION
-                if exception_types
-                else SHIPYARD_INBOUND_SUFFIX_PENDING
-            )
-        else:
-            status = SHIPYARD_INBOUND_SUFFIX_PENDING
+        exception_meta = scan_exception_meta.get(scan_id, {})
+        status = (
+            SHIPYARD_INBOUND_SUFFIX_EXCEPTION
+            if exception_types
+            else SHIPYARD_INBOUND_SUFFIX_PENDING
+        )
         location = (
             _location_path(scan["zone_code"], scan["bin_code"])
             if scan["zone_code"] or scan["bin_code"]
@@ -322,6 +341,8 @@ def _ticket_item(db, row) -> dict[str, Any]:
                 scan_id=scan_id,
                 batch_id=str(scan["batch_id"]),
                 photo_id=str(scan["photo_id"]) if scan["photo_id"] else None,
+                exception_status=exception_meta.get("status"),
+                handling_method=exception_meta.get("handling_method"),
             )
         )
 
@@ -329,8 +350,9 @@ def _ticket_item(db, row) -> dict[str, Any]:
     actual_suffixes = {
         entry["tag_suffix"] for entry in entries if entry["tag_suffix"]
     }
-    shortage_flag = (
-        _decimal_text(ticket["shortage_quantity"]) != "0.000" or open_shortage
+    shortage_flag = open_shortage or (
+        _decimal_text(ticket["shortage_quantity"]) != "0.000"
+        and not has_shortage_history
     )
     for suffix in expected_suffixes:
         if suffix in actual_suffixes:
@@ -348,6 +370,9 @@ def _ticket_item(db, row) -> dict[str, Any]:
                 quality_status=None,
                 location_path=None,
                 record_source="EXPECTED",
+                exception_status=(
+                    SHIPYARD_INBOUND_EXCEPTION_OPEN if shortage_flag else None
+                ),
             )
         )
     if not expected_suffixes and not entries and shortage_flag:
@@ -360,6 +385,7 @@ def _ticket_item(db, row) -> dict[str, Any]:
                 quality_status=None,
                 location_path=None,
                 record_source="SHORTAGE",
+                exception_status=SHIPYARD_INBOUND_EXCEPTION_OPEN,
             )
         )
     entries.sort(
