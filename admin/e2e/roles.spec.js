@@ -16,6 +16,7 @@ const STATE_DIR = process.env.E2E_STATE_DIR
   || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
 
 const SIDEBAR_LINKS = {
+  workbench: '工作台',
   inventory: '船厂库存看板',
   reports: '船厂报表',
   outbound: '船厂正式出库',
@@ -66,6 +67,7 @@ const ROLE_CASES = [
   {
     role: 'admin',
     visible: [
+      SIDEBAR_LINKS.workbench,
       SIDEBAR_LINKS.inventory,
       SIDEBAR_LINKS.reports,
       SIDEBAR_LINKS.outbound,
@@ -82,6 +84,7 @@ const ROLE_CASES = [
   {
     role: 'manager',
     visible: [
+      SIDEBAR_LINKS.workbench,
       SIDEBAR_LINKS.inventory,
       SIDEBAR_LINKS.reports,
       SIDEBAR_LINKS.outbound,
@@ -103,6 +106,7 @@ const ROLE_CASES = [
     role: 'outbound',
     visible: [SIDEBAR_LINKS.inventory, SIDEBAR_LINKS.outbound],
     hidden: [
+      SIDEBAR_LINKS.workbench,
       SIDEBAR_LINKS.reports,
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.acceptance,
@@ -121,6 +125,7 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.auditLog,
     ],
     hidden: [
+      SIDEBAR_LINKS.workbench,
       SIDEBAR_LINKS.reports,
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.acceptance,
@@ -229,9 +234,13 @@ for (const roleCase of ROLE_CASES) {
       await expect(
         page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', { exact: true }),
       ).toBeVisible();
+    } else if (roleCase.role === 'admin' || roleCase.role === 'manager') {
+      // F100 default landing: supervisors land on the read-only workbench.
+      await expect(page).toHaveURL(/\/shipyard-workbench$/);
+      await expect(page.getByRole('heading', { name: '船厂工作台', exact: true }))
+        .toBeVisible();
     } else {
-      // B86 default landing: the first whitelisted page (all these roles
-      // can read Shipyard Inventory).
+      // Other roles keep the B86 landing (Shipyard Inventory).
       await expect(page).toHaveURL(/\/shipyard-inventory$/);
       await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
         .toBeVisible();
@@ -239,11 +248,14 @@ for (const roleCase of ROLE_CASES) {
     await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
     await expect(page.locator('span.topbar-wh-picker')).toContainText('APT-LAB');
 
+    // F100: the workbench quick entry "库存" shares its label with a legacy
+    // sidebar label, so sidebar visibility assertions are scoped to the nav.
+    const sidebar = page.locator('nav.sidebar');
     for (const name of roleCase.visible) {
-      await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+      await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
     }
     for (const name of [...roleCase.hidden, ...HIDDEN_LEGACY_LINKS]) {
-      await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
+      await expect(sidebar.getByRole('link', { name, exact: true })).toHaveCount(0);
     }
   });
 }
@@ -263,8 +275,9 @@ test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async 
 
   for (const hidden of hiddenPaths) {
     await page.goto(hidden.path);
-    await expect(page).toHaveURL(/\/shipyard-inventory$/);
-    await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
+    // F100: the manager's default landing is the workbench.
+    await expect(page).toHaveURL(/\/shipyard-workbench$/);
+    await expect(page.getByRole('heading', { name: '船厂工作台', exact: true }))
       .toBeVisible();
     if (hidden.role) {
       await expect(

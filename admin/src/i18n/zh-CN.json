@@ -48,6 +48,7 @@
     "shipyard-inbound": "船厂入库导入",
     "shipyard-acceptance": "到货验收单",
     "shipyard-inventory": "船厂库存看板",
+    "shipyard-workbench": "工作台",
     "shipyard-reports": "船厂报表",
     "pos-activity": "收银销售",
     "fraud": "风险订单",
@@ -114,6 +115,7 @@
     "shipyardInbound": "无法加载入库清单 → 刷新页面重试。",
     "shipyardAcceptance": "无法加载到货验收单。",
     "shipyardInventory": "无法加载船厂库存看板。",
+    "shipyardWorkbench": "无法加载船厂工作台。",
     "shipyardReports": "报表",
     "shipyardSettings": "无法加载船号与区域配置。",
     "backorders": "无法加载缺货补单。",
@@ -3780,6 +3782,39 @@
         "onTimeRate": "准时率"
       }
     }
+  },
+  "shipyardWorkbench": {
+    "title": "船厂工作台",
+    "warehouseRequired": "请先在顶部选择仓库。",
+    "errors": {
+      "generic": "工作台加载失败 → 请点「重试」；持续失败请联系管理员。"
+    },
+    "sections": {
+      "overview": "当前概览",
+      "shortcuts": "快捷入口"
+    },
+    "cards": {
+      "pendingReceiving": "待收货票数",
+      "pendingOutbound": "待出库票数",
+      "shortage": "缺件/托组未齐",
+      "openExceptions": "异常未处理"
+    },
+    "exceptions": {
+      "expand": "展开明细",
+      "collapse": "收起明细",
+      "receiptExceptions": "收货差异",
+      "quarantinedTickets": "隔离票数",
+      "activeReversals": "撤销出库"
+    },
+    "overdue": "逾期待收货票数",
+    "quick": {
+      "inbound": "入库清单",
+      "acceptance": "到货验收",
+      "outbound": "出库",
+      "inventory": "库存",
+      "reports": "报表"
+    },
+    "shortcutsEmpty": "当前账号没有可用的快捷入口。"
   },
   "shipyardSettings": {
     "page": {

@@ -815,9 +815,10 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
   // direct route goes back to the default landing page instead of rendering
   // the warehouse-data shell.
   await page.goto('/data');
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+  // F100: the manager's default landing is the read-only workbench.
+  await expect(page).toHaveURL(/\/shipyard-workbench$/);
   await expect(
-    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+    page.getByRole('heading', { name: '船厂工作台', exact: true }),
   ).toBeVisible();
   await expect(page.locator('.data-tabs')).toHaveCount(0);
 
@@ -831,7 +832,7 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
     await page.goto(path);
     await expect.poll(async () => {
       const pathname = new URL(page.url()).pathname;
-      if (/\/shipyard-inventory$/.test(pathname)) return 'redirected';
+      if (/\/shipyard-workbench$/.test(pathname)) return 'redirected';
       const forbidden = await page
         .getByRole('heading', { name: '权限错误', exact: true })
         .isVisible()
@@ -840,9 +841,9 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
       return 'pending';
     }, { timeout: 15000 }).not.toBe('pending');
 
-    if (/\/shipyard-inventory$/.test(new URL(page.url()).pathname)) {
+    if (/\/shipyard-workbench$/.test(new URL(page.url()).pathname)) {
       await expect(
-        page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+        page.getByRole('heading', { name: '船厂工作台', exact: true }),
       ).toBeVisible();
     } else {
       const modal = modalByTitle(page, '权限错误');

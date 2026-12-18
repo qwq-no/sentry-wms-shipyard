@@ -23,6 +23,7 @@ import Sidebar from '../components/Sidebar.jsx';
 
 // B86 whitelist: only the pages used by the shipyard workflow remain.
 const WHITELIST_LINKS = [
+  '工作台',
   '船厂库存看板',
   '船厂报表',
   '船厂正式出库',
@@ -128,6 +129,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     await waitForSidebar();
 
     expectVisible([
+      '工作台',
       '船厂库存看板',
       '船厂报表',
       '船厂正式出库',
@@ -180,6 +182,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
 
     expectVisible(['船厂库存看板', '船厂正式出库', '审计日志']);
     expectHidden([
+      '工作台',
       '船厂报表',
       '船厂入库导入',
       '到货验收单',
@@ -226,6 +229,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
       '审计日志',
       '基础数据',
     ]);
-    expectHidden(['船厂报表', '船厂入库导入', '到货验收单', '用户', ...HIDDEN_LINKS]);
+    expectHidden(['工作台', '船厂报表', '船厂入库导入', '到货验收单', '用户', ...HIDDEN_LINKS]);
   });
 });

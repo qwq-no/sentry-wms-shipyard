@@ -48,6 +48,7 @@
     "shipyard-inbound": "Shipyard Inbound Import",
     "shipyard-acceptance": "Acceptance Sheets",
     "shipyard-inventory": "Shipyard Inventory",
+    "shipyard-workbench": "Workbench",
     "shipyard-reports": "Shipyard reports",
     "pos-activity": "POS Activity",
     "fraud": "Fraud",
@@ -114,6 +115,7 @@
     "shipyardInbound": "Could not load inbound manifests → reload the page.",
     "shipyardAcceptance": "Could not load acceptance sheets.",
     "shipyardInventory": "Could not load shipyard inventory.",
+    "shipyardWorkbench": "Could not load the shipyard workbench.",
     "shipyardReports": "Reports",
     "shipyardSettings": "Could not load shipyard settings.",
     "backorders": "Could not load backorders.",
@@ -3780,6 +3782,39 @@
         "onTimeRate": "On-time rate"
       }
     }
+  },
+  "shipyardWorkbench": {
+    "title": "Shipyard workbench",
+    "warehouseRequired": "Select a warehouse at the top first.",
+    "errors": {
+      "generic": "Could not load the workbench → press Retry; contact an admin if it keeps failing."
+    },
+    "sections": {
+      "overview": "Overview",
+      "shortcuts": "Shortcuts"
+    },
+    "cards": {
+      "pendingReceiving": "Pending receiving tickets",
+      "pendingOutbound": "Pending outbound tickets",
+      "shortage": "Shortage / incomplete pallet groups",
+      "openExceptions": "Open exceptions"
+    },
+    "exceptions": {
+      "expand": "Show details",
+      "collapse": "Hide details",
+      "receiptExceptions": "Receipt discrepancies",
+      "quarantinedTickets": "Quarantined tickets",
+      "activeReversals": "Outbound reversals"
+    },
+    "overdue": "Overdue receiving tickets",
+    "quick": {
+      "inbound": "Inbound manifests",
+      "acceptance": "Acceptance",
+      "outbound": "Outbound",
+      "inventory": "Inventory",
+      "reports": "Reports"
+    },
+    "shortcutsEmpty": "This account has no available shortcuts."
   },
   "shipyardSettings": {
     "page": {

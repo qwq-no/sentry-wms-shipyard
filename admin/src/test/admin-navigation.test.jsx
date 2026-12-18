@@ -24,6 +24,7 @@ const allPaths = (user) => visibleNavGroups(user)
 describe('管理端白名单与默认落地（B86）', () => {
   it('白名单只包含船厂页面、基础数据、用户与审计日志', () => {
     expect(allPaths({ role: 'ADMIN' })).toEqual([
+      '/shipyard-workbench',
       '/shipyard-inventory',
       '/shipyard-reports',
       '/shipyard-inbound',
@@ -36,12 +37,12 @@ describe('管理端白名单与默认落地（B86）', () => {
     ]);
   });
 
-  it('ADMIN 默认落到船厂库存看板', () => {
-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
+  it('ADMIN 默认落到船厂工作台', () => {
+    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-workbench');
   });
 
-  it('manager 默认落到船厂库存看板，且看不到用户/基础数据', () => {
-    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
+  it('manager 默认落到船厂工作台，且看不到用户/基础数据', () => {
+    expect(getLandingPath(MANAGER)).toBe('/shipyard-workbench');
     expect(allPaths(MANAGER)).not.toContain('/users');
     expect(allPaths(MANAGER)).not.toContain('/data');
   });
@@ -60,6 +61,18 @@ describe('管理端白名单与默认落地（B86）', () => {
       role: 'USER',
       allowed_pages: ['warehouses', 'bins'],
     })).toBe('/data/warehouses');
+  });
+
+  it('非主管角色不受工作台落地影响', () => {
+    expect(getLandingPath({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+    })).toBe('/shipyard-inventory');
+    expect(getLandingPath({
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound', 'audit-log'],
+    })).toBe('/shipyard-inventory');
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['inventory'] })).toBe('/shipyard-inventory');
   });
 
   it('按任务书顺序优先选择可用页，而不是按侧栏分组顺序', () => {
@@ -110,6 +123,22 @@ describe('F92 直达路由与旧路径拦截', () => {
     expect(canAccessPath(MANAGER, '/shipyard-reports')).toBe(true);
     expect(canAccessPath(MANAGER, '/users')).toBe(false);
     expect(canAccessPath(MANAGER, '/data')).toBe(false);
+  });
+
+  it('F100 工作台只对 ADMIN/SHIPYARD_MANAGER 开放，其他角色直达被拦截', () => {
+    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-workbench')).toBe(true);
+    expect(canAccessPath(MANAGER, '/shipyard-workbench')).toBe(true);
+    expect(canAccessPath({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+    }, '/shipyard-workbench')).toBe(false);
+    expect(canAccessPath({
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound', 'audit-log'],
+    }, '/shipyard-workbench')).toBe(false);
+    expect(canAccessPath({ role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] }, '/shipyard-workbench')).toBe(false);
+    expect(allPaths(MANAGER)).toContain('/shipyard-workbench');
+    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-workbench');
   });
 
   it('R03 基础数据直达页按具体 tab 权限判断', () => {

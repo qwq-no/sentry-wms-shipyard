@@ -152,7 +152,8 @@ test.beforeAll(async () => {
 
 test('02-manager-作业链', async ({ page }) => {
   await loginUi(page, 'manager');
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+  // F100: supervisors now land on the read-only workbench.
+  await expect(page).toHaveURL(/\/shipyard-workbench$/);
   await expect(page.getByRole('link', { name: '基础数据', exact: true }))
     .toHaveCount(0);
   await expect(page.getByRole('link', { name: '用户', exact: true }))

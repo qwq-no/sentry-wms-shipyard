@@ -134,7 +134,8 @@ test.beforeAll(async () => {
 
 test('01-admin-全链路', async ({ page }) => {
   await loginUi(page, 'admin');
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+  // F100: supervisors now land on the read-only workbench.
+  await expect(page).toHaveURL(/\/shipyard-workbench$/);
   await expect(page.getByRole('link', { name: '基础数据', exact: true }))
     .toBeVisible();
   await expect(page.getByRole('link', { name: '用户', exact: true }))
