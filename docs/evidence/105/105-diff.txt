@@ -1,0 +1,1548 @@
+diff --git a/miniprogram/app.json b/miniprogram/app.json
+index 20a2fa2..b218ffc 100644
+--- a/miniprogram/app.json
++++ b/miniprogram/app.json
+@@ -7,6 +7,7 @@
+     "pages/receive-work/index",
+     "pages/inbound-scan/index",
+     "pages/inbound-scan-work/index",
++    "pages/ticket-status/index",
+     "pages/outbound/index",
+     "pages/outbound/task"
+   ],
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index da7f7da..9849f4e 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -1,5 +1,6 @@
+ const { request } = require('../../utils/request');
+ const { clearSession, requireSession, saveSession } = require('../../utils/session');
++const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
+ 
+ const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
+ const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
+@@ -26,7 +27,8 @@ function resolveWorkPermissions(session) {
+     && INBOUND_SCAN_ROLES.includes(user.role)
+     && pageAllowed
+     && (user.role === 'ADMIN' || canReceive);
+-  return { canReceive, canOutbound, canInboundScan };
++  const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
++  return { canReceive, canOutbound, canInboundScan, canTicketStatus };
+ }
+ 
+ Page({
+@@ -38,6 +40,7 @@ Page({
+     canReceive: false,
+     canOutbound: false,
+     canInboundScan: false,
++    canTicketStatus: false,
+   },
+ 
+   onShow() {
+@@ -111,10 +114,10 @@ Page({
+   },
+ 
+   onWarehouseChange(event) {
+-    const warehouseId = Number(event.detail.value);
+-    const warehouse = this.data.warehouses.find(
+-      (item) => item.warehouse_id === warehouseId,
+-    );
++    const raw = Number(event.detail.value);
++    const warehouse = this.data.warehouses[raw]
++      || this.data.warehouses.find((item) => item.warehouse_id === raw);
++    const warehouseId = warehouse ? warehouse.warehouse_id : raw;
+     const session = saveSession({
+       ...this.data.session,
+       warehouseId,
+@@ -153,6 +156,20 @@ Page({
+     wx.navigateTo({ url: '/pages/inbound-scan/index' });
+   },
+ 
++  openTicketStatus() {
++    if (!this.data.canTicketStatus) {
++      wx.showToast({ title: '当前账号没有该查询权限', icon: 'none' });
++      return;
++    }
++    if (!this.data.warehouseId) {
++      wx.showToast({ title: '请先选择仓库', icon: 'none' });
++      return;
++    }
++    wx.navigateTo({
++      url: `/pages/ticket-status/index?warehouse_id=${encodeURIComponent(this.data.warehouseId)}`,
++    });
++  },
++
+   openOutbound() {
+     if (!this.data.canOutbound) {
+       wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index 72fea95..ab00826 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -27,7 +27,13 @@
+   </view>
+ 
+   <view class="section-title">现场作业</view>
+-  <view class="work-grid" wx:if="{{canReceive || canOutbound || canInboundScan}}">
++  <view class="work-grid" wx:if="{{canReceive || canOutbound || canInboundScan || canTicketStatus}}">
++    <view class="work-card status-card" wx:if="{{canTicketStatus}}" bindtap="openTicketStatus">
++      <view class="work-kicker">READ ONLY · TICKET STATUS</view>
++      <view class="work-title">票货状态</view>
++      <view class="work-desc">逐托查看已入库、异常、待确认、未到与已出库，只读快速查询</view>
++      <view class="work-arrow">→</view>
++    </view>
+     <view class="work-card scan-card" wx:if="{{canInboundScan}}" bindtap="openInboundScan">
+       <view class="work-kicker">STAGE 1 · INBOUND</view>
+       <view class="work-title">入库扫描登记</view>
+@@ -47,7 +53,7 @@
+       <view class="work-arrow">→</view>
+     </view>
+   </view>
+-  <view class="empty" wx:if="{{!canReceive && !canOutbound && !canInboundScan}}">
++  <view class="empty" wx:if="{{!canReceive && !canOutbound && !canInboundScan && !canTicketStatus}}">
+     当前账号暂无现场作业权限，请联系主管分配权限。
+   </view>
+ 
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index aa7c621..9f4f27c 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -55,6 +55,16 @@
+   background: linear-gradient(145deg, #214b74, #2f6f9f);
+ }
+ 
++.status-card {
++  grid-column: 1 / -1;
++  min-height: 220rpx;
++  background: linear-gradient(145deg, #25525a, #33747d);
++}
++
++.status-card .work-desc {
++  padding-right: 72rpx;
++}
++
+ .scan-card .work-desc {
+   padding-right: 72rpx;
+ }
+diff --git a/miniprogram/pages/ticket-status/index.js b/miniprogram/pages/ticket-status/index.js
+new file mode 100644
+index 0000000..9a0a7c8
+--- /dev/null
++++ b/miniprogram/pages/ticket-status/index.js
+@@ -0,0 +1,179 @@
++const { request } = require('../../utils/request');
++const { requireSession } = require('../../utils/session');
++const {
++  statusErrorMessage,
++  ticketList,
++} = require('../../utils/ticket-status');
++
++const PAGE_LIMIT = 50;
++const SEARCH_DELAY = 300;
++
++function text(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function parseWarehouseId(value) {
++  const raw = text(value);
++  if (!/^\d+$/.test(raw) || Number(raw) <= 0) return '';
++  return String(Number(raw));
++}
++
++Page({
++  data: {
++    session: null,
++    warehouseId: '',
++    loading: false,
++    loadingMore: false,
++    error: '',
++    q: '',
++    appliedQ: '',
++    tickets: [],
++    total: 0,
++    limit: PAGE_LIMIT,
++    hasMore: false,
++  },
++
++  onLoad(options = {}) {
++    const session = requireSession();
++    if (!session) return;
++    const warehouseId = parseWarehouseId(options.warehouse_id)
++      || parseWarehouseId(session.warehouseId);
++    this.setData({
++      session,
++      warehouseId,
++      q: text(options.q),
++    });
++    this.requestSeq = 0;
++    this.searchTimer = null;
++    this.hasShown = false;
++    if (!warehouseId) {
++      this.setData({ error: '请先选择仓库' });
++      return;
++    }
++    this.loadTickets();
++  },
++
++  onShow() {
++    if (!this.data.session) return;
++    if (!this.hasShown) {
++      this.hasShown = true;
++      return;
++    }
++    const latest = requireSession() || this.data.session;
++    const latestWarehouseId = parseWarehouseId(latest.warehouseId);
++    const warehouseChanged = Boolean(latestWarehouseId)
++      && latestWarehouseId !== this.data.warehouseId;
++    if (warehouseChanged) {
++      this.setData({
++        session: latest,
++        warehouseId: latestWarehouseId,
++        q: '',
++      });
++      this.loadTickets({ q: '' });
++      return;
++    }
++    this.loadTickets();
++  },
++
++  onUnload() {
++    if (this.searchTimer) clearTimeout(this.searchTimer);
++    this.searchTimer = null;
++    this.requestSeq = (this.requestSeq || 0) + 1;
++  },
++
++  onPullDownRefresh() {
++    return this.loadTickets().finally(() => wx.stopPullDownRefresh());
++  },
++
++  onSearchInput(event) {
++    this.setData({ q: text(event?.detail?.value) });
++    if (this.searchTimer) clearTimeout(this.searchTimer);
++    this.searchTimer = setTimeout(() => {
++      this.searchTimer = null;
++      this.applySearch();
++    }, SEARCH_DELAY);
++  },
++
++  onSearchConfirm() {
++    if (this.searchTimer) clearTimeout(this.searchTimer);
++    this.searchTimer = null;
++    this.applySearch();
++  },
++
++  onSearchClear() {
++    if (this.searchTimer) clearTimeout(this.searchTimer);
++    this.searchTimer = null;
++    this.setData({ q: '' });
++    this.loadTickets({ q: '' });
++  },
++
++  applySearch() {
++    this.loadTickets({ q: this.data.q });
++  },
++
++  onRetry() {
++    this.loadTickets();
++  },
++
++  onLoadMore() {
++    if (this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
++    this.loadTickets({ append: true });
++  },
++
++  async loadTickets(options = {}) {
++    if (!this.data.warehouseId) {
++      this.setData({ error: '请先选择仓库' });
++      return;
++    }
++    const append = Boolean(options.append);
++    const q = options.q !== undefined
++      ? text(options.q)
++      : text(this.data.appliedQ);
++    const offset = append ? this.data.tickets.length : 0;
++    const seq = (this.requestSeq || 0) + 1;
++    this.requestSeq = seq;
++    this.setData({
++      loading: !append,
++      loadingMore: append,
++      error: '',
++      appliedQ: q,
++      ...(append
++        ? {}
++        : { tickets: [], total: 0, hasMore: false }),
++    });
++    const params = [
++      `warehouse_id=${encodeURIComponent(this.data.warehouseId)}`,
++      `limit=${PAGE_LIMIT}`,
++      `offset=${offset}`,
++    ];
++    if (q) params.push(`q=${encodeURIComponent(q)}`);
++    try {
++      const payload = await request({
++        path: `/shipyard/inbound/ticket-status?${params.join('&')}`,
++      });
++      if (seq !== this.requestSeq) return;
++      const page = ticketList(payload);
++      const tickets = append
++        ? [...this.data.tickets, ...page.items]
++        : page.items;
++      this.setData({
++        tickets,
++        total: page.total,
++        limit: page.limit,
++        appliedQ: q,
++        hasMore: tickets.length < page.total,
++        loading: false,
++        loadingMore: false,
++        error: '',
++      });
++    } catch (error) {
++      if (seq !== this.requestSeq) return;
++      this.setData({
++        error: statusErrorMessage(error),
++        loading: false,
++        loadingMore: false,
++      });
++    }
++  },
++});
+diff --git a/miniprogram/pages/ticket-status/index.json b/miniprogram/pages/ticket-status/index.json
+new file mode 100644
+index 0000000..0fd6352
+--- /dev/null
++++ b/miniprogram/pages/ticket-status/index.json
+@@ -0,0 +1,4 @@
++{
++  "navigationBarTitleText": "票货状态",
++  "enablePullDownRefresh": true
++}
+diff --git a/miniprogram/pages/ticket-status/index.wxml b/miniprogram/pages/ticket-status/index.wxml
+new file mode 100644
+index 0000000..a1df967
+--- /dev/null
++++ b/miniprogram/pages/ticket-status/index.wxml
+@@ -0,0 +1,117 @@
++<view class="page">
++  <view class="hero">
++    <view class="chip hero-chip">READ ONLY</view>
++    <view class="hero-title">票货状态</view>
++  </view>
++
++  <view class="notice read-only-notice">
++    本页只读：只查看票货与托盘后缀状态，不进行入账、改判、分配或出库操作。
++  </view>
++
++  <view class="card search-card">
++    <view class="search-row">
++      <input
++        class="input search-input"
++        maxlength="120"
++        value="{{q}}"
++        placeholder="输入特征、票号或后缀"
++        confirm-type="search"
++        bindinput="onSearchInput"
++        bindconfirm="onSearchConfirm"
++      />
++      <view class="search-button" bindtap="onSearchConfirm">搜索</view>
++    </view>
++    <view wx:if="{{q}}" class="search-foot">
++      <view class="clear-link" bindtap="onSearchClear">清除</view>
++    </view>
++  </view>
++
++  <view wx:if="{{error}}" class="error-panel">
++    <view class="error-text">{{error}}</view>
++    <button class="button-secondary" bindtap="onRetry">重新加载</button>
++  </view>
++
++  <block wx:if="{{!error || tickets.length}}">
++    <view class="summary">
++      <text wx:if="{{appliedQ}}">搜索“{{appliedQ}}”</text>
++      <text wx:else>当前仓库</text>
++      <text> · 共 {{total}} 张票货</text>
++    </view>
++
++    <view wx:if="{{loading && !tickets.length}}" class="empty">正在读取票货状态…</view>
++    <view wx:elif="{{!tickets.length}}" class="empty">
++      {{appliedQ ? '没有找到匹配的票货，请调整搜索条件' : '当前仓库暂无票货记录'}}
++    </view>
++
++    <view
++      wx:for="{{tickets}}"
++      wx:key="ticket_id"
++      class="card ticket-card"
++    >
++      <view class="ticket-heading">
++        <view class="title ticket-title">{{item.feature_title}}</view>
++        <view wx:if="{{item.feature_subtitle}}" class="subtitle ticket-subtitle">{{item.feature_subtitle}}</view>
++        <view wx:if="{{item.feature_fallback}}" class="subtitle ticket-subtitle">未提供特征信息，按票号显示</view>
++      </view>
++
++      <view class="quantity-grid">
++        <view class="quantity-cell">
++          <view class="quantity-label">应收</view>
++          <view class="quantity-value">{{item.declared_quantity_text}}</view>
++        </view>
++        <view class="quantity-cell">
++          <view class="quantity-label">已收</view>
++          <view class="quantity-value">{{item.received_quantity_text}}</view>
++        </view>
++        <view class="quantity-cell">
++          <view class="quantity-label">在库</view>
++          <view class="quantity-value">{{item.on_hand_quantity_text}}</view>
++        </view>
++        <view class="quantity-cell">
++          <view class="quantity-label">缺件</view>
++          <view class="quantity-value">{{item.shortage_quantity_text}}</view>
++        </view>
++      </view>
++
++      <view class="suffix-heading">
++        <view class="suffix-heading-title">托盘后缀</view>
++        <view class="muted">{{item.suffix_count}} 条记录</view>
++      </view>
++
++      <view wx:if="{{!item.suffix_count}}" class="suffix-empty">暂无托盘后缀记录</view>
++      <view
++        wx:for="{{item.suffixes}}"
++        wx:for-item="suffix"
++        wx:key="row_key"
++        class="suffix-row"
++      >
++        <view class="row-start suffix-top">
++          <view class="suffix-main">
++            <text class="suffix-tag {{suffix.suffix_missing ? 'suffix-tag-missing' : ''}}">{{suffix.suffix_text}}</text>
++            <text wx:if="{{suffix.is_duplicate}}" class="duplicate-tag">{{suffix.occurrence_text}}</text>
++          </view>
++          <view class="chip {{suffix.status_class}}">{{suffix.status_label}}</view>
++        </view>
++
++        <view wx:if="{{suffix.has_exceptions}}" class="exception-row">
++          <view wx:for="{{suffix.exception_labels}}" wx:for-item="label" wx:key="*this" class="chip chip-danger exception-chip">{{label}}</view>
++        </view>
++
++        <view class="suffix-meta">
++          <text wx:if="{{suffix.has_quantity}}">实际件数 {{suffix.actual_quantity_text}}</text>
++          <text wx:if="{{suffix.quality_label}}">质量 {{suffix.quality_label}}</text>
++          <text wx:if="{{suffix.source_label}}">来源 {{suffix.source_label}}</text>
++        </view>
++        <view class="suffix-location">库位 {{suffix.location_text}}</view>
++      </view>
++    </view>
++
++    <view wx:if="{{loadingMore}}" class="load-tip">正在加载更多…</view>
++    <button
++      wx:elif="{{hasMore}}"
++      class="button-secondary"
++      bindtap="onLoadMore"
++    >加载更多</button>
++    <view wx:elif="{{tickets.length}}" class="load-tip">已显示全部 {{total}} 张票货</view>
++  </block>
++</view>
+diff --git a/miniprogram/pages/ticket-status/index.wxss b/miniprogram/pages/ticket-status/index.wxss
+new file mode 100644
+index 0000000..09b0bcd
+--- /dev/null
++++ b/miniprogram/pages/ticket-status/index.wxss
+@@ -0,0 +1,234 @@
++.page .hero {
++  padding: 24rpx 26rpx;
++}
++
++.hero-chip {
++  color: #f7fbff;
++  background: rgba(255, 255, 255, 0.16);
++}
++
++.hero-title {
++  margin-top: 8rpx;
++}
++
++.read-only-notice {
++  margin: 16rpx 0 0;
++  padding: 14rpx 20rpx;
++  font-size: 24rpx;
++}
++
++.search-card {
++  margin-top: 16rpx;
++  padding: 20rpx;
++}
++
++.search-row {
++  display: flex;
++  align-items: center;
++  gap: 14rpx;
++}
++
++.search-input {
++  flex: 1;
++  min-width: 0;
++  height: 78rpx;
++  margin-top: 0;
++}
++
++.search-button {
++  flex: 0 0 auto;
++  min-width: 120rpx;
++  height: 78rpx;
++  padding: 0 22rpx;
++  border-radius: 14rpx;
++  color: #ffffff;
++  background: #1f5d89;
++  font-size: 26rpx;
++  font-weight: 700;
++  line-height: 78rpx;
++  text-align: center;
++}
++
++.search-foot {
++  display: flex;
++  align-items: center;
++  justify-content: flex-end;
++  margin-top: 8rpx;
++}
++
++.clear-link {
++  flex: 0 0 auto;
++  color: #174b70;
++  font-size: 24rpx;
++  font-weight: 700;
++}
++
++.summary {
++  margin: 18rpx 4rpx 12rpx;
++  color: #5b6d7e;
++  font-size: 24rpx;
++  line-height: 1.5;
++  word-break: break-all;
++}
++
++.ticket-card {
++  overflow: hidden;
++}
++
++.ticket-title {
++  word-break: break-all;
++  overflow-wrap: anywhere;
++}
++
++.ticket-subtitle {
++  word-break: break-all;
++  overflow-wrap: anywhere;
++}
++
++.quantity-grid {
++  display: grid;
++  grid-template-columns: repeat(4, minmax(0, 1fr));
++  gap: 10rpx;
++  margin-top: 20rpx;
++  padding: 18rpx 14rpx;
++  border-radius: 14rpx;
++  background: #f4f7f9;
++}
++
++.quantity-cell {
++  min-width: 0;
++  text-align: center;
++}
++
++.quantity-label {
++  color: #7b8a99;
++  font-size: 20rpx;
++}
++
++.quantity-value {
++  margin-top: 6rpx;
++  color: #1f2d3d;
++  font-size: 26rpx;
++  font-weight: 700;
++  word-break: break-all;
++}
++
++.suffix-heading {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 16rpx;
++  margin-top: 24rpx;
++  padding-bottom: 12rpx;
++  border-bottom: 1rpx solid #e8edf1;
++}
++
++.suffix-heading-title {
++  font-size: 28rpx;
++  font-weight: 700;
++}
++
++.suffix-empty {
++  padding: 30rpx 0 10rpx;
++  color: #7b8a99;
++  font-size: 24rpx;
++  text-align: center;
++}
++
++.suffix-row {
++  margin-top: 16rpx;
++  padding: 18rpx;
++  border: 1rpx solid #e1e8ee;
++  border-radius: 16rpx;
++  background: #fbfcfd;
++}
++
++.suffix-top {
++  align-items: center;
++}
++
++.suffix-main {
++  display: flex;
++  flex: 1;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 10rpx;
++  min-width: 0;
++}
++
++.suffix-tag {
++  color: #17324d;
++  font-size: 30rpx;
++  font-weight: 700;
++  word-break: break-all;
++}
++
++.suffix-tag-missing {
++  color: #7b8a99;
++  font-size: 26rpx;
++}
++
++.duplicate-tag {
++  color: #7a4a0a;
++  font-size: 22rpx;
++}
++
++.chip-info {
++  color: #365266;
++  background: #e6eef4;
++}
++
++.exception-row {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8rpx;
++  margin-top: 12rpx;
++}
++
++.exception-chip {
++  margin: 0;
++}
++
++.suffix-meta {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8rpx 20rpx;
++  margin-top: 12rpx;
++  color: #526476;
++  font-size: 23rpx;
++  line-height: 1.55;
++}
++
++.suffix-meta text {
++  word-break: break-all;
++}
++
++.suffix-location {
++  margin-top: 8rpx;
++  color: #68788a;
++  font-size: 23rpx;
++  line-height: 1.55;
++  word-break: break-all;
++}
++
++.error-panel {
++  margin-top: 24rpx;
++  padding: 24rpx;
++  border: 1rpx solid #e3c9c9;
++  border-radius: 20rpx;
++  background: #ffffff;
++}
++
++.error-text {
++  margin-bottom: 16rpx;
++  color: #8a3030;
++  font-size: 26rpx;
++  line-height: 1.5;
++}
++
++.load-tip {
++  padding: 26rpx 0;
++  color: #7b8a99;
++  font-size: 24rpx;
++  text-align: center;
++}
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+index 78c727a..254b1ee 100644
+--- a/miniprogram/tests/home.test.js
++++ b/miniprogram/tests/home.test.js
+@@ -48,6 +48,7 @@ test('a receiver only sees the receiving task entry', () => {
+   assert.equal(page.data.canReceive, true);
+   assert.equal(page.data.canOutbound, false);
+   assert.equal(page.data.canInboundScan, true);
++  assert.equal(page.data.canTicketStatus, true);
+ });
+ 
+ test('an outbound operator only sees the outbound task entry', () => {
+@@ -61,6 +62,7 @@ test('an outbound operator only sees the outbound task entry', () => {
+   assert.equal(page.data.canReceive, false);
+   assert.equal(page.data.canOutbound, true);
+   assert.equal(page.data.canInboundScan, false);
++  assert.equal(page.data.canTicketStatus, true);
+ });
+ 
+ test('managers and admins see both work entries', () => {
+@@ -75,10 +77,11 @@ test('managers and admins see both work entries', () => {
+     assert.equal(page.data.canReceive, true, role);
+     assert.equal(page.data.canOutbound, true, role);
+     assert.equal(page.data.canInboundScan, true, role);
++    assert.equal(page.data.canTicketStatus, true, role);
+   }
+ });
+ 
+-test('a role without field functions sees neither work entry', () => {
++test('a viewer only sees the read-only ticket status entry', () => {
+   const page = loadHome({
+     user: {
+       role: 'VIEWER',
+@@ -89,17 +92,18 @@ test('a role without field functions sees neither work entry', () => {
+   assert.equal(page.data.canReceive, false);
+   assert.equal(page.data.canOutbound, false);
+   assert.equal(page.data.canInboundScan, false);
++  assert.equal(page.data.canTicketStatus, true);
+ });
+ 
+ test('missing allowed_functions falls back to the user role', () => {
+   const expectations = {
+-    RECEIVER: [true, false, true],
+-    OUTBOUND: [false, true, false],
+-    SHIPYARD_MANAGER: [true, true, true],
+-    ADMIN: [true, true, true],
+-    VIEWER: [false, false, false],
++    RECEIVER: [true, false, true, true],
++    OUTBOUND: [false, true, false, true],
++    SHIPYARD_MANAGER: [true, true, true, true],
++    ADMIN: [true, true, true, true],
++    VIEWER: [false, false, false, true],
+   };
+-  for (const [role, [canReceive, canOutbound, canInboundScan]] of Object.entries(expectations)) {
++  for (const [role, [canReceive, canOutbound, canInboundScan, canTicketStatus]] of Object.entries(expectations)) {
+     const page = loadHome({
+       user: { role },
+       warehouseId: 1,
+@@ -107,6 +111,7 @@ test('missing allowed_functions falls back to the user role', () => {
+     assert.equal(page.data.canReceive, canReceive, `${role} receive`);
+     assert.equal(page.data.canOutbound, canOutbound, `${role} outbound`);
+     assert.equal(page.data.canInboundScan, canInboundScan, `${role} inbound scan`);
++    assert.equal(page.data.canTicketStatus, canTicketStatus, `${role} ticket status`);
+   }
+ });
+ 
+@@ -118,7 +123,8 @@ test('the home template gates each card and shows the fallback sentence', () =>
+   assert.ok(template.includes('wx:if="{{canReceive}}"'));
+   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
+   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
+-  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound && !canInboundScan}}"'));
++  assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
++  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound && !canInboundScan && !canTicketStatus}}"'));
+   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
+ });
+ 
+@@ -191,20 +197,90 @@ test('home loads the inbound page grant from /auth/me when the login session lac
+   assert.equal(navigations[0].url, '/pages/inbound-scan/index');
+ });
+ 
+-test('blocked task methods toast and never navigate', () => {
++test('ticket status entry opens with the current warehouse and requires one', () => {
+   const page = loadHome({
+     user: {
+       role: 'VIEWER',
+       allowed_functions: [],
+     },
++    warehouseId: 7,
++  });
++  assert.equal(page.data.canTicketStatus, true);
++  page.openTicketStatus();
++  assert.equal(
++    navigations[0].url,
++    '/pages/ticket-status/index?warehouse_id=7',
++  );
++
++  const noWarehouse = loadHome({
++    user: {
++      role: 'VIEWER',
++      allowed_functions: [],
++    },
++    warehouseId: null,
++  });
++  noWarehouse.openTicketStatus();
++  assert.equal(toasts[0].title, '请先选择仓库');
++  assert.equal(navigations.length, 0);
++});
++
++test('ticket status entry is hidden and blocked for roles without query access', () => {
++  const page = loadHome({
++    user: {
++      role: 'AUDITOR',
++      allowed_functions: [],
++    },
++    warehouseId: 1,
++  });
++  assert.equal(page.data.canTicketStatus, false);
++  page.openTicketStatus();
++  assert.equal(toasts[0].title, '当前账号没有该查询权限');
++  assert.equal(navigations.length, 0);
++});
++
++test('switching warehouse updates the ticket status entry target', () => {
++  const page = loadHome({
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++    },
++    warehouseId: 11,
++  });
++  page.setData({
++    warehouses: [
++      { warehouse_id: 11, warehouse_name: '一号仓' },
++      { warehouse_id: 22, warehouse_name: '二号仓' },
++    ],
++  });
++  page.onWarehouseChange({ detail: { value: 1 } });
++  assert.equal(page.data.warehouseId, '22');
++  page.openTicketStatus();
++  assert.equal(
++    navigations[0].url,
++    '/pages/ticket-status/index?warehouse_id=22',
++  );
++});
++
++test('blocked task methods toast and never navigate', () => {
++  const page = loadHome({
++    user: {
++      role: 'AUDITOR',
++      allowed_functions: [],
++    },
+     warehouseId: 1,
+   });
+   page.openReceive();
+   page.openOutbound();
+   page.openInboundScan();
++  page.openTicketStatus();
+   assert.deepEqual(
+     toasts.map((item) => item.title),
+-    ['当前账号没有该作业权限', '当前账号没有该作业权限', '当前账号没有该作业权限'],
++    [
++      '当前账号没有该作业权限',
++      '当前账号没有该作业权限',
++      '当前账号没有该作业权限',
++      '当前账号没有该查询权限',
++    ],
+   );
+   assert.equal(navigations.length, 0);
+ });
+diff --git a/miniprogram/tests/ticket-status.test.js b/miniprogram/tests/ticket-status.test.js
+new file mode 100644
+index 0000000..bd1d1b2
+--- /dev/null
++++ b/miniprogram/tests/ticket-status.test.js
+@@ -0,0 +1,458 @@
++const fs = require('node:fs');
++const path = require('node:path');
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const {
++  SUFFIX_STATUS_LABELS,
++  statusErrorMessage,
++  suffixViews,
++  ticketFeature,
++  ticketList,
++  ticketView,
++} = require('../utils/ticket-status');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
++
++function setupWx(extra = {}) {
++  const toasts = [];
++  const navigations = [];
++  global.wx = {
++    showToast: (options) => toasts.push(options),
++    navigateTo: (options) => navigations.push(options),
++    reLaunch: (options) => navigations.push(options),
++    stopPullDownRefresh: () => {},
++    ...extra,
++  };
++  return { toasts, navigations };
++}
++
++function setupSession(overrides = {}) {
++  const session = {
++    token: 'token-value',
++    user: { username: 'viewer', role: 'VIEWER' },
++    warehouseId: 1,
++    ...overrides,
++  };
++  installMock('utils/session.js', {
++    requireSession: () => session,
++    clearSession: () => {},
++  });
++  return session;
++}
++
++function setupRequest(handler) {
++  const calls = [];
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return handler(options, calls);
++    },
++  });
++  return calls;
++}
++
++function ticket(overrides = {}) {
++  return {
++    ticket_id: 'ticket-1',
++    ticket_no: 'T-1',
++    manufacturer_name: '江南厂',
++    ship_no: 'H-01',
++    engineering_no: 'E-2',
++    production_drawing_no: 'D-3',
++    material_code: 'M-4',
++    item_name: '支架',
++    item_spec: '80x80',
++    declared_quantity: '4.000',
++    received_quantity: '2.500',
++    on_hand_quantity: '2.000',
++    shortage_quantity: '1.500',
++    status: 'RECEIVED',
++    exception_types: [],
++    suffixes: [],
++    ...overrides,
++  };
++}
++
++test('suffix statuses keep five distinct labels and classes', () => {
++  const views = suffixViews([
++    { tag_suffix: '1-1', status: 'IN_STOCK' },
++    { tag_suffix: '1-2', status: 'EXCEPTION' },
++    { tag_suffix: '1-3', status: 'PENDING' },
++    { tag_suffix: '1-4', status: 'OUTBOUND' },
++    { tag_suffix: '1-5', status: 'NOT_ARRIVED' },
++  ]);
++  assert.deepEqual(
++    views.map((item) => item.status_label),
++    ['已入库', '异常', '待确认', '已出库', '未到'],
++  );
++  assert.equal(views[0].status_class, 'chip-success');
++  assert.equal(views[1].status_class, 'chip-danger');
++  assert.equal(views[2].status_class, 'chip-warning');
++  assert.equal(views[3].status_class, 'chip-info');
++  assert.equal(views[4].status_class, 'chip-warning');
++  assert.equal(SUFFIX_STATUS_LABELS.EXCEPTION, '异常');
++});
++
++test('suffix exceptions show readable types, quality, quantity and location', () => {
++  const views = suffixViews([
++    {
++      tag_suffix: '1-1',
++      status: 'EXCEPTION',
++      exception_types: ['UNQUALIFIED', 'OVER', 'SHORTAGE'],
++      actual_quantity: 3,
++      quality_status: 'UNQUALIFIED',
++      location_path: 'A区 / 01',
++      record_source: 'FORMAL_PALLET',
++    },
++    {
++      tag_suffix: '1-2',
++      status: 'EXCEPTION',
++      exception_types: ['NO_TICKET'],
++      actual_quantity: '2.000',
++      quality_status: 'QUALIFIED',
++      record_source: 'STAGE1_SCAN',
++    },
++  ]);
++  assert.deepEqual(views[0].exception_labels, ['不合格', '超收', '缺件']);
++  assert.equal(views[0].exception_text, '不合格、超收、缺件');
++  assert.equal(views[0].actual_quantity_text, '3');
++  assert.equal(views[0].quality_label, '不合格');
++  assert.equal(views[0].location_text, 'A区 / 01');
++  assert.equal(views[0].source_label, '正式托盘');
++  assert.deepEqual(views[1].exception_labels, ['无票']);
++  assert.equal(views[1].actual_quantity_text, '2');
++  assert.equal(views[1].source_label, '阶段1扫描');
++});
++
++test('duplicate suffixes keep every row and count them without dropping entries', () => {
++  const views = suffixViews([
++    {
++      tag_suffix: '1-1',
++      status: 'IN_STOCK',
++      record_source: 'FORMAL_PALLET',
++      pallet_id: 'p1',
++    },
++    {
++      tag_suffix: '1-1',
++      status: 'PENDING',
++      record_source: 'STAGE1_SCAN',
++      scan_id: 's2',
++    },
++    {
++      tag_suffix: '1-1',
++      status: 'EXCEPTION',
++      exception_types: ['UNQUALIFIED'],
++      record_source: 'STAGE1_SCAN',
++      scan_id: 's3',
++    },
++  ]);
++  assert.equal(views.length, 3);
++  assert.equal(views[0].suffix_count, 3);
++  assert.equal(views[0].is_duplicate, true);
++  assert.equal(views[0].occurrence_text, '同后缀 1/3');
++  assert.equal(views[1].occurrence_text, '同后缀 2/3');
++  assert.equal(views[2].occurrence_text, '同后缀 3/3');
++  assert.equal(new Set(views.map((item) => item.row_key)).size, 3);
++});
++
++test('a missing or unplanned suffix falls back without inventing one', () => {
++  const view = suffixViews([
++    {
++      tag_suffix: null,
++      status: 'NOT_ARRIVED',
++      exception_types: ['SHORTAGE'],
++      actual_quantity: null,
++      record_source: 'SHORTAGE',
++    },
++  ])[0];
++  assert.equal(view.suffix_text, '无后缀');
++  assert.equal(view.suffix_missing, true);
++  assert.equal(view.status_label, '未到');
++  assert.equal(view.has_quantity, false);
++  assert.equal(view.actual_quantity_text, '—');
++  assert.equal(view.location_text, '未记录库位');
++});
++
++test('ticket features lead with manufacturer and line features then fall back to the ticket number', () => {
++  const featured = ticketFeature(ticket());
++  assert.equal(
++    featured.feature_title,
++    '厂家 江南厂 · 船号 H-01 · 工程 E-2 · 图号 D-3',
++  );
++  assert.equal(
++    featured.feature_subtitle,
++    '物料 M-4 · 品名 支架 · 规格 80x80 · T-1',
++  );
++  assert.equal(featured.feature_fallback, false);
++
++  const secondaryOnly = ticketFeature({
++    material_code: 'M-4',
++    item_name: '支架',
++    ticket_no: 'T-2',
++  });
++  assert.equal(secondaryOnly.feature_title, '物料 M-4 · 品名 支架');
++  assert.equal(secondaryOnly.feature_subtitle, 'T-2');
++  assert.equal(secondaryOnly.feature_fallback, false);
++
++  const fallback = ticketFeature({ ticket_no: 'T-3' });
++  assert.equal(fallback.feature_title, 'T-3');
++  assert.equal(fallback.feature_subtitle, '');
++  assert.equal(fallback.feature_fallback, true);
++
++  const shortId = ticketFeature({
++    ticket_id: '12345678-1234-5678-1234-1234567890ab',
++  });
++  assert.equal(shortId.feature_title, '票货 …567890ab');
++  assert.equal(shortId.feature_fallback, true);
++});
++
++test('ticket quantities reuse the shared formatter and remove meaningless zeros', () => {
++  const view = ticketView(ticket());
++  assert.equal(view.declared_quantity_text, '4');
++  assert.equal(view.received_quantity_text, '2.5');
++  assert.equal(view.on_hand_quantity_text, '2');
++  assert.equal(view.shortage_quantity_text, '1.5');
++  const displayed = [
++    view.declared_quantity_text,
++    view.received_quantity_text,
++    view.on_hand_quantity_text,
++    view.shortage_quantity_text,
++  ].join(' ');
++  assert.ok(!displayed.includes('.000'));
++});
++
++test('missing ticket features fall back to the short internal id', () => {
++  const view = ticketView({
++    ticket_id: '12345678-1234-5678-1234-1234567890ab',
++    suffixes: [],
++  });
++  assert.equal(view.feature_title, '票货 …567890ab');
++  assert.equal(view.feature_fallback, true);
++});
++
++test('page loads the selected warehouse and searches by suffix, feature or ticket number', async () => {
++  setupWx();
++  setupSession({ warehouseId: 1 });
++  const calls = setupRequest((options) => {
++    if (options.path.includes('q=1-2')) {
++      return { items: [], total: 0, limit: 50, offset: 0 };
++    }
++    return {
++      items: [ticket({
++        suffixes: [
++          {
++            tag_suffix: '1-1',
++            status: 'IN_STOCK',
++            actual_quantity: 2,
++            record_source: 'FORMAL_PALLET',
++          },
++        ],
++      })],
++      total: 1,
++      limit: 50,
++      offset: 0,
++    };
++  });
++  const page = instantiate(loadPage('pages/ticket-status/index.js'));
++  page.onLoad({ warehouse_id: '7' });
++  await flush();
++  assert.equal(page.data.warehouseId, '7');
++  assert.ok(calls[0].path.startsWith('/shipyard/inbound/ticket-status?'));
++  assert.ok(calls[0].path.includes('warehouse_id=7'));
++  assert.ok(calls[0].path.includes('limit=50'));
++  assert.ok(calls[0].path.includes('offset=0'));
++  assert.equal(calls[0].method, undefined);
++  assert.equal(page.data.tickets.length, 1);
++  assert.equal(page.data.tickets[0].suffixes[0].status_label, '已入库');
++
++  page.onSearchInput({ detail: { value: '1-2' } });
++  page.onSearchConfirm();
++  await flush();
++  assert.ok(calls[1].path.includes('q=1-2'));
++  assert.equal(page.data.appliedQ, '1-2');
++  assert.equal(page.data.tickets.length, 0);
++
++  page.onSearchClear();
++  await flush();
++  assert.ok(!calls[2].path.includes('q='));
++  assert.equal(page.data.q, '');
++});
++
++test('page loads more results without duplicating the current page', async () => {
++  setupWx();
++  setupSession({ warehouseId: 1 });
++  const calls = setupRequest((options) => {
++    const offset = options.path.includes('offset=1') ? 1 : 0;
++    return {
++      items: [ticket({
++        ticket_id: `ticket-${offset}`,
++        ticket_no: `T-${offset}`,
++      })],
++      total: 2,
++      limit: 1,
++      offset,
++    };
++  });
++  const page = instantiate(loadPage('pages/ticket-status/index.js'));
++  page.onLoad({ warehouse_id: '1' });
++  await flush();
++  assert.equal(page.data.tickets.length, 1);
++  assert.equal(page.data.hasMore, true);
++
++  page.onLoadMore();
++  await flush();
++  assert.equal(calls[1].path.includes('offset=1'), true);
++  assert.deepEqual(
++    page.data.tickets.map((item) => item.ticket_id),
++    ['ticket-0', 'ticket-1'],
++  );
++  assert.equal(page.data.hasMore, false);
++});
++
++test('page reloads with the new warehouse after switching on home', async () => {
++  setupWx();
++  const session = setupSession({ warehouseId: 1 });
++  const calls = setupRequest(() => ({
++    items: [],
++    total: 0,
++    limit: 50,
++    offset: 0,
++  }));
++  const page = instantiate(loadPage('pages/ticket-status/index.js'));
++  page.onLoad({ warehouse_id: '1' });
++  await flush();
++  page.onShow();
++
++  session.warehouseId = 22;
++  page.onShow();
++  await flush();
++  assert.equal(page.data.warehouseId, '22');
++  assert.equal(calls.length, 2);
++  assert.ok(calls[1].path.includes('warehouse_id=22'));
++  assert.ok(!calls[1].path.includes('warehouse_id=1'));
++});
++
++test('page shows local Chinese messages for 401, 403, 404 and network failures', async () => {
++  const cases = [
++    [{ statusCode: 401, message: 'backend unauthorized' }, '登录已过期，请重新登录'],
++    [{ statusCode: 403, message: 'backend forbidden' }, '当前账号无权查看该仓库的票货状态'],
++    [{ statusCode: 404, message: 'backend missing' }, '票货状态服务暂不可用，请确认服务已更新'],
++    [{ statusCode: 0, networkError: true, message: 'request:fail' }, '网络连接失败，请检查网络后重试'],
++    [{ statusCode: 500, message: 'backend exploded' }, '加载票货状态失败，请稍后重试'],
++  ];
++  for (const [error, expected] of cases) {
++    setupWx();
++    setupSession({ warehouseId: 1 });
++    setupRequest(() => {
++      throw error;
++    });
++    const page = instantiate(loadPage('pages/ticket-status/index.js'));
++    page.onLoad({ warehouse_id: '1' });
++    await flush();
++    assert.equal(page.data.error, expected);
++    assert.ok(!page.data.error.includes('backend'));
++    assert.equal(page.data.tickets.length, 0);
++  }
++  assert.equal(statusErrorMessage({ statusCode: 400 }), '仓库参数不正确，请返回重新选择仓库');
++});
++
++test('retry clears a failed load and renders the fresh result', async () => {
++  setupWx();
++  setupSession({ warehouseId: 1 });
++  let attempt = 0;
++  setupRequest(() => {
++    attempt += 1;
++    if (attempt === 1) {
++      const error = new Error('network');
++      error.statusCode = 0;
++      error.networkError = true;
++      throw error;
++    }
++    return {
++      items: [ticket()],
++      total: 1,
++      limit: 50,
++      offset: 0,
++    };
++  });
++  const page = instantiate(loadPage('pages/ticket-status/index.js'));
++  page.onLoad({ warehouse_id: '1' });
++  await flush();
++  assert.ok(page.data.error);
++  page.onRetry();
++  await flush();
++  assert.equal(page.data.error, '');
++  assert.equal(page.data.tickets.length, 1);
++});
++
++test('a late response from an older search never overwrites the newer result', async () => {
++  setupWx();
++  setupSession({ warehouseId: 1 });
++  const pending = [];
++  installMock('utils/request.js', {
++    request: (options) => new Promise((resolve, reject) => {
++      pending.push({ options, resolve, reject });
++    }),
++  });
++  const page = instantiate(loadPage('pages/ticket-status/index.js'));
++  page.onLoad({ warehouse_id: '1' });
++  assert.equal(pending.length, 1);
++
++  page.onSearchConfirm();
++  assert.equal(pending.length, 2);
++  pending[1].resolve({
++    items: [ticket({ ticket_id: 'new', ticket_no: 'T-NEW' })],
++    total: 1,
++    limit: 50,
++    offset: 0,
++  });
++  await flush();
++  assert.equal(page.data.tickets[0].ticket_id, 'new');
++
++  pending[0].resolve({
++    items: [ticket({ ticket_id: 'old', ticket_no: 'T-OLD' })],
++    total: 1,
++    limit: 50,
++    offset: 0,
++  });
++  await flush();
++  assert.equal(page.data.tickets[0].ticket_id, 'new');
++  assert.equal(page.data.loading, false);
++});
++
++test('page stays read-only with no write or finalization handlers in its template', () => {
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages/ticket-status/index.wxml'),
++    'utf8',
++  );
++  const script = fs.readFileSync(
++    path.join(__dirname, '..', 'pages/ticket-status/index.js'),
++    'utf8',
++  );
++  assert.ok(template.includes('本页只读'));
++  const handlers = [...template.matchAll(/bind\w+="([^"]+)"/g)]
++    .map((match) => match[1]);
++  const allowed = new Set([
++    'onSearchConfirm',
++    'onSearchClear',
++    'onRetry',
++    'onLoadMore',
++    'onSearchInput',
++  ]);
++  handlers.forEach((handler) => assert.ok(allowed.has(handler), handler));
++  assert.ok(!/\b(finalize|assignment|receiveWork|outboundOrder|inboundScan)\b/.test(script));
++  assert.ok(!/method:\s*['"](POST|PUT|PATCH|DELETE)['"]/.test(script));
++});
++
++test('empty responses stay empty and never fabricate ticket rows', () => {
++  const page = ticketList({ items: [], total: 0, limit: 50, offset: 0 });
++  assert.equal(page.items.length, 0);
++  assert.equal(page.total, 0);
++  const page2 = ticketList({ items: undefined });
++  assert.equal(page2.items.length, 0);
++});
+diff --git a/miniprogram/utils/ticket-status.js b/miniprogram/utils/ticket-status.js
+new file mode 100644
+index 0000000..4e99607
+--- /dev/null
++++ b/miniprogram/utils/ticket-status.js
+@@ -0,0 +1,225 @@
++const { formatQuantity } = require('./quantity');
++
++const TICKET_STATUS_ROLES = [
++  'SHIPYARD_MANAGER',
++  'RECEIVER',
++  'OUTBOUND',
++  'VIEWER',
++  'ADMIN',
++];
++
++const SUFFIX_STATUS_LABELS = {
++  IN_STOCK: '已入库',
++  EXCEPTION: '异常',
++  PENDING: '待确认',
++  NOT_ARRIVED: '未到',
++  OUTBOUND: '已出库',
++};
++
++const SUFFIX_STATUS_CLASSES = {
++  IN_STOCK: 'chip-success',
++  EXCEPTION: 'chip-danger',
++  PENDING: 'chip-warning',
++  NOT_ARRIVED: 'chip-warning',
++  OUTBOUND: 'chip-info',
++};
++
++const EXCEPTION_TYPE_LABELS = {
++  UNQUALIFIED: '不合格',
++  OVER: '超收',
++  SHORTAGE: '缺件',
++  NO_TICKET: '无票',
++};
++
++const QUALITY_LABELS = {
++  QUALIFIED: '合格',
++  UNQUALIFIED: '不合格',
++};
++
++const RECORD_SOURCE_LABELS = {
++  FORMAL_PALLET: '正式托盘',
++  STAGE1_SCAN: '阶段1扫描',
++  EXPECTED: '预计后缀',
++  SHORTAGE: '缺件',
++};
++
++function text(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function shortNo(value) {
++  const raw = text(value);
++  if (!raw) return '';
++  return raw.length > 8 ? `…${raw.slice(-8)}` : raw;
++}
++
++function ticketFeature(ticket = {}) {
++  const primary = [
++    [text(ticket.manufacturer_name), '厂家'],
++    [text(ticket.ship_no), '船号'],
++    [text(ticket.engineering_no), '工程'],
++    [text(ticket.production_drawing_no), '图号'],
++  ]
++    .filter(([value]) => value)
++    .map(([value, label]) => `${label} ${value}`);
++  const secondary = [
++    [text(ticket.material_code), '物料'],
++    [text(ticket.item_name), '品名'],
++    [text(ticket.item_spec), '规格'],
++  ]
++    .filter(([value]) => value)
++    .map(([value, label]) => `${label} ${value}`);
++  const all = [...primary, ...secondary];
++  const ticketNo = text(ticket.ticket_no);
++  if (all.length) {
++    const title = primary.length ? primary.join(' · ') : secondary.join(' · ');
++    const subtitleParts = primary.length ? secondary : [];
++    if (ticketNo) subtitleParts.push(ticketNo);
++    return {
++      feature_title: title,
++      feature_subtitle: subtitleParts.join(' · '),
++      feature_fallback: false,
++    };
++  }
++  const fallback = ticketNo
++    || (ticket.ticket_id ? `票货 ${shortNo(ticket.ticket_id)}` : '票货');
++  return {
++    feature_title: fallback,
++    feature_subtitle: '',
++    feature_fallback: true,
++  };
++}
++
++function exceptionLabels(codes) {
++  const list = Array.isArray(codes) ? codes : [];
++  const labels = [];
++  list.forEach((code) => {
++    const label = EXCEPTION_TYPE_LABELS[text(code).toUpperCase()] || '其他异常';
++    if (!labels.includes(label)) labels.push(label);
++  });
++  return labels;
++}
++
++function suffixView(entry = {}, index = 0, occurrence = {}) {
++  const status = text(entry.status).toUpperCase();
++  const suffix = text(entry.tag_suffix);
++  const qualityStatus = text(entry.quality_status).toUpperCase();
++  const exceptionTypes = (Array.isArray(entry.exception_types)
++    ? entry.exception_types
++    : [])
++    .map((code) => text(code).toUpperCase())
++    .filter(Boolean);
++  const exceptionLabelsList = exceptionLabels(exceptionTypes);
++  const hasQuantity = entry.actual_quantity !== null
++    && entry.actual_quantity !== undefined
++    && text(entry.actual_quantity) !== '';
++  const duplicateCount = Number(occurrence.count) || 1;
++  const rowKey = [
++    suffix || 'none',
++    text(entry.record_source) || 'unknown',
++    text(entry.scan_id) || text(entry.pallet_id) || index,
++    index,
++  ].join('-');
++  return {
++    ...entry,
++    row_key: rowKey,
++    suffix_text: suffix || '无后缀',
++    suffix_missing: !suffix,
++    status_key: status || 'UNKNOWN',
++    status_label: SUFFIX_STATUS_LABELS[status] || '状态未知',
++    status_class: SUFFIX_STATUS_CLASSES[status] || '',
++    exception_types: exceptionTypes,
++    exception_labels: exceptionLabelsList,
++    exception_text: exceptionLabelsList.join('、'),
++    has_exceptions: exceptionLabelsList.length > 0,
++    actual_quantity_text: formatQuantity(entry.actual_quantity),
++    has_quantity: hasQuantity,
++    quality_label: QUALITY_LABELS[qualityStatus] || '',
++    location_text: text(entry.location_path) || '未记录库位',
++    source_label: RECORD_SOURCE_LABELS[text(entry.record_source).toUpperCase()] || '',
++    is_duplicate: duplicateCount > 1,
++    suffix_count: duplicateCount,
++    occurrence_text: duplicateCount > 1
++      ? `同后缀 ${Number(occurrence.index) || 1}/${duplicateCount}`
++      : '',
++  };
++}
++
++function suffixViews(entries = []) {
++  const list = Array.isArray(entries) ? entries : [];
++  const counts = new Map();
++  list.forEach((entry) => {
++    const key = text(entry?.tag_suffix) || '__none__';
++    counts.set(key, (counts.get(key) || 0) + 1);
++  });
++  const seen = new Map();
++  return list.map((entry, index) => {
++    const key = text(entry?.tag_suffix) || '__none__';
++    const occurrenceIndex = (seen.get(key) || 0) + 1;
++    seen.set(key, occurrenceIndex);
++    return suffixView(entry, index, {
++      count: counts.get(key) || 1,
++      index: occurrenceIndex,
++    });
++  });
++}
++
++function ticketView(ticket = {}) {
++  const features = ticketFeature(ticket);
++  const suffixes = suffixViews(ticket.suffixes);
++  const exceptionTypeLabels = exceptionLabels(ticket.exception_types);
++  return {
++    ...ticket,
++    ...features,
++    ticket_no_text: text(ticket.ticket_no)
++      || (ticket.ticket_id ? `票货 ${shortNo(ticket.ticket_id)}` : '票货'),
++    declared_quantity_text: formatQuantity(ticket.declared_quantity),
++    received_quantity_text: formatQuantity(ticket.received_quantity),
++    on_hand_quantity_text: formatQuantity(ticket.on_hand_quantity),
++    shortage_quantity_text: formatQuantity(ticket.shortage_quantity),
++    exception_labels: exceptionTypeLabels,
++    exception_text: exceptionTypeLabels.join('、'),
++    has_exceptions: exceptionTypeLabels.length > 0,
++    suffixes,
++    suffix_count: suffixes.length,
++  };
++}
++
++function ticketList(payload = {}) {
++  const rawItems = Array.isArray(payload.items) ? payload.items : [];
++  const items = rawItems.map((item) => ticketView(item));
++  const limit = Number(payload.limit) > 0 ? Number(payload.limit) : 50;
++  const offset = Number(payload.offset) >= 0 ? Number(payload.offset) : 0;
++  const total = Number(payload.total) >= 0 ? Number(payload.total) : items.length;
++  return { items, limit, offset, total };
++}
++
++function statusErrorMessage(error) {
++  const statusCode = Number(error?.statusCode) || 0;
++  if (statusCode === 401) return '登录已过期，请重新登录';
++  if (statusCode === 403) return '当前账号无权查看该仓库的票货状态';
++  if (statusCode === 404) return '票货状态服务暂不可用，请确认服务已更新';
++  if (statusCode === 0 || error?.networkError) {
++    return '网络连接失败，请检查网络后重试';
++  }
++  if (statusCode === 400) return '仓库参数不正确，请返回重新选择仓库';
++  return '加载票货状态失败，请稍后重试';
++}
++
++module.exports = {
++  EXCEPTION_TYPE_LABELS,
++  QUALITY_LABELS,
++  RECORD_SOURCE_LABELS,
++  SUFFIX_STATUS_CLASSES,
++  SUFFIX_STATUS_LABELS,
++  TICKET_STATUS_ROLES,
++  exceptionLabels,
++  shortNo,
++  statusErrorMessage,
++  suffixView,
++  suffixViews,
++  ticketFeature,
++  ticketList,
++  ticketView,
++};

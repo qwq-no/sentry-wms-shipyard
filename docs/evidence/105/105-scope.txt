@@ -1,0 +1,12 @@
+M  miniprogram/app.json
+M  miniprogram/pages/home/index.js
+M  miniprogram/pages/home/index.wxml
+M  miniprogram/pages/home/index.wxss
+A  miniprogram/pages/ticket-status/index.js
+A  miniprogram/pages/ticket-status/index.json
+A  miniprogram/pages/ticket-status/index.wxml
+A  miniprogram/pages/ticket-status/index.wxss
+M  miniprogram/tests/home.test.js
+A  miniprogram/tests/ticket-status.test.js
+A  miniprogram/utils/ticket-status.js
+?? docs/evidence/105/

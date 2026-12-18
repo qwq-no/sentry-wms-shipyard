@@ -1,0 +1,24 @@
+105 · 小程序票货托盘状态快速查看（M105）
+
+结论
+- 已新增票货状态只读页与首页“票货状态”快速入口；按当前仓库调用 B103 接口，展示票货特征、数量与每个托盘后缀的状态/异常类型。
+- 只改 miniprogram/** 与 docs/evidence/105/**；未改后端、管理端、迁移、依赖、STATUS.md；未推送。
+
+改动
+- 新增 miniprogram/pages/ticket-status/index.{js,json,wxml,wxss}：加载/空态/失败重试、q 搜索、仓库切换重载、迟到响应保护、分页加载更多、只读后缀卡片。
+- 新增 miniprogram/utils/ticket-status.js：状态 5 类映射、异常类型标签、特征回退、同后缀逐条保留与计数、M107 数量 formatter、错误本地化。
+- 首页：票货状态入口按 B103 角色（SHIPYARD_MANAGER/RECEIVER/OUTBOUND/VIEWER/ADMIN）显示，进入时带当前仓库；修复仓库选择器按索引取值，切换后入口进入新仓库。
+- 测试：新增 miniprogram/tests/ticket-status.test.js（18 个用例）；更新 home.test.js 覆盖入口权限、无仓库提示与仓库切换。
+
+验证
+- 小程序单测：178 passed / 0 failed（基线 160，新增 18）；日志 docs/evidence/105/105-unit.log。
+- 模拟器：390×844 与 375×667 均验证首页入口可见、可进入票货状态页、按票货显示后缀状态。
+- 真实接口：本地 GET /api/shipyard/inbound/ticket-status 已加载（未登录返回 401）；模拟器页面用当前会话读取真实票货数据，票号搜索返回 1 条并显示“未到 + 缺件”。
+- 390 截图：docs/evidence/105/105-ticket-status-390.jpg（搜索缺件票货，异常类型与数量可读）；375 截图：docs/evidence/105/105-ticket-status-375.jpg（默认列表首屏可见“已入库”后缀）。
+- 首页截图：docs/evidence/105/105-home-390.jpg、105-home-375.jpg。
+- M01–M15 小程序自动化未执行：运行会备份/还原开发库，本批未获测试窗口；本批未改 e2e 套件，不声明自动化不回归。
+- 本批未写开发库，页面只发起 GET 查询；不放入账、改判、分配、出库或无票认领操作。
+
+未做/待确认
+- 未提供票货详情二级页；后缀状态在票货卡片内直接展示。
+- 真实数据中当前未出现不合格/超收/已出库样本，这三类由单测覆盖；截图使用真实“未到 + 缺件”样本。

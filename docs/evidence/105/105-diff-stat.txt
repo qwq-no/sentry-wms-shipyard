@@ -1,0 +1,12 @@
+ miniprogram/app.json                       |   1 +
+ miniprogram/pages/home/index.js            |  27 +-
+ miniprogram/pages/home/index.wxml          |  10 +-
+ miniprogram/pages/home/index.wxss          |  10 +
+ miniprogram/pages/ticket-status/index.js   | 179 +++++++++++
+ miniprogram/pages/ticket-status/index.json |   4 +
+ miniprogram/pages/ticket-status/index.wxml | 117 ++++++++
+ miniprogram/pages/ticket-status/index.wxss | 234 +++++++++++++++
+ miniprogram/tests/home.test.js             |  96 +++++-
+ miniprogram/tests/ticket-status.test.js    | 458 +++++++++++++++++++++++++++++
+ miniprogram/utils/ticket-status.js         | 225 ++++++++++++++
+ 11 files changed, 1344 insertions(+), 17 deletions(-)
