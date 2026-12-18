@@ -75,7 +75,8 @@
     "integrations": "集成",
     "settings": "设置",
     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
-    "shipyard-inbound-batches": "入库分配确认"
+    "shipyard-inbound-batches": "入库分配确认",
+    "shipyard-inbound-exceptions": "入库异常处理"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -140,7 +141,8 @@
     "adjustments": "无法加载库存调整。",
     "transfers": "无法加载调拨。",
     "transferOrders": "无法加载调拨单。",
-    "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。"
+    "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
+    "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。"
   },
   "inventory": {
     "title": "库存",
@@ -4100,6 +4102,151 @@
       "ticketState": "票货状态已变化，不能分配 → 刷新后重试。",
       "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
       "roleForbidden": "当前角色无权执行阶段 2 操作 → 联系管理员。"
+    }
+  },
+  "shipyardInboundExceptions": {
+    "title": "入库异常处理",
+    "subtitle": "查看阶段 2 入账后产生的缺件、超收、不合格与无票异常。本页仅处置异常状态，不调整票货、托盘或库存。",
+    "futureNote": "复检转合格、超收入库、无票认领等需要改变库存的处置将在后续批次提供。",
+    "warehouseRequired": "请先选择仓库。",
+    "filters": {
+      "status": "异常状态",
+      "type": "异常类型",
+      "allTypes": "全部类型",
+      "statusOptions": {
+        "OPEN": "待处理",
+        "PROCESSED": "已处理",
+        "ALL": "全部"
+      }
+    },
+    "list": {
+      "count": "共 {{total}} 条",
+      "loading": "加载异常中…",
+      "empty": "当前筛选下没有入库异常。",
+      "retry": "重试",
+      "limitHint": "当前筛选共 {{total}} 条，已显示前 {{shown}} 条 → 请缩小状态或类型筛选。"
+    },
+    "types": {
+      "SHORTAGE": "缺件",
+      "OVER": "超收",
+      "UNQUALIFIED": "不合格",
+      "NO_TICKET": "无票"
+    },
+    "status": {
+      "OPEN": "待处理",
+      "PROCESSED": "已处理"
+    },
+    "features": {
+      "manufacturer": "厂家",
+      "shipNo": "船号",
+      "engineeringNo": "工程号",
+      "drawingNo": "图号",
+      "materialCode": "物料编码",
+      "itemName": "品名",
+      "itemSpec": "型号规格"
+    },
+    "quality": {
+      "QUALIFIED": "合格",
+      "UNQUALIFIED": "不合格"
+    },
+    "methods": {
+      "QUARANTINE": "隔离",
+      "RETURN": "退回",
+      "SCRAP": "废弃",
+      "CLOSE": "关闭缺件",
+      "REPLENISHED": "补货关闭",
+      "RECHECK_QUALIFIED": "复检转合格",
+      "ACCEPT_OVER": "超收入库",
+      "CLAIM_NO_TICKET": "无票认领"
+    },
+    "batchSources": {
+      "MANIFEST": "有清单批次",
+      "NO_TICKET": "无票批次"
+    },
+    "scanStatuses": {
+      "SCANNED": "已扫描",
+      "VOID": "已作废"
+    },
+    "card": {
+      "suffix": "后缀",
+      "createdAt": "创建",
+      "batch": "批次",
+      "manifest": "清单",
+      "ticket": "票号",
+      "group": "无票组",
+      "quantity": "数量",
+      "actualQuantity": "实际件数",
+      "quality": "质量",
+      "location": "实际库位",
+      "handling": "处理方式",
+      "processedAt": "处理时间",
+      "processedBy": "处理人",
+      "noTicketFeatures": "无票异常，票货特征为空。"
+    },
+    "detail": {
+      "title": "入库异常详情",
+      "loading": "加载异常详情…",
+      "retry": "重试",
+      "process": "处置…",
+      "readOnly": "当前账号只读，不能处置入库异常。",
+      "processedReadOnly": "异常已处理，仅可查看处置结果。",
+      "ticketFeatures": "票货特征",
+      "noTicketFeatures": "无票异常，没有票货特征。",
+      "exceptionInfo": "异常信息",
+      "processingInfo": "处理信息",
+      "documents": "批次与单据",
+      "scan": "扫描托盘与照片",
+      "note": "处置备注",
+      "emptyNote": "无备注。",
+      "photoAlt": "异常 {{type}} 的扫描照片",
+      "openPhoto": "查看原图",
+      "noPhoto": "无扫描照片。",
+      "scanStatus": "扫描状态",
+      "createdBy": "创建人",
+      "createdAt": "创建时间",
+      "updatedAt": "更新时间",
+      "exceptionId": "异常 ID",
+      "batchSource": "批次来源",
+      "deliveryNote": "送货单",
+      "arrivalDate": "到货日期",
+      "manifestId": "清单 ID",
+      "ticketId": "票货 ID",
+      "scanPallet": "扫描托盘"
+    },
+    "process": {
+      "title": "处置入库异常 · {{type}}",
+      "warning": "仅记录异常处置结果，不修改票货、托盘与库存。",
+      "future": "复检转合格、超收入库、无票认领等需要改变库存的处置将在后续批次提供。",
+      "method": "处置方式",
+      "noteLabel": "处置备注",
+      "notePlaceholder": "填写 1–500 个字符的处置说明",
+      "noteCount": "{{count}} / 500",
+      "submit": "确认处置",
+      "submitting": "提交中…",
+      "cancel": "取消",
+      "success": "入库异常已处置：{{method}}。列表与详情已刷新。",
+      "stateChanged": "异常状态已变化（可能已被他人处理）→ 已刷新列表与详情，请查看最新状态。",
+      "methodRequired": "请选择处置方式 → 选择后再提交。",
+      "noteRequired": "请填写处置备注 → 填写 1–500 个字符后再提交。",
+      "noteTooLong": "处置备注不能超过 500 个字符 → 删减后再提交。",
+      "noActions": "当前异常类型没有可用的处置方式 → 联系管理员。",
+      "stale": "异常已不是待处理状态，处置表单已停用。",
+      "exceptionLine": "异常：{{type}} · 后缀 {{suffix}} · 库位 {{location}}",
+      "ticketLine": "票货：{{ticket}}",
+      "batchLine": "批次：{{batch}}",
+      "noTicket": "无票异常（无票货）"
+    },
+    "errors": {
+      "load": "异常列表加载失败 → 检查网络或权限后重试。",
+      "notFound": "异常不存在或已删除 → 刷新后重试。",
+      "forbidden": "当前账号无权查看入库异常 → 联系管理员。",
+      "roleForbidden": "当前账号无权访问或处置入库异常 → 联系管理员。",
+      "validation": "处置信息校验失败 → 检查处置方式与备注后重试。",
+      "conflict": "异常状态已变化 → 刷新后重试。",
+      "stateConflict": "异常状态已变化（可能已被他人处理）→ 已刷新列表与详情，请查看最新状态。",
+      "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
+      "process": "处置失败 → 检查网络或权限后重试。",
+      "generic": "操作失败 → 检查网络或权限后重试。"
     }
   }
 }

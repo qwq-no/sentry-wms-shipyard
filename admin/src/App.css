@@ -2469,3 +2469,368 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── F111 inbound exception list/detail/processing ─────────────── */
+
+.inbound-exception-future-note {
+  margin-top: -6px;
+}
+
+.inbound-exception-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.inbound-exception-filters {
+  margin-bottom: 0;
+  flex: 1 1 360px;
+}
+
+.inbound-exception-count {
+  padding-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.inbound-exception-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inbound-exception-card {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inbound-exception-card:hover {
+  border-color: var(--border-dark);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+
+.inbound-exception-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.inbound-exception-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.inbound-exception-card-title,
+.inbound-exception-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.inbound-exception-type {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inbound-exception-type.type-SHORTAGE {
+  color: var(--warning);
+}
+
+.inbound-exception-type.type-OVER {
+  color: #7c3aed;
+}
+
+.inbound-exception-type.type-UNQUALIFIED {
+  color: var(--danger);
+}
+
+.inbound-exception-type.type-NO_TICKET {
+  color: var(--accent);
+}
+
+.inbound-exception-suffix {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-status {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.inbound-exception-status.is-open {
+  border-color: #eadb9b;
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.inbound-exception-status.is-processed {
+  border-color: #b9ddbe;
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.inbound-exception-created {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.inbound-exception-features {
+  margin: 6px 0 8px;
+}
+
+.inbound-exception-no-ticket {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.inbound-exception-card-meta,
+.inbound-exception-card-handling {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.inbound-exception-card-meta > span,
+.inbound-exception-card-handling > span {
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-card-facts {
+  margin: 6px 0;
+}
+
+.inbound-exception-card-handling {
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+}
+
+.inbound-exception-limit {
+  margin-top: 10px;
+}
+
+.inbound-exception-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--danger);
+}
+
+.inbound-exception-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.inbound-exception-detail-id {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-readonly {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.inbound-exception-detail-section {
+  margin-bottom: 16px;
+}
+
+.inbound-exception-detail-section h4 {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.inbound-exception-detail-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.inbound-exception-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 14px;
+}
+
+.inbound-exception-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inbound-exception-detail-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.inbound-exception-detail-value {
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-photo-link {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.inbound-exception-photo {
+  display: block;
+  width: auto;
+  max-width: 260px;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  object-fit: contain;
+}
+
+.inbound-exception-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-process-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.inbound-exception-process-line {
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-warning {
+  margin-bottom: 10px;
+}
+
+.inbound-exception-method-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inbound-exception-method-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.inbound-exception-method-option.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.inbound-exception-method-option input {
+  margin: 0;
+}
+
+.inbound-exception-note-count {
+  margin-top: 3px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  text-align: right;
+}
+
+.inbound-exception-note-count.is-over {
+  color: var(--danger);
+}
+
+.inbound-exception-process-error {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid #efc1ba;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+  .inbound-exception-detail-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .inbound-exception-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inbound-exception-filters .form-select {
+    width: 100%;
+  }
+
+  .inbound-exception-count {
+    padding-top: 0;
+    white-space: normal;
+  }
+
+  .inbound-exception-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

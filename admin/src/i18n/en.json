@@ -75,7 +75,8 @@
     "integrations": "Integrations",
     "settings": "Settings",
     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
-    "shipyard-inbound-batches": "Inbound batches"
+    "shipyard-inbound-batches": "Inbound batches",
+    "shipyard-inbound-exceptions": "Inbound exceptions"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -140,7 +141,8 @@
     "adjustments": "Could not load adjustments.",
     "transfers": "Could not load transfers.",
     "transferOrders": "Could not load transfer orders.",
-    "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again."
+    "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
+    "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again."
   },
   "inventory": {
     "title": "Inventory",
@@ -4100,6 +4102,151 @@
       "ticketState": "The ticket state changed and cannot be assigned → refresh and retry.",
       "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
       "roleForbidden": "This role cannot perform stage 2 actions → contact an administrator."
+    }
+  },
+  "shipyardInboundExceptions": {
+    "title": "Inbound exceptions",
+    "subtitle": "View shortage, over-receipt, unqualified and no-ticket exceptions raised after stage 2 finalization. This page only records exception dispositions; it does not change tickets, pallets or inventory.",
+    "futureNote": "Dispositions that change inventory, such as recheck-to-qualified, over-receipt put-away and no-ticket claiming, will be provided in later batches.",
+    "warehouseRequired": "Select a warehouse first.",
+    "filters": {
+      "status": "Exception status",
+      "type": "Exception type",
+      "allTypes": "All types",
+      "statusOptions": {
+        "OPEN": "Pending",
+        "PROCESSED": "Processed",
+        "ALL": "All"
+      }
+    },
+    "list": {
+      "count": "{{total}} total",
+      "loading": "Loading exceptions…",
+      "empty": "No inbound exceptions match the current filters.",
+      "retry": "Retry",
+      "limitHint": "{{total}} exceptions match the current filters; showing the first {{shown}} → narrow the status or type filter."
+    },
+    "types": {
+      "SHORTAGE": "Shortage",
+      "OVER": "Over-receipt",
+      "UNQUALIFIED": "Unqualified",
+      "NO_TICKET": "No ticket"
+    },
+    "status": {
+      "OPEN": "Pending",
+      "PROCESSED": "Processed"
+    },
+    "features": {
+      "manufacturer": "Manufacturer",
+      "shipNo": "Ship no.",
+      "engineeringNo": "Engineering no.",
+      "drawingNo": "Drawing no.",
+      "materialCode": "Material code",
+      "itemName": "Item name",
+      "itemSpec": "Specification"
+    },
+    "quality": {
+      "QUALIFIED": "Qualified",
+      "UNQUALIFIED": "Unqualified"
+    },
+    "methods": {
+      "QUARANTINE": "Quarantine",
+      "RETURN": "Return",
+      "SCRAP": "Scrap",
+      "CLOSE": "Close shortage",
+      "REPLENISHED": "Closed by replenishment",
+      "RECHECK_QUALIFIED": "Recheck to qualified",
+      "ACCEPT_OVER": "Put away over-receipt",
+      "CLAIM_NO_TICKET": "Claim no-ticket"
+    },
+    "batchSources": {
+      "MANIFEST": "Manifest batch",
+      "NO_TICKET": "No-ticket batch"
+    },
+    "scanStatuses": {
+      "SCANNED": "Scanned",
+      "VOID": "Voided"
+    },
+    "card": {
+      "suffix": "Suffix",
+      "createdAt": "Created",
+      "batch": "Batch",
+      "manifest": "Manifest",
+      "ticket": "Ticket",
+      "group": "No-ticket group",
+      "quantity": "Quantity",
+      "actualQuantity": "Actual pieces",
+      "quality": "Quality",
+      "location": "Actual bin",
+      "handling": "Disposition",
+      "processedAt": "Processed at",
+      "processedBy": "Processed by",
+      "noTicketFeatures": "No-ticket exception; ticket features are empty."
+    },
+    "detail": {
+      "title": "Inbound exception detail",
+      "loading": "Loading exception detail…",
+      "retry": "Retry",
+      "process": "Process…",
+      "readOnly": "This account is read-only and cannot process inbound exceptions.",
+      "processedReadOnly": "This exception is processed; only the recorded disposition is shown.",
+      "ticketFeatures": "Ticket features",
+      "noTicketFeatures": "No-ticket exception; there are no ticket features.",
+      "exceptionInfo": "Exception information",
+      "processingInfo": "Processing information",
+      "documents": "Batch and documents",
+      "scan": "Scan pallet and photo",
+      "note": "Disposition note",
+      "emptyNote": "No note.",
+      "photoAlt": "Scan photo for {{type}} exception",
+      "openPhoto": "Open original",
+      "noPhoto": "No scan photo.",
+      "scanStatus": "Scan status",
+      "createdBy": "Created by",
+      "createdAt": "Created at",
+      "updatedAt": "Updated at",
+      "exceptionId": "Exception ID",
+      "batchSource": "Batch source",
+      "deliveryNote": "Delivery note",
+      "arrivalDate": "Arrival date",
+      "manifestId": "Manifest ID",
+      "ticketId": "Ticket ID",
+      "scanPallet": "Scan pallet"
+    },
+    "process": {
+      "title": "Process inbound exception · {{type}}",
+      "warning": "Only the exception disposition is recorded; tickets, pallets and inventory are not changed.",
+      "future": "Dispositions that change inventory, such as recheck-to-qualified, over-receipt put-away and no-ticket claiming, will be provided in later batches.",
+      "method": "Disposition",
+      "noteLabel": "Disposition note",
+      "notePlaceholder": "Enter a 1–500 character disposition note",
+      "noteCount": "{{count}} / 500",
+      "submit": "Confirm disposition",
+      "submitting": "Submitting…",
+      "cancel": "Cancel",
+      "success": "Inbound exception processed: {{method}}. The list and detail were refreshed.",
+      "stateChanged": "The exception state changed (it may have been processed by someone else) → the list and detail were refreshed; review the latest state.",
+      "methodRequired": "Select a disposition → choose one before submitting.",
+      "noteRequired": "Enter a disposition note → provide 1–500 characters before submitting.",
+      "noteTooLong": "The disposition note cannot exceed 500 characters → shorten it and try again.",
+      "noActions": "No disposition is available for this exception type → contact an administrator.",
+      "stale": "The exception is no longer pending, so the disposition form is disabled.",
+      "exceptionLine": "Exception: {{type}} · Suffix {{suffix}} · Bin {{location}}",
+      "ticketLine": "Ticket: {{ticket}}",
+      "batchLine": "Batch: {{batch}}",
+      "noTicket": "No-ticket exception (no ticket)"
+    },
+    "errors": {
+      "load": "Could not load exceptions → check the network or permission and retry.",
+      "notFound": "The exception does not exist or was removed → refresh and retry.",
+      "forbidden": "This account cannot view inbound exceptions → contact an administrator.",
+      "roleForbidden": "This account cannot access or process inbound exceptions → contact an administrator.",
+      "validation": "The disposition information is invalid → check the method and note and retry.",
+      "conflict": "The exception state changed → refresh and retry.",
+      "stateConflict": "The exception state changed (it may have been processed by someone else) → the list and detail were refreshed; review the latest state.",
+      "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
+      "process": "Could not process the exception → check the network or permission and retry.",
+      "generic": "The operation failed → check the network or permission and retry."
     }
   }
 }

@@ -29,6 +29,7 @@ describe('管理端白名单与默认落地（B86）', () => {
       '/shipyard-reports',
       '/shipyard-inbound',
       '/shipyard-inbound-batches',
+      '/shipyard-inbound-exceptions',
       '/shipyard-acceptance',
       '/shipyard-outbound',
       '/shipyard-settings',
@@ -159,6 +160,31 @@ describe('F92 直达路由与旧路径拦截', () => {
       role: 'RECEIVER',
       allowed_pages: ['dashboard', 'inbound'],
     }, '/shipyard-inbound-batches')).toBe(false);
+  });
+
+  it('F111 入库异常处理按 inbound 页键对 ADMIN/SHIPYARD_MANAGER/VIEWER 开放', () => {
+    const viewer = {
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'],
+    };
+    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-inbound-exceptions')).toBe(true);
+    expect(canAccessPath(MANAGER, '/shipyard-inbound-exceptions')).toBe(true);
+    expect(canAccessPath(viewer, '/shipyard-inbound-exceptions')).toBe(true);
+    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-inbound-exceptions');
+    expect(allPaths(MANAGER)).toContain('/shipyard-inbound-exceptions');
+    expect(allPaths(viewer)).toContain('/shipyard-inbound-exceptions');
+    expect(canAccessPath({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
+    }, '/shipyard-inbound-exceptions')).toBe(false);
+    expect(canAccessPath({
+      role: 'RECEIVER',
+      allowed_pages: ['dashboard', 'inbound'],
+    }, '/shipyard-inbound-exceptions')).toBe(false);
+    expect(canAccessPath({
+      role: 'USER',
+      allowed_pages: ['inbound'],
+    }, '/shipyard-inbound-exceptions')).toBe(false);
   });
 
   it('R03 基础数据直达页按具体 tab 权限判断', () => {

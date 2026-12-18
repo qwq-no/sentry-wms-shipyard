@@ -79,6 +79,12 @@ export const NAV = [
         roles: ['ADMIN', 'SHIPYARD_MANAGER'],
       },
       {
+        to: '/shipyard-inbound-exceptions',
+        labelKey: 'nav.shipyard-inbound-exceptions',
+        pageKey: 'inbound',
+        roles: ['ADMIN', 'SHIPYARD_MANAGER', 'VIEWER'],
+      },
+      {
         to: '/shipyard-acceptance',
         labelKey: 'nav.shipyard-acceptance',
         pageKey: 'inbound',
