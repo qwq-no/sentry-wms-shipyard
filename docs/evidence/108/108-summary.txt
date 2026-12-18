@@ -1,0 +1,59 @@
+B108 入库阶段 1 扫描作废/移除与状态查询 VOID 过滤 —— 证据摘要
+
+代码提交：67f1eb7 feat(shipyard): 新增入库阶段1扫描作废与状态查询过滤（B108）
+证据提交：见 git log（docs(evidence)，本地未推送）
+迁移：无（任务书明确 0 迁移）
+分支：wang（单工作区并行，本地未推送）
+
+一、接口
+POST /api/shipyard/inbound/receipt-batches/<batch_id>/scan-pallets/<scan_id>/void
+- 权限：SHIPYARD_MANAGER（ADMIN 自动允许）+ inbound 页面键 + 仓库访问；
+  RECEIVER/VIEWER 403 role_forbidden，缺页面键 403 Permission denied，
+  跨仓 403 Access denied for this warehouse。
+- 仅 OPEN 批次中的 SCANNED 扫描可作废；成功返回 {scan_pallet: {...}}，
+  形状与阶段 1 修正接口一致，scan.status=VOID。
+- 请求体可为空；也可传 JSON {"reason": "..."}，reason 去首尾空白后
+  1–500 字符；未知字段 400 validation_error。
+- 已 VOID 扫描重复调用返回 200 同一扫描载荷，不重复写审计；批次 FINALIZED
+  返回 409 inbound_batch_finalized；批次 VOID、扫描已关联正式托盘
+  （已入账）或其他非 SCANNED 状态返回 409 inbound_scan_state_conflict。
+- 只更新扫描 status=VOID；照片、OCR 识别记录、扫描识别字段/数量/质量/库位/
+  后缀/备注全部保留；不新增/修改票货、正式托盘、receipt、库存流水、异常单。
+- 写审计 SHIPYARD_INBOUND_SCAN_VOIDED（entity_type=
+  shipyard_inbound_scan_pallet），details 含 batch_id/scan_id/tag_suffix/
+  old_status/new_status，带 reason 时含 reason；user_id=操作人，warehouse_id=批次仓库。
+
+二、状态查询 VOID 搜索对齐
+GET /api/shipyard/inbound/ticket-status 的 q 后缀子查询新增
+JOIN shipyard_receipt_batches 并同时排除 s.status='VOID' 与批次
+rb.status='VOID'，与 suffixes[] 加载的 _load_scans 过滤口径一致。
+其它字段/排序/权限/只读行为不变。
+
+三、验证数字
+- 全量后端门禁：3506 passed / 59 skipped / 11 warnings（445.78 s；基线
+  3502/59，+4）。
+- 船厂套件：484 passed（122.22 s；基线 480，+4）。
+- B108 定向（-k void）：4 passed, 15 deselected（10.75 s）。
+  新增用例：扫描作废证据保留/幂等/单次审计/不写业务表 1 条；FINALIZED/VOID
+  批次拒绝 1 条；权限/校验/空请求体 1 条；状态查询 q 排除 VOID 扫描与
+  VOID 批次 1 条。
+- 编译/导入：compileall 相关 5 个模块 + import app => import_ok。
+- 既有断言：未修改；仅在 test_inbound_scan_registration.py 的角色工厂增加
+  可选 username 参数（不传时行为不变），并新增本批测试。
+- 0 前端/0 小程序/0 旧 /admin 改动；不改 STATUS.md/台账；未推送。
+
+四、偏差与边界
+- 错误码沿用现有约定：FINALIZED 批次使用 B103 的 inbound_batch_finalized；
+  VOID 批次与已关联正式托盘的扫描使用阶段 1 的 inbound_scan_state_conflict。
+- 额外增加“扫描已关联正式托盘”防护，正常路径下该扫描所在批次已 FINALIZED，
+  但直接检查正式托盘可避免异常数据被误作废。
+- 任务书未要求批次作废、异常处理、出库改造、旧数据迁移或前端按钮；均未做。
+
+五、证据文件
+- 108-targeted.log（定向 4 passed）
+- 108-gate.log（全量 3506/59）
+- 108-shipyard.log（船厂套件 484）
+- 108-compile.txt（import_ok）
+- 108-scope.txt（范围）
+- 108-diff.patch（代码提交完整 diff）
+- 108-summary.txt（本文件）

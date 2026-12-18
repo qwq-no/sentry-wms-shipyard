@@ -1,0 +1,26 @@
+B108 范围（后端）
+代码提交：67f1eb7 feat(shipyard): 新增入库阶段1扫描作废与状态查询过滤（B108）
+
+本批代码文件:
+  api/constants.py
+  api/routes/shipyard/receipt_batches.py
+  api/schemas/shipyard.py
+  api/services/shipyard/inbound_registration_service.py
+  api/services/shipyard/inbound_ticket_status_service.py
+  api/tests/shipyard/test_inbound_scan_registration.py
+  api/tests/shipyard/test_inbound_ticket_status.py
+
+git show --stat（代码提交）:
+67f1eb7 feat(shipyard): 新增入库阶段1扫描作废与状态查询过滤（B108）
+
+ api/constants.py                                   |   1 +
+ api/routes/shipyard/receipt_batches.py             |  82 +++++
+ api/schemas/shipyard.py                            |  18 ++
+ .../shipyard/inbound_registration_service.py       | 112 +++++++
+ .../shipyard/inbound_ticket_status_service.py      |   4 +
+ .../shipyard/test_inbound_scan_registration.py     | 341 ++++++++++++++++++++-
+ api/tests/shipyard/test_inbound_ticket_status.py   |  88 ++++++
+ 7 files changed, 645 insertions(+), 1 deletion(-)
+
+前端/小程序/旧 admin: 0 改动（本批未触碰）
+未改 STATUS.md / 台账；未推送

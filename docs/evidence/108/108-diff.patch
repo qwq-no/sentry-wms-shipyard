@@ -1,0 +1,781 @@
+commit 67f1eb7e540a27826c2c190a751e2a0bf4dd96ec
+Author:     wang <2335060221@st.usst.edu.cn>
+AuthorDate: Fri Dec 18 18:33:48 2026 +0800
+Commit:     wang <2335060221@st.usst.edu.cn>
+CommitDate: Fri Dec 18 18:33:48 2026 +0800
+
+    feat(shipyard): 新增入库阶段1扫描作废与状态查询过滤（B108）
+
+diff --git a/api/constants.py b/api/constants.py
+index b09533a..eaae821 100644
+--- a/api/constants.py
++++ b/api/constants.py
+@@ -528,6 +528,7 @@ ACTION_SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED = (
+ ACTION_SHIPYARD_RECEIPT_BATCH_CREATED = "SHIPYARD_RECEIPT_BATCH_CREATED"
+ ACTION_SHIPYARD_INBOUND_SCAN_CREATED = "SHIPYARD_INBOUND_SCAN_CREATED"
+ ACTION_SHIPYARD_INBOUND_SCAN_UPDATED = "SHIPYARD_INBOUND_SCAN_UPDATED"
++ACTION_SHIPYARD_INBOUND_SCAN_VOIDED = "SHIPYARD_INBOUND_SCAN_VOIDED"
+ # B103: inbound stage 2 assignment, finalization and exceptions.
+ ACTION_SHIPYARD_INBOUND_ASSIGNMENT_UPDATED = (
+     "SHIPYARD_INBOUND_ASSIGNMENT_UPDATED"
+diff --git a/api/routes/shipyard/receipt_batches.py b/api/routes/shipyard/receipt_batches.py
+index 6cdbb6d..fa922db 100644
+--- a/api/routes/shipyard/receipt_batches.py
++++ b/api/routes/shipyard/receipt_batches.py
+@@ -5,6 +5,7 @@ from __future__ import annotations
+ from uuid import UUID
+ 
+ from flask import g, jsonify, request
++from pydantic import ValidationError
+ 
+ from middleware.auth_middleware import (
+     check_warehouse_access,
+@@ -15,6 +16,7 @@ from middleware.db import with_db
+ from schemas.shipyard import (
+     CreateReceiptBatchRequest,
+     UpdateInboundScanPalletRequest,
++    VoidInboundScanPalletRequest,
+ )
+ from services.shipyard.inbound_registration_service import (
+     create_receipt_batch,
+@@ -22,6 +24,7 @@ from services.shipyard.inbound_registration_service import (
+     list_receipt_batches,
+     register_scan_pallet,
+     update_scan_pallet,
++    void_scan_pallet,
+ )
+ from utils.uploads import (
+     UnsupportedImageError,
+@@ -39,6 +42,60 @@ RECEIPT_BATCH_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
+ SCAN_EDIT_ROLES = ("SHIPYARD_MANAGER",)
+ 
+ 
++def _parse_void_body():
++    """Allow an empty body and a JSON body with an optional reason (B108)."""
++
++    raw_bytes = request.get_data(cache=True)
++    if not raw_bytes:
++        return VoidInboundScanPalletRequest(), None
++    if request.mimetype != "application/json":
++        return None, (
++            jsonify(
++                {
++                    "error": "unsupported_media_type",
++                    "message": "Content-Type must be application/json",
++                }
++            ),
++            415,
++        )
++    raw = request.get_json(silent=True)
++    if not isinstance(raw, dict):
++        return None, (
++            jsonify(
++                {
++                    "error": "validation_error",
++                    "details": [
++                        {
++                            "type": "model_attributes_type",
++                            "loc": [],
++                            "msg": "Body must be a JSON object",
++                        }
++                    ],
++                }
++            ),
++            400,
++        )
++    try:
++        return VoidInboundScanPalletRequest.model_validate(raw), None
++    except ValidationError as exc:
++        return None, (
++            jsonify(
++                {
++                    "error": "validation_error",
++                    "details": [
++                        {
++                            "type": error["type"],
++                            "loc": list(error["loc"]),
++                            "msg": error["msg"],
++                        }
++                        for error in exc.errors()
++                    ],
++                }
++            ),
++            400,
++        )
++
++
+ def _parse_optional_bin_id(raw: str | None):
+     if raw is None or not raw.strip():
+         return None, None
+@@ -198,3 +255,28 @@ def _update_inbound_scan_pallet(batch_id, scan_id, validated):
+ @with_db
+ def update_inbound_scan_pallet(batch_id, scan_id, validated):
+     return _update_inbound_scan_pallet(batch_id, scan_id, validated)
++
++
++@shipyard_bp.post(
++    "/inbound/receipt-batches/<uuid:batch_id>/scan-pallets/<uuid:scan_id>/void"
++)
++@require_auth
++@require_shipyard_roles(*SCAN_EDIT_ROLES)
++@require_admin_or_page_permission("inbound")
++@with_db
++def void_inbound_scan_pallet(batch_id, scan_id):
++    payload = get_receipt_batch(g.db, batch_id=str(batch_id))
++    ok, denied = check_warehouse_access(payload["batch"]["warehouse_id"])
++    if not ok:
++        return denied
++    body, error = _parse_void_body()
++    if error is not None:
++        return error
++    result = void_scan_pallet(
++        g.db,
++        batch_id=str(batch_id),
++        scan_id=str(scan_id),
++        reason=body.reason,
++        actor=g.current_user["username"],
++    )
++    return jsonify(result)
+diff --git a/api/schemas/shipyard.py b/api/schemas/shipyard.py
+index f9c9222..99ed4ec 100644
+--- a/api/schemas/shipyard.py
++++ b/api/schemas/shipyard.py
+@@ -870,6 +870,24 @@ class UpdateInboundScanPalletRequest(BaseModel):
+         return self
+ 
+ 
++class VoidInboundScanPalletRequest(BaseModel):
++    """Void an unposted stage 1 scan pallet (B108)."""
++
++    model_config = ConfigDict(extra="forbid")
++
++    reason: str | None = Field(None, max_length=500)
++
++    @field_validator("reason")
++    @classmethod
++    def strip_void_reason(cls, value: str | None) -> str | None:
++        if value is None:
++            return None
++        cleaned = value.strip()
++        if not cleaned:
++            raise ValueError("reason 不能为空")
++        return cleaned
++
++
+ class AssignInboundScanPalletRequest(BaseModel):
+     """Stage 2 allocation/classification for one scan pallet (B103).
+ 
+diff --git a/api/services/shipyard/inbound_registration_service.py b/api/services/shipyard/inbound_registration_service.py
+index d2e8a7b..7a6755d 100644
+--- a/api/services/shipyard/inbound_registration_service.py
++++ b/api/services/shipyard/inbound_registration_service.py
+@@ -17,10 +17,12 @@ from sqlalchemy import text
+ from constants import (
+     ACTION_SHIPYARD_INBOUND_SCAN_CREATED,
+     ACTION_SHIPYARD_INBOUND_SCAN_UPDATED,
++    ACTION_SHIPYARD_INBOUND_SCAN_VOIDED,
+     ACTION_SHIPYARD_RECEIPT_BATCH_CREATED,
+     SHIPYARD_INBOUND_SCAN_QUALIFIED,
+     SHIPYARD_INBOUND_SCAN_SCANNED,
+     SHIPYARD_INBOUND_SCAN_UNQUALIFIED,
++    SHIPYARD_INBOUND_SCAN_VOID,
+     SHIPYARD_LABEL_RECOGNITION_FAILED,
+     SHIPYARD_LABEL_RECOGNITION_MATCHED,
+     SHIPYARD_LABEL_RECOGNITION_NEEDS_REVIEW,
+@@ -33,6 +35,7 @@ from constants import (
+ )
+ from services.audit_service import write_audit_log
+ from services.shipyard.errors import (
++    InboundBatchFinalizedError,
+     InboundScanNotFoundError,
+     InboundScanStateError,
+     ManifestNotFoundError,
+@@ -891,3 +894,112 @@ def update_scan_pallet(
+     db.commit()
+     updated = _scan_row(db, scan_id=scan_id)
+     return {"scan_pallet": _scan_payload(updated)}
++
++
++def void_scan_pallet(
++    db,
++    *,
++    batch_id: str,
++    scan_id: str,
++    reason: str | None = None,
++    actor: str,
++) -> dict[str, Any]:
++    """Void an unposted stage 1 scan without touching photos or stock (B108)."""
++
++    batch = _load_batch_row(db, batch_id=batch_id, for_update=True)
++    if batch.status == SHIPYARD_RECEIPT_BATCH_FINALIZED:
++        raise InboundBatchFinalizedError(
++            "收货批次已最终入账，不能作废扫描",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++    if batch.status != SHIPYARD_RECEIPT_BATCH_OPEN:
++        raise InboundScanStateError(
++            "收货批次已作废，不能作废扫描",
++            {"batch_id": batch_id, "status": batch.status},
++        )
++    row = db.execute(
++        text(
++            """
++            SELECT scan_id, batch_id, warehouse_id, ticket_id, tag_suffix,
++                   actual_quantity, quality_status, quality_reason,
++                   quality_source, photo_id, recognition_id, scanned_by,
++                   scanned_at, physical_bin_id, status, note
++              FROM shipyard_inbound_scan_pallets
++             WHERE scan_id = :scan_id
++               AND batch_id = :batch_id
++             FOR UPDATE
++            """
++        ),
++        {"scan_id": scan_id, "batch_id": batch_id},
++    ).fetchone()
++    if row is None:
++        raise InboundScanNotFoundError("扫描记录不存在")
++
++    linked_pallet = db.execute(
++        text(
++            """
++            SELECT pallet_id
++              FROM shipyard_pallet_units
++             WHERE scan_pallet_id = :scan_id
++             LIMIT 1
++            """
++        ),
++        {"scan_id": scan_id},
++    ).fetchone()
++    if linked_pallet is not None:
++        raise InboundScanStateError(
++            "扫描记录已入账，不能作废",
++            {"scan_id": scan_id, "status": row.status, "posted": True},
++        )
++    if row.status == SHIPYARD_INBOUND_SCAN_VOID:
++        db.commit()
++        updated = _scan_row(db, scan_id=scan_id)
++        return {"scan_pallet": _scan_payload(updated)}
++    if row.status != SHIPYARD_INBOUND_SCAN_SCANNED:
++        raise InboundScanStateError(
++            "扫描记录状态不允许作废",
++            {"scan_id": scan_id, "status": row.status},
++        )
++
++    cleaned_reason = None
++    if reason is not None:
++        cleaned_reason = str(reason).strip()
++        if not cleaned_reason or len(cleaned_reason) > 500:
++            raise ShipyardValidationError("reason 长度必须为 1–500 个字符")
++
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_inbound_scan_pallets
++               SET status = :void_status
++             WHERE scan_id = :scan_id
++               AND batch_id = :batch_id
++            """
++        ),
++        {
++            "void_status": SHIPYARD_INBOUND_SCAN_VOID,
++            "scan_id": scan_id,
++            "batch_id": batch_id,
++        },
++    )
++    details: dict[str, Any] = {
++        "batch_id": batch_id,
++        "scan_id": scan_id,
++        "tag_suffix": row.tag_suffix,
++        "old_status": row.status,
++        "new_status": SHIPYARD_INBOUND_SCAN_VOID,
++    }
++    if cleaned_reason is not None:
++        details["reason"] = cleaned_reason
++    write_audit_log(
++        db,
++        action_type=ACTION_SHIPYARD_INBOUND_SCAN_VOIDED,
++        entity_type="shipyard_inbound_scan_pallet",
++        entity_id=0,
++        user_id=actor,
++        warehouse_id=batch.warehouse_id,
++        details=details,
++    )
++    db.commit()
++    updated = _scan_row(db, scan_id=scan_id)
++    return {"scan_pallet": _scan_payload(updated)}
+diff --git a/api/services/shipyard/inbound_ticket_status_service.py b/api/services/shipyard/inbound_ticket_status_service.py
+index 0637b7e..6a8f8ad 100644
+--- a/api/services/shipyard/inbound_ticket_status_service.py
++++ b/api/services/shipyard/inbound_ticket_status_service.py
+@@ -123,7 +123,11 @@ def _ticket_filters(*, warehouse_id: int, q: str | None) -> tuple[str, dict[str,
+                 OR EXISTS (
+                     SELECT 1
+                       FROM shipyard_inbound_scan_pallets s
++                      JOIN shipyard_receipt_batches rb
++                        ON rb.batch_id = s.batch_id
+                      WHERE s.ticket_id = t.ticket_id
++                       AND s.status <> 'VOID'
++                       AND rb.status <> :void_status
+                        AND s.tag_suffix ILIKE :q ESCAPE '!'
+                 )
+             )"""
+diff --git a/api/tests/shipyard/test_inbound_scan_registration.py b/api/tests/shipyard/test_inbound_scan_registration.py
+index 1f9faee..4e3953f 100644
+--- a/api/tests/shipyard/test_inbound_scan_registration.py
++++ b/api/tests/shipyard/test_inbound_scan_registration.py
+@@ -70,8 +70,9 @@ def _create_role_user(
+     role,
+     page_keys,
+     warehouse_ids=None,
++    username=None,
+ ):
+-    username = f"scan-{uuid.uuid4().hex[:12]}"
++    username = username or f"scan-{uuid.uuid4().hex[:12]}"
+     password = "RoleDemo2026!"
+     response = client.post(
+         "/api/admin/users",
+@@ -130,6 +131,10 @@ def _scan_url(batch_id):
+     return f"{BATCHES_URL}/{batch_id}/scan-pallets"
+ 
+ 
++def _void_url(batch_id, scan_id):
++    return f"{_scan_url(batch_id)}/{scan_id}/void"
++
++
+ def _upload_scan(
+     client,
+     headers,
+@@ -776,3 +781,337 @@ def test_scan_ticket_id_must_belong_to_batch_manifest(
+     )
+     assert valid.status_code == 201, valid.get_json()
+     assert valid.get_json()["scan_pallet"]["ticket_id"] == ticket_a
++
++
++def test_void_scan_keeps_evidence_writes_audit_once_and_is_idempotent(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    batch_response = _create_batch(client, auth_headers)
++    assert batch_response.status_code == 201, batch_response.get_json()
++    batch_id = batch_response.get_json()["batch"]["batch_id"]
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("7-1"),
++    )
++    scan_response = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=2,
++        quality_status="UNQUALIFIED",
++        quality_reason="破损",
++        tag_suffix="7-1",
++        note="复扫",
++    )
++    assert scan_response.status_code == 201, scan_response.get_json()
++    scan = scan_response.get_json()["scan_pallet"]
++    manager_username = f"void-{uuid.uuid4().hex[:12]}"
++    manager = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        username=manager_username,
++    )
++    tables = (
++        "shipyard_cargo_tickets",
++        "shipyard_pallet_units",
++        "shipyard_receipts",
++        "shipyard_stock_ledger",
++        "shipyard_inbound_exceptions",
++        "shipyard_receipt_exceptions",
++        "shipyard_inbound_scan_pallets",
++        "shipyard_photos",
++        "shipyard_label_recognitions",
++    )
++    before = {table: _table_count(table) for table in tables}
++    photo_before = _sql_one(
++        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
++        (scan["photo_id"],),
++    )
++
++    voided_response = client.post(
++        _void_url(batch_id, scan["scan_id"]),
++        json={"reason": "  重复扫描  "},
++        headers=manager,
++    )
++    assert voided_response.status_code == 200, voided_response.get_json()
++    voided = voided_response.get_json()["scan_pallet"]
++    assert voided["scan_id"] == scan["scan_id"]
++    assert voided["status"] == "VOID"
++    assert voided["tag_suffix"] == "7-1"
++    assert voided["photo_id"] == scan["photo_id"]
++    assert voided["recognition_id"] == scan["recognition_id"]
++    assert voided["recognition_fields"] == scan["recognition_fields"]
++    assert voided["actual_quantity"] == 2
++    assert voided["quality_status"] == "UNQUALIFIED"
++    assert voided["quality_reason"] == "破损"
++    assert voided["note"] == "复扫"
++
++    after = {table: _table_count(table) for table in tables}
++    assert after == before
++    assert _sql_one(
++        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
++        (scan["photo_id"],),
++    ) == photo_before
++    assert _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM shipyard_inbound_scan_pallets
++         WHERE scan_id = %s AND status = 'VOID'
++        """,
++        (scan["scan_id"],),
++    )[0] == 1
++
++    audit_row = _sql_one(
++        """
++        SELECT action_type, entity_type, user_id, warehouse_id, details
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_SCAN_VOIDED'
++           AND details->>'scan_id' = %s
++         ORDER BY log_id DESC
++         LIMIT 1
++        """,
++        (scan["scan_id"],),
++    )
++    assert audit_row is not None
++    assert audit_row[0] == "SHIPYARD_INBOUND_SCAN_VOIDED"
++    assert audit_row[1] == "shipyard_inbound_scan_pallet"
++    assert audit_row[2] == manager_username
++    assert audit_row[3] == 1
++    details = audit_row[4]
++    assert details["batch_id"] == batch_id
++    assert details["scan_id"] == scan["scan_id"]
++    assert details["tag_suffix"] == "7-1"
++    assert details["reason"] == "重复扫描"
++    assert details["new_status"] == "VOID"
++    assert _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_SCAN_VOIDED'
++           AND details->>'scan_id' = %s
++        """,
++        (scan["scan_id"],),
++    )[0] == 1
++
++    audit_total = _table_count("audit_log")
++    repeated = client.post(
++        _void_url(batch_id, scan["scan_id"]),
++        headers=manager,
++    )
++    assert repeated.status_code == 200, repeated.get_json()
++    assert repeated.get_json()["scan_pallet"]["status"] == "VOID"
++    assert repeated.get_json()["scan_pallet"]["scan_id"] == scan["scan_id"]
++    assert _table_count("shipyard_inbound_scan_pallets") == after[
++        "shipyard_inbound_scan_pallets"
++    ]
++    assert _table_count("audit_log") == audit_total
++    assert _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_SCAN_VOIDED'
++           AND details->>'scan_id' = %s
++        """,
++        (scan["scan_id"],),
++    )[0] == 1
++    assert {table: _table_count(table) for table in tables} == after
++
++
++def test_void_scan_rejects_finalized_and_void_batches(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    manifest_id, confirmed = _prepare_manifest(client, auth_headers, "H108A")
++    ticket = confirmed["tickets"][0]
++    batch_response = _create_batch(
++        client, auth_headers, manifest_id=manifest_id
++    )
++    assert batch_response.status_code == 201, batch_response.get_json()
++    batch_id = batch_response.get_json()["batch"]["batch_id"]
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("1-1"),
++    )
++    scan_response = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        tag_suffix="1-1",
++    )
++    assert scan_response.status_code == 201, scan_response.get_json()
++    scan = scan_response.get_json()["scan_pallet"]
++    assign = client.patch(
++        f"{_scan_url(batch_id)}/{scan['scan_id']}/assignment",
++        json={
++            "allocation_type": "NORMAL",
++            "ticket_id": ticket["ticket_id"],
++        },
++        headers=auth_headers,
++    )
++    assert assign.status_code == 200, assign.get_json()
++    finalized = client.post(
++        f"{BATCHES_URL}/{batch_id}/finalize", headers=auth_headers
++    )
++    assert finalized.status_code == 200, finalized.get_json()
++    audit_before = _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_SCAN_VOIDED'
++           AND details->>'scan_id' = %s
++        """,
++        (scan["scan_id"],),
++    )[0]
++
++    locked = client.post(
++        _void_url(batch_id, scan["scan_id"]),
++        headers=auth_headers,
++    )
++    assert locked.status_code == 409
++    assert locked.get_json()["error"] == "inbound_batch_finalized"
++    assert _sql_one(
++        "SELECT status FROM shipyard_inbound_scan_pallets WHERE scan_id = %s",
++        (scan["scan_id"],),
++    )[0] == "SCANNED"
++
++    void_batch_response = _create_batch(client, auth_headers)
++    assert void_batch_response.status_code == 201, void_batch_response.get_json()
++    void_batch_id = void_batch_response.get_json()["batch"]["batch_id"]
++    void_scan_response = _upload_scan(
++        client,
++        auth_headers,
++        void_batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        tag_suffix="7-2",
++    )
++    assert void_scan_response.status_code == 201, void_scan_response.get_json()
++    void_scan = void_scan_response.get_json()["scan_pallet"]
++    _execute(
++        "UPDATE shipyard_receipt_batches SET status = 'VOID' WHERE batch_id = %s",
++        (void_batch_id,),
++    )
++    blocked = client.post(
++        _void_url(void_batch_id, void_scan["scan_id"]),
++        headers=auth_headers,
++    )
++    assert blocked.status_code == 409
++    assert blocked.get_json()["error"] == "inbound_scan_state_conflict"
++    assert _sql_one(
++        "SELECT status FROM shipyard_inbound_scan_pallets WHERE scan_id = %s",
++        (void_scan["scan_id"],),
++    )[0] == "SCANNED"
++    assert _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_SCAN_VOIDED'
++           AND details->>'scan_id' IN (%s, %s)
++        """,
++        (scan["scan_id"], void_scan["scan_id"]),
++    )[0] == audit_before
++
++
++def test_void_scan_permissions_validation_and_empty_body(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    batch_response = _create_batch(client, auth_headers)
++    assert batch_response.status_code == 201, batch_response.get_json()
++    batch_id = batch_response.get_json()["batch"]["batch_id"]
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("7-3"),
++    )
++    scan_response = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        tag_suffix="7-3",
++    )
++    assert scan_response.status_code == 201, scan_response.get_json()
++    scan = scan_response.get_json()["scan_pallet"]
++    receiver = _create_role_user(
++        client,
++        auth_headers,
++        role="RECEIVER",
++        page_keys=["inbound"],
++    )
++    no_page = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["dashboard"],
++    )
++    viewer = _create_role_user(
++        client,
++        auth_headers,
++        role="VIEWER",
++        page_keys=["inbound"],
++    )
++    scoped = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        warehouse_ids=[2],
++    )
++    url = _void_url(batch_id, scan["scan_id"])
++
++    denied_receiver = client.post(url, headers=receiver)
++    assert denied_receiver.status_code == 403
++    assert denied_receiver.get_json()["error"] == "role_forbidden"
++    denied_page = client.post(url, headers=no_page)
++    assert denied_page.status_code == 403
++    assert denied_page.get_json() == {
++        "error": "Permission denied",
++        "page_key": "inbound",
++    }
++    denied_viewer = client.post(url, headers=viewer)
++    assert denied_viewer.status_code == 403
++    assert denied_viewer.get_json()["error"] == "role_forbidden"
++    denied_cross = client.post(url, headers=scoped)
++    assert denied_cross.status_code == 403
++    assert denied_cross.get_json() == {
++        "error": "Access denied for this warehouse"
++    }
++    assert _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM audit_log
++         WHERE action_type = 'SHIPYARD_INBOUND_SCAN_VOIDED'
++           AND details->>'scan_id' = %s
++        """,
++        (scan["scan_id"],),
++    )[0] == 0
++
++    too_long = client.post(
++        url, json={"reason": "x" * 501}, headers=auth_headers
++    )
++    assert too_long.status_code == 400
++    assert too_long.get_json()["error"] == "validation_error"
++    blank = client.post(url, json={"reason": "   "}, headers=auth_headers)
++    assert blank.status_code == 400
++    assert blank.get_json()["error"] == "validation_error"
++    extra = client.post(
++        url, json={"reason": "作废", "extra": 1}, headers=auth_headers
++    )
++    assert extra.status_code == 400
++    assert extra.get_json()["error"] == "validation_error"
++
++    allowed = client.post(url, headers=auth_headers)
++    assert allowed.status_code == 200, allowed.get_json()
++    assert allowed.get_json()["scan_pallet"]["status"] == "VOID"
+diff --git a/api/tests/shipyard/test_inbound_ticket_status.py b/api/tests/shipyard/test_inbound_ticket_status.py
+index 880522f..50132fa 100644
+--- a/api/tests/shipyard/test_inbound_ticket_status.py
++++ b/api/tests/shipyard/test_inbound_ticket_status.py
+@@ -605,3 +605,91 @@ def test_no_ticket_group_is_not_attached_to_a_ticket(client, auth_headers):
+     assert response.status_code == 200, response.get_json()
+     assert response.get_json()["items"] == []
+     assert response.get_json()["total"] == 0
++
++
++def test_ticket_status_suffix_search_excludes_void_scans_and_void_batches(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("9-1"),
++    )
++    batches = [
++        _create_batch(client, auth_headers, manifest_id=manifest_id)
++        for _ in range(3)
++    ]
++    suffixes = [
++        f"{uuid.uuid4().int % 900000 + 100000}-{index}"
++        for index in (1, 2, 3)
++    ]
++    scans = []
++    for batch, suffix in zip(batches, suffixes):
++        scan = _upload_scan(
++            client,
++            auth_headers,
++            batch["batch_id"],
++            suffix=suffix,
++            actual_quantity=1,
++        )
++        _assign(
++            client,
++            auth_headers,
++            batch["batch_id"],
++            scan["scan_id"],
++            allocation_type="NORMAL",
++            ticket_id=ticket["ticket_id"],
++        )
++        scans.append(scan)
++
++    voided = client.post(
++        f"{BATCHES_URL}/{batches[1]['batch_id']}/scan-pallets/"
++        f"{scans[1]['scan_id']}/void",
++        json={"reason": "重复扫描"},
++        headers=auth_headers,
++    )
++    assert voided.status_code == 200, voided.get_json()
++    _sql_exec(
++        "UPDATE shipyard_receipt_batches SET status = 'VOID' WHERE batch_id = %s",
++        (batches[2]["batch_id"],),
++    )
++
++    active = _status(
++        client,
++        auth_headers,
++        warehouse_id=1,
++        q=suffixes[0],
++        limit=10,
++    )
++    assert active.status_code == 200, active.get_json()
++    active_items = [
++        item
++        for item in active.get_json()["items"]
++        if item["ticket_id"] == ticket["ticket_id"]
++    ]
++    assert len(active_items) == 1
++    assert suffixes[0] in {
++        entry["tag_suffix"] for entry in active_items[0]["suffixes"]
++    }
++
++    for hidden_suffix in suffixes[1:]:
++        hidden = _status(
++            client,
++            auth_headers,
++            warehouse_id=1,
++            q=hidden_suffix,
++            limit=10,
++        )
++        assert hidden.status_code == 200, hidden.get_json()
++        assert hidden.get_json()["items"] == []
++        assert hidden.get_json()["total"] == 0
++
++    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
++    visible_suffixes = {entry["tag_suffix"] for entry in item["suffixes"]}
++    assert suffixes[0] in visible_suffixes
++    assert suffixes[1] not in visible_suffixes
++    assert suffixes[2] not in visible_suffixes
