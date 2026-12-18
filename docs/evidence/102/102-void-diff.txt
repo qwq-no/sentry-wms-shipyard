@@ -1,0 +1,371 @@
+diff --git a/miniprogram/pages/inbound-scan-work/index.js b/miniprogram/pages/inbound-scan-work/index.js
+index efc2794..365b59c 100644
+--- a/miniprogram/pages/inbound-scan-work/index.js
++++ b/miniprogram/pages/inbound-scan-work/index.js
+@@ -44,6 +44,12 @@ function editFormFrom(scan) {
+   };
+ }
+ 
++function activeScanCount(scans) {
++  return (Array.isArray(scans) ? scans : [])
++    .filter((item) => item && !item.is_void && item.status !== 'VOID')
++    .length;
++}
++
+ Page({
+   data: {
+     session: null,
+@@ -125,11 +131,12 @@ Page({
+         || data.batch?.scan_pallets
+         || [];
+       const scans = rawScans.map(scanView);
++      const count = activeScanCount(scans);
+       this.setData({
+         batch: {
+           ...batch,
+-          scan_pallet_count: scans.length,
+-          scan_count_text: formatQuantity(scans.length, '0'),
++          scan_pallet_count: count,
++          scan_count_text: formatQuantity(count, '0'),
+         },
+         scans,
+       });
+@@ -250,12 +257,13 @@ Page({
+           item.scan_id === decorated.scan_id ? decorated : item
+         ))
+         : [...this.data.scans, decorated];
++      const count = activeScanCount(scans);
+       this.setData({
+         scans,
+         batch: {
+           ...this.data.batch,
+-          scan_pallet_count: scans.length,
+-          scan_count_text: formatQuantity(scans.length, '0'),
++          scan_pallet_count: count,
++          scan_count_text: formatQuantity(count, '0'),
+         },
+         form: {
+           ...this.data.form,
+@@ -398,6 +406,64 @@ Page({
+     }
+   },
+ 
++  openVoid(event) {
++    if (!this.data.canEditScans) {
++      wx.showToast({ title: '仅主管/管理员可作废扫描', icon: 'none' });
++      return;
++    }
++    if (!this.data.batch?.can_scan || this.data.busy) return;
++    const scanId = event?.currentTarget?.dataset?.id;
++    const scan = this.data.scans.find((item) => item.scan_id === scanId);
++    if (!scan || scan.is_void) return;
++    wx.showModal({
++      title: '作废扫描记录',
++      content: `托盘 ${scan.suffix_text} 将不再计入阶段 1 登记；照片和识别记录保留，不会影响票货、库存或异常。`,
++      confirmText: '作废',
++      confirmColor: '#8a3030',
++      success: (result) => {
++        if (result?.confirm) this.voidScan(scan.scan_id);
++      },
++    });
++  },
++
++  async voidScan(scanId) {
++    if (!this.data.canEditScans) {
++      wx.showToast({ title: '仅主管/管理员可作废扫描', icon: 'none' });
++      return;
++    }
++    if (!this.data.batch?.can_scan || this.data.busy) return;
++    const scan = this.data.scans.find((item) => item.scan_id === scanId);
++    if (!scan || scan.is_void) return;
++    this.setData({ busy: true });
++    try {
++      const result = await request({
++        path: `/shipyard/inbound/receipt-batches/${this.data.batchId}`
++          + `/scan-pallets/${scanId}/void`,
++        method: 'POST',
++      });
++      const updated = result?.scan_pallet;
++      if (!updated) throw new Error('作废接口未返回扫描记录');
++      const decorated = scanView(updated);
++      const scans = this.data.scans.map((item) => (
++        item.scan_id === decorated.scan_id ? decorated : item
++      ));
++      const count = activeScanCount(scans);
++      this.setData({
++        scans,
++        batch: {
++          ...this.data.batch,
++          scan_pallet_count: count,
++          scan_count_text: formatQuantity(count, '0'),
++        },
++      });
++      wx.showToast({ title: '扫描已作废，照片和识别记录仍保留', icon: 'none' });
++    } catch (error) {
++      wx.showToast({ title: error?.message || '作废失败，请重试', icon: 'none' });
++    } finally {
++      this.setData({ busy: false });
++    }
++  },
++
+   noop() {},
+ 
+   previewPhoto(event) {
+diff --git a/miniprogram/pages/inbound-scan-work/index.wxml b/miniprogram/pages/inbound-scan-work/index.wxml
+index ff99e67..84542a0 100644
+--- a/miniprogram/pages/inbound-scan-work/index.wxml
++++ b/miniprogram/pages/inbound-scan-work/index.wxml
+@@ -44,6 +44,7 @@
+         <view class="grow">
+           <view class="title scan-suffix">托盘 {{item.suffix_text}}</view>
+           <view wx:if="{{item.suffix_pending}}" class="pending-note">照片已留存，待补托盘后缀</view>
++          <view wx:if="{{item.is_void}}" class="pending-note void-note">该扫描已作废，不会入账；照片与识别记录保留</view>
+           <view wx:if="{{item.ocr_text}}" class="subtitle ocr-text">{{item.ocr_text}}</view>
+         </view>
+         <view class="chip {{item.quality_class}}">{{item.quality_label}}</view>
+@@ -75,12 +76,19 @@
+           bindtap="previewPhoto"
+         >查看照片</button>
+         <button
+-          wx:if="{{canEditScans && batch.can_scan}}"
++          wx:if="{{canEditScans && batch.can_scan && !item.is_void}}"
+           class="mini-action"
+           data-id="{{item.scan_id}}"
+           bindtap="openEdit"
+           disabled="{{busy}}"
+         >修正</button>
++        <button
++          wx:if="{{canEditScans && batch.can_scan && !item.is_void}}"
++          class="mini-action mini-action-danger"
++          data-id="{{item.scan_id}}"
++          bindtap="openVoid"
++          disabled="{{busy}}"
++        >作废扫描</button>
+       </view>
+     </view>
+ 
+diff --git a/miniprogram/pages/inbound-scan-work/index.wxss b/miniprogram/pages/inbound-scan-work/index.wxss
+index d8c202d..8de9a76 100644
+--- a/miniprogram/pages/inbound-scan-work/index.wxss
++++ b/miniprogram/pages/inbound-scan-work/index.wxss
+@@ -82,6 +82,17 @@
+   background: #eef5f9;
+ }
+ 
++.mini-action-danger {
++  color: #ffffff;
++  background: #a23a3a;
++}
++
++.void-note {
++  border-left-color: #8a3030;
++  color: #7d2727;
++  background: #fbeaea;
++}
++
+ .quality-options {
+   display: flex;
+   gap: 16rpx;
+diff --git a/miniprogram/tests/inbound-scan.test.js b/miniprogram/tests/inbound-scan.test.js
+index cf9dd8e..cc1c75d 100644
+--- a/miniprogram/tests/inbound-scan.test.js
++++ b/miniprogram/tests/inbound-scan.test.js
+@@ -610,6 +610,149 @@ test('manifest and ticket cards bind feature titles on the existing receiving pa
+   assert.equal(decorateManifest(payload.manifest).feature_title, payload.manifest.feature_title);
+ });
+ 
++test('manager void uses the B108 endpoint and keeps the record marked void', async () => {
++  setupSession({
++    user: {
++      username: 'manager',
++      role: 'SHIPYARD_MANAGER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++  });
++  const calls = setupRequest(async () => ({
++    scan_pallet: {
++      scan_id: 's1',
++      tag_suffix: '1-1',
++      recognized: true,
++      actual_quantity: 3,
++      quality_status: 'QUALIFIED',
++      quality_reason: null,
++      physical_location_path: 'A 区 / A1',
++      photo_url: '/api/shipyard/photos/p1',
++      scanned_at: '2026-12-18T09:30:00+08:00',
++      scanned_by: 'receiver',
++      status: 'VOID',
++    },
++  }));
++  let modal = null;
++  const { toasts } = setupWx({
++    showModal: (options) => {
++      modal = options;
++      options.success({ confirm: true, cancel: false });
++    },
++  });
++  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
++  page.data.session = { token: 'token-value' };
++  page.data.batchId = 'b1';
++  page.data.batch = {
++    can_scan: true,
++    status: 'OPEN',
++    scan_pallet_count: 2,
++    scan_count_text: '2',
++  };
++  page.data.canEditScans = true;
++  page.data.scans = [scanView({
++    scan_id: 's1',
++    status: 'SCANNED',
++    tag_suffix: '1-1',
++    actual_quantity: 3,
++    quality_status: 'QUALIFIED',
++  }), scanView({
++    scan_id: 's2',
++    status: 'SCANNED',
++    tag_suffix: '1-2',
++    actual_quantity: 2,
++    quality_status: 'QUALIFIED',
++  })];
++
++  page.openVoid({ currentTarget: { dataset: { id: 's1' } } });
++  await flush();
++
++  assert.ok(modal);
++  assert.equal(modal.title, '作废扫描记录');
++  assert.equal(calls.length, 1);
++  assert.equal(
++    calls[0].path,
++    '/shipyard/inbound/receipt-batches/b1/scan-pallets/s1/void',
++  );
++  assert.equal(calls[0].method, 'POST');
++  assert.equal(calls[0].data, undefined);
++  assert.equal(page.data.scans[0].is_void, true);
++  assert.equal(page.data.scans[0].status_label, '已作废');
++  assert.equal(page.data.scans[1].is_void, false);
++  assert.equal(page.data.batch.scan_pallet_count, 1);
++  assert.equal(page.data.batch.scan_count_text, '1');
++  assert.match(toasts.at(-1).title, /扫描已作废/);
++});
++
++test('receiver and non-open batches cannot void a scan', async () => {
++  setupSession();
++  const calls = setupRequest(async () => ({ scan_pallet: { scan_id: 's1' } }));
++  const { toasts } = setupWx();
++  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
++  page.data.session = { token: 'token-value' };
++  page.data.batchId = 'b1';
++  page.data.batch = { can_scan: true, status: 'OPEN' };
++  page.data.canEditScans = false;
++  page.data.scans = [scanView({
++    scan_id: 's1',
++    status: 'SCANNED',
++    actual_quantity: 3,
++    quality_status: 'QUALIFIED',
++  })];
++
++  await page.voidScan('s1');
++  assert.equal(calls.length, 0);
++  assert.match(toasts.at(-1).title, /仅主管\/管理员可作废/);
++
++  page.data.canEditScans = true;
++  page.data.batch = { can_scan: false, status: 'FINALIZED' };
++  await page.voidScan('s1');
++  assert.equal(calls.length, 0);
++});
++
++test('void errors preserve scan state and surface the backend message', async () => {
++  setupSession({
++    user: {
++      username: 'manager',
++      role: 'SHIPYARD_MANAGER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++  });
++  const calls = setupRequest(async () => {
++    const error = new Error('收货批次已最终入账，不能作废扫描');
++    error.statusCode = 409;
++    throw error;
++  });
++  const { toasts } = setupWx();
++  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
++  page.data.session = { token: 'token-value' };
++  page.data.batchId = 'b1';
++  page.data.batch = {
++    can_scan: true,
++    status: 'OPEN',
++    scan_pallet_count: 2,
++    scan_count_text: '2',
++  };
++  page.data.canEditScans = true;
++  page.data.scans = [scanView({
++    scan_id: 's1',
++    status: 'SCANNED',
++    tag_suffix: '1-1',
++    actual_quantity: 3,
++    quality_status: 'QUALIFIED',
++  })];
++
++  await page.voidScan('s1');
++
++  assert.equal(calls.length, 1);
++  assert.equal(page.data.scans[0].is_void, false);
++  assert.equal(page.data.batch.scan_count_text, '2');
++  assert.equal(page.data.busy, false);
++  assert.match(toasts.at(-1).title, /已最终入账/);
++});
++
+ test('the stage 1 work template states no finalization and formats scan quantities', () => {
+   const wxml = fs.readFileSync(
+     path.resolve(__dirname, '..', 'pages', 'inbound-scan-work', 'index.wxml'),
+@@ -620,4 +763,7 @@ test('the stage 1 work template states no finalization and formats scan quantiti
+   assert.ok(wxml.includes('{{item.actual_quantity_text}}'));
+   assert.equal(/\{\{item\.actual_quantity\}\}/.test(wxml), false);
+   assert.ok(wxml.includes('{{batch.scan_count_text}}'));
++  assert.ok(wxml.includes('bindtap="openVoid"'));
++  assert.ok(wxml.includes('canEditScans && batch.can_scan && !item.is_void'));
++  assert.ok(wxml.includes('作废扫描'));
+ });
+diff --git a/miniprogram/utils/inbound-scan.js b/miniprogram/utils/inbound-scan.js
+index b92edfb..22ff62c 100644
+--- a/miniprogram/utils/inbound-scan.js
++++ b/miniprogram/utils/inbound-scan.js
+@@ -21,6 +21,11 @@ const QUALITY_LABELS = {
+   UNQUALIFIED: '不合格',
+ };
+ 
++const SCAN_STATUS_LABELS = {
++  SCANNED: '已登记',
++  VOID: '已作废',
++};
++
+ const RECOGNITION_STATUS_LABELS = {
+   MATCHED: '已识别',
+   NEEDS_REVIEW: '待复核',
+@@ -260,6 +265,7 @@ function scanView(scan = {}) {
+   const suffix = text(scan.tag_suffix);
+   const qualityStatus = text(scan.quality_status).toUpperCase();
+   const qualitySource = text(scan.quality_source);
++  const status = text(scan.status).toUpperCase() || 'SCANNED';
+   return {
+     ...scan,
+     suffix_text: suffix || '待补后缀',
+@@ -272,6 +278,8 @@ function scanView(scan = {}) {
+     location_text: text(scan.physical_location_path) || '未指定库位',
+     scanned_at_text: formatBeijing(scan.scanned_at),
+     operator_text: text(scan.scanned_by) || '—',
++    is_void: status === 'VOID',
++    status_label: SCAN_STATUS_LABELS[status] || status,
+   };
+ }
+ 
+@@ -282,6 +290,7 @@ module.exports = {
+   RECOGNITION_FIELD_LABELS,
+   RECOGNITION_STATUS_LABELS,
+   SCAN_ROLES,
++  SCAN_STATUS_LABELS,
+   SOURCE_LABELS,
+   STATUS_LABELS,
+   batchTitle,

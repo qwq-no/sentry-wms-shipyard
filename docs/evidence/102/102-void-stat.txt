@@ -1,0 +1,6 @@
+ miniprogram/pages/inbound-scan-work/index.js   |  74 ++++++++++++-
+ miniprogram/pages/inbound-scan-work/index.wxml |  10 +-
+ miniprogram/pages/inbound-scan-work/index.wxss |  11 ++
+ miniprogram/tests/inbound-scan.test.js         | 146 +++++++++++++++++++++++++
+ miniprogram/utils/inbound-scan.js              |   9 ++
+ 5 files changed, 245 insertions(+), 5 deletions(-)

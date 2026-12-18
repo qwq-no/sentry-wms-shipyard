@@ -1,0 +1,5 @@
+ M miniprogram/pages/inbound-scan-work/index.js
+ M miniprogram/pages/inbound-scan-work/index.wxml
+ M miniprogram/pages/inbound-scan-work/index.wxss
+ M miniprogram/tests/inbound-scan.test.js
+ M miniprogram/utils/inbound-scan.js
