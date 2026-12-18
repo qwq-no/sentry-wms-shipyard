@@ -1,0 +1,119 @@
+{"at":"2026-12-18T04:31:15.150Z","kind":"fixtures","receive":{"manifestId":"4f894640-2d6c-47a9-987e-c82bf8bcba12","manifestNo":"IN-B09-EVID-8542d7","ticketId":"ebf40d7a-011b-4abc-8367-31bcb21eb7e7","ticketNo":"SY-20261209-4E33A37AA897"},"outboundA":{"orderId":"92543fe3-96b8-4f40-b3a7-13c3e483b68d","orderNo":"OUT-20261218-043114-466C2D","taskId":"92e6dff6-6214-4c57-a2b3-556517aa6a14","ticketId":"a414e249-b3dd-400a-abcb-8f620ed885c4","ticketNo":"SY-20261211-0F8077A0E811"},"outboundB":{"orderId":"1fb39871-90c7-49bf-8988-da329b92b675","orderNo":"OUT-20261218-043115-BD3730","taskId":"2af9a11d-9148-43f8-bafe-2bd3700bcc94","ticketId":"e62201b6-6cd1-47ce-998c-69ba92e71141","ticketNo":"SY-20261211-0EE9CC0D00FD"},"shortageOrder":{"orderId":"5f4a1211-6a0f-4474-9e1c-26f1b2aa617a","orderNo":"OUT-20261218-043115-A49167"}}
+{"at":"2026-12-18T04:31:15.151Z","kind":"case","case":"M01","title":"登录、角色与首页工作卡","status":"start"}
+{"at":"2026-12-18T04:31:38.260Z","kind":"screenshot","name":"m01-home-receiver","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m01-home-receiver.png","bytes":124505}
+{"at":"2026-12-18T04:32:15.549Z","kind":"screenshot","name":"m01-home-viewer","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m01-home-viewer.png","bytes":100439}
+{"at":"2026-12-18T04:32:15.562Z","kind":"case","case":"M01","title":"登录、角色与首页工作卡","status":"PASS","durationMs":60411}
+{"at":"2026-12-18T04:32:15.563Z","kind":"case","case":"M02","title":"收货汇总与 5 个分类 tab","status":"start"}
+{"at":"2026-12-18T04:32:24.387Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:25.497Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:26.660Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:27.788Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:28.918Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:30.080Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:39.802Z","kind":"screenshot","name":"m02-receive-list","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m02-receive-list.png","bytes":147883}
+{"at":"2026-12-18T04:32:44.403Z","kind":"case","case":"M02","title":"收货汇总与 5 个分类 tab","status":"PASS","durationMs":28840}
+{"at":"2026-12-18T04:32:44.404Z","kind":"case","case":"M03","title":"打开清单与票货任务列表","status":"start"}
+{"at":"2026-12-18T04:32:45.040Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:46.554Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:56.962Z","kind":"screenshot","name":"m03-ticket-list","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m03-ticket-list.png","bytes":128304}
+{"at":"2026-12-18T04:32:57.605Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:58.716Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:32:59.882Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:33:00.991Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:33:02.097Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:33:02.587Z","kind":"case","case":"M03","title":"打开清单与票货任务列表","status":"PASS","durationMs":18183}
+{"at":"2026-12-18T04:33:02.587Z","kind":"case","case":"M04","title":"缺件申报必填、超长校验与状态更新","status":"start"}
+{"at":"2026-12-18T04:33:03.646Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:05.206Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:06.593Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:17.157Z","kind":"screenshot","name":"m04-shortage-sheet","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m04-shortage-sheet.png","bytes":97769}
+{"at":"2026-12-18T04:33:17.780Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:18.222Z","kind":"evidence","case":"M04","shortageStatus":"REPORTED","auditId":279}
+{"at":"2026-12-18T04:33:18.233Z","kind":"case","case":"M04","title":"缺件申报必填、超长校验与状态更新","status":"PASS","durationMs":15646}
+{"at":"2026-12-18T04:33:18.233Z","kind":"case","case":"M05","title":"真实 OCR 拍吊牌、原图预览与错配拒绝","status":"start"}
+{"at":"2026-12-18T04:33:19.320Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:20.417Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:20.836Z","kind":"evidence","case":"M05","suffix":"1-3","photoId":"25dc9e3c-9596-48d6-8b20-7a6c222801fd","recognitionId":"d7c7eb06-02c2-4188-bdb4-fea40bb84e96","recognized":{"batch_no":"BATCH-B09-EVID","engineering_no":"H9909","factory_pallet_no":"FP-B09-003","item_name":"舷梯支架","item_spec":"S-B09-EVID","label_quantity":"12","manufacturer_name":"测试船舶配件有限公司","material_code":"MAT-B09-EVID","production_drawing_no":"D-001","ship_no":"H9909","tag_suffix":"1-3"},"palletProgressText":"已登记 3 托","nextSuffix":"可继续拍摄下一托"}
+{"at":"2026-12-18T04:33:30.355Z","kind":"screenshot","name":"m05-scan-row","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m05-scan-row.png","bytes":159861}
+{"at":"2026-12-18T04:33:30.972Z","kind":"info","detail":"tap retry (image)"}
+{"at":"2026-12-18T04:33:32.142Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:32.576Z","kind":"evidence","case":"M05 mismatch","modal":{"title":"吊牌未通过","content":"物料编码不一致，应为 MAT-B09-EVID，识别为 MAT-WRONG\n\n照片已留证，本次未计入收货。","editable":false,"placeholderText":"","confirmText":"重拍","cancelText":""}}
+{"at":"2026-12-18T04:33:42.530Z","kind":"screenshot","name":"m05-after-mismatch","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m05-after-mismatch.png","bytes":159861}
+{"at":"2026-12-18T04:33:42.531Z","kind":"case","case":"M05","title":"真实 OCR 拍吊牌、原图预览与错配拒绝","status":"PASS","durationMs":24298}
+{"at":"2026-12-18T04:33:42.531Z","kind":"case","case":"M06","title":"扫描行拆库位、换库位、取消与移除","status":"start"}
+{"at":"2026-12-18T04:33:43.182Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:52.701Z","kind":"screenshot","name":"m06-bin-picker","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m06-bin-picker.png","bytes":93788}
+{"at":"2026-12-18T04:33:53.333Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:33:54.476Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:55.512Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:33:56.625Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:57.045Z","kind":"evidence","case":"M06","firstPath":"BULK / BULK-01","secondPath":"BULK / BULK-02"}
+{"at":"2026-12-18T04:33:57.671Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:58.774Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:33:59.195Z","kind":"case","case":"M06","title":"扫描行拆库位、换库位、取消与移除","status":"PASS","durationMs":16664}
+{"at":"2026-12-18T04:33:59.195Z","kind":"case","case":"M07","title":"数量差异必填与整票收货（含幂等重放）","status":"start"}
+{"at":"2026-12-18T04:34:00.289Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:01.815Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:02.283Z","kind":"evidence","case":"M07","successModal":"舷梯支架\n实收 12.000 件\n区域 RCV / RECV-01","replayStatus":200,"receivedQuantity":"12.000","manifestStatus":"CLOSED"}
+{"at":"2026-12-18T04:34:02.293Z","kind":"case","case":"M07","title":"数量差异必填与整票收货（含幂等重放）","status":"PASS","durationMs":3098}
+{"at":"2026-12-18T04:34:02.294Z","kind":"case","case":"M08","title":"收货后分类与审计核对","status":"start"}
+{"at":"2026-12-18T04:34:03.342Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:34:13.943Z","kind":"screenshot","name":"m08-closed-list","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m08-closed-list.png","bytes":143822}
+{"at":"2026-12-18T04:34:13.943Z","kind":"evidence","case":"M08","auditId":281,"action":"SHIPYARD_TICKET_RECEIVED","manifestStatus":"CLOSED","tagSuffixes":["1-3"]}
+{"at":"2026-12-18T04:34:13.944Z","kind":"case","case":"M08","title":"收货后分类与审计核对","status":"PASS","durationMs":11650}
+{"at":"2026-12-18T04:34:13.944Z","kind":"case","case":"M09","title":"出库单列表、筛选与任务信息","status":"start"}
+{"at":"2026-12-18T04:34:22.806Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:34:34.135Z","kind":"screenshot","name":"m09-outbound-list","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m09-outbound-list.png","bytes":168197}
+{"at":"2026-12-18T04:34:35.157Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:34:36.271Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:34:37.381Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:34:39.202Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:39.838Z","kind":"case","case":"M09","title":"出库单列表、筛选与任务信息","status":"PASS","durationMs":25894}
+{"at":"2026-12-18T04:34:39.839Z","kind":"case","case":"M10","title":"真实 OCR 两托核验与整票出库","status":"start"}
+{"at":"2026-12-18T04:34:40.556Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:41.649Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:42.748Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:52.412Z","kind":"screenshot","name":"m10-task-scans","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m10-task-scans.png","bytes":143898}
+{"at":"2026-12-18T04:34:53.463Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:34:53.919Z","kind":"evidence","case":"M10","orderNo":"OUT-20261218-043114-466C2D","taskStatus":"OUTBOUND","ticketStatus":"OUTBOUND","onHand":"0.000","auditId":283,"tagSuffixes":["1-1","1-2"]}
+{"at":"2026-12-18T04:34:53.919Z","kind":"case","case":"M10","title":"真实 OCR 两托核验与整票出库","status":"PASS","durationMs":14080}
+{"at":"2026-12-18T04:34:53.920Z","kind":"case","case":"M12","title":"整单装车与缺口提示","status":"start"}
+{"at":"2026-12-18T04:34:54.948Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:35:05.598Z","kind":"screenshot","name":"m12-shortage-order","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m12-shortage-order.png","bytes":169883}
+{"at":"2026-12-18T04:35:06.230Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:35:07.750Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:35:08.190Z","kind":"evidence","case":"M12","orderStatus":"LOADED","auditId":284}
+{"at":"2026-12-18T04:35:17.766Z","kind":"screenshot","name":"m12-loaded","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m12-loaded.png","bytes":147408}
+{"at":"2026-12-18T04:35:17.766Z","kind":"case","case":"M12","title":"整单装车与缺口提示","status":"PASS","durationMs":23846}
+{"at":"2026-12-18T04:35:17.767Z","kind":"case","case":"M13","title":"登记签收、回单照片与重进可见","status":"start"}
+{"at":"2026-12-18T04:35:18.804Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:35:28.295Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:35:29.776Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:35:30.879Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:35:40.971Z","kind":"screenshot","name":"m13-handover-form","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m13-handover-form.png","bytes":97517}
+{"at":"2026-12-18T04:35:42.050Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:35:42.489Z","kind":"evidence","case":"M13","handoverId":"301c53d2-7308-42ae-968c-061225e0f910","receivedBy":"外场收货人-李四","hasPhoto":true,"auditId":285}
+{"at":"2026-12-18T04:35:52.145Z","kind":"screenshot","name":"m13-handover-record","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m13-handover-record.png","bytes":111777}
+{"at":"2026-12-18T04:35:57.443Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:35:57.944Z","kind":"evidence","case":"M13","reopened":true}
+{"at":"2026-12-18T04:35:57.944Z","kind":"case","case":"M13","title":"登记签收、回单照片与重进可见","status":"PASS","durationMs":40177}
+{"at":"2026-12-18T04:35:57.945Z","kind":"case","case":"M11","title":"主管逐托异常放行并确认出库","status":"start"}
+{"at":"2026-12-18T04:36:13.724Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:36:15.497Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:36:17.281Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:36:18.409Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:36:28.858Z","kind":"screenshot","name":"m11-exception-ready","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m11-exception-ready.png","bytes":91950}
+{"at":"2026-12-18T04:36:29.910Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:36:30.353Z","kind":"evidence","case":"M11","orderStatus":"OUTBOUND","exceptionAudits":2,"suffixReasons":[{"suffix":"1-2","reason":"F90 E2E：吊牌破损，按异常放行"},{"suffix":"1-1","reason":"F90 E2E：吊牌破损，按异常放行"}]}
+{"at":"2026-12-18T04:36:30.354Z","kind":"case","case":"M11","title":"主管逐托异常放行并确认出库","status":"PASS","durationMs":32409}
+{"at":"2026-12-18T04:36:30.354Z","kind":"case","case":"M14","title":"无权限角色无入口且直接路由被拒","status":"start"}
+{"at":"2026-12-18T04:37:02.246Z","kind":"screenshot","name":"m14-direct-receive-denied","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m14-direct-receive-denied.png","bytes":97429}
+{"at":"2026-12-18T04:37:19.433Z","kind":"case","case":"M14","title":"无权限角色无入口且直接路由被拒","status":"PASS","durationMs":49079}
+{"at":"2026-12-18T04:37:19.434Z","kind":"case","case":"M15","title":"OCR 失败与网络失败本地化提示","status":"start"}
+{"at":"2026-12-18T04:37:28.389Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-18T04:37:29.977Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:37:31.052Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-18T04:37:41.575Z","kind":"screenshot","name":"m15-ocr-failure","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m15-ocr-failure.png","bytes":146860}
+{"at":"2026-12-18T04:38:00.702Z","kind":"screenshot","name":"m15-network-fallback","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\90\\screenshots\\m15-network-fallback.png","bytes":97429}
+{"at":"2026-12-18T04:38:00.706Z","kind":"case","case":"M15","title":"OCR 失败与网络失败本地化提示","status":"PASS","durationMs":41272}
+{"at":"2026-12-18T04:38:00.707Z","kind":"summary","status":"PASS","cases":15,"ocrCalls":6,"warnings":3}

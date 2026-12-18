@@ -1,0 +1,139 @@
+=== [1/3] backup dev database 'sentry' ===
+backup: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\f90-backup-20261218-123112.dump (658454 bytes)
+rows before (also the restore target):
+  audit_log=272
+  shipyard_cargo_tickets=20
+  shipyard_inbound_manifests=17
+  shipyard_label_mismatches=0
+  shipyard_label_recognitions=27
+  shipyard_outbound_confirmations=12
+  shipyard_outbound_exception_pallets=18
+  shipyard_outbound_handovers=0
+  shipyard_outbound_loading_confirmations=14
+  shipyard_outbound_orders=15
+  shipyard_outbound_tasks=12
+  shipyard_pallet_units=20
+  shipyard_photos=85
+  shipyard_receipts=10
+=== [2/3] run run.js ===
+[CASE] start
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[CASE] PASS
+[CASE] start
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap retry (image)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap single (button)
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap retry (view)
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] PASS
+node exit code: 0
+=== [3/3] restore dev database ===
+rows after run (before restore):
+  audit_log=288
+  shipyard_cargo_tickets=20
+  shipyard_inbound_manifests=17
+  shipyard_label_mismatches=1
+  shipyard_label_recognitions=33
+  shipyard_outbound_confirmations=14
+  shipyard_outbound_exception_pallets=20
+  shipyard_outbound_handovers=1
+  shipyard_outbound_loading_confirmations=15
+  shipyard_outbound_orders=18
+  shipyard_outbound_tasks=14
+  shipyard_pallet_units=21
+  shipyard_photos=98
+  shipyard_receipts=11
+rows after restore:
+  audit_log=272
+  shipyard_cargo_tickets=20
+  shipyard_inbound_manifests=17
+  shipyard_label_mismatches=0
+  shipyard_label_recognitions=27
+  shipyard_outbound_confirmations=12
+  shipyard_outbound_exception_pallets=18
+  shipyard_outbound_handovers=0
+  shipyard_outbound_loading_confirmations=14
+  shipyard_outbound_orders=15
+  shipyard_outbound_tasks=12
+  shipyard_pallet_units=20
+  shipyard_photos=85
+  shipyard_receipts=10
+restore verified: key row counts match the pre-run backup (C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\f90-backup-20261218-123112.dump).
+=== summary: node exit=0, restore exit=0 ===

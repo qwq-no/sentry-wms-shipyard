@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "recordedAt": "2026-12-18T04:44:39.922Z",
+  "region": [
+    1100,
+    160,
+    340,
+    740
+  ],
+  "videos": [
+    {
+      "name": "05-receiver-收货",
+      "file": "05-receiver-收货.mp4",
+      "bytes": 268179,
+      "durationSeconds": 36.9
+    },
+    {
+      "name": "06-outbound-整票出库-装车-签收",
+      "file": "06-outbound-整票出库-装车-签收.mp4",
+      "bytes": 341118,
+      "durationSeconds": 45.2
+    },
+    {
+      "name": "07-manager-异常放行",
+      "file": "07-manager-异常放行.mp4",
+      "bytes": 225652,
+      "durationSeconds": 32.8
+    }
+  ]
+}
