@@ -1,0 +1,11 @@
+ miniprogram/pages/outbound/index.js        |   9 +-
+ miniprogram/pages/outbound/index.wxml      |   2 +-
+ miniprogram/pages/outbound/task.js         |   4 +-
+ miniprogram/pages/outbound/task.wxml       |   2 +-
+ miniprogram/pages/receive-tasks/index.wxml |   4 +-
+ miniprogram/pages/receive-work/index.js    |  14 +-
+ miniprogram/pages/receive-work/index.wxml  |   4 +-
+ miniprogram/tests/quantity.test.js         | 267 +++++++++++++++++++++++++++++
+ miniprogram/utils/quantity.js              |  21 +++
+ miniprogram/utils/receive-page.js          |  25 ++-
+ 10 files changed, 319 insertions(+), 33 deletions(-)

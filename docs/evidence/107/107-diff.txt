@@ -1,0 +1,560 @@
+diff --git a/miniprogram/pages/outbound/index.js b/miniprogram/pages/outbound/index.js
+index ce603d0..55b1ba2 100644
+--- a/miniprogram/pages/outbound/index.js
++++ b/miniprogram/pages/outbound/index.js
+@@ -1,6 +1,7 @@
+ const { request, upload } = require('../../utils/request');
+ const { getApiBase, requireSession } = require('../../utils/session');
+ const { formatBeijing } = require('../../utils/time');
++const { formatQuantity } = require('../../utils/quantity');
+ const {
+   clearSubmissionKey,
+   getOrCreateSubmissionKey,
+@@ -23,11 +24,6 @@ function statusClass(status) {
+   return '';
+ }
+ 
+-function numberText(value) {
+-  const number = Number(value || 0);
+-  return Number.isInteger(number) ? String(number) : number.toFixed(3);
+-}
+-
+ function loadingSubmissionScope(session, orderId) {
+   return `loading-submit:${session.user.username}:${orderId}`;
+ }
+@@ -55,6 +51,7 @@ function decorateDetail(data) {
+     ...task,
+     status_label: STATUS_LABELS[task.status] || task.status,
+     status_class: statusClass(task.status),
++    planned_quantity_text: formatQuantity(task.planned_quantity),
+     suffix_text: (task.expected_tag_suffixes || []).join('、'),
+     can_outbound: task.status === 'PENDING',
+     batch_text: (task.pallets || [])[0]?.batch_no || '—',
+@@ -181,7 +178,7 @@ Page({
+         ...item,
+         status_label: STATUS_LABELS[item.status] || item.status,
+         status_class: statusClass(item.status),
+-        progress_text: `${numberText(item.total_fulfilled_quantity)} / ${numberText(item.total_required_quantity)}`,
++        progress_text: `${formatQuantity(item.total_fulfilled_quantity)} / ${formatQuantity(item.total_required_quantity)}`,
+       }));
+       this.setData({ orders });
+       if (this.data.selectedOrder) {
+diff --git a/miniprogram/pages/outbound/index.wxml b/miniprogram/pages/outbound/index.wxml
+index d473dd6..c13e25b 100644
+--- a/miniprogram/pages/outbound/index.wxml
++++ b/miniprogram/pages/outbound/index.wxml
+@@ -58,7 +58,7 @@
+         <view class="area-value">{{item.location_path_snapshot}}</view>
+       </view>
+       <view class="grid-3 task-metrics">
+-        <view><view class="label">整票件数</view><view class="value">{{item.planned_quantity}}</view></view>
++        <view><view class="label">整票件数</view><view class="value">{{item.planned_quantity_text}}</view></view>
+         <view><view class="label">托盘数</view><view class="value">{{item.expected_pallet_count}}</view></view>
+         <view><view class="label">批次</view><view class="value small-value">{{item.batch_text}}</view></view>
+       </view>
+diff --git a/miniprogram/pages/outbound/task.js b/miniprogram/pages/outbound/task.js
+index ae922ea..598183f 100644
+--- a/miniprogram/pages/outbound/task.js
++++ b/miniprogram/pages/outbound/task.js
+@@ -5,6 +5,7 @@ const {
+   normalizeSuffix,
+ } = require('../../utils/pallet');
+ const { requireSession } = require('../../utils/session');
++const { formatQuantity } = require('../../utils/quantity');
+ const {
+   clearDraft,
+   clearSubmissionKey,
+@@ -200,6 +201,7 @@ Page({
+       const decoratedTask = {
+         ...task,
+         suffix_text: (task.expected_tag_suffixes || []).join('、'),
++        planned_quantity_text: formatQuantity(task.planned_quantity),
+       };
+       this.setData({
+         task: decoratedTask,
+@@ -713,7 +715,7 @@ Page({
+         result.exception_count || released.length || 0,
+       );
+       const lines = [
+-        `扣减 ${result.confirmation.quantity} 件`,
++        `扣减 ${formatQuantity(result.confirmation.quantity, '')} 件`,
+         `区域 ${result.confirmation.location_path_snapshot}`,
+         `出库单状态 ${result.order.status}`,
+       ];
+diff --git a/miniprogram/pages/outbound/task.wxml b/miniprogram/pages/outbound/task.wxml
+index 15bda3c..01956a8 100644
+--- a/miniprogram/pages/outbound/task.wxml
++++ b/miniprogram/pages/outbound/task.wxml
+@@ -13,7 +13,7 @@
+       <view class="area-value">{{task.location_path_snapshot}}</view>
+     </view>
+     <view class="grid-3">
+-      <view><view class="label">整票数量</view><view class="value">{{task.planned_quantity}}</view></view>
++      <view><view class="label">整票数量</view><view class="value">{{task.planned_quantity_text}}</view></view>
+       <view><view class="label">已识别</view><view class="value">{{scans.length}}</view></view>
+       <view><view class="label">托盘总数</view><view class="value">{{task.expected_pallet_count}}</view></view>
+     </view>
+diff --git a/miniprogram/pages/receive-tasks/index.wxml b/miniprogram/pages/receive-tasks/index.wxml
+index c8a48c9..ce7a665 100644
+--- a/miniprogram/pages/receive-tasks/index.wxml
++++ b/miniprogram/pages/receive-tasks/index.wxml
+@@ -26,8 +26,8 @@
+       </view>
+       <view class="divider"></view>
+       <view class="grid-3">
+-        <view><view class="label">整票计划</view><view class="value">{{item.declared_quantity}}</view></view>
+-        <view><view class="label">已收</view><view class="value">{{item.received_quantity}}</view></view>
++        <view><view class="label">整票计划</view><view class="value">{{item.declared_quantity_text}}</view></view>
++        <view><view class="label">已收</view><view class="value">{{item.received_quantity_text}}</view></view>
+         <view><view class="label">剩余应收</view><view class="value">{{item.remaining_quantity_text}}</view></view>
+       </view>
+       <view class="pallet-progress">{{item.pallet_progress_text}}</view>
+diff --git a/miniprogram/pages/receive-work/index.js b/miniprogram/pages/receive-work/index.js
+index 4953020..fcbe630 100644
+--- a/miniprogram/pages/receive-work/index.js
++++ b/miniprogram/pages/receive-work/index.js
+@@ -23,10 +23,10 @@ const {
+ } = require('../../utils/workflow');
+ const {
+   decorateTicket,
+-  numberText,
+   receiptDraftScope,
+   receiptSubmissionScope,
+ } = require('../../utils/receive-page');
++const { formatQuantity } = require('../../utils/quantity');
+ 
+ function normalizeParam(value) {
+   if (value === null || value === undefined) return '';
+@@ -185,11 +185,11 @@ Page({
+     this.setData({
+       selectedTicket: ticket,
+       scans: [],
+-      quantity: numberText(remaining),
++      quantity: formatQuantity(remaining),
+       differenceReason: '',
+       submitUncertain: false,
+       palletProgressText: progress.text,
+-      remainingQuantityText: numberText(remaining),
++      remainingQuantityText: formatQuantity(remaining),
+       nextSuffix: nextSuffixText(progress),
+     });
+     return false;
+@@ -212,7 +212,7 @@ Page({
+       };
+     });
+     const progress = scanProgress(ticket, restoredScans);
+-    const remaining = numberText(remainingQuantity(ticket));
++    const remaining = formatQuantity(remainingQuantity(ticket));
+     this.skipDraftPersist = false;
+     this.submissionPending = false;
+     this.setData({
+@@ -518,7 +518,7 @@ Page({
+     const location = result?.receipt?.location_path_snapshot || '';
+     const splits = Array.isArray(result?.splits) ? result.splits : [];
+     if (!splits.length) {
+-      return `${name}\n实收 ${result.ticket.received_quantity} 件\n区域 ${location}`;
++      return `${name}\n实收 ${formatQuantity(result.ticket.received_quantity, '')} 件\n区域 ${location}`;
+     }
+     // `receipt.received_quantity` is only the part left on the source ticket
+     // (B39); the pallets moved elsewhere sit in `splits[]`.
+@@ -532,8 +532,8 @@ Page({
+       ?? 0,
+     );
+     const totalQuantity = sourceQuantity + splitQuantity;
+-    return `${name}\n本次共收 ${numberText(totalQuantity)} 件，`
+-      + `其中拆到别处 ${numberText(splitQuantity)} 件`
++    return `${name}\n本次共收 ${formatQuantity(totalQuantity)} 件，`
++      + `其中拆到别处 ${formatQuantity(splitQuantity)} 件`
+       + `（${splits.length} 个库位）\n区域 ${location}`;
+   },
+ 
+diff --git a/miniprogram/pages/receive-work/index.wxml b/miniprogram/pages/receive-work/index.wxml
+index da270d4..fae6ae3 100644
+--- a/miniprogram/pages/receive-work/index.wxml
++++ b/miniprogram/pages/receive-work/index.wxml
+@@ -16,7 +16,7 @@
+         <view class="area-value">{{selectedTicket.location_path_snapshot}}</view>
+       </view>
+       <view class="grid-2">
+-        <view><view class="label">整票计划</view><view class="value">{{selectedTicket.declared_quantity}} 件</view></view>
++        <view><view class="label">整票计划</view><view class="value">{{selectedTicket.declared_quantity_text}} 件</view></view>
+         <view><view class="label">预计托盘</view><view class="value">{{selectedTicket.expected_pallet_count || '未配置'}}</view></view>
+       </view>
+       <view class="plan-suffix">
+@@ -24,7 +24,7 @@
+         <view class="value plan-suffix-value">{{selectedTicket.expected_suffix_text || '未配置'}}</view>
+       </view>
+       <view class="grid-2 workbench-metrics">
+-        <view><view class="label">已收 / 剩余</view><view class="value">{{selectedTicket.received_quantity}} / {{remainingQuantityText}}</view></view>
++        <view><view class="label">已收 / 剩余</view><view class="value">{{selectedTicket.received_quantity_text}} / {{remainingQuantityText}}</view></view>
+         <view><view class="label">本次已识别托盘</view><view class="value">{{palletProgressText}}</view></view>
+       </view>
+ 
+diff --git a/miniprogram/tests/quantity.test.js b/miniprogram/tests/quantity.test.js
+new file mode 100644
+index 0000000..df0e274
+--- /dev/null
++++ b/miniprogram/tests/quantity.test.js
+@@ -0,0 +1,267 @@
++const fs = require('node:fs');
++const path = require('node:path');
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { formatQuantity } = require('../utils/quantity');
++const {
++  installMemoryStorage,
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const session = { user: { username: 'operator', role: 'OUTBOUND' }, warehouseId: 1 };
++
++function setupSession() {
++  installMock('utils/session.js', { requireSession: () => session });
++}
++
++function setupWx(extra = {}) {
++  const toasts = [];
++  const modals = [];
++  const wx = {
++    showToast: (options) => toasts.push(options),
++    showModal: (options) => {
++      modals.push(options);
++      if (options.success) options.success({ confirm: true, cancel: false });
++    },
++    navigateBack: () => {},
++    stopPullDownRefresh: () => {},
++    pageScrollTo: () => {},
++    ...extra,
++  };
++  installMemoryStorage(wx);
++  global.wx = wx;
++  return { toasts, modals };
++}
++
++function setupRequest(handler) {
++  const calls = [];
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return handler(options, calls);
++    },
++    upload: async () => ({}),
++  });
++  return calls;
++}
++
++test('formatQuantity drops only meaningless trailing zeros', () => {
++  assert.equal(formatQuantity('12.000'), '12');
++  assert.equal(formatQuantity('5.500'), '5.5');
++  assert.equal(formatQuantity('12.050'), '12.05');
++  assert.equal(formatQuantity('0.000'), '0');
++  assert.equal(formatQuantity('-0.000'), '0');
++  assert.equal(formatQuantity('-2.000'), '-2');
++  assert.equal(formatQuantity(7), '7');
++  assert.equal(formatQuantity('00012.000'), '12');
++  assert.equal(formatQuantity('ABC-01'), 'ABC-01');
++  assert.equal(formatQuantity('未配置'), '未配置');
++  assert.equal(formatQuantity(null), '—');
++  assert.equal(formatQuantity(undefined), '—');
++  assert.equal(formatQuantity(NaN), '—');
++  assert.equal(formatQuantity(Infinity), '—');
++  assert.equal(formatQuantity(''), '—');
++  assert.equal(formatQuantity('', ''), '');
++});
++
++test('ticket task cards format planned, received, remaining and shortage quantities', async () => {
++  setupSession();
++  setupRequest(async () => ({
++    manifest: { manifest_id: 'manifest-1', manifest_no: 'IN-1' },
++    tickets: [{
++      ticket_id: 'ticket-1',
++      ticket_no: 'T-1',
++      item_name: '船用支架',
++      status: 'PARTIAL',
++      declared_quantity: '12.000',
++      received_quantity: '5.000',
++      short_quantity: '2.000',
++      shortage_status: 'PENDING_REPORT',
++      expected_pallet_count: 2,
++      pallet_count: 1,
++    }],
++  }));
++  setupWx();
++  const page = instantiate(loadPage('pages/receive-tasks/index.js'));
++  page.data.session = session;
++  page.data.manifestId = 'manifest-1';
++  page.draftScope = 'receipt:operator:1';
++
++  await page.openManifest('manifest-1');
++
++  const ticket = page.data.selectedManifest.tickets[0];
++  assert.equal(ticket.declared_quantity_text, '12');
++  assert.equal(ticket.received_quantity_text, '5');
++  assert.equal(ticket.remaining_quantity_text, '7');
++  assert.equal(ticket.shortage_quantity_text, '2');
++});
++
++test('the receiving workbench formats planned and received quantities and its success text', async () => {
++  setupSession();
++  setupRequest(async () => ({
++    manifest: { manifest_id: 'manifest-1', manifest_no: 'IN-1' },
++    tickets: [{
++      ticket_id: 'ticket-1',
++      ticket_no: 'T-1',
++      item_name: '船用支架',
++      status: 'PARTIAL',
++      declared_quantity: '12.000',
++      received_quantity: '5.000',
++      expected_pallet_count: 2,
++      pallet_count: 1,
++    }],
++  }));
++  setupWx();
++  const page = instantiate(loadPage('pages/receive-work/index.js'));
++  page.data.session = session;
++  page.data.manifestId = 'manifest-1';
++  page.data.ticketId = 'ticket-1';
++  page.draftScope = 'receipt:operator:1';
++
++  await page.loadTicket('manifest-1', 'ticket-1');
++
++  assert.equal(page.data.selectedTicket.declared_quantity_text, '12');
++  assert.equal(page.data.selectedTicket.received_quantity_text, '5');
++  assert.equal(page.data.remainingQuantityText, '7');
++  assert.equal(page.data.quantity, '7');
++  assert.equal(
++    page.successText({
++      ticket: { item_name: '船用支架', received_quantity: '12.000' },
++      receipt: { location_path_snapshot: 'A 区 / A1' },
++    }),
++    '船用支架\n实收 12 件\n区域 A 区 / A1',
++  );
++  assert.equal(
++    page.successText({
++      ticket: { item_name: '船用支架', received_quantity: '5.000' },
++      receipt: { received_quantity: '5.000' },
++      splits: [{ quantity: '3.000' }, { quantity: '4.000' }],
++    }),
++    '船用支架\n本次共收 12 件，其中拆到别处 7 件（2 个库位）\n区域 ',
++  );
++});
++
++test('outbound list and order detail format piece quantities and progress', async () => {
++  setupSession();
++  setupRequest(async (options) => {
++    if (options.path.includes('/orders/order-1')) {
++      return {
++        order: {
++          outbound_order_id: 'order-1',
++          outbound_order_no: 'OUT-1',
++          status: 'PENDING',
++        },
++        summary: {},
++        tasks: [{
++          task_id: 'task-1',
++          task_no: 'TASK-1',
++          status: 'PENDING',
++          planned_quantity: '12.000',
++          expected_tag_suffixes: ['1-1'],
++          pallets: [],
++        }],
++        handovers: [],
++      };
++    }
++    return {
++      orders: [{
++        outbound_order_id: 'order-1',
++        outbound_order_no: 'OUT-1',
++        status: 'OUTBOUND',
++        pending_task_count: 0,
++        total_fulfilled_quantity: '5.000',
++        total_required_quantity: '12.000',
++      }],
++    };
++  });
++  setupWx();
++  const page = instantiate(loadPage('pages/outbound/index.js'));
++  page.data.session = session;
++  page.data.warehouseId = 1;
++
++  await page.loadOrders();
++  assert.equal(page.data.orders[0].progress_text, '5 / 12');
++  assert.doesNotMatch(page.data.orders[0].progress_text, /\.000/);
++
++  await page.openOrder('order-1');
++  assert.equal(page.data.selectedOrder.tasks[0].planned_quantity_text, '12');
++});
++
++test('outbound task formats its planned quantity and deduction confirmation', async () => {
++  setupSession();
++  const calls = setupRequest(async (options) => {
++    if (options.path.endsWith('/confirm')) {
++      return {
++        confirmation: { quantity: '12.000', location_path_snapshot: 'A 区 / A1' },
++        order: { status: 'OUTBOUND' },
++      };
++    }
++    return {
++      order: {
++        outbound_order_id: 'order-1',
++        outbound_order_no: 'OUT-1',
++        status: 'PENDING',
++      },
++      tasks: [{
++        task_id: 'task-1',
++        task_no: 'TASK-1',
++        status: 'PENDING',
++        planned_quantity: '12.000',
++        expected_tag_suffixes: ['1-1'],
++        expected_pallet_count: 1,
++      }],
++    };
++  });
++  const { modals } = setupWx();
++  const page = instantiate(loadPage('pages/outbound/task.js'));
++  page.data.session = session;
++  page.data.taskId = 'task-1';
++  page.data.orderId = 'order-1';
++  page.draftScope = 'outbound:operator:task-1';
++
++  await page.loadTask();
++  assert.equal(page.data.task.planned_quantity_text, '12');
++
++  page.data.scans = [{
++    suffix: '1-1',
++    recognition: { recognition_id: 'recognition-1' },
++    photo: { photo_id: 'photo-1' },
++  }];
++  page.data.exceptions = [];
++  await page.confirmOutbound();
++
++  assert.equal(calls.filter((item) => item.path.endsWith('/confirm')).length, 1);
++  const modal = modals.find((item) => item.title === '整票出库完成');
++  assert.ok(modal);
++  assert.match(modal.content, /扣减 12 件/);
++  assert.doesNotMatch(modal.content, /\.000/);
++});
++
++test('page templates bind the formatted quantity fields instead of raw decimal strings', () => {
++  const root = path.resolve(__dirname, '..', 'pages');
++  const templates = {
++    'receive-tasks/index.wxml': [
++      'item.declared_quantity_text',
++      'item.received_quantity_text',
++    ],
++    'receive-work/index.wxml': [
++      'selectedTicket.declared_quantity_text',
++      'selectedTicket.received_quantity_text',
++    ],
++    'outbound/index.wxml': ['item.planned_quantity_text'],
++    'outbound/task.wxml': ['task.planned_quantity_text'],
++  };
++  Object.entries(templates).forEach(([file, bindings]) => {
++    const source = fs.readFileSync(path.join(root, file), 'utf8');
++    bindings.forEach((binding) => {
++      assert.ok(source.includes(`{{${binding}}}`), `${file} should bind ${binding}`);
++    });
++    assert.doesNotMatch(
++      source,
++      /\{\{(?:item|task|selectedTicket)\.(?:declared_quantity|received_quantity|planned_quantity)\}\}/,
++      `${file} should not bind raw quantity fields`,
++    );
++  });
++});
+diff --git a/miniprogram/utils/quantity.js b/miniprogram/utils/quantity.js
+new file mode 100644
+index 0000000..6d28f14
+--- /dev/null
++++ b/miniprogram/utils/quantity.js
+@@ -0,0 +1,21 @@
++// Display-only quantity formatting for piece counts. The API keeps returning
++// decimal strings such as "12.000"; the UI drops meaningless trailing zeros
++// while preserving real decimals, and never coerces unknown values to zero.
++function formatQuantity(value, empty = '—') {
++  if (value === null || value === undefined) return empty;
++  if (typeof value === 'number' && !Number.isFinite(value)) return empty;
++  const text = String(value).trim();
++  if (!text) return empty;
++  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text;
++  const negative = text.startsWith('-');
++  const unsigned = negative ? text.slice(1) : text;
++  const [whole, fraction = ''] = unsigned.split('.');
++  const trimmedFraction = fraction.replace(/0+$/, '');
++  const trimmedWhole = whole.replace(/^0+(?=\d)/, '');
++  const body = trimmedFraction
++    ? `${trimmedWhole}.${trimmedFraction}`
++    : trimmedWhole;
++  return negative && body !== '0' ? `-${body}` : body;
++}
++
++module.exports = { formatQuantity };
+diff --git a/miniprogram/utils/receive-page.js b/miniprogram/utils/receive-page.js
+index 6d70035..af96dae 100644
+--- a/miniprogram/utils/receive-page.js
++++ b/miniprogram/utils/receive-page.js
+@@ -1,3 +1,4 @@
++const { formatQuantity } = require('./quantity');
+ const {
+   expectedSuffixText,
+   remainingQuantity,
+@@ -69,11 +70,6 @@ function statusClass(status) {
+   return '';
+ }
+ 
+-function numberText(value) {
+-  const number = Number(value || 0);
+-  return Number.isInteger(number) ? String(number) : number.toFixed(3);
+-}
+-
+ const SHORTAGE_LABELS = {
+   PENDING_REPORT: '待报工厂',
+   REPORTED: '已报工厂',
+@@ -107,7 +103,9 @@ function shortageView(ticket) {
+   return {
+     shortage_label: label,
+     shortage_class: SHORTAGE_CLASSES[status] || '',
+-    shortage_quantity_text: label && quantity > 0 ? numberText(quantity) : '',
++    shortage_quantity_text: label && quantity > 0
++      ? formatQuantity(quantity, '')
++      : '',
+     shortage_action: action ? action.status : '',
+     shortage_action_label: action ? action.label : '',
+   };
+@@ -124,10 +122,10 @@ function shortageErrorText(error) {
+ function summaryView(payload) {
+   return {
+     as_of: payload.as_of || '',
+-    pending_ticket_count: numberText(payload.pending_ticket_count),
+-    pending_quantity: numberText(payload.pending_quantity),
+-    partial_line_count: numberText(payload.partial_line_count),
+-    overdue_ticket_count: numberText(payload.overdue_ticket_count),
++    pending_ticket_count: formatQuantity(payload.pending_ticket_count),
++    pending_quantity: formatQuantity(payload.pending_quantity),
++    partial_line_count: formatQuantity(payload.partial_line_count),
++    overdue_ticket_count: formatQuantity(payload.overdue_ticket_count),
+     overdue: Number(payload.overdue_ticket_count || 0) > 0,
+   };
+ }
+@@ -138,8 +136,10 @@ function decorateTicket(ticket) {
+     ...shortageView(ticket),
+     status_label: STATUS_LABELS[ticket.status] || ticket.status,
+     status_class: statusClass(ticket.status),
+-    short_quantity_text: numberText(ticket.short_quantity),
+-    remaining_quantity_text: numberText(remainingQuantity(ticket)),
++    declared_quantity_text: formatQuantity(ticket.declared_quantity),
++    received_quantity_text: formatQuantity(ticket.received_quantity),
++    short_quantity_text: formatQuantity(ticket.short_quantity),
++    remaining_quantity_text: formatQuantity(remainingQuantity(ticket)),
+     pallet_progress_text: scanProgress(ticket, []).text,
+     expected_suffix_text: expectedSuffixText(ticket),
+     can_receive: ['EXPECTED', 'PARTIAL'].includes(ticket.status),
+@@ -164,7 +164,6 @@ module.exports = {
+   compareManifests,
+   decorateTicket,
+   manifestTimestamp,
+-  numberText,
+   receiptDraftScope,
+   receiptSubmissionScope,
+   shortageErrorText,

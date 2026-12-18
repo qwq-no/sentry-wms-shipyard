@@ -1,0 +1,21 @@
+F107（M107）小程序件数/数量显示去尾零 范围与变更文件
+
+新增：
+- miniprogram/utils/quantity.js（共享 `formatQuantity`：去无意义尾零、保留有意义小数、非数字原样、空值不伪装为 0）
+- miniprogram/tests/quantity.test.js（共享格式化单测 + receive-tasks / receive-work / outbound 列表 / outbound 任务页/模板断言，共 6 条）
+- docs/evidence/107/**（本批证据）
+
+修改（仅 miniprogram/ 与 docs/evidence/107/）：
+- miniprogram/utils/receive-page.js（移除重复 `numberText`，统一引用 `formatQuantity`；票货补充 declared/received 文本字段）
+- miniprogram/pages/receive-tasks/index.wxml（整票计划/已收绑定格式化字段）
+- miniprogram/pages/receive-work/index.js、index.wxml（数量预填、剩余、成功提示与整票计划/已收绑定统一格式化）
+- miniprogram/pages/outbound/index.js、index.wxml（移除重复 `numberText`；进度与整票件数统一格式化）
+- miniprogram/pages/outbound/task.js、task.wxml（整票数量与扣减成功提示统一格式化）
+
+未触碰：
+- 后端、API、数据库/迁移（工作树里的 api/**、db/** 为其他会话改动，本批未改未提交）
+- admin/**、STATUS.md、台账、任务书、契约文件
+- 日期、后缀、票号、百分比、金额、托盘数等非件数字段
+- 不新增页面、不写开发库、不跑 E2E、不新增截图、不推送
+
+依赖：无新增后端；沿用现有后端十进制字符串，仅改前端展示。
