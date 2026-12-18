@@ -48,7 +48,7 @@ test('receiving captures once and uses OCR without scanning a QR code', async ()
     showModal: () => {},
   };
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.data.selectedTicket = {
     ticket_id: 'ticket-1',
@@ -109,7 +109,7 @@ test('receiving submits a short quantity with fewer pallets and its reason', asy
     showModal: () => {},
   };
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.data.selectedTicket = {
     ticket_id: 'ticket-1',
@@ -264,7 +264,7 @@ test('receiving reuses the same idempotency key after an unknown network outcome
   };
   const storage = installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.data.selectedTicket = {
     ticket_id: 'ticket-1',
@@ -305,47 +305,39 @@ test('receiving restores an unsent draft after the page is reopened', async () =
     requireSession: () => session,
   });
   installMock('utils/request.js', {
-    request: async ({ path }) => {
-      if (path.startsWith('/shipyard/inbound/manifests?')) {
-        return {
-          manifests: [{
-            manifest_id: manifestId,
-            manifest_no: 'IN-1',
-            status: 'CONFIRMED',
-            pending_ticket_count: 1,
-          }],
-        };
-      }
-      return {
-        manifest: {
-          manifest_id: manifestId,
-          manifest_no: 'IN-1',
-          status: 'CONFIRMED',
-        },
-        tickets: [{
-          ticket_id: ticketId,
-          ticket_no: 'T-1',
-          status: 'EXPECTED',
-          declared_quantity: '4.000',
-          received_quantity: '0.000',
-          expected_pallet_count: 2,
-          pallet_count: 0,
-          item_name: '船用支架',
-          location_path_snapshot: 'A 区 / A1',
-        }],
-      };
-    },
+    request: async () => ({
+      manifest: {
+        manifest_id: manifestId,
+        manifest_no: 'IN-1',
+        status: 'CONFIRMED',
+      },
+      tickets: [{
+        ticket_id: ticketId,
+        ticket_no: 'T-1',
+        status: 'EXPECTED',
+        declared_quantity: '4.000',
+        received_quantity: '0.000',
+        expected_pallet_count: 2,
+        pallet_count: 0,
+        item_name: '船用支架',
+        location_path_snapshot: 'A 区 / A1',
+      }],
+    }),
     upload: async () => ({}),
   });
+  const toasts = [];
   global.wx = {
-    showToast: () => {},
+    showToast: (options) => toasts.push(options),
     showModal: () => {},
+    navigateBack: () => {},
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
-  page.draftScope = `receipt:receiver:1`;
+  page.data.manifestId = manifestId;
+  page.data.ticketId = ticketId;
+  page.draftScope = 'receipt:receiver:1';
   const workflow = require('../utils/workflow');
   workflow.writeDraft(page.draftScope, {
     manifest_id: manifestId,
@@ -359,14 +351,14 @@ test('receiving restores an unsent draft after the page is reopened', async () =
     difference_reason: '少 2 件，余货补发',
     submit_uncertain: false,
   });
-  page.pendingDraft = workflow.readDraft(page.draftScope);
 
-  await page.loadManifests();
+  await page.loadTicket(manifestId, ticketId);
 
   assert.equal(page.data.selectedTicket.ticket_id, ticketId);
   assert.equal(page.data.scans.length, 1);
   assert.equal(page.data.quantity, '2');
   assert.equal(page.data.differenceReason, '少 2 件，余货补发');
+  assert.ok(toasts.some((item) => item.title === '已恢复上次收货草稿'));
 });
 
 test('starting a new receipt clears a stale successful submission key', () => {
@@ -384,36 +376,34 @@ test('starting a new receipt clears a stale successful submission key', () => {
   global.wx = {
     showToast: () => {},
     pageScrollTo: () => {},
+    navigateBack: () => {},
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
+  page.data.manifestId = 'manifest-1';
   page.draftScope = 'receipt:receiver:1';
-  page.data.selectedManifest = {
-    tickets: [{
-      ticket_id: 'ticket-1',
-      status: 'PARTIAL',
-      declared_quantity: '4.000',
-      received_quantity: '2.000',
-      expected_pallet_count: 2,
-      pallet_count: 1,
-    }],
-  };
   const workflow = require('../utils/workflow');
   workflow.getOrCreateSubmissionKey(
     'receipt-submit:receiver:ticket-1',
     'receipt',
   );
 
-  page.startTicket({
-    currentTarget: { dataset: { id: 'ticket-1' } },
+  page.applyTicket({
+    ticket_id: 'ticket-1',
+    status: 'PARTIAL',
+    declared_quantity: '4.000',
+    received_quantity: '2.000',
+    expected_pallet_count: 2,
+    pallet_count: 1,
   });
 
   assert.equal(
     workflow.hasSubmissionKey('receipt-submit:receiver:ticket-1'),
     false,
   );
+  assert.equal(page.data.selectedTicket.ticket_id, 'ticket-1');
 });
 
 test('receiving cannot switch tickets while a submission is in flight', () => {
@@ -429,14 +419,16 @@ test('receiving cannot switch tickets while a submission is in flight', () => {
     upload: async () => ({}),
   });
   const toasts = [];
+  const navigations = [];
   global.wx = {
     showToast: (options) => toasts.push(options.title),
-    pageScrollTo: () => {},
+    navigateTo: (options) => navigations.push(options),
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-tasks/index.js'));
   page.data.session = session;
+  page.data.manifestId = 'manifest-1';
   page.draftScope = 'receipt:receiver:1';
   page.data.busy = true;
   page.data.selectedManifest = {
@@ -459,8 +451,8 @@ test('receiving cannot switch tickets while a submission is in flight', () => {
     currentTarget: { dataset: { id: 'ticket-1' } },
   });
 
-  assert.equal(page.data.selectedTicket, null);
-  assert.match(toasts.at(-1), /正在提交/);
+  assert.equal(navigations.length, 0);
+  assert.match(toasts.at(-1), /正在处理|正在提交/);
   assert.equal(
     workflow.hasSubmissionKey('receipt-submit:receiver:ticket-1'),
     true,
@@ -657,7 +649,7 @@ test('receiving success cannot recreate its draft when the page closes', async (
   };
   const storage = installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.draftScope = 'receipt:receiver:1';
   page.data.selectedManifestId = 'manifest-1';
@@ -685,7 +677,7 @@ test('receiving success cannot recreate its draft when the page closes', async (
   assert.equal(storage.size, 0);
 });
 
-test('receiving conflict clears the old draft and refreshes the task list', async () => {
+test('receiving conflict clears the old draft and returns to the task list', async () => {
   const session = {
     user: { username: 'receiver' },
     warehouseId: 1,
@@ -701,16 +693,19 @@ test('receiving conflict clears the old draft and refreshes the task list', asyn
     },
     upload: async () => ({}),
   });
+  const modals = [];
+  const backs = [];
   global.wx = {
     showToast: () => {},
-    showModal: () => {},
+    showModal: (options) => modals.push(options),
+    navigateBack: (options) => backs.push(options),
   };
   const storage = installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.draftScope = 'receipt:receiver:1';
-  page.data.selectedManifestId = 'manifest-1';
+  page.data.manifestId = 'manifest-1';
   page.data.selectedTicket = {
     ticket_id: 'ticket-1',
     declared_quantity: '4.000',
@@ -725,16 +720,15 @@ test('receiving conflict clears the old draft and refreshes the task list', asyn
   }];
   page.data.quantity = '2';
   page.data.differenceReason = '少 2 件';
-  let refreshes = 0;
-  page.loadManifests = async () => {
-    refreshes += 1;
-  };
 
   await page.confirmReceipt();
 
-  assert.equal(refreshes, 1);
   assert.equal(page.data.submitUncertain, false);
   assert.equal(storage.size, 0);
+  const conflict = modals.find((item) => item.title === '状态已更新');
+  assert.ok(conflict);
+  conflict.success();
+  assert.equal(backs.length, 1);
 });
 
 test('outbound success cannot recreate its draft when the page closes', async () => {
@@ -915,7 +909,7 @@ test('receiving persists an in-flight marker before awaiting the response', asyn
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.draftScope = 'receipt:receiver:1';
   page.data.selectedManifestId = 'manifest-1';
@@ -1112,7 +1106,7 @@ function receivingFixture({
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.data.warehouseId = 1;
   page.draftScope = 'receipt:receiver:1';

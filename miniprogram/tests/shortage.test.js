@@ -9,7 +9,7 @@ const {
 
 const SUMMARY_PATH = '/shipyard/inbound/summary?warehouse_id=1';
 
-function makePage(handler) {
+function makePage(handler, pagePath = 'pages/receive/index.js') {
   const session = { user: { username: 'receiver' }, warehouseId: 1 };
   installMock('utils/session.js', { requireSession: () => session });
   const calls = [];
@@ -26,12 +26,21 @@ function makePage(handler) {
     showModal: (options) => modals.push(options),
     showToast: (options) => toasts.push(options),
     stopPullDownRefresh: () => {},
+    navigateBack: () => {},
   };
   installMemoryStorage(global.wx);
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage(pagePath));
   page.data.session = session;
   page.data.warehouseId = 1;
+  if (pagePath.includes('receive-tasks')) {
+    page.data.manifestId = 'manifest-1';
+    page.draftScope = 'receipt:receiver:1';
+  }
   return { page, calls, toasts, modals, session };
+}
+
+function makeTaskPage(handler) {
+  return makePage(handler, 'pages/receive-tasks/index.js');
 }
 
 function summaryPayload(overrides = {}) {
@@ -153,9 +162,8 @@ test('pulling down refreshes both the summary and the manifest list', async () =
   );
 });
 
-test('receiving refresh reloads the summary after a plain receipt', async () => {
-  const { page, calls, modals } = makePage(async (options) => {
-    if (options.path === SUMMARY_PATH) return summaryPayload();
+test('receiving success returns to ticket tasks and clears the draft', async () => {
+  const { page, modals } = makePage(async (options) => {
     if (options.path.endsWith('/receipts')) {
       return {
         ticket: { item_name: '船用支架', received_quantity: '2.000' },
@@ -163,7 +171,11 @@ test('receiving refresh reloads the summary after a plain receipt', async () => 
       };
     }
     return { manifests: [] };
-  });
+  }, 'pages/receive-work/index.js');
+  const back = [];
+  global.wx.navigateBack = (options) => back.push(options);
+  page.data.manifestId = 'manifest-1';
+  page.draftScope = 'receipt:receiver:1';
   page.data.selectedTicket = {
     ticket_id: 'ticket-1',
     declared_quantity: '4.000',
@@ -182,53 +194,30 @@ test('receiving refresh reloads the summary after a plain receipt', async () => 
   await page.confirmReceipt();
   const done = modals.find((item) => item.title === '收货已完成');
   assert.ok(done);
+  const workflow = require('../utils/workflow');
+  assert.equal(workflow.readDraft(page.draftScope), null);
   done.success();
   await flush();
-
-  assert.ok(
-    calls.some((item) => item.path === SUMMARY_PATH),
-    JSON.stringify(calls.map((item) => item.path)),
-  );
+  assert.equal(back.length, 1);
+  assert.equal(page.data.selectedTicket, null);
 });
 
-test('receiving refresh reloads the summary after a split receipt', async () => {
-  const { page, calls, modals } = makePage(async (options) => {
-    if (options.path === SUMMARY_PATH) return summaryPayload();
-    if (options.path.endsWith('/receipts')) {
-      return {
-        ticket: { item_name: '船用支架', received_quantity: '1.000' },
-        receipt: { location_path_snapshot: 'A 区 / A1' },
-        splits: [{ quantity: '1.000', location_path_snapshot: 'A 区 / A2' }],
-      };
-    }
-    return { manifests: [] };
-  });
-  page.data.selectedTicket = {
-    ticket_id: 'ticket-1',
-    declared_quantity: '4.000',
-    received_quantity: '0.000',
-    expected_pallet_count: 2,
-    pallet_count: 0,
-  };
-  page.data.scans = [{
-    suffix: '1-1',
-    recognition: { recognition_id: 'recognition-1' },
-    photo: { photo_id: 'photo-1' },
-    bin_id: 2,
-    bin_path: 'A 区 / A2',
-  }];
-  page.data.quantity = '2';
-  page.data.differenceReason = '少 2 件，余货明天补到';
+test('returning to the manifest list refreshes summary and manifests', async () => {
+  const { page, calls } = makePage(async (options) => (
+    options.path === SUMMARY_PATH
+      ? summaryPayload()
+      : { manifests: [] }
+  ));
+  page.hasShown = true;
 
-  await page.confirmReceipt();
-  const done = modals.find((item) => item.title === '收货已完成');
-  assert.ok(done);
-  done.success();
+  page.onShow();
   await flush();
 
+  const paths = calls.map((item) => item.path);
+  assert.ok(paths.includes(SUMMARY_PATH), JSON.stringify(paths));
   assert.ok(
-    calls.some((item) => item.path === SUMMARY_PATH),
-    JSON.stringify(calls.map((item) => item.path)),
+    paths.includes('/shipyard/inbound/manifests?warehouse_id=1'),
+    JSON.stringify(paths),
   );
 });
 
@@ -240,7 +229,7 @@ test('ticket cards translate every shortage status', async () => {
     'PARTIAL_REPLENISHMENT',
     'REPLENISHED',
   ];
-  const { page } = makePage(async () => manifestPayload(
+  const { page } = makeTaskPage(async () => manifestPayload(
     statuses.map((status, index) => ticketPayload({
       ticket_id: `ticket-${index}`,
       shortage_status: status,
@@ -263,7 +252,7 @@ test('ticket cards translate every shortage status', async () => {
 });
 
 test('a ticket without a shortage exposes neither figures nor actions', async () => {
-  const { page } = makePage(async () => manifestPayload([
+  const { page } = makeTaskPage(async () => manifestPayload([
     ticketPayload({ shortage_status: 'NONE', short_quantity: '0.000' }),
   ]));
 
@@ -277,7 +266,7 @@ test('a ticket without a shortage exposes neither figures nor actions', async ()
 });
 
 test('only pending-report and reported tickets offer a shortage action', async () => {
-  const { page } = makePage(async () => manifestPayload([
+  const { page } = makeTaskPage(async () => manifestPayload([
     ticketPayload({ ticket_id: 't1', shortage_status: 'PENDING_REPORT' }),
     ticketPayload({ ticket_id: 't2', shortage_status: 'REPORTED' }),
     ticketPayload({ ticket_id: 't3', shortage_status: 'IN_TRANSIT' }),
@@ -298,7 +287,7 @@ test('only pending-report and reported tickets offer a shortage action', async (
 });
 
 test('an empty shortage note never reaches the API', async () => {
-  const { page, calls } = makePage(async () => ({}));
+  const { page, calls } = makeTaskPage(async () => ({}));
   page.data.shortageTicket = ticketPayload();
   page.data.shortageStatus = 'REPORTED';
   page.data.shortageNote = '   ';
@@ -310,7 +299,7 @@ test('an empty shortage note never reaches the API', async () => {
 });
 
 test('a shortage report sends only its status and trimmed note', async () => {
-  const { page, calls } = makePage(async () => ({ ticket: ticketPayload() }));
+  const { page, calls } = makeTaskPage(async () => ({ ticket: ticketPayload() }));
   page.data.shortageTicket = ticketPayload();
   page.data.shortageStatus = 'IN_TRANSIT';
   page.data.shortageNote = '  已通知工厂补 1 件  ';
@@ -324,7 +313,7 @@ test('a shortage report sends only its status and trimmed note', async () => {
 });
 
 test('a successful report closes the sheet, refreshes the surface and confirms', async () => {
-  const { page, calls, toasts } = makePage(async (options) => {
+  const { page, calls, toasts } = makeTaskPage(async (options) => {
     if (options.method === 'PUT') return { ticket: ticketPayload() };
     if (options.path === SUMMARY_PATH) return summaryPayload();
     return manifestPayload([ticketPayload({ shortage_status: 'REPORTED' })]);
@@ -344,7 +333,6 @@ test('a successful report closes the sheet, refreshes the surface and confirms',
     [
       '/shipyard/inbound/tickets/ticket-1/shortage',
       '/shipyard/inbound/manifests/manifest-1',
-      SUMMARY_PATH,
     ],
   );
   assert.ok(toasts.some((item) => item.title === '已更新缺件状态'));
@@ -355,7 +343,7 @@ test('a shortage report cannot be submitted twice while in flight', async () => 
   const gate = new Promise((resolve) => {
     release = resolve;
   });
-  const { page, calls } = makePage(async (options) => {
+  const { page, calls } = makeTaskPage(async (options) => {
     if (options.method === 'PUT') {
       await gate;
       return { ticket: ticketPayload() };
@@ -387,7 +375,7 @@ test('shortage failures use local wording instead of backend text', async () => 
     [500, '报送失败，请稍后重试'],
   ];
   for (const [statusCode, expected] of cases) {
-    const { page } = makePage(async (options) => {
+    const { page } = makeTaskPage(async (options) => {
       if (options.method === 'PUT') {
         const error = new Error('缺件报送状态必须是 REPORTED 或 IN_TRANSIT');
         error.statusCode = statusCode;

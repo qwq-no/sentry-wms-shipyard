@@ -24,12 +24,14 @@ test('every declared mini-program page has its four source files', () => {
 
 test('the mini-program contains separate receiving and outbound flows', () => {
   assert.ok(app.pages.includes('pages/receive/index'));
+  assert.ok(app.pages.includes('pages/receive-tasks/index'));
+  assert.ok(app.pages.includes('pages/receive-work/index'));
   assert.ok(app.pages.includes('pages/outbound/index'));
   assert.ok(app.pages.includes('pages/outbound/task'));
 });
 
 test('normal receiving and formal-outbound pages use camera capture only', () => {
-  for (const page of ['pages/receive/index.js', 'pages/outbound/task.js']) {
+  for (const page of ['pages/receive-work/index.js', 'pages/outbound/task.js']) {
     const source = fs.readFileSync(path.join(root, page), 'utf8');
     assert.equal(source.includes('wx.scanCode'), false, page);
     assert.ok(source.includes('chooseMedia'), page);

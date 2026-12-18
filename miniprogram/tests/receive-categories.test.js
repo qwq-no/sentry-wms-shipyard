@@ -125,27 +125,23 @@ test('visible manifests sort deterministically by time then manifest_id', async 
   );
 });
 
-test('switching category keeps the selected manifest and receipt draft', async () => {
-  const page = makePage(async () => ({ manifests: fullManifestSet() }));
+test('switching category keeps summary and session state on the manifest list', async () => {
+  const page = makePage(async (options) => {
+    if (options.path.includes('/summary')) {
+      return { pending_ticket_count: 1, pending_quantity: '2', partial_line_count: 0, overdue_ticket_count: 0 };
+    }
+    return { manifests: fullManifestSet() };
+  });
   await page.loadManifests();
-  const selectedManifest = { manifest: { manifest_id: 'confirmed-1' }, tickets: [] };
-  page.data.selectedManifestId = 'confirmed-1';
-  page.data.selectedManifest = selectedManifest;
-  page.data.selectedTicket = { ticket_id: 'ticket-1' };
-  page.data.scans = [{ suffix: '1-1' }];
-  page.data.quantity = '2';
-  page.data.differenceReason = '少 2 件';
+  await page.loadSummary();
+  const summary = page.data.summary;
 
   tapCategory(page, 'closed');
 
   assert.equal(page.data.category, 'closed');
   assert.equal(page.data.visibleManifests[0].manifest_id, 'closed-1');
-  assert.equal(page.data.selectedManifestId, 'confirmed-1');
-  assert.equal(page.data.selectedManifest, selectedManifest);
-  assert.deepEqual(page.data.selectedTicket, { ticket_id: 'ticket-1' });
-  assert.deepEqual(page.data.scans, [{ suffix: '1-1' }]);
-  assert.equal(page.data.quantity, '2');
-  assert.equal(page.data.differenceReason, '少 2 件');
+  assert.equal(page.data.summary, summary);
+  assert.equal(page.data.session.user.username, 'receiver');
 });
 
 test('receive WXML renders five category tabs and the filtered list', () => {

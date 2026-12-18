@@ -52,9 +52,10 @@ function makeReceivingPage(postError) {
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.data.session = session;
   page.data.warehouseId = 1;
+  page.data.manifestId = 'manifest-1';
   page.draftScope = 'receipt:receiver:1';
   page.data.selectedTicket = ticket();
   page.data.scans = [
@@ -92,9 +93,10 @@ test('receiving manifest keeps the planned suffixes for the workbench', async ()
   };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-tasks/index.js'));
   page.data.session = session;
   page.data.warehouseId = 1;
+  page.data.manifestId = 'manifest-1';
   page.draftScope = 'receipt:receiver:1';
 
   await page.openManifest('manifest-1');
@@ -106,9 +108,15 @@ test('receiving manifest keeps the planned suffixes for the workbench', async ()
     '0 / 2 托 · 预计后缀 1-1、1-2',
   );
 
-  page.startTicket({ currentTarget: { dataset: { id: 'ticket-1' } } });
-  assert.equal(page.data.selectedTicket.expected_suffix_text, '1-1、1-2');
-  assert.equal(page.data.palletProgressText, '0 / 2 托 · 预计后缀 1-1、1-2');
+  const work = instantiate(loadPage('pages/receive-work/index.js'));
+  work.data.session = session;
+  work.data.warehouseId = 1;
+  work.data.manifestId = 'manifest-1';
+  work.data.ticketId = 'ticket-1';
+  work.draftScope = 'receipt:receiver:1';
+  await work.loadTicket('manifest-1', 'ticket-1');
+  assert.equal(work.data.selectedTicket.expected_suffix_text, '1-1、1-2');
+  assert.equal(work.data.palletProgressText, '0 / 2 托 · 预计后缀 1-1、1-2');
 });
 
 test('receiving manifest marks an empty suffix plan without inventing suffixes', async () => {
@@ -123,7 +131,7 @@ test('receiving manifest marks an empty suffix plan without inventing suffixes',
   global.wx = { showToast: () => {}, showModal: () => {} };
   installMemoryStorage(global.wx);
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-tasks/index.js'));
   page.data.session = session;
 
   await page.openManifest('manifest-1');
@@ -142,7 +150,7 @@ test('receiving explains a suffix outside the ticket pallet plan', () => {
   const modals = [];
   global.wx = { showModal: (options) => modals.push(options) };
 
-  const page = instantiate(loadPage('pages/receive/index.js'));
+  const page = instantiate(loadPage('pages/receive-work/index.js'));
   page.showLabelError([{
     field: 'tag_suffix',
     reason: 'NOT_IN_PALLET_PLAN',
@@ -210,11 +218,11 @@ test('receiving confirmation keeps the original message when suffix details are 
 
 test('receive workbench renders the planned suffix field and wraps long lists', () => {
   const wxml = fs.readFileSync(
-    path.resolve(__dirname, '../pages/receive/index.wxml'),
+    path.resolve(__dirname, '../pages/receive-work/index.wxml'),
     'utf8',
   );
   const wxss = fs.readFileSync(
-    path.resolve(__dirname, '../pages/receive/index.wxss'),
+    path.resolve(__dirname, '../pages/receive-work/index.wxss'),
     'utf8',
   );
 

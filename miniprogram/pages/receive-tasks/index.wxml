@@ -1,0 +1,88 @@
+<view class="page">
+  <view wx:if="{{error}}" class="error-panel">
+    <view class="error-text">{{error}}</view>
+    <button class="button-secondary" bindtap="refresh">重新加载</button>
+  </view>
+
+  <view wx:elif="{{loading && !selectedManifest}}" class="empty">正在读取票货任务…</view>
+
+  <block wx:elif="{{selectedManifest}}">
+    <view class="section-title">票货任务 · {{selectedManifest.manifest.manifest_no}}</view>
+    <view class="manifest-source">{{selectedManifest.manifest.source_file_name}}</view>
+    <view wx:if="{{!selectedManifest.tickets.length}}" class="empty">该清单尚未生成票货任务</view>
+    <view
+      wx:for="{{selectedManifest.tickets}}"
+      wx:key="ticket_id"
+      class="card ticket-card"
+      data-id="{{item.ticket_id}}"
+      bindtap="onTicketTap"
+    >
+      <view class="row-start">
+        <view class="grow">
+          <view class="title ticket-no">{{item.ticket_no}}</view>
+          <view class="subtitle ticket-spec">{{item.item_name}} · {{item.item_spec || '无规格'}}</view>
+        </view>
+        <view class="chip {{item.status_class}}">{{item.status_label}}</view>
+      </view>
+      <view class="divider"></view>
+      <view class="grid-3">
+        <view><view class="label">整票计划</view><view class="value">{{item.declared_quantity}}</view></view>
+        <view><view class="label">已收</view><view class="value">{{item.received_quantity}}</view></view>
+        <view><view class="label">剩余应收</view><view class="value">{{item.remaining_quantity_text}}</view></view>
+      </view>
+      <view class="pallet-progress">{{item.pallet_progress_text}}</view>
+      <view wx:if="{{item.shortage_label}}" class="shortage-line">
+        <text wx:if="{{item.shortage_quantity_text}}" class="shortage-quantity">缺件 {{item.shortage_quantity_text}} 件</text>
+        <view class="chip {{item.shortage_class}}">{{item.shortage_label}}</view>
+      </view>
+      <button
+        wx:if="{{item.shortage_action}}"
+        class="mini-action mini-action-alt shortage-action"
+        data-id="{{item.ticket_id}}"
+        catchtap="openShortage"
+        disabled="{{shortageBusy || busy}}"
+      >{{item.shortage_action_label}}</button>
+      <view class="area">
+        <view class="label">指定区域</view>
+        <view class="area-value">{{item.location_path_snapshot}}</view>
+      </view>
+      <view wx:if="{{draftTicketId && draftTicketId === item.ticket_id}}" class="draft-note">有未提交的收货草稿，点击可继续</view>
+      <button
+        class="button-primary"
+        data-id="{{item.ticket_id}}"
+        catchtap="startTicket"
+        disabled="{{!item.can_receive || busy}}"
+      >
+        {{item.status === 'PARTIAL' ? '继续补收货' : '开始收货'}}
+      </button>
+    </view>
+  </block>
+
+  <view wx:if="{{shortageVisible}}" class="sheet-mask" bindtap="closeShortage">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">{{shortageActionLabel}} · 缺件报送</view>
+      <view class="sheet-subtitle">
+        {{shortageTicket.ticket_no}} · {{shortageTicket.item_name}} · 缺件 {{shortageTicket.shortage_quantity_text}} 件 · 当前{{shortageTicket.shortage_label}}
+      </view>
+      <view class="field">
+        <view class="label">备注（必填，1–500 字）</view>
+        <textarea
+          class="textarea"
+          maxlength="500"
+          value="{{shortageNote}}"
+          bindinput="onShortageNoteInput"
+          placeholder="例如：已微信通知工厂补 1 件"
+          disabled="{{shortageBusy}}"
+        />
+      </view>
+      <view wx:if="{{shortageError}}" class="shortage-error">{{shortageError}}</view>
+      <button
+        class="button-primary"
+        loading="{{shortageBusy}}"
+        disabled="{{shortageBusy}}"
+        bindtap="submitShortage"
+      >提交缺件报送</button>
+      <button class="button-secondary" bindtap="closeShortage" disabled="{{shortageBusy}}">取消</button>
+    </view>
+  </view>
+</view>

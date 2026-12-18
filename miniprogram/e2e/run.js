@@ -304,6 +304,7 @@ async function main() {
       await h.tapText('.category-tab', '待收货');
       let card = await h.findCard(targetManifestNo);
       await h.tapElement(card);
+      await h.waitForPage('pages/receive-tasks/index');
       await h.waitForData(
         (data) => data.selectedManifest
           && data.selectedManifest.manifest.manifest_no === targetManifestNo,
@@ -321,12 +322,15 @@ async function main() {
       h.assert(action, 'PARTIAL 票应有继续补收货入口');
       await h.screenshot('m03-ticket-list');
 
+      await h.mini.navigateBack();
+      await h.waitForPage('pages/receive/index');
       const closed = (manifests.manifests || []).find((item) => item.status === 'CLOSED');
       if (closed) {
         await h.tapText('.category-tab', '已到齐');
         await h.waitForData((next) => next.category === 'closed', '已到齐 tab');
         const closedCard = await h.findCard(closed.manifest_no);
         await h.tapElement(closedCard);
+        await h.waitForPage('pages/receive-tasks/index');
         await h.waitForData(
           (next) => next.selectedManifest
             && next.selectedManifest.manifest.manifest_id === closed.manifest_id,
@@ -337,6 +341,8 @@ async function main() {
           (data.selectedManifest.tickets || []).every((item) => item.can_receive === false),
           '已到齐清单票不应有可收货入口',
         );
+        await h.mini.navigateBack();
+        await h.waitForPage('pages/receive/index');
       }
       const voids = (manifests.manifests || []).filter((item) => item.status === 'VOID');
       await h.tapText('.category-tab', '已作废');
@@ -349,6 +355,7 @@ async function main() {
       await h.tapText('.category-tab', '待收货');
       card = await h.findCard(targetManifestNo);
       await h.tapElement(card);
+      await h.waitForPage('pages/receive-tasks/index');
       await h.waitForData(
         (next) => next.selectedManifest
           && next.selectedManifest.manifest.manifest_no === targetManifestNo,
@@ -419,6 +426,7 @@ async function main() {
       let ticketCard = await h.findCard(RECEIVE_TICKET_NO);
       const start = await ctx.findButton(ticketCard, '继续补收货');
       await h.tapElement(start);
+      await h.waitForPage('pages/receive-work/index');
       await h.waitForData(
         (data) => data.selectedTicket
           && data.selectedTicket.ticket_id === receiveTicket.ticket_id,
@@ -587,7 +595,15 @@ async function main() {
         receivedQuantity: afterReplay.received_quantity,
         manifestStatus: manifestStatus(manifest),
       });
-      await h.waitForData((data) => !data.selectedTicket && !data.loading, '收货成功返回列表');
+      await h.waitForPage('pages/receive-tasks/index');
+      await h.waitForData(
+        (data) => data.selectedManifest
+          && data.selectedManifest.tickets.some(
+            (item) => item.ticket_id === receiveTicket.ticket_id && item.status === 'IN_STOCK',
+          )
+          && !data.loading,
+        '收货成功返回票货任务并刷新',
+      );
     });
 
     await ctx.runCase('M08', '收货后分类与审计核对', async () => {
@@ -600,6 +616,8 @@ async function main() {
       h.equal(audit.details.ticket_status, 'IN_STOCK', '审计票状态');
       h.equal(audit.details.manifest_status, 'CLOSED', '审计清单状态');
       h.assert(audit.details.tag_suffixes.includes('1-3'), '审计应包含本次托盘 1-3');
+      await h.mini.navigateBack();
+      await h.waitForPage('pages/receive/index');
       await h.tapText('.category-tab', '已到齐');
       await h.waitForData((data) => data.category === 'closed', '切到已到齐');
       await h.waitForData(
@@ -1004,6 +1022,7 @@ async function main() {
       );
       const manifestCard = await h.findCard(FAILURE_MANIFEST_NO);
       await h.tapElement(manifestCard);
+      await h.waitForPage('pages/receive-tasks/index');
       await h.waitForData(
         (data) => data.selectedManifest
           && data.selectedManifest.manifest.manifest_no === FAILURE_MANIFEST_NO,
@@ -1012,6 +1031,7 @@ async function main() {
       const ticketCard = await h.findCard(FAILURE_TICKET_NO);
       const start = await ctx.findButton(ticketCard, '开始收货');
       await h.tapElement(start);
+      await h.waitForPage('pages/receive-work/index');
       await h.waitForData(
         (data) => data.selectedTicket && data.selectedTicket.ticket_no === FAILURE_TICKET_NO,
         '失败用例工作台',
@@ -1038,7 +1058,7 @@ async function main() {
       await h.screenshot('m15-ocr-failure');
       await h.mini.restoreWxMethod('uploadFile');
 
-      await h.mini.navigateBack();
+      await h.mini.reLaunch('/pages/home/index');
       await h.waitForPage('pages/home/index');
       await h.mini.mockWxMethod('request', function mockServiceFailure() {
         return {
