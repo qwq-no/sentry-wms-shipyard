@@ -7,6 +7,7 @@
     "pages/receive-work/index",
     "pages/inbound-scan/index",
     "pages/inbound-scan-work/index",
+    "pages/ticket-status/index",
     "pages/outbound/index",
     "pages/outbound/task"
   ],

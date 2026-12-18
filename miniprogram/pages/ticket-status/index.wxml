@@ -1,0 +1,117 @@
+<view class="page">
+  <view class="hero">
+    <view class="chip hero-chip">READ ONLY</view>
+    <view class="hero-title">票货状态</view>
+  </view>
+
+  <view class="notice read-only-notice">
+    本页只读：只查看票货与托盘后缀状态，不进行入账、改判、分配或出库操作。
+  </view>
+
+  <view class="card search-card">
+    <view class="search-row">
+      <input
+        class="input search-input"
+        maxlength="120"
+        value="{{q}}"
+        placeholder="输入特征、票号或后缀"
+        confirm-type="search"
+        bindinput="onSearchInput"
+        bindconfirm="onSearchConfirm"
+      />
+      <view class="search-button" bindtap="onSearchConfirm">搜索</view>
+    </view>
+    <view wx:if="{{q}}" class="search-foot">
+      <view class="clear-link" bindtap="onSearchClear">清除</view>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="error-panel">
+    <view class="error-text">{{error}}</view>
+    <button class="button-secondary" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <block wx:if="{{!error || tickets.length}}">
+    <view class="summary">
+      <text wx:if="{{appliedQ}}">搜索“{{appliedQ}}”</text>
+      <text wx:else>当前仓库</text>
+      <text> · 共 {{total}} 张票货</text>
+    </view>
+
+    <view wx:if="{{loading && !tickets.length}}" class="empty">正在读取票货状态…</view>
+    <view wx:elif="{{!tickets.length}}" class="empty">
+      {{appliedQ ? '没有找到匹配的票货，请调整搜索条件' : '当前仓库暂无票货记录'}}
+    </view>
+
+    <view
+      wx:for="{{tickets}}"
+      wx:key="ticket_id"
+      class="card ticket-card"
+    >
+      <view class="ticket-heading">
+        <view class="title ticket-title">{{item.feature_title}}</view>
+        <view wx:if="{{item.feature_subtitle}}" class="subtitle ticket-subtitle">{{item.feature_subtitle}}</view>
+        <view wx:if="{{item.feature_fallback}}" class="subtitle ticket-subtitle">未提供特征信息，按票号显示</view>
+      </view>
+
+      <view class="quantity-grid">
+        <view class="quantity-cell">
+          <view class="quantity-label">应收</view>
+          <view class="quantity-value">{{item.declared_quantity_text}}</view>
+        </view>
+        <view class="quantity-cell">
+          <view class="quantity-label">已收</view>
+          <view class="quantity-value">{{item.received_quantity_text}}</view>
+        </view>
+        <view class="quantity-cell">
+          <view class="quantity-label">在库</view>
+          <view class="quantity-value">{{item.on_hand_quantity_text}}</view>
+        </view>
+        <view class="quantity-cell">
+          <view class="quantity-label">缺件</view>
+          <view class="quantity-value">{{item.shortage_quantity_text}}</view>
+        </view>
+      </view>
+
+      <view class="suffix-heading">
+        <view class="suffix-heading-title">托盘后缀</view>
+        <view class="muted">{{item.suffix_count}} 条记录</view>
+      </view>
+
+      <view wx:if="{{!item.suffix_count}}" class="suffix-empty">暂无托盘后缀记录</view>
+      <view
+        wx:for="{{item.suffixes}}"
+        wx:for-item="suffix"
+        wx:key="row_key"
+        class="suffix-row"
+      >
+        <view class="row-start suffix-top">
+          <view class="suffix-main">
+            <text class="suffix-tag {{suffix.suffix_missing ? 'suffix-tag-missing' : ''}}">{{suffix.suffix_text}}</text>
+            <text wx:if="{{suffix.is_duplicate}}" class="duplicate-tag">{{suffix.occurrence_text}}</text>
+          </view>
+          <view class="chip {{suffix.status_class}}">{{suffix.status_label}}</view>
+        </view>
+
+        <view wx:if="{{suffix.has_exceptions}}" class="exception-row">
+          <view wx:for="{{suffix.exception_labels}}" wx:for-item="label" wx:key="*this" class="chip chip-danger exception-chip">{{label}}</view>
+        </view>
+
+        <view class="suffix-meta">
+          <text wx:if="{{suffix.has_quantity}}">实际件数 {{suffix.actual_quantity_text}}</text>
+          <text wx:if="{{suffix.quality_label}}">质量 {{suffix.quality_label}}</text>
+          <text wx:if="{{suffix.source_label}}">来源 {{suffix.source_label}}</text>
+        </view>
+        <view class="suffix-location">库位 {{suffix.location_text}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{loadingMore}}" class="load-tip">正在加载更多…</view>
+    <button
+      wx:elif="{{hasMore}}"
+      class="button-secondary"
+      bindtap="onLoadMore"
+    >加载更多</button>
+    <view wx:elif="{{tickets.length}}" class="load-tip">已显示全部 {{total}} 张票货</view>
+  </block>
+</view>

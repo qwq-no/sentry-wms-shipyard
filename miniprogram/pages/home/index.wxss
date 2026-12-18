@@ -55,6 +55,16 @@
   background: linear-gradient(145deg, #214b74, #2f6f9f);
 }
 
+.status-card {
+  grid-column: 1 / -1;
+  min-height: 220rpx;
+  background: linear-gradient(145deg, #25525a, #33747d);
+}
+
+.status-card .work-desc {
+  padding-right: 72rpx;
+}
+
 .scan-card .work-desc {
   padding-right: 72rpx;
 }

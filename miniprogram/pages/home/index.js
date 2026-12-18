@@ -1,5 +1,6 @@
 const { request } = require('../../utils/request');
 const { clearSession, requireSession, saveSession } = require('../../utils/session');
+const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
 
 const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
 const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
@@ -26,7 +27,8 @@ function resolveWorkPermissions(session) {
     && INBOUND_SCAN_ROLES.includes(user.role)
     && pageAllowed
     && (user.role === 'ADMIN' || canReceive);
-  return { canReceive, canOutbound, canInboundScan };
+  const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
+  return { canReceive, canOutbound, canInboundScan, canTicketStatus };
 }
 
 Page({
@@ -38,6 +40,7 @@ Page({
     canReceive: false,
     canOutbound: false,
     canInboundScan: false,
+    canTicketStatus: false,
   },
 
   onShow() {
@@ -111,10 +114,10 @@ Page({
   },
 
   onWarehouseChange(event) {
-    const warehouseId = Number(event.detail.value);
-    const warehouse = this.data.warehouses.find(
-      (item) => item.warehouse_id === warehouseId,
-    );
+    const raw = Number(event.detail.value);
+    const warehouse = this.data.warehouses[raw]
+      || this.data.warehouses.find((item) => item.warehouse_id === raw);
+    const warehouseId = warehouse ? warehouse.warehouse_id : raw;
     const session = saveSession({
       ...this.data.session,
       warehouseId,
@@ -151,6 +154,20 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/inbound-scan/index' });
+  },
+
+  openTicketStatus() {
+    if (!this.data.canTicketStatus) {
+      wx.showToast({ title: '当前账号没有该查询权限', icon: 'none' });
+      return;
+    }
+    if (!this.data.warehouseId) {
+      wx.showToast({ title: '请先选择仓库', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/ticket-status/index?warehouse_id=${encodeURIComponent(this.data.warehouseId)}`,
+    });
   },
 
   openOutbound() {

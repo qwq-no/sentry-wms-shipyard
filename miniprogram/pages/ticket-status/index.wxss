@@ -1,0 +1,234 @@
+.page .hero {
+  padding: 24rpx 26rpx;
+}
+
+.hero-chip {
+  color: #f7fbff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hero-title {
+  margin-top: 8rpx;
+}
+
+.read-only-notice {
+  margin: 16rpx 0 0;
+  padding: 14rpx 20rpx;
+  font-size: 24rpx;
+}
+
+.search-card {
+  margin-top: 16rpx;
+  padding: 20rpx;
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 78rpx;
+  margin-top: 0;
+}
+
+.search-button {
+  flex: 0 0 auto;
+  min-width: 120rpx;
+  height: 78rpx;
+  padding: 0 22rpx;
+  border-radius: 14rpx;
+  color: #ffffff;
+  background: #1f5d89;
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 78rpx;
+  text-align: center;
+}
+
+.search-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 8rpx;
+}
+
+.clear-link {
+  flex: 0 0 auto;
+  color: #174b70;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.summary {
+  margin: 18rpx 4rpx 12rpx;
+  color: #5b6d7e;
+  font-size: 24rpx;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.ticket-card {
+  overflow: hidden;
+}
+
+.ticket-title {
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.ticket-subtitle {
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.quantity-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 20rpx;
+  padding: 18rpx 14rpx;
+  border-radius: 14rpx;
+  background: #f4f7f9;
+}
+
+.quantity-cell {
+  min-width: 0;
+  text-align: center;
+}
+
+.quantity-label {
+  color: #7b8a99;
+  font-size: 20rpx;
+}
+
+.quantity-value {
+  margin-top: 6rpx;
+  color: #1f2d3d;
+  font-size: 26rpx;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.suffix-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  padding-bottom: 12rpx;
+  border-bottom: 1rpx solid #e8edf1;
+}
+
+.suffix-heading-title {
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.suffix-empty {
+  padding: 30rpx 0 10rpx;
+  color: #7b8a99;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+.suffix-row {
+  margin-top: 16rpx;
+  padding: 18rpx;
+  border: 1rpx solid #e1e8ee;
+  border-radius: 16rpx;
+  background: #fbfcfd;
+}
+
+.suffix-top {
+  align-items: center;
+}
+
+.suffix-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.suffix-tag {
+  color: #17324d;
+  font-size: 30rpx;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.suffix-tag-missing {
+  color: #7b8a99;
+  font-size: 26rpx;
+}
+
+.duplicate-tag {
+  color: #7a4a0a;
+  font-size: 22rpx;
+}
+
+.chip-info {
+  color: #365266;
+  background: #e6eef4;
+}
+
+.exception-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 12rpx;
+}
+
+.exception-chip {
+  margin: 0;
+}
+
+.suffix-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 20rpx;
+  margin-top: 12rpx;
+  color: #526476;
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+
+.suffix-meta text {
+  word-break: break-all;
+}
+
+.suffix-location {
+  margin-top: 8rpx;
+  color: #68788a;
+  font-size: 23rpx;
+  line-height: 1.55;
+  word-break: break-all;
+}
+
+.error-panel {
+  margin-top: 24rpx;
+  padding: 24rpx;
+  border: 1rpx solid #e3c9c9;
+  border-radius: 20rpx;
+  background: #ffffff;
+}
+
+.error-text {
+  margin-bottom: 16rpx;
+  color: #8a3030;
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.load-tip {
+  padding: 26rpx 0;
+  color: #7b8a99;
+  font-size: 24rpx;
+  text-align: center;
+}

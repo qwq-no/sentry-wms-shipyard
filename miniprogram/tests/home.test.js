@@ -48,6 +48,7 @@ test('a receiver only sees the receiving task entry', () => {
   assert.equal(page.data.canReceive, true);
   assert.equal(page.data.canOutbound, false);
   assert.equal(page.data.canInboundScan, true);
+  assert.equal(page.data.canTicketStatus, true);
 });
 
 test('an outbound operator only sees the outbound task entry', () => {
@@ -61,6 +62,7 @@ test('an outbound operator only sees the outbound task entry', () => {
   assert.equal(page.data.canReceive, false);
   assert.equal(page.data.canOutbound, true);
   assert.equal(page.data.canInboundScan, false);
+  assert.equal(page.data.canTicketStatus, true);
 });
 
 test('managers and admins see both work entries', () => {
@@ -75,10 +77,11 @@ test('managers and admins see both work entries', () => {
     assert.equal(page.data.canReceive, true, role);
     assert.equal(page.data.canOutbound, true, role);
     assert.equal(page.data.canInboundScan, true, role);
+    assert.equal(page.data.canTicketStatus, true, role);
   }
 });
 
-test('a role without field functions sees neither work entry', () => {
+test('a viewer only sees the read-only ticket status entry', () => {
   const page = loadHome({
     user: {
       role: 'VIEWER',
@@ -89,17 +92,18 @@ test('a role without field functions sees neither work entry', () => {
   assert.equal(page.data.canReceive, false);
   assert.equal(page.data.canOutbound, false);
   assert.equal(page.data.canInboundScan, false);
+  assert.equal(page.data.canTicketStatus, true);
 });
 
 test('missing allowed_functions falls back to the user role', () => {
   const expectations = {
-    RECEIVER: [true, false, true],
-    OUTBOUND: [false, true, false],
-    SHIPYARD_MANAGER: [true, true, true],
-    ADMIN: [true, true, true],
-    VIEWER: [false, false, false],
+    RECEIVER: [true, false, true, true],
+    OUTBOUND: [false, true, false, true],
+    SHIPYARD_MANAGER: [true, true, true, true],
+    ADMIN: [true, true, true, true],
+    VIEWER: [false, false, false, true],
   };
-  for (const [role, [canReceive, canOutbound, canInboundScan]] of Object.entries(expectations)) {
+  for (const [role, [canReceive, canOutbound, canInboundScan, canTicketStatus]] of Object.entries(expectations)) {
     const page = loadHome({
       user: { role },
       warehouseId: 1,
@@ -107,6 +111,7 @@ test('missing allowed_functions falls back to the user role', () => {
     assert.equal(page.data.canReceive, canReceive, `${role} receive`);
     assert.equal(page.data.canOutbound, canOutbound, `${role} outbound`);
     assert.equal(page.data.canInboundScan, canInboundScan, `${role} inbound scan`);
+    assert.equal(page.data.canTicketStatus, canTicketStatus, `${role} ticket status`);
   }
 });
 
@@ -118,7 +123,8 @@ test('the home template gates each card and shows the fallback sentence', () => 
   assert.ok(template.includes('wx:if="{{canReceive}}"'));
   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
-  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound && !canInboundScan}}"'));
+  assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
+  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound && !canInboundScan && !canTicketStatus}}"'));
   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
 });
 
@@ -191,10 +197,74 @@ test('home loads the inbound page grant from /auth/me when the login session lac
   assert.equal(navigations[0].url, '/pages/inbound-scan/index');
 });
 
-test('blocked task methods toast and never navigate', () => {
+test('ticket status entry opens with the current warehouse and requires one', () => {
   const page = loadHome({
     user: {
       role: 'VIEWER',
+      allowed_functions: [],
+    },
+    warehouseId: 7,
+  });
+  assert.equal(page.data.canTicketStatus, true);
+  page.openTicketStatus();
+  assert.equal(
+    navigations[0].url,
+    '/pages/ticket-status/index?warehouse_id=7',
+  );
+
+  const noWarehouse = loadHome({
+    user: {
+      role: 'VIEWER',
+      allowed_functions: [],
+    },
+    warehouseId: null,
+  });
+  noWarehouse.openTicketStatus();
+  assert.equal(toasts[0].title, '请先选择仓库');
+  assert.equal(navigations.length, 0);
+});
+
+test('ticket status entry is hidden and blocked for roles without query access', () => {
+  const page = loadHome({
+    user: {
+      role: 'AUDITOR',
+      allowed_functions: [],
+    },
+    warehouseId: 1,
+  });
+  assert.equal(page.data.canTicketStatus, false);
+  page.openTicketStatus();
+  assert.equal(toasts[0].title, '当前账号没有该查询权限');
+  assert.equal(navigations.length, 0);
+});
+
+test('switching warehouse updates the ticket status entry target', () => {
+  const page = loadHome({
+    user: {
+      role: 'RECEIVER',
+      allowed_functions: ['shipyard_receive'],
+    },
+    warehouseId: 11,
+  });
+  page.setData({
+    warehouses: [
+      { warehouse_id: 11, warehouse_name: '一号仓' },
+      { warehouse_id: 22, warehouse_name: '二号仓' },
+    ],
+  });
+  page.onWarehouseChange({ detail: { value: 1 } });
+  assert.equal(page.data.warehouseId, '22');
+  page.openTicketStatus();
+  assert.equal(
+    navigations[0].url,
+    '/pages/ticket-status/index?warehouse_id=22',
+  );
+});
+
+test('blocked task methods toast and never navigate', () => {
+  const page = loadHome({
+    user: {
+      role: 'AUDITOR',
       allowed_functions: [],
     },
     warehouseId: 1,
@@ -202,9 +272,15 @@ test('blocked task methods toast and never navigate', () => {
   page.openReceive();
   page.openOutbound();
   page.openInboundScan();
+  page.openTicketStatus();
   assert.deepEqual(
     toasts.map((item) => item.title),
-    ['当前账号没有该作业权限', '当前账号没有该作业权限', '当前账号没有该作业权限'],
+    [
+      '当前账号没有该作业权限',
+      '当前账号没有该作业权限',
+      '当前账号没有该作业权限',
+      '当前账号没有该查询权限',
+    ],
   );
   assert.equal(navigations.length, 0);
 });
