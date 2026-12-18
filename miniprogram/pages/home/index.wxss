@@ -49,6 +49,16 @@
   background: linear-gradient(145deg, #7b4c1c, #a56b2d);
 }
 
+.scan-card {
+  grid-column: 1 / -1;
+  min-height: 220rpx;
+  background: linear-gradient(145deg, #214b74, #2f6f9f);
+}
+
+.scan-card .work-desc {
+  padding-right: 72rpx;
+}
+
 .work-kicker {
   font-size: 20rpx;
   letter-spacing: 4rpx;

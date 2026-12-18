@@ -19,8 +19,8 @@
     >
       <view class="row-start">
         <view class="grow">
-          <view class="title ticket-no">{{item.ticket_no}}</view>
-          <view class="subtitle ticket-spec">{{item.item_name}} · {{item.item_spec || '无规格'}}</view>
+          <view class="title ticket-feature">{{item.feature_title}}</view>
+          <view class="subtitle ticket-spec">{{item.feature_subtitle || item.ticket_no}}</view>
         </view>
         <view class="chip {{item.status_class}}">{{item.status_label}}</view>
       </view>

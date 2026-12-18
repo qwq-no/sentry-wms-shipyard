@@ -1,5 +1,6 @@
 const { request } = require('../../utils/request');
 const { requireSession } = require('../../utils/session');
+const { decorateManifestPayload } = require('../../utils/inbound-scan');
 const { readDraft } = require('../../utils/workflow');
 const {
   SHORTAGE_ACTIONS,
@@ -112,9 +113,10 @@ Page({
     const data = await request({
       path: `/shipyard/inbound/manifests/${manifestId}`,
     });
+    const decorated = decorateManifestPayload(data);
     return {
-      ...data,
-      tickets: (data.tickets || []).map(decorateTicket),
+      ...decorated,
+      tickets: (decorated.tickets || []).map(decorateTicket),
     };
   },
 

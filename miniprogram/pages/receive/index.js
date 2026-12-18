@@ -1,6 +1,7 @@
 const { request } = require('../../utils/request');
 const { requireSession } = require('../../utils/session');
 const { formatBeijing } = require('../../utils/time');
+const { decorateManifest } = require('../../utils/inbound-scan');
 const {
   CATEGORY_STATUS,
   STATUS_LABELS,
@@ -70,7 +71,7 @@ Page({
       const data = await request({
         path: `/shipyard/inbound/manifests?warehouse_id=${this.data.warehouseId}`,
       });
-      const manifests = (data.manifests || []).map((item) => ({
+      const manifests = (data.manifests || []).map((item) => decorateManifest({
         ...item,
         status_label: STATUS_LABELS[item.status] || item.status,
         status_class: statusClass(item.status),

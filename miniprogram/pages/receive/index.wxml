@@ -87,8 +87,9 @@
   >
     <view class="row-start">
       <view class="grow">
-        <view class="title">{{item.manifest_no}}</view>
-        <view class="subtitle">{{item.source_file_name}}</view>
+        <view class="title feature-title">{{item.feature_title}}</view>
+        <view class="subtitle manifest-detail">{{item.manifest_no}}</view>
+        <view wx:if="{{item.source_file_name && !item.feature_fallback}}" class="subtitle manifest-file">{{item.source_file_name}}</view>
       </view>
       <view class="chip {{item.status_class}}">{{item.status_label}}</view>
     </view>

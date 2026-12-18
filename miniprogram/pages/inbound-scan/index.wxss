@@ -1,0 +1,75 @@
+.feature-title {
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.manifest-meta,
+.manifest-file {
+  word-break: break-all;
+}
+
+.manifest-file {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+}
+
+.batch-enter,
+.manifest-enter {
+  margin-top: 18rpx;
+  color: #174b70;
+  font-size: 24rpx;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx;
+  margin-bottom: 18rpx;
+}
+
+.tab {
+  padding: 20rpx 12rpx;
+  border-radius: 16rpx;
+  color: #4d6476;
+  background: #e9eef2;
+  font-size: 25rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+.tab-active {
+  color: #ffffff;
+  background: #1f5d89;
+}
+
+.picker-value {
+  min-height: 82rpx;
+  margin-top: 10rpx;
+  padding: 0 22rpx;
+  border: 1rpx solid #d6dfe6;
+  border-radius: 14rpx;
+  color: #1f2d3d;
+  background: #f9fbfc;
+  font-size: 28rpx;
+  line-height: 82rpx;
+}
+
+.form-hint {
+  margin-top: 16rpx;
+}
+
+.error-panel {
+  padding: 24rpx;
+  border: 1rpx solid #e3c9c9;
+  border-radius: 20rpx;
+  background: #ffffff;
+}
+
+.error-text {
+  margin-bottom: 16rpx;
+  color: #8a3030;
+  font-size: 26rpx;
+  line-height: 1.5;
+}

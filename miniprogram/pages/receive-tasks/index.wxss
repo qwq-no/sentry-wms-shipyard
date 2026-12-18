@@ -6,9 +6,10 @@
   word-break: break-all;
 }
 
-.ticket-card .ticket-no,
+.ticket-card .ticket-feature,
 .ticket-card .ticket-spec {
   word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .divider {

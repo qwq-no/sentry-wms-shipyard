@@ -5,6 +5,8 @@
     "pages/receive/index",
     "pages/receive-tasks/index",
     "pages/receive-work/index",
+    "pages/inbound-scan/index",
+    "pages/inbound-scan-work/index",
     "pages/outbound/index",
     "pages/outbound/task"
   ],

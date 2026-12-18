@@ -2,24 +2,31 @@ const { request } = require('../../utils/request');
 const { clearSession, requireSession, saveSession } = require('../../utils/session');
 
 const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
+const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
 const RECEIVER_WORK_FUNCTIONS = ['shipyard_receive'];
 const OUTBOUND_WORK_FUNCTIONS = ['shipyard_outbound'];
 
 function resolveWorkPermissions(session) {
   const user = (session && session.user) || {};
+  let canReceive;
+  let canOutbound;
   if (Array.isArray(user.allowed_functions)) {
-    return {
-      canReceive: user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]),
-      canOutbound: user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]),
-    };
+    canReceive = user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]);
+    canOutbound = user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]);
+  } else if (BOTH_WORK_ROLES.includes(user.role)) {
+    canReceive = true;
+    canOutbound = true;
+  } else {
+    canReceive = user.role === 'RECEIVER';
+    canOutbound = user.role === 'OUTBOUND';
   }
-  if (BOTH_WORK_ROLES.includes(user.role)) {
-    return { canReceive: true, canOutbound: true };
-  }
-  return {
-    canReceive: user.role === 'RECEIVER',
-    canOutbound: user.role === 'OUTBOUND',
-  };
+  const pageAllowed = !Array.isArray(user.allowed_pages)
+    || user.allowed_pages.includes('inbound');
+  const canInboundScan = Boolean(session && session.warehouseId)
+    && INBOUND_SCAN_ROLES.includes(user.role)
+    && pageAllowed
+    && (user.role === 'ADMIN' || canReceive);
+  return { canReceive, canOutbound, canInboundScan };
 }
 
 Page({
@@ -30,6 +37,7 @@ Page({
     warehouseName: '',
     canReceive: false,
     canOutbound: false,
+    canInboundScan: false,
   },
 
   onShow() {
@@ -41,6 +49,31 @@ Page({
       ...resolveWorkPermissions(session),
     });
     this.loadWarehouses(session);
+    this.loadPagePermissions(session);
+  },
+
+  async loadPagePermissions(session) {
+    if (!session?.user || Array.isArray(session.user.allowed_pages)) return;
+    try {
+      const data = await request({ path: '/auth/me' });
+      if (!Array.isArray(data?.allowed_pages)) return;
+      const current = this.data.session || session;
+      const next = {
+        ...current,
+        user: {
+          ...current.user,
+          allowed_pages: data.allowed_pages,
+        },
+      };
+      saveSession(next);
+      this.setData({
+        session: next,
+        ...resolveWorkPermissions(next),
+      });
+    } catch {
+      // Permission details are a best-effort refinement; the server still
+      // enforces access on every call.
+    }
   },
 
   async loadWarehouses(session) {
@@ -92,6 +125,7 @@ Page({
       warehouseName: warehouse
         ? warehouse.warehouse_name || warehouse.warehouse_code
         : '',
+      ...resolveWorkPermissions(session),
     });
   },
 
@@ -105,6 +139,18 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/receive/index' });
+  },
+
+  openInboundScan() {
+    if (!this.data.canInboundScan) {
+      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
+      return;
+    }
+    if (!this.data.warehouseId) {
+      wx.showToast({ title: '请先选择仓库', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/inbound-scan/index' });
   },
 
   openOutbound() {

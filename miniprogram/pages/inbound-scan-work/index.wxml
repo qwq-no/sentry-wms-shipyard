@@ -1,0 +1,263 @@
+<view class="page">
+  <view wx:if="{{error}}" class="error-panel">
+    <view class="error-text">{{error}}</view>
+    <button class="button-secondary" bindtap="loadBatch">重新加载</button>
+  </view>
+
+  <view wx:elif="{{loading && !batch}}" class="empty">正在读取批次…</view>
+
+  <block wx:elif="{{batch}}">
+    <view class="hero">
+      <view class="row-start">
+        <view class="grow">
+          <view class="chip">阶段 1</view>
+          <view class="hero-title batch-title">{{batch.feature_title || batch.manifest_no || batch.title}}</view>
+          <view class="hero-meta batch-meta">
+            {{batch.source_label}} · 批次 {{batch.batch_id}}
+          </view>
+          <view wx:if="{{batch.manifest_no}}" class="hero-meta batch-meta">
+            清单号 {{batch.manifest_no}}
+          </view>
+          <view wx:if="{{batch.delivery_note_no}}" class="hero-meta batch-meta">
+            送货单 {{batch.delivery_note_no}}
+          </view>
+          <view wx:if="{{batch.arrival_date}}" class="hero-meta batch-meta">
+            到货日期 {{batch.arrival_date}}
+          </view>
+        </view>
+        <view class="chip {{batch.can_scan ? 'chip-warning' : ''}}">{{batch.status_label}}</view>
+      </view>
+    </view>
+
+    <view class="notice stage-notice">
+      已扫描待确认，尚未入账。本页只做阶段 1 现场登记，不会生成正式票货、库存或异常单，也不提供最终入账按钮。
+    </view>
+
+    <view class="section-title">已登记托盘（{{batch.scan_count_text}}）</view>
+    <view wx:if="{{!scans.length}}" class="empty">还没有扫描记录，请在下方拍照登记第一托。</view>
+    <view
+      wx:for="{{scans}}"
+      wx:key="scan_id"
+      class="card scan-card"
+    >
+      <view class="row-start">
+        <view class="grow">
+          <view class="title scan-suffix">托盘 {{item.suffix_text}}</view>
+          <view wx:if="{{item.suffix_pending}}" class="pending-note">照片已留存，待补托盘后缀</view>
+          <view wx:if="{{item.ocr_text}}" class="subtitle ocr-text">{{item.ocr_text}}</view>
+        </view>
+        <view class="chip {{item.quality_class}}">{{item.quality_label}}</view>
+      </view>
+      <view class="scan-grid">
+        <view>
+          <view class="label">实际件数</view>
+          <view class="value">{{item.actual_quantity_text}}</view>
+        </view>
+        <view>
+          <view class="label">实际库位</view>
+          <view class="value scan-value">{{item.location_text}}</view>
+        </view>
+        <view>
+          <view class="label">操作人</view>
+          <view class="value scan-value">{{item.operator_text}}</view>
+        </view>
+        <view>
+          <view class="label">登记时间</view>
+          <view class="value scan-value">{{item.scanned_at_text || '—'}}</view>
+        </view>
+      </view>
+      <view class="quality-reason">来源：{{item.quality_source_text}}<text wx:if="{{item.quality_reason}}"> · 原因：{{item.quality_reason}}</text></view>
+      <view wx:if="{{item.note}}" class="quality-reason">备注：{{item.note}}</view>
+      <view class="scan-actions">
+        <button
+          class="mini-action mini-action-alt"
+          data-id="{{item.scan_id}}"
+          bindtap="previewPhoto"
+        >查看照片</button>
+        <button
+          wx:if="{{canEditScans && batch.can_scan}}"
+          class="mini-action"
+          data-id="{{item.scan_id}}"
+          bindtap="openEdit"
+          disabled="{{busy}}"
+        >修正</button>
+      </view>
+    </view>
+
+    <view wx:if="{{batch.can_scan}}" class="card">
+      <view class="title">新增扫描托盘</view>
+      <view class="subtitle">拍照后上传到阶段 1 扫描接口；OCR 结果会显示在清单中。</view>
+
+      <view class="field">
+        <view class="label">实际件数（必填，大于 0 的整数）</view>
+        <input
+          class="input"
+          type="number"
+          value="{{form.actual_quantity}}"
+          placeholder="例如 12"
+          data-field="actual_quantity"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="label">是否合格（必填）</view>
+        <view class="quality-options">
+          <view
+            class="quality-option {{form.quality_status === 'QUALIFIED' ? 'quality-option-active' : ''}}"
+            data-quality="QUALIFIED"
+            bindtap="onFormQualityTap"
+          >合格</view>
+          <view
+            class="quality-option {{form.quality_status === 'UNQUALIFIED' ? 'quality-option-danger' : ''}}"
+            data-quality="UNQUALIFIED"
+            bindtap="onFormQualityTap"
+          >不合格</view>
+        </view>
+      </view>
+
+      <view class="field">
+        <view class="label">不合格原因（不合格时必填，来源记为人工 MANUAL）</view>
+        <textarea
+          class="textarea"
+          maxlength="500"
+          value="{{form.quality_reason}}"
+          placeholder="例如：托盘变形 2 件"
+          data-field="quality_reason"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="label">托盘后缀（可选，OCR 失败时人工补录）</view>
+        <input
+          class="input"
+          maxlength="32"
+          value="{{form.tag_suffix}}"
+          placeholder="例如 1-1"
+          data-field="tag_suffix"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <view class="field">
+        <view class="label">实际库位（可选）</view>
+        <picker mode="selector" range="{{bins}}" range-key="location_path" bindchange="onFormBinChange">
+          <view class="picker-value">{{form.bin_path || (binsLoading ? '正在读取库位…' : '不指定库位')}}</view>
+        </picker>
+        <button
+          wx:if="{{form.bin_path}}"
+          class="mini-action mini-action-alt clear-bin"
+          bindtap="clearFormBin"
+        >清除库位</button>
+      </view>
+
+      <view class="field">
+        <view class="label">备注（可选）</view>
+        <textarea
+          class="textarea"
+          maxlength="500"
+          value="{{form.note}}"
+          placeholder="现场补充说明"
+          data-field="note"
+          bindinput="onFormInput"
+        />
+      </view>
+
+      <button
+        class="button-primary"
+        loading="{{busy}}"
+        disabled="{{busy || !batch.can_scan}}"
+        data-source="camera"
+        bindtap="chooseScanPhoto"
+      >拍照并登记</button>
+      <button
+        class="button-secondary"
+        disabled="{{busy || !batch.can_scan}}"
+        data-source="album"
+        bindtap="chooseScanPhoto"
+      >从相册选择并登记</button>
+    </view>
+    <view wx:else class="notice">当前批次不可继续登记（可能已作废或已入账）。</view>
+
+    <view wx:if="{{editVisible}}" class="sheet-mask" bindtap="closeEdit">
+      <view class="sheet" catchtap="noop">
+        <view class="sheet-title">修正扫描记录</view>
+        <view class="sheet-subtitle">阶段 1 修正由主管/管理员操作，会写入审计。</view>
+        <view class="field">
+          <view class="label">实际件数</view>
+          <input
+            class="input"
+            type="number"
+            value="{{editForm.actual_quantity}}"
+            data-field="actual_quantity"
+            bindinput="onEditInput"
+          />
+        </view>
+        <view class="field">
+          <view class="label">是否合格</view>
+          <view class="quality-options">
+            <view
+              class="quality-option {{editForm.quality_status === 'QUALIFIED' ? 'quality-option-active' : ''}}"
+              data-quality="QUALIFIED"
+              bindtap="onEditQualityTap"
+            >合格</view>
+            <view
+              class="quality-option {{editForm.quality_status === 'UNQUALIFIED' ? 'quality-option-danger' : ''}}"
+              data-quality="UNQUALIFIED"
+              bindtap="onEditQualityTap"
+            >不合格</view>
+          </view>
+        </view>
+        <view class="field">
+          <view class="label">不合格原因（不合格时必填）</view>
+          <textarea
+            class="textarea"
+            maxlength="500"
+            value="{{editForm.quality_reason}}"
+            data-field="quality_reason"
+            bindinput="onEditInput"
+          />
+        </view>
+        <view class="field">
+          <view class="label">托盘后缀</view>
+          <input
+            class="input"
+            maxlength="32"
+            value="{{editForm.tag_suffix}}"
+            data-field="tag_suffix"
+            bindinput="onEditInput"
+          />
+        </view>
+        <view class="field">
+          <view class="label">实际库位</view>
+          <picker mode="selector" range="{{bins}}" range-key="location_path" bindchange="onEditBinChange">
+            <view class="picker-value">{{editForm.bin_path || '不指定库位'}}</view>
+          </picker>
+          <button
+            wx:if="{{editForm.bin_path}}"
+            class="mini-action mini-action-alt clear-bin"
+            bindtap="clearEditBin"
+          >清除库位</button>
+        </view>
+        <view class="field">
+          <view class="label">备注</view>
+          <textarea
+            class="textarea"
+            maxlength="500"
+            value="{{editForm.note}}"
+            data-field="note"
+            bindinput="onEditInput"
+          />
+        </view>
+        <button
+          class="button-primary"
+          loading="{{busy}}"
+          disabled="{{busy}}"
+          bindtap="submitEdit"
+        >保存修正</button>
+        <button class="button-secondary" bindtap="closeEdit" disabled="{{busy}}">取消</button>
+      </view>
+    </view>
+  </block>
+</view>

@@ -27,7 +27,13 @@
   </view>
 
   <view class="section-title">现场作业</view>
-  <view class="work-grid" wx:if="{{canReceive || canOutbound}}">
+  <view class="work-grid" wx:if="{{canReceive || canOutbound || canInboundScan}}">
+    <view class="work-card scan-card" wx:if="{{canInboundScan}}" bindtap="openInboundScan">
+      <view class="work-kicker">STAGE 1 · INBOUND</view>
+      <view class="work-title">入库扫描登记</view>
+      <view class="work-desc">逐托登记实际件数、质量与照片，已扫描待确认、尚未入账</view>
+      <view class="work-arrow">→</view>
+    </view>
     <view class="work-card receive-card" wx:if="{{canReceive}}" bindtap="openReceive">
       <view class="work-kicker">INBOUND</view>
       <view class="work-title">收货任务</view>
@@ -41,7 +47,7 @@
       <view class="work-arrow">→</view>
     </view>
   </view>
-  <view class="empty" wx:if="{{!canReceive && !canOutbound}}">
+  <view class="empty" wx:if="{{!canReceive && !canOutbound && !canInboundScan}}">
     当前账号暂无现场作业权限，请联系主管分配权限。
   </view>
 

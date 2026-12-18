@@ -1,0 +1,102 @@
+<view class="page">
+  <view class="hero">
+    <view class="chip">STAGE 1</view>
+    <view class="hero-title">入库扫描登记</view>
+    <view class="hero-meta">按到货清单或送货单建立批次，逐托登记照片、实际件数与质量。</view>
+  </view>
+
+  <view class="notice">
+    阶段 1 只做现场扫描登记：已扫描待确认，尚未入账。不会生成正式票货、库存或异常单。
+  </view>
+
+  <view class="section-title">进行中的批次</view>
+  <view wx:if="{{loading && !batches.length}}" class="empty">正在读取批次…</view>
+  <view wx:elif="{{!batches.length}}" class="empty">暂无进行中的登记批次</view>
+  <view
+    wx:for="{{batches}}"
+    wx:key="batch_id"
+    class="card batch-card"
+    data-id="{{item.batch_id}}"
+    bindtap="onBatchTap"
+  >
+    <view class="row-start">
+      <view class="grow">
+        <view class="title feature-title">{{item.title}}</view>
+        <view class="subtitle">已扫描 {{item.scan_count_text}} 托 · {{item.created_at_text}}</view>
+      </view>
+      <view class="chip">{{item.source_label}}</view>
+    </view>
+    <view class="batch-enter">进入批次继续登记 ›</view>
+  </view>
+
+  <view class="section-title">登记入口</view>
+  <view class="tabs">
+    <view
+      class="tab {{tab === 'manifest' ? 'tab-active' : ''}}"
+      data-tab="manifest"
+      bindtap="onTabTap"
+    >选择到货清单</view>
+    <view
+      class="tab {{tab === 'no_ticket' ? 'tab-active' : ''}}"
+      data-tab="no_ticket"
+      bindtap="onTabTap"
+    >新建无票批次</view>
+  </view>
+
+  <block wx:if="{{tab === 'manifest'}}">
+    <view wx:if="{{error}}" class="error-panel">
+      <view class="error-text">{{error}}</view>
+      <button class="button-secondary" bindtap="loadData">重新加载</button>
+    </view>
+    <view wx:elif="{{loading && !manifests.length}}" class="empty">正在读取到货清单…</view>
+    <view wx:elif="{{!manifests.length}}" class="empty">当前仓库没有可登记的到货清单</view>
+    <view
+      wx:for="{{manifests}}"
+      wx:key="manifest_id"
+      class="card manifest-card"
+      data-id="{{item.manifest_id}}"
+      bindtap="onManifestTap"
+    >
+      <view class="row-start">
+        <view class="grow">
+          <view class="title feature-title">{{item.feature_title}}</view>
+          <view class="subtitle manifest-meta">{{item.manifest_no}}</view>
+          <view wx:if="{{item.source_file_name && !item.feature_fallback}}" class="subtitle manifest-file">{{item.source_file_name}}</view>
+        </view>
+        <view class="chip {{item.open_batch_id ? 'chip-warning' : ''}}">{{item.open_batch_id ? '继续' : '待登记'}}</view>
+      </view>
+      <view wx:if="{{item.open_batch_id}}" class="manifest-enter">已扫描 {{item.open_batch_count_text}} 托 · 继续登记 ›</view>
+      <view wx:else class="manifest-enter">按该清单建立批次并开始扫描 ›</view>
+    </view>
+  </block>
+
+  <block wx:elif="{{tab === 'no_ticket'}}">
+    <view class="card">
+      <view class="title">无票批次</view>
+      <view class="subtitle">没有可关联的到货清单时，按送货单或现场批次单独登记托盘。</view>
+      <view class="field">
+        <view class="label">送货单号（可选）</view>
+        <input
+          class="input"
+          maxlength="128"
+          value="{{noTicketDeliveryNote}}"
+          placeholder="例如 送货单-20261231"
+          bindinput="onNoTicketDeliveryInput"
+        />
+      </view>
+      <view class="field">
+        <view class="label">到货日期（可选）</view>
+        <picker mode="date" value="{{noTicketArrivalDate}}" bindchange="onNoTicketArrivalChange">
+          <view class="picker-value">{{noTicketArrivalDate || '选择到货日期'}}</view>
+        </picker>
+      </view>
+      <button
+        class="button-primary"
+        loading="{{busy}}"
+        disabled="{{busy || !warehouseId}}"
+        bindtap="createNoTicketBatch"
+      >建立无票批次</button>
+      <view class="subtitle form-hint">同一送货单号已有进行中批次时会直接进入，不重复新建。</view>
+    </view>
+  </block>
+</view>
