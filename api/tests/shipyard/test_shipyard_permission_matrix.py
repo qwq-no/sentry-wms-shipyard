@@ -92,6 +92,13 @@ def test_every_shipyard_route_requires_a_page_permission(client, auth_headers):
                 method,
                 manager_without_shipyard_page,
             )
+            if route == "/api/shipyard/inbound/ticket-status":
+                # B103: the read-only status query is role+warehouse scoped and
+                # deliberately does not require the inventory page key. Without
+                # warehouse_id it reaches its validation handler (400), not the
+                # page-key guard (403).
+                assert response.status_code == 400, response.get_json()
+                continue
             assert response.status_code == 403, (
                 route,
                 method,

@@ -363,3 +363,15 @@ class InboundScanStateError(ShipyardStateError):
     """Stage 1 scan cannot be changed once its batch is void/frozen (B101)."""
 
     code = "inbound_scan_state_conflict"
+
+
+class InboundBatchFinalizedError(ShipyardStateError):
+    """Batch was already finalized; assignment cannot change it (B103)."""
+
+    code = "inbound_batch_finalized"
+
+
+class InvalidWarehouseError(ShipyardValidationError):
+    """Read-only ticket-status query received a missing/inactive warehouse."""
+
+    code = "invalid_warehouse_id"

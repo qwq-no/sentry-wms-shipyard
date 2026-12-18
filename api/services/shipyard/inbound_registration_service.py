@@ -25,6 +25,7 @@ from constants import (
     SHIPYARD_LABEL_RECOGNITION_MATCHED,
     SHIPYARD_LABEL_RECOGNITION_NEEDS_REVIEW,
     SHIPYARD_PHOTO_PALLET,
+    SHIPYARD_RECEIPT_BATCH_FINALIZED,
     SHIPYARD_RECEIPT_BATCH_OPEN,
     SHIPYARD_RECEIPT_BATCH_SOURCE_MANIFEST,
     SHIPYARD_RECEIPT_BATCH_SOURCE_NO_TICKET,
@@ -73,14 +74,26 @@ _SCAN_SELECT = """
            s.tag_suffix, s.actual_quantity, s.quality_status,
            s.quality_reason, s.quality_source, s.photo_id,
            s.recognition_id, s.scanned_by, s.scanned_at,
-           s.physical_bin_id, s.status, s.note,
+           s.physical_bin_id, s.status, s.note, s.allocation_type,
            r.status AS recognition_status,
            r.error_code AS recognition_error_code,
            r.error_message AS recognition_error_message,
-           r.fields AS recognition_fields
+           r.fields AS recognition_fields,
+           ph.file_name AS photo_file_name,
+           ph.content_type AS photo_content_type,
+           ph.file_size AS photo_file_size,
+           b.bin_code AS physical_bin_code,
+           z.zone_code AS physical_zone_code,
+           z.zone_name AS physical_zone_name
       FROM shipyard_inbound_scan_pallets s
       JOIN shipyard_label_recognitions r
         ON r.recognition_id = s.recognition_id
+      LEFT JOIN shipyard_photos ph
+        ON ph.photo_id = s.photo_id
+      LEFT JOIN bins b
+        ON b.bin_id = s.physical_bin_id
+      LEFT JOIN zones z
+        ON z.zone_id = b.zone_id
 """
 
 
@@ -90,6 +103,13 @@ def _iso(value: Any) -> str | None:
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return str(value)
+
+
+def _location_path(zone_code: Any, bin_code: Any) -> str | None:
+    parts = [str(value).strip() for value in (zone_code, bin_code) if value]
+    if not parts:
+        return None
+    return " / ".join(dict.fromkeys(parts))
 
 
 def _check_warehouse(db, warehouse_id: int) -> None:
@@ -178,7 +198,12 @@ def _require_active_bin(db, *, warehouse_id: int, bin_id: int | None) -> None:
         )
 
 
-def _batch_payload(row, *, scan_pallets: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _batch_payload(
+    row,
+    *,
+    scan_pallets: list[dict[str, Any]] | None = None,
+    finalization_result: Any = None,
+) -> dict[str, Any]:
     payload = {
         "batch_id": str(row.batch_id),
         "warehouse_id": row.warehouse_id,
@@ -191,9 +216,14 @@ def _batch_payload(row, *, scan_pallets: list[dict[str, Any]] | None = None) -> 
         "created_by": row.created_by,
         "created_at": _iso(row.created_at),
         "scan_pallet_count": int(row.scan_pallet_count),
+        "finalized": row.status == SHIPYARD_RECEIPT_BATCH_FINALIZED,
+        "finalized_at": _iso(row.finalized_at),
+        "finalized_by": row.finalized_by,
     }
     if scan_pallets is not None:
         payload["scan_pallets"] = scan_pallets
+    if finalization_result is not None:
+        payload["finalization_result"] = finalization_result
     return payload
 
 
@@ -222,6 +252,26 @@ def _scan_payload(row) -> dict[str, Any]:
         "recognition_fields": dict(row.recognition_fields or {}),
         "recognition_error": error,
         "physical_bin_id": row.physical_bin_id,
+        "physical_bin_code": row.physical_bin_code,
+        "physical_location_path": _location_path(
+            row.physical_zone_code, row.physical_bin_code
+        ),
+        "photo_url": f"/api/shipyard/photos/{row.photo_id}",
+        "photo": {
+            "photo_id": str(row.photo_id),
+            "file_name": row.photo_file_name,
+            "content_type": row.photo_content_type,
+            "file_size": (
+                int(row.photo_file_size)
+                if row.photo_file_size is not None
+                else None
+            ),
+            "url": f"/api/shipyard/photos/{row.photo_id}",
+        },
+        "allocation_type": row.allocation_type,
+        "assignment_status": (
+            "ASSIGNED" if row.allocation_type is not None else "UNASSIGNED"
+        ),
         "status": row.status,
         "note": row.note,
         "scanned_by": row.scanned_by,
@@ -234,6 +284,7 @@ def _batch_select(where_clause: str, *, for_update: bool = False) -> str:
     return f"""
         SELECT b.batch_id, b.warehouse_id, b.manifest_id, b.source, b.status,
                b.delivery_note_no, b.arrival_date, b.created_by, b.created_at,
+               b.finalized_at, b.finalized_by, b.finalization_result,
                m.manifest_no,
                (
                    SELECT COUNT(*)
@@ -283,6 +334,13 @@ def _scan_row(db, *, scan_id: str):
         {"scan_id": scan_id},
     ).fetchone()
     return row
+
+
+def load_scan_payload(db, *, scan_id: str) -> dict[str, Any] | None:
+    """Return the shared scan payload (used by stage 1 and stage 2 APIs)."""
+
+    row = _scan_row(db, scan_id=scan_id)
+    return _scan_payload(row) if row is not None else None
 
 
 def create_receipt_batch(
@@ -414,7 +472,11 @@ def get_receipt_batch(db, *, batch_id: str) -> dict[str, Any]:
     row = _load_batch_row(db, batch_id=batch_id)
     scans = _scan_rows(db, batch_id=batch_id)
     return {
-        "batch": _batch_payload(row, scan_pallets=scans),
+        "batch": _batch_payload(
+            row,
+            scan_pallets=scans,
+            finalization_result=row.finalization_result,
+        ),
         "scan_pallets": scans,
     }
 

@@ -868,3 +868,42 @@ class UpdateInboundScanPalletRequest(BaseModel):
         if not self.model_fields_set:
             raise ValueError("至少提供一个要修改的字段")
         return self
+
+
+class AssignInboundScanPalletRequest(BaseModel):
+    """Stage 2 allocation/classification for one scan pallet (B103).
+
+    Only supplied keys change. ``allocation_type`` must be NORMAL, OVER or
+    NO_TICKET; NORMAL/OVER require ``ticket_id`` and NO_TICKET clears it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_id: UUID | None = None
+    allocation_type: Literal["NORMAL", "OVER", "NO_TICKET"] | None = None
+    quality_status: Literal["QUALIFIED", "UNQUALIFIED"] | None = None
+    quality_reason: str | None = Field(None, max_length=500)
+    actual_quantity: int | None = Field(None, gt=0)
+    physical_bin_id: int | None = Field(None, gt=0)
+    note: str | None = Field(None, max_length=500)
+    change_reason: str | None = Field(None, max_length=500)
+
+    @field_validator(
+        "quality_reason",
+        "note",
+        "change_reason",
+    )
+    @classmethod
+    def strip_optional_stage2_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.model_fields_set:
+            raise ValueError("至少提供一个要修改的字段")
+        if "allocation_type" in self.model_fields_set and self.allocation_type is None:
+            raise ValueError("allocation_type 不能为空")
+        return self

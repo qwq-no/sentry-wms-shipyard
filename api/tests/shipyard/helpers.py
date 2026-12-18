@@ -50,6 +50,7 @@ def ensure_outbound_schema():
             "104_shipyard_photo_governance.sql",
             "105_shipyard_outbound_handovers.sql",
             "109_shipyard_inbound_scan_registration.sql",
+            "110_shipyard_inbound_assignment_finalization.sql",
         ):
             cursor.execute((migrations / name).read_text(encoding="utf-8"))
     finally:
