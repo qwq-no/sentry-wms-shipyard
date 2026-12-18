@@ -354,10 +354,10 @@ index 15ba12f..ffc4c77 100644
 +    code = "inbound_scan_state_conflict"
 diff --git a/api/services/shipyard/inbound_registration_service.py b/api/services/shipyard/inbound_registration_service.py
 new file mode 100644
-index 0000000..d1bdf63
+index 0000000..7def5d6
 --- /dev/null
 +++ b/api/services/shipyard/inbound_registration_service.py
-@@ -0,0 +1,820 @@
+@@ -0,0 +1,831 @@
 +"""Inbound stage 1: receipt batches and unassigned scan pallets (B101).
 +
 +This module records what arrived and was scanned in the warehouse. It never
@@ -1161,6 +1161,17 @@ index 0000000..d1bdf63
 +        ),
 +        {**new_values, "scan_id": scan_id, "batch_id": batch_id},
 +    )
++    if "tag_suffix" in provided:
++        db.execute(
++            text(
++                """
++                UPDATE shipyard_photos
++                   SET tag_suffix = :tag_suffix
++                 WHERE photo_id = :photo_id
++                """
++            ),
++            {"tag_suffix": new_values["tag_suffix"], "photo_id": row.photo_id},
++        )
 +    write_audit_log(
 +        db,
 +        action_type=ACTION_SHIPYARD_INBOUND_SCAN_UPDATED,
@@ -1333,16 +1344,18 @@ index 596aa71..22509be 100644
      finally:
 diff --git a/api/tests/shipyard/test_inbound_scan_registration.py b/api/tests/shipyard/test_inbound_scan_registration.py
 new file mode 100644
-index 0000000..daf36ce
+index 0000000..1f9faee
 --- /dev/null
 +++ b/api/tests/shipyard/test_inbound_scan_registration.py
-@@ -0,0 +1,633 @@
+@@ -0,0 +1,778 @@
 +"""Inbound stage 1 receipt batches and scan pallets (B101)."""
 +
 +from __future__ import annotations
 +
 +import uuid
 +from io import BytesIO
++
++import pytest
 +
 +from db_test_context import get_raw_connection
 +from services.shipyard.label_ocr import LabelOcrResult
@@ -1353,11 +1366,25 @@ index 0000000..daf36ce
 +    confirm_manifest,
 +    create_binding,
 +    create_zone_mapping,
++    ensure_outbound_schema,
 +    manifest_bytes,
 +    upload_manifest,
 +)
 +
 +BATCHES_URL = "/api/shipyard/inbound/receipt-batches"
++
++
++@pytest.fixture(autouse=True, scope="module")
++def _current_inbound_schema():
++    """Restore the shipped schema before this module runs.
++
++    Other modules re-apply historical migrations (105 resets the photo anchor),
++    and the shared test database makes test order observable. Re-running the
++    current migrations here keeps stage 1 tests independent of that order.
++    """
++
++    ensure_outbound_schema()
++    yield
 +
 +
 +def _execute(sql, params=None):
@@ -1686,6 +1713,12 @@ index 0000000..daf36ce
 +    # OCR evidence keeps its own FAILED status; the scan is now manually filled.
 +    assert corrected["recognition_status"] == "FAILED"
 +
++    synced_photo = _sql_one(
++        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
++        (scan["photo_id"],),
++    )
++    assert synced_photo[0] == "3-1"
++
 +    audit = _sql_one(
 +        """
 +        SELECT COUNT(*)
@@ -1970,6 +2003,147 @@ index 0000000..daf36ce
 +    )
 +    assert unknown_batch.status_code == 404
 +    assert unknown_batch.get_json()["error"] == "warehouse_not_found"
++
++
++def test_scan_suffix_leading_zeros_and_correction_syncs_photo(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    response = _create_batch(client, auth_headers, source="NO_TICKET")
++    assert response.status_code == 201, response.get_json()
++    batch_id = response.get_json()["batch"]["batch_id"]
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("1-1"),
++    )
++
++    # Shared tag-suffix normalization keeps leading zeros, so the scan table
++    # constraint must accept the same spelling instead of returning 409.
++    created = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=2,
++        quality_status="QUALIFIED",
++        tag_suffix="01-01",
++    )
++    assert created.status_code == 201, created.get_json()
++    scan = created.get_json()["scan_pallet"]
++    assert scan["tag_suffix"] == "01-01"
++    photo = _sql_one(
++        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
++        (scan["photo_id"],),
++    )
++    assert photo[0] == "01-01"
++
++    corrected = client.patch(
++        f"{_scan_url(batch_id)}/{scan['scan_id']}",
++        json={"tag_suffix": "02-03"},
++        headers=auth_headers,
++    )
++    assert corrected.status_code == 200, corrected.get_json()
++    assert corrected.get_json()["scan_pallet"]["tag_suffix"] == "02-03"
++    photo = _sql_one(
++        "SELECT tag_suffix FROM shipyard_photos WHERE photo_id = %s",
++        (scan["photo_id"],),
++    )
++    assert photo[0] == "02-03"
++
++
++def test_scan_ticket_id_must_belong_to_batch_manifest(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    manifest_a, confirmed_a = _prepare_manifest(client, auth_headers, "H101C")
++    _manifest_b, confirmed_b = _prepare_manifest(client, auth_headers, "H101D")
++    ticket_a = confirmed_a["tickets"][0]["ticket_id"]
++    ticket_b = confirmed_b["tickets"][0]["ticket_id"]
++    batch_response = _create_batch(
++        client,
++        auth_headers,
++        manifest_id=manifest_a,
++    )
++    assert batch_response.status_code == 201, batch_response.get_json()
++    batch_id = batch_response.get_json()["batch"]["batch_id"]
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("1-1"),
++    )
++
++    wrong_manifest = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        ticket_id=ticket_b,
++    )
++    assert wrong_manifest.status_code == 400
++    wrong_body = wrong_manifest.get_json()
++    assert wrong_body["error"] == "shipyard_validation_error"
++    assert wrong_body["ticket_id"] == ticket_b
++    assert wrong_body["manifest_id"] == manifest_a
++
++    missing_ticket = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        ticket_id=str(uuid.uuid4()),
++    )
++    assert missing_ticket.status_code == 404
++    assert missing_ticket.get_json()["error"] == "ticket_not_found"
++
++    no_ticket_batch_response = _create_batch(client, auth_headers)
++    assert no_ticket_batch_response.status_code == 201, (
++        no_ticket_batch_response.get_json()
++    )
++    no_ticket_batch_id = no_ticket_batch_response.get_json()["batch"]["batch_id"]
++    ticket_on_no_ticket = _upload_scan(
++        client,
++        auth_headers,
++        no_ticket_batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        ticket_id=ticket_a,
++    )
++    assert ticket_on_no_ticket.status_code == 400
++    assert ticket_on_no_ticket.get_json()["error"] == "shipyard_validation_error"
++    assert ticket_on_no_ticket.get_json()["ticket_id"] == ticket_a
++
++    valid = _upload_scan(
++        client,
++        auth_headers,
++        batch_id,
++        actual_quantity=1,
++        quality_status="QUALIFIED",
++        ticket_id=ticket_a,
++    )
++    assert valid.status_code == 201, valid.get_json()
++    assert valid.get_json()["scan_pallet"]["ticket_id"] == ticket_a
+diff --git a/api/tests/shipyard/test_outbound_handovers.py b/api/tests/shipyard/test_outbound_handovers.py
+index 2e2a9df..61b12c7 100644
+--- a/api/tests/shipyard/test_outbound_handovers.py
++++ b/api/tests/shipyard/test_outbound_handovers.py
+@@ -70,7 +70,12 @@ def _current_handover_schema():
+     would be undone by that test; a module-scoped fixture runs after it.
+     """
+     _apply_migration()
+-    yield
++    try:
++        yield
++    finally:
++        # Leave the shared database on the current schema after this module;
++        # migration 105 alone restores the old photo anchor definition.
++        ensure_outbound_schema()
+ 
+ 
+ def _sql(query, params=None):
 diff --git a/api/tests/test_109_shipyard_inbound_scan_registration_migration.py b/api/tests/test_109_shipyard_inbound_scan_registration_migration.py
 new file mode 100644
 index 0000000..96d6762
@@ -2086,10 +2260,10 @@ index 0000000..96d6762
 +    assert "shipyard_photos_receipt_batch_immutable" in schema
 diff --git a/db/migrations/109_shipyard_inbound_scan_registration.sql b/db/migrations/109_shipyard_inbound_scan_registration.sql
 new file mode 100644
-index 0000000..bdddc07
+index 0000000..410c764
 --- /dev/null
 +++ b/db/migrations/109_shipyard_inbound_scan_registration.sql
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,179 @@
 +-- 109: inbound stage 1 scan batches and unassigned pallet registration (B101).
 +--
 +-- Stage 1 records what was physically scanned before any ticket/pallet/inventory
@@ -2177,7 +2351,10 @@ index 0000000..bdddc07
 +    CONSTRAINT shipyard_inbound_scan_quality_reason
 +        CHECK (quality_reason IS NULL OR btrim(quality_reason) <> ''),
 +    CONSTRAINT shipyard_inbound_scan_tag_suffix
-+        CHECK (tag_suffix IS NULL OR tag_suffix ~ '^[1-9][0-9]*-[1-9][0-9]*$'),
++        CHECK (
++            tag_suffix IS NULL
++            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
++        ),
 +    CONSTRAINT shipyard_inbound_scan_status
 +        CHECK (status IN ('SCANNED', 'VOID')),
 +    CONSTRAINT shipyard_inbound_scan_scanned_by
@@ -2195,6 +2372,20 @@ index 0000000..bdddc07
 +CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_scan_pallet_suffix
 +    ON shipyard_inbound_scan_pallets (warehouse_id, tag_suffix)
 +    WHERE tag_suffix IS NOT NULL;
++
++-- Keep an already-created table in sync with the shared tag-suffix
++-- normalizer, which keeps leading zeros but requires both parts to be > 0.
++DO $$
++BEGIN
++    ALTER TABLE shipyard_inbound_scan_pallets
++        DROP CONSTRAINT IF EXISTS shipyard_inbound_scan_tag_suffix;
++    ALTER TABLE shipyard_inbound_scan_pallets
++        ADD CONSTRAINT shipyard_inbound_scan_tag_suffix
++        CHECK (
++            tag_suffix IS NULL
++            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
++        );
++END $$;
 +
 +-- B101: no-ticket OCR evidence. The recognition no longer requires a cargo
 +-- ticket; scan pallets carry the explicit link through recognition_id.
@@ -2253,10 +2444,10 @@ index 0000000..bdddc07
 +
 +COMMIT;
 diff --git a/db/schema.sql b/db/schema.sql
-index 335d809..70d3c23 100644
+index 335d809..fe95211 100644
 --- a/db/schema.sql
 +++ b/db/schema.sql
-@@ -3770,3 +3770,145 @@ COMMENT ON COLUMN shipyard_label_mismatches.recognition_id IS
+@@ -3770,3 +3770,160 @@ COMMENT ON COLUMN shipyard_label_mismatches.recognition_id IS
      'D-47：产生本次比对的识别记录';
  COMMENT ON INDEX uq_shipyard_label_mismatch_photo IS
      'D-47：同一张照片只记一条错件（部分唯一索引）';
@@ -2333,7 +2524,10 @@ index 335d809..70d3c23 100644
 +    CONSTRAINT shipyard_inbound_scan_quality_reason
 +        CHECK (quality_reason IS NULL OR btrim(quality_reason) <> ''),
 +    CONSTRAINT shipyard_inbound_scan_tag_suffix
-+        CHECK (tag_suffix IS NULL OR tag_suffix ~ '^[1-9][0-9]*-[1-9][0-9]*$'),
++        CHECK (
++            tag_suffix IS NULL
++            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
++        ),
 +    CONSTRAINT shipyard_inbound_scan_status
 +        CHECK (status IN ('SCANNED', 'VOID')),
 +    CONSTRAINT shipyard_inbound_scan_scanned_by
@@ -2351,6 +2545,18 @@ index 335d809..70d3c23 100644
 +CREATE INDEX IF NOT EXISTS ix_shipyard_inbound_scan_pallet_suffix
 +    ON shipyard_inbound_scan_pallets (warehouse_id, tag_suffix)
 +    WHERE tag_suffix IS NOT NULL;
++
++DO $$
++BEGIN
++    ALTER TABLE shipyard_inbound_scan_pallets
++        DROP CONSTRAINT IF EXISTS shipyard_inbound_scan_tag_suffix;
++    ALTER TABLE shipyard_inbound_scan_pallets
++        ADD CONSTRAINT shipyard_inbound_scan_tag_suffix
++        CHECK (
++            tag_suffix IS NULL
++            OR tag_suffix ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'
++        );
++END $$;
 +
 +ALTER TABLE shipyard_label_recognitions
 +    ALTER COLUMN ticket_id DROP NOT NULL;

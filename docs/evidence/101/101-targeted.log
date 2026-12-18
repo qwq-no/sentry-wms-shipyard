@@ -1,16 +1,2 @@
-============================= test session starts ==============================
-platform linux -- Python 3.11.18, pytest-9.0.3, pluggy-1.7.0 -- /usr/local/bin/python
-cachedir: .pytest_cache
-rootdir: /app
-plugins: cov-7.1.0
-collecting ... collected 7 items
-
-tests/test_109_shipyard_inbound_scan_registration_migration.py::test_scan_registration_schema_is_added_and_idempotent PASSED [ 14%]
-tests/test_109_shipyard_inbound_scan_registration_migration.py::test_schema_sql_mirrors_migration_109 PASSED [ 28%]
-tests/shipyard/test_inbound_scan_registration.py::test_scan_ocr_success_saves_photo_recognition_and_no_ticket_writes PASSED [ 42%]
-tests/shipyard/test_inbound_scan_registration.py::test_scan_ocr_failure_is_saved_then_manually_corrected PASSED [ 57%]
-tests/shipyard/test_inbound_scan_registration.py::test_batches_filter_detail_and_manifest_feature_summary PASSED [ 71%]
-tests/shipyard/test_inbound_scan_registration.py::test_scan_registration_permissions_and_cross_warehouse PASSED [ 85%]
-tests/shipyard/test_inbound_scan_registration.py::test_scan_registration_rejects_invalid_fields PASSED [100%]
-
-============================== 7 passed in 8.85s ===============================
+.........                                                                [100%]
+9 passed in 9.12s

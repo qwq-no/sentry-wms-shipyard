@@ -1,20 +1,21 @@
-758a0ce feat(shipyard): 新增入库阶段1扫描批次与托盘登记（B101）
+1c2c5bd fix(shipyard): 修复入库扫描迁移一致性与测试顺序（B101）
  api/constants.py                                   |  13 +
  api/routes/shipyard/__init__.py                    |   1 +
  api/routes/shipyard/receipt_batches.py             | 200 +++++
  api/schemas/shipyard.py                            |  71 ++
  api/services/shipyard/errors.py                    |  18 +
- .../shipyard/inbound_registration_service.py       | 820 +++++++++++++++++++++
+ .../shipyard/inbound_registration_service.py       | 831 +++++++++++++++++++++
  api/services/shipyard/label_recognition_service.py |   8 +-
  api/services/shipyard/manifest_service.py          |  42 +-
  api/services/shipyard/receipt_service.py           |   2 +-
  api/tests/conftest.py                              |   3 +
  api/tests/shipyard/helpers.py                      |   1 +
- .../shipyard/test_inbound_scan_registration.py     | 633 ++++++++++++++++
+ .../shipyard/test_inbound_scan_registration.py     | 778 +++++++++++++++++++
+ api/tests/shipyard/test_outbound_handovers.py      |   7 +-
  ...shipyard_inbound_scan_registration_migration.py | 108 +++
- .../109_shipyard_inbound_scan_registration.sql     | 162 ++++
- db/schema.sql                                      | 142 ++++
- 15 files changed, 2219 insertions(+), 5 deletions(-)
+ .../109_shipyard_inbound_scan_registration.sql     | 179 +++++
+ db/schema.sql                                      | 157 ++++
+ 16 files changed, 2413 insertions(+), 6 deletions(-)
 M	api/constants.py
 M	api/routes/shipyard/__init__.py
 A	api/routes/shipyard/receipt_batches.py
@@ -27,6 +28,7 @@ M	api/services/shipyard/receipt_service.py
 M	api/tests/conftest.py
 M	api/tests/shipyard/helpers.py
 A	api/tests/shipyard/test_inbound_scan_registration.py
+M	api/tests/shipyard/test_outbound_handovers.py
 A	api/tests/test_109_shipyard_inbound_scan_registration_migration.py
 A	db/migrations/109_shipyard_inbound_scan_registration.sql
 M	db/schema.sql

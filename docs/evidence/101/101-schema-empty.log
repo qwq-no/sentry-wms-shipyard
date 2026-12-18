@@ -1,4 +1,5 @@
-schema.sql applied to empty database sentry_schema_101: exit=0
+schema.sql applied to empty database sentry_schema_b101_fix_20261218165022: exit=0
 tables=101
 new_table_columns=25
 label_recognitions.ticket_id.nullable=YES
+scan_tag_suffix_constraint=CHECK (((tag_suffix IS NULL) OR ((tag_suffix)::text ~ '^[0-9]*[1-9][0-9]*-[0-9]*[1-9][0-9]*$'::text)))

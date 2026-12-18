@@ -1,9 +1,23 @@
 B101 入库阶段 1 扫描批次与托盘登记 —— 证据摘要
 
 代码提交：758a0ce feat(shipyard): 新增入库阶段1扫描批次与托盘登记（B101）
+修复提交：1c2c5bd fix(shipyard): 修复入库扫描迁移一致性与测试顺序（B101）
 迁移：109（接在 108 后）
 
-一、接口
+一、验收退回修复
+1. 测试隔离：B101 测试模块增加 autouse fixture，运行前重放当前迁移（含 109）；
+   签收测试模块 teardown 重放当前 schema，避免历史迁移 105 把
+   shipyard_photo_anchor 改回旧定义。先跑 test_outbound_handovers.py 再跑
+   test_inbound_scan_registration.py：26 passed（17.85 s）。
+2. 后缀约束：迁移 109 / schema.sql 的 shipyard_inbound_scan_tag_suffix 与共享
+   normalize_tag_suffix 对齐，允许前导零且两段均需 > 0；并以
+   DROP/ADD CONSTRAINT 幂等更新已建表。
+3. 修正同步：主管/管理员修正 tag_suffix 时同事务更新
+   shipyard_photos.tag_suffix（含 OCR 失败后的手工补录及后续改后缀）。
+4. 定向用例：新增前导零后缀+照片同步用例，以及 ticket_id 错误清单/无票批次/
+   不存在/有效关联用例。
+
+二、接口
 1. POST /api/shipyard/inbound/receipt-batches
    请求 JSON：warehouse_id、manifest_id 或 source=NO_TICKET、delivery_note_no、arrival_date
    201 返回：{"batch": {...}}
@@ -20,7 +34,7 @@ B101 入库阶段 1 扫描批次与托盘登记 —— 证据摘要
    tag_suffix、physical_bin_id、note（至少一项）
    200 返回：{"scan_pallet": {...}}
 
-二、字段口径
+三、字段口径
 - 批次：batch_id、warehouse_id、manifest_id、manifest_no、source（MANIFEST/NO_TICKET）、
   status（OPEN/VOID）、delivery_note_no、arrival_date、created_by、created_at、
   scan_pallet_count。
@@ -37,7 +51,7 @@ B101 入库阶段 1 扫描批次与托盘登记 —— 证据摘要
   shipyard_stock_ledger / shipyard_receipts / shipyard_receipt_exceptions /
   shipyard_label_mismatches。
 
-三、权限与错误
+四、权限与错误
 - 批次创建/列表/详情/扫描创建：SHIPYARD_MANAGER 或 RECEIVER（ADMIN 自动允许）
   + inbound 页面键 + 仓库访问。
 - 扫描修正：SHIPYARD_MANAGER（ADMIN 自动允许）+ inbound 页面键 + 仓库访问。
@@ -49,34 +63,38 @@ B101 入库阶段 1 扫描批次与托盘登记 —— 证据摘要
 - 无效 warehouse_id/physical_bin_id/ticket_id、actual_quantity<=0、quality_status/
   tag_suffix 不合法：400。
 - 批次/扫描 VOID 后修改或新增：409 inbound_scan_state_conflict。
+- ticket_id 必须存在且属于当前批次清单/仓库；无票批次禁止关联票货。
 
-四、迁移 / schema
+五、迁移 / schema
 - 新表：shipyard_receipt_batches、shipyard_inbound_scan_pallets。
 - shipyard_label_recognitions.ticket_id 改为可空。
 - shipyard_photos 增加 receipt_batch_id（阶段 1 照片锚点），照片锚点约束改为
   ticket_id / outbound_order_id / receipt_batch_id 三者至少其一，并增加锚点不可变触发器。
 - schema.sql 同步；历史数据不改。
 - sentry_test 连跑两次 ok；sentry 应用一次 ok；空库 schema.sql 直建 exit=0
-  （101 张表、新表 25 列、label_recognitions.ticket_id 可空 YES）。
+  （101 张表、新表 25 列、label_recognitions.ticket_id 可空 YES、
+  scan_tag_suffix_constraint 含前导零允许且两段正整数）。
 
-五、清单特征汇总
+六、清单特征汇总
 - list_manifests 每条 manifest 与 get_manifest 的 manifest 增加：
   manufacturer_names、ship_nos、delivery_note_nos（来自清单行，非空去重排序数组）。
 - 已有字段不变；空清单返回空数组。
 
-六、验证数字
-- 全量后端门禁：3483 passed / 59 skipped / 11 warnings（410.43 s；基线 3476/59，+7）
-- 船厂套件：461 passed（101.16 s）
-- 定向：7 passed（8.85 s）
+七、验证数字（修复后）
+- 全量后端门禁：3485 passed / 59 skipped / 11 warnings（402.24 s；原 3483/59，+2）
+- 船厂套件：463 passed（104.98 s；原 461，+2）
+- 定向：9 passed（9.12 s）
+- 顺序复验：handover -> B101 26 passed（17.85 s）
 - 编译/导入：import_ok
 - 0 前端 / 0 小程序 / 0 旧 /admin 改动 / 0 阶段 2 写入 / 0 推送
 
-七、证据文件
+八、证据文件
 - 101-migration.log
 - 101-schema-empty.log
 - 101-gate.log
 - 101-shipyard.log
 - 101-targeted.log
+- 101-order.log
 - 101-compile.txt
 - 101-scope.txt
 - 101-diff.patch
