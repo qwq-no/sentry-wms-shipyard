@@ -12,6 +12,7 @@ from services.shipyard.inbound_exception_service import (
     EXCEPTION_STATUSES,
     EXCEPTION_TYPES,
     get_inbound_exception,
+    list_claim_targets,
     list_inbound_exceptions,
     process_inbound_exception,
 )
@@ -97,6 +98,19 @@ def get_inbound_exception_api(exception_id):
     return jsonify(payload)
 
 
+@shipyard_bp.get("/inbound/exceptions/<uuid:exception_id>/claim-targets")
+@require_auth
+@require_shipyard_roles(*EXCEPTION_READ_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def list_claim_targets_api(exception_id):
+    payload = get_inbound_exception(g.db, exception_id=str(exception_id))
+    ok, denied = check_warehouse_access(payload["warehouse_id"])
+    if not ok:
+        return denied
+    return jsonify(list_claim_targets(g.db, exception_id=str(exception_id)))
+
+
 @shipyard_bp.post("/inbound/exceptions/<uuid:exception_id>/process")
 @require_auth
 @require_shipyard_roles(*EXCEPTION_WRITE_ROLES)
@@ -115,5 +129,10 @@ def process_inbound_exception_api(exception_id, validated):
             handling_method=validated.handling_method,
             note=validated.note,
             actor=g.current_user["username"],
+            target_ticket_id=(
+                str(validated.ticket_id)
+                if validated.ticket_id is not None
+                else None
+            ),
         )
     )

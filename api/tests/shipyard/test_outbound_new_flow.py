@@ -41,6 +41,13 @@ def _sql_one(sql, params=None):
     return row
 
 
+def _sql_exec(sql, params=None):
+    connection = get_raw_connection()
+    cursor = connection.cursor()
+    cursor.execute(sql, params)
+    cursor.close()
+
+
 def _fake_ocr(suffix="1-1"):
     def _recognize(_content):
         return LabelOcrResult(
@@ -64,13 +71,24 @@ def _create_batch(client, headers, manifest_id):
     return response.get_json()["batch"]
 
 
-def _upload_scan(client, headers, batch_id, *, suffix, actual_quantity, quality="QUALIFIED", quality_reason=None):
+def _upload_scan(
+    client,
+    headers,
+    batch_id,
+    *,
+    suffix,
+    actual_quantity,
+    quality="QUALIFIED",
+    quality_reason=None,
+    physical_bin_id=None,
+):
     data = {"file": (BytesIO(PNG_BYTES), "label.png")}
     payload = {
         "actual_quantity": actual_quantity,
         "quality_status": quality,
         "quality_reason": quality_reason,
         "tag_suffix": suffix,
+        "physical_bin_id": physical_bin_id,
     }
     for key, value in payload.items():
         if value is not None:
@@ -111,6 +129,7 @@ def _create_new_flow_ticket(
     expected_pallet_count,
     expected_tag_suffixes,
     scans,
+    use_ticket_bin=False,
 ):
     ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
     create_binding(client, headers, ship_no, drawing="D-001")
@@ -132,6 +151,13 @@ def _create_new_flow_ticket(
     assert preview.status_code == 201, preview.get_json()
     manifest_id = preview.get_json()["manifest"]["manifest_id"]
     ticket = confirm_manifest(client, headers, manifest_id)["tickets"][0]
+    ticket_bin_id = None
+    if use_ticket_bin:
+        ticket_bin_id = _sql_one(
+            "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
+            " WHERE ticket_id = %s",
+            (ticket["ticket_id"],),
+        )[0]
     batch = _create_batch(client, headers, manifest_id)
     monkeypatch.setattr(
         inbound_registration_service,
@@ -147,6 +173,7 @@ def _create_new_flow_ticket(
             actual_quantity=spec["quantity"],
             quality=spec.get("quality", "QUALIFIED"),
             quality_reason=spec.get("quality_reason"),
+            physical_bin_id=ticket_bin_id,
         )
         allocation = spec.get("allocation", "NORMAL")
         _assign(
@@ -429,3 +456,193 @@ def test_partial_new_flow_ticket_uses_only_qualified_stored_pallets(
         "1-1",
         "1-2",
     }
+
+
+def test_accepted_over_exception_stock_can_be_used_by_outbound(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    ticket, ship_no = _create_new_flow_ticket(
+        client,
+        auth_headers,
+        monkeypatch,
+        quantity=4,
+        expected_pallet_count=1,
+        expected_tag_suffixes="1-1",
+        scans=[
+            {
+                "suffix": "1-1",
+                "quantity": 6,
+                "allocation": "OVER",
+            }
+        ],
+        use_ticket_bin=True,
+    )
+    exception_id = _sql_one(
+        """
+        SELECT exception_id
+          FROM shipyard_inbound_exceptions
+         WHERE ticket_id = %s
+           AND exception_type = 'OVER'
+           AND status = 'OPEN'
+        """,
+        (ticket["ticket_id"],),
+    )[0]
+    accepted = client.post(
+        f"/api/shipyard/inbound/exceptions/{exception_id}/process",
+        json={
+            "handling_method": "ACCEPT_OVER",
+            "note": "超收入库后出库验证",
+        },
+        headers=auth_headers,
+    )
+    assert accepted.status_code == 200, accepted.get_json()
+
+    stock = _sql_one(
+        """
+        SELECT received_quantity, on_hand_quantity, status
+          FROM shipyard_cargo_tickets
+         WHERE ticket_id = %s
+        """,
+        (ticket["ticket_id"],),
+    )
+    assert (str(stock[0]), str(stock[1]), stock[2]) == (
+        "6.000",
+        "6.000",
+        "IN_STOCK",
+    )
+
+    preview = _preview_outbound(
+        client,
+        auth_headers,
+        ship_no=ship_no,
+        demand_quantity=6,
+    )
+    assert preview.status_code == 201, preview.get_json()
+    data = preview.get_json()
+    line = data["lines"][0]
+    candidate = next(
+        item
+        for item in line["candidates"]
+        if item["ticket_id"] == ticket["ticket_id"]
+    )
+    assert candidate["eligible"] is True
+    assert candidate["blocking_reason"] is None
+    assert candidate["available_quantity"] == "6.000"
+    task = line["tasks"][0]
+    assert task["ticket_id"] == ticket["ticket_id"]
+    assert task["expected_pallet_count"] == 1
+    assert task["tag_suffixes"] == ["1-1"]
+
+    confirmed = _confirm_outbound(
+        client,
+        auth_headers,
+        data["manifest"]["manifest_id"],
+    )
+    assert len(confirmed["tasks"]) == 1
+    assert confirmed["tasks"][0]["planned_quantity"] == "6.000"
+    assert {
+        pallet["tag_suffix"] for pallet in confirmed["tasks"][0]["pallets"]
+    } == {"1-1"}
+
+
+def test_exception_stock_action_is_blocked_by_active_outbound_task(
+    client,
+    auth_headers,
+    monkeypatch,
+):
+    ticket, ship_no = _create_new_flow_ticket(
+        client,
+        auth_headers,
+        monkeypatch,
+        quantity=4,
+        expected_pallet_count=1,
+        expected_tag_suffixes="1-1",
+        scans=[{"suffix": "1-1", "quantity": 4}],
+        use_ticket_bin=True,
+    )
+    preview = _preview_outbound(
+        client,
+        auth_headers,
+        ship_no=ship_no,
+        demand_quantity=4,
+    )
+    assert preview.status_code == 201, preview.get_json()
+    data = preview.get_json()
+    confirmed = _confirm_outbound(
+        client,
+        auth_headers,
+        data["manifest"]["manifest_id"],
+    )
+    assert confirmed["tasks"][0]["ticket_id"] == ticket["ticket_id"]
+
+    # Keep the active task but make a second batch's assignment pass its
+    # ticket-status gate, so the active-task guard is exercised directly.
+    _sql_exec(
+        "UPDATE shipyard_cargo_tickets SET status = 'IN_STOCK'"
+        " WHERE ticket_id = %s",
+        (ticket["ticket_id"],),
+    )
+    manifest_id = _sql_one(
+        """
+        SELECT l.manifest_id
+          FROM shipyard_cargo_tickets t
+          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
+         WHERE t.ticket_id = %s
+        """,
+        (ticket["ticket_id"],),
+    )[0]
+    bin_id = _sql_one(
+        "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
+        " WHERE ticket_id = %s",
+        (ticket["ticket_id"],),
+    )[0]
+    batch = _create_batch(client, auth_headers, manifest_id)
+    monkeypatch.setattr(
+        inbound_registration_service,
+        "recognize_label_image",
+        _fake_ocr("2-2"),
+    )
+    scan = _upload_scan(
+        client,
+        auth_headers,
+        batch["batch_id"],
+        suffix="2-2",
+        actual_quantity=1,
+        physical_bin_id=bin_id,
+    )
+    _assign(
+        client,
+        auth_headers,
+        batch["batch_id"],
+        scan["scan_id"],
+        allocation="OVER",
+        ticket_id=ticket["ticket_id"],
+    )
+    _finalize(client, auth_headers, batch["batch_id"])
+    exception_id = _sql_one(
+        """
+        SELECT exception_id
+          FROM shipyard_inbound_exceptions
+         WHERE ticket_id = %s
+           AND exception_type = 'OVER'
+           AND status = 'OPEN'
+        """,
+        (ticket["ticket_id"],),
+    )[0]
+    denied = client.post(
+        f"/api/shipyard/inbound/exceptions/{exception_id}/process",
+        json={
+            "handling_method": "ACCEPT_OVER",
+            "note": "活跃出库任务应阻止入库",
+        },
+        headers=auth_headers,
+    )
+    assert denied.status_code == 409, denied.get_json()
+    assert denied.get_json()["error"] == "ticket_state_conflict"
+    assert _sql_one(
+        "SELECT COUNT(*) FROM shipyard_pallet_units"
+        " WHERE scan_pallet_id = %s",
+        (scan["scan_id"],),
+    )[0] == 0

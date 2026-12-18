@@ -928,16 +928,35 @@ class AssignInboundScanPalletRequest(BaseModel):
 
 
 class ProcessInboundExceptionRequest(BaseModel):
-    """Manually process one stage 2 inbound exception (B110).
+    """Manually process one stage 2 inbound exception (B110/B112).
 
-    Only non-inventory handling actions are accepted in this batch; the
-    per-exception-type allowlist is enforced by the service layer.
+    The per-exception-type allowlist and all stock/bin/ticket checks are
+    enforced by the service layer. ``ticket_id`` is required only for the
+    no-ticket claim action.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    handling_method: Literal["QUARANTINE", "RETURN", "SCRAP", "CLOSE"]
+    handling_method: Literal[
+        "QUARANTINE",
+        "RETURN",
+        "SCRAP",
+        "CLOSE",
+        "RECHECK_QUALIFIED",
+        "ACCEPT_OVER",
+        "CLAIM_NO_TICKET",
+    ]
     note: str
+    ticket_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_claim_target(self):
+        if self.handling_method == "CLAIM_NO_TICKET":
+            if self.ticket_id is None:
+                raise ValueError("无票认领必须指定目标票货 ticket_id")
+        elif self.ticket_id is not None:
+            raise ValueError("只有无票认领可以指定目标票货 ticket_id")
+        return self
 
     @field_validator("note")
     @classmethod

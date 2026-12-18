@@ -2549,14 +2549,8 @@ BEGIN
             );
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_constraint
-         WHERE conname = 'shipyard_cargo_ticket_received_not_over_declared'
-    ) THEN
-        ALTER TABLE shipyard_cargo_tickets
-            ADD CONSTRAINT shipyard_cargo_ticket_received_not_over_declared
-            CHECK (received_quantity <= declared_quantity);
-    END IF;
+    ALTER TABLE shipyard_cargo_tickets
+        DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_received_not_over_declared;
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint

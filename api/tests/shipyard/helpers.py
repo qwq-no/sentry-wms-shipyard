@@ -51,6 +51,7 @@ def ensure_outbound_schema():
             "105_shipyard_outbound_handovers.sql",
             "109_shipyard_inbound_scan_registration.sql",
             "110_shipyard_inbound_assignment_finalization.sql",
+            "111_shipyard_inbound_exception_stock_actions.sql",
         ):
             cursor.execute((migrations / name).read_text(encoding="utf-8"))
     finally:
