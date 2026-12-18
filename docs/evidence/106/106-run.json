@@ -1,0 +1,156 @@
+{
+  "startedAt": "2026-12-18T08:54:43.791Z",
+  "apiBase": "http://127.0.0.1:5000/api",
+  "fixtures": {
+    "receive": {
+      "manifestId": "4f894640-2d6c-47a9-987e-c82bf8bcba12",
+      "manifestNo": "IN-B09-EVID-8542d7",
+      "ticketId": "ebf40d7a-011b-4abc-8367-31bcb21eb7e7",
+      "ticketNo": "SY-20261209-4E33A37AA897",
+      "firstRecognition": "2e659971-374a-499d-9098-228f2110490b",
+      "mismatchModal": "物料编码不一致，应为 MAT-B09-EVID，识别为 MAT-WRONG\n\n照片已留证，本次未计入收货。",
+      "idempotencyKeyLength": 40,
+      "idempotencyReplayStatus": 200
+    },
+    "outboundA": {
+      "orderId": "0cb11e9a-c16c-42c0-b6d5-fe92c41989d5",
+      "orderNo": "OUT-20261218-085444-F89ADA",
+      "taskId": "a370d2d5-2538-4188-9f8e-8d03f6d9897a",
+      "ticketId": "a414e249-b3dd-400a-abcb-8f620ed885c4",
+      "ticketNo": "SY-20261211-0F8077A0E811",
+      "scanIds": [
+        {
+          "suffix": "1-1",
+          "photoId": "2c6a722d-1f4a-42af-88bb-0eff3e4b207e",
+          "recognitionId": "77095d9f-dd04-4fd8-8d8b-71c20937393a"
+        },
+        {
+          "suffix": "1-2",
+          "photoId": "f4de7e42-d293-4bf0-a706-19b969b1fb8c",
+          "recognitionId": "a9d4eaf4-656a-41ba-987a-15edff636ce0"
+        }
+      ],
+      "outboundAuditId": 285,
+      "loadingAuditId": 286,
+      "handoverId": "8ab9bbe2-2e51-4bc6-8c6a-6aa229a1c215",
+      "handoverAuditId": 287
+    },
+    "outboundB": {
+      "orderId": "ab1681f0-e6a8-491c-b54c-0e70da3499de",
+      "orderNo": "OUT-20261218-085444-AD9906",
+      "taskId": "2a6ce0d8-6842-49b7-8b63-277b6d7f3f92",
+      "ticketId": "e62201b6-6cd1-47ce-998c-69ba92e71141",
+      "ticketNo": "SY-20261211-0EE9CC0D00FD",
+      "exceptionAuditIds": [
+        289,
+        288
+      ]
+    },
+    "shortageOrder": {
+      "orderId": "e59c2108-99b5-4078-a504-26704733ac6e",
+      "orderNo": "OUT-20261218-085444-E6170D"
+    }
+  },
+  "ocrCalls": 6,
+  "cases": [
+    {
+      "case": "M01",
+      "title": "登录、角色与首页工作卡",
+      "status": "PASS",
+      "durationMs": 42245
+    },
+    {
+      "case": "M02",
+      "title": "收货汇总与 5 个分类 tab",
+      "status": "PASS",
+      "durationMs": 21920
+    },
+    {
+      "case": "M03",
+      "title": "打开清单与票货任务列表",
+      "status": "PASS",
+      "durationMs": 30547
+    },
+    {
+      "case": "M04",
+      "title": "缺件申报必填、超长校验与状态更新",
+      "status": "PASS",
+      "durationMs": 7018
+    },
+    {
+      "case": "M05",
+      "title": "真实 OCR 拍吊牌、原图预览与错配拒绝",
+      "status": "PASS",
+      "durationMs": 8801
+    },
+    {
+      "case": "M06",
+      "title": "扫描行拆库位、换库位、取消与移除",
+      "status": "PASS",
+      "durationMs": 9455
+    },
+    {
+      "case": "M07",
+      "title": "数量差异必填与整票收货（含幂等重放）",
+      "status": "PASS",
+      "durationMs": 3063
+    },
+    {
+      "case": "M08",
+      "title": "收货后分类与审计核对",
+      "status": "PASS",
+      "durationMs": 6076
+    },
+    {
+      "case": "M09",
+      "title": "出库单列表、筛选与任务信息",
+      "status": "PASS",
+      "durationMs": 17444
+    },
+    {
+      "case": "M10",
+      "title": "真实 OCR 两托核验与整票出库",
+      "status": "PASS",
+      "durationMs": 6861
+    },
+    {
+      "case": "M12",
+      "title": "整单装车与缺口提示",
+      "status": "PASS",
+      "durationMs": 7960
+    },
+    {
+      "case": "M13",
+      "title": "登记签收、回单照片与重进可见",
+      "status": "PASS",
+      "durationMs": 15186
+    },
+    {
+      "case": "M11",
+      "title": "主管逐托异常放行并确认出库",
+      "status": "PASS",
+      "durationMs": 17441
+    },
+    {
+      "case": "M14",
+      "title": "无权限角色无入口且直接路由被拒",
+      "status": "PASS",
+      "durationMs": 28328
+    },
+    {
+      "case": "M15",
+      "title": "OCR 失败与网络失败本地化提示",
+      "status": "PASS",
+      "durationMs": 24298
+    }
+  ],
+  "warnings": [
+    "登录密码错误时全局 401 分支提示为“登录已过期，请重新登录”，未进入首页。",
+    "缺件备注 501 字通过输入事件进入页面，由提交校验拦截。",
+    "M15 接口失败通过 mock wx.request 返回 503 触发，提示为“服务暂不可用，请稍后重试”，列表显示汇总降级。"
+  ],
+  "finishedAt": "2026-12-18T08:58:51.538Z",
+  "status": "PASS",
+  "consoleErrors": [],
+  "exceptions": []
+}

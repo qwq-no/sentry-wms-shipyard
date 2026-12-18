@@ -1,0 +1,26 @@
+F106（M106）范围与变更文件
+
+新增：
+- miniprogram/pages/receive-tasks/index.js/.json/.wxml/.wxss（票货任务页）
+- miniprogram/pages/receive-work/index.js/.json/.wxml/.wxss（正在收货工作台页）
+- miniprogram/utils/receive-page.js（清单/票货共享展示映射与草稿/提交作用域）
+- miniprogram/tests/receive-navigation.test.js（17 条导航/参数/返回刷新用例）
+- docs/evidence/106/**（本批证据）
+
+修改（仅 miniprogram/ 与 docs/evidence/106/）：
+- miniprogram/app.json（登记 receive-tasks、receive-work）
+- miniprogram/pages/receive/index.js/.json/.wxml/.wxss（改为到货清单页，移除票货任务/正在收货区块）
+- miniprogram/e2e/run.js（M03/M05/M07/M08/M15 按三级页面导航并等待页面/刷新）
+- miniprogram/tests/page-flows.test.js（工作台用例迁到 receive-work，草稿/冲突/成功返回按拆页调整）
+- miniprogram/tests/receive-categories.test.js（分类切换保留汇总/会话）
+- miniprogram/tests/receive-pallet-plan.test.js（票货装饰在 receive-tasks，工作台在 receive-work）
+- miniprogram/tests/shortage.test.js（汇总/清单在 receive，票货与缺件报送在 receive-tasks）
+- miniprogram/tests/structure.test.js（新增页面登记；相机能力改在 receive-work 校验）
+
+未触碰：
+- 后端、数据库/迁移（工作树里的 db/** 为其他会话改动，本批未改未提交）
+- admin/**、STATUS.md、台账、任务书、契约文件
+- M102 阶段1页面、M105 票货状态页、出库页面
+- 演示视频（不重录）
+
+依赖：无新增后端；沿用现有到货清单、票货任务、缺件报送与整票收货接口。

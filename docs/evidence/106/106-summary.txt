@@ -1,0 +1,19 @@
+F106（M106）小程序收货流程三级拆分 交付摘要
+
+结论：
+- `pages/receive/index` 改为到货清单页；新增 `pages/receive-tasks/index`（票货任务）与 `pages/receive-work/index`（正在收货）。
+- 到货清单点击卡片 → 票货任务（带 manifest_id）；票货卡片或“开始收货/继续补收货” → 正在收货（带 manifest_id、ticket_id）；失败/缺参/无权限本地化提示并返回。
+- 工作台全部既有功能与状态迁移：票货摘要、预计后缀、拍摄 OCR、扫描列表/照片预览、数量、差异原因、拆库位/换库位、草稿恢复、幂等提交、不确定重试、成功/冲突/清单不一致/拆票错误分支。
+- 回到票货任务时刷新清单详情并标记未提交草稿；到货清单 onShow 刷新汇总与列表；提交成功回票货任务并刷新。
+- 未改后端/接口/业务规则/数据库迁移/管理端/M102/M105/出库；旧清单页不再堆叠票货任务与正在收货。
+
+验证：
+- 单测：139 passed / 0 failed（基线 122，新增 17；无删除断言）。见 `106-unit.log`。
+- E2E：M01–M15 15/15 PASS，`run.ps1` 退出码 0，开发库 sentry 备份/还原行数一致。见 `106-e2e.log`、`106-run.json`。
+- 模拟器：390×844 三页截图见 `receive-list-390.png`、`receive-tasks-390.png`、`receive-work-390.png`。
+- 375×667：当前 DevTools 固定在 iPhone 12/13 Pro(390)，自动化工具无设备切换入口，375 截图未补拍（已在 106-layout-notes.txt 标注，需人工切设备补拍）；375 仅做流式 rpx 样式静态复核。
+- 排版记录：106-layout-notes.txt。
+
+已知缺口 / 待确认：
+- 375×667 实机/模拟器截图待补。
+- 本机 Node 为 v24；`node --test "tests/*.test.js"` 通过。Node 20.19.0 下的 `node --test tests` 未在本机复跑。

@@ -1,0 +1,12 @@
+ miniprogram/app.json                          |   2 +
+ miniprogram/e2e/run.js                        |  24 +-
+ miniprogram/pages/receive/index.js            | 902 +-------------------------
+ miniprogram/pages/receive/index.json          |   2 +-
+ miniprogram/pages/receive/index.wxml          | 214 +-----
+ miniprogram/pages/receive/index.wxss          | 211 +-----
+ miniprogram/tests/page-flows.test.js          | 128 ++--
+ miniprogram/tests/receive-categories.test.js  |  26 +-
+ miniprogram/tests/receive-pallet-plan.test.js |  26 +-
+ miniprogram/tests/shortage.test.js            |  96 ++-
+ miniprogram/tests/structure.test.js           |   4 +-
+ 11 files changed, 197 insertions(+), 1438 deletions(-)
