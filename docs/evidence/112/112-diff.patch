@@ -1,0 +1,2477 @@
+commit f74eed95707acf97655c9cd26b74fbba07b63d71
+Author:     wang <2335060221@st.usst.edu.cn>
+AuthorDate: Fri Dec 18 23:42:54 2026 +0800
+Commit:     wang <2335060221@st.usst.edu.cn>
+CommitDate: Fri Dec 18 23:42:54 2026 +0800
+
+    feat(shipyard): 入库异常支持复检合格超收与无票认领入库（B112）
+
+diff --git a/api/constants.py b/api/constants.py
+index 3668fd8..04e8c78 100644
+--- a/api/constants.py
++++ b/api/constants.py
+@@ -497,6 +497,9 @@ SHIPYARD_INBOUND_HANDLING_QUARANTINE = "QUARANTINE"
+ SHIPYARD_INBOUND_HANDLING_RETURN = "RETURN"
+ SHIPYARD_INBOUND_HANDLING_SCRAP = "SCRAP"
+ SHIPYARD_INBOUND_HANDLING_CLOSE = "CLOSE"
++SHIPYARD_INBOUND_HANDLING_RECHECK_QUALIFIED = "RECHECK_QUALIFIED"
++SHIPYARD_INBOUND_HANDLING_ACCEPT_OVER = "ACCEPT_OVER"
++SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET = "CLAIM_NO_TICKET"
+ SHIPYARD_INBOUND_SUFFIX_IN_STOCK = "IN_STOCK"
+ SHIPYARD_INBOUND_SUFFIX_EXCEPTION = "EXCEPTION"
+ SHIPYARD_INBOUND_SUFFIX_PENDING = "PENDING"
+diff --git a/api/routes/shipyard/inbound_exceptions.py b/api/routes/shipyard/inbound_exceptions.py
+index 9dce463..e6e3091 100644
+--- a/api/routes/shipyard/inbound_exceptions.py
++++ b/api/routes/shipyard/inbound_exceptions.py
+@@ -12,6 +12,7 @@ from services.shipyard.inbound_exception_service import (
+     EXCEPTION_STATUSES,
+     EXCEPTION_TYPES,
+     get_inbound_exception,
++    list_claim_targets,
+     list_inbound_exceptions,
+     process_inbound_exception,
+ )
+@@ -97,6 +98,19 @@ def get_inbound_exception_api(exception_id):
+     return jsonify(payload)
+ 
+ 
++@shipyard_bp.get("/inbound/exceptions/<uuid:exception_id>/claim-targets")
++@require_auth
++@require_shipyard_roles(*EXCEPTION_READ_ROLES)
++@require_admin_or_page_permission("inbound")
++@with_db
++def list_claim_targets_api(exception_id):
++    payload = get_inbound_exception(g.db, exception_id=str(exception_id))
++    ok, denied = check_warehouse_access(payload["warehouse_id"])
++    if not ok:
++        return denied
++    return jsonify(list_claim_targets(g.db, exception_id=str(exception_id)))
++
++
+ @shipyard_bp.post("/inbound/exceptions/<uuid:exception_id>/process")
+ @require_auth
+ @require_shipyard_roles(*EXCEPTION_WRITE_ROLES)
+@@ -115,5 +129,10 @@ def process_inbound_exception_api(exception_id, validated):
+             handling_method=validated.handling_method,
+             note=validated.note,
+             actor=g.current_user["username"],
++            target_ticket_id=(
++                str(validated.ticket_id)
++                if validated.ticket_id is not None
++                else None
++            ),
+         )
+     )
+diff --git a/api/schemas/shipyard.py b/api/schemas/shipyard.py
+index 0214afd..6c06689 100644
+--- a/api/schemas/shipyard.py
++++ b/api/schemas/shipyard.py
+@@ -928,16 +928,35 @@ class AssignInboundScanPalletRequest(BaseModel):
+ 
+ 
+ class ProcessInboundExceptionRequest(BaseModel):
+-    """Manually process one stage 2 inbound exception (B110).
++    """Manually process one stage 2 inbound exception (B110/B112).
+ 
+-    Only non-inventory handling actions are accepted in this batch; the
+-    per-exception-type allowlist is enforced by the service layer.
++    The per-exception-type allowlist and all stock/bin/ticket checks are
++    enforced by the service layer. ``ticket_id`` is required only for the
++    no-ticket claim action.
+     """
+ 
+     model_config = ConfigDict(extra="forbid")
+ 
+-    handling_method: Literal["QUARANTINE", "RETURN", "SCRAP", "CLOSE"]
++    handling_method: Literal[
++        "QUARANTINE",
++        "RETURN",
++        "SCRAP",
++        "CLOSE",
++        "RECHECK_QUALIFIED",
++        "ACCEPT_OVER",
++        "CLAIM_NO_TICKET",
++    ]
+     note: str
++    ticket_id: UUID | None = None
++
++    @model_validator(mode="after")
++    def validate_claim_target(self):
++        if self.handling_method == "CLAIM_NO_TICKET":
++            if self.ticket_id is None:
++                raise ValueError("无票认领必须指定目标票货 ticket_id")
++        elif self.ticket_id is not None:
++            raise ValueError("只有无票认领可以指定目标票货 ticket_id")
++        return self
+ 
+     @field_validator("note")
+     @classmethod
+diff --git a/api/services/shipyard/inbound_exception_service.py b/api/services/shipyard/inbound_exception_service.py
+index 7489ea3..709acca 100644
+--- a/api/services/shipyard/inbound_exception_service.py
++++ b/api/services/shipyard/inbound_exception_service.py
+@@ -2,31 +2,64 @@
+ 
+ from __future__ import annotations
+ 
++import json
+ from decimal import Decimal
+ from typing import Any
+ 
++from psycopg2.extras import Json
+ from sqlalchemy import text
+ 
+ from constants import (
+     ACTION_SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++    ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED,
++    SHIPYARD_INBOUND_ALLOCATION_NO_TICKET,
++    SHIPYARD_INBOUND_ALLOCATION_NORMAL,
+     SHIPYARD_INBOUND_EXCEPTION_NO_TICKET,
+     SHIPYARD_INBOUND_EXCEPTION_OPEN,
+     SHIPYARD_INBOUND_EXCEPTION_OVER,
+     SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
+     SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
+     SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED,
++    SHIPYARD_INBOUND_HANDLING_ACCEPT_OVER,
++    SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET,
+     SHIPYARD_INBOUND_HANDLING_CLOSE,
+     SHIPYARD_INBOUND_HANDLING_QUARANTINE,
++    SHIPYARD_INBOUND_HANDLING_RECHECK_QUALIFIED,
++    SHIPYARD_INBOUND_HANDLING_REPLENISHED,
+     SHIPYARD_INBOUND_HANDLING_RETURN,
+     SHIPYARD_INBOUND_HANDLING_SCRAP,
++    SHIPYARD_INBOUND_SCAN_QUALIFIED,
++    SHIPYARD_INBOUND_SCAN_SCANNED,
++    SHIPYARD_INBOUND_SCAN_UNQUALIFIED,
++    SHIPYARD_LEDGER_RECEIPT,
++    SHIPYARD_MANIFEST_VOID,
++    SHIPYARD_OUTBOUND_TASK_EXCEPTION,
++    SHIPYARD_OUTBOUND_TASK_OUTBOUND,
++    SHIPYARD_OUTBOUND_TASK_PENDING,
++    SHIPYARD_PALLET_STORED,
++    SHIPYARD_TICKET_IN_STOCK,
++    SHIPYARD_TICKET_PARTIAL,
+ )
+ from services.audit_service import write_audit_log
+ from services.shipyard.errors import (
+     InboundExceptionNotFoundError,
+     InboundExceptionStateError,
++    InboundScanStateError,
+     InvalidWarehouseError,
+     ShipyardValidationError,
++    TicketNotFoundError,
++    TicketStateError,
+ )
++from services.shipyard.inbound_finalization_service import (
++    _active_bin,
++    _decimal,
++    _ensure_ticket_assignable,
++    _insert_exception,
++    _load_batch,
++    _load_ticket,
++    _shortage_status_after_receipt,
++)
++from services.shipyard.inbound_registration_service import _location_path
+ 
+ _DEFAULT_LIMIT = 50
+ _MAX_LIMIT = 200
+@@ -48,20 +81,34 @@ HANDLING_METHODS_BY_TYPE = {
+         SHIPYARD_INBOUND_HANDLING_QUARANTINE,
+         SHIPYARD_INBOUND_HANDLING_RETURN,
+         SHIPYARD_INBOUND_HANDLING_SCRAP,
++        SHIPYARD_INBOUND_HANDLING_RECHECK_QUALIFIED,
+     ),
+     SHIPYARD_INBOUND_EXCEPTION_OVER: (
+         SHIPYARD_INBOUND_HANDLING_RETURN,
+         SHIPYARD_INBOUND_HANDLING_SCRAP,
++        SHIPYARD_INBOUND_HANDLING_ACCEPT_OVER,
+     ),
+     SHIPYARD_INBOUND_EXCEPTION_NO_TICKET: (
+         SHIPYARD_INBOUND_HANDLING_RETURN,
+         SHIPYARD_INBOUND_HANDLING_SCRAP,
++        SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET,
+     ),
+     SHIPYARD_INBOUND_EXCEPTION_SHORTAGE: (
+         SHIPYARD_INBOUND_HANDLING_CLOSE,
+     ),
+ }
+ 
++STOCK_HANDLING_METHODS = {
++    SHIPYARD_INBOUND_HANDLING_RECHECK_QUALIFIED,
++    SHIPYARD_INBOUND_HANDLING_ACCEPT_OVER,
++    SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET,
++}
++_ACTIVE_OUTBOUND_TASK_STATUSES = [
++    SHIPYARD_OUTBOUND_TASK_PENDING,
++    SHIPYARD_OUTBOUND_TASK_OUTBOUND,
++    SHIPYARD_OUTBOUND_TASK_EXCEPTION,
++]
++
+ _EXCEPTION_SELECT = """
+     SELECT e.exception_id, e.batch_id, e.warehouse_id, e.exception_type,
+            e.ticket_id, e.scan_pallet_id, e.no_ticket_group_id,
+@@ -252,6 +299,885 @@ def get_inbound_exception(db, *, exception_id: str) -> dict[str, Any]:
+     return _payload(row)
+ 
+ 
++def list_claim_targets(db, *, exception_id: str) -> dict[str, Any]:
++    """Return same-warehouse/same-bin tickets that can accept a no-ticket scan."""
++
++    row = _load_row(db, exception_id=exception_id)
++    if row is None:
++        raise InboundExceptionNotFoundError("入库异常不存在")
++    current = dict(row._mapping)
++    if current["exception_type"] != SHIPYARD_INBOUND_EXCEPTION_NO_TICKET:
++        raise ShipyardValidationError(
++            "只有无票异常可以查询认领候选票货",
++            {
++                "exception_id": exception_id,
++                "exception_type": current["exception_type"],
++            },
++        )
++    if current["scan_pallet_id"] is None:
++        raise ShipyardValidationError(
++            "异常未关联扫描托盘",
++            {"exception_id": exception_id},
++        )
++    scan = _load_scan_for_action(
++        db, scan_id=str(current["scan_pallet_id"]), for_update=False
++    )
++    if scan is None:
++        raise ShipyardValidationError(
++            "异常扫描托盘不存在",
++            {"exception_id": exception_id},
++        )
++    result = {
++        "exception_id": exception_id,
++        "warehouse_id": int(current["warehouse_id"]),
++        "bin_id": scan["physical_bin_id"],
++        "tag_suffix": scan["tag_suffix"],
++        "items": [],
++        "total": 0,
++    }
++    if scan["physical_bin_id"] is None:
++        return result
++    rows = db.execute(
++        text(
++            """
++            SELECT t.ticket_id, t.ticket_no, t.declared_quantity,
++                   t.received_quantity, t.on_hand_quantity,
++                   GREATEST(t.declared_quantity - t.received_quantity, 0)
++                       AS shortage_quantity,
++                   t.expected_tag_suffixes, t.status, t.shortage_status,
++                   t.assigned_bin_id,
++                   l.ship_no, l.engineering_no, l.production_drawing_no,
++                   l.manufacturer_name, l.material_code, l.item_name,
++                   l.item_spec, m.manifest_id, m.manifest_no,
++                   b.bin_code, z.zone_code,
++                   ARRAY(
++                       SELECT p.tag_suffix
++                         FROM shipyard_pallet_units p
++                        WHERE p.ticket_id = t.ticket_id
++                          AND p.tag_suffix IS NOT NULL
++                        ORDER BY p.tag_suffix
++                   ) AS existing_tag_suffixes
++              FROM shipyard_cargo_tickets t
++              JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++              JOIN shipyard_inbound_manifests m
++                ON m.manifest_id = l.manifest_id
++              JOIN bins b ON b.bin_id = t.assigned_bin_id
++              JOIN zones z ON z.zone_id = b.zone_id
++             WHERE m.warehouse_id = :warehouse_id
++               AND m.status <> :void_status
++               AND t.assigned_bin_id = :bin_id
++               AND t.status NOT IN (
++                   'CANCELLED', 'QUARANTINED', 'ALLOCATED', 'OUTBOUND'
++               )
++               AND t.split_from_ticket_id IS NULL
++               AND NOT EXISTS (
++                   SELECT 1
++                     FROM shipyard_outbound_tasks ot
++                    WHERE ot.ticket_id = t.ticket_id
++                      AND ot.status IN ('PENDING', 'OUTBOUND', 'EXCEPTION')
++               )
++               AND NOT EXISTS (
++                   SELECT 1
++                     FROM shipyard_pallet_units p
++                    WHERE p.ticket_id = t.ticket_id
++                      AND COALESCE(p.tag_suffix, '')
++                          = COALESCE(:tag_suffix, '')
++               )
++             ORDER BY t.created_at DESC, t.ticket_no, t.ticket_id
++            """
++        ),
++        {
++            "warehouse_id": int(current["warehouse_id"]),
++            "void_status": SHIPYARD_MANIFEST_VOID,
++            "bin_id": int(scan["physical_bin_id"]),
++            "tag_suffix": scan["tag_suffix"],
++        },
++    ).fetchall()
++    items = []
++    for item in rows:
++        values = dict(item._mapping)
++        items.append(
++            {
++                "ticket_id": str(values["ticket_id"]),
++                "ticket_no": values["ticket_no"],
++                "manifest_id": str(values["manifest_id"]),
++                "manifest_no": values["manifest_no"],
++                "warehouse_id": int(current["warehouse_id"]),
++                "manufacturer_name": values["manufacturer_name"],
++                "ship_no": values["ship_no"],
++                "engineering_no": values["engineering_no"],
++                "production_drawing_no": values["production_drawing_no"],
++                "material_code": values["material_code"],
++                "item_name": values["item_name"],
++                "item_spec": values["item_spec"],
++                "declared_quantity": _decimal_text(
++                    values["declared_quantity"]
++                ),
++                "received_quantity": _decimal_text(
++                    values["received_quantity"]
++                ),
++                "on_hand_quantity": _decimal_text(values["on_hand_quantity"]),
++                "shortage_quantity": _decimal_text(
++                    values["shortage_quantity"]
++                ),
++                "status": values["status"],
++                "shortage_status": values["shortage_status"],
++                "assigned_bin_id": values["assigned_bin_id"],
++                "zone_code": values["zone_code"],
++                "bin_code": values["bin_code"],
++                "location_path": _location_path(
++                    values["zone_code"], values["bin_code"]
++                ),
++                "expected_tag_suffixes": list(
++                    values["expected_tag_suffixes"] or []
++                ),
++                "existing_tag_suffixes": list(
++                    values["existing_tag_suffixes"] or []
++                ),
++            }
++        )
++    result["items"] = items
++    result["total"] = len(items)
++    return result
++
++
++def _load_scan_for_action(
++    db, *, scan_id: str, for_update: bool = True
++):
++    lock = " FOR UPDATE OF s" if for_update else ""
++    row = db.execute(
++        text(
++            """
++            SELECT s.scan_id, s.batch_id, s.warehouse_id, s.ticket_id,
++                   s.allocation_type, s.tag_suffix, s.actual_quantity,
++                   s.quality_status, s.quality_reason, s.photo_id,
++                   s.recognition_id, s.status, s.physical_bin_id,
++                   r.fields AS recognition_fields
++              FROM shipyard_inbound_scan_pallets s
++              JOIN shipyard_label_recognitions r
++                ON r.recognition_id = s.recognition_id
++             WHERE s.scan_id = :scan_id
++            """
++            + lock
++        ),
++        {"scan_id": scan_id},
++    ).fetchone()
++    return dict(row._mapping) if row is not None else None
++
++
++def _scan_has_formal_pallet(db, *, scan_id: str) -> bool:
++    row = db.execute(
++        text(
++            """
++            SELECT 1
++              FROM shipyard_pallet_units
++             WHERE scan_pallet_id = :scan_id
++             LIMIT 1
++            """
++        ),
++        {"scan_id": scan_id},
++    ).fetchone()
++    return row is not None
++
++
++def _active_outbound_task(db, *, ticket_id: str):
++    return db.execute(
++        text(
++            """
++            SELECT task_id, status
++              FROM shipyard_outbound_tasks
++             WHERE ticket_id = :ticket_id
++               AND status = ANY(:statuses)
++             LIMIT 1
++            """
++        ),
++        {"ticket_id": ticket_id, "statuses": _ACTIVE_OUTBOUND_TASK_STATUSES},
++    ).fetchone()
++
++
++def _ensure_ticket_receivable(
++    db,
++    *,
++    ticket: dict[str, Any],
++    scan: dict[str, Any],
++    exception: dict[str, Any],
++):
++    if int(ticket["warehouse_id"]) != int(exception["warehouse_id"]):
++        raise ShipyardValidationError(
++            "目标票货不属于当前仓库",
++            {"ticket_id": str(ticket["ticket_id"])},
++        )
++    manifest_status = db.execute(
++        text(
++            """
++            SELECT status
++              FROM shipyard_inbound_manifests
++             WHERE manifest_id = :manifest_id
++            """
++        ),
++        {"manifest_id": str(ticket["manifest_id"])},
++    ).scalar_one_or_none()
++    if manifest_status == SHIPYARD_MANIFEST_VOID:
++        raise ShipyardValidationError(
++            "目标票货所属入库清单已作废",
++            {"ticket_id": str(ticket["ticket_id"])},
++        )
++    _ensure_ticket_assignable(ticket)
++    active_task = _active_outbound_task(db, ticket_id=str(ticket["ticket_id"]))
++    if active_task is not None:
++        raise TicketStateError(
++            "目标票货存在活跃出库任务，不能入库",
++            {
++                "ticket_id": str(ticket["ticket_id"]),
++                "task_id": str(active_task.task_id),
++                "task_status": active_task.status,
++            },
++        )
++    if scan["physical_bin_id"] is None:
++        raise ShipyardValidationError(
++            "异常扫描缺少实际库位，不能入库",
++            {
++                "scan_pallet_id": str(scan["scan_id"]),
++                "ticket_id": str(ticket["ticket_id"]),
++            },
++        )
++    if ticket["assigned_bin_id"] is None:
++        raise ShipyardValidationError(
++            "目标票货未分配库位，不能入库",
++            {"ticket_id": str(ticket["ticket_id"])},
++        )
++    if int(ticket["assigned_bin_id"]) != int(scan["physical_bin_id"]):
++        raise ShipyardValidationError(
++            "异常扫描库位与目标票货库位不一致",
++            {
++                "ticket_id": str(ticket["ticket_id"]),
++                "assigned_bin_id": int(ticket["assigned_bin_id"]),
++                "physical_bin_id": int(scan["physical_bin_id"]),
++            },
++        )
++    return _active_bin(
++        db,
++        warehouse_id=int(exception["warehouse_id"]),
++        bin_id=int(scan["physical_bin_id"]),
++    )
++
++
++def _scan_suffix_conflict(
++    db, *, ticket_id: str, tag_suffix: str | None
++) -> bool:
++    row = db.execute(
++        text(
++            """
++            SELECT 1
++              FROM shipyard_pallet_units
++             WHERE ticket_id = :ticket_id
++               AND COALESCE(tag_suffix, '') = COALESCE(:tag_suffix, '')
++             LIMIT 1
++            """
++        ),
++        {"ticket_id": ticket_id, "tag_suffix": tag_suffix},
++    ).fetchone()
++    return row is not None
++
++
++def _align_shortage_after_stock(
++    db,
++    *,
++    batch,
++    ticket_id: str,
++    shortage_quantity: Decimal,
++    warehouse_id: int,
++    bin_id: int,
++    location_path: str,
++    actor: str,
++) -> None:
++    if shortage_quantity > 0:
++        existing = db.execute(
++            text(
++                """
++                SELECT exception_id, quantity
++                  FROM shipyard_inbound_exceptions
++                 WHERE ticket_id = :ticket_id
++                   AND exception_type = :exception_type
++                   AND status = :status
++                 ORDER BY created_at, exception_id
++                 LIMIT 1
++                 FOR UPDATE
++                """
++            ),
++            {
++                "ticket_id": ticket_id,
++                "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++            },
++        ).fetchone()
++        if existing is not None:
++            old_quantity = _decimal(existing.quantity)
++            db.execute(
++                text(
++                    """
++                    UPDATE shipyard_inbound_exceptions
++                       SET quantity = :quantity,
++                           location_bin_id = :location_bin_id,
++                           location_path_snapshot = :location_path_snapshot,
++                           updated_at = NOW()
++                     WHERE exception_id = :exception_id
++                    """
++                ),
++                {
++                    "quantity": shortage_quantity,
++                    "location_bin_id": bin_id,
++                    "location_path_snapshot": location_path,
++                    "exception_id": str(existing.exception_id),
++                },
++            )
++            write_audit_log(
++                db,
++                action_type=ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED,
++                entity_type="shipyard_inbound_exception",
++                entity_id=0,
++                user_id=actor,
++                warehouse_id=warehouse_id,
++                details={
++                    "exception_id": str(existing.exception_id),
++                    "batch_id": str(batch.batch_id),
++                    "ticket_id": ticket_id,
++                    "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                    "quantity_before": _decimal_text(old_quantity),
++                    "quantity_after": _decimal_text(shortage_quantity),
++                    "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++                },
++            )
++        else:
++            _insert_exception(
++                db,
++                batch=batch,
++                scan=None,
++                exception_type=SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                ticket_id=ticket_id,
++                quantity=shortage_quantity,
++                actual_quantity=None,
++                quality_status=None,
++                bin_id=bin_id,
++                location_path=location_path,
++                no_ticket_group_id=None,
++                handling_method=None,
++                note=None,
++                actor=actor,
++            )
++        return
++
++    open_shortages = db.execute(
++        text(
++            """
++            SELECT exception_id
++              FROM shipyard_inbound_exceptions
++             WHERE ticket_id = :ticket_id
++               AND exception_type = :exception_type
++               AND status = :status
++             ORDER BY created_at, exception_id
++             FOR UPDATE
++            """
++        ),
++        {
++            "ticket_id": ticket_id,
++            "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++            "status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++        },
++    ).fetchall()
++    for row in open_shortages:
++        db.execute(
++            text(
++                """
++                UPDATE shipyard_inbound_exceptions
++                   SET status = :processed,
++                       handling_method = :handling_method,
++                       processed_by = :processed_by,
++                       processed_at = NOW(),
++                       updated_at = NOW(),
++                       note = COALESCE(note, '后续补收已关闭缺件')
++                 WHERE exception_id = :exception_id
++                """
++            ),
++            {
++                "processed": SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++                "handling_method": SHIPYARD_INBOUND_HANDLING_REPLENISHED,
++                "processed_by": actor,
++                "exception_id": str(row.exception_id),
++            },
++        )
++        write_audit_log(
++            db,
++            action_type=ACTION_SHIPYARD_INBOUND_EXCEPTION_UPDATED,
++            entity_type="shipyard_inbound_exception",
++            entity_id=0,
++            user_id=actor,
++            warehouse_id=warehouse_id,
++            details={
++                "exception_id": str(row.exception_id),
++                "batch_id": str(batch.batch_id),
++                "ticket_id": ticket_id,
++                "exception_type": SHIPYARD_INBOUND_EXCEPTION_SHORTAGE,
++                "status_before": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++                "status_after": SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++                "handling_method": SHIPYARD_INBOUND_HANDLING_REPLENISHED,
++            },
++        )
++
++
++def _process_stock_action(
++    db,
++    *,
++    current: dict[str, Any],
++    handling_method: str,
++    note: str,
++    actor: str,
++    target_ticket_id: str | None,
++) -> dict[str, Any]:
++    exception_id = str(current["exception_id"])
++    warehouse_id = int(current["warehouse_id"])
++    if handling_method == SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET:
++        if not target_ticket_id:
++            raise ShipyardValidationError(
++                "无票认领必须指定目标票货 ticket_id",
++                {"exception_id": exception_id},
++            )
++        resolved_ticket_id = str(target_ticket_id)
++    else:
++        if target_ticket_id is not None:
++            raise ShipyardValidationError(
++                "只有无票认领可以指定目标票货 ticket_id",
++                {"exception_id": exception_id},
++            )
++        if current["ticket_id"] is None:
++            raise ShipyardValidationError(
++                "异常未关联票货，不能执行库存接收",
++                {"exception_id": exception_id},
++            )
++        resolved_ticket_id = str(current["ticket_id"])
++
++    if current["scan_pallet_id"] is None:
++        raise ShipyardValidationError(
++            "异常未关联扫描托盘，不能执行库存接收",
++            {"exception_id": exception_id},
++        )
++    scan = _load_scan_for_action(
++        db, scan_id=str(current["scan_pallet_id"])
++    )
++    if scan is None:
++        raise ShipyardValidationError(
++            "异常扫描托盘不存在",
++            {"exception_id": exception_id},
++        )
++    if scan["status"] != SHIPYARD_INBOUND_SCAN_SCANNED:
++        raise InboundScanStateError(
++            "扫描托盘已作废，不能执行库存接收",
++            {
++                "exception_id": exception_id,
++                "scan_pallet_id": str(scan["scan_id"]),
++                "status": scan["status"],
++            },
++        )
++    if int(scan["warehouse_id"]) != warehouse_id:
++        raise ShipyardValidationError(
++            "异常扫描托盘不属于当前仓库",
++            {
++                "exception_id": exception_id,
++                "scan_pallet_id": str(scan["scan_id"]),
++            },
++        )
++    if _scan_has_formal_pallet(db, scan_id=str(scan["scan_id"])):
++        raise InboundScanStateError(
++            "扫描托盘已关联正式托盘，不能重复入库",
++            {
++                "exception_id": exception_id,
++                "scan_pallet_id": str(scan["scan_id"]),
++            },
++        )
++
++    if handling_method == SHIPYARD_INBOUND_HANDLING_RECHECK_QUALIFIED:
++        if scan["quality_status"] != SHIPYARD_INBOUND_SCAN_UNQUALIFIED:
++            raise ShipyardValidationError(
++                "复检转合格要求扫描当前为 UNQUALIFIED",
++                {
++                    "scan_pallet_id": str(scan["scan_id"]),
++                    "quality_status": scan["quality_status"],
++                },
++            )
++    elif handling_method == SHIPYARD_INBOUND_HANDLING_ACCEPT_OVER:
++        if scan["quality_status"] != SHIPYARD_INBOUND_SCAN_QUALIFIED:
++            raise ShipyardValidationError(
++                "超收入库要求扫描质量为 QUALIFIED",
++                {
++                    "scan_pallet_id": str(scan["scan_id"]),
++                    "quality_status": scan["quality_status"],
++                },
++            )
++    else:
++        if scan["quality_status"] != SHIPYARD_INBOUND_SCAN_QUALIFIED:
++            raise ShipyardValidationError(
++                "无票认领要求扫描质量为 QUALIFIED",
++                {
++                    "scan_pallet_id": str(scan["scan_id"]),
++                    "quality_status": scan["quality_status"],
++                },
++            )
++        if (
++            scan["allocation_type"] != SHIPYARD_INBOUND_ALLOCATION_NO_TICKET
++            or scan["ticket_id"] is not None
++        ):
++            raise ShipyardValidationError(
++                "无票认领要求扫描为 NO_TICKET 且未关联票货",
++                {
++                    "scan_pallet_id": str(scan["scan_id"]),
++                    "allocation_type": scan["allocation_type"],
++                },
++            )
++
++    if handling_method != SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET:
++        scan_ticket_id = (
++            str(scan["ticket_id"]) if scan["ticket_id"] is not None else None
++        )
++        if scan_ticket_id != resolved_ticket_id:
++            raise ShipyardValidationError(
++                "异常扫描与目标票货不一致",
++                {
++                    "scan_pallet_id": str(scan["scan_id"]),
++                    "scan_ticket_id": scan_ticket_id,
++                    "ticket_id": resolved_ticket_id,
++                },
++            )
++
++    ticket = _load_ticket(
++        db, ticket_id=resolved_ticket_id, for_update=True
++    )
++    if ticket is None:
++        raise TicketNotFoundError("目标票货不存在")
++    bin_row = _ensure_ticket_receivable(
++        db,
++        ticket=ticket,
++        scan=scan,
++        exception=current,
++    )
++    tag_suffix = scan["tag_suffix"]
++    if _scan_suffix_conflict(
++        db, ticket_id=resolved_ticket_id, tag_suffix=tag_suffix
++    ):
++        raise ShipyardValidationError(
++            "正式托盘后缀与目标票货已有托盘冲突",
++            {
++                "ticket_id": resolved_ticket_id,
++                "tag_suffixes": [tag_suffix],
++            },
++        )
++
++    batch = _load_batch(db, batch_id=str(current["batch_id"]))
++    quantity = Decimal(int(scan["actual_quantity"]))
++    previous_received = _decimal(ticket["received_quantity"])
++    previous_on_hand = _decimal(ticket["on_hand_quantity"])
++    declared = _decimal(ticket["declared_quantity"])
++    new_received = previous_received + quantity
++    new_on_hand = previous_on_hand + quantity
++    shortage_quantity = max(declared - new_received, Decimal("0"))
++    ticket_status = (
++        SHIPYARD_TICKET_IN_STOCK
++        if new_received >= declared
++        else SHIPYARD_TICKET_PARTIAL
++    )
++    shortage_status = _shortage_status_after_receipt(
++        current_status=ticket["shortage_status"],
++        previous_received=previous_received,
++        new_received=new_received,
++        declared_quantity=declared,
++    )
++    bin_id = int(scan["physical_bin_id"])
++    location_path = _location_path(bin_row.zone_code, bin_row.bin_code)
++    scan_quality_before = scan["quality_status"]
++    scan_quality_after = scan_quality_before
++    scan_ticket_before = (
++        str(scan["ticket_id"]) if scan["ticket_id"] is not None else None
++    )
++    scan_ticket_after = scan_ticket_before
++    scan_allocation_before = scan["allocation_type"]
++    scan_allocation_after = scan_allocation_before
++
++    if handling_method == SHIPYARD_INBOUND_HANDLING_RECHECK_QUALIFIED:
++        scan_quality_after = SHIPYARD_INBOUND_SCAN_QUALIFIED
++        db.execute(
++            text(
++                """
++                UPDATE shipyard_inbound_scan_pallets
++                   SET quality_status = :quality_status
++                 WHERE scan_id = :scan_id
++                """
++            ),
++            {
++                "quality_status": scan_quality_after,
++                "scan_id": str(scan["scan_id"]),
++            },
++        )
++    elif handling_method == SHIPYARD_INBOUND_HANDLING_CLAIM_NO_TICKET:
++        scan_ticket_after = resolved_ticket_id
++        scan_allocation_after = SHIPYARD_INBOUND_ALLOCATION_NORMAL
++        db.execute(
++            text(
++                """
++                UPDATE shipyard_inbound_scan_pallets
++                   SET ticket_id = :ticket_id,
++                       allocation_type = :allocation_type
++                 WHERE scan_id = :scan_id
++                """
++            ),
++            {
++                "ticket_id": resolved_ticket_id,
++                "allocation_type": scan_allocation_after,
++                "scan_id": str(scan["scan_id"]),
++            },
++        )
++
++    receipt_id = str(
++        db.execute(
++            text(
++                """
++                INSERT INTO shipyard_receipts
++                    (ticket_id, idempotency_key,
++                     previous_received_quantity, received_quantity,
++                     balance_after, resulting_ticket_status,
++                     bin_id, location_path_snapshot,
++                     client_device_id, received_by)
++                VALUES
++                    (:ticket_id, :idempotency_key,
++                     :previous_received_quantity, :received_quantity,
++                     :balance_after, :resulting_ticket_status,
++                     :bin_id, :location_path_snapshot,
++                     :client_device_id, :received_by)
++                RETURNING receipt_id
++                """
++            ),
++            {
++                "ticket_id": resolved_ticket_id,
++                "idempotency_key": f"inbound-exception:{exception_id}",
++                "previous_received_quantity": previous_received,
++                "received_quantity": quantity,
++                "balance_after": new_on_hand,
++                "resulting_ticket_status": ticket_status,
++                "bin_id": bin_id,
++                "location_path_snapshot": location_path,
++                "client_device_id": "INBOUND-EXCEPTION",
++                "received_by": actor,
++            },
++        ).fetchone().receipt_id
++    )
++    ledger_id = db.execute(
++        text(
++            """
++            INSERT INTO shipyard_stock_ledger
++                (ticket_id, source_type, source_id, quantity_delta,
++                 balance_after, warehouse_id, bin_id,
++                 location_path_snapshot, actor)
++            VALUES
++                (:ticket_id, :source_type, :source_id, :quantity_delta,
++                 :balance_after, :warehouse_id, :bin_id,
++                 :location_path_snapshot, :actor)
++            RETURNING ledger_id
++            """
++        ),
++        {
++            "ticket_id": resolved_ticket_id,
++            "source_type": SHIPYARD_LEDGER_RECEIPT,
++            "source_id": receipt_id,
++            "quantity_delta": quantity,
++            "balance_after": new_on_hand,
++            "warehouse_id": warehouse_id,
++            "bin_id": bin_id,
++            "location_path_snapshot": location_path,
++            "actor": actor,
++        },
++    ).scalar_one()
++    raw_fields = scan.get("recognition_fields")
++    if isinstance(raw_fields, str):
++        label_fields = json.loads(raw_fields or "{}")
++    else:
++        label_fields = dict(raw_fields or {})
++    pallet_id = str(
++        db.execute(
++            text(
++                """
++                INSERT INTO shipyard_pallet_units
++                    (ticket_id, tag_suffix, factory_pallet_no,
++                     installation_pallet_no, batch_no, label_fields,
++                     status, received_by, received_at,
++                     actual_quantity, scan_pallet_id)
++                VALUES
++                    (:ticket_id, :tag_suffix, :factory_pallet_no,
++                     :installation_pallet_no, :batch_no,
++                     :label_fields, :status, :received_by, NOW(),
++                     :actual_quantity, :scan_pallet_id)
++                RETURNING pallet_id
++                """
++            ),
++            {
++                "ticket_id": resolved_ticket_id,
++                "tag_suffix": tag_suffix,
++                "factory_pallet_no": label_fields.get("factory_pallet_no"),
++                "installation_pallet_no": label_fields.get(
++                    "installation_pallet_no"
++                ),
++                "batch_no": label_fields.get("batch_no"),
++                "label_fields": Json(label_fields),
++                "status": SHIPYARD_PALLET_STORED,
++                "received_by": actor,
++                "actual_quantity": int(scan["actual_quantity"]),
++                "scan_pallet_id": str(scan["scan_id"]),
++            },
++        ).fetchone().pallet_id
++    )
++    db.execute(
++        text(
++            """
++            INSERT INTO shipyard_receipt_pallets
++                (receipt_id, pallet_id, tag_suffix)
++            VALUES
++                (:receipt_id, :pallet_id, :tag_suffix)
++            """
++        ),
++        {
++            "receipt_id": receipt_id,
++            "pallet_id": pallet_id,
++            "tag_suffix": tag_suffix,
++        },
++    )
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_photos
++               SET receipt_id = :receipt_id,
++                   pallet_id = :pallet_id
++             WHERE photo_id = :photo_id
++            """
++        ),
++        {
++            "receipt_id": receipt_id,
++            "pallet_id": pallet_id,
++            "photo_id": str(scan["photo_id"]),
++        },
++    )
++    db.execute(
++        text(
++            """
++            UPDATE shipyard_cargo_tickets
++               SET received_quantity = :received_quantity,
++                   on_hand_quantity = :on_hand_quantity,
++                   status = :status,
++                   shortage_status = :shortage_status,
++                   assigned_bin_id = :assigned_bin_id,
++                   location_path_snapshot = :location_path_snapshot,
++                   updated_at = NOW()
++             WHERE ticket_id = :ticket_id
++            """
++        ),
++        {
++            "ticket_id": resolved_ticket_id,
++            "received_quantity": new_received,
++            "on_hand_quantity": new_on_hand,
++            "status": ticket_status,
++            "shortage_status": shortage_status,
++            "assigned_bin_id": bin_id,
++            "location_path_snapshot": location_path,
++        },
++    )
++    _align_shortage_after_stock(
++        db,
++        batch=batch,
++        ticket_id=resolved_ticket_id,
++        shortage_quantity=shortage_quantity,
++        warehouse_id=warehouse_id,
++        bin_id=bin_id,
++        location_path=location_path,
++        actor=actor,
++    )
++    updated_exception = db.execute(
++        text(
++            """
++            UPDATE shipyard_inbound_exceptions
++               SET status = :status,
++                   handling_method = :handling_method,
++                   note = :note,
++                   ticket_id = :ticket_id,
++                   processed_by = :processed_by,
++                   processed_at = NOW(),
++                   updated_at = NOW()
++             WHERE exception_id = :exception_id
++               AND status = :open_status
++             RETURNING exception_id
++            """
++        ),
++        {
++            "status": SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++            "handling_method": handling_method,
++            "note": note,
++            "ticket_id": resolved_ticket_id,
++            "processed_by": actor,
++            "exception_id": exception_id,
++            "open_status": SHIPYARD_INBOUND_EXCEPTION_OPEN,
++        },
++    ).fetchone()
++    if updated_exception is None:
++        raise InboundExceptionStateError(
++            "异常已处理，不能重复处置",
++            {"exception_id": exception_id},
++        )
++    write_audit_log(
++        db,
++        action_type=ACTION_SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++        entity_type="shipyard_inbound_exception",
++        entity_id=0,
++        user_id=actor,
++        warehouse_id=warehouse_id,
++        details={
++            "exception_id": exception_id,
++            "exception_type": current["exception_type"],
++            "status_before": current["status"],
++            "status_after": SHIPYARD_INBOUND_EXCEPTION_PROCESSED,
++            "handling_method": handling_method,
++            "note": note,
++            "batch_id": str(current["batch_id"]),
++            "ticket_id": resolved_ticket_id,
++            "ticket_id_before": (
++                str(current["ticket_id"])
++                if current["ticket_id"] is not None
++                else None
++            ),
++            "scan_pallet_id": str(scan["scan_id"]),
++            "no_ticket_group_id": (
++                str(current["no_ticket_group_id"])
++                if current["no_ticket_group_id"] is not None
++                else None
++            ),
++            "receipt_id": receipt_id,
++            "pallet_id": pallet_id,
++            "ledger_id": int(ledger_id),
++            "quantity": _decimal_text(quantity),
++            "ticket_received_before": _decimal_text(previous_received),
++            "ticket_received_after": _decimal_text(new_received),
++            "ticket_on_hand_before": _decimal_text(previous_on_hand),
++            "ticket_on_hand_after": _decimal_text(new_on_hand),
++            "ticket_status_before": ticket["status"],
++            "ticket_status_after": ticket_status,
++            "shortage_status_before": ticket["shortage_status"],
++            "shortage_status_after": shortage_status,
++            "scan_quality_before": scan_quality_before,
++            "scan_quality_after": scan_quality_after,
++            "scan_ticket_id_before": scan_ticket_before,
++            "scan_ticket_id_after": scan_ticket_after,
++            "scan_allocation_type_before": scan_allocation_before,
++            "scan_allocation_type_after": scan_allocation_after,
++        },
++    )
++    db.commit()
++    return get_inbound_exception(db, exception_id=exception_id)
++
++
+ def process_inbound_exception(
+     db,
+     *,
+@@ -259,8 +1185,9 @@ def process_inbound_exception(
+     handling_method: str,
+     note: str,
+     actor: str,
++    target_ticket_id: str | None = None,
+ ) -> dict[str, Any]:
+-    """Mark an OPEN exception PROCESSED without touching inventory or tickets."""
++    """Process an OPEN exception, optionally creating inbound stock."""
+ 
+     cleaned_note = (note or "").strip()
+     if not cleaned_note or len(cleaned_note) > 500:
+@@ -288,6 +1215,20 @@ def process_inbound_exception(
+                 "allowed_handling_methods": list(allowed),
+             },
+         )
++    if handling_method in STOCK_HANDLING_METHODS:
++        return _process_stock_action(
++            db,
++            current=current,
++            handling_method=handling_method,
++            note=cleaned_note,
++            actor=actor,
++            target_ticket_id=target_ticket_id,
++        )
++    if target_ticket_id is not None:
++        raise ShipyardValidationError(
++            "只有无票认领可以指定目标票货 ticket_id",
++            {"exception_id": exception_id},
++        )
+     db.execute(
+         text(
+             """
+diff --git a/api/tests/shipyard/helpers.py b/api/tests/shipyard/helpers.py
+index 1b6b6a1..8a20507 100644
+--- a/api/tests/shipyard/helpers.py
++++ b/api/tests/shipyard/helpers.py
+@@ -51,6 +51,7 @@ def ensure_outbound_schema():
+             "105_shipyard_outbound_handovers.sql",
+             "109_shipyard_inbound_scan_registration.sql",
+             "110_shipyard_inbound_assignment_finalization.sql",
++            "111_shipyard_inbound_exception_stock_actions.sql",
+         ):
+             cursor.execute((migrations / name).read_text(encoding="utf-8"))
+     finally:
+diff --git a/api/tests/shipyard/test_inbound_exceptions.py b/api/tests/shipyard/test_inbound_exceptions.py
+index d3810fc..7de5f7e 100644
+--- a/api/tests/shipyard/test_inbound_exceptions.py
++++ b/api/tests/shipyard/test_inbound_exceptions.py
+@@ -181,7 +181,15 @@ def _finalize(client, headers, batch_id):
+     return response.get_json()
+ 
+ 
+-def _make_exception(client, headers, monkeypatch, kind):
++def _make_exception(
++    client,
++    headers,
++    monkeypatch,
++    kind,
++    *,
++    physical_bin_id=None,
++    use_ticket_bin=False,
++):
+     if kind == "NO_TICKET":
+         batch = _create_batch(client, headers, source="NO_TICKET")
+         monkeypatch.setattr(
+@@ -195,6 +203,7 @@ def _make_exception(client, headers, monkeypatch, kind):
+             batch["batch_id"],
+             suffix="9-1",
+             actual_quantity=2,
++            physical_bin_id=physical_bin_id,
+         )
+         _assign(
+             client,
+@@ -215,6 +224,12 @@ def _make_exception(client, headers, monkeypatch, kind):
+     manifest_id, ticket = _prepare_manifest(
+         client, headers, ship_no, quantity=4
+     )
++    if use_ticket_bin and physical_bin_id is None:
++        physical_bin_id = _sql_one(
++            "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++            " WHERE ticket_id = %s",
++            (ticket["ticket_id"],),
++        )[0]
+     if kind == "SHORTAGE":
+         plan = client.put(
+             f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/pallet-plan",
+@@ -240,6 +255,7 @@ def _make_exception(client, headers, monkeypatch, kind):
+             actual_quantity=3,
+             quality_status="UNQUALIFIED",
+             quality_reason="外观破损",
++            physical_bin_id=physical_bin_id,
+         )
+         _assign(
+             client,
+@@ -256,6 +272,7 @@ def _make_exception(client, headers, monkeypatch, kind):
+             batch["batch_id"],
+             suffix="1-1",
+             actual_quantity=6,
++            physical_bin_id=physical_bin_id,
+         )
+         _assign(
+             client,
+@@ -272,6 +289,7 @@ def _make_exception(client, headers, monkeypatch, kind):
+             batch["batch_id"],
+             suffix="1-1",
+             actual_quantity=2,
++            physical_bin_id=physical_bin_id,
+         )
+         _assign(
+             client,
+@@ -520,6 +538,7 @@ def test_list_detail_filters_paging_and_read_only(
+         "QUARANTINE",
+         "RETURN",
+         "SCRAP",
++        "RECHECK_QUALIFIED",
+     ]
+ 
+     no_ticket_detail = _detail(
+@@ -892,9 +911,9 @@ def test_note_validation_unknown_fields_and_future_methods(
+             "note": "ok",
+             "unexpected": "field",
+         },
+-        {"handling_method": "RECHECK_QUALIFIED", "note": "后续批次"},
+-        {"handling_method": "ACCEPT_OVER", "note": "后续批次"},
+-        {"handling_method": "CLAIM_NO_TICKET", "note": "后续批次"},
++        {"handling_method": "UNKNOWN_METHOD", "note": "非法方式"},
++        {"handling_method": "DESTROY", "note": "非法方式"},
++        {"handling_method": "CLAIM_NO_TICKET", "note": "缺少目标票货"},
+     )
+     for body in invalid_bodies:
+         response = client.post(url, json=body, headers=auth_headers)
+@@ -925,3 +944,934 @@ def test_note_validation_unknown_fields_and_future_methods(
+         (PROCESS_ACTION, target["exception_id"]),
+     )
+     assert audit_note[0] == boundary_note
++
++
++def _process_audit_count(exception_id):
++    return _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM audit_log
++         WHERE action_type = %s
++           AND details->>'exception_id' = %s
++        """,
++        (PROCESS_ACTION, exception_id),
++    )[0]
++
++
++def _stock_action_audit(exception_id):
++    row = _sql_one(
++        """
++        SELECT details
++          FROM audit_log
++         WHERE action_type = %s
++           AND details->>'exception_id' = %s
++         ORDER BY created_at DESC, log_id DESC
++         LIMIT 1
++        """,
++        (PROCESS_ACTION, exception_id),
++    )
++    assert row is not None
++    return row[0]
++
++
++def _other_active_bin(bin_id):
++    row = _sql_one(
++        """
++        SELECT bin_id
++          FROM bins
++         WHERE warehouse_id = 1
++           AND COALESCE(is_active, TRUE) = TRUE
++           AND bin_id <> %s
++         ORDER BY bin_id
++         LIMIT 1
++        """,
++        (bin_id,),
++    )
++    assert row is not None
++    return row[0]
++
++
++def test_normal_finalization_still_rejects_over_without_exception_action(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
++    manifest_id, ticket = _prepare_manifest(
++        client, auth_headers, ship_no, quantity=4
++    )
++    batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("1-1", {"ship_no": ship_no}),
++    )
++    scan = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="1-1",
++        actual_quantity=6,
++        physical_bin_id=_sql_one(
++            "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++            " WHERE ticket_id = %s",
++            (ticket["ticket_id"],),
++        )[0],
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation_type="NORMAL",
++        ticket_id=ticket["ticket_id"],
++    )
++    denied = client.post(
++        f"{BATCHES_URL}/{batch['batch_id']}/finalize",
++        headers=auth_headers,
++    )
++    assert denied.status_code == 400, denied.get_json()
++    assert denied.get_json()["error"] == "shipyard_validation_error"
++    ticket_row = _sql_one(
++        "SELECT received_quantity, on_hand_quantity, status"
++        " FROM shipyard_cargo_tickets WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )
++    assert (str(ticket_row[0]), str(ticket_row[1])) == ("0.000", "0.000")
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_receipts WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )[0] == 0
++    assert _sql_one(
++        "SELECT status FROM shipyard_receipt_batches WHERE batch_id = %s",
++        (batch["batch_id"],),
++    )[0] == "OPEN"
++
++
++def test_recheck_qualified_creates_stock_audit_and_repeat_conflict(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "UNQUALIFIED",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "UNQUALIFIED")
++    scan_id = target["scan_pallet_id"]
++    ticket_id = target["ticket_id"]
++
++    response = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="RECHECK_QUALIFIED",
++        note="复检合格入库",
++    )
++    assert response.status_code == 200, response.get_json()
++    processed = response.get_json()
++    assert processed["status"] == "PROCESSED"
++    assert processed["handling_method"] == "RECHECK_QUALIFIED"
++
++    scan_row = _sql_one(
++        """
++        SELECT quality_status, ticket_id, allocation_type
++          FROM shipyard_inbound_scan_pallets
++         WHERE scan_id = %s
++        """,
++        (scan_id,),
++    )
++    assert (scan_row[0], str(scan_row[1]), scan_row[2]) == (
++        "QUALIFIED",
++        ticket_id,
++        "NORMAL",
++    )
++
++    pallets = _sql_one(
++        """
++        SELECT pallet_id, status, actual_quantity, ticket_id
++          FROM shipyard_pallet_units
++         WHERE scan_pallet_id = %s
++        """,
++        (scan_id,),
++    )
++    assert pallets is not None
++    assert pallets[1] == "STORED"
++    assert pallets[2] == 3
++    assert str(pallets[3]) == ticket_id
++
++    receipt = _sql_one(
++        """
++        SELECT r.previous_received_quantity, r.received_quantity,
++               r.balance_after, r.resulting_ticket_status,
++               r.idempotency_key, r.bin_id
++          FROM shipyard_receipts r
++          JOIN shipyard_receipt_pallets rp ON rp.receipt_id = r.receipt_id
++         WHERE rp.pallet_id = %s
++        """,
++        (str(pallets[0]),),
++    )
++    assert tuple(str(value) for value in receipt[:3]) == (
++        "0.000",
++        "3.000",
++        "3.000",
++    )
++    assert receipt[3] == "PARTIAL"
++    assert receipt[4] == f"inbound-exception:{target['exception_id']}"
++
++    ledger = _sql_one(
++        """
++        SELECT source_type, quantity_delta, balance_after, bin_id
++          FROM shipyard_stock_ledger
++         WHERE source_id = (
++             SELECT receipt_id FROM shipyard_receipts
++              WHERE idempotency_key = %s
++         )
++        """,
++        (f"inbound-exception:{target['exception_id']}",),
++    )
++    assert ledger[0] == "RECEIPT"
++    assert str(ledger[1]) == "3.000"
++    assert str(ledger[2]) == "3.000"
++
++    ticket_row = _sql_one(
++        """
++        SELECT received_quantity, on_hand_quantity, status, shortage_status
++          FROM shipyard_cargo_tickets
++         WHERE ticket_id = %s
++        """,
++        (ticket_id,),
++    )
++    assert tuple(str(value) for value in ticket_row[:2]) == ("3.000", "3.000")
++    assert ticket_row[2] == "PARTIAL"
++    assert ticket_row[3] == "PENDING_REPORT"
++
++    shortage = _sql_one(
++        """
++        SELECT quantity, status
++          FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s
++           AND exception_type = 'SHORTAGE'
++           AND status = 'OPEN'
++        """,
++        (ticket_id,),
++    )
++    assert shortage is not None
++    assert str(shortage[0]) == "1.000"
++
++    details = _stock_action_audit(target["exception_id"])
++    assert details["handling_method"] == "RECHECK_QUALIFIED"
++    assert details["scan_quality_before"] == "UNQUALIFIED"
++    assert details["scan_quality_after"] == "QUALIFIED"
++    receipt_id = _sql_one(
++        "SELECT receipt_id FROM shipyard_receipts WHERE idempotency_key = %s",
++        (f"inbound-exception:{target['exception_id']}",),
++    )[0]
++    assert details["receipt_id"] == str(receipt_id)
++    assert details["pallet_id"] == str(pallets[0])
++    assert details["ticket_received_after"] == "3.000"
++    assert details["shortage_status_before"] == "PENDING_REPORT"
++
++    status_item = _find_ticket(
++        client, auth_headers, created["ticket"]["ticket_no"]
++    )
++    pallet_entry = next(
++        entry
++        for entry in status_item["suffixes"]
++        if entry["tag_suffix"] == "1-1"
++    )
++    assert pallet_entry["record_source"] == "FORMAL_PALLET"
++    assert pallet_entry["status"] == "IN_STOCK"
++    assert pallet_entry["exception_status"] == "PROCESSED"
++    assert pallet_entry["handling_method"] == "RECHECK_QUALIFIED"
++    assert "UNQUALIFIED" not in status_item["exception_types"]
++    assert "SHORTAGE" in status_item["exception_types"]
++
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_cargo_tickets"
++        " WHERE split_from_ticket_id = %s",
++        (ticket_id,),
++    )[0] == 0
++
++    receipt_count = _sql_one(
++        "SELECT COUNT(*) FROM shipyard_receipts WHERE ticket_id = %s",
++        (ticket_id,),
++    )[0]
++    ledger_count = _sql_one(
++        "SELECT COUNT(*) FROM shipyard_stock_ledger WHERE ticket_id = %s",
++        (ticket_id,),
++    )[0]
++    audit_count = _process_audit_count(target["exception_id"])
++    repeat = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="RECHECK_QUALIFIED",
++        note="重复复检",
++    )
++    assert repeat.status_code == 409
++    assert repeat.get_json()["error"] == "inbound_exception_state_conflict"
++    assert receipt_count == _sql_one(
++        "SELECT COUNT(*) FROM shipyard_receipts WHERE ticket_id = %s",
++        (ticket_id,),
++    )[0]
++    assert ledger_count == _sql_one(
++        "SELECT COUNT(*) FROM shipyard_stock_ledger WHERE ticket_id = %s",
++        (ticket_id,),
++    )[0]
++    assert audit_count == _process_audit_count(target["exception_id"])
++
++
++def test_accept_over_allows_received_above_declared_and_closes_shortage(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "OVER",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "OVER")
++    ticket_id = target["ticket_id"]
++
++    response = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="ACCEPT_OVER",
++        note="超收部分实物入库",
++    )
++    assert response.status_code == 200, response.get_json()
++    assert response.get_json()["handling_method"] == "ACCEPT_OVER"
++
++    ticket_row = _sql_one(
++        """
++        SELECT declared_quantity, received_quantity, on_hand_quantity,
++               status, shortage_status
++          FROM shipyard_cargo_tickets
++         WHERE ticket_id = %s
++        """,
++        (ticket_id,),
++    )
++    assert str(ticket_row[0]) == "4.000"
++    assert str(ticket_row[1]) == "6.000"
++    assert str(ticket_row[2]) == "6.000"
++    assert ticket_row[3] == "IN_STOCK"
++    assert ticket_row[4] == "NONE"
++
++    open_shortages = _sql_one(
++        """
++        SELECT COUNT(*)
++          FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s
++           AND exception_type = 'SHORTAGE'
++           AND status = 'OPEN'
++        """,
++        (ticket_id,),
++    )[0]
++    assert open_shortages == 0
++    closed_shortage = _sql_one(
++        """
++        SELECT status, handling_method
++          FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s
++           AND exception_type = 'SHORTAGE'
++         ORDER BY created_at DESC
++         LIMIT 1
++        """,
++        (ticket_id,),
++    )
++    assert closed_shortage == ("PROCESSED", "REPLENISHED")
++
++    receipt = _sql_one(
++        """
++        SELECT received_quantity, balance_after, resulting_ticket_status
++          FROM shipyard_receipts
++         WHERE ticket_id = %s
++        """,
++        (ticket_id,),
++    )
++    assert tuple(str(value) for value in receipt) == (
++        "6.000",
++        "6.000",
++        "IN_STOCK",
++    )
++    ledger = _sql_one(
++        "SELECT quantity_delta, balance_after FROM shipyard_stock_ledger"
++        " WHERE ticket_id = %s",
++        (ticket_id,),
++    )
++    assert tuple(str(value) for value in ledger) == ("6.000", "6.000")
++
++    details = _stock_action_audit(target["exception_id"])
++    assert details["ticket_received_before"] == "0.000"
++    assert details["ticket_received_after"] == "6.000"
++    assert details["ticket_status_after"] == "IN_STOCK"
++
++    status_item = _find_ticket(
++        client, auth_headers, created["ticket"]["ticket_no"]
++    )
++    assert status_item["received_quantity"] == "6.000"
++    assert status_item["on_hand_quantity"] == "6.000"
++    assert status_item["status"] == "IN_STOCK"
++    assert "OVER" not in status_item["exception_types"]
++    over_entry = next(
++        entry
++        for entry in status_item["suffixes"]
++        if entry["tag_suffix"] == "1-1"
++    )
++    assert over_entry["record_source"] == "FORMAL_PALLET"
++    assert over_entry["status"] == "IN_STOCK"
++    assert over_entry["exception_status"] == "PROCESSED"
++    assert over_entry["handling_method"] == "ACCEPT_OVER"
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_cargo_tickets"
++        " WHERE split_from_ticket_id = %s",
++        (ticket_id,),
++    )[0] == 0
++
++
++def test_claim_no_ticket_claims_scan_and_creates_stock(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    _, target_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    target_ticket_id = target_ticket["ticket_id"]
++    target_bin_id = _sql_one(
++        "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++        " WHERE ticket_id = %s",
++        (target_ticket_id,),
++    )[0]
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "NO_TICKET",
++        physical_bin_id=target_bin_id,
++    )
++    target = _exception_by_type(created, "NO_TICKET")
++    group_id = target["no_ticket_group_id"]
++    assert target["ticket_id"] is None
++    assert group_id is not None
++
++    candidates = client.get(
++        f"/api/shipyard/inbound/exceptions/{target['exception_id']}"
++        "/claim-targets",
++        headers=auth_headers,
++    )
++    assert candidates.status_code == 200, candidates.get_json()
++    candidate_ids = [item["ticket_id"] for item in candidates.get_json()["items"]]
++    assert target_ticket_id in candidate_ids
++
++    response = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="CLAIM_NO_TICKET",
++        note="认领到目标票货",
++        ticket_id=target_ticket_id,
++    )
++    assert response.status_code == 200, response.get_json()
++    processed = response.get_json()
++    assert processed["ticket_id"] == target_ticket_id
++    assert processed["handling_method"] == "CLAIM_NO_TICKET"
++    assert processed["no_ticket_group_id"] == group_id
++
++    scan_row = _sql_one(
++        """
++        SELECT ticket_id, allocation_type, quality_status
++          FROM shipyard_inbound_scan_pallets
++         WHERE scan_id = %s
++        """,
++        (target["scan_pallet_id"],),
++    )
++    assert (str(scan_row[0]), scan_row[1], scan_row[2]) == (
++        target_ticket_id,
++        "NORMAL",
++        "QUALIFIED",
++    )
++    pallet = _sql_one(
++        """
++        SELECT pallet_id, ticket_id, status, actual_quantity
++          FROM shipyard_pallet_units
++         WHERE scan_pallet_id = %s
++        """,
++        (target["scan_pallet_id"],),
++    )
++    assert str(pallet[1]) == target_ticket_id
++    assert pallet[2] == "STORED"
++    assert pallet[3] == 2
++
++    receipt = _sql_one(
++        """
++        SELECT received_quantity, balance_after, resulting_ticket_status
++          FROM shipyard_receipts
++         WHERE ticket_id = %s
++        """,
++        (target_ticket_id,),
++    )
++    assert tuple(str(value) for value in receipt) == (
++        "2.000",
++        "2.000",
++        "PARTIAL",
++    )
++    ledger = _sql_one(
++        "SELECT quantity_delta, balance_after FROM shipyard_stock_ledger"
++        " WHERE ticket_id = %s",
++        (target_ticket_id,),
++    )
++    assert tuple(str(value) for value in ledger) == ("2.000", "2.000")
++    ticket_row = _sql_one(
++        """
++        SELECT received_quantity, on_hand_quantity, status, shortage_status
++          FROM shipyard_cargo_tickets
++         WHERE ticket_id = %s
++        """,
++        (target_ticket_id,),
++    )
++    assert tuple(str(value) for value in ticket_row[:2]) == ("2.000", "2.000")
++    assert ticket_row[2] == "PARTIAL"
++    assert ticket_row[3] == "PENDING_REPORT"
++    shortage = _sql_one(
++        """
++        SELECT quantity
++          FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s
++           AND exception_type = 'SHORTAGE'
++           AND status = 'OPEN'
++        """,
++        (target_ticket_id,),
++    )
++    assert shortage is not None
++    assert str(shortage[0]) == "2.000"
++
++    details = _stock_action_audit(target["exception_id"])
++    assert details["scan_ticket_id_before"] is None
++    assert details["scan_ticket_id_after"] == target_ticket_id
++    assert details["scan_allocation_type_before"] == "NO_TICKET"
++    assert details["scan_allocation_type_after"] == "NORMAL"
++    assert details["no_ticket_group_id"] == group_id
++    assert details["ticket_id_before"] is None
++    assert details["ticket_id"] == target_ticket_id
++
++    status_item = _find_ticket(
++        client,
++        auth_headers,
++        target_ticket["ticket_no"],
++    )
++    pallet_entry = next(
++        entry
++        for entry in status_item["suffixes"]
++        if entry["tag_suffix"] == "9-1"
++    )
++    assert pallet_entry["record_source"] == "FORMAL_PALLET"
++    assert pallet_entry["status"] == "IN_STOCK"
++    assert pallet_entry["exception_types"] == ["NO_TICKET"]
++    assert pallet_entry["exception_status"] == "PROCESSED"
++    assert pallet_entry["handling_method"] == "CLAIM_NO_TICKET"
++    assert "NO_TICKET" not in status_item["exception_types"]
++
++
++def test_claim_targets_filter_warehouse_bin_status_and_suffix(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    _, valid_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    valid_id = valid_ticket["ticket_id"]
++    target_bin_id = _sql_one(
++        "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++        " WHERE ticket_id = %s",
++        (valid_id,),
++    )[0]
++    other_bin_id = _other_active_bin(target_bin_id)
++
++    _, conflict_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    conflict_id = conflict_ticket["ticket_id"]
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets SET assigned_bin_id = %s"
++        " WHERE ticket_id = %s",
++        (target_bin_id, conflict_id),
++    )
++    _sql_exec(
++        "INSERT INTO shipyard_pallet_units (ticket_id, tag_suffix, status)"
++        " VALUES (%s, %s, 'STORED')",
++        (conflict_id, "9-1"),
++    )
++
++    _, wrong_bin_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    wrong_bin_id = wrong_bin_ticket["ticket_id"]
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets SET assigned_bin_id = %s"
++        " WHERE ticket_id = %s",
++        (other_bin_id, wrong_bin_id),
++    )
++
++    _, cancelled_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    cancelled_id = cancelled_ticket["ticket_id"]
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets"
++        " SET assigned_bin_id = %s, status = 'CANCELLED'"
++        " WHERE ticket_id = %s",
++        (target_bin_id, cancelled_id),
++    )
++
++    _, outbound_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    outbound_id = outbound_ticket["ticket_id"]
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets"
++        " SET assigned_bin_id = %s, status = 'OUTBOUND'"
++        " WHERE ticket_id = %s",
++        (target_bin_id, outbound_id),
++    )
++
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "NO_TICKET",
++        physical_bin_id=target_bin_id,
++    )
++    target = _exception_by_type(created, "NO_TICKET")
++    response = client.get(
++        f"/api/shipyard/inbound/exceptions/{target['exception_id']}"
++        "/claim-targets",
++        headers=auth_headers,
++    )
++    assert response.status_code == 200, response.get_json()
++    payload = response.get_json()
++    ids = [item["ticket_id"] for item in payload["items"]]
++    assert valid_id in ids
++    assert conflict_id not in ids
++    assert wrong_bin_id not in ids
++    assert cancelled_id not in ids
++    assert outbound_id not in ids
++    item = next(entry for entry in payload["items"] if entry["ticket_id"] == valid_id)
++    assert item["assigned_bin_id"] == target_bin_id
++    assert item["ticket_no"]
++    assert item["manufacturer_name"]
++    assert item["declared_quantity"] == "4.000"
++    assert item["status"] == "EXPECTED"
++    assert item["location_path"]
++    assert payload["bin_id"] == target_bin_id
++    assert payload["tag_suffix"] == "9-1"
++
++
++def test_stock_action_permissions_and_claim_targets_read_access(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    _, target_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    target_ticket_id = target_ticket["ticket_id"]
++    target_bin_id = _sql_one(
++        "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++        " WHERE ticket_id = %s",
++        (target_ticket_id,),
++    )[0]
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "NO_TICKET",
++        physical_bin_id=target_bin_id,
++    )
++    target = _exception_by_type(created, "NO_TICKET")
++
++    viewer = _create_role_user(
++        client,
++        auth_headers,
++        role="VIEWER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    candidates = client.get(
++        f"/api/shipyard/inbound/exceptions/{target['exception_id']}"
++        "/claim-targets",
++        headers=viewer,
++    )
++    assert candidates.status_code == 200, candidates.get_json()
++    denied = _process(
++        client,
++        viewer,
++        target["exception_id"],
++        handling_method="CLAIM_NO_TICKET",
++        note="只读角色不能认领",
++        ticket_id=target_ticket_id,
++    )
++    assert denied.status_code == 403
++    assert denied.get_json()["error"] == "role_forbidden"
++
++    receiver = _create_role_user(
++        client,
++        auth_headers,
++        role="RECEIVER",
++        page_keys=["inbound"],
++        warehouse_ids=[1],
++    )
++    denied_receiver = _process(
++        client,
++        receiver,
++        target["exception_id"],
++        handling_method="CLAIM_NO_TICKET",
++        note="收货员不能认领",
++        ticket_id=target_ticket_id,
++    )
++    assert denied_receiver.status_code == 403
++    assert denied_receiver.get_json()["error"] == "role_forbidden"
++
++    other_warehouse = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inbound"],
++        warehouse_ids=[2],
++    )
++    cross_candidates = client.get(
++        f"/api/shipyard/inbound/exceptions/{target['exception_id']}"
++        "/claim-targets",
++        headers=other_warehouse,
++    )
++    assert cross_candidates.status_code == 403
++    cross_process = _process(
++        client,
++        other_warehouse,
++        target["exception_id"],
++        handling_method="CLAIM_NO_TICKET",
++        note="跨仓认领",
++        ticket_id=target_ticket_id,
++    )
++    assert cross_process.status_code == 403
++
++    no_page_manager = _create_role_user(
++        client,
++        auth_headers,
++        role="SHIPYARD_MANAGER",
++        page_keys=["inventory"],
++        warehouse_ids=[1],
++    )
++    no_page = client.get(
++        f"/api/shipyard/inbound/exceptions/{target['exception_id']}"
++        "/claim-targets",
++        headers=no_page_manager,
++    )
++    assert no_page.status_code == 403
++
++
++def test_stock_action_rejections_keep_exception_and_inventory_unchanged(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    # Bin mismatch.
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "UNQUALIFIED",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "UNQUALIFIED")
++    ticket_id = target["ticket_id"]
++    other_bin = _other_active_bin(
++        _sql_one(
++            "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++            " WHERE ticket_id = %s",
++            (ticket_id,),
++        )[0]
++    )
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets SET assigned_bin_id = %s"
++        " WHERE ticket_id = %s",
++        (other_bin, ticket_id),
++    )
++    denied = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="RECHECK_QUALIFIED",
++        note="库位不一致",
++    )
++    assert denied.status_code == 400, denied.get_json()
++    assert denied.get_json()["error"] == "shipyard_validation_error"
++    assert _detail(
++        client, auth_headers, target["exception_id"]
++    ).get_json()["status"] == "OPEN"
++
++    # Target ticket cancelled.
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "OVER",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "OVER")
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets SET status = 'CANCELLED'"
++        " WHERE ticket_id = %s",
++        (target["ticket_id"],),
++    )
++    denied = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="ACCEPT_OVER",
++        note="目标票货已取消",
++    )
++    assert denied.status_code == 409, denied.get_json()
++    assert denied.get_json()["error"] == "ticket_state_conflict"
++
++    # Suffix conflict.
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "UNQUALIFIED",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "UNQUALIFIED")
++    _sql_exec(
++        "INSERT INTO shipyard_pallet_units (ticket_id, tag_suffix, status)"
++        " VALUES (%s, %s, 'STORED')",
++        (target["ticket_id"], "1-1"),
++    )
++    denied = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="RECHECK_QUALIFIED",
++        note="后缀冲突",
++    )
++    assert denied.status_code == 400, denied.get_json()
++    assert denied.get_json()["error"] == "shipyard_validation_error"
++    assert _detail(
++        client, auth_headers, target["exception_id"]
++    ).get_json()["status"] == "OPEN"
++
++    # No-ticket scan quality is not qualified.
++    _, claim_ticket = _prepare_manifest(
++        client, auth_headers, f"H{uuid.uuid4().hex[:8].upper()}", quantity=4
++    )
++    claim_ticket_id = claim_ticket["ticket_id"]
++    claim_bin_id = _sql_one(
++        "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++        " WHERE ticket_id = %s",
++        (claim_ticket_id,),
++    )[0]
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "NO_TICKET",
++        physical_bin_id=claim_bin_id,
++    )
++    target = _exception_by_type(created, "NO_TICKET")
++    _sql_exec(
++        "UPDATE shipyard_inbound_scan_pallets"
++        " SET quality_status = 'UNQUALIFIED' WHERE scan_id = %s",
++        (target["scan_pallet_id"],),
++    )
++    denied = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="CLAIM_NO_TICKET",
++        note="质量不合格不能认领",
++        ticket_id=claim_ticket_id,
++    )
++    assert denied.status_code == 400, denied.get_json()
++    assert denied.get_json()["error"] == "shipyard_validation_error"
++    assert _detail(
++        client, auth_headers, target["exception_id"]
++    ).get_json()["status"] == "OPEN"
++
++    # Nonexistent claim target.
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "NO_TICKET",
++        physical_bin_id=claim_bin_id,
++    )
++    target = _exception_by_type(created, "NO_TICKET")
++    denied = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="CLAIM_NO_TICKET",
++        note="目标不存在",
++        ticket_id=str(uuid.uuid4()),
++    )
++    assert denied.status_code == 404, denied.get_json()
++    assert denied.get_json()["error"] == "ticket_not_found"
++
++    # Scan already linked to a formal pallet.
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "UNQUALIFIED",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "UNQUALIFIED")
++    _sql_exec(
++        "INSERT INTO shipyard_pallet_units"
++        " (ticket_id, tag_suffix, status, scan_pallet_id)"
++        " VALUES (%s, %s, 'STORED', %s)",
++        (target["ticket_id"], "2-2", target["scan_pallet_id"]),
++    )
++    denied = _process(
++        client,
++        auth_headers,
++        target["exception_id"],
++        handling_method="RECHECK_QUALIFIED",
++        note="扫描已入账",
++    )
++    assert denied.status_code == 409, denied.get_json()
++    assert denied.get_json()["error"] == "inbound_scan_state_conflict"
++
++    # Non-no-ticket exception cannot query claim targets; claim needs target.
++    created = _make_exception(
++        client,
++        auth_headers,
++        monkeypatch,
++        "UNQUALIFIED",
++        use_ticket_bin=True,
++    )
++    target = _exception_by_type(created, "UNQUALIFIED")
++    wrong_type = client.get(
++        f"/api/shipyard/inbound/exceptions/{target['exception_id']}"
++        "/claim-targets",
++        headers=auth_headers,
++    )
++    assert wrong_type.status_code == 400
++    assert wrong_type.get_json()["error"] == "shipyard_validation_error"
++    missing_target = client.post(
++        f"{EXCEPTIONS_URL}/{target['exception_id']}/process",
++        json={"handling_method": "CLAIM_NO_TICKET", "note": "缺少目标"},
++        headers=auth_headers,
++    )
++    assert missing_target.status_code == 400
++    assert missing_target.get_json()["error"] == "validation_error"
+diff --git a/api/tests/shipyard/test_outbound_new_flow.py b/api/tests/shipyard/test_outbound_new_flow.py
+index cb9442b..ee3a2f7 100644
+--- a/api/tests/shipyard/test_outbound_new_flow.py
++++ b/api/tests/shipyard/test_outbound_new_flow.py
+@@ -41,6 +41,13 @@ def _sql_one(sql, params=None):
+     return row
+ 
+ 
++def _sql_exec(sql, params=None):
++    connection = get_raw_connection()
++    cursor = connection.cursor()
++    cursor.execute(sql, params)
++    cursor.close()
++
++
+ def _fake_ocr(suffix="1-1"):
+     def _recognize(_content):
+         return LabelOcrResult(
+@@ -64,13 +71,24 @@ def _create_batch(client, headers, manifest_id):
+     return response.get_json()["batch"]
+ 
+ 
+-def _upload_scan(client, headers, batch_id, *, suffix, actual_quantity, quality="QUALIFIED", quality_reason=None):
++def _upload_scan(
++    client,
++    headers,
++    batch_id,
++    *,
++    suffix,
++    actual_quantity,
++    quality="QUALIFIED",
++    quality_reason=None,
++    physical_bin_id=None,
++):
+     data = {"file": (BytesIO(PNG_BYTES), "label.png")}
+     payload = {
+         "actual_quantity": actual_quantity,
+         "quality_status": quality,
+         "quality_reason": quality_reason,
+         "tag_suffix": suffix,
++        "physical_bin_id": physical_bin_id,
+     }
+     for key, value in payload.items():
+         if value is not None:
+@@ -111,6 +129,7 @@ def _create_new_flow_ticket(
+     expected_pallet_count,
+     expected_tag_suffixes,
+     scans,
++    use_ticket_bin=False,
+ ):
+     ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
+     create_binding(client, headers, ship_no, drawing="D-001")
+@@ -132,6 +151,13 @@ def _create_new_flow_ticket(
+     assert preview.status_code == 201, preview.get_json()
+     manifest_id = preview.get_json()["manifest"]["manifest_id"]
+     ticket = confirm_manifest(client, headers, manifest_id)["tickets"][0]
++    ticket_bin_id = None
++    if use_ticket_bin:
++        ticket_bin_id = _sql_one(
++            "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++            " WHERE ticket_id = %s",
++            (ticket["ticket_id"],),
++        )[0]
+     batch = _create_batch(client, headers, manifest_id)
+     monkeypatch.setattr(
+         inbound_registration_service,
+@@ -147,6 +173,7 @@ def _create_new_flow_ticket(
+             actual_quantity=spec["quantity"],
+             quality=spec.get("quality", "QUALIFIED"),
+             quality_reason=spec.get("quality_reason"),
++            physical_bin_id=ticket_bin_id,
+         )
+         allocation = spec.get("allocation", "NORMAL")
+         _assign(
+@@ -429,3 +456,193 @@ def test_partial_new_flow_ticket_uses_only_qualified_stored_pallets(
+         "1-1",
+         "1-2",
+     }
++
++
++def test_accepted_over_exception_stock_can_be_used_by_outbound(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ticket, ship_no = _create_new_flow_ticket(
++        client,
++        auth_headers,
++        monkeypatch,
++        quantity=4,
++        expected_pallet_count=1,
++        expected_tag_suffixes="1-1",
++        scans=[
++            {
++                "suffix": "1-1",
++                "quantity": 6,
++                "allocation": "OVER",
++            }
++        ],
++        use_ticket_bin=True,
++    )
++    exception_id = _sql_one(
++        """
++        SELECT exception_id
++          FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s
++           AND exception_type = 'OVER'
++           AND status = 'OPEN'
++        """,
++        (ticket["ticket_id"],),
++    )[0]
++    accepted = client.post(
++        f"/api/shipyard/inbound/exceptions/{exception_id}/process",
++        json={
++            "handling_method": "ACCEPT_OVER",
++            "note": "超收入库后出库验证",
++        },
++        headers=auth_headers,
++    )
++    assert accepted.status_code == 200, accepted.get_json()
++
++    stock = _sql_one(
++        """
++        SELECT received_quantity, on_hand_quantity, status
++          FROM shipyard_cargo_tickets
++         WHERE ticket_id = %s
++        """,
++        (ticket["ticket_id"],),
++    )
++    assert (str(stock[0]), str(stock[1]), stock[2]) == (
++        "6.000",
++        "6.000",
++        "IN_STOCK",
++    )
++
++    preview = _preview_outbound(
++        client,
++        auth_headers,
++        ship_no=ship_no,
++        demand_quantity=6,
++    )
++    assert preview.status_code == 201, preview.get_json()
++    data = preview.get_json()
++    line = data["lines"][0]
++    candidate = next(
++        item
++        for item in line["candidates"]
++        if item["ticket_id"] == ticket["ticket_id"]
++    )
++    assert candidate["eligible"] is True
++    assert candidate["blocking_reason"] is None
++    assert candidate["available_quantity"] == "6.000"
++    task = line["tasks"][0]
++    assert task["ticket_id"] == ticket["ticket_id"]
++    assert task["expected_pallet_count"] == 1
++    assert task["tag_suffixes"] == ["1-1"]
++
++    confirmed = _confirm_outbound(
++        client,
++        auth_headers,
++        data["manifest"]["manifest_id"],
++    )
++    assert len(confirmed["tasks"]) == 1
++    assert confirmed["tasks"][0]["planned_quantity"] == "6.000"
++    assert {
++        pallet["tag_suffix"] for pallet in confirmed["tasks"][0]["pallets"]
++    } == {"1-1"}
++
++
++def test_exception_stock_action_is_blocked_by_active_outbound_task(
++    client,
++    auth_headers,
++    monkeypatch,
++):
++    ticket, ship_no = _create_new_flow_ticket(
++        client,
++        auth_headers,
++        monkeypatch,
++        quantity=4,
++        expected_pallet_count=1,
++        expected_tag_suffixes="1-1",
++        scans=[{"suffix": "1-1", "quantity": 4}],
++        use_ticket_bin=True,
++    )
++    preview = _preview_outbound(
++        client,
++        auth_headers,
++        ship_no=ship_no,
++        demand_quantity=4,
++    )
++    assert preview.status_code == 201, preview.get_json()
++    data = preview.get_json()
++    confirmed = _confirm_outbound(
++        client,
++        auth_headers,
++        data["manifest"]["manifest_id"],
++    )
++    assert confirmed["tasks"][0]["ticket_id"] == ticket["ticket_id"]
++
++    # Keep the active task but make a second batch's assignment pass its
++    # ticket-status gate, so the active-task guard is exercised directly.
++    _sql_exec(
++        "UPDATE shipyard_cargo_tickets SET status = 'IN_STOCK'"
++        " WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )
++    manifest_id = _sql_one(
++        """
++        SELECT l.manifest_id
++          FROM shipyard_cargo_tickets t
++          JOIN shipyard_inbound_lines l ON l.line_id = t.inbound_line_id
++         WHERE t.ticket_id = %s
++        """,
++        (ticket["ticket_id"],),
++    )[0]
++    bin_id = _sql_one(
++        "SELECT assigned_bin_id FROM shipyard_cargo_tickets"
++        " WHERE ticket_id = %s",
++        (ticket["ticket_id"],),
++    )[0]
++    batch = _create_batch(client, auth_headers, manifest_id)
++    monkeypatch.setattr(
++        inbound_registration_service,
++        "recognize_label_image",
++        _fake_ocr("2-2"),
++    )
++    scan = _upload_scan(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        suffix="2-2",
++        actual_quantity=1,
++        physical_bin_id=bin_id,
++    )
++    _assign(
++        client,
++        auth_headers,
++        batch["batch_id"],
++        scan["scan_id"],
++        allocation="OVER",
++        ticket_id=ticket["ticket_id"],
++    )
++    _finalize(client, auth_headers, batch["batch_id"])
++    exception_id = _sql_one(
++        """
++        SELECT exception_id
++          FROM shipyard_inbound_exceptions
++         WHERE ticket_id = %s
++           AND exception_type = 'OVER'
++           AND status = 'OPEN'
++        """,
++        (ticket["ticket_id"],),
++    )[0]
++    denied = client.post(
++        f"/api/shipyard/inbound/exceptions/{exception_id}/process",
++        json={
++            "handling_method": "ACCEPT_OVER",
++            "note": "活跃出库任务应阻止入库",
++        },
++        headers=auth_headers,
++    )
++    assert denied.status_code == 409, denied.get_json()
++    assert denied.get_json()["error"] == "ticket_state_conflict"
++    assert _sql_one(
++        "SELECT COUNT(*) FROM shipyard_pallet_units"
++        " WHERE scan_pallet_id = %s",
++        (scan["scan_id"],),
++    )[0] == 0
+diff --git a/db/migrations/111_shipyard_inbound_exception_stock_actions.sql b/db/migrations/111_shipyard_inbound_exception_stock_actions.sql
+new file mode 100644
+index 0000000..3ad0bf1
+--- /dev/null
++++ b/db/migrations/111_shipyard_inbound_exception_stock_actions.sql
+@@ -0,0 +1,17 @@
++-- 111: allow explicit inbound exception stock actions to increase received
++-- quantity beyond declared (B112).
++--
++-- Only the new explicit exception handling actions (ACCEPT_OVER, RECHECK and
++-- CLAIM_NO_TICKET) may create an over-received ticket. Ordinary receipt and
++-- batch finalization still reject overages in the service layer. Re-running is
++-- safe.
++
++SET lock_timeout = '5s';
++SET statement_timeout = '120s';
++
++BEGIN;
++
++ALTER TABLE shipyard_cargo_tickets
++    DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_received_not_over_declared;
++
++COMMIT;
+diff --git a/db/schema.sql b/db/schema.sql
+index 607c7ad..e394e21 100644
+--- a/db/schema.sql
++++ b/db/schema.sql
+@@ -2549,14 +2549,8 @@ BEGIN
+             );
+     END IF;
+ 
+-    IF NOT EXISTS (
+-        SELECT 1 FROM pg_constraint
+-         WHERE conname = 'shipyard_cargo_ticket_received_not_over_declared'
+-    ) THEN
+-        ALTER TABLE shipyard_cargo_tickets
+-            ADD CONSTRAINT shipyard_cargo_ticket_received_not_over_declared
+-            CHECK (received_quantity <= declared_quantity);
+-    END IF;
++    ALTER TABLE shipyard_cargo_tickets
++        DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_received_not_over_declared;
+ 
+     IF NOT EXISTS (
+         SELECT 1 FROM pg_constraint

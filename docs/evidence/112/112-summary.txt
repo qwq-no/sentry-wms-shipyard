@@ -1,0 +1,58 @@
+B112 入库异常库存增加处置（复检转合格 / 超收入库 / 无票认领） —— 证据摘要
+
+代码提交：f74eed9 feat(shipyard): 入库异常支持复检合格超收与无票认领入库（B112）
+证据提交：见 git log（docs(evidence)，本地未推送）
+迁移：111（移除 shipyard_cargo_ticket_received_not_over_declared；schema 同步）
+分支：wang（单工作区并行，本地未推送）
+
+一、实现规则
+- 迁移 111 只删除票货 received<=declared 约束；schema.sql 同步为 DROP CONSTRAINT
+  IF EXISTS，可重复执行。普通收货/最终入账仍由服务层按剩余数量拒绝超收，只有本批
+  显式异常动作可以造成超收；不拆票、不建子票、不合并、不改 B109 出库规则。
+- POST /api/shipyard/inbound/exceptions/<id>/process 扩展：
+  RECHECK_QUALIFIED（仅 UNQUALIFIED，扫描质量改 QUALIFIED，审计记旧/新）、
+  ACCEPT_OVER（仅 OVER）、CLAIM_NO_TICKET（仅 NO_TICKET，请求必须带目标 ticket_id）。
+- 三种库存动作均仅 OPEN 可处理；note 1–500 必填；重复调用 409 且不重复写
+  库存/审计；写 shipyard_receipts、shipyard_receipt_pallets、正式托盘、
+  shipyard_stock_ledger，增加票货 received/on_hand，更新状态为 PARTIAL/IN_STOCK，
+  按 B103 缺件口径更新/关闭/创建当前缺件异常，写审计；不改变 B110 无库存动作。
+- 目标票货校验：同仓、同实际库位、非 CANCELLED/QUARANTINED/ALLOCATED/OUTBOUND、
+  非拆票子票、无活跃出库任务（PENDING/OUTBOUND/EXCEPTION）、清单未作废；
+  scan 未作废、未关联正式托盘、后缀不冲突、质量符合动作要求、实际库位启用。
+- 无票认领额外：要求扫描为 NO_TICKET 且无票货、质量 QUALIFIED；成功后扫描
+  ticket_id 改目标票货、allocation_type 改 NORMAL，异常保留 no_ticket_group_id
+  并关联目标票货；不改变无票组历史。
+- 新增 GET /api/shipyard/inbound/exceptions/<id>/claim-targets：只读返回同仓、
+  同实际库位、可接收的票货；过滤状态不可入账、拆票子票、活跃出库任务、清单作废、
+  同后缀冲突；权限沿用异常读取（ADMIN/SHIPYARD_MANAGER/VIEWER + inbound 页面键 +
+  仓库校验）。
+- B109 出库适配：超收入库后 on_hand 正常增加，B109 按 on_hand 整票可用；
+  测试验证 6 件超收票货可按 6 件需求生成/确认出库任务。
+
+二、验证数字
+- 全量后端门禁：3524 passed / 59 skipped / 11 warnings（378.67 s；基线 3515/59，
+  本批 +9）。
+- B112 + 相关定向（test_inbound_exceptions + test_inbound_finalization +
+  test_outbound_new_flow）：26 passed（15.00 s）。船厂套件：502 passed（96.33 s）。
+- 编译：9 个代码/测试文件 py_compile 通过（compile_ok）。
+- 迁移冒烟：111 在 sentry_test 连跑两次均 exit=0；sentry 应用 exit=0；空库
+  sentry_schema_check_112 直建 schema exit=0；三处约束计数均为 0。
+- 既有断言变更：B110 test_inbound_exceptions 中“未来方法”改为未知方法/无票缺目标，
+  allowed_handling_methods 增加 RECHECK_QUALIFIED；原因：本批已正式启用三种库存动作。
+- 0 前端/0 小程序/0 旧 /admin / 0 旧 shipyard_receipt_exceptions 改动；
+  不改 STATUS.md/台账；未推送。
+
+三、证据文件
+- 112-gate.log：全量门禁尾部（3524/59/11）。
+- 112-targeted.log：定向 26 passed。
+- 112-migration.log：迁移/空库 schema 验证与约束计数。
+- 112-compile.txt：compile_ok。
+- 112-scope.txt / 112-diff.patch：代码提交范围与完整 diff。
+
+四、偏差
+- 无票认领成功时把异常行 ticket_id 也指向目标票货（no_ticket_group_id 保留），
+  以便目标票货状态查询能保留已处理认领历史；任务书只明确扫描 ticket_id 变更。
+- 目标票货增加“所属清单未作废”校验；任务书未逐条列出，但属于可入账状态边界。
+- 缺件异常在目标票货原先没有 OPEN 缺件时沿用当前异常批次新建，审计沿用 B103
+  的 CREATED/UPDATED 语义；不新增迁移表/字段。
+- 未实现超收拆分、无票组整体认领、撤销/回退、旧数据迁移；SHORTAGE 仍只允许 CLOSE。
