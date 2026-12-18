@@ -1,0 +1,2672 @@
+diff --git a/miniprogram/app.json b/miniprogram/app.json
+index ce5063e..20a2fa2 100644
+--- a/miniprogram/app.json
++++ b/miniprogram/app.json
+@@ -5,6 +5,8 @@
+     "pages/receive/index",
+     "pages/receive-tasks/index",
+     "pages/receive-work/index",
++    "pages/inbound-scan/index",
++    "pages/inbound-scan-work/index",
+     "pages/outbound/index",
+     "pages/outbound/task"
+   ],
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index eaedf78..da7f7da 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -2,24 +2,31 @@ const { request } = require('../../utils/request');
+ const { clearSession, requireSession, saveSession } = require('../../utils/session');
+ 
+ const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
++const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
+ const RECEIVER_WORK_FUNCTIONS = ['shipyard_receive'];
+ const OUTBOUND_WORK_FUNCTIONS = ['shipyard_outbound'];
+ 
+ function resolveWorkPermissions(session) {
+   const user = (session && session.user) || {};
++  let canReceive;
++  let canOutbound;
+   if (Array.isArray(user.allowed_functions)) {
+-    return {
+-      canReceive: user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]),
+-      canOutbound: user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]),
+-    };
++    canReceive = user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]);
++    canOutbound = user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]);
++  } else if (BOTH_WORK_ROLES.includes(user.role)) {
++    canReceive = true;
++    canOutbound = true;
++  } else {
++    canReceive = user.role === 'RECEIVER';
++    canOutbound = user.role === 'OUTBOUND';
+   }
+-  if (BOTH_WORK_ROLES.includes(user.role)) {
+-    return { canReceive: true, canOutbound: true };
+-  }
+-  return {
+-    canReceive: user.role === 'RECEIVER',
+-    canOutbound: user.role === 'OUTBOUND',
+-  };
++  const pageAllowed = !Array.isArray(user.allowed_pages)
++    || user.allowed_pages.includes('inbound');
++  const canInboundScan = Boolean(session && session.warehouseId)
++    && INBOUND_SCAN_ROLES.includes(user.role)
++    && pageAllowed
++    && (user.role === 'ADMIN' || canReceive);
++  return { canReceive, canOutbound, canInboundScan };
+ }
+ 
+ Page({
+@@ -30,6 +37,7 @@ Page({
+     warehouseName: '',
+     canReceive: false,
+     canOutbound: false,
++    canInboundScan: false,
+   },
+ 
+   onShow() {
+@@ -41,6 +49,31 @@ Page({
+       ...resolveWorkPermissions(session),
+     });
+     this.loadWarehouses(session);
++    this.loadPagePermissions(session);
++  },
++
++  async loadPagePermissions(session) {
++    if (!session?.user || Array.isArray(session.user.allowed_pages)) return;
++    try {
++      const data = await request({ path: '/auth/me' });
++      if (!Array.isArray(data?.allowed_pages)) return;
++      const current = this.data.session || session;
++      const next = {
++        ...current,
++        user: {
++          ...current.user,
++          allowed_pages: data.allowed_pages,
++        },
++      };
++      saveSession(next);
++      this.setData({
++        session: next,
++        ...resolveWorkPermissions(next),
++      });
++    } catch {
++      // Permission details are a best-effort refinement; the server still
++      // enforces access on every call.
++    }
+   },
+ 
+   async loadWarehouses(session) {
+@@ -92,6 +125,7 @@ Page({
+       warehouseName: warehouse
+         ? warehouse.warehouse_name || warehouse.warehouse_code
+         : '',
++      ...resolveWorkPermissions(session),
+     });
+   },
+ 
+@@ -107,6 +141,18 @@ Page({
+     wx.navigateTo({ url: '/pages/receive/index' });
+   },
+ 
++  openInboundScan() {
++    if (!this.data.canInboundScan) {
++      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
++      return;
++    }
++    if (!this.data.warehouseId) {
++      wx.showToast({ title: '请先选择仓库', icon: 'none' });
++      return;
++    }
++    wx.navigateTo({ url: '/pages/inbound-scan/index' });
++  },
++
+   openOutbound() {
+     if (!this.data.canOutbound) {
+       wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index 39fd715..72fea95 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -27,7 +27,13 @@
+   </view>
+ 
+   <view class="section-title">现场作业</view>
+-  <view class="work-grid" wx:if="{{canReceive || canOutbound}}">
++  <view class="work-grid" wx:if="{{canReceive || canOutbound || canInboundScan}}">
++    <view class="work-card scan-card" wx:if="{{canInboundScan}}" bindtap="openInboundScan">
++      <view class="work-kicker">STAGE 1 · INBOUND</view>
++      <view class="work-title">入库扫描登记</view>
++      <view class="work-desc">逐托登记实际件数、质量与照片，已扫描待确认、尚未入账</view>
++      <view class="work-arrow">→</view>
++    </view>
+     <view class="work-card receive-card" wx:if="{{canReceive}}" bindtap="openReceive">
+       <view class="work-kicker">INBOUND</view>
+       <view class="work-title">收货任务</view>
+@@ -41,7 +47,7 @@
+       <view class="work-arrow">→</view>
+     </view>
+   </view>
+-  <view class="empty" wx:if="{{!canReceive && !canOutbound}}">
++  <view class="empty" wx:if="{{!canReceive && !canOutbound && !canInboundScan}}">
+     当前账号暂无现场作业权限，请联系主管分配权限。
+   </view>
+ 
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index b47bc0b..aa7c621 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -49,6 +49,16 @@
+   background: linear-gradient(145deg, #7b4c1c, #a56b2d);
+ }
+ 
++.scan-card {
++  grid-column: 1 / -1;
++  min-height: 220rpx;
++  background: linear-gradient(145deg, #214b74, #2f6f9f);
++}
++
++.scan-card .work-desc {
++  padding-right: 72rpx;
++}
++
+ .work-kicker {
+   font-size: 20rpx;
+   letter-spacing: 4rpx;
+diff --git a/miniprogram/pages/inbound-scan-work/index.js b/miniprogram/pages/inbound-scan-work/index.js
+new file mode 100644
+index 0000000..efc2794
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan-work/index.js
+@@ -0,0 +1,436 @@
++const { request, upload } = require('../../utils/request');
++const { getApiBase, requireSession } = require('../../utils/session');
++const { formatQuantity } = require('../../utils/quantity');
++const {
++  EDIT_ROLES,
++  batchView,
++  decorateManifest,
++  scanView,
++  validateScanForm,
++} = require('../../utils/inbound-scan');
++
++function normalizeParam(value) {
++  if (value === null || value === undefined) return '';
++  const text = String(value).trim();
++  if (!text) return '';
++  try {
++    return decodeURIComponent(text);
++  } catch {
++    return text;
++  }
++}
++
++function emptyForm() {
++  return {
++    actual_quantity: '',
++    quality_status: 'QUALIFIED',
++    quality_reason: '',
++    tag_suffix: '',
++    physical_bin_id: '',
++    bin_path: '',
++    note: '',
++  };
++}
++
++function editFormFrom(scan) {
++  return {
++    actual_quantity: String(scan.actual_quantity ?? ''),
++    quality_status: scan.quality_status || 'QUALIFIED',
++    quality_reason: scan.quality_reason || '',
++    tag_suffix: scan.tag_suffix || '',
++    physical_bin_id: scan.physical_bin_id ? String(scan.physical_bin_id) : '',
++    bin_path: scan.physical_location_path || '',
++    note: scan.note || '',
++  };
++}
++
++Page({
++  data: {
++    session: null,
++    warehouseId: 1,
++    batchId: '',
++    batch: null,
++    scans: [],
++    loading: false,
++    busy: false,
++    error: '',
++    canEditScans: false,
++    form: emptyForm(),
++    bins: [],
++    binsLoading: false,
++    editVisible: false,
++    editScanId: '',
++    editForm: emptyForm(),
++  },
++
++  onLoad(options) {
++    const session = requireSession();
++    if (!session) return;
++    const batchId = normalizeParam(options?.batch_id);
++    this.setData({
++      session,
++      warehouseId: session.warehouseId,
++      batchId,
++      canEditScans: EDIT_ROLES.includes(session?.user?.role),
++    });
++    if (!batchId) {
++      this.bailOut('缺少批次参数，请返回重试');
++      return;
++    }
++    this.hasShown = false;
++    this.loadBatch();
++    this.loadBins();
++  },
++
++  onShow() {
++    if (!this.data.session) return;
++    if (this.hasShown) this.loadBatch();
++    this.hasShown = true;
++  },
++
++  onPullDownRefresh() {
++    return this.loadBatch().finally(() => wx.stopPullDownRefresh());
++  },
++
++  bailOut(message) {
++    wx.showToast({ title: message, icon: 'none' });
++    if (typeof wx.navigateBack === 'function') {
++      wx.navigateBack({ delta: 1 });
++    }
++  },
++
++  async loadBatch() {
++    if (!this.data.batchId) return;
++    this.setData({ loading: true, error: '' });
++    try {
++      const data = await request({
++        path: `/shipyard/inbound/receipt-batches/${this.data.batchId}`,
++      });
++      let manifest = null;
++      if (data?.batch?.manifest_id) {
++        try {
++          const manifestData = await request({
++            path: `/shipyard/inbound/manifests/${data.batch.manifest_id}`,
++          });
++          manifest = decorateManifest(manifestData.manifest || {});
++        } catch {
++          manifest = null;
++        }
++      }
++      const batch = batchView({
++        ...(data.batch || {}),
++        ...(manifest ? { feature_title: manifest.feature_title } : {}),
++      });
++      const rawScans = data.scan_pallets
++        || data.batch?.scan_pallets
++        || [];
++      const scans = rawScans.map(scanView);
++      this.setData({
++        batch: {
++          ...batch,
++          scan_pallet_count: scans.length,
++          scan_count_text: formatQuantity(scans.length, '0'),
++        },
++        scans,
++      });
++    } catch (error) {
++      const message = error?.message || '加载批次失败，请重试';
++      this.setData({ error: message });
++      wx.showToast({ title: message, icon: 'none' });
++    } finally {
++      this.setData({ loading: false });
++    }
++  },
++
++  async loadBins() {
++    this.setData({ binsLoading: true });
++    try {
++      const data = await request({
++        path: `/shipyard/inbound/receiving-bins?warehouse_id=${this.data.warehouseId}`,
++      });
++      const bins = (data.bins || [])
++        .map((item) => ({
++          bin_id: Number(item.bin_id),
++          location_path: item.location_path || '',
++        }))
++        .filter((item) => item.bin_id && item.location_path);
++      this.setData({ bins });
++    } catch {
++      this.setData({ bins: [] });
++    } finally {
++      this.setData({ binsLoading: false });
++    }
++  },
++
++  onFormInput(event) {
++    const field = event?.currentTarget?.dataset?.field;
++    if (!field) return;
++    this.setData({
++      form: {
++        ...this.data.form,
++        [field]: event.detail.value,
++      },
++    });
++  },
++
++  onFormQualityTap(event) {
++    const quality = event?.currentTarget?.dataset?.quality;
++    if (!['QUALIFIED', 'UNQUALIFIED'].includes(quality)) return;
++    this.setData({
++      form: {
++        ...this.data.form,
++        quality_status: quality,
++      },
++    });
++  },
++
++  onFormBinChange(event) {
++    const bin = this.data.bins[Number(event.detail.value)];
++    if (!bin) return;
++    this.setData({
++      form: {
++        ...this.data.form,
++        physical_bin_id: String(bin.bin_id),
++        bin_path: bin.location_path,
++      },
++    });
++  },
++
++  clearFormBin() {
++    this.setData({
++      form: {
++        ...this.data.form,
++        physical_bin_id: '',
++        bin_path: '',
++      },
++    });
++  },
++
++  async chooseScanPhoto(event) {
++    if (!this.data.batch?.can_scan || this.data.busy) return;
++    const validation = validateScanForm(this.data.form);
++    if (!validation.ok) {
++      wx.showToast({ title: validation.message, icon: 'none' });
++      return;
++    }
++    const source = event?.currentTarget?.dataset?.source === 'album'
++      ? 'album'
++      : 'camera';
++    this.setData({ busy: true });
++    try {
++      const media = await wx.chooseMedia({
++        count: 1,
++        mediaType: ['image'],
++        sourceType: [source],
++        sizeType: ['compressed'],
++      });
++      const filePath = media?.tempFiles?.[0]?.tempFilePath;
++      if (!filePath) throw new Error('未选择吊牌照片');
++      const result = await upload({
++        path: `/shipyard/inbound/receipt-batches/${this.data.batchId}/scan-pallets`,
++        filePath,
++        timeout: 45000,
++        formData: {
++          actual_quantity: String(validation.data.actual_quantity),
++          quality_status: validation.data.quality_status,
++          quality_reason: validation.data.quality_reason,
++          quality_source: validation.data.quality_source,
++          tag_suffix: validation.data.tag_suffix,
++          physical_bin_id: validation.data.physical_bin_id
++            ? String(validation.data.physical_bin_id)
++            : '',
++          note: validation.data.note,
++        },
++      });
++      const scan = result?.scan_pallet;
++      if (!scan) throw new Error('登记接口未返回扫描记录');
++      const decorated = scanView(scan);
++      const scans = this.data.scans.some((item) => item.scan_id === decorated.scan_id)
++        ? this.data.scans.map((item) => (
++          item.scan_id === decorated.scan_id ? decorated : item
++        ))
++        : [...this.data.scans, decorated];
++      this.setData({
++        scans,
++        batch: {
++          ...this.data.batch,
++          scan_pallet_count: scans.length,
++          scan_count_text: formatQuantity(scans.length, '0'),
++        },
++        form: {
++          ...this.data.form,
++          actual_quantity: '',
++          tag_suffix: '',
++          note: '',
++        },
++      });
++      if (!decorated.recognized || !decorated.tag_suffix) {
++        if (this.data.canEditScans) {
++          this.startEdit(decorated);
++          wx.showToast({ title: '照片已留存，请补录后缀', icon: 'none' });
++        } else {
++          wx.showToast({ title: '照片已保存，后缀待主管补录', icon: 'none' });
++        }
++      } else {
++        wx.showToast({ title: `托盘 ${decorated.tag_suffix} 已登记`, icon: 'success' });
++      }
++    } catch (error) {
++      if (error?.errMsg && error.errMsg.includes('cancel')) return;
++      wx.showToast({ title: error?.message || '扫描登记失败，请重试', icon: 'none' });
++    } finally {
++      this.setData({ busy: false });
++    }
++  },
++
++  openEdit(event) {
++    if (!this.data.canEditScans) {
++      wx.showToast({ title: '仅主管/管理员可修正扫描', icon: 'none' });
++      return;
++    }
++    const scanId = event?.currentTarget?.dataset?.id;
++    const scan = this.data.scans.find((item) => item.scan_id === scanId);
++    if (scan) this.startEdit(scan);
++  },
++
++  startEdit(scan) {
++    if (!scan || !this.data.canEditScans) return;
++    this.setData({
++      editVisible: true,
++      editScanId: scan.scan_id,
++      editForm: editFormFrom(scan),
++    });
++  },
++
++  closeEdit() {
++    if (this.data.busy) return;
++    this.setData({
++      editVisible: false,
++      editScanId: '',
++      editForm: emptyForm(),
++    });
++  },
++
++  onEditInput(event) {
++    const field = event?.currentTarget?.dataset?.field;
++    if (!field) return;
++    this.setData({
++      editForm: {
++        ...this.data.editForm,
++        [field]: event.detail.value,
++      },
++    });
++  },
++
++  onEditQualityTap(event) {
++    const quality = event?.currentTarget?.dataset?.quality;
++    if (!['QUALIFIED', 'UNQUALIFIED'].includes(quality)) return;
++    this.setData({
++      editForm: {
++        ...this.data.editForm,
++        quality_status: quality,
++      },
++    });
++  },
++
++  onEditBinChange(event) {
++    const bin = this.data.bins[Number(event.detail.value)];
++    if (!bin) return;
++    this.setData({
++      editForm: {
++        ...this.data.editForm,
++        physical_bin_id: String(bin.bin_id),
++        bin_path: bin.location_path,
++      },
++    });
++  },
++
++  clearEditBin() {
++    this.setData({
++      editForm: {
++        ...this.data.editForm,
++        physical_bin_id: '',
++        bin_path: '',
++      },
++    });
++  },
++
++  async submitEdit() {
++    if (!this.data.canEditScans || this.data.busy) return;
++    const validation = validateScanForm(this.data.editForm);
++    if (!validation.ok) {
++      wx.showToast({ title: validation.message, icon: 'none' });
++      return;
++    }
++    if (!this.data.editScanId) return;
++    const data = validation.data;
++    this.setData({ busy: true });
++    try {
++      const result = await request({
++        path: `/shipyard/inbound/receipt-batches/${this.data.batchId}`
++          + `/scan-pallets/${this.data.editScanId}`,
++        method: 'PATCH',
++        data: {
++          actual_quantity: data.actual_quantity,
++          quality_status: data.quality_status,
++          quality_reason: data.quality_reason || null,
++          quality_source: 'MANUAL',
++          tag_suffix: data.tag_suffix || null,
++          physical_bin_id: data.physical_bin_id,
++          note: data.note || null,
++        },
++      });
++      const updated = result?.scan_pallet;
++      if (!updated) throw new Error('修正接口未返回扫描记录');
++      const decorated = scanView(updated);
++      this.setData({
++        scans: this.data.scans.map((item) => (
++          item.scan_id === decorated.scan_id ? decorated : item
++        )),
++        editVisible: false,
++        editScanId: '',
++        editForm: emptyForm(),
++      });
++      wx.showToast({ title: '扫描记录已修正', icon: 'success' });
++    } catch (error) {
++      wx.showToast({ title: error?.message || '修正失败，请重试', icon: 'none' });
++    } finally {
++      this.setData({ busy: false });
++    }
++  },
++
++  noop() {},
++
++  previewPhoto(event) {
++    const scanId = event?.currentTarget?.dataset?.id;
++    const scan = this.data.scans.find((item) => item.scan_id === scanId);
++    if (!scan?.photo_url) {
++      wx.showToast({ title: '该记录没有照片入口', icon: 'none' });
++      return;
++    }
++    const url = String(scan.photo_url).startsWith('http')
++      ? scan.photo_url
++      : `${getApiBase()}${scan.photo_url}`;
++    const token = this.data.session?.token;
++    if (typeof wx.downloadFile !== 'function') {
++      wx.previewImage({ current: url, urls: [url] });
++      return;
++    }
++    wx.downloadFile({
++      url,
++      header: token ? { Authorization: `Bearer ${token}` } : {},
++      success(result) {
++        if (result.statusCode === 200 && result.tempFilePath) {
++          wx.previewImage({
++            current: result.tempFilePath,
++            urls: [result.tempFilePath],
++          });
++          return;
++        }
++        wx.showToast({ title: '照片加载失败', icon: 'none' });
++      },
++      fail() {
++        wx.showToast({ title: '照片加载失败', icon: 'none' });
++      },
++    });
++  },
++});
+diff --git a/miniprogram/pages/inbound-scan-work/index.json b/miniprogram/pages/inbound-scan-work/index.json
+new file mode 100644
+index 0000000..59ef4a6
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan-work/index.json
+@@ -0,0 +1,4 @@
++{
++  "navigationBarTitleText": "批次扫描登记",
++  "enablePullDownRefresh": true
++}
+diff --git a/miniprogram/pages/inbound-scan-work/index.wxml b/miniprogram/pages/inbound-scan-work/index.wxml
+new file mode 100644
+index 0000000..ff99e67
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan-work/index.wxml
+@@ -0,0 +1,263 @@
++<view class="page">
++  <view wx:if="{{error}}" class="error-panel">
++    <view class="error-text">{{error}}</view>
++    <button class="button-secondary" bindtap="loadBatch">重新加载</button>
++  </view>
++
++  <view wx:elif="{{loading && !batch}}" class="empty">正在读取批次…</view>
++
++  <block wx:elif="{{batch}}">
++    <view class="hero">
++      <view class="row-start">
++        <view class="grow">
++          <view class="chip">阶段 1</view>
++          <view class="hero-title batch-title">{{batch.feature_title || batch.manifest_no || batch.title}}</view>
++          <view class="hero-meta batch-meta">
++            {{batch.source_label}} · 批次 {{batch.batch_id}}
++          </view>
++          <view wx:if="{{batch.manifest_no}}" class="hero-meta batch-meta">
++            清单号 {{batch.manifest_no}}
++          </view>
++          <view wx:if="{{batch.delivery_note_no}}" class="hero-meta batch-meta">
++            送货单 {{batch.delivery_note_no}}
++          </view>
++          <view wx:if="{{batch.arrival_date}}" class="hero-meta batch-meta">
++            到货日期 {{batch.arrival_date}}
++          </view>
++        </view>
++        <view class="chip {{batch.can_scan ? 'chip-warning' : ''}}">{{batch.status_label}}</view>
++      </view>
++    </view>
++
++    <view class="notice stage-notice">
++      已扫描待确认，尚未入账。本页只做阶段 1 现场登记，不会生成正式票货、库存或异常单，也不提供最终入账按钮。
++    </view>
++
++    <view class="section-title">已登记托盘（{{batch.scan_count_text}}）</view>
++    <view wx:if="{{!scans.length}}" class="empty">还没有扫描记录，请在下方拍照登记第一托。</view>
++    <view
++      wx:for="{{scans}}"
++      wx:key="scan_id"
++      class="card scan-card"
++    >
++      <view class="row-start">
++        <view class="grow">
++          <view class="title scan-suffix">托盘 {{item.suffix_text}}</view>
++          <view wx:if="{{item.suffix_pending}}" class="pending-note">照片已留存，待补托盘后缀</view>
++          <view wx:if="{{item.ocr_text}}" class="subtitle ocr-text">{{item.ocr_text}}</view>
++        </view>
++        <view class="chip {{item.quality_class}}">{{item.quality_label}}</view>
++      </view>
++      <view class="scan-grid">
++        <view>
++          <view class="label">实际件数</view>
++          <view class="value">{{item.actual_quantity_text}}</view>
++        </view>
++        <view>
++          <view class="label">实际库位</view>
++          <view class="value scan-value">{{item.location_text}}</view>
++        </view>
++        <view>
++          <view class="label">操作人</view>
++          <view class="value scan-value">{{item.operator_text}}</view>
++        </view>
++        <view>
++          <view class="label">登记时间</view>
++          <view class="value scan-value">{{item.scanned_at_text || '—'}}</view>
++        </view>
++      </view>
++      <view class="quality-reason">来源：{{item.quality_source_text}}<text wx:if="{{item.quality_reason}}"> · 原因：{{item.quality_reason}}</text></view>
++      <view wx:if="{{item.note}}" class="quality-reason">备注：{{item.note}}</view>
++      <view class="scan-actions">
++        <button
++          class="mini-action mini-action-alt"
++          data-id="{{item.scan_id}}"
++          bindtap="previewPhoto"
++        >查看照片</button>
++        <button
++          wx:if="{{canEditScans && batch.can_scan}}"
++          class="mini-action"
++          data-id="{{item.scan_id}}"
++          bindtap="openEdit"
++          disabled="{{busy}}"
++        >修正</button>
++      </view>
++    </view>
++
++    <view wx:if="{{batch.can_scan}}" class="card">
++      <view class="title">新增扫描托盘</view>
++      <view class="subtitle">拍照后上传到阶段 1 扫描接口；OCR 结果会显示在清单中。</view>
++
++      <view class="field">
++        <view class="label">实际件数（必填，大于 0 的整数）</view>
++        <input
++          class="input"
++          type="number"
++          value="{{form.actual_quantity}}"
++          placeholder="例如 12"
++          data-field="actual_quantity"
++          bindinput="onFormInput"
++        />
++      </view>
++
++      <view class="field">
++        <view class="label">是否合格（必填）</view>
++        <view class="quality-options">
++          <view
++            class="quality-option {{form.quality_status === 'QUALIFIED' ? 'quality-option-active' : ''}}"
++            data-quality="QUALIFIED"
++            bindtap="onFormQualityTap"
++          >合格</view>
++          <view
++            class="quality-option {{form.quality_status === 'UNQUALIFIED' ? 'quality-option-danger' : ''}}"
++            data-quality="UNQUALIFIED"
++            bindtap="onFormQualityTap"
++          >不合格</view>
++        </view>
++      </view>
++
++      <view class="field">
++        <view class="label">不合格原因（不合格时必填，来源记为人工 MANUAL）</view>
++        <textarea
++          class="textarea"
++          maxlength="500"
++          value="{{form.quality_reason}}"
++          placeholder="例如：托盘变形 2 件"
++          data-field="quality_reason"
++          bindinput="onFormInput"
++        />
++      </view>
++
++      <view class="field">
++        <view class="label">托盘后缀（可选，OCR 失败时人工补录）</view>
++        <input
++          class="input"
++          maxlength="32"
++          value="{{form.tag_suffix}}"
++          placeholder="例如 1-1"
++          data-field="tag_suffix"
++          bindinput="onFormInput"
++        />
++      </view>
++
++      <view class="field">
++        <view class="label">实际库位（可选）</view>
++        <picker mode="selector" range="{{bins}}" range-key="location_path" bindchange="onFormBinChange">
++          <view class="picker-value">{{form.bin_path || (binsLoading ? '正在读取库位…' : '不指定库位')}}</view>
++        </picker>
++        <button
++          wx:if="{{form.bin_path}}"
++          class="mini-action mini-action-alt clear-bin"
++          bindtap="clearFormBin"
++        >清除库位</button>
++      </view>
++
++      <view class="field">
++        <view class="label">备注（可选）</view>
++        <textarea
++          class="textarea"
++          maxlength="500"
++          value="{{form.note}}"
++          placeholder="现场补充说明"
++          data-field="note"
++          bindinput="onFormInput"
++        />
++      </view>
++
++      <button
++        class="button-primary"
++        loading="{{busy}}"
++        disabled="{{busy || !batch.can_scan}}"
++        data-source="camera"
++        bindtap="chooseScanPhoto"
++      >拍照并登记</button>
++      <button
++        class="button-secondary"
++        disabled="{{busy || !batch.can_scan}}"
++        data-source="album"
++        bindtap="chooseScanPhoto"
++      >从相册选择并登记</button>
++    </view>
++    <view wx:else class="notice">当前批次不可继续登记（可能已作废或已入账）。</view>
++
++    <view wx:if="{{editVisible}}" class="sheet-mask" bindtap="closeEdit">
++      <view class="sheet" catchtap="noop">
++        <view class="sheet-title">修正扫描记录</view>
++        <view class="sheet-subtitle">阶段 1 修正由主管/管理员操作，会写入审计。</view>
++        <view class="field">
++          <view class="label">实际件数</view>
++          <input
++            class="input"
++            type="number"
++            value="{{editForm.actual_quantity}}"
++            data-field="actual_quantity"
++            bindinput="onEditInput"
++          />
++        </view>
++        <view class="field">
++          <view class="label">是否合格</view>
++          <view class="quality-options">
++            <view
++              class="quality-option {{editForm.quality_status === 'QUALIFIED' ? 'quality-option-active' : ''}}"
++              data-quality="QUALIFIED"
++              bindtap="onEditQualityTap"
++            >合格</view>
++            <view
++              class="quality-option {{editForm.quality_status === 'UNQUALIFIED' ? 'quality-option-danger' : ''}}"
++              data-quality="UNQUALIFIED"
++              bindtap="onEditQualityTap"
++            >不合格</view>
++          </view>
++        </view>
++        <view class="field">
++          <view class="label">不合格原因（不合格时必填）</view>
++          <textarea
++            class="textarea"
++            maxlength="500"
++            value="{{editForm.quality_reason}}"
++            data-field="quality_reason"
++            bindinput="onEditInput"
++          />
++        </view>
++        <view class="field">
++          <view class="label">托盘后缀</view>
++          <input
++            class="input"
++            maxlength="32"
++            value="{{editForm.tag_suffix}}"
++            data-field="tag_suffix"
++            bindinput="onEditInput"
++          />
++        </view>
++        <view class="field">
++          <view class="label">实际库位</view>
++          <picker mode="selector" range="{{bins}}" range-key="location_path" bindchange="onEditBinChange">
++            <view class="picker-value">{{editForm.bin_path || '不指定库位'}}</view>
++          </picker>
++          <button
++            wx:if="{{editForm.bin_path}}"
++            class="mini-action mini-action-alt clear-bin"
++            bindtap="clearEditBin"
++          >清除库位</button>
++        </view>
++        <view class="field">
++          <view class="label">备注</view>
++          <textarea
++            class="textarea"
++            maxlength="500"
++            value="{{editForm.note}}"
++            data-field="note"
++            bindinput="onEditInput"
++          />
++        </view>
++        <button
++          class="button-primary"
++          loading="{{busy}}"
++          disabled="{{busy}}"
++          bindtap="submitEdit"
++        >保存修正</button>
++        <button class="button-secondary" bindtap="closeEdit" disabled="{{busy}}">取消</button>
++      </view>
++    </view>
++  </block>
++</view>
+diff --git a/miniprogram/pages/inbound-scan-work/index.wxss b/miniprogram/pages/inbound-scan-work/index.wxss
+new file mode 100644
+index 0000000..d8c202d
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan-work/index.wxss
+@@ -0,0 +1,182 @@
++.batch-title {
++  font-size: 34rpx;
++  word-break: break-all;
++  overflow-wrap: anywhere;
++}
++
++.batch-meta {
++  margin-top: 10rpx;
++  font-size: 23rpx;
++  word-break: break-all;
++}
++
++.stage-notice {
++  margin-top: 22rpx;
++}
++
++.scan-card .scan-suffix,
++.scan-card .ocr-text,
++.quality-reason,
++.scan-value,
++.sheet-subtitle {
++  word-break: break-all;
++  overflow-wrap: anywhere;
++}
++
++.pending-note {
++  margin-top: 8rpx;
++  padding: 10rpx 14rpx;
++  border-left: 6rpx solid #b26a20;
++  border-radius: 8rpx;
++  color: #73420d;
++  background: #fff4e5;
++  font-size: 22rpx;
++  line-height: 1.5;
++}
++
++.ocr-text {
++  font-size: 22rpx;
++}
++
++.scan-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 16rpx;
++  margin-top: 20rpx;
++}
++
++.quality-reason {
++  margin-top: 16rpx;
++  padding: 14rpx 16rpx;
++  border-radius: 10rpx;
++  color: #73420d;
++  background: #fff4e5;
++  font-size: 23rpx;
++  line-height: 1.55;
++}
++
++.scan-actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 14rpx;
++  margin-top: 18rpx;
++}
++
++.mini-action {
++  margin: 0;
++  padding: 0 16rpx;
++  min-height: 56rpx;
++  color: #8a3030;
++  background: #fbeaea;
++  border-radius: 10rpx;
++  font-size: 22rpx;
++  line-height: 56rpx;
++}
++
++.mini-action::after {
++  border: 0;
++}
++
++.mini-action-alt {
++  color: #174b70;
++  background: #eef5f9;
++}
++
++.quality-options {
++  display: flex;
++  gap: 16rpx;
++  margin-top: 12rpx;
++}
++
++.quality-option {
++  flex: 1;
++  min-height: 72rpx;
++  padding: 0 16rpx;
++  border: 1rpx solid #d6dfe6;
++  border-radius: 14rpx;
++  color: #33536a;
++  background: #f9fbfc;
++  font-size: 26rpx;
++  font-weight: 700;
++  line-height: 72rpx;
++  text-align: center;
++}
++
++.quality-option-active {
++  color: #17613a;
++  border-color: #8ac7a5;
++  background: #e5f5ec;
++}
++
++.quality-option-danger {
++  color: #8a2525;
++  border-color: #e3a9a9;
++  background: #fde9e9;
++}
++
++.picker-value {
++  min-height: 82rpx;
++  margin-top: 10rpx;
++  padding: 0 22rpx;
++  border: 1rpx solid #d6dfe6;
++  border-radius: 14rpx;
++  color: #1f2d3d;
++  background: #f9fbfc;
++  font-size: 28rpx;
++  line-height: 82rpx;
++  word-break: break-all;
++}
++
++.clear-bin {
++  margin-top: 14rpx;
++}
++
++.sheet-mask {
++  position: fixed;
++  top: 0;
++  right: 0;
++  bottom: 0;
++  left: 0;
++  z-index: 20;
++  display: flex;
++  align-items: flex-end;
++  background: rgba(12, 32, 46, 0.45);
++}
++
++.sheet {
++  width: 100%;
++  max-height: 86vh;
++  padding: 28rpx 32rpx 36rpx;
++  border-radius: 24rpx 24rpx 0 0;
++  background: #ffffff;
++  box-sizing: border-box;
++  overflow-y: auto;
++}
++
++.sheet-title {
++  margin-bottom: 16rpx;
++  color: #123041;
++  font-size: 30rpx;
++  font-weight: 700;
++}
++
++.sheet-subtitle {
++  margin-bottom: 12rpx;
++  color: #4d6476;
++  font-size: 24rpx;
++  line-height: 1.5;
++}
++
++.error-panel {
++  padding: 24rpx;
++  border: 1rpx solid #e3c9c9;
++  border-radius: 20rpx;
++  background: #ffffff;
++}
++
++.error-text {
++  margin-bottom: 16rpx;
++  color: #8a3030;
++  font-size: 26rpx;
++  line-height: 1.5;
++}
+diff --git a/miniprogram/pages/inbound-scan/index.js b/miniprogram/pages/inbound-scan/index.js
+new file mode 100644
+index 0000000..4e8f3ab
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan/index.js
+@@ -0,0 +1,180 @@
++const { request } = require('../../utils/request');
++const { requireSession } = require('../../utils/session');
++const {
++  batchView,
++  decorateManifest,
++  findOpenBatch,
++} = require('../../utils/inbound-scan');
++
++Page({
++  data: {
++    session: null,
++    warehouseId: 1,
++    loading: false,
++    busy: false,
++    tab: 'manifest',
++    manifests: [],
++    batches: [],
++    noTicketDeliveryNote: '',
++    noTicketArrivalDate: '',
++    error: '',
++  },
++
++  onLoad() {
++    const session = requireSession();
++    if (!session) return;
++    this.setData({
++      session,
++      warehouseId: session.warehouseId,
++    });
++    this.hasShown = false;
++    this.loadData();
++  },
++
++  onShow() {
++    if (!this.data.session) return;
++    if (this.hasShown) this.loadData();
++    this.hasShown = true;
++  },
++
++  onPullDownRefresh() {
++    return this.loadData().finally(() => wx.stopPullDownRefresh());
++  },
++
++  onTabTap(event) {
++    const tab = event?.currentTarget?.dataset?.tab;
++    if (!['manifest', 'no_ticket'].includes(tab)) return;
++    this.setData({ tab });
++  },
++
++  onNoTicketDeliveryInput(event) {
++    this.setData({ noTicketDeliveryNote: event.detail.value });
++  },
++
++  onNoTicketArrivalChange(event) {
++    this.setData({ noTicketArrivalDate: event.detail.value });
++  },
++
++  async loadData() {
++    this.setData({ loading: true, error: '' });
++    try {
++      const [manifestData, batchData] = await Promise.all([
++        request({
++          path: `/shipyard/inbound/manifests?warehouse_id=${this.data.warehouseId}`,
++        }),
++        request({
++          path: `/shipyard/inbound/receipt-batches?warehouse_id=${this.data.warehouseId}&status=OPEN`,
++        }),
++      ]);
++      const batches = (batchData.batches || []).map(batchView);
++      const manifests = (manifestData.manifests || []).map((manifest) => {
++        const decorated = decorateManifest(manifest);
++        const openBatch = findOpenBatch(batches, {
++          source: 'MANIFEST',
++          manifestId: manifest.manifest_id,
++        });
++        return {
++          ...decorated,
++          open_batch_id: openBatch ? openBatch.batch_id : '',
++          open_batch_count_text: openBatch ? openBatch.scan_count_text : '',
++        };
++      });
++      this.setData({ manifests, batches });
++    } catch (error) {
++      const message = error?.message || '加载进货批次失败，请重试';
++      this.setData({ error: message });
++      wx.showToast({ title: message, icon: 'none' });
++    } finally {
++      this.setData({ loading: false });
++    }
++  },
++
++  onManifestTap(event) {
++    if (this.data.busy) return;
++    const manifestId = event?.currentTarget?.dataset?.id;
++    const manifest = this.data.manifests.find(
++      (item) => item.manifest_id === manifestId,
++    );
++    if (!manifest) {
++      wx.showToast({ title: '清单参数缺失，请刷新后重试', icon: 'none' });
++      return;
++    }
++    if (manifest.open_batch_id) {
++      this.openBatchById(manifest.open_batch_id);
++      return;
++    }
++    this.createManifestBatch(manifest.manifest_id);
++  },
++
++  async createManifestBatch(manifestId) {
++    if (this.data.busy) return;
++    this.setData({ busy: true });
++    try {
++      const result = await request({
++        path: '/shipyard/inbound/receipt-batches',
++        method: 'POST',
++        data: {
++          warehouse_id: this.data.warehouseId,
++          manifest_id: manifestId,
++        },
++      });
++      const batchId = result?.batch?.batch_id;
++      if (!batchId) throw new Error('批次创建未返回编号，请重试');
++      this.openBatchById(batchId);
++    } catch (error) {
++      wx.showToast({ title: error?.message || '创建收货批次失败', icon: 'none' });
++    } finally {
++      this.setData({ busy: false });
++    }
++  },
++
++  async createNoTicketBatch() {
++    if (this.data.busy) return;
++    const deliveryNoteNo = this.data.noTicketDeliveryNote.trim();
++    const existing = findOpenBatch(this.data.batches, {
++      source: 'NO_TICKET',
++      deliveryNoteNo,
++    });
++    if (existing) {
++      this.openBatchById(existing.batch_id);
++      return;
++    }
++    const payload = {
++      warehouse_id: this.data.warehouseId,
++      source: 'NO_TICKET',
++    };
++    if (deliveryNoteNo) payload.delivery_note_no = deliveryNoteNo;
++    if (this.data.noTicketArrivalDate) {
++      payload.arrival_date = this.data.noTicketArrivalDate;
++    }
++    this.setData({ busy: true });
++    try {
++      const result = await request({
++        path: '/shipyard/inbound/receipt-batches',
++        method: 'POST',
++        data: payload,
++      });
++      const batchId = result?.batch?.batch_id;
++      if (!batchId) throw new Error('批次创建未返回编号，请重试');
++      this.openBatchById(batchId);
++    } catch (error) {
++      wx.showToast({ title: error?.message || '创建无票批次失败', icon: 'none' });
++    } finally {
++      this.setData({ busy: false });
++    }
++  },
++
++  onBatchTap(event) {
++    if (this.data.busy) return;
++    const batchId = event?.currentTarget?.dataset?.id;
++    if (!batchId) return;
++    this.openBatchById(batchId);
++  },
++
++  openBatchById(batchId) {
++    if (!batchId) return;
++    wx.navigateTo({
++      url: `/pages/inbound-scan-work/index?batch_id=${encodeURIComponent(batchId)}`,
++    });
++  },
++});
+diff --git a/miniprogram/pages/inbound-scan/index.json b/miniprogram/pages/inbound-scan/index.json
+new file mode 100644
+index 0000000..57a04e7
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan/index.json
+@@ -0,0 +1,4 @@
++{
++  "navigationBarTitleText": "入库扫描登记",
++  "enablePullDownRefresh": true
++}
+diff --git a/miniprogram/pages/inbound-scan/index.wxml b/miniprogram/pages/inbound-scan/index.wxml
+new file mode 100644
+index 0000000..90e6aab
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan/index.wxml
+@@ -0,0 +1,102 @@
++<view class="page">
++  <view class="hero">
++    <view class="chip">STAGE 1</view>
++    <view class="hero-title">入库扫描登记</view>
++    <view class="hero-meta">按到货清单或送货单建立批次，逐托登记照片、实际件数与质量。</view>
++  </view>
++
++  <view class="notice">
++    阶段 1 只做现场扫描登记：已扫描待确认，尚未入账。不会生成正式票货、库存或异常单。
++  </view>
++
++  <view class="section-title">进行中的批次</view>
++  <view wx:if="{{loading && !batches.length}}" class="empty">正在读取批次…</view>
++  <view wx:elif="{{!batches.length}}" class="empty">暂无进行中的登记批次</view>
++  <view
++    wx:for="{{batches}}"
++    wx:key="batch_id"
++    class="card batch-card"
++    data-id="{{item.batch_id}}"
++    bindtap="onBatchTap"
++  >
++    <view class="row-start">
++      <view class="grow">
++        <view class="title feature-title">{{item.title}}</view>
++        <view class="subtitle">已扫描 {{item.scan_count_text}} 托 · {{item.created_at_text}}</view>
++      </view>
++      <view class="chip">{{item.source_label}}</view>
++    </view>
++    <view class="batch-enter">进入批次继续登记 ›</view>
++  </view>
++
++  <view class="section-title">登记入口</view>
++  <view class="tabs">
++    <view
++      class="tab {{tab === 'manifest' ? 'tab-active' : ''}}"
++      data-tab="manifest"
++      bindtap="onTabTap"
++    >选择到货清单</view>
++    <view
++      class="tab {{tab === 'no_ticket' ? 'tab-active' : ''}}"
++      data-tab="no_ticket"
++      bindtap="onTabTap"
++    >新建无票批次</view>
++  </view>
++
++  <block wx:if="{{tab === 'manifest'}}">
++    <view wx:if="{{error}}" class="error-panel">
++      <view class="error-text">{{error}}</view>
++      <button class="button-secondary" bindtap="loadData">重新加载</button>
++    </view>
++    <view wx:elif="{{loading && !manifests.length}}" class="empty">正在读取到货清单…</view>
++    <view wx:elif="{{!manifests.length}}" class="empty">当前仓库没有可登记的到货清单</view>
++    <view
++      wx:for="{{manifests}}"
++      wx:key="manifest_id"
++      class="card manifest-card"
++      data-id="{{item.manifest_id}}"
++      bindtap="onManifestTap"
++    >
++      <view class="row-start">
++        <view class="grow">
++          <view class="title feature-title">{{item.feature_title}}</view>
++          <view class="subtitle manifest-meta">{{item.manifest_no}}</view>
++          <view wx:if="{{item.source_file_name && !item.feature_fallback}}" class="subtitle manifest-file">{{item.source_file_name}}</view>
++        </view>
++        <view class="chip {{item.open_batch_id ? 'chip-warning' : ''}}">{{item.open_batch_id ? '继续' : '待登记'}}</view>
++      </view>
++      <view wx:if="{{item.open_batch_id}}" class="manifest-enter">已扫描 {{item.open_batch_count_text}} 托 · 继续登记 ›</view>
++      <view wx:else class="manifest-enter">按该清单建立批次并开始扫描 ›</view>
++    </view>
++  </block>
++
++  <block wx:elif="{{tab === 'no_ticket'}}">
++    <view class="card">
++      <view class="title">无票批次</view>
++      <view class="subtitle">没有可关联的到货清单时，按送货单或现场批次单独登记托盘。</view>
++      <view class="field">
++        <view class="label">送货单号（可选）</view>
++        <input
++          class="input"
++          maxlength="128"
++          value="{{noTicketDeliveryNote}}"
++          placeholder="例如 送货单-20261231"
++          bindinput="onNoTicketDeliveryInput"
++        />
++      </view>
++      <view class="field">
++        <view class="label">到货日期（可选）</view>
++        <picker mode="date" value="{{noTicketArrivalDate}}" bindchange="onNoTicketArrivalChange">
++          <view class="picker-value">{{noTicketArrivalDate || '选择到货日期'}}</view>
++        </picker>
++      </view>
++      <button
++        class="button-primary"
++        loading="{{busy}}"
++        disabled="{{busy || !warehouseId}}"
++        bindtap="createNoTicketBatch"
++      >建立无票批次</button>
++      <view class="subtitle form-hint">同一送货单号已有进行中批次时会直接进入，不重复新建。</view>
++    </view>
++  </block>
++</view>
+diff --git a/miniprogram/pages/inbound-scan/index.wxss b/miniprogram/pages/inbound-scan/index.wxss
+new file mode 100644
+index 0000000..16e0356
+--- /dev/null
++++ b/miniprogram/pages/inbound-scan/index.wxss
+@@ -0,0 +1,75 @@
++.feature-title {
++  word-break: break-all;
++  overflow-wrap: anywhere;
++}
++
++.manifest-meta,
++.manifest-file {
++  word-break: break-all;
++}
++
++.manifest-file {
++  margin-top: 4rpx;
++  font-size: 22rpx;
++}
++
++.batch-enter,
++.manifest-enter {
++  margin-top: 18rpx;
++  color: #174b70;
++  font-size: 24rpx;
++  font-weight: 700;
++  word-break: break-all;
++}
++
++.tabs {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 14rpx;
++  margin-bottom: 18rpx;
++}
++
++.tab {
++  padding: 20rpx 12rpx;
++  border-radius: 16rpx;
++  color: #4d6476;
++  background: #e9eef2;
++  font-size: 25rpx;
++  font-weight: 700;
++  text-align: center;
++}
++
++.tab-active {
++  color: #ffffff;
++  background: #1f5d89;
++}
++
++.picker-value {
++  min-height: 82rpx;
++  margin-top: 10rpx;
++  padding: 0 22rpx;
++  border: 1rpx solid #d6dfe6;
++  border-radius: 14rpx;
++  color: #1f2d3d;
++  background: #f9fbfc;
++  font-size: 28rpx;
++  line-height: 82rpx;
++}
++
++.form-hint {
++  margin-top: 16rpx;
++}
++
++.error-panel {
++  padding: 24rpx;
++  border: 1rpx solid #e3c9c9;
++  border-radius: 20rpx;
++  background: #ffffff;
++}
++
++.error-text {
++  margin-bottom: 16rpx;
++  color: #8a3030;
++  font-size: 26rpx;
++  line-height: 1.5;
++}
+diff --git a/miniprogram/pages/receive-tasks/index.js b/miniprogram/pages/receive-tasks/index.js
+index 4e1f506..f85addd 100644
+--- a/miniprogram/pages/receive-tasks/index.js
++++ b/miniprogram/pages/receive-tasks/index.js
+@@ -1,5 +1,6 @@
+ const { request } = require('../../utils/request');
+ const { requireSession } = require('../../utils/session');
++const { decorateManifestPayload } = require('../../utils/inbound-scan');
+ const { readDraft } = require('../../utils/workflow');
+ const {
+   SHORTAGE_ACTIONS,
+@@ -112,9 +113,10 @@ Page({
+     const data = await request({
+       path: `/shipyard/inbound/manifests/${manifestId}`,
+     });
++    const decorated = decorateManifestPayload(data);
+     return {
+-      ...data,
+-      tickets: (data.tickets || []).map(decorateTicket),
++      ...decorated,
++      tickets: (decorated.tickets || []).map(decorateTicket),
+     };
+   },
+ 
+diff --git a/miniprogram/pages/receive-tasks/index.wxml b/miniprogram/pages/receive-tasks/index.wxml
+index ce7a665..5addb3c 100644
+--- a/miniprogram/pages/receive-tasks/index.wxml
++++ b/miniprogram/pages/receive-tasks/index.wxml
+@@ -19,8 +19,8 @@
+     >
+       <view class="row-start">
+         <view class="grow">
+-          <view class="title ticket-no">{{item.ticket_no}}</view>
+-          <view class="subtitle ticket-spec">{{item.item_name}} · {{item.item_spec || '无规格'}}</view>
++          <view class="title ticket-feature">{{item.feature_title}}</view>
++          <view class="subtitle ticket-spec">{{item.feature_subtitle || item.ticket_no}}</view>
+         </view>
+         <view class="chip {{item.status_class}}">{{item.status_label}}</view>
+       </view>
+diff --git a/miniprogram/pages/receive-tasks/index.wxss b/miniprogram/pages/receive-tasks/index.wxss
+index 66a31a5..2270f3e 100644
+--- a/miniprogram/pages/receive-tasks/index.wxss
++++ b/miniprogram/pages/receive-tasks/index.wxss
+@@ -6,9 +6,10 @@
+   word-break: break-all;
+ }
+ 
+-.ticket-card .ticket-no,
++.ticket-card .ticket-feature,
+ .ticket-card .ticket-spec {
+   word-break: break-all;
++  overflow-wrap: anywhere;
+ }
+ 
+ .divider {
+diff --git a/miniprogram/pages/receive/index.js b/miniprogram/pages/receive/index.js
+index 5942166..45125ff 100644
+--- a/miniprogram/pages/receive/index.js
++++ b/miniprogram/pages/receive/index.js
+@@ -1,6 +1,7 @@
+ const { request } = require('../../utils/request');
+ const { requireSession } = require('../../utils/session');
+ const { formatBeijing } = require('../../utils/time');
++const { decorateManifest } = require('../../utils/inbound-scan');
+ const {
+   CATEGORY_STATUS,
+   STATUS_LABELS,
+@@ -70,7 +71,7 @@ Page({
+       const data = await request({
+         path: `/shipyard/inbound/manifests?warehouse_id=${this.data.warehouseId}`,
+       });
+-      const manifests = (data.manifests || []).map((item) => ({
++      const manifests = (data.manifests || []).map((item) => decorateManifest({
+         ...item,
+         status_label: STATUS_LABELS[item.status] || item.status,
+         status_class: statusClass(item.status),
+diff --git a/miniprogram/pages/receive/index.wxml b/miniprogram/pages/receive/index.wxml
+index bf3224e..cab9687 100644
+--- a/miniprogram/pages/receive/index.wxml
++++ b/miniprogram/pages/receive/index.wxml
+@@ -87,8 +87,9 @@
+   >
+     <view class="row-start">
+       <view class="grow">
+-        <view class="title">{{item.manifest_no}}</view>
+-        <view class="subtitle">{{item.source_file_name}}</view>
++        <view class="title feature-title">{{item.feature_title}}</view>
++        <view class="subtitle manifest-detail">{{item.manifest_no}}</view>
++        <view wx:if="{{item.source_file_name && !item.feature_fallback}}" class="subtitle manifest-file">{{item.source_file_name}}</view>
+       </view>
+       <view class="chip {{item.status_class}}">{{item.status_label}}</view>
+     </view>
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+index 81e1d39..78c727a 100644
+--- a/miniprogram/tests/home.test.js
++++ b/miniprogram/tests/home.test.js
+@@ -11,14 +11,18 @@ const {
+ let toasts;
+ let navigations;
+ 
+-function loadHome(session) {
++function loadHome(session, requestHandler) {
+   installMock('utils/session.js', {
+     requireSession: () => session,
+     saveSession: (next) => next,
+     clearSession: () => {},
+   });
+   installMock('utils/request.js', {
+-    request: async () => ({ warehouses: [] }),
++    request: async (options) => (
++      requestHandler
++        ? requestHandler(options)
++        : { warehouses: [] }
++    ),
+   });
+   toasts = [];
+   navigations = [];
+@@ -43,6 +47,7 @@ test('a receiver only sees the receiving task entry', () => {
+   });
+   assert.equal(page.data.canReceive, true);
+   assert.equal(page.data.canOutbound, false);
++  assert.equal(page.data.canInboundScan, true);
+ });
+ 
+ test('an outbound operator only sees the outbound task entry', () => {
+@@ -55,6 +60,7 @@ test('an outbound operator only sees the outbound task entry', () => {
+   });
+   assert.equal(page.data.canReceive, false);
+   assert.equal(page.data.canOutbound, true);
++  assert.equal(page.data.canInboundScan, false);
+ });
+ 
+ test('managers and admins see both work entries', () => {
+@@ -68,6 +74,7 @@ test('managers and admins see both work entries', () => {
+     });
+     assert.equal(page.data.canReceive, true, role);
+     assert.equal(page.data.canOutbound, true, role);
++    assert.equal(page.data.canInboundScan, true, role);
+   }
+ });
+ 
+@@ -81,23 +88,25 @@ test('a role without field functions sees neither work entry', () => {
+   });
+   assert.equal(page.data.canReceive, false);
+   assert.equal(page.data.canOutbound, false);
++  assert.equal(page.data.canInboundScan, false);
+ });
+ 
+ test('missing allowed_functions falls back to the user role', () => {
+   const expectations = {
+-    RECEIVER: [true, false],
+-    OUTBOUND: [false, true],
+-    SHIPYARD_MANAGER: [true, true],
+-    ADMIN: [true, true],
+-    VIEWER: [false, false],
++    RECEIVER: [true, false, true],
++    OUTBOUND: [false, true, false],
++    SHIPYARD_MANAGER: [true, true, true],
++    ADMIN: [true, true, true],
++    VIEWER: [false, false, false],
+   };
+-  for (const [role, [canReceive, canOutbound]] of Object.entries(expectations)) {
++  for (const [role, [canReceive, canOutbound, canInboundScan]] of Object.entries(expectations)) {
+     const page = loadHome({
+       user: { role },
+       warehouseId: 1,
+     });
+     assert.equal(page.data.canReceive, canReceive, `${role} receive`);
+     assert.equal(page.data.canOutbound, canOutbound, `${role} outbound`);
++    assert.equal(page.data.canInboundScan, canInboundScan, `${role} inbound scan`);
+   }
+ });
+ 
+@@ -108,10 +117,80 @@ test('the home template gates each card and shows the fallback sentence', () =>
+   );
+   assert.ok(template.includes('wx:if="{{canReceive}}"'));
+   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
+-  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound}}"'));
++  assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
++  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound && !canInboundScan}}"'));
+   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
+ });
+ 
++test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
++  const denied = loadHome({
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['dashboard'],
++    },
++    warehouseId: 1,
++  });
++  assert.equal(denied.data.canInboundScan, false);
++
++  const noWarehouse = loadHome({
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++    warehouseId: null,
++  });
++  assert.equal(noWarehouse.data.canInboundScan, false);
++
++  const allowed = loadHome({
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++    warehouseId: 1,
++  });
++  assert.equal(allowed.data.canInboundScan, true);
++  allowed.openInboundScan();
++  assert.equal(navigations[0].url, '/pages/inbound-scan/index');
++});
++
++test('home loads the inbound page grant from /auth/me when the login session lacks it', async () => {
++  const session = {
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++    },
++    warehouseId: 1,
++  };
++  const page = loadHome(session, (options) => {
++    if (options.path === '/auth/me') {
++      return { allowed_pages: ['dashboard'] };
++    }
++    return { warehouses: [] };
++  });
++  await new Promise((resolve) => setTimeout(resolve, 0));
++  assert.equal(page.data.canInboundScan, false);
++
++  const allowed = loadHome({
++    user: {
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++    },
++    warehouseId: 1,
++  }, (options) => {
++    if (options.path === '/auth/me') {
++      return { allowed_pages: ['dashboard', 'inbound'] };
++    }
++    return { warehouses: [] };
++  });
++  await new Promise((resolve) => setTimeout(resolve, 0));
++  assert.equal(allowed.data.canInboundScan, true);
++  allowed.openInboundScan();
++  assert.equal(navigations[0].url, '/pages/inbound-scan/index');
++});
++
+ test('blocked task methods toast and never navigate', () => {
+   const page = loadHome({
+     user: {
+@@ -122,9 +201,10 @@ test('blocked task methods toast and never navigate', () => {
+   });
+   page.openReceive();
+   page.openOutbound();
++  page.openInboundScan();
+   assert.deepEqual(
+     toasts.map((item) => item.title),
+-    ['当前账号没有该作业权限', '当前账号没有该作业权限'],
++    ['当前账号没有该作业权限', '当前账号没有该作业权限', '当前账号没有该作业权限'],
+   );
+   assert.equal(navigations.length, 0);
+ });
+diff --git a/miniprogram/tests/inbound-scan.test.js b/miniprogram/tests/inbound-scan.test.js
+new file mode 100644
+index 0000000..cf9dd8e
+--- /dev/null
++++ b/miniprogram/tests/inbound-scan.test.js
+@@ -0,0 +1,623 @@
++const fs = require('node:fs');
++const path = require('node:path');
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const {
++  batchView,
++  decorateManifest,
++  decorateManifestPayload,
++  findOpenBatch,
++  manifestFeature,
++  scanView,
++  ticketFeature,
++  validateScanForm,
++} = require('../utils/inbound-scan');
++const {
++  installMemoryStorage,
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
++
++function setupWx(extra = {}) {
++  const toasts = [];
++  const navigations = [];
++  const backs = [];
++  global.wx = {
++    showToast: (options) => toasts.push(options),
++    navigateTo: (options) => navigations.push(options),
++    navigateBack: (options) => backs.push(options),
++    stopPullDownRefresh: () => {},
++    previewImage: () => {},
++    ...extra,
++  };
++  installMemoryStorage(global.wx);
++  return { toasts, navigations, backs };
++}
++
++function setupSession(overrides = {}) {
++  const session = {
++    token: 'token-value',
++    user: {
++      username: 'receiver',
++      role: 'RECEIVER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++    warehouseId: 1,
++    ...overrides,
++  };
++  installMock('utils/session.js', {
++    requireSession: () => session,
++    getApiBase: () => 'http://api.test/api',
++  });
++  return session;
++}
++
++function setupRequest(handler) {
++  const calls = [];
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return handler(options, calls);
++    },
++    upload: async () => ({}),
++  });
++  return calls;
++}
++
++function setupUpload(handler) {
++  const calls = [];
++  installMock('utils/request.js', {
++    request: async () => ({}),
++    upload: async (options) => {
++      calls.push(options);
++      return handler(options, calls);
++    },
++  });
++  return calls;
++}
++
++test('manifest feature titles prefer manufacturer, ship and delivery note then fall back', () => {
++  const titled = manifestFeature({
++    manufacturer_names: ['江南厂'],
++    ship_nos: ['H-01'],
++    delivery_note_nos: ['D-9'],
++    manifest_no: 'IN-1',
++    source_file_name: 'IN-1.xlsx',
++  });
++  assert.equal(titled.feature_title, '厂家 江南厂 · 船号 H-01 · 送货单 D-9');
++  assert.equal(titled.feature_fallback, false);
++
++  assert.equal(
++    manifestFeature({ manifest_no: 'IN-1', source_file_name: '长文件名.xlsx' }).feature_title,
++    '长文件名.xlsx',
++  );
++  assert.equal(
++    manifestFeature({ manifest_no: 'ABCDEFGHIJKLMNOP' }).feature_title,
++    '…IJKLMNOP',
++  );
++});
++
++test('ticket feature titles prefer line features and keep ticket_no secondary', () => {
++  const featured = ticketFeature(
++    { ticket_no: 'T-1', item_name: '单元件' },
++    {
++      ship_no: 'H-01',
++      engineering_no: 'E-2',
++      production_drawing_no: 'D-3',
++      material_code: 'M-4',
++      item_name: '支架',
++      item_spec: '80x80',
++    },
++  );
++  assert.equal(
++    featured.feature_title,
++    '船号 H-01 · 工程 E-2 · 图号 D-3 · 物料 M-4 · 品名 支架 · 规格 80x80',
++  );
++  assert.equal(featured.feature_subtitle, 'T-1');
++  assert.equal(featured.feature_fallback, false);
++
++  const fallback = ticketFeature(
++    { ticket_no: 'T-1', item_name: '支架', item_spec: '80x80' },
++    {},
++  );
++  assert.equal(fallback.feature_title, 'T-1');
++  assert.equal(fallback.feature_subtitle, '支架 · 80x80');
++  assert.equal(fallback.feature_fallback, true);
++});
++
++test('scan form requires a positive integer quantity and a quality choice', () => {
++  assert.match(validateScanForm({ quality_status: 'QUALIFIED' }).message, /实际件数/);
++  assert.match(
++    validateScanForm({ actual_quantity: '0', quality_status: 'QUALIFIED' }).message,
++    /实际件数/,
++  );
++  assert.match(
++    validateScanForm({ actual_quantity: '1.5', quality_status: 'QUALIFIED' }).message,
++    /实际件数/,
++  );
++  assert.match(
++    validateScanForm({ actual_quantity: '2', quality_status: '' }).message,
++    /是否合格/,
++  );
++  assert.match(
++    validateScanForm({
++      actual_quantity: '2',
++      quality_status: 'UNQUALIFIED',
++      quality_reason: ' ',
++    }).message,
++    /不合格时必须填写原因/,
++  );
++  assert.match(
++    validateScanForm({
++      actual_quantity: '2',
++      quality_status: 'QUALIFIED',
++      tag_suffix: '0-1',
++    }).message,
++    /托盘后缀/,
++  );
++
++  const valid = validateScanForm({
++    actual_quantity: '12',
++    quality_status: 'UNQUALIFIED',
++    quality_reason: '托盘破损',
++    tag_suffix: '01-02',
++    physical_bin_id: '7',
++    note: '现场确认',
++  });
++  assert.equal(valid.ok, true);
++  assert.deepEqual(valid.data, {
++    actual_quantity: 12,
++    quality_status: 'UNQUALIFIED',
++    quality_reason: '托盘破损',
++    quality_source: 'MANUAL',
++    tag_suffix: '01-02',
++    physical_bin_id: 7,
++    note: '现场确认',
++  });
++});
++
++test('open batch lookup reuses manifest and delivery-note batches only while OPEN', () => {
++  const batches = [
++    { batch_id: 'b1', source: 'MANIFEST', manifest_id: 'm1', status: 'OPEN' },
++    { batch_id: 'b2', source: 'MANIFEST', manifest_id: 'm2', status: 'VOID' },
++    {
++      batch_id: 'b3',
++      source: 'NO_TICKET',
++      delivery_note_no: 'D-1',
++      status: 'OPEN',
++    },
++  ];
++  assert.equal(
++    findOpenBatch(batches, { source: 'MANIFEST', manifestId: 'm1' }).batch_id,
++    'b1',
++  );
++  assert.equal(
++    findOpenBatch(batches, { source: 'MANIFEST', manifestId: 'm2' }),
++    null,
++  );
++  assert.equal(
++    findOpenBatch(batches, { source: 'NO_TICKET', deliveryNoteNo: 'D-1' }).batch_id,
++    'b3',
++  );
++  assert.equal(
++    findOpenBatch(batches, { source: 'NO_TICKET', deliveryNoteNo: 'D-2' }),
++    null,
++  );
++});
++
++test('scan view formats quantity and marks an OCR-failed suffix as pending', () => {
++  const view = scanView({
++    scan_id: 's1',
++    tag_suffix: null,
++    recognized: false,
++    actual_quantity: '12.000',
++    quality_status: 'UNQUALIFIED',
++    quality_reason: '变形',
++    quality_source: 'MANUAL',
++    recognition_fields: { ship_no: 'H-01', item_spec: '80x80', label_quantity: '12.000' },
++    recognition_error: { message: 'OCR 超时' },
++    physical_location_path: 'A 区 / A1',
++    photo_url: '/api/shipyard/photos/p1',
++    scanned_by: 'receiver',
++    scanned_at: '2026-12-18T09:30:00+08:00',
++  });
++  assert.equal(view.suffix_text, '待补后缀');
++  assert.equal(view.suffix_pending, true);
++  assert.equal(view.actual_quantity_text, '12');
++  assert.equal(view.quality_label, '不合格');
++  assert.equal(view.quality_class, 'chip-danger');
++  assert.equal(view.quality_source_text, '人工 MANUAL');
++  assert.match(view.ocr_text, /船号 H-01/);
++  assert.match(view.ocr_text, /吊牌件数 12/);
++  assert.doesNotMatch(view.ocr_text, /12\.000/);
++  assert.equal(view.location_text, 'A 区 / A1');
++  assert.equal(view.operator_text, 'receiver');
++  assert.ok(view.photo_url);
++});
++
++test('batch view labels source/status and keeps the no-finalization state', () => {
++  const open = batchView({
++    batch_id: 'b1',
++    source: 'NO_TICKET',
++    status: 'OPEN',
++    delivery_note_no: 'D-1',
++    scan_pallet_count: 3,
++  });
++  assert.equal(open.title, '送货单 D-1');
++  assert.equal(open.source_label, '无票批次');
++  assert.equal(open.status_label, '登记中');
++  assert.equal(open.scan_count_text, '3');
++  assert.equal(open.can_scan, true);
++
++  const finalized = batchView({ source: 'MANIFEST', status: 'FINALIZED', finalized: true });
++  assert.equal(finalized.can_scan, false);
++});
++
++test('manifest entry page reuses an open batch and creates a new manifest batch when needed', async () => {
++  setupSession();
++  const calls = setupRequest(async (options) => {
++    if (options.path.startsWith('/shipyard/inbound/manifests')) {
++      return {
++        manifests: [
++          {
++            manifest_id: 'm1',
++            manifest_no: 'IN-1',
++            source_file_name: 'IN-1.xlsx',
++            manufacturer_names: ['江南厂'],
++            ship_nos: ['H-01'],
++            delivery_note_nos: [],
++          },
++          {
++            manifest_id: 'm2',
++            manifest_no: 'IN-2',
++            source_file_name: 'IN-2.xlsx',
++          },
++        ],
++      };
++    }
++    if (options.path.includes('receipt-batches?')) {
++      return {
++        batches: [{
++          batch_id: 'b1',
++          manifest_id: 'm1',
++          source: 'MANIFEST',
++          status: 'OPEN',
++          scan_pallet_count: 2,
++        }],
++      };
++    }
++    if (options.path === '/shipyard/inbound/receipt-batches' && options.method === 'POST') {
++      return { batch: { batch_id: 'b2' } };
++    }
++    return {};
++  });
++  const { navigations } = setupWx();
++  const page = instantiate(loadPage('pages/inbound-scan/index.js'));
++  page.data.session = {
++    user: { username: 'receiver', role: 'RECEIVER' },
++    warehouseId: 1,
++  };
++  await page.loadData();
++
++  assert.equal(page.data.batches.length, 1);
++  assert.match(page.data.manifests[0].feature_title, /厂家 江南厂/);
++  assert.equal(page.data.manifests[0].open_batch_id, 'b1');
++
++  page.onManifestTap({ currentTarget: { dataset: { id: 'm1' } } });
++  assert.equal(
++    navigations[0].url,
++    '/pages/inbound-scan-work/index?batch_id=b1',
++  );
++  assert.equal(
++    calls.filter((item) => item.method === 'POST').length,
++    0,
++  );
++
++  page.onManifestTap({ currentTarget: { dataset: { id: 'm2' } } });
++  await flush();
++  const createCall = calls.find((item) => item.method === 'POST');
++  assert.equal(createCall.path, '/shipyard/inbound/receipt-batches');
++  assert.deepEqual(createCall.data, {
++    warehouse_id: 1,
++    manifest_id: 'm2',
++  });
++  assert.equal(
++    navigations.at(-1).url,
++    '/pages/inbound-scan-work/index?batch_id=b2',
++  );
++});
++
++test('no-ticket entry reuses a matching open batch and otherwise posts source and delivery note', async () => {
++  setupSession();
++  const calls = setupRequest(async (options) => {
++    if (options.path.startsWith('/shipyard/inbound/manifests')) {
++      return { manifests: [] };
++    }
++    if (options.path.includes('receipt-batches?')) {
++      return {
++        batches: [{
++          batch_id: 'b3',
++          source: 'NO_TICKET',
++          delivery_note_no: 'D-1',
++          status: 'OPEN',
++          scan_pallet_count: 1,
++        }],
++      };
++    }
++    if (options.path === '/shipyard/inbound/receipt-batches' && options.method === 'POST') {
++      return { batch: { batch_id: 'b4' } };
++    }
++    return {};
++  });
++  const { navigations } = setupWx();
++  const page = instantiate(loadPage('pages/inbound-scan/index.js'));
++  page.data.session = {
++    user: { username: 'receiver', role: 'RECEIVER' },
++    warehouseId: 1,
++  };
++  await page.loadData();
++
++  page.data.noTicketDeliveryNote = 'D-1';
++  await page.createNoTicketBatch();
++  assert.equal(
++    navigations.at(-1).url,
++    '/pages/inbound-scan-work/index?batch_id=b3',
++  );
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++
++  page.data.noTicketDeliveryNote = 'D-2';
++  page.data.noTicketArrivalDate = '2026-12-18';
++  await page.createNoTicketBatch();
++  const post = calls.find((item) => item.method === 'POST');
++  assert.deepEqual(post.data, {
++    warehouse_id: 1,
++    source: 'NO_TICKET',
++    delivery_note_no: 'D-2',
++    arrival_date: '2026-12-18',
++  });
++  assert.equal(
++    navigations.at(-1).url,
++    '/pages/inbound-scan-work/index?batch_id=b4',
++  );
++});
++
++test('scan page validates before opening the camera and uploads the stage 1 fields', async () => {
++  setupSession();
++  const uploadCalls = setupUpload(async () => ({
++    scan_pallet: {
++      scan_id: 's1',
++      tag_suffix: '01-02',
++      recognized: true,
++      actual_quantity: 12,
++      quality_status: 'UNQUALIFIED',
++      quality_reason: '托盘破损',
++      physical_location_path: 'A 区 / A1',
++      photo_url: '/api/shipyard/photos/p1',
++      scanned_at: '2026-12-18T09:30:00+08:00',
++      scanned_by: 'receiver',
++    },
++  }));
++  let chooseCalls = 0;
++  setupWx({
++    chooseMedia: async () => {
++      chooseCalls += 1;
++      return { tempFiles: [{ tempFilePath: '/tmp/label.jpg' }] };
++    },
++  });
++  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
++  page.data.session = { token: 'token-value' };
++  page.data.batchId = 'b1';
++  page.data.batch = { can_scan: true, status: 'OPEN' };
++  page.data.scans = [];
++  page.data.form = {
++    actual_quantity: '',
++    quality_status: 'QUALIFIED',
++    quality_reason: '',
++    tag_suffix: '',
++    physical_bin_id: '',
++    bin_path: '',
++    note: '',
++  };
++
++  await page.chooseScanPhoto({ currentTarget: { dataset: { source: 'camera' } } });
++  assert.equal(chooseCalls, 0);
++  assert.equal(uploadCalls.length, 0);
++
++  page.data.form = {
++    actual_quantity: '12',
++    quality_status: 'UNQUALIFIED',
++    quality_reason: '托盘破损',
++    tag_suffix: '01-02',
++    physical_bin_id: '7',
++    bin_path: 'A 区 / A1',
++    note: '现场确认',
++  };
++  await page.chooseScanPhoto({ currentTarget: { dataset: { source: 'camera' } } });
++
++  assert.equal(chooseCalls, 1);
++  assert.equal(uploadCalls.length, 1);
++  assert.equal(
++    uploadCalls[0].path,
++    '/shipyard/inbound/receipt-batches/b1/scan-pallets',
++  );
++  assert.deepEqual(uploadCalls[0].formData, {
++    actual_quantity: '12',
++    quality_status: 'UNQUALIFIED',
++    quality_reason: '托盘破损',
++    quality_source: 'MANUAL',
++    tag_suffix: '01-02',
++    physical_bin_id: '7',
++    note: '现场确认',
++  });
++  assert.equal(page.data.scans[0].actual_quantity_text, '12');
++  assert.equal(page.data.scans[0].suffix_text, '01-02');
++  assert.equal(page.data.form.actual_quantity, '');
++});
++
++test('OCR failure keeps the saved scan and opens the manager suffix correction', async () => {
++  setupSession({
++    user: {
++      username: 'manager',
++      role: 'SHIPYARD_MANAGER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++  });
++  setupUpload(async () => ({
++    scan_pallet: {
++      scan_id: 's1',
++      tag_suffix: null,
++      recognized: false,
++      actual_quantity: 3,
++      quality_status: 'QUALIFIED',
++      quality_reason: null,
++      recognition_error: { code: 'OCR_FAILED', message: '识别失败' },
++      photo_url: '/api/shipyard/photos/p1',
++      scanned_at: '2026-12-18T09:30:00+08:00',
++      scanned_by: 'manager',
++    },
++  }));
++  const { toasts } = setupWx({
++    chooseMedia: async () => ({ tempFiles: [{ tempFilePath: '/tmp/label.jpg' }] }),
++  });
++  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
++  page.data.session = { token: 'token-value' };
++  page.data.batchId = 'b1';
++  page.data.batch = { can_scan: true, status: 'OPEN' };
++  page.data.canEditScans = true;
++  page.data.scans = [];
++  page.data.form = {
++    actual_quantity: '3',
++    quality_status: 'QUALIFIED',
++    quality_reason: '',
++    tag_suffix: '',
++    physical_bin_id: '',
++    bin_path: '',
++    note: '',
++  };
++
++  await page.chooseScanPhoto({ currentTarget: { dataset: { source: 'camera' } } });
++
++  assert.equal(page.data.scans.length, 1);
++  assert.equal(page.data.scans[0].suffix_pending, true);
++  assert.ok(page.data.scans[0].photo_url);
++  assert.equal(page.data.editVisible, true);
++  assert.equal(page.data.editScanId, 's1');
++  assert.match(toasts.at(-1).title, /照片已留存/);
++});
++
++test('manager correction PATCHes the scan and updates the list', async () => {
++  setupSession({
++    user: {
++      username: 'manager',
++      role: 'SHIPYARD_MANAGER',
++      allowed_functions: ['shipyard_receive'],
++      allowed_pages: ['inbound'],
++    },
++  });
++  const calls = setupRequest(async () => ({
++    scan_pallet: {
++      scan_id: 's1',
++      tag_suffix: '1-1',
++      recognized: true,
++      actual_quantity: 9,
++      quality_status: 'QUALIFIED',
++      quality_reason: null,
++      physical_location_path: 'A 区 / A1',
++      photo_url: '/api/shipyard/photos/p1',
++      scanned_at: '2026-12-18T09:30:00+08:00',
++      scanned_by: 'receiver',
++    },
++  }));
++  const { toasts } = setupWx();
++  const page = instantiate(loadPage('pages/inbound-scan-work/index.js'));
++  page.data.session = { token: 'token-value' };
++  page.data.batchId = 'b1';
++  page.data.batch = { can_scan: true, status: 'OPEN' };
++  page.data.canEditScans = true;
++  page.data.scans = [scanView({
++    scan_id: 's1',
++    actual_quantity: 3,
++    quality_status: 'QUALIFIED',
++    tag_suffix: null,
++    recognized: false,
++    photo_url: '/api/shipyard/photos/p1',
++  })];
++  page.startEdit(page.data.scans[0]);
++  page.data.editForm = {
++    ...page.data.editForm,
++    actual_quantity: '9',
++    tag_suffix: '1-1',
++  };
++  await page.submitEdit();
++
++  assert.equal(calls.length, 1);
++  assert.equal(
++    calls[0].path,
++    '/shipyard/inbound/receipt-batches/b1/scan-pallets/s1',
++  );
++  assert.equal(calls[0].method, 'PATCH');
++  assert.equal(calls[0].data.actual_quantity, 9);
++  assert.equal(calls[0].data.quality_source, 'MANUAL');
++  assert.equal(calls[0].data.tag_suffix, '1-1');
++  assert.equal(calls[0].data.physical_bin_id, null);
++  assert.equal(page.data.scans[0].actual_quantity_text, '9');
++  assert.equal(page.data.editVisible, false);
++  assert.match(toasts.at(-1).title, /已修正/);
++});
++
++test('manifest and ticket cards bind feature titles on the existing receiving pages', async () => {
++  const root = path.resolve(__dirname, '..', 'pages');
++  const manifestWxml = fs.readFileSync(path.join(root, 'receive/index.wxml'), 'utf8');
++  const ticketWxml = fs.readFileSync(path.join(root, 'receive-tasks/index.wxml'), 'utf8');
++  assert.ok(manifestWxml.includes('{{item.feature_title}}'));
++  assert.ok(manifestWxml.includes('{{item.manifest_no}}'));
++  assert.ok(ticketWxml.includes('{{item.feature_title}}'));
++  assert.ok(ticketWxml.includes('{{item.feature_subtitle'));
++  assert.ok(ticketWxml.includes('{{item.declared_quantity_text}}'));
++
++  setupSession();
++  const payload = decorateManifestPayload({
++    manifest: {
++      manifest_id: 'm1',
++      manifest_no: 'IN-1',
++      source_file_name: 'IN-1.xlsx',
++      manufacturer_names: ['江南厂'],
++    },
++    lines: [{
++      line_id: 'line-1',
++      ship_no: 'H-01',
++      engineering_no: 'E-2',
++      material_code: 'M-4',
++    }],
++    tickets: [{
++      ticket_id: 't1',
++      ticket_no: 'T-1',
++      inbound_line_id: 'line-1',
++      item_name: '支架',
++      status: 'EXPECTED',
++      declared_quantity: '4.000',
++      received_quantity: '0.000',
++    }],
++  });
++  assert.match(payload.manifest.feature_title, /厂家 江南厂/);
++  assert.match(payload.tickets[0].feature_title, /船号 H-01 · 工程 E-2 · 物料 M-4/);
++  assert.equal(payload.tickets[0].feature_subtitle, 'T-1');
++  assert.equal(decorateManifest(payload.manifest).feature_title, payload.manifest.feature_title);
++});
++
++test('the stage 1 work template states no finalization and formats scan quantities', () => {
++  const wxml = fs.readFileSync(
++    path.resolve(__dirname, '..', 'pages', 'inbound-scan-work', 'index.wxml'),
++    'utf8',
++  );
++  assert.ok(wxml.includes('已扫描待确认，尚未入账'));
++  assert.equal(wxml.includes('bindtap="finalize'), false);
++  assert.ok(wxml.includes('{{item.actual_quantity_text}}'));
++  assert.equal(/\{\{item\.actual_quantity\}\}/.test(wxml), false);
++  assert.ok(wxml.includes('{{batch.scan_count_text}}'));
++});
+diff --git a/miniprogram/utils/inbound-scan.js b/miniprogram/utils/inbound-scan.js
+new file mode 100644
+index 0000000..b92edfb
+--- /dev/null
++++ b/miniprogram/utils/inbound-scan.js
+@@ -0,0 +1,300 @@
++const { formatQuantity } = require('./quantity');
++const { formatBeijing } = require('./time');
++
++const SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
++const EDIT_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
++const QUALITY_STATUSES = ['QUALIFIED', 'UNQUALIFIED'];
++
++const SOURCE_LABELS = {
++  MANIFEST: '清单批次',
++  NO_TICKET: '无票批次',
++};
++
++const STATUS_LABELS = {
++  OPEN: '登记中',
++  VOID: '已作废',
++  FINALIZED: '已入账',
++};
++
++const QUALITY_LABELS = {
++  QUALIFIED: '合格',
++  UNQUALIFIED: '不合格',
++};
++
++const RECOGNITION_STATUS_LABELS = {
++  MATCHED: '已识别',
++  NEEDS_REVIEW: '待复核',
++  FAILED: '识别失败',
++};
++
++const RECOGNITION_FIELD_LABELS = {
++  tag_suffix: '后缀',
++  ship_no: '船号',
++  engineering_no: '工程号',
++  production_drawing_no: '图号',
++  material_code: '物料',
++  item_name: '品名',
++  item_spec: '规格',
++  label_quantity: '吊牌件数',
++  batch_no: '批次',
++};
++
++function text(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function names(value) {
++  if (!Array.isArray(value)) return '';
++  return value.map(text).filter(Boolean).join('、');
++}
++
++function shortNo(value) {
++  const raw = text(value);
++  if (!raw) return '';
++  return raw.length > 8 ? `…${raw.slice(-8)}` : raw;
++}
++
++function manifestFeature(manifest = {}) {
++  const parts = [];
++  const manufacturers = names(manifest.manufacturer_names);
++  const ships = names(manifest.ship_nos);
++  const deliveryNotes = names(manifest.delivery_note_nos);
++  if (manufacturers) parts.push(`厂家 ${manufacturers}`);
++  if (ships) parts.push(`船号 ${ships}`);
++  if (deliveryNotes) parts.push(`送货单 ${deliveryNotes}`);
++  const fallback = text(manifest.source_file_name)
++    || shortNo(manifest.manifest_no)
++    || '未命名清单';
++  return {
++    feature_title: parts.length ? parts.join(' · ') : fallback,
++    feature_fallback: !parts.length,
++  };
++}
++
++function decorateManifest(manifest = {}) {
++  return {
++    ...manifest,
++    ...manifestFeature(manifest),
++  };
++}
++
++function ticketLineMap(lines = []) {
++  const byId = new Map();
++  (Array.isArray(lines) ? lines : []).forEach((line) => {
++    if (line && line.line_id) byId.set(line.line_id, line);
++  });
++  return byId;
++}
++
++function ticketFeature(ticket = {}, line = {}) {
++  const features = [
++    [text(line.ship_no), '船号'],
++    [text(line.engineering_no), '工程'],
++    [text(line.production_drawing_no || line.drawing_name), '图号'],
++    [text(line.material_code), '物料'],
++    [text(line.item_name), '品名'],
++    [text(line.item_spec), '规格'],
++  ]
++    .filter(([value]) => value)
++    .map(([value, label]) => `${label} ${value}`);
++  const ticketNo = text(ticket.ticket_no);
++  if (features.length) {
++    return {
++      feature_title: features.join(' · '),
++      feature_subtitle: ticketNo,
++      feature_fallback: false,
++    };
++  }
++  const fallback = [
++    ticketNo,
++    text(ticket.item_name),
++    text(ticket.item_spec),
++  ].filter(Boolean);
++  return {
++    feature_title: fallback[0] || '票货',
++    feature_subtitle: fallback.slice(1).join(' · '),
++    feature_fallback: true,
++  };
++}
++
++function decorateTicketFeatures(ticket = {}, line = {}) {
++  return {
++    ...ticket,
++    ...ticketFeature(ticket, line),
++  };
++}
++
++function decorateManifestPayload(payload = {}) {
++  const lines = Array.isArray(payload.lines) ? payload.lines : [];
++  const byLineId = ticketLineMap(lines);
++  const tickets = (Array.isArray(payload.tickets) ? payload.tickets : []).map(
++    (ticket) => decorateTicketFeatures(
++      ticket,
++      byLineId.get(ticket?.inbound_line_id) || {},
++    ),
++  );
++  return {
++    ...payload,
++    manifest: decorateManifest(payload.manifest || {}),
++    tickets,
++  };
++}
++
++function findOpenBatch(batches, criteria = {}) {
++  const source = criteria.source;
++  const manifestId = text(criteria.manifestId || criteria.manifest_id);
++  const deliveryNoteNo = text(criteria.deliveryNoteNo || criteria.delivery_note_no);
++  return (Array.isArray(batches) ? batches : []).find((batch) => {
++    if (!batch || batch.status !== 'OPEN') return false;
++    if (source === 'MANIFEST') {
++      return Boolean(manifestId) && text(batch.manifest_id) === manifestId;
++    }
++    if (source === 'NO_TICKET') {
++      return text(batch.source) === 'NO_TICKET'
++        && Boolean(deliveryNoteNo)
++        && text(batch.delivery_note_no) === deliveryNoteNo;
++    }
++    return false;
++  }) || null;
++}
++
++function batchTitle(batch = {}) {
++  if (text(batch.source) === 'NO_TICKET') {
++    const deliveryNote = text(batch.delivery_note_no);
++    return deliveryNote ? `送货单 ${deliveryNote}` : '无票批次';
++  }
++  return text(batch.manifest_no)
++    || shortNo(batch.manifest_id)
++    || '清单批次';
++}
++
++function batchView(batch = {}) {
++  return {
++    ...batch,
++    title: batchTitle(batch),
++    source_label: SOURCE_LABELS[batch.source] || batch.source || '批次',
++    status_label: STATUS_LABELS[batch.status] || batch.status || '',
++    scan_count_text: formatQuantity(batch.scan_pallet_count, '0'),
++    created_at_text: formatBeijing(batch.created_at),
++    can_scan: batch.status === 'OPEN' && !batch.finalized,
++  };
++}
++
++function normalizeScanSuffix(value) {
++  const raw = text(value);
++  if (!raw) return '';
++  const parts = raw.split('-');
++  if (
++    parts.length !== 2
++    || !parts.every((part) => /^\d+$/.test(part) && Number(part) > 0)
++    || raw.length > 32
++  ) return '';
++  return raw;
++}
++
++function validateScanForm(input = {}) {
++  const rawQuantity = text(input.actual_quantity ?? input.quantity);
++  if (!/^\d+$/.test(rawQuantity) || Number(rawQuantity) <= 0) {
++    return { ok: false, message: '实际件数必须为大于 0 的整数' };
++  }
++  const qualityStatus = text(input.quality_status || input.qualityStatus).toUpperCase();
++  if (!QUALITY_STATUSES.includes(qualityStatus)) {
++    return { ok: false, message: '请确认是否合格' };
++  }
++  const reason = text(input.quality_reason ?? input.reason);
++  if (qualityStatus === 'UNQUALIFIED' && !reason) {
++    return { ok: false, message: '不合格时必须填写原因' };
++  }
++  if (reason.length > 500) {
++    return { ok: false, message: '原因不能超过 500 个字符' };
++  }
++  const suffix = normalizeScanSuffix(input.tag_suffix ?? input.suffix);
++  if (text(input.tag_suffix ?? input.suffix) && !suffix) {
++    return { ok: false, message: '托盘后缀必须使用 1-1 这样的格式' };
++  }
++  const note = text(input.note);
++  if (note.length > 500) {
++    return { ok: false, message: '备注不能超过 500 个字符' };
++  }
++  const rawBin = text(input.physical_bin_id ?? input.bin_id);
++  let physicalBinId = null;
++  if (rawBin) {
++    if (!/^\d+$/.test(rawBin) || Number(rawBin) <= 0) {
++      return { ok: false, message: '实际库位格式不正确' };
++    }
++    physicalBinId = Number(rawBin);
++  }
++  return {
++    ok: true,
++    data: {
++      actual_quantity: Number(rawQuantity),
++      quality_status: qualityStatus,
++      quality_reason: reason,
++      quality_source: 'MANUAL',
++      tag_suffix: suffix,
++      physical_bin_id: physicalBinId,
++      note,
++    },
++  };
++}
++
++function recognitionText(scan = {}) {
++  const fields = scan.recognition_fields || {};
++  const parts = [];
++  Object.keys(RECOGNITION_FIELD_LABELS).forEach((key) => {
++    const value = key === 'label_quantity'
++      ? formatQuantity(fields[key], '')
++      : text(fields[key]);
++    if (value) parts.push(`${RECOGNITION_FIELD_LABELS[key]} ${value}`);
++  });
++  if (parts.length) return parts.join(' · ');
++  if (scan.recognition_error?.message) {
++    return `识别失败：${text(scan.recognition_error.message)}`;
++  }
++  const status = RECOGNITION_STATUS_LABELS[scan.recognition_status];
++  return status ? `OCR ${status}` : '';
++}
++
++function scanView(scan = {}) {
++  const suffix = text(scan.tag_suffix);
++  const qualityStatus = text(scan.quality_status).toUpperCase();
++  const qualitySource = text(scan.quality_source);
++  return {
++    ...scan,
++    suffix_text: suffix || '待补后缀',
++    suffix_pending: !suffix,
++    actual_quantity_text: formatQuantity(scan.actual_quantity),
++    quality_label: QUALITY_LABELS[qualityStatus] || qualityStatus || '—',
++    quality_class: qualityStatus === 'UNQUALIFIED' ? 'chip-danger' : 'chip-success',
++    quality_source_text: qualitySource === 'MANUAL' ? '人工 MANUAL' : (qualitySource || '—'),
++    ocr_text: recognitionText(scan),
++    location_text: text(scan.physical_location_path) || '未指定库位',
++    scanned_at_text: formatBeijing(scan.scanned_at),
++    operator_text: text(scan.scanned_by) || '—',
++  };
++}
++
++module.exports = {
++  EDIT_ROLES,
++  QUALITY_LABELS,
++  QUALITY_STATUSES,
++  RECOGNITION_FIELD_LABELS,
++  RECOGNITION_STATUS_LABELS,
++  SCAN_ROLES,
++  SOURCE_LABELS,
++  STATUS_LABELS,
++  batchTitle,
++  batchView,
++  decorateManifest,
++  decorateManifestPayload,
++  decorateTicketFeatures,
++  findOpenBatch,
++  manifestFeature,
++  normalizeScanSuffix,
++  recognitionText,
++  scanView,
++  ticketFeature,
++  ticketLineMap,
++  validateScanForm,
++};

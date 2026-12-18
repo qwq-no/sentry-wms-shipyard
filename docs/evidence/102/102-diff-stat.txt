@@ -1,0 +1,21 @@
+ miniprogram/app.json                           |   2 +
+ miniprogram/pages/home/index.js                |  68 ++-
+ miniprogram/pages/home/index.wxml              |  10 +-
+ miniprogram/pages/home/index.wxss              |  10 +
+ miniprogram/pages/inbound-scan-work/index.js   | 436 +++++++++++++++++
+ miniprogram/pages/inbound-scan-work/index.json |   4 +
+ miniprogram/pages/inbound-scan-work/index.wxml | 263 +++++++++++
+ miniprogram/pages/inbound-scan-work/index.wxss | 182 ++++++++
+ miniprogram/pages/inbound-scan/index.js        | 180 +++++++
+ miniprogram/pages/inbound-scan/index.json      |   4 +
+ miniprogram/pages/inbound-scan/index.wxml      | 102 ++++
+ miniprogram/pages/inbound-scan/index.wxss      |  75 +++
+ miniprogram/pages/receive-tasks/index.js       |   6 +-
+ miniprogram/pages/receive-tasks/index.wxml     |   4 +-
+ miniprogram/pages/receive-tasks/index.wxss     |   3 +-
+ miniprogram/pages/receive/index.js             |   3 +-
+ miniprogram/pages/receive/index.wxml           |   5 +-
+ miniprogram/tests/home.test.js                 | 100 +++-
+ miniprogram/tests/inbound-scan.test.js         | 623 +++++++++++++++++++++++++
+ miniprogram/utils/inbound-scan.js              | 300 ++++++++++++
+ 20 files changed, 2349 insertions(+), 31 deletions(-)
