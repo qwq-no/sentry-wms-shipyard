@@ -72,7 +72,7 @@ def save_label_recognition(
     db,
     *,
     photo_id: str,
-    ticket_id: str,
+    ticket_id: str | None,
     task_id: str | None,
     warehouse_id: int,
     result: LabelOcrResult | None,
@@ -80,6 +80,7 @@ def save_label_recognition(
     actor: str,
     error_code: str | None = None,
     error_message: str | None = None,
+    commit: bool = True,
 ) -> dict[str, Any]:
     row = db.execute(
         text(
@@ -117,7 +118,8 @@ def save_label_recognition(
             "created_by": actor,
         },
     ).fetchone()
-    db.commit()
+    if commit:
+        db.commit()
     return label_recognition_payload(row)
 
 
@@ -129,7 +131,7 @@ def label_recognition_payload(row) -> dict[str, Any]:
     return {
         "recognition_id": str(row.recognition_id),
         "photo_id": str(row.photo_id),
-        "ticket_id": str(row.ticket_id),
+        "ticket_id": str(row.ticket_id) if row.ticket_id else None,
         "task_id": str(row.task_id) if row.task_id else None,
         "warehouse_id": row.warehouse_id,
         "provider": row.provider,

@@ -858,7 +858,7 @@ def get_photo(db, *, photo_id: str) -> dict[str, Any]:
         raise PhotoNotFoundError("照片不存在", {"photo_id": photo_id})
     payload = _photo_payload(row)
     payload["warehouse_id"] = row.warehouse_id
-    payload["ticket_id"] = str(row.ticket_id)
+    payload["ticket_id"] = str(row.ticket_id) if row.ticket_id else None
     payload["receipt_id"] = str(row.receipt_id) if row.receipt_id else None
     payload["pallet_id"] = str(row.pallet_id) if row.pallet_id else None
     # D-39: the retention purge leaves the row behind without bytes.

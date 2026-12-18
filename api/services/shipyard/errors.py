@@ -345,3 +345,21 @@ class QuarantineReleaseBinError(ShipyardValidationError):
 
 class QuarantineReleaseBinNotFoundError(ShipyardNotFoundError):
     code = "quarantine_release_bin_not_found"
+
+
+class ReceiptBatchNotFoundError(ShipyardNotFoundError):
+    """Inbound stage 1 receipt batch does not exist (B101)."""
+
+    code = "receipt_batch_not_found"
+
+
+class InboundScanNotFoundError(ShipyardNotFoundError):
+    """Stage 1 scan pallet does not exist in the given batch (B101)."""
+
+    code = "inbound_scan_not_found"
+
+
+class InboundScanStateError(ShipyardStateError):
+    """Stage 1 scan cannot be changed once its batch is void/frozen (B101)."""
+
+    code = "inbound_scan_state_conflict"

@@ -274,6 +274,20 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
         raise ManifestNotFoundError("入库清单不存在")
     lines = _manifest_lines(db, manifest_id)
     ship_nos = sorted({line.ship_no for line in lines})
+    manufacturer_names = sorted(
+        {
+            str(line.manufacturer_name).strip()
+            for line in lines
+            if str(line.manufacturer_name or "").strip()
+        }
+    )
+    delivery_note_nos = sorted(
+        {
+            str(line.delivery_note_no).strip()
+            for line in lines
+            if str(line.delivery_note_no or "").strip()
+        }
+    )
     zones = _zone_rows_for_ships(db, manifest.warehouse_id, ship_nos)
     bindings = _binding_rows_for_ships(db, ship_nos)
 
@@ -439,6 +453,9 @@ def get_manifest_payload(db, manifest_id: str) -> dict[str, Any]:
             "created_by": manifest.created_by,
             "created_at": _iso(manifest.created_at),
             "updated_at": _iso(manifest.updated_at),
+            "manufacturer_names": manufacturer_names,
+            "ship_nos": ship_nos,
+            "delivery_note_nos": delivery_note_nos,
         },
         "lines": line_payloads,
         "tickets": ticket_payloads,
@@ -961,7 +978,27 @@ def list_manifests(db, *, warehouse_id: int, limit: int = 50) -> dict[str, Any]:
                    m.metadata, m.created_by,
                    m.created_at, m.updated_at,
                    COUNT(l.line_id) AS line_count,
-                   COALESCE(SUM(l.declared_quantity), 0) AS total_quantity
+                   COALESCE(SUM(l.declared_quantity), 0) AS total_quantity,
+                   COALESCE((
+                       SELECT array_agg(DISTINCT btrim(l2.manufacturer_name)
+                                        ORDER BY btrim(l2.manufacturer_name))
+                         FROM shipyard_inbound_lines l2
+                        WHERE l2.manifest_id = m.manifest_id
+                          AND btrim(l2.manufacturer_name) <> ''
+                   ), ARRAY[]::text[]) AS manufacturer_names,
+                   COALESCE((
+                       SELECT array_agg(DISTINCT l2.ship_no ORDER BY l2.ship_no)
+                         FROM shipyard_inbound_lines l2
+                        WHERE l2.manifest_id = m.manifest_id
+                          AND btrim(l2.ship_no) <> ''
+                   ), ARRAY[]::text[]) AS ship_nos,
+                   COALESCE((
+                       SELECT array_agg(DISTINCT btrim(l2.delivery_note_no)
+                                        ORDER BY btrim(l2.delivery_note_no))
+                         FROM shipyard_inbound_lines l2
+                        WHERE l2.manifest_id = m.manifest_id
+                          AND btrim(COALESCE(l2.delivery_note_no, '')) <> ''
+                   ), ARRAY[]::text[]) AS delivery_note_nos
               FROM shipyard_inbound_manifests m
               LEFT JOIN shipyard_inbound_lines l
                 ON l.manifest_id = m.manifest_id
@@ -988,6 +1025,9 @@ def list_manifests(db, *, warehouse_id: int, limit: int = 50) -> dict[str, Any]:
                 "updated_at": _iso(row.updated_at),
                 "line_count": row.line_count,
                 "total_quantity": _decimal_text(row.total_quantity),
+                "manufacturer_names": list(row.manufacturer_names or []),
+                "ship_nos": list(row.ship_nos or []),
+                "delivery_note_nos": list(row.delivery_note_nos or []),
             }
             for row in rows
         ]

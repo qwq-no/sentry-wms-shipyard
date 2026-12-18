@@ -797,3 +797,74 @@ class VoidShipyardPhotoRequest(BaseModel):
         if not reason:
             raise ValueError("必须填写作废原因")
         return reason
+
+
+class CreateReceiptBatchRequest(BaseModel):
+    """Open an inbound stage 1 receipt batch (B101).
+
+    A batch is either tied to one inbound manifest or is a no-ticket batch.
+    ``source`` may be omitted; the server derives it from ``manifest_id``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    warehouse_id: int = Field(..., gt=0)
+    manifest_id: UUID | None = None
+    source: Literal["MANIFEST", "NO_TICKET"] | None = None
+    delivery_note_no: str | None = Field(None, max_length=128)
+    arrival_date: date | None = None
+
+    @field_validator("delivery_note_no")
+    @classmethod
+    def strip_delivery_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def resolve_source(self):
+        if self.manifest_id is not None:
+            if self.source not in (None, "MANIFEST"):
+                raise ValueError("manifest_id 批次不能标记为 NO_TICKET")
+            self.source = "MANIFEST"
+        elif self.source != "NO_TICKET":
+            raise ValueError("无清单批次必须使用 source=NO_TICKET")
+        return self
+
+
+class UpdateInboundScanPalletRequest(BaseModel):
+    """Correct stage 1 scan fields after scanning (B101).
+
+    Only supplied keys change. An explicit ``null`` clears ``tag_suffix``,
+    ``physical_bin_id``, ``quality_reason`` or ``note``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    actual_quantity: int | None = Field(None, gt=0)
+    quality_status: Literal["QUALIFIED", "UNQUALIFIED"] | None = None
+    quality_reason: str | None = Field(None, max_length=500)
+    quality_source: str | None = Field(None, max_length=32)
+    tag_suffix: str | None = Field(None, max_length=32)
+    physical_bin_id: int | None = Field(None, gt=0)
+    note: str | None = Field(None, max_length=500)
+
+    @field_validator(
+        "quality_reason",
+        "quality_source",
+        "tag_suffix",
+        "note",
+    )
+    @classmethod
+    def strip_optional_scan_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.model_fields_set:
+            raise ValueError("至少提供一个要修改的字段")
+        return self
