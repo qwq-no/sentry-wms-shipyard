@@ -1,0 +1,16 @@
+M	"admin/e2e/demo/01-admin-\345\205\250\351\223\276\350\267\257.spec.js"
+M	"admin/e2e/demo/02-manager-\344\275\234\344\270\232\351\223\276.spec.js"
+M	admin/e2e/permissions-global.spec.js
+M	admin/e2e/roles.spec.js
+M	admin/e2e/settings-users-audit.spec.js
+M	admin/e2e/smoke.spec.js
+A	admin/e2e/workbench.spec.js
+M	admin/src/App.css
+M	admin/src/App.jsx
+M	admin/src/i18n/en.json
+M	admin/src/i18n/zh-CN.json
+M	admin/src/navigation.js
+A	admin/src/pages/ShipyardWorkbench.jsx
+M	admin/src/test/admin-navigation.test.jsx
+A	admin/src/test/shipyard-workbench.test.jsx
+M	admin/src/test/sidebar-permissions.test.jsx

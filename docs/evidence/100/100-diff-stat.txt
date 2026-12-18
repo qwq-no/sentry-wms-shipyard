@@ -1,0 +1,17 @@
+ ...n-\345\205\250\351\223\276\350\267\257.spec.js" |   3 +-
+ ...r-\344\275\234\344\270\232\351\223\276.spec.js" |   3 +-
+ admin/e2e/permissions-global.spec.js               |  25 +-
+ admin/e2e/roles.spec.js                            |  25 +-
+ admin/e2e/settings-users-audit.spec.js             |  11 +-
+ admin/e2e/smoke.spec.js                            |   6 +-
+ admin/e2e/workbench.spec.js                        | 252 +++++++++++++++++++++
+ admin/src/App.css                                  | 100 ++++++++
+ admin/src/App.jsx                                  |   2 +
+ admin/src/i18n/en.json                             |  35 +++
+ admin/src/i18n/zh-CN.json                          |  35 +++
+ admin/src/navigation.js                            |   8 +
+ admin/src/pages/ShipyardWorkbench.jsx              | 228 +++++++++++++++++++
+ admin/src/test/admin-navigation.test.jsx           |  37 ++-
+ admin/src/test/shipyard-workbench.test.jsx         | 245 ++++++++++++++++++++
+ admin/src/test/sidebar-permissions.test.jsx        |   5 +-
+ 16 files changed, 998 insertions(+), 22 deletions(-)

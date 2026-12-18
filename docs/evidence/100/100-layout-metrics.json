@@ -1,0 +1,234 @@
+{
+  "1440x900": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "document": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "content": {
+      "scrollWidth": 1248,
+      "clientWidth": 1248
+    },
+    "grid": {
+      "x": 237,
+      "y": 156,
+      "width": 1158,
+      "height": 198,
+      "right": 1395,
+      "bottom": 353,
+      "columns": "280.5px 280.5px 280.5px 280.5px 0px 0px"
+    },
+    "cards": [
+      {
+        "testId": "workbench-card-pending-receiving",
+        "x": 237,
+        "y": 156,
+        "width": 281,
+        "height": 198,
+        "right": 518,
+        "bottom": 353
+      },
+      {
+        "testId": "workbench-card-pending-outbound",
+        "x": 530,
+        "y": 156,
+        "width": 281,
+        "height": 198,
+        "right": 810,
+        "bottom": 353
+      },
+      {
+        "testId": "workbench-card-shortage",
+        "x": 822,
+        "y": 156,
+        "width": 281,
+        "height": 198,
+        "right": 1103,
+        "bottom": 353
+      },
+      {
+        "testId": "workbench-card-open-exceptions",
+        "x": 1115,
+        "y": 156,
+        "width": 281,
+        "height": 198,
+        "right": 1395,
+        "bottom": 353
+      }
+    ],
+    "exceptionDetail": {
+      "x": 1132,
+      "y": 267,
+      "width": 247,
+      "height": 71,
+      "right": 1378,
+      "bottom": 338
+    },
+    "shortcuts": [
+      {
+        "text": "入库清单",
+        "x": 237,
+        "y": 446,
+        "width": 70,
+        "height": 28,
+        "right": 307,
+        "bottom": 474
+      },
+      {
+        "text": "到货验收",
+        "x": 315,
+        "y": 446,
+        "width": 70,
+        "height": 28,
+        "right": 385,
+        "bottom": 474
+      },
+      {
+        "text": "出库",
+        "x": 393,
+        "y": 446,
+        "width": 46,
+        "height": 28,
+        "right": 439,
+        "bottom": 474
+      },
+      {
+        "text": "库存",
+        "x": 447,
+        "y": 446,
+        "width": 46,
+        "height": 28,
+        "right": 493,
+        "bottom": 474
+      },
+      {
+        "text": "报表",
+        "x": 501,
+        "y": 446,
+        "width": 46,
+        "height": 28,
+        "right": 547,
+        "bottom": 474
+      }
+    ]
+  },
+  "1280x800": {
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "document": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "content": {
+      "scrollWidth": 1088,
+      "clientWidth": 1088
+    },
+    "grid": {
+      "x": 237,
+      "y": 156,
+      "width": 998,
+      "height": 198,
+      "right": 1235,
+      "bottom": 353,
+      "columns": "240.5px 240.5px 240.5px 240.5px 0px"
+    },
+    "cards": [
+      {
+        "testId": "workbench-card-pending-receiving",
+        "x": 237,
+        "y": 156,
+        "width": 241,
+        "height": 198,
+        "right": 478,
+        "bottom": 353
+      },
+      {
+        "testId": "workbench-card-pending-outbound",
+        "x": 490,
+        "y": 156,
+        "width": 241,
+        "height": 198,
+        "right": 730,
+        "bottom": 353
+      },
+      {
+        "testId": "workbench-card-shortage",
+        "x": 742,
+        "y": 156,
+        "width": 241,
+        "height": 198,
+        "right": 983,
+        "bottom": 353
+      },
+      {
+        "testId": "workbench-card-open-exceptions",
+        "x": 995,
+        "y": 156,
+        "width": 241,
+        "height": 198,
+        "right": 1235,
+        "bottom": 353
+      }
+    ],
+    "exceptionDetail": {
+      "x": 1012,
+      "y": 267,
+      "width": 207,
+      "height": 71,
+      "right": 1218,
+      "bottom": 338
+    },
+    "shortcuts": [
+      {
+        "text": "入库清单",
+        "x": 237,
+        "y": 446,
+        "width": 70,
+        "height": 28,
+        "right": 307,
+        "bottom": 474
+      },
+      {
+        "text": "到货验收",
+        "x": 315,
+        "y": 446,
+        "width": 70,
+        "height": 28,
+        "right": 385,
+        "bottom": 474
+      },
+      {
+        "text": "出库",
+        "x": 393,
+        "y": 446,
+        "width": 46,
+        "height": 28,
+        "right": 439,
+        "bottom": 474
+      },
+      {
+        "text": "库存",
+        "x": 447,
+        "y": 446,
+        "width": 46,
+        "height": 28,
+        "right": 493,
+        "bottom": 474
+      },
+      {
+        "text": "报表",
+        "x": 501,
+        "y": 446,
+        "width": 46,
+        "height": 28,
+        "right": 547,
+        "bottom": 474
+      }
+    ]
+  }
+}
