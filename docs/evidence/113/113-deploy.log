@@ -1,0 +1,91 @@
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.06kB 0.0s done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.61kB 0.0s done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/node:20-alpine
+#3 DONE 0.1s
+
+#4 [internal] load metadata for docker.io/library/nginx:1.27-alpine
+#4 DONE 0.1s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 234B 0.0s done
+#5 DONE 0.0s
+
+#6 [stage-1 1/4] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+#6 resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 0.0s done
+#6 DONE 0.0s
+
+#7 [builder 1/6] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+#7 resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 1.87MB 0.1s done
+#8 DONE 0.1s
+
+#9 [builder 2/6] WORKDIR /app
+#9 CACHED
+
+#10 [builder 3/6] COPY package*.json ./
+#10 CACHED
+
+#11 [builder 4/6] RUN npm ci
+#11 CACHED
+
+#12 [builder 5/6] COPY . .
+#12 DONE 0.5s
+
+#13 [builder 6/6] RUN npm run build
+#13 0.979 
+#13 0.979 > admin@1.37.0 build
+#13 0.979 > vite build
+#13 0.979 
+#13 1.453 vite v8.3.5 building client environment for production...
+#13 1.479 transforming...
+#13 1.671 ✓ 92 modules transformed.
+#13 1.799 rendering chunks...
+#13 1.911 computing gzip size...
+#13 1.924 dist/index.html                   0.77 kB │ gzip:   0.52 kB
+#13 1.924 dist/assets/index-WgMcM8zw.css   40.12 kB │ gzip:   7.52 kB
+#13 1.924 dist/assets/index-D6ODyARu.js   908.66 kB │ gzip: 244.26 kB
+#13 1.924 
+#13 1.926 [plugin builtin:vite-reporter] 
+#13 1.926 (!) Some chunks are larger than 500 kB after minification. Consider:
+#13 1.926 - Using dynamic import() to code-split the application
+#13 1.926 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+#13 1.926 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+#13 1.927 ✓ built in 471ms
+#13 DONE 2.0s
+
+#14 [stage-1 2/4] COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+#14 CACHED
+
+#15 [stage-1 3/4] COPY --from=builder /app/dist /usr/share/nginx/html
+#15 DONE 0.1s
+
+#16 [stage-1 4/4] RUN chown -R nginx:nginx /var/cache/nginx /usr/share/nginx/html /etc/nginx/conf.d /etc/nginx/templates     && chmod -R 755 /usr/share/nginx/html     && sed -i -E -e 's|^pid[[:space:]]+/[^;]+;|pid /tmp/nginx.pid;|'                  -e '/^user /d'                  /etc/nginx/nginx.conf
+#16 DONE 0.4s
+
+#17 exporting to image
+#17 exporting layers
+#17 exporting layers 0.2s done
+#17 exporting manifest sha256:31a344ca4e667f19bb5e78db9aca3bf3ef82e75732e8e40a1be7446f0d829193 0.0s done
+#17 exporting config sha256:c01e0a324b6336f168327f214ce47c0527c10b01a1dc89784cd7c4b3dd19015c 0.0s done
+#17 exporting attestation manifest sha256:bc66e984b26f95aae3dbb89a66337df52df37ac869eedd316e96b106cb4d5754 0.0s done
+#17 exporting manifest list sha256:e27ba05139baf775c5fe99161a8509ba3a70bd21016f03a557960b260b45a9fb 0.0s done
+#17 naming to docker.io/library/sentry-wms-shipyard-admin:latest done
+#17 unpacking to docker.io/library/sentry-wms-shipyard-admin:latest 0.1s done
+#17 DONE 0.4s
+
+#18 resolving provenance for metadata file
+#18 DONE 0.0s
+ sentry-wms-shipyard-admin  Built
+ Container sentry-admin  Recreate
+ Container sentry-admin  Recreated
+ Container sentry-admin  Starting
+ Container sentry-admin  Started

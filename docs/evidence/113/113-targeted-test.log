@@ -1,0 +1,12 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/shipyard-inbound-exceptions.test.jsx (18 tests) 3342ms
+     ✓ 库存增加动作按异常类型展示，旧动作保留且不跨类型出现  487ms
+     ✓ 无票认领候选空态、无实际库位与加载失败均可本地化处理并可重试  442ms
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  20:54:58
+   Duration  6.21s (transform 413ms, setup 496ms, import 503ms, tests 3.34s, environment 1.53s)
+

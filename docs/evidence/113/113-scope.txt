@@ -1,0 +1,13 @@
+F113 代码提交范围（2cc8dcb）
+
+路径清单：
+  admin/e2e/inbound-exception-helpers.js
+  admin/e2e/inbound-exception-stock-actions.spec.js
+  admin/e2e/inbound-exceptions.spec.js
+  admin/src/App.css
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/pages/ShipyardInboundExceptions.jsx
+  admin/src/test/shipyard-inbound-exceptions.test.jsx
+
+越界检查：未改 api/、迁移、miniprogram/、依赖、旧 WMS 页面、STATUS.md、台账；未推送。

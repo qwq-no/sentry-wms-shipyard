@@ -1,0 +1,9 @@
+admin/dist assets after F113 build:
+  index-D6ODyARu.js 908665 bytes
+  index-WgMcM8zw.css 40126 bytes
+build log sizes:
+  dist/index.html                   0.77 kB │ gzip:   0.52 kB
+  dist/assets/index-WgMcM8zw.css   40.12 kB │ gzip:   7.52 kB
+  dist/assets/index-D6ODyARu.js   908.66 kB │ gzip: 244.26 kB
+8090 served index.html:
+  HTTP 200; served JS/CSS SHA256 matched admin/dist (index-D6ODyARu.js / index-WgMcM8zw.css)

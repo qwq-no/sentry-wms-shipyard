@@ -1,0 +1,73 @@
+{
+  "source": "inbound-exception-stock-actions.spec.js T03",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "acceptConfirm": {
+        "title": "处置入库异常 · 超收",
+        "width": 820,
+        "height": 532,
+        "left": 310,
+        "right": 1130,
+        "top": 184,
+        "bottom": 716,
+        "bodyClientWidth": 820,
+        "bodyScrollWidth": 820
+      },
+      "claimModal": {
+        "title": "处置入库异常 · 无票",
+        "width": 820,
+        "height": 765,
+        "left": 310,
+        "right": 1130,
+        "top": 68,
+        "bottom": 833,
+        "bodyClientWidth": 820,
+        "bodyScrollWidth": 820
+      },
+      "claimTargets": {
+        "options": 3,
+        "clientWidth": 780,
+        "scrollWidth": 780,
+        "optionLeft": 332,
+        "optionRight": 1108,
+        "optionWidth": 776,
+        "documentOverflow": false
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "acceptConfirm": {
+        "title": "处置入库异常 · 超收",
+        "width": 820,
+        "height": 532,
+        "left": 230,
+        "right": 1050,
+        "top": 134,
+        "bottom": 666,
+        "bodyClientWidth": 820,
+        "bodyScrollWidth": 820
+      },
+      "claimModal": {
+        "title": "处置入库异常 · 无票",
+        "width": 820,
+        "height": 680,
+        "left": 230,
+        "right": 1050,
+        "top": 60,
+        "bottom": 740,
+        "bodyClientWidth": 820,
+        "bodyScrollWidth": 820
+      },
+      "claimTargets": {
+        "options": 3,
+        "clientWidth": 780,
+        "scrollWidth": 780,
+        "optionLeft": 252,
+        "optionRight": 1028,
+        "optionWidth": 776,
+        "documentOverflow": false
+      }
+    }
+  ]
+}

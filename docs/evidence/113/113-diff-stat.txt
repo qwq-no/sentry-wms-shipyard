@@ -1,0 +1,10 @@
+2cc8dcb feat(admin): 入库异常支持复检合格/超收入库/无票认领处置（F113）
+ admin/e2e/inbound-exception-helpers.js             |  77 +++++
+ admin/e2e/inbound-exception-stock-actions.spec.js  | 366 +++++++++++++++++++++
+ admin/e2e/inbound-exceptions.spec.js               |   3 +-
+ admin/src/App.css                                  |  82 +++++
+ admin/src/i18n/en.json                             |  33 +-
+ admin/src/i18n/zh-CN.json                          |  33 +-
+ admin/src/pages/ShipyardInboundExceptions.jsx      | 232 ++++++++++++-
+ .../src/test/shipyard-inbound-exceptions.test.jsx  | 309 ++++++++++++++++-
+ 8 files changed, 1113 insertions(+), 22 deletions(-)

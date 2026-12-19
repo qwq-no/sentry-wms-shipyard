@@ -1,0 +1,12 @@
+
+> admin@1.37.0 e2e
+> playwright test e2e/inbound-exception-stock-actions.spec.js
+
+
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › e2e\inbound-exception-stock-actions.spec.js:107:1 › T01 无票认领必须手动选择目标票货，认领后列表/详情与库存刷新 (2.7s)
+  ok 2 [chromium] › e2e\inbound-exception-stock-actions.spec.js:195:1 › T02 超收入库确认提示与完整链路，票货库存按实际件数增加 (1.9s)
+  ok 3 [chromium] › e2e\inbound-exception-stock-actions.spec.js:255:1 › T03 超收确认与无票认领目标浮窗在 1440 与 1280 下排版 (3.5s)
+
+  3 passed (9.5s)

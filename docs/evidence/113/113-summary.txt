@@ -1,0 +1,69 @@
+F113 管理端入库异常库存增加处置 —— 证据摘要
+
+代码提交：2cc8dcb feat(admin): 入库异常支持复检合格/超收入库/无票认领处置（F113）
+证据提交：见 git log（docs(evidence)，本地未推送）
+依赖：B112 已验收（f74eed9 + 4d85f4a）
+分支：wang（本地，未推送）
+基线：F111（abd2ae5；单测 55/590、E2E 113）
+
+一、实现内容
+- 复用 F111 `/shipyard-inbound-exceptions` 页面与 B112 `allowed_handling_methods`：
+  UNQUALIFIED 增加 RECHECK_QUALIFIED；OVER 增加 ACCEPT_OVER；
+  NO_TICKET 增加 CLAIM_NO_TICKET；SHORTAGE 仍只有 CLOSE。
+- 保留 B110 的 UNQUALIFIED 隔离/退回/废弃、OVER/NO_TICKET 退回/废弃、SHORTAGE 关闭缺件；
+  仅 OPEN 且 ADMIN/SHIPYARD_MANAGER 显示处置，VIEWER/已处理只读。
+- 按所选处置方式显示库存影响提示：复检转合格（更新质量/创建正式托盘/增加票货库存）；
+  超收入库（创建正式托盘/增加库存/可能超过计划）；无票认领（入账到所选目标票货，
+  不自动选择或合并）。
+- 无票认领目标：选择 CLAIM_NO_TICKET 时才请求
+  `GET /api/shipyard/inbound/exceptions/<id>/claim-targets`；展示候选票货特征、库位、
+  计划/已收/在库/缺口数量、计划/已有后缀和状态；加载/空/无实际库位/失败重试均有本地中文；
+  不自动选中，不合并；提交前未选目标在弹窗内拦截。
+- 提交继续校验 1–500 码点与备注必填，提交中禁用按钮；仅 CLAIM_NO_TICKET 携带 `ticket_id`；
+  成功刷新列表/详情并关闭浮窗；409 刷新列表/详情、保留输入并停用表单；
+  400/403/404/网络错误本地化且不回显后端原文。
+- 不提供库存调整输入、撤销/回退、无票组一次性认领、旧差异单/旧入库流程入口；
+  不改阶段 2 页面与 B110 无库存动作。
+
+二、验证数字
+- 单测：55 文件 / 595 项通过（基线 55/590，本批 +5）；`113-tests.log`。
+- 定向单测：18 项通过（F111/F113 页面共用测试文件）；`113-targeted-test.log`。
+- 构建：exit 0；`index-D6ODyARu.js` 908,665 B、`index-WgMcM8zw.css` 40,126 B；
+  比 F111 的 901,895 / 38,876 B 增加 6,770 / 1,250 B（新增动作提示、候选选择与样式）。
+- 8090：admin 容器已重建；served JS/CSS SHA256 与 `admin/dist` 一致，HTTP 200；
+  `113-assets.txt`。
+- E2E（host）：116 项通过 / 3.0m（基线 113，本批 +3），无 `test.fail`；
+  备份/还原 8 项计数一致（`IN_STOCK_tickets=10` 等）；`113-e2e.log`。
+- 定向 E2E：3 项通过（`113-targeted-e2e.log`），另行备份/还原一致。
+- ESLint：5 个改动 JS/JSX 文件 exit 0；`113-lint.log`。
+- i18n：中英文各 3,339 叶子 key，onlyZh=onlyEn=0；`shipyardInboundExceptions` 136/136；
+  claimTargets 19/19、stockWarnings 3/3；`113-i18n.txt`。
+- 排版：1440×900 / 1280×800 新增确认与目标选择浮窗完整在视口内，body 与候选列表无横向滚动；
+  `113-layout-review.md`、`113-layout-metrics.json` 与 4 张关键浮窗截图。
+
+三、E2E 夹具与断言说明
+- 新增 `createAcceptableOverException`：B112 `ACCEPT_OVER` 要求异常扫描物理库位与目标票货
+  assigned_bin 一致；F111 原 `createOverException` 的单次超收扫描库位与票货默认库位不同，
+  无法直接用于超收入库。新夹具先在同库位做一次正常收货再生成超收异常，原有 F111 夹具保留不动。
+- 新增 `createClaimTargetTicket`：生成同库位、可认领的目标票货（先正常收货 2 件，保留长特征），
+  用于无票认领候选与库存增加复核。
+- F111 既有 E2E T01 中“超收处置 radio 数量 2”更新为 3，并显式断言“超收入库”可见；
+  原“退回/废弃”断言保留。原因：B112 已正式扩展 allowed_handling_methods。
+
+四、偏差与说明
+- E2E 继续使用 host 回退（本机无 Playwright 官方镜像）。
+- 全量 host E2E 会重写既有 `docs/evidence/98`、`100`、`104`、`111` 截图/指标；
+  本批已恢复这些目录，未带入 F113 提交。
+- 未修改 `api/`、迁移、`miniprogram/`、依赖、旧 WMS 页面、`STATUS.md`、台账；
+  未推送。未重跑 demo 视频。
+- 依赖 B112 的管理端 API 已由计划/后端会话运行在 8090 后端；本批只重建 admin 容器，
+  未重启/重建 API。
+
+五、证据文件
+- `113-tests.log`：全量 Vitest（595/55）。
+- `113-targeted-test.log`：F111/F113 页面定向单测。
+- `113-build.log`、`113-assets.txt`、`113-deploy.log`：构建、产物大小与 8090 一致性。
+- `113-e2e.log`、`113-targeted-e2e.log`：全量与定向 E2E。
+- `113-lint.log`、`113-i18n.txt`、`113-db-baseline.txt`。
+- `113-layout-metrics.json`、`113-layout-review.md`、4 张关键浮窗截图。
+- `113-diff-stat.txt`、`113-diff.txt`、`113-scope.txt`、`113-coverage.md`。
