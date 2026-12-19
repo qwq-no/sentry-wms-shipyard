@@ -26,11 +26,13 @@ const FEATURE_FIELDS = [
   ['item_spec', 'features.itemSpec'],
 ];
 const ALLOWED_METHODS_BY_TYPE = {
-  UNQUALIFIED: ['QUARANTINE', 'RETURN', 'SCRAP'],
-  OVER: ['RETURN', 'SCRAP'],
-  NO_TICKET: ['RETURN', 'SCRAP'],
+  UNQUALIFIED: ['QUARANTINE', 'RETURN', 'SCRAP', 'RECHECK_QUALIFIED'],
+  OVER: ['RETURN', 'SCRAP', 'ACCEPT_OVER'],
+  NO_TICKET: ['RETURN', 'SCRAP', 'CLAIM_NO_TICKET'],
   SHORTAGE: ['CLOSE'],
 };
+const STOCK_METHODS = ['RECHECK_QUALIFIED', 'ACCEPT_OVER', 'CLAIM_NO_TICKET'];
+const CLAIM_METHOD = 'CLAIM_NO_TICKET';
 
 const ERROR_KEY_BY_CODE = {
   inbound_exception_state_conflict: 'shipyardInboundExceptions.errors.stateConflict',
@@ -293,6 +295,16 @@ export default function ShipyardInboundExceptions() {
   const [processError, setProcessError] = useState('');
   const [processStale, setProcessStale] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [claimTargetId, setClaimTargetId] = useState('');
+  const [claimTargetNonce, setClaimTargetNonce] = useState(0);
+  const [claimTargets, setClaimTargets] = useState({
+    loading: false,
+    error: '',
+    data: null,
+  });
+  const claimLookupId = processOpen && processMethod === CLAIM_METHOD
+    ? (processTarget?.exception_id || '')
+    : '';
 
   useEffect(() => {
     let cancelled = false;
@@ -306,6 +318,8 @@ export default function ShipyardInboundExceptions() {
       setProcessTarget(null);
       setProcessError('');
       setProcessStale(false);
+      setClaimTargetId('');
+      setClaimTargets({ loading: false, error: '', data: null });
       setNotice(null);
     });
     return () => {
@@ -424,6 +438,68 @@ export default function ShipyardInboundExceptions() {
     };
   }, [warehouseId, selectedId, selectedWarehouse, detailNonce, t]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const shouldLoad = Boolean(claimLookupId);
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setClaimTargetId('');
+      setClaimTargets({
+        loading: shouldLoad,
+        error: '',
+        data: null,
+      });
+    });
+    if (!shouldLoad) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    (async () => {
+      try {
+        const response = await api.get(
+          `${EXCEPTIONS_PATH}/${claimLookupId}/claim-targets`,
+        );
+        if (cancelled) return;
+        if (!response?.ok) {
+          const message = await describeError(
+            response,
+            t,
+            'claimTargets.loadError',
+          );
+          if (!cancelled) {
+            setClaimTargets({ loading: false, error: message, data: null });
+          }
+          return;
+        }
+        const data = await readJson(response);
+        if (cancelled) return;
+        if (!data) {
+          setClaimTargets({
+            loading: false,
+            error: t('shipyardInboundExceptions.claimTargets.loadError'),
+            data: null,
+          });
+          return;
+        }
+        setClaimTargets({ loading: false, error: '', data });
+      } catch {
+        if (!cancelled) {
+          setClaimTargets({
+            loading: false,
+            error: t('shipyardInboundExceptions.claimTargets.loadError'),
+            data: null,
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [claimLookupId, claimTargetNonce, t]);
+
   const detailMatches = Boolean(
     selectedId
     && detail
@@ -446,6 +522,13 @@ export default function ShipyardInboundExceptions() {
     && methods.length > 0
     && processMethod,
   );
+  const claimTargetItems = Array.isArray(claimTargets.data?.items)
+    ? claimTargets.data.items
+    : [];
+  const claimTargetValid = claimTargetItems.some(
+    (item) => item.ticket_id === claimTargetId,
+  );
+  const selectedMethodIsStock = STOCK_METHODS.includes(processMethod);
 
   const openDetail = (exception) => {
     setNotice(null);
@@ -465,6 +548,8 @@ export default function ShipyardInboundExceptions() {
     setProcessTarget(null);
     setProcessError('');
     setProcessStale(false);
+    setClaimTargetId('');
+    setClaimTargets({ loading: false, error: '', data: null });
   };
 
   const retryDetail = () => {
@@ -481,6 +566,8 @@ export default function ShipyardInboundExceptions() {
     setProcessNote('');
     setProcessError('');
     setProcessStale(false);
+    setClaimTargetId('');
+    setClaimTargets({ loading: false, error: '', data: null });
     setProcessOpen(true);
   };
 
@@ -491,6 +578,8 @@ export default function ShipyardInboundExceptions() {
     setProcessNote('');
     setProcessError('');
     setProcessStale(false);
+    setClaimTargetId('');
+    setClaimTargets({ loading: false, error: '', data: null });
   };
 
   const submitProcess = async () => {
@@ -499,6 +588,10 @@ export default function ShipyardInboundExceptions() {
     const noteLength = Array.from(note).length;
     if (!processMethod) {
       setProcessError(t('shipyardInboundExceptions.process.methodRequired'));
+      return;
+    }
+    if (processMethod === CLAIM_METHOD && !claimTargetValid) {
+      setProcessError(t('shipyardInboundExceptions.claimTargets.required'));
       return;
     }
     if (!note) {
@@ -513,9 +606,13 @@ export default function ShipyardInboundExceptions() {
     setSaving(true);
     setProcessError('');
     try {
+      const processPayload = { handling_method: processMethod, note };
+      if (processMethod === CLAIM_METHOD) {
+        processPayload.ticket_id = claimTargetId;
+      }
       const response = await api.post(
         `${EXCEPTIONS_PATH}/${processTarget.exception_id}/process`,
-        { handling_method: processMethod, note },
+        processPayload,
       );
       if (!response?.ok) {
         if (response?.status === 409) {
@@ -534,6 +631,8 @@ export default function ShipyardInboundExceptions() {
       setProcessNote('');
       setProcessError('');
       setProcessStale(false);
+      setClaimTargetId('');
+      setClaimTargets({ loading: false, error: '', data: null });
       setNotice({
         type: 'success',
         text: t('shipyardInboundExceptions.process.success', {
@@ -1020,11 +1119,10 @@ export default function ShipyardInboundExceptions() {
                 </div>
 
                 <div className="shipyard-notice shipyard-notice-warning inbound-exception-warning">
-                  {t('shipyardInboundExceptions.process.warning')}
+                  {selectedMethodIsStock
+                    ? t(`shipyardInboundExceptions.process.stockWarnings.${processMethod}`)
+                    : t('shipyardInboundExceptions.process.warning')}
                 </div>
-                <p className="settings-note">
-                  {t('shipyardInboundExceptions.process.future')}
-                </p>
 
                 {methods.length > 0 ? (
                   <>
@@ -1058,6 +1156,124 @@ export default function ShipyardInboundExceptions() {
                         ))}
                       </div>
                     </div>
+
+                    {processMethod === CLAIM_METHOD && (
+                      <div
+                        className="inbound-exception-claim"
+                        data-testid="inbound-exception-claim-targets"
+                      >
+                        <div className="inbound-exception-claim-head">
+                          <h4>{t('shipyardInboundExceptions.claimTargets.title')}</h4>
+                          <span className="settings-note">
+                            {t('shipyardInboundExceptions.claimTargets.hint')}
+                          </span>
+                        </div>
+
+                        {claimTargets.loading && (
+                          <div
+                            className="inbound-empty"
+                            data-testid="inbound-exception-claim-loading"
+                          >
+                            {t('shipyardInboundExceptions.claimTargets.loading')}
+                          </div>
+                        )}
+
+                        {claimTargets.error && (
+                          <div
+                            className="inbound-empty inbound-exception-error"
+                            role="alert"
+                            data-testid="inbound-exception-claim-error"
+                          >
+                            <span>{claimTargets.error}</span>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              data-testid="inbound-exception-claim-retry"
+                              onClick={() => {
+                                setClaimTargetNonce((value) => value + 1);
+                              }}
+                            >
+                              {t('shipyardInboundExceptions.claimTargets.retry')}
+                            </button>
+                          </div>
+                        )}
+
+                        {!claimTargets.loading
+                          && !claimTargets.error
+                          && claimTargetItems.length === 0 && (
+                            <div
+                              className="inbound-empty"
+                              data-testid="inbound-exception-claim-empty"
+                            >
+                              {t(
+                                claimTargets.data?.bin_id == null
+                                  ? 'shipyardInboundExceptions.claimTargets.noBin'
+                                  : 'shipyardInboundExceptions.claimTargets.empty',
+                              )}
+                            </div>
+                          )}
+
+                        {!claimTargets.loading
+                          && !claimTargets.error
+                          && claimTargetItems.length > 0 && (
+                            <div
+                              className="inbound-exception-claim-options"
+                              role="radiogroup"
+                              aria-label={t('shipyardInboundExceptions.claimTargets.title')}
+                            >
+                              {claimTargetItems.map((item) => (
+                                <label
+                                  key={item.ticket_id}
+                                  className={`inbound-exception-claim-option ${claimTargetId === item.ticket_id ? 'is-selected' : ''}`}
+                                  data-testid={`inbound-exception-claim-target-${item.ticket_id}`}
+                                >
+                                  <div className="inbound-exception-claim-option-head">
+                                    <input
+                                      type="radio"
+                                      name="inbound_exception_claim_target"
+                                      value={item.ticket_id}
+                                      checked={claimTargetId === item.ticket_id}
+                                      disabled={processStale || !processIsOpen}
+                                      onChange={(event) => {
+                                        setClaimTargetId(event.target.value);
+                                        if (processError) setProcessError('');
+                                      }}
+                                    />
+                                    <strong>{textValue(item.ticket_no) || '—'}</strong>
+                                    <span className="inbound-exception-claim-status">
+                                      {t(`shipyardInboundExceptions.claimTargets.statuses.${item.status}`, {
+                                        defaultValue: String(item.status || '—'),
+                                      })}
+                                    </span>
+                                  </div>
+                                  <div className="inbound-exception-claim-meta">
+                                    <span>
+                                      {t('shipyardInboundExceptions.claimTargets.location')}
+                                      {'：'}
+                                      {textValue(item.location_path) || '—'}
+                                    </span>
+                                    <span>
+                                      {t('shipyardInboundExceptions.claimTargets.quantities', {
+                                        declared: formatQuantity(item.declared_quantity),
+                                        received: formatQuantity(item.received_quantity),
+                                        onHand: formatQuantity(item.on_hand_quantity),
+                                        shortage: formatQuantity(item.shortage_quantity),
+                                      })}
+                                    </span>
+                                  </div>
+                                  <FeatureGrid entity={item} t={t} />
+                                  <div className="inbound-exception-claim-suffix">
+                                    {t('shipyardInboundExceptions.claimTargets.suffixLine', {
+                                      expected: (item.expected_tag_suffixes || []).join('、') || '—',
+                                      existing: (item.existing_tag_suffixes || []).join('、') || '—',
+                                    })}
+                                  </div>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                      </div>
+                    )}
 
                     <div className="form-group">
                       <label htmlFor="inbound-exception-note">

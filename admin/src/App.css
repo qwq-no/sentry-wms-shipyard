@@ -2809,6 +2809,88 @@ a {
   overflow-wrap: anywhere;
 }
 
+.inbound-exception-claim {
+  margin-bottom: 12px;
+}
+
+.inbound-exception-claim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+}
+
+.inbound-exception-claim-head h4 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.inbound-exception-claim-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.inbound-exception-claim-option {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-claim-option.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.inbound-exception-claim-option-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inbound-exception-claim-option-head input {
+  margin: 0;
+}
+
+.inbound-exception-claim-status {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.inbound-exception-claim-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.inbound-exception-claim-suffix {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.inbound-exception-claim .inbound-exception-features {
+  margin-top: 6px;
+}
+
 @media (max-width: 1000px) {
   .inbound-exception-detail-columns {
     grid-template-columns: minmax(0, 1fr);

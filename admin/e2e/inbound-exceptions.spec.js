@@ -126,7 +126,8 @@ test('T01 异常列表、详情与退回处置完整链路，已处理记录只�
   await detail.getByTestId('inbound-exception-process-open').click();
   const process = page.getByRole('dialog', { name: '处置入库异常 · 超收' });
   await expect(process).toBeVisible();
-  await expect(process.getByRole('radio')).toHaveCount(2);
+  await expect(process.getByRole('radio')).toHaveCount(3);
+  await expect(process.getByRole('radio', { name: '超收入库', exact: true })).toBeVisible();
   await process.getByRole('radio', { name: '退回', exact: true }).check();
   await process.getByTestId('inbound-exception-note').fill('F111 超收部分退回供应商');
   await process.getByTestId('inbound-exception-process-submit').click();

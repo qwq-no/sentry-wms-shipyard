@@ -4106,8 +4106,8 @@
   },
   "shipyardInboundExceptions": {
     "title": "Inbound exceptions",
-    "subtitle": "View shortage, over-receipt, unqualified and no-ticket exceptions raised after stage 2 finalization. This page only records exception dispositions; it does not change tickets, pallets or inventory.",
-    "futureNote": "Dispositions that change inventory, such as recheck-to-qualified, over-receipt put-away and no-ticket claiming, will be provided in later batches.",
+    "subtitle": "View shortage, over-receipt, unqualified and no-ticket exceptions raised after stage 2 finalization. Recheck-to-qualified, over-receipt put-away and no-ticket claiming update tickets and inventory; other dispositions only record the exception result.",
+    "futureNote": "Recheck-to-qualified, over-receipt put-away and no-ticket claiming change tickets and inventory. Confirm the target ticket and note before submitting.",
     "warehouseRequired": "Select a warehouse first.",
     "filters": {
       "status": "Exception status",
@@ -4216,7 +4216,11 @@
     "process": {
       "title": "Process inbound exception · {{type}}",
       "warning": "Only the exception disposition is recorded; tickets, pallets and inventory are not changed.",
-      "future": "Dispositions that change inventory, such as recheck-to-qualified, over-receipt put-away and no-ticket claiming, will be provided in later batches.",
+      "stockWarnings": {
+        "RECHECK_QUALIFIED": "Recheck-to-qualified updates the scan quality to qualified, creates a formal pallet and increases ticket inventory.",
+        "ACCEPT_OVER": "Over-receipt put-away creates a formal pallet and increases ticket inventory, and may make received quantity exceed the planned quantity.",
+        "CLAIM_NO_TICKET": "No-ticket claiming posts the scan to the selected target ticket and increases its inventory. Select the target manually; tickets are never auto-selected or merged."
+      },
       "method": "Disposition",
       "noteLabel": "Disposition note",
       "notePlaceholder": "Enter a 1–500 character disposition note",
@@ -4235,6 +4239,29 @@
       "ticketLine": "Ticket: {{ticket}}",
       "batchLine": "Batch: {{batch}}",
       "noTicket": "No-ticket exception (no ticket)"
+    },
+    "claimTargets": {
+      "title": "Select target ticket (manual selection required)",
+      "hint": "Only tickets in the same warehouse and actual bin that can receive inventory are listed. Tickets are never auto-selected or merged.",
+      "loading": "Loading claimable target tickets…",
+      "retry": "Retry",
+      "loadError": "Could not load target tickets → check the network or permission and retry.",
+      "empty": "No ticket in the same warehouse and bin can receive inventory → it may be allocated, outbound, cancelled or have a suffix conflict.",
+      "noBin": "This no-ticket scan has no actual bin, so it cannot be claimed to a ticket → ask an administrator to confirm the scan location.",
+      "required": "Select a target ticket → choose one manually before submitting.",
+      "location": "Bin",
+      "quantities": "Planned {{declared}} · Received {{received}} · On hand {{onHand}} · Shortage {{shortage}}",
+      "suffixLine": "Planned suffixes {{expected}} · Existing suffixes {{existing}}",
+      "statuses": {
+        "EXPECTED": "Expected",
+        "PARTIAL": "Partially received",
+        "IN_STOCK": "In stock",
+        "ALLOCATED": "Allocated",
+        "OUTBOUND": "Outbound",
+        "CANCELLED": "Cancelled",
+        "EXCEPTION": "Pending disposition",
+        "QUARANTINED": "Quarantined"
+      }
     },
     "errors": {
       "load": "Could not load exceptions → check the network or permission and retry.",

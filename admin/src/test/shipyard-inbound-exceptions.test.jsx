@@ -34,6 +34,10 @@ const NO_TICKET_ID = '22222222-2222-2222-2222-222222222222';
 const PROCESSED_ID = '33333333-3333-3333-3333-333333333333';
 const UNQUALIFIED_DETAIL = `/shipyard/inbound/exceptions/${UNQUALIFIED_ID}`;
 const UNQUALIFIED_PROCESS = `/shipyard/inbound/exceptions/${UNQUALIFIED_ID}/process`;
+const NO_TICKET_DETAIL = `/shipyard/inbound/exceptions/${NO_TICKET_ID}`;
+const NO_TICKET_PROCESS = `/shipyard/inbound/exceptions/${NO_TICKET_ID}/process`;
+const NO_TICKET_CLAIM_TARGETS = `/shipyard/inbound/exceptions/${NO_TICKET_ID}/claim-targets`;
+const CLAIM_TARGET_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
 function okJson(data, status = 200) {
   return Promise.resolve({
@@ -91,7 +95,7 @@ function makeException(overrides = {}) {
     location_bin_id: 10,
     location_path: 'A区 / A-01',
     handling_method: null,
-    allowed_handling_methods: ['QUARANTINE', 'RETURN', 'SCRAP'],
+    allowed_handling_methods: ['QUARANTINE', 'RETURN', 'SCRAP', 'RECHECK_QUALIFIED'],
     note: null,
     created_by: 'receiver',
     created_at: '2026-12-18T09:00:00',
@@ -129,7 +133,7 @@ const OPEN_NO_TICKET = makeException({
   quantity: '1.000',
   quality_status: 'QUALIFIED',
   location_path: 'B区 / B-02',
-  allowed_handling_methods: ['RETURN', 'SCRAP'],
+  allowed_handling_methods: ['RETURN', 'SCRAP', 'CLAIM_NO_TICKET'],
   note: '无票待认领',
   photo_id: null,
   photo_url: null,
@@ -138,7 +142,7 @@ const OPEN_NO_TICKET = makeException({
 const OPEN_OVER = makeException({
   exception_id: '99999999-9999-9999-9999-999999999999',
   exception_type: 'OVER',
-  allowed_handling_methods: ['RETURN', 'SCRAP'],
+  allowed_handling_methods: ['RETURN', 'SCRAP', 'ACCEPT_OVER'],
 });
 const PROCESSED_OVER = makeException({
   exception_id: PROCESSED_ID,
@@ -148,11 +152,38 @@ const PROCESSED_OVER = makeException({
   note: '超收部分退回',
   processed_by: 'manager',
   processed_at: '2026-12-18T10:00:00',
-  allowed_handling_methods: ['RETURN', 'SCRAP'],
+  allowed_handling_methods: ['RETURN', 'SCRAP', 'ACCEPT_OVER'],
   photo_id: null,
   photo_url: null,
   photo_file_name: null,
 });
+
+const CLAIM_TARGET = {
+  ticket_id: CLAIM_TARGET_ID,
+  ticket_no: 'T-113-001',
+  manifest_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+  manifest_no: 'IN-113-001',
+  warehouse_id: 1,
+  manufacturer_name: '船厂B',
+  ship_no: 'H113',
+  engineering_no: 'E113',
+  production_drawing_no: 'D-113',
+  material_code: 'MAT-113',
+  item_name: '甲板支架',
+  item_spec: 'S-113',
+  declared_quantity: '10.000',
+  received_quantity: '4.000',
+  on_hand_quantity: '4.000',
+  shortage_quantity: '6.000',
+  status: 'PARTIAL',
+  shortage_status: 'OPEN',
+  assigned_bin_id: 10,
+  zone_code: 'B',
+  bin_code: 'B-02',
+  location_path: 'B区 / B-02',
+  expected_tag_suffixes: ['2-1'],
+  existing_tag_suffixes: ['2-1'],
+};
 
 function processedUnqualified() {
   return makeException({
@@ -166,7 +197,9 @@ function processedUnqualified() {
 }
 
 let processed = false;
+let noTicketProcessed = false;
 let processMode = 'ok';
+let claimMode = 'ok';
 let listMode = 'ok';
 let listFailureCount = 0;
 
@@ -191,7 +224,9 @@ function listPayload(url) {
 
 function setupApi() {
   processed = false;
+  noTicketProcessed = false;
   processMode = 'ok';
+  claimMode = 'ok';
   listMode = 'ok';
   listFailureCount = 0;
 
@@ -213,8 +248,48 @@ function setupApi() {
     if (url === UNQUALIFIED_DETAIL) {
       return okJson(processed ? processedUnqualified() : OPEN_UNQUALIFIED);
     }
-    if (url === `/shipyard/inbound/exceptions/${NO_TICKET_ID}`) {
-      return okJson(OPEN_NO_TICKET);
+    if (url === NO_TICKET_DETAIL) {
+      return okJson(noTicketProcessed
+        ? {
+          ...OPEN_NO_TICKET,
+          status: 'PROCESSED',
+          handling_method: 'CLAIM_NO_TICKET',
+          note: '无票认领到 T-113-001',
+          processed_by: 'manager',
+          processed_at: '2026-12-18T12:00:00',
+        }
+        : OPEN_NO_TICKET);
+    }
+    if (url === NO_TICKET_CLAIM_TARGETS) {
+      if (claimMode === 'failure') return errorJson('internal_error', 500);
+      if (claimMode === 'empty') {
+        return okJson({
+          exception_id: NO_TICKET_ID,
+          warehouse_id: 1,
+          bin_id: 10,
+          tag_suffix: '9-1',
+          items: [],
+          total: 0,
+        });
+      }
+      if (claimMode === 'noBin') {
+        return okJson({
+          exception_id: NO_TICKET_ID,
+          warehouse_id: 1,
+          bin_id: null,
+          tag_suffix: '9-1',
+          items: [],
+          total: 0,
+        });
+      }
+      return okJson({
+        exception_id: NO_TICKET_ID,
+        warehouse_id: 1,
+        bin_id: 10,
+        tag_suffix: '9-1',
+        items: [CLAIM_TARGET],
+        total: 1,
+      });
     }
     if (url === `/shipyard/inbound/exceptions/${PROCESSED_ID}`) {
       return okJson(PROCESSED_OVER);
@@ -226,6 +301,27 @@ function setupApi() {
   });
 
   api.post.mockImplementation((url, body) => {
+    if (url === NO_TICKET_PROCESS) {
+      noTicketProcessed = true;
+      return okJson({
+        ...OPEN_NO_TICKET,
+        status: 'PROCESSED',
+        handling_method: body.handling_method,
+        note: body.note,
+        processed_by: 'manager',
+        processed_at: '2026-12-18T12:00:00',
+      });
+    }
+    if (url === `/shipyard/inbound/exceptions/${OPEN_OVER.exception_id}/process`) {
+      return okJson({
+        ...OPEN_OVER,
+        status: 'PROCESSED',
+        handling_method: body.handling_method,
+        note: body.note,
+        processed_by: 'manager',
+        processed_at: '2026-12-18T12:00:00',
+      });
+    }
     if (url !== UNQUALIFIED_PROCESS) return errorJson('unexpected', 500);
     if (processMode === 'conflict') {
       processed = true;
@@ -255,6 +351,29 @@ async function openRow(exceptionId) {
   const dialog = await screen.findByRole('dialog', { name: '入库异常详情' });
   await within(dialog).findByTestId('inbound-exception-detail');
   return dialog;
+}
+
+async function openProcessFor(exceptionId, typeLabel) {
+  const detail = await openRow(exceptionId);
+  fireEvent.click(within(detail).getByTestId('inbound-exception-process-open'));
+  const processDialog = await screen.findByRole('dialog', {
+    name: `处置入库异常 · ${typeLabel}`,
+  });
+  return { detail, processDialog };
+}
+
+async function closeProcessAndDetail(processDialog) {
+  fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-cancel'));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: /^处置入库异常/ })).toBeNull();
+  });
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '入库异常详情' }))
+      .getByRole('button', { name: '关闭', exact: true }),
+  );
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: '入库异常详情' })).toBeNull();
+  });
 }
 
 beforeEach(() => {
@@ -415,10 +534,11 @@ describe('F111 异常处置', () => {
     const processDialog = await screen.findByRole('dialog', { name: '处置入库异常 · 不合格' });
 
     const radios = within(processDialog).getAllByRole('radio');
-    expect(radios).toHaveLength(3);
+    expect(radios).toHaveLength(4);
     expect(within(processDialog).getByRole('radio', { name: '隔离' })).toBeChecked();
     expect(within(processDialog).getByRole('radio', { name: '退回' })).toBeInTheDocument();
     expect(within(processDialog).getByRole('radio', { name: '废弃' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '复检转合格' })).toBeInTheDocument();
     expect(within(processDialog).queryByRole('radio', { name: '关闭缺件' })).toBeNull();
 
     fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
@@ -547,6 +667,181 @@ describe('F111 异常处置', () => {
     renderPage();
     expect(await screen.findByTestId('inbound-exceptions-error'))
       .toHaveTextContent('异常列表加载失败');
+  });
+});
+
+describe('F113 入库异常库存增加处置', () => {
+  it('库存增加动作按异常类型展示，旧动作保留且不跨类型出现', async () => {
+    renderPage();
+    let { processDialog } = await openProcessFor(UNQUALIFIED_ID, '不合格');
+    expect(within(processDialog).getByRole('radio', { name: '隔离' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '退回' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '废弃' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '复检转合格' })).toBeInTheDocument();
+    expect(within(processDialog).queryByRole('radio', { name: '超收入库' })).toBeNull();
+    expect(within(processDialog).queryByRole('radio', { name: '无票认领' })).toBeNull();
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '复检转合格' }));
+    expect(within(processDialog).getByText('复检转合格将把扫描质量更新为合格、创建正式托盘并增加票货库存。'))
+      .toBeInTheDocument();
+    await closeProcessAndDetail(processDialog);
+
+    ({ processDialog } = await openProcessFor(OPEN_OVER.exception_id, '超收'));
+    expect(within(processDialog).getByRole('radio', { name: '退回' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '废弃' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '超收入库' })).toBeInTheDocument();
+    expect(within(processDialog).queryByRole('radio', { name: '复检转合格' })).toBeNull();
+    expect(within(processDialog).queryByRole('radio', { name: '无票认领' })).toBeNull();
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '超收入库' }));
+    expect(within(processDialog).getByText(/可能使已收数量超过计划数量/)).toBeInTheDocument();
+    await closeProcessAndDetail(processDialog);
+
+    ({ processDialog } = await openProcessFor(NO_TICKET_ID, '无票'));
+    expect(within(processDialog).getByRole('radio', { name: '退回' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '废弃' })).toBeInTheDocument();
+    expect(within(processDialog).getByRole('radio', { name: '无票认领' })).toBeInTheDocument();
+    expect(within(processDialog).queryByRole('radio', { name: '复检转合格' })).toBeNull();
+    expect(within(processDialog).queryByRole('radio', { name: '超收入库' })).toBeNull();
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '无票认领' }));
+    expect(await within(processDialog).findByTestId('inbound-exception-claim-targets'))
+      .toBeInTheDocument();
+    expect(within(processDialog).getByText(/请先手动选择目标票货/)).toBeInTheDocument();
+  });
+
+  it('无票认领必须手动选择目标票货，候选展示特征/库位/数量且提交携带 ticket_id', async () => {
+    renderPage();
+    const { processDialog } = await openProcessFor(NO_TICKET_ID, '无票');
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '无票认领' }));
+
+    const target = await within(processDialog).findByTestId(
+      `inbound-exception-claim-target-${CLAIM_TARGET_ID}`,
+    );
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith(NO_TICKET_CLAIM_TARGETS);
+    });
+    expect(target).toHaveTextContent('T-113-001');
+    expect(target).toHaveTextContent('船厂B');
+    expect(target).toHaveTextContent('H113');
+    expect(target).toHaveTextContent('MAT-113');
+    expect(target).toHaveTextContent('甲板支架');
+    expect(target).toHaveTextContent('B区 / B-02');
+    expect(target).toHaveTextContent('计划 10 · 已收 4 · 在库 4 · 缺口 6');
+    const targetRadio = within(target).getByRole('radio');
+    expect(targetRadio).not.toBeChecked();
+
+    fireEvent.change(within(processDialog).getByTestId('inbound-exception-note'), {
+      target: { value: '无票认领到 T-113-001' },
+    });
+    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
+    expect(await within(processDialog).findByRole('alert'))
+      .toHaveTextContent('请选择目标票货');
+    expect(api.post).not.toHaveBeenCalled();
+
+    fireEvent.click(targetRadio);
+    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(NO_TICKET_PROCESS, {
+        handling_method: 'CLAIM_NO_TICKET',
+        note: '无票认领到 T-113-001',
+        ticket_id: CLAIM_TARGET_ID,
+      });
+    });
+    expect(await screen.findByTestId('inbound-exceptions-notice'))
+      .toHaveTextContent('入库异常已处置：无票认领');
+    expect(await screen.findByText('异常已处理，仅可查看处置结果。'))
+      .toBeInTheDocument();
+  });
+
+  it('无票认领候选空态、无实际库位与加载失败均可本地化处理并可重试', async () => {
+    claimMode = 'empty';
+    const first = renderPage();
+    let { processDialog } = await openProcessFor(NO_TICKET_ID, '无票');
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '无票认领' }));
+    expect(await within(processDialog).findByTestId('inbound-exception-claim-empty'))
+      .toHaveTextContent('同仓同库位没有可接收的票货');
+    first.unmount();
+
+    setupApi();
+    claimMode = 'noBin';
+    const second = renderPage();
+    ({ processDialog } = await openProcessFor(NO_TICKET_ID, '无票'));
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '无票认领' }));
+    expect(await within(processDialog).findByTestId('inbound-exception-claim-empty'))
+      .toHaveTextContent('该无票扫描没有实际库位');
+    second.unmount();
+
+    setupApi();
+    claimMode = 'failure';
+    renderPage();
+    ({ processDialog } = await openProcessFor(NO_TICKET_ID, '无票'));
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '无票认领' }));
+    const alert = await within(processDialog).findByTestId('inbound-exception-claim-error');
+    expect(alert).toHaveTextContent('目标票货加载失败');
+    expect(alert).not.toHaveTextContent('internal_error');
+
+    claimMode = 'ok';
+    fireEvent.click(within(processDialog).getByTestId('inbound-exception-claim-retry'));
+    expect(await within(processDialog).findByTestId(
+      `inbound-exception-claim-target-${CLAIM_TARGET_ID}`,
+    )).toBeInTheDocument();
+  });
+
+  it('复检转合格与超收入库按所选动作提交，不携带 ticket_id', async () => {
+    const first = renderPage();
+    let { processDialog } = await openProcessFor(UNQUALIFIED_ID, '不合格');
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '复检转合格' }));
+    fireEvent.change(within(processDialog).getByTestId('inbound-exception-note'), {
+      target: { value: '复检合格后入账' },
+    });
+    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(UNQUALIFIED_PROCESS, {
+        handling_method: 'RECHECK_QUALIFIED',
+        note: '复检合格后入账',
+      });
+    });
+    first.unmount();
+
+    setupApi();
+    renderPage();
+    ({ processDialog } = await openProcessFor(OPEN_OVER.exception_id, '超收'));
+    fireEvent.click(within(processDialog).getByRole('radio', { name: '超收入库' }));
+    fireEvent.change(within(processDialog).getByTestId('inbound-exception-note'), {
+      target: { value: '超收部分入库' },
+    });
+    fireEvent.click(within(processDialog).getByTestId('inbound-exception-process-submit'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith(
+        `/shipyard/inbound/exceptions/${OPEN_OVER.exception_id}/process`,
+        {
+          handling_method: 'ACCEPT_OVER',
+          note: '超收部分入库',
+        },
+      );
+    });
+  });
+
+  it('缺件异常仍只显示关闭缺件，不出现库存增加动作', async () => {
+    const shortage = makeException({
+      exception_id: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+      exception_type: 'SHORTAGE',
+      allowed_handling_methods: ['CLOSE'],
+      quality_status: null,
+    });
+    const shortageDetail = `/shipyard/inbound/exceptions/${shortage.exception_id}`;
+    api.get.mockImplementation((url) => {
+      if (url.startsWith('/shipyard/inbound/exceptions?')) {
+        return okJson({ items: [shortage], total: 1, limit: 200, offset: 0 });
+      }
+      if (url === shortageDetail) return okJson(shortage);
+      return errorJson('unexpected', 500);
+    });
+    renderPage();
+    const { processDialog } = await openProcessFor(shortage.exception_id, '缺件');
+    expect(within(processDialog).getAllByRole('radio')).toHaveLength(1);
+    expect(within(processDialog).getByRole('radio', { name: '关闭缺件' })).toBeInTheDocument();
+    expect(within(processDialog).queryByRole('radio', { name: '复检转合格' })).toBeNull();
+    expect(within(processDialog).queryByRole('radio', { name: '超收入库' })).toBeNull();
+    expect(within(processDialog).queryByRole('radio', { name: '无票认领' })).toBeNull();
   });
 });
 

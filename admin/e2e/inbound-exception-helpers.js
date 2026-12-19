@@ -89,6 +89,83 @@ export async function createNoTicketException(api, { tag }) {
   return { batchId, scan, exception, result, bin };
 }
 
+export async function createAcceptableOverException(api, { tag }) {
+  const row = [...STAGE2_ROWS[0]];
+  row[7] = 4;
+  const fixture = await createStage2Fixture(api, { tag, rows: [row] });
+  const ticket = fixture.ticketForLine('MAT-F104-LONG-001', 4);
+  const normalScan = await uploadStage2Scan(api, {
+    batchId: fixture.batchId,
+    binId: fixture.binId,
+    suffix: '2-1',
+    quantity: 4,
+    qualityStatus: 'QUALIFIED',
+    marker: `${tag}-normal`,
+  });
+  await assignStage2Scan(api, {
+    batchId: fixture.batchId,
+    scanId: normalScan.scan_id,
+    ticketId: ticket.ticket_id,
+    allocationType: 'NORMAL',
+    quantity: 4,
+    binId: fixture.binId,
+  });
+  const overScan = await uploadStage2Scan(api, {
+    batchId: fixture.batchId,
+    binId: fixture.binId,
+    suffix: '1-1',
+    quantity: 6,
+    qualityStatus: 'QUALIFIED',
+    marker: `${tag}-over`,
+  });
+  await assignStage2Scan(api, {
+    batchId: fixture.batchId,
+    scanId: overScan.scan_id,
+    ticketId: ticket.ticket_id,
+    allocationType: 'OVER',
+    quantity: 6,
+    binId: fixture.binId,
+  });
+  const result = await apiOk(
+    api.rawJson('POST', `/shipyard/inbound/receipt-batches/${fixture.batchId}/finalize`, {}),
+    `最终入账 F113 可接收超收夹具 ${tag}`,
+  );
+  const exception = (result.exceptions || []).find(
+    (item) => item.exception_type === 'OVER',
+  );
+  if (!exception) {
+    throw new Error(`F113 超收夹具 ${tag} 未生成 OVER 异常：${JSON.stringify(result.exceptions || [])}`);
+  }
+  return { fixture, ticket, scan: overScan, exception, result };
+}
+
+export async function createClaimTargetTicket(api, { tag }) {
+  const row = [...STAGE2_ROWS[0]];
+  const fixture = await createStage2Fixture(api, { tag, rows: [row] });
+  const ticket = fixture.ticketForLine('MAT-F104-LONG-001', 6);
+  const scan = await uploadStage2Scan(api, {
+    batchId: fixture.batchId,
+    binId: fixture.binId,
+    suffix: '3-1',
+    quantity: 2,
+    qualityStatus: 'QUALIFIED',
+    marker: `${tag}-target`,
+  });
+  await assignStage2Scan(api, {
+    batchId: fixture.batchId,
+    scanId: scan.scan_id,
+    ticketId: ticket.ticket_id,
+    allocationType: 'NORMAL',
+    quantity: 2,
+    binId: fixture.binId,
+  });
+  await apiOk(
+    api.rawJson('POST', `/shipyard/inbound/receipt-batches/${fixture.batchId}/finalize`, {}),
+    `最终入账 F113 认领目标票货夹具 ${tag}`,
+  );
+  return { fixture, ticket, scan };
+}
+
 export async function getExceptionByApi(api, exceptionId) {
   return apiOk(
     api.rawGet(`/shipyard/inbound/exceptions/${exceptionId}`),

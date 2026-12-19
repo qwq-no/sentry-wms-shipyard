@@ -4106,8 +4106,8 @@
   },
   "shipyardInboundExceptions": {
     "title": "入库异常处理",
-    "subtitle": "查看阶段 2 入账后产生的缺件、超收、不合格与无票异常。本页仅处置异常状态，不调整票货、托盘或库存。",
-    "futureNote": "复检转合格、超收入库、无票认领等需要改变库存的处置将在后续批次提供。",
+    "subtitle": "查看阶段 2 入账后产生的缺件、超收、不合格与无票异常。复检转合格、超收入库与无票认领会更新票货与库存，其余处置只记录异常结果。",
+    "futureNote": "复检转合格、超收入库与无票认领会改变票货与库存，提交前请确认目标票货与备注。",
     "warehouseRequired": "请先选择仓库。",
     "filters": {
       "status": "异常状态",
@@ -4216,7 +4216,11 @@
     "process": {
       "title": "处置入库异常 · {{type}}",
       "warning": "仅记录异常处置结果，不修改票货、托盘与库存。",
-      "future": "复检转合格、超收入库、无票认领等需要改变库存的处置将在后续批次提供。",
+      "stockWarnings": {
+        "RECHECK_QUALIFIED": "复检转合格将把扫描质量更新为合格、创建正式托盘并增加票货库存。",
+        "ACCEPT_OVER": "超收入库将创建正式托盘并增加票货库存，可能使已收数量超过计划数量。",
+        "CLAIM_NO_TICKET": "无票认领将把扫描件入账到所选目标票货并增加其库存；请先手动选择目标票货，不会自动选择或合并票货。"
+      },
       "method": "处置方式",
       "noteLabel": "处置备注",
       "notePlaceholder": "填写 1–500 个字符的处置说明",
@@ -4235,6 +4239,29 @@
       "ticketLine": "票货：{{ticket}}",
       "batchLine": "批次：{{batch}}",
       "noTicket": "无票异常（无票货）"
+    },
+    "claimTargets": {
+      "title": "选择目标票货（必须手动选择）",
+      "hint": "仅列出同仓、同实际库位且可入账的票货；不会自动选择或合并票货。",
+      "loading": "加载可认领目标票货…",
+      "retry": "重试",
+      "loadError": "目标票货加载失败 → 检查网络或权限后重试。",
+      "empty": "同仓同库位没有可接收的票货 → 可能已分配、出库、取消或后缀冲突。",
+      "noBin": "该无票扫描没有实际库位，无法认领到票货 → 联系管理员确认扫描位置。",
+      "required": "请选择目标票货 → 手动选择后再提交。",
+      "location": "库位",
+      "quantities": "计划 {{declared}} · 已收 {{received}} · 在库 {{onHand}} · 缺口 {{shortage}}",
+      "suffixLine": "计划后缀 {{expected}} · 已有后缀 {{existing}}",
+      "statuses": {
+        "EXPECTED": "待到货",
+        "PARTIAL": "部分到货",
+        "IN_STOCK": "在库",
+        "ALLOCATED": "已分配",
+        "OUTBOUND": "已出库",
+        "CANCELLED": "已取消",
+        "EXCEPTION": "待处置",
+        "QUARANTINED": "已隔离"
+      }
     },
     "errors": {
       "load": "异常列表加载失败 → 检查网络或权限后重试。",
