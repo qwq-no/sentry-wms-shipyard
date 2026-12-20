@@ -1,0 +1,80 @@
+working tree (miniprogram only):
+ M miniprogram/README.md
+ M miniprogram/app.json
+ M miniprogram/e2e/README.md
+ M miniprogram/e2e/lib/harness.js
+ M miniprogram/e2e/run.js
+ M miniprogram/e2e/videos.js
+ M miniprogram/pages/home/index.js
+ M miniprogram/pages/home/index.wxml
+ M miniprogram/pages/home/index.wxss
+ D miniprogram/pages/receive-tasks/index.js
+ D miniprogram/pages/receive-tasks/index.json
+ D miniprogram/pages/receive-tasks/index.wxml
+ D miniprogram/pages/receive-tasks/index.wxss
+ D miniprogram/pages/receive-work/index.js
+ D miniprogram/pages/receive-work/index.json
+ D miniprogram/pages/receive-work/index.wxml
+ D miniprogram/pages/receive-work/index.wxss
+ D miniprogram/pages/receive/index.js
+ D miniprogram/pages/receive/index.json
+ D miniprogram/pages/receive/index.wxml
+ D miniprogram/pages/receive/index.wxss
+ M miniprogram/tests/home.test.js
+ M miniprogram/tests/inbound-scan.test.js
+ M miniprogram/tests/page-flows.test.js
+ M miniprogram/tests/payload.test.js
+ M miniprogram/tests/quantity.test.js
+ D miniprogram/tests/receipt.test.js
+ D miniprogram/tests/receive-categories.test.js
+ D miniprogram/tests/receive-navigation.test.js
+ D miniprogram/tests/receive-pallet-plan.test.js
+ D miniprogram/tests/receive-time.test.js
+ M miniprogram/tests/request.test.js
+ D miniprogram/tests/shortage.test.js
+ M miniprogram/tests/structure.test.js
+ M miniprogram/utils/inbound-scan.js
+ M miniprogram/utils/payload.js
+ D miniprogram/utils/receipt.js
+ D miniprogram/utils/receive-page.js
+
+diff stat:
+ miniprogram/README.md                         |  16 +-
+ miniprogram/app.json                          |   3 -
+ miniprogram/e2e/README.md                     |  17 +-
+ miniprogram/e2e/lib/harness.js                |  15 +-
+ miniprogram/e2e/run.js                        | 647 +++----------------
+ miniprogram/e2e/videos.js                     |  89 ---
+ miniprogram/pages/home/index.js               |  12 -
+ miniprogram/pages/home/index.wxml             |  10 +-
+ miniprogram/pages/home/index.wxss             |   4 -
+ miniprogram/pages/receive-tasks/index.js      | 278 ---------
+ miniprogram/pages/receive-tasks/index.json    |   4 -
+ miniprogram/pages/receive-tasks/index.wxml    |  88 ---
+ miniprogram/pages/receive-tasks/index.wxss    | 165 -----
+ miniprogram/pages/receive-work/index.js       | 683 --------------------
+ miniprogram/pages/receive-work/index.json     |   3 -
+ miniprogram/pages/receive-work/index.wxml     | 145 -----
+ miniprogram/pages/receive-work/index.wxss     | 221 -------
+ miniprogram/pages/receive/index.js            | 123 ----
+ miniprogram/pages/receive/index.json          |   4 -
+ miniprogram/pages/receive/index.wxml          | 102 ---
+ miniprogram/pages/receive/index.wxss          | 119 ----
+ miniprogram/tests/home.test.js                |  14 +-
+ miniprogram/tests/inbound-scan.test.js        |  74 +--
+ miniprogram/tests/page-flows.test.js          | 857 --------------------------
+ miniprogram/tests/payload.test.js             |  79 +--
+ miniprogram/tests/quantity.test.js            |  85 ---
+ miniprogram/tests/receipt.test.js             | 125 ----
+ miniprogram/tests/receive-categories.test.js  | 190 ------
+ miniprogram/tests/receive-navigation.test.js  | 416 -------------
+ miniprogram/tests/receive-pallet-plan.test.js | 236 -------
+ miniprogram/tests/receive-time.test.js        |  57 --
+ miniprogram/tests/request.test.js             |   2 +-
+ miniprogram/tests/shortage.test.js            | 400 ------------
+ miniprogram/tests/structure.test.js           |  50 +-
+ miniprogram/utils/inbound-scan.js             |  68 --
+ miniprogram/utils/payload.js                  |  33 -
+ miniprogram/utils/receipt.js                  | 214 -------
+ miniprogram/utils/receive-page.js             | 174 ------
+ 38 files changed, 158 insertions(+), 5664 deletions(-)

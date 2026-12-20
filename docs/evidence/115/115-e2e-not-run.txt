@@ -1,0 +1,5 @@
+E2E not run: no coordinated test window; run.ps1 would write/restore the shared dev database.
+node --check e2e/run.js exit: 0
+node --check e2e/videos.js exit: 0
+node --check e2e/lib/harness.js exit: 0
+Formal-window command: cd miniprogram; powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1

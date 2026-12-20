@@ -1,0 +1,7 @@
+legacy pattern: pages/receive|receive-tasks|receive-work|/receipts|openReceive|buildReceiptConfirmation|receive-page|utils/receipt
+git grep exit: 1
+
+
+skip pattern: test\.skip|describe\.skip|it\.skip
+git grep exit: 1
+

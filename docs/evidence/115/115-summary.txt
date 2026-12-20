@@ -1,0 +1,61 @@
+M115 小程序旧收货流程下线（基线 230b529）
+==========================================
+
+范围
+----
+仅修改 miniprogram/** 与 docs/evidence/115/**。
+未修改 admin/**、后端、迁移、docs/协作/计划/STATUS.md、台账或任务书。
+未执行 git push。
+
+已完成
+------
+1. 旧页面与入口下线
+   - app.json 移除 pages/receive、pages/receive-tasks、pages/receive-work。
+   - 删除上述三个页面目录及 utils/receive-page.js、utils/receipt.js。
+   - 首页删除旧收货卡、openReceive 与旧收货卡样式；保留 canReceive 权限计算，
+     供 canInboundScan 等现有权限判断继续使用。
+   - 新入库扫描、票货状态、出库入口与权限判断未改。
+
+2. 旧工具清理
+   - utils/payload.js 删除 buildReceiptConfirmation，仅保留出库确认函数。
+   - utils/inbound-scan.js 删除仅旧票货卡片使用的 ticketLineMap、ticketFeature、
+     decorateTicketFeatures、decorateManifestPayload，以及未再使用的 SCAN_ROLES。
+   - 新页面仍使用的 batchView、decorateManifest、findOpenBatch、manifestFeature、
+     scanView、validateScanForm 等保留。
+
+3. 单测调整
+   - 删除 receive-categories、receive-time、receive-navigation、receive-pallet-plan、
+     receipt、shortage 六个旧流程测试文件。
+   - page-flows.test.js 仅保留 9 个出库/装车测试；quantity、payload、request、
+     inbound-scan、home、structure 测试移除旧收货断言并补充退出校验。
+   - home.test.js 明确 canReceive 保留但首页不再有旧收货入口，只保留三张当前作业卡。
+   - structure.test.js 改为精确校验当前页面/工具清单。
+
+4. 自动化与文档
+   - 重写 e2e/run.js：M01 登录/角色/首页；M02 新入库扫描入口与批次只读；
+     M03 票货状态只读；M04-M08 出库、装车与签收。无旧收货页和旧 /receipts 流程。
+   - e2e/lib/harness.js 的首页卡导航改为 inbound-scan/ticket-status/outbound。
+   - e2e/videos.js 删除旧收货演示段；e2e/README.md 与 miniprogram/README.md 更新。
+   - e2e 结果路径改为 docs/evidence/115/115-run.json（正式窗口运行后生成）。
+
+验证
+----
+- 单测：104 tests, 104 pass, 0 fail, 0 skipped（docs/evidence/115/115-unit.log）。
+- 旧入口/旧接口/旧工具 grep：无匹配（git grep exit 1）。
+- test.skip/describe.skip/it.skip：无匹配（git grep exit 1）。
+- e2e/run.js、e2e/videos.js、e2e/lib/harness.js：node --check 均通过。
+- E2E 未运行：无协调测试窗口；run.ps1 会写入并还原共享开发库，本批未触发数据库写入。
+- 本批未使用模拟器/截图；375×667 与 390×844 的视觉复核留待正式窗口。
+
+证据
+----
+- 115-unit.log
+- 115-scan.txt
+- 115-scope.txt
+- 115-diff.txt
+- 115-e2e-not-run.txt
+- 115-summary.txt
+
+未决
+----
+- E2E 正式窗口运行并生成 115-run.json/截图。
