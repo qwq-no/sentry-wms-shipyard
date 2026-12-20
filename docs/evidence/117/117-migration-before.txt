@@ -1,0 +1,23 @@
+=== BEFORE B117 migration 112 on sentry ===
+current_table.shipyard_cargo_tickets=26
+current_table.shipyard_inbound_exceptions=0
+current_table.shipyard_inbound_manifests=20
+current_table.shipyard_inbound_scan_pallets=0
+current_table.shipyard_pallet_units=20
+current_table.shipyard_receipt_batches=0
+current_table.shipyard_receipts=10
+current_table.shipyard_stock_ledger=34
+legacy_table.shipyard_acceptance_sheets=12
+legacy_table.shipyard_label_mismatches=0
+legacy_table.shipyard_receipt_exception_lines=14
+legacy_table.shipyard_receipt_exceptions=11
+legacy_table.shipyard_ticket_splits=4
+legacy_column.part_index
+legacy_column.quarantine_reason
+legacy_column.quarantined_at
+legacy_column.split_from_ticket_id
+legacy_index.ix_shipyard_cargo_ticket_quarantine
+legacy_index.uq_shipyard_cargo_ticket_line_part
+legacy_constraint.shipyard_cargo_ticket_quarantine_reason
+legacy_constraint.shipyard_cargo_tickets_split_from_ticket_id_fkey
+legacy_constraint.uq_shipyard_cargo_ticket_line_part

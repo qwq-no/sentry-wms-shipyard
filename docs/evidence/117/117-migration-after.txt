@@ -1,0 +1,9 @@
+=== AFTER B117 migration 112 on sentry ===
+current_table.shipyard_cargo_tickets=26
+current_table.shipyard_inbound_exceptions=0
+current_table.shipyard_inbound_manifests=20
+current_table.shipyard_inbound_scan_pallets=0
+current_table.shipyard_pallet_units=20
+current_table.shipyard_receipt_batches=0
+current_table.shipyard_receipts=10
+current_table.shipyard_stock_ledger=34

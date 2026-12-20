@@ -1,0 +1,786 @@
+diff --git a/api/services/shipyard/report_service.py b/api/services/shipyard/report_service.py
+index aafe56e..f435982 100644
+--- a/api/services/shipyard/report_service.py
++++ b/api/services/shipyard/report_service.py
+@@ -379,12 +379,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
+                   JOIN shipyard_inbound_manifests m
+                     ON m.manifest_id = l.manifest_id
+                  WHERE m.warehouse_id = :warehouse_id
+-            ),
+-            mismatch_scope AS (
+-                SELECT manufacturer_name, COUNT(*)::int AS mismatch_count
+-                  FROM shipyard_label_mismatches
+-                 WHERE warehouse_id = :warehouse_id
+-                 GROUP BY manufacturer_name
+             )
+             SELECT s.manufacturer_name,
+                    COUNT(*) FILTER (WHERE s.received_quantity > 0)::int
+@@ -399,8 +393,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
+                             THEN s.declared_quantity - s.received_quantity
+                        END
+                    ), 0) AS shortage_quantity,
+-                   COALESCE(MAX(ms.mismatch_count), 0)::int
+-                       AS label_mismatch_count,
+                    COUNT(*) FILTER (
+                        WHERE s.first_receipt_at IS NOT NULL
+                          AND s.expected_arrival_date IS NOT NULL
+@@ -412,8 +404,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
+                          AND s.first_receipt_at::date > s.expected_arrival_date
+                    )::int AS late_ticket_count
+               FROM ticket_scope s
+-              LEFT JOIN mismatch_scope ms
+-                ON ms.manufacturer_name IS NOT DISTINCT FROM s.manufacturer_name
+              GROUP BY s.manufacturer_name
+              ORDER BY s.manufacturer_name
+             """
+@@ -431,7 +421,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
+                 "received_ticket_count": int(row.received_ticket_count),
+                 "shortage_ticket_count": int(row.shortage_ticket_count),
+                 "shortage_quantity": _decimal_text(row.shortage_quantity),
+-                "label_mismatch_count": int(row.label_mismatch_count),
+                 "on_time_ticket_count": on_time,
+                 "late_ticket_count": late,
+                 "on_time_rate": (
+diff --git a/api/tests/conftest.py b/api/tests/conftest.py
+index b00c931..acaf0a5 100644
+--- a/api/tests/conftest.py
++++ b/api/tests/conftest.py
+@@ -122,7 +122,6 @@ ALL_TABLES = [
+     "shipyard_outbound_manifests",
+     "shipyard_stock_ledger",
+     "shipyard_receipt_pallets",
+-    "shipyard_label_mismatches",
+     "shipyard_receipts",
+     "shipyard_pallet_units",
+     "shipyard_ticket_moves",
+diff --git a/api/tests/shipyard/test_inbound_scan_registration.py b/api/tests/shipyard/test_inbound_scan_registration.py
+index f037890..663444d 100644
+--- a/api/tests/shipyard/test_inbound_scan_registration.py
++++ b/api/tests/shipyard/test_inbound_scan_registration.py
+@@ -203,7 +203,6 @@ def test_scan_ocr_success_saves_photo_recognition_and_no_ticket_writes(
+         "shipyard_pallet_units",
+         "shipyard_receipts",
+         "shipyard_stock_ledger",
+-        "shipyard_label_mismatches",
+         "inventory",
+     )
+     before = {table: _table_count(table) for table in tables}
+diff --git a/api/tests/shipyard/test_report_endpoints.py b/api/tests/shipyard/test_report_endpoints.py
+index e91ee2b..46e7fa7 100644
+--- a/api/tests/shipyard/test_report_endpoints.py
++++ b/api/tests/shipyard/test_report_endpoints.py
+@@ -5,12 +5,8 @@ they are exercised against real manifests, tickets and receipts so the calibers
+ (待收货 / 缺件 / 逾期 / 在时率) are checked against data the API itself created.
+ """
+ 
+-import os
+ import uuid
+ from datetime import date, datetime, time as clock_time, timedelta
+-from pathlib import Path
+-
+-import psycopg2
+ 
+ from db_test_context import get_raw_connection
+ from shipyard.helpers import (
+@@ -30,14 +26,6 @@ REPORT_PATHS = (
+     "/api/shipyard/reports/quality",
+ )
+ 
+-MIGRATION_PATH = (
+-    Path(__file__).resolve().parents[3]
+-    / "db"
+-    / "migrations"
+-    / "096_shipyard_reports_label_mismatches.sql"
+-)
+-SCHEMA_PATH = Path(__file__).resolve().parents[3] / "db" / "schema.sql"
+-
+ MANUFACTURER = "测试船舶配件有限公司"
+ 
+ 
+@@ -413,24 +401,8 @@ def test_count_accuracy_respects_window_and_days(client, auth_headers):
+         assert invalid.get_json()["error"] == "invalid_days"
+ 
+ 
+-def test_quality_reports_mismatches_and_null_on_time_rate(client, auth_headers):
+-    manifest, tickets = _confirmed_manifest(client, auth_headers)
+-    ticket_id = tickets[0]["ticket_id"]
+-    _sql(
+-        """
+-        INSERT INTO shipyard_label_mismatches
+-            (warehouse_id, ticket_id, manifest_id, ship_no,
+-             manufacturer_name, scanned_fields, expected_fields, actor)
+-        VALUES (1, %s, %s, NULL, %s, %s::jsonb, %s::jsonb, 'admin')
+-        """,
+-        (
+-            ticket_id,
+-            manifest["manifest_id"],
+-            MANUFACTURER,
+-            '{"item_spec": "S-WRONG"}',
+-            '{"item_spec": "S-RPT"}',
+-        ),
+-    )
++def test_quality_report_null_on_time_rate_without_receipts(client, auth_headers):
++    _confirmed_manifest(client, auth_headers)
+ 
+     response = client.get(
+         "/api/shipyard/reports/quality?warehouse_id=1", headers=auth_headers
+@@ -440,7 +412,7 @@ def test_quality_reports_mismatches_and_null_on_time_rate(client, auth_headers):
+     assert len(data["manufacturers"]) == 1
+     row = data["manufacturers"][0]
+     assert row["manufacturer_name"] == MANUFACTURER
+-    assert row["label_mismatch_count"] == 1
++    assert "label_mismatch_count" not in row
+     assert row["received_ticket_count"] == 0
+     # Nothing was received, so the on-time denominator is 0 -> null, not 0/0.
+     assert row["on_time_rate"] is None
+@@ -570,7 +542,6 @@ def test_reports_do_not_write(client, auth_headers):
+     tables = (
+         "shipyard_cargo_tickets",
+         "shipyard_stock_ledger",
+-        "shipyard_label_mismatches",
+     )
+     before = {
+         table: _sql_one(f"SELECT COUNT(*) FROM {table}")[0] for table in tables
+@@ -582,110 +553,3 @@ def test_reports_do_not_write(client, auth_headers):
+         table: _sql_one(f"SELECT COUNT(*) FROM {table}")[0] for table in tables
+     }
+     assert after == before
+-
+-
+-def test_migration_096_is_idempotent_and_declared_in_schema():
+-    connection = psycopg2.connect(os.environ["DATABASE_URL"])
+-    connection.autocommit = True
+-    try:
+-        sql = MIGRATION_PATH.read_text(encoding="utf-8")
+-        cursor = connection.cursor()
+-        cursor.execute(sql)
+-        cursor.execute(sql)
+-
+-        cursor.execute(
+-            """
+-            SELECT column_name, data_type, is_nullable
+-              FROM information_schema.columns
+-             WHERE table_schema = 'public'
+-               AND table_name = 'shipyard_label_mismatches'
+-            """
+-        )
+-        columns = {
+-            name: (data_type, nullable)
+-            for name, data_type, nullable in cursor.fetchall()
+-        }
+-        assert columns == {
+-            "mismatch_id": ("uuid", "NO"),
+-            "warehouse_id": ("integer", "NO"),
+-            "ticket_id": ("uuid", "NO"),
+-            "manifest_id": ("uuid", "NO"),
+-            "ship_no": ("character varying", "YES"),
+-            "manufacturer_name": ("character varying", "YES"),
+-            "scanned_fields": ("jsonb", "NO"),
+-            "expected_fields": ("jsonb", "NO"),
+-            "actor": ("character varying", "NO"),
+-            "created_at": ("timestamp with time zone", "NO"),
+-            # B70 / mig 107: recognition-stage mismatches carry the photo and
+-            # recognition; historical rows keep both NULL.
+-            "photo_id": ("uuid", "YES"),
+-            "recognition_id": ("uuid", "YES"),
+-        }
+-
+-        cursor.execute(
+-            """
+-            SELECT column_name, data_type, character_maximum_length
+-              FROM information_schema.columns
+-             WHERE table_schema = 'public'
+-               AND table_name = 'shipyard_receipt_exception_lines'
+-               AND column_name IN ('manufacturer_name', 'ship_no')
+-            """
+-        )
+-        assert {
+-            name: (data_type, length)
+-            for name, data_type, length in cursor.fetchall()
+-        } == {
+-            "manufacturer_name": ("character varying", 200),
+-            "ship_no": ("character varying", 64),
+-        }
+-
+-        cursor.execute(
+-            """
+-            SELECT indexname, indexdef FROM pg_indexes
+-             WHERE schemaname = 'public'
+-               AND indexname IN (
+-                   'ix_shipyard_label_mismatch_warehouse',
+-                   'ix_shipyard_label_mismatch_manufacturer'
+-               )
+-            """
+-        )
+-        indexes = dict(cursor.fetchall())
+-        assert "(warehouse_id, created_at)" in (
+-            indexes["ix_shipyard_label_mismatch_warehouse"]
+-        )
+-        assert "(manufacturer_name, created_at)" in (
+-            indexes["ix_shipyard_label_mismatch_manufacturer"]
+-        )
+-
+-        cursor.execute(
+-            """
+-            SELECT conname, confdeltype FROM pg_constraint
+-             WHERE conname IN (
+-                 'shipyard_label_mismatches_ticket_id_fkey',
+-                 'shipyard_label_mismatches_manifest_id_fkey',
+-                 'shipyard_label_mismatches_warehouse_id_fkey'
+-             )
+-            """
+-        )
+-        assert dict(cursor.fetchall()) == {
+-            "shipyard_label_mismatches_ticket_id_fkey": "a",
+-            "shipyard_label_mismatches_manifest_id_fkey": "a",
+-            "shipyard_label_mismatches_warehouse_id_fkey": "a",
+-        }
+-    finally:
+-        connection.close()
+-
+-    schema = SCHEMA_PATH.read_text(encoding="utf-8")
+-    assert "CREATE TABLE IF NOT EXISTS shipyard_label_mismatches (" in schema
+-    assert (
+-        "ADD COLUMN IF NOT EXISTS manufacturer_name VARCHAR(200),\n"
+-        "    ADD COLUMN IF NOT EXISTS ship_no VARCHAR(64);"
+-    ) in schema
+-    assert (
+-        "CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_warehouse\n"
+-        "    ON shipyard_label_mismatches (warehouse_id, created_at);"
+-    ) in schema
+-    assert (
+-        "CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_manufacturer\n"
+-        "    ON shipyard_label_mismatches (manufacturer_name, created_at);"
+-    ) in schema
+diff --git a/api/tests/test_082_shipyard_core_migration.py b/api/tests/test_082_shipyard_core_migration.py
+index dc39005..9fc080a 100644
+--- a/api/tests/test_082_shipyard_core_migration.py
++++ b/api/tests/test_082_shipyard_core_migration.py
+@@ -231,25 +231,6 @@ def test_one_active_primary_bin_per_ship():
+         conn.close()
+ 
+ 
+-def test_one_ticket_per_inbound_line():
+-    conn = _make_conn()
+-    try:
+-        bin_id = _bin_ids(conn, 1)[0]
+-        manifest_id = _make_manifest(conn)
+-        line_id = _make_line(conn, manifest_id, bin_id)
+-        _make_ticket(conn, line_id, bin_id, suffix="a")
+-        conn.commit()
+-
+-        try:
+-            _make_ticket(conn, line_id, bin_id, suffix="b")
+-            conn.commit()
+-            assert False, "second ticket for one inbound line should violate UNIQUE"
+-        except psycopg2.errors.UniqueViolation:
+-            conn.rollback()
+-    finally:
+-        conn.close()
+-
+-
+ def test_duplicate_pallet_suffix_rejected_within_ticket():
+     conn = _make_conn()
+     try:
+diff --git a/api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py b/api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py
+new file mode 100644
+index 0000000..1f022ea
+--- /dev/null
++++ b/api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py
+@@ -0,0 +1,133 @@
++"""Migration 112 removes the legacy inbound tables and ticket columns (B117)."""
++
++import os
++from pathlib import Path
++
++import psycopg2
++
++MIGRATION_PATH = (
++    Path(__file__).resolve().parents[2]
++    / "db"
++    / "migrations"
++    / "112_shipyard_legacy_schema_cleanup.sql"
++)
++SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
++
++LEGACY_TABLES = {
++    "shipyard_acceptance_sheets",
++    "shipyard_receipt_exceptions",
++    "shipyard_receipt_exception_lines",
++    "shipyard_label_mismatches",
++    "shipyard_ticket_splits",
++}
++LEGACY_COLUMNS = {
++    "part_index",
++    "split_from_ticket_id",
++    "quarantined_at",
++    "quarantine_reason",
++}
++LEGACY_INDEXES = {
++    "ix_shipyard_cargo_ticket_quarantine",
++    "uq_shipyard_cargo_ticket_line_part",
++}
++LEGACY_CONSTRAINTS = {
++    "uq_shipyard_cargo_ticket_line_part",
++    "shipyard_cargo_tickets_split_from_ticket_id_fkey",
++    "shipyard_cargo_ticket_quarantine_reason",
++}
++
++
++def _apply_migration(connection):
++    connection.cursor().execute(MIGRATION_PATH.read_text(encoding="utf-8"))
++
++
++def test_migration_112_removes_legacy_schema_and_is_idempotent():
++    connection = psycopg2.connect(os.environ["DATABASE_URL"])
++    connection.autocommit = True
++    try:
++        _apply_migration(connection)
++        _apply_migration(connection)
++
++        cursor = connection.cursor()
++        cursor.execute(
++            """
++            SELECT tablename
++              FROM pg_tables
++             WHERE schemaname = 'public'
++               AND tablename = ANY(%s)
++            """,
++            (list(LEGACY_TABLES),),
++        )
++        assert {row[0] for row in cursor.fetchall()} == set()
++
++        cursor.execute(
++            """
++            SELECT column_name
++              FROM information_schema.columns
++             WHERE table_schema = 'public'
++               AND table_name = 'shipyard_cargo_tickets'
++               AND column_name = ANY(%s)
++            """,
++            (list(LEGACY_COLUMNS),),
++        )
++        assert {row[0] for row in cursor.fetchall()} == set()
++
++        cursor.execute(
++            """
++            SELECT indexname
++              FROM pg_indexes
++             WHERE schemaname = 'public'
++               AND indexname = ANY(%s)
++            """,
++            (list(LEGACY_INDEXES),),
++        )
++        assert {row[0] for row in cursor.fetchall()} == set()
++
++        cursor.execute(
++            """
++            SELECT conname
++              FROM pg_constraint
++             WHERE connamespace = 'public'::regnamespace
++               AND conname = ANY(%s)
++            """,
++            (list(LEGACY_CONSTRAINTS),),
++        )
++        assert {row[0] for row in cursor.fetchall()} == set()
++
++        # The current inbound tables used by the two-stage flow must remain.
++        cursor.execute(
++            """
++            SELECT tablename
++              FROM pg_tables
++             WHERE schemaname = 'public'
++               AND tablename IN (
++                   'shipyard_receipts',
++                   'shipyard_inbound_exceptions',
++                   'shipyard_receipt_batches',
++                   'shipyard_inbound_scan_pallets'
++               )
++            """
++        )
++        assert {row[0] for row in cursor.fetchall()} == {
++            "shipyard_receipts",
++            "shipyard_inbound_exceptions",
++            "shipyard_receipt_batches",
++            "shipyard_inbound_scan_pallets",
++        }
++    finally:
++        connection.close()
++
++
++def test_schema_sql_omits_legacy_tables_and_columns():
++    schema = SCHEMA_PATH.read_text(encoding="utf-8")
++    for name in (
++        LEGACY_TABLES
++        | LEGACY_COLUMNS
++        | LEGACY_INDEXES
++        | LEGACY_CONSTRAINTS
++    ):
++        assert name not in schema
++    assert "CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (" in schema
++    assert "CREATE TABLE IF NOT EXISTS shipyard_receipts (" in schema
++    assert "CREATE TABLE IF NOT EXISTS shipyard_inbound_exceptions (" in schema
++    assert "CREATE TABLE IF NOT EXISTS shipyard_receipt_batches (" in schema
+diff --git a/db/migrations/112_shipyard_legacy_schema_cleanup.sql b/db/migrations/112_shipyard_legacy_schema_cleanup.sql
+new file mode 100644
+index 0000000..f89fafa
+--- /dev/null
++++ b/db/migrations/112_shipyard_legacy_schema_cleanup.sql
+@@ -0,0 +1,44 @@
++-- 112: retire the legacy inbound tables and ticket columns (B117).
++--
++-- B114 removed the legacy handlers and B116 removed the admin entry points, so
++-- the old acceptance sheets, receipt exceptions, label mismatches and ticket
++-- splits no longer have any application readers or writers.  This migration
++-- deletes only that retired schema; existing business rows in current tables
++-- are untouched.  The old ticket split columns are dropped without merging or
++-- rewriting historical parent/child tickets.  Restoring the one-ticket-per-line
++-- unique constraint and closing the QUARANTINED status check is intentionally
++-- deferred to migration 113 after B118 clears the old business data.
++--
++-- Re-running this migration must be safe (IF EXISTS everywhere).
++--
++-- Legacy tables in FK order: exception lines first, then their headers.  The
++-- remaining three tables have no dependants of their own.
++
++SET lock_timeout = '5s';
++SET statement_timeout = '120s';
++
++BEGIN;
++
++DROP TABLE IF EXISTS shipyard_receipt_exception_lines;
++DROP TABLE IF EXISTS shipyard_receipt_exceptions;
++DROP TABLE IF EXISTS shipyard_ticket_splits;
++DROP TABLE IF EXISTS shipyard_acceptance_sheets;
++DROP TABLE IF EXISTS shipyard_label_mismatches;
++
++-- Columns and indexes that only served ticket splitting / quarantine tickets.
++DROP INDEX IF EXISTS ix_shipyard_cargo_ticket_quarantine;
++
++ALTER TABLE shipyard_cargo_tickets
++    DROP CONSTRAINT IF EXISTS uq_shipyard_cargo_ticket_line_part;
++ALTER TABLE shipyard_cargo_tickets
++    DROP CONSTRAINT IF EXISTS shipyard_cargo_tickets_split_from_ticket_id_fkey;
++ALTER TABLE shipyard_cargo_tickets
++    DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_quarantine_reason;
++
++ALTER TABLE shipyard_cargo_tickets
++    DROP COLUMN IF EXISTS part_index,
++    DROP COLUMN IF EXISTS split_from_ticket_id,
++    DROP COLUMN IF EXISTS quarantined_at,
++    DROP COLUMN IF EXISTS quarantine_reason;
++
++COMMIT;
+diff --git a/db/schema.sql b/db/schema.sql
+index e394e21..2647f13 100644
+--- a/db/schema.sql
++++ b/db/schema.sql
+@@ -2360,16 +2360,11 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
+     created_by              VARCHAR(100) NOT NULL,
+     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+-    part_index              INT NOT NULL DEFAULT 1,
+-    split_from_ticket_id    UUID
+-                                REFERENCES shipyard_cargo_tickets(ticket_id),
+     -- mig 099: advisory "parked temporarily" marker (D-28); both columns are
+     -- empty or set together, and the reason must have visible text.
+     temporary_since         TIMESTAMPTZ,
+     temporary_reason        VARCHAR(500),
+     CONSTRAINT uq_shipyard_cargo_ticket_no UNIQUE (ticket_no),
+-    CONSTRAINT uq_shipyard_cargo_ticket_line_part
+-        UNIQUE (inbound_line_id, part_index),
+     CONSTRAINT uq_shipyard_cargo_ticket_lot UNIQUE (stock_lot_number),
+     CONSTRAINT shipyard_cargo_ticket_declared_quantity
+         CHECK (declared_quantity > 0),
+@@ -2403,31 +2398,6 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_temporary
+ CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_item_lot
+     ON shipyard_cargo_tickets (item_id, stock_lot_number);
+ 
+-CREATE TABLE IF NOT EXISTS shipyard_ticket_splits (
+-    split_id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-    warehouse_id         INT NOT NULL REFERENCES warehouses(warehouse_id),
+-    source_ticket_id     UUID NOT NULL
+-                             REFERENCES shipyard_cargo_tickets(ticket_id),
+-    new_ticket_id        UUID NOT NULL
+-                             REFERENCES shipyard_cargo_tickets(ticket_id),
+-    quantity             NUMERIC(18,3) NOT NULL,
+-    pallet_count         INT NOT NULL,
+-    source_balance_after NUMERIC(18,3) NOT NULL,
+-    reason               VARCHAR(500) NOT NULL,
+-    split_by             VARCHAR(100) NOT NULL,
+-    split_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+-    CONSTRAINT uq_shipyard_ticket_split_new UNIQUE (new_ticket_id),
+-    CONSTRAINT shipyard_ticket_split_quantity CHECK (quantity > 0),
+-    CONSTRAINT shipyard_ticket_split_pallets CHECK (pallet_count > 0),
+-    CONSTRAINT shipyard_ticket_split_balance CHECK (source_balance_after > 0)
+-);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_ticket_split_source
+-    ON shipyard_ticket_splits (source_ticket_id, split_at);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_ticket_split_warehouse
+-    ON shipyard_ticket_splits (warehouse_id, split_at);
+-
+ CREATE TABLE IF NOT EXISTS shipyard_pallet_units (
+     pallet_id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     ticket_id               UUID NOT NULL
+@@ -3081,48 +3051,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_outbound_loading_idempotency
+     ON shipyard_outbound_loading_confirmations (outbound_order_id, idempotency_key)
+     WHERE voided_at IS NULL;
+ 
+-CREATE TABLE IF NOT EXISTS shipyard_acceptance_sheets (
+-    sheet_id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-    warehouse_id     INT NOT NULL
+-                         REFERENCES warehouses(warehouse_id),
+-    manifest_id      UUID
+-                         REFERENCES shipyard_inbound_manifests(manifest_id)
+-                         ON DELETE SET NULL,
+-    delivery_note_no VARCHAR(128),
+-    supplier         VARCHAR(200),
+-    delivered_by     VARCHAR(100),
+-    project_no       VARCHAR(64),
+-    buyer            VARCHAR(100),
+-    po_no            VARCHAR(128),
+-    urgent           BOOLEAN NOT NULL DEFAULT FALSE,
+-    parsed           JSONB NOT NULL DEFAULT '{}'::jsonb,
+-    ocr_status       VARCHAR(16) NOT NULL,
+-    file_name        VARCHAR(255) NOT NULL,
+-    content_type     VARCHAR(128) NOT NULL,
+-    file_size        BIGINT NOT NULL,
+-    file_sha256      CHAR(64) NOT NULL,
+-    file_bytes       BYTEA NOT NULL,
+-    uploaded_by      VARCHAR(100) NOT NULL,
+-    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+-    CONSTRAINT shipyard_acceptance_sheet_ocr_status
+-        CHECK (ocr_status IN ('OK', 'FAILED')),
+-    CONSTRAINT shipyard_acceptance_sheet_content_type
+-        CHECK (content_type IN ('image/jpeg', 'image/png', 'image/webp')),
+-    CONSTRAINT shipyard_acceptance_sheet_file_size
+-        CHECK (file_size > 0 AND file_size <= 10485760),
+-    CONSTRAINT shipyard_acceptance_sheet_sha256
+-        CHECK (length(file_sha256) = 64)
+-);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_acceptance_sheet_created
+-    ON shipyard_acceptance_sheets (warehouse_id, created_at);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_acceptance_sheet_manifest
+-    ON shipyard_acceptance_sheets (manifest_id);
+-
+-CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_acceptance_sheet_sha256
+-    ON shipyard_acceptance_sheets (warehouse_id, file_sha256);
+-
+ CREATE TABLE IF NOT EXISTS shipyard_ticket_moves (
+     move_id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     warehouse_id       INT NOT NULL
+@@ -3263,98 +3191,6 @@ BEGIN
+         CHECK (on_hand_quantity >= 0);
+ END $$;
+ 
+-CREATE TABLE IF NOT EXISTS shipyard_receipt_exceptions (
+-    exception_id  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-    warehouse_id  INT NOT NULL REFERENCES warehouses(warehouse_id),
+-    manifest_id   UUID NOT NULL
+-                      REFERENCES shipyard_inbound_manifests(manifest_id),
+-    status        VARCHAR(16) NOT NULL DEFAULT 'OPEN',
+-    resolution    VARCHAR(24),
+-    note          VARCHAR(500),
+-    created_by    VARCHAR(100) NOT NULL,
+-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+-    closed_by     VARCHAR(100),
+-    closed_at     TIMESTAMPTZ,
+-    CONSTRAINT uq_shipyard_receipt_exception_manifest UNIQUE (manifest_id),
+-    CONSTRAINT shipyard_receipt_exception_status
+-        CHECK (status IN ('OPEN', 'CLOSED')),
+-    CONSTRAINT shipyard_receipt_exception_resolution
+-        CHECK (resolution IS NULL
+-               OR resolution IN ('REPLENISHED', 'ACCEPTED', 'RETURNED',
+-                                 'ADJUSTED')),
+-    CONSTRAINT shipyard_receipt_exception_closed
+-        CHECK (status <> 'CLOSED'
+-               OR (resolution IS NOT NULL AND closed_at IS NOT NULL))
+-);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_receipt_exception_warehouse
+-    ON shipyard_receipt_exceptions (warehouse_id, status, created_at);
+-
+-CREATE TABLE IF NOT EXISTS shipyard_receipt_exception_lines (
+-    line_id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-    exception_id        UUID NOT NULL
+-                            REFERENCES shipyard_receipt_exceptions(exception_id)
+-                            ON DELETE CASCADE,
+-    line_kind           VARCHAR(16) NOT NULL,
+-    delivery_note_no    VARCHAR(128),
+-    material_code       VARCHAR(128),
+-    item_spec           TEXT,
+-    planned_quantity    NUMERIC(18,3),
+-    accepted_quantity   NUMERIC(18,3),
+-    rejected_quantity   NUMERIC(18,3),
+-    rejected_reason     VARCHAR(500),
+-    received_quantity   NUMERIC(18,3),
+-    inbound_line_id     UUID
+-                            REFERENCES shipyard_inbound_lines(line_id),
+-    ticket_id           UUID REFERENCES shipyard_cargo_tickets(ticket_id),
+-    shortage_status     VARCHAR(24),
+-    CONSTRAINT shipyard_receipt_exception_line_kind
+-        CHECK (line_kind IN ('MATERIAL', 'TICKET'))
+-);
+-
+--- D-19 row key: delivery note + material code + spec for MATERIAL rows, the
+--- ticket for TICKET rows. COALESCE keeps the NULL columns in the key; a plain
+--- UNIQUE would treat every NULL as distinct and never deduplicate.
+-CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_receipt_exception_line_key
+-    ON shipyard_receipt_exception_lines (
+-        exception_id,
+-        line_kind,
+-        COALESCE(delivery_note_no, ''),
+-        COALESCE(material_code, ''),
+-        COALESCE(item_spec, ''),
+-        COALESCE(ticket_id, '00000000-0000-0000-0000-000000000000'::uuid)
+-    );
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_receipt_exception_line_exception
+-    ON shipyard_receipt_exception_lines (exception_id, line_kind);
+-
+--- mig 096: label mismatches (错件记录, D-23) and exception-line attribution
+--- (厂家 / 船号, D-22).
+-ALTER TABLE shipyard_receipt_exception_lines
+-    ADD COLUMN IF NOT EXISTS manufacturer_name VARCHAR(200),
+-    ADD COLUMN IF NOT EXISTS ship_no VARCHAR(64);
+-
+-CREATE TABLE IF NOT EXISTS shipyard_label_mismatches (
+-    mismatch_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+-    warehouse_id      INT NOT NULL REFERENCES warehouses(warehouse_id),
+-    ticket_id         UUID NOT NULL
+-                          REFERENCES shipyard_cargo_tickets(ticket_id),
+-    manifest_id       UUID NOT NULL
+-                          REFERENCES shipyard_inbound_manifests(manifest_id),
+-    ship_no           VARCHAR(64),
+-    manufacturer_name VARCHAR(200),
+-    scanned_fields    JSONB NOT NULL DEFAULT '{}'::jsonb,
+-    expected_fields   JSONB NOT NULL DEFAULT '{}'::jsonb,
+-    actor             VARCHAR(100) NOT NULL,
+-    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_warehouse
+-    ON shipyard_label_mismatches (warehouse_id, created_at);
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_manufacturer
+-    ON shipyard_label_mismatches (manufacturer_name, created_at);
+-
+ -- mig 101: exception outbound (异常出库, D-31). Three NOT NULL photo columns keep
+ -- "release without physical evidence" impossible; stock still leaves once for
+ -- the whole ticket through the normal confirmation path.
+@@ -3658,13 +3494,9 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_order
+ CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_warehouse
+     ON shipyard_outbound_handovers (warehouse_id, created_at);
+ 
+--- mig 106: rejected-quantity quarantine (不合格隔离待检, B66 / D-37, D-38).
+--- The rejected share of an arrival becomes its own ticket in `QUARANTINED`
+--- state and moves to a `QUARANTINE` zone; the allocation candidates only accept
+--- IN_STOCK/PARTIAL, so quarantined stock cannot ship by accident.
+--- NOTE: cargo tickets have no warehouse column (the warehouse hangs off the
+--- manifest), so the partial index is keyed by the bin of the quarantine zone.
+-
++-- The old quarantine ticket columns and index were removed by B117/mig 112.
++-- The QUARANTINED status value itself is deliberately still accepted until
++-- B118 clears legacy rows and migration 113 closes the status check.
+ DO $$
+ BEGIN
+     ALTER TABLE shipyard_cargo_tickets
+@@ -3677,94 +3509,6 @@ BEGIN
+         ));
+ END $$;
+ 
+-ALTER TABLE shipyard_cargo_tickets
+-    ADD COLUMN IF NOT EXISTS quarantined_at TIMESTAMPTZ,
+-    ADD COLUMN IF NOT EXISTS quarantine_reason VARCHAR(500);
+-
+-DO $$
+-BEGIN
+-    IF NOT EXISTS (
+-        SELECT 1 FROM pg_constraint
+-         WHERE conname = 'shipyard_cargo_ticket_quarantine_reason'
+-    ) THEN
+-        ALTER TABLE shipyard_cargo_tickets
+-            ADD CONSTRAINT shipyard_cargo_ticket_quarantine_reason
+-            CHECK (
+-                quarantine_reason IS NULL
+-                OR btrim(quarantine_reason) <> ''
+-            );
+-    END IF;
+-END $$;
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_quarantine
+-    ON shipyard_cargo_tickets (assigned_bin_id, created_at)
+-    WHERE status = 'QUARANTINED';
+-
+--- D-37: 差异单处置第四个值——隔离待检。
+-DO $$
+-BEGIN
+-    ALTER TABLE shipyard_receipt_exceptions
+-        DROP CONSTRAINT IF EXISTS shipyard_receipt_exception_resolution;
+-    ALTER TABLE shipyard_receipt_exceptions
+-        ADD CONSTRAINT shipyard_receipt_exception_resolution
+-        CHECK (resolution IS NULL
+-               OR resolution IN ('REPLENISHED', 'ACCEPTED', 'RETURNED',
+-                                 'ADJUSTED', 'QUARANTINED'));
+-END $$;
+-
+-COMMENT ON COLUMN shipyard_cargo_tickets.quarantined_at IS
+-    'D-38：进入隔离的时刻；质检合格回库时清空';
+-COMMENT ON COLUMN shipyard_cargo_tickets.quarantine_reason IS
+-    'D-38：不合格原因，两个出口都保留作历史';
+-COMMENT ON INDEX ix_shipyard_cargo_ticket_quarantine IS
+-    'D-38：隔离列表（票表无 warehouse_id，按隔离区 bin 走）';
+-
+--- mig 107: record label mismatches at recognition time (识别阶段即记错件,
+--- B70 / D-47). A mismatch that blocks the pallet at OCR now leaves one row
+--- with the photo and recognition that produced it; one photo records at most
+--- one row (partial unique index), and historical rows keep NULL photo_id.
+--- No receipt sequence is added: the timeline is matched by timestamp.
+-
+-ALTER TABLE shipyard_label_mismatches
+-    ADD COLUMN IF NOT EXISTS photo_id UUID,
+-    ADD COLUMN IF NOT EXISTS recognition_id UUID;
+-
+-DO $$
+-BEGIN
+-    IF NOT EXISTS (
+-        SELECT 1 FROM pg_constraint
+-         WHERE conname = 'shipyard_label_mismatches_photo_id_fkey'
+-    ) THEN
+-        ALTER TABLE shipyard_label_mismatches
+-            ADD CONSTRAINT shipyard_label_mismatches_photo_id_fkey
+-            FOREIGN KEY (photo_id) REFERENCES shipyard_photos(photo_id)
+-            ON DELETE RESTRICT;
+-    END IF;
+-    IF NOT EXISTS (
+-        SELECT 1 FROM pg_constraint
+-         WHERE conname = 'shipyard_label_mismatches_recognition_id_fkey'
+-    ) THEN
+-        ALTER TABLE shipyard_label_mismatches
+-            ADD CONSTRAINT shipyard_label_mismatches_recognition_id_fkey
+-            FOREIGN KEY (recognition_id)
+-            REFERENCES shipyard_label_recognitions(recognition_id);
+-    END IF;
+-END $$;
+-
+-CREATE UNIQUE INDEX IF NOT EXISTS uq_shipyard_label_mismatch_photo
+-    ON shipyard_label_mismatches (photo_id)
+-    WHERE photo_id IS NOT NULL;
+-
+-CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_ticket
+-    ON shipyard_label_mismatches (ticket_id, created_at);
+-
+-COMMENT ON COLUMN shipyard_label_mismatches.photo_id IS
+-    'D-47：触发错件的吊牌照片；历史行可为 NULL';
+-COMMENT ON COLUMN shipyard_label_mismatches.recognition_id IS
+-    'D-47：产生本次比对的识别记录';
+-COMMENT ON INDEX uq_shipyard_label_mismatch_photo IS
+-    'D-47：同一张照片只记一条错件（部分唯一索引）';
+-
+ -- mig 109: inbound stage 1 scan batches and unassigned pallet registration
+ -- (B101). A receipt batch is MANIFEST-linked or NO_TICKET; scan pallets hold
+ -- actual quantity, quality, suffix and an optional physical bin without

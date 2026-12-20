@@ -1,0 +1,75 @@
+=== migration 112 apply log (B117) ===
+--- sentry_test run1 ---
+SET
+SET
+BEGIN
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP INDEX
+NOTICE:  table "shipyard_receipt_exception_lines" does not exist, skipping
+NOTICE:  table "shipyard_receipt_exceptions" does not exist, skipping
+NOTICE:  table "shipyard_ticket_splits" does not exist, skipping
+NOTICE:  table "shipyard_acceptance_sheets" does not exist, skipping
+NOTICE:  table "shipyard_label_mismatches" does not exist, skipping
+NOTICE:  index "ix_shipyard_cargo_ticket_quarantine" does not exist, skipping
+ALTER TABLE
+NOTICE:  constraint "uq_shipyard_cargo_ticket_line_part" of relation "shipyard_cargo_tickets" does not exist, skipping
+ALTER TABLE
+NOTICE:  constraint "shipyard_cargo_tickets_split_from_ticket_id_fkey" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  constraint "shipyard_cargo_ticket_quarantine_reason" of relation "shipyard_cargo_tickets" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "part_index" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "split_from_ticket_id" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "quarantined_at" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "quarantine_reason" of relation "shipyard_cargo_tickets" does not exist, skipping
+COMMIT
+exit=0
+--- sentry_test run2 ---
+SET
+NOTICE:  table "shipyard_receipt_exception_lines" does not exist, skipping
+NOTICE:  table "shipyard_receipt_exceptions" does not exist, skipping
+NOTICE:  table "shipyard_ticket_splits" does not exist, skipping
+NOTICE:  table "shipyard_acceptance_sheets" does not exist, skipping
+NOTICE:  table "shipyard_label_mismatches" does not exist, skipping
+NOTICE:  index "ix_shipyard_cargo_ticket_quarantine" does not exist, skipping
+SET
+BEGIN
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP INDEX
+ALTER TABLE
+NOTICE:  constraint "uq_shipyard_cargo_ticket_line_part" of relation "shipyard_cargo_tickets" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+NOTICE:  constraint "shipyard_cargo_tickets_split_from_ticket_id_fkey" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  constraint "shipyard_cargo_ticket_quarantine_reason" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "part_index" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "split_from_ticket_id" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "quarantined_at" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "quarantine_reason" of relation "shipyard_cargo_tickets" does not exist, skipping
+COMMIT
+exit=0
+--- sentry run1 ---
+SET
+SET
+BEGIN
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP INDEX
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+COMMIT
+exit=0

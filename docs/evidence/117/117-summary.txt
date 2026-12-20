@@ -1,0 +1,38 @@
+B117 旧入库表/列清理迁移 — 执行证据摘要
+
+代码提交：f45d33f refactor(shipyard): 删除旧入库表列并清理迁移引用（B117）
+计划：docs/协作/计划/plans/117-B-legacy-schema-cleanup.md
+迁移：112
+
+一、范围
+- 新增迁移 112：按外键顺序删除 shipyard_receipt_exception_lines、shipyard_receipt_exceptions、
+  shipyard_ticket_splits、shipyard_acceptance_sheets、shipyard_label_mismatches；删除票货旧列
+  part_index / split_from_ticket_id / quarantined_at / quarantine_reason 及其索引/约束；全部 IF EXISTS。
+- 迁移 112 未恢复 uq_shipyard_cargo_ticket_line、未改写旧父子票数据；QUARANTINED 状态检查值保留，
+  按任务书首段留 B118 清空旧业务数据后由迁移 113 收口。
+- db/schema.sql 同步移除上述旧表、旧列、旧索引与旧迁移追加块；全新库直建不再出现旧结构。
+- report_service.quality_report 移除 shipyard_label_mismatches 读取与 label_mismatch_count 字段。
+- 测试与夹具：conftest truncate 清单移除旧表；扫描登记无写入表清单移除旧表；报表测试移除旧错件
+  注入与迁移 096 历史结构断言；删除迁移 082 中“一行只能一票”的失效唯一约束断言；新增迁移 112
+  幂等/删除断言与 schema.sql 负向断言。
+- 未改接口、前端、小程序、STATUS.md、台账；未写 B118 数据清空脚本；未推送。
+
+二、验证（原始输出见同目录文件）
+- 编译：117-compile.log = compile_exit=0。
+- 定向：117-targeted.log = 34 passed in 16.49s（报表、扫描登记、迁移 112、迁移 082）。
+- 全量：117-gate.log = 3388 passed, 59 skipped, 11 warnings in 390.65s；基线为 B114 的 3388/59。
+  净变化：删除 1 个旧结构迁移断言 + 1 个旧唯一约束断言，新增 2 个迁移 112 断言。
+- 迁移：117-migration.log 记录 sentry_test 连跑两次均 exit=0、sentry 应用一次 exit=0。
+- 迁移前后：117-migration-before.txt / 117-migration-after.txt 显示旧表与旧列/索引/约束均不存在，
+  当前流程八张表行数在迁移前后逐项一致（例如 cargo_tickets=26、receipts=10、manifests=20）。
+- 空库 schema.sql 直建：117-schema-build.log 显示 schema_exit=0、最终 97 张表，五张旧表及旧列/
+  索引/约束均不存在，当前入库表均存在；临时库已删除。
+- 范围：117-scope.txt 显示 api/services、api/routes、api/schemas、api/constants.py、db/schema.sql
+  无旧结构引用；旧名仅余历史迁移、b117 负向测试及两处未改的 E2E 备份统计脚本。
+- diff：117-diff.patch。
+
+三、边界与遗留
+- 旧表数据随迁移删除，当前业务表数据未删除或重建。
+- miniprogram/e2e/run.ps1:34 与 tools/e2e_ui/run.ps1:46 仍统计旧表；任务书禁止改小程序/前端，
+  本批未动，这两处需对应前端工位或后续批次改为新表清单。
+- 未推送。

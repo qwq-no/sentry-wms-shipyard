@@ -1,0 +1,27 @@
+=== empty schema build check (B117) ===
+--- create database sentry_schema_check_117 ---
+createdb_exit=0
+--- apply db/schema.sql ---
+NOTICE:  extension "pgcrypto" already exists, skipping
+NOTICE:  constraint "shipyard_project_binding_no_overlap" of relation "shipyard_project_bindings" does not exist, skipping
+NOTICE:  constraint "shipyard_zone_ship_primary_no_overlap" of relation "shipyard_zone_ship_mappings" does not exist, skipping
+NOTICE:  constraint "shipyard_zone_ship_bin_no_overlap" of relation "shipyard_zone_ship_mappings" does not exist, skipping
+NOTICE:  constraint "shipyard_cargo_ticket_received_not_over_declared" of relation "shipyard_cargo_tickets" does not exist, skipping
+NOTICE:  column "material_code" of relation "shipyard_inbound_lines" already exists, skipping
+NOTICE:  constraint "shipyard_photo_purged_state" of relation "shipyard_photos" does not exist, skipping
+NOTICE:  trigger "shipyard_photos_append_only" for relation "shipyard_photos" does not exist, skipping
+NOTICE:  constraint "shipyard_photo_anchor" of relation "shipyard_photos" does not exist, skipping
+NOTICE:  trigger "shipyard_photos_outbound_anchor" for relation "shipyard_photos" does not exist, skipping
+NOTICE:  trigger "shipyard_photos_receipt_batch" for relation "shipyard_photos" does not exist, skipping
+NOTICE:  constraint "shipyard_inbound_scan_allocation_type" of relation "shipyard_inbound_scan_pallets" does not exist, skipping
+NOTICE:  constraint "shipyard_inbound_exceptions_audit_log_id_fkey" of relation "shipyard_inbound_exceptions" does not exist, skipping
+schema_exit=0
+--- verify legacy absent and current present ---
+present_table.shipyard_cargo_tickets
+present_table.shipyard_inbound_exceptions
+present_table.shipyard_inbound_scan_pallets
+present_table.shipyard_receipt_batches
+present_table.shipyard_receipts
+table_count=97
+verify_exit=0
+dropdb_exit=0

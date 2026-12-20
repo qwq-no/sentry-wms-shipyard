@@ -1,0 +1,104 @@
+=== B117 scope audit ===
+--- changed files ---
+ M api/services/shipyard/report_service.py
+ M api/tests/conftest.py
+ M api/tests/shipyard/test_inbound_scan_registration.py
+ M api/tests/shipyard/test_report_endpoints.py
+ M api/tests/test_082_shipyard_core_migration.py
+ M db/schema.sql
+?? api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py
+?? db/migrations/112_shipyard_legacy_schema_cleanup.sql
+?? docs/evidence/117/
+--- application code old-schema references (expected none) ---
+(no matches)
+--- remaining code/test references ---
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:17:"shipyard_acceptance_sheets",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:18:"shipyard_receipt_exceptions",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:19:"shipyard_receipt_exception_lines",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:20:"shipyard_label_mismatches",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:21:"shipyard_ticket_splits",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:24:"part_index",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:25:"split_from_ticket_id",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:26:"quarantined_at",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:27:"quarantine_reason",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:30:"ix_shipyard_cargo_ticket_quarantine",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:31:"uq_shipyard_cargo_ticket_line_part",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:34:"uq_shipyard_cargo_ticket_line_part",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:35:"shipyard_cargo_tickets_split_from_ticket_id_fkey",
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py:36:"shipyard_cargo_ticket_quarantine_reason",
+db\migrations\091_shipyard_acceptance_sheets.sql:15:CREATE TABLE IF NOT EXISTS shipyard_acceptance_sheets (
+db\migrations\091_shipyard_acceptance_sheets.sql:49:ON shipyard_acceptance_sheets (warehouse_id, created_at);
+db\migrations\091_shipyard_acceptance_sheets.sql:52:ON shipyard_acceptance_sheets (manifest_id);
+db\migrations\091_shipyard_acceptance_sheets.sql:55:ON shipyard_acceptance_sheets (warehouse_id, file_sha256);
+db\migrations\095_shipyard_receipt_exceptions.sql:16:CREATE TABLE IF NOT EXISTS shipyard_receipt_exceptions (
+db\migrations\095_shipyard_receipt_exceptions.sql:41:ON shipyard_receipt_exceptions (warehouse_id, status, created_at);
+db\migrations\095_shipyard_receipt_exceptions.sql:43:CREATE TABLE IF NOT EXISTS shipyard_receipt_exception_lines (
+db\migrations\095_shipyard_receipt_exceptions.sql:46:REFERENCES shipyard_receipt_exceptions(exception_id)
+db\migrations\095_shipyard_receipt_exceptions.sql:69:ON shipyard_receipt_exception_lines (
+db\migrations\095_shipyard_receipt_exceptions.sql:79:ON shipyard_receipt_exception_lines (exception_id, line_kind);
+db\migrations\096_shipyard_reports_label_mismatches.sql:18:ALTER TABLE shipyard_receipt_exception_lines
+db\migrations\096_shipyard_reports_label_mismatches.sql:22:CREATE TABLE IF NOT EXISTS shipyard_label_mismatches (
+db\migrations\096_shipyard_reports_label_mismatches.sql:38:ON shipyard_label_mismatches (warehouse_id, created_at);
+db\migrations\096_shipyard_reports_label_mismatches.sql:41:ON shipyard_label_mismatches (manufacturer_name, created_at);
+db\migrations\097_shipyard_ticket_splits.sql:7:-- (inbound_line_id, part_index); part_index starts at 1 for the original
+db\migrations\097_shipyard_ticket_splits.sql:21:ADD COLUMN IF NOT EXISTS part_index INT NOT NULL DEFAULT 1,
+db\migrations\097_shipyard_ticket_splits.sql:22:ADD COLUMN IF NOT EXISTS split_from_ticket_id UUID
+db\migrations\097_shipyard_ticket_splits.sql:30:WHERE conname = 'uq_shipyard_cargo_ticket_line_part'
+db\migrations\097_shipyard_ticket_splits.sql:34:ADD CONSTRAINT uq_shipyard_cargo_ticket_line_part
+db\migrations\097_shipyard_ticket_splits.sql:35:UNIQUE (inbound_line_id, part_index);
+db\migrations\097_shipyard_ticket_splits.sql:39:CREATE TABLE IF NOT EXISTS shipyard_ticket_splits (
+db\migrations\097_shipyard_ticket_splits.sql:59:ON shipyard_ticket_splits (source_ticket_id, split_at);
+db\migrations\097_shipyard_ticket_splits.sql:62:ON shipyard_ticket_splits (warehouse_id, split_at);
+db\migrations\106_shipyard_quarantine.sql:7:-- (new part_index, split_from_ticket_id, SUM(declared) conserved).
+db\migrations\106_shipyard_quarantine.sql:16:--   2. two audit columns: when it was quarantined and why. ``quarantined_at``
+db\migrations\106_shipyard_quarantine.sql:18:--      ``quarantine_reason`` is kept as history in both exits;
+db\migrations\106_shipyard_quarantine.sql:24:--   4. shipyard_receipt_exceptions.resolution gains 'QUARANTINED' (D-37: the
+db\migrations\106_shipyard_quarantine.sql:55:ADD COLUMN IF NOT EXISTS quarantined_at TIMESTAMPTZ,
+db\migrations\106_shipyard_quarantine.sql:56:ADD COLUMN IF NOT EXISTS quarantine_reason VARCHAR(500);
+db\migrations\106_shipyard_quarantine.sql:62:WHERE conname = 'shipyard_cargo_ticket_quarantine_reason'
+db\migrations\106_shipyard_quarantine.sql:65:ADD CONSTRAINT shipyard_cargo_ticket_quarantine_reason
+db\migrations\106_shipyard_quarantine.sql:67:quarantine_reason IS NULL
+db\migrations\106_shipyard_quarantine.sql:68:OR btrim(quarantine_reason) <> ''
+db\migrations\106_shipyard_quarantine.sql:75:CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_quarantine
+db\migrations\106_shipyard_quarantine.sql:83:ALTER TABLE shipyard_receipt_exceptions
+db\migrations\106_shipyard_quarantine.sql:85:ALTER TABLE shipyard_receipt_exceptions
+db\migrations\106_shipyard_quarantine.sql:92:COMMENT ON COLUMN shipyard_cargo_tickets.quarantined_at IS
+db\migrations\106_shipyard_quarantine.sql:94:COMMENT ON COLUMN shipyard_cargo_tickets.quarantine_reason IS
+db\migrations\106_shipyard_quarantine.sql:96:COMMENT ON INDEX ix_shipyard_cargo_ticket_quarantine IS
+db\migrations\107_shipyard_label_mismatch_recognition.sql:31:ALTER TABLE shipyard_label_mismatches
+db\migrations\107_shipyard_label_mismatch_recognition.sql:39:WHERE conname = 'shipyard_label_mismatches_photo_id_fkey'
+db\migrations\107_shipyard_label_mismatch_recognition.sql:41:ALTER TABLE shipyard_label_mismatches
+db\migrations\107_shipyard_label_mismatch_recognition.sql:42:ADD CONSTRAINT shipyard_label_mismatches_photo_id_fkey
+db\migrations\107_shipyard_label_mismatch_recognition.sql:48:WHERE conname = 'shipyard_label_mismatches_recognition_id_fkey'
+db\migrations\107_shipyard_label_mismatch_recognition.sql:50:ALTER TABLE shipyard_label_mismatches
+db\migrations\107_shipyard_label_mismatch_recognition.sql:51:ADD CONSTRAINT shipyard_label_mismatches_recognition_id_fkey
+db\migrations\107_shipyard_label_mismatch_recognition.sql:58:ON shipyard_label_mismatches (photo_id)
+db\migrations\107_shipyard_label_mismatch_recognition.sql:62:ON shipyard_label_mismatches (ticket_id, created_at);
+db\migrations\107_shipyard_label_mismatch_recognition.sql:64:COMMENT ON COLUMN shipyard_label_mismatches.photo_id IS
+db\migrations\107_shipyard_label_mismatch_recognition.sql:66:COMMENT ON COLUMN shipyard_label_mismatches.recognition_id IS
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:22:DROP TABLE IF EXISTS shipyard_receipt_exception_lines;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:23:DROP TABLE IF EXISTS shipyard_receipt_exceptions;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:24:DROP TABLE IF EXISTS shipyard_ticket_splits;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:25:DROP TABLE IF EXISTS shipyard_acceptance_sheets;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:26:DROP TABLE IF EXISTS shipyard_label_mismatches;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:29:DROP INDEX IF EXISTS ix_shipyard_cargo_ticket_quarantine;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:32:DROP CONSTRAINT IF EXISTS uq_shipyard_cargo_ticket_line_part;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:34:DROP CONSTRAINT IF EXISTS shipyard_cargo_tickets_split_from_ticket_id_fkey;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:36:DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_quarantine_reason;
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:39:DROP COLUMN IF EXISTS part_index,
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:40:DROP COLUMN IF EXISTS split_from_ticket_id,
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:41:DROP COLUMN IF EXISTS quarantined_at,
+db\migrations\112_shipyard_legacy_schema_cleanup.sql:42:DROP COLUMN IF EXISTS quarantine_reason;
+miniprogram\e2e\run.ps1:34:UNION ALL SELECT 'shipyard_label_mismatches=' || count(*) FROM shipyard_label_mismatches
+tools\e2e_ui\run.ps1:46:UNION ALL SELECT 'ticket_splits=' || count(*) FROM shipyard_ticket_splits
+--- files containing legacy refs (summary) ---
+api\tests\test_112_shipyard_legacy_schema_cleanup_migration.py
+db\migrations\091_shipyard_acceptance_sheets.sql
+db\migrations\095_shipyard_receipt_exceptions.sql
+db\migrations\096_shipyard_reports_label_mismatches.sql
+db\migrations\097_shipyard_ticket_splits.sql
+db\migrations\106_shipyard_quarantine.sql
+db\migrations\107_shipyard_label_mismatch_recognition.sql
+db\migrations\112_shipyard_legacy_schema_cleanup.sql
+miniprogram\e2e\run.ps1
+tools\e2e_ui\run.ps1
