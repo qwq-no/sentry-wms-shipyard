@@ -1,0 +1,44 @@
+{
+  "status": "passed",
+  "api": "http://127.0.0.1:40601/api",
+  "run_id": "2602F6D97B",
+  "ship_no": "HE2E2602F6",
+  "steps": [
+    "管理员通过真实 HTTP 登录",
+    "创建船号绑定和唯一存放区域",
+    "导入并确认到货清单，生成两张托盘任务",
+    "两段式扫描、分配、整票入账；重复最终入账仍只落账一次，库存 4.000",
+    "导入并确认正式出库清单，生成整票任务",
+    "角色权限和跨仓库隔离通过",
+    "OCR 失败仍保留原图和 FAILED 记录，且不能核销",
+    "错误物料编码/品名/规格被 OCR 规则定位并拒绝核销",
+    "第一托 OCR 漏读后缀，返回剩余托盘供现场补选",
+    "第二托 OCR 一次匹配，无额外输入",
+    "缺托和复用照片被拦截；50 请求/10 并发核销只扣库一次",
+    "50 请求/10 并发装车只写一次，整单进入 LOADED",
+    "后台重新查询出库单，状态和装车备注同步",
+    "原图证据可重新读取，水印已烧入且尺寸不变",
+    "库存流水、照片/OCR 归属和单据状态不变量通过"
+  ],
+  "order_status": "LOADED",
+  "on_hand_quantity": "0.000",
+  "confirmation_id": "ad6d81a0-f840-4bc4-b318-001759eed58e",
+  "database": {
+    "on_hand_quantity": "0.000",
+    "ticket_status": "OUTBOUND",
+    "confirmation_pallets": 2,
+    "recognition_links": 2,
+    "photo_links": 2,
+    "outbound_ledger_count": 1,
+    "outbound_delta": "-4.000"
+  },
+  "invariants": {
+    "passed": true,
+    "violations": {},
+    "ticket_count": 1,
+    "ledger_count": 2,
+    "confirmation_count": 1,
+    "confirmation_pallet_count": 2
+  },
+  "ocr": "deterministic stub (no public credential configured)"
+}

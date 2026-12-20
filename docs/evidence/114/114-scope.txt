@@ -1,0 +1,88 @@
+# B114 working-tree changes (api only)
+ M api/constants.py
+ M api/routes/shipyard/__init__.py
+ D api/routes/shipyard/acceptance.py
+ M api/routes/shipyard/inventory.py
+ D api/routes/shipyard/quarantine.py
+ D api/routes/shipyard/receipt_exceptions.py
+ M api/routes/shipyard/receipts.py
+ M api/routes/shipyard/reports.py
+ M api/schemas/shipyard.py
+ M api/schemas/zones.py
+ D api/services/shipyard/acceptance_parser.py
+ D api/services/shipyard/acceptance_sheet_service.py
+ M api/services/shipyard/errors.py
+ M api/services/shipyard/inbound_exception_service.py
+ M api/services/shipyard/inbound_finalization_service.py
+ M api/services/shipyard/inbound_ticket_status_service.py
+ M api/services/shipyard/inventory_query_service.py
+ D api/services/shipyard/label_mismatch_service.py
+ M api/services/shipyard/manifest_service.py
+ D api/services/shipyard/pallet_plan_service.py
+ D api/services/shipyard/quarantine_service.py
+ D api/services/shipyard/receipt_exception_service.py
+ D api/services/shipyard/receipt_service.py
+ M api/services/shipyard/report_service.py
+ D api/services/shipyard/ticket_split_service.py
+ M api/services/shipyard/workbench_service.py
+ M api/tests/conftest.py
+ M api/tests/e2e_shipyard_http.py
+ M api/tests/shipyard/helpers.py
+ D api/tests/shipyard/test_acceptance_differences.py
+ D api/tests/shipyard/test_acceptance_parser.py
+ M api/tests/shipyard/test_inbound_exceptions.py
+ D api/tests/shipyard/test_inbound_pallet_plan.py
+ M api/tests/shipyard/test_inbound_scan_registration.py
+ M api/tests/shipyard/test_inbound_ticket_status.py
+ D api/tests/shipyard/test_label_mismatch_recognition.py
+ M api/tests/shipyard/test_outbound_exception.py
+ M api/tests/shipyard/test_outbound_handovers.py
+ M api/tests/shipyard/test_outbound_reversals.py
+ M api/tests/shipyard/test_outbound_unload.py
+ M api/tests/shipyard/test_photo_finish.py
+ M api/tests/shipyard/test_photo_governance.py
+ D api/tests/shipyard/test_quarantine.py
+ D api/tests/shipyard/test_receipt_exceptions.py
+ M api/tests/shipyard/test_report_endpoints.py
+ D api/tests/shipyard/test_shipyard_acceptance_sheets.py
+ M api/tests/shipyard/test_shipyard_counts.py
+ M api/tests/shipyard/test_shipyard_formal_outbound.py
+ D api/tests/shipyard/test_shipyard_label_ocr_workflow.py
+ D api/tests/shipyard/test_shipyard_receipts.py
+ M api/tests/shipyard/test_shipyard_roles.py
+ M api/tests/shipyard/test_ticket_active_task.py
+ D api/tests/shipyard/test_ticket_manual_split.py
+ D api/tests/shipyard/test_ticket_split.py
+ M api/tests/shipyard/test_workbench_summary.py
+ D api/tests/test_091_shipyard_acceptance_migration.py
+ D api/tests/test_095_shipyard_receipt_exceptions_migration.py
+ D api/tests/test_097_ticket_split_migration.py
+?? api/services/shipyard/photo_service.py
+?? api/services/shipyard/ticket_context_service.py
+?? api/tests/shipyard/test_legacy_inbound_removed.py
+
+# Retired legacy identifiers still found in api (expected: migration-096 history test only)
+api/tests/shipyard/test_report_endpoints.py:630:               AND table_name = 'shipyard_receipt_exception_lines'
+
+# Old route declarations under api/routes (expected: none)
+(none)
+
+# Old route paths referenced in api (expected: negative 404 tests only)
+api/tests/shipyard/test_legacy_inbound_removed.py:11:    ("POST", "/api/shipyard/inbound/acceptance-sheets"),
+api/tests/shipyard/test_legacy_inbound_removed.py:12:    ("GET", "/api/shipyard/inbound/acceptance-sheets"),
+api/tests/shipyard/test_legacy_inbound_removed.py:13:    ("GET", f"/api/shipyard/inbound/acceptance-sheets/{uuid.uuid4()}"),
+api/tests/shipyard/test_legacy_inbound_removed.py:14:    ("GET", f"/api/shipyard/inbound/acceptance-sheets/{uuid.uuid4()}/file"),
+api/tests/shipyard/test_legacy_inbound_removed.py:15:    ("PATCH", f"/api/shipyard/inbound/acceptance-sheets/{uuid.uuid4()}"),
+api/tests/shipyard/test_legacy_inbound_removed.py:16:    ("GET", f"/api/shipyard/inbound/acceptance-sheets/{uuid.uuid4()}/differences"),
+api/tests/shipyard/test_legacy_inbound_removed.py:17:    ("GET", "/api/shipyard/inbound/receipt-exceptions"),
+api/tests/shipyard/test_legacy_inbound_removed.py:18:    ("GET", f"/api/shipyard/inbound/receipt-exceptions/{uuid.uuid4()}"),
+api/tests/shipyard/test_legacy_inbound_removed.py:19:    ("POST", f"/api/shipyard/inbound/receipt-exceptions/{uuid.uuid4()}/close"),
+api/tests/shipyard/test_legacy_inbound_removed.py:22:        f"/api/shipyard/inbound/receipt-exceptions/{uuid.uuid4()}"
+api/tests/shipyard/test_legacy_inbound_removed.py:25:    ("POST", "/api/shipyard/inbound/receipt-exceptions/backfill"),
+api/tests/shipyard/test_legacy_inbound_removed.py:26:    ("POST", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/label-recognition"),
+api/tests/shipyard/test_legacy_inbound_removed.py:27:    ("POST", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/receipts"),
+api/tests/shipyard/test_legacy_inbound_removed.py:28:    ("PUT", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/pallet-plan"),
+api/tests/shipyard/test_legacy_inbound_removed.py:29:    ("PUT", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/shortage"),
+api/tests/shipyard/test_legacy_inbound_removed.py:30:    ("POST", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/quarantine"),
+api/tests/shipyard/test_legacy_inbound_removed.py:31:    ("POST", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/quarantine/release"),
+api/tests/shipyard/test_legacy_inbound_removed.py:32:    ("POST", f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/split"),

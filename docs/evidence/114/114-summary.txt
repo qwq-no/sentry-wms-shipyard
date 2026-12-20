@@ -1,0 +1,35 @@
+B114 旧入库机制下线 — 执行证据摘要
+
+代码提交：c1e2843 refactor(shipyard): 下线旧入库机制并清理横向旧引用（B114）
+计划：docs/协作/计划/plans/114-B-retire-legacy-inbound.md
+迁移：无
+
+一、范围
+- 删除旧路由：acceptance / quarantine / receipt_exceptions；receipts 仅保留 GET /photos/<id>。
+- 删除旧服务/解析器：acceptance_parser、acceptance_sheet_service、receipt_exception_service、
+  quarantine_service、ticket_split_service、pallet_plan_service、label_mismatch_service、receipt_service。
+- 保留并抽出：ticket_context_service（移库仍用 get_ticket_context）、photo_service（照片下载仍用 get_photo）。
+- 删除旧请求 schema、常量、错误类和审计动作；zones 不再接受 QUARANTINE。
+- 工作台：移除 open_receipt_exceptions / quarantined_tickets，新增 open_inbound_exceptions（新异常表 OPEN 数），
+  open_exception_total = open_inbound_exceptions + active_reversals。
+- 报表：移除 GET /reports/exception-aging；receiving_summary.open_exception_count 改统计新异常表 OPEN 数。
+- 票货/清单/库存/最终入账/无票候选不再判断旧拆票、旧隔离票或旧字段。
+- 删除 14 个旧功能/旧结构迁移测试文件；跨领域测试改用两段式 helper 造数；
+  新增旧路由 404 与 QUARANTINE 区类型拒绝断言。
+- 未改前端/小程序/STATUS.md/台账；未写迁移；未改旧表结构。
+
+二、验证（原始输出见同目录文件）
+- 编译：114-compile.log = compile_ok。
+- 定向：114-targeted.log = 217 passed in 77.84s。
+- 全量：114-gate.log = 3388 passed, 59 skipped, 11 warnings in 418.78s。
+  基线为 3524/59；减少来自按要求删除的旧功能/迁移测试，新增断言已包含在定向与全量中。
+- HTTP E2E：114-e2e.json = status passed（两段式入账 + 出库全链路）。
+- 范围复核：114-scope.txt。旧模块/旧字段/旧表引用仅余 test_report_endpoints.py 中迁移 096 的
+  历史结构断言（迁移历史测试，按任务口径保留待 B117）；旧路由路径仅余 test_legacy_inbound_removed.py
+  中的 404 负向断言，api/routes 下已无旧路由声明。
+- diff：114-diff.patch。
+
+三、边界
+- 旧表 shipyard_ticket_splits / shipyard_receipt_exceptions / shipyard_receipt_exception_lines /
+  shipyard_acceptance_sheets 及旧列仍留在数据库与迁移历史，删除另行 B117。
+- 未推送。
