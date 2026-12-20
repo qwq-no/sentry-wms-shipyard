@@ -1,0 +1,12 @@
+任务：118-M-e2e-backup-old-table
+范围：miniprogram/e2e/run.ps1 与 docs/evidence/118/
+改动：Get-KeyCounts 删除 shipyard_label_mismatches 计数行；其余计数与 pg_dump/pg_restore 比较逻辑未改。
+未改：业务页面、单测、工具函数、后端、管理端、迁移、STATUS.md、台账、任务书。
+验证：PowerShell ParseFile 0 errors；miniprogram/** git grep 旧表名无匹配；剩余 13 张计数表只读核对无缺失，旧表不存在；单测 104/104 通过。
+E2E：本批不运行写库 E2E，未备份/还原数据库；由计划在 118/119 验收后统一跑。
+工作树（本批路径）：
+ M miniprogram/e2e/run.ps1
+?? docs/evidence/118/
+diff stat：
+ miniprogram/e2e/run.ps1 | 1 -
+ 1 file changed, 1 deletion(-)

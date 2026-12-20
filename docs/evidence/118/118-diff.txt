@@ -1,0 +1,12 @@
+diff --git a/miniprogram/e2e/run.ps1 b/miniprogram/e2e/run.ps1
+index d5c5e3f..ddba525 100644
+--- a/miniprogram/e2e/run.ps1
++++ b/miniprogram/e2e/run.ps1
+@@ -31,7 +31,6 @@ UNION ALL SELECT 'shipyard_pallet_units=' || count(*) FROM shipyard_pallet_units
+ UNION ALL SELECT 'shipyard_receipts=' || count(*) FROM shipyard_receipts
+ UNION ALL SELECT 'shipyard_photos=' || count(*) FROM shipyard_photos
+ UNION ALL SELECT 'shipyard_label_recognitions=' || count(*) FROM shipyard_label_recognitions
+-UNION ALL SELECT 'shipyard_label_mismatches=' || count(*) FROM shipyard_label_mismatches
+ UNION ALL SELECT 'shipyard_outbound_orders=' || count(*) FROM shipyard_outbound_orders
+ UNION ALL SELECT 'shipyard_outbound_tasks=' || count(*) FROM shipyard_outbound_tasks
+ UNION ALL SELECT 'shipyard_outbound_confirmations=' || count(*) FROM shipyard_outbound_confirmations
