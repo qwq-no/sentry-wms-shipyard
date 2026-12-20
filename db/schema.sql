@@ -2365,6 +2365,7 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
     temporary_since         TIMESTAMPTZ,
     temporary_reason        VARCHAR(500),
     CONSTRAINT uq_shipyard_cargo_ticket_no UNIQUE (ticket_no),
+    CONSTRAINT uq_shipyard_cargo_ticket_line UNIQUE (inbound_line_id),
     CONSTRAINT uq_shipyard_cargo_ticket_lot UNIQUE (stock_lot_number),
     CONSTRAINT shipyard_cargo_ticket_declared_quantity
         CHECK (declared_quantity > 0),
@@ -3493,21 +3494,6 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_order
 
 CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_warehouse
     ON shipyard_outbound_handovers (warehouse_id, created_at);
-
--- The old quarantine ticket columns and index were removed by B117/mig 112.
--- The QUARANTINED status value itself is deliberately still accepted until
--- B118 clears legacy rows and migration 113 closes the status check.
-DO $$
-BEGIN
-    ALTER TABLE shipyard_cargo_tickets
-        DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_status;
-    ALTER TABLE shipyard_cargo_tickets
-        ADD CONSTRAINT shipyard_cargo_ticket_status
-        CHECK (status IN (
-            'EXPECTED', 'PARTIAL', 'IN_STOCK', 'ALLOCATED', 'OUTBOUND',
-            'CANCELLED', 'EXCEPTION', 'QUARANTINED'
-        ));
-END $$;
 
 -- mig 109: inbound stage 1 scan batches and unassigned pallet registration
 -- (B101). A receipt batch is MANIFEST-linked or NO_TICKET; scan pallets hold
