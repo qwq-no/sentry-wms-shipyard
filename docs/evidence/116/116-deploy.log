@@ -1,0 +1,7 @@
+F116 deploy check
+- docker compose build admin
+- docker compose up -d --no-deps admin
+- 8090 / -> assets/index-cK84zGSA.js, assets/index-WgMcM8zw.css
+- 8090 downloaded bytes SHA256 match admin/dist
+  js  D6B49CBE892B5E0B09650812663CC8CF58872AD57C0CA81302BBB53168D8CDD1
+  css F1AF51F6D07015897CB711EB5CFACE450D08A557802D848FD8A0407C6C21CF89

@@ -1,0 +1,43 @@
+F116 管理端旧入库入口与旧统计下线（管理端前端）
+代码提交：e55ce4e refactor(admin): 下线旧入库入口与旧统计（F116）
+
+范围
+- 删除 ShipyardAcceptance 页面、路由、导航、快捷入口与 i18n；
+  /shipyard-acceptance 仅保留旧路径重定向，页面和组件文件已删除。
+- ShipyardInventory 删除拆票、隔离创建/释放按钮与弹窗、隔离列/筛选和 QUARANTINED
+  状态及文案；保留库存查询、改派、批量改派、盘点。
+- ShipyardInbound 保留清单上传/预览/确认/作废、票货与照片查看；删除
+  pallet-plan、shortage 按钮/弹窗/列及旧调用。
+- Zones 删除 QUARANTINE 类型；工作台改用 open_inbound_exceptions 与
+  active_reversals，明细为「入库异常/撤销中」，快捷入口改为含入库分配确认、
+  入库异常处理。
+- 报表删除 exception-aging 页签/接口/列/空态，收货汇总文案改为「未处理入库异常」，
+  质量报表删除 label_mismatch_count 列。
+- 审计页移除旧验收/旧差异/旧拆票/旧隔离等动作与实体标签；按当前后端常量补齐
+  B104/B110/B111/B114 新入库流程动作标签与实体标签。
+- 更新单测、E2E、demo flows/specs；新增 retire-legacy-admin.spec.js。
+
+验证
+- 单测：54 文件 / 506 项通过（F113 基线 55 文件 / 595 项；旧页/旧弹窗/旧链路
+  用例随功能下线，新增 zones-types 与 F116 断言）。
+- 构建：exit 0；index-cK84zGSA.js 814,122 B / index-WgMcM8zw.css 40,126 B
+  （F113 908,665 B / 40,126 B，JS 减少 94,543 B）。
+- 变更文件 ESLint：exit 0（仅保留 Zones.jsx 既有 hooks 依赖 warning，0 error）。
+- i18n：zh-CN/en 各 3,027 leaves，onlyZh=0，onlyEn=0（F113 为 3,339）。
+- host E2E：98 passed（2.6m，exit 0）；F113 为 116，减少的为已下线的旧验收、
+  旧隔离、旧拆票、旧缺件/预计托盘等用例，新增 F116 退役断言 1 项。
+- 数据库还原：8 项计数与运行前一致
+  （IN_STOCK_tickets=10, LOADED_orders=4, outbound_orders=15,
+  outbound_returns=5, outbound_reversals=7, outbound_tasks=12,
+  tickets=26, ticket_splits=4）。
+- 8090 与 dist：JS/CSS 均 HTTP 200，下载字节 SHA256 与 dist 一致。
+- 证据：仅保留新工作台/报表/库存/入库关键页截图与工作台排版指标。
+
+偏差与说明
+- 全量 E2E 会重写 98/104/111/113 证据截图，已恢复，未纳入本批提交。
+- workbench E2E 的输出目录改到 docs/evidence/116，避免覆盖已验收的 100 证据。
+- 旧 label-recognition 入库路由已由 B114 删除，N06 改为只验证票货照片空态与
+  非法/重复清单文件错误；照片有图渲染继续由单测覆盖。
+- 旧拆票/隔离/验收用例及 demo 中相应步骤已删除；demo 专属配置未在本批重录，
+  仓库未跟踪任何 demo 视频文件。
+- 工作台快捷入口与侧栏标签同名，既有 E2E 对导航/快捷入口选择器做了作用域收敛。

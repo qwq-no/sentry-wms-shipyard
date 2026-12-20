@@ -1,0 +1,6 @@
+
+C:\Users\wang\IdeaProjects\sentry-wms-shipyard\admin\src\pages\Zones.jsx
+  28:54  warning  React Hook useEffect has a missing dependency: 'loadZones'. Either include it or remove the dependency array  react-hooks/exhaustive-deps
+
+✖ 1 problem (0 errors, 1 warning)
+

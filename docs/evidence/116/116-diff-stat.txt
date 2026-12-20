@@ -1,0 +1,50 @@
+e55ce4e refactor(admin): 下线旧入库入口与旧统计（F116）
+ admin/e2e/acceptance.spec.js                       |  904 --------
+ admin/e2e/api.js                                   |  101 -
+ admin/e2e/business-chains.spec.js                  |  128 +-
+ ...n-\345\205\250\351\223\276\350\267\257.spec.js" |   93 +-
+ ...r-\344\275\234\344\270\232\351\223\276.spec.js" |   87 +-
+ admin/e2e/demo/demo-flows.js                       |  158 +-
+ admin/e2e/fixtures/acceptance-DN-559368D6.png      |  Bin 103473 -> 0 bytes
+ admin/e2e/inbound-exception-stock-actions.spec.js  |    3 +-
+ admin/e2e/inbound-exceptions.spec.js               |    6 +-
+ admin/e2e/inbound-helpers.js                       |  112 +-
+ admin/e2e/inbound-stage2.spec.js                   |    3 +-
+ admin/e2e/inbound.spec.js                          |  185 +-
+ admin/e2e/inventory-actions.spec.js                |  190 +-
+ admin/e2e/inventory-quarantine.spec.js             |  211 --
+ admin/e2e/permissions-global.spec.js               |   14 +-
+ admin/e2e/reports.spec.js                          |   34 +-
+ admin/e2e/retire-legacy-admin.spec.js              |  129 ++
+ admin/e2e/roles.spec.js                            |   51 +-
+ admin/e2e/settings-users-audit.spec.js             |   19 +-
+ admin/e2e/workbench.spec.js                        |   29 +-
+ admin/src/App.jsx                                  |    2 -
+ admin/src/audit.js                                 |   48 +-
+ admin/src/components/QuarantineCreateModal.jsx     |  174 --
+ admin/src/components/QuarantineReleaseModal.jsx    |  218 --
+ admin/src/components/TicketSplitModal.jsx          |  177 --
+ admin/src/i18n/en.json                             |  444 +---
+ admin/src/i18n/zh-CN.json                          |  444 +---
+ admin/src/navigation.js                            |    8 +-
+ admin/src/pages/ShipyardAcceptance.jsx             | 2353 --------------------
+ admin/src/pages/ShipyardInbound.jsx                |  407 ----
+ admin/src/pages/ShipyardInventory.jsx              |  156 --
+ admin/src/pages/ShipyardReports.jsx                |   75 -
+ admin/src/pages/ShipyardWorkbench.jsx              |   14 +-
+ admin/src/pages/Zones.jsx                          |    5 +-
+ admin/src/test/admin-navigation.test.jsx           |    4 +-
+ admin/src/test/audit-log.test.jsx                  |    8 +-
+ admin/src/test/audit.test.js                       |   54 +-
+ admin/src/test/i18n-keys.test.js                   |    2 +-
+ admin/src/test/i18n-pages.test.jsx                 |    4 +-
+ admin/src/test/shipyard-acceptance.test.jsx        | 1407 ------------
+ admin/src/test/shipyard-inbound.test.jsx           |  352 +--
+ admin/src/test/shipyard-inventory.test.jsx         |  409 +---
+ admin/src/test/shipyard-reports.test.jsx           |   75 +-
+ admin/src/test/shipyard-terminology.test.jsx       |    9 +-
+ admin/src/test/shipyard-workbench.test.jsx         |   26 +-
+ admin/src/test/shipyardDisplay.test.js             |    4 +-
+ admin/src/test/sidebar-permissions.test.jsx        |    2 -
+ ...arantine-type.test.jsx => zones-types.test.jsx} |   30 +-
+ 48 files changed, 410 insertions(+), 8958 deletions(-)

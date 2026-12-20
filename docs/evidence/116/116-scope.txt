@@ -1,0 +1,5 @@
+F116 scope
+- 代码提交 e55ce4e 仅包含 admin/** 文件。
+- 本批证据位于 docs/evidence/116/。
+- 未修改后端、迁移、miniprogram、依赖、STATUS.md、台账或任务书。
+- 未推送。
