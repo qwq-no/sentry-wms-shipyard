@@ -1,0 +1,51 @@
+=== B120 scope audit ===
+--- staged code files ---
+api/scripts/reset_shipyard_demo_data.py
+api/tests/test_082_shipyard_core_migration.py
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py
+db/migrations/113_shipyard_final_inbound_constraints.sql
+db/schema.sql
+--- working tree status (evidence still uncommitted) ---
+A  api/scripts/reset_shipyard_demo_data.py
+M  api/tests/test_082_shipyard_core_migration.py
+A  api/tests/test_113_shipyard_final_inbound_constraints_migration.py
+A  db/migrations/113_shipyard_final_inbound_constraints.sql
+M  db/schema.sql
+?? docs/evidence/120/
+--- application code QUARANTINED references (expected none) ---
+(no matches)
+--- old split constraint references (historical migrations/tests only) ---
+api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py:31:    "uq_shipyard_cargo_ticket_line_part",
+api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py:34:    "uq_shipyard_cargo_ticket_line_part",
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:112:                   'uq_shipyard_cargo_ticket_line_part'
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:118:        assert "uq_shipyard_cargo_ticket_line_part" not in constraints
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:167:    assert "uq_shipyard_cargo_ticket_line_part" not in schema
+--- data-cleaning DML in migration 113 (expected none) ---
+(no matches)
+--- final inbound constraint references ---
+api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py:31:    "uq_shipyard_cargo_ticket_line_part",
+api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py:34:    "uq_shipyard_cargo_ticket_line_part",
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:110:                   'uq_shipyard_cargo_ticket_line',
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:111:                   'shipyard_cargo_ticket_status',
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:112:                   'uq_shipyard_cargo_ticket_line_part'
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:118:        assert "uq_shipyard_cargo_ticket_line_part" not in constraints
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:119:        assert "uq_shipyard_cargo_ticket_line" in constraints
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:121:            "uq_shipyard_cargo_ticket_line"
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:124:        status_check = constraints["shipyard_cargo_ticket_status"]
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:164:    assert "CONSTRAINT uq_shipyard_cargo_ticket_line UNIQUE (inbound_line_id)" in schema
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:165:    assert "CONSTRAINT shipyard_cargo_ticket_status" in schema
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py:167:    assert "uq_shipyard_cargo_ticket_line_part" not in schema
+db/migrations/113_shipyard_final_inbound_constraints.sql:24:         WHERE conname = 'uq_shipyard_cargo_ticket_line'
+db/migrations/113_shipyard_final_inbound_constraints.sql:28:            ADD CONSTRAINT uq_shipyard_cargo_ticket_line
+db/migrations/113_shipyard_final_inbound_constraints.sql:34:    DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_status;
+db/migrations/113_shipyard_final_inbound_constraints.sql:37:    ADD CONSTRAINT shipyard_cargo_ticket_status
+db/schema.sql:2368:    CONSTRAINT uq_shipyard_cargo_ticket_line UNIQUE (inbound_line_id),
+db/schema.sql:2376:    CONSTRAINT shipyard_cargo_ticket_status
+db/schema.sql:2392:CREATE INDEX IF NOT EXISTS ix_shipyard_cargo_ticket_status
+--- files containing QUARANTINED/old split names (summary) ---
+api/tests/test_112_shipyard_legacy_schema_cleanup_migration.py
+api/tests/test_113_shipyard_final_inbound_constraints_migration.py
+db/migrations/097_shipyard_ticket_splits.sql
+db/migrations/106_shipyard_quarantine.sql
+db/migrations/112_shipyard_legacy_schema_cleanup.sql
+db/migrations/113_shipyard_final_inbound_constraints.sql

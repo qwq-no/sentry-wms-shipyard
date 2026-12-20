@@ -1,0 +1,19 @@
+=== migration 113 apply log (B120) ===
+--- sentry_test run1 ---
+SET
+SET
+BEGIN
+DO
+ALTER TABLE
+ALTER TABLE
+COMMIT
+exit=0
+--- sentry_test run2 ---
+SET
+SET
+BEGIN
+DO
+ALTER TABLE
+ALTER TABLE
+COMMIT
+exit=0

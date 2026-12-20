@@ -1,0 +1,46 @@
+B120 清空船厂业务数据与最终入库约束 — 执行证据摘要
+
+代码提交：dca9fa1 feat(shipyard): 新增业务数据重置脚本与最终入库约束（B120）
+计划：docs/协作/计划/plans/120-B-clean-shipyard-data.md
+迁移：113
+
+一、范围
+- 新增 api/scripts/reset_shipyard_demo_data.py：只允许 sentry / sentry_test，支持 --dry-run 与
+  --confirm；只读打印或执行单条 TRUNCATE TABLE 清空 30 张船厂业务表，无 CASCADE、无
+  RESTART IDENTITY；在事务内执行；不改 audit_log、基础资料、用户权限、两张船厂配置表及序列；
+  不自动运行。
+- 新增迁移 113：恢复 uq_shipyard_cargo_ticket_line UNIQUE (inbound_line_id)，将
+  shipyard_cargo_ticket_status 收窄为 EXPECTED/PARTIAL/IN_STOCK/ALLOCATED/OUTBOUND/
+  CANCELLED/EXCEPTION（移除 QUARANTINED）；唯一约束不存在才添加，状态检查每次重建；迁移不含
+  DELETE/UPDATE/TRUNCATE，遇到重复票或 QUARANTINED 行会失败并回滚，不静默改业务数据。
+- db/schema.sql：票货建表内联恢复唯一约束，移除仍允许 QUARANTINED 的旧追加块；全新库直接建出
+  最终结构。
+- 测试：test_082 恢复“一行只能一票”唯一约束断言；新增 test_113 覆盖迁移幂等、唯一约束与状态
+  检查落库、重复 inbound_line_id 拒绝、QUARANTINED 拒绝、schema.sql 镜像及旧拆分约束不回归。
+- 未改前端/小程序/旧 WMS 表/审计/基础配置/STATUS.md/台账；未跑 E2E；未清空 sentry；未推送。
+
+二、验证（原始输出见同目录文件）
+- 编译：120-compile.log = compile_exit=0。
+- 定向：120-targeted.log = 12 passed in 5.36s（测试 082 + 测试 113）。
+- 全量：120-gate.log = 3392 passed, 59 skipped, 11 warnings in 365.44s；基线 B114 为 3388/59，
+  净增 4 项（test_082 恢复 1 项、test_113 新增 3 项）。
+- 重置：120-reset-dry-run.log 与 120-reset-confirm.log 显示 sentry_test 清空前
+  cargo_tickets=2、inbound_lines=4、inbound_manifests=5、pallet_units=1，其余业务表为 0；
+  --confirm 后 30 张表均为 0，exit=0。清空前 30 张表逐项打印。
+- 危险库保护：120-reset-guard.log 显示未知库 postgres 与 FLASK_ENV=production 均被拒绝，exit=2。
+- 迁移：120-migration.log 记录 sentry_test 在清库后连跑两次均 exit=0；120-migration-before.txt
+  显示迁移前仅有允许 QUARANTINED 的旧状态检查，唯一约束未恢复；120-migration-after.txt 显示
+  唯一约束与收窄后的状态检查存在，QUARANTINED 票数为 0。
+- 空库 schema.sql：120-schema-build.log 显示 schema_exit=0、97 张表、唯一约束存在、状态检查不含
+  QUARANTINED、旧五张表/四个旧列均不存在；临时库已删除。
+- sentry 未清空：120-sentry-untouched.txt 记录项目绑定 17、区域映射 14、audit_log 296、
+  cargo_tickets 26、inbound_manifests 20、inbound_lines 26、receipts 10、stock_ledger 34。
+- 范围：120-scope.txt 显示应用代码无 QUARANTINED 引用；迁移 113 无 DELETE/UPDATE/TRUNCATE；
+  旧拆分约束只出现在历史迁移与负向测试中。diff：120-diff.patch。
+
+三、边界与遗留
+- 本批未自行清空 sentry，也未对 sentry 应用迁移 113（按任务书由计划验收后执行）。
+- 本批只在 sentry_test 清库后验证迁移成功路径，未在迁移中构造重复/QUARANTINED 存量数据；
+  重复票与 QUARANTINED 新写入会被约束拒绝由 test_113 覆盖，存量非法数据时 ADD CONSTRAINT
+  失败并整体回滚由迁移事务保证。
+- 未跑 E2E；未推送。

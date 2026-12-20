@@ -1,0 +1,26 @@
+=== fresh schema.sql build (B120) ===
+NOTICE:  database "sentry_b120_schema_check" does not exist, skipping
+DROP DATABASE
+CREATE DATABASE
+schema_exit=0
+ public_tables 
+---------------
+            97
+(1 row)
+
+            conname            |                                                                                                                                 definition                                                                                                                                  
+-------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ shipyard_cargo_ticket_status  | CHECK (((status)::text = ANY ((ARRAY['EXPECTED'::character varying, 'PARTIAL'::character varying, 'IN_STOCK'::character varying, 'ALLOCATED'::character varying, 'OUTBOUND'::character varying, 'CANCELLED'::character varying, 'EXCEPTION'::character varying])::text[])))
+ uq_shipyard_cargo_ticket_line | UNIQUE (inbound_line_id)
+(2 rows)
+
+ tablename 
+-----------
+(0 rows)
+
+ column_name 
+-------------
+(0 rows)
+
+DROP DATABASE
+query_exit=0 drop_exit=0

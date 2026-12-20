@@ -1,0 +1,11 @@
+           conname            |                                                                                                                                                  definition                                                                                                                                                   
+------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ shipyard_cargo_ticket_status | CHECK (((status)::text = ANY ((ARRAY['EXPECTED'::character varying, 'PARTIAL'::character varying, 'IN_STOCK'::character varying, 'ALLOCATED'::character varying, 'OUTBOUND'::character varying, 'CANCELLED'::character varying, 'EXCEPTION'::character varying, 'QUARANTINED'::character varying])::text[])))
+(1 row)
+
+ tickets | lines | manifests 
+---------+-------+-----------
+       0 |     0 |         0
+(1 row)
+
+exit=0

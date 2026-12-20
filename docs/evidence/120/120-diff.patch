@@ -1,0 +1,435 @@
+diff --git a/api/scripts/reset_shipyard_demo_data.py b/api/scripts/reset_shipyard_demo_data.py
+new file mode 100644
+index 0000000..734addf
+--- /dev/null
++++ b/api/scripts/reset_shipyard_demo_data.py
+@@ -0,0 +1,141 @@
++#!/usr/bin/env python3
++"""Clear the shipyard demo/business data in a development database (B120).
++
++Only the 30 shipyard business tables are truncated.  Base data, the two
++shipyard configuration tables, users/permissions, audit_log and all sequences
++are preserved.  The script never runs automatically and refuses databases
++other than ``sentry`` / ``sentry_test``.
++"""
++
++from __future__ import annotations
++
++import argparse
++import os
++import sys
++
++import psycopg2
++
++ALLOWED_DATABASES = {"sentry", "sentry_test"}
++
++TABLES = (
++    "shipyard_photos",
++    "shipyard_outbound_exception_pallets",
++    "shipyard_outbound_confirmation_pallets",
++    "shipyard_outbound_confirmations",
++    "shipyard_outbound_loading_confirmations",
++    "shipyard_outbound_handovers",
++    "shipyard_outbound_returns",
++    "shipyard_outbound_reversals",
++    "shipyard_outbound_tasks",
++    "shipyard_outbound_order_lines",
++    "shipyard_outbound_orders",
++    "shipyard_outbound_manifest_changes",
++    "shipyard_outbound_manifest_files",
++    "shipyard_outbound_manifest_lines",
++    "shipyard_outbound_manifests",
++    "shipyard_inbound_exceptions",
++    "shipyard_receipt_pallets",
++    "shipyard_receipts",
++    "shipyard_inbound_scan_pallets",
++    "shipyard_label_recognitions",
++    "shipyard_pallet_units",
++    "shipyard_ticket_moves",
++    "shipyard_count_lines",
++    "shipyard_count_sessions",
++    "shipyard_stock_ledger",
++    "shipyard_cargo_tickets",
++    "shipyard_inbound_lines",
++    "shipyard_manifest_files",
++    "shipyard_inbound_manifests",
++    "shipyard_receipt_batches",
++)
++
++
++def _parse_args(argv: list[str]) -> argparse.Namespace:
++    parser = argparse.ArgumentParser(
++        description=(
++            "TRUNCATE the 30 shipyard business tables in sentry/sentry_test. "
++            "Use --dry-run to print counts without changing anything."
++        )
++    )
++    mode = parser.add_mutually_exclusive_group(required=True)
++    mode.add_argument(
++        "--dry-run",
++        action="store_true",
++        help="print before counts only; do not truncate",
++    )
++    mode.add_argument(
++        "--confirm",
++        action="store_true",
++        help="actually truncate the business tables",
++    )
++    return parser.parse_args(argv)
++
++
++def _counts(cursor) -> dict[str, int]:
++    counts = {}
++    for table in TABLES:
++        cursor.execute(f"SELECT COUNT(*) FROM {table}")
++        counts[table] = cursor.fetchone()[0]
++    return counts
++
++
++def _print_counts(title: str, counts: dict[str, int]) -> None:
++    print(title)
++    for table in TABLES:
++        print(f"  {table}: {counts[table]}")
++
++
++def main(argv: list[str] | None = None) -> int:
++    args = _parse_args(sys.argv[1:] if argv is None else argv)
++
++    database_url = os.getenv("DATABASE_URL")
++    if not database_url:
++        print("DATABASE_URL is required", file=sys.stderr)
++        return 2
++    if os.getenv("FLASK_ENV", "").lower() == "production":
++        print("Refusing to reset shipyard data in production", file=sys.stderr)
++        return 2
++
++    connection = psycopg2.connect(database_url)
++    try:
++        cursor = connection.cursor()
++        cursor.execute("SELECT current_database()")
++        database_name = cursor.fetchone()[0]
++        if database_name not in ALLOWED_DATABASES:
++            print(
++                "Refusing to reset database "
++                f"{database_name!r}; only {sorted(ALLOWED_DATABASES)} are allowed",
++                file=sys.stderr,
++            )
++            connection.rollback()
++            return 2
++
++        before = _counts(cursor)
++        mode = "dry-run" if args.dry_run else "confirm"
++        print(f"database={database_name} mode={mode} tables={len(TABLES)}")
++
++        if args.dry_run:
++            _print_counts("Before (dry-run, no changes):", before)
++            connection.rollback()
++            return 0
++
++        # One statement, no CASCADE and no RESTART IDENTITY, inside the
++        # current transaction.  The append-only photo guard is not disabled.
++        cursor.execute("TRUNCATE TABLE " + ", ".join(TABLES))
++        after = _counts(cursor)
++        connection.commit()
++
++        _print_counts("Before:", before)
++        _print_counts("After:", after)
++        print(f"Truncated {len(TABLES)} shipyard business tables.")
++        return 0
++    except Exception:
++        connection.rollback()
++        raise
++    finally:
++        connection.close()
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/api/tests/test_082_shipyard_core_migration.py b/api/tests/test_082_shipyard_core_migration.py
+index 9fc080a..bc6bcc3 100644
+--- a/api/tests/test_082_shipyard_core_migration.py
++++ b/api/tests/test_082_shipyard_core_migration.py
+@@ -231,6 +231,25 @@ def test_one_active_primary_bin_per_ship():
+         conn.close()
+ 
+ 
++def test_one_ticket_per_inbound_line():
++    conn = _make_conn()
++    try:
++        bin_id = _bin_ids(conn, 1)[0]
++        manifest_id = _make_manifest(conn)
++        line_id = _make_line(conn, manifest_id, bin_id)
++        _make_ticket(conn, line_id, bin_id, suffix="first")
++        conn.commit()
++
++        try:
++            _make_ticket(conn, line_id, bin_id, suffix="second")
++            conn.commit()
++            assert False, "second ticket for one inbound line should violate UNIQUE"
++        except psycopg2.errors.UniqueViolation:
++            conn.rollback()
++    finally:
++        conn.close()
++
++
+ def test_duplicate_pallet_suffix_rejected_within_ticket():
+     conn = _make_conn()
+     try:
+diff --git a/api/tests/test_113_shipyard_final_inbound_constraints_migration.py b/api/tests/test_113_shipyard_final_inbound_constraints_migration.py
+new file mode 100644
+index 0000000..82e44fd
+--- /dev/null
++++ b/api/tests/test_113_shipyard_final_inbound_constraints_migration.py
+@@ -0,0 +1,169 @@
++"""Migration 113 restores the final inbound ticket constraints (B120)."""
++
++import hashlib
++import os
++import uuid
++from pathlib import Path
++
++import psycopg2
++
++MIGRATION_PATH = (
++    Path(__file__).resolve().parents[2]
++    / "db"
++    / "migrations"
++    / "113_shipyard_final_inbound_constraints.sql"
++)
++SCHEMA_PATH = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
++
++EXPECTED_STATUSES = (
++    "EXPECTED",
++    "PARTIAL",
++    "IN_STOCK",
++    "ALLOCATED",
++    "OUTBOUND",
++    "CANCELLED",
++    "EXCEPTION",
++)
++
++
++def _apply_migration(connection):
++    connection.cursor().execute(MIGRATION_PATH.read_text(encoding="utf-8"))
++
++
++def _seed_line(cursor, suffix):
++    cursor.execute("SELECT bin_id FROM bins ORDER BY bin_id LIMIT 1")
++    bin_id = cursor.fetchone()[0]
++    manifest_no = f"IN-113-{suffix}-{uuid.uuid4().hex[:10]}"
++    cursor.execute(
++        """
++        INSERT INTO shipyard_inbound_manifests
++            (warehouse_id, manifest_no, source_type, source_file_name,
++             source_file_sha256, source_template_version, status,
++             metadata, created_by)
++        VALUES (1, %s, 'EXCEL', 'inbound.xlsx', %s, 'v1',
++                'PARSED', '{}'::jsonb, 'tester')
++        RETURNING manifest_id
++        """,
++        (
++            manifest_no,
++            hashlib.sha256(manifest_no.encode("utf-8")).hexdigest(),
++        ),
++    )
++    manifest_id = cursor.fetchone()[0]
++    cursor.execute(
++        """
++        INSERT INTO shipyard_inbound_lines
++            (manifest_id, source_row_no, source_row_hash, ship_no,
++             engineering_no, production_drawing_no, manufacturer_name,
++             item_name, item_spec, declared_quantity, assigned_bin_id,
++             raw_data, status)
++        VALUES (%s, %s, %s, 'H1633', 'H1633', '132ME201EM', '上海杰宇',
++                '舾装件', '一托', 45, %s, '{}'::jsonb, 'PENDING')
++        RETURNING line_id
++        """,
++        (
++            manifest_id,
++            suffix,
++            hashlib.sha256(f"{manifest_id}:{suffix}".encode("utf-8")).hexdigest(),
++            bin_id,
++        ),
++    )
++    return cursor.fetchone()[0], bin_id
++
++
++def _insert_ticket(cursor, line_id, bin_id, suffix, status="EXPECTED"):
++    ticket_id = uuid.uuid4()
++    cursor.execute(
++        """
++        INSERT INTO shipyard_cargo_tickets
++            (ticket_id, ticket_no, inbound_line_id, item_id,
++             declared_quantity, received_quantity, expected_pallet_count,
++             assigned_bin_id, location_path_snapshot, stock_lot_number,
++             status, created_by)
++        VALUES (%s, %s, %s, 1, 45, 0, 1, %s, 'A / A1', %s, %s, 'tester')
++        """,
++        (
++            str(ticket_id),
++            f"TICKET-113-{suffix}-{uuid.uuid4().hex[:8]}",
++            line_id,
++            bin_id,
++            str(ticket_id),
++            status,
++        ),
++    )
++
++
++def test_migration_113_restores_constraints_and_is_idempotent():
++    connection = psycopg2.connect(os.environ["DATABASE_URL"])
++    connection.autocommit = True
++    try:
++        _apply_migration(connection)
++        _apply_migration(connection)
++
++        cursor = connection.cursor()
++        cursor.execute(
++            """
++            SELECT conname, pg_get_constraintdef(oid)
++              FROM pg_constraint
++             WHERE conrelid = 'public.shipyard_cargo_tickets'::regclass
++               AND conname IN (
++                   'uq_shipyard_cargo_ticket_line',
++                   'shipyard_cargo_ticket_status',
++                   'uq_shipyard_cargo_ticket_line_part'
++               )
++            """
++        )
++        constraints = {name: definition for name, definition in cursor.fetchall()}
++
++        assert "uq_shipyard_cargo_ticket_line_part" not in constraints
++        assert "uq_shipyard_cargo_ticket_line" in constraints
++        assert "UNIQUE (inbound_line_id)" in constraints[
++            "uq_shipyard_cargo_ticket_line"
++        ]
++
++        status_check = constraints["shipyard_cargo_ticket_status"]
++        for status in EXPECTED_STATUSES:
++            assert f"'{status}'" in status_check
++        assert "QUARANTINED" not in status_check
++    finally:
++        connection.close()
++
++
++def test_migration_113_rejects_duplicate_line_and_quarantined_status():
++    connection = psycopg2.connect(os.environ["DATABASE_URL"])
++    connection.autocommit = True
++    try:
++        _apply_migration(connection)
++        connection.autocommit = False
++        cursor = connection.cursor()
++
++        line_id, bin_id = _seed_line(cursor, "dup-a")
++        _insert_ticket(cursor, line_id, bin_id, "dup-a")
++        try:
++            _insert_ticket(cursor, line_id, bin_id, "dup-b")
++            assert False, "second ticket for one inbound line should violate UNIQUE"
++        except psycopg2.errors.UniqueViolation:
++            connection.rollback()
++
++        line_id, bin_id = _seed_line(cursor, "quarantine")
++        try:
++            _insert_ticket(
++                cursor, line_id, bin_id, "quarantine", status="QUARANTINED"
++            )
++            assert False, "QUARANTINED status should violate the narrowed CHECK"
++        except psycopg2.errors.CheckViolation:
++            connection.rollback()
++        finally:
++            connection.rollback()
++    finally:
++        connection.close()
++
++
++def test_schema_sql_mirrors_migration_113():
++    schema = SCHEMA_PATH.read_text(encoding="utf-8")
++    assert "CONSTRAINT uq_shipyard_cargo_ticket_line UNIQUE (inbound_line_id)" in schema
++    assert "CONSTRAINT shipyard_cargo_ticket_status" in schema
++    assert "QUARANTINED" not in schema
++    assert "uq_shipyard_cargo_ticket_line_part" not in schema
++    for status in EXPECTED_STATUSES:
++        assert f"'{status}'" in schema
+diff --git a/db/migrations/113_shipyard_final_inbound_constraints.sql b/db/migrations/113_shipyard_final_inbound_constraints.sql
+new file mode 100644
+index 0000000..7fe27ad
+--- /dev/null
++++ b/db/migrations/113_shipyard_final_inbound_constraints.sql
+@@ -0,0 +1,43 @@
++-- 113: restore one ticket per inbound line and close the QUARANTINED status
++-- (B120).
++--
++-- This migration is run only after the old shipyard business data has been
++-- cleared by api/scripts/reset_shipyard_demo_data.py.  It intentionally does
++-- not delete or merge business rows: duplicate inbound_line_id values or a
++-- ticket still in QUARANTINED make the constraint change fail so the operator
++-- must decide what to do with the data.
++--
++-- Re-running this migration must be safe.  The unique constraint is added
++-- only when absent; the status check is always rebuilt with the final value
++-- set.  FAILURE of either change rolls the whole transaction back.
++
++SET lock_timeout = '5s';
++SET statement_timeout = '120s';
++
++BEGIN;
++
++DO $$
++BEGIN
++    IF NOT EXISTS (
++        SELECT 1
++          FROM pg_constraint
++         WHERE conname = 'uq_shipyard_cargo_ticket_line'
++           AND conrelid = 'shipyard_cargo_tickets'::regclass
++    ) THEN
++        ALTER TABLE shipyard_cargo_tickets
++            ADD CONSTRAINT uq_shipyard_cargo_ticket_line
++            UNIQUE (inbound_line_id);
++    END IF;
++END $$;
++
++ALTER TABLE shipyard_cargo_tickets
++    DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_status;
++
++ALTER TABLE shipyard_cargo_tickets
++    ADD CONSTRAINT shipyard_cargo_ticket_status
++    CHECK (status IN (
++        'EXPECTED', 'PARTIAL', 'IN_STOCK', 'ALLOCATED', 'OUTBOUND',
++        'CANCELLED', 'EXCEPTION'
++    ));
++
++COMMIT;
+diff --git a/db/schema.sql b/db/schema.sql
+index 2647f13..b80f1ab 100644
+--- a/db/schema.sql
++++ b/db/schema.sql
+@@ -2365,6 +2365,7 @@ CREATE TABLE IF NOT EXISTS shipyard_cargo_tickets (
+     temporary_since         TIMESTAMPTZ,
+     temporary_reason        VARCHAR(500),
+     CONSTRAINT uq_shipyard_cargo_ticket_no UNIQUE (ticket_no),
++    CONSTRAINT uq_shipyard_cargo_ticket_line UNIQUE (inbound_line_id),
+     CONSTRAINT uq_shipyard_cargo_ticket_lot UNIQUE (stock_lot_number),
+     CONSTRAINT shipyard_cargo_ticket_declared_quantity
+         CHECK (declared_quantity > 0),
+@@ -3494,21 +3495,6 @@ CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_order
+ CREATE INDEX IF NOT EXISTS ix_shipyard_outbound_handover_warehouse
+     ON shipyard_outbound_handovers (warehouse_id, created_at);
+ 
+--- The old quarantine ticket columns and index were removed by B117/mig 112.
+--- The QUARANTINED status value itself is deliberately still accepted until
+--- B118 clears legacy rows and migration 113 closes the status check.
+-DO $$
+-BEGIN
+-    ALTER TABLE shipyard_cargo_tickets
+-        DROP CONSTRAINT IF EXISTS shipyard_cargo_ticket_status;
+-    ALTER TABLE shipyard_cargo_tickets
+-        ADD CONSTRAINT shipyard_cargo_ticket_status
+-        CHECK (status IN (
+-            'EXPECTED', 'PARTIAL', 'IN_STOCK', 'ALLOCATED', 'OUTBOUND',
+-            'CANCELLED', 'EXCEPTION', 'QUARANTINED'
+-        ));
+-END $$;
+-
+ -- mig 109: inbound stage 1 scan batches and unassigned pallet registration
+ -- (B101). A receipt batch is MANIFEST-linked or NO_TICKET; scan pallets hold
+ -- actual quantity, quality, suffix and an optional physical bin without

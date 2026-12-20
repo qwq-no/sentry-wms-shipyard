@@ -1,0 +1,14 @@
+=== sentry dev database left untouched (B120) ===
+         table_name          | count 
+-----------------------------+-------
+ audit_log                   |   296
+ shipyard_cargo_tickets      |    26
+ shipyard_inbound_lines      |    26
+ shipyard_inbound_manifests  |    20
+ shipyard_project_bindings   |    17
+ shipyard_receipts           |    10
+ shipyard_stock_ledger       |    34
+ shipyard_zone_ship_mappings |    14
+(8 rows)
+
+exit=0

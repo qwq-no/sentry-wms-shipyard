@@ -1,0 +1,5 @@
+=== reset guard check (B120) ===
+Refusing to reset database 'postgres'; only ['sentry', 'sentry_test'] are allowed
+exit=2
+Refusing to reset shipyard data in production
+exit=2
