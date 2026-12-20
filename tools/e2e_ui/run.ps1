@@ -43,7 +43,6 @@ UNION ALL SELECT 'LOADED_orders=' || count(*) FROM shipyard_outbound_orders WHER
 UNION ALL SELECT 'outbound_tasks=' || count(*) FROM shipyard_outbound_tasks
 UNION ALL SELECT 'tickets=' || count(*) FROM shipyard_cargo_tickets
 UNION ALL SELECT 'IN_STOCK_tickets=' || count(*) FROM shipyard_cargo_tickets WHERE status = 'IN_STOCK'
-UNION ALL SELECT 'ticket_splits=' || count(*) FROM shipyard_ticket_splits
 UNION ALL SELECT 'outbound_returns=' || count(*) FROM shipyard_outbound_returns
 UNION ALL SELECT 'outbound_reversals=' || count(*) FROM shipyard_outbound_reversals
 ORDER BY 1;
