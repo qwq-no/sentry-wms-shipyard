@@ -1,7 +1,6 @@
 const { formatQuantity } = require('./quantity');
 const { formatBeijing } = require('./time');
 
-const SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
 const EDIT_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
 const QUALITY_STATUSES = ['QUALIFIED', 'UNQUALIFIED'];
 
@@ -81,68 +80,6 @@ function decorateManifest(manifest = {}) {
   return {
     ...manifest,
     ...manifestFeature(manifest),
-  };
-}
-
-function ticketLineMap(lines = []) {
-  const byId = new Map();
-  (Array.isArray(lines) ? lines : []).forEach((line) => {
-    if (line && line.line_id) byId.set(line.line_id, line);
-  });
-  return byId;
-}
-
-function ticketFeature(ticket = {}, line = {}) {
-  const features = [
-    [text(line.ship_no), '船号'],
-    [text(line.engineering_no), '工程'],
-    [text(line.production_drawing_no || line.drawing_name), '图号'],
-    [text(line.material_code), '物料'],
-    [text(line.item_name), '品名'],
-    [text(line.item_spec), '规格'],
-  ]
-    .filter(([value]) => value)
-    .map(([value, label]) => `${label} ${value}`);
-  const ticketNo = text(ticket.ticket_no);
-  if (features.length) {
-    return {
-      feature_title: features.join(' · '),
-      feature_subtitle: ticketNo,
-      feature_fallback: false,
-    };
-  }
-  const fallback = [
-    ticketNo,
-    text(ticket.item_name),
-    text(ticket.item_spec),
-  ].filter(Boolean);
-  return {
-    feature_title: fallback[0] || '票货',
-    feature_subtitle: fallback.slice(1).join(' · '),
-    feature_fallback: true,
-  };
-}
-
-function decorateTicketFeatures(ticket = {}, line = {}) {
-  return {
-    ...ticket,
-    ...ticketFeature(ticket, line),
-  };
-}
-
-function decorateManifestPayload(payload = {}) {
-  const lines = Array.isArray(payload.lines) ? payload.lines : [];
-  const byLineId = ticketLineMap(lines);
-  const tickets = (Array.isArray(payload.tickets) ? payload.tickets : []).map(
-    (ticket) => decorateTicketFeatures(
-      ticket,
-      byLineId.get(ticket?.inbound_line_id) || {},
-    ),
-  );
-  return {
-    ...payload,
-    manifest: decorateManifest(payload.manifest || {}),
-    tickets,
   };
 }
 
@@ -289,21 +226,16 @@ module.exports = {
   QUALITY_STATUSES,
   RECOGNITION_FIELD_LABELS,
   RECOGNITION_STATUS_LABELS,
-  SCAN_ROLES,
   SCAN_STATUS_LABELS,
   SOURCE_LABELS,
   STATUS_LABELS,
   batchTitle,
   batchView,
   decorateManifest,
-  decorateManifestPayload,
-  decorateTicketFeatures,
   findOpenBatch,
   manifestFeature,
   normalizeScanSuffix,
   recognitionText,
   scanView,
-  ticketFeature,
-  ticketLineMap,
   validateScanForm,
 };

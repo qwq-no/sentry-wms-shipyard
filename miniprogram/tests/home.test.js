@@ -37,7 +37,7 @@ function loadHome(session, requestHandler) {
   return page;
 }
 
-test('a receiver only sees the receiving task entry', () => {
+test('a receiver keeps canReceive for inbound permission but sees no legacy receive entry', () => {
   const page = loadHome({
     user: {
       role: 'RECEIVER',
@@ -65,7 +65,7 @@ test('an outbound operator only sees the outbound task entry', () => {
   assert.equal(page.data.canTicketStatus, true);
 });
 
-test('managers and admins see both work entries', () => {
+test('managers and admins can open both inbound scan and outbound entries', () => {
   for (const role of ['SHIPYARD_MANAGER', 'ADMIN']) {
     const page = loadHome({
       user: {
@@ -120,12 +120,16 @@ test('the home template gates each card and shows the fallback sentence', () => 
     path.join(__dirname, '..', 'pages/home/index.wxml'),
     'utf8',
   );
-  assert.ok(template.includes('wx:if="{{canReceive}}"'));
   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
   assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
-  assert.ok(template.includes('wx:if="{{!canReceive && !canOutbound && !canInboundScan && !canTicketStatus}}"'));
+  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus}}"'));
   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
+  assert.equal(
+    (template.match(/class="work-card /g) || []).length,
+    3,
+    '首页仅保留票货状态、入库扫描与出库三张现场作业卡',
+  );
 });
 
 test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
@@ -269,14 +273,12 @@ test('blocked task methods toast and never navigate', () => {
     },
     warehouseId: 1,
   });
-  page.openReceive();
   page.openOutbound();
   page.openInboundScan();
   page.openTicketStatus();
   assert.deepEqual(
     toasts.map((item) => item.title),
     [
-      '当前账号没有该作业权限',
       '当前账号没有该作业权限',
       '当前账号没有该作业权限',
       '当前账号没有该查询权限',

@@ -132,18 +132,6 @@ Page({
     });
   },
 
-  openReceive() {
-    if (!this.data.canReceive) {
-      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
-      return;
-    }
-    if (!this.data.warehouseId) {
-      wx.showToast({ title: '请先选择仓库', icon: 'none' });
-      return;
-    }
-    wx.navigateTo({ url: '/pages/receive/index' });
-  },
-
   openInboundScan() {
     if (!this.data.canInboundScan) {
       wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });

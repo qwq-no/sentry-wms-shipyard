@@ -1,4 +1,4 @@
-# F90 小程序自动化回归与演示视频
+# M115 小程序自动化回归与演示视频
 
 ## 前置
 
@@ -14,10 +14,10 @@
     --auto-port 9420
   ```
 
-- 本机 `ffmpeg`/`ffprobe` 在 PATH，用于三条演示视频。
+- 本机 `ffmpeg`/`ffprobe` 在 PATH，用于演示视频。
 - OCR 使用本机已配置的百度高精度识别凭据，不在仓库或证据里记录密钥。
 
-## M01–M15 回归
+## M115 回归
 
 ```powershell
 cd miniprogram
@@ -31,13 +31,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
 
 `run.js` 的每轮夹具：
 
-- 收货：`SY-20261209-4E33A37AA897`（PARTIAL），存入库清单
-  `IN-B09-EVID-8542d7`。
+- 入库扫描：只读打开新入口与批次列表，核对清单数与 API 一致、入口仅展示 OPEN 批次。
+- 票货状态：只读打开查询页并核对当前仓库与列表。
 - 出库：`SY-20261211-0F8077A0E811` 和 `SY-20261211-0EE9CC0D00FD`（均为 IN_STOCK），
   用管理端 API 各建一张手工出库单并确认。
-- M12 额外建一张不存在的物料单，验证缺口单没有装车确认入口。
+- M06 额外建一张不存在的物料单，验证缺口单没有装车确认入口。
+- 自动化只覆盖当前注册页面与新流程入口。
 
-结果写入 `docs/evidence/90/90-run.json`、`90-run.jsonl` 和 `screenshots/`。
+结果写入 `docs/evidence/115/115-run.json`、`115-run.jsonl` 和 `screenshots/`。
 
 ## 照片/OCR 方式
 
@@ -45,7 +46,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
   小程序沙箱 `wx.env.USER_DATA_PATH`，再走页面里的真实 `wx.uploadFile` → 后端
   `label-recognition` → 真实百度 OCR。
 - OCR 字段、批次号和托盘后缀在出库确认时由后端再次校验。
-- M05 错配夹具使用真实 OCR；M15 的 OCR 502 和接口 503 是 mock 响应，只验证错误展示。
+- M05 错配夹具使用真实 OCR。
 - `wx.showToast`/`wx.showModal`/`wx.previewImage` 被 mock 成记录调用并返回结果，避免原生
   弹窗阻塞后续步骤；模态框里的标题/正文仍来自产品页面。
 

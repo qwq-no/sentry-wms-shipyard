@@ -66,83 +66,6 @@ test('formatQuantity drops only meaningless trailing zeros', () => {
   assert.equal(formatQuantity('', ''), '');
 });
 
-test('ticket task cards format planned, received, remaining and shortage quantities', async () => {
-  setupSession();
-  setupRequest(async () => ({
-    manifest: { manifest_id: 'manifest-1', manifest_no: 'IN-1' },
-    tickets: [{
-      ticket_id: 'ticket-1',
-      ticket_no: 'T-1',
-      item_name: '船用支架',
-      status: 'PARTIAL',
-      declared_quantity: '12.000',
-      received_quantity: '5.000',
-      short_quantity: '2.000',
-      shortage_status: 'PENDING_REPORT',
-      expected_pallet_count: 2,
-      pallet_count: 1,
-    }],
-  }));
-  setupWx();
-  const page = instantiate(loadPage('pages/receive-tasks/index.js'));
-  page.data.session = session;
-  page.data.manifestId = 'manifest-1';
-  page.draftScope = 'receipt:operator:1';
-
-  await page.openManifest('manifest-1');
-
-  const ticket = page.data.selectedManifest.tickets[0];
-  assert.equal(ticket.declared_quantity_text, '12');
-  assert.equal(ticket.received_quantity_text, '5');
-  assert.equal(ticket.remaining_quantity_text, '7');
-  assert.equal(ticket.shortage_quantity_text, '2');
-});
-
-test('the receiving workbench formats planned and received quantities and its success text', async () => {
-  setupSession();
-  setupRequest(async () => ({
-    manifest: { manifest_id: 'manifest-1', manifest_no: 'IN-1' },
-    tickets: [{
-      ticket_id: 'ticket-1',
-      ticket_no: 'T-1',
-      item_name: '船用支架',
-      status: 'PARTIAL',
-      declared_quantity: '12.000',
-      received_quantity: '5.000',
-      expected_pallet_count: 2,
-      pallet_count: 1,
-    }],
-  }));
-  setupWx();
-  const page = instantiate(loadPage('pages/receive-work/index.js'));
-  page.data.session = session;
-  page.data.manifestId = 'manifest-1';
-  page.data.ticketId = 'ticket-1';
-  page.draftScope = 'receipt:operator:1';
-
-  await page.loadTicket('manifest-1', 'ticket-1');
-
-  assert.equal(page.data.selectedTicket.declared_quantity_text, '12');
-  assert.equal(page.data.selectedTicket.received_quantity_text, '5');
-  assert.equal(page.data.remainingQuantityText, '7');
-  assert.equal(page.data.quantity, '7');
-  assert.equal(
-    page.successText({
-      ticket: { item_name: '船用支架', received_quantity: '12.000' },
-      receipt: { location_path_snapshot: 'A 区 / A1' },
-    }),
-    '船用支架\n实收 12 件\n区域 A 区 / A1',
-  );
-  assert.equal(
-    page.successText({
-      ticket: { item_name: '船用支架', received_quantity: '5.000' },
-      receipt: { received_quantity: '5.000' },
-      splits: [{ quantity: '3.000' }, { quantity: '4.000' }],
-    }),
-    '船用支架\n本次共收 12 件，其中拆到别处 7 件（2 个库位）\n区域 ',
-  );
-});
-
 test('outbound list and order detail format piece quantities and progress', async () => {
   setupSession();
   setupRequest(async (options) => {
@@ -242,14 +165,6 @@ test('outbound task formats its planned quantity and deduction confirmation', as
 test('page templates bind the formatted quantity fields instead of raw decimal strings', () => {
   const root = path.resolve(__dirname, '..', 'pages');
   const templates = {
-    'receive-tasks/index.wxml': [
-      'item.declared_quantity_text',
-      'item.received_quantity_text',
-    ],
-    'receive-work/index.wxml': [
-      'selectedTicket.declared_quantity_text',
-      'selectedTicket.received_quantity_text',
-    ],
     'outbound/index.wxml': ['item.planned_quantity_text'],
     'outbound/task.wxml': ['task.planned_quantity_text'],
   };

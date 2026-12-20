@@ -22,20 +22,50 @@ test('every declared mini-program page has its four source files', () => {
   }
 });
 
-test('the mini-program contains separate receiving and outbound flows', () => {
-  assert.ok(app.pages.includes('pages/receive/index'));
-  assert.ok(app.pages.includes('pages/receive-tasks/index'));
-  assert.ok(app.pages.includes('pages/receive-work/index'));
+test('the mini-program registers the new inbound scan, status and outbound flows', () => {
+  assert.ok(app.pages.includes('pages/inbound-scan/index'));
+  assert.ok(app.pages.includes('pages/inbound-scan-work/index'));
+  assert.ok(app.pages.includes('pages/ticket-status/index'));
   assert.ok(app.pages.includes('pages/outbound/index'));
   assert.ok(app.pages.includes('pages/outbound/task'));
 });
 
-test('normal receiving and formal-outbound pages use camera capture only', () => {
-  for (const page of ['pages/receive-work/index.js', 'pages/outbound/task.js']) {
-    const source = fs.readFileSync(path.join(root, page), 'utf8');
-    assert.equal(source.includes('wx.scanCode'), false, page);
-    assert.ok(source.includes('chooseMedia'), page);
-  }
+test('only the active page and helper files remain', () => {
+  assert.deepEqual(app.pages, [
+    'pages/login/index',
+    'pages/home/index',
+    'pages/inbound-scan/index',
+    'pages/inbound-scan-work/index',
+    'pages/ticket-status/index',
+    'pages/outbound/index',
+    'pages/outbound/task',
+  ]);
+  assert.deepEqual(
+    fs.readdirSync(path.join(root, 'pages')).sort(),
+    ['home', 'inbound-scan', 'inbound-scan-work', 'login', 'outbound', 'ticket-status'],
+  );
+  assert.deepEqual(
+    fs.readdirSync(path.join(root, 'utils')).sort(),
+    [
+      'idempotency.js',
+      'inbound-scan.js',
+      'pallet.js',
+      'payload.js',
+      'quantity.js',
+      'request.js',
+      'session.js',
+      'ticket-status.js',
+      'time.js',
+      'workflow.js',
+    ],
+  );
+});
+
+test('formal-outbound pages use camera capture only', () => {
+  const page = 'pages/outbound/task.js';
+  const source = fs.readFileSync(path.join(root, page), 'utf8');
+  assert.equal(source.includes('wx.scanCode'), false, page);
+  assert.ok(source.includes('chooseMedia'), page);
 });
 
 test('the shared input keeps a fixed height without a line-height override', () => {

@@ -83,7 +83,7 @@ test('marks transport failures as ambiguous writes', async () => {
 
   await assert.rejects(
     request({
-      path: '/shipyard/inbound/tickets/ticket-1/receipts',
+      path: '/shipyard/outbound/orders/order-1',
       method: 'POST',
       data: {},
     }),

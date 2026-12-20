@@ -2,9 +2,6 @@
   "pages": [
     "pages/login/index",
     "pages/home/index",
-    "pages/receive/index",
-    "pages/receive-tasks/index",
-    "pages/receive-work/index",
     "pages/inbound-scan/index",
     "pages/inbound-scan-work/index",
     "pages/ticket-status/index",

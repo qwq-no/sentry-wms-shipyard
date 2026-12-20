@@ -12,10 +12,8 @@ const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/90');
 const REGION = (process.env.F90_VIDEO_REGION || '1100,160,340,740')
   .split(',')
   .map((value) => Number(value.trim()));
-const RECEIVE_TICKET_NO = 'SY-20261209-4E33A37AA897';
 const OUTBOUND_A_TICKET_NO = 'SY-20261211-0F8077A0E811';
 const OUTBOUND_B_TICKET_NO = 'SY-20261211-0EE9CC0D00FD';
-const RECEIVER = 'demo_shipyard_receiver';
 const OUTBOUND = 'demo_shipyard_outbound';
 const MANAGER = 'demo_shipyard_manager';
 const ADMIN = 'demo_shipyard_admin';
@@ -44,17 +42,6 @@ async function ticketByNo(api, status, ticketNo) {
   const ticket = (data.items || []).find((item) => item.ticket_no === ticketNo);
   if (!ticket) throw new Error(`没有找到 ${status} 票 ${ticketNo}`);
   return ticket;
-}
-
-async function findManifestForTicket(api, ticketId) {
-  const data = await api.get('/shipyard/inbound/manifests?warehouse_id=1');
-  for (const manifest of data.manifests || []) {
-    const detail = await api.getManifest(manifest.manifest_id);
-    if ((detail.tickets || []).some((ticket) => ticket.ticket_id === ticketId)) {
-      return detail;
-    }
-  }
-  throw new Error(`没有找到包含票 ${ticketId} 的入库清单`);
 }
 
 async function main() {
@@ -207,19 +194,11 @@ async function main() {
   }
 
   try {
-    const receiveTicket = await ticketByNo(api, 'PARTIAL', RECEIVE_TICKET_NO);
-    const receiveManifest = await findManifestForTicket(api, receiveTicket.ticket_id);
     const outboundTicketA = await ticketByNo(api, 'IN_STOCK', OUTBOUND_A_TICKET_NO);
     const outboundTicketB = await ticketByNo(api, 'IN_STOCK', OUTBOUND_B_TICKET_NO);
     const orderA = await api.createOutboundOrderForTicket(outboundTicketA.ticket_id);
     const orderB = await api.createOutboundOrderForTicket(outboundTicketB.ticket_id);
     h.log('fixtures', {
-      receive: {
-        manifestId: receiveManifest.manifest.manifest_id,
-        manifestNo: receiveManifest.manifest.manifest_no,
-        ticketId: receiveTicket.ticket_id,
-        ticketNo: receiveTicket.ticket_no,
-      },
       outboundA: {
         orderId: orderA.orderId,
         orderNo: orderA.orderNo,
@@ -232,74 +211,6 @@ async function main() {
         taskId: orderB.taskId,
         ticketNo: outboundTicketB.ticket_no,
       },
-    });
-
-    await record('05-receiver-收货', async () => {
-      await h.login(RECEIVER, PASSWORD);
-      await sleep(1200);
-      await h.openHomeCard('receive');
-      await h.waitForData(
-        (data) => data.manifests && data.summary && !data.loading,
-        '收货清单',
-        20000,
-      );
-      await sleep(1200);
-      await h.tapText('.category-tab', '部分到货');
-      await sleep(900);
-      await h.tapText('.category-tab', '已到齐');
-      await sleep(900);
-      await h.tapText('.category-tab', '待收货');
-      await sleep(900);
-      const manifestCard = await h.findCard(receiveManifest.manifest.manifest_no);
-      await h.tapElement(manifestCard);
-      await h.waitForData(
-        (data) => data.selectedManifest
-          && data.selectedManifest.manifest.manifest_id === receiveManifest.manifest.manifest_id,
-        '打开清单',
-      );
-      await sleep(1000);
-      const ticketCard = await h.findCard(RECEIVE_TICKET_NO);
-      const start = await h.findTextIn(ticketCard, 'button', '继续补收货');
-      await h.tapElement(start);
-      await h.waitForData(
-        (data) => data.selectedTicket && data.selectedTicket.ticket_no === RECEIVE_TICKET_NO,
-        '进入收货工作台',
-      );
-      await sleep(1200);
-      await h.useFixture(fixture('label-H9909-1-3.png'), 'f90-video-H9909-1-3.png');
-      const dataBefore = await h.data();
-      const dataWithScan = await captureWithRetry(
-        '.workbench .button-secondary',
-        dataBefore.scans.length,
-        '视频收货吊牌识别',
-      );
-      h.equal(dataWithScan.scans[0].suffix, '1-3', '视频收货托盘后缀');
-      await sleep(1800);
-      await h.scrollTo(650);
-      await sleep(1200);
-      await h.scrollTo(0);
-      await sleep(500);
-      await clickTextUntil(
-        '确认整票收货',
-        (data) => !data.selectedTicket && !data.loading,
-        '视频收货完成',
-        30000,
-      );
-      await h.waitUntil(async () => {
-        const modals = await h.modals();
-        return modals.some((item) => item.title === '收货已完成');
-      }, '视频收货完成提示', 10000);
-      await sleep(1000);
-      await sleep(800);
-      await h.tapText('.category-tab', '已到齐');
-      await h.waitForData((data) => data.category === 'closed', '视频切换到已到齐');
-      await h.waitForData(
-        (data) => data.manifests.some(
-          (item) => item.manifest_id === receiveManifest.manifest.manifest_id,
-        ),
-        '目标清单进入已到齐',
-      );
-      await sleep(2000);
     });
 
     await record('06-outbound-整票出库-装车-签收', async () => {

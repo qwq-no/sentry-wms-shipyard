@@ -41,10 +41,6 @@
   color: #ffffff;
 }
 
-.receive-card {
-  background: linear-gradient(145deg, #1f6a57, #2f8c73);
-}
-
 .outbound-card {
   background: linear-gradient(145deg, #7b4c1c, #a56b2d);
 }

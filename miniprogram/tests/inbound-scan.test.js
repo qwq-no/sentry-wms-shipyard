@@ -5,11 +5,9 @@ const assert = require('node:assert/strict');
 const {
   batchView,
   decorateManifest,
-  decorateManifestPayload,
   findOpenBatch,
   manifestFeature,
   scanView,
-  ticketFeature,
   validateScanForm,
 } = require('../utils/inbound-scan');
 const {
@@ -99,34 +97,6 @@ test('manifest feature titles prefer manufacturer, ship and delivery note then f
     manifestFeature({ manifest_no: 'ABCDEFGHIJKLMNOP' }).feature_title,
     '…IJKLMNOP',
   );
-});
-
-test('ticket feature titles prefer line features and keep ticket_no secondary', () => {
-  const featured = ticketFeature(
-    { ticket_no: 'T-1', item_name: '单元件' },
-    {
-      ship_no: 'H-01',
-      engineering_no: 'E-2',
-      production_drawing_no: 'D-3',
-      material_code: 'M-4',
-      item_name: '支架',
-      item_spec: '80x80',
-    },
-  );
-  assert.equal(
-    featured.feature_title,
-    '船号 H-01 · 工程 E-2 · 图号 D-3 · 物料 M-4 · 品名 支架 · 规格 80x80',
-  );
-  assert.equal(featured.feature_subtitle, 'T-1');
-  assert.equal(featured.feature_fallback, false);
-
-  const fallback = ticketFeature(
-    { ticket_no: 'T-1', item_name: '支架', item_spec: '80x80' },
-    {},
-  );
-  assert.equal(fallback.feature_title, 'T-1');
-  assert.equal(fallback.feature_subtitle, '支架 · 80x80');
-  assert.equal(fallback.feature_fallback, true);
 });
 
 test('scan form requires a positive integer quantity and a quality choice', () => {
@@ -570,44 +540,14 @@ test('manager correction PATCHes the scan and updates the list', async () => {
   assert.match(toasts.at(-1).title, /已修正/);
 });
 
-test('manifest and ticket cards bind feature titles on the existing receiving pages', async () => {
-  const root = path.resolve(__dirname, '..', 'pages');
-  const manifestWxml = fs.readFileSync(path.join(root, 'receive/index.wxml'), 'utf8');
-  const ticketWxml = fs.readFileSync(path.join(root, 'receive-tasks/index.wxml'), 'utf8');
-  assert.ok(manifestWxml.includes('{{item.feature_title}}'));
-  assert.ok(manifestWxml.includes('{{item.manifest_no}}'));
-  assert.ok(ticketWxml.includes('{{item.feature_title}}'));
-  assert.ok(ticketWxml.includes('{{item.feature_subtitle'));
-  assert.ok(ticketWxml.includes('{{item.declared_quantity_text}}'));
-
-  setupSession();
-  const payload = decorateManifestPayload({
-    manifest: {
-      manifest_id: 'm1',
-      manifest_no: 'IN-1',
-      source_file_name: 'IN-1.xlsx',
-      manufacturer_names: ['江南厂'],
-    },
-    lines: [{
-      line_id: 'line-1',
-      ship_no: 'H-01',
-      engineering_no: 'E-2',
-      material_code: 'M-4',
-    }],
-    tickets: [{
-      ticket_id: 't1',
-      ticket_no: 'T-1',
-      inbound_line_id: 'line-1',
-      item_name: '支架',
-      status: 'EXPECTED',
-      declared_quantity: '4.000',
-      received_quantity: '0.000',
-    }],
+test('decorated manifests keep their feature title on the new inbound scan page', () => {
+  const manifest = decorateManifest({
+    manifest_id: 'm1',
+    manifest_no: 'IN-1',
+    source_file_name: 'IN-1.xlsx',
+    manufacturer_names: ['江南厂'],
   });
-  assert.match(payload.manifest.feature_title, /厂家 江南厂/);
-  assert.match(payload.tickets[0].feature_title, /船号 H-01 · 工程 E-2 · 物料 M-4/);
-  assert.equal(payload.tickets[0].feature_subtitle, 'T-1');
-  assert.equal(decorateManifest(payload.manifest).feature_title, payload.manifest.feature_title);
+  assert.match(manifest.feature_title, /厂家 江南厂/);
 });
 
 test('manager void uses the B108 endpoint and keeps the record marked void', async () => {

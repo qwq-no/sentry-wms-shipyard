@@ -306,13 +306,18 @@ class Harness {
   }
 
   async openHomeCard(kind) {
+    const cards = {
+      'inbound-scan': { selector: '.scan-card', target: 'pages/inbound-scan/index' },
+      'ticket-status': { selector: '.status-card', target: 'pages/ticket-status/index' },
+      outbound: { selector: '.outbound-card', target: 'pages/outbound/index' },
+    };
+    const entry = cards[kind];
+    this.assert(entry, `未知首页卡片类型 ${kind}`);
     const page = await this.waitForPage('pages/home/index');
-    const selector = kind === 'receive' ? '.receive-card' : '.outbound-card';
-    const card = await page.$(selector);
-    this.assert(card, `首页缺少 ${selector}`);
+    const card = await page.$(entry.selector);
+    this.assert(card, `首页缺少 ${entry.selector}`);
     await card.tap();
-    const target = kind === 'receive' ? 'pages/receive/index' : 'pages/outbound/index';
-    return this.waitForPage(target);
+    return this.waitForPage(entry.target);
   }
 
   async findText(selector, text, timeoutMs = 15000) {
