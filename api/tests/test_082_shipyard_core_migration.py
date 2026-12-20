@@ -231,25 +231,6 @@ def test_one_active_primary_bin_per_ship():
         conn.close()
 
 
-def test_one_ticket_per_inbound_line():
-    conn = _make_conn()
-    try:
-        bin_id = _bin_ids(conn, 1)[0]
-        manifest_id = _make_manifest(conn)
-        line_id = _make_line(conn, manifest_id, bin_id)
-        _make_ticket(conn, line_id, bin_id, suffix="a")
-        conn.commit()
-
-        try:
-            _make_ticket(conn, line_id, bin_id, suffix="b")
-            conn.commit()
-            assert False, "second ticket for one inbound line should violate UNIQUE"
-        except psycopg2.errors.UniqueViolation:
-            conn.rollback()
-    finally:
-        conn.close()
-
-
 def test_duplicate_pallet_suffix_rejected_within_ticket():
     conn = _make_conn()
     try:

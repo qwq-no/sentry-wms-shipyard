@@ -5,12 +5,8 @@ they are exercised against real manifests, tickets and receipts so the calibers
 (待收货 / 缺件 / 逾期 / 在时率) are checked against data the API itself created.
 """
 
-import os
 import uuid
 from datetime import date, datetime, time as clock_time, timedelta
-from pathlib import Path
-
-import psycopg2
 
 from db_test_context import get_raw_connection
 from shipyard.helpers import (
@@ -29,14 +25,6 @@ REPORT_PATHS = (
     "/api/shipyard/reports/count-accuracy",
     "/api/shipyard/reports/quality",
 )
-
-MIGRATION_PATH = (
-    Path(__file__).resolve().parents[3]
-    / "db"
-    / "migrations"
-    / "096_shipyard_reports_label_mismatches.sql"
-)
-SCHEMA_PATH = Path(__file__).resolve().parents[3] / "db" / "schema.sql"
 
 MANUFACTURER = "测试船舶配件有限公司"
 
@@ -413,24 +401,8 @@ def test_count_accuracy_respects_window_and_days(client, auth_headers):
         assert invalid.get_json()["error"] == "invalid_days"
 
 
-def test_quality_reports_mismatches_and_null_on_time_rate(client, auth_headers):
-    manifest, tickets = _confirmed_manifest(client, auth_headers)
-    ticket_id = tickets[0]["ticket_id"]
-    _sql(
-        """
-        INSERT INTO shipyard_label_mismatches
-            (warehouse_id, ticket_id, manifest_id, ship_no,
-             manufacturer_name, scanned_fields, expected_fields, actor)
-        VALUES (1, %s, %s, NULL, %s, %s::jsonb, %s::jsonb, 'admin')
-        """,
-        (
-            ticket_id,
-            manifest["manifest_id"],
-            MANUFACTURER,
-            '{"item_spec": "S-WRONG"}',
-            '{"item_spec": "S-RPT"}',
-        ),
-    )
+def test_quality_report_null_on_time_rate_without_receipts(client, auth_headers):
+    _confirmed_manifest(client, auth_headers)
 
     response = client.get(
         "/api/shipyard/reports/quality?warehouse_id=1", headers=auth_headers
@@ -440,7 +412,7 @@ def test_quality_reports_mismatches_and_null_on_time_rate(client, auth_headers):
     assert len(data["manufacturers"]) == 1
     row = data["manufacturers"][0]
     assert row["manufacturer_name"] == MANUFACTURER
-    assert row["label_mismatch_count"] == 1
+    assert "label_mismatch_count" not in row
     assert row["received_ticket_count"] == 0
     # Nothing was received, so the on-time denominator is 0 -> null, not 0/0.
     assert row["on_time_rate"] is None
@@ -570,7 +542,6 @@ def test_reports_do_not_write(client, auth_headers):
     tables = (
         "shipyard_cargo_tickets",
         "shipyard_stock_ledger",
-        "shipyard_label_mismatches",
     )
     before = {
         table: _sql_one(f"SELECT COUNT(*) FROM {table}")[0] for table in tables
@@ -582,110 +553,3 @@ def test_reports_do_not_write(client, auth_headers):
         table: _sql_one(f"SELECT COUNT(*) FROM {table}")[0] for table in tables
     }
     assert after == before
-
-
-def test_migration_096_is_idempotent_and_declared_in_schema():
-    connection = psycopg2.connect(os.environ["DATABASE_URL"])
-    connection.autocommit = True
-    try:
-        sql = MIGRATION_PATH.read_text(encoding="utf-8")
-        cursor = connection.cursor()
-        cursor.execute(sql)
-        cursor.execute(sql)
-
-        cursor.execute(
-            """
-            SELECT column_name, data_type, is_nullable
-              FROM information_schema.columns
-             WHERE table_schema = 'public'
-               AND table_name = 'shipyard_label_mismatches'
-            """
-        )
-        columns = {
-            name: (data_type, nullable)
-            for name, data_type, nullable in cursor.fetchall()
-        }
-        assert columns == {
-            "mismatch_id": ("uuid", "NO"),
-            "warehouse_id": ("integer", "NO"),
-            "ticket_id": ("uuid", "NO"),
-            "manifest_id": ("uuid", "NO"),
-            "ship_no": ("character varying", "YES"),
-            "manufacturer_name": ("character varying", "YES"),
-            "scanned_fields": ("jsonb", "NO"),
-            "expected_fields": ("jsonb", "NO"),
-            "actor": ("character varying", "NO"),
-            "created_at": ("timestamp with time zone", "NO"),
-            # B70 / mig 107: recognition-stage mismatches carry the photo and
-            # recognition; historical rows keep both NULL.
-            "photo_id": ("uuid", "YES"),
-            "recognition_id": ("uuid", "YES"),
-        }
-
-        cursor.execute(
-            """
-            SELECT column_name, data_type, character_maximum_length
-              FROM information_schema.columns
-             WHERE table_schema = 'public'
-               AND table_name = 'shipyard_receipt_exception_lines'
-               AND column_name IN ('manufacturer_name', 'ship_no')
-            """
-        )
-        assert {
-            name: (data_type, length)
-            for name, data_type, length in cursor.fetchall()
-        } == {
-            "manufacturer_name": ("character varying", 200),
-            "ship_no": ("character varying", 64),
-        }
-
-        cursor.execute(
-            """
-            SELECT indexname, indexdef FROM pg_indexes
-             WHERE schemaname = 'public'
-               AND indexname IN (
-                   'ix_shipyard_label_mismatch_warehouse',
-                   'ix_shipyard_label_mismatch_manufacturer'
-               )
-            """
-        )
-        indexes = dict(cursor.fetchall())
-        assert "(warehouse_id, created_at)" in (
-            indexes["ix_shipyard_label_mismatch_warehouse"]
-        )
-        assert "(manufacturer_name, created_at)" in (
-            indexes["ix_shipyard_label_mismatch_manufacturer"]
-        )
-
-        cursor.execute(
-            """
-            SELECT conname, confdeltype FROM pg_constraint
-             WHERE conname IN (
-                 'shipyard_label_mismatches_ticket_id_fkey',
-                 'shipyard_label_mismatches_manifest_id_fkey',
-                 'shipyard_label_mismatches_warehouse_id_fkey'
-             )
-            """
-        )
-        assert dict(cursor.fetchall()) == {
-            "shipyard_label_mismatches_ticket_id_fkey": "a",
-            "shipyard_label_mismatches_manifest_id_fkey": "a",
-            "shipyard_label_mismatches_warehouse_id_fkey": "a",
-        }
-    finally:
-        connection.close()
-
-    schema = SCHEMA_PATH.read_text(encoding="utf-8")
-    assert "CREATE TABLE IF NOT EXISTS shipyard_label_mismatches (" in schema
-    assert (
-        "ADD COLUMN IF NOT EXISTS manufacturer_name VARCHAR(200),\n"
-        "    ADD COLUMN IF NOT EXISTS ship_no VARCHAR(64);"
-    ) in schema
-    assert (
-        "CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_warehouse\n"
-        "    ON shipyard_label_mismatches (warehouse_id, created_at);"
-    ) in schema
-    assert (
-        "CREATE INDEX IF NOT EXISTS ix_shipyard_label_mismatch_manufacturer\n"
-        "    ON shipyard_label_mismatches (manufacturer_name, created_at);"
-    ) in schema

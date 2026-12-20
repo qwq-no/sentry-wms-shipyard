@@ -379,12 +379,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
                   JOIN shipyard_inbound_manifests m
                     ON m.manifest_id = l.manifest_id
                  WHERE m.warehouse_id = :warehouse_id
-            ),
-            mismatch_scope AS (
-                SELECT manufacturer_name, COUNT(*)::int AS mismatch_count
-                  FROM shipyard_label_mismatches
-                 WHERE warehouse_id = :warehouse_id
-                 GROUP BY manufacturer_name
             )
             SELECT s.manufacturer_name,
                    COUNT(*) FILTER (WHERE s.received_quantity > 0)::int
@@ -399,8 +393,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
                             THEN s.declared_quantity - s.received_quantity
                        END
                    ), 0) AS shortage_quantity,
-                   COALESCE(MAX(ms.mismatch_count), 0)::int
-                       AS label_mismatch_count,
                    COUNT(*) FILTER (
                        WHERE s.first_receipt_at IS NOT NULL
                          AND s.expected_arrival_date IS NOT NULL
@@ -412,8 +404,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
                          AND s.first_receipt_at::date > s.expected_arrival_date
                    )::int AS late_ticket_count
               FROM ticket_scope s
-              LEFT JOIN mismatch_scope ms
-                ON ms.manufacturer_name IS NOT DISTINCT FROM s.manufacturer_name
              GROUP BY s.manufacturer_name
              ORDER BY s.manufacturer_name
             """
@@ -431,7 +421,6 @@ def quality_report(db, *, warehouse_id: int) -> dict[str, Any]:
                 "received_ticket_count": int(row.received_ticket_count),
                 "shortage_ticket_count": int(row.shortage_ticket_count),
                 "shortage_quantity": _decimal_text(row.shortage_quantity),
-                "label_mismatch_count": int(row.label_mismatch_count),
                 "on_time_ticket_count": on_time,
                 "late_ticket_count": late,
                 "on_time_rate": (

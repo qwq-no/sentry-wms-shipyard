@@ -203,7 +203,6 @@ def test_scan_ocr_success_saves_photo_recognition_and_no_ticket_writes(
         "shipyard_pallet_units",
         "shipyard_receipts",
         "shipyard_stock_ledger",
-        "shipyard_label_mismatches",
         "inventory",
     )
     before = {table: _table_count(table) for table in tables}
