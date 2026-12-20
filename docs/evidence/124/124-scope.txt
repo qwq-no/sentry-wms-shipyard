@@ -1,0 +1,29 @@
+B124 范围与旧引用检查
+
+git diff --cached --name-status:
+M	api/routes/shipyard/__init__.py
+D	api/routes/shipyard/workbench.py
+D	api/services/shipyard/workbench_service.py
+A	api/tests/shipyard/test_workbench_removed.py
+D	api/tests/shipyard/test_workbench_summary.py
+
+git diff --cached --stat:
+ api/routes/shipyard/__init__.py              |   1 -
+ api/routes/shipyard/workbench.py             |  33 ---
+ api/services/shipyard/workbench_service.py   | 159 ----------
+ api/tests/shipyard/test_workbench_removed.py |  14 +
+ api/tests/shipyard/test_workbench_summary.py | 427 ---------------------------
+ 5 files changed, 14 insertions(+), 620 deletions(-)
+
+旧接口/服务引用（api 应用代码，排除 tests）:
+git grep --cached -n -e "/workbench/summary" -e "workbench_service" -e "routes.shipyard.workbench" -- api ":!api/tests"
+(无匹配)
+exit=1
+
+api 全部匹配（含负向测试）:
+api/tests/shipyard/test_workbench_removed.py:5:SUMMARY_URL = "/api/shipyard/workbench/summary?warehouse_id=1"
+
+已删除文件存在性检查:
+workbench.py exists=False
+workbench_service.py exists=False
+test_workbench_summary.py exists=False

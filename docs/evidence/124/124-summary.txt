@@ -1,0 +1,26 @@
+B124 删除后端工作台汇总接口 — 执行证据摘要
+
+代码提交：4100b34 refactor(shipyard): 删除工作台汇总接口与旧测试（B124）
+计划：docs/协作/计划/plans/124-B-remove-workbench-api.md
+迁移：无
+
+一、范围
+- 删除 api/routes/shipyard/workbench.py、api/services/shipyard/workbench_service.py；
+  从 api/routes/shipyard/__init__.py 移除 workbench 导入/注册；不保留兼容端点或重定向。
+- 删除 api/tests/shipyard/test_workbench_summary.py。
+- 新增 api/tests/shipyard/test_workbench_removed.py：已认证请求与匿名请求访问
+  GET /api/shipyard/workbench/summary?warehouse_id=1 均为 404；路由已不存在，认证层不会执行。
+- api 应用代码（routes/services，排除 tests）无 /workbench/summary、workbench_service、
+  routes.shipyard.workbench 引用；api 内唯一匹配为上述负向测试中的 URL。
+- 未改报表、库存、入库、异常、出库接口；未改前端/小程序/迁移/种子脚本；未改 STATUS.md/台账；未推送。
+
+二、验证（原始输出见同目录文件）
+- 编译：124-compile.log = compile_exit=0。
+- 定向：124-targeted.log = 1 passed in 6.02s（test_workbench_removed.py）。
+- 全量：124-gate.log = 3389 passed, 59 skipped, 11 warnings in 461.43s；基线 3392/59，
+  本批净减 3 项（删除工作台旧测试 4 项，新增退役端点负向测试 1 项）。
+- 范围/旧引用：124-scope.txt；diff：124-diff.patch（5 files，+14/-620）。
+
+三、边界与遗留
+- 未跑 E2E，未推送。
+- 未删除任何数据表或字段，未改任何库存/审计数据。
