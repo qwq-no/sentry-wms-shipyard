@@ -1,0 +1,28 @@
+F123 删除工作台并修正报表差异数量显示 — 执行摘要
+
+一、结论
+- 管理端工作台页面、路由、导航、默认落地、i18n、CSS、单测与 E2E 已删除；
+  ADMIN/SHIPYARD_MANAGER 默认落地改为 /shipyard-inventory，旧 /shipyard-workbench 加入 HIDDEN_PATHS。
+- 报表“差异数量合计”改用 formatQuantity：4.000→4、0.000→0、4.250→4.25。
+- 管理端单测、构建、i18n、关键文件 ESLint、host E2E 全部通过；8090 提供的新产物与 dist SHA256 一致。
+
+二、验证
+- 单测：53 files / 502 tests passed（基线 54/506；删除工作台测试 1 文件，报表新增 2 项）。
+- 构建：exit=0；JS index-Bf29JRpE.js 807,307 B、CSS index-CPR_sQgP.css 38,815 B
+  （较 F116 的 814,122/40,126 B 分别减少 6,815/1,311 B）。
+- i18n：zh/en 各 3,004 leaves，onlyZh=0、onlyEn=0（较 F116 各减少 23）。
+- ESLint：所有改动的 JS/JSX 文件 exit=0。
+- host E2E：94 passed（2.6m），exit=0；备份/还原 7 项计数一致
+  （IN_STOCK=12、LOADED=1、outbound_orders=1、outbound_returns=0、outbound_reversals=0、
+  outbound_tasks=1、tickets=14）。基线 98 减少 4 项，对应删除的 workbench.spec.js 4 个用例。
+- 8090：JS/CSS HTTP 200，SHA256 与 dist 一致
+  （JS 65ED4D49...242EDF2，CSS 03C840C8...B7A1140F）。
+- 截图：123-inventory-landing-1440x900.png 显示主管登录默认落到库存看板且侧栏无工作台；
+  123-reports-count-card.png 显示差异数量合计为 0 而非 0.000。
+
+三、范围与偏差
+- 未修改后端/迁移/小程序/依赖/STATUS.md；未删除历史证据；E2E 覆盖的 98/104/111/113/116 历史图片
+  与指标已恢复，未纳入本批提交。
+- 未新增 E2E 用例文件；旧路径隐藏与无工作台入口已合并到既有 roles/navigation 断言。
+- 未运行写库 E2E 的其它变体；未推送。
+- 证据文件见同目录：diff、diff-stat、unit/build/lint/i18n/assets/e2e 日志与关键页截图。

@@ -1,0 +1,14 @@
+command: npx eslint <changed JS/JSX files>
+file: e2e/permissions-global.spec.js
+file: e2e/reports.spec.js
+file: e2e/retire-legacy-admin.spec.js
+file: e2e/roles.spec.js
+file: e2e/settings-users-audit.spec.js
+file: e2e/smoke.spec.js
+file: src/App.jsx
+file: src/navigation.js
+file: src/pages/ShipyardReports.jsx
+file: src/test/admin-navigation.test.jsx
+file: src/test/shipyard-reports.test.jsx
+file: src/test/sidebar-permissions.test.jsx
+exit=0

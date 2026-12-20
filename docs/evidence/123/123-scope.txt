@@ -1,0 +1,19 @@
+F123 删除工作台并修正报表差异数量显示 — 范围
+
+改动：
+- 删除 admin/src/pages/ShipyardWorkbench.jsx、admin/src/test/shipyard-workbench.test.jsx、
+  admin/e2e/workbench.spec.js。
+- admin/src/App.jsx：移除工作台导入与路由。
+- admin/src/navigation.js：移除工作台导航/落地顺序，并将旧 /shipyard-workbench 加入 HIDDEN_PATHS。
+- admin/src/App.css：移除工作台专用样式。
+- admin/src/i18n/{zh-CN,en}.json：移除 nav.shipyard-workbench、fallback.shipyardWorkbench、
+  shipyardWorkbench 段（各删除 23 个叶子 key）。
+- admin/src/pages/ShipyardReports.jsx：差异数量合计改为 formatQuantity(...)。
+- 更新导航/侧栏/报表单测及权限、角色、登录落地、演示 E2E；旧工作台默认落地改为 /shipyard-inventory。
+- admin/e2e/reports.spec.js：R04 的差异数量合计期望改为与 formatQuantity 一致。
+
+边界：
+- 仅修改 admin/** 与 docs/evidence/123/。
+- 未改后端、迁移、db/schema.sql、miniprogram/**、依赖、STATUS.md/台账。
+- 未删除历史证据目录；E2E 覆盖的历史证据已恢复。
+- 未推送。

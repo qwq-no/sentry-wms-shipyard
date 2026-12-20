@@ -1,0 +1,1525 @@
+diff --git "a/admin/e2e/demo/01-admin-\345\205\250\351\223\276\350\267\257.spec.js" "b/admin/e2e/demo/01-admin-\345\205\250\351\223\276\350\267\257.spec.js"
+index 3147c06..0923d33 100644
+--- "a/admin/e2e/demo/01-admin-\345\205\250\351\223\276\350\267\257.spec.js"
++++ "b/admin/e2e/demo/01-admin-\345\205\250\351\223\276\350\267\257.spec.js"
+@@ -80,8 +80,8 @@ test.beforeAll(async () => {
+ 
+ test('01-admin-全链路', async ({ page }) => {
+   await loginUi(page, 'admin');
+-  // F100: supervisors now land on the read-only workbench.
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
++  // F123: supervisors now land on the shipyard inventory board.
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+   await expect(page.getByRole('link', { name: '基础数据', exact: true }))
+     .toBeVisible();
+   await expect(page.getByRole('link', { name: '用户', exact: true }))
+diff --git "a/admin/e2e/demo/02-manager-\344\275\234\344\270\232\351\223\276.spec.js" "b/admin/e2e/demo/02-manager-\344\275\234\344\270\232\351\223\276.spec.js"
+index 627c2a2..1e05c6b 100644
+--- "a/admin/e2e/demo/02-manager-\344\275\234\344\270\232\351\223\276.spec.js"
++++ "b/admin/e2e/demo/02-manager-\344\275\234\344\270\232\351\223\276.spec.js"
+@@ -98,8 +98,8 @@ test.beforeAll(async () => {
+ 
+ test('02-manager-作业链', async ({ page }) => {
+   await loginUi(page, 'manager');
+-  // F100: supervisors now land on the read-only workbench.
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
++  // F123: supervisors now land on the shipyard inventory board.
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+   await expect(page.getByRole('link', { name: '基础数据', exact: true }))
+     .toHaveCount(0);
+   await expect(page.getByRole('link', { name: '用户', exact: true }))
+diff --git a/admin/e2e/permissions-global.spec.js b/admin/e2e/permissions-global.spec.js
+index 216bbd7..7b42d78 100644
+--- a/admin/e2e/permissions-global.spec.js
++++ b/admin/e2e/permissions-global.spec.js
+@@ -317,9 +317,7 @@ for (const role of ['admin', 'manager']) {
+     });
+ 
+     await loginFresh(page, role);
+-    // F100: supervisors land on the workbench; open the inventory page this
+-    // case exercises through the sidebar entry.
+-    await page.getByRole('link', { name: '船厂库存看板', exact: true }).click();
++    // F123: supervisors land directly on the inventory board.
+     await expect(page).toHaveURL(/\/shipyard-inventory$/);
+     await expect(
+       page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+@@ -373,10 +371,6 @@ for (const role of ALL_ROLES) {
+     const noPagesEn = 'This account has no available admin pages. Please use the mini program to work.';
+     if (role === 'receiver') {
+       await expect(page.getByText(noPagesZh, { exact: true })).toBeVisible();
+-    } else if (role === 'admin' || role === 'manager') {
+-      await expect(
+-        page.getByRole('heading', { name: '船厂工作台', exact: true }),
+-      ).toBeVisible();
+     } else {
+       await expect(
+         page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+@@ -402,15 +396,13 @@ for (const role of ALL_ROLES) {
+       await expect(page.getByText(noPagesZh, { exact: true })).toBeVisible();
+     } else if (role === 'admin' || role === 'manager') {
+       await expect(
+-        page.getByRole('heading', { name: 'Shipyard workbench', exact: true }),
+-      ).toBeVisible();
+-      await expect(
+-        page.getByRole('heading', { name: 'Overview', exact: true }),
++        page.getByRole('heading', { name: 'Shipyard Inventory', exact: true }),
+       ).toBeVisible();
++      await expectNoRawKeys(page);
++
+       await expect(
+         page.getByRole('link', { name: 'Shipyard reports', exact: true }),
+       ).toBeVisible();
+-      await expectNoRawKeys(page);
+ 
+       await page.getByRole('link', { name: 'Shipyard reports', exact: true })
+         .click();
+@@ -479,16 +471,6 @@ for (const role of ALL_ROLES) {
+           exact: true,
+         }),
+       ).toBeVisible();
+-    } else if (role === 'admin' || role === 'manager') {
+-      await expect(
+-        page.getByRole('heading', { name: '船厂工作台', exact: true }),
+-      ).toBeVisible();
+-      await expect(
+-        page.getByTestId('workbench-card-pending-receiving'),
+-      ).toBeVisible({ timeout: 15000 });
+-      await expect(
+-        page.getByText('加载中…', { exact: true }),
+-      ).toHaveCount(0);
+     } else {
+       await expect(
+         page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+@@ -516,7 +498,7 @@ for (const role of ALL_ROLES) {
+ test('A04 /dashboard 旧路径应重定向到默认落地页', async ({ page }) => {
+   await loginFresh(page, 'manager');
+   await page.goto('/dashboard');
+-  // F100: the manager's default landing is the read-only workbench.
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
++  // F123: the manager's default landing is the inventory board.
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+ });
+ 
+diff --git a/admin/e2e/reports.spec.js b/admin/e2e/reports.spec.js
+index a85c899..a90a1c2 100644
+--- a/admin/e2e/reports.spec.js
++++ b/admin/e2e/reports.spec.js
+@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
+ import { test, expect } from '@playwright/test';
+ import { loginAs } from './fixtures.js';
+ import { createApi } from './api.js';
++import { formatQuantity } from '../src/utils/shipyardDisplay.js';
+ 
+ // B85: the reports page must call the shipyard report APIs and expose the
+ // active report categories as tabs. This test is read-only, like the role matrix.
+@@ -238,7 +239,7 @@ test('R04 报表刷新与重新进入后数字与接口一致，空态与加载
+       const cards = [
+         ['盘点单数', payload.session_count],
+         ['差异行数', payload.variance_line_count],
+-        ['差异数量合计', payload.variance_quantity_total],
++        ['差异数量合计', formatQuantity(payload.variance_quantity_total)],
+         ['调整流水条数', payload.adjustment_ledger_count],
+       ];
+       for (const [label, value] of cards) {
+diff --git a/admin/e2e/retire-legacy-admin.spec.js b/admin/e2e/retire-legacy-admin.spec.js
+index ab6f376..922ebbe 100644
+--- a/admin/e2e/retire-legacy-admin.spec.js
++++ b/admin/e2e/retire-legacy-admin.spec.js
+@@ -11,7 +11,7 @@ const EVIDENCE_DIR = path.resolve(
+   '../../docs/evidence/116',
+ );
+ 
+-test('F116 旧入库入口与旧统计下线，工作台/报表/库存/入库/区域/审计对齐新契约', async ({ page }) => {
++test('F116 旧入库入口与旧统计下线，报表/库存/入库/区域/审计对齐新契约', async ({ page }) => {
+   const tag = uniqueTag('f116');
+   const manifestNo = `IN-F116-${tag}`;
+   const api = await createApi('manager');
+@@ -22,7 +22,7 @@ test('F116 旧入库入口与旧统计下线，工作台/报表/库存/入库/
+   }
+ 
+   await loginAs(page, 'admin');
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+ 
+   const sidebar = page.locator('nav.sidebar');
+   await expect(sidebar.getByRole('link', { name: '到货验收单', exact: true }))
+@@ -31,24 +31,11 @@ test('F116 旧入库入口与旧统计下线，工作台/报表/库存/入库/
+     .toBeVisible();
+   await expect(sidebar.getByRole('link', { name: '入库异常处理', exact: true }))
+     .toBeVisible();
+-
+-  await page.goto('/shipyard-acceptance');
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
+-
+-  // F100 quick links now expose the two-stage entries, not acceptance.
+-  await page.getByRole('button', { name: '展开明细', exact: true }).click();
+-  const detail = page.getByTestId('workbench-exception-detail');
+-  await expect(detail).toContainText('入库异常');
+-  await expect(detail).toContainText('撤销中');
+-  await expect(detail).not.toContainText('收货差异');
+-  await expect(detail).not.toContainText('隔离票数');
+   await expect(page.getByRole('link', { name: '到货验收', exact: true }))
+     .toHaveCount(0);
+-  const shortcuts = page.getByTestId('workbench-shortcuts');
+-  await expect(shortcuts.getByRole('link', { name: '入库分配确认', exact: true }))
+-    .toHaveAttribute('href', '/shipyard-inbound-batches');
+-  await expect(shortcuts.getByRole('link', { name: '入库异常处理', exact: true }))
+-    .toHaveAttribute('href', '/shipyard-inbound-exceptions');
++
++  await page.goto('/shipyard-acceptance');
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+ 
+   // Reports expose the new inbound exception wording, not the retired aging tab.
+   await page.getByRole('link', { name: '船厂报表', exact: true }).click();
+diff --git a/admin/e2e/roles.spec.js b/admin/e2e/roles.spec.js
+index f23e60a..ea3a281 100644
+--- a/admin/e2e/roles.spec.js
++++ b/admin/e2e/roles.spec.js
+@@ -16,7 +16,6 @@ const STATE_DIR = process.env.E2E_STATE_DIR
+   || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
+ 
+ const SIDEBAR_LINKS = {
+-  workbench: '工作台',
+   inventory: '船厂库存看板',
+   reports: '船厂报表',
+   outbound: '船厂正式出库',
+@@ -32,6 +31,7 @@ const SIDEBAR_LINKS = {
+ // B86: legacy WMS navigation labels must never render for any role.
+ const HIDDEN_LEGACY_LINKS = [
+   '仪表盘',
++  '工作台',
+   '库存',
+   '盘点',
+   '盘点审批',
+@@ -68,7 +68,6 @@ const ROLE_CASES = [
+   {
+     role: 'admin',
+     visible: [
+-      SIDEBAR_LINKS.workbench,
+       SIDEBAR_LINKS.inventory,
+       SIDEBAR_LINKS.reports,
+       SIDEBAR_LINKS.outbound,
+@@ -86,7 +85,6 @@ const ROLE_CASES = [
+   {
+     role: 'manager',
+     visible: [
+-      SIDEBAR_LINKS.workbench,
+       SIDEBAR_LINKS.inventory,
+       SIDEBAR_LINKS.reports,
+       SIDEBAR_LINKS.outbound,
+@@ -109,7 +107,6 @@ const ROLE_CASES = [
+     role: 'outbound',
+     visible: [SIDEBAR_LINKS.inventory, SIDEBAR_LINKS.outbound],
+     hidden: [
+-      SIDEBAR_LINKS.workbench,
+       SIDEBAR_LINKS.reports,
+       SIDEBAR_LINKS.inboundImport,
+       SIDEBAR_LINKS.inboundBatches,
+@@ -130,7 +127,6 @@ const ROLE_CASES = [
+       SIDEBAR_LINKS.auditLog,
+     ],
+     hidden: [
+-      SIDEBAR_LINKS.workbench,
+       SIDEBAR_LINKS.reports,
+       SIDEBAR_LINKS.inboundImport,
+       SIDEBAR_LINKS.inboundBatches,
+@@ -239,13 +235,8 @@ for (const roleCase of ROLE_CASES) {
+       await expect(
+         page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', { exact: true }),
+       ).toBeVisible();
+-    } else if (roleCase.role === 'admin' || roleCase.role === 'manager') {
+-      // F100 default landing: supervisors land on the read-only workbench.
+-      await expect(page).toHaveURL(/\/shipyard-workbench$/);
+-      await expect(page.getByRole('heading', { name: '船厂工作台', exact: true }))
+-        .toBeVisible();
+     } else {
+-      // Other roles keep the B86 landing (Shipyard Inventory).
++      // F123: supervisors and other roles share the Inventory landing.
+       await expect(page).toHaveURL(/\/shipyard-inventory$/);
+       await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
+         .toBeVisible();
+@@ -253,8 +244,6 @@ for (const roleCase of ROLE_CASES) {
+     await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
+     await expect(page.locator('span.topbar-wh-picker')).toContainText('APT-LAB');
+ 
+-    // F100: the workbench quick entry "库存" shares its label with a legacy
+-    // sidebar label, so sidebar visibility assertions are scoped to the nav.
+     const sidebar = page.locator('nav.sidebar');
+     for (const name of roleCase.visible) {
+       await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
+@@ -275,15 +264,16 @@ test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async
+     { path: '/inventory', role: 'heading', name: '库存' },
+     { path: '/data/preferred-bins', role: 'heading', name: '首选库位' },
+     { path: '/shipyard-acceptance', role: 'heading', name: '到货验收单' },
++    { path: '/shipyard-workbench', role: 'heading', name: '船厂工作台' },
+     { path: '/picking-tickets/print-all' },
+     { path: '/returns/rma' },
+   ];
+ 
+   for (const hidden of hiddenPaths) {
+     await page.goto(hidden.path);
+-    // F100: the manager's default landing is the workbench.
+-    await expect(page).toHaveURL(/\/shipyard-workbench$/);
+-    await expect(page.getByRole('heading', { name: '船厂工作台', exact: true }))
++    // F123: hidden paths and the retired workbench fall back to inventory.
++    await expect(page).toHaveURL(/\/shipyard-inventory$/);
++    await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
+       .toBeVisible();
+     if (hidden.role) {
+       await expect(
+diff --git a/admin/e2e/settings-users-audit.spec.js b/admin/e2e/settings-users-audit.spec.js
+index fa32cbf..6495346 100644
+--- a/admin/e2e/settings-users-audit.spec.js
++++ b/admin/e2e/settings-users-audit.spec.js
+@@ -814,10 +814,10 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
+   // direct route goes back to the default landing page instead of rendering
+   // the warehouse-data shell.
+   await page.goto('/data');
+-  // F100: the manager's default landing is the read-only workbench.
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
++  // F123: the manager's default landing is the inventory board.
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+   await expect(
+-    page.getByRole('heading', { name: '船厂工作台', exact: true }),
++    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+   ).toBeVisible();
+   await expect(page.locator('.data-tabs')).toHaveCount(0);
+ 
+@@ -831,7 +831,7 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
+     await page.goto(path);
+     await expect.poll(async () => {
+       const pathname = new URL(page.url()).pathname;
+-      if (/\/shipyard-workbench$/.test(pathname)) return 'redirected';
++      if (/\/shipyard-inventory$/.test(pathname)) return 'redirected';
+       const forbidden = await page
+         .getByRole('heading', { name: '权限错误', exact: true })
+         .isVisible()
+@@ -840,9 +840,9 @@ test('S06 主管：无基础数据/用户页且直接 URL 被拦截', async ({ p
+       return 'pending';
+     }, { timeout: 15000 }).not.toBe('pending');
+ 
+-    if (/\/shipyard-workbench$/.test(new URL(page.url()).pathname)) {
++    if (/\/shipyard-inventory$/.test(new URL(page.url()).pathname)) {
+       await expect(
+-        page.getByRole('heading', { name: '船厂工作台', exact: true }),
++        page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+       ).toBeVisible();
+     } else {
+       const modal = modalByTitle(page, '权限错误');
+diff --git a/admin/e2e/smoke.spec.js b/admin/e2e/smoke.spec.js
+index 1649a04..9270be5 100644
+--- a/admin/e2e/smoke.spec.js
++++ b/admin/e2e/smoke.spec.js
+@@ -18,10 +18,10 @@ test('打开一张已装车出库单的退回入库弹窗并取消，不提交',
+   // B72: the login page accepts any valid account (page permissions decide
+   // what each page can do), so the smoke logs in as the shipyard manager.
+   await loginAs(page, 'manager');
+-  // F100: supervisors now land on the read-only shipyard workbench.
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
++  // F123: supervisors now land on the shipyard inventory board.
++  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+   await expect(
+-    page.getByRole('heading', { name: '船厂工作台', exact: true }),
++    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+   ).toBeVisible();
+   await expect(page.getByRole('link', { name: '船厂正式出库' })).toBeVisible();
+   await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
+diff --git a/admin/e2e/workbench.spec.js b/admin/e2e/workbench.spec.js
+deleted file mode 100644
+index 2fdd345..0000000
+--- a/admin/e2e/workbench.spec.js
++++ /dev/null
+@@ -1,255 +0,0 @@
+-import fs from 'node:fs';
+-import path from 'node:path';
+-import process from 'node:process';
+-import { fileURLToPath } from 'node:url';
+-import { test, expect } from '@playwright/test';
+-import { loginAs } from './fixtures.js';
+-
+-const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+-const EVIDENCE_DIR = path.resolve(
+-  path.dirname(fileURLToPath(import.meta.url)),
+-  '../../docs/evidence/116',
+-);
+-const STATE_DIR = process.env.E2E_STATE_DIR
+-  || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
+-
+-function clearCachedSession(role) {
+-  const cacheFile = path.join(STATE_DIR, `${role}.json`);
+-  if (fs.existsSync(cacheFile)) fs.rmSync(cacheFile, { force: true });
+-}
+-
+-async function loginFresh(page, role) {
+-  await page.context().clearCookies();
+-  clearCachedSession(role);
+-  await loginAs(page, role);
+-}
+-
+-async function expectCardValue(page, testId, value) {
+-  await expect(page.getByTestId(testId).locator('.workbench-card-value'))
+-    .toHaveText(String(value));
+-}
+-
+-test('F100 主管默认落地工作台，四个主数字/异常明细/逾期与快捷入口正确', async ({ page }) => {
+-  const pageErrors = [];
+-  page.on('pageerror', (error) => pageErrors.push(error.message));
+-  const summaryResponse = page.waitForResponse(
+-    (response) => response.url().includes('/api/shipyard/workbench/summary'),
+-  );
+-
+-  await loginFresh(page, 'manager');
+-  const response = await summaryResponse;
+-  expect(response.status()).toBe(200);
+-  const body = await response.json();
+-
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
+-  await expect(
+-    page.getByRole('heading', { name: '船厂工作台', exact: true }),
+-  ).toBeVisible();
+-  await expect(page.getByTestId('workbench-card-pending-receiving')).toBeVisible({
+-    timeout: 15000,
+-  });
+-
+-  await expectCardValue(page, 'workbench-card-pending-receiving', body.pending_receiving_tickets);
+-  await expectCardValue(page, 'workbench-card-pending-outbound', body.pending_outbound_tickets);
+-  await expectCardValue(page, 'workbench-card-shortage', body.shortage_tickets);
+-  await expectCardValue(page, 'workbench-card-open-exceptions', body.open_exception_total);
+-
+-  if (body.overdue_receiving_tickets > 0) {
+-    await expect(page.getByTestId('workbench-overdue')).toContainText(
+-      String(body.overdue_receiving_tickets),
+-    );
+-  } else {
+-    await expect(page.getByTestId('workbench-overdue')).toHaveCount(0);
+-  }
+-
+-  await page.getByRole('button', { name: '展开明细', exact: true }).click();
+-  const detail = page.getByTestId('workbench-exception-detail');
+-  await expect(detail.locator('.workbench-exception-row')).toHaveCount(2);
+-  await expect(detail.locator('.workbench-exception-row').nth(0))
+-    .toContainText('入库异常');
+-  await expect(detail.locator('.workbench-exception-row').nth(0))
+-    .toContainText(String(body.open_inbound_exceptions));
+-  await expect(detail.locator('.workbench-exception-row').nth(1))
+-    .toContainText('撤销中');
+-  await expect(detail.locator('.workbench-exception-row').nth(1))
+-    .toContainText(String(body.active_reversals));
+-  await page.getByRole('button', { name: '收起明细', exact: true }).click();
+-  await expect(detail).toHaveCount(0);
+-
+-  const shortcuts = page.getByTestId('workbench-shortcuts');
+-  for (const [label, href] of [
+-    ['入库清单', '/shipyard-inbound'],
+-    ['入库分配确认', '/shipyard-inbound-batches'],
+-    ['入库异常处理', '/shipyard-inbound-exceptions'],
+-    ['出库', '/shipyard-outbound'],
+-    ['库存', '/shipyard-inventory'],
+-    ['报表', '/shipyard-reports'],
+-  ]) {
+-    await expect(shortcuts.getByRole('link', { name: label, exact: true }))
+-      .toHaveAttribute('href', href);
+-  }
+-  await expect(page.getByRole('link', { name: '工作台', exact: true })).toBeVisible();
+-  await expect(page.getByRole('alert')).toHaveCount(0);
+-  expect(pageErrors).toEqual([]);
+-});
+-
+-test('F100 工作台接口失败显示错误与重试，点击重试后恢复', async ({ page }) => {
+-  let summaryCalls = 0;
+-  const payload = {
+-    warehouse_id: 1,
+-    generated_at: '2026-12-18T10:00:00',
+-    pending_receiving_tickets: 7,
+-    pending_outbound_tickets: 3,
+-    shortage_tickets: 1,
+-    open_inbound_exceptions: 2,
+-    active_reversals: 0,
+-    open_exception_total: 2,
+-    overdue_receiving_tickets: 0,
+-  };
+-  await page.route(/\/api\/shipyard\/workbench\/summary/, async (route) => {
+-    summaryCalls += 1;
+-    if (summaryCalls === 1) {
+-      await route.fulfill({
+-        status: 500,
+-        contentType: 'application/json',
+-        body: JSON.stringify({ error: 'internal_error' }),
+-      });
+-      return;
+-    }
+-    await route.fulfill({
+-      status: 200,
+-      contentType: 'application/json',
+-      body: JSON.stringify(payload),
+-    });
+-  });
+-
+-  await loginFresh(page, 'manager');
+-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
+-  const alert = page.getByRole('alert');
+-  await expect(alert).toBeVisible({ timeout: 15000 });
+-  await expect(alert).toContainText('工作台加载失败');
+-  const retry = alert.getByRole('button', { name: '重试', exact: true });
+-  await retry.click();
+-
+-  await expectCardValue(page, 'workbench-card-pending-receiving', 7);
+-  await expectCardValue(page, 'workbench-card-pending-outbound', 3);
+-  await expectCardValue(page, 'workbench-card-shortage', 1);
+-  await expectCardValue(page, 'workbench-card-open-exceptions', 2);
+-  await expect(page.getByRole('alert')).toHaveCount(0);
+-  expect(summaryCalls).toBe(2);
+-});
+-
+-test('F100 非主管角色无工作台入口，直接访问被现有守卫拦截', async ({ page }) => {
+-  for (const role of ['outbound', 'viewer']) {
+-    await loginFresh(page, role);
+-    await expect(
+-      page.getByRole('link', { name: '工作台', exact: true }),
+-    ).toHaveCount(0);
+-    await page.goto('/shipyard-workbench');
+-    await expect(page).toHaveURL(/\/shipyard-inventory$/);
+-    await expect(
+-      page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+-    ).toBeVisible();
+-  }
+-
+-  await loginFresh(page, 'receiver');
+-  await expect(
+-    page.getByRole('link', { name: '工作台', exact: true }),
+-  ).toHaveCount(0);
+-  await page.goto('/shipyard-workbench');
+-  await expect(page).toHaveURL(/\/$/);
+-  await expect(
+-    page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', { exact: true }),
+-  ).toBeVisible();
+-});
+-
+-test('F100 工作台排版：1440×900 与 1280×800 无横向滚动且层级对齐', async ({ page }) => {
+-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+-  await loginFresh(page, 'manager');
+-  await expect(page.getByTestId('workbench-card-pending-receiving')).toBeVisible({
+-    timeout: 15000,
+-  });
+-  await page.getByRole('button', { name: '展开明细', exact: true }).click();
+-  await expect(page.getByTestId('workbench-exception-detail')).toBeVisible();
+-
+-  const metrics = {};
+-  for (const viewport of [
+-    { width: 1440, height: 900, name: '1440x900' },
+-    { width: 1280, height: 800, name: '1280x800' },
+-  ]) {
+-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+-    await expect(page.getByTestId('workbench-card-pending-receiving')).toBeVisible();
+-    await page.screenshot({
+-      path: path.join(EVIDENCE_DIR, `workbench-${viewport.name}.png`),
+-    });
+-    metrics[viewport.name] = await page.evaluate(() => {
+-      const bounds = (node) => {
+-        if (!node) return null;
+-        const rect = node.getBoundingClientRect();
+-        return {
+-          x: Math.round(rect.x),
+-          y: Math.round(rect.y),
+-          width: Math.round(rect.width),
+-          height: Math.round(rect.height),
+-          right: Math.round(rect.right),
+-          bottom: Math.round(rect.bottom),
+-        };
+-      };
+-      const cardsEl = document.querySelector('.workbench-cards');
+-      const cards = [...document.querySelectorAll('[data-testid^="workbench-card-"]')]
+-        .map((node) => ({
+-          testId: node.dataset.testid,
+-          ...bounds(node),
+-        }));
+-      const links = [...document.querySelectorAll('.workbench-quick-link')]
+-        .map((node) => ({
+-          text: (node.textContent || '').trim(),
+-          ...bounds(node),
+-        }));
+-      const content = document.querySelector('.content');
+-      return {
+-        viewport: { width: window.innerWidth, height: window.innerHeight },
+-        document: {
+-          scrollWidth: document.documentElement.scrollWidth,
+-          clientWidth: document.documentElement.clientWidth,
+-        },
+-        content: {
+-          scrollWidth: content.scrollWidth,
+-          clientWidth: content.clientWidth,
+-        },
+-        grid: {
+-          ...bounds(cardsEl),
+-          columns: window.getComputedStyle(cardsEl).gridTemplateColumns,
+-        },
+-        cards,
+-        exceptionDetail: bounds(
+-          document.querySelector('[data-testid="workbench-exception-detail"]'),
+-        ),
+-        shortcuts: links,
+-      };
+-    });
+-
+-    const current = metrics[viewport.name];
+-    expect(current.viewport).toEqual({ width: viewport.width, height: viewport.height });
+-    expect(current.document.scrollWidth).toBeLessThanOrEqual(current.document.clientWidth);
+-    expect(current.content.scrollWidth).toBeLessThanOrEqual(current.content.clientWidth);
+-    expect(current.cards).toHaveLength(4);
+-    for (const card of current.cards) {
+-      expect(card.x).toBeGreaterThanOrEqual(0);
+-      expect(card.right).toBeLessThanOrEqual(viewport.width);
+-      expect(card.width).toBeGreaterThanOrEqual(150);
+-    }
+-    expect(current.cards[0].y).toBe(current.cards[3].y);
+-    expect(current.exceptionDetail).not.toBeNull();
+-    expect(current.exceptionDetail.right).toBeLessThanOrEqual(viewport.width);
+-    expect(current.shortcuts).toHaveLength(6);
+-    for (const link of current.shortcuts) {
+-      expect(link.right).toBeLessThanOrEqual(viewport.width);
+-    }
+-  }
+-
+-  fs.writeFileSync(
+-    path.join(EVIDENCE_DIR, '116-workbench-layout-metrics.json'),
+-    `${JSON.stringify(metrics, null, 2)}\n`,
+-  );
+-});
+diff --git a/admin/src/App.css b/admin/src/App.css
+index f1a7ff6..440818d 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -1519,106 +1519,6 @@ a {
+   color: var(--danger);
+ }
+ 
+-/* ── Shipyard workbench (F100) ────────────────── */
+-
+-.workbench-page {
+-  max-width: 1500px;
+-}
+-
+-.workbench-section-title {
+-  font-size: 15px;
+-  font-weight: 600;
+-  margin: 0 0 12px;
+-}
+-
+-.workbench-muted,
+-.workbench-empty {
+-  font-size: 13px;
+-  color: var(--text-secondary);
+-  padding: 8px 0;
+-}
+-
+-.workbench-alert {
+-  display: flex;
+-  align-items: center;
+-  justify-content: space-between;
+-  gap: 12px;
+-}
+-
+-.workbench-overdue {
+-  display: flex;
+-  align-items: center;
+-  justify-content: space-between;
+-  gap: 12px;
+-  margin-bottom: 12px;
+-  padding: 8px 12px;
+-  border: 1px solid rgba(200, 120, 30, 0.45);
+-  border-radius: 6px;
+-  background: rgba(200, 120, 30, 0.08);
+-  font-size: 13px;
+-}
+-
+-.workbench-cards {
+-  display: grid;
+-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+-  gap: 12px;
+-}
+-
+-.workbench-card {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 6px;
+-  min-height: 104px;
+-  padding: 14px 16px;
+-  background: #fff;
+-  border: 1px solid var(--border);
+-  border-radius: 8px;
+-  min-width: 0;
+-}
+-
+-.workbench-card-label {
+-  font-size: 12px;
+-  color: var(--text-secondary);
+-}
+-
+-.workbench-card-value {
+-  font-size: 28px;
+-  font-weight: 600;
+-  line-height: 1.1;
+-}
+-
+-.workbench-card-toggle {
+-  align-self: flex-start;
+-  margin-top: auto;
+-}
+-
+-.workbench-exception-detail {
+-  display: grid;
+-  gap: 4px;
+-  margin-top: 4px;
+-  padding-top: 8px;
+-  border-top: 1px dashed var(--border);
+-  font-size: 12px;
+-  color: var(--text-secondary);
+-}
+-
+-.workbench-exception-row {
+-  display: flex;
+-  align-items: baseline;
+-  justify-content: space-between;
+-  gap: 8px;
+-}
+-
+-.workbench-quick-links {
+-  display: flex;
+-  flex-wrap: wrap;
+-  gap: 8px;
+-}
+-
+-.workbench-quick-link {
+-  text-decoration: none;
+-}
+-
+ /* ── Shipyard outbound documents ──────────────── */
+ 
+ .shipyard-page {
+diff --git a/admin/src/App.jsx b/admin/src/App.jsx
+index 583ef02..9f06a66 100644
+--- a/admin/src/App.jsx
++++ b/admin/src/App.jsx
+@@ -19,7 +19,6 @@ import ShipyardInboundExceptions from './pages/ShipyardInboundExceptions.jsx';
+ import ShipyardInventory from './pages/ShipyardInventory.jsx';
+ import ShipyardReports from './pages/ShipyardReports.jsx';
+ import ShipyardSettings from './pages/ShipyardSettings.jsx';
+-import ShipyardWorkbench from './pages/ShipyardWorkbench.jsx';
+ 
+ function DefaultLanding() {
+   const { user } = useAuth();
+@@ -66,7 +65,6 @@ export default function App() {
+       <Route element={<ProtectedRoute><PageAccess><Layout /></PageAccess></ProtectedRoute>}>
+         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
+         <Route path="/" element={<DefaultLanding />} />
+-        <Route path="/shipyard-workbench" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardWorkbench')}><ShipyardWorkbench /></ErrorBoundary>} />
+         <Route path="/shipyard-inventory" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInventory')}><ShipyardInventory /></ErrorBoundary>} />
+         <Route path="/shipyard-outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardOutbound')}><ShipyardOutbound /></ErrorBoundary>} />
+         <Route path="/shipyard-inbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInbound')}><ShipyardInbound /></ErrorBoundary>} />
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index a986ac7..3df14dc 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -47,7 +47,6 @@
+     "shipyard-outbound": "Shipyard Outbound",
+     "shipyard-inbound": "Shipyard Inbound Import",
+     "shipyard-inventory": "Shipyard Inventory",
+-    "shipyard-workbench": "Workbench",
+     "shipyard-reports": "Shipyard reports",
+     "pos-activity": "POS Activity",
+     "fraud": "Fraud",
+@@ -115,7 +114,6 @@
+     "shipyardOutbound": "Could not load shipyard outbound documents.",
+     "shipyardInbound": "Could not load inbound manifests → reload the page.",
+     "shipyardInventory": "Could not load shipyard inventory.",
+-    "shipyardWorkbench": "Could not load the shipyard workbench.",
+     "shipyardReports": "Reports",
+     "shipyardSettings": "Could not load shipyard settings.",
+     "backorders": "Could not load backorders.",
+@@ -3394,39 +3392,6 @@
+       }
+     }
+   },
+-  "shipyardWorkbench": {
+-    "title": "Shipyard workbench",
+-    "warehouseRequired": "Select a warehouse at the top first.",
+-    "errors": {
+-      "generic": "Could not load the workbench → press Retry; contact an admin if it keeps failing."
+-    },
+-    "sections": {
+-      "overview": "Overview",
+-      "shortcuts": "Shortcuts"
+-    },
+-    "cards": {
+-      "pendingReceiving": "Pending receiving tickets",
+-      "pendingOutbound": "Pending outbound tickets",
+-      "shortage": "Shortage / incomplete pallet groups",
+-      "openExceptions": "Open exceptions"
+-    },
+-    "exceptions": {
+-      "expand": "Show details",
+-      "collapse": "Hide details",
+-      "inboundExceptions": "Inbound exceptions",
+-      "activeReversals": "Reversals in progress"
+-    },
+-    "overdue": "Overdue receiving tickets",
+-    "quick": {
+-      "inbound": "Inbound manifests",
+-      "inboundBatches": "Inbound allocation batches",
+-      "inboundExceptions": "Inbound exceptions",
+-      "outbound": "Outbound",
+-      "inventory": "Inventory",
+-      "reports": "Reports"
+-    },
+-    "shortcutsEmpty": "This account has no available shortcuts."
+-  },
+   "shipyardSettings": {
+     "page": {
+       "title": "Shipyard settings",
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index f6fc09e..5578a39 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -47,7 +47,6 @@
+     "shipyard-outbound": "船厂正式出库",
+     "shipyard-inbound": "船厂入库导入",
+     "shipyard-inventory": "船厂库存看板",
+-    "shipyard-workbench": "工作台",
+     "shipyard-reports": "船厂报表",
+     "pos-activity": "收银销售",
+     "fraud": "风险订单",
+@@ -115,7 +114,6 @@
+     "shipyardOutbound": "无法加载船厂正式出库单据。",
+     "shipyardInbound": "无法加载入库清单 → 刷新页面重试。",
+     "shipyardInventory": "无法加载船厂库存看板。",
+-    "shipyardWorkbench": "无法加载船厂工作台。",
+     "shipyardReports": "报表",
+     "shipyardSettings": "无法加载船号与区域配置。",
+     "backorders": "无法加载缺货补单。",
+@@ -3394,39 +3392,6 @@
+       }
+     }
+   },
+-  "shipyardWorkbench": {
+-    "title": "船厂工作台",
+-    "warehouseRequired": "请先在顶部选择仓库。",
+-    "errors": {
+-      "generic": "工作台加载失败 → 请点「重试」；持续失败请联系管理员。"
+-    },
+-    "sections": {
+-      "overview": "当前概览",
+-      "shortcuts": "快捷入口"
+-    },
+-    "cards": {
+-      "pendingReceiving": "待收货票数",
+-      "pendingOutbound": "待出库票数",
+-      "shortage": "缺件/托组未齐",
+-      "openExceptions": "异常未处理"
+-    },
+-    "exceptions": {
+-      "expand": "展开明细",
+-      "collapse": "收起明细",
+-      "inboundExceptions": "入库异常",
+-      "activeReversals": "撤销中"
+-    },
+-    "overdue": "逾期待收货票数",
+-    "quick": {
+-      "inbound": "入库清单",
+-      "inboundBatches": "入库分配确认",
+-      "inboundExceptions": "入库异常处理",
+-      "outbound": "出库",
+-      "inventory": "库存",
+-      "reports": "报表"
+-    },
+-    "shortcutsEmpty": "当前账号没有可用的快捷入口。"
+-  },
+   "shipyardSettings": {
+     "page": {
+       "title": "船号与区域配置",
+diff --git a/admin/src/navigation.js b/admin/src/navigation.js
+index 8b074df..cb026c1 100644
+--- a/admin/src/navigation.js
++++ b/admin/src/navigation.js
+@@ -36,6 +36,7 @@ export const HIDDEN_PATHS = [
+   '/settings',
+   '/preferred-bins',
+   '/shipyard-acceptance',
++  '/shipyard-workbench',
+ ];
+ 
+ // B86: the shipyard admin only exposes the pages the shipyard workflow uses.
+@@ -46,13 +47,6 @@ export const NAV = [
+   {
+     labelKey: 'nav.group.floor',
+     items: [
+-      // F100: read-only workbench; only the two supervising roles land here.
+-      {
+-        to: '/shipyard-workbench',
+-        labelKey: 'nav.shipyard-workbench',
+-        pageKey: 'inventory',
+-        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
+-      },
+       { to: '/shipyard-inventory', labelKey: 'nav.shipyard-inventory', pageKey: 'inventory' },
+       // Reports are read-only and reuse the inventory page key; the backend
+       // endpoints are restricted to SHIPYARD_MANAGER (ADMIN bypasses).
+@@ -111,7 +105,6 @@ export const NAV = [
+ 
+ // `/` priority from the task book. `/data` lands on the first readable tab.
+ export const LANDING_ORDER = [
+-  '/shipyard-workbench',
+   '/shipyard-inventory',
+   '/shipyard-outbound',
+   '/shipyard-inbound',
+diff --git a/admin/src/pages/ShipyardReports.jsx b/admin/src/pages/ShipyardReports.jsx
+index 71986ac..7707173 100644
+--- a/admin/src/pages/ShipyardReports.jsx
++++ b/admin/src/pages/ShipyardReports.jsx
+@@ -568,7 +568,7 @@ function ReportsBody({ warehouseId }) {
+                   />
+                   <NumberCard
+                     label={t('shipyardReports.count.varianceQuantity')}
+-                    value={data.variance_quantity_total}
++                    value={formatQuantity(data.variance_quantity_total)}
+                   />
+                   <NumberCard
+                     label={t('shipyardReports.count.adjustments')}
+diff --git a/admin/src/pages/ShipyardWorkbench.jsx b/admin/src/pages/ShipyardWorkbench.jsx
+deleted file mode 100644
+index 4bb10f7..0000000
+--- a/admin/src/pages/ShipyardWorkbench.jsx
++++ /dev/null
+@@ -1,224 +0,0 @@
+-import { useEffect, useState } from 'react';
+-import { Link } from 'react-router-dom';
+-import { useTranslation } from 'react-i18next';
+-import { api } from '../api.js';
+-import { useAuth } from '../auth.jsx';
+-import { useWarehouse } from '../warehouse.jsx';
+-import { friendlyError } from '../utils/friendlyError.js';
+-import { NAV, canSeeItem } from '../navigation.js';
+-import PageHeader from '../components/PageHeader.jsx';
+-
+-// B99: one read-only endpoint supplies every number on the page, scoped to the
+-// selected warehouse. The workbench never calls the old multi-endpoint WMS
+-// dashboard APIs.
+-const SUMMARY_PATH = '/shipyard/workbench/summary';
+-
+-// F100 quick links. Visibility is decided by the NAV item for the same route,
+-// so the workbench can never expose an entry the sidebar would hide.
+-const QUICK_LINKS = [
+-  { to: '/shipyard-inbound', labelKey: 'shipyardWorkbench.quick.inbound' },
+-  { to: '/shipyard-inbound-batches', labelKey: 'shipyardWorkbench.quick.inboundBatches' },
+-  { to: '/shipyard-inbound-exceptions', labelKey: 'shipyardWorkbench.quick.inboundExceptions' },
+-  { to: '/shipyard-outbound', labelKey: 'shipyardWorkbench.quick.outbound' },
+-  { to: '/shipyard-inventory', labelKey: 'shipyardWorkbench.quick.inventory' },
+-  { to: '/shipyard-reports', labelKey: 'shipyardWorkbench.quick.reports' },
+-];
+-
+-const NAV_ITEMS = NAV.flatMap((group) => group.items);
+-
+-function countOf(value) {
+-  const number = Number(value);
+-  return Number.isFinite(number) ? number : 0;
+-}
+-
+-/**
+- * Single summary fetch. The effect is keyed on the warehouse + retry nonce; a
+- * late answer for a previous warehouse is discarded (same shape as F85's
+- * report sections), and a caller that switches warehouse remounts this page.
+- */
+-function useWorkbenchSummary(warehouseId, fallback) {
+-  const [state, setState] = useState({ key: '', data: null, error: '' });
+-  const [nonce, setNonce] = useState(0);
+-  const key = `${warehouseId}|${nonce}`;
+-
+-  useEffect(() => {
+-    if (!warehouseId) return undefined;
+-    let cancelled = false;
+-    const requestKey = `${warehouseId}|${nonce}`;
+-    const url = `${SUMMARY_PATH}?warehouse_id=${warehouseId}`;
+-    // Deferred one microtask so the fetch and its setState do not run inside
+-    // the effect body itself.
+-    Promise.resolve().then(() => {
+-      if (cancelled) return;
+-      api.get(url)
+-        .then(async (response) => {
+-          if (cancelled) return;
+-          if (!response?.ok) {
+-            let body = null;
+-            try {
+-              body = await response.json();
+-            } catch {
+-              body = null;
+-            }
+-            if (cancelled) return;
+-            setState({ key: requestKey, data: null, error: friendlyError(body, fallback) });
+-            return;
+-          }
+-          let data = null;
+-          try {
+-            data = await response.json();
+-          } catch {
+-            data = null;
+-          }
+-          if (cancelled) return;
+-          setState({ key: requestKey, data: data || {}, error: '' });
+-        })
+-        .catch(() => {
+-          if (cancelled) return;
+-          setState({ key: requestKey, data: null, error: fallback });
+-        });
+-    });
+-    return () => {
+-      cancelled = true;
+-    };
+-  }, [warehouseId, nonce, fallback]);
+-
+-  return {
+-    data: state.key === key && !state.error ? state.data : null,
+-    error: state.key === key ? state.error : '',
+-    loading: state.key !== key,
+-    retry: () => setNonce((value) => value + 1),
+-  };
+-}
+-
+-function NumberCard({ testId, label, value }) {
+-  return (
+-    <div className="workbench-card" data-testid={testId}>
+-      <div className="workbench-card-label">{label}</div>
+-      <div className="workbench-card-value">{value}</div>
+-    </div>
+-  );
+-}
+-
+-export default function ShipyardWorkbench() {
+-  const { t } = useTranslation();
+-  const { user } = useAuth();
+-  const { warehouseId } = useWarehouse();
+-  const fallback = t('shipyardWorkbench.errors.generic');
+-  const summary = useWorkbenchSummary(warehouseId, fallback);
+-  const [showExceptionDetail, setShowExceptionDetail] = useState(false);
+-
+-  const payload = summary.data || {};
+-  const pendingReceiving = countOf(payload.pending_receiving_tickets);
+-  const pendingOutbound = countOf(payload.pending_outbound_tickets);
+-  const shortageTickets = countOf(payload.shortage_tickets);
+-  const openInboundExceptions = countOf(payload.open_inbound_exceptions);
+-  const activeReversals = countOf(payload.active_reversals);
+-  const openExceptionTotal = countOf(payload.open_exception_total);
+-  const overdueReceiving = countOf(payload.overdue_receiving_tickets);
+-
+-  const quickLinks = QUICK_LINKS.filter(({ to }) => {
+-    const item = NAV_ITEMS.find((candidate) => candidate.to === to);
+-    return !!item && canSeeItem(item, user);
+-  });
+-
+-  return (
+-    <div className="workbench-page">
+-      <PageHeader title={t('shipyardWorkbench.title')} hideTitle />
+-
+-      {!warehouseId ? (
+-        <div className="workbench-empty" data-testid="workbench-warehouse-required">
+-          {t('shipyardWorkbench.warehouseRequired')}
+-        </div>
+-      ) : (
+-        <section className="settings-section" data-testid="workbench-overview">
+-          <h2 className="workbench-section-title">{t('shipyardWorkbench.sections.overview')}</h2>
+-          {summary.loading ? (
+-            <div className="workbench-muted" data-testid="workbench-loading">
+-              {t('common.loading')}
+-            </div>
+-          ) : summary.error ? (
+-            <div role="alert" className="form-error workbench-alert">
+-              <div>{summary.error}</div>
+-              <button type="button" className="btn btn-sm" onClick={summary.retry}>
+-                {t('common.retry')}
+-              </button>
+-            </div>
+-          ) : (
+-            <>
+-              {overdueReceiving > 0 && (
+-                <div className="workbench-overdue" data-testid="workbench-overdue">
+-                  <span>{t('shipyardWorkbench.overdue')}</span>
+-                  <strong>{overdueReceiving}</strong>
+-                </div>
+-              )}
+-              <div className="workbench-cards">
+-                <NumberCard
+-                  testId="workbench-card-pending-receiving"
+-                  label={t('shipyardWorkbench.cards.pendingReceiving')}
+-                  value={pendingReceiving}
+-                />
+-                <NumberCard
+-                  testId="workbench-card-pending-outbound"
+-                  label={t('shipyardWorkbench.cards.pendingOutbound')}
+-                  value={pendingOutbound}
+-                />
+-                <NumberCard
+-                  testId="workbench-card-shortage"
+-                  label={t('shipyardWorkbench.cards.shortage')}
+-                  value={shortageTickets}
+-                />
+-                <div className="workbench-card" data-testid="workbench-card-open-exceptions">
+-                  <div className="workbench-card-label">
+-                    {t('shipyardWorkbench.cards.openExceptions')}
+-                  </div>
+-                  <div className="workbench-card-value">{openExceptionTotal}</div>
+-                  <button
+-                    type="button"
+-                    className="btn btn-sm workbench-card-toggle"
+-                    aria-expanded={showExceptionDetail}
+-                    onClick={() => setShowExceptionDetail((value) => !value)}
+-                  >
+-                    {showExceptionDetail
+-                      ? t('shipyardWorkbench.exceptions.collapse')
+-                      : t('shipyardWorkbench.exceptions.expand')}
+-                  </button>
+-                  {showExceptionDetail && (
+-                    <div
+-                      className="workbench-exception-detail"
+-                      data-testid="workbench-exception-detail"
+-                    >
+-                      <div className="workbench-exception-row">
+-                        <span>{t('shipyardWorkbench.exceptions.inboundExceptions')}</span>
+-                        <span>{openInboundExceptions}</span>
+-                      </div>
+-                      <div className="workbench-exception-row">
+-                        <span>{t('shipyardWorkbench.exceptions.activeReversals')}</span>
+-                        <span>{activeReversals}</span>
+-                      </div>
+-                    </div>
+-                  )}
+-                </div>
+-              </div>
+-            </>
+-          )}
+-        </section>
+-      )}
+-
+-      <section className="settings-section" data-testid="workbench-shortcuts">
+-        <h2 className="workbench-section-title">{t('shipyardWorkbench.sections.shortcuts')}</h2>
+-        {quickLinks.length === 0 ? (
+-          <div className="workbench-muted">{t('shipyardWorkbench.shortcutsEmpty')}</div>
+-        ) : (
+-          <div className="workbench-quick-links">
+-            {quickLinks.map(({ to, labelKey }) => (
+-              <Link key={to} to={to} className="btn btn-sm workbench-quick-link">
+-                {t(labelKey)}
+-              </Link>
+-            ))}
+-          </div>
+-        )}
+-      </section>
+-    </div>
+-  );
+-}
+diff --git a/admin/src/test/admin-navigation.test.jsx b/admin/src/test/admin-navigation.test.jsx
+index 58bd06a..3a857fa 100644
+--- a/admin/src/test/admin-navigation.test.jsx
++++ b/admin/src/test/admin-navigation.test.jsx
+@@ -24,7 +24,6 @@ const allPaths = (user) => visibleNavGroups(user)
+ describe('管理端白名单与默认落地（B86）', () => {
+   it('白名单只包含船厂页面、基础数据、用户与审计日志', () => {
+     expect(allPaths({ role: 'ADMIN' })).toEqual([
+-      '/shipyard-workbench',
+       '/shipyard-inventory',
+       '/shipyard-reports',
+       '/shipyard-inbound',
+@@ -38,12 +37,12 @@ describe('管理端白名单与默认落地（B86）', () => {
+     ]);
+   });
+ 
+-  it('ADMIN 默认落到船厂工作台', () => {
+-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-workbench');
++  it('ADMIN 默认落到船厂库存看板', () => {
++    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
+   });
+ 
+-  it('manager 默认落到船厂工作台，且看不到用户/基础数据', () => {
+-    expect(getLandingPath(MANAGER)).toBe('/shipyard-workbench');
++  it('manager 默认落到船厂库存看板，且看不到用户/基础数据', () => {
++    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
+     expect(allPaths(MANAGER)).not.toContain('/users');
+     expect(allPaths(MANAGER)).not.toContain('/data');
+   });
+@@ -64,7 +63,7 @@ describe('管理端白名单与默认落地（B86）', () => {
+     })).toBe('/data/warehouses');
+   });
+ 
+-  it('非主管角色不受工作台落地影响', () => {
++  it('非主管角色同样按白名单落到船厂库存看板', () => {
+     expect(getLandingPath({
+       role: 'OUTBOUND',
+       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+@@ -127,20 +126,18 @@ describe('F92 直达路由与旧路径拦截', () => {
+     expect(canAccessPath(MANAGER, '/data')).toBe(false);
+   });
+ 
+-  it('F100 工作台只对 ADMIN/SHIPYARD_MANAGER 开放，其他角色直达被拦截', () => {
+-    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-workbench')).toBe(true);
+-    expect(canAccessPath(MANAGER, '/shipyard-workbench')).toBe(true);
+-    expect(canAccessPath({
+-      role: 'OUTBOUND',
+-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+-    }, '/shipyard-workbench')).toBe(false);
+-    expect(canAccessPath({
+-      role: 'VIEWER',
+-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound', 'audit-log'],
+-    }, '/shipyard-workbench')).toBe(false);
+-    expect(canAccessPath({ role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] }, '/shipyard-workbench')).toBe(false);
+-    expect(allPaths(MANAGER)).toContain('/shipyard-workbench');
+-    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-workbench');
++  it('F123 工作台已下线：旧路径隐藏重定向且所有角色侧栏无入口', () => {
++    expect(HIDDEN_PATHS).toContain('/shipyard-workbench');
++    const roles = [
++      { role: 'ADMIN' },
++      MANAGER,
++      { role: 'OUTBOUND', allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'] },
++      { role: 'VIEWER', allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'] },
++      { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] },
++    ];
++    for (const user of roles) {
++      expect(allPaths(user)).not.toContain('/shipyard-workbench');
++    }
+   });
+ 
+   it('F104 入库分配确认按 inbound 页键仅对 ADMIN/SHIPYARD_MANAGER 开放', () => {
+diff --git a/admin/src/test/shipyard-reports.test.jsx b/admin/src/test/shipyard-reports.test.jsx
+index 21a397a..c46a8e0 100644
+--- a/admin/src/test/shipyard-reports.test.jsx
++++ b/admin/src/test/shipyard-reports.test.jsx
+@@ -353,7 +353,7 @@ describe('船厂报表页', () => {
+     expect(count.getByText('盘点单数')).toBeInTheDocument();
+     expect(count.getByText('2')).toBeInTheDocument();
+     expect(count.getByText('差异数量合计')).toBeInTheDocument();
+-    expect(count.getByText('4.000')).toBeInTheDocument();
++    expect(count.getByText('4')).toBeInTheDocument();
+     expect(count.getByText('调整流水条数')).toBeInTheDocument();
+ 
+     expect(reportCalls('/shipyard/reports/count-accuracy')).toEqual([
+@@ -362,6 +362,21 @@ describe('船厂报表页', () => {
+     expect(reportCalls('/shipyard/reports/quality')).toEqual(['/shipyard/reports/quality?warehouse_id=1']);
+   });
+ 
++  it.each([
++    ['0.000', '0'],
++    ['4.250', '4.25'],
++  ])('formats variance quantity total %s as %s without trailing zeros', async (raw, expected) => {
++    mockApi({
++      countAccuracy: { ...countAccuracyPayload, variance_quantity_total: raw },
++    });
++    await renderLoaded();
++    openTab('盘点与质量');
++
++    const count = within(section('report-count-accuracy'));
++    expect(count.getByText(expected)).toBeInTheDocument();
++    expect(count.queryByText(raw)).toBeNull();
++  });
++
+   it('keeps a failing section local and retries just that section', async () => {
+     let failing = true;
+     api.get.mockImplementation((url) => {
+diff --git a/admin/src/test/shipyard-workbench.test.jsx b/admin/src/test/shipyard-workbench.test.jsx
+deleted file mode 100644
+index 350b628..0000000
+--- a/admin/src/test/shipyard-workbench.test.jsx
++++ /dev/null
+@@ -1,245 +0,0 @@
+-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+-import { MemoryRouter } from 'react-router-dom';
+-import { beforeEach, describe, expect, it, vi } from 'vitest';
+-
+-vi.mock('../api.js', () => ({
+-  api: {
+-    get: vi.fn(),
+-    post: vi.fn(),
+-    put: vi.fn(),
+-    patch: vi.fn(),
+-    delete: vi.fn(),
+-  },
+-}));
+-
+-const warehouseState = vi.hoisted(() => ({ warehouseId: 1 }));
+-
+-vi.mock('../warehouse.jsx', () => ({
+-  useWarehouse: () => ({ warehouseId: warehouseState.warehouseId }),
+-}));
+-
+-const authState = vi.hoisted(() => ({ user: { role: 'ADMIN' } }));
+-
+-vi.mock('../auth.jsx', () => ({
+-  useAuth: () => ({ user: authState.user }),
+-}));
+-
+-import { api } from '../api.js';
+-import ShipyardWorkbench from '../pages/ShipyardWorkbench.jsx';
+-
+-const SUMMARY_URL = '/shipyard/workbench/summary?warehouse_id=1';
+-
+-function okJson(data) {
+-  return Promise.resolve({
+-    ok: true,
+-    status: 200,
+-    json: () => Promise.resolve(data),
+-  });
+-}
+-
+-function errorJson(error, status = 500) {
+-  return Promise.resolve({
+-    ok: false,
+-    status,
+-    json: () => Promise.resolve({ error }),
+-  });
+-}
+-
+-const summaryPayload = {
+-  warehouse_id: 1,
+-  generated_at: '2026-12-18T10:00:00',
+-  pending_receiving_tickets: 3,
+-  pending_outbound_tickets: 4,
+-  shortage_tickets: 2,
+-  open_inbound_exceptions: 1,
+-  active_reversals: 3,
+-  open_exception_total: 4,
+-  overdue_receiving_tickets: 5,
+-};
+-
+-function renderWorkbench() {
+-  return render(
+-    <MemoryRouter>
+-      <ShipyardWorkbench />
+-    </MemoryRouter>,
+-  );
+-}
+-
+-function cardValue(testId) {
+-  return within(screen.getByTestId(testId)).getByText(/^\d+$/).textContent;
+-}
+-
+-beforeEach(() => {
+-  authState.user = { role: 'ADMIN' };
+-  warehouseState.warehouseId = 1;
+-  api.get.mockReset();
+-  api.post.mockReset();
+-  api.put.mockReset();
+-  api.patch.mockReset();
+-  api.delete.mockReset();
+-});
+-
+-describe('F100 船厂工作台', () => {
+-  it('成功加载：四个主数字、异常明细与逾期待收货按字段映射', async () => {
+-    api.get.mockImplementation((url) => {
+-      expect(url).toBe(SUMMARY_URL);
+-      return okJson(summaryPayload);
+-    });
+-
+-    renderWorkbench();
+-
+-    await waitFor(() => {
+-      expect(cardValue('workbench-card-pending-receiving')).toBe('3');
+-    });
+-    expect(screen.getByRole('heading', { level: 1, name: '船厂工作台' }))
+-      .toHaveClass('sr-only');
+-    expect(cardValue('workbench-card-pending-outbound')).toBe('4');
+-    expect(cardValue('workbench-card-shortage')).toBe('2');
+-    expect(cardValue('workbench-card-open-exceptions')).toBe('4');
+-    expect(screen.getByTestId('workbench-overdue')).toHaveTextContent('逾期待收货票数');
+-    expect(screen.getByTestId('workbench-overdue')).toHaveTextContent('5');
+-
+-    expect(screen.queryByTestId('workbench-exception-detail')).toBeNull();
+-    fireEvent.click(screen.getByRole('button', { name: '展开明细' }));
+-    const detail = screen.getByTestId('workbench-exception-detail');
+-    expect(detail).toHaveTextContent('入库异常');
+-    expect(detail).toHaveTextContent('1');
+-    expect(detail).toHaveTextContent('撤销中');
+-    expect(detail).toHaveTextContent('3');
+-    expect(detail).not.toHaveTextContent('收货差异');
+-    expect(detail).not.toHaveTextContent('隔离票数');
+-    expect(screen.getByRole('button', { name: '收起明细' })).toHaveAttribute(
+-      'aria-expanded',
+-      'true',
+-    );
+-    fireEvent.click(screen.getByRole('button', { name: '收起明细' }));
+-    expect(screen.queryByTestId('workbench-exception-detail')).toBeNull();
+-
+-    for (const [label, href] of [
+-      ['入库清单', '/shipyard-inbound'],
+-      ['入库分配确认', '/shipyard-inbound-batches'],
+-      ['入库异常处理', '/shipyard-inbound-exceptions'],
+-      ['出库', '/shipyard-outbound'],
+-      ['库存', '/shipyard-inventory'],
+-      ['报表', '/shipyard-reports'],
+-    ]) {
+-      expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
+-    }
+-    expect(api.get).toHaveBeenCalledTimes(1);
+-    expect(api.post).not.toHaveBeenCalled();
+-    expect(api.put).not.toHaveBeenCalled();
+-    expect(api.patch).not.toHaveBeenCalled();
+-    expect(api.delete).not.toHaveBeenCalled();
+-  });
+-
+-  it('接口失败显示错误与重试，点击重试后恢复', async () => {
+-    api.get
+-      .mockImplementationOnce(() => errorJson('internal_error'))
+-      .mockImplementationOnce(() => okJson(summaryPayload));
+-
+-    renderWorkbench();
+-
+-    const alert = await screen.findByRole('alert');
+-    expect(alert).toHaveTextContent('工作台加载失败');
+-    expect(screen.queryByTestId('workbench-card-pending-receiving')).toBeNull();
+-
+-    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+-
+-    await waitFor(() => {
+-      expect(cardValue('workbench-card-pending-receiving')).toBe('3');
+-    });
+-    expect(api.get).toHaveBeenCalledTimes(2);
+-    expect(api.get).toHaveBeenNthCalledWith(1, SUMMARY_URL);
+-    expect(api.get).toHaveBeenNthCalledWith(2, SUMMARY_URL);
+-  });
+-
+-  it('空数据或字段缺失时显示 0，不显示逾期提示', async () => {
+-    api.get.mockImplementation(() => okJson({}));
+-
+-    renderWorkbench();
+-
+-    await waitFor(() => {
+-      expect(cardValue('workbench-card-pending-receiving')).toBe('0');
+-    });
+-    expect(cardValue('workbench-card-pending-outbound')).toBe('0');
+-    expect(cardValue('workbench-card-shortage')).toBe('0');
+-    expect(cardValue('workbench-card-open-exceptions')).toBe('0');
+-    expect(screen.queryByTestId('workbench-overdue')).toBeNull();
+-
+-    fireEvent.click(screen.getByRole('button', { name: '展开明细' }));
+-    const detail = screen.getByTestId('workbench-exception-detail');
+-    expect(detail).toHaveTextContent('入库异常0');
+-    expect(detail).toHaveTextContent('撤销中0');
+-  });
+-
+-  it('仓库切换重新请求并丢弃旧仓库的迟到响应', async () => {
+-    let resolveFirst;
+-    const firstResponse = new Promise((resolve) => {
+-      resolveFirst = () => resolve(okJson({
+-        ...summaryPayload,
+-        pending_receiving_tickets: 9,
+-      }));
+-    });
+-    api.get.mockImplementation((url) => {
+-      if (url === '/shipyard/workbench/summary?warehouse_id=1') return firstResponse;
+-      if (url === '/shipyard/workbench/summary?warehouse_id=2') {
+-        return okJson({ ...summaryPayload, pending_receiving_tickets: 2 });
+-      }
+-      return okJson({});
+-    });
+-
+-    const { rerender } = renderWorkbench();
+-
+-    await waitFor(() => {
+-      expect(api.get).toHaveBeenCalledWith('/shipyard/workbench/summary?warehouse_id=1');
+-    });
+-
+-    warehouseState.warehouseId = 2;
+-    rerender(
+-      <MemoryRouter>
+-        <ShipyardWorkbench />
+-      </MemoryRouter>,
+-    );
+-
+-    await waitFor(() => {
+-      expect(cardValue('workbench-card-pending-receiving')).toBe('2');
+-    });
+-    expect(api.get).toHaveBeenCalledWith('/shipyard/workbench/summary?warehouse_id=2');
+-
+-    await act(async () => {
+-      resolveFirst();
+-      await Promise.resolve();
+-    });
+-
+-    expect(cardValue('workbench-card-pending-receiving')).toBe('2');
+-  });
+-
+-  it('未选择仓库时提示先选仓库且不发请求', async () => {
+-    warehouseState.warehouseId = null;
+-
+-    renderWorkbench();
+-
+-    expect(screen.getByTestId('workbench-warehouse-required')).toHaveTextContent(
+-      '请先在顶部选择仓库。',
+-    );
+-    expect(api.get).not.toHaveBeenCalled();
+-    expect(screen.getByTestId('workbench-shortcuts')).toBeInTheDocument();
+-  });
+-
+-  it('快捷入口沿用 NAV 可见性，只显示当前用户有权限的入口', async () => {
+-    authState.user = { role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] };
+-    api.get.mockImplementation(() => okJson(summaryPayload));
+-
+-    renderWorkbench();
+-
+-    await waitFor(() => {
+-      expect(cardValue('workbench-card-pending-receiving')).toBe('3');
+-    });
+-    expect(screen.getByRole('link', { name: '出库' })).toBeInTheDocument();
+-    expect(screen.queryByRole('link', { name: '入库清单' })).toBeNull();
+-    expect(screen.queryByRole('link', { name: '入库分配确认' })).toBeNull();
+-    expect(screen.queryByRole('link', { name: '入库异常处理' })).toBeNull();
+-    expect(screen.queryByRole('link', { name: '库存' })).toBeNull();
+-    expect(screen.queryByRole('link', { name: '报表' })).toBeNull();
+-  });
+-});
+diff --git a/admin/src/test/sidebar-permissions.test.jsx b/admin/src/test/sidebar-permissions.test.jsx
+index 3489d3d..d61fe35 100644
+--- a/admin/src/test/sidebar-permissions.test.jsx
++++ b/admin/src/test/sidebar-permissions.test.jsx
+@@ -23,7 +23,6 @@ import Sidebar from '../components/Sidebar.jsx';
+ 
+ // B86 whitelist: only the pages used by the shipyard workflow remain.
+ const WHITELIST_LINKS = [
+-  '工作台',
+   '船厂库存看板',
+   '船厂报表',
+   '船厂正式出库',
+@@ -39,6 +38,7 @@ const WHITELIST_LINKS = [
+ // Legacy WMS navigation labels that must never render again.
+ const HIDDEN_LINKS = [
+   '仪表盘',
++  '工作台',
+   '库存',
+   '盘点',
+   '盘点审批',
+@@ -115,7 +115,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+     expectHidden(HIDDEN_LINKS);
+   });
+ 
+-  it('manager 六键：可见船厂 7 项与审计日志，无用户/基础数据/旧菜单', async () => {
++  it('manager 六键：可见船厂白名单页与审计日志，无用户/基础数据/旧菜单', async () => {
+     renderSidebar({
+       role: 'SHIPYARD_MANAGER',
+       allowed_pages: [
+@@ -130,7 +130,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+     await waitForSidebar();
+ 
+     expectVisible([
+-      '工作台',
+       '船厂库存看板',
+       '船厂报表',
+       '船厂正式出库',
+@@ -184,7 +183,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+ 
+     expectVisible(['船厂库存看板', '船厂正式出库', '入库异常处理', '审计日志']);
+     expectHidden([
+-      '工作台',
+       '船厂报表',
+       '船厂入库导入',
+       '入库分配确认',
+@@ -233,7 +231,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
+       '基础数据',
+     ]);
+     expectHidden([
+-      '工作台',
+       '船厂报表',
+       '船厂入库导入',
+       '入库分配确认',
