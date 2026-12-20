@@ -353,13 +353,28 @@ describe('船厂报表页', () => {
     expect(count.getByText('盘点单数')).toBeInTheDocument();
     expect(count.getByText('2')).toBeInTheDocument();
     expect(count.getByText('差异数量合计')).toBeInTheDocument();
-    expect(count.getByText('4.000')).toBeInTheDocument();
+    expect(count.getByText('4')).toBeInTheDocument();
     expect(count.getByText('调整流水条数')).toBeInTheDocument();
 
     expect(reportCalls('/shipyard/reports/count-accuracy')).toEqual([
       '/shipyard/reports/count-accuracy?warehouse_id=1&days=30',
     ]);
     expect(reportCalls('/shipyard/reports/quality')).toEqual(['/shipyard/reports/quality?warehouse_id=1']);
+  });
+
+  it.each([
+    ['0.000', '0'],
+    ['4.250', '4.25'],
+  ])('formats variance quantity total %s as %s without trailing zeros', async (raw, expected) => {
+    mockApi({
+      countAccuracy: { ...countAccuracyPayload, variance_quantity_total: raw },
+    });
+    await renderLoaded();
+    openTab('盘点与质量');
+
+    const count = within(section('report-count-accuracy'));
+    expect(count.getByText(expected)).toBeInTheDocument();
+    expect(count.queryByText(raw)).toBeNull();
   });
 
   it('keeps a failing section local and retries just that section', async () => {

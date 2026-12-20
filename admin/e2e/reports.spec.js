@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
+import { formatQuantity } from '../src/utils/shipyardDisplay.js';
 
 // B85: the reports page must call the shipyard report APIs and expose the
 // active report categories as tabs. This test is read-only, like the role matrix.
@@ -238,7 +239,7 @@ test('R04 报表刷新与重新进入后数字与接口一致，空态与加载�
       const cards = [
         ['盘点单数', payload.session_count],
         ['差异行数', payload.variance_line_count],
-        ['差异数量合计', payload.variance_quantity_total],
+        ['差异数量合计', formatQuantity(payload.variance_quantity_total)],
         ['调整流水条数', payload.adjustment_ledger_count],
       ];
       for (const [label, value] of cards) {

@@ -18,10 +18,10 @@ test('打开一张已装车出库单的退回入库弹窗并取消，不提交',
   // B72: the login page accepts any valid account (page permissions decide
   // what each page can do), so the smoke logs in as the shipyard manager.
   await loginAs(page, 'manager');
-  // F100: supervisors now land on the read-only shipyard workbench.
-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
+  // F123: supervisors now land on the shipyard inventory board.
+  await expect(page).toHaveURL(/\/shipyard-inventory$/);
   await expect(
-    page.getByRole('heading', { name: '船厂工作台', exact: true }),
+    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: '船厂正式出库' })).toBeVisible();
   await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);

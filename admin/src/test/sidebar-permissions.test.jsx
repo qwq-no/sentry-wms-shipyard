@@ -23,7 +23,6 @@ import Sidebar from '../components/Sidebar.jsx';
 
 // B86 whitelist: only the pages used by the shipyard workflow remain.
 const WHITELIST_LINKS = [
-  '工作台',
   '船厂库存看板',
   '船厂报表',
   '船厂正式出库',
@@ -39,6 +38,7 @@ const WHITELIST_LINKS = [
 // Legacy WMS navigation labels that must never render again.
 const HIDDEN_LINKS = [
   '仪表盘',
+  '工作台',
   '库存',
   '盘点',
   '盘点审批',
@@ -115,7 +115,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     expectHidden(HIDDEN_LINKS);
   });
 
-  it('manager 六键：可见船厂 7 项与审计日志，无用户/基础数据/旧菜单', async () => {
+  it('manager 六键：可见船厂白名单页与审计日志，无用户/基础数据/旧菜单', async () => {
     renderSidebar({
       role: 'SHIPYARD_MANAGER',
       allowed_pages: [
@@ -130,7 +130,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     await waitForSidebar();
 
     expectVisible([
-      '工作台',
       '船厂库存看板',
       '船厂报表',
       '船厂正式出库',
@@ -184,7 +183,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
 
     expectVisible(['船厂库存看板', '船厂正式出库', '入库异常处理', '审计日志']);
     expectHidden([
-      '工作台',
       '船厂报表',
       '船厂入库导入',
       '入库分配确认',
@@ -233,7 +231,6 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
       '基础数据',
     ]);
     expectHidden([
-      '工作台',
       '船厂报表',
       '船厂入库导入',
       '入库分配确认',

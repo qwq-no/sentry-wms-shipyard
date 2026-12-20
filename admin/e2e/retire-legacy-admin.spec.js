@@ -11,7 +11,7 @@ const EVIDENCE_DIR = path.resolve(
   '../../docs/evidence/116',
 );
 
-test('F116 旧入库入口与旧统计下线，工作台/报表/库存/入库/区域/审计对齐新契约', async ({ page }) => {
+test('F116 旧入库入口与旧统计下线，报表/库存/入库/区域/审计对齐新契约', async ({ page }) => {
   const tag = uniqueTag('f116');
   const manifestNo = `IN-F116-${tag}`;
   const api = await createApi('manager');
@@ -22,7 +22,7 @@ test('F116 旧入库入口与旧统计下线，工作台/报表/库存/入库/�
   }
 
   await loginAs(page, 'admin');
-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
+  await expect(page).toHaveURL(/\/shipyard-inventory$/);
 
   const sidebar = page.locator('nav.sidebar');
   await expect(sidebar.getByRole('link', { name: '到货验收单', exact: true }))
@@ -31,24 +31,11 @@ test('F116 旧入库入口与旧统计下线，工作台/报表/库存/入库/�
     .toBeVisible();
   await expect(sidebar.getByRole('link', { name: '入库异常处理', exact: true }))
     .toBeVisible();
-
-  await page.goto('/shipyard-acceptance');
-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
-
-  // F100 quick links now expose the two-stage entries, not acceptance.
-  await page.getByRole('button', { name: '展开明细', exact: true }).click();
-  const detail = page.getByTestId('workbench-exception-detail');
-  await expect(detail).toContainText('入库异常');
-  await expect(detail).toContainText('撤销中');
-  await expect(detail).not.toContainText('收货差异');
-  await expect(detail).not.toContainText('隔离票数');
   await expect(page.getByRole('link', { name: '到货验收', exact: true }))
     .toHaveCount(0);
-  const shortcuts = page.getByTestId('workbench-shortcuts');
-  await expect(shortcuts.getByRole('link', { name: '入库分配确认', exact: true }))
-    .toHaveAttribute('href', '/shipyard-inbound-batches');
-  await expect(shortcuts.getByRole('link', { name: '入库异常处理', exact: true }))
-    .toHaveAttribute('href', '/shipyard-inbound-exceptions');
+
+  await page.goto('/shipyard-acceptance');
+  await expect(page).toHaveURL(/\/shipyard-inventory$/);
 
   // Reports expose the new inbound exception wording, not the retired aging tab.
   await page.getByRole('link', { name: '船厂报表', exact: true }).click();

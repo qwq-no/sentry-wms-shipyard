@@ -19,7 +19,6 @@ import ShipyardInboundExceptions from './pages/ShipyardInboundExceptions.jsx';
 import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardReports from './pages/ShipyardReports.jsx';
 import ShipyardSettings from './pages/ShipyardSettings.jsx';
-import ShipyardWorkbench from './pages/ShipyardWorkbench.jsx';
 
 function DefaultLanding() {
   const { user } = useAuth();
@@ -66,7 +65,6 @@ export default function App() {
       <Route element={<ProtectedRoute><PageAccess><Layout /></PageAccess></ProtectedRoute>}>
         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
         <Route path="/" element={<DefaultLanding />} />
-        <Route path="/shipyard-workbench" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardWorkbench')}><ShipyardWorkbench /></ErrorBoundary>} />
         <Route path="/shipyard-inventory" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInventory')}><ShipyardInventory /></ErrorBoundary>} />
         <Route path="/shipyard-outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardOutbound')}><ShipyardOutbound /></ErrorBoundary>} />
         <Route path="/shipyard-inbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInbound')}><ShipyardInbound /></ErrorBoundary>} />

@@ -36,6 +36,7 @@ export const HIDDEN_PATHS = [
   '/settings',
   '/preferred-bins',
   '/shipyard-acceptance',
+  '/shipyard-workbench',
 ];
 
 // B86: the shipyard admin only exposes the pages the shipyard workflow uses.
@@ -46,13 +47,6 @@ export const NAV = [
   {
     labelKey: 'nav.group.floor',
     items: [
-      // F100: read-only workbench; only the two supervising roles land here.
-      {
-        to: '/shipyard-workbench',
-        labelKey: 'nav.shipyard-workbench',
-        pageKey: 'inventory',
-        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
-      },
       { to: '/shipyard-inventory', labelKey: 'nav.shipyard-inventory', pageKey: 'inventory' },
       // Reports are read-only and reuse the inventory page key; the backend
       // endpoints are restricted to SHIPYARD_MANAGER (ADMIN bypasses).
@@ -111,7 +105,6 @@ export const NAV = [
 
 // `/` priority from the task book. `/data` lands on the first readable tab.
 export const LANDING_ORDER = [
-  '/shipyard-workbench',
   '/shipyard-inventory',
   '/shipyard-outbound',
   '/shipyard-inbound',

@@ -317,9 +317,7 @@ for (const role of ['admin', 'manager']) {
     });
 
     await loginFresh(page, role);
-    // F100: supervisors land on the workbench; open the inventory page this
-    // case exercises through the sidebar entry.
-    await page.getByRole('link', { name: '船厂库存看板', exact: true }).click();
+    // F123: supervisors land directly on the inventory board.
     await expect(page).toHaveURL(/\/shipyard-inventory$/);
     await expect(
       page.getByRole('heading', { name: '船厂库存看板', exact: true }),
@@ -373,10 +371,6 @@ for (const role of ALL_ROLES) {
     const noPagesEn = 'This account has no available admin pages. Please use the mini program to work.';
     if (role === 'receiver') {
       await expect(page.getByText(noPagesZh, { exact: true })).toBeVisible();
-    } else if (role === 'admin' || role === 'manager') {
-      await expect(
-        page.getByRole('heading', { name: '船厂工作台', exact: true }),
-      ).toBeVisible();
     } else {
       await expect(
         page.getByRole('heading', { name: '船厂库存看板', exact: true }),
@@ -402,15 +396,13 @@ for (const role of ALL_ROLES) {
       await expect(page.getByText(noPagesZh, { exact: true })).toBeVisible();
     } else if (role === 'admin' || role === 'manager') {
       await expect(
-        page.getByRole('heading', { name: 'Shipyard workbench', exact: true }),
+        page.getByRole('heading', { name: 'Shipyard Inventory', exact: true }),
       ).toBeVisible();
-      await expect(
-        page.getByRole('heading', { name: 'Overview', exact: true }),
-      ).toBeVisible();
+      await expectNoRawKeys(page);
+
       await expect(
         page.getByRole('link', { name: 'Shipyard reports', exact: true }),
       ).toBeVisible();
-      await expectNoRawKeys(page);
 
       await page.getByRole('link', { name: 'Shipyard reports', exact: true })
         .click();
@@ -479,16 +471,6 @@ for (const role of ALL_ROLES) {
           exact: true,
         }),
       ).toBeVisible();
-    } else if (role === 'admin' || role === 'manager') {
-      await expect(
-        page.getByRole('heading', { name: '船厂工作台', exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByTestId('workbench-card-pending-receiving'),
-      ).toBeVisible({ timeout: 15000 });
-      await expect(
-        page.getByText('加载中…', { exact: true }),
-      ).toHaveCount(0);
     } else {
       await expect(
         page.getByRole('heading', { name: '船厂库存看板', exact: true }),
@@ -516,7 +498,7 @@ for (const role of ALL_ROLES) {
 test('A04 /dashboard 旧路径应重定向到默认落地页', async ({ page }) => {
   await loginFresh(page, 'manager');
   await page.goto('/dashboard');
-  // F100: the manager's default landing is the read-only workbench.
-  await expect(page).toHaveURL(/\/shipyard-workbench$/);
+  // F123: the manager's default landing is the inventory board.
+  await expect(page).toHaveURL(/\/shipyard-inventory$/);
 });
 

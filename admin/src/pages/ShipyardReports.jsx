@@ -568,7 +568,7 @@ function ReportsBody({ warehouseId }) {
                   />
                   <NumberCard
                     label={t('shipyardReports.count.varianceQuantity')}
-                    value={data.variance_quantity_total}
+                    value={formatQuantity(data.variance_quantity_total)}
                   />
                   <NumberCard
                     label={t('shipyardReports.count.adjustments')}
