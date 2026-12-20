@@ -1,0 +1,2 @@
+command: [System.Management.Automation.Language.Parser]::ParseFile('tools/e2e_ui/run.ps1')
+result: POWERSHELL_PARSE_OK: tools/e2e_ui/run.ps1

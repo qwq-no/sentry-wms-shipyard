@@ -1,0 +1,3 @@
+command: Get-ChildItem tools -Recurse -File | Select-String -SimpleMatch 'shipyard_ticket_splits'
+scanned_files: 8
+matches: 0

@@ -1,0 +1,16 @@
+F119 管理端 E2E 备份统计移除旧表
+
+结论：已从 tools/e2e_ui/run.ps1 的 Get-KeyCounts 删除 shipyard_ticket_splits 一行，
+保留其余 7 项计数及备份/还原/比较逻辑。
+
+改动范围：
+- tools/e2e_ui/run.ps1
+- docs/evidence/119/
+
+核对：
+- 当前 Get-KeyCounts 保留 outbound_orders、LOADED_orders、outbound_tasks、tickets、
+  IN_STOCK_tickets、outbound_returns、outbound_reversals 共 7 项。
+- PowerShell 语法解析通过（见 119-parse.log）。
+- tools/** 中不再出现 shipyard_ticket_splits（见 119-old-table-grep.txt）。
+- 本批未运行写库 E2E，未修改 admin/** 业务代码、miniprogram/**、后端或迁移。
+- 未修改 STATUS.md/台账，未推送。
