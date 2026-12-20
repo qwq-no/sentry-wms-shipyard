@@ -33,8 +33,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
 
 - 入库扫描：只读打开新入口与批次列表，核对清单数与 API 一致、入口仅展示 OPEN 批次。
 - 票货状态：只读打开查询页并核对当前仓库与列表。
-- 出库：`SY-20261211-0F8077A0E811` 和 `SY-20261211-0EE9CC0D00FD`（均为 IN_STOCK），
-  用管理端 API 各建一张手工出库单并确认。
+- 出库：从 `IN_STOCK` 列表中动态选取两张有托盘且 `on_hand_quantity > 0` 的不同票，
+  用管理端 API 各建一张手工出库单并确认；可用 `E2E_STOCK_TICKET_1`、`E2E_STOCK_TICKET_2`
+  显式覆盖票号，但默认不依赖具体票号。
 - M06 额外建一张不存在的物料单，验证缺口单没有装车确认入口。
 - 自动化只覆盖当前注册页面与新流程入口。
 

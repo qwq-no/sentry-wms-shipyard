@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { ApiClient, sleep } = require('./lib/api');
 const { Harness } = require('./lib/harness');
+const { selectStockTickets } = require('./lib/stock-tickets');
 
 const FIXTURES = path.resolve(__dirname, 'fixtures');
 const VIDEO_DIR = path.resolve(__dirname, '../../.run/demo-videos');
@@ -12,8 +13,6 @@ const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/90');
 const REGION = (process.env.F90_VIDEO_REGION || '1100,160,340,740')
   .split(',')
   .map((value) => Number(value.trim()));
-const OUTBOUND_A_TICKET_NO = 'SY-20261211-0F8077A0E811';
-const OUTBOUND_B_TICKET_NO = 'SY-20261211-0EE9CC0D00FD';
 const OUTBOUND = 'demo_shipyard_outbound';
 const MANAGER = 'demo_shipyard_manager';
 const ADMIN = 'demo_shipyard_admin';
@@ -35,13 +34,6 @@ function readDuration(filePath) {
   } catch {
     return null;
   }
-}
-
-async function ticketByNo(api, status, ticketNo) {
-  const data = await api.listTickets(status);
-  const ticket = (data.items || []).find((item) => item.ticket_no === ticketNo);
-  if (!ticket) throw new Error(`没有找到 ${status} 票 ${ticketNo}`);
-  return ticket;
 }
 
 async function main() {
@@ -194,8 +186,7 @@ async function main() {
   }
 
   try {
-    const outboundTicketA = await ticketByNo(api, 'IN_STOCK', OUTBOUND_A_TICKET_NO);
-    const outboundTicketB = await ticketByNo(api, 'IN_STOCK', OUTBOUND_B_TICKET_NO);
+    const [outboundTicketA, outboundTicketB] = await selectStockTickets(api);
     const orderA = await api.createOutboundOrderForTicket(outboundTicketA.ticket_id);
     const orderB = await api.createOutboundOrderForTicket(outboundTicketB.ticket_id);
     h.log('fixtures', {
