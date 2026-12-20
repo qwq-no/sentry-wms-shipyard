@@ -1,0 +1,157 @@
+diff --git a/miniprogram/e2e/README.md b/miniprogram/e2e/README.md
+index 48c8b7d..24426ac 100644
+--- a/miniprogram/e2e/README.md
++++ b/miniprogram/e2e/README.md
+@@ -33,8 +33,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+ 
+ - 入库扫描：只读打开新入口与批次列表，核对清单数与 API 一致、入口仅展示 OPEN 批次。
+ - 票货状态：只读打开查询页并核对当前仓库与列表。
+-- 出库：`SY-20261211-0F8077A0E811` 和 `SY-20261211-0EE9CC0D00FD`（均为 IN_STOCK），
+-  用管理端 API 各建一张手工出库单并确认。
++- 出库：从 `IN_STOCK` 列表中动态选取两张有托盘且 `on_hand_quantity > 0` 的不同票，
++  用管理端 API 各建一张手工出库单并确认；可用 `E2E_STOCK_TICKET_1`、`E2E_STOCK_TICKET_2`
++  显式覆盖票号，但默认不依赖具体票号。
+ - M06 额外建一张不存在的物料单，验证缺口单没有装车确认入口。
+ - 自动化只覆盖当前注册页面与新流程入口。
+ 
+diff --git a/miniprogram/e2e/lib/stock-tickets.js b/miniprogram/e2e/lib/stock-tickets.js
+new file mode 100644
+index 0000000..398f93f
+--- /dev/null
++++ b/miniprogram/e2e/lib/stock-tickets.js
+@@ -0,0 +1,49 @@
++'use strict';
++
++function isUsableStockTicket(ticket) {
++  return Boolean(ticket && ticket.ticket_id && ticket.ticket_no)
++    && Number.isFinite(Number(ticket.pallet_count))
++    && Number(ticket.pallet_count) > 0
++    && Number.isFinite(Number(ticket.on_hand_quantity))
++    && Number(ticket.on_hand_quantity) > 0;
++}
++
++async function selectStockTickets(api) {
++  const data = await api.listTickets('IN_STOCK');
++  const items = Array.isArray(data.items) ? data.items : [];
++  const usable = items.filter(isUsableStockTicket);
++  const overrides = [process.env.E2E_STOCK_TICKET_1, process.env.E2E_STOCK_TICKET_2]
++    .map((value) => String(value || '').trim())
++    .filter(Boolean);
++  const selected = [];
++
++  for (const ticketNo of overrides) {
++    const ticket = usable.find((item) => item.ticket_no === ticketNo);
++    if (!ticket) {
++      throw new Error(
++        `E2E_STOCK_TICKET 指定的票 ${ticketNo} 不在可用 IN_STOCK 票中`
++        + `（当前可用 ${usable.length} 张，列表共 ${items.length} 张）`,
++      );
++    }
++    if (selected.some((item) => item.ticket_id === ticket.ticket_id)) {
++      throw new Error(`E2E_STOCK_TICKET 指定的票重复：${ticketNo}`);
++    }
++    selected.push(ticket);
++  }
++
++  for (const ticket of usable) {
++    if (selected.length >= 2) break;
++    if (!selected.some((item) => item.ticket_id === ticket.ticket_id)) {
++      selected.push(ticket);
++    }
++  }
++
++  if (selected.length < 2) {
++    throw new Error(
++      `IN_STOCK 可用票不足 2 张：当前可用 ${usable.length} 张（列表共 ${items.length} 张）`,
++    );
++  }
++  return selected.slice(0, 2);
++}
++
++module.exports = { selectStockTickets };
+diff --git a/miniprogram/e2e/run.js b/miniprogram/e2e/run.js
+index ebf298f..506c21a 100644
+--- a/miniprogram/e2e/run.js
++++ b/miniprogram/e2e/run.js
+@@ -4,11 +4,10 @@ const fs = require('node:fs');
+ const path = require('node:path');
+ const { ApiClient, sleep } = require('./lib/api');
+ const { Harness } = require('./lib/harness');
++const { selectStockTickets } = require('./lib/stock-tickets');
+ 
+ const FIXTURES = path.resolve(__dirname, 'fixtures');
+ const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/115');
+-const OUTBOUND_A_TICKET_NO = 'SY-20261211-0F8077A0E811';
+-const OUTBOUND_B_TICKET_NO = 'SY-20261211-0EE9CC0D00FD';
+ const RECEIVER = 'demo_shipyard_receiver';
+ const OUTBOUND = 'demo_shipyard_outbound';
+ const MANAGER = 'demo_shipyard_manager';
+@@ -99,13 +98,6 @@ function withUi(h, api, evidence) {
+   };
+ }
+ 
+-async function ticketByNo(api, status, ticketNo) {
+-  const data = await api.listTickets(status);
+-  const ticket = (data.items || []).find((item) => item.ticket_no === ticketNo);
+-  if (!ticket) throw new Error(`没有找到 ${status} 票 ${ticketNo}`);
+-  return ticket;
+-}
+-
+ async function main() {
+   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+   const evidence = {
+@@ -125,8 +117,7 @@ async function main() {
+   const ctx = withUi(h, admin, evidence);
+ 
+   try {
+-    const outboundTicketA = await ticketByNo(admin, 'IN_STOCK', OUTBOUND_A_TICKET_NO);
+-    const outboundTicketB = await ticketByNo(admin, 'IN_STOCK', OUTBOUND_B_TICKET_NO);
++    const [outboundTicketA, outboundTicketB] = await selectStockTickets(admin);
+     const orderA = await admin.createOutboundOrderForTicket(outboundTicketA.ticket_id);
+     const orderB = await admin.createOutboundOrderForTicket(outboundTicketB.ticket_id);
+     const shortageOrder = await admin.createShortageOrder();
+diff --git a/miniprogram/e2e/videos.js b/miniprogram/e2e/videos.js
+index 615abb8..baa7807 100644
+--- a/miniprogram/e2e/videos.js
++++ b/miniprogram/e2e/videos.js
+@@ -5,6 +5,7 @@ const path = require('node:path');
+ const { spawn, execFileSync } = require('node:child_process');
+ const { ApiClient, sleep } = require('./lib/api');
+ const { Harness } = require('./lib/harness');
++const { selectStockTickets } = require('./lib/stock-tickets');
+ 
+ const FIXTURES = path.resolve(__dirname, 'fixtures');
+ const VIDEO_DIR = path.resolve(__dirname, '../../.run/demo-videos');
+@@ -12,8 +13,6 @@ const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/90');
+ const REGION = (process.env.F90_VIDEO_REGION || '1100,160,340,740')
+   .split(',')
+   .map((value) => Number(value.trim()));
+-const OUTBOUND_A_TICKET_NO = 'SY-20261211-0F8077A0E811';
+-const OUTBOUND_B_TICKET_NO = 'SY-20261211-0EE9CC0D00FD';
+ const OUTBOUND = 'demo_shipyard_outbound';
+ const MANAGER = 'demo_shipyard_manager';
+ const ADMIN = 'demo_shipyard_admin';
+@@ -37,13 +36,6 @@ function readDuration(filePath) {
+   }
+ }
+ 
+-async function ticketByNo(api, status, ticketNo) {
+-  const data = await api.listTickets(status);
+-  const ticket = (data.items || []).find((item) => item.ticket_no === ticketNo);
+-  if (!ticket) throw new Error(`没有找到 ${status} 票 ${ticketNo}`);
+-  return ticket;
+-}
+-
+ async function main() {
+   fs.mkdirSync(VIDEO_DIR, { recursive: true });
+   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+@@ -194,8 +186,7 @@ async function main() {
+   }
+ 
+   try {
+-    const outboundTicketA = await ticketByNo(api, 'IN_STOCK', OUTBOUND_A_TICKET_NO);
+-    const outboundTicketB = await ticketByNo(api, 'IN_STOCK', OUTBOUND_B_TICKET_NO);
++    const [outboundTicketA, outboundTicketB] = await selectStockTickets(api);
+     const orderA = await api.createOutboundOrderForTicket(outboundTicketA.ticket_id);
+     const orderB = await api.createOutboundOrderForTicket(outboundTicketB.ticket_id);
+     h.log('fixtures', {

@@ -1,0 +1,3 @@
+node --check e2e/run.js: OK
+node --check e2e/videos.js: OK
+node --check e2e/lib/stock-tickets.js: OK

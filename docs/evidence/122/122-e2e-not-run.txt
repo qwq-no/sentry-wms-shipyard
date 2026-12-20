@@ -1,0 +1,6 @@
+任务书 122 要求：有自动化窗口时在 F121 种子数据上运行完整 miniprogram/e2e/run.ps1。
+本批未获计划会话协调的共享开发库与微信开发者工具自动化窗口，按项目规则不自行运行会备份/还原 sentry 的写库 E2E。
+因此本批未执行 run.ps1，未备份/还原数据库，未生成或更新截图/视频，未伪造通过结果。
+待窗口具备后，在仓库根目录执行：
+  powershell -NoProfile -ExecutionPolicy Bypass -File miniprogram/e2e/run.ps1
+Node 不在 PATH 时按 README 用 -NodeExe 指定；首次需将微信开发者工具项目窗口以自动化模式打开。

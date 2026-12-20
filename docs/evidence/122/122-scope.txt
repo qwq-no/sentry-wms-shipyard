@@ -1,0 +1,15 @@
+任务：122-M-e2e-dynamic-stock-tickets
+范围：miniprogram/e2e/** 与 docs/evidence/122/
+改动：新增 e2e/lib/stock-tickets.js，从 IN_STOCK 列表动态选取两张有托盘且 on_hand_quantity>0 的不同票；支持 E2E_STOCK_TICKET_1/2 覆盖，不足两张时抛出含当前可用数量的错误；run.js 与 videos.js 改用该选取；README 更新。
+未改：M01-M08 页面与断言、备份/还原逻辑、数据写入范围；小程序产品页面/接口封装、后端、管理端、迁移、STATUS.md、台账、任务书。
+验证：node --check 三个 E2E 脚本通过；旧硬编码票号及旧常量名在 miniprogram/e2e 无匹配；选取函数默认/覆盖/重复/非法覆盖/不足分支断言通过；小程序单测 104/104 通过。
+工作树（本批 E2E 路径，提交前）：
+ M miniprogram/e2e/README.md
+ M miniprogram/e2e/run.js
+ M miniprogram/e2e/videos.js
+?? miniprogram/e2e/lib/stock-tickets.js
+已跟踪改动 diff stat（新增文件见提交 diff）：
+ miniprogram/e2e/README.md |  5 +++--
+ miniprogram/e2e/run.js    | 13 ++-----------
+ miniprogram/e2e/videos.js | 13 ++-----------
+ 3 files changed, 7 insertions(+), 24 deletions(-)

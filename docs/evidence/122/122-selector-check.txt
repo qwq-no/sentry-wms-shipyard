@@ -1,0 +1,1 @@
+selector checks: OK (default, override, duplicate, invalid override, insufficient)
