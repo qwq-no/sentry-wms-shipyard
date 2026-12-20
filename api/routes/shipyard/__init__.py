@@ -86,5 +86,4 @@ from routes.shipyard import (  # noqa: F401
     receipt_batches,
     receipts,
     reports,
-    workbench,
 )
