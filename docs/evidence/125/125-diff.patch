@@ -1,0 +1,3087 @@
+diff --git a/admin/e2e/inbound-stage2.spec.js b/admin/e2e/inbound-stage2.spec.js
+index 559f5ef..72c9793 100644
+--- a/admin/e2e/inbound-stage2.spec.js
++++ b/admin/e2e/inbound-stage2.spec.js
+@@ -16,7 +16,7 @@ import { uniqueTag } from './inbound-helpers.js';
+ 
+ const EVIDENCE_DIR = path.resolve(
+   path.dirname(fileURLToPath(import.meta.url)),
+-  '../../docs/evidence/104',
++  '../../docs/evidence/125',
+ );
+ const STAGE2_LINK = '入库分配确认';
+ 
+@@ -31,7 +31,7 @@ async function gotoStage2(page) {
+ }
+ 
+ async function chooseCandidate(page, card, listTestId, ticketNo) {
+-  await card.getByLabel('分类').selectOption('NORMAL');
++  await card.getByLabel('处理方式').selectOption('NORMAL');
+   const list = page.getByTestId(listTestId);
+   await expect(list).toBeVisible();
+   const option = list.locator('.inbound-candidate-option').filter({ hasText: ticketNo });
+@@ -39,6 +39,13 @@ async function chooseCandidate(page, card, listTestId, ticketNo) {
+   await option.locator('input[type="radio"]').check();
+ }
+ 
++async function expandPallet(page, scanId) {
++  const row = page.getByTestId(`inbound-stage2-scan-${scanId}`);
++  await row.getByTestId(`inbound-stage2-expand-${scanId}`).click();
++  await expect(row.getByTestId(`inbound-stage2-detail-row-${scanId}`)).toBeVisible();
++  return row;
++}
++
+ async function collectPageMetrics(page) {
+   return page.evaluate(() => {
+     const rectOf = (selector) => {
+@@ -77,10 +84,17 @@ async function collectPageMetrics(page) {
+           scrollWidth: detailPanel.scrollWidth,
+         }
+         : null,
+-      scanCards: [...document.querySelectorAll('.inbound-scan-card')].map((element) => {
++      scanCards: [...document.querySelectorAll('.inbound-pallet-row')].map((element) => {
+         const rect = element.getBoundingClientRect();
+         return { width: Math.round(rect.width), height: Math.round(rect.height) };
+       }),
++      expandedDetails: [...document.querySelectorAll('.inbound-pallet-detail')].map(
++        (element) => ({
++          clientWidth: element.clientWidth,
++          scrollWidth: element.scrollWidth,
++        }),
++      ),
++      batchToolbar: rectOf('.inbound-batch-toolbar'),
+       candidateLists: [...document.querySelectorAll('.inbound-candidate-list')].map(
+         (element) => ({
+           options: element.querySelectorAll('.inbound-candidate-option').length,
+@@ -138,7 +152,7 @@ test('T01 阶段2正常链路：页面分配两托→最终确认→结果只读
+     await expect(batchCard).toContainText('2 托');
+     await batchCard.click();
+ 
+-    const card1 = page.getByTestId(`inbound-stage2-scan-${scan1.scan_id}`);
++    const card1 = await expandPallet(page, scan1.scan_id);
+     const card2 = page.getByTestId(`inbound-stage2-scan-${scan2.scan_id}`);
+     await expect(card1).toBeVisible();
+     await expect(card1).toContainText('OCR 后缀 1-1');
+@@ -161,6 +175,7 @@ test('T01 阶段2正常链路：页面分配两托→最终确认→结果只读
+       page.locator('.shipyard-notice').filter({ hasText: '托盘 1-1 的归属与分类已保存。' }),
+     ).toBeVisible();
+ 
++    await expandPallet(page, scan2.scan_id);
+     await chooseCandidate(
+       page,
+       card2,
+@@ -263,16 +278,23 @@ test('T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动
+     ]) {
+       await page.setViewportSize({ width: size.width, height: size.height });
+       await page.evaluate(() => window.scrollTo(0, 0));
+-      const pageMetrics = await collectPageMetrics(page);
++      const compactMetrics = await collectPageMetrics(page);
+       await page.screenshot({
+-        path: path.join(EVIDENCE_DIR, `stage2-list-detail-${size.label}.png`),
++        path: path.join(EVIDENCE_DIR, `125-compact-${size.label}.png`),
+       });
++      expect(compactMetrics.horizontalOverflow).toBe(false);
++      expect(compactMetrics.scanCards).toHaveLength(3);
++      expect(compactMetrics.scanCards.every((row) => row.height <= 160)).toBe(true);
++      expect(compactMetrics.candidateLists).toHaveLength(0);
+ 
+-      const firstCard = page.getByTestId(`inbound-stage2-scan-${scan1.scan_id}`);
+-      await firstCard.scrollIntoViewIfNeeded();
+-      await expect(firstCard).toContainText('123456789-987654321');
++      const firstRow = await expandPallet(page, scan1.scan_id);
++      await expect(firstRow).toContainText('123456789-987654321');
++      await expect(
++        page.getByTestId(`inbound-stage2-candidates-${scan1.scan_id}`),
++      ).toBeVisible();
++      const pageMetrics = await collectPageMetrics(page);
+       await page.screenshot({
+-        path: path.join(EVIDENCE_DIR, `stage2-assignment-${size.label}.png`),
++        path: path.join(EVIDENCE_DIR, `125-expanded-${size.label}.png`),
+       });
+ 
+       await page.getByTestId('inbound-stage2-finalize-open').click();
+@@ -283,11 +305,12 @@ test('T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动
+         '本批票货（3）',
+       );
+       await page.screenshot({
+-        path: path.join(EVIDENCE_DIR, `stage2-confirm-${size.label}.png`),
++        path: path.join(EVIDENCE_DIR, `125-confirm-${size.label}.png`),
+       });
+       measurements.push({
+         viewport: size.label,
+-        page: pageMetrics,
++        compact: compactMetrics,
++        expanded: pageMetrics,
+         modal: modalMetrics,
+       });
+ 
+@@ -298,8 +321,15 @@ test('T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动
+       expect(pageMetrics.detailPanel.scrollWidth).toBeLessThanOrEqual(
+         pageMetrics.detailPanel.clientWidth + 1,
+       );
++      expect(pageMetrics.batchToolbar).not.toBeNull();
++      expect(pageMetrics.expandedDetails).toHaveLength(1);
++      expect(
++        pageMetrics.expandedDetails.every(
++          (detail) => detail.scrollWidth <= detail.clientWidth + 1,
++        ),
++      ).toBe(true);
+       expect(pageMetrics.scanCards).toHaveLength(3);
+-      expect(pageMetrics.candidateLists).toHaveLength(3);
++      expect(pageMetrics.candidateLists).toHaveLength(1);
+       expect(pageMetrics.candidateLists.every((list) => list.options === 3)).toBe(true);
+       expect(modalMetrics).not.toBeNull();
+       expect(modalMetrics.left).toBeGreaterThanOrEqual(0);
+@@ -307,9 +337,13 @@ test('T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动
+ 
+       await modal.getByRole('button', { name: '取消', exact: true }).click();
+       await expect(modal).toHaveCount(0);
++      await page.getByTestId(`inbound-stage2-expand-${scan1.scan_id}`).click();
++      await expect(
++        page.getByTestId(`inbound-stage2-detail-row-${scan1.scan_id}`),
++      ).toHaveCount(0);
+     }
+     fs.writeFileSync(
+-      path.join(EVIDENCE_DIR, '104-layout-metrics.json'),
++      path.join(EVIDENCE_DIR, '125-layout-metrics.json'),
+       `${JSON.stringify({ source: 'inbound-stage2.spec.js T02', measurements }, null, 2)}\n`,
+     );
+   } finally {
+@@ -317,6 +351,146 @@ test('T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动
+   }
+ });
+ 
++test('T04 多托批次批量设置→保存全部→最终入账', async ({ page }) => {
++  const tag = uniqueTag('f125a');
++  const api = await createApi('manager');
++  try {
++    const fixture = await createStage2Fixture(api, { tag });
++    const ticket = fixture.ticketForLine('MAT-F104-LONG-001', 6);
++    const scan1 = await uploadStage2Scan(api, {
++      batchId: fixture.batchId,
++      binId: fixture.binId,
++      suffix: '1-1',
++      quantity: 3,
++      marker: `${tag}-1`,
++    });
++    const scan2 = await uploadStage2Scan(api, {
++      batchId: fixture.batchId,
++      binId: fixture.binId,
++      suffix: '1-2',
++      quantity: 3,
++      marker: `${tag}-2`,
++    });
++
++    await gotoStage2(page);
++    await page.getByTestId(`inbound-stage2-batch-${fixture.batchId}`).click();
++    const row1 = page.getByTestId(`inbound-stage2-scan-${scan1.scan_id}`);
++    const row2 = page.getByTestId(`inbound-stage2-scan-${scan2.scan_id}`);
++    await expect(row1).toBeVisible();
++    await expect(row2).toBeVisible();
++
++    await page.getByLabel('全选', { exact: true }).check();
++    await page.getByLabel('批量设置处理方式', { exact: true }).selectOption('NORMAL');
++    await page.getByLabel('批量设置票货', { exact: true }).selectOption(ticket.ticket_id);
++    await page.getByTestId('inbound-stage2-batch-apply').click();
++    await expect(page.getByTestId('inbound-stage2-unsaved')).toContainText(
++      '有 2 项修改未保存',
++    );
++    await expect(page.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
++    await expect(row1).toContainText(ticket.ticket_no);
++    await expect(row1).toContainText('未保存');
++    await expect(row2).toContainText(ticket.ticket_no);
++
++    await page.getByTestId('inbound-stage2-save-all').click();
++    await expect(
++      page.locator('.shipyard-notice').filter({ hasText: '已保存 2 托修改。' }),
++    ).toBeVisible();
++    await expect(page.getByTestId('inbound-stage2-unsaved')).toHaveCount(0);
++    await expect(page.getByTestId('inbound-stage2-finalize-open')).toBeEnabled();
++    const saved = await getStage2BatchByApi(api, fixture.batchId);
++    for (const scan of [scan1, scan2]) {
++      const row = saved.scan_pallets.find((item) => item.scan_id === scan.scan_id);
++      expect(row.allocation_type).toBe('NORMAL');
++      expect(row.ticket_id).toBe(ticket.ticket_id);
++      expect(row.quality_status).toBe('QUALIFIED');
++    }
++
++    await page.getByTestId('inbound-stage2-finalize-open').click();
++    const modal = page.getByRole('dialog');
++    await expect(modal.getByTestId('inbound-stage2-preview')).toContainText(
++      '扫描托盘合计 2',
++    );
++    await expect(modal.getByTestId('inbound-stage2-preview')).toContainText(
++      '合格 2 托 / 6 件',
++    );
++    await modal.getByRole('button', { name: '确认入账', exact: true }).click();
++    const result = page.getByTestId('inbound-stage2-result');
++    await expect(result).toBeVisible();
++    await expect(result).toContainText('票货 1 · 托盘 2');
++    const detail = await getStage2BatchByApi(api, fixture.batchId);
++    expect(detail.batch.status).toBe('FINALIZED');
++    expect(detail.batch.finalization_result.tickets).toHaveLength(1);
++    expect(detail.batch.finalization_result.pallets).toHaveLength(2);
++  } finally {
++    await api.dispose();
++  }
++});
++
++test('T05 质量不合格显示为不合格异常并生成异常单', async ({ page }) => {
++  const tag = uniqueTag('f125b');
++  const api = await createApi('manager');
++  try {
++    const fixture = await createStage2Fixture(api, { tag });
++    const ticket = fixture.ticketForLine('MAT-F104-LONG-002', 4);
++    const scan = await uploadStage2Scan(api, {
++      batchId: fixture.batchId,
++      binId: fixture.binId,
++      suffix: '1-1',
++      quantity: 4,
++      qualityStatus: 'UNQUALIFIED',
++      qualityReason: '变形',
++      marker: `${tag}-1`,
++    });
++
++    await gotoStage2(page);
++    await page.getByTestId(`inbound-stage2-batch-${fixture.batchId}`).click();
++    const row = await expandPallet(page, scan.scan_id);
++    await expect(row).toContainText('不合格');
++    await expect(row).toContainText('变形');
++    await expect(row).toContainText('未分类');
++    await chooseCandidate(
++      page,
++      row,
++      `inbound-stage2-candidates-${scan.scan_id}`,
++      ticket.ticket_no,
++    );
++    await expect(row).toContainText('不合格异常');
++    await expect(row).not.toContainText('合格入账');
++    await row.getByRole('button', { name: '保存归属与分类', exact: true }).click();
++    await expect(
++      page.locator('.shipyard-notice').filter({ hasText: '托盘 1-1 的归属与分类已保存。' }),
++    ).toBeVisible();
++    await expect(row).toContainText('不合格异常');
++    await expect(row).toContainText('已保存');
++    await expect(page.getByTestId('inbound-stage2-finalize-open')).toBeEnabled();
++
++    await page.getByTestId('inbound-stage2-finalize-open').click();
++    const modal = page.getByRole('dialog');
++    await expect(modal.getByTestId('inbound-stage2-preview')).toContainText(
++      '不合格异常（1）',
++    );
++    await modal.getByRole('button', { name: '确认入账', exact: true }).click();
++    const result = page.getByTestId('inbound-stage2-result');
++    await expect(result).toBeVisible();
++    await expect(result).toContainText('异常单（1）');
++    await expect(result).toContainText('不合格异常');
++    const detail = await getStage2BatchByApi(api, fixture.batchId);
++    expect(detail.batch.status).toBe('FINALIZED');
++    const finalization = detail.batch.finalization_result;
++    expect(finalization.exceptions.filter(
++      (row) => row.exception_type === 'UNQUALIFIED',
++    )).toHaveLength(1);
++    expect(finalization.exceptions.some(
++      (row) => row.exception_type === 'UNQUALIFIED'
++        && row.scan_pallet_id === scan.scan_id,
++    )).toBe(true);
++    expect(finalization.pallets).toHaveLength(0);
++    expect(finalization.receipts).toHaveLength(0);
++  } finally {
++    await api.dispose();
++  }
++});
++
+ test('T03 非主管角色直达阶段2页面被拦截且侧栏无入口', async ({ page }) => {
+   await loginAs(page, 'viewer');
+   await page.goto('/shipyard-inbound-batches');
+diff --git a/admin/src/App.css b/admin/src/App.css
+index 440818d..6e1a955 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -2075,26 +2075,300 @@ a {
+   font-size: 12px;
+ }
+ 
+-.inbound-scan-card {
+-  margin-bottom: 12px;
+-  padding: 14px;
++.inbound-pallet-table {
+   border: 1px solid var(--border);
+-  border-radius: var(--radius-lg);
++  border-radius: var(--radius);
+   background: var(--white);
+ }
+ 
+-.inbound-scan-head {
++.inbound-pallet-header,
++.inbound-pallet-row {
++  display: grid;
++  grid-template-columns:
++    24px minmax(0, 1.3fr) 68px minmax(0, 1.05fr)
++    minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) 64px;
++  gap: 8px;
++  align-items: start;
++  padding: 8px 10px;
++}
++
++.inbound-pallet-header {
++  border-bottom: 1px solid var(--border);
++  background: var(--surface);
++  color: var(--text-secondary);
++  font-size: 11px;
++  font-weight: 700;
++}
++
++.inbound-pallet-header > span,
++.inbound-pallet-cell {
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++
++.inbound-pallet-item {
++  border-bottom: 1px solid var(--border);
++}
++
++.inbound-pallet-item:last-child {
++  border-bottom: 0;
++}
++
++.inbound-pallet-item.is-dirty .inbound-pallet-row {
++  box-shadow: inset 3px 0 0 var(--warning);
++}
++
++.inbound-pallet-item.is-expanded .inbound-pallet-row {
++  background: var(--surface);
++}
++
++.inbound-pallet-cell {
+   display: flex;
++  flex-direction: column;
++  gap: 2px;
++  font-size: 12px;
++}
++
++.inbound-pallet-check {
++  align-items: center;
++  padding-top: 2px;
++}
++
++.inbound-pallet-check input {
++  margin: 0;
++}
++
++.inbound-pallet-identity {
++  flex-direction: row;
+   align-items: flex-start;
+-  justify-content: space-between;
++  gap: 8px;
++}
++
++.inbound-pallet-identity-text {
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  min-width: 0;
++}
++
++.inbound-pallet-suffix {
++  font-size: 13px;
++  font-weight: 700;
++}
++
++.inbound-pallet-row .inbound-pallet-suffix,
++.inbound-pallet-row .inbound-scan-sub {
++  display: block;
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.inbound-pallet-thumb-link {
++  flex: 0 0 auto;
++  display: block;
++}
++
++.inbound-pallet-thumb,
++.inbound-pallet-thumb-placeholder {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  width: 36px;
++  height: 36px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius);
++  background: var(--surface);
++}
++
++.inbound-pallet-thumb {
++  object-fit: cover;
++}
++
++.inbound-pallet-thumb-placeholder {
++  color: var(--text-tertiary);
++  font-size: 11px;
++}
++
++.inbound-pallet-change {
++  color: var(--text-secondary);
++  font-size: 11px;
++}
++
++.inbound-pallet-expand {
++  align-items: flex-end;
++}
++
++.inbound-pallet-expand .btn {
++  padding-left: 8px;
++  padding-right: 8px;
++}
++
++.inbound-quality {
++  display: inline-flex;
++  align-self: flex-start;
++  padding: 1px 6px;
++  border-radius: 999px;
++  background: var(--success-bg);
++  color: var(--success);
++  font-size: 11px;
++  font-weight: 700;
++}
++
++.inbound-quality-unqualified {
++  background: var(--danger-bg);
++  color: var(--danger);
++}
++
++.inbound-outcome {
++  display: inline-flex;
++  align-self: flex-start;
++  padding: 1px 6px;
++  border-radius: 999px;
++  background: var(--surface);
++  color: var(--text-secondary);
++  font-size: 11px;
++  font-weight: 700;
++}
++
++.inbound-outcome-normal {
++  background: var(--success-bg);
++  color: var(--success);
++}
++
++.inbound-outcome-unqualified {
++  background: var(--danger-bg);
++  color: var(--danger);
++}
++
++.inbound-outcome-over {
++  background: var(--warning-bg);
++  color: var(--warning);
++}
++
++.inbound-row-state {
++  font-size: 11px;
++  font-weight: 600;
++}
++
++.inbound-row-state.is-saved {
++  color: var(--success);
++}
++
++.inbound-row-state.is-dirty {
++  color: var(--warning);
++}
++
++.inbound-row-state.is-saving {
++  color: var(--text-secondary);
++}
++
++.inbound-row-state.is-failed {
++  color: var(--danger);
++}
++
++.inbound-pallet-detail {
++  padding: 10px 12px 12px;
++  border-top: 1px dashed var(--border);
++  background: var(--surface);
++}
++
++.inbound-pallet-detail-head {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) 110px;
+   gap: 12px;
++  align-items: start;
++}
++
++.inbound-pallet-detail-meta {
++  min-width: 0;
++}
++
++.inbound-tag-warning {
++  background: var(--warning-bg);
++  color: var(--warning);
++}
++
++.inbound-suggestion {
++  display: flex;
+   flex-wrap: wrap;
++  align-items: center;
++  gap: 6px 10px;
++  margin-top: 10px;
++  padding: 8px;
++  border: 1px dashed var(--border);
++  border-radius: var(--radius);
++  background: var(--white);
+ }
+ 
+-.inbound-scan-title {
+-  font-size: 14px;
+-  font-weight: 700;
+-  overflow-wrap: anywhere;
++.inbound-suggestion .inbound-candidate-title {
++  flex: 0 0 auto;
++}
++
++.inbound-batch-toolbar {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++  margin-bottom: 12px;
++  padding: 10px;
++  border: 1px solid var(--border);
++  border-radius: var(--radius);
++  background: var(--surface);
++}
++
++.inbound-batch-toolbar-head {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 6px 10px;
++}
++
++.inbound-batch-controls {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
++  gap: 8px;
++}
++
++.inbound-batch-control {
++  display: flex;
++  flex-direction: column;
++  gap: 3px;
++  min-width: 0;
++  color: var(--text-secondary);
++  font-size: 11px;
++}
++
++.inbound-batch-control .form-input,
++.inbound-batch-control .form-select {
++  width: 100%;
++  min-width: 0;
++}
++
++.inbound-batch-actions {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 8px;
++}
++
++.inbound-finalize-blockers {
++  display: flex;
++  flex-direction: column;
++  gap: 6px;
++  margin-bottom: 12px;
++}
++
++.inbound-pallet-heading {
++  align-items: center;
++}
++
++.inbound-pallet-select-all {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  color: var(--text-secondary);
++  font-size: 12px;
+ }
+ 
+ .inbound-scan-sub {
+@@ -2126,17 +2400,6 @@ a {
+   font-weight: 600;
+ }
+ 
+-.inbound-scan-body {
+-  display: grid;
+-  grid-template-columns: minmax(0, 1fr) 110px;
+-  gap: 12px;
+-  align-items: start;
+-}
+-
+-.inbound-scan-meta {
+-  min-width: 0;
+-}
+-
+ .inbound-kv {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+@@ -2361,7 +2624,7 @@ a {
+ }
+ 
+ @media (max-width: 640px) {
+-  .inbound-scan-body {
++  .inbound-pallet-detail-head {
+     grid-template-columns: minmax(0, 1fr);
+   }
+ 
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 3df14dc..75ebd3a 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -3474,8 +3474,8 @@
+     "warehouseRequired": "Select a warehouse at the top → choose a warehouse to load pending batches.",
+     "refresh": "Refresh",
+     "sections": {
+-      "batches": "Pending scan batches",
+-      "pallets": "Scan pallets and assignment",
++      "batches": "Scan batches",
++      "pallets": "Batch pallets",
+       "result": "Finalization result"
+     },
+     "batches": {
+@@ -3545,13 +3545,13 @@
+       "photoAlt": "Pallet label photo for {{suffix}}",
+       "photo": "Open photo",
+       "noPhoto": "No photo",
+-      "allocation": "Classification",
+-      "allocationPlaceholder": "Select a classification",
++      "allocation": "Handling method",
++      "allocationPlaceholder": "Select a handling method",
+       "allocationOptions": {
+         "UNASSIGNED": "Unassigned",
+-        "NORMAL": "Qualified receipt",
+-        "OVER": "Over-receipt",
+-        "NO_TICKET": "No ticket"
++        "NORMAL": "Normal handling",
++        "OVER": "Over-receipt handling",
++        "NO_TICKET": "No-ticket handling"
+       },
+       "qualityOptions": {
+         "QUALIFIED": "Qualified",
+@@ -3561,8 +3561,8 @@
+       "binDefault": "Use the ticket default bin",
+       "noBinOptions": "No active bin in this warehouse → leave blank or maintain bins first.",
+       "changeReason": "Change reason",
+-      "changeReasonPlaceholder": "Required when actual pieces change",
+-      "candidateTitle": "Candidate tickets (shown by feature; never auto-selected)",
++      "changeReasonPlaceholder": "Required when quality or actual pieces change",
++      "candidateTitle": "Candidate tickets (matched by feature; never auto-selected)",
+       "selectedCandidate": "Selected {{ticketNo}} (planned {{quantity}})",
+       "save": "Save assignment",
+       "saving": "Saving…",
+@@ -3581,10 +3581,40 @@
+       "allocationRequired": "Select a classification → choose one before saving.",
+       "ticketRequired": "NORMAL/OVER classifications require a ticket → select a ticket before saving.",
+       "quantityInvalid": "Actual pieces must be a positive integer → correct and save again.",
+-      "reasonRequired": "Changing actual pieces requires a change reason → add one before saving.",
++      "reasonRequired": "Changing quality or actual pieces requires a change reason → add one before saving.",
+       "readOnly": "This role is read-only for stage 2.",
+       "statusVoid": "This scan pallet is void and cannot be edited.",
+-      "finalizedReadOnly": "The batch is finalized; results are read-only."
++      "finalizedReadOnly": "The batch is finalized; results are read-only.",
++      "outcomeOptions": {
++        "NORMAL": "Qualified receipt",
++        "UNQUALIFIED": "Unqualified exception",
++        "OVER": "Over-receipt",
++        "NO_TICKET": "No ticket",
++        "UNASSIGNED": "Unassigned"
++      },
++      "columns": {
++        "pallet": "Pallet / suffix",
++        "quantity": "Actual pieces",
++        "quality": "Stage 1 quality",
++        "location": "Current bin",
++        "ticket": "Ticket",
++        "outcome": "Final result / save"
++      },
++      "rowState": {
++        "saved": "Saved",
++        "dirty": "Unsaved",
++        "saving": "Saving…",
++        "failed": "Save failed"
++      },
++      "selectAll": "Select all",
++      "selectRow": "Select pallet {{suffix}}",
++      "expand": "Expand",
++      "collapse": "Collapse",
++      "quantitySaved": "Was {{quantity}}",
++      "qualityUnsaved": "Changed to {{quality}} (unsaved)",
++      "binUnsaved": "Bin change (unsaved)",
++      "ticketUnsaved": "Unsaved",
++      "candidatesLoading": "Loading candidate tickets…"
+     },
+     "finalize": {
+       "open": "Finalize…",
+@@ -3604,7 +3634,7 @@
+       "noShortage": "No projected shortage",
+       "palletLine": "{{heading}} · suffix {{suffix}} · {{quantity}} pcs · {{outcome}}",
+       "exceptionLine": "{{heading}} · suffix {{suffix}} · {{quantity}} pcs · {{outcome}}",
+-      "unqualified": "Unqualified",
++      "unqualified": "Unqualified exception",
+       "over": "Over-receipt",
+       "noTicket": "No ticket",
+       "shortage": "Shortage",
+@@ -3614,11 +3644,13 @@
+       "exceptionSummary": "Exceptions {{count}} pallets",
+       "outcomes": {
+         "NORMAL": "Qualified receipt",
+-        "UNQUALIFIED": "Unqualified",
++        "UNQUALIFIED": "Unqualified exception",
+         "OVER": "Over-receipt",
+         "NO_TICKET": "No ticket",
+         "UNASSIGNED": "Unassigned"
+-      }
++      },
++      "blockedMissingTicket": "Some pallets have no ticket → choose a ticket or switch to no-ticket handling before finalizing.",
++      "blockedUnsaved": "{{count}} changes are unsaved → save all (or reload the batch to discard them) before finalizing."
+     },
+     "result": {
+       "missing": "This batch is finalized but has no result snapshot → refresh or contact an administrator.",
+@@ -3633,7 +3665,7 @@
+       "exceptionTypes": {
+         "SHORTAGE": "Shortage",
+         "OVER": "Over-receipt",
+-        "UNQUALIFIED": "Unqualified",
++        "UNQUALIFIED": "Unqualified exception",
+         "NO_TICKET": "No ticket"
+       },
+       "exceptionStatus": {
+@@ -3674,6 +3706,37 @@
+       "ticketState": "The ticket state changed and cannot be assigned → refresh and retry.",
+       "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
+       "roleForbidden": "This role cannot perform stage 2 actions → contact an administrator."
++    },
++    "batch": {
++      "title": "Batch actions",
++      "selected": "{{count}} pallets selected",
++      "unsaved": "{{count}} unsaved changes",
++      "quality": "Set quality in bulk",
++      "allocation": "Set handling method in bulk",
++      "ticket": "Set ticket in bulk",
++      "changeReason": "Bulk change reason",
++      "changeReasonPlaceholder": "Saved with bulk quality/pieces changes",
++      "unchanged": "Unchanged",
++      "apply": "Apply to selected",
++      "saveAll": "Save all ({{count}})",
++      "savingAll": "Saving…",
++      "savedAll": "Saved changes for {{count}} pallets.",
++      "savedSome": "Saved {{success}} pallets; {{failed}} failed and remain unsaved.",
++      "applyHint": "Select pallets first, then set and apply batch values."
++    },
++    "suggestion": {
++      "generate": "Generate suggestions",
++      "generating": "Generating…",
++      "title": "Ticket suggestion",
++      "unique": "Unique match suggestion: {{ticketNo}} (only one candidate ticket matched)",
++      "adopt": "Adopt suggestion",
++      "adopted": "Adopted",
++      "multiple": "{{count}} candidate tickets matched → no automatic suggestion; choose manually.",
++      "none": "No candidate ticket matched → no automatic suggestion; choose manually or mark No ticket.",
++      "noManifest": "A no-manifest batch has no candidate tickets → no suggestions; mark No ticket, then finalize.",
++      "error": "Suggestion generation failed → check the network and retry.",
++      "notGenerated": "No suggestion yet → click Generate suggestions to match candidates against stage 1 features.",
++      "tag": "Suggested ticket"
+     }
+   },
+   "shipyardInboundExceptions": {
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 5578a39..4d71a7f 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -3474,8 +3474,8 @@
+     "warehouseRequired": "请先在顶部选择仓库 → 选择仓库后查看待处理批次。",
+     "refresh": "刷新",
+     "sections": {
+-      "batches": "待处理扫描批次",
+-      "pallets": "扫描托盘与分配",
++      "batches": "扫描批次",
++      "pallets": "批次托盘",
+       "result": "最终入账结果"
+     },
+     "batches": {
+@@ -3545,13 +3545,13 @@
+       "photoAlt": "托盘 {{suffix}} 的吊牌照片",
+       "photo": "查看照片",
+       "noPhoto": "无照片",
+-      "allocation": "分类",
+-      "allocationPlaceholder": "请选择分类",
++      "allocation": "处理方式",
++      "allocationPlaceholder": "请选择处理方式",
+       "allocationOptions": {
+         "UNASSIGNED": "未分类",
+-        "NORMAL": "合格入账",
+-        "OVER": "超收",
+-        "NO_TICKET": "无票"
++        "NORMAL": "正常处理",
++        "OVER": "超收处理",
++        "NO_TICKET": "无票处理"
+       },
+       "qualityOptions": {
+         "QUALIFIED": "合格",
+@@ -3561,8 +3561,8 @@
+       "binDefault": "跟随票货默认库位",
+       "noBinOptions": "当前仓库没有可用库位 → 可留空或先维护库位。",
+       "changeReason": "修改原因",
+-      "changeReasonPlaceholder": "修改实际件数时必填",
+-      "candidateTitle": "候选票货（按特征显示，不自动选择）",
++      "changeReasonPlaceholder": "修改质量或实际件数时必填",
++      "candidateTitle": "候选票货（按特征匹配，不自动选择）",
+       "selectedCandidate": "已选票货 {{ticketNo}}（计划 {{quantity}}）",
+       "save": "保存归属与分类",
+       "saving": "保存中…",
+@@ -3581,10 +3581,40 @@
+       "allocationRequired": "请选择分类 → 选择后再保存。",
+       "ticketRequired": "NORMAL/OVER 分类必须选择票货 → 选择票货后再保存。",
+       "quantityInvalid": "实际件数必须是大于 0 的整数 → 修改后再保存。",
+-      "reasonRequired": "修改实际件数时请填写修改原因 → 补充原因后再保存。",
++      "reasonRequired": "修改质量或实际件数时请填写修改原因 → 补充原因后再保存。",
+       "readOnly": "当前角色只读，不能修改阶段 2。",
+       "statusVoid": "扫描托盘已作废，不能修改。",
+-      "finalizedReadOnly": "批次已最终入账，结果只读。"
++      "finalizedReadOnly": "批次已最终入账，结果只读。",
++      "outcomeOptions": {
++        "NORMAL": "合格入账",
++        "UNQUALIFIED": "不合格异常",
++        "OVER": "超收",
++        "NO_TICKET": "无票",
++        "UNASSIGNED": "未分类"
++      },
++      "columns": {
++        "pallet": "托盘 / 后缀",
++        "quantity": "实际件数",
++        "quality": "阶段1质量",
++        "location": "当前库位",
++        "ticket": "票货",
++        "outcome": "最终结果 / 保存"
++      },
++      "rowState": {
++        "saved": "已保存",
++        "dirty": "未保存",
++        "saving": "保存中…",
++        "failed": "保存失败"
++      },
++      "selectAll": "全选",
++      "selectRow": "选择托盘 {{suffix}}",
++      "expand": "展开",
++      "collapse": "收起",
++      "quantitySaved": "原 {{quantity}}",
++      "qualityUnsaved": "改判：{{quality}}（未保存）",
++      "binUnsaved": "改库位（未保存）",
++      "ticketUnsaved": "未保存",
++      "candidatesLoading": "正在读取候选票货…"
+     },
+     "finalize": {
+       "open": "最终入账…",
+@@ -3604,7 +3634,7 @@
+       "noShortage": "无预计缺件",
+       "palletLine": "{{heading}} · 后缀 {{suffix}} · {{quantity}} 件 · {{outcome}}",
+       "exceptionLine": "{{heading}} · 后缀 {{suffix}} · {{quantity}} 件 · {{outcome}}",
+-      "unqualified": "不合格",
++      "unqualified": "不合格异常",
+       "over": "超收",
+       "noTicket": "无票",
+       "shortage": "缺件",
+@@ -3614,11 +3644,13 @@
+       "exceptionSummary": "异常 {{count}} 托",
+       "outcomes": {
+         "NORMAL": "合格入账",
+-        "UNQUALIFIED": "不合格",
++        "UNQUALIFIED": "不合格异常",
+         "OVER": "超收",
+         "NO_TICKET": "无票",
+         "UNASSIGNED": "未分类"
+-      }
++      },
++      "blockedMissingTicket": "存在缺票货的托盘 → 先选择票货或改为无票处理，再最终入账。",
++      "blockedUnsaved": "有 {{count}} 项修改未保存 → 请先保存全部（或重新加载批次放弃修改）后再最终入账。"
+     },
+     "result": {
+       "missing": "已最终入账但没有结果快照 → 刷新页面或联系管理员。",
+@@ -3633,7 +3665,7 @@
+       "exceptionTypes": {
+         "SHORTAGE": "缺件",
+         "OVER": "超收",
+-        "UNQUALIFIED": "不合格",
++        "UNQUALIFIED": "不合格异常",
+         "NO_TICKET": "无票"
+       },
+       "exceptionStatus": {
+@@ -3674,6 +3706,37 @@
+       "ticketState": "票货状态已变化，不能分配 → 刷新后重试。",
+       "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
+       "roleForbidden": "当前角色无权执行阶段 2 操作 → 联系管理员。"
++    },
++    "batch": {
++      "title": "批量操作",
++      "selected": "已选 {{count}} 托",
++      "unsaved": "有 {{count}} 项修改未保存",
++      "quality": "批量设置质量",
++      "allocation": "批量设置处理方式",
++      "ticket": "批量设置票货",
++      "changeReason": "批量修改原因",
++      "changeReasonPlaceholder": "修改质量/件数时随批量保存",
++      "unchanged": "不变",
++      "apply": "应用到选中",
++      "saveAll": "保存全部（{{count}}）",
++      "savingAll": "正在保存…",
++      "savedAll": "已保存 {{count}} 托修改。",
++      "savedSome": "已保存 {{success}} 托，{{failed}} 托保存失败并保留未保存。",
++      "applyHint": "先勾选托盘，再批量设置并应用。"
++    },
++    "suggestion": {
++      "generate": "生成建议",
++      "generating": "生成建议中…",
++      "title": "票货建议",
++      "unique": "唯一匹配建议：{{ticketNo}}（仅一个候选票货匹配）",
++      "adopt": "采用建议",
++      "adopted": "已采用",
++      "multiple": "多个候选票货匹配（{{count}}）→ 不自动建议，请手动选择。",
++      "none": "没有匹配的候选票货 → 不自动建议，请手动选择或标记无票。",
++      "noManifest": "无清单批次没有候选票货 → 不生成建议，标记无票后最终入账。",
++      "error": "生成建议失败 → 检查网络后重试。",
++      "notGenerated": "尚未生成建议 → 点击“生成建议”，由系统按阶段1特征核对候选票货。",
++      "tag": "有建议票货"
+     }
+   },
+   "shipyardInboundExceptions": {
+diff --git a/admin/src/pages/ShipyardInboundStage2.jsx b/admin/src/pages/ShipyardInboundStage2.jsx
+index 0ea7961..98a66ea 100644
+--- a/admin/src/pages/ShipyardInboundStage2.jsx
++++ b/admin/src/pages/ShipyardInboundStage2.jsx
+@@ -14,6 +14,12 @@ const BATCHES_PATH = '/shipyard/inbound/receipt-batches';
+ const MANIFESTS_PATH = '/shipyard/inbound/manifests';
+ const RECEIVING_BINS_PATH = '/shipyard/inbound/receiving-bins';
+ const MANIFEST_LIMIT = 200;
++const EMPTY_BATCH_TOOLBAR = {
++  quality: '',
++  allocation: '',
++  ticketId: '',
++  changeReason: '',
++};
+ 
+ const WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
+ const ALLOCATION_TYPES = ['NORMAL', 'OVER', 'NO_TICKET'];
+@@ -141,15 +147,18 @@ function binLabel(bin) {
+   return [zone, code].filter(Boolean).join(' · ') || String(bin?.bin_id ?? '');
+ }
+ 
+-function scanOutcome(scan) {
+-  const allocation = scan?.allocation_type;
++function outcomeFor(allocation, qualityStatus) {
+   if (!ALLOCATION_TYPES.includes(allocation)) return 'UNASSIGNED';
+   if (allocation === 'NO_TICKET') return 'NO_TICKET';
+-  if (scan.quality_status === 'UNQUALIFIED') return 'UNQUALIFIED';
++  if (qualityStatus === 'UNQUALIFIED') return 'UNQUALIFIED';
+   if (allocation === 'OVER') return 'OVER';
+   return 'NORMAL';
+ }
+ 
++function scanOutcome(scan) {
++  return outcomeFor(scan?.allocation_type, scan?.quality_status);
++}
++
+ function candidateSignature(candidate) {
+   return [
+     'ship_no',
+@@ -194,6 +203,7 @@ function buildPreview(scans, candidateById) {
+   const preview = {
+     activeCount: active.length,
+     unassigned: [],
++    missingTicket: [],
+     qualified: [],
+     unqualified: [],
+     over: [],
+@@ -208,6 +218,9 @@ function buildPreview(scans, candidateById) {
+     if (outcome === 'UNQUALIFIED') preview.unqualified.push(scan);
+     if (outcome === 'OVER') preview.over.push(scan);
+     if (outcome === 'NO_TICKET') preview.noTicket.push(scan);
++    if (outcome !== 'NO_TICKET' && outcome !== 'UNASSIGNED' && !scan.ticket_id) {
++      preview.missingTicket.push(scan);
++    }
+     if (outcome === 'NO_TICKET' || outcome === 'UNASSIGNED' || !scan.ticket_id) return;
+     const candidate = candidateById.get(scan.ticket_id) || null;
+     let group = groups.get(scan.ticket_id);
+@@ -333,12 +346,20 @@ function CandidatePicker({
+   scanId,
+   candidates,
+   candidatesError,
++  loading,
+   aliases,
+   value,
+   onChange,
+   disabled,
+   t,
+ }) {
++  if (loading) {
++    return (
++      <div className="inbound-empty">
++        {t('shipyardInboundStage2.scan.candidatesLoading')}
++      </div>
++    );
++  }
+   if (candidatesError) {
+     return (
+       <div className="inbound-scan-error" role="alert">
+@@ -442,11 +463,66 @@ function scanDraft(scan) {
+   };
+ }
+ 
+-function ScanPalletCard({
++function draftOutcome(draft) {
++  return outcomeFor(draft?.allocationType, draft?.qualityStatus);
++}
++
++function numberText(value) {
++  return value === null || value === undefined ? '' : String(value).trim();
++}
++
++function draftNeedsReason(scan, draft) {
++  return draft.qualityStatus !== (scan.quality_status || 'QUALIFIED')
++    || String(draft.qualityReason || '').trim() !== String(scan.quality_reason || '').trim()
++    || String(draft.actualQuantity ?? '').trim() !== numberText(scan.actual_quantity);
++}
++
++function isDraftDirty(scan, draft) {
++  if (!draft) return false;
++  return draft.allocationType !== (scan.allocation_type || '')
++    || draft.ticketId !== (scan.ticket_id || '')
++    || draft.qualityStatus !== (scan.quality_status || 'QUALIFIED')
++    || String(draft.qualityReason || '').trim() !== String(scan.quality_reason || '').trim()
++    || String(draft.actualQuantity ?? '').trim() !== numberText(scan.actual_quantity)
++    || String(draft.physicalBinId ?? '').trim() !== numberText(scan.physical_bin_id)
++    || String(draft.note || '').trim() !== String(scan.note || '').trim();
++}
++
++function validateDraft(scan, draft, t) {
++  if (!draft.allocationType) {
++    return { error: t('shipyardInboundStage2.scan.allocationRequired') };
++  }
++  if (draft.allocationType !== 'NO_TICKET' && !draft.ticketId) {
++    return { error: t('shipyardInboundStage2.scan.ticketRequired') };
++  }
++  if (!/^[1-9]\d*$/.test(String(draft.actualQuantity).trim())) {
++    return { error: t('shipyardInboundStage2.scan.quantityInvalid') };
++  }
++  if (draftNeedsReason(scan, draft) && !String(draft.changeReason || '').trim()) {
++    return { error: t('shipyardInboundStage2.scan.reasonRequired') };
++  }
++  return {
++    error: '',
++    changes: {
++      allocation_type: draft.allocationType,
++      ticket_id: draft.allocationType === 'NO_TICKET' ? null : draft.ticketId,
++      quality_status: draft.qualityStatus,
++      quality_reason: String(draft.qualityReason || '').trim() || null,
++      actual_quantity: Number(draft.actualQuantity),
++      physical_bin_id: draft.physicalBinId ? Number(draft.physicalBinId) : null,
++      note: String(draft.note || '').trim() || null,
++      change_reason: String(draft.changeReason || '').trim() || null,
++    },
++  };
++}
++
++function ScanPalletRow({
+   scan,
++  draft,
+   batchId,
+   candidates,
+   candidatesError,
++  scanCandidateEntry,
+   aliases,
+   hasManifest,
+   bins,
+@@ -454,12 +530,18 @@ function ScanPalletCard({
+   canWrite,
+   batchOpen,
+   finalized,
++  selected,
++  expanded,
+   saving,
++  error,
++  suggestion,
++  onToggleExpand,
++  onToggleSelect,
++  onChange,
+   onSave,
++  onAdoptSuggestion,
+   t,
+ }) {
+-  const [draft, setDraft] = useState(() => scanDraft(scan));
+-  const [error, setError] = useState('');
+   const editable = canWrite && batchOpen && !finalized && scan.status !== 'VOID';
+   const featureSource = scan.recognition_fields || {};
+   const suffix = textValue(scan.tag_suffix);
+@@ -472,350 +554,665 @@ function ScanPalletCard({
+       }),
+     t,
+   );
+-  const selectedCandidate = candidates.find(
+-    (candidate) => candidate.ticket_id === draft.ticketId,
++  const dirty = isDraftDirty(scan, draft);
++  const savedQualityLabel = t(
++    `shipyardInboundStage2.scan.qualityOptions.${scan.quality_status || 'QUALIFIED'}`,
++    { defaultValue: scan.quality_status || '—' },
+   );
+-  const currentCandidate = candidates.find(
+-    (candidate) => candidate.ticket_id === scan.ticket_id,
++  const draftQualityLabel = t(
++    `shipyardInboundStage2.scan.qualityOptions.${draft.qualityStatus}`,
++    { defaultValue: draft.qualityStatus || '—' },
+   );
+-  const outcome = scanOutcome(scan);
+-  const allocationLabel = t(`shipyardInboundStage2.scan.allocationOptions.${outcome}`, {
+-    defaultValue: t('shipyardInboundStage2.scan.allocationOptions.UNASSIGNED'),
++  const outcome = draftOutcome(draft);
++  const outcomeLabel = t(`shipyardInboundStage2.scan.outcomeOptions.${outcome}`, {
++    defaultValue: outcome,
+   });
+-  const qualityLabel = t(
+-    `shipyardInboundStage2.scan.qualityOptions.${scan.quality_status}`,
+-    { defaultValue: scan.quality_status || '—' },
+-  );
+-
+-  const update = (key, value) => {
+-    setError('');
+-    setDraft((previous) => ({ ...previous, [key]: value }));
+-  };
+-
+-  const submit = async () => {
+-    setError('');
+-    if (!draft.allocationType) {
+-      setError(t('shipyardInboundStage2.scan.allocationRequired'));
+-      return;
+-    }
+-    if (draft.allocationType !== 'NO_TICKET' && !draft.ticketId) {
+-      setError(t('shipyardInboundStage2.scan.ticketRequired'));
+-      return;
+-    }
+-    if (!/^[1-9]\d*$/.test(String(draft.actualQuantity).trim())) {
+-      setError(t('shipyardInboundStage2.scan.quantityInvalid'));
+-      return;
+-    }
+-    const quantity = Number(draft.actualQuantity);
+-    if (quantity !== Number(scan.actual_quantity) && !draft.changeReason.trim()) {
+-      setError(t('shipyardInboundStage2.scan.reasonRequired'));
+-      return;
+-    }
+-    const changes = {
+-      allocation_type: draft.allocationType,
+-      ticket_id: draft.allocationType === 'NO_TICKET' ? null : draft.ticketId,
+-      quality_status: draft.qualityStatus,
+-      quality_reason: draft.qualityReason.trim() || null,
+-      actual_quantity: quantity,
+-      physical_bin_id: draft.physicalBinId ? Number(draft.physicalBinId) : null,
+-      note: draft.note.trim() || null,
+-      change_reason: draft.changeReason.trim() || null,
+-    };
+-    const result = await onSave(scan, changes);
+-    if (result && result.ok === false) {
+-      setError(result.error || t('shipyardInboundStage2.scan.saveError'));
+-    }
+-  };
+-
++  const stateKey = saving ? 'saving' : error ? 'failed' : dirty ? 'dirty' : 'saved';
++  const stateLabel = t(`shipyardInboundStage2.scan.rowState.${stateKey}`);
++  const qualityChanged = draft.qualityStatus !== (scan.quality_status || 'QUALIFIED');
++  const quantityChanged = String(draft.actualQuantity ?? '').trim()
++    !== numberText(scan.actual_quantity);
++  const binChanged = String(draft.physicalBinId ?? '').trim()
++    !== numberText(scan.physical_bin_id);
++  const ticketChanged = draft.ticketId !== (scan.ticket_id || '');
++  const selectedCandidate = draft.ticketId
++    ? candidates.find((candidate) => candidate.ticket_id === draft.ticketId)
++    : null;
++  const draftBin = draft.physicalBinId
++    ? bins.find((bin) => String(bin.bin_id) === String(draft.physicalBinId))
++    : null;
++  const draftBinText = draft.physicalBinId
++    ? (draftBin ? binLabel(draftBin) : `#${draft.physicalBinId}`)
++    : t('shipyardInboundStage2.scan.binDefault');
++  const pickerEntry = scanCandidateEntry || null;
++  const pickerCandidates = pickerEntry?.candidates || candidates;
++  const pickerError = pickerEntry?.error || candidatesError;
++  const pickerLoading = Boolean(pickerEntry?.loading);
++  const showSuggestion = draft.allocationType !== 'NO_TICKET';
++  let suggestionText = '';
++  let showAdopt = false;
++  let adopted = false;
++  if (!hasManifest) {
++    suggestionText = t('shipyardInboundStage2.suggestion.noManifest');
++  } else if (!suggestion) {
++    suggestionText = t('shipyardInboundStage2.suggestion.notGenerated');
++  } else if (suggestion.status === 'unique') {
++    suggestionText = t('shipyardInboundStage2.suggestion.unique', {
++      ticketNo: suggestion.ticket?.ticket_no || '—',
++    });
++    adopted = draft.ticketId === suggestion.ticket?.ticket_id;
++    showAdopt = !adopted;
++  } else if (suggestion.status === 'multiple') {
++    suggestionText = t('shipyardInboundStage2.suggestion.multiple', {
++      count: suggestion.count || 0,
++    });
++  } else if (suggestion.status === 'error') {
++    suggestionText = t('shipyardInboundStage2.suggestion.error');
++  } else {
++    suggestionText = t('shipyardInboundStage2.suggestion.none');
++  }
+   const valueOrDash = (value) => (value === null || value === undefined || value === ''
+     ? '—'
+     : value);
+ 
+   return (
+-    <article
+-      className="inbound-scan-card"
++    <div
++      className={`inbound-pallet-item${expanded ? ' is-expanded' : ''}${dirty ? ' is-dirty' : ''}`}
+       data-testid={`inbound-stage2-scan-${scan.scan_id}`}
+     >
+-      <div className="inbound-scan-head">
+-        <div>
+-          <div className="inbound-scan-title">{heading}</div>
+-          <div className="inbound-scan-sub">
+-            {suffix
+-              ? `${t('shipyardInboundStage2.scan.ocrSuffix')} ${suffix}`
+-              : t('shipyardInboundStage2.scan.noSuffix')}
+-            {scan.recognition_status
+-              ? ` · ${t(`shipyardInboundStage2.scan.recognitionOptions.${scan.recognition_status}`, {
+-                defaultValue: scan.recognition_status,
+-              })}`
+-              : ''}
+-          </div>
++      <div className="inbound-pallet-row">
++        <div className="inbound-pallet-cell inbound-pallet-check">
++          {editable && (
++            <input
++              type="checkbox"
++              checked={selected}
++              disabled={saving}
++              aria-label={t('shipyardInboundStage2.scan.selectRow', {
++                suffix: suffix || shortId(scan.scan_id),
++              })}
++              onChange={() => onToggleSelect(scan.scan_id)}
++              data-testid={`inbound-stage2-select-${scan.scan_id}`}
++            />
++          )}
+         </div>
+-        <div className="shipyard-row-actions">
+-          {scan.status === 'VOID' && (
+-            <span className="tag tag-warning">
+-              {t('shipyardInboundStage2.scan.voidTag')}
+-            </span>
++        <div className="inbound-pallet-cell inbound-pallet-identity">
++          {scan.photo_url ? (
++            <a
++              className="inbound-pallet-thumb-link"
++              href={scan.photo_url}
++              target="_blank"
++              rel="noreferrer"
++            >
++              <img
++                className="inbound-pallet-thumb"
++                src={scan.photo_url}
++                alt={t('shipyardInboundStage2.scan.photoAlt', {
++                  suffix: suffix || shortId(scan.scan_id),
++                })}
++              />
++            </a>
++          ) : (
++            <span className="inbound-pallet-thumb-placeholder" aria-hidden="true">—</span>
+           )}
+-          <span className="shipyard-ticket-no">
+-            {t('shipyardInboundStage2.scan.readonlyState', {
+-              outcome: allocationLabel,
+-            })}
++          <span className="inbound-pallet-identity-text">
++            <span className="inbound-pallet-suffix">
++              {suffix || shortId(scan.scan_id)}
++            </span>
++            <span className="inbound-scan-sub">{heading}</span>
++            {scan.status === 'VOID' && (
++              <span className="tag tag-warning">
++                {t('shipyardInboundStage2.scan.voidTag')}
++              </span>
++            )}
+           </span>
+         </div>
+-      </div>
+-
+-      <FeatureFields entity={featureSource} t={t} />
+-
+-      <div className="inbound-scan-body">
+-        <div className="inbound-scan-meta">
+-          <div className="inbound-kv">
+-            <span>
+-              {t('shipyardInboundStage2.scan.actualQuantity')}：
+-              <strong>{formatQuantity(scan.actual_quantity)}</strong>
+-            </span>
+-            <span>
+-              {t('shipyardInboundStage2.scan.quality')}：<strong>{qualityLabel}</strong>
++        <div className="inbound-pallet-cell">
++          <strong>{formatQuantity(draft.actualQuantity)}</strong>
++          {quantityChanged && (
++            <span className="inbound-pallet-change">
++              {t('shipyardInboundStage2.scan.quantitySaved', {
++                quantity: formatQuantity(scan.actual_quantity),
++              })}
+             </span>
+-            <span>
+-              {t('shipyardInboundStage2.scan.location')}：
+-              {valueOrDash(scan.physical_location_path)}
++          )}
++        </div>
++        <div className="inbound-pallet-cell">
++          <span
++            className={`inbound-quality inbound-quality-${String(scan.quality_status || 'QUALIFIED').toLowerCase()}`}
++          >
++            {savedQualityLabel}
++          </span>
++          {scan.quality_reason && (
++            <span className="inbound-scan-sub">{scan.quality_reason}</span>
++          )}
++          {qualityChanged && (
++            <span className="inbound-tag inbound-tag-warning">
++              {t('shipyardInboundStage2.scan.qualityUnsaved', {
++                quality: draftQualityLabel,
++              })}
+             </span>
+-            <span>
+-              {t('shipyardInboundStage2.scan.ticket')}：
+-              {currentCandidate
+-                ? `${featureHeading(currentCandidate, currentCandidate.ticket_no, t)} · ${currentCandidate.ticket_no}`
+-                : scan.ticket_id
+-                  ? shortId(scan.ticket_id)
+-                  : t('shipyardInboundStage2.scan.missingTicket')}
++          )}
++        </div>
++        <div className="inbound-pallet-cell">
++          {binChanged ? (
++            <>
++              <span>{draftBinText}</span>
++              <span className="inbound-tag inbound-tag-warning">
++                {t('shipyardInboundStage2.scan.binUnsaved')}
++              </span>
++            </>
++          ) : (
++            <span>{valueOrDash(scan.physical_location_path)}</span>
++          )}
++        </div>
++        <div className="inbound-pallet-cell">
++          {selectedCandidate ? (
++            <>
++              <strong>{selectedCandidate.ticket_no}</strong>
++              <span className="inbound-scan-sub">
++                {featureHeading(selectedCandidate, selectedCandidate.ticket_no, t)}
++              </span>
++            </>
++          ) : draft.ticketId ? (
++            <span>{shortId(draft.ticketId)}</span>
++          ) : (
++            <span>{t('shipyardInboundStage2.scan.missingTicket')}</span>
++          )}
++          {ticketChanged && (
++            <span className="inbound-tag inbound-tag-warning">
++              {t('shipyardInboundStage2.scan.ticketUnsaved')}
+             </span>
+-          </div>
+-          {scan.quality_reason && (
+-            <div className="inbound-scan-sub">
+-              {t('shipyardInboundStage2.scan.qualityReason')}：{scan.quality_reason}
+-            </div>
+           )}
+-          {scan.note && (
+-            <div className="inbound-scan-sub">
+-              {t('shipyardInboundStage2.scan.note')}：{scan.note}
+-            </div>
++          {suggestion?.status === 'unique' && !adopted && (
++            <span className="inbound-tag inbound-tag-match">
++              {t('shipyardInboundStage2.suggestion.tag')}
++            </span>
+           )}
+         </div>
+-        {scan.photo_url ? (
+-          <a
+-            className="inbound-scan-photo-link"
+-            href={scan.photo_url}
+-            target="_blank"
+-            rel="noreferrer"
++        <div className="inbound-pallet-cell">
++          <span className={`inbound-outcome inbound-outcome-${outcome.toLowerCase()}`}>
++            {outcomeLabel}
++          </span>
++          <span className={`inbound-row-state is-${stateKey}`}>{stateLabel}</span>
++        </div>
++        <div className="inbound-pallet-cell inbound-pallet-expand">
++          <button
++            type="button"
++            className="btn btn-sm"
++            onClick={() => onToggleExpand(scan.scan_id)}
++            aria-expanded={expanded}
++            data-testid={`inbound-stage2-expand-${scan.scan_id}`}
+           >
+-            <img
+-              className="inbound-scan-photo"
+-              src={scan.photo_url}
+-              alt={t('shipyardInboundStage2.scan.photoAlt', {
+-                suffix: suffix || shortId(scan.scan_id),
+-              })}
+-            />
+-            <span>{t('shipyardInboundStage2.scan.photo')}</span>
+-          </a>
+-        ) : (
+-          <span className="inbound-scan-sub">{t('shipyardInboundStage2.scan.noPhoto')}</span>
+-        )}
++            {expanded
++              ? t('shipyardInboundStage2.scan.collapse')
++              : t('shipyardInboundStage2.scan.expand')}
++          </button>
++        </div>
+       </div>
+ 
+-      {editable ? (
+-        <>
+-          <div className="inbound-assignment-form">
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-allocation`}>
+-                {t('shipyardInboundStage2.scan.allocation')}
+-              </label>
+-              <select
+-                id={`scan-${scan.scan_id}-allocation`}
+-                className="form-select"
+-                value={draft.allocationType}
+-                onChange={(event) => {
+-                  const value = event.target.value;
+-                  setError('');
+-                  setDraft((previous) => ({
+-                    ...previous,
+-                    allocationType: value,
+-                    ticketId: value === 'NO_TICKET' || !value ? '' : previous.ticketId,
+-                  }));
+-                }}
+-              >
+-                <option value="">{t('shipyardInboundStage2.scan.allocationPlaceholder')}</option>
+-                {ALLOCATION_TYPES.map((type) => (
+-                  <option key={type} value={type}>
+-                    {t(`shipyardInboundStage2.scan.allocationOptions.${type}`)}
+-                  </option>
+-                ))}
+-              </select>
++      {expanded && (
++        <div
++          className="inbound-pallet-detail"
++          data-testid={`inbound-stage2-detail-row-${scan.scan_id}`}
++        >
++          <div className="inbound-pallet-detail-head">
++            <div className="inbound-pallet-detail-meta">
++              <FeatureFields entity={featureSource} t={t} />
++              <div className="inbound-kv">
++                <span>
++                  {suffix
++                    ? `${t('shipyardInboundStage2.scan.ocrSuffix')} ${suffix}`
++                    : t('shipyardInboundStage2.scan.noSuffix')}
++                </span>
++                {scan.recognition_status && (
++                  <span>
++                    {t(`shipyardInboundStage2.scan.recognitionOptions.${scan.recognition_status}`, {
++                      defaultValue: scan.recognition_status,
++                    })}
++                  </span>
++                )}
++                <span>
++                  {t('shipyardInboundStage2.scan.location')}：
++                  {valueOrDash(scan.physical_location_path)}
++                </span>
++                <span>
++                  {t('shipyardInboundStage2.scan.actualQuantity')}：
++                  <strong>{formatQuantity(scan.actual_quantity)}</strong>
++                </span>
++                <span>
++                  {t('shipyardInboundStage2.scan.quality')}：<strong>{savedQualityLabel}</strong>
++                </span>
++                {scan.quality_reason && (
++                  <span>
++                    {t('shipyardInboundStage2.scan.qualityReason')}：{scan.quality_reason}
++                  </span>
++                )}
++                {scan.note && (
++                  <span>
++                    {t('shipyardInboundStage2.scan.note')}：{scan.note}
++                  </span>
++                )}
++              </div>
+             </div>
+-
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-quality`}>
+-                {t('shipyardInboundStage2.scan.quality')}
+-              </label>
+-              <select
+-                id={`scan-${scan.scan_id}-quality`}
+-                className="form-select"
+-                value={draft.qualityStatus}
+-                onChange={(event) => update('qualityStatus', event.target.value)}
++            {scan.photo_url ? (
++              <a
++                className="inbound-scan-photo-link"
++                href={scan.photo_url}
++                target="_blank"
++                rel="noreferrer"
+               >
+-                {QUALITY_TYPES.map((type) => (
+-                  <option key={type} value={type}>
+-                    {t(`shipyardInboundStage2.scan.qualityOptions.${type}`)}
+-                  </option>
+-                ))}
+-              </select>
+-            </div>
++                <img
++                  className="inbound-scan-photo"
++                  src={scan.photo_url}
++                  alt={t('shipyardInboundStage2.scan.photoAlt', {
++                    suffix: suffix || shortId(scan.scan_id),
++                  })}
++                />
++                <span>{t('shipyardInboundStage2.scan.photo')}</span>
++              </a>
++            ) : (
++              <span className="inbound-scan-sub">{t('shipyardInboundStage2.scan.noPhoto')}</span>
++            )}
++          </div>
+ 
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-quality-reason`}>
+-                {t('shipyardInboundStage2.scan.qualityReason')}
+-              </label>
+-              <input
+-                id={`scan-${scan.scan_id}-quality-reason`}
+-                className="form-input"
+-                value={draft.qualityReason}
+-                maxLength={500}
+-                onChange={(event) => update('qualityReason', event.target.value)}
+-              />
+-            </div>
++          {editable ? (
++            <>
++              <div className="inbound-assignment-form">
++                <div className="form-group">
++                  <label htmlFor={`scan-${scan.scan_id}-allocation`}>
++                    {t('shipyardInboundStage2.scan.allocation')}
++                  </label>
++                  <select
++                    id={`scan-${scan.scan_id}-allocation`}
++                    className="form-select"
++                    value={draft.allocationType}
++                    disabled={saving}
++                    onChange={(event) => {
++                      const value = event.target.value;
++                      onChange(scan.scan_id, {
++                        allocationType: value,
++                        ticketId: value === 'NO_TICKET' || !value ? '' : draft.ticketId,
++                      });
++                    }}
++                  >
++                    <option value="">{t('shipyardInboundStage2.scan.allocationPlaceholder')}</option>
++                    {ALLOCATION_TYPES.map((type) => (
++                      <option key={type} value={type}>
++                        {t(`shipyardInboundStage2.scan.allocationOptions.${type}`)}
++                      </option>
++                    ))}
++                  </select>
++                </div>
+ 
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-quantity`}>
+-                {t('shipyardInboundStage2.scan.actualQuantity')}
+-              </label>
+-              <input
+-                id={`scan-${scan.scan_id}-quantity`}
+-                className="form-input"
+-                type="number"
+-                min="1"
+-                step="1"
+-                value={draft.actualQuantity}
+-                onChange={(event) => update('actualQuantity', event.target.value)}
+-              />
+-            </div>
++                <div className="form-group">
++                  <label htmlFor={`scan-${scan.scan_id}-quality`}>
++                    {t('shipyardInboundStage2.scan.quality')}
++                  </label>
++                  <select
++                    id={`scan-${scan.scan_id}-quality`}
++                    className="form-select"
++                    value={draft.qualityStatus}
++                    disabled={saving}
++                    onChange={(event) => onChange(scan.scan_id, {
++                      qualityStatus: event.target.value,
++                    })}
++                  >
++                    {QUALITY_TYPES.map((type) => (
++                      <option key={type} value={type}>
++                        {t(`shipyardInboundStage2.scan.qualityOptions.${type}`)}
++                      </option>
++                    ))}
++                  </select>
++                </div>
+ 
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-bin`}>
+-                {t('shipyardInboundStage2.scan.bin')}
+-              </label>
+-              <select
+-                id={`scan-${scan.scan_id}-bin`}
+-                className="form-select"
+-                value={draft.physicalBinId}
+-                onChange={(event) => update('physicalBinId', event.target.value)}
+-              >
+-                <option value="">{t('shipyardInboundStage2.scan.binDefault')}</option>
+-                {bins.map((bin) => (
+-                  <option key={bin.bin_id} value={bin.bin_id}>
+-                    {binLabel(bin)}
+-                  </option>
+-                ))}
+-              </select>
+-              {binsError && (
+-                <span className="inbound-scan-error" role="alert">{binsError}</span>
+-              )}
+-              {!binsError && bins.length === 0 && (
+-                <span className="inbound-scan-sub">
+-                  {t('shipyardInboundStage2.scan.noBinOptions')}
+-                </span>
+-              )}
+-            </div>
++                <div className="form-group">
++                  <label htmlFor={`scan-${scan.scan_id}-quality-reason`}>
++                    {t('shipyardInboundStage2.scan.qualityReason')}
++                  </label>
++                  <input
++                    id={`scan-${scan.scan_id}-quality-reason`}
++                    className="form-input"
++                    value={draft.qualityReason}
++                    maxLength={500}
++                    disabled={saving}
++                    onChange={(event) => onChange(scan.scan_id, {
++                      qualityReason: event.target.value,
++                    })}
++                  />
++                </div>
+ 
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-note`}>
+-                {t('shipyardInboundStage2.scan.note')}
+-              </label>
+-              <input
+-                id={`scan-${scan.scan_id}-note`}
+-                className="form-input"
+-                value={draft.note}
+-                maxLength={500}
+-                onChange={(event) => update('note', event.target.value)}
+-              />
+-            </div>
++                <div className="form-group">
++                  <label htmlFor={`scan-${scan.scan_id}-quantity`}>
++                    {t('shipyardInboundStage2.scan.actualQuantity')}
++                  </label>
++                  <input
++                    id={`scan-${scan.scan_id}-quantity`}
++                    className="form-input"
++                    type="number"
++                    min="1"
++                    step="1"
++                    value={draft.actualQuantity}
++                    disabled={saving}
++                    onChange={(event) => onChange(scan.scan_id, {
++                      actualQuantity: event.target.value,
++                    })}
++                  />
++                </div>
+ 
+-            <div className="form-group">
+-              <label htmlFor={`scan-${scan.scan_id}-change-reason`}>
+-                {t('shipyardInboundStage2.scan.changeReason')}
+-              </label>
+-              <input
+-                id={`scan-${scan.scan_id}-change-reason`}
+-                className="form-input"
+-                value={draft.changeReason}
+-                maxLength={500}
+-                placeholder={t('shipyardInboundStage2.scan.changeReasonPlaceholder')}
+-                onChange={(event) => update('changeReason', event.target.value)}
+-              />
+-            </div>
+-          </div>
++                <div className="form-group">
++                  <label htmlFor={`scan-${scan.scan_id}-bin`}>
++                    {t('shipyardInboundStage2.scan.bin')}
++                  </label>
++                  <select
++                    id={`scan-${scan.scan_id}-bin`}
++                    className="form-select"
++                    value={draft.physicalBinId}
++                    disabled={saving}
++                    onChange={(event) => onChange(scan.scan_id, {
++                      physicalBinId: event.target.value,
++                    })}
++                  >
++                    <option value="">{t('shipyardInboundStage2.scan.binDefault')}</option>
++                    {bins.map((bin) => (
++                      <option key={bin.bin_id} value={bin.bin_id}>
++                        {binLabel(bin)}
++                      </option>
++                    ))}
++                  </select>
++                  {binsError && (
++                    <span className="inbound-scan-error" role="alert">{binsError}</span>
++                  )}
++                  {!binsError && bins.length === 0 && (
++                    <span className="inbound-scan-sub">
++                      {t('shipyardInboundStage2.scan.noBinOptions')}
++                    </span>
++                  )}
++                </div>
+ 
+-          {draft.allocationType && draft.allocationType !== 'NO_TICKET' && (
+-            <div className="inbound-candidate-picker">
+-              <div className="inbound-candidate-title">
+-                {t('shipyardInboundStage2.scan.candidateTitle')}
++                <div className="form-group">
++                  <label htmlFor={`scan-${scan.scan_id}-note`}>
++                    {t('shipyardInboundStage2.scan.note')}
++                  </label>
++                  <input
++                    id={`scan-${scan.scan_id}-note`}
++                    className="form-input"
++                    value={draft.note}
++                    maxLength={500}
++                    disabled={saving}
++                    onChange={(event) => onChange(scan.scan_id, {
++                      note: event.target.value,
++                    })}
++                  />
++                </div>
++
++                {draftNeedsReason(scan, draft) && (
++                  <div className="form-group">
++                    <label htmlFor={`scan-${scan.scan_id}-change-reason`}>
++                      {t('shipyardInboundStage2.scan.changeReason')}
++                    </label>
++                    <input
++                      id={`scan-${scan.scan_id}-change-reason`}
++                      className="form-input"
++                      value={draft.changeReason}
++                      maxLength={500}
++                      disabled={saving}
++                      placeholder={t('shipyardInboundStage2.scan.changeReasonPlaceholder')}
++                      onChange={(event) => onChange(scan.scan_id, {
++                        changeReason: event.target.value,
++                      })}
++                    />
++                  </div>
++                )}
+               </div>
+-              <CandidatePicker
+-                hasManifest={hasManifest}
+-                scanId={scan.scan_id}
+-                candidates={candidates}
+-                candidatesError={candidatesError}
+-                aliases={aliases}
+-                value={draft.ticketId}
+-                onChange={(ticketId) => update('ticketId', ticketId)}
+-                disabled={saving}
+-                t={t}
+-              />
+-              {selectedCandidate && (
+-                <div className="inbound-scan-sub">
+-                  {t('shipyardInboundStage2.scan.selectedCandidate', {
+-                    ticketNo: selectedCandidate.ticket_no,
+-                    quantity: formatQuantity(selectedCandidate.declared_quantity),
+-                  })}
++
++              {showSuggestion && (
++                <div
++                  className="inbound-suggestion"
++                  data-testid={`inbound-stage2-suggestion-${scan.scan_id}`}
++                >
++                  <span className="inbound-candidate-title">
++                    {t('shipyardInboundStage2.suggestion.title')}
++                  </span>
++                  <span className="inbound-scan-sub">{suggestionText}</span>
++                  {showAdopt && (
++                    <button
++                      type="button"
++                      className="btn btn-sm"
++                      onClick={() => onAdoptSuggestion(scan.scan_id)}
++                      disabled={saving}
++                      data-testid={`inbound-stage2-adopt-${scan.scan_id}`}
++                    >
++                      {t('shipyardInboundStage2.suggestion.adopt')}
++                    </button>
++                  )}
++                  {adopted && (
++                    <span className="inbound-tag inbound-tag-match">
++                      {t('shipyardInboundStage2.suggestion.adopted')}
++                    </span>
++                  )}
+                 </div>
+               )}
+-            </div>
+-          )}
+ 
+-          {error && (
+-            <div className="inbound-scan-error" role="alert">{error}</div>
++              {draft.allocationType && draft.allocationType !== 'NO_TICKET' && (
++                <div className="inbound-candidate-picker">
++                  <div className="inbound-candidate-title">
++                    {t('shipyardInboundStage2.scan.candidateTitle')}
++                  </div>
++                  <CandidatePicker
++                    hasManifest={hasManifest}
++                    scanId={scan.scan_id}
++                    candidates={pickerCandidates}
++                    candidatesError={pickerError}
++                    loading={pickerLoading}
++                    aliases={aliases}
++                    value={draft.ticketId}
++                    onChange={(ticketId) => onChange(scan.scan_id, { ticketId })}
++                    disabled={saving}
++                    t={t}
++                  />
++                  {selectedCandidate && (
++                    <div className="inbound-scan-sub">
++                      {t('shipyardInboundStage2.scan.selectedCandidate', {
++                        ticketNo: selectedCandidate.ticket_no,
++                        quantity: formatQuantity(selectedCandidate.declared_quantity),
++                      })}
++                    </div>
++                  )}
++                </div>
++              )}
++
++              {error && (
++                <div className="inbound-scan-error" role="alert">{error}</div>
++              )}
++              <div className="inbound-assignment-actions">
++                <button
++                  type="button"
++                  className="btn btn-primary"
++                  onClick={() => onSave(scan)}
++                  disabled={saving || !dirty}
++                  data-testid={`inbound-stage2-save-${scan.scan_id}`}
++                >
++                  {saving
++                    ? t('shipyardInboundStage2.scan.saving')
++                    : t('shipyardInboundStage2.scan.save')}
++                </button>
++                <span className="inbound-scan-sub">
++                  {t('shipyardInboundStage2.scan.saveHint', {
++                    batchId: shortId(batchId),
++                  })}
++                </span>
++              </div>
++            </>
++          ) : (
++            <div className="inbound-scan-readonly">
++              {!canWrite
++                ? t('shipyardInboundStage2.scan.readOnly')
++                : scan.status === 'VOID'
++                  ? t('shipyardInboundStage2.scan.statusVoid')
++                  : !batchOpen || finalized
++                    ? t('shipyardInboundStage2.scan.finalizedReadOnly')
++                    : ''}
++            </div>
+           )}
+-          <div className="inbound-assignment-actions">
+-            <button
+-              type="button"
+-              className="btn btn-primary"
+-              onClick={submit}
+-              disabled={saving}
+-              data-testid={`inbound-stage2-save-${scan.scan_id}`}
+-            >
+-              {saving
+-                ? t('shipyardInboundStage2.scan.saving')
+-                : t('shipyardInboundStage2.scan.save')}
+-            </button>
+-            <span className="inbound-scan-sub">
+-              {t('shipyardInboundStage2.scan.saveHint', {
+-                batchId: shortId(batchId),
+-              })}
+-            </span>
+-          </div>
+-        </>
+-      ) : (
+-        <div className="inbound-scan-readonly">
+-          {!canWrite
+-            ? t('shipyardInboundStage2.scan.readOnly')
+-            : scan.status === 'VOID'
+-              ? t('shipyardInboundStage2.scan.statusVoid')
+-              : !batchOpen || finalized
+-                ? t('shipyardInboundStage2.scan.finalizedReadOnly')
+-                : ''}
+         </div>
+       )}
+-    </article>
++    </div>
+   );
+ }
+ 
++function BatchToolbar({
++  selectedCount,
++  dirtyCount,
++  editableCount,
++  candidates,
++  toolbar,
++  savingAll,
++  suggestionLoading,
++  onToolbarChange,
++  onApply,
++  onSaveAll,
++  onGenerateSuggestions,
++  t,
++}) {
++  const hasSelection = selectedCount > 0;
++  const hasAction = Boolean(
++    toolbar.quality
++    || toolbar.allocation
++    || toolbar.ticketId
++    || String(toolbar.changeReason || '').trim(),
++  );
++  const ticketDisabled = toolbar.allocation === 'NO_TICKET';
++  return (
++    <div
++      className="inbound-batch-toolbar"
++      data-testid="inbound-stage2-batch-toolbar"
++    >
++      <div className="inbound-batch-toolbar-head">
++        <strong>{t('shipyardInboundStage2.batch.title')}</strong>
++        <span className="inbound-scan-sub">
++          {t('shipyardInboundStage2.batch.selected', { count: selectedCount })}
++        </span>
++        {dirtyCount > 0 && (
++          <span
++            className="inbound-tag inbound-tag-warning"
++            data-testid="inbound-stage2-unsaved-count"
++          >
++            {t('shipyardInboundStage2.batch.unsaved', { count: dirtyCount })}
++          </span>
++        )}
++      </div>
++      <div className="inbound-batch-controls">
++        <label className="inbound-batch-control">
++          <span>{t('shipyardInboundStage2.batch.quality')}</span>
++          <select
++            className="form-select"
++            aria-label={t('shipyardInboundStage2.batch.quality')}
++            value={toolbar.quality}
++            disabled={savingAll}
++            onChange={(event) => onToolbarChange({ quality: event.target.value })}
++          >
++            <option value="">{t('shipyardInboundStage2.batch.unchanged')}</option>
++            {QUALITY_TYPES.map((type) => (
++              <option key={type} value={type}>
++                {t(`shipyardInboundStage2.scan.qualityOptions.${type}`)}
++              </option>
++            ))}
++          </select>
++        </label>
++        <label className="inbound-batch-control">
++          <span>{t('shipyardInboundStage2.batch.allocation')}</span>
++          <select
++            className="form-select"
++            aria-label={t('shipyardInboundStage2.batch.allocation')}
++            value={toolbar.allocation}
++            disabled={savingAll}
++            onChange={(event) => {
++              const value = event.target.value;
++              onToolbarChange({
++                allocation: value,
++                ticketId: value === 'NO_TICKET' ? '' : toolbar.ticketId,
++              });
++            }}
++          >
++            <option value="">{t('shipyardInboundStage2.batch.unchanged')}</option>
++            {ALLOCATION_TYPES.map((type) => (
++              <option key={type} value={type}>
++                {t(`shipyardInboundStage2.scan.allocationOptions.${type}`)}
++              </option>
++            ))}
++          </select>
++        </label>
++        <label className="inbound-batch-control">
++          <span>{t('shipyardInboundStage2.batch.ticket')}</span>
++          <select
++            className="form-select"
++            aria-label={t('shipyardInboundStage2.batch.ticket')}
++            value={toolbar.ticketId}
++            disabled={savingAll || ticketDisabled}
++            onChange={(event) => onToolbarChange({ ticketId: event.target.value })}
++          >
++            <option value="">{t('shipyardInboundStage2.batch.unchanged')}</option>
++            {candidates.map((candidate) => (
++              <option key={candidate.ticket_id} value={candidate.ticket_id}>
++                {candidate.ticket_no} · {featureHeading(candidate, candidate.ticket_no, t)}
++              </option>
++            ))}
++          </select>
++        </label>
++        <label className="inbound-batch-control">
++          <span>{t('shipyardInboundStage2.batch.changeReason')}</span>
++          <input
++            className="form-input"
++            aria-label={t('shipyardInboundStage2.batch.changeReason')}
++            value={toolbar.changeReason}
++            maxLength={500}
++            disabled={savingAll}
++            placeholder={t('shipyardInboundStage2.batch.changeReasonPlaceholder')}
++            onChange={(event) => onToolbarChange({ changeReason: event.target.value })}
++          />
++        </label>
++      </div>
++      <div className="inbound-batch-actions">
++        <button
++          type="button"
++          className="btn btn-sm"
++          onClick={onApply}
++          disabled={!hasSelection || !hasAction || savingAll}
++          data-testid="inbound-stage2-batch-apply"
++        >
++          {t('shipyardInboundStage2.batch.apply')}
++        </button>
++        <button
++          type="button"
++          className="btn btn-primary btn-sm"
++          onClick={onSaveAll}
++          disabled={dirtyCount === 0 || savingAll}
++          data-testid="inbound-stage2-save-all"
++        >
++          {savingAll
++            ? t('shipyardInboundStage2.batch.savingAll')
++            : t('shipyardInboundStage2.batch.saveAll', { count: dirtyCount })}
++        </button>
++        <button
++          type="button"
++          className="btn btn-sm"
++          onClick={onGenerateSuggestions}
++          disabled={editableCount === 0 || suggestionLoading || savingAll}
++          data-testid="inbound-stage2-generate-suggestions"
++        >
++          {suggestionLoading
++            ? t('shipyardInboundStage2.suggestion.generating')
++            : t('shipyardInboundStage2.suggestion.generate')}
++        </button>
++        {!hasSelection && (
++          <span className="inbound-scan-sub">
++            {t('shipyardInboundStage2.batch.applyHint')}
++          </span>
++        )}
++      </div>
++    </div>
++  );
++}
+ function FinalizePreview({ preview, t }) {
+   const outcomeLabel = (outcome) => t(
+     `shipyardInboundStage2.finalize.outcomes.${outcome}`,
+@@ -1296,7 +1693,16 @@ export default function ShipyardInboundStage2() {
+   const [candidatesError, setCandidatesError] = useState('');
+ 
+   const [notice, setNotice] = useState(null);
+-  const [savingScanId, setSavingScanId] = useState('');
++  const [drafts, setDrafts] = useState({});
++  const [rowErrors, setRowErrors] = useState({});
++  const [scanCandidates, setScanCandidates] = useState({});
++  const [suggestions, setSuggestions] = useState({});
++  const [suggestionLoading, setSuggestionLoading] = useState(false);
++  const [expandedScanId, setExpandedScanId] = useState('');
++  const [selectedScanIds, setSelectedScanIds] = useState([]);
++  const [savingIds, setSavingIds] = useState([]);
++  const [savingAll, setSavingAll] = useState(false);
++  const [batchToolbar, setBatchToolbar] = useState({ ...EMPTY_BATCH_TOOLBAR });
+   const [finalizeOpen, setFinalizeOpen] = useState(false);
+   const [finalizing, setFinalizing] = useState(false);
+   const [finalizeError, setFinalizeError] = useState('');
+@@ -1313,6 +1719,16 @@ export default function ShipyardInboundStage2() {
+       setCandidatesError('');
+       setDetailState({ loading: false, error: '' });
+       setNotice(null);
++      setDrafts({});
++      setRowErrors({});
++      setScanCandidates({});
++      setSuggestions({});
++      setSuggestionLoading(false);
++      setExpandedScanId('');
++      setSelectedScanIds([]);
++      setSavingIds([]);
++      setSavingAll(false);
++      setBatchToolbar({ ...EMPTY_BATCH_TOOLBAR });
+       setBatches([]);
+       setManifestsById({});
+       setBins([]);
+@@ -1412,6 +1828,14 @@ export default function ShipyardInboundStage2() {
+       setDetail(null);
+       setCandidates([]);
+       setCandidatesError('');
++      setDrafts({});
++      setRowErrors({});
++      setScanCandidates({});
++      setSuggestions({});
++      setSuggestionLoading(false);
++      setExpandedScanId('');
++      setSelectedScanIds([]);
++      setBatchToolbar({ ...EMPTY_BATCH_TOOLBAR });
+       setDetailState(
+         noSelection
+           ? { loading: false, error: '' }
+@@ -1458,6 +1882,13 @@ export default function ShipyardInboundStage2() {
+         setDetailState({ loading: false, error: detailError });
+         setCandidates(nextCandidates);
+         setCandidatesError(nextCandidatesError);
++        const nextScans = nextDetail
++          ? (nextDetail.scan_pallets || nextDetail.batch?.scan_pallets || [])
++          : [];
++        setDrafts(Object.fromEntries(
++          nextScans.map((scan) => [scan.scan_id, scanDraft(scan)]),
++        ));
++        setRowErrors({});
+       } catch {
+         if (!cancelled) {
+           setDetail(null);
+@@ -1494,10 +1925,27 @@ export default function ShipyardInboundStage2() {
+   const batchStatus = selectedBatch?.status || '';
+   const finalized = batchStatus === 'FINALIZED' || Boolean(selectedBatch?.finalized);
+   const batchOpen = batchStatus === 'OPEN';
++  const scanEditable = (scan) => canWrite
++    && batchOpen
++    && !finalized
++    && scan.status !== 'VOID';
++  const editableScans = scans.filter(scanEditable);
++  const dirtyScans = editableScans.filter(
++    (scan) => isDraftDirty(scan, drafts[scan.scan_id]),
++  );
++  const unsavedCount = dirtyScans.length;
++  const selectedEditableIds = selectedScanIds.filter(
++    (scanId) => editableScans.some((scan) => scan.scan_id === scanId),
++  );
++  const allSelected = editableScans.length > 0
++    && editableScans.every((scan) => selectedScanIds.includes(scan.scan_id));
++  const hasManifest = Boolean(selectedBatch?.manifest_id);
+   const canFinalize = canWrite
+     && batchOpen
+     && preview.activeCount > 0
+-    && preview.unassigned.length === 0;
++    && preview.unassigned.length === 0
++    && preview.missingTicket.length === 0
++    && unsavedCount === 0;
+   const finalizationResult = detailMatches
+     ? (detail.batch?.finalization_result || null)
+     : null;
+@@ -1520,23 +1968,70 @@ export default function ShipyardInboundStage2() {
+     setDetail(null);
+     setCandidates([]);
+     setCandidatesError('');
++    setDrafts({});
++    setRowErrors({});
++    setScanCandidates({});
++    setSuggestions({});
++    setSuggestionLoading(false);
++    setExpandedScanId('');
++    setSelectedScanIds([]);
++    setBatchToolbar({ ...EMPTY_BATCH_TOOLBAR });
+     setDetailState({ loading: true, error: '' });
+     setSelectedBatchId(batchId);
+   };
+ 
+-  const handleSave = async (scan, changes) => {
+-    setNotice(null);
+-    setSavingScanId(scan.scan_id);
++  const markSaving = (scanId, active) => {
++    setSavingIds((previous) => {
++      if (active) {
++        if (previous.includes(scanId)) return previous;
++        return [...previous, scanId];
++      }
++      return previous.filter((id) => id !== scanId);
++    });
++  };
++
++  const updateDraft = (scanId, patch) => {
++    setRowErrors((previous) => {
++      if (!(scanId in previous)) return previous;
++      const next = { ...previous };
++      delete next[scanId];
++      return next;
++    });
++    setDrafts((previous) => {
++      const scan = scans.find((row) => row.scan_id === scanId);
++      const base = previous[scanId] || (scan ? scanDraft(scan) : {});
++      return { ...previous, [scanId]: { ...base, ...patch } };
++    });
++  };
++
++  const persistScan = async (scan, draft) => {
++    const validation = validateDraft(scan, draft || scanDraft(scan), t);
++    if (validation.error) {
++      setRowErrors((previous) => ({
++        ...previous,
++        [scan.scan_id]: validation.error,
++      }));
++      return { ok: false, error: validation.error };
++    }
++    setRowErrors((previous) => {
++      if (!(scan.scan_id in previous)) return previous;
++      const next = { ...previous };
++      delete next[scan.scan_id];
++      return next;
++    });
++    markSaving(scan.scan_id, true);
+     try {
+       const response = await api.put(
+         `${BATCHES_PATH}/${selectedBatchId}/scan-pallets/${scan.scan_id}/assignment`,
+-        changes,
++        validation.changes,
+       );
+       if (!response?.ok) {
+-        return { ok: false, error: await describeError(response, t) };
++        const error = await describeError(response, t);
++        setRowErrors((previous) => ({ ...previous, [scan.scan_id]: error }));
++        return { ok: false, error };
+       }
+       const data = await readJson(response);
+-      const updated = data?.scan_pallet;
++      const updated = data?.scan_pallet || null;
+       if (updated) {
+         setDetail((previous) => {
+           if (!previous) return previous;
+@@ -1552,24 +2047,209 @@ export default function ShipyardInboundStage2() {
+             },
+           };
+         });
++        setDrafts((previous) => ({
++          ...previous,
++          [scan.scan_id]: scanDraft(updated),
++        }));
+       } else {
+         setDetailNonce((value) => value + 1);
+       }
++      return { ok: true, updated };
++    } catch {
++      const error = t('shipyardInboundStage2.errors.generic');
++      setRowErrors((previous) => ({ ...previous, [scan.scan_id]: error }));
++      return { ok: false, error };
++    } finally {
++      markSaving(scan.scan_id, false);
++    }
++  };
++
++  const handleSave = async (scan) => {
++    setNotice(null);
++    const result = await persistScan(scan, drafts[scan.scan_id]);
++    if (result.ok) {
+       setNotice({
+         type: 'success',
+         text: t('shipyardInboundStage2.scan.saved', {
+-          suffix: updated?.tag_suffix || scan.tag_suffix || shortId(scan.scan_id),
++          suffix: result.updated?.tag_suffix || scan.tag_suffix || shortId(scan.scan_id),
+         }),
+       });
+-      return { ok: true };
++    }
++    return result;
++  };
++
++  const handleSaveAll = async () => {
++    const pending = scans
++      .filter((scan) => scanEditable(scan) && isDraftDirty(scan, drafts[scan.scan_id]))
++      .map((scan) => ({ scan, draft: drafts[scan.scan_id] }));
++    if (pending.length === 0) return;
++    setNotice(null);
++    setSavingAll(true);
++    let success = 0;
++    let failed = 0;
++    for (const item of pending) {
++      const result = await persistScan(item.scan, item.draft);
++      if (result.ok) success += 1;
++      else failed += 1;
++    }
++    setSavingAll(false);
++    setNotice({
++      type: failed > 0 ? 'error' : 'success',
++      text: failed > 0
++        ? t('shipyardInboundStage2.batch.savedSome', { success, failed })
++        : t('shipyardInboundStage2.batch.savedAll', { count: success }),
++    });
++  };
++
++  const loadScanCandidates = async (scanId) => {
++    setScanCandidates((previous) => ({
++      ...previous,
++      [scanId]: { loading: true, error: '', candidates: [] },
++    }));
++    try {
++      const response = await api.get(
++        `${BATCHES_PATH}/${selectedBatchId}/candidates?scan_id=${scanId}`,
++      );
++      if (!response?.ok) {
++        const error = await describeError(response, t, 'errors.load');
++        setScanCandidates((previous) => ({
++          ...previous,
++          [scanId]: { loading: false, error, candidates: [] },
++        }));
++        return { ok: false, error };
++      }
++      const data = await readJson(response);
++      const list = Array.isArray(data?.candidates) ? data.candidates : [];
++      setScanCandidates((previous) => ({
++        ...previous,
++        [scanId]: { loading: false, error: '', candidates: list },
++      }));
++      return { ok: true, candidates: list };
+     } catch {
+-      return { ok: false, error: t('shipyardInboundStage2.errors.generic') };
++      const error = t('shipyardInboundStage2.scan.candidatesError');
++      setScanCandidates((previous) => ({
++        ...previous,
++        [scanId]: { loading: false, error, candidates: [] },
++      }));
++      return { ok: false, error };
++    }
++  };
++
++  const toggleExpand = (scanId) => {
++    const next = expandedScanId === scanId ? '' : scanId;
++    setExpandedScanId(next);
++    if (!next || !hasManifest) return;
++    const entry = scanCandidates[scanId];
++    if (entry && (entry.loading || !entry.error)) return;
++    loadScanCandidates(scanId);
++  };
++
++  const toggleSelect = (scanId) => {
++    setSelectedScanIds((previous) => (
++      previous.includes(scanId)
++        ? previous.filter((id) => id !== scanId)
++        : [...previous, scanId]
++    ));
++  };
++
++  const toggleSelectAll = () => {
++    setSelectedScanIds(allSelected
++      ? []
++      : editableScans.map((scan) => scan.scan_id));
++  };
++
++  const updateToolbar = (patch) => {
++    setBatchToolbar((previous) => ({ ...previous, ...patch }));
++  };
++
++  const applyBatch = () => {
++    const ids = selectedEditableIds;
++    if (ids.length === 0) return;
++    const hasQuality = Boolean(batchToolbar.quality);
++    const hasAllocation = Boolean(batchToolbar.allocation);
++    const hasTicket = Boolean(batchToolbar.ticketId);
++    const reason = String(batchToolbar.changeReason || '').trim();
++    if (!hasQuality && !hasAllocation && !hasTicket && !reason) return;
++    const scanById = new Map(scans.map((scan) => [scan.scan_id, scan]));
++    setDrafts((previous) => {
++      const next = { ...previous };
++      ids.forEach((scanId) => {
++        const scan = scanById.get(scanId);
++        if (!scan) return;
++        const draft = { ...(previous[scanId] || scanDraft(scan)) };
++        if (hasQuality) draft.qualityStatus = batchToolbar.quality;
++        if (hasAllocation) {
++          draft.allocationType = batchToolbar.allocation;
++          if (batchToolbar.allocation === 'NO_TICKET') draft.ticketId = '';
++        }
++        if (hasTicket && draft.allocationType !== 'NO_TICKET') {
++          draft.ticketId = batchToolbar.ticketId;
++        }
++        if (reason) draft.changeReason = reason;
++        next[scanId] = draft;
++      });
++      return next;
++    });
++    setRowErrors((previous) => {
++      const next = { ...previous };
++      ids.forEach((scanId) => {
++        delete next[scanId];
++      });
++      return next;
++    });
++  };
++
++  const generateSuggestions = async () => {
++    if (!selectedBatchId) return;
++    setSuggestionLoading(true);
++    setSuggestions({});
++    try {
++      if (!hasManifest) {
++        setSuggestions(Object.fromEntries(
++          editableScans.map((scan) => [scan.scan_id, { status: 'noManifest' }]),
++        ));
++        return;
++      }
++      const results = {};
++      await Promise.all(editableScans.map(async (scan) => {
++        const cached = scanCandidates[scan.scan_id];
++        let list = [];
++        if (cached && !cached.loading && !cached.error) {
++          list = cached.candidates;
++        } else {
++          const loaded = await loadScanCandidates(scan.scan_id);
++          if (!loaded.ok) {
++            results[scan.scan_id] = { status: 'error' };
++            return;
++          }
++          list = loaded.candidates;
++        }
++        const matched = list.filter(
++          (candidate) => candidate.is_match === true
++            || Number(candidate.match_score) > 0,
++        );
++        if (matched.length === 1) {
++          results[scan.scan_id] = { status: 'unique', ticket: matched[0] };
++        } else if (matched.length > 1) {
++          results[scan.scan_id] = { status: 'multiple', count: matched.length };
++        } else {
++          results[scan.scan_id] = { status: 'none' };
++        }
++      }));
++      setSuggestions(results);
+     } finally {
+-      setSavingScanId('');
++      setSuggestionLoading(false);
+     }
+   };
+ 
++  const adoptSuggestion = (scanId) => {
++    const suggestion = suggestions[scanId];
++    if (suggestion?.status !== 'unique' || !suggestion.ticket) return;
++    updateDraft(scanId, { ticketId: suggestion.ticket.ticket_id });
++  };
++
+   const openFinalize = () => {
++    if (!canFinalize) return;
+     setFinalizeError('');
+     setFinalizeOpen(true);
+   };
+@@ -1800,51 +2480,129 @@ export default function ShipyardInboundStage2() {
+                     />
+                   ) : (
+                     <>
+-                      {batchOpen && preview.unassigned.length > 0 && (
+-                        <div
+-                          className="shipyard-notice shipyard-notice-warning"
+-                          data-testid="inbound-stage2-finalize-blocked"
+-                        >
+-                          {t('shipyardInboundStage2.finalize.blockedUnassigned')}
+-                        </div>
++                      {batchOpen && (
++                        (unsavedCount > 0
++                          || preview.unassigned.length > 0
++                          || preview.missingTicket.length > 0
++                          || preview.activeCount === 0) && (
++                          <div
++                            className="inbound-finalize-blockers"
++                            data-testid="inbound-stage2-finalize-blocked"
++                          >
++                            {unsavedCount > 0 && (
++                              <div
++                                className="shipyard-notice shipyard-notice-warning"
++                                data-testid="inbound-stage2-unsaved"
++                              >
++                                {t('shipyardInboundStage2.finalize.blockedUnsaved', {
++                                  count: unsavedCount,
++                                })}
++                              </div>
++                            )}
++                            {preview.unassigned.length > 0 && (
++                              <div className="shipyard-notice shipyard-notice-warning">
++                                {t('shipyardInboundStage2.finalize.blockedUnassigned')}
++                              </div>
++                            )}
++                            {preview.missingTicket.length > 0 && (
++                              <div className="shipyard-notice shipyard-notice-warning">
++                                {t('shipyardInboundStage2.finalize.blockedMissingTicket')}
++                              </div>
++                            )}
++                            {preview.activeCount === 0 && (
++                              <div className="shipyard-notice shipyard-notice-warning">
++                                {t('shipyardInboundStage2.finalize.blockedEmpty')}
++                              </div>
++                            )}
++                          </div>
++                        )
+                       )}
+-                      {batchOpen && preview.activeCount === 0 && (
+-                        <div
+-                          className="shipyard-notice shipyard-notice-warning"
+-                          data-testid="inbound-stage2-finalize-blocked"
+-                        >
+-                          {t('shipyardInboundStage2.finalize.blockedEmpty')}
+-                        </div>
++                      {editableScans.length > 0 && (
++                        <BatchToolbar
++                          selectedCount={selectedEditableIds.length}
++                          dirtyCount={unsavedCount}
++                          editableCount={editableScans.length}
++                          candidates={candidates}
++                          toolbar={batchToolbar}
++                          savingAll={savingAll}
++                          suggestionLoading={suggestionLoading}
++                          onToolbarChange={updateToolbar}
++                          onApply={applyBatch}
++                          onSaveAll={handleSaveAll}
++                          onGenerateSuggestions={generateSuggestions}
++                          t={t}
++                        />
+                       )}
+-                      <div className="shipyard-section-heading">
++                      <div className="shipyard-section-heading inbound-pallet-heading">
+                         <div>
+                           <h3>{t('shipyardInboundStage2.sections.pallets')}</h3>
+                         </div>
++                        {editableScans.length > 0 && (
++                          <label className="inbound-pallet-select-all">
++                            <input
++                              type="checkbox"
++                              checked={allSelected}
++                              disabled={savingAll}
++                              aria-label={t('shipyardInboundStage2.scan.selectAll')}
++                              onChange={toggleSelectAll}
++                            />
++                            <span>{t('shipyardInboundStage2.scan.selectAll')}</span>
++                          </label>
++                        )}
+                       </div>
+                       {scans.length === 0 ? (
+                         <div className="inbound-empty">
+                           {t('shipyardInboundStage2.detail.noScans')}
+                         </div>
+                       ) : (
+-                        scans.map((scan) => (
+-                          <ScanPalletCard
+-                            key={`${scan.scan_id}-${scan.allocation_type || ''}-${scan.ticket_id || ''}-${scan.quality_status || ''}-${scan.actual_quantity ?? ''}-${scan.physical_bin_id ?? ''}-${scan.quality_reason || ''}-${scan.note || ''}`}
+-                            scan={scan}
+-                            batchId={selectedBatchId}
+-                            candidates={candidates}
+-                            candidatesError={candidatesError}
+-                            aliases={aliases}
+-                            hasManifest={Boolean(selectedBatch.manifest_id)}
+-                            bins={bins}
+-                            binsError={binsError}
+-                            canWrite={canWrite}
+-                            batchOpen={batchOpen}
+-                            finalized={finalized}
+-                            saving={savingScanId === scan.scan_id}
+-                            onSave={handleSave}
+-                            t={t}
+-                          />
+-                        ))
++                        <div
++                          className="inbound-pallet-table"
++                          data-testid="inbound-stage2-pallet-table"
++                        >
++                          <div className="inbound-pallet-header" aria-hidden="true">
++                            <span />
++                            <span>{t('shipyardInboundStage2.scan.columns.pallet')}</span>
++                            <span>{t('shipyardInboundStage2.scan.columns.quantity')}</span>
++                            <span>{t('shipyardInboundStage2.scan.columns.quality')}</span>
++                            <span>{t('shipyardInboundStage2.scan.columns.location')}</span>
++                            <span>{t('shipyardInboundStage2.scan.columns.ticket')}</span>
++                            <span>{t('shipyardInboundStage2.scan.columns.outcome')}</span>
++                            <span />
++                          </div>
++                          {scans.map((scan) => {
++                            const scanId = scan.scan_id;
++                            const draft = drafts[scanId] || scanDraft(scan);
++                            return (
++                              <ScanPalletRow
++                                key={scanId}
++                                scan={scan}
++                                draft={draft}
++                                batchId={selectedBatchId}
++                                candidates={candidates}
++                                candidatesError={candidatesError}
++                                scanCandidateEntry={scanCandidates[scanId]}
++                                aliases={aliases}
++                                hasManifest={hasManifest}
++                                bins={bins}
++                                binsError={binsError}
++                                canWrite={canWrite}
++                                batchOpen={batchOpen}
++                                finalized={finalized}
++                                selected={selectedScanIds.includes(scanId)}
++                                expanded={expandedScanId === scanId}
++                                saving={savingIds.includes(scanId)}
++                                error={rowErrors[scanId] || ''}
++                                suggestion={suggestions[scanId]}
++                                onToggleExpand={toggleExpand}
++                                onToggleSelect={toggleSelect}
++                                onChange={updateDraft}
++                                onSave={handleSave}
++                                onAdoptSuggestion={adoptSuggestion}
++                                t={t}
++                              />
++                            );
++                          })}
++                        </div>
+                       )}
+                     </>
+                   )}
+diff --git a/admin/src/test/shipyard-inbound-stage2.test.jsx b/admin/src/test/shipyard-inbound-stage2.test.jsx
+index f7b3a32..9075fff 100644
+--- a/admin/src/test/shipyard-inbound-stage2.test.jsx
++++ b/admin/src/test/shipyard-inbound-stage2.test.jsx
+@@ -360,6 +360,7 @@ function installMocks({
+   bins = BINS,
+   detail = detailOf([SCAN_A, SCAN_B]),
+   candidates = CANDIDATES,
++  scanCandidates = {},
+ } = {}) {
+   api.get.mockImplementation((url) => {
+     if (url === BATCHES_URL) return okJson({ batches });
+@@ -372,10 +373,29 @@ function installMocks({
+       candidates,
+       total: candidates.length,
+     });
++    if (url.startsWith(`${CANDIDATES_URL}?scan_id=`)) {
++      const scanId = url.split('scan_id=')[1];
++      const list = scanCandidates[scanId] ?? candidates;
++      return okJson({
++        batch_id: BATCH_ID,
++        scan_id: scanId,
++        candidates: list,
++        total: list.length,
++      });
++    }
+     return okJson({});
+   });
+ }
+ 
++async function expandScan(scanId) {
++  const card = screen.getByTestId(`inbound-stage2-scan-${scanId}`);
++  await act(async () => {
++    fireEvent.click(within(card).getByRole('button', { name: '展开' }));
++    await new Promise((resolve) => setTimeout(resolve, 0));
++  });
++  return card;
++}
++
+ function renderPage() {
+   return render(
+     <MemoryRouter>
+@@ -384,10 +404,10 @@ function renderPage() {
+   );
+ }
+ 
+-async function openBatch() {
++async function openBatch(scanId = '55555555-5555-5555-5555-555555555551') {
+   const batchCard = await screen.findByTestId(`inbound-stage2-batch-${BATCH_ID}`);
+   fireEvent.click(batchCard);
+-  await screen.findByTestId('inbound-stage2-scan-55555555-5555-5555-5555-555555555551');
++  await screen.findByTestId(`inbound-stage2-scan-${scanId}`);
+ }
+ 
+ beforeEach(() => {
+@@ -417,21 +437,27 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+     const card = await screen.findByTestId(
+       'inbound-stage2-scan-55555555-5555-5555-5555-555555555551',
+     );
++    expect(card).toHaveTextContent('1-1');
+     expect(card).toHaveTextContent('舷梯支架 / S-1');
++    expect(card).toHaveTextContent('合格入账');
++    expect(card).toHaveTextContent('已保存');
++    expect(card).toHaveTextContent('T-104-001');
++    const photo = within(card).getByRole('link', { name: /吊牌照片/ });
++    expect(photo).toHaveAttribute('href', '/api/shipyard/photos/photo-1');
++    expect(within(card).getByRole('img')).toHaveAttribute('src', '/api/shipyard/photos/photo-1');
++
++    fireEvent.click(within(card).getByRole('button', { name: '展开' }));
+     expect(card).toHaveTextContent('OCR 后缀 1-1');
+     expect(card).toHaveTextContent('实际件数：6');
+     expect(card).toHaveTextContent('当前库位：A区 / A-01');
+-    expect(card).toHaveTextContent('票号');
+-    expect(card).toHaveTextContent('T-104-001');
+     expect(card).toHaveTextContent('物料编码');
+     expect(card).toHaveTextContent('MAT-A');
+     expect(card).toHaveTextContent('批次');
+     expect(card).toHaveTextContent('B-104');
+-    const photo = within(card).getByRole('link', { name: /查看照片/ });
+-    expect(photo).toHaveAttribute('href', '/api/shipyard/photos/photo-1');
+-    expect(within(card).getByRole('img')).toHaveAttribute('src', '/api/shipyard/photos/photo-1');
++    const fullPhoto = within(card).getByRole('link', { name: /查看照片/ });
++    expect(fullPhoto).toHaveAttribute('href', '/api/shipyard/photos/photo-1');
+ 
+-    const radios = within(card).getAllByRole('radio');
++    const radios = await within(card).findAllByRole('radio');
+     expect(radios).toHaveLength(2);
+     expect(radios[0]).toBeChecked();
+     expect(radios[1]).not.toBeChecked();
+@@ -446,7 +472,9 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+       'inbound-stage2-scan-55555555-5555-5555-5555-555555555552',
+     );
+     expect(second).toHaveTextContent('未分类');
+-    expect(within(second).getByLabelText('分类')).toHaveValue('');
++    expect(within(second).queryByLabelText('处理方式')).toBeNull();
++    await expandScan(SCAN_B.scan_id);
++    expect(within(second).getByLabelText('处理方式')).toHaveValue('');
+     expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
+     expect(screen.getByTestId('inbound-stage2-finalize-blocked')).toHaveTextContent(
+       '存在未分类托盘',
+@@ -486,11 +514,11 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+     renderPage();
+     await openBatch();
+ 
+-    const second = screen.getByTestId(`inbound-stage2-scan-${SCAN_B.scan_id}`);
+-    fireEvent.change(within(second).getByLabelText('分类'), {
++    const second = await expandScan(SCAN_B.scan_id);
++    fireEvent.change(within(second).getByLabelText('处理方式'), {
+       target: { value: 'NORMAL' },
+     });
+-    const radios = within(second).getAllByRole('radio');
++    const radios = await within(second).findAllByRole('radio');
+     fireEvent.click(radios[1]);
+     fireEvent.change(within(second).getByLabelText('实际件数'), {
+       target: { value: '5' },
+@@ -498,7 +526,7 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+     fireEvent.click(within(second).getByRole('button', { name: '保存归属与分类' }));
+ 
+     expect(within(second).getByRole('alert')).toHaveTextContent(
+-      '修改实际件数时请填写修改原因 → 补充原因后再保存。',
++      '修改质量或实际件数时请填写修改原因 → 补充原因后再保存。',
+     );
+     expect(api.put).not.toHaveBeenCalled();
+ 
+@@ -577,7 +605,7 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+     expect(preview).toHaveTextContent('T-104-001');
+     expect(preview).toHaveTextContent('T-104-002');
+     expect(preview).toHaveTextContent('本批托盘');
+-    expect(preview).toHaveTextContent('不合格（1）');
++    expect(preview).toHaveTextContent('不合格异常（1）');
+     expect(preview).toHaveTextContent('超收（1）');
+     expect(preview).toHaveTextContent('无票（1）');
+     expect(preview).toHaveTextContent('缺件（1）');
+@@ -654,12 +682,19 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+     renderPage();
+     await openBatch();
+ 
+-    const first = screen.getByTestId(`inbound-stage2-scan-${SCAN_A.scan_id}`);
++    const first = await expandScan(SCAN_A.scan_id);
+     api.put.mockImplementationOnce(() => errorJson('inbound_scan_state_conflict', 409));
++    fireEvent.change(within(first).getByLabelText('备注'), {
++      target: { value: '复核' },
++    });
+     fireEvent.click(within(first).getByRole('button', { name: '保存归属与分类' }));
+     expect(await within(first).findByRole('alert')).toHaveTextContent(
+       '扫描托盘状态已变化，不能修改 → 刷新后重试。',
+     );
++    fireEvent.change(within(first).getByLabelText('备注'), {
++      target: { value: '' },
++    });
++    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeEnabled();
+ 
+     api.post.mockImplementationOnce(() => errorJson('inbound_batch_finalized', 409));
+     fireEvent.click(screen.getByTestId('inbound-stage2-finalize-open'));
+@@ -763,3 +798,290 @@ describe('F104 入库分配/确认（阶段 2）', () => {
+     expect(screen.queryByTestId('inbound-stage2-result')).toBeNull();
+   });
+ });
++
++describe('F125 入库分配批次视图与批量操作', () => {
++  it('批量建议：唯一匹配才生成建议，多候选/无匹配不猜，采用前不改草稿', async () => {
++    const uniqueScan = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555561',
++      tag_suffix: '1-1',
++    });
++    const multipleScan = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555562',
++      tag_suffix: '2-2',
++    });
++    const noneScan = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555563',
++      tag_suffix: '3-3',
++    });
++    const scans = [uniqueScan, multipleScan, noneScan];
++    installMocks({
++      detail: detailOf(scans),
++      scanCandidates: {
++        [uniqueScan.scan_id]: [CANDIDATES[0]],
++        [multipleScan.scan_id]: CANDIDATES,
++        [noneScan.scan_id]: [{
++          ...CANDIDATES[0],
++          match_fields: [],
++          match_score: 0,
++          is_match: false,
++        }],
++      },
++    });
++    renderPage();
++    await openBatch(uniqueScan.scan_id);
++
++    fireEvent.click(screen.getByTestId('inbound-stage2-generate-suggestions'));
++    await waitFor(() => {
++      const scanCandidateCalls = api.get.mock.calls.filter(
++        ([url]) => url.startsWith(`${CANDIDATES_URL}?scan_id=`),
++      );
++      expect(scanCandidateCalls).toHaveLength(3);
++    });
++
++    const uniqueRow = await expandScan(uniqueScan.scan_id);
++    expect(await within(uniqueRow).findByText(
++      '唯一匹配建议：T-104-001（仅一个候选票货匹配）',
++    )).toBeInTheDocument();
++    expect(uniqueRow).toHaveTextContent('未指定票货');
++    expect(screen.getByTestId('inbound-stage2-save-all')).toBeDisabled();
++    fireEvent.click(within(uniqueRow).getByTestId(
++      `inbound-stage2-adopt-${uniqueScan.scan_id}`,
++    ));
++    expect(uniqueRow).toHaveTextContent('T-104-001');
++    expect(screen.getByTestId('inbound-stage2-unsaved-count')).toHaveTextContent(
++      '有 1 项修改未保存',
++    );
++
++    const multipleRow = await expandScan(multipleScan.scan_id);
++    expect(await within(multipleRow).findByText(
++      '多个候选票货匹配（2）→ 不自动建议，请手动选择。',
++    )).toBeInTheDocument();
++    const noMatchRow = await expandScan(noneScan.scan_id);
++    expect(await within(noMatchRow).findByText(
++      '没有匹配的候选票货 → 不自动建议，请手动选择或标记无票。',
++    )).toBeInTheDocument();
++    expect(api.put).not.toHaveBeenCalled();
++  });
++
++  it('无清单批次不生成候选建议，提示标记无票', async () => {
++    const noManifestBatch = makeBatch({
++      manifest_id: null,
++      source: 'NO_TICKET',
++    });
++    installMocks({
++      batches: [noManifestBatch],
++      manifests: [],
++      detail: detailOf([SCAN_B], { manifest_id: null, source: 'NO_TICKET' }),
++      candidates: [],
++    });
++    renderPage();
++    await openBatch(SCAN_B.scan_id);
++    fireEvent.click(screen.getByTestId('inbound-stage2-generate-suggestions'));
++    const row = await expandScan(SCAN_B.scan_id);
++    expect(await within(row).findByText(
++      '无清单批次没有候选票货 → 不生成建议，标记无票后最终入账。',
++    )).toBeInTheDocument();
++    expect(api.get.mock.calls.some(
++      ([url]) => url.startsWith(`${CANDIDATES_URL}?scan_id=`),
++    )).toBe(false);
++  });
++
++  it('批量设置与保存全部：全选→批量处理方式/票货→保存全部→可最终入账', async () => {
++    const scanC = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555572',
++      tag_suffix: '3-3',
++      actual_quantity: 2,
++    });
++    const scans = [SCAN_B, scanC];
++    const updatedByScan = new Map();
++    api.put.mockImplementation((url, body) => {
++      const scanId = url.split('/scan-pallets/')[1].split('/assignment')[0];
++      const original = scans.find((scan) => scan.scan_id === scanId);
++      const updated = {
++        ...original,
++        allocation_type: body.allocation_type,
++        ticket_id: body.ticket_id,
++        quality_status: body.quality_status,
++        quality_reason: body.quality_reason,
++        actual_quantity: body.actual_quantity,
++        physical_bin_id: body.physical_bin_id,
++        note: body.note,
++        assignment_status: 'ASSIGNED',
++      };
++      updatedByScan.set(scanId, updated);
++      return okJson({ scan_pallet: updated });
++    });
++    installMocks({ detail: detailOf(scans) });
++    renderPage();
++    await openBatch(SCAN_B.scan_id);
++
++    fireEvent.click(screen.getByLabelText('全选'));
++    expect(screen.getByTestId('inbound-stage2-batch-toolbar')).toHaveTextContent(
++      '已选 2 托',
++    );
++    fireEvent.change(screen.getByLabelText('批量设置处理方式'), {
++      target: { value: 'NORMAL' },
++    });
++    fireEvent.change(screen.getByLabelText('批量设置票货'), {
++      target: { value: TICKET_A },
++    });
++    fireEvent.click(screen.getByTestId('inbound-stage2-batch-apply'));
++
++    expect(screen.getByTestId('inbound-stage2-unsaved')).toHaveTextContent(
++      '有 2 项修改未保存',
++    );
++    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
++    expect(screen.getByTestId('inbound-stage2-save-all')).toBeEnabled();
++    fireEvent.click(screen.getByTestId('inbound-stage2-save-all'));
++
++    expect(await screen.findByText('已保存 2 托修改。')).toBeInTheDocument();
++    expect(api.put).toHaveBeenCalledTimes(2);
++    expect(api.put.mock.calls.map(([url]) => url)).toEqual([
++      `/shipyard/inbound/receipt-batches/${BATCH_ID}/scan-pallets/${SCAN_B.scan_id}/assignment`,
++      `/shipyard/inbound/receipt-batches/${BATCH_ID}/scan-pallets/${scanC.scan_id}/assignment`,
++    ]);
++    expect(api.put.mock.calls[0][1]).toEqual({
++      allocation_type: 'NORMAL',
++      ticket_id: TICKET_A,
++      quality_status: 'QUALIFIED',
++      quality_reason: null,
++      actual_quantity: 4,
++      physical_bin_id: 10,
++      note: null,
++      change_reason: null,
++    });
++    expect(updatedByScan.get(scanC.scan_id).allocation_type).toBe('NORMAL');
++    expect(screen.queryByTestId('inbound-stage2-unsaved')).toBeNull();
++    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeEnabled();
++    expect(screen.getByTestId(`inbound-stage2-scan-${SCAN_B.scan_id}`)).toHaveTextContent(
++      '已保存',
++    );
++  });
++
++  it('保存全部部分失败：成功行更新，失败行保留未保存并标出错误', async () => {
++    const scanC = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555573',
++      tag_suffix: '3-3',
++      actual_quantity: 2,
++    });
++    const scans = [SCAN_B, scanC];
++    api.put.mockImplementation((url, body) => {
++      const scanId = url.split('/scan-pallets/')[1].split('/assignment')[0];
++      if (scanId === scanC.scan_id) {
++        return errorJson('inbound_scan_state_conflict', 409);
++      }
++      const original = scans.find((scan) => scan.scan_id === scanId);
++      return okJson({
++        scan_pallet: {
++          ...original,
++          allocation_type: body.allocation_type,
++          ticket_id: body.ticket_id,
++          assignment_status: 'ASSIGNED',
++        },
++      });
++    });
++    installMocks({ detail: detailOf(scans) });
++    renderPage();
++    await openBatch(SCAN_B.scan_id);
++
++    fireEvent.click(screen.getByLabelText('全选'));
++    fireEvent.change(screen.getByLabelText('批量设置处理方式'), {
++      target: { value: 'NORMAL' },
++    });
++    fireEvent.change(screen.getByLabelText('批量设置票货'), {
++      target: { value: TICKET_A },
++    });
++    fireEvent.click(screen.getByTestId('inbound-stage2-batch-apply'));
++    fireEvent.click(screen.getByTestId('inbound-stage2-save-all'));
++
++    expect(await screen.findByText(
++      '已保存 1 托，1 托保存失败并保留未保存。',
++    )).toBeInTheDocument();
++    const failedRow = screen.getByTestId(`inbound-stage2-scan-${scanC.scan_id}`);
++    expect(failedRow).toHaveTextContent('保存失败');
++    const savedRow = screen.getByTestId(`inbound-stage2-scan-${SCAN_B.scan_id}`);
++    expect(savedRow).toHaveTextContent('已保存');
++    await expandScan(scanC.scan_id);
++    expect(within(failedRow).getByRole('alert')).toHaveTextContent(
++      '扫描托盘状态已变化，不能修改 → 刷新后重试。',
++    );
++    expect(screen.getByTestId('inbound-stage2-unsaved-count')).toHaveTextContent(
++      '有 1 项修改未保存',
++    );
++    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
++    expect(screen.getByTestId('inbound-stage2-save-all')).toBeEnabled();
++  });
++
++  it('质量不合格最终结果为不合格异常，改判质量需原因且不覆盖阶段1质量', async () => {
++    const unqualified = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555581',
++      tag_suffix: '4-4',
++      actual_quantity: 4,
++      allocation_type: 'NORMAL',
++      ticket_id: TICKET_A,
++      assignment_status: 'ASSIGNED',
++      quality_status: 'UNQUALIFIED',
++      quality_reason: '变形',
++    });
++    installMocks({ detail: detailOf([unqualified]) });
++    renderPage();
++    await openBatch(unqualified.scan_id);
++
++    const row = screen.getByTestId(`inbound-stage2-scan-${unqualified.scan_id}`);
++    expect(row).toHaveTextContent('不合格异常');
++    expect(row).not.toHaveTextContent('合格入账');
++    expect(row).toHaveTextContent('变形');
++    const expanded = await expandScan(unqualified.scan_id);
++    expect(within(expanded).getByLabelText('处理方式')).toHaveDisplayValue('正常处理');
++    expect(within(expanded).getByLabelText('质量')).toHaveValue('UNQUALIFIED');
++
++    fireEvent.change(within(expanded).getByLabelText('质量'), {
++      target: { value: 'QUALIFIED' },
++    });
++    expect(row).toHaveTextContent('改判：合格（未保存）');
++    fireEvent.click(within(expanded).getByRole('button', { name: '保存归属与分类' }));
++    expect(within(expanded).getByRole('alert')).toHaveTextContent(
++      '修改质量或实际件数时请填写修改原因 → 补充原因后再保存。',
++    );
++    expect(api.put).not.toHaveBeenCalled();
++
++    fireEvent.change(within(expanded).getByLabelText('质量'), {
++      target: { value: 'UNQUALIFIED' },
++    });
++    expect(row).toHaveTextContent('不合格异常');
++    fireEvent.click(screen.getByTestId('inbound-stage2-finalize-open'));
++    const modal = await screen.findByRole('dialog');
++    expect(within(modal).getByTestId('inbound-stage2-preview')).toHaveTextContent(
++      '不合格异常（1）',
++    );
++    expect(within(modal).getByTestId('inbound-stage2-preview')).not.toHaveTextContent(
++      '合格入账',
++    );
++  });
++
++  it('最终入账门槛：缺票货与未保存修改都会阻止最终入账', async () => {
++    const missingTicket = makeScan({
++      scan_id: '55555555-5555-5555-5555-555555555591',
++      tag_suffix: '7-7',
++      allocation_type: 'NORMAL',
++      ticket_id: null,
++      assignment_status: 'UNASSIGNED',
++    });
++    installMocks({ detail: detailOf([missingTicket]) });
++    renderPage();
++    await openBatch(missingTicket.scan_id);
++
++    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
++    expect(screen.getByTestId('inbound-stage2-finalize-blocked')).toHaveTextContent(
++      '存在缺票货的托盘',
++    );
++    const row = await expandScan(missingTicket.scan_id);
++    const radios = await within(row).findAllByRole('radio');
++    fireEvent.click(radios[0]);
++    expect(row).toHaveTextContent('未保存');
++    expect(screen.getByTestId('inbound-stage2-finalize-blocked')).toHaveTextContent(
++      '修改未保存',
++    );
++    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
++  });
++});

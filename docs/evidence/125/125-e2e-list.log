@@ -1,0 +1,7 @@
+Listing tests:
+  [chromium] › inbound-stage2.spec.js:127:1 › T01 阶段2正常链路：页面分配两托→最终确认→结果只读并回读一致
+  [chromium] › inbound-stage2.spec.js:226:1 › T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动并记录指标
+  [chromium] › inbound-stage2.spec.js:354:1 › T04 多托批次批量设置→保存全部→最终入账
+  [chromium] › inbound-stage2.spec.js:429:1 › T05 质量不合格显示为不合格异常并生成异常单
+  [chromium] › inbound-stage2.spec.js:494:1 › T03 非主管角色直达阶段2页面被拦截且侧栏无入口
+Total: 5 tests in 1 file

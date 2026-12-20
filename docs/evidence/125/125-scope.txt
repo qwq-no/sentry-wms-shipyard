@@ -1,0 +1,6 @@
+ M admin/e2e/inbound-stage2.spec.js
+ M admin/src/App.css
+ M admin/src/i18n/en.json
+ M admin/src/i18n/zh-CN.json
+ M admin/src/pages/ShipyardInboundStage2.jsx
+ M admin/src/test/shipyard-inbound-stage2.test.jsx

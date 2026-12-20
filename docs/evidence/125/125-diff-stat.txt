@@ -1,0 +1,7 @@
+ admin/e2e/inbound-stage2.spec.js                |  202 +++-
+ admin/src/App.css                               |  307 ++++-
+ admin/src/i18n/en.json                          |   93 +-
+ admin/src/i18n/zh-CN.json                       |   93 +-
+ admin/src/pages/ShipyardInboundStage2.jsx       | 1468 +++++++++++++++++------
+ admin/src/test/shipyard-inbound-stage2.test.jsx |  352 +++++-
+ 6 files changed, 2079 insertions(+), 436 deletions(-)

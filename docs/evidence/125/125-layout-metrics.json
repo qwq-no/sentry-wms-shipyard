@@ -1,0 +1,271 @@
+{
+  "source": "inbound-stage2.spec.js T02",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "compact": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "horizontalOverflow": false,
+        "layout": {
+          "width": 1200,
+          "height": 768,
+          "left": 216,
+          "right": 1416
+        },
+        "batchList": {
+          "width": 278,
+          "height": 670,
+          "left": 237,
+          "right": 515,
+          "clientWidth": 278,
+          "scrollWidth": 278,
+          "cards": 17
+        },
+        "detailPanel": {
+          "width": 864,
+          "height": 546,
+          "left": 552,
+          "right": 1416,
+          "clientWidth": 862,
+          "scrollWidth": 862
+        },
+        "scanCards": [
+          {
+            "width": 820,
+            "height": 72
+          },
+          {
+            "width": 820,
+            "height": 72
+          },
+          {
+            "width": 820,
+            "height": 72
+          }
+        ],
+        "expandedDetails": [],
+        "batchToolbar": {
+          "width": 822,
+          "height": 139,
+          "left": 573,
+          "right": 1395
+        },
+        "candidateLists": []
+      },
+      "expanded": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "horizontalOverflow": false,
+        "layout": {
+          "width": 1200,
+          "height": 1189,
+          "left": 216,
+          "right": 1416
+        },
+        "batchList": {
+          "width": 278,
+          "height": 670,
+          "left": 237,
+          "right": 515,
+          "clientWidth": 278,
+          "scrollWidth": 278,
+          "cards": 17
+        },
+        "detailPanel": {
+          "width": 864,
+          "height": 1173,
+          "left": 552,
+          "right": 1416,
+          "clientWidth": 862,
+          "scrollWidth": 862
+        },
+        "scanCards": [
+          {
+            "width": 820,
+            "height": 72
+          },
+          {
+            "width": 820,
+            "height": 72
+          },
+          {
+            "width": 820,
+            "height": 72
+          }
+        ],
+        "expandedDetails": [
+          {
+            "clientWidth": 820,
+            "scrollWidth": 820
+          }
+        ],
+        "batchToolbar": {
+          "width": 822,
+          "height": 139,
+          "left": 573,
+          "right": 1395
+        },
+        "candidateLists": [
+          {
+            "options": 3,
+            "clientWidth": 794,
+            "scrollWidth": 794,
+            "maxHeight": "220px"
+          }
+        ]
+      },
+      "modal": {
+        "width": 1280,
+        "height": 510,
+        "left": 80,
+        "right": 1360,
+        "bodyClientHeight": 394,
+        "bodyScrollHeight": 394
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "compact": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docScrollWidth": 1280,
+        "docClientWidth": 1280,
+        "bodyScrollWidth": 1280,
+        "horizontalOverflow": false,
+        "layout": {
+          "width": 1040,
+          "height": 679,
+          "left": 216,
+          "right": 1256
+        },
+        "batchList": {
+          "width": 278,
+          "height": 570,
+          "left": 237,
+          "right": 515,
+          "clientWidth": 278,
+          "scrollWidth": 278,
+          "cards": 17
+        },
+        "detailPanel": {
+          "width": 704,
+          "height": 663,
+          "left": 552,
+          "right": 1256,
+          "clientWidth": 702,
+          "scrollWidth": 702
+        },
+        "scanCards": [
+          {
+            "width": 660,
+            "height": 88
+          },
+          {
+            "width": 660,
+            "height": 88
+          },
+          {
+            "width": 660,
+            "height": 88
+          }
+        ],
+        "expandedDetails": [],
+        "batchToolbar": {
+          "width": 662,
+          "height": 139,
+          "left": 573,
+          "right": 1235
+        },
+        "candidateLists": []
+      },
+      "expanded": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docScrollWidth": 1280,
+        "docClientWidth": 1280,
+        "bodyScrollWidth": 1280,
+        "horizontalOverflow": false,
+        "layout": {
+          "width": 1040,
+          "height": 1306,
+          "left": 216,
+          "right": 1256
+        },
+        "batchList": {
+          "width": 278,
+          "height": 570,
+          "left": 237,
+          "right": 515,
+          "clientWidth": 278,
+          "scrollWidth": 278,
+          "cards": 17
+        },
+        "detailPanel": {
+          "width": 704,
+          "height": 1290,
+          "left": 552,
+          "right": 1256,
+          "clientWidth": 702,
+          "scrollWidth": 702
+        },
+        "scanCards": [
+          {
+            "width": 660,
+            "height": 88
+          },
+          {
+            "width": 660,
+            "height": 88
+          },
+          {
+            "width": 660,
+            "height": 88
+          }
+        ],
+        "expandedDetails": [
+          {
+            "clientWidth": 660,
+            "scrollWidth": 660
+          }
+        ],
+        "batchToolbar": {
+          "width": 662,
+          "height": 139,
+          "left": 573,
+          "right": 1235
+        },
+        "candidateLists": [
+          {
+            "options": 3,
+            "clientWidth": 634,
+            "scrollWidth": 634,
+            "maxHeight": "220px"
+          }
+        ]
+      },
+      "modal": {
+        "width": 1216,
+        "height": 510,
+        "left": 32,
+        "right": 1248,
+        "bodyClientHeight": 394,
+        "bodyScrollHeight": 394
+      }
+    }
+  ]
+}

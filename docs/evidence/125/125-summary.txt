@@ -1,0 +1,53 @@
+F125 入库分配页批量操作、质量语义与排版重做
+================================================
+
+结论：完成。阶段 2 改为紧凑批次行 + 展开编辑，提供多选/全选、批量设置质量/处理方式/票货、
+批量修改原因、保存全部、唯一匹配票货建议（需显式采用）、未保存/部分失败标记；最终结果按
+NO_TICKET → UNQUALIFIED → OVER → NORMAL 优先级计算，UNQUALIFIED 明确显示“不合格异常”。
+未改后端/接口契约/迁移/小程序/STATUS.md/台账。
+
+一、改动范围（仅 admin/**）
+- admin/src/pages/ShipyardInboundStage2.jsx：批次视图、批量操作、建议、语义与最终入账门槛。
+- admin/src/App.css：紧凑行、展开详情、批量工具栏、结果/保存状态样式。
+- admin/src/i18n/zh-CN.json、admin/src/i18n/en.json：F125 文案与“不合格异常”。
+- admin/src/test/shipyard-inbound-stage2.test.jsx：更新原用例并新增 6 项 F125 用例。
+- admin/e2e/inbound-stage2.spec.js：更新 T01/T02，新增 T04 多托批量链路、T05 质量异常链路。
+- 证据 docs/evidence/125/：本文件、diff/stat/scope、单元/构建/lint/E2E 日志、
+  1440/1280 紧凑/展开/确认截图与 125-layout-metrics.json。
+
+二、实现要点
+- 紧凑行显示：选择框、后缀/照片、实际件数、阶段1质量与不合格原因、当前库位、票货、最终结果/保存状态。
+  详细特征、照片、候选票货、表单在展开行；已入账批次仍只读显示最终入账结果。
+- 阶段1质量/件数/库位作为草稿默认值；修改质量或实际件数才出现并校验修改原因；改判显示未保存。
+- 左栏标题“待处理扫描批次”改为“扫描批次”。
+- 批量保存沿用现有逐托 PUT assignment（串行），不新增后端接口；成功行更新，失败行保留未保存并标出。
+- 最终入账前阻断：存在未分类、缺票货、未保存修改或没有可入账托盘；未保存草稿不能进入预览/入账。
+- 建议使用带 scan_id 的候选接口；仅恰好一个候选匹配时生成建议，多候选/无匹配/无清单不猜；
+  建议不自动写草稿/不自动入账/不自动合并，必须点“采用建议”并保存。
+- 复用既有 CandidatePicker、FeatureFields、Modal、PageHeader、StatusPill；原单托大卡片无法承载
+  批次级批量操作与紧凑行，拆为 ScanPalletRow + BatchToolbar（仅前端组件）。
+
+三、验证
+- 单测：53 文件 / 508 项通过（基线 502，新增 6 项）。
+  新增覆盖：唯一/多候选/无匹配建议、无清单建议、批量设置+保存全部、部分失败、
+  质量不合格最终结果与改判原因、缺票货/未保存最终入账门槛。
+- 构建：exit 0；JS admin/dist/assets/index-G28g2NNq.js 826,633 B；
+  CSS admin/dist/assets/index-CIFoWpMQ.css 42,708 B。
+  对比 F123：JS +19,326 B，CSS +3,893 B（紧凑批次视图、批量工具栏、展开编辑与提示文案）。
+- ESLint（改动 JS/JSX/E2E）：exit 0。
+- i18n：zh=3057 / en=3057 leaves，onlyZh=0、onlyEn=0。
+- host E2E：96 passed（2.5m，exit 0；基线 94 + 新增 T04/T05）；备份/还原 7 项一致，
+  tickets=14、IN_STOCK=12、LOADED=1、outbound_orders=1、outbound_tasks=1、returns=0、reversals=0。
+- 1440×900 / 1280×800 自检：无横向滚动；紧凑行高度 <=160px；展开详情无横向溢出；
+  批量工具栏存在；截图见 125-compact-*.png、125-expanded-*.png、125-confirm-*.png。
+- 8090 资产：HTTP 200 且与 dist SHA256 一致。
+  JS 85E8BAC48F1E00A8E92D299B49875D0859350175AA360EF9AE35AA33DFB4927D
+  CSS 0AAB1602DD25DA8B9BEE23F62BBEC6FD12BF0B06AF23F1B9EF74671AD6207DAB
+- 全量 E2E 覆盖到的历史证据（98/111/113/116）已恢复原样，本批仅新增 docs/evidence/125/。
+
+四、偏差与过程说明
+- 任务书禁止删有效覆盖；原 10 项阶段2单测全部保留并适配，新增 6 项后为 16 项。
+- 过程偏差：临时定向 E2E 脚本 .run/f125-target-e2e.ps1（自行 pg_dump/pg_restore）被负责人拒绝，
+  按“被拒绝后先重读任务书与 STATUS”的规则未重试；随后仅使用任务书/STATUS 指定的
+  tools/e2e_ui/run.ps1 -Mode host 完成全量 E2E 与备份/还原。
+- 需要后端配合：无。批量保存使用现有公开 PUT 接口；若后续大批量保存性能不足，另开批次改后端。
