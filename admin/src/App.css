@@ -2075,26 +2075,300 @@ a {
   font-size: 12px;
 }
 
-.inbound-scan-card {
-  margin-bottom: 12px;
-  padding: 14px;
+.inbound-pallet-table {
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   background: var(--white);
 }
 
-.inbound-scan-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+.inbound-pallet-header,
+.inbound-pallet-row {
+  display: grid;
+  grid-template-columns:
+    24px minmax(0, 1.3fr) 68px minmax(0, 1.05fr)
+    minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr) 64px;
+  gap: 8px;
+  align-items: start;
+  padding: 8px 10px;
 }
 
-.inbound-scan-title {
-  font-size: 14px;
+.inbound-pallet-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
   font-weight: 700;
+}
+
+.inbound-pallet-header > span,
+.inbound-pallet-cell {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.inbound-pallet-item {
+  border-bottom: 1px solid var(--border);
+}
+
+.inbound-pallet-item:last-child {
+  border-bottom: 0;
+}
+
+.inbound-pallet-item.is-dirty .inbound-pallet-row {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+
+.inbound-pallet-item.is-expanded .inbound-pallet-row {
+  background: var(--surface);
+}
+
+.inbound-pallet-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.inbound-pallet-check {
+  align-items: center;
+  padding-top: 2px;
+}
+
+.inbound-pallet-check input {
+  margin: 0;
+}
+
+.inbound-pallet-identity {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.inbound-pallet-identity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inbound-pallet-suffix {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.inbound-pallet-row .inbound-pallet-suffix,
+.inbound-pallet-row .inbound-scan-sub {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbound-pallet-thumb-link {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.inbound-pallet-thumb,
+.inbound-pallet-thumb-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.inbound-pallet-thumb {
+  object-fit: cover;
+}
+
+.inbound-pallet-thumb-placeholder {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.inbound-pallet-change {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.inbound-pallet-expand {
+  align-items: flex-end;
+}
+
+.inbound-pallet-expand .btn {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.inbound-quality {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  color: var(--success);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inbound-quality-unqualified {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.inbound-outcome {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.inbound-outcome-normal {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.inbound-outcome-unqualified {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.inbound-outcome-over {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.inbound-row-state {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.inbound-row-state.is-saved {
+  color: var(--success);
+}
+
+.inbound-row-state.is-dirty {
+  color: var(--warning);
+}
+
+.inbound-row-state.is-saving {
+  color: var(--text-secondary);
+}
+
+.inbound-row-state.is-failed {
+  color: var(--danger);
+}
+
+.inbound-pallet-detail {
+  padding: 10px 12px 12px;
+  border-top: 1px dashed var(--border);
+  background: var(--surface);
+}
+
+.inbound-pallet-detail-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 12px;
+  align-items: start;
+}
+
+.inbound-pallet-detail-meta {
+  min-width: 0;
+}
+
+.inbound-tag-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.inbound-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.inbound-suggestion .inbound-candidate-title {
+  flex: 0 0 auto;
+}
+
+.inbound-batch-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.inbound-batch-toolbar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.inbound-batch-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.inbound-batch-control {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.inbound-batch-control .form-input,
+.inbound-batch-control .form-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.inbound-batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inbound-finalize-blockers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.inbound-pallet-heading {
+  align-items: center;
+}
+
+.inbound-pallet-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .inbound-scan-sub {
@@ -2124,17 +2398,6 @@ a {
 .inbound-feature-value {
   color: var(--text);
   font-weight: 600;
-}
-
-.inbound-scan-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px;
-  gap: 12px;
-  align-items: start;
-}
-
-.inbound-scan-meta {
-  min-width: 0;
 }
 
 .inbound-kv {
@@ -2361,7 +2624,7 @@ a {
 }
 
 @media (max-width: 640px) {
-  .inbound-scan-body {
+  .inbound-pallet-detail-head {
     grid-template-columns: minmax(0, 1fr);
   }
 

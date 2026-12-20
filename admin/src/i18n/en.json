@@ -3474,8 +3474,8 @@
     "warehouseRequired": "Select a warehouse at the top → choose a warehouse to load pending batches.",
     "refresh": "Refresh",
     "sections": {
-      "batches": "Pending scan batches",
-      "pallets": "Scan pallets and assignment",
+      "batches": "Scan batches",
+      "pallets": "Batch pallets",
       "result": "Finalization result"
     },
     "batches": {
@@ -3545,13 +3545,13 @@
       "photoAlt": "Pallet label photo for {{suffix}}",
       "photo": "Open photo",
       "noPhoto": "No photo",
-      "allocation": "Classification",
-      "allocationPlaceholder": "Select a classification",
+      "allocation": "Handling method",
+      "allocationPlaceholder": "Select a handling method",
       "allocationOptions": {
         "UNASSIGNED": "Unassigned",
-        "NORMAL": "Qualified receipt",
-        "OVER": "Over-receipt",
-        "NO_TICKET": "No ticket"
+        "NORMAL": "Normal handling",
+        "OVER": "Over-receipt handling",
+        "NO_TICKET": "No-ticket handling"
       },
       "qualityOptions": {
         "QUALIFIED": "Qualified",
@@ -3561,8 +3561,8 @@
       "binDefault": "Use the ticket default bin",
       "noBinOptions": "No active bin in this warehouse → leave blank or maintain bins first.",
       "changeReason": "Change reason",
-      "changeReasonPlaceholder": "Required when actual pieces change",
-      "candidateTitle": "Candidate tickets (shown by feature; never auto-selected)",
+      "changeReasonPlaceholder": "Required when quality or actual pieces change",
+      "candidateTitle": "Candidate tickets (matched by feature; never auto-selected)",
       "selectedCandidate": "Selected {{ticketNo}} (planned {{quantity}})",
       "save": "Save assignment",
       "saving": "Saving…",
@@ -3581,10 +3581,40 @@
       "allocationRequired": "Select a classification → choose one before saving.",
       "ticketRequired": "NORMAL/OVER classifications require a ticket → select a ticket before saving.",
       "quantityInvalid": "Actual pieces must be a positive integer → correct and save again.",
-      "reasonRequired": "Changing actual pieces requires a change reason → add one before saving.",
+      "reasonRequired": "Changing quality or actual pieces requires a change reason → add one before saving.",
       "readOnly": "This role is read-only for stage 2.",
       "statusVoid": "This scan pallet is void and cannot be edited.",
-      "finalizedReadOnly": "The batch is finalized; results are read-only."
+      "finalizedReadOnly": "The batch is finalized; results are read-only.",
+      "outcomeOptions": {
+        "NORMAL": "Qualified receipt",
+        "UNQUALIFIED": "Unqualified exception",
+        "OVER": "Over-receipt",
+        "NO_TICKET": "No ticket",
+        "UNASSIGNED": "Unassigned"
+      },
+      "columns": {
+        "pallet": "Pallet / suffix",
+        "quantity": "Actual pieces",
+        "quality": "Stage 1 quality",
+        "location": "Current bin",
+        "ticket": "Ticket",
+        "outcome": "Final result / save"
+      },
+      "rowState": {
+        "saved": "Saved",
+        "dirty": "Unsaved",
+        "saving": "Saving…",
+        "failed": "Save failed"
+      },
+      "selectAll": "Select all",
+      "selectRow": "Select pallet {{suffix}}",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "quantitySaved": "Was {{quantity}}",
+      "qualityUnsaved": "Changed to {{quality}} (unsaved)",
+      "binUnsaved": "Bin change (unsaved)",
+      "ticketUnsaved": "Unsaved",
+      "candidatesLoading": "Loading candidate tickets…"
     },
     "finalize": {
       "open": "Finalize…",
@@ -3604,7 +3634,7 @@
       "noShortage": "No projected shortage",
       "palletLine": "{{heading}} · suffix {{suffix}} · {{quantity}} pcs · {{outcome}}",
       "exceptionLine": "{{heading}} · suffix {{suffix}} · {{quantity}} pcs · {{outcome}}",
-      "unqualified": "Unqualified",
+      "unqualified": "Unqualified exception",
       "over": "Over-receipt",
       "noTicket": "No ticket",
       "shortage": "Shortage",
@@ -3614,11 +3644,13 @@
       "exceptionSummary": "Exceptions {{count}} pallets",
       "outcomes": {
         "NORMAL": "Qualified receipt",
-        "UNQUALIFIED": "Unqualified",
+        "UNQUALIFIED": "Unqualified exception",
         "OVER": "Over-receipt",
         "NO_TICKET": "No ticket",
         "UNASSIGNED": "Unassigned"
-      }
+      },
+      "blockedMissingTicket": "Some pallets have no ticket → choose a ticket or switch to no-ticket handling before finalizing.",
+      "blockedUnsaved": "{{count}} changes are unsaved → save all (or reload the batch to discard them) before finalizing."
     },
     "result": {
       "missing": "This batch is finalized but has no result snapshot → refresh or contact an administrator.",
@@ -3633,7 +3665,7 @@
       "exceptionTypes": {
         "SHORTAGE": "Shortage",
         "OVER": "Over-receipt",
-        "UNQUALIFIED": "Unqualified",
+        "UNQUALIFIED": "Unqualified exception",
         "NO_TICKET": "No ticket"
       },
       "exceptionStatus": {
@@ -3674,6 +3706,37 @@
       "ticketState": "The ticket state changed and cannot be assigned → refresh and retry.",
       "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
       "roleForbidden": "This role cannot perform stage 2 actions → contact an administrator."
+    },
+    "batch": {
+      "title": "Batch actions",
+      "selected": "{{count}} pallets selected",
+      "unsaved": "{{count}} unsaved changes",
+      "quality": "Set quality in bulk",
+      "allocation": "Set handling method in bulk",
+      "ticket": "Set ticket in bulk",
+      "changeReason": "Bulk change reason",
+      "changeReasonPlaceholder": "Saved with bulk quality/pieces changes",
+      "unchanged": "Unchanged",
+      "apply": "Apply to selected",
+      "saveAll": "Save all ({{count}})",
+      "savingAll": "Saving…",
+      "savedAll": "Saved changes for {{count}} pallets.",
+      "savedSome": "Saved {{success}} pallets; {{failed}} failed and remain unsaved.",
+      "applyHint": "Select pallets first, then set and apply batch values."
+    },
+    "suggestion": {
+      "generate": "Generate suggestions",
+      "generating": "Generating…",
+      "title": "Ticket suggestion",
+      "unique": "Unique match suggestion: {{ticketNo}} (only one candidate ticket matched)",
+      "adopt": "Adopt suggestion",
+      "adopted": "Adopted",
+      "multiple": "{{count}} candidate tickets matched → no automatic suggestion; choose manually.",
+      "none": "No candidate ticket matched → no automatic suggestion; choose manually or mark No ticket.",
+      "noManifest": "A no-manifest batch has no candidate tickets → no suggestions; mark No ticket, then finalize.",
+      "error": "Suggestion generation failed → check the network and retry.",
+      "notGenerated": "No suggestion yet → click Generate suggestions to match candidates against stage 1 features.",
+      "tag": "Suggested ticket"
     }
   },
   "shipyardInboundExceptions": {

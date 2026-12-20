@@ -14,6 +14,12 @@ const BATCHES_PATH = '/shipyard/inbound/receipt-batches';
 const MANIFESTS_PATH = '/shipyard/inbound/manifests';
 const RECEIVING_BINS_PATH = '/shipyard/inbound/receiving-bins';
 const MANIFEST_LIMIT = 200;
+const EMPTY_BATCH_TOOLBAR = {
+  quality: '',
+  allocation: '',
+  ticketId: '',
+  changeReason: '',
+};
 
 const WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
 const ALLOCATION_TYPES = ['NORMAL', 'OVER', 'NO_TICKET'];
@@ -141,13 +147,16 @@ function binLabel(bin) {
   return [zone, code].filter(Boolean).join(' · ') || String(bin?.bin_id ?? '');
 }
 
-function scanOutcome(scan) {
-  const allocation = scan?.allocation_type;
+function outcomeFor(allocation, qualityStatus) {
   if (!ALLOCATION_TYPES.includes(allocation)) return 'UNASSIGNED';
   if (allocation === 'NO_TICKET') return 'NO_TICKET';
-  if (scan.quality_status === 'UNQUALIFIED') return 'UNQUALIFIED';
+  if (qualityStatus === 'UNQUALIFIED') return 'UNQUALIFIED';
   if (allocation === 'OVER') return 'OVER';
   return 'NORMAL';
+}
+
+function scanOutcome(scan) {
+  return outcomeFor(scan?.allocation_type, scan?.quality_status);
 }
 
 function candidateSignature(candidate) {
@@ -194,6 +203,7 @@ function buildPreview(scans, candidateById) {
   const preview = {
     activeCount: active.length,
     unassigned: [],
+    missingTicket: [],
     qualified: [],
     unqualified: [],
     over: [],
@@ -208,6 +218,9 @@ function buildPreview(scans, candidateById) {
     if (outcome === 'UNQUALIFIED') preview.unqualified.push(scan);
     if (outcome === 'OVER') preview.over.push(scan);
     if (outcome === 'NO_TICKET') preview.noTicket.push(scan);
+    if (outcome !== 'NO_TICKET' && outcome !== 'UNASSIGNED' && !scan.ticket_id) {
+      preview.missingTicket.push(scan);
+    }
     if (outcome === 'NO_TICKET' || outcome === 'UNASSIGNED' || !scan.ticket_id) return;
     const candidate = candidateById.get(scan.ticket_id) || null;
     let group = groups.get(scan.ticket_id);
@@ -333,12 +346,20 @@ function CandidatePicker({
   scanId,
   candidates,
   candidatesError,
+  loading,
   aliases,
   value,
   onChange,
   disabled,
   t,
 }) {
+  if (loading) {
+    return (
+      <div className="inbound-empty">
+        {t('shipyardInboundStage2.scan.candidatesLoading')}
+      </div>
+    );
+  }
   if (candidatesError) {
     return (
       <div className="inbound-scan-error" role="alert">
@@ -442,11 +463,66 @@ function scanDraft(scan) {
   };
 }
 
-function ScanPalletCard({
+function draftOutcome(draft) {
+  return outcomeFor(draft?.allocationType, draft?.qualityStatus);
+}
+
+function numberText(value) {
+  return value === null || value === undefined ? '' : String(value).trim();
+}
+
+function draftNeedsReason(scan, draft) {
+  return draft.qualityStatus !== (scan.quality_status || 'QUALIFIED')
+    || String(draft.qualityReason || '').trim() !== String(scan.quality_reason || '').trim()
+    || String(draft.actualQuantity ?? '').trim() !== numberText(scan.actual_quantity);
+}
+
+function isDraftDirty(scan, draft) {
+  if (!draft) return false;
+  return draft.allocationType !== (scan.allocation_type || '')
+    || draft.ticketId !== (scan.ticket_id || '')
+    || draft.qualityStatus !== (scan.quality_status || 'QUALIFIED')
+    || String(draft.qualityReason || '').trim() !== String(scan.quality_reason || '').trim()
+    || String(draft.actualQuantity ?? '').trim() !== numberText(scan.actual_quantity)
+    || String(draft.physicalBinId ?? '').trim() !== numberText(scan.physical_bin_id)
+    || String(draft.note || '').trim() !== String(scan.note || '').trim();
+}
+
+function validateDraft(scan, draft, t) {
+  if (!draft.allocationType) {
+    return { error: t('shipyardInboundStage2.scan.allocationRequired') };
+  }
+  if (draft.allocationType !== 'NO_TICKET' && !draft.ticketId) {
+    return { error: t('shipyardInboundStage2.scan.ticketRequired') };
+  }
+  if (!/^[1-9]\d*$/.test(String(draft.actualQuantity).trim())) {
+    return { error: t('shipyardInboundStage2.scan.quantityInvalid') };
+  }
+  if (draftNeedsReason(scan, draft) && !String(draft.changeReason || '').trim()) {
+    return { error: t('shipyardInboundStage2.scan.reasonRequired') };
+  }
+  return {
+    error: '',
+    changes: {
+      allocation_type: draft.allocationType,
+      ticket_id: draft.allocationType === 'NO_TICKET' ? null : draft.ticketId,
+      quality_status: draft.qualityStatus,
+      quality_reason: String(draft.qualityReason || '').trim() || null,
+      actual_quantity: Number(draft.actualQuantity),
+      physical_bin_id: draft.physicalBinId ? Number(draft.physicalBinId) : null,
+      note: String(draft.note || '').trim() || null,
+      change_reason: String(draft.changeReason || '').trim() || null,
+    },
+  };
+}
+
+function ScanPalletRow({
   scan,
+  draft,
   batchId,
   candidates,
   candidatesError,
+  scanCandidateEntry,
   aliases,
   hasManifest,
   bins,
@@ -454,12 +530,18 @@ function ScanPalletCard({
   canWrite,
   batchOpen,
   finalized,
+  selected,
+  expanded,
   saving,
+  error,
+  suggestion,
+  onToggleExpand,
+  onToggleSelect,
+  onChange,
   onSave,
+  onAdoptSuggestion,
   t,
 }) {
-  const [draft, setDraft] = useState(() => scanDraft(scan));
-  const [error, setError] = useState('');
   const editable = canWrite && batchOpen && !finalized && scan.status !== 'VOID';
   const featureSource = scan.recognition_fields || {};
   const suffix = textValue(scan.tag_suffix);
@@ -472,350 +554,665 @@ function ScanPalletCard({
       }),
     t,
   );
-  const selectedCandidate = candidates.find(
-    (candidate) => candidate.ticket_id === draft.ticketId,
-  );
-  const currentCandidate = candidates.find(
-    (candidate) => candidate.ticket_id === scan.ticket_id,
-  );
-  const outcome = scanOutcome(scan);
-  const allocationLabel = t(`shipyardInboundStage2.scan.allocationOptions.${outcome}`, {
-    defaultValue: t('shipyardInboundStage2.scan.allocationOptions.UNASSIGNED'),
-  });
-  const qualityLabel = t(
-    `shipyardInboundStage2.scan.qualityOptions.${scan.quality_status}`,
+  const dirty = isDraftDirty(scan, draft);
+  const savedQualityLabel = t(
+    `shipyardInboundStage2.scan.qualityOptions.${scan.quality_status || 'QUALIFIED'}`,
     { defaultValue: scan.quality_status || '—' },
   );
-
-  const update = (key, value) => {
-    setError('');
-    setDraft((previous) => ({ ...previous, [key]: value }));
-  };
-
-  const submit = async () => {
-    setError('');
-    if (!draft.allocationType) {
-      setError(t('shipyardInboundStage2.scan.allocationRequired'));
-      return;
-    }
-    if (draft.allocationType !== 'NO_TICKET' && !draft.ticketId) {
-      setError(t('shipyardInboundStage2.scan.ticketRequired'));
-      return;
-    }
-    if (!/^[1-9]\d*$/.test(String(draft.actualQuantity).trim())) {
-      setError(t('shipyardInboundStage2.scan.quantityInvalid'));
-      return;
-    }
-    const quantity = Number(draft.actualQuantity);
-    if (quantity !== Number(scan.actual_quantity) && !draft.changeReason.trim()) {
-      setError(t('shipyardInboundStage2.scan.reasonRequired'));
-      return;
-    }
-    const changes = {
-      allocation_type: draft.allocationType,
-      ticket_id: draft.allocationType === 'NO_TICKET' ? null : draft.ticketId,
-      quality_status: draft.qualityStatus,
-      quality_reason: draft.qualityReason.trim() || null,
-      actual_quantity: quantity,
-      physical_bin_id: draft.physicalBinId ? Number(draft.physicalBinId) : null,
-      note: draft.note.trim() || null,
-      change_reason: draft.changeReason.trim() || null,
-    };
-    const result = await onSave(scan, changes);
-    if (result && result.ok === false) {
-      setError(result.error || t('shipyardInboundStage2.scan.saveError'));
-    }
-  };
-
+  const draftQualityLabel = t(
+    `shipyardInboundStage2.scan.qualityOptions.${draft.qualityStatus}`,
+    { defaultValue: draft.qualityStatus || '—' },
+  );
+  const outcome = draftOutcome(draft);
+  const outcomeLabel = t(`shipyardInboundStage2.scan.outcomeOptions.${outcome}`, {
+    defaultValue: outcome,
+  });
+  const stateKey = saving ? 'saving' : error ? 'failed' : dirty ? 'dirty' : 'saved';
+  const stateLabel = t(`shipyardInboundStage2.scan.rowState.${stateKey}`);
+  const qualityChanged = draft.qualityStatus !== (scan.quality_status || 'QUALIFIED');
+  const quantityChanged = String(draft.actualQuantity ?? '').trim()
+    !== numberText(scan.actual_quantity);
+  const binChanged = String(draft.physicalBinId ?? '').trim()
+    !== numberText(scan.physical_bin_id);
+  const ticketChanged = draft.ticketId !== (scan.ticket_id || '');
+  const selectedCandidate = draft.ticketId
+    ? candidates.find((candidate) => candidate.ticket_id === draft.ticketId)
+    : null;
+  const draftBin = draft.physicalBinId
+    ? bins.find((bin) => String(bin.bin_id) === String(draft.physicalBinId))
+    : null;
+  const draftBinText = draft.physicalBinId
+    ? (draftBin ? binLabel(draftBin) : `#${draft.physicalBinId}`)
+    : t('shipyardInboundStage2.scan.binDefault');
+  const pickerEntry = scanCandidateEntry || null;
+  const pickerCandidates = pickerEntry?.candidates || candidates;
+  const pickerError = pickerEntry?.error || candidatesError;
+  const pickerLoading = Boolean(pickerEntry?.loading);
+  const showSuggestion = draft.allocationType !== 'NO_TICKET';
+  let suggestionText = '';
+  let showAdopt = false;
+  let adopted = false;
+  if (!hasManifest) {
+    suggestionText = t('shipyardInboundStage2.suggestion.noManifest');
+  } else if (!suggestion) {
+    suggestionText = t('shipyardInboundStage2.suggestion.notGenerated');
+  } else if (suggestion.status === 'unique') {
+    suggestionText = t('shipyardInboundStage2.suggestion.unique', {
+      ticketNo: suggestion.ticket?.ticket_no || '—',
+    });
+    adopted = draft.ticketId === suggestion.ticket?.ticket_id;
+    showAdopt = !adopted;
+  } else if (suggestion.status === 'multiple') {
+    suggestionText = t('shipyardInboundStage2.suggestion.multiple', {
+      count: suggestion.count || 0,
+    });
+  } else if (suggestion.status === 'error') {
+    suggestionText = t('shipyardInboundStage2.suggestion.error');
+  } else {
+    suggestionText = t('shipyardInboundStage2.suggestion.none');
+  }
   const valueOrDash = (value) => (value === null || value === undefined || value === ''
     ? '—'
     : value);
 
   return (
-    <article
-      className="inbound-scan-card"
+    <div
+      className={`inbound-pallet-item${expanded ? ' is-expanded' : ''}${dirty ? ' is-dirty' : ''}`}
       data-testid={`inbound-stage2-scan-${scan.scan_id}`}
     >
-      <div className="inbound-scan-head">
-        <div>
-          <div className="inbound-scan-title">{heading}</div>
-          <div className="inbound-scan-sub">
-            {suffix
-              ? `${t('shipyardInboundStage2.scan.ocrSuffix')} ${suffix}`
-              : t('shipyardInboundStage2.scan.noSuffix')}
-            {scan.recognition_status
-              ? ` · ${t(`shipyardInboundStage2.scan.recognitionOptions.${scan.recognition_status}`, {
-                defaultValue: scan.recognition_status,
-              })}`
-              : ''}
-          </div>
-        </div>
-        <div className="shipyard-row-actions">
-          {scan.status === 'VOID' && (
-            <span className="tag tag-warning">
-              {t('shipyardInboundStage2.scan.voidTag')}
-            </span>
-          )}
-          <span className="shipyard-ticket-no">
-            {t('shipyardInboundStage2.scan.readonlyState', {
-              outcome: allocationLabel,
-            })}
-          </span>
-        </div>
-      </div>
-
-      <FeatureFields entity={featureSource} t={t} />
-
-      <div className="inbound-scan-body">
-        <div className="inbound-scan-meta">
-          <div className="inbound-kv">
-            <span>
-              {t('shipyardInboundStage2.scan.actualQuantity')}：
-              <strong>{formatQuantity(scan.actual_quantity)}</strong>
-            </span>
-            <span>
-              {t('shipyardInboundStage2.scan.quality')}：<strong>{qualityLabel}</strong>
-            </span>
-            <span>
-              {t('shipyardInboundStage2.scan.location')}：
-              {valueOrDash(scan.physical_location_path)}
-            </span>
-            <span>
-              {t('shipyardInboundStage2.scan.ticket')}：
-              {currentCandidate
-                ? `${featureHeading(currentCandidate, currentCandidate.ticket_no, t)} · ${currentCandidate.ticket_no}`
-                : scan.ticket_id
-                  ? shortId(scan.ticket_id)
-                  : t('shipyardInboundStage2.scan.missingTicket')}
-            </span>
-          </div>
-          {scan.quality_reason && (
-            <div className="inbound-scan-sub">
-              {t('shipyardInboundStage2.scan.qualityReason')}：{scan.quality_reason}
-            </div>
-          )}
-          {scan.note && (
-            <div className="inbound-scan-sub">
-              {t('shipyardInboundStage2.scan.note')}：{scan.note}
-            </div>
-          )}
-        </div>
-        {scan.photo_url ? (
-          <a
-            className="inbound-scan-photo-link"
-            href={scan.photo_url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <img
-              className="inbound-scan-photo"
-              src={scan.photo_url}
-              alt={t('shipyardInboundStage2.scan.photoAlt', {
+      <div className="inbound-pallet-row">
+        <div className="inbound-pallet-cell inbound-pallet-check">
+          {editable && (
+            <input
+              type="checkbox"
+              checked={selected}
+              disabled={saving}
+              aria-label={t('shipyardInboundStage2.scan.selectRow', {
                 suffix: suffix || shortId(scan.scan_id),
               })}
+              onChange={() => onToggleSelect(scan.scan_id)}
+              data-testid={`inbound-stage2-select-${scan.scan_id}`}
             />
-            <span>{t('shipyardInboundStage2.scan.photo')}</span>
-          </a>
-        ) : (
-          <span className="inbound-scan-sub">{t('shipyardInboundStage2.scan.noPhoto')}</span>
-        )}
-      </div>
-
-      {editable ? (
-        <>
-          <div className="inbound-assignment-form">
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-allocation`}>
-                {t('shipyardInboundStage2.scan.allocation')}
-              </label>
-              <select
-                id={`scan-${scan.scan_id}-allocation`}
-                className="form-select"
-                value={draft.allocationType}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setError('');
-                  setDraft((previous) => ({
-                    ...previous,
-                    allocationType: value,
-                    ticketId: value === 'NO_TICKET' || !value ? '' : previous.ticketId,
-                  }));
-                }}
-              >
-                <option value="">{t('shipyardInboundStage2.scan.allocationPlaceholder')}</option>
-                {ALLOCATION_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(`shipyardInboundStage2.scan.allocationOptions.${type}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-quality`}>
-                {t('shipyardInboundStage2.scan.quality')}
-              </label>
-              <select
-                id={`scan-${scan.scan_id}-quality`}
-                className="form-select"
-                value={draft.qualityStatus}
-                onChange={(event) => update('qualityStatus', event.target.value)}
-              >
-                {QUALITY_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {t(`shipyardInboundStage2.scan.qualityOptions.${type}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-quality-reason`}>
-                {t('shipyardInboundStage2.scan.qualityReason')}
-              </label>
-              <input
-                id={`scan-${scan.scan_id}-quality-reason`}
-                className="form-input"
-                value={draft.qualityReason}
-                maxLength={500}
-                onChange={(event) => update('qualityReason', event.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-quantity`}>
-                {t('shipyardInboundStage2.scan.actualQuantity')}
-              </label>
-              <input
-                id={`scan-${scan.scan_id}-quantity`}
-                className="form-input"
-                type="number"
-                min="1"
-                step="1"
-                value={draft.actualQuantity}
-                onChange={(event) => update('actualQuantity', event.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-bin`}>
-                {t('shipyardInboundStage2.scan.bin')}
-              </label>
-              <select
-                id={`scan-${scan.scan_id}-bin`}
-                className="form-select"
-                value={draft.physicalBinId}
-                onChange={(event) => update('physicalBinId', event.target.value)}
-              >
-                <option value="">{t('shipyardInboundStage2.scan.binDefault')}</option>
-                {bins.map((bin) => (
-                  <option key={bin.bin_id} value={bin.bin_id}>
-                    {binLabel(bin)}
-                  </option>
-                ))}
-              </select>
-              {binsError && (
-                <span className="inbound-scan-error" role="alert">{binsError}</span>
-              )}
-              {!binsError && bins.length === 0 && (
-                <span className="inbound-scan-sub">
-                  {t('shipyardInboundStage2.scan.noBinOptions')}
-                </span>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-note`}>
-                {t('shipyardInboundStage2.scan.note')}
-              </label>
-              <input
-                id={`scan-${scan.scan_id}-note`}
-                className="form-input"
-                value={draft.note}
-                maxLength={500}
-                onChange={(event) => update('note', event.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`scan-${scan.scan_id}-change-reason`}>
-                {t('shipyardInboundStage2.scan.changeReason')}
-              </label>
-              <input
-                id={`scan-${scan.scan_id}-change-reason`}
-                className="form-input"
-                value={draft.changeReason}
-                maxLength={500}
-                placeholder={t('shipyardInboundStage2.scan.changeReasonPlaceholder')}
-                onChange={(event) => update('changeReason', event.target.value)}
-              />
-            </div>
-          </div>
-
-          {draft.allocationType && draft.allocationType !== 'NO_TICKET' && (
-            <div className="inbound-candidate-picker">
-              <div className="inbound-candidate-title">
-                {t('shipyardInboundStage2.scan.candidateTitle')}
-              </div>
-              <CandidatePicker
-                hasManifest={hasManifest}
-                scanId={scan.scan_id}
-                candidates={candidates}
-                candidatesError={candidatesError}
-                aliases={aliases}
-                value={draft.ticketId}
-                onChange={(ticketId) => update('ticketId', ticketId)}
-                disabled={saving}
-                t={t}
-              />
-              {selectedCandidate && (
-                <div className="inbound-scan-sub">
-                  {t('shipyardInboundStage2.scan.selectedCandidate', {
-                    ticketNo: selectedCandidate.ticket_no,
-                    quantity: formatQuantity(selectedCandidate.declared_quantity),
-                  })}
-                </div>
-              )}
-            </div>
           )}
-
-          {error && (
-            <div className="inbound-scan-error" role="alert">{error}</div>
-          )}
-          <div className="inbound-assignment-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={submit}
-              disabled={saving}
-              data-testid={`inbound-stage2-save-${scan.scan_id}`}
+        </div>
+        <div className="inbound-pallet-cell inbound-pallet-identity">
+          {scan.photo_url ? (
+            <a
+              className="inbound-pallet-thumb-link"
+              href={scan.photo_url}
+              target="_blank"
+              rel="noreferrer"
             >
-              {saving
-                ? t('shipyardInboundStage2.scan.saving')
-                : t('shipyardInboundStage2.scan.save')}
-            </button>
-            <span className="inbound-scan-sub">
-              {t('shipyardInboundStage2.scan.saveHint', {
-                batchId: shortId(batchId),
+              <img
+                className="inbound-pallet-thumb"
+                src={scan.photo_url}
+                alt={t('shipyardInboundStage2.scan.photoAlt', {
+                  suffix: suffix || shortId(scan.scan_id),
+                })}
+              />
+            </a>
+          ) : (
+            <span className="inbound-pallet-thumb-placeholder" aria-hidden="true">—</span>
+          )}
+          <span className="inbound-pallet-identity-text">
+            <span className="inbound-pallet-suffix">
+              {suffix || shortId(scan.scan_id)}
+            </span>
+            <span className="inbound-scan-sub">{heading}</span>
+            {scan.status === 'VOID' && (
+              <span className="tag tag-warning">
+                {t('shipyardInboundStage2.scan.voidTag')}
+              </span>
+            )}
+          </span>
+        </div>
+        <div className="inbound-pallet-cell">
+          <strong>{formatQuantity(draft.actualQuantity)}</strong>
+          {quantityChanged && (
+            <span className="inbound-pallet-change">
+              {t('shipyardInboundStage2.scan.quantitySaved', {
+                quantity: formatQuantity(scan.actual_quantity),
               })}
             </span>
+          )}
+        </div>
+        <div className="inbound-pallet-cell">
+          <span
+            className={`inbound-quality inbound-quality-${String(scan.quality_status || 'QUALIFIED').toLowerCase()}`}
+          >
+            {savedQualityLabel}
+          </span>
+          {scan.quality_reason && (
+            <span className="inbound-scan-sub">{scan.quality_reason}</span>
+          )}
+          {qualityChanged && (
+            <span className="inbound-tag inbound-tag-warning">
+              {t('shipyardInboundStage2.scan.qualityUnsaved', {
+                quality: draftQualityLabel,
+              })}
+            </span>
+          )}
+        </div>
+        <div className="inbound-pallet-cell">
+          {binChanged ? (
+            <>
+              <span>{draftBinText}</span>
+              <span className="inbound-tag inbound-tag-warning">
+                {t('shipyardInboundStage2.scan.binUnsaved')}
+              </span>
+            </>
+          ) : (
+            <span>{valueOrDash(scan.physical_location_path)}</span>
+          )}
+        </div>
+        <div className="inbound-pallet-cell">
+          {selectedCandidate ? (
+            <>
+              <strong>{selectedCandidate.ticket_no}</strong>
+              <span className="inbound-scan-sub">
+                {featureHeading(selectedCandidate, selectedCandidate.ticket_no, t)}
+              </span>
+            </>
+          ) : draft.ticketId ? (
+            <span>{shortId(draft.ticketId)}</span>
+          ) : (
+            <span>{t('shipyardInboundStage2.scan.missingTicket')}</span>
+          )}
+          {ticketChanged && (
+            <span className="inbound-tag inbound-tag-warning">
+              {t('shipyardInboundStage2.scan.ticketUnsaved')}
+            </span>
+          )}
+          {suggestion?.status === 'unique' && !adopted && (
+            <span className="inbound-tag inbound-tag-match">
+              {t('shipyardInboundStage2.suggestion.tag')}
+            </span>
+          )}
+        </div>
+        <div className="inbound-pallet-cell">
+          <span className={`inbound-outcome inbound-outcome-${outcome.toLowerCase()}`}>
+            {outcomeLabel}
+          </span>
+          <span className={`inbound-row-state is-${stateKey}`}>{stateLabel}</span>
+        </div>
+        <div className="inbound-pallet-cell inbound-pallet-expand">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onToggleExpand(scan.scan_id)}
+            aria-expanded={expanded}
+            data-testid={`inbound-stage2-expand-${scan.scan_id}`}
+          >
+            {expanded
+              ? t('shipyardInboundStage2.scan.collapse')
+              : t('shipyardInboundStage2.scan.expand')}
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div
+          className="inbound-pallet-detail"
+          data-testid={`inbound-stage2-detail-row-${scan.scan_id}`}
+        >
+          <div className="inbound-pallet-detail-head">
+            <div className="inbound-pallet-detail-meta">
+              <FeatureFields entity={featureSource} t={t} />
+              <div className="inbound-kv">
+                <span>
+                  {suffix
+                    ? `${t('shipyardInboundStage2.scan.ocrSuffix')} ${suffix}`
+                    : t('shipyardInboundStage2.scan.noSuffix')}
+                </span>
+                {scan.recognition_status && (
+                  <span>
+                    {t(`shipyardInboundStage2.scan.recognitionOptions.${scan.recognition_status}`, {
+                      defaultValue: scan.recognition_status,
+                    })}
+                  </span>
+                )}
+                <span>
+                  {t('shipyardInboundStage2.scan.location')}：
+                  {valueOrDash(scan.physical_location_path)}
+                </span>
+                <span>
+                  {t('shipyardInboundStage2.scan.actualQuantity')}：
+                  <strong>{formatQuantity(scan.actual_quantity)}</strong>
+                </span>
+                <span>
+                  {t('shipyardInboundStage2.scan.quality')}：<strong>{savedQualityLabel}</strong>
+                </span>
+                {scan.quality_reason && (
+                  <span>
+                    {t('shipyardInboundStage2.scan.qualityReason')}：{scan.quality_reason}
+                  </span>
+                )}
+                {scan.note && (
+                  <span>
+                    {t('shipyardInboundStage2.scan.note')}：{scan.note}
+                  </span>
+                )}
+              </div>
+            </div>
+            {scan.photo_url ? (
+              <a
+                className="inbound-scan-photo-link"
+                href={scan.photo_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <img
+                  className="inbound-scan-photo"
+                  src={scan.photo_url}
+                  alt={t('shipyardInboundStage2.scan.photoAlt', {
+                    suffix: suffix || shortId(scan.scan_id),
+                  })}
+                />
+                <span>{t('shipyardInboundStage2.scan.photo')}</span>
+              </a>
+            ) : (
+              <span className="inbound-scan-sub">{t('shipyardInboundStage2.scan.noPhoto')}</span>
+            )}
           </div>
-        </>
-      ) : (
-        <div className="inbound-scan-readonly">
-          {!canWrite
-            ? t('shipyardInboundStage2.scan.readOnly')
-            : scan.status === 'VOID'
-              ? t('shipyardInboundStage2.scan.statusVoid')
-              : !batchOpen || finalized
-                ? t('shipyardInboundStage2.scan.finalizedReadOnly')
-                : ''}
+
+          {editable ? (
+            <>
+              <div className="inbound-assignment-form">
+                <div className="form-group">
+                  <label htmlFor={`scan-${scan.scan_id}-allocation`}>
+                    {t('shipyardInboundStage2.scan.allocation')}
+                  </label>
+                  <select
+                    id={`scan-${scan.scan_id}-allocation`}
+                    className="form-select"
+                    value={draft.allocationType}
+                    disabled={saving}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      onChange(scan.scan_id, {
+                        allocationType: value,
+                        ticketId: value === 'NO_TICKET' || !value ? '' : draft.ticketId,
+                      });
+                    }}
+                  >
+                    <option value="">{t('shipyardInboundStage2.scan.allocationPlaceholder')}</option>
+                    {ALLOCATION_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {t(`shipyardInboundStage2.scan.allocationOptions.${type}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`scan-${scan.scan_id}-quality`}>
+                    {t('shipyardInboundStage2.scan.quality')}
+                  </label>
+                  <select
+                    id={`scan-${scan.scan_id}-quality`}
+                    className="form-select"
+                    value={draft.qualityStatus}
+                    disabled={saving}
+                    onChange={(event) => onChange(scan.scan_id, {
+                      qualityStatus: event.target.value,
+                    })}
+                  >
+                    {QUALITY_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {t(`shipyardInboundStage2.scan.qualityOptions.${type}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`scan-${scan.scan_id}-quality-reason`}>
+                    {t('shipyardInboundStage2.scan.qualityReason')}
+                  </label>
+                  <input
+                    id={`scan-${scan.scan_id}-quality-reason`}
+                    className="form-input"
+                    value={draft.qualityReason}
+                    maxLength={500}
+                    disabled={saving}
+                    onChange={(event) => onChange(scan.scan_id, {
+                      qualityReason: event.target.value,
+                    })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`scan-${scan.scan_id}-quantity`}>
+                    {t('shipyardInboundStage2.scan.actualQuantity')}
+                  </label>
+                  <input
+                    id={`scan-${scan.scan_id}-quantity`}
+                    className="form-input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={draft.actualQuantity}
+                    disabled={saving}
+                    onChange={(event) => onChange(scan.scan_id, {
+                      actualQuantity: event.target.value,
+                    })}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`scan-${scan.scan_id}-bin`}>
+                    {t('shipyardInboundStage2.scan.bin')}
+                  </label>
+                  <select
+                    id={`scan-${scan.scan_id}-bin`}
+                    className="form-select"
+                    value={draft.physicalBinId}
+                    disabled={saving}
+                    onChange={(event) => onChange(scan.scan_id, {
+                      physicalBinId: event.target.value,
+                    })}
+                  >
+                    <option value="">{t('shipyardInboundStage2.scan.binDefault')}</option>
+                    {bins.map((bin) => (
+                      <option key={bin.bin_id} value={bin.bin_id}>
+                        {binLabel(bin)}
+                      </option>
+                    ))}
+                  </select>
+                  {binsError && (
+                    <span className="inbound-scan-error" role="alert">{binsError}</span>
+                  )}
+                  {!binsError && bins.length === 0 && (
+                    <span className="inbound-scan-sub">
+                      {t('shipyardInboundStage2.scan.noBinOptions')}
+                    </span>
+                  )}
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`scan-${scan.scan_id}-note`}>
+                    {t('shipyardInboundStage2.scan.note')}
+                  </label>
+                  <input
+                    id={`scan-${scan.scan_id}-note`}
+                    className="form-input"
+                    value={draft.note}
+                    maxLength={500}
+                    disabled={saving}
+                    onChange={(event) => onChange(scan.scan_id, {
+                      note: event.target.value,
+                    })}
+                  />
+                </div>
+
+                {draftNeedsReason(scan, draft) && (
+                  <div className="form-group">
+                    <label htmlFor={`scan-${scan.scan_id}-change-reason`}>
+                      {t('shipyardInboundStage2.scan.changeReason')}
+                    </label>
+                    <input
+                      id={`scan-${scan.scan_id}-change-reason`}
+                      className="form-input"
+                      value={draft.changeReason}
+                      maxLength={500}
+                      disabled={saving}
+                      placeholder={t('shipyardInboundStage2.scan.changeReasonPlaceholder')}
+                      onChange={(event) => onChange(scan.scan_id, {
+                        changeReason: event.target.value,
+                      })}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {showSuggestion && (
+                <div
+                  className="inbound-suggestion"
+                  data-testid={`inbound-stage2-suggestion-${scan.scan_id}`}
+                >
+                  <span className="inbound-candidate-title">
+                    {t('shipyardInboundStage2.suggestion.title')}
+                  </span>
+                  <span className="inbound-scan-sub">{suggestionText}</span>
+                  {showAdopt && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onAdoptSuggestion(scan.scan_id)}
+                      disabled={saving}
+                      data-testid={`inbound-stage2-adopt-${scan.scan_id}`}
+                    >
+                      {t('shipyardInboundStage2.suggestion.adopt')}
+                    </button>
+                  )}
+                  {adopted && (
+                    <span className="inbound-tag inbound-tag-match">
+                      {t('shipyardInboundStage2.suggestion.adopted')}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {draft.allocationType && draft.allocationType !== 'NO_TICKET' && (
+                <div className="inbound-candidate-picker">
+                  <div className="inbound-candidate-title">
+                    {t('shipyardInboundStage2.scan.candidateTitle')}
+                  </div>
+                  <CandidatePicker
+                    hasManifest={hasManifest}
+                    scanId={scan.scan_id}
+                    candidates={pickerCandidates}
+                    candidatesError={pickerError}
+                    loading={pickerLoading}
+                    aliases={aliases}
+                    value={draft.ticketId}
+                    onChange={(ticketId) => onChange(scan.scan_id, { ticketId })}
+                    disabled={saving}
+                    t={t}
+                  />
+                  {selectedCandidate && (
+                    <div className="inbound-scan-sub">
+                      {t('shipyardInboundStage2.scan.selectedCandidate', {
+                        ticketNo: selectedCandidate.ticket_no,
+                        quantity: formatQuantity(selectedCandidate.declared_quantity),
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {error && (
+                <div className="inbound-scan-error" role="alert">{error}</div>
+              )}
+              <div className="inbound-assignment-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => onSave(scan)}
+                  disabled={saving || !dirty}
+                  data-testid={`inbound-stage2-save-${scan.scan_id}`}
+                >
+                  {saving
+                    ? t('shipyardInboundStage2.scan.saving')
+                    : t('shipyardInboundStage2.scan.save')}
+                </button>
+                <span className="inbound-scan-sub">
+                  {t('shipyardInboundStage2.scan.saveHint', {
+                    batchId: shortId(batchId),
+                  })}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="inbound-scan-readonly">
+              {!canWrite
+                ? t('shipyardInboundStage2.scan.readOnly')
+                : scan.status === 'VOID'
+                  ? t('shipyardInboundStage2.scan.statusVoid')
+                  : !batchOpen || finalized
+                    ? t('shipyardInboundStage2.scan.finalizedReadOnly')
+                    : ''}
+            </div>
+          )}
         </div>
       )}
-    </article>
+    </div>
   );
 }
 
+function BatchToolbar({
+  selectedCount,
+  dirtyCount,
+  editableCount,
+  candidates,
+  toolbar,
+  savingAll,
+  suggestionLoading,
+  onToolbarChange,
+  onApply,
+  onSaveAll,
+  onGenerateSuggestions,
+  t,
+}) {
+  const hasSelection = selectedCount > 0;
+  const hasAction = Boolean(
+    toolbar.quality
+    || toolbar.allocation
+    || toolbar.ticketId
+    || String(toolbar.changeReason || '').trim(),
+  );
+  const ticketDisabled = toolbar.allocation === 'NO_TICKET';
+  return (
+    <div
+      className="inbound-batch-toolbar"
+      data-testid="inbound-stage2-batch-toolbar"
+    >
+      <div className="inbound-batch-toolbar-head">
+        <strong>{t('shipyardInboundStage2.batch.title')}</strong>
+        <span className="inbound-scan-sub">
+          {t('shipyardInboundStage2.batch.selected', { count: selectedCount })}
+        </span>
+        {dirtyCount > 0 && (
+          <span
+            className="inbound-tag inbound-tag-warning"
+            data-testid="inbound-stage2-unsaved-count"
+          >
+            {t('shipyardInboundStage2.batch.unsaved', { count: dirtyCount })}
+          </span>
+        )}
+      </div>
+      <div className="inbound-batch-controls">
+        <label className="inbound-batch-control">
+          <span>{t('shipyardInboundStage2.batch.quality')}</span>
+          <select
+            className="form-select"
+            aria-label={t('shipyardInboundStage2.batch.quality')}
+            value={toolbar.quality}
+            disabled={savingAll}
+            onChange={(event) => onToolbarChange({ quality: event.target.value })}
+          >
+            <option value="">{t('shipyardInboundStage2.batch.unchanged')}</option>
+            {QUALITY_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {t(`shipyardInboundStage2.scan.qualityOptions.${type}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="inbound-batch-control">
+          <span>{t('shipyardInboundStage2.batch.allocation')}</span>
+          <select
+            className="form-select"
+            aria-label={t('shipyardInboundStage2.batch.allocation')}
+            value={toolbar.allocation}
+            disabled={savingAll}
+            onChange={(event) => {
+              const value = event.target.value;
+              onToolbarChange({
+                allocation: value,
+                ticketId: value === 'NO_TICKET' ? '' : toolbar.ticketId,
+              });
+            }}
+          >
+            <option value="">{t('shipyardInboundStage2.batch.unchanged')}</option>
+            {ALLOCATION_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {t(`shipyardInboundStage2.scan.allocationOptions.${type}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="inbound-batch-control">
+          <span>{t('shipyardInboundStage2.batch.ticket')}</span>
+          <select
+            className="form-select"
+            aria-label={t('shipyardInboundStage2.batch.ticket')}
+            value={toolbar.ticketId}
+            disabled={savingAll || ticketDisabled}
+            onChange={(event) => onToolbarChange({ ticketId: event.target.value })}
+          >
+            <option value="">{t('shipyardInboundStage2.batch.unchanged')}</option>
+            {candidates.map((candidate) => (
+              <option key={candidate.ticket_id} value={candidate.ticket_id}>
+                {candidate.ticket_no} · {featureHeading(candidate, candidate.ticket_no, t)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="inbound-batch-control">
+          <span>{t('shipyardInboundStage2.batch.changeReason')}</span>
+          <input
+            className="form-input"
+            aria-label={t('shipyardInboundStage2.batch.changeReason')}
+            value={toolbar.changeReason}
+            maxLength={500}
+            disabled={savingAll}
+            placeholder={t('shipyardInboundStage2.batch.changeReasonPlaceholder')}
+            onChange={(event) => onToolbarChange({ changeReason: event.target.value })}
+          />
+        </label>
+      </div>
+      <div className="inbound-batch-actions">
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onApply}
+          disabled={!hasSelection || !hasAction || savingAll}
+          data-testid="inbound-stage2-batch-apply"
+        >
+          {t('shipyardInboundStage2.batch.apply')}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={onSaveAll}
+          disabled={dirtyCount === 0 || savingAll}
+          data-testid="inbound-stage2-save-all"
+        >
+          {savingAll
+            ? t('shipyardInboundStage2.batch.savingAll')
+            : t('shipyardInboundStage2.batch.saveAll', { count: dirtyCount })}
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={onGenerateSuggestions}
+          disabled={editableCount === 0 || suggestionLoading || savingAll}
+          data-testid="inbound-stage2-generate-suggestions"
+        >
+          {suggestionLoading
+            ? t('shipyardInboundStage2.suggestion.generating')
+            : t('shipyardInboundStage2.suggestion.generate')}
+        </button>
+        {!hasSelection && (
+          <span className="inbound-scan-sub">
+            {t('shipyardInboundStage2.batch.applyHint')}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 function FinalizePreview({ preview, t }) {
   const outcomeLabel = (outcome) => t(
     `shipyardInboundStage2.finalize.outcomes.${outcome}`,
@@ -1296,7 +1693,16 @@ export default function ShipyardInboundStage2() {
   const [candidatesError, setCandidatesError] = useState('');
 
   const [notice, setNotice] = useState(null);
-  const [savingScanId, setSavingScanId] = useState('');
+  const [drafts, setDrafts] = useState({});
+  const [rowErrors, setRowErrors] = useState({});
+  const [scanCandidates, setScanCandidates] = useState({});
+  const [suggestions, setSuggestions] = useState({});
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const [expandedScanId, setExpandedScanId] = useState('');
+  const [selectedScanIds, setSelectedScanIds] = useState([]);
+  const [savingIds, setSavingIds] = useState([]);
+  const [savingAll, setSavingAll] = useState(false);
+  const [batchToolbar, setBatchToolbar] = useState({ ...EMPTY_BATCH_TOOLBAR });
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [finalizeError, setFinalizeError] = useState('');
@@ -1313,6 +1719,16 @@ export default function ShipyardInboundStage2() {
       setCandidatesError('');
       setDetailState({ loading: false, error: '' });
       setNotice(null);
+      setDrafts({});
+      setRowErrors({});
+      setScanCandidates({});
+      setSuggestions({});
+      setSuggestionLoading(false);
+      setExpandedScanId('');
+      setSelectedScanIds([]);
+      setSavingIds([]);
+      setSavingAll(false);
+      setBatchToolbar({ ...EMPTY_BATCH_TOOLBAR });
       setBatches([]);
       setManifestsById({});
       setBins([]);
@@ -1412,6 +1828,14 @@ export default function ShipyardInboundStage2() {
       setDetail(null);
       setCandidates([]);
       setCandidatesError('');
+      setDrafts({});
+      setRowErrors({});
+      setScanCandidates({});
+      setSuggestions({});
+      setSuggestionLoading(false);
+      setExpandedScanId('');
+      setSelectedScanIds([]);
+      setBatchToolbar({ ...EMPTY_BATCH_TOOLBAR });
       setDetailState(
         noSelection
           ? { loading: false, error: '' }
@@ -1458,6 +1882,13 @@ export default function ShipyardInboundStage2() {
         setDetailState({ loading: false, error: detailError });
         setCandidates(nextCandidates);
         setCandidatesError(nextCandidatesError);
+        const nextScans = nextDetail
+          ? (nextDetail.scan_pallets || nextDetail.batch?.scan_pallets || [])
+          : [];
+        setDrafts(Object.fromEntries(
+          nextScans.map((scan) => [scan.scan_id, scanDraft(scan)]),
+        ));
+        setRowErrors({});
       } catch {
         if (!cancelled) {
           setDetail(null);
@@ -1494,10 +1925,27 @@ export default function ShipyardInboundStage2() {
   const batchStatus = selectedBatch?.status || '';
   const finalized = batchStatus === 'FINALIZED' || Boolean(selectedBatch?.finalized);
   const batchOpen = batchStatus === 'OPEN';
+  const scanEditable = (scan) => canWrite
+    && batchOpen
+    && !finalized
+    && scan.status !== 'VOID';
+  const editableScans = scans.filter(scanEditable);
+  const dirtyScans = editableScans.filter(
+    (scan) => isDraftDirty(scan, drafts[scan.scan_id]),
+  );
+  const unsavedCount = dirtyScans.length;
+  const selectedEditableIds = selectedScanIds.filter(
+    (scanId) => editableScans.some((scan) => scan.scan_id === scanId),
+  );
+  const allSelected = editableScans.length > 0
+    && editableScans.every((scan) => selectedScanIds.includes(scan.scan_id));
+  const hasManifest = Boolean(selectedBatch?.manifest_id);
   const canFinalize = canWrite
     && batchOpen
     && preview.activeCount > 0
-    && preview.unassigned.length === 0;
+    && preview.unassigned.length === 0
+    && preview.missingTicket.length === 0
+    && unsavedCount === 0;
   const finalizationResult = detailMatches
     ? (detail.batch?.finalization_result || null)
     : null;
@@ -1520,23 +1968,70 @@ export default function ShipyardInboundStage2() {
     setDetail(null);
     setCandidates([]);
     setCandidatesError('');
+    setDrafts({});
+    setRowErrors({});
+    setScanCandidates({});
+    setSuggestions({});
+    setSuggestionLoading(false);
+    setExpandedScanId('');
+    setSelectedScanIds([]);
+    setBatchToolbar({ ...EMPTY_BATCH_TOOLBAR });
     setDetailState({ loading: true, error: '' });
     setSelectedBatchId(batchId);
   };
 
-  const handleSave = async (scan, changes) => {
-    setNotice(null);
-    setSavingScanId(scan.scan_id);
+  const markSaving = (scanId, active) => {
+    setSavingIds((previous) => {
+      if (active) {
+        if (previous.includes(scanId)) return previous;
+        return [...previous, scanId];
+      }
+      return previous.filter((id) => id !== scanId);
+    });
+  };
+
+  const updateDraft = (scanId, patch) => {
+    setRowErrors((previous) => {
+      if (!(scanId in previous)) return previous;
+      const next = { ...previous };
+      delete next[scanId];
+      return next;
+    });
+    setDrafts((previous) => {
+      const scan = scans.find((row) => row.scan_id === scanId);
+      const base = previous[scanId] || (scan ? scanDraft(scan) : {});
+      return { ...previous, [scanId]: { ...base, ...patch } };
+    });
+  };
+
+  const persistScan = async (scan, draft) => {
+    const validation = validateDraft(scan, draft || scanDraft(scan), t);
+    if (validation.error) {
+      setRowErrors((previous) => ({
+        ...previous,
+        [scan.scan_id]: validation.error,
+      }));
+      return { ok: false, error: validation.error };
+    }
+    setRowErrors((previous) => {
+      if (!(scan.scan_id in previous)) return previous;
+      const next = { ...previous };
+      delete next[scan.scan_id];
+      return next;
+    });
+    markSaving(scan.scan_id, true);
     try {
       const response = await api.put(
         `${BATCHES_PATH}/${selectedBatchId}/scan-pallets/${scan.scan_id}/assignment`,
-        changes,
+        validation.changes,
       );
       if (!response?.ok) {
-        return { ok: false, error: await describeError(response, t) };
+        const error = await describeError(response, t);
+        setRowErrors((previous) => ({ ...previous, [scan.scan_id]: error }));
+        return { ok: false, error };
       }
       const data = await readJson(response);
-      const updated = data?.scan_pallet;
+      const updated = data?.scan_pallet || null;
       if (updated) {
         setDetail((previous) => {
           if (!previous) return previous;
@@ -1552,24 +2047,209 @@ export default function ShipyardInboundStage2() {
             },
           };
         });
+        setDrafts((previous) => ({
+          ...previous,
+          [scan.scan_id]: scanDraft(updated),
+        }));
       } else {
         setDetailNonce((value) => value + 1);
       }
-      setNotice({
-        type: 'success',
-        text: t('shipyardInboundStage2.scan.saved', {
-          suffix: updated?.tag_suffix || scan.tag_suffix || shortId(scan.scan_id),
-        }),
-      });
-      return { ok: true };
+      return { ok: true, updated };
     } catch {
-      return { ok: false, error: t('shipyardInboundStage2.errors.generic') };
+      const error = t('shipyardInboundStage2.errors.generic');
+      setRowErrors((previous) => ({ ...previous, [scan.scan_id]: error }));
+      return { ok: false, error };
     } finally {
-      setSavingScanId('');
+      markSaving(scan.scan_id, false);
     }
   };
 
+  const handleSave = async (scan) => {
+    setNotice(null);
+    const result = await persistScan(scan, drafts[scan.scan_id]);
+    if (result.ok) {
+      setNotice({
+        type: 'success',
+        text: t('shipyardInboundStage2.scan.saved', {
+          suffix: result.updated?.tag_suffix || scan.tag_suffix || shortId(scan.scan_id),
+        }),
+      });
+    }
+    return result;
+  };
+
+  const handleSaveAll = async () => {
+    const pending = scans
+      .filter((scan) => scanEditable(scan) && isDraftDirty(scan, drafts[scan.scan_id]))
+      .map((scan) => ({ scan, draft: drafts[scan.scan_id] }));
+    if (pending.length === 0) return;
+    setNotice(null);
+    setSavingAll(true);
+    let success = 0;
+    let failed = 0;
+    for (const item of pending) {
+      const result = await persistScan(item.scan, item.draft);
+      if (result.ok) success += 1;
+      else failed += 1;
+    }
+    setSavingAll(false);
+    setNotice({
+      type: failed > 0 ? 'error' : 'success',
+      text: failed > 0
+        ? t('shipyardInboundStage2.batch.savedSome', { success, failed })
+        : t('shipyardInboundStage2.batch.savedAll', { count: success }),
+    });
+  };
+
+  const loadScanCandidates = async (scanId) => {
+    setScanCandidates((previous) => ({
+      ...previous,
+      [scanId]: { loading: true, error: '', candidates: [] },
+    }));
+    try {
+      const response = await api.get(
+        `${BATCHES_PATH}/${selectedBatchId}/candidates?scan_id=${scanId}`,
+      );
+      if (!response?.ok) {
+        const error = await describeError(response, t, 'errors.load');
+        setScanCandidates((previous) => ({
+          ...previous,
+          [scanId]: { loading: false, error, candidates: [] },
+        }));
+        return { ok: false, error };
+      }
+      const data = await readJson(response);
+      const list = Array.isArray(data?.candidates) ? data.candidates : [];
+      setScanCandidates((previous) => ({
+        ...previous,
+        [scanId]: { loading: false, error: '', candidates: list },
+      }));
+      return { ok: true, candidates: list };
+    } catch {
+      const error = t('shipyardInboundStage2.scan.candidatesError');
+      setScanCandidates((previous) => ({
+        ...previous,
+        [scanId]: { loading: false, error, candidates: [] },
+      }));
+      return { ok: false, error };
+    }
+  };
+
+  const toggleExpand = (scanId) => {
+    const next = expandedScanId === scanId ? '' : scanId;
+    setExpandedScanId(next);
+    if (!next || !hasManifest) return;
+    const entry = scanCandidates[scanId];
+    if (entry && (entry.loading || !entry.error)) return;
+    loadScanCandidates(scanId);
+  };
+
+  const toggleSelect = (scanId) => {
+    setSelectedScanIds((previous) => (
+      previous.includes(scanId)
+        ? previous.filter((id) => id !== scanId)
+        : [...previous, scanId]
+    ));
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedScanIds(allSelected
+      ? []
+      : editableScans.map((scan) => scan.scan_id));
+  };
+
+  const updateToolbar = (patch) => {
+    setBatchToolbar((previous) => ({ ...previous, ...patch }));
+  };
+
+  const applyBatch = () => {
+    const ids = selectedEditableIds;
+    if (ids.length === 0) return;
+    const hasQuality = Boolean(batchToolbar.quality);
+    const hasAllocation = Boolean(batchToolbar.allocation);
+    const hasTicket = Boolean(batchToolbar.ticketId);
+    const reason = String(batchToolbar.changeReason || '').trim();
+    if (!hasQuality && !hasAllocation && !hasTicket && !reason) return;
+    const scanById = new Map(scans.map((scan) => [scan.scan_id, scan]));
+    setDrafts((previous) => {
+      const next = { ...previous };
+      ids.forEach((scanId) => {
+        const scan = scanById.get(scanId);
+        if (!scan) return;
+        const draft = { ...(previous[scanId] || scanDraft(scan)) };
+        if (hasQuality) draft.qualityStatus = batchToolbar.quality;
+        if (hasAllocation) {
+          draft.allocationType = batchToolbar.allocation;
+          if (batchToolbar.allocation === 'NO_TICKET') draft.ticketId = '';
+        }
+        if (hasTicket && draft.allocationType !== 'NO_TICKET') {
+          draft.ticketId = batchToolbar.ticketId;
+        }
+        if (reason) draft.changeReason = reason;
+        next[scanId] = draft;
+      });
+      return next;
+    });
+    setRowErrors((previous) => {
+      const next = { ...previous };
+      ids.forEach((scanId) => {
+        delete next[scanId];
+      });
+      return next;
+    });
+  };
+
+  const generateSuggestions = async () => {
+    if (!selectedBatchId) return;
+    setSuggestionLoading(true);
+    setSuggestions({});
+    try {
+      if (!hasManifest) {
+        setSuggestions(Object.fromEntries(
+          editableScans.map((scan) => [scan.scan_id, { status: 'noManifest' }]),
+        ));
+        return;
+      }
+      const results = {};
+      await Promise.all(editableScans.map(async (scan) => {
+        const cached = scanCandidates[scan.scan_id];
+        let list = [];
+        if (cached && !cached.loading && !cached.error) {
+          list = cached.candidates;
+        } else {
+          const loaded = await loadScanCandidates(scan.scan_id);
+          if (!loaded.ok) {
+            results[scan.scan_id] = { status: 'error' };
+            return;
+          }
+          list = loaded.candidates;
+        }
+        const matched = list.filter(
+          (candidate) => candidate.is_match === true
+            || Number(candidate.match_score) > 0,
+        );
+        if (matched.length === 1) {
+          results[scan.scan_id] = { status: 'unique', ticket: matched[0] };
+        } else if (matched.length > 1) {
+          results[scan.scan_id] = { status: 'multiple', count: matched.length };
+        } else {
+          results[scan.scan_id] = { status: 'none' };
+        }
+      }));
+      setSuggestions(results);
+    } finally {
+      setSuggestionLoading(false);
+    }
+  };
+
+  const adoptSuggestion = (scanId) => {
+    const suggestion = suggestions[scanId];
+    if (suggestion?.status !== 'unique' || !suggestion.ticket) return;
+    updateDraft(scanId, { ticketId: suggestion.ticket.ticket_id });
+  };
+
   const openFinalize = () => {
+    if (!canFinalize) return;
     setFinalizeError('');
     setFinalizeOpen(true);
   };
@@ -1800,51 +2480,129 @@ export default function ShipyardInboundStage2() {
                     />
                   ) : (
                     <>
-                      {batchOpen && preview.unassigned.length > 0 && (
-                        <div
-                          className="shipyard-notice shipyard-notice-warning"
-                          data-testid="inbound-stage2-finalize-blocked"
-                        >
-                          {t('shipyardInboundStage2.finalize.blockedUnassigned')}
-                        </div>
+                      {batchOpen && (
+                        (unsavedCount > 0
+                          || preview.unassigned.length > 0
+                          || preview.missingTicket.length > 0
+                          || preview.activeCount === 0) && (
+                          <div
+                            className="inbound-finalize-blockers"
+                            data-testid="inbound-stage2-finalize-blocked"
+                          >
+                            {unsavedCount > 0 && (
+                              <div
+                                className="shipyard-notice shipyard-notice-warning"
+                                data-testid="inbound-stage2-unsaved"
+                              >
+                                {t('shipyardInboundStage2.finalize.blockedUnsaved', {
+                                  count: unsavedCount,
+                                })}
+                              </div>
+                            )}
+                            {preview.unassigned.length > 0 && (
+                              <div className="shipyard-notice shipyard-notice-warning">
+                                {t('shipyardInboundStage2.finalize.blockedUnassigned')}
+                              </div>
+                            )}
+                            {preview.missingTicket.length > 0 && (
+                              <div className="shipyard-notice shipyard-notice-warning">
+                                {t('shipyardInboundStage2.finalize.blockedMissingTicket')}
+                              </div>
+                            )}
+                            {preview.activeCount === 0 && (
+                              <div className="shipyard-notice shipyard-notice-warning">
+                                {t('shipyardInboundStage2.finalize.blockedEmpty')}
+                              </div>
+                            )}
+                          </div>
+                        )
                       )}
-                      {batchOpen && preview.activeCount === 0 && (
-                        <div
-                          className="shipyard-notice shipyard-notice-warning"
-                          data-testid="inbound-stage2-finalize-blocked"
-                        >
-                          {t('shipyardInboundStage2.finalize.blockedEmpty')}
-                        </div>
+                      {editableScans.length > 0 && (
+                        <BatchToolbar
+                          selectedCount={selectedEditableIds.length}
+                          dirtyCount={unsavedCount}
+                          editableCount={editableScans.length}
+                          candidates={candidates}
+                          toolbar={batchToolbar}
+                          savingAll={savingAll}
+                          suggestionLoading={suggestionLoading}
+                          onToolbarChange={updateToolbar}
+                          onApply={applyBatch}
+                          onSaveAll={handleSaveAll}
+                          onGenerateSuggestions={generateSuggestions}
+                          t={t}
+                        />
                       )}
-                      <div className="shipyard-section-heading">
+                      <div className="shipyard-section-heading inbound-pallet-heading">
                         <div>
                           <h3>{t('shipyardInboundStage2.sections.pallets')}</h3>
                         </div>
+                        {editableScans.length > 0 && (
+                          <label className="inbound-pallet-select-all">
+                            <input
+                              type="checkbox"
+                              checked={allSelected}
+                              disabled={savingAll}
+                              aria-label={t('shipyardInboundStage2.scan.selectAll')}
+                              onChange={toggleSelectAll}
+                            />
+                            <span>{t('shipyardInboundStage2.scan.selectAll')}</span>
+                          </label>
+                        )}
                       </div>
                       {scans.length === 0 ? (
                         <div className="inbound-empty">
                           {t('shipyardInboundStage2.detail.noScans')}
                         </div>
                       ) : (
-                        scans.map((scan) => (
-                          <ScanPalletCard
-                            key={`${scan.scan_id}-${scan.allocation_type || ''}-${scan.ticket_id || ''}-${scan.quality_status || ''}-${scan.actual_quantity ?? ''}-${scan.physical_bin_id ?? ''}-${scan.quality_reason || ''}-${scan.note || ''}`}
-                            scan={scan}
-                            batchId={selectedBatchId}
-                            candidates={candidates}
-                            candidatesError={candidatesError}
-                            aliases={aliases}
-                            hasManifest={Boolean(selectedBatch.manifest_id)}
-                            bins={bins}
-                            binsError={binsError}
-                            canWrite={canWrite}
-                            batchOpen={batchOpen}
-                            finalized={finalized}
-                            saving={savingScanId === scan.scan_id}
-                            onSave={handleSave}
-                            t={t}
-                          />
-                        ))
+                        <div
+                          className="inbound-pallet-table"
+                          data-testid="inbound-stage2-pallet-table"
+                        >
+                          <div className="inbound-pallet-header" aria-hidden="true">
+                            <span />
+                            <span>{t('shipyardInboundStage2.scan.columns.pallet')}</span>
+                            <span>{t('shipyardInboundStage2.scan.columns.quantity')}</span>
+                            <span>{t('shipyardInboundStage2.scan.columns.quality')}</span>
+                            <span>{t('shipyardInboundStage2.scan.columns.location')}</span>
+                            <span>{t('shipyardInboundStage2.scan.columns.ticket')}</span>
+                            <span>{t('shipyardInboundStage2.scan.columns.outcome')}</span>
+                            <span />
+                          </div>
+                          {scans.map((scan) => {
+                            const scanId = scan.scan_id;
+                            const draft = drafts[scanId] || scanDraft(scan);
+                            return (
+                              <ScanPalletRow
+                                key={scanId}
+                                scan={scan}
+                                draft={draft}
+                                batchId={selectedBatchId}
+                                candidates={candidates}
+                                candidatesError={candidatesError}
+                                scanCandidateEntry={scanCandidates[scanId]}
+                                aliases={aliases}
+                                hasManifest={hasManifest}
+                                bins={bins}
+                                binsError={binsError}
+                                canWrite={canWrite}
+                                batchOpen={batchOpen}
+                                finalized={finalized}
+                                selected={selectedScanIds.includes(scanId)}
+                                expanded={expandedScanId === scanId}
+                                saving={savingIds.includes(scanId)}
+                                error={rowErrors[scanId] || ''}
+                                suggestion={suggestions[scanId]}
+                                onToggleExpand={toggleExpand}
+                                onToggleSelect={toggleSelect}
+                                onChange={updateDraft}
+                                onSave={handleSave}
+                                onAdoptSuggestion={adoptSuggestion}
+                                t={t}
+                              />
+                            );
+                          })}
+                        </div>
                       )}
                     </>
                   )}

@@ -360,6 +360,7 @@ function installMocks({
   bins = BINS,
   detail = detailOf([SCAN_A, SCAN_B]),
   candidates = CANDIDATES,
+  scanCandidates = {},
 } = {}) {
   api.get.mockImplementation((url) => {
     if (url === BATCHES_URL) return okJson({ batches });
@@ -372,8 +373,27 @@ function installMocks({
       candidates,
       total: candidates.length,
     });
+    if (url.startsWith(`${CANDIDATES_URL}?scan_id=`)) {
+      const scanId = url.split('scan_id=')[1];
+      const list = scanCandidates[scanId] ?? candidates;
+      return okJson({
+        batch_id: BATCH_ID,
+        scan_id: scanId,
+        candidates: list,
+        total: list.length,
+      });
+    }
     return okJson({});
   });
+}
+
+async function expandScan(scanId) {
+  const card = screen.getByTestId(`inbound-stage2-scan-${scanId}`);
+  await act(async () => {
+    fireEvent.click(within(card).getByRole('button', { name: '展开' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  return card;
 }
 
 function renderPage() {
@@ -384,10 +404,10 @@ function renderPage() {
   );
 }
 
-async function openBatch() {
+async function openBatch(scanId = '55555555-5555-5555-5555-555555555551') {
   const batchCard = await screen.findByTestId(`inbound-stage2-batch-${BATCH_ID}`);
   fireEvent.click(batchCard);
-  await screen.findByTestId('inbound-stage2-scan-55555555-5555-5555-5555-555555555551');
+  await screen.findByTestId(`inbound-stage2-scan-${scanId}`);
 }
 
 beforeEach(() => {
@@ -417,21 +437,27 @@ describe('F104 入库分配/确认（阶段 2）', () => {
     const card = await screen.findByTestId(
       'inbound-stage2-scan-55555555-5555-5555-5555-555555555551',
     );
+    expect(card).toHaveTextContent('1-1');
     expect(card).toHaveTextContent('舷梯支架 / S-1');
+    expect(card).toHaveTextContent('合格入账');
+    expect(card).toHaveTextContent('已保存');
+    expect(card).toHaveTextContent('T-104-001');
+    const photo = within(card).getByRole('link', { name: /吊牌照片/ });
+    expect(photo).toHaveAttribute('href', '/api/shipyard/photos/photo-1');
+    expect(within(card).getByRole('img')).toHaveAttribute('src', '/api/shipyard/photos/photo-1');
+
+    fireEvent.click(within(card).getByRole('button', { name: '展开' }));
     expect(card).toHaveTextContent('OCR 后缀 1-1');
     expect(card).toHaveTextContent('实际件数：6');
     expect(card).toHaveTextContent('当前库位：A区 / A-01');
-    expect(card).toHaveTextContent('票号');
-    expect(card).toHaveTextContent('T-104-001');
     expect(card).toHaveTextContent('物料编码');
     expect(card).toHaveTextContent('MAT-A');
     expect(card).toHaveTextContent('批次');
     expect(card).toHaveTextContent('B-104');
-    const photo = within(card).getByRole('link', { name: /查看照片/ });
-    expect(photo).toHaveAttribute('href', '/api/shipyard/photos/photo-1');
-    expect(within(card).getByRole('img')).toHaveAttribute('src', '/api/shipyard/photos/photo-1');
+    const fullPhoto = within(card).getByRole('link', { name: /查看照片/ });
+    expect(fullPhoto).toHaveAttribute('href', '/api/shipyard/photos/photo-1');
 
-    const radios = within(card).getAllByRole('radio');
+    const radios = await within(card).findAllByRole('radio');
     expect(radios).toHaveLength(2);
     expect(radios[0]).toBeChecked();
     expect(radios[1]).not.toBeChecked();
@@ -446,7 +472,9 @@ describe('F104 入库分配/确认（阶段 2）', () => {
       'inbound-stage2-scan-55555555-5555-5555-5555-555555555552',
     );
     expect(second).toHaveTextContent('未分类');
-    expect(within(second).getByLabelText('分类')).toHaveValue('');
+    expect(within(second).queryByLabelText('处理方式')).toBeNull();
+    await expandScan(SCAN_B.scan_id);
+    expect(within(second).getByLabelText('处理方式')).toHaveValue('');
     expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
     expect(screen.getByTestId('inbound-stage2-finalize-blocked')).toHaveTextContent(
       '存在未分类托盘',
@@ -486,11 +514,11 @@ describe('F104 入库分配/确认（阶段 2）', () => {
     renderPage();
     await openBatch();
 
-    const second = screen.getByTestId(`inbound-stage2-scan-${SCAN_B.scan_id}`);
-    fireEvent.change(within(second).getByLabelText('分类'), {
+    const second = await expandScan(SCAN_B.scan_id);
+    fireEvent.change(within(second).getByLabelText('处理方式'), {
       target: { value: 'NORMAL' },
     });
-    const radios = within(second).getAllByRole('radio');
+    const radios = await within(second).findAllByRole('radio');
     fireEvent.click(radios[1]);
     fireEvent.change(within(second).getByLabelText('实际件数'), {
       target: { value: '5' },
@@ -498,7 +526,7 @@ describe('F104 入库分配/确认（阶段 2）', () => {
     fireEvent.click(within(second).getByRole('button', { name: '保存归属与分类' }));
 
     expect(within(second).getByRole('alert')).toHaveTextContent(
-      '修改实际件数时请填写修改原因 → 补充原因后再保存。',
+      '修改质量或实际件数时请填写修改原因 → 补充原因后再保存。',
     );
     expect(api.put).not.toHaveBeenCalled();
 
@@ -577,7 +605,7 @@ describe('F104 入库分配/确认（阶段 2）', () => {
     expect(preview).toHaveTextContent('T-104-001');
     expect(preview).toHaveTextContent('T-104-002');
     expect(preview).toHaveTextContent('本批托盘');
-    expect(preview).toHaveTextContent('不合格（1）');
+    expect(preview).toHaveTextContent('不合格异常（1）');
     expect(preview).toHaveTextContent('超收（1）');
     expect(preview).toHaveTextContent('无票（1）');
     expect(preview).toHaveTextContent('缺件（1）');
@@ -654,12 +682,19 @@ describe('F104 入库分配/确认（阶段 2）', () => {
     renderPage();
     await openBatch();
 
-    const first = screen.getByTestId(`inbound-stage2-scan-${SCAN_A.scan_id}`);
+    const first = await expandScan(SCAN_A.scan_id);
     api.put.mockImplementationOnce(() => errorJson('inbound_scan_state_conflict', 409));
+    fireEvent.change(within(first).getByLabelText('备注'), {
+      target: { value: '复核' },
+    });
     fireEvent.click(within(first).getByRole('button', { name: '保存归属与分类' }));
     expect(await within(first).findByRole('alert')).toHaveTextContent(
       '扫描托盘状态已变化，不能修改 → 刷新后重试。',
     );
+    fireEvent.change(within(first).getByLabelText('备注'), {
+      target: { value: '' },
+    });
+    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeEnabled();
 
     api.post.mockImplementationOnce(() => errorJson('inbound_batch_finalized', 409));
     fireEvent.click(screen.getByTestId('inbound-stage2-finalize-open'));
@@ -761,5 +796,292 @@ describe('F104 入库分配/确认（阶段 2）', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('inbound-stage2-scan-' + SCAN_A.scan_id)).toBeNull();
     expect(screen.queryByTestId('inbound-stage2-result')).toBeNull();
+  });
+});
+
+describe('F125 入库分配批次视图与批量操作', () => {
+  it('批量建议：唯一匹配才生成建议，多候选/无匹配不猜，采用前不改草稿', async () => {
+    const uniqueScan = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555561',
+      tag_suffix: '1-1',
+    });
+    const multipleScan = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555562',
+      tag_suffix: '2-2',
+    });
+    const noneScan = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555563',
+      tag_suffix: '3-3',
+    });
+    const scans = [uniqueScan, multipleScan, noneScan];
+    installMocks({
+      detail: detailOf(scans),
+      scanCandidates: {
+        [uniqueScan.scan_id]: [CANDIDATES[0]],
+        [multipleScan.scan_id]: CANDIDATES,
+        [noneScan.scan_id]: [{
+          ...CANDIDATES[0],
+          match_fields: [],
+          match_score: 0,
+          is_match: false,
+        }],
+      },
+    });
+    renderPage();
+    await openBatch(uniqueScan.scan_id);
+
+    fireEvent.click(screen.getByTestId('inbound-stage2-generate-suggestions'));
+    await waitFor(() => {
+      const scanCandidateCalls = api.get.mock.calls.filter(
+        ([url]) => url.startsWith(`${CANDIDATES_URL}?scan_id=`),
+      );
+      expect(scanCandidateCalls).toHaveLength(3);
+    });
+
+    const uniqueRow = await expandScan(uniqueScan.scan_id);
+    expect(await within(uniqueRow).findByText(
+      '唯一匹配建议：T-104-001（仅一个候选票货匹配）',
+    )).toBeInTheDocument();
+    expect(uniqueRow).toHaveTextContent('未指定票货');
+    expect(screen.getByTestId('inbound-stage2-save-all')).toBeDisabled();
+    fireEvent.click(within(uniqueRow).getByTestId(
+      `inbound-stage2-adopt-${uniqueScan.scan_id}`,
+    ));
+    expect(uniqueRow).toHaveTextContent('T-104-001');
+    expect(screen.getByTestId('inbound-stage2-unsaved-count')).toHaveTextContent(
+      '有 1 项修改未保存',
+    );
+
+    const multipleRow = await expandScan(multipleScan.scan_id);
+    expect(await within(multipleRow).findByText(
+      '多个候选票货匹配（2）→ 不自动建议，请手动选择。',
+    )).toBeInTheDocument();
+    const noMatchRow = await expandScan(noneScan.scan_id);
+    expect(await within(noMatchRow).findByText(
+      '没有匹配的候选票货 → 不自动建议，请手动选择或标记无票。',
+    )).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('无清单批次不生成候选建议，提示标记无票', async () => {
+    const noManifestBatch = makeBatch({
+      manifest_id: null,
+      source: 'NO_TICKET',
+    });
+    installMocks({
+      batches: [noManifestBatch],
+      manifests: [],
+      detail: detailOf([SCAN_B], { manifest_id: null, source: 'NO_TICKET' }),
+      candidates: [],
+    });
+    renderPage();
+    await openBatch(SCAN_B.scan_id);
+    fireEvent.click(screen.getByTestId('inbound-stage2-generate-suggestions'));
+    const row = await expandScan(SCAN_B.scan_id);
+    expect(await within(row).findByText(
+      '无清单批次没有候选票货 → 不生成建议，标记无票后最终入账。',
+    )).toBeInTheDocument();
+    expect(api.get.mock.calls.some(
+      ([url]) => url.startsWith(`${CANDIDATES_URL}?scan_id=`),
+    )).toBe(false);
+  });
+
+  it('批量设置与保存全部：全选→批量处理方式/票货→保存全部→可最终入账', async () => {
+    const scanC = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555572',
+      tag_suffix: '3-3',
+      actual_quantity: 2,
+    });
+    const scans = [SCAN_B, scanC];
+    const updatedByScan = new Map();
+    api.put.mockImplementation((url, body) => {
+      const scanId = url.split('/scan-pallets/')[1].split('/assignment')[0];
+      const original = scans.find((scan) => scan.scan_id === scanId);
+      const updated = {
+        ...original,
+        allocation_type: body.allocation_type,
+        ticket_id: body.ticket_id,
+        quality_status: body.quality_status,
+        quality_reason: body.quality_reason,
+        actual_quantity: body.actual_quantity,
+        physical_bin_id: body.physical_bin_id,
+        note: body.note,
+        assignment_status: 'ASSIGNED',
+      };
+      updatedByScan.set(scanId, updated);
+      return okJson({ scan_pallet: updated });
+    });
+    installMocks({ detail: detailOf(scans) });
+    renderPage();
+    await openBatch(SCAN_B.scan_id);
+
+    fireEvent.click(screen.getByLabelText('全选'));
+    expect(screen.getByTestId('inbound-stage2-batch-toolbar')).toHaveTextContent(
+      '已选 2 托',
+    );
+    fireEvent.change(screen.getByLabelText('批量设置处理方式'), {
+      target: { value: 'NORMAL' },
+    });
+    fireEvent.change(screen.getByLabelText('批量设置票货'), {
+      target: { value: TICKET_A },
+    });
+    fireEvent.click(screen.getByTestId('inbound-stage2-batch-apply'));
+
+    expect(screen.getByTestId('inbound-stage2-unsaved')).toHaveTextContent(
+      '有 2 项修改未保存',
+    );
+    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
+    expect(screen.getByTestId('inbound-stage2-save-all')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('inbound-stage2-save-all'));
+
+    expect(await screen.findByText('已保存 2 托修改。')).toBeInTheDocument();
+    expect(api.put).toHaveBeenCalledTimes(2);
+    expect(api.put.mock.calls.map(([url]) => url)).toEqual([
+      `/shipyard/inbound/receipt-batches/${BATCH_ID}/scan-pallets/${SCAN_B.scan_id}/assignment`,
+      `/shipyard/inbound/receipt-batches/${BATCH_ID}/scan-pallets/${scanC.scan_id}/assignment`,
+    ]);
+    expect(api.put.mock.calls[0][1]).toEqual({
+      allocation_type: 'NORMAL',
+      ticket_id: TICKET_A,
+      quality_status: 'QUALIFIED',
+      quality_reason: null,
+      actual_quantity: 4,
+      physical_bin_id: 10,
+      note: null,
+      change_reason: null,
+    });
+    expect(updatedByScan.get(scanC.scan_id).allocation_type).toBe('NORMAL');
+    expect(screen.queryByTestId('inbound-stage2-unsaved')).toBeNull();
+    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeEnabled();
+    expect(screen.getByTestId(`inbound-stage2-scan-${SCAN_B.scan_id}`)).toHaveTextContent(
+      '已保存',
+    );
+  });
+
+  it('保存全部部分失败：成功行更新，失败行保留未保存并标出错误', async () => {
+    const scanC = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555573',
+      tag_suffix: '3-3',
+      actual_quantity: 2,
+    });
+    const scans = [SCAN_B, scanC];
+    api.put.mockImplementation((url, body) => {
+      const scanId = url.split('/scan-pallets/')[1].split('/assignment')[0];
+      if (scanId === scanC.scan_id) {
+        return errorJson('inbound_scan_state_conflict', 409);
+      }
+      const original = scans.find((scan) => scan.scan_id === scanId);
+      return okJson({
+        scan_pallet: {
+          ...original,
+          allocation_type: body.allocation_type,
+          ticket_id: body.ticket_id,
+          assignment_status: 'ASSIGNED',
+        },
+      });
+    });
+    installMocks({ detail: detailOf(scans) });
+    renderPage();
+    await openBatch(SCAN_B.scan_id);
+
+    fireEvent.click(screen.getByLabelText('全选'));
+    fireEvent.change(screen.getByLabelText('批量设置处理方式'), {
+      target: { value: 'NORMAL' },
+    });
+    fireEvent.change(screen.getByLabelText('批量设置票货'), {
+      target: { value: TICKET_A },
+    });
+    fireEvent.click(screen.getByTestId('inbound-stage2-batch-apply'));
+    fireEvent.click(screen.getByTestId('inbound-stage2-save-all'));
+
+    expect(await screen.findByText(
+      '已保存 1 托，1 托保存失败并保留未保存。',
+    )).toBeInTheDocument();
+    const failedRow = screen.getByTestId(`inbound-stage2-scan-${scanC.scan_id}`);
+    expect(failedRow).toHaveTextContent('保存失败');
+    const savedRow = screen.getByTestId(`inbound-stage2-scan-${SCAN_B.scan_id}`);
+    expect(savedRow).toHaveTextContent('已保存');
+    await expandScan(scanC.scan_id);
+    expect(within(failedRow).getByRole('alert')).toHaveTextContent(
+      '扫描托盘状态已变化，不能修改 → 刷新后重试。',
+    );
+    expect(screen.getByTestId('inbound-stage2-unsaved-count')).toHaveTextContent(
+      '有 1 项修改未保存',
+    );
+    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
+    expect(screen.getByTestId('inbound-stage2-save-all')).toBeEnabled();
+  });
+
+  it('质量不合格最终结果为不合格异常，改判质量需原因且不覆盖阶段1质量', async () => {
+    const unqualified = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555581',
+      tag_suffix: '4-4',
+      actual_quantity: 4,
+      allocation_type: 'NORMAL',
+      ticket_id: TICKET_A,
+      assignment_status: 'ASSIGNED',
+      quality_status: 'UNQUALIFIED',
+      quality_reason: '变形',
+    });
+    installMocks({ detail: detailOf([unqualified]) });
+    renderPage();
+    await openBatch(unqualified.scan_id);
+
+    const row = screen.getByTestId(`inbound-stage2-scan-${unqualified.scan_id}`);
+    expect(row).toHaveTextContent('不合格异常');
+    expect(row).not.toHaveTextContent('合格入账');
+    expect(row).toHaveTextContent('变形');
+    const expanded = await expandScan(unqualified.scan_id);
+    expect(within(expanded).getByLabelText('处理方式')).toHaveDisplayValue('正常处理');
+    expect(within(expanded).getByLabelText('质量')).toHaveValue('UNQUALIFIED');
+
+    fireEvent.change(within(expanded).getByLabelText('质量'), {
+      target: { value: 'QUALIFIED' },
+    });
+    expect(row).toHaveTextContent('改判：合格（未保存）');
+    fireEvent.click(within(expanded).getByRole('button', { name: '保存归属与分类' }));
+    expect(within(expanded).getByRole('alert')).toHaveTextContent(
+      '修改质量或实际件数时请填写修改原因 → 补充原因后再保存。',
+    );
+    expect(api.put).not.toHaveBeenCalled();
+
+    fireEvent.change(within(expanded).getByLabelText('质量'), {
+      target: { value: 'UNQUALIFIED' },
+    });
+    expect(row).toHaveTextContent('不合格异常');
+    fireEvent.click(screen.getByTestId('inbound-stage2-finalize-open'));
+    const modal = await screen.findByRole('dialog');
+    expect(within(modal).getByTestId('inbound-stage2-preview')).toHaveTextContent(
+      '不合格异常（1）',
+    );
+    expect(within(modal).getByTestId('inbound-stage2-preview')).not.toHaveTextContent(
+      '合格入账',
+    );
+  });
+
+  it('最终入账门槛：缺票货与未保存修改都会阻止最终入账', async () => {
+    const missingTicket = makeScan({
+      scan_id: '55555555-5555-5555-5555-555555555591',
+      tag_suffix: '7-7',
+      allocation_type: 'NORMAL',
+      ticket_id: null,
+      assignment_status: 'UNASSIGNED',
+    });
+    installMocks({ detail: detailOf([missingTicket]) });
+    renderPage();
+    await openBatch(missingTicket.scan_id);
+
+    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
+    expect(screen.getByTestId('inbound-stage2-finalize-blocked')).toHaveTextContent(
+      '存在缺票货的托盘',
+    );
+    const row = await expandScan(missingTicket.scan_id);
+    const radios = await within(row).findAllByRole('radio');
+    fireEvent.click(radios[0]);
+    expect(row).toHaveTextContent('未保存');
+    expect(screen.getByTestId('inbound-stage2-finalize-blocked')).toHaveTextContent(
+      '修改未保存',
+    );
+    expect(screen.getByTestId('inbound-stage2-finalize-open')).toBeDisabled();
   });
 });

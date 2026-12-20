@@ -3474,8 +3474,8 @@
     "warehouseRequired": "请先在顶部选择仓库 → 选择仓库后查看待处理批次。",
     "refresh": "刷新",
     "sections": {
-      "batches": "待处理扫描批次",
-      "pallets": "扫描托盘与分配",
+      "batches": "扫描批次",
+      "pallets": "批次托盘",
       "result": "最终入账结果"
     },
     "batches": {
@@ -3545,13 +3545,13 @@
       "photoAlt": "托盘 {{suffix}} 的吊牌照片",
       "photo": "查看照片",
       "noPhoto": "无照片",
-      "allocation": "分类",
-      "allocationPlaceholder": "请选择分类",
+      "allocation": "处理方式",
+      "allocationPlaceholder": "请选择处理方式",
       "allocationOptions": {
         "UNASSIGNED": "未分类",
-        "NORMAL": "合格入账",
-        "OVER": "超收",
-        "NO_TICKET": "无票"
+        "NORMAL": "正常处理",
+        "OVER": "超收处理",
+        "NO_TICKET": "无票处理"
       },
       "qualityOptions": {
         "QUALIFIED": "合格",
@@ -3561,8 +3561,8 @@
       "binDefault": "跟随票货默认库位",
       "noBinOptions": "当前仓库没有可用库位 → 可留空或先维护库位。",
       "changeReason": "修改原因",
-      "changeReasonPlaceholder": "修改实际件数时必填",
-      "candidateTitle": "候选票货（按特征显示，不自动选择）",
+      "changeReasonPlaceholder": "修改质量或实际件数时必填",
+      "candidateTitle": "候选票货（按特征匹配，不自动选择）",
       "selectedCandidate": "已选票货 {{ticketNo}}（计划 {{quantity}}）",
       "save": "保存归属与分类",
       "saving": "保存中…",
@@ -3581,10 +3581,40 @@
       "allocationRequired": "请选择分类 → 选择后再保存。",
       "ticketRequired": "NORMAL/OVER 分类必须选择票货 → 选择票货后再保存。",
       "quantityInvalid": "实际件数必须是大于 0 的整数 → 修改后再保存。",
-      "reasonRequired": "修改实际件数时请填写修改原因 → 补充原因后再保存。",
+      "reasonRequired": "修改质量或实际件数时请填写修改原因 → 补充原因后再保存。",
       "readOnly": "当前角色只读，不能修改阶段 2。",
       "statusVoid": "扫描托盘已作废，不能修改。",
-      "finalizedReadOnly": "批次已最终入账，结果只读。"
+      "finalizedReadOnly": "批次已最终入账，结果只读。",
+      "outcomeOptions": {
+        "NORMAL": "合格入账",
+        "UNQUALIFIED": "不合格异常",
+        "OVER": "超收",
+        "NO_TICKET": "无票",
+        "UNASSIGNED": "未分类"
+      },
+      "columns": {
+        "pallet": "托盘 / 后缀",
+        "quantity": "实际件数",
+        "quality": "阶段1质量",
+        "location": "当前库位",
+        "ticket": "票货",
+        "outcome": "最终结果 / 保存"
+      },
+      "rowState": {
+        "saved": "已保存",
+        "dirty": "未保存",
+        "saving": "保存中…",
+        "failed": "保存失败"
+      },
+      "selectAll": "全选",
+      "selectRow": "选择托盘 {{suffix}}",
+      "expand": "展开",
+      "collapse": "收起",
+      "quantitySaved": "原 {{quantity}}",
+      "qualityUnsaved": "改判：{{quality}}（未保存）",
+      "binUnsaved": "改库位（未保存）",
+      "ticketUnsaved": "未保存",
+      "candidatesLoading": "正在读取候选票货…"
     },
     "finalize": {
       "open": "最终入账…",
@@ -3604,7 +3634,7 @@
       "noShortage": "无预计缺件",
       "palletLine": "{{heading}} · 后缀 {{suffix}} · {{quantity}} 件 · {{outcome}}",
       "exceptionLine": "{{heading}} · 后缀 {{suffix}} · {{quantity}} 件 · {{outcome}}",
-      "unqualified": "不合格",
+      "unqualified": "不合格异常",
       "over": "超收",
       "noTicket": "无票",
       "shortage": "缺件",
@@ -3614,11 +3644,13 @@
       "exceptionSummary": "异常 {{count}} 托",
       "outcomes": {
         "NORMAL": "合格入账",
-        "UNQUALIFIED": "不合格",
+        "UNQUALIFIED": "不合格异常",
         "OVER": "超收",
         "NO_TICKET": "无票",
         "UNASSIGNED": "未分类"
-      }
+      },
+      "blockedMissingTicket": "存在缺票货的托盘 → 先选择票货或改为无票处理，再最终入账。",
+      "blockedUnsaved": "有 {{count}} 项修改未保存 → 请先保存全部（或重新加载批次放弃修改）后再最终入账。"
     },
     "result": {
       "missing": "已最终入账但没有结果快照 → 刷新页面或联系管理员。",
@@ -3633,7 +3665,7 @@
       "exceptionTypes": {
         "SHORTAGE": "缺件",
         "OVER": "超收",
-        "UNQUALIFIED": "不合格",
+        "UNQUALIFIED": "不合格异常",
         "NO_TICKET": "无票"
       },
       "exceptionStatus": {
@@ -3674,6 +3706,37 @@
       "ticketState": "票货状态已变化，不能分配 → 刷新后重试。",
       "warehouse": "仓库不存在或已停用 → 选择其他仓库。",
       "roleForbidden": "当前角色无权执行阶段 2 操作 → 联系管理员。"
+    },
+    "batch": {
+      "title": "批量操作",
+      "selected": "已选 {{count}} 托",
+      "unsaved": "有 {{count}} 项修改未保存",
+      "quality": "批量设置质量",
+      "allocation": "批量设置处理方式",
+      "ticket": "批量设置票货",
+      "changeReason": "批量修改原因",
+      "changeReasonPlaceholder": "修改质量/件数时随批量保存",
+      "unchanged": "不变",
+      "apply": "应用到选中",
+      "saveAll": "保存全部（{{count}}）",
+      "savingAll": "正在保存…",
+      "savedAll": "已保存 {{count}} 托修改。",
+      "savedSome": "已保存 {{success}} 托，{{failed}} 托保存失败并保留未保存。",
+      "applyHint": "先勾选托盘，再批量设置并应用。"
+    },
+    "suggestion": {
+      "generate": "生成建议",
+      "generating": "生成建议中…",
+      "title": "票货建议",
+      "unique": "唯一匹配建议：{{ticketNo}}（仅一个候选票货匹配）",
+      "adopt": "采用建议",
+      "adopted": "已采用",
+      "multiple": "多个候选票货匹配（{{count}}）→ 不自动建议，请手动选择。",
+      "none": "没有匹配的候选票货 → 不自动建议，请手动选择或标记无票。",
+      "noManifest": "无清单批次没有候选票货 → 不生成建议，标记无票后最终入账。",
+      "error": "生成建议失败 → 检查网络后重试。",
+      "notGenerated": "尚未生成建议 → 点击“生成建议”，由系统按阶段1特征核对候选票货。",
+      "tag": "有建议票货"
     }
   },
   "shipyardInboundExceptions": {
