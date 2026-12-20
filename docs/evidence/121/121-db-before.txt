@@ -1,0 +1,20 @@
+command: docker exec sentry-db psql -U sentry -d sentry -Atc <read-only counts>
+note: sentry reset by plan session per STATUS; business tables empty before F121 seed
+audit_log=329
+bindings=17
+cargo_tickets=0
+inbound_exceptions=0
+inbound_lines=0
+inbound_manifests=0
+in_stock_tickets=0
+loaded_orders=0
+outbound_orders=0
+outbound_tasks=0
+pallet_units=0
+photos=0
+receipt_batches=0
+receipts=0
+scan_pallets=0
+stock_ledger=0
+users=9
+zone_mappings=14

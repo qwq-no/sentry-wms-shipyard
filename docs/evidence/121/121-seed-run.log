@@ -1,0 +1,329 @@
+command: node admin/e2e/seed-demo-data.mjs --confirm
+SEED_TARGET=http://127.0.0.1:8090
+SEED_BIN=3 A-01-01 (PICKING)
+SEEDED_BATCH manifest=DEMO-IN-01 batch=4e32d180-96d5-48f4-8170-b2bff5f3888b tickets=4
+SEEDED_BATCH manifest=DEMO-IN-02 batch=eb134f0d-34e4-4c92-9bff-6e99c7cd4942 tickets=3
+SEEDED_BATCH manifest=DEMO-IN-03 batch=21ef7a23-0648-42c9-8f20-2f811ac6ee80 tickets=3
+SEEDED_BATCH manifest=DEMO-IN-04 batch=7ec396f1-d3dc-42e7-9ebc-c0f46f8068b0 tickets=3
+SEEDED_LOADED order=9773d8d7-bd05-4619-a604-989177d4c964 orderNo=OUT-20261220-101133-427FCE ticket=SY-20261220-34FADA45D363
+SEEDED_PENDING batch=2ac0899b-a37b-413e-b1dc-a24e91ce119b manifest=DEMO-IN-PENDING-01 scan=4692733e-357a-4e7c-b180-5672bc4cba70
+SEEDED_EXCEPTION exception=b0368ae2-4a31-4900-ae7f-31c196352ff3 type=NO_TICKET
+=== SEED_SUMMARY_JSON_BEGIN ===
+{
+  "baseUrl": "http://127.0.0.1:8090",
+  "seedPrefix": "DEMO-",
+  "seedDate": "2026-12-20",
+  "bin": 3,
+  "stockBatches": [
+    {
+      "manifestNo": "DEMO-IN-01",
+      "manifestId": "1192059b-5464-45f7-b969-75979dce75e5",
+      "batchId": "4e32d180-96d5-48f4-8170-b2bff5f3888b",
+      "deliveryNoteNo": "DEMO-DN-01",
+      "tickets": [
+        {
+          "ticketId": "0216034a-e0d4-4596-8a25-87389d6552e6",
+          "ticketNo": "SY-20261220-E272B6CF692F",
+          "materialCode": "DEMO-MAT-01",
+          "shipNo": "H9909",
+          "quantity": 12,
+          "suffix": "1-1",
+          "scanId": "3c832ad8-641d-4d08-bc80-35b77497937e"
+        },
+        {
+          "ticketId": "c3e666ff-edd2-4725-bc5a-004d9952e335",
+          "ticketNo": "SY-20261220-38915E5F04CA",
+          "materialCode": "DEMO-MAT-02",
+          "shipNo": "H9909",
+          "quantity": 14,
+          "suffix": "2-1",
+          "scanId": "fbc080d5-9f52-49fc-8677-e0370d290e0c"
+        },
+        {
+          "ticketId": "c0a63356-663b-4691-80d7-a7e2afc0b653",
+          "ticketNo": "SY-20261220-240BDA029950",
+          "materialCode": "DEMO-MAT-03",
+          "shipNo": "H9909",
+          "quantity": 10,
+          "suffix": "3-1",
+          "scanId": "bb89bb2d-2c92-44d2-b4b0-902d7689e6c1"
+        },
+        {
+          "ticketId": "f97fc4a5-2cd8-4aa0-8c74-0f94333a62ca",
+          "ticketNo": "SY-20261220-BF54A5A4827C",
+          "materialCode": "DEMO-MAT-04",
+          "shipNo": "H9909",
+          "quantity": 12,
+          "suffix": "4-1",
+          "scanId": "d0ace1dd-f410-4dc5-84d5-86ee1b360b1d"
+        }
+      ]
+    },
+    {
+      "manifestNo": "DEMO-IN-02",
+      "manifestId": "7453f851-b53a-43e4-9ef8-374487fce0b0",
+      "batchId": "eb134f0d-34e4-4c92-9bff-6e99c7cd4942",
+      "deliveryNoteNo": "DEMO-DN-02",
+      "tickets": [
+        {
+          "ticketId": "659a5644-36af-44d2-b862-39508457c732",
+          "ticketNo": "SY-20261220-8364D4F1BDB0",
+          "materialCode": "DEMO-MAT-05",
+          "shipNo": "H9910",
+          "quantity": 14,
+          "suffix": "1-1",
+          "scanId": "caba2fc2-3560-4f31-b1dc-3339313ab391"
+        },
+        {
+          "ticketId": "1cc39e5d-a112-4984-83d1-29d6a529de3c",
+          "ticketNo": "SY-20261220-726DC5A61897",
+          "materialCode": "DEMO-MAT-06",
+          "shipNo": "H9910",
+          "quantity": 10,
+          "suffix": "2-1",
+          "scanId": "0296b5f8-e58b-47ad-8d4b-a503e24e1ac5"
+        },
+        {
+          "ticketId": "207a2892-c78c-4000-9348-78d844d93553",
+          "ticketNo": "SY-20261220-FFDBC7393A40",
+          "materialCode": "DEMO-MAT-07",
+          "shipNo": "H9910",
+          "quantity": 12,
+          "suffix": "3-1",
+          "scanId": "87d24450-51c9-4e8e-8055-88f5a25cac92"
+        }
+      ]
+    },
+    {
+      "manifestNo": "DEMO-IN-03",
+      "manifestId": "77b4ba0d-67f3-4012-a4ef-ebc5a1308404",
+      "batchId": "21ef7a23-0648-42c9-8f20-2f811ac6ee80",
+      "deliveryNoteNo": "DEMO-DN-03",
+      "tickets": [
+        {
+          "ticketId": "67ff854a-b389-405b-a8b1-d5e05543e15c",
+          "ticketNo": "SY-20261220-390010051774",
+          "materialCode": "DEMO-MAT-08",
+          "shipNo": "H9911",
+          "quantity": 14,
+          "suffix": "1-1",
+          "scanId": "c30b6deb-52af-424d-90a9-5a6cba168383"
+        },
+        {
+          "ticketId": "8ba5c4cf-e1e8-4d16-bf86-c137462e5111",
+          "ticketNo": "SY-20261220-2EE405BDCC1F",
+          "materialCode": "DEMO-MAT-09",
+          "shipNo": "H9911",
+          "quantity": 10,
+          "suffix": "2-1",
+          "scanId": "a6994c2b-e21a-4dee-b4fd-4dbd37212603"
+        },
+        {
+          "ticketId": "4d3c0bee-d4b5-4bf8-bf3d-646ada91b932",
+          "ticketNo": "SY-20261220-63F816F44D0A",
+          "materialCode": "DEMO-MAT-10",
+          "shipNo": "H9911",
+          "quantity": 12,
+          "suffix": "3-1",
+          "scanId": "4a0296e9-d760-41a9-9b32-9c97eed4688c"
+        }
+      ]
+    },
+    {
+      "manifestNo": "DEMO-IN-04",
+      "manifestId": "d2fd7e61-4104-4466-a3eb-cec486e381a6",
+      "batchId": "7ec396f1-d3dc-42e7-9ebc-c0f46f8068b0",
+      "deliveryNoteNo": "DEMO-DN-04",
+      "tickets": [
+        {
+          "ticketId": "1d6e21e6-e0d3-4964-ab83-81ca00904215",
+          "ticketNo": "SY-20261220-F4B0AA43F0CF",
+          "materialCode": "DEMO-MAT-11",
+          "shipNo": "H3965517",
+          "quantity": 14,
+          "suffix": "1-1",
+          "scanId": "6dfb1f5e-4021-4b20-975f-9fca724d28a7"
+        },
+        {
+          "ticketId": "729e1a25-4166-40d5-92b4-109f5391caec",
+          "ticketNo": "SY-20261220-D07253C8975C",
+          "materialCode": "DEMO-MAT-12",
+          "shipNo": "H3965517",
+          "quantity": 10,
+          "suffix": "2-1",
+          "scanId": "f9fb815c-02e1-4954-8eef-62cbbd3f95a6"
+        },
+        {
+          "ticketId": "fef0bd9c-f2c2-46a3-9692-ff162742e2b7",
+          "ticketNo": "SY-20261220-34FADA45D363",
+          "materialCode": "DEMO-MAT-13",
+          "shipNo": "H3965517",
+          "quantity": 12,
+          "suffix": "3-1",
+          "scanId": "63f66d62-8230-47c3-b134-37bd4ca642e5"
+        }
+      ]
+    }
+  ],
+  "loadedOrder": {
+    "orderId": "9773d8d7-bd05-4619-a604-989177d4c964",
+    "orderNo": "OUT-20261220-101133-427FCE",
+    "taskId": "939c1b2d-47c0-4f71-9b81-3623e7627978",
+    "ticketId": "fef0bd9c-f2c2-46a3-9692-ff162742e2b7",
+    "ticketNo": "SY-20261220-34FADA45D363",
+    "orderStatus": "LOADED",
+    "ticketStatus": "OUTBOUND"
+  },
+  "pendingBatch": {
+    "manifestNo": "DEMO-IN-PENDING-01",
+    "manifestId": "6454bb2e-d76d-4214-81fa-e354f6ee1ee8",
+    "batchId": "2ac0899b-a37b-413e-b1dc-a24e91ce119b",
+    "deliveryNoteNo": "DEMO-DN-PENDING-01",
+    "ticketId": "fd0a65c5-1c01-49b4-90f5-56e9c6e82223",
+    "ticketNo": "SY-20261220-F8BEA4707A65",
+    "scanId": "4692733e-357a-4e7c-b180-5672bc4cba70",
+    "ticketStatus": "EXPECTED"
+  },
+  "openException": {
+    "exceptionId": "b0368ae2-4a31-4900-ae7f-31c196352ff3",
+    "exceptionType": "NO_TICKET",
+    "status": "OPEN"
+  },
+  "verification": {
+    "seededTickets": 13,
+    "seededInStockTickets": 12,
+    "seededInStockByShip": {
+      "H9909": 4,
+      "H9910": 3,
+      "H9911": 3,
+      "H3965517": 2
+    },
+    "allTickets": 14,
+    "allInStockTickets": 12,
+    "allLoadedOrders": 1,
+    "inStock": [
+      {
+        "ticketId": "0216034a-e0d4-4596-8a25-87389d6552e6",
+        "ticketNo": "SY-20261220-E272B6CF692F",
+        "materialCode": "DEMO-MAT-01",
+        "shipNo": "H9909",
+        "status": "IN_STOCK",
+        "onHandQuantity": 12,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "c3e666ff-edd2-4725-bc5a-004d9952e335",
+        "ticketNo": "SY-20261220-38915E5F04CA",
+        "materialCode": "DEMO-MAT-02",
+        "shipNo": "H9909",
+        "status": "IN_STOCK",
+        "onHandQuantity": 14,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "c0a63356-663b-4691-80d7-a7e2afc0b653",
+        "ticketNo": "SY-20261220-240BDA029950",
+        "materialCode": "DEMO-MAT-03",
+        "shipNo": "H9909",
+        "status": "IN_STOCK",
+        "onHandQuantity": 10,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "f97fc4a5-2cd8-4aa0-8c74-0f94333a62ca",
+        "ticketNo": "SY-20261220-BF54A5A4827C",
+        "materialCode": "DEMO-MAT-04",
+        "shipNo": "H9909",
+        "status": "IN_STOCK",
+        "onHandQuantity": 12,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "659a5644-36af-44d2-b862-39508457c732",
+        "ticketNo": "SY-20261220-8364D4F1BDB0",
+        "materialCode": "DEMO-MAT-05",
+        "shipNo": "H9910",
+        "status": "IN_STOCK",
+        "onHandQuantity": 14,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "1cc39e5d-a112-4984-83d1-29d6a529de3c",
+        "ticketNo": "SY-20261220-726DC5A61897",
+        "materialCode": "DEMO-MAT-06",
+        "shipNo": "H9910",
+        "status": "IN_STOCK",
+        "onHandQuantity": 10,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "207a2892-c78c-4000-9348-78d844d93553",
+        "ticketNo": "SY-20261220-FFDBC7393A40",
+        "materialCode": "DEMO-MAT-07",
+        "shipNo": "H9910",
+        "status": "IN_STOCK",
+        "onHandQuantity": 12,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "67ff854a-b389-405b-a8b1-d5e05543e15c",
+        "ticketNo": "SY-20261220-390010051774",
+        "materialCode": "DEMO-MAT-08",
+        "shipNo": "H9911",
+        "status": "IN_STOCK",
+        "onHandQuantity": 14,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "8ba5c4cf-e1e8-4d16-bf86-c137462e5111",
+        "ticketNo": "SY-20261220-2EE405BDCC1F",
+        "materialCode": "DEMO-MAT-09",
+        "shipNo": "H9911",
+        "status": "IN_STOCK",
+        "onHandQuantity": 10,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "4d3c0bee-d4b5-4bf8-bf3d-646ada91b932",
+        "ticketNo": "SY-20261220-63F816F44D0A",
+        "materialCode": "DEMO-MAT-10",
+        "shipNo": "H9911",
+        "status": "IN_STOCK",
+        "onHandQuantity": 12,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "1d6e21e6-e0d3-4964-ab83-81ca00904215",
+        "ticketNo": "SY-20261220-F4B0AA43F0CF",
+        "materialCode": "DEMO-MAT-11",
+        "shipNo": "H3965517",
+        "status": "IN_STOCK",
+        "onHandQuantity": 14,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      },
+      {
+        "ticketId": "729e1a25-4166-40d5-92b4-109f5391caec",
+        "ticketNo": "SY-20261220-D07253C8975C",
+        "materialCode": "DEMO-MAT-12",
+        "shipNo": "H3965517",
+        "status": "IN_STOCK",
+        "onHandQuantity": 10,
+        "palletCount": 1,
+        "productionDrawingNo": "D-001"
+      }
+    ]
+  }
+}
+=== SEED_SUMMARY_JSON_END ===
+exit=0

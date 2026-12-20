@@ -1,0 +1,18 @@
+F121 干净新流程持久数据工厂 — 范围
+
+新增：
+- admin/e2e/seed-demo-data.mjs（独立 Node ESM 种子脚本）
+- docs/evidence/121/
+
+约束核对：
+- 未修改 admin/src/** 产品页面/组件/i18n/单测。
+- 未修改后端、迁移、db/schema.sql、miniprogram/**、依赖或 STATUS.md/台账。
+- 未新增 UI 截图/视频，未运行写库 E2E 的其它变体。
+- 种子脚本只调用公开 HTTP API（复用 createApi 与 inbound/stage2/exception helpers），
+  不含 SQL、不直接写表、不调用 tools/e2e_ui/run.ps1。
+- 脚本要求 --confirm，BASE_URL 仅允许本机 http 地址；发现 DEMO- 种子清单或票货即拒绝。
+- 脚本在写入前核对 4 艘船（H9909/H9910/H9911/H3965517）均存在 ACTIVE 主映射和匹配的
+  ACTIVE 船号绑定；未修改基础绑定/映射。
+- 首次误用未映射的 HL4215E076 触发 422，产生 10 票/3 批次部分种子；计划会话已按 B120
+  清空 sentry（见 STATUS.md 121 说明）。本批在计划重置后的空业务库上重新运行修订脚本。
+- 已提交脚本：6cdb3f6；证据单独提交。

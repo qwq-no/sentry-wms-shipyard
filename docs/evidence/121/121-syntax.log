@@ -1,0 +1,2 @@
+command: node --check admin/e2e/seed-demo-data.mjs
+exit=0

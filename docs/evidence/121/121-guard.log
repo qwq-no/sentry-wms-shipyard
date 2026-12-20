@@ -1,0 +1,7 @@
+command: node admin/e2e/seed-demo-data.mjs (no --confirm)
+用法: node admin/e2e/seed-demo-data.mjs --confirm
+环境变量 E2E_BASE_URL 可选，仅允许本机 http 开发地址。
+exit=1
+command: E2E_BASE_URL=http://192.168.1.10:8090 node admin/e2e/seed-demo-data.mjs --confirm
+SEED_FAILED: BASE_URL 只能是本机开发地址，当前主机为 192.168.1.10
+exit=1

@@ -1,0 +1,3 @@
+command: node admin/e2e/seed-demo-data.mjs --confirm (repeat)
+SEED_FAILED: 发现已有 DEMO- 种子清单（DEMO-IN-PENDING-01），拒绝重复造数；请先执行 B120 重置脚本清空 sentry，再重新运行本脚本。
+exit=1

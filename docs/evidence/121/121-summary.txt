@@ -1,0 +1,43 @@
+F121 干净新流程持久数据工厂 — 执行摘要
+
+一、结果
+- 在计划清空并应用迁移 113 的 sentry 上成功运行 seed-demo-data.mjs --confirm 一次。
+- 最终 12 张 IN_STOCK 票 + 1 张 LOADED 出库单；另保留 1 条 OPEN NO_TICKET 异常和
+  1 个已扫描/已分配但未最终入账的阶段 2 待处理批次。
+- E2E：tools/e2e_ui/run.ps1 -Mode host，98 passed（2.3m），备份/还原计数一致，exit=0。
+- 管理端单测：54 files / 506 tests passed；seed 脚本 node --check 通过。
+
+二、种子内容（详见 121-seed-run.log）
+- 批次与船号：DEMO-IN-01/H9909（4 票）、DEMO-IN-02/H9910（3 票）、
+  DEMO-IN-03/H9911（3 票）、DEMO-IN-04/H3965517（3 票）。
+- 13 张主种子票全部经公开 API 完成清单确认→批次→扫描→分配→最终入账；
+  最后 1 张由 createLoadedOrder 消耗为 LOADED 单：
+  OUT-20261220-101133-427FCE，票 SY-20261220-34FADA45D363。
+- 12 张 IN_STOCK 分布：H9909 4、H9910 3、H9911 3、H3965517 2；
+  全部 pallet_count=1、on_hand_quantity>0、production_drawing_no=D-001。
+- 待处理批次：DEMO-IN-PENDING-01，batch 2ac0899b-a37b-413e-b1dc-a24e91ce119b，
+  scan 4692733e-357a-4e7c-b180-5672bc4cba70；票据状态 EXPECTED。
+- OPEN 异常：b0368ae2-4a31-4900-ae7f-31c196352ff3，类型 NO_TICKET，状态 OPEN。
+- 首次重复运行被拒绝：exit=1，提示已有 DEMO- 种子清单并要求先走 B120 重置；
+  未追加数据（见 121-seed-repeat-reject.log）。
+
+三、API/数据库回读（只读核对，见 121-db-after-seed.txt / 121-db-after-e2e.txt）
+- cargo_tickets=14：IN_STOCK=12、OUTBOUND=1、EXPECTED=1。
+- pallet_units=13、receipts=13、scan_pallets=15、photos=18。
+- stock_ledger=14：RECEIPT=13、OUTBOUND=1。
+- receipt_batches=6：FINALIZED=5、OPEN=1（待处理批次）。
+- inbound_exceptions=1：NO_TICKET/OPEN=1。
+- outbound_orders=1（LOADED=1）、outbound_tasks=1。
+- 所有 IN_STOCK 票无缺托盘、无 on_hand_quantity<=0、无空 production_drawing_no。
+- 基础数据保留：users=9、bindings=17、zone_mappings=14；audit_log 由 329 增至 386。
+- E2E 后再次只读核对，上述种子计数与状态保持不变。
+
+四、防护与边界
+- 缺少 --confirm、BASE_URL 为 192.168.1.10 均被拒绝（121-guard.log）。
+- 脚本只走公开 HTTP API；未执行 SQL、未直接写表、未调用 run.ps1 还原。
+- 已恢复 E2E 覆盖的历史证据（98/104/111/113/116），未纳入本批提交。
+- 未修改产品页面/API/迁移/小程序/依赖/STATUS.md/台账；未推送。
+
+五、提交
+- 代码：6cdb3f6 feat(admin): 新增干净新流程种子数据脚本（F121）
+- 证据：本目录单独提交。

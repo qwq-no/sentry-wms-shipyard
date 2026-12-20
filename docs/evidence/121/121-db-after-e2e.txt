@@ -1,0 +1,18 @@
+command: docker exec sentry-db psql -U sentry -d sentry -Atc <read-only verification after E2E restore>
+audit_log=386
+cargo_tickets=14
+inbound_exceptions=1
+in_stock_tickets=12
+loaded_orders=1
+outbound_orders=1
+outbound_tasks=1
+pallet_units=13
+photos=18
+receipt_batches=6
+stock_ledger=14
+ticket_status:EXPECTED=1
+ticket_status:IN_STOCK=12
+ticket_status:OUTBOUND=1
+receipt_batch_status:FINALIZED=5
+receipt_batch_status:OPEN=1
+exception_type_status:NO_TICKET|OPEN=1
