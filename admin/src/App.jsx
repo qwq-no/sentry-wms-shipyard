@@ -16,7 +16,6 @@ import ShipyardOutbound from './pages/ShipyardOutbound.jsx';
 import ShipyardInbound from './pages/ShipyardInbound.jsx';
 import ShipyardInboundStage2 from './pages/ShipyardInboundStage2.jsx';
 import ShipyardInboundExceptions from './pages/ShipyardInboundExceptions.jsx';
-import ShipyardAcceptance from './pages/ShipyardAcceptance.jsx';
 import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardReports from './pages/ShipyardReports.jsx';
 import ShipyardSettings from './pages/ShipyardSettings.jsx';
@@ -73,7 +72,6 @@ export default function App() {
         <Route path="/shipyard-inbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInbound')}><ShipyardInbound /></ErrorBoundary>} />
         <Route path="/shipyard-inbound-batches" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundStage2')}><ShipyardInboundStage2 /></ErrorBoundary>} />
         <Route path="/shipyard-inbound-exceptions" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundExceptions')}><ShipyardInboundExceptions /></ErrorBoundary>} />
-        <Route path="/shipyard-acceptance" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardAcceptance')}><ShipyardAcceptance /></ErrorBoundary>} />
         <Route path="/shipyard-reports" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardReports')}><ShipyardReports /></ErrorBoundary>} />
         <Route path="/shipyard-settings" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardSettings')}><ShipyardSettings /></ErrorBoundary>} />
         {/* Warehouse layout stays under /data with only the three tabs used

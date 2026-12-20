@@ -17,7 +17,8 @@ const SUMMARY_PATH = '/shipyard/workbench/summary';
 // so the workbench can never expose an entry the sidebar would hide.
 const QUICK_LINKS = [
   { to: '/shipyard-inbound', labelKey: 'shipyardWorkbench.quick.inbound' },
-  { to: '/shipyard-acceptance', labelKey: 'shipyardWorkbench.quick.acceptance' },
+  { to: '/shipyard-inbound-batches', labelKey: 'shipyardWorkbench.quick.inboundBatches' },
+  { to: '/shipyard-inbound-exceptions', labelKey: 'shipyardWorkbench.quick.inboundExceptions' },
   { to: '/shipyard-outbound', labelKey: 'shipyardWorkbench.quick.outbound' },
   { to: '/shipyard-inventory', labelKey: 'shipyardWorkbench.quick.inventory' },
   { to: '/shipyard-reports', labelKey: 'shipyardWorkbench.quick.reports' },
@@ -111,8 +112,7 @@ export default function ShipyardWorkbench() {
   const pendingReceiving = countOf(payload.pending_receiving_tickets);
   const pendingOutbound = countOf(payload.pending_outbound_tickets);
   const shortageTickets = countOf(payload.shortage_tickets);
-  const openReceiptExceptions = countOf(payload.open_receipt_exceptions);
-  const quarantinedTickets = countOf(payload.quarantined_tickets);
+  const openInboundExceptions = countOf(payload.open_inbound_exceptions);
   const activeReversals = countOf(payload.active_reversals);
   const openExceptionTotal = countOf(payload.open_exception_total);
   const overdueReceiving = countOf(payload.overdue_receiving_tickets);
@@ -189,12 +189,8 @@ export default function ShipyardWorkbench() {
                       data-testid="workbench-exception-detail"
                     >
                       <div className="workbench-exception-row">
-                        <span>{t('shipyardWorkbench.exceptions.receiptExceptions')}</span>
-                        <span>{openReceiptExceptions}</span>
-                      </div>
-                      <div className="workbench-exception-row">
-                        <span>{t('shipyardWorkbench.exceptions.quarantinedTickets')}</span>
-                        <span>{quarantinedTickets}</span>
+                        <span>{t('shipyardWorkbench.exceptions.inboundExceptions')}</span>
+                        <span>{openInboundExceptions}</span>
                       </div>
                       <div className="workbench-exception-row">
                         <span>{t('shipyardWorkbench.exceptions.activeReversals')}</span>

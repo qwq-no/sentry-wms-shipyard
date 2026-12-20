@@ -22,7 +22,8 @@ const STAGE2_LINK = '入库分配确认';
 
 async function gotoStage2(page) {
   await loginAs(page, 'manager');
-  await page.getByRole('link', { name: STAGE2_LINK, exact: true }).click();
+  await page.locator('nav.sidebar')
+    .getByRole('link', { name: STAGE2_LINK, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-inbound-batches$/);
   await expect(
     page.getByRole('heading', { name: '入库分配/确认', exact: true }),

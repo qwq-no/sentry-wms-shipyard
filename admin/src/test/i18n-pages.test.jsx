@@ -125,12 +125,12 @@ describe('P1a page translations', () => {
     expect(await screen.findByRole('heading', { name: '审计日志' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '商品历史' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/SKU/)).not.toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '票货收货' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '票货改派' })).toBeInTheDocument();
 
     await act(async () => { await changeLocale('en'); });
 
     expect(screen.getByRole('heading', { name: 'Audit log' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Ticket received' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Ticket moved' })).toBeInTheDocument();
   });
 
   it('Inventory renders its title and column headers in zh, then en', async () => {

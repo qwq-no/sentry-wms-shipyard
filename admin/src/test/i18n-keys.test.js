@@ -10,6 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import i18n from '../i18n/index.js';
 import en from '../i18n/en.json';
 import zh from '../i18n/zh-CN.json';
@@ -153,7 +154,6 @@ describe('B84 zh-CN 用户文案清理', () => {
       'shipyardInventory.statusOptions.OUTBOUND': '已出库',
       'shipyardInventory.statusOptions.CANCELLED': '已取消',
       'shipyardInventory.statusOptions.EXCEPTION': '待处置',
-      'shipyardReports.sections.aging': '未关闭差异单',
       'shipyardInventory.batchMove.action': '批量改派库位',
       'shipyardInventory.batchMove.title': '批量改派库位（{{count}} 票）',
       'shipyardInventory.batchMove.note': '逐票提交改派库位，每票独立成功或失败；完成后刷新票货列表。',

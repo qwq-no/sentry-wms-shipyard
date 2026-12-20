@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
 // B89: shared fixture builders and HTTP read-back helpers for the inbound and
-// acceptance E2E specs. Every write goes through the public API used by the
-// SPA; run.ps1 restores the dev database after the run.
+// stage 2 E2E specs. Every write goes through the public API used by the SPA;
+// run.ps1 restores the dev database after the run.
 
 const FIXTURES_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -16,7 +16,6 @@ const FIXTURES_DIR = path.join(
 export const FIXTURES = {
   inboundManifest: path.join(FIXTURES_DIR, 'inbound-manifest.xlsx'),
   outboundManifest: path.join(FIXTURES_DIR, 'outbound-manifest.xlsx'),
-  acceptanceImage: path.join(FIXTURES_DIR, 'acceptance-DN-559368D6.png'),
   labelImage: path.join(FIXTURES_DIR, 'label-H9909-1-3.png'),
 };
 
@@ -315,60 +314,6 @@ export async function createConfirmedManifestByApi(api, { marker, manifestNo }) 
   return preview.manifest;
 }
 
-export async function uploadAcceptanceByApi(api, {
-  buffer,
-  fileName,
-  manifestId = null,
-}) {
-  const multipart = {
-    warehouse_id: '1',
-    file: { name: fileName, mimeType: PNG_MIME, buffer },
-  };
-  if (manifestId) multipart.manifest_id = manifestId;
-  return apiOk(
-    api.rawUpload('/shipyard/inbound/acceptance-sheets', multipart),
-    `上传验收单 ${fileName}`,
-  );
-}
-
-export async function reviseAcceptanceByApi(api, sheetId, body) {
-  return apiOk(
-    api.rawJson('PATCH', `/shipyard/inbound/acceptance-sheets/${sheetId}`, body),
-    `修订验收单 ${sheetId}`,
-  );
-}
-
-export async function getAcceptanceSheetByApi(api, sheetId) {
-  return apiOk(
-    api.rawGet(`/shipyard/inbound/acceptance-sheets/${sheetId}`),
-    `读取验收单 ${sheetId}`,
-  );
-}
-
-export async function listReceiptExceptionsByApi(api, query = '') {
-  return apiOk(
-    api.rawGet(`/shipyard/inbound/receipt-exceptions?warehouse_id=1&limit=200${query}`),
-    '读取收货差异单',
-  );
-}
-
-export async function closeReceiptExceptionByApi(api, exceptionId, resolution, note) {
-  const body = { resolution };
-  if (note) body.note = note;
-  return apiOk(
-    api.rawPost(
-      `/shipyard/inbound/receipt-exceptions/${exceptionId}/close?warehouse_id=1`,
-      body,
-    ),
-    `关闭差异单 ${exceptionId}`,
-  );
-}
-
-export async function findExceptionForManifest(api, manifestId) {
-  const body = await listReceiptExceptionsByApi(api, `&manifest_id=${manifestId}`);
-  return (body.items || []).find((row) => row.manifest_id === manifestId) || null;
-}
-
 export async function ensureShipConfigured(api, {
   shipNo,
   engineeringNo,
@@ -429,56 +374,3 @@ export async function ensureShipConfigured(api, {
   );
 }
 
-export async function createAcceptanceFixture(api, {
-  tag,
-  confirmed = false,
-  items,
-  fields = {},
-  close = null,
-}) {
-  if (confirmed) {
-    await ensureShipConfigured(api, {
-      shipNo: 'H9909',
-      engineeringNo: 'H9909',
-      productionDrawingNo: 'D-001',
-    });
-  }
-  const manifestNo = `IN-E2E-${tag}`;
-  const preview = await createParsedManifestByApi(api, {
-    marker: `${tag}-manifest`,
-    manifestNo,
-  });
-  const manifestId = preview.manifest.manifest_id;
-  if (confirmed) await confirmManifestByApi(api, manifestId);
-
-  const upload = await uploadAcceptanceByApi(api, {
-    buffer: tinyPng(`${tag}-sheet`),
-    fileName: `${tag}-sheet.png`,
-    manifestId,
-  });
-  const sheetId = upload.sheet.sheet_id;
-  const revision = {};
-  if (Object.keys(fields).length > 0) revision.fields = fields;
-  if (Array.isArray(items)) revision.items = items;
-  if (Object.keys(revision).length > 0) {
-    revision.revision_note = `E2E 夹具 ${tag}`;
-    await reviseAcceptanceByApi(api, sheetId, revision);
-  }
-
-  let exception = null;
-  if (confirmed) {
-    exception = await findExceptionForManifest(api, manifestId);
-    if (!exception) throw new Error(`差异单未生成：${manifestNo}`);
-    if (close) {
-      await closeReceiptExceptionByApi(api, exception.exception_id, close.resolution, close.note);
-      exception = await findExceptionForManifest(api, manifestId);
-    }
-  }
-  return {
-    manifestNo,
-    manifestId,
-    sheetId,
-    upload,
-    exception,
-  };
-}

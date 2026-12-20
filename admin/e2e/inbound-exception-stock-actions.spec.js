@@ -30,7 +30,8 @@ test.describe.configure({ mode: 'serial' });
 
 async function gotoExceptions(page) {
   await loginAs(page, 'manager');
-  await page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
+  await page.locator('nav.sidebar')
+    .getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-inbound-exceptions$/);
   await expect(
     page.getByRole('heading', { name: '入库异常处理', exact: true }),

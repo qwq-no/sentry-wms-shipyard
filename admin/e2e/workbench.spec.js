@@ -8,7 +8,7 @@ import { loginAs } from './fixtures.js';
 const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EVIDENCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../docs/evidence/100',
+  '../../docs/evidence/116',
 );
 const STATE_DIR = process.env.E2E_STATE_DIR
   || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
@@ -64,24 +64,28 @@ test('F100 主管默认落地工作台，四个主数字/异常明细/逾期与�
 
   await page.getByRole('button', { name: '展开明细', exact: true }).click();
   const detail = page.getByTestId('workbench-exception-detail');
-  await expect(detail.locator('.workbench-exception-row')).toHaveCount(3);
+  await expect(detail.locator('.workbench-exception-row')).toHaveCount(2);
   await expect(detail.locator('.workbench-exception-row').nth(0))
-    .toContainText(String(body.open_receipt_exceptions));
+    .toContainText('入库异常');
+  await expect(detail.locator('.workbench-exception-row').nth(0))
+    .toContainText(String(body.open_inbound_exceptions));
   await expect(detail.locator('.workbench-exception-row').nth(1))
-    .toContainText(String(body.quarantined_tickets));
-  await expect(detail.locator('.workbench-exception-row').nth(2))
+    .toContainText('撤销中');
+  await expect(detail.locator('.workbench-exception-row').nth(1))
     .toContainText(String(body.active_reversals));
   await page.getByRole('button', { name: '收起明细', exact: true }).click();
   await expect(detail).toHaveCount(0);
 
+  const shortcuts = page.getByTestId('workbench-shortcuts');
   for (const [label, href] of [
     ['入库清单', '/shipyard-inbound'],
-    ['到货验收', '/shipyard-acceptance'],
+    ['入库分配确认', '/shipyard-inbound-batches'],
+    ['入库异常处理', '/shipyard-inbound-exceptions'],
     ['出库', '/shipyard-outbound'],
     ['库存', '/shipyard-inventory'],
     ['报表', '/shipyard-reports'],
   ]) {
-    await expect(page.getByRole('link', { name: label, exact: true }))
+    await expect(shortcuts.getByRole('link', { name: label, exact: true }))
       .toHaveAttribute('href', href);
   }
   await expect(page.getByRole('link', { name: '工作台', exact: true })).toBeVisible();
@@ -97,10 +101,9 @@ test('F100 工作台接口失败显示错误与重试，点击重试后恢复', 
     pending_receiving_tickets: 7,
     pending_outbound_tickets: 3,
     shortage_tickets: 1,
-    open_receipt_exceptions: 2,
-    quarantined_tickets: 1,
+    open_inbound_exceptions: 2,
     active_reversals: 0,
-    open_exception_total: 3,
+    open_exception_total: 2,
     overdue_receiving_tickets: 0,
   };
   await page.route(/\/api\/shipyard\/workbench\/summary/, async (route) => {
@@ -131,7 +134,7 @@ test('F100 工作台接口失败显示错误与重试，点击重试后恢复', 
   await expectCardValue(page, 'workbench-card-pending-receiving', 7);
   await expectCardValue(page, 'workbench-card-pending-outbound', 3);
   await expectCardValue(page, 'workbench-card-shortage', 1);
-  await expectCardValue(page, 'workbench-card-open-exceptions', 3);
+  await expectCardValue(page, 'workbench-card-open-exceptions', 2);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(summaryCalls).toBe(2);
 });
@@ -239,14 +242,14 @@ test('F100 工作台排版：1440×900 与 1280×800 无横向滚动且层级对
     expect(current.cards[0].y).toBe(current.cards[3].y);
     expect(current.exceptionDetail).not.toBeNull();
     expect(current.exceptionDetail.right).toBeLessThanOrEqual(viewport.width);
-    expect(current.shortcuts).toHaveLength(5);
+    expect(current.shortcuts).toHaveLength(6);
     for (const link of current.shortcuts) {
       expect(link.right).toBeLessThanOrEqual(viewport.width);
     }
   }
 
   fs.writeFileSync(
-    path.join(EVIDENCE_DIR, '100-layout-metrics.json'),
+    path.join(EVIDENCE_DIR, '116-workbench-layout-metrics.json'),
     `${JSON.stringify(metrics, null, 2)}\n`,
   );
 });

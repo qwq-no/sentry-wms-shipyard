@@ -30,7 +30,6 @@ describe('管理端白名单与默认落地（B86）', () => {
       '/shipyard-inbound',
       '/shipyard-inbound-batches',
       '/shipyard-inbound-exceptions',
-      '/shipyard-acceptance',
       '/shipyard-outbound',
       '/shipyard-settings',
       '/data',
@@ -117,8 +116,9 @@ describe('F92 直达路由与旧路径拦截', () => {
 
     const receiver = { role: 'RECEIVER', allowed_pages: [] };
     expect(canAccessPath(receiver, '/shipyard-inbound')).toBe(false);
-    expect(canAccessPath(receiver, '/shipyard-acceptance')).toBe(false);
     expect(canAccessPath(receiver, '/shipyard-outbound')).toBe(false);
+    expect(HIDDEN_PATHS).toContain('/shipyard-acceptance');
+    expect(allPaths({ role: 'ADMIN' })).not.toContain('/shipyard-acceptance');
 
     expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-reports')).toBe(true);
     expect(canAccessPath({ role: 'ADMIN' }, '/users')).toBe(true);

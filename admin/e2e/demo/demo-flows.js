@@ -1,9 +1,5 @@
-import fs from 'node:fs';
-import { Buffer } from 'node:buffer';
 import { expect } from '@playwright/test';
 import {
-  FIXTURES,
-  PNG_MIME,
   XLSX_MIME,
   inboundManifestVariant,
 } from '../inbound-helpers.js';
@@ -54,88 +50,6 @@ export async function inboundUploadConfirm(page, tag) {
   return manifestNo;
 }
 
-export async function gotoAcceptance(page) {
-  await page.getByRole('link', { name: '到货验收单', exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-acceptance$/);
-  await expect(
-    page.getByRole('heading', { name: '到货验收单复核', exact: true }),
-  ).toBeVisible();
-}
-
-export async function acceptanceUploadRealImage(page, tag) {
-  await gotoAcceptance(page);
-  const uploadSection = sectionByHeading(page, '上传到货验收单');
-  const bytes = Buffer.concat([
-    fs.readFileSync(FIXTURES.acceptanceImage),
-    Buffer.from(`B89-DEMO-${tag}`),
-  ]);
-  const fileName = `acceptance-${tag}.png`;
-  await page.getByLabel('验收单图片').setInputFiles({
-    name: fileName,
-    mimeType: PNG_MIME,
-    buffer: bytes,
-  });
-  await expect(uploadSection).toContainText(`已选择：${fileName}`);
-  const responsePromise = page.waitForResponse(
-    (response) => response.url().includes('/api/shipyard/inbound/acceptance-sheets')
-      && response.request().method() === 'POST',
-  );
-  await uploadSection
-    .getByRole('button', { name: '上传验收单', exact: true })
-    .click();
-  const response = await responsePromise;
-  await expect(response.status()).toBe(201);
-  const uploaded = await response.json();
-  await expect(
-    page.locator('.shipyard-notice').filter({ hasText: '验收单已上传。' }),
-  ).toBeVisible();
-  const result = sectionByHeading(page, '上传结果');
-  await expect(result).toContainText('识别成功');
-  await expect(result).toContainText('DN-559368D6');
-  await beat(page, 700);
-  return uploaded;
-}
-
-function acceptanceListSection(page) {
-  return sectionByHeading(page, '到货验收单');
-}
-
-export async function acceptanceOpenDiff(page, marker) {
-  await gotoAcceptance(page);
-  const row = acceptanceListSection(page)
-    .locator('tbody tr')
-    .filter({ hasText: marker });
-  await expect(row).toBeVisible({ timeout: 15_000 });
-  await row.click();
-  const modal = modalByHeading(page, `验收单 ${marker}`);
-  await expect(modal).toBeVisible();
-  await modal.getByRole('button', { name: '对比入库清单', exact: true }).click();
-  const panel = modal.locator('section[aria-label="与入库清单差异"]');
-  await expect(panel).toBeVisible();
-  await expect(panel.getByTestId('acceptance-diff-totals')).toBeVisible();
-  await beat(page, 700);
-  return { modal, panel };
-}
-
-export async function acceptanceCloseException(page, manifestNo, note) {
-  await gotoAcceptance(page);
-  const section = sectionByHeading(page, '收货差异单');
-  const row = section.locator('tbody tr').filter({ hasText: manifestNo });
-  await expect(row).toBeVisible({ timeout: 15_000 });
-  await row.getByRole('button', { name: '关闭差异单', exact: true }).click();
-  const modal = modalByHeading(page, `关闭差异单 ${manifestNo}`);
-  await expect(modal).toBeVisible();
-  await modal.getByRole('radio', { name: '已接受', exact: true }).check();
-  await modal.getByLabel('备注（可选）').fill(note);
-  await modal.getByRole('button', { name: '确认关闭', exact: true }).click();
-  await expect(modal).toHaveCount(0);
-  await expect(
-    page.locator('.shipyard-notice').filter({ hasText: '差异单已关闭。' }),
-  ).toBeVisible();
-  await expect(row).toContainText('已关闭');
-  await beat(page, 400);
-}
-
 export async function gotoInventory(page) {
   await page.getByRole('link', { name: '船厂库存看板', exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-inventory$/);
@@ -174,20 +88,6 @@ export async function inventoryOpenTicket(page, ticketNo) {
   return detail;
 }
 
-export async function inventorySplit(page, ticketNo, suffix, reason) {
-  const detail = await inventoryOpenTicket(page, ticketNo);
-  await detail.getByRole('button', { name: '拆票', exact: true }).click();
-  const modal = modalByHeading(page, `拆票 ${ticketNo}`);
-  await expect(modal).toBeVisible();
-  await modal.getByLabel(`选择托 ${suffix}`, { exact: true }).check();
-  await modal.getByLabel('拆票原因').fill(reason);
-  await modal.getByRole('button', { name: '确认拆票', exact: true }).click();
-  await expect(detail.getByText(/已拆票：新票/)).toBeVisible({ timeout: 15_000 });
-  await beat(page, 500);
-  await detail.locator('.modal-close').click();
-  await expect(detail).toHaveCount(0);
-}
-
 export async function inventoryMove(page, ticketNo, targetBinId, reason) {
   const detail = await inventoryOpenTicket(page, ticketNo);
   await detail.getByRole('button', { name: '改派区域', exact: true }).click();
@@ -206,61 +106,6 @@ export async function inventoryMove(page, ticketNo, targetBinId, reason) {
   await beat(page, 500);
   await detail.locator('.modal-close').click();
   await expect(detail).toHaveCount(0);
-}
-
-export async function inventoryQuarantineCycle(page, ticketNo, reason) {
-  await inventoryOpenTicket(page, ticketNo);
-  const detail = modalByHeading(page, `票货 ${ticketNo}`);
-  await detail.locator('.modal-close').click();
-  await expect(detail).toHaveCount(0);
-  const row = ticketRow(page, ticketNo);
-  await row.getByRole('button', { name: '隔离', exact: true }).click();
-  const createModal = modalByHeading(
-    page,
-    `创建隔离票 ${ticketNo}`,
-  );
-  await expect(createModal).toBeVisible();
-  await createModal.getByLabel('隔离数量').fill('1');
-  await createModal.getByLabel('隔离原因').fill(reason);
-  await beat(page, 400);
-  await createModal.getByRole('button', { name: '确认隔离', exact: true }).click();
-  const createdNotice = page.locator('.shipyard-notice').filter({
-    hasText: /已创建隔离票 /,
-  });
-  await expect(createdNotice).toBeVisible({ timeout: 15_000 });
-  const noticeText = (await createdNotice.textContent()) || '';
-  const match = noticeText.match(/已创建隔离票 (.+?)。/);
-  expect(match, `无法从提示中读取新隔离票号：${noticeText}`).toBeTruthy();
-  const newTicketNo = match[1];
-  await expect(createModal).toHaveCount(0);
-
-  await resetInventoryFilters(page);
-  await page.locator('.filter-bar').getByLabel('状态', { exact: true })
-    .selectOption('QUARANTINED');
-  await page.getByLabel('搜索票货').fill(newTicketNo);
-  const quarantineRow = ticketRow(page, newTicketNo);
-  await expect(quarantineRow).toBeVisible({ timeout: 15_000 });
-  await quarantineRow.getByRole('button', { name: '合格回库', exact: true })
-    .click();
-  const releaseModal = modalByHeading(
-    page,
-    `隔离处置 · 合格回库 ${newTicketNo}`,
-  );
-  await expect(releaseModal).toBeVisible();
-  const binSelect = releaseModal.getByLabel('目标库位');
-  await expect
-    .poll(async () => binSelect.locator('option').count(), { timeout: 10_000 })
-    .toBeGreaterThan(1);
-  await binSelect.selectOption({ index: 1 });
-  await releaseModal.getByLabel('处置原因').fill(`${reason}（合格回库）`);
-  await releaseModal.getByRole('button', { name: '确认回库', exact: true })
-    .click();
-  await expect(page.getByText('已合格回库。', { exact: true })).toBeVisible({
-    timeout: 15_000,
-  });
-  await beat(page, 500);
-  await resetInventoryFilters(page);
-  return newTicketNo;
 }
 
 export async function inventoryCreateCount(page, zoneId, zoneLabel, note, expected) {
@@ -429,7 +274,6 @@ export async function walkReports(page) {
     ['未到货', 'report-section-undelivered'],
     ['今日出库', 'report-section-outbound'],
     ['按船号库存', 'report-section-by-ship'],
-    ['未关闭差异单', 'report-section-aging'],
     ['盘点与质量', 'report-section-count-quality'],
   ];
   await page.getByRole('link', { name: '船厂报表', exact: true }).click();
@@ -454,7 +298,7 @@ export async function gotoAudit(page) {
     page.getByRole('button', { name: '商品历史', exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole('option', { name: '票货收货', exact: true }),
+    page.getByRole('option', { name: '解析入库清单', exact: true }),
   ).toHaveCount(1);
   await beat(page, 500);
 }

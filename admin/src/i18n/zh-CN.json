@@ -46,7 +46,6 @@
     "sales-orders": "销售订单",
     "shipyard-outbound": "船厂正式出库",
     "shipyard-inbound": "船厂入库导入",
-    "shipyard-acceptance": "到货验收单",
     "shipyard-inventory": "船厂库存看板",
     "shipyard-workbench": "工作台",
     "shipyard-reports": "船厂报表",
@@ -115,7 +114,6 @@
     "fraud": "无法加载风险订单队列。",
     "shipyardOutbound": "无法加载船厂正式出库单据。",
     "shipyardInbound": "无法加载入库清单 → 刷新页面重试。",
-    "shipyardAcceptance": "无法加载到货验收单。",
     "shipyardInventory": "无法加载船厂库存看板。",
     "shipyardWorkbench": "无法加载船厂工作台。",
     "shipyardReports": "报表",
@@ -299,7 +297,6 @@
       "TO_CANCELLED": "取消调拨单",
       "TO_DELETED": "删除调拨单",
       "TO_CLOSED": "关闭调拨单",
-      "SHIPYARD_ACCEPTANCE_SHEET_REVISED": "修正验收单",
       "SHIPYARD_COUNT_APPROVED": "盘点审核通过",
       "SHIPYARD_COUNT_CANCELLED": "取消盘点单",
       "SHIPYARD_COUNT_CREATED": "创建盘点单",
@@ -307,7 +304,6 @@
       "SHIPYARD_INBOUND_MANIFEST_CONFIRMED": "确认入库清单",
       "SHIPYARD_INBOUND_MANIFEST_PARSED": "解析入库清单",
       "SHIPYARD_INBOUND_MANIFEST_VOIDED": "作废入库清单",
-      "SHIPYARD_LABEL_MISMATCHED": "标签不匹配",
       "SHIPYARD_OUTBOUND_EXCEPTION": "出库异常放行",
       "SHIPYARD_OUTBOUND_HANDOVER": "出库签收",
       "SHIPYARD_OUTBOUND_LOADED": "整单装车",
@@ -324,24 +320,22 @@
       "SHIPYARD_PHOTO_VOIDED": "作废照片",
       "SHIPYARD_PROJECT_BINDING_CREATED": "创建船号绑定",
       "SHIPYARD_PROJECT_BINDING_UPDATED": "修改船号绑定",
-      "SHIPYARD_RECEIPT_EXCEPTION_CLOSED": "关闭收货差异单",
-      "SHIPYARD_RECEIPT_EXCEPTION_CREATED": "创建收货差异单",
-      "SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED": "修正收货差异行",
-      "SHIPYARD_RECEIPT_EXCEPTION_UPDATED": "更新收货差异单",
-      "SHIPYARD_SHORTAGE_UPDATED": "更新欠货",
       "SHIPYARD_TICKET_MOVED": "票货改派",
       "SHIPYARD_TICKET_OUTBOUND": "票货出库",
-      "SHIPYARD_TICKET_PALLET_PLAN_UPDATED": "维护预计托盘",
-      "SHIPYARD_TICKET_QUARANTINE_RESOLVED": "隔离处理完成",
-      "SHIPYARD_TICKET_QUARANTINED": "票货隔离",
-      "SHIPYARD_TICKET_RECEIVED": "票货收货",
       "SHIPYARD_TICKET_RETURNED": "票货退回入库",
-      "SHIPYARD_TICKET_SPLIT": "拆票",
       "SHIPYARD_ZONE_SHIP_MAPPING_CREATED": "创建区域船号映射",
-      "SHIPYARD_ZONE_SHIP_MAPPING_UPDATED": "修改区域船号映射"
+      "SHIPYARD_ZONE_SHIP_MAPPING_UPDATED": "修改区域船号映射",
+      "SHIPYARD_RECEIPT_BATCH_CREATED": "创建入库收货批次",
+      "SHIPYARD_INBOUND_SCAN_CREATED": "登记入库扫描",
+      "SHIPYARD_INBOUND_SCAN_UPDATED": "修改入库扫描",
+      "SHIPYARD_INBOUND_SCAN_VOIDED": "作废入库扫描",
+      "SHIPYARD_INBOUND_ASSIGNMENT_UPDATED": "调整入库扫描分配",
+      "SHIPYARD_INBOUND_BATCH_FINALIZED": "完成入库批次",
+      "SHIPYARD_INBOUND_EXCEPTION_CREATED": "创建入库异常",
+      "SHIPYARD_INBOUND_EXCEPTION_UPDATED": "更新入库异常",
+      "SHIPYARD_INBOUND_EXCEPTION_PROCESSED": "处置入库异常"
     },
     "entities": {
-      "shipyard_acceptance_sheet": "验收单",
       "shipyard_cargo_ticket": "货票",
       "shipyard_count": "盘点单",
       "shipyard_inbound_manifest": "入库清单",
@@ -350,8 +344,11 @@
       "shipyard_outbound_reversal": "撤销记录",
       "shipyard_outbound_task": "出库任务",
       "shipyard_project_binding": "船号绑定",
-      "shipyard_receipt_exception": "收货差异单",
-      "shipyard_zone_ship_mapping": "区域船号映射"
+      "shipyard_zone_ship_mapping": "区域船号映射",
+      "shipyard_inbound_exception": "入库异常",
+      "shipyard_inbound_scan_pallet": "入库扫描托盘",
+      "shipyard_photo": "票货照片",
+      "shipyard_receipt_batch": "入库收货批次"
     }
   },
   "errors": {
@@ -2547,267 +2544,6 @@
       "cancelOrderFailed": "取消订单失败"
     }
   },
-  "shortage": {
-    "title": "报送缺件",
-    "note": "报送后将更新该票货的缺件状态，并记录报送人。",
-    "status": "缺件状态",
-    "statusReported": "已报工厂",
-    "statusInTransit": "工厂补货在途",
-    "noteLabel": "备注",
-    "notePlaceholder": "请说明缺件情况与后续安排",
-    "noteRequired": "请填写缺件备注。",
-    "noteTooLong": "备注不能超过 500 个字符。",
-    "submit": "提交报送",
-    "submitting": "提交中",
-    "success": "票号 {{ticketNo}} 的缺件已报送。",
-    "errors": {
-      "stateConflict": "票货已全部到货，不需要登记缺件。",
-      "notFound": "票货不存在，请刷新后重试。",
-      "validation": "缺件报送内容不合法，请检查状态与备注。",
-      "refreshFailed": "缺件已报送，但详情刷新失败，请手动刷新。",
-      "forbidden": "当前账号没有报送缺件的权限。"
-    }
-  },
-  "shipyardAcceptance": {
-    "title": "到货验收单复核",
-    "warehouseRequired": "请先在顶部选择仓库",
-    "refresh": "刷新",
-    "yes": "是",
-    "no": "否",
-    "upload": {
-      "title": "上传到货验收单",
-      "note": "支持 JPEG、PNG、WebP 图片，单张不超过 10 MB；可指定入库清单，留空则自动匹配。",
-      "file": "验收单图片",
-      "fileHint": "JPEG / PNG / WebP，最大 10 MB。",
-      "manifest": "指定入库清单（可选）",
-      "autoMatch": "自动匹配",
-      "submit": "上传验收单",
-      "submitting": "上传中…",
-      "success": "验收单已上传。",
-      "selected": "已选择：{{name}}"
-    },
-    "result": {
-      "title": "上传结果",
-      "unmatched": "未匹配",
-      "fields": "解析字段",
-      "items": "解析明细",
-      "warnings": "提示",
-      "emptyItems": "未解析到明细 → 换一张更清晰的图片重新上传。",
-      "noWarnings": "无提示。"
-    },
-    "list": {
-      "title": "到货验收单",
-      "note": "按上传时间倒序，每页 50 条。",
-      "empty": "还没有到货验收单 → 点上方「上传验收单」导入第一张。"
-    },
-    "columns": {
-      "deliveryNoteNo": "送货单号",
-      "supplier": "供应商",
-      "ocrStatus": "OCR 状态",
-      "manifestNo": "匹配入库清单号",
-      "itemCount": "明细数",
-      "uploadedBy": "上传人",
-      "createdAt": "上传时间"
-    },
-    "ocr": {
-      "ok": "识别成功",
-      "failed": "识别失败"
-    },
-    "fields": {
-      "acceptance_no": "验收单号",
-      "delivery_note_no": "送货单号",
-      "supplier": "供应商",
-      "delivered_by": "送货人",
-      "engineering_no": "工程号",
-      "project_no": "项目号",
-      "buyer": "采购员",
-      "po_no": "采购订单号",
-      "urgent": "加急"
-    },
-    "itemColumns": {
-      "material_code": "物料编码",
-      "item_name": "物料名称",
-      "item_spec": "规格",
-      "unit": "单位",
-      "supplied_quantity": "供货数量",
-      "ordered_quantity": "订单数量",
-      "qualified_quantity": "合格数量",
-      "unqualified_quantity": "不合格数量",
-      "unqualified_reason": "不合格原因",
-      "storage_location": "库位"
-    },
-    "detail": {
-      "title": "验收单 {{deliveryNoteNo}}",
-      "image": "原图",
-      "imageFailed": "图片无法加载",
-      "ocrFailedHint": "OCR 识别失败，仅保留原图。",
-      "fields": "解析字段",
-      "items": "解析明细",
-      "warnings": "提示",
-      "ocrStatus": "OCR 状态",
-      "matchedManifest": "匹配入库清单"
-    },
-    "diff": {
-      "action": "对比入库清单",
-      "loading": "加载中…",
-      "title": "与入库清单差异",
-      "unmatched": "未匹配入库清单",
-      "warnings": "差异提示",
-      "empty": "无差异",
-      "totals": {
-        "manifestQuantity": "入库清单数量",
-        "sheetQuantity": "验收数量",
-        "difference": "差额",
-        "mismatchCount": "差异行数"
-      },
-      "columns": {
-        "type": "类型",
-        "manifestQuantity": "入库清单数量",
-        "sheetQuantity": "验收数量",
-        "difference": "差额"
-      },
-      "types": {
-        "missingInSheet": "入库清单有、验收单无",
-        "extraInSheet": "验收单多出",
-        "quantityMismatch": "数量不符"
-      }
-    },
-    "exception": {
-      "title": "收货差异单",
-      "note": "一张入库清单一张差异单，关闭即冻结归档；关闭与补建需船厂主管权限。",
-      "statusFilter": "状态筛选",
-      "statusAll": "全部状态",
-      "status": {
-        "open": "待处理",
-        "closed": "已关闭"
-      },
-      "columns": {
-        "createdAt": "创建时间",
-        "manifestNo": "入库清单号",
-        "status": "状态",
-        "materialLines": "物料行",
-        "ticketLines": "票货行",
-        "varianceLines": "差异行",
-        "resolution": "处理结果",
-        "actions": "操作",
-        "ticket": "票货",
-        "shortageStatus": "缺件状态"
-      },
-      "list": {
-        "empty": "暂无差异单 → 验收单保存或票货收货后自动生成，也可点「补建历史差异单」补齐。",
-        "loadMore": "加载更多"
-      },
-      "resolution": {
-        "REPLENISHED": "已补货",
-        "ACCEPTED": "已接受",
-        "QUARANTINED": "已隔离待检",
-        "RETURNED": "已退回",
-        "ADJUSTED": "已调整",
-        "none": "未处理"
-      },
-      "lineEdit": {
-        "action": "修改",
-        "title": "修改质量判定 · {{deliveryNoteNo}}",
-        "accepted": "合格数量",
-        "rejected": "不合格数量",
-        "reason": "不合格原因",
-        "reasonPlaceholder": "填写不合格原因（可选）",
-        "hint": "这里只改数量与原因（记账）：合格 + 不合格不能超过计划数量。要把不合格的货隔离，请到库存页处置。",
-        "submit": "保存",
-        "submitting": "保存中…",
-        "success": "质量判定已更新。",
-        "errors": {
-          "invalidQuantity": "数量格式不对 → 填非负数字，最多三位小数。",
-          "overPlanned": "合格数量 + 不合格数量超过计划数量 {{planned}} → 调整后再保存。",
-          "noChange": "没有改动 → 改一项再保存。",
-          "closed": "差异单已关闭 → 刷新后查看状态。",
-          "notFound": "这一行不属于该差异单 → 刷新后重试。",
-          "forbidden": "当前账号没有修改质量判定的权限 → 联系管理员开通权限。",
-          "generic": "保存失败 → 稍后重试。"
-        }
-      },
-      "detail": {
-        "title": "差异单 {{manifestNo}}",
-        "materialLines": "物料行",
-        "ticketLines": "票货行",
-        "emptyMaterial": "没有物料行 → 该清单还没有到货验收单。",
-        "emptyTicket": "没有票货行 → 该清单还没有收货记录。",
-        "overDelivery": "超交 {{quantity}}",
-        "closedAt": "关闭时间",
-        "closedBy": "关闭人",
-        "note": "备注"
-      },
-      "next": {
-        "title": "后续处理",
-        "open": "差异单还未关闭 → 先关闭并选择处理结果；后续入口会显示在这里。",
-        "quarantineAction": "去库存页处理隔离",
-        "quarantineHint": "隔离仍在库存页完成：按票货状态「已隔离待检」筛选后操作。",
-        "replenishAction": "去入库页继续原票补收",
-        "replenishHint": "回到入库页，按原票继续补收。",
-        "returned": "未入库货物按退运记录，无库存动作。",
-        "accepted": "已按差异快照记录，无额外库存动作。",
-        "adjusted": "已按差异快照记录，无额外库存动作。",
-        "ticketColumn": "入库定位",
-        "ticketAction": "去入库页定位",
-        "unknown": "该处理结果暂无额外库存动作。"
-      },
-      "totals": {
-        "planned": "计划数量",
-        "accepted": "合格数量",
-        "rejected": "不合格数量",
-        "received": "实收数量",
-        "shortDelivery": "欠交数量"
-      },
-      "close": {
-        "action": "关闭差异单",
-        "title": "关闭差异单 {{manifestNo}}",
-        "note": "选择处理结果后关闭；关闭即冻结归档，不支持重开。",
-        "resolution": "处理结果",
-        "resolutionRequired": "还没有选择处理结果 → 选一项再点「确认关闭」。",
-        "noteLabel": "备注（可选）",
-        "notePlaceholder": "说明本次处理",
-        "noteTooLong": "备注不能超过 500 个字符 → 删减后重试。",
-        "confirm": "确认关闭",
-        "success": "差异单已关闭。"
-      },
-      "backfill": {
-        "action": "补建历史差异单",
-        "confirm": "为历史已确认清单与已实收票货补建差异单，重复执行不会重复建单。",
-        "confirmYes": "确认补建",
-        "success": "已补建 {{created}} 张（扫描 {{scanned}} 张清单）。"
-      },
-      "errors": {
-        "generic": "操作失败 → 稍后重试，仍失败请刷新页面。",
-        "notFound": "差异单不存在或属于其他仓库 → 刷新列表后重试。",
-        "conflict": "该差异单已关闭 → 列表已刷新。",
-        "forbidden": "当前账号没有差异单写权限 → 联系船厂主管开通权限。"
-      }
-    },
-    "edit": {
-      "action": "修正",
-      "save": "保存",
-      "saving": "保存中…",
-      "cancel": "取消",
-      "revisionNote": "修正说明（可选）",
-      "revisionNotePlaceholder": "说明本次修正的内容",
-      "noteCounter": "{{count}}/500",
-      "noteTooLong": "修正说明不能超过 500 个字符 → 删减后重新保存。",
-      "noChanges": "没有修改 → 先改一处内容再保存。",
-      "success": "修正已保存。",
-      "invalid": "修正内容不合法 → 检查必填数量后重试。"
-    },
-    "errors": {
-      "generic": "操作失败 → 稍后重试，仍失败请刷新页面。",
-      "duplicate": "该验收单已上传过 → 在列表中找到它，请勿重复上传。",
-      "unsupportedFileType": "仅支持 JPEG、PNG、WebP 图片 → 换一张图片再上传。",
-      "fileTooLarge": "图片超过 10 MB → 压缩后重新上传。",
-      "invalidManifest": "指定的入库清单无效 → 重新选择入库清单。",
-      "fileRequired": "还没有选择图片 → 点「验收单图片」选择文件。",
-      "invalidWarehouse": "仓库参数无效 → 在顶部重新选择仓库。",
-      "notFound": "验收单不存在或已被删除 → 刷新列表后重试。",
-      "forbidden": "当前账号没有到货验收单权限 → 联系船厂主管开通权限。"
-    }
-  },
   "shipyardInbound": {
     "title": "入库清单导入",
     "warehouseRequired": "请先在顶部选择仓库",
@@ -2886,13 +2622,8 @@
       "success": "入库清单 {{manifestNo}} 已作废。"
     },
     "tickets": {
-      "title": "票货与缺件",
-      "note": "入库清单生成的票货，以及收货与缺件状态。",
-      "report": "报送缺件",
-      "plan": "维护预计托盘",
-      "planNone": "未配置",
-      "planCount": "{{count}} 托",
-      "suffixNone": "无",
+      "title": "票货",
+      "note": "入库清单生成的票货。",
       "focus": "目标票货",
       "columns": {
         "ticketNo": "票号",
@@ -2900,35 +2631,8 @@
         "received": "已收",
         "short": "缺件",
         "onHand": "在库",
-        "pallets": "托盘数",
-        "expectedPallets": "预计托盘",
         "location": "区域 / 库位",
-        "status": "票货状态",
-        "shortageStatus": "缺件状态",
-        "actions": "操作"
-      }
-    },
-    "pallet": {
-      "title": "维护预计托盘",
-      "note": "票号 {{ticketNo}}：预计托盘数与后缀清单用于收货核对，不会修改库存或票货状态。",
-      "countLabel": "预计托盘数",
-      "countPlaceholder": "正整数，留空表示未配置",
-      "suffixLabel": "托盘后缀",
-      "suffixPlaceholder": "例如 1-1、1-2，用逗号、空格或换行分隔；留空表示无",
-      "submit": "保存",
-      "submitting": "保存中…",
-      "success": "票号 {{ticketNo}} 的预计托盘计划已更新。",
-      "errors": {
-        "countInvalid": "预计托盘数必须是大于 0 的整数，或留空 → 修改后再保存。",
-        "suffixInvalid": "托盘后缀格式应为 1-1、1-2 这样的「正整数-正整数」，并用逗号、空格或换行分隔 → 检查后重新填写。",
-        "suffixDuplicate": "托盘后缀不能重复 → 删除重复项后再保存。",
-        "countMismatch": "托盘后缀数量（{{actual}}）与预计托盘数（{{expected}}）不一致 → 调整后再保存。",
-        "stateConflict": "票货当前状态不允许维护预计托盘 → 刷新后查看状态。",
-        "notFound": "票货不存在 → 刷新后重试。",
-        "validation": "预计托盘计划内容不合法 → 检查数量与后缀后重试。",
-        "forbidden": "当前账号没有维护预计托盘的权限 → 联系管理员开通权限。",
-        "refreshFailed": "预计托盘计划已保存，但详情刷新失败 → 请手动刷新。",
-        "generic": "保存失败 → 稍后重试。"
+        "status": "票货状态"
       }
     },
     "photos": {
@@ -3457,30 +3161,6 @@
         "generic": "改派失败 → 稍后重试。"
       }
     },
-    "split": {
-      "action": "拆票",
-      "title": "拆票 {{ticketNo}}",
-      "note": "勾选要拆出去的托；新票单独成票，原票保留未勾选的托。",
-      "palletsTitle": "本票的托",
-      "selectPallet": "选择托 {{tagSuffix}}",
-      "reason": "拆票原因",
-      "reasonPlaceholder": "填写拆票原因（必填，最多 500 字）",
-      "submit": "确认拆票",
-      "submitting": "提交中…",
-      "success": "已拆票：新票 {{ticketNo}}",
-      "emptyPallets": "该票没有可拆的托 → 刷新后重试。",
-      "errors": {
-        "selectionRequired": "至少选择一托 → 勾选要拆出去的托。",
-        "selectionAll": "不能把整票拆空 → 至少留一托。",
-        "reasonRequired": "请填写拆票原因 → 补全后再提交。",
-        "reasonTooLong": "拆票原因不能超过 500 个字符 → 删减后重试。",
-        "selectionInvalid": "拆票选择无效 → 至少留一托、不要重复，且只能选本票的托。",
-        "stateConflict": "票货当前状态不允许拆票 → 刷新后查看状态。",
-        "notFound": "该票货已不存在 → 刷新列表后重试。",
-        "forbidden": "当前账号没有拆票权限 → 联系管理员开通权限。",
-        "generic": "拆票失败 → 稍后重试。"
-      }
-    },
     "batchMove": {
       "action": "批量改派库位",
       "title": "批量改派库位（{{count}} 票）",
@@ -3612,63 +3292,6 @@
         "generic": "操作失败 → 稍后重试。"
       }
     },
-    "quarantine": {
-      "column": "隔离处置",
-      "pass": "合格回库",
-      "reject": "退厂",
-      "passTitle": "隔离处置 · 合格回库 {{ticketNo}}",
-      "rejectTitle": "隔离处置 · 退厂 {{ticketNo}}",
-      "note": "处置会写库存流水并记录原因，提交后不可撤销。",
-      "reasonIn": "隔离原因：",
-      "bin": "目标库位",
-      "binPlaceholder": "选择目标库位",
-      "reason": "处置原因",
-      "reasonPlaceholder": "填写处置原因",
-      "noBins": "本仓没有可用的普通库位 → 先在区域与库位里配置一个非隔离区库位。",
-      "submitPass": "确认回库",
-      "submitReject": "确认退厂",
-      "submitting": "提交中…",
-      "create": {
-        "title": "创建隔离票 {{ticketNo}}",
-        "action": "隔离",
-        "note": "隔离会把指定数量从原票拆到隔离区的新票，提交后不可撤销。",
-        "ticketNo": "票号",
-        "onHand": "在库数量",
-        "quantity": "隔离数量",
-        "quantityPlaceholder": "输入要隔离的数量",
-        "reason": "隔离原因",
-        "reasonPlaceholder": "填写隔离原因",
-        "submit": "确认隔离",
-        "success": "已创建隔离票 {{ticketNo}}。",
-        "errors": {
-          "quantityRequired": "请填写隔离数量 → 补全后再提交。",
-          "quantityInvalid": "隔离数量必须是大于 0 的数字，最多 3 位小数 → 修改后再提交。",
-          "quantityExceeds": "隔离数量不能超过在库数量 → 修改后再提交。",
-          "wouldEmpty": "不能把整票都隔离 → 原票至少留一点。",
-          "reasonRequired": "请填写隔离原因 → 补全后再提交。",
-          "zoneMissing": "仓库还没有隔离区 → 先到「基础数据」→「区域」新建隔离区类型并配置库位。",
-          "notFound": "票货不存在 → 刷新后重试。",
-          "forbidden": "当前账号没有创建隔离票的权限 → 联系管理员开通权限。",
-          "generic": "隔离失败 → 稍后重试。"
-        }
-      },
-      "success": {
-        "pass": "已合格回库。",
-        "reject": "已退厂。"
-      },
-      "errors": {
-        "reasonRequired": "请填写处置原因 → 补全后再提交。",
-        "reasonTooLong": "处置原因不能超过 500 个字符 → 删减后重试。",
-        "binRequired": "请选择目标库位 → 选一个再提交。",
-        "binInvalid": "目标库位不是普通区库位 → 重选库位。",
-        "binNotFound": "目标库位不存在 → 刷新后重选。",
-        "stateConflict": "票货当前状态不能处置 → 刷新后查看状态。",
-        "notFound": "票货不存在 → 刷新后重试。",
-        "forbidden": "当前账号没有隔离处置的权限 → 联系管理员开通权限。",
-        "generic": "处置失败 → 稍后重试。",
-        "binsLoad": "库位读取失败 → 重试。"
-      }
-    },
     "statusOptions": {
       "EXPECTED": "待到货",
       "PARTIAL": "部分到货",
@@ -3676,8 +3299,7 @@
       "ALLOCATED": "已分配",
       "OUTBOUND": "已出库",
       "CANCELLED": "已取消",
-      "EXCEPTION": "待处置",
-      "QUARANTINED": "隔离待检"
+      "EXCEPTION": "待处置"
     },
     "errors": {
       "generic": "查询失败 → 稍后重试。",
@@ -3703,7 +3325,6 @@
       "undelivered": "未到货",
       "outbound": "今日出库",
       "byShip": "按船号库存",
-      "aging": "未关闭差异单",
       "countQuality": "盘点与质量"
     },
     "receiving": {
@@ -3711,7 +3332,7 @@
       "receivedToday": "今日已收票数",
       "shortageTickets": "缺件票数",
       "partialReplenishmentTickets": "部分补货票数",
-      "openExceptions": "未关闭差异单"
+      "openExceptions": "未处理入库异常"
     },
     "undelivered": {
       "summary": "未到 {{tickets}} 票 · 未到数量 {{quantity}} · 超时未到 {{overdue}} 票",
@@ -3752,19 +3373,6 @@
         "onHand": "在库件数"
       }
     },
-    "aging": {
-      "multiManufacturer": "多厂家",
-      "noManufacturer": "未归属",
-      "empty": "暂无未关闭差异单",
-      "columns": {
-        "manifestNo": "清单号",
-        "manufacturer": "厂家",
-        "openDays": "未关闭天数",
-        "materialLines": "物料行",
-        "rejectedQuantity": "不合格数量",
-        "createdAt": "创建时间"
-      }
-    },
     "count": {
       "title": "盘点（近 30 天）",
       "sessions": "盘点单数",
@@ -3780,7 +3388,6 @@
         "tickets": "到货票数",
         "shortageTickets": "少件票数",
         "shortageQuantity": "少件数量",
-        "mismatches": "错件次数",
         "onTime": "准时票数",
         "late": "迟到票数",
         "onTimeRate": "准时率"
@@ -3806,14 +3413,14 @@
     "exceptions": {
       "expand": "展开明细",
       "collapse": "收起明细",
-      "receiptExceptions": "收货差异",
-      "quarantinedTickets": "隔离票数",
-      "activeReversals": "撤销出库"
+      "inboundExceptions": "入库异常",
+      "activeReversals": "撤销中"
     },
     "overdue": "逾期待收货票数",
     "quick": {
       "inbound": "入库清单",
-      "acceptance": "到货验收",
+      "inboundBatches": "入库分配确认",
+      "inboundExceptions": "入库异常处理",
       "outbound": "出库",
       "inventory": "库存",
       "reports": "报表"
@@ -4259,8 +3866,7 @@
         "ALLOCATED": "已分配",
         "OUTBOUND": "已出库",
         "CANCELLED": "已取消",
-        "EXCEPTION": "待处置",
-        "QUARANTINED": "已隔离"
+        "EXCEPTION": "待处置"
       }
     },
     "errors": {

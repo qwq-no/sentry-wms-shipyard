@@ -26,7 +26,8 @@ test.describe.configure({ mode: 'serial' });
 
 async function gotoExceptions(page) {
   await loginAs(page, 'manager');
-  await page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
+  await page.locator('nav.sidebar')
+    .getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-inbound-exceptions$/);
   await expect(
     page.getByRole('heading', { name: '入库异常处理', exact: true }),
@@ -267,7 +268,8 @@ test('T02 长特征/长票号异常在 1440 与 1280 下的列表、详情与确
 
 test('T03 VIEWER 可从侧栏进入并查看列表/详情，但无任何处置入口', async ({ page }) => {
   await loginAs(page, 'viewer');
-  await page.getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
+  await page.locator('nav.sidebar')
+    .getByRole('link', { name: EXCEPTIONS_LINK, exact: true }).click();
   await expect(page).toHaveURL(/\/shipyard-inbound-exceptions$/);
   await expect(
     page.getByRole('heading', { name: '入库异常处理', exact: true }),

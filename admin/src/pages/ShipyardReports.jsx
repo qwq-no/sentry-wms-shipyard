@@ -21,7 +21,6 @@ const REPORT_TABS = [
   { id: 'undelivered', labelKey: 'shipyardReports.sections.undelivered' },
   { id: 'outbound', labelKey: 'shipyardReports.sections.outbound' },
   { id: 'byShip', labelKey: 'shipyardReports.sections.byShip' },
-  { id: 'aging', labelKey: 'shipyardReports.sections.aging' },
   { id: 'countQuality', labelKey: 'shipyardReports.sections.countQuality' },
 ];
 
@@ -191,15 +190,6 @@ function totalOf(payload, rows) {
   return Number.isFinite(total) ? total : rows.length;
 }
 
-// 厂家只在该差异单跨多个厂家时返回数组，未归属时返回 null（34 契约）。
-function manufacturerLabel(value, t) {
-  if (Array.isArray(value)) return t('shipyardReports.aging.multiManufacturer');
-  if (value === null || value === undefined || value === '') {
-    return t('shipyardReports.aging.noManufacturer');
-  }
-  return value;
-}
-
 // 及时率 = 准时 / (准时 + 迟到)；分母为 0 时没有可算的比率，显示破折号而不是 0%。
 function onTimeRate(row) {
   const onTime = Number(row?.on_time_ticket_count) || 0;
@@ -233,11 +223,6 @@ function ReportsBody({ warehouseId }) {
   });
   const byShip = useReportSection({
     path: '/shipyard/reports/by-ship',
-    warehouseId,
-    fallback,
-  });
-  const aging = useReportSection({
-    path: '/shipyard/reports/exception-aging',
     warehouseId,
     fallback,
   });
@@ -334,41 +319,6 @@ function ReportsBody({ warehouseId }) {
     },
   ];
 
-  // 契约已按 open_days 倒序返回；前端再排一次，避免"最老的异常不显眼"。
-  const agingRows = [...rowsOf(aging.data)].sort(
-    (left, right) => (Number(right?.open_days) || 0) - (Number(left?.open_days) || 0),
-  );
-
-  const agingColumns = [
-    { key: 'manifest_no', label: t('shipyardReports.aging.columns.manifestNo'), mono: true },
-    {
-      key: 'manufacturer_name',
-      label: t('shipyardReports.aging.columns.manufacturer'),
-      render: (row) => manufacturerLabel(row.manufacturer_names ?? row.manufacturer_name, t),
-    },
-    {
-      key: 'open_days',
-      label: t('shipyardReports.aging.columns.openDays'),
-      render: (row) => displayValue(row.open_days),
-    },
-    {
-      key: 'material_line_count',
-      label: t('shipyardReports.aging.columns.materialLines'),
-      render: (row) => displayValue(row.material_line_count),
-    },
-    {
-      key: 'rejected_quantity',
-      label: t('shipyardReports.aging.columns.rejectedQuantity'),
-      mono: true,
-      render: (row) => formatQuantity(row.rejected_quantity),
-    },
-    {
-      key: 'created_at',
-      label: t('shipyardReports.aging.columns.createdAt'),
-      render: (row) => displayValue(row.created_at),
-    },
-  ];
-
   const qualityColumns = [
     {
       key: 'manufacturer_name',
@@ -389,11 +339,6 @@ function ReportsBody({ warehouseId }) {
       label: t('shipyardReports.quality.columns.shortageQuantity'),
       mono: true,
       render: (row) => formatQuantity(row.shortage_quantity),
-    },
-    {
-      key: 'label_mismatch_count',
-      label: t('shipyardReports.quality.columns.mismatches'),
-      render: (row) => displayValue(row.label_mismatch_count),
     },
     {
       key: 'on_time_ticket_count',
@@ -591,26 +536,6 @@ function ReportsBody({ warehouseId }) {
               </div>
             )}
           </>
-        )}
-      </ReportBlock>
-      )}
-
-      {activeTab === 'aging' && (
-      <ReportBlock
-        title={t('shipyardReports.sections.aging')}
-        section={aging}
-        testId="report-section-aging"
-        loadingText={loadingText}
-        retryLabel={retryLabel}
-      >
-        {() => (
-          <DataTable
-            rowKey="exception_id"
-            columns={agingColumns}
-            data={agingRows}
-            emptyMessage={t('shipyardReports.aging.empty')}
-            exportable={false}
-          />
         )}
       </ReportBlock>
       )}

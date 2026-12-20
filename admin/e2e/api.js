@@ -337,104 +337,6 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
       return manifest.manifest;
     }
 
-    // B88: temporarily flip QUARANTINE zones so the missing-zone error can be
-    // exercised from the UI. Returns the ids that actually changed.
-    async function setQuarantineZonesActive(active, zoneIds = null) {
-      const adminContext = await request.newContext({ baseURL: BASE_URL });
-      try {
-        const adminHeaders = await loginContext(
-          adminContext,
-          ADMIN_USERNAME,
-          ADMIN_PASSWORD,
-        );
-        const response = await adminContext.get(
-          `/api/admin/zones?warehouse_id=${WAREHOUSE_ID}&per_page=1000`,
-        );
-        const zonesData = await bodyOf(response, '读取区域');
-        const zones = (zonesData.zones || []).filter(
-          (row) => row.zone_type === 'QUARANTINE'
-            && (!zoneIds || zoneIds.includes(row.zone_id)),
-        );
-        const changed = [];
-        for (const zone of zones) {
-          if ((zone.is_active !== false) === active) continue;
-          const update = await adminContext.put(`/api/admin/zones/${zone.zone_id}`, {
-            data: { is_active: active },
-            headers: adminHeaders,
-          });
-          await bodyOf(update, `更新隔离区 ${zone.zone_id}`);
-          changed.push(zone.zone_id);
-        }
-        return changed;
-      } finally {
-        await adminContext.dispose();
-      }
-    }
-
-    async function quarantineTicket(ticketId, quantity = 1, reason = 'B74 E2E 隔离种子') {
-      return postJson(
-        `/shipyard/inbound/tickets/${ticketId}/quarantine`,
-        { quantity, reason },
-        '隔离种子',
-      );
-    }
-
-    async function ensureQuarantineBin() {
-      const adminContext = await request.newContext({ baseURL: BASE_URL });
-      try {
-        const adminHeaders = await loginContext(
-          adminContext,
-          ADMIN_USERNAME,
-          ADMIN_PASSWORD,
-        );
-        async function adminGet(path) {
-          const response = await adminContext.get(`/api${path}`);
-          return bodyOf(response, `GET ${path}`);
-        }
-        async function adminPost(path, data) {
-          const response = await adminContext.post(`/api${path}`, {
-            data,
-            headers: adminHeaders,
-          });
-          return bodyOf(response, `POST ${path}`);
-        }
-
-        const zonesData = await adminGet(
-          `/admin/zones?warehouse_id=${WAREHOUSE_ID}&per_page=1000`,
-        );
-        let zone = (zonesData.zones || []).find(
-          (row) => row.zone_type === 'QUARANTINE' && row.is_active !== false,
-        );
-        if (!zone) {
-          zone = await adminPost('/admin/zones', {
-            warehouse_id: WAREHOUSE_ID,
-            zone_code: `B74Q-${randomUUID().slice(0, 6).toUpperCase()}`,
-            zone_name: 'B74 隔离区',
-            zone_type: 'QUARANTINE',
-          });
-        }
-
-        const binsData = await adminGet(
-          `/admin/bins?warehouse_id=${WAREHOUSE_ID}&zone_id=${zone.zone_id}`
-            + '&per_page=1000',
-        );
-        let bin = (binsData.bins || []).find((row) => row.is_active !== false);
-        if (!bin) {
-          const code = `B74Q-${randomUUID().slice(0, 6).toUpperCase()}`;
-          bin = await adminPost('/admin/bins', {
-            zone_id: zone.zone_id,
-            warehouse_id: WAREHOUSE_ID,
-            bin_code: code,
-            bin_barcode: code,
-            bin_type: 'Staging',
-          });
-        }
-        return { zone, bin };
-      } finally {
-        await adminContext.dispose();
-      }
-    }
-
     return {
       dispose: () => context.dispose(),
       listTickets,
@@ -448,9 +350,6 @@ export async function createApi(roleOrUsername = DEFAULT_ROLE) {
       rawUpload,
       createLoadedOrder,
       createParsedManifest,
-      setQuarantineZonesActive,
-      quarantineTicket,
-      ensureQuarantineBin,
     };
   } catch (error) {
     await context.dispose();

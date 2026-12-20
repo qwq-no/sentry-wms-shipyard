@@ -31,7 +31,7 @@ describe('shipyard display helpers', () => {
 
   it('maps known ticket statuses to readable labels and keeps unknown codes', () => {
     expect(ticketStatusLabel(i18n.t, 'IN_STOCK')).toBe('在库');
-    expect(ticketStatusLabel(i18n.t, 'QUARANTINED')).toBe('隔离待检');
+    expect(ticketStatusLabel(i18n.t, 'PARTIAL')).toBe('部分到货');
     expect(ticketStatusLabel(i18n.t, 'UNKNOWN_CODE')).toBe('UNKNOWN_CODE');
     expect(ticketStatusLabel(i18n.t, null)).toBe('—');
   });
@@ -39,6 +39,6 @@ describe('shipyard display helpers', () => {
   it('uses English labels when the active language is English', async () => {
     await i18n.changeLanguage('en');
     expect(ticketStatusLabel(i18n.t, 'IN_STOCK')).toBe('In stock');
-    expect(ticketStatusLabel(i18n.t, 'QUARANTINED')).toBe('Quarantine pending inspection');
+    expect(ticketStatusLabel(i18n.t, 'PARTIAL')).toBe('Partially received');
   });
 });

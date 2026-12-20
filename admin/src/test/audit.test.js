@@ -15,7 +15,7 @@ import en from '../i18n/en.json';
 
 describe('audit presentation helpers', () => {
   it('covers every shipyard action constant and keeps legacy actions', () => {
-    expect(SHIPYARD_ACTION_VALUES).toHaveLength(40);
+    expect(SHIPYARD_ACTION_VALUES).toHaveLength(37);
     expect(new Set(SHIPYARD_ACTION_VALUES).size).toBe(SHIPYARD_ACTION_VALUES.length);
     expect(SHIPYARD_ACTION_VALUES.filter(
       (action) => LEGACY_ACTION_VALUES.includes(action),
@@ -37,14 +37,56 @@ describe('audit presentation helpers', () => {
     }
   });
 
-  it('labels the B94 pallet-plan action in both languages', () => {
-    expect(ACTION_CATEGORY.SHIPYARD_TICKET_PALLET_PLAN_UPDATED).toBe('config');
-    expect(zh.audit.actions.SHIPYARD_TICKET_PALLET_PLAN_UPDATED).toBe('维护预计托盘');
-    expect(en.audit.actions.SHIPYARD_TICKET_PALLET_PLAN_UPDATED).toBe('Pallet plan updated');
+  it('removes legacy action/entity labels and labels the new inbound flow', () => {
+    for (const action of [
+      'SHIPYARD_ACCEPTANCE_SHEET_REVISED',
+      'SHIPYARD_RECEIPT_EXCEPTION_CREATED',
+      'SHIPYARD_TICKET_SPLIT',
+      'SHIPYARD_TICKET_QUARANTINED',
+      'SHIPYARD_TICKET_RECEIVED',
+      'SHIPYARD_SHORTAGE_UPDATED',
+      'SHIPYARD_TICKET_PALLET_PLAN_UPDATED',
+      'SHIPYARD_LABEL_MISMATCHED',
+    ]) {
+      expect(SHIPYARD_ACTION_VALUES).not.toContain(action);
+      expect(zh.audit.actions[action]).toBeUndefined();
+      expect(en.audit.actions[action]).toBeUndefined();
+    }
+    for (const entity of ['shipyard_acceptance_sheet', 'shipyard_receipt_exception']) {
+      expect(AUDIT_ENTITY_TYPES).not.toContain(entity);
+      expect(zh.audit.entities[entity]).toBeUndefined();
+      expect(en.audit.entities[entity]).toBeUndefined();
+    }
+    for (const action of [
+      'SHIPYARD_RECEIPT_BATCH_CREATED',
+      'SHIPYARD_INBOUND_SCAN_CREATED',
+      'SHIPYARD_INBOUND_SCAN_UPDATED',
+      'SHIPYARD_INBOUND_SCAN_VOIDED',
+      'SHIPYARD_INBOUND_ASSIGNMENT_UPDATED',
+      'SHIPYARD_INBOUND_BATCH_FINALIZED',
+      'SHIPYARD_INBOUND_EXCEPTION_CREATED',
+      'SHIPYARD_INBOUND_EXCEPTION_UPDATED',
+      'SHIPYARD_INBOUND_EXCEPTION_PROCESSED',
+    ]) {
+      expect(SHIPYARD_ACTION_VALUES).toContain(action);
+      expect(ACTION_CATEGORY[action]).toBeTruthy();
+      expect(zh.audit.actions[action]).toBeTruthy();
+      expect(en.audit.actions[action]).toBeTruthy();
+    }
+    for (const entity of [
+      'shipyard_inbound_exception',
+      'shipyard_inbound_scan_pallet',
+      'shipyard_photo',
+      'shipyard_receipt_batch',
+    ]) {
+      expect(AUDIT_ENTITY_TYPES).toContain(entity);
+      expect(zh.audit.entities[entity]).toBeTruthy();
+      expect(en.audit.entities[entity]).toBeTruthy();
+    }
   });
 
   it('uses a safe tag class for unknown actions', () => {
-    expect(auditActionTagClass('SHIPYARD_TICKET_RECEIVED')).toBe('tag-info');
+    expect(auditActionTagClass('SHIPYARD_INBOUND_SCAN_CREATED')).toBe('tag-info');
     expect(auditActionTagClass('FUTURE_ACTION')).toBe('tag-gray');
     expect(auditActionCategory('FUTURE_ACTION')).toBe('config');
   });

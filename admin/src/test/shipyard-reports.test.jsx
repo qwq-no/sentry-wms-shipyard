@@ -104,39 +104,6 @@ const byShipPayload = {
   totals: { ticket_count: 4, pallet_count: 6, on_hand_quantity: '14.500' },
 };
 
-const agingPayload = {
-  items: [
-    {
-      exception_id: 'e-1',
-      manifest_no: 'M-1',
-      manufacturer_names: ['江南造船', '沪东中华'],
-      open_days: 4,
-      created_at: '2026-12-06T09:00:00',
-      material_line_count: 2,
-      rejected_quantity: '3.000',
-    },
-    {
-      exception_id: 'e-2',
-      manifest_no: 'M-2',
-      manufacturer_names: null,
-      open_days: 9,
-      created_at: '2026-12-01T09:00:00',
-      material_line_count: 1,
-      rejected_quantity: '1.500',
-    },
-    {
-      exception_id: 'e-3',
-      manifest_no: 'M-3',
-      manufacturer_name: '大连船舶',
-      open_days: 2,
-      created_at: '2026-12-08T09:00:00',
-      material_line_count: 4,
-      rejected_quantity: '0.000',
-    },
-  ],
-  total: 3,
-};
-
 const countAccuracyPayload = {
   session_count: 2,
   variance_line_count: 3,
@@ -151,7 +118,6 @@ const qualityPayload = {
       received_ticket_count: 10,
       shortage_ticket_count: 2,
       shortage_quantity: '3.000',
-      label_mismatch_count: 1,
       on_time_ticket_count: 6,
       late_ticket_count: 2,
     },
@@ -160,7 +126,6 @@ const qualityPayload = {
       received_ticket_count: 4,
       shortage_ticket_count: 0,
       shortage_quantity: '0.000',
-      label_mismatch_count: 0,
       on_time_ticket_count: 0,
       late_ticket_count: 0,
     },
@@ -174,7 +139,6 @@ function defaultRoutes(url, overrides) {
   }
   if (url.startsWith('/shipyard/reports/outbound')) return okJson(overrides.outbound ?? outboundPayload);
   if (url.startsWith('/shipyard/reports/by-ship')) return okJson(overrides.byShip ?? byShipPayload);
-  if (url.startsWith('/shipyard/reports/exception-aging')) return okJson(overrides.aging ?? agingPayload);
   if (url.startsWith('/shipyard/reports/count-accuracy')) {
     return okJson(overrides.countAccuracy ?? countAccuracyPayload);
   }
@@ -225,9 +189,10 @@ describe('船厂报表页', () => {
   it('opens on the receiving tab and renders only that section', async () => {
     await renderLoaded();
 
-    for (const label of ['今日收货', '未到货', '今日出库', '按船号库存', '未关闭差异单', '盘点与质量']) {
+    for (const label of ['今日收货', '未到货', '今日出库', '按船号库存', '盘点与质量']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole('button', { name: '未关闭差异单' })).toBeNull();
     expect(screen.getByRole('button', { name: '今日收货' })).toHaveClass('active');
     expect(screen.getByRole('heading', { name: '今日收货' })).toBeInTheDocument();
     expect(screen.queryByTestId('report-section-undelivered')).toBeNull();
@@ -241,7 +206,7 @@ describe('船厂报表页', () => {
     expect(receiving.getByText('4')).toBeInTheDocument();
     expect(receiving.getByText('今日已收票数')).toBeInTheDocument();
     expect(receiving.getByText('7')).toBeInTheDocument();
-    expect(receiving.getByText('未关闭差异单')).toBeInTheDocument();
+    expect(receiving.getByText('未处理入库异常')).toBeInTheDocument();
     expect(receiving.getByText('3')).toBeInTheDocument();
 
     // 更新时间取自 receiving.as_of，整页只有这一处。
@@ -249,19 +214,20 @@ describe('船厂报表页', () => {
     expect(reportCalls('/shipyard/reports/receiving')).toEqual(['/shipyard/reports/receiving?warehouse_id=1']);
   });
 
-  it('requests all seven reports under /shipyard/reports/', async () => {
+  it('requests all six reports under /shipyard/reports/ and never the retired aging report', async () => {
     await renderLoaded();
 
     const urls = api.get.mock.calls
       .map((call) => call[0])
       .filter((url) => typeof url === 'string' && url.includes('/shipyard/reports/'));
-    expect(urls).toHaveLength(7);
+    expect(urls).toHaveLength(6);
     for (const name of [
       'receiving', 'undelivered', 'outbound', 'by-ship',
-      'exception-aging', 'count-accuracy', 'quality',
+      'count-accuracy', 'quality',
     ]) {
       expect(urls.some((url) => url.startsWith(`/shipyard/reports/${name}?`))).toBe(true);
     }
+    expect(reportCalls('/shipyard/reports/exception-aging')).toEqual([]);
     expect(reportCalls('/reports/')).toEqual([]);
   });
 
@@ -354,22 +320,16 @@ describe('船厂报表页', () => {
     expect(text).not.toContain('单价');
   });
 
-  it('labels multi-manufacturer and unassigned exceptions and sorts by days open', async () => {
+  it('has no retired aging tab or label-mismatch column', async () => {
     await renderLoaded();
-    openTab('未关闭差异单');
 
-    const aging = within(section('report-section-aging'));
-    expect(aging.getByText('多厂家')).toBeInTheDocument();
-    expect(aging.getByText('未归属')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '未关闭差异单' })).toBeNull();
+    expect(screen.queryByTestId('report-section-aging')).toBeNull();
+    expect(screen.getByText('未处理入库异常')).toBeInTheDocument();
 
-    const rows = aging
-      .getAllByRole('row')
-      .slice(1)
-      .map((row) => row.textContent || '');
-    expect(rows[0]).toContain('M-2');
-    expect(rows[0]).toContain('9');
-    expect(rows[1]).toContain('M-1');
-    expect(rows[2]).toContain('M-3');
+    openTab('盘点与质量');
+    const quality = within(section('report-quality'));
+    expect(quality.queryByText('错件次数')).toBeNull();
   });
 
   it('computes the on-time rate and shows a dash when the denominator is zero', async () => {
@@ -502,7 +462,6 @@ describe('船厂报表页', () => {
   it('shows the empty states when the report has no rows', async () => {
     mockApi({
       undelivered: { items: [], total: 0, totals: {} },
-      aging: { items: [], total: 0 },
       quality: { manufacturers: [] },
       byShip: { ships: [], totals: null },
     });
@@ -511,8 +470,6 @@ describe('船厂报表页', () => {
 
     openTab('未到货');
     expect(within(section('report-section-undelivered')).getByText('暂无未到货清单')).toBeInTheDocument();
-    openTab('未关闭差异单');
-    expect(within(section('report-section-aging')).getByText('暂无未关闭差异单')).toBeInTheDocument();
     openTab('盘点与质量');
     expect(within(section('report-quality')).getByText('暂无厂家质量数据')).toBeInTheDocument();
     openTab('按船号库存');

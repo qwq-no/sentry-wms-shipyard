@@ -23,7 +23,6 @@ const SIDEBAR_LINKS = {
   inboundImport: '船厂入库导入',
   inboundBatches: '入库分配确认',
   inboundExceptions: '入库异常处理',
-  acceptance: '到货验收单',
   settings: '船号与区域配置',
   auditLog: '审计日志',
   users: '用户',
@@ -76,7 +75,6 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.inboundBatches,
       SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.acceptance,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.auditLog,
       SIDEBAR_LINKS.users,
@@ -95,7 +93,6 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.inboundBatches,
       SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.acceptance,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.auditLog,
     ],
@@ -117,7 +114,6 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.inboundBatches,
       SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.acceptance,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.auditLog,
       SIDEBAR_LINKS.users,
@@ -138,7 +134,6 @@ const ROLE_CASES = [
       SIDEBAR_LINKS.reports,
       SIDEBAR_LINKS.inboundImport,
       SIDEBAR_LINKS.inboundBatches,
-      SIDEBAR_LINKS.acceptance,
       SIDEBAR_LINKS.settings,
       SIDEBAR_LINKS.users,
       SIDEBAR_LINKS.masterData,
@@ -279,6 +274,7 @@ test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async 
     { path: '/settings', role: 'heading', name: '设置' },
     { path: '/inventory', role: 'heading', name: '库存' },
     { path: '/data/preferred-bins', role: 'heading', name: '首选库位' },
+    { path: '/shipyard-acceptance', role: 'heading', name: '到货验收单' },
     { path: '/picking-tickets/print-all' },
     { path: '/returns/rma' },
   ];
@@ -298,7 +294,7 @@ test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async 
 });
 
 for (const role of ['outbound', 'viewer']) {
-  test(`写入口门禁：${role.toUpperCase()} 无拆票/撤销装车/退回入库`, async ({ page }) => {
+  test(`写入口门禁：${role.toUpperCase()} 无撤销装车/退回入库且不再有拆票入口`, async ({ page }) => {
     const { ticket, order } = gateFixture;
     await loginFresh(page, role);
 
@@ -318,14 +314,14 @@ for (const role of ['outbound', 'viewer']) {
   });
 }
 
-test('写入口门禁：ADMIN 同一票据与装车单可见三个写按钮', async ({ page }) => {
+test('写入口门禁：ADMIN 同一装车单可见撤销装车/退回入库，旧拆票入口已下线', async ({ page }) => {
   const { ticket, order } = gateFixture;
   await loginFresh(page, 'admin');
 
   const ticketModal = await openTicketDetail(page, ticket.ticket_no);
   await expect(
     ticketModal.getByRole('button', { name: '拆票', exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await closeModal(ticketModal);
 
   const detail = await openOrderDetail(page, order.outbound_order_no);
@@ -418,42 +414,3 @@ test('越权 API：RECEIVER 读取库存票返回 403 且数据不变', async ()
   }
 });
 
-test('越权 API：VIEWER 拆票返回 403 且原票未变、无新票', async () => {
-  const manager = await createApi('manager');
-  const viewer = await createApi('viewer');
-  try {
-    const beforeList = await manager.listTickets({ status: 'IN_STOCK' });
-    const candidate = (beforeList.items || []).find(
-      (row) => row.pallet_count > 0,
-    );
-    if (!candidate) throw new Error('没有可用的 IN_STOCK 且有托票');
-
-    const before = await manager.getTicket(candidate.ticket_id);
-    const suffix = before.pallets?.[0]?.tag_suffix
-      || before.tag_suffixes?.[0];
-    expect(suffix).toBeTruthy();
-
-    const response = await viewer.rawPost(
-      `/shipyard/inbound/tickets/${candidate.ticket_id}/split`,
-      {
-        tag_suffixes: [suffix],
-        reason: 'B75 越权拆票应被拒绝',
-      },
-    );
-    expect(response.status).toBe(403);
-
-    const after = await manager.getTicket(candidate.ticket_id);
-    expect(after.status).toBe(before.status);
-    expect(after.pallet_count).toBe(before.pallet_count);
-    expect(after.tag_suffixes).toEqual(before.tag_suffixes);
-    expect(after.on_hand_quantity).toBe(before.on_hand_quantity);
-
-    const afterList = await manager.listTickets({ status: 'IN_STOCK' });
-    expect(ticketSnapshots(afterList.items)).toEqual(
-      ticketSnapshots(beforeList.items),
-    );
-  } finally {
-    await viewer.dispose();
-    await manager.dispose();
-  }
-});

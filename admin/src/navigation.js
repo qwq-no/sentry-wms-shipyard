@@ -35,6 +35,7 @@ export const HIDDEN_PATHS = [
   '/integrations',
   '/settings',
   '/preferred-bins',
+  '/shipyard-acceptance',
 ];
 
 // B86: the shipyard admin only exposes the pages the shipyard workflow uses.
@@ -84,12 +85,6 @@ export const NAV = [
         pageKey: 'inbound',
         roles: ['ADMIN', 'SHIPYARD_MANAGER', 'VIEWER'],
       },
-      {
-        to: '/shipyard-acceptance',
-        labelKey: 'nav.shipyard-acceptance',
-        pageKey: 'inbound',
-        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
-      },
     ],
   },
   {
@@ -120,7 +115,6 @@ export const LANDING_ORDER = [
   '/shipyard-inventory',
   '/shipyard-outbound',
   '/shipyard-inbound',
-  '/shipyard-acceptance',
   '/shipyard-reports',
   '/shipyard-settings',
   '/users',

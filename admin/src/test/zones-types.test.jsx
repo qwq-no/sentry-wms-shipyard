@@ -26,15 +26,9 @@ function okJson(data) {
   });
 }
 
-async function renderLoaded() {
-  render(<Zones />);
-  // The empty-state row means the zones request already settled, so the modal
-  // below opens on a quiet component.
-  await screen.findByText('未找到区域');
-}
-
 async function openCreateModal() {
-  await renderLoaded();
+  render(<Zones />);
+  await screen.findByText('未找到区域');
   fireEvent.click(screen.getByRole('button', { name: '新建区域' }));
   return screen.getByRole('combobox');
 }
@@ -49,12 +43,9 @@ describe('Zones zone types', () => {
     });
   });
 
-  // B67 / D-38: without QUARANTINE in this list a warehouse cannot be given a
-  // quarantine zone, and the quarantine endpoint answers `quarantine_zone_missing`.
-  it('区域类型下拉可选 QUARANTINE', async () => {
+  it('区域类型下拉只保留当前仓库支持的五种类型，不再提供 QUARANTINE', async () => {
     const select = await openCreateModal();
 
-    expect(within(select).getByRole('option', { name: 'QUARANTINE' })).toBeInTheDocument();
     expect(
       Array.from(select.options).map((option) => option.value),
     ).toEqual([
@@ -64,17 +55,17 @@ describe('Zones zone types', () => {
       'PICKING',
       'STAGING',
       'SHIPPING',
-      'QUARANTINE',
     ]);
+    expect(within(select).queryByRole('option', { name: 'QUARANTINE' })).toBeNull();
   });
 
-  it('选中 QUARANTINE 后保存请求带上 zone_type', async () => {
+  it('选中 STORAGE 后保存请求带上 zone_type', async () => {
     const select = await openCreateModal();
     const dialog = select.closest('.modal');
     const [codeInput, nameInput] = within(dialog).getAllByRole('textbox');
-    fireEvent.change(codeInput, { target: { value: 'Q1' } });
-    fireEvent.change(nameInput, { target: { value: '隔离区' } });
-    fireEvent.change(select, { target: { value: 'QUARANTINE' } });
+    fireEvent.change(codeInput, { target: { value: 'S1' } });
+    fireEvent.change(nameInput, { target: { value: '存储区' } });
+    fireEvent.change(select, { target: { value: 'STORAGE' } });
     api.post.mockResolvedValue(okJson({ zone: { zone_id: 1 } }));
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -83,12 +74,11 @@ describe('Zones zone types', () => {
     expect(api.post.mock.calls[0][0]).toBe('/admin/zones');
     expect(api.post.mock.calls[0][1]).toMatchObject({
       warehouse_id: 1,
-      zone_code: 'Q1',
-      zone_name: '隔离区',
-      zone_type: 'QUARANTINE',
+      zone_code: 'S1',
+      zone_name: '存储区',
+      zone_type: 'STORAGE',
     });
 
-    // The success path closes the modal and reloads the list; let both settle.
     await waitFor(() => expect(screen.queryByRole('combobox')).toBeNull());
     await act(async () => {
       await Promise.resolve();

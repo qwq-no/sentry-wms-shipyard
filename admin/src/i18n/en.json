@@ -46,7 +46,6 @@
     "sales-orders": "Sales Orders",
     "shipyard-outbound": "Shipyard Outbound",
     "shipyard-inbound": "Shipyard Inbound Import",
-    "shipyard-acceptance": "Acceptance Sheets",
     "shipyard-inventory": "Shipyard Inventory",
     "shipyard-workbench": "Workbench",
     "shipyard-reports": "Shipyard reports",
@@ -115,7 +114,6 @@
     "fraud": "Could not load fraud queue.",
     "shipyardOutbound": "Could not load shipyard outbound documents.",
     "shipyardInbound": "Could not load inbound manifests → reload the page.",
-    "shipyardAcceptance": "Could not load acceptance sheets.",
     "shipyardInventory": "Could not load shipyard inventory.",
     "shipyardWorkbench": "Could not load the shipyard workbench.",
     "shipyardReports": "Reports",
@@ -299,7 +297,6 @@
       "TO_CANCELLED": "Cancel transfer order",
       "TO_DELETED": "Delete transfer order",
       "TO_CLOSED": "Close transfer order",
-      "SHIPYARD_ACCEPTANCE_SHEET_REVISED": "Acceptance sheet revised",
       "SHIPYARD_COUNT_APPROVED": "Count approved",
       "SHIPYARD_COUNT_CANCELLED": "Count cancelled",
       "SHIPYARD_COUNT_CREATED": "Count created",
@@ -307,7 +304,6 @@
       "SHIPYARD_INBOUND_MANIFEST_CONFIRMED": "Inbound manifest confirmed",
       "SHIPYARD_INBOUND_MANIFEST_PARSED": "Inbound manifest parsed",
       "SHIPYARD_INBOUND_MANIFEST_VOIDED": "Inbound manifest voided",
-      "SHIPYARD_LABEL_MISMATCHED": "Label mismatched",
       "SHIPYARD_OUTBOUND_EXCEPTION": "Outbound exception released",
       "SHIPYARD_OUTBOUND_HANDOVER": "Outbound handover signed",
       "SHIPYARD_OUTBOUND_LOADED": "Outbound order loaded",
@@ -324,24 +320,22 @@
       "SHIPYARD_PHOTO_VOIDED": "Photo voided",
       "SHIPYARD_PROJECT_BINDING_CREATED": "Ship binding created",
       "SHIPYARD_PROJECT_BINDING_UPDATED": "Ship binding updated",
-      "SHIPYARD_RECEIPT_EXCEPTION_CLOSED": "Receipt exception closed",
-      "SHIPYARD_RECEIPT_EXCEPTION_CREATED": "Receipt exception created",
-      "SHIPYARD_RECEIPT_EXCEPTION_LINE_UPDATED": "Receipt exception line updated",
-      "SHIPYARD_RECEIPT_EXCEPTION_UPDATED": "Receipt exception updated",
-      "SHIPYARD_SHORTAGE_UPDATED": "Shortage updated",
       "SHIPYARD_TICKET_MOVED": "Ticket moved",
       "SHIPYARD_TICKET_OUTBOUND": "Ticket outbound",
-      "SHIPYARD_TICKET_PALLET_PLAN_UPDATED": "Pallet plan updated",
-      "SHIPYARD_TICKET_QUARANTINE_RESOLVED": "Quarantine resolved",
-      "SHIPYARD_TICKET_QUARANTINED": "Ticket quarantined",
-      "SHIPYARD_TICKET_RECEIVED": "Ticket received",
       "SHIPYARD_TICKET_RETURNED": "Ticket returned",
-      "SHIPYARD_TICKET_SPLIT": "Ticket split",
       "SHIPYARD_ZONE_SHIP_MAPPING_CREATED": "Zone-ship mapping created",
-      "SHIPYARD_ZONE_SHIP_MAPPING_UPDATED": "Zone-ship mapping updated"
+      "SHIPYARD_ZONE_SHIP_MAPPING_UPDATED": "Zone-ship mapping updated",
+      "SHIPYARD_RECEIPT_BATCH_CREATED": "Inbound receipt batch created",
+      "SHIPYARD_INBOUND_SCAN_CREATED": "Inbound scan registered",
+      "SHIPYARD_INBOUND_SCAN_UPDATED": "Inbound scan updated",
+      "SHIPYARD_INBOUND_SCAN_VOIDED": "Inbound scan voided",
+      "SHIPYARD_INBOUND_ASSIGNMENT_UPDATED": "Inbound scan assignment updated",
+      "SHIPYARD_INBOUND_BATCH_FINALIZED": "Inbound batch finalized",
+      "SHIPYARD_INBOUND_EXCEPTION_CREATED": "Inbound exception created",
+      "SHIPYARD_INBOUND_EXCEPTION_UPDATED": "Inbound exception updated",
+      "SHIPYARD_INBOUND_EXCEPTION_PROCESSED": "Inbound exception processed"
     },
     "entities": {
-      "shipyard_acceptance_sheet": "Acceptance sheet",
       "shipyard_cargo_ticket": "Cargo ticket",
       "shipyard_count": "Count sheet",
       "shipyard_inbound_manifest": "Inbound manifest",
@@ -350,8 +344,11 @@
       "shipyard_outbound_reversal": "Outbound reversal",
       "shipyard_outbound_task": "Outbound task",
       "shipyard_project_binding": "Ship binding",
-      "shipyard_receipt_exception": "Receipt exception",
-      "shipyard_zone_ship_mapping": "Zone-ship mapping"
+      "shipyard_zone_ship_mapping": "Zone-ship mapping",
+      "shipyard_inbound_exception": "Inbound exception",
+      "shipyard_inbound_scan_pallet": "Inbound scan pallet",
+      "shipyard_photo": "Ticket photo",
+      "shipyard_receipt_batch": "Receipt batch"
     }
   },
   "errors": {
@@ -2547,267 +2544,6 @@
       "cancelOrderFailed": "Failed to cancel order"
     }
   },
-  "shortage": {
-    "title": "Report shortage",
-    "note": "Reporting a shortage updates the ticket's shortage status and records who reported it.",
-    "status": "Shortage status",
-    "statusReported": "Reported to factory",
-    "statusInTransit": "Factory restock in transit",
-    "noteLabel": "Note",
-    "notePlaceholder": "Describe the shortage and the follow-up plan",
-    "noteRequired": "Please enter a shortage note.",
-    "noteTooLong": "The note must be 500 characters or fewer.",
-    "submit": "Submit report",
-    "submitting": "Submitting",
-    "success": "Shortage for ticket {{ticketNo}} has been reported.",
-    "errors": {
-      "stateConflict": "This ticket is fully received, so no shortage report is needed.",
-      "notFound": "This ticket no longer exists. Refresh and try again.",
-      "validation": "The shortage report is invalid. Check the status and note.",
-      "refreshFailed": "The shortage was reported, but refreshing the details failed. Refresh the page manually.",
-      "forbidden": "Your account does not have permission to report shortages."
-    }
-  },
-  "shipyardAcceptance": {
-    "title": "Acceptance sheet review",
-    "warehouseRequired": "Select a warehouse at the top first.",
-    "refresh": "Refresh",
-    "yes": "Yes",
-    "no": "No",
-    "upload": {
-      "title": "Upload acceptance sheet",
-      "note": "JPEG, PNG or WebP images up to 10 MB. Pick an inbound manifest to link it, or leave Auto match to let the system match it.",
-      "file": "Acceptance sheet image",
-      "fileHint": "JPEG / PNG / WebP, max 10 MB.",
-      "manifest": "Inbound manifest (optional)",
-      "autoMatch": "Auto match",
-      "submit": "Upload acceptance sheet",
-      "submitting": "Uploading...",
-      "success": "Acceptance sheet uploaded.",
-      "selected": "Selected: {{name}}"
-    },
-    "result": {
-      "title": "Upload result",
-      "unmatched": "Not matched",
-      "fields": "Parsed fields",
-      "items": "Parsed items",
-      "warnings": "Warnings",
-      "emptyItems": "No items were parsed → upload a clearer image.",
-      "noWarnings": "No warnings."
-    },
-    "list": {
-      "title": "Acceptance sheets",
-      "note": "Newest first, 50 per page.",
-      "empty": "No acceptance sheets yet → click Upload acceptance sheet to add the first one."
-    },
-    "columns": {
-      "deliveryNoteNo": "Delivery note no.",
-      "supplier": "Supplier",
-      "ocrStatus": "OCR status",
-      "manifestNo": "Matched inbound manifest no.",
-      "itemCount": "Items",
-      "uploadedBy": "Uploaded by",
-      "createdAt": "Uploaded at"
-    },
-    "ocr": {
-      "ok": "Recognized",
-      "failed": "Recognition failed"
-    },
-    "fields": {
-      "acceptance_no": "Acceptance no.",
-      "delivery_note_no": "Delivery note no.",
-      "supplier": "Supplier",
-      "delivered_by": "Delivered by",
-      "engineering_no": "Engineering no.",
-      "project_no": "Project no.",
-      "buyer": "Buyer",
-      "po_no": "PO no.",
-      "urgent": "Urgent"
-    },
-    "itemColumns": {
-      "material_code": "Material code",
-      "item_name": "Item name",
-      "item_spec": "Spec",
-      "unit": "Unit",
-      "supplied_quantity": "Supplied qty",
-      "ordered_quantity": "Ordered qty",
-      "qualified_quantity": "Qualified qty",
-      "unqualified_quantity": "Unqualified qty",
-      "unqualified_reason": "Unqualified reason",
-      "storage_location": "Bin"
-    },
-    "detail": {
-      "title": "Acceptance sheet {{deliveryNoteNo}}",
-      "image": "Original image",
-      "imageFailed": "Image could not be loaded.",
-      "ocrFailedHint": "OCR failed; only the original image is kept.",
-      "fields": "Parsed fields",
-      "items": "Parsed items",
-      "warnings": "Warnings",
-      "ocrStatus": "OCR status",
-      "matchedManifest": "Matched inbound manifest"
-    },
-    "diff": {
-      "action": "Compare with inbound manifest",
-      "loading": "Loading...",
-      "title": "Differences from inbound manifest",
-      "unmatched": "No inbound manifest matched",
-      "warnings": "Comparison warnings",
-      "empty": "No differences.",
-      "totals": {
-        "manifestQuantity": "Inbound manifest qty",
-        "sheetQuantity": "Sheet qty",
-        "difference": "Difference",
-        "mismatchCount": "Difference rows"
-      },
-      "columns": {
-        "type": "Type",
-        "manifestQuantity": "Inbound manifest qty",
-        "sheetQuantity": "Sheet qty",
-        "difference": "Difference"
-      },
-      "types": {
-        "missingInSheet": "In inbound manifest, missing in sheet",
-        "extraInSheet": "Extra in sheet",
-        "quantityMismatch": "Quantity mismatch"
-      }
-    },
-    "exception": {
-      "title": "Receipt Exceptions",
-      "note": "One exception per inbound manifest; closing freezes it. Closing and backfill need the shipyard manager role.",
-      "statusFilter": "Status",
-      "statusAll": "All statuses",
-      "status": {
-        "open": "Open",
-        "closed": "Closed"
-      },
-      "columns": {
-        "createdAt": "Created",
-        "manifestNo": "Inbound Manifest",
-        "status": "Status",
-        "materialLines": "Material Lines",
-        "ticketLines": "Ticket Lines",
-        "varianceLines": "Variance Lines",
-        "resolution": "Resolution",
-        "actions": "Actions",
-        "ticket": "Cargo Ticket",
-        "shortageStatus": "Shortage Status"
-      },
-      "list": {
-        "empty": "No receipt exceptions yet → they are created by saving an acceptance sheet or a receipt, or use Backfill.",
-        "loadMore": "Load more"
-      },
-      "resolution": {
-        "REPLENISHED": "Replenished",
-        "ACCEPTED": "Accepted",
-        "QUARANTINED": "Quarantined",
-        "RETURNED": "Returned",
-        "ADJUSTED": "Adjusted",
-        "none": "Not resolved"
-      },
-      "lineEdit": {
-        "action": "Edit",
-        "title": "Edit quality verdict · {{deliveryNoteNo}}",
-        "accepted": "Accepted quantity",
-        "rejected": "Rejected quantity",
-        "reason": "Rejection reason",
-        "reasonPlaceholder": "Enter the rejection reason (optional)",
-        "hint": "This only records the numbers: accepted + rejected cannot exceed the planned quantity. To quarantine the rejected stock, use the inventory screen.",
-        "submit": "Save",
-        "submitting": "Saving…",
-        "success": "Quality verdict updated.",
-        "errors": {
-          "invalidQuantity": "Quantity is not valid → enter a non-negative number with at most three decimals.",
-          "overPlanned": "Accepted + rejected exceeds the planned quantity {{planned}} → adjust and save again.",
-          "noChange": "Nothing changed → edit one field before saving.",
-          "closed": "This receipt exception is closed → refresh to check its status.",
-          "notFound": "That line does not belong to this exception → refresh and try again.",
-          "forbidden": "Your account may not edit quality verdicts → ask an administrator for access.",
-          "generic": "Saving failed → try again."
-        }
-      },
-      "detail": {
-        "title": "Receipt Exception {{manifestNo}}",
-        "materialLines": "Material Lines",
-        "ticketLines": "Ticket Lines",
-        "emptyMaterial": "No material lines → this manifest has no acceptance sheet yet.",
-        "emptyTicket": "No ticket lines → this manifest has no receipts yet.",
-        "overDelivery": "Over-delivered {{quantity}}",
-        "closedAt": "Closed At",
-        "closedBy": "Closed By",
-        "note": "Note"
-      },
-      "next": {
-        "title": "Next steps",
-        "open": "This exception is still open → close it with a resolution first; the next step will appear here.",
-        "quarantineAction": "Go to inventory to quarantine",
-        "quarantineHint": "Quarantine is still completed on the inventory screen: filter by ticket status Quarantined.",
-        "replenishAction": "Go to inbound to receive the original ticket",
-        "replenishHint": "Return to the inbound screen and continue receiving against the original ticket.",
-        "returned": "Returned goods are recorded as a return; no stock action is needed.",
-        "accepted": "Recorded from the difference snapshot; no extra stock action is needed.",
-        "adjusted": "Recorded from the difference snapshot; no extra stock action is needed.",
-        "ticketColumn": "Inbound link",
-        "ticketAction": "Locate in inbound",
-        "unknown": "No extra stock action is defined for this resolution."
-      },
-      "totals": {
-        "planned": "Planned",
-        "accepted": "Accepted",
-        "rejected": "Rejected",
-        "received": "Received",
-        "shortDelivery": "Short Delivery"
-      },
-      "close": {
-        "action": "Close Exception",
-        "title": "Close Receipt Exception {{manifestNo}}",
-        "note": "Pick a resolution and close; closing freezes the exception and cannot be undone.",
-        "resolution": "Resolution",
-        "resolutionRequired": "No resolution selected yet → pick one, then confirm.",
-        "noteLabel": "Note (optional)",
-        "notePlaceholder": "Why this resolution",
-        "noteTooLong": "The note exceeds 500 characters → shorten it and retry.",
-        "confirm": "Close Exception",
-        "success": "Receipt exception closed."
-      },
-      "backfill": {
-        "action": "Backfill Exceptions",
-        "confirm": "Create exceptions for historical confirmed manifests and received tickets; running it again creates nothing new.",
-        "confirmYes": "Backfill",
-        "success": "{{created}} exception(s) created ({{scanned}} manifests scanned)."
-      },
-      "errors": {
-        "generic": "Action failed → retry shortly; refresh the page if it keeps failing.",
-        "notFound": "Receipt exception not found or belongs to another warehouse → refresh the list and retry.",
-        "conflict": "This receipt exception is already closed → the list has been refreshed.",
-        "forbidden": "This account cannot write receipt exceptions → ask a shipyard manager for access."
-      }
-    },
-    "edit": {
-      "action": "Correct",
-      "save": "Save",
-      "saving": "Saving...",
-      "cancel": "Cancel",
-      "revisionNote": "Correction note (optional)",
-      "revisionNotePlaceholder": "Describe what was corrected",
-      "noteCounter": "{{count}}/500",
-      "noteTooLong": "The correction note cannot exceed 500 characters → shorten it and save again.",
-      "noChanges": "Nothing was changed → edit something before saving.",
-      "success": "Correction saved.",
-      "invalid": "The correction is invalid → check the required quantities and try again."
-    },
-    "errors": {
-      "generic": "The request failed → try again; if it keeps failing, reload the page.",
-      "duplicate": "This acceptance sheet was already uploaded → find it in the list instead of uploading again.",
-      "unsupportedFileType": "Only JPEG, PNG and WebP images are supported → choose another image.",
-      "fileTooLarge": "The image is larger than 10 MB → compress it and upload again.",
-      "invalidManifest": "The selected inbound manifest is invalid → choose another inbound manifest.",
-      "fileRequired": "No image selected yet → click Acceptance sheet image to choose a file.",
-      "invalidWarehouse": "The warehouse is invalid → select a warehouse at the top again.",
-      "notFound": "The acceptance sheet does not exist or was deleted → refresh the list.",
-      "forbidden": "Your account may not work with acceptance sheets → ask a shipyard supervisor for access."
-    }
-  },
   "shipyardInbound": {
     "title": "Inbound Manifest Import",
     "warehouseRequired": "Select a warehouse at the top first.",
@@ -2886,13 +2622,8 @@
       "success": "Inbound manifest {{manifestNo}} has been voided."
     },
     "tickets": {
-      "title": "Cargo tickets and shortages",
-      "note": "Cargo tickets generated from this inbound manifest, with receipt and shortage status.",
-      "report": "Report shortage",
-      "plan": "Maintain pallet plan",
-      "planNone": "Not configured",
-      "planCount": "{{count}} pallets",
-      "suffixNone": "None",
+      "title": "Tickets",
+      "note": "Tickets generated from the inbound manifest.",
       "focus": "Target ticket",
       "columns": {
         "ticketNo": "Ticket no.",
@@ -2900,35 +2631,8 @@
         "received": "Received",
         "short": "Short",
         "onHand": "On hand",
-        "pallets": "Pallets",
-        "expectedPallets": "Planned pallets",
         "location": "Zone / Bin",
-        "status": "Ticket status",
-        "shortageStatus": "Shortage status",
-        "actions": "Actions"
-      }
-    },
-    "pallet": {
-      "title": "Maintain pallet plan",
-      "note": "Ticket {{ticketNo}}: the planned pallet count and suffix list are used for receipt checks; they do not change stock or ticket status.",
-      "countLabel": "Planned pallet count",
-      "countPlaceholder": "Positive integer; leave blank for not configured",
-      "suffixLabel": "Pallet suffixes",
-      "suffixPlaceholder": "e.g. 1-1, 1-2 separated by commas, spaces or new lines; leave blank for none",
-      "submit": "Save",
-      "submitting": "Saving…",
-      "success": "The pallet plan for ticket {{ticketNo}} has been updated.",
-      "errors": {
-        "countInvalid": "The planned pallet count must be a positive integer, or blank → fix it and save again.",
-        "suffixInvalid": "Each pallet suffix must be two positive integers separated by one hyphen (e.g. 1-1), separated by commas, spaces or new lines → check them and save again.",
-        "suffixDuplicate": "Pallet suffixes must not repeat → remove duplicates and save again.",
-        "countMismatch": "The suffix count ({{actual}}) does not match the planned pallet count ({{expected}}) → adjust and save again.",
-        "stateConflict": "This ticket status does not allow maintaining a pallet plan → refresh to check its status.",
-        "notFound": "The cargo ticket does not exist → refresh and try again.",
-        "validation": "The pallet plan is not valid → check the count and suffixes and try again.",
-        "forbidden": "Your account may not maintain pallet plans → ask an administrator for access.",
-        "refreshFailed": "The pallet plan was saved, but refreshing the details failed → refresh manually.",
-        "generic": "Saving failed → try again."
+        "status": "Ticket status"
       }
     },
     "photos": {
@@ -3457,30 +3161,6 @@
         "generic": "Could not reassign the cargo ticket → try again."
       }
     },
-    "split": {
-      "action": "Split ticket",
-      "title": "Split ticket {{ticketNo}}",
-      "note": "Tick the pallets that move to a new ticket; the source ticket keeps the unticked pallets.",
-      "palletsTitle": "Pallets on this ticket",
-      "selectPallet": "Select pallet {{tagSuffix}}",
-      "reason": "Split reason",
-      "reasonPlaceholder": "Enter the split reason (required, up to 500 characters)",
-      "submit": "Confirm split",
-      "submitting": "Submitting…",
-      "success": "Ticket split: new ticket {{ticketNo}}",
-      "emptyPallets": "This ticket has no pallet to split → refresh and try again.",
-      "errors": {
-        "selectionRequired": "Select at least one pallet → tick the pallets to move out.",
-        "selectionAll": "The ticket cannot be emptied → leave at least one pallet behind.",
-        "reasonRequired": "Enter a split reason → fill it in before submitting.",
-        "reasonTooLong": "The reason cannot exceed 500 characters → shorten it and try again.",
-        "selectionInvalid": "The split selection is invalid → leave at least one pallet, avoid duplicates, and pick pallets from this ticket only.",
-        "stateConflict": "This cargo ticket status does not allow splitting → refresh and check its status.",
-        "notFound": "That cargo ticket no longer exists → refresh the list.",
-        "forbidden": "Your account may not split cargo tickets → ask an administrator for access.",
-        "generic": "Could not split the cargo ticket → try again."
-      }
-    },
     "batchMove": {
       "action": "Batch move",
       "title": "Batch move ({{count}} tickets)",
@@ -3612,63 +3292,6 @@
         "generic": "The action failed → try again."
       }
     },
-    "quarantine": {
-      "column": "Quarantine",
-      "pass": "Pass to stock",
-      "reject": "Reject",
-      "passTitle": "Quarantine · pass to stock {{ticketNo}}",
-      "rejectTitle": "Quarantine · reject {{ticketNo}}",
-      "note": "The decision writes a stock ledger row with this reason and cannot be undone.",
-      "reasonIn": "Quarantine reason:",
-      "bin": "Target bin",
-      "binPlaceholder": "Choose the target bin",
-      "reason": "Decision reason",
-      "reasonPlaceholder": "Enter the reason for this decision",
-      "noBins": "This warehouse has no normal bin available → configure a non-quarantine bin in zones and bins first.",
-      "submitPass": "Confirm return to stock",
-      "submitReject": "Confirm rejection",
-      "submitting": "Submitting…",
-      "create": {
-        "title": "Create quarantine ticket {{ticketNo}}",
-        "action": "Quarantine",
-        "note": "Quarantine splits the given quantity off the source ticket into a new ticket in the quarantine zone; it cannot be undone.",
-        "ticketNo": "Ticket",
-        "onHand": "On hand",
-        "quantity": "Quarantine quantity",
-        "quantityPlaceholder": "Enter the quantity to quarantine",
-        "reason": "Quarantine reason",
-        "reasonPlaceholder": "Enter the quarantine reason",
-        "submit": "Confirm quarantine",
-        "success": "Quarantine ticket {{ticketNo}} created.",
-        "errors": {
-          "quantityRequired": "A quarantine quantity is required → fill it in before submitting.",
-          "quantityInvalid": "The quarantine quantity must be greater than 0 with at most 3 decimals → fix it and try again.",
-          "quantityExceeds": "The quarantine quantity cannot exceed the on-hand quantity → fix it and try again.",
-          "wouldEmpty": "The whole ticket cannot be quarantined → leave some stock on the source ticket.",
-          "reasonRequired": "A quarantine reason is required → fill it in before submitting.",
-          "zoneMissing": "This warehouse has no quarantine zone → create a QUARANTINE zone in Data → Zones and add a bin.",
-          "notFound": "The ticket does not exist → refresh and try again.",
-          "forbidden": "Your account may not create quarantine tickets → ask an administrator for access.",
-          "generic": "Quarantine failed → try again."
-        }
-      },
-      "success": {
-        "pass": "The stock is back in normal stock.",
-        "reject": "The ticket was rejected back to the factory."
-      },
-      "errors": {
-        "reasonRequired": "A decision reason is required → fill it in before submitting.",
-        "reasonTooLong": "The reason cannot exceed 500 characters → shorten it and try again.",
-        "binRequired": "Choose the target bin → select one before submitting.",
-        "binInvalid": "That bin is not in a normal area → choose another bin.",
-        "binNotFound": "The target bin does not exist → refresh and choose again.",
-        "stateConflict": "The ticket status does not allow this decision → refresh to check it.",
-        "notFound": "The ticket does not exist → refresh and try again.",
-        "forbidden": "Your account may not decide quarantined stock → ask an administrator for access.",
-        "generic": "The decision failed → try again.",
-        "binsLoad": "Loading bins failed → try again."
-      }
-    },
     "statusOptions": {
       "EXPECTED": "Expected",
       "PARTIAL": "Partially received",
@@ -3676,8 +3299,7 @@
       "ALLOCATED": "Allocated",
       "OUTBOUND": "Outbound",
       "CANCELLED": "Cancelled",
-      "EXCEPTION": "Pending resolution",
-      "QUARANTINED": "Quarantine pending inspection"
+      "EXCEPTION": "Pending resolution"
     },
     "errors": {
       "generic": "Could not load shipyard inventory → try again.",
@@ -3703,7 +3325,6 @@
       "undelivered": "Undelivered",
       "outbound": "Outbound today",
       "byShip": "Inventory by ship",
-      "aging": "Exception aging",
       "countQuality": "Counts and quality"
     },
     "receiving": {
@@ -3711,7 +3332,7 @@
       "receivedToday": "Received today",
       "shortageTickets": "Tickets with shortage",
       "partialReplenishmentTickets": "Partially replenished",
-      "openExceptions": "Open receipt exceptions"
+      "openExceptions": "Open inbound exceptions"
     },
     "undelivered": {
       "summary": "{{tickets}} tickets pending · {{quantity}} pending qty · {{overdue}} overdue",
@@ -3752,19 +3373,6 @@
         "onHand": "On hand"
       }
     },
-    "aging": {
-      "multiManufacturer": "Multiple manufacturers",
-      "noManufacturer": "Unassigned",
-      "empty": "No open receipt exceptions",
-      "columns": {
-        "manifestNo": "Manifest",
-        "manufacturer": "Manufacturer",
-        "openDays": "Days open",
-        "materialLines": "Material lines",
-        "rejectedQuantity": "Rejected qty",
-        "createdAt": "Created"
-      }
-    },
     "count": {
       "title": "Counts (last 30 days)",
       "sessions": "Count sessions",
@@ -3780,7 +3388,6 @@
         "tickets": "Tickets received",
         "shortageTickets": "Tickets short",
         "shortageQuantity": "Short qty",
-        "mismatches": "Label mismatches",
         "onTime": "On time",
         "late": "Late",
         "onTimeRate": "On-time rate"
@@ -3806,14 +3413,14 @@
     "exceptions": {
       "expand": "Show details",
       "collapse": "Hide details",
-      "receiptExceptions": "Receipt discrepancies",
-      "quarantinedTickets": "Quarantined tickets",
-      "activeReversals": "Outbound reversals"
+      "inboundExceptions": "Inbound exceptions",
+      "activeReversals": "Reversals in progress"
     },
     "overdue": "Overdue receiving tickets",
     "quick": {
       "inbound": "Inbound manifests",
-      "acceptance": "Acceptance",
+      "inboundBatches": "Inbound allocation batches",
+      "inboundExceptions": "Inbound exceptions",
       "outbound": "Outbound",
       "inventory": "Inventory",
       "reports": "Reports"
@@ -4259,8 +3866,7 @@
         "ALLOCATED": "Allocated",
         "OUTBOUND": "Outbound",
         "CANCELLED": "Cancelled",
-        "EXCEPTION": "Pending disposition",
-        "QUARANTINED": "Quarantined"
+        "EXCEPTION": "Pending disposition"
       }
     },
     "errors": {

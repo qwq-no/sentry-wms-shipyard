@@ -51,10 +51,9 @@ const summaryPayload = {
   pending_receiving_tickets: 3,
   pending_outbound_tickets: 4,
   shortage_tickets: 2,
-  open_receipt_exceptions: 1,
-  quarantined_tickets: 2,
+  open_inbound_exceptions: 1,
   active_reversals: 3,
-  open_exception_total: 6,
+  open_exception_total: 4,
   overdue_receiving_tickets: 5,
 };
 
@@ -96,19 +95,19 @@ describe('F100 船厂工作台', () => {
       .toHaveClass('sr-only');
     expect(cardValue('workbench-card-pending-outbound')).toBe('4');
     expect(cardValue('workbench-card-shortage')).toBe('2');
-    expect(cardValue('workbench-card-open-exceptions')).toBe('6');
+    expect(cardValue('workbench-card-open-exceptions')).toBe('4');
     expect(screen.getByTestId('workbench-overdue')).toHaveTextContent('逾期待收货票数');
     expect(screen.getByTestId('workbench-overdue')).toHaveTextContent('5');
 
     expect(screen.queryByTestId('workbench-exception-detail')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '展开明细' }));
     const detail = screen.getByTestId('workbench-exception-detail');
-    expect(detail).toHaveTextContent('收货差异');
+    expect(detail).toHaveTextContent('入库异常');
     expect(detail).toHaveTextContent('1');
-    expect(detail).toHaveTextContent('隔离票数');
-    expect(detail).toHaveTextContent('2');
-    expect(detail).toHaveTextContent('撤销出库');
+    expect(detail).toHaveTextContent('撤销中');
     expect(detail).toHaveTextContent('3');
+    expect(detail).not.toHaveTextContent('收货差异');
+    expect(detail).not.toHaveTextContent('隔离票数');
     expect(screen.getByRole('button', { name: '收起明细' })).toHaveAttribute(
       'aria-expanded',
       'true',
@@ -118,7 +117,8 @@ describe('F100 船厂工作台', () => {
 
     for (const [label, href] of [
       ['入库清单', '/shipyard-inbound'],
-      ['到货验收', '/shipyard-acceptance'],
+      ['入库分配确认', '/shipyard-inbound-batches'],
+      ['入库异常处理', '/shipyard-inbound-exceptions'],
       ['出库', '/shipyard-outbound'],
       ['库存', '/shipyard-inventory'],
       ['报表', '/shipyard-reports'],
@@ -168,9 +168,8 @@ describe('F100 船厂工作台', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '展开明细' }));
     const detail = screen.getByTestId('workbench-exception-detail');
-    expect(detail).toHaveTextContent('收货差异0');
-    expect(detail).toHaveTextContent('隔离票数0');
-    expect(detail).toHaveTextContent('撤销出库0');
+    expect(detail).toHaveTextContent('入库异常0');
+    expect(detail).toHaveTextContent('撤销中0');
   });
 
   it('仓库切换重新请求并丢弃旧仓库的迟到响应', async () => {
@@ -238,7 +237,8 @@ describe('F100 船厂工作台', () => {
     });
     expect(screen.getByRole('link', { name: '出库' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '入库清单' })).toBeNull();
-    expect(screen.queryByRole('link', { name: '到货验收' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '入库分配确认' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '入库异常处理' })).toBeNull();
     expect(screen.queryByRole('link', { name: '库存' })).toBeNull();
     expect(screen.queryByRole('link', { name: '报表' })).toBeNull();
   });

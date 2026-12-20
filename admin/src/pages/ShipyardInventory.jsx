@@ -4,13 +4,10 @@ import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
-import QuarantineCreateModal from '../components/QuarantineCreateModal.jsx';
-import QuarantineReleaseModal from '../components/QuarantineReleaseModal.jsx';
 import ShipyardCountCreateModal from '../components/ShipyardCountCreateModal.jsx';
 import ShipyardCountDetailModal from '../components/ShipyardCountDetailModal.jsx';
 import TicketBatchMoveModal from '../components/TicketBatchMoveModal.jsx';
 import TicketMoveModal from '../components/TicketMoveModal.jsx';
-import TicketSplitModal from '../components/TicketSplitModal.jsx';
 import { friendlyError } from '../utils/friendlyError.js';
 import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
 import { useAuth } from '../auth.jsx';
@@ -50,14 +47,7 @@ const TICKET_STATUSES = [
   'OUTBOUND',
   'CANCELLED',
   'EXCEPTION',
-  // B67 / D-38: stock split off by the quarantine endpoint and awaiting QC.
-  'QUARANTINED',
 ];
-
-// B67: the two quarantine exits live on the receipt/quality endpoints, whose
-// backend role gate is RECEIPT_WRITE_ROLES (manager + receiver). That is wider
-// than MOVE_ROLES, so it gets its own list instead of reusing `canWrite`.
-const QUARANTINE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'RECEIVER'];
 
 // Backend error codes from api/routes/shipyard/inventory.py and the shared
 // auth middleware. Anything unmapped goes through friendlyError(), which never
@@ -97,7 +87,6 @@ export default function ShipyardInventory() {
   const { warehouseId } = useWarehouse();
   const auth = useAuth();
   const canWrite = MOVE_ROLES.includes(auth?.user?.role);
-  const canQuarantine = QUARANTINE_ROLES.includes(auth?.user?.role);
 
   // Request sequence guards. Filters, paging and the warehouse picker can all
   // change while a request is in flight; an older response must never land on
@@ -138,12 +127,6 @@ export default function ShipyardInventory() {
   // list requests to run again after a successful move without changing the
   // open ticket or the active filters.
   const [moveOpen, setMoveOpen] = useState(false);
-  // B69: manual split dialog, opened from the ticket detail modal.
-  const [splitOpen, setSplitOpen] = useState(false);
-  // B67: one of the two quarantine exits, opened from a QUARANTINED row.
-  const [quarantineTarget, setQuarantineTarget] = useState(null);
-  // B88: create an isolated ticket from an IN_STOCK/PARTIAL row.
-  const [quarantineCreateTarget, setQuarantineCreateTarget] = useState(null);
 
   // Batch move (B37). `selectedTicketIds` is kept in tick order on purpose:
   // the first ticked ticket is the vessel anchor for "same vessel only".
@@ -198,7 +181,6 @@ export default function ShipyardInventory() {
     setNotice(null);
     setDetailNonce(0);
     setListNonce(0);
-    setQuarantineCreateTarget(null);
     setCountsLimit(COUNT_PAGE_SIZE);
     setCountsNonce(0);
     setCountsData(null);
@@ -472,14 +454,12 @@ export default function ShipyardInventory() {
     setDetailState({ loading: true, data: null, error: '' });
     setMovesState(null);
     setMoveOpen(false);
-    setSplitOpen(false);
   }
 
   function closeDetail() {
     setDetailTicketId(null);
     setDetailState(null);
     setMoveOpen(false);
-    setSplitOpen(false);
     setMovesState(null);
   }
 
@@ -490,64 +470,6 @@ export default function ShipyardInventory() {
     // its move history and the list (zone / location columns changed).
     setDetailNonce((value) => value + 1);
     setListNonce((value) => value + 1);
-  }
-
-  function handleSplit(data) {
-    setSplitOpen(false);
-    const newTicketNo = data?.split?.new_ticket_no || data?.new_ticket?.ticket_no || '—';
-    setNotice({
-      type: 'success',
-      message: t('shipyardInventory.split.success', { ticketNo: newTicketNo }),
-    });
-    // The split changes both tickets: reload the open detail (pallets and
-    // status) and the list (a new ticket row was created).
-    setDetailNonce((value) => value + 1);
-    setListNonce((value) => value + 1);
-  }
-
-  function openQuarantine(ticket, decision) {
-    if (!ticket?.ticket_id) return;
-    setQuarantineTarget({ ticket, decision });
-  }
-
-  function closeQuarantine() {
-    setQuarantineTarget(null);
-  }
-
-  function openQuarantineCreate(ticket) {
-    if (!ticket?.ticket_id) return;
-    setQuarantineCreateTarget(ticket);
-  }
-
-  function closeQuarantineCreate() {
-    setQuarantineCreateTarget(null);
-  }
-
-  function handleQuarantineCreated(data) {
-    const newTicketNo = data?.quarantine?.ticket_no || '—';
-    setQuarantineCreateTarget(null);
-    setNotice({
-      type: 'success',
-      message: t('shipyardInventory.quarantine.create.success', { ticketNo: newTicketNo }),
-    });
-    setListNonce((value) => value + 1);
-    setSummaryNonce((value) => value + 1);
-    if (detailTicketId) setDetailNonce((value) => value + 1);
-  }
-
-  function handleQuarantineReleased(decision) {
-    setQuarantineTarget(null);
-    setNotice({
-      type: 'success',
-      message: decision === 'REJECT'
-        ? t('shipyardInventory.quarantine.success.reject')
-        : t('shipyardInventory.quarantine.success.pass'),
-    });
-    setListNonce((value) => value + 1);
-    setSummaryNonce((value) => value + 1);
-    // The ticket can be open in the detail modal behind the release dialog;
-    // reload it so the status (and the move button) match the release.
-    if (detailTicketId) setDetailNonce((value) => value + 1);
   }
 
   function openCountCreate() {
@@ -775,55 +697,6 @@ export default function ShipyardInventory() {
       mono: true,
       render: (row) => formatDateTime(row.created_at),
     },
-    // B67 / D-38: the two quality-control exits, only on quarantined rows.
-    // B88: IN_STOCK/PARTIAL rows get the create-quarantine entry here.
-    ...(canQuarantine ? [{
-      key: 'quarantine_actions',
-      label: t('shipyardInventory.quarantine.column'),
-      render: (row) => {
-        if (row.status === 'QUARANTINED') {
-          return (
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openQuarantine(row, 'PASS');
-                }}
-              >
-                {t('shipyardInventory.quarantine.pass')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openQuarantine(row, 'REJECT');
-                }}
-              >
-                {t('shipyardInventory.quarantine.reject')}
-              </button>
-            </div>
-          );
-        }
-        if (MOVEABLE_STATUSES.includes(row.status)) {
-          return (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={(event) => {
-                event.stopPropagation();
-                openQuarantineCreate(row);
-              }}
-            >
-              {t('shipyardInventory.quarantine.create.action')}
-            </button>
-          );
-        }
-        return null;
-      },
-    }] : []),
   ];
 
   const palletColumns = [
@@ -1216,9 +1089,6 @@ export default function ShipyardInventory() {
             <>
               {canWrite && MOVEABLE_STATUSES.includes(detailState.data.status) && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12 }}>
-                  <button type="button" className="btn" onClick={() => setSplitOpen(true)}>
-                    {t('shipyardInventory.split.action')}
-                  </button>
                   <button type="button" className="btn" onClick={() => setMoveOpen(true)}>
                     {t('shipyardInventory.move.action')}
                   </button>
@@ -1298,32 +1168,6 @@ export default function ShipyardInventory() {
           ticket={detailState.data}
           onClose={() => setMoveOpen(false)}
           onMoved={handleMoved}
-        />
-      )}
-
-      {splitOpen && detailState?.data && (
-        <TicketSplitModal
-          ticket={detailState.data}
-          onClose={() => setSplitOpen(false)}
-          onSplit={handleSplit}
-        />
-      )}
-
-      {quarantineTarget && (
-        <QuarantineReleaseModal
-          warehouseId={warehouseId}
-          ticket={quarantineTarget.ticket}
-          decision={quarantineTarget.decision}
-          onClose={closeQuarantine}
-          onReleased={handleQuarantineReleased}
-        />
-      )}
-
-      {quarantineCreateTarget && (
-        <QuarantineCreateModal
-          ticket={quarantineCreateTarget}
-          onClose={closeQuarantineCreate}
-          onCreated={handleQuarantineCreated}
         />
       )}
 

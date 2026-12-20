@@ -6,7 +6,7 @@ const entries = [
   {
     log_id: 1,
     created_at: '2026-12-16T10:00:00Z',
-    action_type: 'SHIPYARD_TICKET_RECEIVED',
+    action_type: 'SHIPYARD_TICKET_MOVED',
     entity_type: 'shipyard_cargo_ticket',
     entity_id: 0,
     entity_name: null,
@@ -82,11 +82,11 @@ describe('AuditLog page', () => {
 
   it('offers shipyard and legacy actions and localizes rows', async () => {
     renderPage();
-    expect((await screen.findAllByText('票货收货')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('票货改派')).length).toBeGreaterThan(0);
 
     const select = screen.getByRole('combobox');
-    const shipyard = screen.getByRole('option', { name: '票货收货' });
-    expect(shipyard).toHaveAttribute('value', 'SHIPYARD_TICKET_RECEIVED');
+    const shipyard = screen.getByRole('option', { name: '票货改派' });
+    expect(shipyard).toHaveAttribute('value', 'SHIPYARD_TICKET_MOVED');
     expect(screen.getByRole('option', { name: '盘点' }))
       .toHaveAttribute('value', 'COUNT');
     expect(screen.getByRole('option', { name: '创建船号绑定' }))

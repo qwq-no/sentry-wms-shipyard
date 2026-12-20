@@ -9,11 +9,10 @@ import zhCN from '../i18n/zh-CN.json';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(here, '..');
 
-const SECTIONS = ['shipyardAcceptance', 'shipyardInbound', 'shipyardOutbound', 'shipyardInventory'];
+const SECTIONS = ['shipyardInbound', 'shipyardOutbound', 'shipyardInventory'];
 const SHIPYARD_PAGE_FILES = [
   'pages/ShipyardInbound.jsx',
   'pages/ShipyardOutbound.jsx',
-  'pages/ShipyardAcceptance.jsx',
   'pages/ShipyardInventory.jsx',
   'pages/ShipyardSettings.jsx',
   'components/ShipyardCountCreateModal.jsx',
@@ -89,8 +88,6 @@ describe('船厂术语与错误提示', () => {
 
   it('船厂空态都写清下一步做什么', () => {
     const emptyStateKeys = [
-      'shipyardAcceptance.list.empty',
-      'shipyardAcceptance.result.emptyItems',
       'shipyardInbound.list.empty',
       'shipyardInbound.list.emptyLines',
       'shipyardInventory.board.empty',
@@ -125,8 +122,6 @@ describe('船厂术语与错误提示', () => {
       inboundList: zhCN.shipyardInbound.list.title,
       inboundManifestNo: zhCN.shipyardInbound.columns.manifestNo,
       inboundZoneColumn: zhCN.shipyardInbound.tickets.columns.location,
-      acceptanceStorageLocation: zhCN.shipyardAcceptance.itemColumns.storage_location,
-      acceptanceDiff: zhCN.shipyardAcceptance.diff.title,
       outboundReverseLocation: zhCN.shipyardOutbound.reverse.location,
       outboundVoid: zhCN.shipyardOutbound.void.title,
       inventoryTickets: zhCN.shipyardInventory.board.ticketCount,
@@ -139,8 +134,6 @@ describe('船厂术语与错误提示', () => {
       inboundList: '入库清单',
       inboundManifestNo: '入库清单号',
       inboundZoneColumn: '区域 / 库位',
-      acceptanceStorageLocation: '库位',
-      acceptanceDiff: '与入库清单差异',
       outboundReverseLocation: '区域 / 库位',
       outboundVoid: '作废正式出库清单',
       inventoryTickets: '票货数',

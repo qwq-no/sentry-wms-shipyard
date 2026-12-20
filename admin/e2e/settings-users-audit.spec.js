@@ -481,7 +481,7 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
       );
     }
 
-    // ── Zones tab: QUARANTINE option + validation + create/edit/delete ──
+    // ── Zones tab: current types (no QUARANTINE) + validation + create/edit/delete ──
     await tabs.getByRole('link', { name: '区域', exact: true }).click();
     await expect(page).toHaveURL(/\/data\/zones$/);
     await expect(
@@ -494,22 +494,18 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
     modal = modalByTitle(page, '新建区域');
     await expect(modal).toBeVisible();
     const zoneTypeSelect = fieldAfterLabel(modal, '类型');
-    const quarantineOption = zoneTypeSelect.locator(
-      'option[value="QUARANTINE"]',
-    );
-    await expect(quarantineOption).toHaveCount(1);
-    await expect(quarantineOption).toHaveText('QUARANTINE');
+    await expect(zoneTypeSelect.locator('option[value="QUARANTINE"]')).toHaveCount(0);
     await modal.getByRole('button', { name: '保存', exact: true }).click();
     await expect(modal.locator('.form-error')).toContainText('validation_error');
     await fieldAfterLabel(modal, '区域编码').fill(zoneCode);
     await fieldAfterLabel(modal, '区域名称').fill(zoneName);
-    await zoneTypeSelect.selectOption('QUARANTINE');
+    await zoneTypeSelect.selectOption('STORAGE');
     await modal.getByRole('button', { name: '保存', exact: true }).click();
     await expect(modal).toHaveCount(0);
 
     const zoneRow = tableRow(page, zoneCode);
     await expect(zoneRow).toBeVisible();
-    await expect(zoneRow).toContainText('QUARANTINE');
+    await expect(zoneRow).toContainText('STORAGE');
     let zonesList = await api.rawGet(
       '/admin/zones?warehouse_id=1&per_page=1000',
     );
@@ -518,7 +514,7 @@ test('S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
       (zonesList.body.zones || []).find((zone) => zone.zone_code === zoneCode),
     ).toMatchObject({
       zone_name: zoneName,
-      zone_type: 'QUARANTINE',
+      zone_type: 'STORAGE',
       is_active: true,
     });
 
@@ -726,8 +722,11 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
     ).toHaveCount(0);
     await expect(page.getByPlaceholder(/SKU/)).toHaveCount(0);
     await expect(
-      page.getByRole('option', { name: '票货收货', exact: true }),
+      page.getByRole('option', { name: '解析入库清单', exact: true }),
     ).toHaveCount(1);
+    await expect(
+      page.getByRole('option', { name: '票货收货', exact: true }),
+    ).toHaveCount(0);
 
     const pagination = page.locator('.pagination');
     await expect(pagination).toContainText(

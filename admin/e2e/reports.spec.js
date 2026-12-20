@@ -6,8 +6,8 @@ import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
 
-// B85: the reports page must call the shipyard report APIs and expose the six
-// report categories as tabs. This test is read-only, like the role matrix.
+// B85: the reports page must call the shipyard report APIs and expose the
+// active report categories as tabs. This test is read-only, like the role matrix.
 const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NETWORK_OUT = process.env.B85_NETWORK_OUT
   || path.join(ADMIN_ROOT, '.run', 'b85-report-network.json');
@@ -17,7 +17,6 @@ const REPORT_TABS = [
   { label: '未到货', section: 'report-section-undelivered' },
   { label: '今日出库', section: 'report-section-outbound' },
   { label: '按船号库存', section: 'report-section-by-ship' },
-  { label: '未关闭差异单', section: 'report-section-aging' },
   { label: '盘点与质量', section: 'report-section-count-quality' },
 ];
 
@@ -26,12 +25,11 @@ const REPORT_NAMES = [
   'undelivered',
   'outbound',
   'by-ship',
-  'exception-aging',
   'count-accuracy',
   'quality',
 ];
 
-test('船厂报表依次切换六个 tab，全部请求走 /api/shipyard/reports/ 且无报错', async ({ page }) => {
+test('船厂报表依次切换五个 tab，全部请求走 /api/shipyard/reports/ 且无报错', async ({ page }) => {
   const reportResponses = [];
   const legacyResponses = [];
 
@@ -58,7 +56,7 @@ test('船厂报表依次切换六个 tab，全部请求走 /api/shipyard/reports
     await expect(page.getByText('报表加载失败')).toHaveCount(0);
   }
 
-  await expect.poll(() => reportResponses.length, { timeout: 15_000 }).toBe(7);
+  await expect.poll(() => reportResponses.length, { timeout: 15_000 }).toBe(6);
   const names = reportResponses
     .map(({ url }) => new URL(url).pathname.split('/').pop())
     .sort();
@@ -207,7 +205,7 @@ test('R04 报表刷新与重新进入后数字与接口一致，空态与加载�
         ['今日已收票数', payload.received_ticket_count_today],
         ['缺件票数', payload.shortage_ticket_count],
         ['部分补货票数', payload.partial_replenishment_ticket_count],
-        ['未关闭差异单', payload.open_exception_count],
+        ['未处理入库异常', payload.open_exception_count],
       ];
       for (const [label, value] of cards) {
         await expectNumberCard(receivingSection, label, value);
@@ -335,23 +333,10 @@ test('R04 报表刷新与重新进入后数字与接口一致，空态与加载�
       }
     }
 
-    const agingPayload = await getReport(
-      api,
-      '/shipyard/reports/exception-aging?warehouse_id=1',
-    );
-    const agingItems = rowsOf(agingPayload);
-    await page.getByRole('button', { name: '未关闭差异单', exact: true })
-      .click();
-    const agingSection = page.getByTestId('report-section-aging');
-    await expect(agingSection.locator('.data-table-wrapper')).toBeVisible();
-    if (agingItems.length === 0) {
-      await expect(
-        agingSection.getByText('暂无未关闭差异单', { exact: true }),
-      ).toBeVisible();
-    } else {
-      await expect(agingSection.locator('tbody tr'))
-        .toHaveCount(agingItems.length);
-    }
+    await expect(
+      page.getByRole('button', { name: '未关闭差异单', exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId('report-section-aging')).toHaveCount(0);
 
     const byShipPayload = await getReport(
       api,
@@ -381,6 +366,7 @@ test('R04 报表刷新与重新进入后数字与接口一致，空态与加载�
     await page.getByRole('button', { name: '盘点与质量', exact: true }).click();
     const qualitySection = page.getByTestId('report-quality');
     await expect(qualitySection.locator('.data-table-wrapper')).toBeVisible();
+    await expect(qualitySection.getByText('错件次数', { exact: true })).toHaveCount(0);
     if (manufacturers.length === 0) {
       await expect(
         qualitySection.getByText('暂无厂家质量数据', { exact: true }),

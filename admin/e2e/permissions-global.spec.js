@@ -130,7 +130,7 @@ test('A01 错误密码停留登录页，错误提示在密码框下方且不泄�
 });
 
 for (const role of ['outbound', 'viewer']) {
-  test(`A05 ${role.toUpperCase()} 库存页只读：无勾选列、批量改派、拆票、改派、隔离与发起盘点`, async ({ page }) => {
+  test(`A05 ${role.toUpperCase()} 库存页只读：无勾选列、批量改派、改派与发起盘点，旧拆票/隔离入口已下线`, async ({ page }) => {
     const api = await createApi('manager');
     let ticket;
     try {
@@ -236,7 +236,6 @@ for (const role of ['outbound', 'viewer', 'receiver']) {
         || (list.items || [])[0];
       if (!candidate) throw new Error('没有可用的库存票货');
       const ticketId = candidate.ticket_id;
-      const suffix = candidate.tag_suffixes?.[0] || '1';
       const before = await snapshotState(manager);
 
       const writeProbes = {
@@ -248,10 +247,6 @@ for (const role of ['outbound', 'viewer', 'receiver']) {
           {
             path: '/shipyard/inventory/counts',
             data: { warehouse_id: 1, zone_id: 1 },
-          },
-          {
-            path: `/shipyard/inbound/tickets/${ticketId}/quarantine`,
-            data: { quantity: '1', reason: 'A07 越权隔离应被拒绝' },
           },
         ],
         viewer: [
@@ -269,13 +264,6 @@ for (const role of ['outbound', 'viewer', 'receiver']) {
           },
         ],
         receiver: [
-          {
-            path: `/shipyard/inbound/tickets/${ticketId}/split`,
-            data: {
-              tag_suffixes: [suffix],
-              reason: 'A07 越权拆票应被拒绝',
-            },
-          },
           {
             path: `/shipyard/inventory/tickets/${ticketId}/move`,
             data: { bin_id: 1, reason: 'A07 越权改派应被拒绝' },

@@ -24,10 +24,10 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize(VIEWPORT);
 });
 
-// B89: batch 89 "B 库存看板" (I01-I05, I08-I11). I06/I07 and the basic split
-// happy path are covered by inventory-quarantine.spec.js and
-// business-chains.spec.js. Every fixture is built through the public HTTP API
-// with a unique suffix; the dev database is restored by run.ps1 after the run.
+// B89: batch 89 "B 库存看板" (I01-I05, I09-I11). The legacy split and
+// quarantine entries were retired by F116. Every fixture is built through the
+// public HTTP API with a unique suffix; the dev database is restored by run.ps1
+// after the run.
 test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) => {
   const api = await createApi('admin');
   try {
@@ -95,7 +95,6 @@ test('I01 看板汇总与票货列表数字与接口一致', async ({ page }) =>
         OUTBOUND: '已出库',
         CANCELLED: '已取消',
         EXCEPTION: '待处置',
-        QUARANTINED: '隔离待检',
       };
       const statusLabel = statusLabels[sample.status] || sample.status;
       await expect(sampleRow.getByText(statusLabel, { exact: true }))
@@ -286,87 +285,6 @@ test('I02 切换仓库后只看临时存放筛选应恢复未勾选', async ({ p
       .click();
     await expect(page.locator('span.topbar-wh-picker')).toContainText(other.code);
     await expect(tempCheckbox).not.toBeChecked();
-  } finally {
-    await api.dispose();
-  }
-});
-
-test('I03 拆票负向校验：原因必填、整票拆空被拒绝且不改票货', async ({ page }) => {
-  const api = await createApi('admin');
-  try {
-    const ticket = await pickTicket(
-      api,
-      (row) => row.status === 'IN_STOCK' && row.pallet_count >= 2,
-      'I03 两托票货',
-    );
-    const before = await api.getTicket(ticket.ticket_id);
-    expect(before.pallets.length).toBeGreaterThanOrEqual(2);
-    const listBefore = requireOk(
-      await api.rawGet(
-        `/shipyard/inventory/tickets?warehouse_id=${WAREHOUSE_ID}&limit=1&offset=0`,
-      ),
-      '读取票货总数',
-    );
-    const splitRequests = [];
-    page.on('request', (request) => {
-      if (request.method() !== 'POST') return;
-      const { pathname } = new URL(request.url());
-      if (/\/api\/shipyard\/inbound\/tickets\/[^/]+\/split$/.test(pathname)) {
-        splitRequests.push(pathname);
-      }
-    });
-
-    await openInventory(page, 'admin');
-    await page.getByLabel('搜索票货').fill(before.ticket_no);
-    const row = ticketRow(page, before.ticket_no);
-    await expect(row).toBeVisible({ timeout: 15000 });
-    await row.click();
-    const detailModal = modalWithHeading(page, `票货 ${before.ticket_no}`);
-    await expect(detailModal).toBeVisible();
-    await detailModal.getByRole('button', { name: '拆票', exact: true }).click();
-    const splitModal = modalWithHeading(page, `拆票 ${before.ticket_no}`);
-    await expect(splitModal).toBeVisible();
-    const submit = splitModal.getByRole('button', { name: '确认拆票', exact: true });
-
-    await submit.click();
-    await expect(splitModal.getByRole('alert')).toContainText(
-      '至少选择一托 → 勾选要拆出去的托。',
-    );
-
-    for (const pallet of before.pallets) {
-      await splitModal
-        .getByLabel(`选择托 ${pallet.tag_suffix}`, { exact: true })
-        .check();
-    }
-    await splitModal.getByLabel('拆票原因').fill(`B89 I03 拆空 ${uniqueSuffix()}`);
-    await submit.click();
-    await expect(splitModal.getByRole('alert')).toContainText(
-      '不能把整票拆空 → 至少留一托。',
-    );
-
-    const lastPallet = before.pallets[before.pallets.length - 1];
-    await splitModal
-      .getByLabel(`选择托 ${lastPallet.tag_suffix}`, { exact: true })
-      .uncheck();
-    await splitModal.getByLabel('拆票原因').fill('');
-    await submit.click();
-    await expect(splitModal.getByRole('alert')).toContainText(
-      '请填写拆票原因 → 补全后再提交。',
-    );
-
-    expect(splitRequests).toEqual([]);
-    await expect(splitModal).toBeVisible();
-    const after = await api.getTicket(before.ticket_id);
-    expect(after.status).toBe(before.status);
-    expect(after.pallet_count).toBe(before.pallet_count);
-    expect(after.tag_suffixes).toEqual(before.tag_suffixes);
-    const listAfter = requireOk(
-      await api.rawGet(
-        `/shipyard/inventory/tickets?warehouse_id=${WAREHOUSE_ID}&limit=1&offset=0`,
-      ),
-      '读取票货总数',
-    );
-    expect(listAfter.total).toBe(listBefore.total);
   } finally {
     await api.dispose();
   }
@@ -707,106 +625,6 @@ test('I05 批量改派：部分失败时保留弹窗并列出失败票货', asyn
     await expect(
       page.getByLabel(`选择票货 ${second.ticket_no}`, { exact: true }),
     ).not.toBeChecked();
-  } finally {
-    await api.dispose();
-  }
-});
-
-test('I08 隔离退厂：原因必填，REJECT 后票货 CANCELLED 并记录原因', async ({
-  page,
-}) => {
-  const api = await createApi('admin');
-  try {
-    await api.ensureQuarantineBin();
-    let source;
-    try {
-      source = await pickTicket(
-        api,
-        (row) => row.status === 'IN_STOCK'
-          && row.pallet_count > 0
-          && Number(row.on_hand_quantity) > 2,
-        'I08 隔离源票货',
-      );
-    } catch {
-      source = await pickTicket(
-        api,
-        (row) => row.status === 'IN_STOCK'
-          && row.pallet_count > 0
-          && Number(row.on_hand_quantity) > 1,
-        'I08 隔离源票货（备选）',
-      );
-    }
-    const sourceBefore = await api.getTicket(source.ticket_id);
-    const seeded = requireOk(
-      await api.rawPost(`/shipyard/inbound/tickets/${source.ticket_id}/quarantine`, {
-        quantity: 1,
-        reason: `B89 I08 隔离种子 ${uniqueSuffix()}`,
-      }),
-      '创建隔离票夹具',
-    );
-    const quarantined = seeded.quarantine;
-    expect(quarantined.status).toBe('QUARANTINED');
-    const sourceAfter = await api.getTicket(source.ticket_id);
-    expect(Number(sourceAfter.on_hand_quantity)).toBe(
-      Number(sourceBefore.on_hand_quantity) - 1,
-    );
-
-    await openInventory(page, 'admin');
-    await page
-      .locator('.filter-bar')
-      .getByLabel('状态', { exact: true })
-      .selectOption('QUARANTINED');
-    await page.getByLabel('搜索票货').fill(quarantined.ticket_no);
-    const row = ticketRow(page, quarantined.ticket_no);
-    await expect(row).toBeVisible({ timeout: 15000 });
-    await row.getByRole('button', { name: '退厂', exact: true }).click();
-    const rejectModal = modalWithHeading(
-      page,
-      `隔离处置 · 退厂 ${quarantined.ticket_no}`,
-    );
-    await expect(rejectModal).toBeVisible();
-    const submit = rejectModal.getByRole('button', {
-      name: '确认退厂',
-      exact: true,
-    });
-
-    await submit.click();
-    await expect(rejectModal.getByRole('alert')).toContainText(
-      '请填写处置原因 → 补全后再提交。',
-    );
-    expect((await api.getTicket(quarantined.ticket_id)).status).toBe('QUARANTINED');
-
-    const reason = `B89 I08 退厂 ${uniqueSuffix()}`;
-    await rejectModal.getByLabel('处置原因').fill(reason);
-    await submit.click();
-    await expect(page.getByText('已退厂。', { exact: true })).toBeVisible({
-      timeout: 15000,
-    });
-    await expect(rejectModal).toHaveCount(0);
-    await expect
-      .poll(async () => (await api.getTicket(quarantined.ticket_id)).status, {
-        timeout: 10000,
-      })
-      .toBe('CANCELLED');
-    const after = await api.getTicket(quarantined.ticket_id);
-    expect(Number(after.on_hand_quantity)).toBe(0);
-    for (const pallet of after.pallets || []) {
-      expect(pallet.status).toBe('OUTBOUND');
-    }
-    await expect(ticketRow(page, quarantined.ticket_no)).toHaveCount(0);
-
-    const audit = requireOk(
-      await api.rawGet(
-        '/admin/audit-log?action_type=SHIPYARD_TICKET_QUARANTINE_RESOLVED&per_page=1000',
-      ),
-      '读取隔离处置审计记录',
-    );
-    const entry = (audit.entries || []).find(
-      (item) => item.details?.ticket_no === quarantined.ticket_no,
-    );
-    expect(entry, '审计日志里没有该隔离票的处置记录').toBeTruthy();
-    expect(entry.details.decision).toBe('REJECT');
-    expect(entry.details.reason).toBe(reason);
   } finally {
     await api.dispose();
   }

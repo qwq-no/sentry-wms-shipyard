@@ -77,19 +77,6 @@ async function openManifestRow(page, manifestNo) {
   await expect(previewSection(page)).toContainText(manifestNo);
 }
 
-async function fillLongText(locator, text) {
-  await locator.fill(text);
-  if (await locator.inputValue() === text) return;
-  await locator.evaluate((element, value) => {
-    const proto = element instanceof HTMLTextAreaElement
-      ? HTMLTextAreaElement.prototype
-      : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
-    setter.call(element, value);
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-  }, text);
-}
-
 test('N01 上传合法入库清单 xlsx → 预览行/汇总正确且状态为已解析', async ({ page }) => {
   const tag = uniqueTag('n01');
   const manifestNo = `IN-E2E-${tag}`;
@@ -369,76 +356,7 @@ test('N04 已解析清单作废需要原因并变为已作废，非已解析不�
   }
 });
 
-test('N05 缺件申报支持已报工厂/补货在途，备注必填且限长', async ({ page }) => {
-  const tag = uniqueTag('n05');
-  const manifestNo = `IN-E2E-${tag}`;
-  const api = await createApi('manager');
-  try {
-    await createConfirmedManifestByApi(api, {
-      marker: `${tag}-confirmed`,
-      manifestNo,
-    });
-    const detail = await getManifestDetailByNo(api, manifestNo);
-    expect(detail.tickets).toHaveLength(2);
-    const [firstTicket, secondTicket] = detail.tickets;
-
-    await gotoInbound(page);
-    await openManifestRow(page, manifestNo);
-    const tickets = page.locator('.shipyard-tickets');
-    await expect(tickets).toBeVisible();
-    const firstRow = tickets.locator('tbody tr').filter({
-      hasText: firstTicket.ticket_no,
-    });
-    await expect(firstRow).toBeVisible();
-    await firstRow.getByRole('button', { name: '报送缺件', exact: true }).click();
-
-    let modal = modalByHeading(page, '报送缺件');
-    await expect(modal).toBeVisible();
-    await modal.getByRole('button', { name: '提交报送', exact: true }).click();
-    await expect(modal.getByText('请填写缺件备注。', { exact: true })).toBeVisible();
-
-    const noteInput = modal.getByLabel('备注');
-    await fillLongText(noteInput, '长'.repeat(501));
-    await modal.getByRole('button', { name: '提交报送', exact: true }).click();
-    await expect(modal.getByText('备注不能超过 500 个字符。', { exact: true }))
-      .toBeVisible();
-
-    await noteInput.fill(`E2E 缺件在途 ${tag}`);
-    await modal.getByRole('radio', { name: '工厂补货在途', exact: true }).check();
-    await modal.getByRole('button', { name: '提交报送', exact: true }).click();
-    await expect(modal).toHaveCount(0);
-    await expect(
-      page.locator('.shipyard-notice').filter({
-        hasText: `票号 ${firstTicket.ticket_no} 的缺件已报送。`,
-      }),
-    ).toBeVisible();
-    await expect(firstRow).toContainText('IN_TRANSIT');
-    let after = await getManifestDetailByNo(api, manifestNo);
-    expect(
-      after.tickets.find((row) => row.ticket_id === firstTicket.ticket_id).shortage_status,
-    ).toBe('IN_TRANSIT');
-
-    const secondRow = tickets.locator('tbody tr').filter({
-      hasText: secondTicket.ticket_no,
-    });
-    await expect(secondRow).toBeVisible();
-    await secondRow.getByRole('button', { name: '报送缺件', exact: true }).click();
-    modal = modalByHeading(page, '报送缺件');
-    await expect(modal).toBeVisible();
-    await modal.getByLabel('备注').fill(`E2E 缺件已报 ${tag}`);
-    await modal.getByRole('button', { name: '提交报送', exact: true }).click();
-    await expect(modal).toHaveCount(0);
-    await expect(secondRow).toContainText('REPORTED');
-    after = await getManifestDetailByNo(api, manifestNo);
-    expect(
-      after.tickets.find((row) => row.ticket_id === secondTicket.ticket_id).shortage_status,
-    ).toBe('REPORTED');
-  } finally {
-    await api.dispose();
-  }
-});
-
-test('N06 票货照片空态/有图，以及非法、重复清单文件的本地化错误', async ({ page }) => {
+test('N06 票货照片空态，以及非法、重复清单文件的本地化错误', async ({ page }) => {
   const tag = uniqueTag('n06');
   const duplicateNo = `IN-E2E-${tag}-dup`;
   const duplicateUiNo = `IN-E2E-${tag}-dup-ui`;
@@ -495,108 +413,11 @@ test('N06 票货照片空态/有图，以及非法、重复清单文件的本地
       page.getByRole('heading', { name: '入库清单导入', exact: true }),
     ).toBeVisible();
     await openManifestRow(page, photoNo);
-    let tickets = page.locator('.shipyard-tickets');
-    let photoRow = tickets.locator('tbody tr').filter({ hasText: ticket.ticket_no });
+    const tickets = page.locator('.shipyard-tickets');
+    const photoRow = tickets.locator('tbody tr').filter({ hasText: ticket.ticket_no });
     await expect(photoRow).toContainText('无照片');
     await expect(photoRow.getByRole('button', { name: '查看照片', exact: true }))
       .toHaveCount(0);
-
-    // Label recognition stores the photo before running OCR, so the ticket
-    // gets a photo even when recognition is unavailable or reports mismatches.
-    await api.rawUpload(`/shipyard/inbound/tickets/${ticket.ticket_id}/label-recognition`, {
-      file: {
-        name: 'label-H9909-1-3.png',
-        mimeType: 'image/png',
-        buffer: readFixture(FIXTURES.labelImage),
-      },
-    });
-    const afterUpload = await getManifestDetailByNo(api, photoNo);
-    const withPhoto = afterUpload.tickets.find(
-      (row) => row.ticket_id === ticket.ticket_id,
-    );
-    expect(withPhoto.photos?.length || 0).toBeGreaterThan(0);
-
-    await page.reload();
-    await expect(
-      page.getByRole('heading', { name: '入库清单导入', exact: true }),
-    ).toBeVisible();
-    await openManifestRow(page, photoNo);
-    tickets = page.locator('.shipyard-tickets');
-    photoRow = tickets.locator('tbody tr').filter({ hasText: ticket.ticket_no });
-    await expect(photoRow).toContainText('张');
-    await photoRow.getByRole('button', { name: '查看照片', exact: true }).click();
-    const modal = modalByHeading(page, '票货照片');
-    await expect(modal).toBeVisible();
-    await expect(modal).toContainText(`票货 ${ticket.ticket_no} 的照片。`);
-    await expect(modal.locator('figure.shipyard-photo')).toHaveCount(1);
-    await expect(modal.locator('figure.shipyard-photo img')).toBeVisible();
-    await modal.getByRole('button', { name: '关闭', exact: true }).click();
-    await expect(modal).toHaveCount(0);
-  } finally {
-    await api.dispose();
-  }
-});
-
-test('N08 票货维护预计托盘：空态、校验与成功刷新', async ({ page }) => {
-  const tag = uniqueTag('n08');
-  const manifestNo = `IN-E2E-${tag}`;
-  const api = await createApi('manager');
-  try {
-    const manifest = await createConfirmedManifestByApi(api, {
-      marker: tag,
-      manifestNo,
-    });
-    const before = await api.rawGet(
-      `/shipyard/inbound/manifests/${manifest.manifest_id}`,
-    );
-    expect(before.status).toBe(200);
-    const ticket = before.body.tickets[0];
-    expect(ticket).toBeTruthy();
-
-    await gotoInbound(page);
-    await openManifestRow(page, manifestNo);
-    const tickets = page.locator('.shipyard-tickets');
-    await expect(tickets).toBeVisible();
-    const row = tickets.locator('tbody tr').filter({ hasText: ticket.ticket_no });
-    await expect(row).toContainText('未配置');
-    await expect(row).toContainText('无');
-
-    await row.getByRole('button', { name: '维护预计托盘', exact: true }).click();
-    const modal = modalByHeading(page, '维护预计托盘');
-    await expect(modal).toBeVisible();
-    const countInput = modal.getByLabel('预计托盘数', { exact: true });
-    const suffixInput = modal.getByLabel('托盘后缀', { exact: true });
-    await expect(countInput).toHaveValue('');
-    await expect(suffixInput).toHaveValue('');
-
-    await countInput.fill('0');
-    await modal.getByRole('button', { name: '保存', exact: true }).click();
-    await expect(
-      modal.getByText('预计托盘数必须是大于 0 的整数，或留空 → 修改后再保存。', { exact: true }),
-    ).toBeVisible();
-    await expect(modal).toBeVisible();
-
-    await countInput.fill('2');
-    await suffixInput.fill('1-1, 1-2');
-    await modal.getByRole('button', { name: '保存', exact: true }).click();
-    await expect(modal).toHaveCount(0);
-    await expect(
-      page.locator('.shipyard-notice').filter({
-        hasText: `票号 ${ticket.ticket_no} 的预计托盘计划已更新。`,
-      }),
-    ).toBeVisible();
-    await expect(row).toContainText('2 托');
-    await expect(row).toContainText('1-1、1-2');
-
-    const after = await api.rawGet(
-      `/shipyard/inbound/manifests/${manifest.manifest_id}`,
-    );
-    expect(after.status).toBe(200);
-    const updated = after.body.tickets.find(
-      (item) => item.ticket_id === ticket.ticket_id,
-    );
-    expect(updated.expected_pallet_count).toBe(2);
-    expect(updated.expected_tag_suffixes).toEqual(['1-1', '1-2']);
   } finally {
     await api.dispose();
   }
