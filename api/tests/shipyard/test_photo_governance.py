@@ -40,7 +40,7 @@ from tests.shipyard.test_outbound_returns import _create_role_user
 from tests.shipyard.test_ticket_active_task import _probe
 
 from models import database as _db
-from services.shipyard import photo_watermark, receipt_service
+from services.shipyard import inbound_registration_service, photo_watermark
 
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[3]
@@ -55,7 +55,7 @@ PURGE_URL = "/api/shipyard/photos/purge"
 VERIFY_URL = "/api/shipyard/photos/{photo_id}/verify"
 VOID_URL = "/api/shipyard/photos/{photo_id}/void"
 DOWNLOAD_URL = "/api/shipyard/photos/{photo_id}"
-LABEL_URL = "/api/shipyard/inbound/tickets/{ticket_id}/label-recognition"
+BATCHES_URL = "/api/shipyard/inbound/receipt-batches"
 TASK_LABEL_URL = "/api/shipyard/outbound/tasks/{task_id}/label-recognition"
 EXCEPTION_PHOTO_URL = "/api/shipyard/outbound/tasks/{task_id}/exception-photos"
 
@@ -116,12 +116,9 @@ def _ticket(client, headers, *, quantity=4):
         manifest_no=f"IN-PHOTO-{uuid.uuid4().hex[:10]}",
     )
     assert preview.status_code == 201, preview.get_json()
-    ticket = confirm_manifest(
-        client,
-        headers,
-        preview.get_json()["manifest"]["manifest_id"],
-    )["tickets"][0]
-    return {**ticket, "ship_no": ship_no}
+    manifest_id = preview.get_json()["manifest"]["manifest_id"]
+    ticket = confirm_manifest(client, headers, manifest_id)["tickets"][0]
+    return {**ticket, "ship_no": ship_no, "manifest_id": manifest_id}
 
 
 def _insert_photo(
@@ -299,32 +296,31 @@ def test_watermark_label_matches_the_documented_shape():
 def test_receipt_label_photo_is_watermarked_in_place(client, auth_headers, monkeypatch):
     ticket = _ticket(client, auth_headers)
     original = _png()
-    monkeypatch.setattr(
-        receipt_service,
-        "recognize_label_image",
-        lambda _content: _ocr_result(
-            {
-                "ship_no": ticket["ship_no"],
-                "engineering_no": ticket["ship_no"],
-                "production_drawing_no": "D-001",
-                "material_code": "MAT-PHOTO",
-                "item_name": "船用支架",
-                "item_spec": "S-PHOTO",
-                "batch_no": f"{ticket['ship_no']}-BATCH-1",
-                "tag_suffix": "1-1",
-                "label_quantity": "4",
-            }
-        ),
+    batch = client.post(
+        BATCHES_URL,
+        json={"warehouse_id": 1, "manifest_id": ticket["manifest_id"]},
+        headers=auth_headers,
     )
-    response = _post_photo(
-        client,
-        auth_headers,
-        LABEL_URL.format(ticket_id=ticket["ticket_id"]),
-        original,
-        name="pallet-label.png",
+    assert batch.status_code == 201, batch.get_json()
+    batch_id = batch.get_json()["batch"]["batch_id"]
+    monkeypatch.setattr(
+        inbound_registration_service,
+        "recognize_label_image",
+        lambda _content: _ocr_result({"tag_suffix": "1-1"}),
+    )
+    response = client.post(
+        f"{BATCHES_URL}/{batch_id}/scan-pallets",
+        data={
+            "file": (BytesIO(original), "pallet-label.png"),
+            "actual_quantity": "4",
+            "quality_status": "QUALIFIED",
+            "tag_suffix": "1-1",
+        },
+        content_type="multipart/form-data",
+        headers=auth_headers,
     )
     assert response.status_code == 201, response.get_json()
-    photo = response.get_json()["photo"]
+    photo = response.get_json()["scan_pallet"]["photo"]
 
     row = _photo_row(photo["photo_id"])
     stored = bytes(row[5])
@@ -340,38 +336,6 @@ def test_receipt_label_photo_is_watermarked_in_place(client, auth_headers, monke
     assert diff.getbbox()[2] > before.size[0] // 2
 
 
-@pytest.mark.parametrize(
-    "photo_kind", ["PALLET", "GROUP", "AREA", "DIFFERENCE"]
-)
-def test_every_receipt_photo_kind_gets_the_watermark(
-    client, auth_headers, photo_kind
-):
-    ticket = _ticket(client, auth_headers)
-    original = _png(240, 180)
-    session = _db.SessionLocal()
-    try:
-        payload = receipt_service.save_ticket_photo(
-            session,
-            ticket_id=ticket["ticket_id"],
-            photo_kind=photo_kind,
-            tag_suffix=None,
-            file_name=f"{photo_kind.lower()}.png",
-            content_type="image/png",
-            content=original,
-            uploaded_by="demo_shipyard_receiver",
-        )
-    finally:
-        session.close()
-    photo = payload["photo"]
-    assert photo["purged_at"] is None
-    assert photo["sha256"] == photo["file_sha256"]
-
-    row = _photo_row(photo["photo_id"])
-    stored = bytes(row[5])
-    assert stored != original
-    assert _open(stored).size == _open(original).size
-
-
 def test_outbound_label_photo_is_never_watermarked(
     client, auth_headers, monkeypatch
 ):
@@ -385,7 +349,6 @@ def test_outbound_label_photo_is_never_watermarked(
                 "material_code": MATERIAL,
                 "item_name": ITEM_NAME,
                 "item_spec": ITEM_SPEC,
-                "batch_no": f"{flow['ship_no']}-BATCH-1",
                 "tag_suffix": "1-1",
                 "label_quantity": "4",
             }

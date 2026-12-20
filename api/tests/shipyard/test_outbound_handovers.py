@@ -70,6 +70,7 @@ def _current_handover_schema():
     would be undone by that test; a module-scoped fixture runs after it.
     """
     _apply_migration()
+    ensure_outbound_schema()
     try:
         yield
     finally:
@@ -338,6 +339,7 @@ def test_migration_105_is_idempotent_and_adds_the_handover_table():
         cursor.close()
     finally:
         connection.close()
+        ensure_outbound_schema()
 
 
 def test_schema_sql_carries_the_handover_block():

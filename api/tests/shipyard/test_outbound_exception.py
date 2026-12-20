@@ -21,12 +21,13 @@ from shipyard.helpers import (
     create_binding,
     create_zone_mapping,
     outbound_manifest_bytes,
+    receive_inbound_stock,
     single_line_manifest_bytes,
     upload_manifest,
     upload_outbound_manifest,
 )
 
-from services.shipyard import outbound_turnover_service, receipt_service
+from services.shipyard import outbound_turnover_service
 from services.shipyard.label_ocr import LabelOcrResult
 
 MATERIAL = "MAT-EXC"
@@ -100,11 +101,8 @@ def _prepare_task(client, headers, monkeypatch, *, suffixes=("1-1", "1-2")):
         manifest_no=f"IN-EXC-{uuid.uuid4().hex[:10]}",
     )
     assert preview.status_code == 201, preview.get_json()
-    ticket = confirm_manifest(
-        client,
-        headers,
-        preview.get_json()["manifest"]["manifest_id"],
-    )["tickets"][0]
+    inbound_manifest_id = preview.get_json()["manifest"]["manifest_id"]
+    ticket = confirm_manifest(client, headers, inbound_manifest_id)["tickets"][0]
     connection = get_raw_connection()
     cursor = connection.cursor()
     cursor.execute(
@@ -116,57 +114,16 @@ def _prepare_task(client, headers, monkeypatch, *, suffixes=("1-1", "1-2")):
         (len(suffixes), ticket["ticket_id"]),
     )
     cursor.close()
-
-    inbound_results = [
-        _ocr_result(
-            {
-                "ship_no": ship_no,
-                "engineering_no": ship_no,
-                "production_drawing_no": "D-001",
-                "material_code": MATERIAL,
-                "item_name": ITEM_NAME,
-                "item_spec": ITEM_SPEC,
-                "batch_no": f"{ship_no}-BATCH-1",
-                "tag_suffix": suffix,
-                "label_quantity": "4",
-            }
-        )
-        for suffix in suffixes
-    ]
-    monkeypatch.setattr(
-        receipt_service,
-        "recognize_label_image",
-        lambda _content: inbound_results.pop(0),
+    ticket, inbound_photo_ids = receive_inbound_stock(
+        client,
+        headers,
+        monkeypatch,
+        manifest_id=inbound_manifest_id,
+        ticket_id=ticket["ticket_id"],
+        quantities=[(suffix, 4) for suffix in suffixes],
+        total_quantity=4,
+        return_photo_ids=True,
     )
-    pallets = []
-    inbound_photo_ids = []
-    for suffix in suffixes:
-        response = _upload_label(
-            client,
-            headers,
-            f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/label-recognition",
-        )
-        assert response.status_code == 201, response.get_json()
-        data = response.get_json()
-        inbound_photo_ids.append(data["photo"]["photo_id"])
-        pallets.append(
-            {
-                "tag_suffix": suffix,
-                "label_recognition_id": data["recognition"]["recognition_id"],
-                "photo_id": data["photo"]["photo_id"],
-            }
-        )
-    receipt = client.post(
-        f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/receipts",
-        json={
-            "idempotency_key": f"receipt-exc-{uuid.uuid4()}",
-            "client_device_id": "WX-EXC",
-            "received_quantity": 4,
-            "pallets": pallets,
-        },
-        headers=headers,
-    )
-    assert receipt.status_code == 200, receipt.get_json()
 
     outbound_preview = upload_outbound_manifest(
         client,
@@ -204,7 +161,6 @@ def _normal_evidence(client, headers, monkeypatch, task_id, ship_no, suffixes):
                 "material_code": MATERIAL,
                 "item_name": ITEM_NAME,
                 "item_spec": ITEM_SPEC,
-                "batch_no": f"{ship_no}-BATCH-1",
                 "tag_suffix": suffix,
                 "label_quantity": "4",
             }
@@ -664,7 +620,7 @@ def test_photo_must_belong_to_the_outbound_task(
     )
 
     assert response.status_code == 400, response.get_json()
-    assert response.get_json()["message"] == "照片不属于当前出库任务"
+    assert response.get_json()["message"] == "照片不属于当前票货"
 
 
 def test_one_photo_cannot_evidence_two_pallets(client, auth_headers, monkeypatch):

@@ -10,10 +10,6 @@ VALID_ZONE_TYPES = (
     "PICKING",
     "STAGING",
     "SHIPPING",
-    # D-38: the place rejected stock waits for quality control. Without this
-    # value the 409 "create a quarantine zone first" hint would be impossible
-    # to act on through the area configuration.
-    "QUARANTINE",
 )
 
 

@@ -11,11 +11,10 @@ the frontend must not re-derive a different meaning:
 * ``shortage_tickets`` -- non-VOID ``EXPECTED``/``PARTIAL`` tickets whose
   ``shortage_status`` is still unfinished (``PENDING_REPORT``, ``REPORTED``,
   ``IN_TRANSIT`` or ``PARTIAL_REPLENISHMENT``);
-* ``open_receipt_exceptions`` -- ``OPEN`` receipt exceptions of the warehouse;
-* ``quarantined_tickets`` -- tickets in ``QUARANTINED``;
+* ``open_inbound_exceptions`` -- ``OPEN`` inbound exceptions of the warehouse;
 * ``active_reversals`` -- ``ACTIVE`` outbound reversals of the warehouse;
-* ``open_exception_total`` -- ``open_receipt_exceptions +
-  quarantined_tickets + active_reversals`` (no cross-document dedup);
+* ``open_exception_total`` -- ``open_inbound_exceptions + active_reversals``
+  (no cross-document dedup);
 * ``overdue_receiving_tickets`` -- the same overdue pending-receipt definition
   as :func:`services.shipyard.manifest_service.inbound_arrival_summary`:
   ``EXPECTED``/``PARTIAL`` tickets under a non-VOID manifest whose
@@ -33,9 +32,9 @@ from typing import Any
 from sqlalchemy import text
 
 from constants import (
+    SHIPYARD_INBOUND_EXCEPTION_OPEN,
     SHIPYARD_MANIFEST_VOID,
     SHIPYARD_OUTBOUND_REVERSAL_ACTIVE,
-    SHIPYARD_RECEIPT_EXCEPTION_OPEN,
     SHIPYARD_SHORTAGE_IN_TRANSIT,
     SHIPYARD_SHORTAGE_PARTIAL_REPLENISHMENT,
     SHIPYARD_SHORTAGE_PENDING_REPORT,
@@ -43,7 +42,6 @@ from constants import (
     SHIPYARD_TICKET_ALLOCATED,
     SHIPYARD_TICKET_EXPECTED,
     SHIPYARD_TICKET_PARTIAL,
-    SHIPYARD_TICKET_QUARANTINED,
 )
 from services.shipyard.errors import WarehouseNotFoundError
 
@@ -91,12 +89,11 @@ def workbench_summary(db, *, warehouse_id: int) -> dict[str, Any]:
         "expected_status": SHIPYARD_TICKET_EXPECTED,
         "partial_status": SHIPYARD_TICKET_PARTIAL,
         "allocated_status": SHIPYARD_TICKET_ALLOCATED,
-        "quarantined_status": SHIPYARD_TICKET_QUARANTINED,
         "shortage_pending_report": SHIPYARD_SHORTAGE_PENDING_REPORT,
         "shortage_reported": SHIPYARD_SHORTAGE_REPORTED,
         "shortage_in_transit": SHIPYARD_SHORTAGE_IN_TRANSIT,
         "shortage_partial": SHIPYARD_SHORTAGE_PARTIAL_REPLENISHMENT,
-        "exception_open": SHIPYARD_RECEIPT_EXCEPTION_OPEN,
+        "exception_open": SHIPYARD_INBOUND_EXCEPTION_OPEN,
         "reversal_active": SHIPYARD_OUTBOUND_REVERSAL_ACTIVE,
     }
     row = db.execute(
@@ -122,17 +119,10 @@ def workbench_summary(db, *, warehouse_id: int) -> dict[str, Any]:
                        )
                    ) AS shortage_tickets,
                    (SELECT COUNT(*)
-                      FROM shipyard_receipt_exceptions e
-                      JOIN shipyard_inbound_manifests m
-                        ON m.manifest_id = e.manifest_id
+                      FROM shipyard_inbound_exceptions e
                      WHERE e.warehouse_id = :warehouse_id
                        AND e.status = :exception_open
-                       AND m.status <> :void_status
-                   ) AS open_receipt_exceptions,
-                   (SELECT COUNT(*)
-                      {_TICKET_SCOPE}
-                       AND t.status = :quarantined_status
-                   ) AS quarantined_tickets,
+                   ) AS open_inbound_exceptions,
                    (SELECT COUNT(*)
                       FROM shipyard_outbound_reversals r
                       JOIN shipyard_cargo_tickets t
@@ -154,8 +144,7 @@ def workbench_summary(db, *, warehouse_id: int) -> dict[str, Any]:
         ),
         base_params,
     ).fetchone()
-    open_receipt_exceptions = int(row.open_receipt_exceptions)
-    quarantined_tickets = int(row.quarantined_tickets)
+    open_inbound_exceptions = int(row.open_inbound_exceptions)
     active_reversals = int(row.active_reversals)
     return {
         "warehouse_id": warehouse_id,
@@ -163,11 +152,8 @@ def workbench_summary(db, *, warehouse_id: int) -> dict[str, Any]:
         "pending_receiving_tickets": int(row.pending_receiving_tickets),
         "pending_outbound_tickets": int(row.pending_outbound_tickets),
         "shortage_tickets": int(row.shortage_tickets),
-        "open_receipt_exceptions": open_receipt_exceptions,
-        "quarantined_tickets": quarantined_tickets,
+        "open_inbound_exceptions": open_inbound_exceptions,
         "active_reversals": active_reversals,
-        "open_exception_total": (
-            open_receipt_exceptions + quarantined_tickets + active_reversals
-        ),
+        "open_exception_total": open_inbound_exceptions + active_reversals,
         "overdue_receiving_tickets": int(row.overdue_receiving_tickets),
     }

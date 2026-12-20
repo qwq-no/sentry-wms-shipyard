@@ -367,9 +367,8 @@ def list_claim_targets(db, *, exception_id: str) -> dict[str, Any]:
                AND m.status <> :void_status
                AND t.assigned_bin_id = :bin_id
                AND t.status NOT IN (
-                   'CANCELLED', 'QUARANTINED', 'ALLOCATED', 'OUTBOUND'
+                   'CANCELLED', 'ALLOCATED', 'OUTBOUND'
                )
-               AND t.split_from_ticket_id IS NULL
                AND NOT EXISTS (
                    SELECT 1
                      FROM shipyard_outbound_tasks ot

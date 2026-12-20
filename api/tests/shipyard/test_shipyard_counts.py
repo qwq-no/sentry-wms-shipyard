@@ -1,21 +1,17 @@
 """Shipyard cycle counts: create, record, submit, approve, cancel (B28)."""
 
 import uuid
-from io import BytesIO
 
 from db_test_context import get_raw_connection
 from shipyard.helpers import (
-    PNG_BYTES,
     confirm_manifest,
     create_binding,
     create_zone_mapping,
     first_bin,
+    receive_inbound_stock,
     single_line_manifest_bytes,
     upload_manifest,
 )
-
-from services.shipyard import receipt_service
-from services.shipyard.label_ocr import LabelOcrResult
 
 COUNTS_URL = "/api/shipyard/inventory/counts"
 COUNT_URL = "/api/shipyard/inventory/counts/{count_id}"
@@ -40,16 +36,6 @@ def _execute(query, params=None):
     cursor = conn.cursor()
     cursor.execute(query, params)
     cursor.close()
-
-
-def _ocr(fields):
-    return LabelOcrResult(
-        provider="baidu",
-        raw_text="",
-        raw_lines=[],
-        fields=fields,
-        confidence=0.98,
-    )
 
 
 def _zone_of_bin(bin_id):
@@ -85,70 +71,25 @@ def _stocked_ticket(client, headers, monkeypatch, *, quantity):
         manifest_no=f"IN-CNT-{uuid.uuid4().hex[:10]}",
     )
     assert preview.status_code == 201, preview.get_json()
-    confirmed = confirm_manifest(
-        client,
-        headers,
-        preview.get_json()["manifest"]["manifest_id"],
-    )
-    ticket = confirmed["tickets"][0]
+    manifest_id = preview.get_json()["manifest"]["manifest_id"]
+    ticket = confirm_manifest(client, headers, manifest_id)["tickets"][0]
     _execute(
         "UPDATE shipyard_cargo_tickets"
         "   SET expected_pallet_count = 2"
         " WHERE ticket_id = %s",
         (ticket["ticket_id"],),
     )
-
-    ocr = [
-        _ocr(
-            {
-                "ship_no": ship_no,
-                "engineering_no": ship_no,
-                "production_drawing_no": "D-001",
-                "material_code": material_code,
-                "item_name": "船用支架",
-                "item_spec": "S-CNT",
-                "batch_no": f"{ship_no}-BATCH-1",
-                "tag_suffix": suffix,
-                "label_quantity": str(quantity),
-            }
-        )
-        for suffix in SUFFIXES
-    ]
-    monkeypatch.setattr(
-        receipt_service,
-        "recognize_label_image",
-        lambda _content: ocr.pop(0),
+    finalized_ticket = receive_inbound_stock(
+        client,
+        headers,
+        monkeypatch,
+        manifest_id=manifest_id,
+        ticket_id=ticket["ticket_id"],
+        quantities=[(suffix, quantity) for suffix in SUFFIXES],
+        total_quantity=quantity,
     )
-    pallets = []
-    for suffix in SUFFIXES:
-        response = client.post(
-            f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}"
-            "/label-recognition",
-            data={"file": (BytesIO(PNG_BYTES), f"label-{suffix}.png")},
-            content_type="multipart/form-data",
-            headers=headers,
-        )
-        assert response.status_code == 201, response.get_json()
-        data = response.get_json()
-        pallets.append(
-            {
-                "tag_suffix": suffix,
-                "label_recognition_id": data["recognition"]["recognition_id"],
-                "photo_id": data["photo"]["photo_id"],
-            }
-        )
-    receipt = client.post(
-        f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/receipts",
-        json={
-            "idempotency_key": f"receipt-{uuid.uuid4()}",
-            "received_quantity": quantity,
-            "pallets": pallets,
-        },
-        headers=headers,
-    )
-    assert receipt.status_code == 200, receipt.get_json()
-    assert receipt.get_json()["ticket"]["status"] == "IN_STOCK"
-    return {**ticket, **receipt.get_json()["ticket"], "bin_id": bin_id}
+    assert finalized_ticket["status"] == "IN_STOCK"
+    return {**ticket, **finalized_ticket, "bin_id": bin_id}
 
 
 def _expected_ticket(client, headers):

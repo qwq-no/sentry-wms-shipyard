@@ -76,11 +76,11 @@ def test_receiver_is_role_scoped_and_cannot_edit_documents(client, auth_headers)
     assert import_attempt.status_code == 403
     assert import_attempt.get_json()["error"] == "role_forbidden"
 
-    receipt_attempt = client.post(
-        f"/api/shipyard/inbound/tickets/{uuid.uuid4()}/label-recognition",
+    batch_attempt = client.post(
+        "/api/shipyard/inbound/receipt-batches",
         headers=receiver_headers,
     )
-    assert receipt_attempt.status_code != 403
+    assert batch_attempt.status_code != 403
 
 
 def test_outbound_role_can_read_but_cannot_import_or_change_config(

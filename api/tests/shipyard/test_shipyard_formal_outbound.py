@@ -7,12 +7,13 @@ from shipyard.helpers import (
     create_binding,
     create_zone_mapping,
     outbound_manifest_bytes,
+    receive_inbound_stock,
     single_line_manifest_bytes,
     upload_manifest,
     upload_outbound_manifest,
 )
 
-from services.shipyard import outbound_turnover_service, receipt_service
+from services.shipyard import outbound_turnover_service
 from services.shipyard.label_ocr import LabelOcrResult
 
 
@@ -54,12 +55,8 @@ def _received_material_ticket(
         manifest_no=f"IN-{uuid.uuid4().hex[:10]}",
     )
     assert preview.status_code == 201, preview.get_json()
-    confirmed = _confirm_manifest(
-        client,
-        headers,
-        preview.get_json()["manifest"]["manifest_id"],
-    )
-    ticket = confirmed["tickets"][0]
+    manifest_id = preview.get_json()["manifest"]["manifest_id"]
+    ticket = _confirm_manifest(client, headers, manifest_id)["tickets"][0]
     connection = get_raw_connection()
     cursor = connection.cursor()
     cursor.execute(
@@ -71,60 +68,16 @@ def _received_material_ticket(
         (len(suffixes), ticket["ticket_id"]),
     )
     cursor.close()
-
-    results = [
-        LabelOcrResult(
-            provider="baidu",
-            raw_text="",
-            raw_lines=[],
-            fields={
-                "ship_no": ship_no,
-                "engineering_no": ship_no,
-                "production_drawing_no": "D-001",
-                "material_code": material_code,
-                "item_name": item_name,
-                "item_spec": item_spec,
-                "batch_no": f"{ship_no}-BATCH-1",
-                "tag_suffix": suffix,
-                "label_quantity": str(quantity),
-            },
-            confidence=0.98,
-        )
-        for suffix in suffixes
-    ]
-    monkeypatch.setattr(
-        receipt_service,
-        "recognize_label_image",
-        lambda _content: results.pop(0),
+    finalized_ticket = receive_inbound_stock(
+        client,
+        headers,
+        monkeypatch,
+        manifest_id=manifest_id,
+        ticket_id=ticket["ticket_id"],
+        quantities=[(suffix, quantity) for suffix in suffixes],
+        total_quantity=quantity,
     )
-    pallets = []
-    for suffix in suffixes:
-        response = client.post(
-            f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/label-recognition",
-            data={"file": (BytesIO(PNG_BYTES), f"label-{suffix}.png")},
-            content_type="multipart/form-data",
-            headers=headers,
-        )
-        assert response.status_code == 201, response.get_json()
-        data = response.get_json()
-        pallets.append(
-            {
-                "tag_suffix": suffix,
-                "label_recognition_id": data["recognition"]["recognition_id"],
-                "photo_id": data["photo"]["photo_id"],
-            }
-        )
-    receipt = client.post(
-        f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/receipts",
-        json={
-            "idempotency_key": f"receipt-{uuid.uuid4()}",
-            "received_quantity": quantity,
-            "pallets": pallets,
-        },
-        headers=headers,
-    )
-    assert receipt.status_code == 200, receipt.get_json()
-    return {**ticket, **receipt.get_json()["ticket"]}
+    return {**ticket, **finalized_ticket, "ship_no": ship_no}
 
 
 def _preview_and_confirm_outbound(
@@ -505,7 +458,6 @@ def test_outbound_role_can_use_mobile_tasks_but_cannot_import(
                 "material_code": "MAT-001",
                 "item_name": "船用支架",
                 "item_spec": "S-100",
-                "batch_no": f"{ticket['ship_no']}-BATCH-1",
                 "tag_suffix": "1-1",
                 "label_quantity": "4",
             },
@@ -531,49 +483,3 @@ def test_outbound_role_can_use_mobile_tasks_but_cannot_import(
 
     # Keep the received ticket referenced to make the fixture intent explicit.
     assert ticket["status"] == "IN_STOCK"
-
-
-def test_old_flow_inbound_plan_pallet_count_mismatch_still_blocks(
-    client,
-    auth_headers,
-    monkeypatch,
-):
-    ticket = _received_material_ticket(client, auth_headers, monkeypatch)
-    connection = get_raw_connection()
-    cursor = connection.cursor()
-    cursor.execute(
-        """
-        UPDATE shipyard_cargo_tickets
-           SET expected_pallet_count = 3
-         WHERE ticket_id = %s
-        """,
-        (ticket["ticket_id"],),
-    )
-    cursor.close()
-
-    preview = upload_outbound_manifest(
-        client,
-        auth_headers,
-        outbound_manifest_bytes(
-            ship_no=ticket["ship_no"],
-            material_code="MAT-001",
-            item_name="船用支架",
-            demand_quantity=4,
-            expected_pallet_count=None,
-            suffixes=None,
-        ),
-        file_name=f"old-flow-plan-mismatch-{uuid.uuid4().hex}.xlsx",
-    )
-    assert preview.status_code == 201, preview.get_json()
-    data = preview.get_json()
-    line = data["lines"][0]
-    assert line["tasks"] == []
-    candidate = next(
-        item for item in line["candidates"] if item["ticket_id"] == ticket["ticket_id"]
-    )
-    assert candidate["eligible"] is False
-    assert candidate["blocking_reason"] == "库存托盘数与入库票货预计托盘数不一致"
-    assert any(
-        item["code"] == "TICKET_NOT_OUTBOUND_READY"
-        for item in line["diagnostics"]
-    )

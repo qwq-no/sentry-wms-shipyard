@@ -47,7 +47,6 @@ from constants import (
     SHIPYARD_TICKET_IN_STOCK,
     SHIPYARD_TICKET_OUTBOUND,
     SHIPYARD_TICKET_PARTIAL,
-    SHIPYARD_TICKET_QUARANTINED,
 )
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
@@ -77,7 +76,6 @@ _BLOCKED_TICKET_STATUSES = {
     SHIPYARD_TICKET_ALLOCATED,
     SHIPYARD_TICKET_OUTBOUND,
     SHIPYARD_TICKET_CANCELLED,
-    SHIPYARD_TICKET_QUARANTINED,
 }
 _EDITABLE_ASSIGNMENT_FIELDS = {
     "ticket_id", "allocation_type", "quality_status", "quality_reason",
@@ -120,7 +118,6 @@ _TICKET_SELECT = """
            t.received_quantity, t.on_hand_quantity, t.expected_tag_suffixes,
            t.expected_pallet_count, t.assigned_bin_id,
            t.location_path_snapshot, t.status, t.shortage_status,
-           t.split_from_ticket_id, t.part_index,
            l.ship_no, l.engineering_no, l.production_drawing_no,
            l.manufacturer_name, l.material_code, l.item_name, l.item_spec,
            m.manifest_id, m.warehouse_id
@@ -216,10 +213,7 @@ def _validate_ticket_for_batch(batch, ticket: dict[str, Any]) -> None:
 
 
 def _ensure_ticket_assignable(ticket: dict[str, Any]) -> None:
-    if (
-        ticket["status"] in _BLOCKED_TICKET_STATUSES
-        or ticket["split_from_ticket_id"] is not None
-    ):
+    if ticket["status"] in _BLOCKED_TICKET_STATUSES:
         raise TicketStateError(
             "票货当前状态不允许入库分配/最终入账",
             {

@@ -203,7 +203,6 @@ def test_scan_ocr_success_saves_photo_recognition_and_no_ticket_writes(
         "shipyard_pallet_units",
         "shipyard_receipts",
         "shipyard_stock_ledger",
-        "shipyard_receipt_exceptions",
         "shipyard_label_mismatches",
         "inventory",
     )
@@ -822,7 +821,6 @@ def test_void_scan_keeps_evidence_writes_audit_once_and_is_idempotent(
         "shipyard_receipts",
         "shipyard_stock_ledger",
         "shipyard_inbound_exceptions",
-        "shipyard_receipt_exceptions",
         "shipyard_inbound_scan_pallets",
         "shipyard_photos",
         "shipyard_label_recognitions",

@@ -59,8 +59,8 @@ from shipyard.helpers import (
 from app import create_app
 from services.rate_limit import limiter
 from services.shipyard import (
+    inbound_registration_service,
     outbound_turnover_service,
-    receipt_service,
 )
 from services.shipyard.errors import OcrProviderError
 from services.shipyard.label_ocr import LabelOcrResult
@@ -462,7 +462,6 @@ def run() -> dict:
                 "material_code": material_code,
                 "item_name": item_name,
                 "item_spec": "S-E2E",
-                "batch_no": f"{ship_no}-BATCH-1",
                 "tag_suffix": suffix,
                 "label_quantity": "4",
             }
@@ -475,7 +474,6 @@ def run() -> dict:
                 "material_code": f"WRONG-{material_code}",
                 "item_name": f"错误-{item_name}",
                 "item_spec": "S-WRONG",
-                "batch_no": f"{ship_no}-BATCH-1",
                 "tag_suffix": suffixes[0],
                 "label_quantity": "4",
             }
@@ -485,7 +483,6 @@ def run() -> dict:
                 "material_code": material_code,
                 "item_name": item_name,
                 "item_spec": "S-E2E",
-                "batch_no": f"{ship_no}-BATCH-1",
                 "label_quantity": "4",
             }
         ),
@@ -494,13 +491,14 @@ def run() -> dict:
                 "material_code": material_code,
                 "item_name": item_name,
                 "item_spec": "S-E2E",
-                "batch_no": f"{ship_no}-BATCH-1",
                 "tag_suffix": suffixes[1],
                 "label_quantity": "4",
             }
         ),
     ]
-    receipt_service.recognize_label_image = lambda _content: inbound_ocr.pop(0)
+    inbound_registration_service.recognize_label_image = (
+        lambda _content: inbound_ocr.pop(0)
+    )
     outbound_turnover_service.recognize_label_image = lambda _content: outbound_ocr.pop(
         0
     )
@@ -580,110 +578,67 @@ def run() -> dict:
             _set_expected_pallet_count(ticket["ticket_id"], 2)
             steps.append("导入并确认到货清单，生成两张托盘任务")
 
-            pallets = []
+            batch = _json(
+                session.post(
+                    f"{api_base}/shipyard/inbound/receipt-batches",
+                    json={"warehouse_id": 1, "manifest_id": manifest_id},
+                    timeout=20,
+                ),
+                201,
+            )
+            batch_id = batch["batch"]["batch_id"]
             receipt_photo_ids = []
             for suffix in suffixes:
-                recognition = _json(
+                scan = _json(
                     session.post(
-                        f"{api_base}/shipyard/inbound/tickets/"
-                        f"{ticket['ticket_id']}/label-recognition",
-                        files={
-                            "file": (
-                                f"inbound-{suffix}.png",
-                                BytesIO(PNG_BYTES),
-                                "image/png",
-                            )
+                        f"{api_base}/shipyard/inbound/receipt-batches/"
+                        f"{batch_id}/scan-pallets",
+                        data={
+                            "actual_quantity": str(4 // len(suffixes)),
+                            "quality_status": "QUALIFIED",
+                            "tag_suffix": suffix,
                         },
+                        files=_label_files(f"inbound-{suffix}.png"),
                         timeout=10,
                     ),
                     201,
                 )
-                if not recognition["matched"]:
-                    raise AssertionError(recognition)
-                if recognition["recognized"]["tag_suffix"] != suffix:
-                    raise AssertionError("入货 OCR 后缀不一致")
-                receipt_photo_ids.append(recognition["photo"]["photo_id"])
-                pallets.append(
-                    {
-                        "tag_suffix": suffix,
-                        "label_recognition_id": recognition["recognition"][
-                            "recognition_id"
-                        ],
-                        "photo_id": recognition["photo"]["photo_id"],
-                    }
+                scan_pallet = scan["scan_pallet"]
+                receipt_photo_ids.append(scan_pallet["photo_id"])
+                _json(
+                    session.patch(
+                        f"{api_base}/shipyard/inbound/receipt-batches/"
+                        f"{batch_id}/scan-pallets/{scan_pallet['scan_id']}/assignment",
+                        json={
+                            "allocation_type": "NORMAL",
+                            "ticket_id": ticket["ticket_id"],
+                        },
+                        timeout=10,
+                    ),
+                    200,
                 )
-
-            receipt_key = f"receipt-e2e-{run_id}"
-            receipt_payload = {
-                "idempotency_key": receipt_key,
-                "client_device_id": f"wx-e2e-{run_id}",
-                "received_quantity": 4,
-                "pallets": pallets,
-            }
-            _json(
+            finalized = _json(
                 session.post(
-                    f"{api_base}/shipyard/inbound/tickets/"
-                    f"{ticket['ticket_id']}/receipts",
-                    json={
-                        **receipt_payload,
-                        "idempotency_key": f"receipt-incomplete-{run_id}",
-                        "pallets": pallets[:1],
-                    },
+                    f"{api_base}/shipyard/inbound/receipt-batches/{batch_id}/finalize",
                     timeout=20,
                 ),
-                422,
+                200,
             )
-            _json(
+            final_ticket = finalized["tickets"][0]
+            if final_ticket["on_hand_quantity"] != "4.000":
+                raise AssertionError(final_ticket)
+            if final_ticket["status"] != "IN_STOCK":
+                raise AssertionError(final_ticket)
+            repeated = _json(
                 session.post(
-                    f"{api_base}/shipyard/inbound/tickets/"
-                    f"{ticket['ticket_id']}/receipts",
-                    json={
-                        **receipt_payload,
-                        "idempotency_key": f"receipt-duplicate-photo-{run_id}",
-                        "pallets": [
-                            pallets[0],
-                            {
-                                **pallets[1],
-                                "photo_id": pallets[0]["photo_id"],
-                            },
-                        ],
-                    },
+                    f"{api_base}/shipyard/inbound/receipt-batches/{batch_id}/finalize",
                     timeout=20,
                 ),
-                404,
+                200,
             )
-            receipt_responses = _parallel_json_posts(
-                api_base,
-                session,
-                f"/shipyard/inbound/tickets/{ticket['ticket_id']}/receipts",
-                receipt_payload,
-            )
-            receipt_results = [_json(response, 200) for response in receipt_responses]
-            receipt_ids = {
-                result["receipt"]["receipt_id"] for result in receipt_results
-            }
-            if len(receipt_ids) != 1:
-                raise AssertionError(receipt_ids)
-            receipt = receipt_results[0]
-            if receipt["ticket"]["on_hand_quantity"] != "4.000":
-                raise AssertionError(receipt["ticket"])
-            if receipt["ticket"]["status"] != "IN_STOCK":
-                raise AssertionError(receipt["ticket"])
-            _json(
-                session.post(
-                    f"{api_base}/shipyard/inbound/tickets/"
-                    f"{ticket['ticket_id']}/receipts",
-                    json={
-                        **receipt_payload,
-                        "idempotency_key": f"receipt-new-key-{run_id}",
-                    },
-                    timeout=20,
-                ),
-                409,
-            )
-            steps.append(
-                "缺托、复用照片被拦截；50 请求/10 并发收货只落账一次，库存 4.000"
-            )
+            if repeated["tickets"][0]["on_hand_quantity"] != "4.000":
+                raise AssertionError(repeated["tickets"][0])
+            steps.append("两段式扫描、分配、整票入账；重复最终入账仍只落账一次，库存 4.000")
 
             outbound_preview = _json(
                 session.post(
@@ -787,9 +742,11 @@ def run() -> dict:
 
             _json(
                 receiver_session.post(
-                    f"{api_base}/shipyard/inbound/tickets/{uuid.uuid4()}"
-                    "/label-recognition",
-                    files=_label_files("receiver-role-check.png"),
+                    f"{api_base}/shipyard/inbound/receipt-batches",
+                    json={
+                        "warehouse_id": 1,
+                        "manifest_id": str(uuid.uuid4()),
+                    },
                     timeout=10,
                 ),
                 404,
@@ -805,9 +762,11 @@ def run() -> dict:
             )
             _json(
                 outbound_session.post(
-                    f"{api_base}/shipyard/inbound/tickets/{uuid.uuid4()}"
-                    "/label-recognition",
-                    files=_label_files("outbound-denied.png"),
+                    f"{api_base}/shipyard/inbound/receipt-batches",
+                    json={
+                        "warehouse_id": 1,
+                        "manifest_id": str(uuid.uuid4()),
+                    },
                     timeout=10,
                 ),
                 403,
@@ -823,18 +782,22 @@ def run() -> dict:
             )
             _json(
                 viewer_session.post(
-                    f"{api_base}/shipyard/inbound/tickets/{uuid.uuid4()}"
-                    "/label-recognition",
-                    files=_label_files("viewer-denied.png"),
+                    f"{api_base}/shipyard/inbound/receipt-batches",
+                    json={
+                        "warehouse_id": 1,
+                        "manifest_id": str(uuid.uuid4()),
+                    },
                     timeout=10,
                 ),
                 403,
             )
             _json(
                 foreign_receiver.post(
-                    f"{api_base}/shipyard/inbound/tickets/{ticket['ticket_id']}"
-                    "/label-recognition",
-                    files=_label_files("foreign-receiver-denied.png"),
+                    f"{api_base}/shipyard/inbound/receipt-batches",
+                    json={
+                        "warehouse_id": 1,
+                        "manifest_id": str(uuid.uuid4()),
+                    },
                     timeout=10,
                 ),
                 403,
@@ -922,9 +885,11 @@ def run() -> dict:
                 )
             _json(
                 receiver_without_page.post(
-                    f"{api_base}/shipyard/inbound/tickets/{uuid.uuid4()}"
-                    "/label-recognition",
-                    files=_label_files("receiver-no-page.png"),
+                    f"{api_base}/shipyard/inbound/receipt-batches",
+                    json={
+                        "warehouse_id": 1,
+                        "manifest_id": str(uuid.uuid4()),
+                    },
                     timeout=10,
                 ),
                 403,

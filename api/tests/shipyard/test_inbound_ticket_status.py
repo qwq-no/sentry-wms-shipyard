@@ -195,15 +195,13 @@ def test_ticket_status_shows_in_stock_exception_shortage_and_not_arrived(
 ):
     ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
     manifest_id, ticket = _prepare_manifest(client, auth_headers, ship_no, quantity=4)
-    plan = client.put(
-        f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/pallet-plan",
-        json={
-            "expected_pallet_count": 3,
-            "expected_tag_suffixes": ["1-1", "1-2", "1-3"],
-        },
-        headers=auth_headers,
+    _sql_exec(
+        "UPDATE shipyard_cargo_tickets"
+        "   SET expected_pallet_count = 3,"
+        "       expected_tag_suffixes = %s"
+        " WHERE ticket_id = %s",
+        (["1-1", "1-2", "1-3"], ticket["ticket_id"]),
     )
-    assert plan.status_code == 200, plan.get_json()
     batch = _create_batch(client, auth_headers, manifest_id=manifest_id)
     monkeypatch.setattr(
         inbound_registration_service,
@@ -351,36 +349,6 @@ def test_ticket_status_maps_old_pallet_states(client, auth_headers):
         assert entry["record_source"] == "FORMAL_PALLET"
         assert entry["actual_quantity"] is None
         assert entry["location_path"] == item["location_path"]
-
-
-def test_ticket_status_does_not_report_quarantined_pallet_as_in_stock(
-    client,
-    auth_headers,
-):
-    ship_no = f"H{uuid.uuid4().hex[:8].upper()}"
-    _manifest_id, ticket = _prepare_manifest(
-        client, auth_headers, ship_no, quantity=4
-    )
-    _sql_exec(
-        """
-        INSERT INTO shipyard_pallet_units
-            (ticket_id, tag_suffix, label_fields, status)
-        VALUES (%s, '3-1', '{}'::jsonb, 'STORED')
-        """,
-        (ticket["ticket_id"],),
-    )
-    _sql_exec(
-        "UPDATE shipyard_cargo_tickets SET status = 'QUARANTINED'"
-        " WHERE ticket_id = %s",
-        (ticket["ticket_id"],),
-    )
-    item = _find_ticket(client, auth_headers, ticket["ticket_no"])
-    entry = next(
-        entry for entry in item["suffixes"] if entry["tag_suffix"] == "3-1"
-    )
-    assert entry["status"] == "EXCEPTION"
-    assert entry["exception_types"] == ["UNQUALIFIED"]
-    assert entry["record_source"] == "FORMAL_PALLET"
 
 
 def test_ticket_status_keeps_duplicate_suffix_records_and_falls_back(

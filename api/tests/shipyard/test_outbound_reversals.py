@@ -12,12 +12,13 @@ from shipyard.helpers import (
     create_binding,
     create_zone_mapping,
     outbound_manifest_bytes,
+    receive_inbound_stock,
     single_line_manifest_bytes,
     upload_manifest,
     upload_outbound_manifest,
 )
 
-from services.shipyard import outbound_turnover_service, receipt_service
+from services.shipyard import outbound_turnover_service
 from services.shipyard.label_ocr import LabelOcrResult
 
 REVERSE_URL = "/api/shipyard/outbound/tasks/{task_id}/reverse"
@@ -77,70 +78,25 @@ def _outbound_ticket(client, headers, monkeypatch):
         manifest_no=f"IN-REV-{uuid.uuid4().hex[:10]}",
     )
     assert preview.status_code == 201, preview.get_json()
-    confirmed = confirm_manifest(
-        client,
-        headers,
-        preview.get_json()["manifest"]["manifest_id"],
-    )
-    ticket = confirmed["tickets"][0]
+    manifest_id = preview.get_json()["manifest"]["manifest_id"]
+    ticket = confirm_manifest(client, headers, manifest_id)["tickets"][0]
     _execute(
         "UPDATE shipyard_cargo_tickets"
         "   SET expected_pallet_count = 2"
         " WHERE ticket_id = %s",
         (ticket["ticket_id"],),
     )
-
-    inbound_ocr = [
-        _ocr(
-            {
-                "ship_no": ship_no,
-                "engineering_no": ship_no,
-                "production_drawing_no": "D-001",
-                "material_code": "MAT-REV",
-                "item_name": "船用支架",
-                "item_spec": "S-REV",
-                "batch_no": f"{ship_no}-BATCH-1",
-                "tag_suffix": suffix,
-                "label_quantity": str(QUANTITY),
-            }
-        )
-        for suffix in SUFFIXES
-    ]
-    monkeypatch.setattr(
-        receipt_service,
-        "recognize_label_image",
-        lambda _content: inbound_ocr.pop(0),
+    finalized_ticket = receive_inbound_stock(
+        client,
+        headers,
+        monkeypatch,
+        manifest_id=manifest_id,
+        ticket_id=ticket["ticket_id"],
+        quantities=[(suffix, QUANTITY) for suffix in SUFFIXES],
+        total_quantity=QUANTITY,
     )
-    pallets = []
-    for suffix in SUFFIXES:
-        response = client.post(
-            f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}"
-            "/label-recognition",
-            data={"file": (BytesIO(PNG_BYTES), f"label-{suffix}.png")},
-            content_type="multipart/form-data",
-            headers=headers,
-        )
-        assert response.status_code == 201, response.get_json()
-        data = response.get_json()
-        pallets.append(
-            {
-                "tag_suffix": suffix,
-                "label_recognition_id": data["recognition"]["recognition_id"],
-                "photo_id": data["photo"]["photo_id"],
-            }
-        )
-    receipt = client.post(
-        f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/receipts",
-        json={
-            "idempotency_key": f"receipt-{uuid.uuid4()}",
-            "received_quantity": QUANTITY,
-            "pallets": pallets,
-        },
-        headers=headers,
-    )
-    assert receipt.status_code == 200, receipt.get_json()
-    assert receipt.get_json()["ticket"]["status"] == "IN_STOCK"
-    ticket = {**ticket, **receipt.get_json()["ticket"]}
+    assert finalized_ticket["status"] == "IN_STOCK"
+    ticket = {**ticket, **finalized_ticket}
 
     outbound_preview = upload_outbound_manifest(
         client,
@@ -171,7 +127,6 @@ def _outbound_ticket(client, headers, monkeypatch):
                 "material_code": "MAT-REV",
                 "item_name": "船用支架",
                 "item_spec": "S-REV",
-                "batch_no": f"{ship_no}-BATCH-1",
                 "tag_suffix": suffix,
                 "label_quantity": str(QUANTITY),
             }

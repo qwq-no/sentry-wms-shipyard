@@ -73,26 +73,6 @@ class TicketStateError(ShipyardStateError):
     code = "ticket_state_conflict"
 
 
-class TicketSplitEmptySourceError(ShipyardServiceError):
-    code = "ticket_split_would_empty_source"
-    status_code = 422
-
-
-class TicketSplitSelectionError(ShipyardValidationError):
-    """Manual in-stock ticket split: bad pallet selection (B68 / D-44)."""
-
-    code = "ticket_split_selection_invalid"
-
-
-class PalletValidationError(ShipyardServiceError):
-    code = "pallet_validation_failed"
-    status_code = 422
-
-
-class PalletDuplicateError(ShipyardConflictError):
-    code = "pallet_duplicate"
-
-
 class PhotoValidationError(ShipyardServiceError):
     code = "photo_validation_failed"
     status_code = 422
@@ -113,10 +93,6 @@ class PhotoAlreadyVoidedError(ShipyardConflictError):
     """A mistaken upload can only be voided once (D-40)."""
 
     code = "photo_already_voided"
-
-
-class ShortageStateError(ShipyardStateError):
-    code = "shortage_state_conflict"
 
 
 class OutboundManifestNotFoundError(ShipyardNotFoundError):
@@ -232,10 +208,6 @@ class LabelRecognitionNotFoundError(ShipyardNotFoundError):
     code = "label_recognition_not_found"
 
 
-class AcceptanceSheetNotFoundError(ShipyardNotFoundError):
-    code = "acceptance_sheet_not_found"
-
-
 class BinNotFoundError(ShipyardNotFoundError):
     code = "bin_not_found"
 
@@ -250,10 +222,6 @@ class TicketMoveNotAllowedError(ShipyardStateError):
 
 class TicketMoveNoopError(ShipyardConflictError):
     code = "ticket_move_noop"
-
-
-class DuplicateAcceptanceSheetError(ShipyardConflictError):
-    code = "duplicate_acceptance_sheet"
 
 
 class ZoneNotFoundError(ShipyardNotFoundError):
@@ -282,69 +250,6 @@ class CountWouldGoNegativeError(ShipyardStateError):
 
 class InvalidCountLineError(ShipyardValidationError):
     code = "invalid_count_line"
-
-
-class ReceiptExceptionNotFoundError(ShipyardNotFoundError):
-    code = "receipt_exception_not_found"
-
-
-class ReceiptExceptionStateError(ShipyardStateError):
-    code = "receipt_exception_state_conflict"
-
-
-class ReceiptExceptionLineNotFoundError(ShipyardNotFoundError):
-    """The line does not belong to this exception (or does not exist)."""
-
-    code = "receipt_exception_line_not_found"
-
-
-class ReceiptExceptionLineQuantityError(ShipyardValidationError):
-    """D-37: accepted + rejected must fit inside the planned quantity."""
-
-    code = "receipt_exception_line_quantity_invalid"
-    status_code = 400
-
-
-class QuarantineZoneMissingError(ShipyardConflictError):
-    """D-38: no `QUARANTINE` zone with a bin exists in this warehouse.
-
-    Deliberately not a 422/500 and deliberately without a hidden fallback bin:
-    quarantine is a physical place, so an unconfigured warehouse must be fixed
-    in the area configuration instead of parking bad stock somewhere random.
-    """
-
-    code = "quarantine_zone_missing"
-
-
-class QuarantineWouldEmptyTicketError(ShipyardValidationError):
-    """Splitting this quantity off would leave nothing on the source ticket."""
-
-    code = "quarantine_would_empty_ticket"
-    status_code = 400
-
-
-class QuarantineQuantityError(ShipyardValidationError):
-    """The quantity to quarantine is not a positive slice of the on-hand stock."""
-
-    code = "quarantine_quantity_invalid"
-    status_code = 400
-
-
-class QuarantineStateError(ShipyardStateError):
-    """Only a `QUARANTINED` ticket can be released from quarantine."""
-
-    code = "quarantine_state_conflict"
-
-
-class QuarantineReleaseBinError(ShipyardValidationError):
-    """The PASS exit needs an active, non-quarantine bin of the same warehouse."""
-
-    code = "quarantine_release_bin_invalid"
-    status_code = 400
-
-
-class QuarantineReleaseBinNotFoundError(ShipyardNotFoundError):
-    code = "quarantine_release_bin_not_found"
 
 
 class ReceiptBatchNotFoundError(ShipyardNotFoundError):

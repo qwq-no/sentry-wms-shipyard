@@ -1,6 +1,7 @@
 """Shared fixtures for shipyard API workflow tests."""
 
 import os
+import uuid
 from io import BytesIO
 from pathlib import Path
 
@@ -347,3 +348,94 @@ def upload_outbound_manifest(
         content_type="multipart/form-data",
         headers=headers,
     )
+
+
+def receive_inbound_stock(
+    client,
+    headers,
+    monkeypatch,
+    *,
+    manifest_id,
+    ticket_id,
+    quantities,
+    total_quantity=None,
+    quality="QUALIFIED",
+    physical_bin_id=None,
+    return_photo_ids=False,
+):
+    """Receive a confirmed ticket through the two-stage inbound flow.
+
+    ``quantities`` is an iterable of ``(tag_suffix, quantity)`` pairs. When
+    ``total_quantity`` is given, it is split as evenly as possible across the
+    pairs instead of using their quantity values. The helper creates one
+    receipt batch, registers and assigns the scans as NORMAL, then finalizes
+    stage 2; the finalized ticket payload is returned. With
+    ``return_photo_ids`` it returns ``(ticket, photo_ids)`` instead.
+    """
+    from services.shipyard import inbound_registration_service
+    from services.shipyard.label_ocr import LabelOcrResult
+
+    monkeypatch.setattr(
+        inbound_registration_service,
+        "recognize_label_image",
+        lambda _content: LabelOcrResult(
+            provider="test",
+            raw_text="吊牌",
+            raw_lines=["吊牌"],
+            fields={"tag_suffix": "1-1"},
+            confidence=0.99,
+        ),
+    )
+    batch_response = client.post(
+        "/api/shipyard/inbound/receipt-batches",
+        json={"warehouse_id": 1, "manifest_id": manifest_id},
+        headers=headers,
+    )
+    assert batch_response.status_code == 201, batch_response.get_json()
+    batch_id = batch_response.get_json()["batch"]["batch_id"]
+    pairs = list(quantities)
+    if total_quantity is not None:
+        base, remainder = divmod(int(total_quantity), len(pairs))
+        pairs = [
+            (suffix, base + (1 if index < remainder else 0))
+            for index, (suffix, _quantity) in enumerate(pairs)
+        ]
+    photo_ids = []
+    for suffix, quantity in pairs:
+        data = {
+            "file": (BytesIO(PNG_BYTES), f"label-{suffix}.png"),
+            "actual_quantity": str(quantity),
+            "quality_status": quality,
+            "tag_suffix": suffix,
+        }
+        if physical_bin_id is not None:
+            data["physical_bin_id"] = str(physical_bin_id)
+        scan_response = client.post(
+            f"/api/shipyard/inbound/receipt-batches/{batch_id}/scan-pallets",
+            data=data,
+            content_type="multipart/form-data",
+            headers=headers,
+        )
+        assert scan_response.status_code == 201, scan_response.get_json()
+        scan_pallet = scan_response.get_json()["scan_pallet"]
+        photo_ids.append(scan_pallet["photo_id"])
+        scan_id = scan_pallet["scan_id"]
+        assigned = client.patch(
+            f"/api/shipyard/inbound/receipt-batches/{batch_id}/scan-pallets/"
+            f"{scan_id}/assignment",
+            json={"allocation_type": "NORMAL", "ticket_id": ticket_id},
+            headers=headers,
+        )
+        assert assigned.status_code == 200, assigned.get_json()
+    finalized = client.post(
+        f"/api/shipyard/inbound/receipt-batches/{batch_id}/finalize",
+        headers=headers,
+    )
+    assert finalized.status_code == 200, finalized.get_json()
+    tickets = finalized.get_json()["tickets"]
+    ticket_result = next(
+        item for item in tickets if item["ticket_id"] == str(ticket_id)
+    )
+    if return_photo_ids:
+        return ticket_result, photo_ids
+    return ticket_result

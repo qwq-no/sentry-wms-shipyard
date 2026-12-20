@@ -19,7 +19,6 @@ from constants import (
     SHIPYARD_INBOUND_SUFFIX_PENDING,
     SHIPYARD_MANIFEST_VOID,
     SHIPYARD_RECEIPT_BATCH_VOID,
-    SHIPYARD_TICKET_QUARANTINED,
 )
 from services.shipyard.errors import InvalidWarehouseError
 
@@ -242,7 +241,6 @@ def _ticket_item(db, row) -> dict[str, Any]:
     ticket = dict(row._mapping)
     ticket_id = str(ticket["ticket_id"])
     ticket_location = ticket["location_path_snapshot"]
-    ticket_quarantined = ticket["status"] == SHIPYARD_TICKET_QUARANTINED
     pallets = _load_pallets(db, ticket_id)
     scans = _load_scans(db, ticket_id)
     exceptions = _load_exceptions(db, ticket_id)
@@ -283,10 +281,6 @@ def _ticket_item(db, row) -> dict[str, Any]:
         status = _PALLET_STATUS_MAP.get(
             pallet["status"], SHIPYARD_INBOUND_SUFFIX_PENDING
         )
-        if ticket_quarantined and status == SHIPYARD_INBOUND_SUFFIX_IN_STOCK:
-            status = SHIPYARD_INBOUND_SUFFIX_EXCEPTION
-            if not exception_types:
-                exception_types = [SHIPYARD_INBOUND_EXCEPTION_UNQUALIFIED]
         location = (
             _location_path(pallet["zone_code"], pallet["bin_code"])
             if pallet["zone_code"] or pallet["bin_code"]

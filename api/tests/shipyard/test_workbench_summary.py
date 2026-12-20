@@ -22,8 +22,7 @@ EXPECTED_KEYS = {
     "pending_receiving_tickets",
     "pending_outbound_tickets",
     "shortage_tickets",
-    "open_receipt_exceptions",
-    "quarantined_tickets",
+    "open_inbound_exceptions",
     "active_reversals",
     "open_exception_total",
     "overdue_receiving_tickets",
@@ -79,25 +78,35 @@ def _upload_confirmed(client, headers, ship_no, *, expected_arrival_date=None):
 
 
 def _insert_exception(manifest_id, warehouse_id, status="OPEN"):
+    batch_id = _insert_returning(
+        """
+        INSERT INTO shipyard_receipt_batches
+            (warehouse_id, manifest_id, source, status, created_by)
+        VALUES (%s, %s, 'MANIFEST', 'OPEN', 'test')
+        RETURNING batch_id
+        """,
+        (warehouse_id, manifest_id),
+    )
     if status == "OPEN":
         return _insert_returning(
             """
-            INSERT INTO shipyard_receipt_exceptions
-                (warehouse_id, manifest_id, status, created_by)
-            VALUES (%s, %s, 'OPEN', 'test')
+            INSERT INTO shipyard_inbound_exceptions
+                (batch_id, warehouse_id, exception_type, quantity, created_by)
+            VALUES (%s, %s, 'SHORTAGE', 1, 'test')
             RETURNING exception_id
             """,
-            (warehouse_id, manifest_id),
+            (batch_id, warehouse_id),
         )
     return _insert_returning(
         """
-        INSERT INTO shipyard_receipt_exceptions
-            (warehouse_id, manifest_id, status, resolution, created_by,
-             closed_by, closed_at)
-        VALUES (%s, %s, 'CLOSED', 'ACCEPTED', 'test', 'test', NOW())
+        INSERT INTO shipyard_inbound_exceptions
+            (batch_id, warehouse_id, exception_type, quantity, status,
+             handling_method, created_by, processed_by, processed_at)
+        VALUES (%s, %s, 'SHORTAGE', 1, 'PROCESSED', 'CLOSE', 'test',
+                'test', NOW())
         RETURNING exception_id
         """,
-        (warehouse_id, manifest_id),
+        (batch_id, warehouse_id),
     )
 
 
@@ -270,7 +279,7 @@ def test_workbench_summary_counts_all_statuses_and_excludes_void(
         expected_arrival_date="2099-01-01",
     )
     _execute(
-        "UPDATE shipyard_cargo_tickets SET status = 'QUARANTINED' WHERE ticket_id = %s",
+        "UPDATE shipyard_cargo_tickets SET status = 'CANCELLED' WHERE ticket_id = %s",
         (tickets2[0]["ticket_id"],),
     )
     _execute(
@@ -314,10 +323,9 @@ def test_workbench_summary_counts_all_statuses_and_excludes_void(
         (tickets4[0]["ticket_id"],),
     )
     _execute(
-        "UPDATE shipyard_cargo_tickets SET status = 'QUARANTINED' WHERE ticket_id = %s",
+        "UPDATE shipyard_cargo_tickets SET status = 'CANCELLED' WHERE ticket_id = %s",
         (tickets4[1]["ticket_id"],),
     )
-    _insert_exception(manifest4, 1, "OPEN")
     _insert_reversal(tickets4[0]["ticket_id"], 1, status="ACTIVE")
     _execute(
         "UPDATE shipyard_inbound_manifests SET status = 'VOID' WHERE manifest_id = %s",
@@ -335,10 +343,9 @@ def test_workbench_summary_counts_all_statuses_and_excludes_void(
     assert payload["pending_receiving_tickets"] == 1
     assert payload["pending_outbound_tickets"] == 1
     assert payload["shortage_tickets"] == 1
-    assert payload["open_receipt_exceptions"] == 1
-    assert payload["quarantined_tickets"] == 1
+    assert payload["open_inbound_exceptions"] == 1
     assert payload["active_reversals"] == 1
-    assert payload["open_exception_total"] == 3
+    assert payload["open_exception_total"] == 2
     assert payload["overdue_receiving_tickets"] == 1
     assert _sql_one("SELECT COUNT(*) FROM audit_log")[0] == audit_before
 

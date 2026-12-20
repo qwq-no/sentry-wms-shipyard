@@ -172,7 +172,6 @@ def _reallocate_and_ship(client, headers, monkeypatch, flow):
                 "material_code": "MAT-REV",
                 "item_name": "船用支架",
                 "item_spec": "S-REV",
-                "batch_no": f"{flow['ship_no']}-BATCH-1",
                 "tag_suffix": suffix,
                 "label_quantity": str(QUANTITY),
             }

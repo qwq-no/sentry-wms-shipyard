@@ -1,14 +1,14 @@
 """Shipyard read-only report aggregates (报表, D-22 / B34).
 
-All seven endpoints answer in one round trip: the aggregation happens here, in
+All six endpoints answer in one round trip: the aggregation happens here, in
 SQL, and never in the admin client on a page of rows (D-22). Nothing in this
-module writes -- reports must leave tickets, ledger and exception lines
-untouched. No money columns exist on purpose (D-22).
+module writes -- reports must leave tickets, ledger and exceptions untouched.
+No money columns exist on purpose (D-22).
 
 Calibers worth remembering:
 - "待收货" is a ticket in ``EXPECTED``/``PARTIAL`` with ``received < declared``.
 - "未到货" rows are aggregated per inbound line (B39): one line may own several
-  tickets after a split, and the row must not repeat or double count them.
+  tickets, and the row must not repeat or double count them.
 - "缺件" is a shortage state that is still open: ``PENDING_REPORT``, ``REPORTED``,
   ``IN_TRANSIT`` or ``PARTIAL_REPLENISHMENT`` (``NONE``/``REPLENISHED`` closed).
 - "按船号库存" only lists ships that still hold stock (``on_hand_quantity > 0``);
@@ -109,7 +109,7 @@ def receiving_summary(db, *, warehouse_id: int) -> dict[str, Any]:
                     AND t.shortage_status = 'PARTIAL_REPLENISHMENT')
                     AS partial_replenishment_ticket_count,
                 (SELECT COUNT(*)
-                   FROM shipyard_receipt_exceptions e
+                   FROM shipyard_inbound_exceptions e
                   WHERE e.warehouse_id = :warehouse_id
                     AND e.status = 'OPEN') AS open_exception_count
             """
@@ -310,52 +310,6 @@ def inventory_by_ship(db, *, warehouse_id: int) -> dict[str, Any]:
             ),
         },
     }
-
-
-def exception_aging(db, *, warehouse_id: int) -> dict[str, Any]:
-    rows = db.execute(
-        text(
-            """
-            SELECT e.exception_id, e.manifest_id, m.manifest_no,
-                   e.created_at,
-                   CURRENT_DATE - e.created_at::date AS open_days,
-                   (SELECT COUNT(*)
-                      FROM shipyard_receipt_exception_lines l
-                     WHERE l.exception_id = e.exception_id
-                       AND l.line_kind = 'MATERIAL') AS material_line_count,
-                   (SELECT COALESCE(SUM(l.rejected_quantity), 0)
-                      FROM shipyard_receipt_exception_lines l
-                     WHERE l.exception_id = e.exception_id
-                       AND l.line_kind = 'MATERIAL') AS rejected_quantity,
-                   (SELECT array_agg(DISTINCT l.manufacturer_name)
-                      FROM shipyard_receipt_exception_lines l
-                     WHERE l.exception_id = e.exception_id
-                       AND l.manufacturer_name IS NOT NULL) AS manufacturer_names
-              FROM shipyard_receipt_exceptions e
-              JOIN shipyard_inbound_manifests m
-                ON m.manifest_id = e.manifest_id
-             WHERE e.warehouse_id = :warehouse_id
-               AND e.status = 'OPEN'
-             ORDER BY open_days DESC, e.created_at
-            """
-        ),
-        {"warehouse_id": warehouse_id},
-    ).fetchall()
-    items = [
-        {
-            "exception_id": str(row.exception_id),
-            "manifest_no": row.manifest_no,
-            "manufacturer_names": (
-                list(row.manufacturer_names) if row.manufacturer_names else None
-            ),
-            "open_days": int(row.open_days),
-            "created_at": _iso(row.created_at),
-            "material_line_count": int(row.material_line_count),
-            "rejected_quantity": _decimal_text(row.rejected_quantity),
-        }
-        for row in rows
-    ]
-    return {"items": items, "total": len(items)}
 
 
 def count_accuracy(

@@ -231,15 +231,13 @@ def _make_exception(
             (ticket["ticket_id"],),
         )[0]
     if kind == "SHORTAGE":
-        plan = client.put(
-            f"/api/shipyard/inbound/tickets/{ticket['ticket_id']}/pallet-plan",
-            json={
-                "expected_pallet_count": 2,
-                "expected_tag_suffixes": ["1-1", "1-2"],
-            },
-            headers=headers,
+        _sql_exec(
+            "UPDATE shipyard_cargo_tickets"
+            "   SET expected_pallet_count = 2,"
+            "       expected_tag_suffixes = %s"
+            " WHERE ticket_id = %s",
+            (["1-1", "1-2"], ticket["ticket_id"]),
         )
-        assert plan.status_code == 200, plan.get_json()
     batch = _create_batch(client, headers, manifest_id=manifest_id)
     monkeypatch.setattr(
         inbound_registration_service,
@@ -1190,12 +1188,6 @@ def test_recheck_qualified_creates_stock_audit_and_repeat_conflict(
     assert "UNQUALIFIED" not in status_item["exception_types"]
     assert "SHORTAGE" in status_item["exception_types"]
 
-    assert _sql_one(
-        "SELECT COUNT(*) FROM shipyard_cargo_tickets"
-        " WHERE split_from_ticket_id = %s",
-        (ticket_id,),
-    )[0] == 0
-
     receipt_count = _sql_one(
         "SELECT COUNT(*) FROM shipyard_receipts WHERE ticket_id = %s",
         (ticket_id,),
@@ -1330,11 +1322,6 @@ def test_accept_over_allows_received_above_declared_and_closes_shortage(
     assert over_entry["status"] == "IN_STOCK"
     assert over_entry["exception_status"] == "PROCESSED"
     assert over_entry["handling_method"] == "ACCEPT_OVER"
-    assert _sql_one(
-        "SELECT COUNT(*) FROM shipyard_cargo_tickets"
-        " WHERE split_from_ticket_id = %s",
-        (ticket_id,),
-    )[0] == 0
 
 
 def test_claim_no_ticket_claims_scan_and_creates_stock(

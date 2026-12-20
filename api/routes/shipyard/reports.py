@@ -1,6 +1,6 @@
 """Shipyard read-only report endpoints (报表, D-22 / B34).
 
-Seven GETs, all aggregated server side and all scoped to a warehouse given in
+Six GETs, all aggregated server side and all scoped to a warehouse given in
 the query string. They reuse the existing ``inventory`` page key -- a report is
 a read view of inventory, and D-22 adds no new key -- and never write. B91
 adds the business-role gate matching the admin navigation: reports are only
@@ -20,7 +20,6 @@ from middleware.auth_middleware import (
 from middleware.db import with_db
 from services.shipyard.report_service import (
     count_accuracy,
-    exception_aging,
     inventory_by_ship,
     outbound_summary,
     quality_report,
@@ -128,18 +127,6 @@ def get_report_by_ship():
     if error is not None:
         return error
     return jsonify(inventory_by_ship(g.db, warehouse_id=warehouse_id))
-
-
-@shipyard_bp.get("/reports/exception-aging")
-@require_auth
-@require_shipyard_roles("SHIPYARD_MANAGER")
-@require_admin_or_page_permission("inventory")
-@with_db
-def get_report_exception_aging():
-    warehouse_id, error = _scoped_warehouse()
-    if error is not None:
-        return error
-    return jsonify(exception_aging(g.db, warehouse_id=warehouse_id))
 
 
 @shipyard_bp.get("/reports/count-accuracy")

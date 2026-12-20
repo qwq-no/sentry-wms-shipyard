@@ -23,9 +23,9 @@ from PIL import Image, ImageChops
 from shipyard.helpers import BROKEN_PNG_BYTES, PNG_BYTES
 from tests.shipyard.test_outbound_exception import _ocr_result, _prepare_task
 from tests.shipyard.test_photo_governance import (
+    BATCHES_URL,
     DOWNLOAD_URL,
     EXCEPTION_PHOTO_URL,
-    LABEL_URL,
     TASK_LABEL_URL,
     _one,
     _open,
@@ -34,11 +34,8 @@ from tests.shipyard.test_photo_governance import (
     _post_photo,
     _ticket,
 )
-from tests.shipyard.test_shipyard_acceptance_sheets import (
-    _upload_acceptance_sheet,
-)
 
-from services.shipyard import photo_watermark, receipt_service
+from services.shipyard import inbound_registration_service, photo_watermark
 from utils import uploads
 
 ORIENTATION_TAG = 274
@@ -46,21 +43,9 @@ ORIENTATION_TAG = 274
 
 def _stub_receipt_ocr(monkeypatch, ticket, suffix="1-1"):
     monkeypatch.setattr(
-        receipt_service,
+        inbound_registration_service,
         "recognize_label_image",
-        lambda _content: _ocr_result(
-            {
-                "ship_no": ticket["ship_no"],
-                "engineering_no": ticket["ship_no"],
-                "production_drawing_no": "D-001",
-                "material_code": "MAT-PHOTO",
-                "item_name": "船用支架",
-                "item_spec": "S-PHOTO",
-                "batch_no": f"{ticket['ship_no']}-BATCH-1",
-                "tag_suffix": suffix,
-                "label_quantity": "4",
-            }
-        ),
+        lambda _content: _ocr_result({"tag_suffix": suffix}),
     )
 
 
@@ -80,12 +65,23 @@ def _orientation(content):
 
 
 def _upload_label(client, headers, ticket, content, name="photo.png"):
-    return _post_photo(
-        client,
-        headers,
-        LABEL_URL.format(ticket_id=ticket["ticket_id"]),
-        content,
-        name=name,
+    batch = client.post(
+        BATCHES_URL,
+        json={"warehouse_id": 1, "manifest_id": ticket["manifest_id"]},
+        headers=headers,
+    )
+    assert batch.status_code == 201, batch.get_json()
+    batch_id = batch.get_json()["batch"]["batch_id"]
+    return client.post(
+        f"{BATCHES_URL}/{batch_id}/scan-pallets",
+        data={
+            "file": (BytesIO(content), name),
+            "actual_quantity": "4",
+            "quality_status": "QUALIFIED",
+            "tag_suffix": "1-1",
+        },
+        content_type="multipart/form-data",
+        headers=headers,
     )
 
 
@@ -133,7 +129,7 @@ def test_a_label_photo_is_stored_decodable_and_watermarked(
     response = _upload_label(client, auth_headers, ticket, PNG_BYTES)
     assert response.status_code == 201, response.get_json()
 
-    row = _photo_row(response.get_json()["photo"]["photo_id"])
+    row = _photo_row(response.get_json()["scan_pallet"]["photo"]["photo_id"])
     stored = bytes(row[5])
     assert stored != PNG_BYTES  # the label was burned in
     assert row[3] == len(stored)
@@ -151,7 +147,9 @@ def test_the_watermark_lands_in_the_bottom_right_corner(
     response = _upload_label(client, auth_headers, ticket, original)
     assert response.status_code == 201, response.get_json()
 
-    stored = bytes(_photo_row(response.get_json()["photo"]["photo_id"])[5])
+    stored = bytes(
+        _photo_row(response.get_json()["scan_pallet"]["photo"]["photo_id"])[5]
+    )
     with _open(original) as before, _open(stored) as after:
         assert after.size == before.size
         diff = ImageChops.difference(
@@ -172,14 +170,17 @@ def test_a_watermarked_photo_can_still_be_downloaded(
     _stub_receipt_ocr(monkeypatch, ticket)
     response = _upload_label(client, auth_headers, ticket, PNG_BYTES)
     assert response.status_code == 201, response.get_json()
-    photo = response.get_json()["photo"]
+    photo = response.get_json()["scan_pallet"]["photo"]
 
     download = client.get(
         DOWNLOAD_URL.format(photo_id=photo["photo_id"]), headers=auth_headers
     )
     assert download.status_code == 200
     assert download.data == bytes(_photo_row(photo["photo_id"])[5])
-    assert hashlib.sha256(download.data).hexdigest() == photo["file_sha256"]
+    assert (
+        hashlib.sha256(download.data).hexdigest()
+        == _photo_row(photo["photo_id"])[4]
+    )
     with _open(download.data) as image:
         image.load()
         assert image.size == (1, 1)
@@ -201,19 +202,6 @@ def test_a_broken_image_is_rejected_and_stores_no_photo(
     assert body["error"] == "unsupported_file_type"
     assert "无法解析" in body["message"]
     assert _photo_count_for_ticket(ticket["ticket_id"]) == before
-
-
-def test_a_broken_image_is_rejected_by_the_acceptance_sheet_upload(
-    client, auth_headers,
-):
-    before = _one("SELECT count(*) FROM shipyard_acceptance_sheets")[0]
-    response = _upload_acceptance_sheet(
-        client, auth_headers, content=BROKEN_PNG_BYTES
-    )
-    assert response.status_code == 415
-    assert response.get_json()["error"] == "unsupported_file_type"
-    after = _one("SELECT count(*) FROM shipyard_acceptance_sheets")[0]
-    assert after == before
 
 
 def test_a_broken_image_is_rejected_by_both_outbound_uploads(
@@ -287,7 +275,9 @@ def test_an_exif_rotated_photo_is_stored_upright(
     )
     assert response.status_code == 201, response.get_json()
 
-    stored = bytes(_photo_row(response.get_json()["photo"]["photo_id"])[5])
+    stored = bytes(
+        _photo_row(response.get_json()["scan_pallet"]["photo"]["photo_id"])[5]
+    )
     with _open(stored) as after:
         assert after.size == (2, 4)  # rotated upright: width/height swapped
         assert after.getexif().get(ORIENTATION_TAG) is None
