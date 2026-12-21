@@ -1,0 +1,789 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**"
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > lists local pickup orders via the server-side local_pickup filter
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > passes the status filter through to the request
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > sends OPEN,PICKED when the operator picks the Open + Picked view
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > confirms in a JSX modal (not window.confirm) then ships a PICKED order
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > shows a loud modal (no silent no-op) when an OPEN order cannot be picked up
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > opens the shared order modal from the order number
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > does not open the order when a non-link cell is clicked
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > closing the order modal leaves the pickup queue in place
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/test/sidebar-permissions.test.jsx (7 tests) 1793ms
+     ✓ ADMIN 未提供 allowed_pages 时可见全部白名单页面，且不出现旧 WMS 菜单  884ms
+     ✓ manager 六键：可见船厂白名单页与审计日志，无用户/基础数据/旧菜单  393ms
+ ✓ src/test/audit-log.test.jsx (3 tests) 1821ms
+     ✓ defaults to the full audit feed without the legacy item-history entry  721ms
+     ✓ offers shipyard and legacy actions and localizes rows  809ms
+ ✓ src/test/bins-shipyard.test.jsx (7 tests) 2024ms
+     ✓ shows ticket, pallet and on-hand occupancy in the list without opening a bin  548ms
+     ✓ keeps the list usable when occupancy is forbidden and retries locally  421ms
+     ✓ opens B94 bin detail with cargo tickets and never shows legacy SKU inventory  301ms
+stderr | src/test/local-pickup-dashboard.test.jsx > Dashboard Local Pickup tab > the narrow pickup Edit form is unchanged and still reachable
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to LocalPickupView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/test/local-pickup-dashboard.test.jsx (9 tests) 2027ms
+     ✓ lists local pickup orders via the server-side local_pickup filter  399ms
+     ✓ closing the order modal leaves the pickup queue in place  763ms
+ ✓ src/test/shipyard-settings.test.jsx (6 tests) 2633ms
+   ✓ 列表不再内嵌表单，新增打开空白浮窗且取消丢弃输入  836ms
+   ✓ 编辑绑定回填字段，保存成功后关窗刷新列表并提示  352ms
+   ✓ 保存失败时错误留在浮窗内且保留输入  303ms
+   ✓ 提交期间禁用重复提交、取消与关闭，完成后关窗  335ms
+   ✓ 定置浮窗支持新增、编辑回填和启停  652ms
+ ✓ src/test/forced-change-flow.test.jsx (11 tests) 1711ms
+     ✓ redirects from / to /change-password  739ms
+ ✓ src/test/salesorders-related-records.test.jsx (12 tests) 3246ms
+     ✓ shows a count that excludes the record itself  404ms
+     ✓ navigates into a related record and back again  727ms
+     ✓ keeps the back trail across two hops  510ms
+ ✓ src/test/shipyard-reports.test.jsx (18 tests) 3677ms
+     ✓ opens on the receiving tab and renders only that section  580ms
+     ✓ switches tabs without refetching and renders only the active block  305ms
+     ✓ keeps loading while a full page comes back and the response has no total  444ms
+ ✓ src/test/i18n-pages.test.jsx (13 tests) 2714ms
+     ✓ Users renders its title and primary action in zh, then en  704ms
+     ✓ AuditLog renders its title and audit filters in zh, then en  787ms
+stderr | src/test/shipyard-inbound-stage2.test.jsx > F104 入库分配/确认（阶段 2） > 无仓库提示且不发请求
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ShipyardInboundStage2 inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ✓ src/test/shipyard-inbound.test.jsx (19 tests) 4889ms
+     ✓ 预览区渲染阻断项，缺区域船号与绑定错误行可见  771ms
+     ✓ can_confirm 为 false 时确认导入按钮禁用  311ms
+     ✓ 点击确认导入调用 confirm 端点并提示成功  316ms
+     ✓ 作废必须填原因，填写后才调用 void 端点  374ms
+     ✓ 详情渲染票货表，保留数量/状态列且不再提供旧托盘与缺件操作列  384ms
+     ✓ 关闭后重新打开照片弹窗，失败占位被清空且图片重新加载  427ms
+ ✓ src/test/shipyard-inbound-stage2.test.jsx (16 tests) 5803ms
+     ✓ 加载批次与详情：按特征显示、候选同特征别名不合并、照片/OCR库位可追溯且只读加载不发写请求  1292ms
+     ✓ 分配保存：实际件数修改必须填写原因；保存后更新详情并启用最终入账  1007ms
+     ✓ 最终入账：提交前展示票货/托盘/异常/缺件/超收/无票并二次确认，入账后只读显示结果  499ms
+     ✓ 错误本地化：保存/最终入账冲突映射为中文提示  656ms
+     ✓ 批量建议：唯一匹配才生成建议，多候选/无匹配不猜，采用前不改草稿  377ms
+     ✓ 保存全部部分失败：成功行更新，失败行保留未保存并标出错误  404ms
+     ✓ 质量不合格最终结果为不合格异常，改判质量需原因且不覆盖阶段1质量  382ms
+ ✓ src/test/tokens-scope-checkboxes.test.jsx (12 tests) 7379ms
+     ✓ opens modal and fires the two catalog fetches  930ms
+     ✓ renders a checkbox for every warehouse, every event_type, every endpoint  594ms
+     ✓ All button selects every option for its list  662ms
+     ✓ submits the correct array payload  1144ms
+     ✓ short-circuits with an error when no direction is set  795ms
+     ✓ advanced toggle reveals free-text inputs and submits from them  515ms
+     ✓ toggling advanced on then off hydrates checkboxes from the pasted text  557ms
+     ✓ submits an inbound-only token with source_system + inbound_resources  510ms
+     ✓ refuses a half-configured inbound (source_system without inbound_resources)  501ms
+     ✓ mapping_override flag carried in the submit payload  639ms
+ ✓ src/test/shipyard-inbound-exceptions.test.jsx (18 tests) 7436ms
+     ✓ 列表失败可在范围内重试，错误不透传后端原文  449ms
+     ✓ 点击行打开详情，展示特征、批次单据、扫描托盘照片与无票空特征  484ms
+     ✓ 处置前二次确认：只提供允许的方法，备注必填且不超过 500 码点  567ms
+     ✓ 提交处置成功后刷新列表与详情，并关闭确认浮窗  542ms
+     ✓ 409 刷新列表与详情并提示状态已变化，保留确认浮窗与备注输入  455ms
+     ✓ 普通失败保留弹窗与输入，不显示后端原文，也不触发刷新  433ms
+     ✓ 库存增加动作按异常类型展示，旧动作保留且不跨类型出现  976ms
+     ✓ 无票认领必须手动选择目标票货，候选展示特征/库位/数量且提交携带 ticket_id  584ms
+     ✓ 无票认领候选空态、无实际库位与加载失败均可本地化处理并可重试  859ms
+     ✓ 复检转合格与超收入库按所选动作提交，不携带 ticket_id  721ms
+ ✓ src/test/backorders-in-place.test.jsx (7 tests) 1139ms
+     ✓ opens the order in place instead of navigating to Sales Orders  570ms
+ ✓ src/test/i18n.test.jsx (5 tests) 1250ms
+     ✓ defaults to Chinese and syncs <html lang>  304ms
+     ✓ switches the shell to English and persists the choice  594ms
+     ✓ switches back to Chinese  334ms
+ ✓ src/test/picking-long-orders-ui.test.jsx (5 tests) 1124ms
+     ✓ shows the full queue by default (toggle off, no Items column)  596ms
+ ✓ src/test/picking-multi-orders-ui.test.jsx (7 tests) 1295ms
+     ✓ shows the full queue by default (toggle off)  542ms
+ ✓ src/test/rma.test.jsx (4 tests) 1282ms
+     ✓ opens an RMA and receives a line into the chosen disposition  589ms
+     ✓ scopes the bin search to the warehouse and clears the bin when the warehouse changes  400ms
+ ✓ src/test/salesorders-focus-deeplink.test.jsx (6 tests) 1102ms
+     ✓ opens the read-only view, not the edit form  637ms
+ ✓ src/test/fraud-memo-row-identity.test.jsx (5 tests) 838ms
+     ✓ keeps typed text on its own order when a row above is pushed to the queue  313ms
+ ✓ src/test/inbound-activity.test.jsx (3 tests) 1008ms
+     ✓ Apply button refetches with filter query params  507ms
+ ✓ src/test/salesorders-fulfillment-gates.test.jsx (6 tests) 1030ms
+     ✓ shows Partially Fulfill + Admin Pick for an OPEN sale  370ms
+ ✓ src/test/login-redesign.test.jsx (4 tests) 759ms
+     ✓ renders the brand column and keeps the form inside login-card  477ms
+ ✓ src/test/login-hydration.test.jsx (2 tests) 621ms
+     ✓ 登录响应缺少 allowed_pages 时调用 /auth/me 补全，并渲染主管侧栏入口  577ms
+stderr | src/test/datatable-rowkey.test.jsx > DataTable rowKey > keying behaviour > moves cell state onto the wrong record without rowKey
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Memo
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Memo
+
+stderr | src/test/datatable-rowkey.test.jsx > DataTable rowKey > dev-time guards > warns when the named field is missing on a row
+Encountered two children with the same key, `1`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+stderr | src/test/datatable-rowkey.test.jsx > DataTable rowKey > dev-time guards > warns when the key is not unique
+Encountered two children with the same key, `7`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.
+
+ ✓ src/test/datatable-rowkey.test.jsx (9 tests) 264ms
+ ✓ src/test/bins-zone-dropdown.test.jsx (1 test) 652ms
+     ✓ submits the selected zone_id as a number, not null or zero  645ms
+stderr | src/test/DataTable.csv-export.test.jsx > DataTable CSV export > exports the raw status string when render returns JSX
+DataTable: no rowKey given, falling back to array index. Columns: PO Number, Status
+
+stderr | src/test/DataTable.csv-export.test.jsx > DataTable CSV export > preserves primitive render output (derived values)
+DataTable: no rowKey given, falling back to array index. Columns: SKU, Available
+
+stderr | src/test/DataTable.csv-export.test.jsx > DataTable CSV export > prefers csvValue when provided, ignoring render JSX
+DataTable: no rowKey given, falling back to array index. Columns: SKU, Status
+
+stderr | src/test/DataTable.csv-export.test.jsx > DataTable CSV export > falls back to raw field when render returns null
+DataTable: no rowKey given, falling back to array index. Columns: SKU, Status
+
+ ✓ src/test/i18n-keys.test.js (6 tests) 569ms
+     ✓ has no empty or whitespace-only values  424ms
+ ✓ src/test/zones-types.test.jsx (2 tests) 726ms
+     ✓ 区域类型下拉只保留当前仓库支持的五种类型，不再提供 QUARANTINE  490ms
+ ✓ src/test/pos-activity.test.jsx (2 tests) 732ms
+     ✓ renders KPIs, pace curve, weekly trend, splits, and orders  566ms
+stderr | src/test/DataTable.csv-export.test.jsx > DataTable CSV export > hides the export button when exportable is false
+DataTable: no rowKey given, falling back to array index. Columns: SKU
+
+stderr | src/test/DataTable.csv-export.test.jsx > DataTable CSV export > keeps the export button when exportable is not set
+DataTable: no rowKey given, falling back to array index. Columns: SKU
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+ ✓ src/test/DataTable.csv-export.test.jsx (6 tests) 533ms
+ ✓ src/test/login-role.test.jsx (1 test) 576ms
+     ✓ lets a SHIPYARD_MANAGER login and does not show the admin-only error  569ms
+ ✓ src/test/backorders-items-cell.test.jsx (6 tests) 512ms
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > with clickColumn set > opens from the named cell only
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > with clickColumn set > ignores clicks on every other cell
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+ ✓ src/test/ErrorBoundary.test.jsx (4 tests) 291ms
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > with clickColumn set > marks the target cell so the affordance is discoverable
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > with clickColumn set > does not mark the whole row clickable
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > with clickColumn set > still ignores the target cell while text is selected
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > without clickColumn (the other nine pages) > keeps whole-row clicking
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > without clickColumn (the other nine pages) > marks rows clickable as before
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > without clickColumn (the other nine pages) > ignores the click when the operator has selected text
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > without clickColumn (the other nine pages) > a whitespace-only selection does not block the click
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+stderr | src/test/datatable-row-click.test.jsx > DataTable row click (item 4) > renders no click affordance at all without onRowClick
+DataTable: no rowKey given, falling back to array index. Columns: SO Number, Customer
+
+ ✓ src/test/datatable-row-click.test.jsx (10 tests) 237ms
+ ✓ src/test/auth-flow.test.jsx (11 tests) 364ms
+ ✓ src/test/settings-router-mount.test.jsx (1 test) 209ms
+ ✓ src/test/warehouse-fallback.test.jsx (4 tests) 149ms
+ ✓ src/test/status-tag-refunded.test.jsx (2 tests) 87ms
+ ✓ src/test/useDirtyFormGuard.test.jsx (4 tests) 59ms
+ ✓ src/test/shipyard-terminology.test.jsx (6 tests) 35ms
+ ✓ src/test/audit.test.js (6 tests) 36ms
+ ✓ src/test/api-formdata.test.js (2 tests) 25ms
+ ✓ src/test/picking-multi-orders.test.js (15 tests) 23ms
+ ✓ src/test/admin-navigation.test.jsx (13 tests) 22ms
+ ✓ src/test/shipyard-inventory.test.jsx (58 tests) 17317ms
+     ✓ 看板渲染各区域与合计，件数去掉 .000 并保留有意义的小数  768ms
+     ✓ 列表请求带 warehouse_id、limit=50，第二页 offset=50  328ms
+     ✓ 翻到第二页后切换状态筛选，页码归 1 且请求同时带 status  443ms
+     ✓ 关键词 300ms 防抖后只发一次请求，带 q 且页码归 1  346ms
+     ✓ 点击票货行加载详情并渲染托盘行  338ms
+     ✓ 列表与详情不再提供旧拆票、隔离创建/释放入口  442ms
+     ✓ IN_STOCK 详情显示改派入口，EXPECTED 不显示  522ms
+     ✓ 改派弹窗只拉一次 bins，排除当前库位并按区域分组  452ms
+     ✓ 原因为空时前端拦截，不发 POST  379ms
+     ✓ 填原因提交：POST 路径与 body 正确（数字 bin_id、去首尾空白）  453ms
+     ✓ 改派成功：关闭弹窗、显示成功提示并刷新详情、历史与列表  549ms
+     ✓ 409 ticket_move_not_allowed：显示中文、弹窗与输入保留、不回显原始 error  427ms
+     ✓ 409 ticket_move_noop：显示目标库位与当前库位相同  364ms
+     ✓ 历史区渲染 from→to、原因与操作人；无记录时显示空态  304ms
+     ✓ bins 加载失败：显示错误与重试，不显示空态；重试后再拉一次  369ms
+     ✓ 停用的库位不出现在改派选项里  399ms
+     ✓ 409 bin_inactive：显示目标库位已停用且弹窗仍在  426ms
+     ✓ 403 Permission denied：显示本地禁止文案且不回显原始 error  451ms
+     ✓ 确认调整需二次确认，成功后展示 applied/skipped  331ms
+     ✓ 取消盘点：二次确认后调用 cancel 并提示  330ms
+     ✓ 提交按选中票数逐票 POST：body 为 {bin_id, reason}，成功后刷新列表并清空已选  360ms
+     ✓ 不勾限制且多船号：先弹混船确认，返回不提交、确认后才逐票提交  538ms
+     ✓ 部分失败：弹窗保留失败清单，原因本地化且不回显后端原文  463ms
+     ✓ 只允许同船号记忆到 localStorage，下次打开沿用  350ms
+     ✓ 单票勾选「临时存放」提交 temporary: true  383ms
+     ✓ 已有临时标记：默认勾选并提示，取消勾选提交 temporary: false  363ms
+     ✓ 没动过临时勾选：body 里不出现 temporary 字段  369ms
+     ✓ 目标库位定置给别的船：出现软提示且不阻断提交  304ms
+     ✓ STAGING 区域的分组标签是「暂存区」  340ms
+ ✓ src/test/friendlyError.test.jsx (7 tests) 21ms
+ ✓ src/test/shipyardDisplay.test.js (5 tests) 16ms
+ ✓ src/test/safeLogging.test.jsx (8 tests) 15ms
+ ✓ src/test/shipMethod.test.js (10 tests) 17ms
+ ✓ src/test/imports.test.jsx (6 tests) 14ms
+ ✓ src/test/viteConfig.test.jsx (3 tests) 7ms
+ ✓ src/test/formatDateOnly.test.js (4 tests) 9ms
+ ✓ src/test/shipyard-outbound.test.jsx (96 tests) 22520ms
+     ✓ uploads a formal outbound workbook and shows material identity  438ms
+     ✓ keeps the generated order visible after confirmation  459ms
+     ✓ 作废原因为空时不发请求并在弹窗内提示  352ms
+     ✓ 有照片托盘的任务显示照片数量按钮，弹窗按托盘渲染图片  303ms
+     ✓ 单张图片加载失败时显示占位且不影响其它照片  351ms
+     ✓ 关闭照片弹窗后重新打开会重置失败占位  488ms
+     ✓ 切换到另一个任务的照片弹窗会清空失败占位  479ms
+     ✓ 手工出库单弹窗可添加和删除明细行并关闭  312ms
+     ✓ 提交手工出库单时按契约发送 body  344ms
+     ✓ 数量格式或预计托盘数不合法时不发请求  323ms
+     ✓ 撤销入口只在已出库任务与写权限角色下出现  319ms
+     ✓ 撤销时任务已撤销显示本地中文，不透传后端原文  304ms
+     ✓ 撤销无权限与任务不存在各自显示本地中文  509ms
+     ✓ 撤销装车入口只在已装车单据与写权限角色下出现  413ms
+     ✓ 撤销装车原因为空时不发请求并在弹窗内提示  305ms
+     ✓ 提交撤销装车只发 reason，成功后关弹窗、刷新详情与列表并提示  317ms
+     ✓ 撤销装车两类 409 各自本地化，不透传后端原文  660ms
+     ✓ 撤销装车无权限与单据不存在各自显示本地中文  611ms
+     ✓ 切换仓库会关闭撤销装车弹窗并清空已填原因  336ms
+     ✓ 换开另一张单据会关闭撤销装车弹窗且不复用旧原因  491ms
+     ✓ 退回入库入口只在已装车单据与主管角色下出现  438ms
+     ✓ 退回原因为空时不发请求并在弹窗内提示  309ms
+     ✓ 未选票货或原因超长时本地拦截，不发请求  390ms
+     ✓ 提交退回只发三个键，成功后关弹窗、刷新详情与列表并提示  359ms
+     ✓ 退回失败重试复用同一幂等键，成功后再开弹窗换新键  542ms
+     ✓ 退回三类 409 各自本地化，不透传后端原文  832ms
+     ✓ 退回 404/403/400 各自本地化，且不渲染后端原文  841ms
+
+ Test Files  53 passed (53)
+      Tests  513 passed (513)
+   Start at  11:11:51
+   Duration  29.06s (transform 19.68s, setup 28.83s, import 40.67s, tests 104.64s, environment 157.24s)
+

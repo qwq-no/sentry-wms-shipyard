@@ -1,0 +1,134 @@
+{
+  "source": "settings-users-audit.spec.js S01",
+  "longManufacturer": "船厂-mxwp72db5cb958-超长厂家名称超长厂家名称超长厂家名称超长厂家名称超长厂家名称超长厂家名称超长厂家名称超长厂家名称",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "list": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "horizontalOverflow": false,
+        "target": null,
+        "regions": [
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 1156,
+            "scrollWidth": 1156
+          },
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 1156,
+            "scrollWidth": 1156
+          }
+        ]
+      },
+      "modal": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "horizontalOverflow": false,
+        "target": {
+          "clientWidth": 480,
+          "scrollWidth": 480,
+          "clientHeight": 477,
+          "scrollHeight": 477
+        },
+        "regions": [
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 1156,
+            "scrollWidth": 1156
+          },
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 1156,
+            "scrollWidth": 1156
+          },
+          {
+            "className": "modal-body",
+            "clientWidth": 480,
+            "scrollWidth": 480
+          },
+          {
+            "className": "shipyard-settings-modal-form",
+            "clientWidth": 440,
+            "scrollWidth": 440
+          }
+        ]
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "list": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docScrollWidth": 1280,
+        "docClientWidth": 1280,
+        "bodyScrollWidth": 1280,
+        "horizontalOverflow": false,
+        "target": null,
+        "regions": [
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 996,
+            "scrollWidth": 996
+          },
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 996,
+            "scrollWidth": 996
+          }
+        ]
+      },
+      "modal": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docScrollWidth": 1280,
+        "docClientWidth": 1280,
+        "bodyScrollWidth": 1280,
+        "horizontalOverflow": false,
+        "target": {
+          "clientWidth": 480,
+          "scrollWidth": 480,
+          "clientHeight": 477,
+          "scrollHeight": 477
+        },
+        "regions": [
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 996,
+            "scrollWidth": 996
+          },
+          {
+            "className": "table-wrap shipyard-table-wrap",
+            "clientWidth": 996,
+            "scrollWidth": 996
+          },
+          {
+            "className": "modal-body",
+            "clientWidth": 480,
+            "scrollWidth": 480
+          },
+          {
+            "className": "shipyard-settings-modal-form",
+            "clientWidth": 440,
+            "scrollWidth": 440
+          }
+        ]
+      }
+    }
+  ]
+}

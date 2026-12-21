@@ -1,0 +1,98 @@
+Listing tests:
+  [chromium] › bins.spec.js:22:1 › B96 库位列表不点开可见船厂占用，详情显示船厂票货而非旧 SKU
+  [chromium] › business-chains.spec.js:25:1 › 装车闸门 → 退回入库 → 撤销装车
+  [chromium] › inbound-exception-stock-actions.spec.js:108:1 › T01 无票认领必须手动选择目标票货，认领后列表/详情与库存刷新
+  [chromium] › inbound-exception-stock-actions.spec.js:196:1 › T02 超收入库确认提示与完整链路，票货库存按实际件数增加
+  [chromium] › inbound-exception-stock-actions.spec.js:256:1 › T03 超收确认与无票认领目标浮窗在 1440 与 1280 下排版
+  [chromium] › inbound-exceptions.spec.js:90:1 › T01 异常列表、详情与退回处置完整链路，已处理记录只读
+  [chromium] › inbound-exceptions.spec.js:181:1 › T02 长特征/长票号异常在 1440 与 1280 下的列表、详情与确认浮窗排版
+  [chromium] › inbound-exceptions.spec.js:269:1 › T03 VIEWER 可从侧栏进入并查看列表/详情，但无任何处置入口
+  [chromium] › inbound-exceptions.spec.js:289:1 › T04 RECEIVER 与 OUTBOUND 直达异常处理页被拦截
+  [chromium] › inbound-stage2.spec.js:127:1 › T01 阶段2正常链路：页面分配两托→最终确认→结果只读并回读一致
+  [chromium] › inbound-stage2.spec.js:226:1 › T02 阶段2排版：1440/1280 列表/详情/分配/确认无横向滚动并记录指标
+  [chromium] › inbound-stage2.spec.js:354:1 › T04 多托批次批量设置→保存全部→最终入账
+  [chromium] › inbound-stage2.spec.js:429:1 › T05 质量不合格显示为不合格异常并生成异常单
+  [chromium] › inbound-stage2.spec.js:494:1 › T03 非主管角色直达阶段2页面被拦截且侧栏无入口
+  [chromium] › inbound.spec.js:80:1 › N01 上传合法入库清单 xlsx → 预览行/汇总正确且状态为已解析
+  [chromium] › inbound.spec.js:134:1 › N02 确认入库单生成票货，重复/非已解析确认被拒并提示本地化错误
+  [chromium] › inbound.spec.js:212:1 › N03 缺船号绑定/区域时阻断并可跳到配置页，配置后可确认
+  [chromium] › inbound.spec.js:298:1 › N04 已解析清单作废需要原因并变为已作废，非已解析不可作废
+  [chromium] › inbound.spec.js:359:1 › N06 票货照片空态，以及非法、重复清单文件的本地化错误
+  [chromium] › inbound.spec.js:426:1 › N07 入库页控制台无错误，只读角色没有入库页入口
+  [chromium] › inventory-actions.spec.js:31:1 › I01 看板汇总与票货列表数字与接口一致
+  [chromium] › inventory-actions.spec.js:113:1 › I02 库存筛选关键词船号状态区域临时存放与清空切换仓库恢复
+  [chromium] › inventory-actions.spec.js:262:1 › I02 切换仓库后只看临时存放筛选应恢复未勾选
+  [chromium] › inventory-actions.spec.js:293:1 › I04 改派：目标库位与原因必填，成功后库位和改派记录更新
+  [chromium] › inventory-actions.spec.js:368:1 › I05 批量改派：清空选择后同船多选成功
+  [chromium] › inventory-actions.spec.js:464:1 › I05 批量改派：混船确认返回不提交，继续后成功
+  [chromium] › inventory-actions.spec.js:550:1 › I05 批量改派：部分失败时保留弹窗并列出失败票货
+  [chromium] › inventory-actions.spec.js:633:1 › I09 盘点：区域必选、实盘未录全报错、保存提交后锁定
+  [chromium] › inventory-actions.spec.js:730:1 › I10 盘点确认调整：有差异写入并提示 applied/skipped
+  [chromium] › inventory-actions.spec.js:818:1 › I10 盘点取消：DRAFT/SUBMITTED 二次确认，返回不提交
+  [chromium] › inventory-actions.spec.js:926:3 › I11 只读角色 OUTBOUND 无写入口且可查看列表、详情与盘点单
+  [chromium] › inventory-actions.spec.js:926:3 › I11 只读角色 VIEWER 无写入口且可查看列表、详情与盘点单
+  [chromium] › inventory-modals.spec.js:20:1 › 库存票货详情无横向滚动，盘点二次确认自动进入视口
+  [chromium] › outbound-actions.spec.js:117:1 › O01 手工出库清单：增删行、必填校验、提交生成 PARSED 清单
+  [chromium] › outbound-actions.spec.js:192:1 › O02 正式出库清单上传：预览缺口、阻断时禁用确认并可跳转配置
+  [chromium] › outbound-actions.spec.js:263:1 › O03 确认出库单：生成订单与整票任务，重复确认幂等且状态冲突有提示
+  [chromium] › outbound-actions.spec.js:360:1 › O04 变更单：原因必填、生成子清单并支持父子跳转与关系展示
+  [chromium] › outbound-actions.spec.js:445:1 › O05 作废 PARSED 出库清单：原因必填后 VOID 且不再提供确认入口
+  [chromium] › outbound-actions.spec.js:507:1 › O06 订单/任务详情：行、区域、照片、交接记录与空态
+  [chromium] › outbound-actions.spec.js:583:1 › O07 撤销出库：OUTBOUND 任务生成 ACTIVE 撤销单并重新入库
+  [chromium] › outbound-actions.spec.js:658:1 › O08 撤销装车：LOADED 单据回到 OUTBOUND 且任务保持已出库
+  [chromium] › outbound-actions.spec.js:697:1 › O09 退回入库：按票退回后票回 IN_STOCK，重复退回被拒
+  [chromium] › outbound-actions.spec.js:811:3 › O10 只读角色 OUTBOUND：可下载原文件、查看照片与交接记录且无写入口
+  [chromium] › outbound-actions.spec.js:811:3 › O10 只读角色 VIEWER：可下载原文件、查看照片与交接记录且无写入口
+  [chromium] › outbound-actions.spec.js:895:1 › O10 VIEWER 查看出库照片应能加载图片
+  [chromium] › outbound-actions.spec.js:916:1 › F92 出库页默认显示清单 tab，提示不串到其他 tab
+  [chromium] › outbound-actions.spec.js:951:1 › F98 出库详情浮窗排版：1440/1280、长订单、关闭与 404
+  [chromium] › outbound-actions.spec.js:1121:1 › F98 订单详情在宽浮窗中，关闭按钮/遮罩/ESC 关闭后不残留
+  [chromium] › outbound-actions.spec.js:1178:1 › F92 查看任务 404：刷新订单列表、清空详情并就近提示
+  [chromium] › outbound-actions.spec.js:1242:1 › F98 关闭后重新打开同一张出库单仍请求最新详情并聚焦浮窗
+  [chromium] › permissions-global.spec.js:95:1 › A01 错误密码停留登录页，错误提示在密码框下方且不泄露账号是否存在
+  [chromium] › permissions-global.spec.js:133:3 › A05 OUTBOUND 库存页只读：无勾选列、批量改派、改派与发起盘点，旧拆票/隔离入口已下线
+  [chromium] › permissions-global.spec.js:133:3 › A05 VIEWER 库存页只读：无勾选列、批量改派、改派与发起盘点，旧拆票/隔离入口已下线
+  [chromium] › permissions-global.spec.js:230:3 › A07 OUTBOUND 越权写接口与无权页面接口返回 403 且数据不变
+  [chromium] › permissions-global.spec.js:230:3 › A07 VIEWER 越权写接口与无权页面接口返回 403 且数据不变
+  [chromium] › permissions-global.spec.js:230:3 › A07 RECEIVER 越权写接口与无权页面接口返回 403 且数据不变
+  [chromium] › permissions-global.spec.js:307:3 › A08 ADMIN 仓库选择器只显示可用仓库并随切换刷新看板与列表
+  [chromium] › permissions-global.spec.js:307:3 › A08 MANAGER 仓库选择器只显示可用仓库并随切换刷新看板与列表
+  [chromium] › permissions-global.spec.js:363:3 › A09 ADMIN 中英文切换正常、无 raw key 且可切回中文
+  [chromium] › permissions-global.spec.js:363:3 › A09 MANAGER 中英文切换正常、无 raw key 且可切回中文
+  [chromium] › permissions-global.spec.js:363:3 › A09 OUTBOUND 中英文切换正常、无 raw key 且可切回中文
+  [chromium] › permissions-global.spec.js:363:3 › A09 VIEWER 中英文切换正常、无 raw key 且可切回中文
+  [chromium] › permissions-global.spec.js:363:3 › A09 RECEIVER 中英文切换正常、无 raw key 且可切回中文
+  [chromium] › permissions-global.spec.js:463:3 › A10 ADMIN 页面正常加载无未捕获异常且不出现 role=alert
+  [chromium] › permissions-global.spec.js:463:3 › A10 MANAGER 页面正常加载无未捕获异常且不出现 role=alert
+  [chromium] › permissions-global.spec.js:463:3 › A10 OUTBOUND 页面正常加载无未捕获异常且不出现 role=alert
+  [chromium] › permissions-global.spec.js:463:3 › A10 VIEWER 页面正常加载无未捕获异常且不出现 role=alert
+  [chromium] › permissions-global.spec.js:463:3 › A10 RECEIVER 页面正常加载无未捕获异常且不出现 role=alert
+  [chromium] › permissions-global.spec.js:498:1 › A04 /dashboard 旧路径应重定向到默认落地页
+  [chromium] › reports.spec.js:33:1 › 船厂报表依次切换五个 tab，全部请求走 /api/shipyard/reports/ 且无报错
+  [chromium] › reports.spec.js:107:1 › R02 报表单 tab 请求失败被隔离，点击重试后仅该 tab 恢复
+  [chromium] › reports.spec.js:152:3 › R03 OUTBOUND 侧栏不显示船厂报表入口
+  [chromium] › reports.spec.js:163:3 › R03 OUTBOUND 直接访问报表 URL 应重定向且报表 API 应返回 403
+  [chromium] › reports.spec.js:152:3 › R03 VIEWER 侧栏不显示船厂报表入口
+  [chromium] › reports.spec.js:163:3 › R03 VIEWER 直接访问报表 URL 应重定向且报表 API 应返回 403
+  [chromium] › reports.spec.js:188:1 › R04 报表刷新与重新进入后数字与接口一致，空态与加载更多与接口一致
+  [chromium] › retire-legacy-admin.spec.js:14:1 › F116 旧入库入口与旧统计下线，报表/库存/入库/区域/审计对齐新契约
+  [chromium] › roles.spec.js:231:3 › 角色 admin：真实登录、仓库选择器与侧栏门禁
+  [chromium] › roles.spec.js:231:3 › 角色 manager：真实登录、仓库选择器与侧栏门禁
+  [chromium] › roles.spec.js:231:3 › 角色 receiver：真实登录、仓库选择器与侧栏门禁
+  [chromium] › roles.spec.js:231:3 › 角色 outbound：真实登录、仓库选择器与侧栏门禁
+  [chromium] › roles.spec.js:231:3 › 角色 viewer：真实登录、仓库选择器与侧栏门禁
+  [chromium] › roles.spec.js:257:1 › 隐藏的旧 WMS 路径直接访问时重定向到默认落地页
+  [chromium] › roles.spec.js:287:3 › 写入口门禁：OUTBOUND 无撤销装车/退回入库且不再有拆票入口
+  [chromium] › roles.spec.js:287:3 › 写入口门禁：VIEWER 无撤销装车/退回入库且不再有拆票入口
+  [chromium] › roles.spec.js:307:1 › 写入口门禁：ADMIN 同一装车单可见撤销装车/退回入库，旧拆票入口已下线
+  [chromium] › roles.spec.js:327:3 › B88 只读角色 OUTBOUND 在正式出库页看不到上传区与确认按钮，仍能查看清单
+  [chromium] › roles.spec.js:327:3 › B88 只读角色 VIEWER 在正式出库页看不到上传区与确认按钮，仍能查看清单
+  [chromium] › roles.spec.js:389:1 › 越权 API：RECEIVER 读取库存票返回 403 且数据不变
+  [chromium] › settings-users-audit.spec.js:86:1 › S01 船号绑定：新建、编辑、启停与重复冲突提示
+  [chromium] › settings-users-audit.spec.js:260:1 › S02 库位映射：新建、编辑、主映射切换与启停
+  [chromium] › settings-users-audit.spec.js:449:1 › S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验
+  [chromium] › settings-users-audit.spec.js:692:1 › S04 用户：新建与页面权限、编辑、重置密码、删除与不能删自己
+  [chromium] › settings-users-audit.spec.js:806:1 › S05 审计日志：加载、筛选、分页与只读无写入口
+  [chromium] › settings-users-audit.spec.js:949:1 › S06 主管：无基础数据/用户页且直接 URL 被拦截
+  [chromium] › smoke.spec.js:7:1 › 打开一张已装车出库单的退回入库弹窗并取消，不提交
+Total: 96 tests in 15 files

@@ -1,0 +1,1352 @@
+diff --git a/admin/e2e/settings-users-audit.spec.js b/admin/e2e/settings-users-audit.spec.js
+index 6495346..33669c2 100644
+--- a/admin/e2e/settings-users-audit.spec.js
++++ b/admin/e2e/settings-users-audit.spec.js
+@@ -1,3 +1,6 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
+ import { test, expect } from '@playwright/test';
+ import { ACCOUNTS, loginAs } from './fixtures.js';
+ import { createApi } from './api.js';
+@@ -16,6 +19,43 @@ import {
+ // fixtures, read rows back, and (for S05) seed enough audit rows to paginate.
+ // The dev database is restored by tools/e2e_ui/run.ps1 after the run.
+ 
++const EVIDENCE_DIR = path.resolve(
++  path.dirname(fileURLToPath(import.meta.url)),
++  '../../docs/evidence/126',
++);
++
++async function collectLayoutMetrics(page, targetSelector = null) {
++  return page.evaluate((selector) => {
++    const doc = document.documentElement;
++    const target = selector ? document.querySelector(selector) : null;
++    const regions = Array.from(document.querySelectorAll([
++      '.settings-section .table-wrap',
++      '.modal-body',
++      '.shipyard-settings-modal-form',
++    ].join(','))).map((element) => ({
++      className: element.className,
++      clientWidth: element.clientWidth,
++      scrollWidth: element.scrollWidth,
++    }));
++    return {
++      viewport: { width: window.innerWidth, height: window.innerHeight },
++      docScrollWidth: doc.scrollWidth,
++      docClientWidth: doc.clientWidth,
++      bodyScrollWidth: document.body.scrollWidth,
++      horizontalOverflow: doc.scrollWidth > doc.clientWidth + 1,
++      target: target
++        ? {
++            clientWidth: target.clientWidth,
++            scrollWidth: target.scrollWidth,
++            clientHeight: target.clientHeight,
++            scrollHeight: target.scrollHeight,
++          }
++        : null,
++      regions,
++    };
++  }, targetSelector);
++}
++
+ async function bindingsFor(api, shipNo, activeOnly) {
+   const query = new URLSearchParams({
+     ship_no: shipNo,
+@@ -61,13 +101,20 @@ test('S01 船号绑定：新建、编辑、启停与重复冲突提示', async (
+     const drawingNo = `DWG-${suffix}`;
+     const manufacturer = `船厂-${suffix}`;
+ 
+-    await wrappedField(section, '船号').fill(shipNo);
+-    await wrappedField(section, '工程号').fill(engineeringNo);
+-    await wrappedField(section, '制作图编号').fill(drawingNo);
+-    await wrappedField(section, '厂家').fill(manufacturer);
++    await expect(section.locator('.shipyard-settings-form')).toHaveCount(0);
+     await section
+       .getByRole('button', { name: '新增绑定', exact: true })
+       .click();
++    let modal = modalByTitle(page, '新增绑定');
++    await expect(modal).toBeVisible();
++    await wrappedField(modal, '船号').fill(shipNo);
++    await wrappedField(modal, '工程号').fill(engineeringNo);
++    await wrappedField(modal, '制作图编号').fill(drawingNo);
++    await wrappedField(modal, '厂家').fill(manufacturer);
++    await modal
++      .getByRole('button', { name: '新增绑定', exact: true })
++      .click();
++    await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText(
+       '船号绑定已创建',
+     );
+@@ -88,28 +135,41 @@ test('S01 船号绑定：新建、编辑、启停与重复冲突提示', async (
+     });
+ 
+     // Re-submitting the same active binding overlaps the active window and
+-    // must surface the backend conflict message in the page notice.
+-    await wrappedField(section, '船号').fill(shipNo);
+-    await wrappedField(section, '工程号').fill(engineeringNo);
+-    await wrappedField(section, '制作图编号').fill(drawingNo);
+-    await wrappedField(section, '厂家').fill(manufacturer);
++    // must surface the backend conflict inside the modal without closing it.
+     await section
+       .getByRole('button', { name: '新增绑定', exact: true })
+       .click();
+-    await expect(page.locator('.shipyard-notice-error')).toContainText(
++    modal = modalByTitle(page, '新增绑定');
++    await expect(modal).toBeVisible();
++    await wrappedField(modal, '船号').fill(shipNo);
++    await wrappedField(modal, '工程号').fill(engineeringNo);
++    await wrappedField(modal, '制作图编号').fill(drawingNo);
++    await wrappedField(modal, '厂家').fill(manufacturer);
++    await modal
++      .getByRole('button', { name: '新增绑定', exact: true })
++      .click();
++    await expect(modal.locator('.form-error')).toContainText(
+       '配置与现有生效区间或唯一规则冲突',
+     );
++    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
++    await expect(page.locator('.shipyard-notice-error')).toHaveCount(0);
++    await expect(modal).toBeVisible();
++    await modal.getByRole('button', { name: '取消', exact: true }).click();
++    await expect(modal).toHaveCount(0);
+     await expect(
+       section.locator('tbody tr').filter({ hasText: shipNo }),
+     ).toHaveCount(1);
+ 
+-    const updatedManufacturer = `${manufacturer}-更新`;
++    const updatedManufacturer = `${manufacturer}-${'超长厂家名称'.repeat(8)}`;
+     await row.getByRole('button', { name: '编辑', exact: true }).click();
+-    await expect(wrappedField(section, '船号')).toHaveValue(shipNo);
+-    await wrappedField(section, '厂家').fill(updatedManufacturer);
+-    await section
++    modal = modalByTitle(page, '编辑绑定');
++    await expect(modal).toBeVisible();
++    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
++    await wrappedField(modal, '厂家').fill(updatedManufacturer);
++    await modal
+       .getByRole('button', { name: '保存修改', exact: true })
+       .click();
++    await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText(
+       '船号绑定已更新',
+     );
+@@ -120,6 +180,59 @@ test('S01 船号绑定：新建、编辑、启停与重复冲突提示', async (
+         ?.manufacturer_name,
+     ).toBe(updatedManufacturer);
+ 
++    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
++    const layoutMeasurements = [];
++    for (const size of [
++      { label: '1440x900', width: 1440, height: 900 },
++      { label: '1280x800', width: 1280, height: 800 },
++    ]) {
++      await page.setViewportSize({ width: size.width, height: size.height });
++      await page.evaluate(() => window.scrollTo(0, 0));
++      const listMetrics = await collectLayoutMetrics(page);
++      expect(listMetrics.horizontalOverflow).toBe(false);
++      expect(
++        listMetrics.regions.every(
++          (region) => region.scrollWidth <= region.clientWidth + 1,
++        ),
++      ).toBe(true);
++      await page.screenshot({
++        path: path.join(EVIDENCE_DIR, `126-list-${size.label}.png`),
++      });
++
++      await row.getByRole('button', { name: '编辑', exact: true }).click();
++      modal = modalByTitle(page, '编辑绑定');
++      await expect(modal).toBeVisible();
++      const modalMetrics = await collectLayoutMetrics(page, '.modal');
++      expect(modalMetrics.horizontalOverflow).toBe(false);
++      expect(modalMetrics.target.scrollWidth).toBeLessThanOrEqual(
++        modalMetrics.target.clientWidth + 1,
++      );
++      expect(
++        modalMetrics.regions.every(
++          (region) => region.scrollWidth <= region.clientWidth + 1,
++        ),
++      ).toBe(true);
++      await page.screenshot({
++        path: path.join(EVIDENCE_DIR, `126-modal-${size.label}.png`),
++      });
++      await modal.getByRole('button', { name: '取消', exact: true }).click();
++      await expect(modal).toHaveCount(0);
++
++      layoutMeasurements.push({
++        viewport: size.label,
++        list: listMetrics,
++        modal: modalMetrics,
++      });
++    }
++    fs.writeFileSync(
++      path.join(EVIDENCE_DIR, '126-layout-metrics.json'),
++      `${JSON.stringify({
++        source: 'settings-users-audit.spec.js S01',
++        longManufacturer: updatedManufacturer,
++        measurements: layoutMeasurements,
++      }, null, 2)}\n`,
++    );
++
+     await row.getByRole('button', { name: '停用', exact: true }).click();
+     await expect(page.locator('.shipyard-notice')).toContainText('绑定已停用');
+     await expect(row.locator('.shipyard-status')).toHaveText('停用');
+@@ -167,24 +280,31 @@ test('S02 库位映射：新建、编辑、主映射切换与启停', async ({ p
+ 
+     const section = sectionByHeading(page, '区域 / 船号定置');
+     await expect(section).toBeVisible();
+-    const binSelect = wrappedField(section, '库位');
+-    await expect(binSelect).toContainText(firstLocation.location_path);
+-    await expect(binSelect).toContainText(secondLocation.location_path);
++    await expect(section.locator('.shipyard-settings-form')).toHaveCount(0);
+ 
+     const suffix = uniqueSuffix();
+     const shipNo = `E89-S02-${suffix.toUpperCase()}`;
+ 
+     // A: primary mapping on the first bin.
++    await section
++      .getByRole('button', { name: '新增定置', exact: true })
++      .click();
++    let modal = modalByTitle(page, '新增定置');
++    await expect(modal).toBeVisible();
++    let binSelect = wrappedField(modal, '库位');
++    await expect(binSelect).toContainText(firstLocation.location_path);
++    await expect(binSelect).toContainText(secondLocation.location_path);
+     await binSelect.selectOption(String(firstLocation.bin_id));
+-    await wrappedField(section, '船号').fill(shipNo);
+-    const primaryCheckbox = section.getByRole('checkbox', {
++    await wrappedField(modal, '船号').fill(shipNo);
++    let primaryCheckbox = modal.getByRole('checkbox', {
+       name: '作为主区域',
+       exact: true,
+     });
+     await expect(primaryCheckbox).toBeChecked();
+-    await section
++    await modal
+       .getByRole('button', { name: '新增定置', exact: true })
+       .click();
++    await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText(
+       '区域定置已创建',
+     );
+@@ -197,12 +317,23 @@ test('S02 库位映射：新建、编辑、主映射切换与启停', async ({ p
+     await expect(rowA.getByText('是', { exact: true })).toBeVisible();
+ 
+     // B: non-primary mapping on the second bin.
++    await section
++      .getByRole('button', { name: '新增定置', exact: true })
++      .click();
++    modal = modalByTitle(page, '新增定置');
++    await expect(modal).toBeVisible();
++    binSelect = wrappedField(modal, '库位');
+     await binSelect.selectOption(String(secondLocation.bin_id));
+-    await wrappedField(section, '船号').fill(shipNo);
++    await wrappedField(modal, '船号').fill(shipNo);
++    primaryCheckbox = modal.getByRole('checkbox', {
++      name: '作为主区域',
++      exact: true,
++    });
+     await primaryCheckbox.uncheck();
+-    await section
++    await modal
+       .getByRole('button', { name: '新增定置', exact: true })
+       .click();
++    await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText(
+       '区域定置已创建',
+     );
+@@ -237,24 +368,38 @@ test('S02 库位映射：新建、编辑、主映射切换与启停', async ({ p
+     // Switch the primary flag: first demote A, then promote B (the database
+     // only allows one active primary window per ship).
+     await rowA.getByRole('button', { name: '编辑', exact: true }).click();
+-    await expect(wrappedField(section, '船号')).toHaveValue(shipNo);
++    modal = modalByTitle(page, '编辑定置');
++    await expect(modal).toBeVisible();
++    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
++    primaryCheckbox = modal.getByRole('checkbox', {
++      name: '作为主区域',
++      exact: true,
++    });
+     await expect(primaryCheckbox).toBeChecked();
+     await primaryCheckbox.uncheck();
+-    await section
++    await modal
+       .getByRole('button', { name: '保存修改', exact: true })
+       .click();
++    await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText(
+       '区域定置已更新',
+     );
+     await expect(rowA.getByText('否', { exact: true })).toBeVisible();
+ 
+     await rowB.getByRole('button', { name: '编辑', exact: true }).click();
+-    await expect(wrappedField(section, '船号')).toHaveValue(shipNo);
++    modal = modalByTitle(page, '编辑定置');
++    await expect(modal).toBeVisible();
++    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
++    primaryCheckbox = modal.getByRole('checkbox', {
++      name: '作为主区域',
++      exact: true,
++    });
+     await expect(primaryCheckbox).not.toBeChecked();
+     await primaryCheckbox.check();
+-    await section
++    await modal
+       .getByRole('button', { name: '保存修改', exact: true })
+       .click();
++    await expect(modal).toHaveCount(0);
+     await expect(page.locator('.shipyard-notice')).toContainText(
+       '区域定置已更新',
+     );
+diff --git a/admin/src/App.css b/admin/src/App.css
+index 6e1a955..b01a78d 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -1916,19 +1916,13 @@ a {
+   font-weight: 600;
+ }
+ 
+-.shipyard-settings-form {
++.shipyard-settings-modal-form {
+   display: grid;
+-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+-  align-items: end;
++  grid-template-columns: minmax(0, 1fr);
+   gap: 12px;
+-  margin-bottom: 18px;
+-  padding: 16px;
+-  border: 1px solid var(--border);
+-  border-radius: var(--radius-lg);
+-  background: var(--surface);
+ }
+ 
+-.shipyard-settings-form label {
++.shipyard-settings-modal-form label {
+   display: flex;
+   min-width: 0;
+   flex-direction: column;
+@@ -1938,11 +1932,15 @@ a {
+   font-weight: 600;
+ }
+ 
+-.shipyard-settings-form .shipyard-checkbox {
++.shipyard-settings-modal-form .shipyard-checkbox {
+   flex-direction: row;
+   align-items: center;
+   min-height: 34px;
+-  padding-bottom: 7px;
++}
++
++.shipyard-settings-modal-form .input {
++  width: 100%;
++  min-width: 0;
+ }
+ 
+ @media (max-width: 900px) {
+diff --git a/admin/src/components/Modal.jsx b/admin/src/components/Modal.jsx
+index 36c3585..196b3bd 100644
+--- a/admin/src/components/Modal.jsx
++++ b/admin/src/components/Modal.jsx
+@@ -11,16 +11,34 @@ import { useTranslation } from 'react-i18next';
+ // not take its parent down with it.
+ const openModals = [];
+ 
+-export default function Modal({ title, onClose, children, footer, size, onBack, backLabel }) {
++export default function Modal({
++  title,
++  onClose,
++  children,
++  footer,
++  size,
++  onBack,
++  backLabel,
++  disableClose = false,
++}) {
+   const { t } = useTranslation();
+   const titleId = useId();
+   const dialogRef = useRef(null);
+   const onCloseRef = useRef(onClose);
++  const disableCloseRef = useRef(disableClose);
+ 
+   useEffect(() => {
+     onCloseRef.current = onClose;
+   }, [onClose]);
+ 
++  useEffect(() => {
++    disableCloseRef.current = disableClose;
++  }, [disableClose]);
++
++  function requestClose() {
++    if (!disableCloseRef.current) onClose?.();
++  }
++
+   useEffect(() => {
+     dialogRef.current?.focus({ preventScroll: true });
+   }, []);
+@@ -37,6 +55,7 @@ export default function Modal({ title, onClose, children, footer, size, onBack,
+     function handleKeyDown(event) {
+       if (event.key !== 'Escape' || event.defaultPrevented) return;
+       if (openModals[openModals.length - 1] !== titleId) return;
++      if (disableCloseRef.current) return;
+       const close = onCloseRef.current;
+       if (!close) return;
+       event.preventDefault();
+@@ -52,7 +71,7 @@ export default function Modal({ title, onClose, children, footer, size, onBack,
+     ? t('common.backTo', { target: backLabel })
+     : t('common.back');
+   return (
+-    <div className="modal-overlay" onClick={onClose}>
++    <div className="modal-overlay" onClick={requestClose}>
+       <div
+         className={className}
+         ref={dialogRef}
+@@ -79,11 +98,11 @@ export default function Modal({ title, onClose, children, footer, size, onBack,
+           <button
+             type="button"
+             className="modal-close"
+-            onClick={onClose}
++            onClick={requestClose}
+             aria-label={typeof title === 'string'
+               ? `${t('common.close')} ${title}`
+               : t('common.close')}
+-            disabled={!onClose}
++            disabled={!onClose || disableClose}
+           >
+             &times;
+           </button>
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 75ebd3a..fb99939 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -3431,8 +3431,9 @@
+     "actions": {
+       "saveChanges": "Save changes",
+       "createBinding": "Add binding",
++      "editBinding": "Edit binding",
+       "createMapping": "Add mapping",
+-      "cancelEdit": "Cancel editing",
++      "editMapping": "Edit mapping",
+       "activate": "Enable",
+       "deactivate": "Disable"
+     },
+@@ -3451,7 +3452,7 @@
+         "effectiveFrom": "Effective from",
+         "status": "Status"
+       },
+-      "empty": "No vessel bindings yet → add one with the form above."
++      "empty": "No vessel bindings yet → click \"Add binding\" to create one."
+     },
+     "mappings": {
+       "title": "Zone / vessel mappings",
+@@ -3463,7 +3464,7 @@
+         "effectiveFrom": "Effective from",
+         "status": "Status"
+       },
+-      "empty": "No zone mappings yet → add one with the form above.",
++      "empty": "No zone mappings yet → click \"Add mapping\" to create one.",
+       "yes": "Yes",
+       "no": "No"
+     }
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 4d71a7f..ab97155 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -3431,8 +3431,9 @@
+     "actions": {
+       "saveChanges": "保存修改",
+       "createBinding": "新增绑定",
++      "editBinding": "编辑绑定",
+       "createMapping": "新增定置",
+-      "cancelEdit": "取消编辑",
++      "editMapping": "编辑定置",
+       "activate": "启用",
+       "deactivate": "停用"
+     },
+@@ -3451,7 +3452,7 @@
+         "effectiveFrom": "生效时间",
+         "status": "状态"
+       },
+-      "empty": "还没有船号绑定 → 在上方表单新增绑定。"
++      "empty": "还没有船号绑定 → 点击「新增绑定」新增。"
+     },
+     "mappings": {
+       "title": "区域 / 船号定置",
+@@ -3463,7 +3464,7 @@
+         "effectiveFrom": "生效时间",
+         "status": "状态"
+       },
+-      "empty": "还没有区域定置 → 在上方表单新增定置。",
++      "empty": "还没有区域定置 → 点击「新增定置」新增。",
+       "yes": "是",
+       "no": "否"
+     }
+diff --git a/admin/src/pages/ShipyardSettings.jsx b/admin/src/pages/ShipyardSettings.jsx
+index 79cd478..147bcd0 100644
+--- a/admin/src/pages/ShipyardSettings.jsx
++++ b/admin/src/pages/ShipyardSettings.jsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { api } from '../api.js';
+ import PageHeader from '../components/PageHeader.jsx';
++import Modal from '../components/Modal.jsx';
+ import { useWarehouse } from '../warehouse.jsx';
+ 
+ const EMPTY_BINDING = {
+@@ -67,6 +68,10 @@ export default function ShipyardSettings() {
+   const [mappingForm, setMappingForm] = useState(EMPTY_MAPPING);
+   const [editingBinding, setEditingBinding] = useState(null);
+   const [editingMapping, setEditingMapping] = useState(null);
++  const [bindingModalOpen, setBindingModalOpen] = useState(false);
++  const [mappingModalOpen, setMappingModalOpen] = useState(false);
++  const [bindingError, setBindingError] = useState('');
++  const [mappingError, setMappingError] = useState('');
+   const [busy, setBusy] = useState('');
+   const [notice, setNotice] = useState(null);
+ 
+@@ -113,12 +118,14 @@ export default function ShipyardSettings() {
+     };
+   }, [warehouseId, t]);
+ 
+-  function resetBinding() {
++  function openCreateBinding() {
+     setEditingBinding(null);
+     setBindingForm(EMPTY_BINDING);
++    setBindingError('');
++    setBindingModalOpen(true);
+   }
+ 
+-  function editBinding(binding) {
++  function openEditBinding(binding) {
+     setEditingBinding(binding);
+     setBindingForm({
+       ship_no: binding.ship_no,
+@@ -127,12 +134,24 @@ export default function ShipyardSettings() {
+       manufacturer_name: binding.manufacturer_name,
+       effective_from: isoToLocalInput(binding.effective_from),
+     });
++    setBindingError('');
++    setBindingModalOpen(true);
++  }
++
++  function closeBindingModal() {
++    if (busy === 'binding') return;
++    setBindingModalOpen(false);
++    setEditingBinding(null);
++    setBindingForm(EMPTY_BINDING);
++    setBindingError('');
+   }
+ 
+   async function saveBinding(event) {
+-    event.preventDefault();
++    event?.preventDefault?.();
++    if (busy === 'binding') return;
+     setBusy('binding');
+     setNotice(null);
++    setBindingError('');
+     const body = {
+       ship_no: bindingForm.ship_no,
+       engineering_no: bindingForm.engineering_no,
+@@ -153,10 +172,12 @@ export default function ShipyardSettings() {
+           ? t('shipyardSettings.messages.bindingUpdated')
+           : t('shipyardSettings.messages.bindingCreated'),
+       });
+-      resetBinding();
++      setBindingModalOpen(false);
++      setEditingBinding(null);
++      setBindingForm(EMPTY_BINDING);
+       await load();
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setBindingError(error.message);
+     } finally {
+       setBusy('');
+     }
+@@ -184,12 +205,14 @@ export default function ShipyardSettings() {
+     }
+   }
+ 
+-  function resetMapping() {
++  function openCreateMapping() {
+     setEditingMapping(null);
+     setMappingForm(EMPTY_MAPPING);
++    setMappingError('');
++    setMappingModalOpen(true);
+   }
+ 
+-  function editMapping(mapping) {
++  function openEditMapping(mapping) {
+     setEditingMapping(mapping);
+     setMappingForm({
+       bin_id: String(mapping.bin_id),
+@@ -197,13 +220,24 @@ export default function ShipyardSettings() {
+       is_primary: mapping.is_primary,
+       effective_from: isoToLocalInput(mapping.effective_from),
+     });
++    setMappingError('');
++    setMappingModalOpen(true);
++  }
++
++  function closeMappingModal() {
++    if (busy === 'mapping') return;
++    setMappingModalOpen(false);
++    setEditingMapping(null);
++    setMappingForm(EMPTY_MAPPING);
++    setMappingError('');
+   }
+ 
+   async function saveMapping(event) {
+-    event.preventDefault();
+-    if (!warehouseId) return;
++    event?.preventDefault?.();
++    if (busy === 'mapping' || !warehouseId) return;
+     setBusy('mapping');
+     setNotice(null);
++    setMappingError('');
+     const body = {
+       bin_id: Number(mappingForm.bin_id),
+       ship_no: mappingForm.ship_no,
+@@ -226,10 +260,12 @@ export default function ShipyardSettings() {
+           ? t('shipyardSettings.messages.mappingUpdated')
+           : t('shipyardSettings.messages.mappingCreated'),
+       });
+-      resetMapping();
++      setMappingModalOpen(false);
++      setEditingMapping(null);
++      setMappingForm(EMPTY_MAPPING);
+       await load();
+     } catch (error) {
+-      setNotice({ type: 'error', message: error.message });
++      setMappingError(error.message);
+     } finally {
+       setBusy('');
+     }
+@@ -293,78 +329,10 @@ export default function ShipyardSettings() {
+               {t('shipyardSettings.bindings.note')}
+             </p>
+           </div>
++          <button type="button" className="btn btn-primary" onClick={openCreateBinding}>
++            {t('shipyardSettings.actions.createBinding')}
++          </button>
+         </div>
+-        <form className="shipyard-settings-form" onSubmit={saveBinding}>
+-          <label>
+-            <span>{t('shipyardSettings.fields.shipNo')}</span>
+-            <input
+-              className="input"
+-              required
+-              value={bindingForm.ship_no}
+-              onChange={(event) => setBindingForm({
+-                ...bindingForm,
+-                ship_no: event.target.value,
+-              })}
+-            />
+-          </label>
+-          <label>
+-            <span>{t('shipyardSettings.fields.engineeringNo')}</span>
+-            <input
+-              className="input"
+-              value={bindingForm.engineering_no}
+-              onChange={(event) => setBindingForm({
+-                ...bindingForm,
+-                engineering_no: event.target.value,
+-              })}
+-            />
+-          </label>
+-          <label>
+-            <span>{t('shipyardSettings.fields.productionDrawingNo')}</span>
+-            <input
+-              className="input"
+-              value={bindingForm.production_drawing_no}
+-              onChange={(event) => setBindingForm({
+-                ...bindingForm,
+-                production_drawing_no: event.target.value,
+-              })}
+-            />
+-          </label>
+-          <label>
+-            <span>{t('shipyardSettings.fields.manufacturer')}</span>
+-            <input
+-              className="input"
+-              value={bindingForm.manufacturer_name}
+-              onChange={(event) => setBindingForm({
+-                ...bindingForm,
+-                manufacturer_name: event.target.value,
+-              })}
+-            />
+-          </label>
+-          <label>
+-            <span>{t('shipyardSettings.fields.effectiveFrom')}</span>
+-            <input
+-              className="input"
+-              type="datetime-local"
+-              value={bindingForm.effective_from}
+-              onChange={(event) => setBindingForm({
+-                ...bindingForm,
+-                effective_from: event.target.value,
+-              })}
+-            />
+-          </label>
+-          <div className="shipyard-actions">
+-            <button className="btn btn-primary" disabled={busy === 'binding'}>
+-              {editingBinding
+-                ? t('shipyardSettings.actions.saveChanges')
+-                : t('shipyardSettings.actions.createBinding')}
+-            </button>
+-            {editingBinding && (
+-              <button type="button" className="btn" onClick={resetBinding}>
+-                {t('shipyardSettings.actions.cancelEdit')}
+-              </button>
+-            )}
+-          </div>
+-        </form>
+ 
+         <div className="table-wrap shipyard-table-wrap">
+           <table>
+@@ -395,7 +363,7 @@ export default function ShipyardSettings() {
+                     </span>
+                   </td>
+                   <td className="shipyard-actions">
+-                    <button className="btn btn-sm" onClick={() => editBinding(binding)}>
++                    <button className="btn btn-sm" onClick={() => openEditBinding(binding)}>
+                       {t('common.edit')}
+                     </button>
+                     <button
+@@ -433,85 +401,10 @@ export default function ShipyardSettings() {
+               {t('shipyardSettings.mappings.note')}
+             </p>
+           </div>
++          <button type="button" className="btn btn-primary" onClick={openCreateMapping}>
++            {t('shipyardSettings.actions.createMapping')}
++          </button>
+         </div>
+-        <form className="shipyard-settings-form" onSubmit={saveMapping}>
+-          <label>
+-            <span>{t('shipyardSettings.fields.bin')}</span>
+-            <select
+-              className="input"
+-              required
+-              value={mappingForm.bin_id}
+-              onChange={(event) => setMappingForm({
+-                ...mappingForm,
+-                bin_id: event.target.value,
+-              })}
+-            >
+-              <option value="">{t('shipyardSettings.fields.binPlaceholder')}</option>
+-              {locationsByZone.map(([zoneLabel, zoneLocations]) => (
+-                <optgroup key={zoneLabel} label={zoneLabel}>
+-                  {zoneLocations.map((location) => (
+-                    <option key={location.bin_id} value={location.bin_id}>
+-                      {location.location_path}
+-                    </option>
+-                  ))}
+-                </optgroup>
+-              ))}
+-            </select>
+-          </label>
+-          <label>
+-            <span>{t('shipyardSettings.fields.shipNo')}</span>
+-            <input
+-              className="input"
+-              required
+-              list="shipyard-setting-ships"
+-              value={mappingForm.ship_no}
+-              onChange={(event) => setMappingForm({
+-                ...mappingForm,
+-                ship_no: event.target.value,
+-              })}
+-            />
+-            <datalist id="shipyard-setting-ships">
+-              {[...new Set(bindings.map((binding) => binding.ship_no))].map((shipNo) => (
+-                <option key={shipNo} value={shipNo} />
+-              ))}
+-            </datalist>
+-          </label>
+-          <label className="shipyard-checkbox">
+-            <input
+-              type="checkbox"
+-              checked={mappingForm.is_primary}
+-              onChange={(event) => setMappingForm({
+-                ...mappingForm,
+-                is_primary: event.target.checked,
+-              })}
+-            />
+-            <span>{t('shipyardSettings.fields.isPrimary')}</span>
+-          </label>
+-          <label>
+-            <span>{t('shipyardSettings.fields.effectiveFrom')}</span>
+-            <input
+-              className="input"
+-              type="datetime-local"
+-              value={mappingForm.effective_from}
+-              onChange={(event) => setMappingForm({
+-                ...mappingForm,
+-                effective_from: event.target.value,
+-              })}
+-            />
+-          </label>
+-          <div className="shipyard-actions">
+-            <button className="btn btn-primary" disabled={busy === 'mapping'}>
+-              {editingMapping
+-                ? t('shipyardSettings.actions.saveChanges')
+-                : t('shipyardSettings.actions.createMapping')}
+-            </button>
+-            {editingMapping && (
+-              <button type="button" className="btn" onClick={resetMapping}>
+-                {t('shipyardSettings.actions.cancelEdit')}
+-              </button>
+-            )}
+-          </div>
+-        </form>
+ 
+         <div className="table-wrap shipyard-table-wrap">
+           <table>
+@@ -544,7 +437,10 @@ export default function ShipyardSettings() {
+                     </span>
+                   </td>
+                   <td className="shipyard-actions">
+-                    <button className="btn btn-sm" onClick={() => editMapping(mapping)}>
++                    <button
++                      className="btn btn-sm"
++                      onClick={() => openEditMapping(mapping)}
++                    >
+                       {t('common.edit')}
+                     </button>
+                     <button
+@@ -573,6 +469,215 @@ export default function ShipyardSettings() {
+           </table>
+         </div>
+       </section>
++
++      {bindingModalOpen && (
++        <Modal
++          title={editingBinding
++            ? t('shipyardSettings.actions.editBinding')
++            : t('shipyardSettings.actions.createBinding')}
++          onClose={closeBindingModal}
++          disableClose={busy === 'binding'}
++          footer={(
++            <>
++              <button
++                type="button"
++                className="btn"
++                onClick={closeBindingModal}
++                disabled={busy === 'binding'}
++              >
++                {t('common.cancel')}
++              </button>
++              <button
++                type="submit"
++                form="shipyard-binding-form"
++                className="btn btn-primary"
++                disabled={busy === 'binding'}
++              >
++                {editingBinding
++                  ? t('shipyardSettings.actions.saveChanges')
++                  : t('shipyardSettings.actions.createBinding')}
++              </button>
++            </>
++          )}
++        >
++          {bindingError && (
++            <div className="form-error" role="alert" style={{ marginBottom: 12 }}>
++              {bindingError}
++            </div>
++          )}
++          <form
++            id="shipyard-binding-form"
++            className="shipyard-settings-modal-form"
++            onSubmit={saveBinding}
++          >
++            <label>
++              <span>{t('shipyardSettings.fields.shipNo')}</span>
++              <input
++                className="input"
++                required
++                value={bindingForm.ship_no}
++                onChange={(event) => setBindingForm({
++                  ...bindingForm,
++                  ship_no: event.target.value,
++                })}
++              />
++            </label>
++            <label>
++              <span>{t('shipyardSettings.fields.engineeringNo')}</span>
++              <input
++                className="input"
++                value={bindingForm.engineering_no}
++                onChange={(event) => setBindingForm({
++                  ...bindingForm,
++                  engineering_no: event.target.value,
++                })}
++              />
++            </label>
++            <label>
++              <span>{t('shipyardSettings.fields.productionDrawingNo')}</span>
++              <input
++                className="input"
++                value={bindingForm.production_drawing_no}
++                onChange={(event) => setBindingForm({
++                  ...bindingForm,
++                  production_drawing_no: event.target.value,
++                })}
++              />
++            </label>
++            <label>
++              <span>{t('shipyardSettings.fields.manufacturer')}</span>
++              <input
++                className="input"
++                value={bindingForm.manufacturer_name}
++                onChange={(event) => setBindingForm({
++                  ...bindingForm,
++                  manufacturer_name: event.target.value,
++                })}
++              />
++            </label>
++            <label>
++              <span>{t('shipyardSettings.fields.effectiveFrom')}</span>
++              <input
++                className="input"
++                type="datetime-local"
++                value={bindingForm.effective_from}
++                onChange={(event) => setBindingForm({
++                  ...bindingForm,
++                  effective_from: event.target.value,
++                })}
++              />
++            </label>
++          </form>
++        </Modal>
++      )}
++
++      {mappingModalOpen && (
++        <Modal
++          title={editingMapping
++            ? t('shipyardSettings.actions.editMapping')
++            : t('shipyardSettings.actions.createMapping')}
++          onClose={closeMappingModal}
++          disableClose={busy === 'mapping'}
++          footer={(
++            <>
++              <button
++                type="button"
++                className="btn"
++                onClick={closeMappingModal}
++                disabled={busy === 'mapping'}
++              >
++                {t('common.cancel')}
++              </button>
++              <button
++                type="submit"
++                form="shipyard-mapping-form"
++                className="btn btn-primary"
++                disabled={busy === 'mapping'}
++              >
++                {editingMapping
++                  ? t('shipyardSettings.actions.saveChanges')
++                  : t('shipyardSettings.actions.createMapping')}
++              </button>
++            </>
++          )}
++        >
++          {mappingError && (
++            <div className="form-error" role="alert" style={{ marginBottom: 12 }}>
++              {mappingError}
++            </div>
++          )}
++          <form
++            id="shipyard-mapping-form"
++            className="shipyard-settings-modal-form"
++            onSubmit={saveMapping}
++          >
++            <label>
++              <span>{t('shipyardSettings.fields.bin')}</span>
++              <select
++                className="input"
++                required
++                value={mappingForm.bin_id}
++                onChange={(event) => setMappingForm({
++                  ...mappingForm,
++                  bin_id: event.target.value,
++                })}
++              >
++                <option value="">{t('shipyardSettings.fields.binPlaceholder')}</option>
++                {locationsByZone.map(([zoneLabel, zoneLocations]) => (
++                  <optgroup key={zoneLabel} label={zoneLabel}>
++                    {zoneLocations.map((location) => (
++                      <option key={location.bin_id} value={location.bin_id}>
++                        {location.location_path}
++                      </option>
++                    ))}
++                  </optgroup>
++                ))}
++              </select>
++            </label>
++            <label>
++              <span>{t('shipyardSettings.fields.shipNo')}</span>
++              <input
++                className="input"
++                required
++                list="shipyard-setting-ships"
++                value={mappingForm.ship_no}
++                onChange={(event) => setMappingForm({
++                  ...mappingForm,
++                  ship_no: event.target.value,
++                })}
++              />
++              <datalist id="shipyard-setting-ships">
++                {[...new Set(bindings.map((binding) => binding.ship_no))].map((shipNo) => (
++                  <option key={shipNo} value={shipNo} />
++                ))}
++              </datalist>
++            </label>
++            <label className="shipyard-checkbox">
++              <input
++                type="checkbox"
++                checked={mappingForm.is_primary}
++                onChange={(event) => setMappingForm({
++                  ...mappingForm,
++                  is_primary: event.target.checked,
++                })}
++              />
++              <span>{t('shipyardSettings.fields.isPrimary')}</span>
++            </label>
++            <label>
++              <span>{t('shipyardSettings.fields.effectiveFrom')}</span>
++              <input
++                className="input"
++                type="datetime-local"
++                value={mappingForm.effective_from}
++                onChange={(event) => setMappingForm({
++                  ...mappingForm,
++                  effective_from: event.target.value,
++                })}
++              />
++            </label>
++          </form>
++        </Modal>
++      )}
+     </div>
+   );
+ }
+diff --git a/admin/src/test/shipyard-settings.test.jsx b/admin/src/test/shipyard-settings.test.jsx
+index 6014979..2fc8d0f 100644
+--- a/admin/src/test/shipyard-settings.test.jsx
++++ b/admin/src/test/shipyard-settings.test.jsx
+@@ -1,26 +1,294 @@
+-import { readFileSync } from 'node:fs';
+-import { resolve } from 'node:path';
+-import process from 'node:process';
+-import { describe, expect, test } from 'vitest';
+-
+-const settingsSource = readFileSync(
+-  resolve(process.cwd(), 'src/pages/ShipyardSettings.jsx'),
+-  'utf8',
+-);
+-const zhCopy = JSON.parse(
+-  readFileSync(resolve(process.cwd(), 'src/i18n/zh-CN.json'), 'utf8'),
+-);
+-
+-describe('ShipyardSettings', () => {
+-  test('makes global project binding scope explicit', () => {
+-    // The copy lives in the locale pack (B36), so the page must reference the
+-    // keys instead of hard-coding Chinese.
+-    expect(settingsSource).toContain('shipyardSettings.bindings.title');
+-    expect(settingsSource).toContain('shipyardSettings.bindings.note');
+-
+-    const { title, note } = zhCopy.shipyardSettings.bindings;
+-    expect(title).toBe('全局船号 / 工程号 / 制作图绑定');
+-    expect(note).toContain('所有仓库共享这组船号主数据');
+-    expect(note).toContain('仓库隔离适用于入库与出库清单、票货、托盘、照片和区域定置');
++import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
++import { beforeEach, expect, test, vi } from 'vitest';
++
++vi.mock('../api.js', () => ({
++  api: {
++    get: vi.fn(),
++    post: vi.fn(),
++    put: vi.fn(),
++  },
++}));
++
++vi.mock('../warehouse.jsx', () => ({
++  useWarehouse: () => ({ warehouseId: 1 }),
++}));
++
++import i18n from '../i18n/index.js';
++import { api } from '../api.js';
++import ShipyardSettings from '../pages/ShipyardSettings.jsx';
++
++function okJson(data, status = 200) {
++  return Promise.resolve({
++    ok: true,
++    status,
++    json: () => Promise.resolve(data),
++  });
++}
++
++function errorJson(data, status = 400) {
++  return Promise.resolve({
++    ok: false,
++    status,
++    json: () => Promise.resolve(data),
++  });
++}
++
++const BINDING = {
++  binding_id: 11,
++  ship_no: 'HS-1',
++  engineering_no: 'ENG-1',
++  production_drawing_no: 'DWG-1',
++  manufacturer_name: '船厂一',
++  effective_from: '2026-12-21T08:00:00Z',
++  status: 'ACTIVE',
++};
++
++const MAPPING = {
++  mapping_id: 21,
++  bin_id: 1,
++  location_path: 'A 区 / A1',
++  ship_no: 'HS-1',
++  is_primary: true,
++  effective_from: '2026-12-20T09:30:00Z',
++  status: 'ACTIVE',
++};
++
++const LOCATIONS = [
++  {
++    bin_id: 1,
++    zone_code: 'A',
++    zone_name: 'A 区',
++    location_path: 'A 区 / A1',
++  },
++  {
++    bin_id: 2,
++    zone_code: 'A',
++    zone_name: 'A 区',
++    location_path: 'A 区 / A2',
++  },
++];
++
++let bindingRows;
++let mappingRows;
++
++beforeEach(async () => {
++  vi.clearAllMocks();
++  bindingRows = [{ ...BINDING }];
++  mappingRows = [{ ...MAPPING }];
++  await i18n.changeLanguage('zh-CN');
++  api.get.mockImplementation((path) => {
++    if (path.startsWith('/shipyard/bindings')) {
++      return okJson({ bindings: bindingRows });
++    }
++    if (path.startsWith('/shipyard/zone-mappings')) {
++      return okJson({ mappings: mappingRows });
++    }
++    if (path.startsWith('/shipyard/zone-mapping-options')) {
++      return okJson({ locations: LOCATIONS });
++    }
++    return okJson({});
++  });
++  api.post.mockResolvedValue(okJson({}));
++  api.put.mockResolvedValue(okJson({}));
++});
++
++async function renderPage() {
++  render(<ShipyardSettings />);
++  await screen.findByText('DWG-1');
++}
++
++function sectionByTitle(title) {
++  return screen.getByRole('heading', { name: title }).closest('section');
++}
++
++function dialog() {
++  return screen.getByRole('dialog');
++}
++
++function field(scope, label) {
++  return within(scope).getByLabelText(label);
++}
++
++test('列表不再内嵌表单，新增打开空白浮窗且取消丢弃输入', async () => {
++  await renderPage();
++
++  const bindingSection = sectionByTitle('全局船号 / 工程号 / 制作图绑定');
++  const mappingSection = sectionByTitle('区域 / 船号定置');
++  expect(document.querySelector('.shipyard-settings-form')).toBeNull();
++  expect(within(bindingSection).queryByRole('textbox')).toBeNull();
++  expect(within(mappingSection).queryByRole('textbox')).toBeNull();
++  expect(within(bindingSection).getByRole('button', { name: '新增绑定' })).toBeInTheDocument();
++  expect(within(mappingSection).getByRole('button', { name: '新增定置' })).toBeInTheDocument();
++
++  fireEvent.click(within(bindingSection).getByRole('button', { name: '新增绑定' }));
++  expect(within(dialog()).getByRole('heading', { name: '新增绑定' })).toBeInTheDocument();
++  const shipNo = field(dialog(), '船号');
++  expect(shipNo).toHaveValue('');
++  fireEvent.change(shipNo, { target: { value: 'DRAFT-ONLY' } });
++  fireEvent.click(within(dialog()).getByRole('button', { name: '取消' }));
++  expect(screen.queryByRole('dialog')).toBeNull();
++
++  fireEvent.click(within(bindingSection).getByRole('button', { name: '新增绑定' }));
++  expect(field(dialog(), '船号')).toHaveValue('');
++  expect(api.post).not.toHaveBeenCalled();
++});
++
++test('编辑绑定回填字段，保存成功后关窗刷新列表并提示', async () => {
++  await renderPage();
++  const row = screen.getByText('DWG-1').closest('tr');
++  fireEvent.click(within(row).getByRole('button', { name: '编辑' }));
++
++  const modal = dialog();
++  expect(within(modal).getByRole('heading', { name: '编辑绑定' })).toBeInTheDocument();
++  expect(field(modal, '船号')).toHaveValue('HS-1');
++  expect(field(modal, '工程号')).toHaveValue('ENG-1');
++  expect(field(modal, '制作图编号')).toHaveValue('DWG-1');
++  expect(field(modal, '厂家')).toHaveValue('船厂一');
++  expect(field(modal, '生效时间')).not.toHaveValue('');
++
++  fireEvent.change(field(modal, '厂家'), { target: { value: '船厂一-更新' } });
++  fireEvent.click(within(modal).getByRole('button', { name: '保存修改' }));
++
++  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
++  expect(api.put).toHaveBeenCalledWith('/shipyard/bindings/11', {
++    ship_no: 'HS-1',
++    engineering_no: 'ENG-1',
++    production_drawing_no: 'DWG-1',
++    manufacturer_name: '船厂一-更新',
++    effective_from: '2026-12-21T08:00:00.000Z',
++  });
++  expect(screen.getByText('船号绑定已更新')).toBeInTheDocument();
++  await waitFor(() => {
++    const bindingLoads = api.get.mock.calls.filter(
++      ([path]) => path === '/shipyard/bindings?active_only=false',
++    );
++    expect(bindingLoads).toHaveLength(2);
++  });
++});
++
++test('保存失败时错误留在浮窗内且保留输入', async () => {
++  await renderPage();
++  api.post.mockResolvedValue(
++    errorJson({ message: '配置与现有生效区间或唯一规则冲突' }, 409),
++  );
++
++  fireEvent.click(
++    within(sectionByTitle('全局船号 / 工程号 / 制作图绑定'))
++      .getByRole('button', { name: '新增绑定' }),
++  );
++  fireEvent.change(field(dialog(), '船号'), { target: { value: 'HS-CONFLICT' } });
++  fireEvent.change(field(dialog(), '厂家'), { target: { value: '冲突厂' } });
++  fireEvent.click(within(dialog()).getByRole('button', { name: '新增绑定' }));
++
++  await waitFor(() => {
++    expect(within(dialog()).getByRole('alert')).toHaveTextContent(
++      '配置与现有生效区间或唯一规则冲突',
++    );
++  });
++  expect(field(dialog(), '船号')).toHaveValue('HS-CONFLICT');
++  expect(field(dialog(), '厂家')).toHaveValue('冲突厂');
++  expect(screen.queryByText('船号绑定已创建')).toBeNull();
++});
++
++test('提交期间禁用重复提交、取消与关闭，完成后关窗', async () => {
++  let resolvePost;
++  api.post.mockImplementation(() => new Promise((resolve) => {
++    resolvePost = resolve;
++  }));
++  await renderPage();
++
++  fireEvent.click(
++    within(sectionByTitle('全局船号 / 工程号 / 制作图绑定'))
++      .getByRole('button', { name: '新增绑定' }),
++  );
++  fireEvent.change(field(dialog(), '船号'), { target: { value: 'HS-SAVING' } });
++  fireEvent.click(within(dialog()).getByRole('button', { name: '新增绑定' }));
++  await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
++
++  const save = within(dialog()).getByRole('button', { name: '新增绑定' });
++  const cancel = within(dialog()).getByRole('button', { name: '取消' });
++  const close = within(dialog()).getByRole('button', { name: '关闭 新增绑定' });
++  expect(save).toBeDisabled();
++  expect(cancel).toBeDisabled();
++  expect(close).toBeDisabled();
++
++  fireEvent.click(save);
++  fireEvent.click(close);
++  fireEvent.click(document.querySelector('.modal-overlay'));
++  fireEvent.keyDown(document, { key: 'Escape' });
++  expect(api.post).toHaveBeenCalledTimes(1);
++  expect(screen.getByRole('dialog')).toBeInTheDocument();
++
++  resolvePost(await okJson({}));
++  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
++  expect(api.post).toHaveBeenCalledTimes(1);
++});
++
++test('定置浮窗支持新增、编辑回填和启停', async () => {
++  await renderPage();
++  const mappingSection = sectionByTitle('区域 / 船号定置');
++
++  fireEvent.click(within(mappingSection).getByRole('button', { name: '新增定置' }));
++  let modal = dialog();
++  expect(within(modal).getByRole('heading', { name: '新增定置' })).toBeInTheDocument();
++  expect(within(modal).getByRole('option', { name: 'A 区 / A1' })).toBeInTheDocument();
++  expect(within(modal).getByRole('option', { name: 'A 区 / A2' })).toBeInTheDocument();
++  expect(field(modal, '作为主区域')).toBeChecked();
++  fireEvent.change(field(modal, '库位'), { target: { value: '2' } });
++  fireEvent.change(field(modal, '船号'), { target: { value: 'HS-NEW' } });
++  fireEvent.click(field(modal, '作为主区域'));
++  fireEvent.click(within(modal).getByRole('button', { name: '新增定置' }));
++
++  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
++  expect(api.post).toHaveBeenCalledWith('/shipyard/zone-mappings', {
++    bin_id: 2,
++    ship_no: 'HS-NEW',
++    is_primary: false,
++    warehouse_id: 1,
+   });
++  expect(screen.getByText('区域定置已创建')).toBeInTheDocument();
++
++  const row = screen.getByText('A 区 / A1').closest('tr');
++  fireEvent.click(within(row).getByRole('button', { name: '编辑' }));
++  modal = dialog();
++  expect(within(modal).getByRole('heading', { name: '编辑定置' })).toBeInTheDocument();
++  expect(field(modal, '库位')).toHaveValue('1');
++  expect(field(modal, '船号')).toHaveValue('HS-1');
++  expect(field(modal, '作为主区域')).toBeChecked();
++  fireEvent.click(within(modal).getByRole('button', { name: '保存修改' }));
++
++  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
++  expect(api.put).toHaveBeenCalledWith('/shipyard/zone-mappings/21', {
++    bin_id: 1,
++    ship_no: 'HS-1',
++    is_primary: true,
++    effective_from: '2026-12-20T09:30:00.000Z',
++  });
++  expect(screen.getByText('区域定置已更新')).toBeInTheDocument();
++
++  fireEvent.click(within(row).getByRole('button', { name: '停用' }));
++  await waitFor(() => {
++    expect(api.put).toHaveBeenCalledWith('/shipyard/zone-mappings/21', {
++      status: 'INACTIVE',
++    });
++  });
++  expect(screen.getByText('区域定置已停用')).toBeInTheDocument();
++});
++
++test('空态引导点击新增，保留全局绑定说明', async () => {
++  bindingRows = [];
++  mappingRows = [];
++  render(<ShipyardSettings />);
++
++  expect(
++    await screen.findByText('还没有船号绑定 → 点击「新增绑定」新增。'),
++  ).toBeInTheDocument();
++  expect(
++    screen.getByText('还没有区域定置 → 点击「新增定置」新增。'),
++  ).toBeInTheDocument();
++  const bindingSection = sectionByTitle('全局船号 / 工程号 / 制作图绑定');
++  expect(within(bindingSection).getByText(/所有仓库共享这组船号主数据/)).toBeInTheDocument();
++  expect(within(bindingSection).queryByText(/上方表单/)).toBeNull();
++  fireEvent.click(within(bindingSection).getByRole('button', { name: '新增绑定' }));
++  expect(within(dialog()).getByRole('heading', { name: '新增绑定' })).toBeInTheDocument();
+ });

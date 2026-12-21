@@ -1,0 +1,8 @@
+ admin/e2e/settings-users-audit.spec.js    | 197 ++++++++++++--
+ admin/src/App.css                         |  20 +-
+ admin/src/components/Modal.jsx            |  27 +-
+ admin/src/i18n/en.json                    |   7 +-
+ admin/src/i18n/zh-CN.json                 |   7 +-
+ admin/src/pages/ShipyardSettings.jsx      | 429 +++++++++++++++++++-----------
+ admin/src/test/shipyard-settings.test.jsx | 316 ++++++++++++++++++++--
+ 7 files changed, 770 insertions(+), 233 deletions(-)
