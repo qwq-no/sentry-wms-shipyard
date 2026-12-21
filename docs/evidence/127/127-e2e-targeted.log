@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\settings-inbound-chain.spec.js:48:1 › F127 配置浮窗新增绑定与主定置后，上传入库清单并确认生成票货 (4.0s)
+
+  1 passed (6.1s)
+
+EXIT_CODE=0

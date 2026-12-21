@@ -1,0 +1,18 @@
+F127 改动范围
+=============
+
+代码（测试）：
+- admin/e2e/settings-inbound-chain.spec.js（新增，231 行）
+
+证据：
+- docs/evidence/127/**
+
+明确未改：
+- admin/src/**
+- 后端代码与 api/**
+- 数据库迁移
+- miniprogram/**
+- docs/协作/计划/STATUS.md、任务书、台账
+- 既有 E2E 用例与断言
+
+说明：本批只新增 Playwright 串联用例与证据；产品代码零改动，因此不要求重建 8090。
