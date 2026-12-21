@@ -1,0 +1,6 @@
+M128 E2E 阻断诊断（只读外部 OCR 诊断，未写数据库）
+对象：miniprogram/e2e/fixtures/label-H415E5CF-1-1.png
+方式：在 sentry-api 容器内直接调用 services.shipyard.label_ocr 的百度 OCR 请求函数，临时图片已删除。
+结果：HTTP status=200, error_code=17, error_msg="Open api daily request limit reached"
+影响：两托夹具初始化需要真实 OCR 识别吊牌批次号/托盘号；当前 OCR 配额耗尽，扫描托盘 recognition_status=FAILED、fields={}，夹具按任务要求明确失败，未跳过。
+待处理：重置/提升百度 OCR 日配额或提供可用凭据后，再执行官方 miniprogram/e2e/run.ps1；不得改种子、产品代码或用 mock 降级真实 OCR。

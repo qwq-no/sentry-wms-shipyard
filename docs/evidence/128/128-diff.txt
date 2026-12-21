@@ -1,0 +1,607 @@
+diff --git a/miniprogram/e2e/README.md b/miniprogram/e2e/README.md
+index 24426ac..cee7715 100644
+--- a/miniprogram/e2e/README.md
++++ b/miniprogram/e2e/README.md
+@@ -33,9 +33,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+ 
+ - 入库扫描：只读打开新入口与批次列表，核对清单数与 API 一致、入口仅展示 OPEN 批次。
+ - 票货状态：只读打开查询页并核对当前仓库与列表。
+-- 出库：从 `IN_STOCK` 列表中动态选取两张有托盘且 `on_hand_quantity > 0` 的不同票，
+-  用管理端 API 各建一张手工出库单并确认；可用 `E2E_STOCK_TICKET_1`、`E2E_STOCK_TICKET_2`
+-  显式覆盖票号，但默认不依赖具体票号。
++- 出库 A：初始化时通过公开 HTTP API 自建一张 `H415E5CF` 两托测试票
++  （`MAT-B41-EVID`，数量 4，托盘后缀 `1-1`/`1-2`，使用现有 PNG 吊牌走真实 OCR 入账），
++  再用管理端 API 建手工出库单并确认；依赖现有的 `H415E5CF` 绑定与主区域映射。
++- 出库 B：从 `IN_STOCK` 列表中动态选取一张有托盘且 `on_hand_quantity > 0`、且不同于 A 的票，
++  用管理端 API 建手工出库单并确认；可用 `E2E_STOCK_TICKET_2` 显式覆盖票号。
++- 两托夹具创建失败会直接报错，不会跳过；测试结束由 `run.ps1` 还原开发库，清理夹具写入。
+ - M06 额外建一张不存在的物料单，验证缺口单没有装车确认入口。
+ - 自动化只覆盖当前注册页面与新流程入口。
+ 
+diff --git a/miniprogram/e2e/lib/api.js b/miniprogram/e2e/lib/api.js
+index be53dcd..bcf7dfc 100644
+--- a/miniprogram/e2e/lib/api.js
++++ b/miniprogram/e2e/lib/api.js
+@@ -26,12 +26,15 @@ class ApiClient {
+     const controller = new AbortController();
+     const timer = setTimeout(() => controller.abort(), timeoutMs);
+     const auth = this.token ? { Authorization: `Bearer ${this.token}` } : {};
+-    const contentType = body === undefined ? {} : { 'content-type': 'application/json' };
++    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
++    const contentType = body === undefined || isFormData
++      ? {}
++      : { 'content-type': 'application/json' };
+     try {
+       const response = await fetch(url, {
+         method,
+         headers: { ...contentType, ...auth, ...headers },
+-        body: body === undefined ? undefined : JSON.stringify(body),
++        body: body === undefined ? undefined : (isFormData ? body : JSON.stringify(body)),
+         signal: controller.signal,
+       });
+       const text = await response.text();
+@@ -80,6 +83,27 @@ class ApiClient {
+     return response.data;
+   }
+ 
++  async put(path, body = {}) {
++    const response = await this.raw('PUT', path, { body });
++    if (!response.ok) {
++      throw new Error(`PUT ${path}: HTTP ${response.status} ${response.text.slice(0, 300)}`);
++    }
++    return response.data;
++  }
++
++  async upload(path, fields, file) {
++    const form = new FormData();
++    for (const [key, value] of Object.entries(fields)) {
++      form.append(key, String(value));
++    }
++    form.append('file', new Blob([file.buffer], { type: file.mimeType }), file.name);
++    const response = await this.raw('POST', path, { body: form });
++    if (!response.ok) {
++      throw new Error(`UPLOAD ${path}: HTTP ${response.status} ${response.text.slice(0, 300)}`);
++    }
++    return response.data;
++  }
++
+   async getTicket(ticketId) {
+     return this.get(`/shipyard/inventory/tickets/${ticketId}?warehouse_id=${DEFAULT_WAREHOUSE_ID}`);
+   }
+diff --git a/miniprogram/e2e/lib/inbound-fixture.js b/miniprogram/e2e/lib/inbound-fixture.js
+new file mode 100644
+index 0000000..733f1fc
+--- /dev/null
++++ b/miniprogram/e2e/lib/inbound-fixture.js
+@@ -0,0 +1,395 @@
++'use strict';
++
++const fs = require('node:fs');
++const path = require('node:path');
++const { deflateRawSync } = require('node:zlib');
++
++const WAREHOUSE_ID = 1;
++const SHIP_NO = 'H415E5CF';
++const ENGINEERING_NO = 'H415E5CF';
++const PRODUCTION_DRAWING_NO = 'D-001';
++const MANUFACTURER_NAME = '测试船舶配件有限公司';
++const MATERIAL_CODE = 'MAT-B41-EVID';
++const ITEM_NAME = '船用支架';
++const ITEM_SPEC = 'S-B41';
++const DECLARED_QUANTITY = 4;
++const PALLET_SUFFIXES = ['1-1', '1-2'];
++const PER_PALLET_QUANTITY = DECLARED_QUANTITY / PALLET_SUFFIXES.length;
++const EXPECTED_FACTORY_PALLETS = {
++  '1-1': 'FP-B41-001',
++  '1-2': 'FP-B41-002',
++};
++const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
++const INBOUND_HEADERS = [
++  '序号',
++  '船号',
++  '工程号',
++  '物料编码',
++  '品名',
++  '图号',
++  '图名',
++  '件数',
++  '送货单号',
++  'PO号',
++  '单位',
++  '型号规格',
++  '托盘后缀',
++];
++
++const LABEL_FILES = {
++  '1-1': path.resolve(__dirname, '../fixtures/label-H415E5CF-1-1.png'),
++  '1-2': path.resolve(__dirname, '../fixtures/label-H415E5CF-1-2.png'),
++};
++
++const CRC_TABLE = (() => {
++  const table = new Uint32Array(256);
++  for (let n = 0; n < 256; n += 1) {
++    let c = n;
++    for (let k = 0; k < 8; k += 1) {
++      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
++    }
++    table[n] = c >>> 0;
++  }
++  return table;
++})();
++
++function crc32(buffer) {
++  let crc = 0xffffffff;
++  for (let i = 0; i < buffer.length; i += 1) {
++    crc = CRC_TABLE[(crc ^ buffer[i]) & 0xff] ^ (crc >>> 8);
++  }
++  return (crc ^ 0xffffffff) >>> 0;
++}
++
++function zipBuffer(entries) {
++  const localParts = [];
++  const centralParts = [];
++  let offset = 0;
++  for (const { name, content } of entries) {
++    const nameBytes = Buffer.from(name, 'utf8');
++    const data = Buffer.from(content, 'utf8');
++    const compressed = deflateRawSync(data);
++    const crc = crc32(data);
++
++    const local = Buffer.alloc(30);
++    local.writeUInt32LE(0x04034b50, 0);
++    local.writeUInt16LE(20, 4);
++    local.writeUInt16LE(0x0800, 6);
++    local.writeUInt16LE(8, 8);
++    local.writeUInt32LE(crc, 14);
++    local.writeUInt32LE(compressed.length, 18);
++    local.writeUInt32LE(data.length, 22);
++    local.writeUInt16LE(nameBytes.length, 26);
++    localParts.push(local, nameBytes, compressed);
++
++    const central = Buffer.alloc(46);
++    central.writeUInt32LE(0x02014b50, 0);
++    central.writeUInt16LE(20, 4);
++    central.writeUInt16LE(20, 6);
++    central.writeUInt16LE(0x0800, 8);
++    central.writeUInt16LE(8, 10);
++    central.writeUInt32LE(crc, 16);
++    central.writeUInt32LE(compressed.length, 20);
++    central.writeUInt32LE(data.length, 24);
++    central.writeUInt16LE(nameBytes.length, 28);
++    central.writeUInt32LE(offset, 42);
++    centralParts.push(central, nameBytes);
++
++    offset += local.length + nameBytes.length + compressed.length;
++  }
++  const centralDirectory = Buffer.concat(centralParts);
++  const eocd = Buffer.alloc(22);
++  eocd.writeUInt32LE(0x06054b50, 0);
++  eocd.writeUInt16LE(entries.length, 8);
++  eocd.writeUInt16LE(entries.length, 10);
++  eocd.writeUInt32LE(centralDirectory.length, 12);
++  eocd.writeUInt32LE(offset, 16);
++  return Buffer.concat([...localParts, centralDirectory, eocd]);
++}
++
++function escapeXml(value) {
++  return String(value)
++    .replaceAll('&', '&amp;')
++    .replaceAll('<', '&lt;')
++    .replaceAll('>', '&gt;')
++    .replaceAll('"', '&quot;');
++}
++
++function columnName(index) {
++  let value = index + 1;
++  let name = '';
++  while (value > 0) {
++    const remainder = (value - 1) % 26;
++    name = String.fromCharCode(65 + remainder) + name;
++    value = Math.floor((value - 1) / 26);
++  }
++  return name;
++}
++
++function buildInboundXlsx(rows, sheetName = 'M128两托夹具') {
++  const sheetRows = rows.map((row, rowIndex) => {
++    const cells = row.map((value, columnIndex) => {
++      const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
++      if (typeof value === 'number') {
++        return `<c r="${ref}"><v>${value}</v></c>`;
++      }
++      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value ?? '')}</t></is></c>`;
++    });
++    return `<row r="${rowIndex + 1}">${cells.join('')}</row>`;
++  }).join('');
++
++  const width = rows.reduce((max, row) => Math.max(max, row.length), 1);
++  const dimension = `A1:${columnName(width - 1)}${Math.max(rows.length, 1)}`;
++  const entries = [
++    {
++      name: '[Content_Types].xml',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
++        + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
++        + '<Default Extension="xml" ContentType="application/xml"/>'
++        + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
++        + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
++        + '</Types>',
++    },
++    {
++      name: '_rels/.rels',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
++        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
++        + '</Relationships>',
++    },
++    {
++      name: 'xl/workbook.xml',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
++        + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
++        + `<sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets>`
++        + '</workbook>',
++    },
++    {
++      name: 'xl/_rels/workbook.xml.rels',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
++        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
++        + '</Relationships>',
++    },
++    {
++      name: 'xl/worksheets/sheet1.xml',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
++        + `<dimension ref="${dimension}"/>`
++        + `<sheetData>${sheetRows}</sheetData>`
++        + '</worksheet>',
++    },
++  ];
++  return zipBuffer(entries);
++}
++
++function fixtureToken() {
++  return `M128-${Date.now().toString(36).toUpperCase()}-${Math.random()
++    .toString(36)
++    .slice(2, 7)
++    .toUpperCase()}`;
++}
++
++async function loadPrerequisites(api) {
++  const bindingQuery = new URLSearchParams({
++    ship_no: SHIP_NO,
++    active_only: 'true',
++  });
++  const bindings = await api.get(`/shipyard/bindings?${bindingQuery.toString()}`);
++  const binding = (bindings.bindings || []).find(
++    (row) => row.status === 'ACTIVE'
++      && (!row.engineering_no || row.engineering_no === ENGINEERING_NO)
++      && (!row.production_drawing_no
++        || row.production_drawing_no === PRODUCTION_DRAWING_NO),
++  );
++  if (!binding) {
++    throw new Error(
++      `两托夹具前置失败：${SHIP_NO} 没有与 ${ENGINEERING_NO}/${PRODUCTION_DRAWING_NO}`
++      + ' 兼容的 ACTIVE 船号绑定，未创建夹具',
++    );
++  }
++
++  const mappingQuery = new URLSearchParams({
++    warehouse_id: String(WAREHOUSE_ID),
++    ship_no: SHIP_NO,
++    active_only: 'true',
++  });
++  const mappings = await api.get(`/shipyard/zone-mappings?${mappingQuery.toString()}`);
++  const mapping = (mappings.mappings || []).find(
++    (row) => row.status === 'ACTIVE' && row.is_primary !== false,
++  );
++  if (!mapping || mapping.bin_id == null) {
++    throw new Error(
++      `两托夹具前置失败：${SHIP_NO} 没有 ACTIVE 主区域映射，未创建夹具`,
++    );
++  }
++  return { binding, binId: Number(mapping.bin_id) };
++}
++
++async function createTwoPalletStockTicket(api, { labelFiles = LABEL_FILES } = {}) {
++  const { binding, binId } = await loadPrerequisites(api);
++  const token = fixtureToken();
++  const manifestNo = `MINI-${token}`;
++  const deliveryNoteNo = `DN-${token}`;
++  const poNo = `PO-${token}`;
++  const engineeringNo = binding.engineering_no || ENGINEERING_NO;
++  const productionDrawingNo = binding.production_drawing_no || PRODUCTION_DRAWING_NO;
++  const manufacturerName = binding.manufacturer_name || MANUFACTURER_NAME;
++  const row = [
++    1,
++    SHIP_NO,
++    engineeringNo,
++    MATERIAL_CODE,
++    ITEM_NAME,
++    productionDrawingNo,
++    ITEM_NAME,
++    DECLARED_QUANTITY,
++    deliveryNoteNo,
++    poNo,
++    '件',
++    ITEM_SPEC,
++    PALLET_SUFFIXES.join(','),
++  ];
++
++  const preview = await api.upload(
++    '/shipyard/inbound/manifests/preview',
++    {
++      warehouse_id: WAREHOUSE_ID,
++      manifest_no: manifestNo,
++      manufacturer_name: manufacturerName,
++    },
++    {
++      name: `${token}.xlsx`,
++      mimeType: XLSX_MIME,
++      buffer: buildInboundXlsx([INBOUND_HEADERS, row]),
++    },
++  );
++  const manifestId = preview.manifest?.manifest_id;
++  if (!manifestId) {
++    throw new Error(`两托夹具预览失败：响应没有 manifest_id（${manifestNo}）`);
++  }
++  await api.post(`/shipyard/inbound/manifests/${manifestId}/confirm`, {});
++
++  const detail = await api.getManifest(manifestId);
++  const line = (detail.lines || []).find(
++    (item) => item.material_code === MATERIAL_CODE,
++  );
++  const ticket = line
++    ? (detail.tickets || []).find((item) => item.inbound_line_id === line.line_id)
++    : null;
++  if (!line || !ticket) {
++    throw new Error(`两托夹具确认后没有生成 ${MATERIAL_CODE} 的票货（${manifestNo}）`);
++  }
++
++  const batchPayload = await api.post('/shipyard/inbound/receipt-batches', {
++    warehouse_id: WAREHOUSE_ID,
++    manifest_id: manifestId,
++    delivery_note_no: deliveryNoteNo,
++    arrival_date: new Date().toISOString().slice(0, 10),
++  });
++  const batchId = batchPayload.batch?.batch_id;
++  if (!batchId) {
++    throw new Error(`两托夹具创建入库批次失败：响应没有 batch_id（${manifestNo}）`);
++  }
++
++  for (const suffix of PALLET_SUFFIXES) {
++    const labelPath = labelFiles[suffix];
++    if (!labelPath || !fs.existsSync(labelPath)) {
++      throw new Error(`两托夹具缺少吊牌图片：${suffix} (${labelPath || '未配置'})`);
++    }
++    const scanPayload = await api.upload(
++      `/shipyard/inbound/receipt-batches/${batchId}/scan-pallets`,
++      {
++        actual_quantity: String(PER_PALLET_QUANTITY),
++        quality_status: 'QUALIFIED',
++        tag_suffix: suffix,
++        physical_bin_id: String(binId),
++      },
++      {
++        name: `${token}-${suffix}.png`,
++        mimeType: 'image/png',
++        buffer: fs.readFileSync(labelPath),
++      },
++    );
++    const scan = scanPayload.scan_pallet;
++    const scanId = scan?.scan_id;
++    if (!scanId) {
++      throw new Error(`两托夹具上传扫描托盘失败：响应没有 scan_id（${suffix}）`);
++    }
++    const fields = scan.recognition_fields || {};
++    if (
++      fields.batch_no !== 'H415E5CF-BATCH-1'
++      || fields.factory_pallet_no !== EXPECTED_FACTORY_PALLETS[suffix]
++    ) {
++      throw new Error(
++        `两托夹具扫描托盘 ${suffix} 的真实 OCR 字段不符合吊牌夹具：`
++        + `status=${scan.recognition_status}, error=${JSON.stringify(scan.recognition_error || null)}, `
++        + `fields=${JSON.stringify(fields)}`,
++      );
++    }
++    await api.put(
++      `/shipyard/inbound/receipt-batches/${batchId}/scan-pallets/${scanId}/assignment`,
++      {
++        allocation_type: 'NORMAL',
++        ticket_id: ticket.ticket_id,
++        quality_status: 'QUALIFIED',
++        actual_quantity: PER_PALLET_QUANTITY,
++        physical_bin_id: binId,
++      },
++    );
++  }
++
++  await api.post(`/shipyard/inbound/receipt-batches/${batchId}/finalize`, {});
++
++  const finalized = await api.getTicket(ticket.ticket_id);
++  const expectedSuffixes = [...(finalized.expected_tag_suffixes || [])].sort();
++  const actualSuffixes = [...PALLET_SUFFIXES].sort();
++  if (finalized.status !== 'IN_STOCK') {
++    throw new Error(`两托夹具入账后票状态应为 IN_STOCK，实际为 ${finalized.status}`);
++  }
++  if (Number(finalized.on_hand_quantity) !== DECLARED_QUANTITY) {
++    throw new Error(
++      `两托夹具入账后数量应为 ${DECLARED_QUANTITY}，实际为 ${finalized.on_hand_quantity}`,
++    );
++  }
++  if (Number(finalized.pallet_count) !== PALLET_SUFFIXES.length) {
++    throw new Error(
++      `两托夹具应有 ${PALLET_SUFFIXES.length} 个托盘，实际为 ${finalized.pallet_count}`,
++    );
++  }
++  if (JSON.stringify(expectedSuffixes) !== JSON.stringify(actualSuffixes)) {
++    throw new Error(
++      `两托夹具预期后缀应为 ${actualSuffixes.join(',')}，实际为 ${expectedSuffixes.join(',')}`,
++    );
++  }
++  const pallets = finalized.pallets || [];
++  for (const suffix of PALLET_SUFFIXES) {
++    const pallet = pallets.find((item) => item.tag_suffix === suffix);
++    if (!pallet) {
++      throw new Error(`两托夹具缺少托盘 ${suffix}`);
++    }
++    if (pallet.batch_no !== 'H415E5CF-BATCH-1') {
++      throw new Error(
++        `两托夹具托盘 ${suffix} 的批次号应为 H415E5CF-BATCH-1，实际为 ${pallet.batch_no}`,
++      );
++    }
++    if (pallet.factory_pallet_no !== EXPECTED_FACTORY_PALLETS[suffix]) {
++      throw new Error(
++        `两托夹具托盘 ${suffix} 的托盘号应为 ${EXPECTED_FACTORY_PALLETS[suffix]}，`
++        + `实际为 ${pallet.factory_pallet_no}`,
++      );
++    }
++  }
++
++  return {
++    ticket: finalized,
++    manifestId,
++    manifestNo,
++    batchId,
++    binId,
++  };
++}
++
++module.exports = { createTwoPalletStockTicket };
+diff --git a/miniprogram/e2e/lib/stock-tickets.js b/miniprogram/e2e/lib/stock-tickets.js
+index 398f93f..52a466e 100644
+--- a/miniprogram/e2e/lib/stock-tickets.js
++++ b/miniprogram/e2e/lib/stock-tickets.js
+@@ -8,42 +8,33 @@ function isUsableStockTicket(ticket) {
+     && Number(ticket.on_hand_quantity) > 0;
+ }
+ 
+-async function selectStockTickets(api) {
++async function selectStockTicket(api, {
++  excludeTicketIds = [],
++  overrideEnv = 'E2E_STOCK_TICKET_2',
++} = {}) {
+   const data = await api.listTickets('IN_STOCK');
+   const items = Array.isArray(data.items) ? data.items : [];
+-  const usable = items.filter(isUsableStockTicket);
+-  const overrides = [process.env.E2E_STOCK_TICKET_1, process.env.E2E_STOCK_TICKET_2]
+-    .map((value) => String(value || '').trim())
+-    .filter(Boolean);
+-  const selected = [];
+-
+-  for (const ticketNo of overrides) {
+-    const ticket = usable.find((item) => item.ticket_no === ticketNo);
++  const excluded = new Set(excludeTicketIds);
++  const usable = items.filter(
++    (ticket) => isUsableStockTicket(ticket) && !excluded.has(ticket.ticket_id),
++  );
++  const override = String(process.env[overrideEnv] || '').trim();
++  if (override) {
++    const ticket = usable.find((item) => item.ticket_no === override);
+     if (!ticket) {
+       throw new Error(
+-        `E2E_STOCK_TICKET 指定的票 ${ticketNo} 不在可用 IN_STOCK 票中`
++        `${overrideEnv} 指定的票 ${override} 不在可用 IN_STOCK 票中`
+         + `（当前可用 ${usable.length} 张，列表共 ${items.length} 张）`,
+       );
+     }
+-    if (selected.some((item) => item.ticket_id === ticket.ticket_id)) {
+-      throw new Error(`E2E_STOCK_TICKET 指定的票重复：${ticketNo}`);
+-    }
+-    selected.push(ticket);
+-  }
+-
+-  for (const ticket of usable) {
+-    if (selected.length >= 2) break;
+-    if (!selected.some((item) => item.ticket_id === ticket.ticket_id)) {
+-      selected.push(ticket);
+-    }
++    return ticket;
+   }
+-
+-  if (selected.length < 2) {
++  if (usable.length < 1) {
+     throw new Error(
+-      `IN_STOCK 可用票不足 2 张：当前可用 ${usable.length} 张（列表共 ${items.length} 张）`,
++      `IN_STOCK 可用票不足 1 张：当前可用 ${usable.length} 张（列表共 ${items.length} 张）`,
+     );
+   }
+-  return selected.slice(0, 2);
++  return usable[0];
+ }
+ 
+-module.exports = { selectStockTickets };
++module.exports = { selectStockTicket };
+diff --git a/miniprogram/e2e/run.js b/miniprogram/e2e/run.js
+index 506c21a..dcb3c3b 100644
+--- a/miniprogram/e2e/run.js
++++ b/miniprogram/e2e/run.js
+@@ -4,7 +4,8 @@ const fs = require('node:fs');
+ const path = require('node:path');
+ const { ApiClient, sleep } = require('./lib/api');
+ const { Harness } = require('./lib/harness');
+-const { selectStockTickets } = require('./lib/stock-tickets');
++const { selectStockTicket } = require('./lib/stock-tickets');
++const { createTwoPalletStockTicket } = require('./lib/inbound-fixture');
+ 
+ const FIXTURES = path.resolve(__dirname, 'fixtures');
+ const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/115');
+@@ -117,7 +118,11 @@ async function main() {
+   const ctx = withUi(h, admin, evidence);
+ 
+   try {
+-    const [outboundTicketA, outboundTicketB] = await selectStockTickets(admin);
++    const twoPalletFixture = await createTwoPalletStockTicket(admin);
++    const outboundTicketA = twoPalletFixture.ticket;
++    const outboundTicketB = await selectStockTicket(admin, {
++      excludeTicketIds: [outboundTicketA.ticket_id],
++    });
+     const orderA = await admin.createOutboundOrderForTicket(outboundTicketA.ticket_id);
+     const orderB = await admin.createOutboundOrderForTicket(outboundTicketB.ticket_id);
+     const shortageOrder = await admin.createShortageOrder();
+@@ -128,6 +133,9 @@ async function main() {
+         taskId: orderA.taskId,
+         ticketId: outboundTicketA.ticket_id,
+         ticketNo: outboundTicketA.ticket_no,
++        fixtureManifestNo: twoPalletFixture.manifestNo,
++        fixtureBatchId: twoPalletFixture.batchId,
++        fixtureBinId: twoPalletFixture.binId,
+       },
+       outboundB: {
+         orderId: orderB.orderId,
+diff --git a/miniprogram/e2e/videos.js b/miniprogram/e2e/videos.js
+index baa7807..d7ae6ef 100644
+--- a/miniprogram/e2e/videos.js
++++ b/miniprogram/e2e/videos.js
+@@ -5,7 +5,8 @@ const path = require('node:path');
+ const { spawn, execFileSync } = require('node:child_process');
+ const { ApiClient, sleep } = require('./lib/api');
+ const { Harness } = require('./lib/harness');
+-const { selectStockTickets } = require('./lib/stock-tickets');
++const { selectStockTicket } = require('./lib/stock-tickets');
++const { createTwoPalletStockTicket } = require('./lib/inbound-fixture');
+ 
+ const FIXTURES = path.resolve(__dirname, 'fixtures');
+ const VIDEO_DIR = path.resolve(__dirname, '../../.run/demo-videos');
+@@ -186,7 +187,11 @@ async function main() {
+   }
+ 
+   try {
+-    const [outboundTicketA, outboundTicketB] = await selectStockTickets(api);
++    const twoPalletFixture = await createTwoPalletStockTicket(api);
++    const outboundTicketA = twoPalletFixture.ticket;
++    const outboundTicketB = await selectStockTicket(api, {
++      excludeTicketIds: [outboundTicketA.ticket_id],
++    });
+     const orderA = await api.createOutboundOrderForTicket(outboundTicketA.ticket_id);
+     const orderB = await api.createOutboundOrderForTicket(outboundTicketB.ticket_id);
+     h.log('fixtures', {
+@@ -195,6 +200,7 @@ async function main() {
+         orderNo: orderA.orderNo,
+         taskId: orderA.taskId,
+         ticketNo: outboundTicketA.ticket_no,
++        fixtureManifestNo: twoPalletFixture.manifestNo,
+       },
+       outboundB: {
+         orderId: orderB.orderId,

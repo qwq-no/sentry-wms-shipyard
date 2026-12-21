@@ -1,0 +1,6 @@
+M128 官方 mini E2E 执行摘要
+尝试1（128-e2e-attempt1.log）：node exit=1，restore exit=0；两托夹具在最终核对时发现托盘 batch_no=null。
+尝试2（128-e2e.log）：node exit=1，restore exit=0；入口增加真实 OCR 字段校验后，明确报出 recognition_status=FAILED、fields={}。
+外部诊断（128-ocr-diagnostic.txt）：百度 OCR HTTP 200，error_code=17，error_msg="Open api daily request limit reached"。
+数据库：两次备份均在运行前 pg_dump，运行后 pg_restore；13 项关键表计数与运行前完全一致。
+结论：代码与静态/单测验证完成，官方 E2E 受外部 OCR 日配额阻断，未达验收；等待配额重置或可用凭据后复跑。

@@ -1,0 +1,13 @@
+{
+  "startedAt": "2026-12-21T03:47:06.827Z",
+  "apiBase": "http://127.0.0.1:5000/api",
+  "fixtures": {},
+  "ocrCalls": 0,
+  "cases": [],
+  "warnings": [],
+  "finishedAt": "2026-12-21T03:47:07.788Z",
+  "status": "FAIL",
+  "error": "两托夹具扫描托盘 1-1 的真实 OCR 字段不符合吊牌夹具：status=FAILED, error={\"code\":\"ocr_provider_error\",\"message\":\"吊牌 OCR 识别失败\"}, fields={}",
+  "consoleErrors": [],
+  "exceptions": []
+}

@@ -1,0 +1,5 @@
+node --check miniprogram/e2e/run.js: OK
+node --check miniprogram/e2e/videos.js: OK
+node --check miniprogram/e2e/lib/api.js: OK
+node --check miniprogram/e2e/lib/inbound-fixture.js: OK
+node --check miniprogram/e2e/lib/stock-tickets.js: OK

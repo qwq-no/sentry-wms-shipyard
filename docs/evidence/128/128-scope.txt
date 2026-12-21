@@ -1,0 +1,11 @@
+任务：128-M-mini-e2e-two-pallet-fixture
+范围：miniprogram/e2e/** 与 docs/evidence/128/
+实现：新增 e2e/lib/inbound-fixture.js，用公开 HTTP API 自建 H415E5CF 两托票（MAT-B41-EVID、数量4、托盘后缀1-1/1-2、真实吊牌 PNG 入账）作为 outboundA；outboundB 改为从 IN_STOCK 动态选取一张并排除 A，支持 E2E_STOCK_TICKET_2 覆盖；E2E API 客户端补充 multipart/PUT 能力；README 更新。
+边界：未改产品页面/接口封装/后端/迁移/管理端/种子/基础绑定与映射/run.ps1 备份还原逻辑；未改 STATUS.md、台账、任务书。M01-M08 页面与断言未改。
+验证：node --test tests 104/104 通过；5 个 E2E 脚本 node --check 通过；选票函数默认/排除/覆盖/非法覆盖/不足分支检查通过。
+E2E：按任务书运行官方 run.ps1 两次，两次均 node exit=1、restore exit=0 且备份/还原 13 项计数一致。两次都停在本批两托夹具初始化，尚未进入 M01；未伪造通过，未生成最终截图。
+阻断：百度 OCR 返回 error_code=17（Open api daily request limit reached）；扫描托盘 recognition_status=FAILED、fields={}，无法取得吊牌批次号/托盘号，夹具按任务要求明确报错而非跳过。已确认容器 OCR 凭据存在、网络到 aip.baidubce.com:443 正常。
+未决：需重置/提升百度 OCR 日配额或提供可用 OCR 凭据后，重跑 miniprogram/e2e/run.ps1；不得改种子、产品代码、基础配置或用 mock 降级真实 OCR。
+提交后工作树（本批路径，证据提交前）：
+?? docs/evidence/128/
+已生成临时 docs/evidence/115/115-run.* 已从工作区移除，未提交；失败结果摘要另存 128-e2e-result.json。
