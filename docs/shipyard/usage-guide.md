@@ -6,6 +6,8 @@
 > [部署说明](../deployment.md)、[生产监控与备份](production-operations.md)、
 > [上线前检查清单](prelaunch-checklist.md)。本手册不代替上线验收。
 
+[下载 Word 版：船厂仓储系统使用手册.docx](船厂仓储系统使用手册.docx)
+
 ## 1. 先看全流程
 
 ### 1.1 两端界面

@@ -1,7 +1,8 @@
 # Deployment Guide
 
-> 业务操作、管理员初始化和两段式流程见 [船厂使用手册](shipyard/usage-guide.md)；
-> 上线前必须完成的外部/安全/恢复项见 [上线前检查清单](shipyard/prelaunch-checklist.md)。
+> 业务操作、管理员初始化和两段式流程见 [船厂使用手册（Word）](shipyard/船厂仓储系统使用手册.docx)
+> （Markdown 源：[usage-guide.md](shipyard/usage-guide.md)）；上线前必须完成的外部/安全/恢复项见
+> [上线前检查清单](shipyard/prelaunch-checklist.md)。
 
 ## Development (Docker Compose)
 

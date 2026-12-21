@@ -3,8 +3,10 @@
 面向船厂托盘配件仓的收货、在库和正式出库系统，由 Sentry WMS 的认证、权限、
 审计和 PostgreSQL 事务底座演进而来。
 
-开发、维护和业务规则交接见[项目交接说明](HANDOFF.md)。日常使用、本地体验和部署前必改配置见
-[使用手册](docs/shipyard/usage-guide.md)。
+开发、维护和业务规则交接见[项目交接说明](HANDOFF.md)。日常使用见
+[船厂仓储系统使用手册（Word）](docs/shipyard/船厂仓储系统使用手册.docx)；部署前检查见
+[部署说明](docs/deployment.md)，手工维护的 Markdown 源文件见
+[usage-guide.md](docs/shipyard/usage-guide.md)。
 
 ## 业务范围
 
