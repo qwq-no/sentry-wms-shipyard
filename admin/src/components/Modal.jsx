@@ -11,15 +11,33 @@ import { useTranslation } from 'react-i18next';
 // not take its parent down with it.
 const openModals = [];
 
-export default function Modal({ title, onClose, children, footer, size, onBack, backLabel }) {
+export default function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  size,
+  onBack,
+  backLabel,
+  disableClose = false,
+}) {
   const { t } = useTranslation();
   const titleId = useId();
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const disableCloseRef = useRef(disableClose);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    disableCloseRef.current = disableClose;
+  }, [disableClose]);
+
+  function requestClose() {
+    if (!disableCloseRef.current) onClose?.();
+  }
 
   useEffect(() => {
     dialogRef.current?.focus({ preventScroll: true });
@@ -37,6 +55,7 @@ export default function Modal({ title, onClose, children, footer, size, onBack, 
     function handleKeyDown(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (openModals[openModals.length - 1] !== titleId) return;
+      if (disableCloseRef.current) return;
       const close = onCloseRef.current;
       if (!close) return;
       event.preventDefault();
@@ -52,7 +71,7 @@ export default function Modal({ title, onClose, children, footer, size, onBack, 
     ? t('common.backTo', { target: backLabel })
     : t('common.back');
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={requestClose}>
       <div
         className={className}
         ref={dialogRef}
@@ -79,11 +98,11 @@ export default function Modal({ title, onClose, children, footer, size, onBack, 
           <button
             type="button"
             className="modal-close"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label={typeof title === 'string'
               ? `${t('common.close')} ${title}`
               : t('common.close')}
-            disabled={!onClose}
+            disabled={!onClose || disableClose}
           >
             &times;
           </button>

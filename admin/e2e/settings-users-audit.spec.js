@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { ACCOUNTS, loginAs } from './fixtures.js';
 import { createApi } from './api.js';
@@ -15,6 +18,43 @@ import {
 // Every write goes through the real admin UI; createApi is only used to pick
 // fixtures, read rows back, and (for S05) seed enough audit rows to paginate.
 // The dev database is restored by tools/e2e_ui/run.ps1 after the run.
+
+const EVIDENCE_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../docs/evidence/126',
+);
+
+async function collectLayoutMetrics(page, targetSelector = null) {
+  return page.evaluate((selector) => {
+    const doc = document.documentElement;
+    const target = selector ? document.querySelector(selector) : null;
+    const regions = Array.from(document.querySelectorAll([
+      '.settings-section .table-wrap',
+      '.modal-body',
+      '.shipyard-settings-modal-form',
+    ].join(','))).map((element) => ({
+      className: element.className,
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      docScrollWidth: doc.scrollWidth,
+      docClientWidth: doc.clientWidth,
+      bodyScrollWidth: document.body.scrollWidth,
+      horizontalOverflow: doc.scrollWidth > doc.clientWidth + 1,
+      target: target
+        ? {
+            clientWidth: target.clientWidth,
+            scrollWidth: target.scrollWidth,
+            clientHeight: target.clientHeight,
+            scrollHeight: target.scrollHeight,
+          }
+        : null,
+      regions,
+    };
+  }, targetSelector);
+}
 
 async function bindingsFor(api, shipNo, activeOnly) {
   const query = new URLSearchParams({
@@ -61,13 +101,20 @@ test('S01 船号绑定：新建、编辑、启停与重复冲突提示', async (
     const drawingNo = `DWG-${suffix}`;
     const manufacturer = `船厂-${suffix}`;
 
-    await wrappedField(section, '船号').fill(shipNo);
-    await wrappedField(section, '工程号').fill(engineeringNo);
-    await wrappedField(section, '制作图编号').fill(drawingNo);
-    await wrappedField(section, '厂家').fill(manufacturer);
+    await expect(section.locator('.shipyard-settings-form')).toHaveCount(0);
     await section
       .getByRole('button', { name: '新增绑定', exact: true })
       .click();
+    let modal = modalByTitle(page, '新增绑定');
+    await expect(modal).toBeVisible();
+    await wrappedField(modal, '船号').fill(shipNo);
+    await wrappedField(modal, '工程号').fill(engineeringNo);
+    await wrappedField(modal, '制作图编号').fill(drawingNo);
+    await wrappedField(modal, '厂家').fill(manufacturer);
+    await modal
+      .getByRole('button', { name: '新增绑定', exact: true })
+      .click();
+    await expect(modal).toHaveCount(0);
     await expect(page.locator('.shipyard-notice')).toContainText(
       '船号绑定已创建',
     );
@@ -88,28 +135,41 @@ test('S01 船号绑定：新建、编辑、启停与重复冲突提示', async (
     });
 
     // Re-submitting the same active binding overlaps the active window and
-    // must surface the backend conflict message in the page notice.
-    await wrappedField(section, '船号').fill(shipNo);
-    await wrappedField(section, '工程号').fill(engineeringNo);
-    await wrappedField(section, '制作图编号').fill(drawingNo);
-    await wrappedField(section, '厂家').fill(manufacturer);
+    // must surface the backend conflict inside the modal without closing it.
     await section
       .getByRole('button', { name: '新增绑定', exact: true })
       .click();
-    await expect(page.locator('.shipyard-notice-error')).toContainText(
+    modal = modalByTitle(page, '新增绑定');
+    await expect(modal).toBeVisible();
+    await wrappedField(modal, '船号').fill(shipNo);
+    await wrappedField(modal, '工程号').fill(engineeringNo);
+    await wrappedField(modal, '制作图编号').fill(drawingNo);
+    await wrappedField(modal, '厂家').fill(manufacturer);
+    await modal
+      .getByRole('button', { name: '新增绑定', exact: true })
+      .click();
+    await expect(modal.locator('.form-error')).toContainText(
       '配置与现有生效区间或唯一规则冲突',
     );
+    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
+    await expect(page.locator('.shipyard-notice-error')).toHaveCount(0);
+    await expect(modal).toBeVisible();
+    await modal.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(modal).toHaveCount(0);
     await expect(
       section.locator('tbody tr').filter({ hasText: shipNo }),
     ).toHaveCount(1);
 
-    const updatedManufacturer = `${manufacturer}-更新`;
+    const updatedManufacturer = `${manufacturer}-${'超长厂家名称'.repeat(8)}`;
     await row.getByRole('button', { name: '编辑', exact: true }).click();
-    await expect(wrappedField(section, '船号')).toHaveValue(shipNo);
-    await wrappedField(section, '厂家').fill(updatedManufacturer);
-    await section
+    modal = modalByTitle(page, '编辑绑定');
+    await expect(modal).toBeVisible();
+    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
+    await wrappedField(modal, '厂家').fill(updatedManufacturer);
+    await modal
       .getByRole('button', { name: '保存修改', exact: true })
       .click();
+    await expect(modal).toHaveCount(0);
     await expect(page.locator('.shipyard-notice')).toContainText(
       '船号绑定已更新',
     );
@@ -119,6 +179,59 @@ test('S01 船号绑定：新建、编辑、启停与重复冲突提示', async (
       activeAfterEdit.find((binding) => binding.binding_id === created.binding_id)
         ?.manufacturer_name,
     ).toBe(updatedManufacturer);
+
+    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+    const layoutMeasurements = [];
+    for (const size of [
+      { label: '1440x900', width: 1440, height: 900 },
+      { label: '1280x800', width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const listMetrics = await collectLayoutMetrics(page);
+      expect(listMetrics.horizontalOverflow).toBe(false);
+      expect(
+        listMetrics.regions.every(
+          (region) => region.scrollWidth <= region.clientWidth + 1,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: path.join(EVIDENCE_DIR, `126-list-${size.label}.png`),
+      });
+
+      await row.getByRole('button', { name: '编辑', exact: true }).click();
+      modal = modalByTitle(page, '编辑绑定');
+      await expect(modal).toBeVisible();
+      const modalMetrics = await collectLayoutMetrics(page, '.modal');
+      expect(modalMetrics.horizontalOverflow).toBe(false);
+      expect(modalMetrics.target.scrollWidth).toBeLessThanOrEqual(
+        modalMetrics.target.clientWidth + 1,
+      );
+      expect(
+        modalMetrics.regions.every(
+          (region) => region.scrollWidth <= region.clientWidth + 1,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: path.join(EVIDENCE_DIR, `126-modal-${size.label}.png`),
+      });
+      await modal.getByRole('button', { name: '取消', exact: true }).click();
+      await expect(modal).toHaveCount(0);
+
+      layoutMeasurements.push({
+        viewport: size.label,
+        list: listMetrics,
+        modal: modalMetrics,
+      });
+    }
+    fs.writeFileSync(
+      path.join(EVIDENCE_DIR, '126-layout-metrics.json'),
+      `${JSON.stringify({
+        source: 'settings-users-audit.spec.js S01',
+        longManufacturer: updatedManufacturer,
+        measurements: layoutMeasurements,
+      }, null, 2)}\n`,
+    );
 
     await row.getByRole('button', { name: '停用', exact: true }).click();
     await expect(page.locator('.shipyard-notice')).toContainText('绑定已停用');
@@ -167,24 +280,31 @@ test('S02 库位映射：新建、编辑、主映射切换与启停', async ({ p
 
     const section = sectionByHeading(page, '区域 / 船号定置');
     await expect(section).toBeVisible();
-    const binSelect = wrappedField(section, '库位');
-    await expect(binSelect).toContainText(firstLocation.location_path);
-    await expect(binSelect).toContainText(secondLocation.location_path);
+    await expect(section.locator('.shipyard-settings-form')).toHaveCount(0);
 
     const suffix = uniqueSuffix();
     const shipNo = `E89-S02-${suffix.toUpperCase()}`;
 
     // A: primary mapping on the first bin.
+    await section
+      .getByRole('button', { name: '新增定置', exact: true })
+      .click();
+    let modal = modalByTitle(page, '新增定置');
+    await expect(modal).toBeVisible();
+    let binSelect = wrappedField(modal, '库位');
+    await expect(binSelect).toContainText(firstLocation.location_path);
+    await expect(binSelect).toContainText(secondLocation.location_path);
     await binSelect.selectOption(String(firstLocation.bin_id));
-    await wrappedField(section, '船号').fill(shipNo);
-    const primaryCheckbox = section.getByRole('checkbox', {
+    await wrappedField(modal, '船号').fill(shipNo);
+    let primaryCheckbox = modal.getByRole('checkbox', {
       name: '作为主区域',
       exact: true,
     });
     await expect(primaryCheckbox).toBeChecked();
-    await section
+    await modal
       .getByRole('button', { name: '新增定置', exact: true })
       .click();
+    await expect(modal).toHaveCount(0);
     await expect(page.locator('.shipyard-notice')).toContainText(
       '区域定置已创建',
     );
@@ -197,12 +317,23 @@ test('S02 库位映射：新建、编辑、主映射切换与启停', async ({ p
     await expect(rowA.getByText('是', { exact: true })).toBeVisible();
 
     // B: non-primary mapping on the second bin.
-    await binSelect.selectOption(String(secondLocation.bin_id));
-    await wrappedField(section, '船号').fill(shipNo);
-    await primaryCheckbox.uncheck();
     await section
       .getByRole('button', { name: '新增定置', exact: true })
       .click();
+    modal = modalByTitle(page, '新增定置');
+    await expect(modal).toBeVisible();
+    binSelect = wrappedField(modal, '库位');
+    await binSelect.selectOption(String(secondLocation.bin_id));
+    await wrappedField(modal, '船号').fill(shipNo);
+    primaryCheckbox = modal.getByRole('checkbox', {
+      name: '作为主区域',
+      exact: true,
+    });
+    await primaryCheckbox.uncheck();
+    await modal
+      .getByRole('button', { name: '新增定置', exact: true })
+      .click();
+    await expect(modal).toHaveCount(0);
     await expect(page.locator('.shipyard-notice')).toContainText(
       '区域定置已创建',
     );
@@ -237,24 +368,38 @@ test('S02 库位映射：新建、编辑、主映射切换与启停', async ({ p
     // Switch the primary flag: first demote A, then promote B (the database
     // only allows one active primary window per ship).
     await rowA.getByRole('button', { name: '编辑', exact: true }).click();
-    await expect(wrappedField(section, '船号')).toHaveValue(shipNo);
+    modal = modalByTitle(page, '编辑定置');
+    await expect(modal).toBeVisible();
+    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
+    primaryCheckbox = modal.getByRole('checkbox', {
+      name: '作为主区域',
+      exact: true,
+    });
     await expect(primaryCheckbox).toBeChecked();
     await primaryCheckbox.uncheck();
-    await section
+    await modal
       .getByRole('button', { name: '保存修改', exact: true })
       .click();
+    await expect(modal).toHaveCount(0);
     await expect(page.locator('.shipyard-notice')).toContainText(
       '区域定置已更新',
     );
     await expect(rowA.getByText('否', { exact: true })).toBeVisible();
 
     await rowB.getByRole('button', { name: '编辑', exact: true }).click();
-    await expect(wrappedField(section, '船号')).toHaveValue(shipNo);
+    modal = modalByTitle(page, '编辑定置');
+    await expect(modal).toBeVisible();
+    await expect(wrappedField(modal, '船号')).toHaveValue(shipNo);
+    primaryCheckbox = modal.getByRole('checkbox', {
+      name: '作为主区域',
+      exact: true,
+    });
     await expect(primaryCheckbox).not.toBeChecked();
     await primaryCheckbox.check();
-    await section
+    await modal
       .getByRole('button', { name: '保存修改', exact: true })
       .click();
+    await expect(modal).toHaveCount(0);
     await expect(page.locator('.shipyard-notice')).toContainText(
       '区域定置已更新',
     );

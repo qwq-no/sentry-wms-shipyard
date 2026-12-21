@@ -1916,19 +1916,13 @@ a {
   font-weight: 600;
 }
 
-.shipyard-settings-form {
+.shipyard-settings-modal-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  margin-bottom: 18px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
 }
 
-.shipyard-settings-form label {
+.shipyard-settings-modal-form label {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -1938,11 +1932,15 @@ a {
   font-weight: 600;
 }
 
-.shipyard-settings-form .shipyard-checkbox {
+.shipyard-settings-modal-form .shipyard-checkbox {
   flex-direction: row;
   align-items: center;
   min-height: 34px;
-  padding-bottom: 7px;
+}
+
+.shipyard-settings-modal-form .input {
+  width: 100%;
+  min-width: 0;
 }
 
 @media (max-width: 900px) {

@@ -3431,8 +3431,9 @@
     "actions": {
       "saveChanges": "保存修改",
       "createBinding": "新增绑定",
+      "editBinding": "编辑绑定",
       "createMapping": "新增定置",
-      "cancelEdit": "取消编辑",
+      "editMapping": "编辑定置",
       "activate": "启用",
       "deactivate": "停用"
     },
@@ -3451,7 +3452,7 @@
         "effectiveFrom": "生效时间",
         "status": "状态"
       },
-      "empty": "还没有船号绑定 → 在上方表单新增绑定。"
+      "empty": "还没有船号绑定 → 点击「新增绑定」新增。"
     },
     "mappings": {
       "title": "区域 / 船号定置",
@@ -3463,7 +3464,7 @@
         "effectiveFrom": "生效时间",
         "status": "状态"
       },
-      "empty": "还没有区域定置 → 在上方表单新增定置。",
+      "empty": "还没有区域定置 → 点击「新增定置」新增。",
       "yes": "是",
       "no": "否"
     }
