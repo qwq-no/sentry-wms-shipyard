@@ -4,7 +4,7 @@
 审计和 PostgreSQL 事务底座演进而来。
 
 开发、维护和业务规则交接见[项目交接说明](HANDOFF.md)。日常使用、本地体验和部署前必改配置见
-[使用说明](docs/shipyard/usage-guide.md)。
+[使用手册](docs/shipyard/usage-guide.md)。
 
 ## 业务范围
 
