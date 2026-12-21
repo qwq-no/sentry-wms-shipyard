@@ -26,12 +26,15 @@ class ApiClient {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const auth = this.token ? { Authorization: `Bearer ${this.token}` } : {};
-    const contentType = body === undefined ? {} : { 'content-type': 'application/json' };
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    const contentType = body === undefined || isFormData
+      ? {}
+      : { 'content-type': 'application/json' };
     try {
       const response = await fetch(url, {
         method,
         headers: { ...contentType, ...auth, ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : (isFormData ? body : JSON.stringify(body)),
         signal: controller.signal,
       });
       const text = await response.text();
@@ -76,6 +79,27 @@ class ApiClient {
     const response = await this.raw('POST', path, { body });
     if (!response.ok) {
       throw new Error(`POST ${path}: HTTP ${response.status} ${response.text.slice(0, 300)}`);
+    }
+    return response.data;
+  }
+
+  async put(path, body = {}) {
+    const response = await this.raw('PUT', path, { body });
+    if (!response.ok) {
+      throw new Error(`PUT ${path}: HTTP ${response.status} ${response.text.slice(0, 300)}`);
+    }
+    return response.data;
+  }
+
+  async upload(path, fields, file) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) {
+      form.append(key, String(value));
+    }
+    form.append('file', new Blob([file.buffer], { type: file.mimeType }), file.name);
+    const response = await this.raw('POST', path, { body: form });
+    if (!response.ok) {
+      throw new Error(`UPLOAD ${path}: HTTP ${response.status} ${response.text.slice(0, 300)}`);
     }
     return response.data;
   }

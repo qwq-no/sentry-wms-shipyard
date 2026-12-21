@@ -5,7 +5,8 @@ const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { ApiClient, sleep } = require('./lib/api');
 const { Harness } = require('./lib/harness');
-const { selectStockTickets } = require('./lib/stock-tickets');
+const { selectStockTicket } = require('./lib/stock-tickets');
+const { createTwoPalletStockTicket } = require('./lib/inbound-fixture');
 
 const FIXTURES = path.resolve(__dirname, 'fixtures');
 const VIDEO_DIR = path.resolve(__dirname, '../../.run/demo-videos');
@@ -186,7 +187,11 @@ async function main() {
   }
 
   try {
-    const [outboundTicketA, outboundTicketB] = await selectStockTickets(api);
+    const twoPalletFixture = await createTwoPalletStockTicket(api);
+    const outboundTicketA = twoPalletFixture.ticket;
+    const outboundTicketB = await selectStockTicket(api, {
+      excludeTicketIds: [outboundTicketA.ticket_id],
+    });
     const orderA = await api.createOutboundOrderForTicket(outboundTicketA.ticket_id);
     const orderB = await api.createOutboundOrderForTicket(outboundTicketB.ticket_id);
     h.log('fixtures', {
@@ -195,6 +200,7 @@ async function main() {
         orderNo: orderA.orderNo,
         taskId: orderA.taskId,
         ticketNo: outboundTicketA.ticket_no,
+        fixtureManifestNo: twoPalletFixture.manifestNo,
       },
       outboundB: {
         orderId: orderB.orderId,

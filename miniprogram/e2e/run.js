@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ApiClient, sleep } = require('./lib/api');
 const { Harness } = require('./lib/harness');
-const { selectStockTickets } = require('./lib/stock-tickets');
+const { selectStockTicket } = require('./lib/stock-tickets');
+const { createTwoPalletStockTicket } = require('./lib/inbound-fixture');
 
 const FIXTURES = path.resolve(__dirname, 'fixtures');
 const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/115');
@@ -117,7 +118,11 @@ async function main() {
   const ctx = withUi(h, admin, evidence);
 
   try {
-    const [outboundTicketA, outboundTicketB] = await selectStockTickets(admin);
+    const twoPalletFixture = await createTwoPalletStockTicket(admin);
+    const outboundTicketA = twoPalletFixture.ticket;
+    const outboundTicketB = await selectStockTicket(admin, {
+      excludeTicketIds: [outboundTicketA.ticket_id],
+    });
     const orderA = await admin.createOutboundOrderForTicket(outboundTicketA.ticket_id);
     const orderB = await admin.createOutboundOrderForTicket(outboundTicketB.ticket_id);
     const shortageOrder = await admin.createShortageOrder();
@@ -128,6 +133,9 @@ async function main() {
         taskId: orderA.taskId,
         ticketId: outboundTicketA.ticket_id,
         ticketNo: outboundTicketA.ticket_no,
+        fixtureManifestNo: twoPalletFixture.manifestNo,
+        fixtureBatchId: twoPalletFixture.batchId,
+        fixtureBinId: twoPalletFixture.binId,
       },
       outboundB: {
         orderId: orderB.orderId,
