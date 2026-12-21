@@ -3,19 +3,33 @@
 from __future__ import annotations
 
 import base64
+import io
 import os
 import re
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode
 
 import requests
+from PIL import Image, ImageOps
 
 from services.shipyard.errors import OcrProviderError, OcrUnavailableError
 
 BAIDU_OAUTH_URL = "https://aip.baidubce.com/oauth/2.0/token"
 BAIDU_OCR_URL = "https://aip.baidubce.com/rest/2.0/ocr/v1/accurate_basic"
+
+OCR_MAX_LONG_EDGE = 2048
+OCR_MIN_SHORT_EDGE = 15
+OCR_MAX_ENCODED_BYTES = 1_000_000
+_OCR_JPEG_QUALITIES = (85, 75, 65, 55, 45, 35)
+_OCR_SCALE_STEP = 0.8
+_BAIDU_OCR_OPTIONS = {
+    "language_type": "CHN_ENG",
+    "detect_direction": "true",
+    "probability": "true",
+}
 
 _TOKEN_LOCK = threading.Lock()
 _TOKEN_CACHE: dict[str, tuple[str, float]] = {}
@@ -212,18 +226,109 @@ def _baidu_access_token(*, force_refresh: bool = False) -> str:
         return token
 
 
+def _baidu_ocr_form(content: bytes) -> dict[str, str]:
+    return {
+        "image": base64.b64encode(content).decode("ascii"),
+        **_BAIDU_OCR_OPTIONS,
+    }
+
+
+def _encoded_payload_bytes(content: bytes) -> int:
+    return len(urlencode(_baidu_ocr_form(content)).encode("ascii"))
+
+
+def _ocr_dimensions(width: int, height: int, long_edge: int) -> tuple[int, int]:
+    if width >= height:
+        return long_edge, max(1, round(height * long_edge / width))
+    return max(1, round(width * long_edge / height)), long_edge
+
+
+def _ocr_rgb_image(image: Image.Image) -> Image.Image:
+    if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, (255, 255, 255))
+        background.paste(rgba, mask=rgba.getchannel("A"))
+        return background
+    return image.convert("RGB")
+
+
+def _encode_ocr_jpeg(image: Image.Image, quality: int) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=quality, optimize=False)
+    return buffer.getvalue()
+
+
+def prepare_ocr_image(content: bytes) -> bytes:
+    """Return a bounded JPEG copy of an upload for Baidu OCR.
+
+    The input bytes are never modified. The copy is EXIF-oriented, flattened
+    onto white, limited to ``OCR_MAX_LONG_EDGE`` and re-encoded until the
+    URL-encoded Baidu form payload fits ``OCR_MAX_ENCODED_BYTES``.
+    """
+
+    if not content:
+        raise OcrProviderError("OCR 图片内容为空", {"reason": "empty_image"})
+    try:
+        with Image.open(io.BytesIO(content)) as source:
+            source.load()
+            oriented = ImageOps.exif_transpose(source)
+            width, height = oriented.size
+            if min(width, height) < OCR_MIN_SHORT_EDGE:
+                raise OcrProviderError(
+                    "OCR 图片尺寸不满足识别要求",
+                    {"reason": "image_too_small", "width": width, "height": height},
+                )
+            rgb = _ocr_rgb_image(oriented)
+    except OcrProviderError:
+        raise
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
+        raise OcrProviderError("OCR 图片无法解码", {"reason": "invalid_image"}) from exc
+
+    width, height = rgb.size
+    long_edge = min(OCR_MAX_LONG_EDGE, max(width, height))
+    while True:
+        target_size = _ocr_dimensions(width, height, long_edge)
+        if min(target_size) < OCR_MIN_SHORT_EDGE:
+            raise OcrProviderError(
+                "OCR 图片尺寸不满足识别要求",
+                {
+                    "reason": "image_too_small",
+                    "width": target_size[0],
+                    "height": target_size[1],
+                },
+            )
+        prepared = (
+            rgb
+            if rgb.size == target_size
+            else rgb.resize(target_size, Image.Resampling.LANCZOS)
+        )
+        for quality in _OCR_JPEG_QUALITIES:
+            encoded = _encode_ocr_jpeg(prepared, quality)
+            if _encoded_payload_bytes(encoded) <= OCR_MAX_ENCODED_BYTES:
+                return encoded
+        next_long = int(long_edge * _OCR_SCALE_STEP)
+        if next_long >= long_edge:
+            next_long = long_edge - 1
+        if next_long < OCR_MIN_SHORT_EDGE:
+            raise OcrProviderError(
+                "OCR 图片压缩后仍超过大小限制",
+                {"reason": "image_too_large"},
+            )
+        long_edge = next_long
+
+
 def _baidu_ocr_request(content: bytes, token: str) -> tuple[int, dict[str, Any]]:
+    if _encoded_payload_bytes(content) > OCR_MAX_ENCODED_BYTES:
+        raise OcrProviderError(
+            "OCR 图片压缩后仍超过大小限制",
+            {"reason": "image_too_large"},
+        )
     try:
         # _timeout() always returns a finite positive value.
         response = requests.post(  # nosec B113
             BAIDU_OCR_URL,
             params={"access_token": token},
-            data={
-                "image": base64.b64encode(content).decode("ascii"),
-                "language_type": "CHN_ENG",
-                "detect_direction": "true",
-                "probability": "true",
-            },
+            data=_baidu_ocr_form(content),
             timeout=_timeout("SHIPYARD_OCR_TIMEOUT_S", 20),
         )
         payload = response.json()
@@ -236,10 +341,11 @@ def _baidu_ocr_request(content: bytes, token: str) -> tuple[int, dict[str, Any]]
 
 def _baidu_recognize(content: bytes) -> tuple[str, list[str], float | None]:
     token = _baidu_access_token()
-    status_code, payload = _baidu_ocr_request(content, token)
+    prepared = prepare_ocr_image(content)
+    status_code, payload = _baidu_ocr_request(prepared, token)
     if str(payload.get("error_code") or "") in {"110", "111"}:
         token = _baidu_access_token(force_refresh=True)
-        status_code, payload = _baidu_ocr_request(content, token)
+        status_code, payload = _baidu_ocr_request(prepared, token)
 
     if status_code != 200 or payload.get("error_code"):
         raise OcrProviderError(

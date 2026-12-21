@@ -1,9 +1,19 @@
 """Offline tests for public-cloud OCR parsing and provider errors."""
 
+import base64
+import io
+
 import pytest
+from PIL import Image
 
 from services.shipyard import label_ocr
 from services.shipyard.errors import OcrProviderError, OcrUnavailableError
+
+
+def _image_bytes(size=(40, 30), color=(220, 220, 220)):
+    buffer = io.BytesIO()
+    Image.new("RGB", size, color).save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def test_parse_label_text_supports_colons_spaces_next_line_and_suffix():
@@ -42,7 +52,7 @@ def test_ocr_without_credentials_is_reported_as_unavailable(monkeypatch):
     monkeypatch.delenv("BAIDU_OCR_SECRET_KEY", raising=False)
 
     with pytest.raises(OcrUnavailableError) as raised:
-        label_ocr.recognize_label_image(b"image")
+        label_ocr.recognize_label_image(_image_bytes())
 
     assert raised.value.code == "ocr_unavailable"
     assert raised.value.details["required_env"] == [
@@ -91,7 +101,8 @@ def test_baidu_provider_contract_is_normalized_without_network(monkeypatch):
     monkeypatch.setattr(label_ocr.requests, "post", fake_post)
     label_ocr._TOKEN_CACHE.clear()
 
-    result = label_ocr.recognize_label_image(b"image")
+    source = _image_bytes()
+    result = label_ocr.recognize_label_image(source)
 
     assert result.provider == "baidu"
     assert result.fields == {
@@ -102,7 +113,9 @@ def test_baidu_provider_contract_is_normalized_without_network(monkeypatch):
     assert result.confidence == 0.98
     assert len(calls) == 2
     assert calls[1][1]["params"]["access_token"] == "test-token"
-    assert calls[1][1]["data"]["image"] == "aW1hZ2U="
+    sent_image = calls[1][1]["data"]["image"]
+    assert sent_image != base64.b64encode(source).decode("ascii")
+    assert base64.b64decode(sent_image).startswith(b"\xff\xd8")
 
 
 def test_baidu_retries_once_after_an_expired_access_token(monkeypatch):
@@ -140,7 +153,7 @@ def test_baidu_retries_once_after_an_expired_access_token(monkeypatch):
     monkeypatch.setattr(label_ocr.requests, "post", fake_post)
     label_ocr._TOKEN_CACHE.clear()
 
-    result = label_ocr.recognize_label_image(b"image")
+    result = label_ocr.recognize_label_image(_image_bytes())
 
     assert result.fields["item_spec"] == "S-100"
     assert [call[0] for call in calls] == [
@@ -170,7 +183,7 @@ def test_baidu_timeout_is_reported_as_provider_error(monkeypatch):
     label_ocr._TOKEN_CACHE.clear()
 
     with pytest.raises(OcrProviderError) as raised:
-        label_ocr.recognize_label_image(b"image")
+        label_ocr.recognize_label_image(_image_bytes())
 
     assert raised.value.code == "ocr_provider_error"
     assert raised.value.message == "吊牌 OCR 服务暂时不可用"
