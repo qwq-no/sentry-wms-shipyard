@@ -1,0 +1,418 @@
+diff --git a/api/services/shipyard/label_ocr.py b/api/services/shipyard/label_ocr.py
+index 2e2b29c..5441949 100644
+--- a/api/services/shipyard/label_ocr.py
++++ b/api/services/shipyard/label_ocr.py
+@@ -3,20 +3,34 @@
+ from __future__ import annotations
+ 
+ import base64
++import io
+ import os
+ import re
+ import threading
+ import time
+ from dataclasses import dataclass
+ from typing import Any
++from urllib.parse import urlencode
+ 
+ import requests
++from PIL import Image, ImageOps
+ 
+ from services.shipyard.errors import OcrProviderError, OcrUnavailableError
+ 
+ BAIDU_OAUTH_URL = "https://aip.baidubce.com/oauth/2.0/token"
+ BAIDU_OCR_URL = "https://aip.baidubce.com/rest/2.0/ocr/v1/accurate_basic"
+ 
++OCR_MAX_LONG_EDGE = 2048
++OCR_MIN_SHORT_EDGE = 15
++OCR_MAX_ENCODED_BYTES = 1_000_000
++_OCR_JPEG_QUALITIES = (85, 75, 65, 55, 45, 35)
++_OCR_SCALE_STEP = 0.8
++_BAIDU_OCR_OPTIONS = {
++    "language_type": "CHN_ENG",
++    "detect_direction": "true",
++    "probability": "true",
++}
++
+ _TOKEN_LOCK = threading.Lock()
+ _TOKEN_CACHE: dict[str, tuple[str, float]] = {}
+ 
+@@ -212,18 +226,109 @@ def _baidu_access_token(*, force_refresh: bool = False) -> str:
+         return token
+ 
+ 
++def _baidu_ocr_form(content: bytes) -> dict[str, str]:
++    return {
++        "image": base64.b64encode(content).decode("ascii"),
++        **_BAIDU_OCR_OPTIONS,
++    }
++
++
++def _encoded_payload_bytes(content: bytes) -> int:
++    return len(urlencode(_baidu_ocr_form(content)).encode("ascii"))
++
++
++def _ocr_dimensions(width: int, height: int, long_edge: int) -> tuple[int, int]:
++    if width >= height:
++        return long_edge, max(1, round(height * long_edge / width))
++    return max(1, round(width * long_edge / height)), long_edge
++
++
++def _ocr_rgb_image(image: Image.Image) -> Image.Image:
++    if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
++        rgba = image.convert("RGBA")
++        background = Image.new("RGB", rgba.size, (255, 255, 255))
++        background.paste(rgba, mask=rgba.getchannel("A"))
++        return background
++    return image.convert("RGB")
++
++
++def _encode_ocr_jpeg(image: Image.Image, quality: int) -> bytes:
++    buffer = io.BytesIO()
++    image.save(buffer, format="JPEG", quality=quality, optimize=False)
++    return buffer.getvalue()
++
++
++def prepare_ocr_image(content: bytes) -> bytes:
++    """Return a bounded JPEG copy of an upload for Baidu OCR.
++
++    The input bytes are never modified. The copy is EXIF-oriented, flattened
++    onto white, limited to ``OCR_MAX_LONG_EDGE`` and re-encoded until the
++    URL-encoded Baidu form payload fits ``OCR_MAX_ENCODED_BYTES``.
++    """
++
++    if not content:
++        raise OcrProviderError("OCR 图片内容为空", {"reason": "empty_image"})
++    try:
++        with Image.open(io.BytesIO(content)) as source:
++            source.load()
++            oriented = ImageOps.exif_transpose(source)
++            width, height = oriented.size
++            if min(width, height) < OCR_MIN_SHORT_EDGE:
++                raise OcrProviderError(
++                    "OCR 图片尺寸不满足识别要求",
++                    {"reason": "image_too_small", "width": width, "height": height},
++                )
++            rgb = _ocr_rgb_image(oriented)
++    except OcrProviderError:
++        raise
++    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
++        raise OcrProviderError("OCR 图片无法解码", {"reason": "invalid_image"}) from exc
++
++    width, height = rgb.size
++    long_edge = min(OCR_MAX_LONG_EDGE, max(width, height))
++    while True:
++        target_size = _ocr_dimensions(width, height, long_edge)
++        if min(target_size) < OCR_MIN_SHORT_EDGE:
++            raise OcrProviderError(
++                "OCR 图片尺寸不满足识别要求",
++                {
++                    "reason": "image_too_small",
++                    "width": target_size[0],
++                    "height": target_size[1],
++                },
++            )
++        prepared = (
++            rgb
++            if rgb.size == target_size
++            else rgb.resize(target_size, Image.Resampling.LANCZOS)
++        )
++        for quality in _OCR_JPEG_QUALITIES:
++            encoded = _encode_ocr_jpeg(prepared, quality)
++            if _encoded_payload_bytes(encoded) <= OCR_MAX_ENCODED_BYTES:
++                return encoded
++        next_long = int(long_edge * _OCR_SCALE_STEP)
++        if next_long >= long_edge:
++            next_long = long_edge - 1
++        if next_long < OCR_MIN_SHORT_EDGE:
++            raise OcrProviderError(
++                "OCR 图片压缩后仍超过大小限制",
++                {"reason": "image_too_large"},
++            )
++        long_edge = next_long
++
++
+ def _baidu_ocr_request(content: bytes, token: str) -> tuple[int, dict[str, Any]]:
++    if _encoded_payload_bytes(content) > OCR_MAX_ENCODED_BYTES:
++        raise OcrProviderError(
++            "OCR 图片压缩后仍超过大小限制",
++            {"reason": "image_too_large"},
++        )
+     try:
+         # _timeout() always returns a finite positive value.
+         response = requests.post(  # nosec B113
+             BAIDU_OCR_URL,
+             params={"access_token": token},
+-            data={
+-                "image": base64.b64encode(content).decode("ascii"),
+-                "language_type": "CHN_ENG",
+-                "detect_direction": "true",
+-                "probability": "true",
+-            },
++            data=_baidu_ocr_form(content),
+             timeout=_timeout("SHIPYARD_OCR_TIMEOUT_S", 20),
+         )
+         payload = response.json()
+@@ -236,10 +341,11 @@ def _baidu_ocr_request(content: bytes, token: str) -> tuple[int, dict[str, Any]]
+ 
+ def _baidu_recognize(content: bytes) -> tuple[str, list[str], float | None]:
+     token = _baidu_access_token()
+-    status_code, payload = _baidu_ocr_request(content, token)
++    prepared = prepare_ocr_image(content)
++    status_code, payload = _baidu_ocr_request(prepared, token)
+     if str(payload.get("error_code") or "") in {"110", "111"}:
+         token = _baidu_access_token(force_refresh=True)
+-        status_code, payload = _baidu_ocr_request(content, token)
++        status_code, payload = _baidu_ocr_request(prepared, token)
+ 
+     if status_code != 200 or payload.get("error_code"):
+         raise OcrProviderError(
+diff --git a/api/tests/shipyard/test_label_ocr.py b/api/tests/shipyard/test_label_ocr.py
+index de9b2d9..f09e516 100644
+--- a/api/tests/shipyard/test_label_ocr.py
++++ b/api/tests/shipyard/test_label_ocr.py
+@@ -1,11 +1,21 @@
+ """Offline tests for public-cloud OCR parsing and provider errors."""
+ 
++import base64
++import io
++
+ import pytest
++from PIL import Image
+ 
+ from services.shipyard import label_ocr
+ from services.shipyard.errors import OcrProviderError, OcrUnavailableError
+ 
+ 
++def _image_bytes(size=(40, 30), color=(220, 220, 220)):
++    buffer = io.BytesIO()
++    Image.new("RGB", size, color).save(buffer, format="PNG")
++    return buffer.getvalue()
++
++
+ def test_parse_label_text_supports_colons_spaces_next_line_and_suffix():
+     fields = label_ocr.parse_label_text(
+         """
+@@ -42,7 +52,7 @@ def test_ocr_without_credentials_is_reported_as_unavailable(monkeypatch):
+     monkeypatch.delenv("BAIDU_OCR_SECRET_KEY", raising=False)
+ 
+     with pytest.raises(OcrUnavailableError) as raised:
+-        label_ocr.recognize_label_image(b"image")
++        label_ocr.recognize_label_image(_image_bytes())
+ 
+     assert raised.value.code == "ocr_unavailable"
+     assert raised.value.details["required_env"] == [
+@@ -91,7 +101,8 @@ def test_baidu_provider_contract_is_normalized_without_network(monkeypatch):
+     monkeypatch.setattr(label_ocr.requests, "post", fake_post)
+     label_ocr._TOKEN_CACHE.clear()
+ 
+-    result = label_ocr.recognize_label_image(b"image")
++    source = _image_bytes()
++    result = label_ocr.recognize_label_image(source)
+ 
+     assert result.provider == "baidu"
+     assert result.fields == {
+@@ -102,7 +113,9 @@ def test_baidu_provider_contract_is_normalized_without_network(monkeypatch):
+     assert result.confidence == 0.98
+     assert len(calls) == 2
+     assert calls[1][1]["params"]["access_token"] == "test-token"
+-    assert calls[1][1]["data"]["image"] == "aW1hZ2U="
++    sent_image = calls[1][1]["data"]["image"]
++    assert sent_image != base64.b64encode(source).decode("ascii")
++    assert base64.b64decode(sent_image).startswith(b"\xff\xd8")
+ 
+ 
+ def test_baidu_retries_once_after_an_expired_access_token(monkeypatch):
+@@ -140,7 +153,7 @@ def test_baidu_retries_once_after_an_expired_access_token(monkeypatch):
+     monkeypatch.setattr(label_ocr.requests, "post", fake_post)
+     label_ocr._TOKEN_CACHE.clear()
+ 
+-    result = label_ocr.recognize_label_image(b"image")
++    result = label_ocr.recognize_label_image(_image_bytes())
+ 
+     assert result.fields["item_spec"] == "S-100"
+     assert [call[0] for call in calls] == [
+@@ -170,7 +183,7 @@ def test_baidu_timeout_is_reported_as_provider_error(monkeypatch):
+     label_ocr._TOKEN_CACHE.clear()
+ 
+     with pytest.raises(OcrProviderError) as raised:
+-        label_ocr.recognize_label_image(b"image")
++        label_ocr.recognize_label_image(_image_bytes())
+ 
+     assert raised.value.code == "ocr_provider_error"
+     assert raised.value.message == "吊牌 OCR 服务暂时不可用"
+diff --git a/api/tests/shipyard/test_label_ocr_image_normalization.py b/api/tests/shipyard/test_label_ocr_image_normalization.py
+new file mode 100644
+index 0000000..e39ddc7
+--- /dev/null
++++ b/api/tests/shipyard/test_label_ocr_image_normalization.py
+@@ -0,0 +1,169 @@
++"""B129: OCR input image normalization with a mocked Baidu provider."""
++
++from __future__ import annotations
++
++import base64
++import io
++import random
++from urllib.parse import urlencode
++
++import pytest
++from PIL import Image
++
++from services.shipyard import label_ocr
++from services.shipyard.errors import OcrProviderError
++
++
++def _jpeg_from_image(image, *, quality=95, exif=None):
++    buffer = io.BytesIO()
++    kwargs = {"format": "JPEG", "quality": quality}
++    if exif is not None:
++        kwargs["exif"] = exif
++    image.save(buffer, **kwargs)
++    return buffer.getvalue()
++
++
++def _solid_jpeg(width, height, color=(210, 210, 210)):
++    return _jpeg_from_image(Image.new("RGB", (width, height), color))
++
++
++def _noise_jpeg(width, height, *, quality=95):
++    pixels = random.Random(0).randbytes(width * height * 3)
++    image = Image.frombytes("RGB", (width, height), pixels)
++    return _jpeg_from_image(image, quality=quality)
++
++
++def _install_fake_baidu(monkeypatch, words):
++    calls = []
++
++    class Response:
++        def __init__(self, status_code, payload):
++            self.status_code = status_code
++            self._payload = payload
++
++        def json(self):
++            return self._payload
++
++    def fake_post(url, **kwargs):
++        calls.append((url, kwargs))
++        if url == label_ocr.BAIDU_OAUTH_URL:
++            return Response(200, {"access_token": "test-token", "expires_in": 3600})
++        return Response(
++            200,
++            {"words_result": [{"words": word} for word in words]},
++        )
++
++    monkeypatch.setenv("BAIDU_OCR_API_KEY", "test-key")
++    monkeypatch.setenv("BAIDU_OCR_SECRET_KEY", "test-secret")
++    monkeypatch.setattr(label_ocr.requests, "post", fake_post)
++    return calls
++
++
++@pytest.fixture(autouse=True)
++def _clear_token_cache():
++    label_ocr._TOKEN_CACHE.clear()
++    yield
++    label_ocr._TOKEN_CACHE.clear()
++
++
++def test_large_high_pixel_image_is_scaled_before_provider_call(monkeypatch):
++    source = _noise_jpeg(3000, 2000)
++    original = bytes(source)
++    assert len(source) > label_ocr.OCR_MAX_ENCODED_BYTES
++    calls = _install_fake_baidu(
++        monkeypatch,
++        ["物料编码：MAT-001", "品名：船用支架", "托盘后缀：1-2"],
++    )
++
++    result = label_ocr.recognize_label_image(source)
++
++    assert source == original
++    sent_form = calls[1][1]["data"]
++    assert len(urlencode(sent_form).encode("ascii")) <= label_ocr.OCR_MAX_ENCODED_BYTES
++    sent = base64.b64decode(sent_form["image"])
++    assert sent != source
++    with Image.open(io.BytesIO(sent)) as sent_image:
++        assert sent_image.format == "JPEG"
++        assert sent_image.mode == "RGB"
++        assert max(sent_image.size) <= label_ocr.OCR_MAX_LONG_EDGE
++        assert min(sent_image.size) >= label_ocr.OCR_MIN_SHORT_EDGE
++    assert result.fields == {
++        "material_code": "MAT-001",
++        "item_name": "船用支架",
++        "tag_suffix": "1-2",
++    }
++
++
++def test_exif_orientation_is_corrected_before_provider_call(monkeypatch):
++    exif = Image.Exif()
++    exif[0x0112] = 6
++    source = _jpeg_from_image(
++        Image.new("RGB", (300, 120), (200, 30, 30)),
++        exif=exif,
++    )
++    calls = _install_fake_baidu(monkeypatch, ["物料编码：MAT-001"])
++
++    label_ocr.recognize_label_image(source)
++
++    sent = base64.b64decode(calls[1][1]["data"]["image"])
++    with Image.open(io.BytesIO(sent)) as sent_image:
++        assert sent_image.size == (120, 300)
++
++
++def test_transparent_png_is_flattened_onto_white(monkeypatch):
++    image = Image.new("RGBA", (80, 60), (255, 0, 0, 0))
++    buffer = io.BytesIO()
++    image.save(buffer, format="PNG")
++    calls = _install_fake_baidu(monkeypatch, ["物料编码：MAT-001"])
++
++    label_ocr.recognize_label_image(buffer.getvalue())
++
++    sent = base64.b64decode(calls[1][1]["data"]["image"])
++    with Image.open(io.BytesIO(sent)) as sent_image:
++        assert sent_image.mode == "RGB"
++        assert min(sent_image.getpixel((40, 30))) >= 245
++
++
++@pytest.mark.parametrize(
++    "content",
++    [
++        b"",
++        b"not-an-image",
++        _solid_jpeg(14, 100),
++        _solid_jpeg(100, 14),
++    ],
++)
++def test_invalid_or_too_small_image_fails_without_ocr_request(monkeypatch, content):
++    calls = _install_fake_baidu(monkeypatch, ["never"])
++
++    with pytest.raises(OcrProviderError) as raised:
++        label_ocr.recognize_label_image(content)
++
++    assert raised.value.code == "ocr_provider_error"
++    assert [url for url, _ in calls] == [label_ocr.BAIDU_OAUTH_URL]
++
++
++def test_image_is_downscaled_further_when_quality_is_not_enough(monkeypatch):
++    monkeypatch.setattr(label_ocr, "OCR_MAX_ENCODED_BYTES", 80_000)
++    source = _noise_jpeg(1200, 800)
++
++    prepared = label_ocr.prepare_ocr_image(source)
++
++    with Image.open(io.BytesIO(prepared)) as prepared_image:
++        assert max(prepared_image.size) < 1200
++        assert min(prepared_image.size) >= label_ocr.OCR_MIN_SHORT_EDGE
++    assert label_ocr._encoded_payload_bytes(prepared) <= 80_000
++
++
++def test_generic_text_ocr_also_uses_bounded_jpeg(monkeypatch):
++    buffer = io.BytesIO()
++    Image.new("RGB", (3000, 2000), (240, 240, 240)).save(buffer, format="PNG")
++    calls = _install_fake_baidu(monkeypatch, ["第一行", "第二行"])
++
++    result = label_ocr.recognize_text_image(buffer.getvalue())
++
++    assert result.raw_text == "第一行\n第二行"
++    sent = base64.b64decode(calls[1][1]["data"]["image"])
++    with Image.open(io.BytesIO(sent)) as sent_image:
++        assert sent_image.format == "JPEG"
++        assert max(sent_image.size) <= label_ocr.OCR_MAX_LONG_EDGE

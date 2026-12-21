@@ -1,0 +1,27 @@
+B129 范围与依赖/调用点检查
+
+git diff --cached --name-status:
+M	api/services/shipyard/label_ocr.py
+M	api/tests/shipyard/test_label_ocr.py
+A	api/tests/shipyard/test_label_ocr_image_normalization.py
+
+git diff --cached --stat:
+ api/services/shipyard/label_ocr.py                 | 122 ++++++++++++++-
+ api/tests/shipyard/test_label_ocr.py               |  23 ++-
+ .../shipyard/test_label_ocr_image_normalization.py | 169 +++++++++++++++++++++
+ 3 files changed, 301 insertions(+), 13 deletions(-)
+
+依赖清单变更（应为空）:
+(无变更，未新增依赖)
+
+Pillow 既有版本:
+api/requirements.txt:20:Pillow==11.3.0
+
+OCR 调用点（本批未改动）:
+api/services/shipyard/inbound_registration_service.py:50:from services.shipyard.label_ocr import recognize_label_image
+api/services/shipyard/inbound_registration_service.py:645:        ocr = recognize_label_image(content)
+api/services/shipyard/outbound_turnover_service.py:54:from services.shipyard.label_ocr import recognize_label_image
+api/services/shipyard/outbound_turnover_service.py:469:        ocr = recognize_label_image(content)
+
+工作树本批路径外变更（其他会话在途，未提交）:
+(无)

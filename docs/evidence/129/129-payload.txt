@@ -1,0 +1,8 @@
+limit_urlencoded_bytes=1000000
+original_jpeg_bytes=7041551
+original_dimensions=3000x2000
+original_urlencoded_payload_bytes=9929013
+prepared_jpeg_bytes=584252
+prepared_dimensions=2048x1365
+prepared_urlencoded_payload_bytes=840229
+payload_normalized=True

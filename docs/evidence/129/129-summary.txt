@@ -1,0 +1,38 @@
+B129 OCR 照片预压缩与图片大小超限治理 — 执行证据摘要
+
+代码提交：56efb07 fix(shipyard): OCR 图片预压缩并限制发送大小（B129）
+计划：docs/协作/计划/plans/129-B-ocr-image-normalization.md
+迁移：无
+
+一、范围
+- api/services/shipyard/label_ocr.py：新增 prepare_ocr_image()，仅对 OCR 副本做 EXIF 方向校正、
+  白底展平、最长边 2048px 限制、JPEG 重编码；短边低于 15px、空图、无法解码时抛出
+  OcrProviderError（走现有 OCR 失败分支，不调用百度 OCR 请求）。
+- 发送前按百度表单 base64+URL 编码实际大小检查，目标上限 1,000,000 字节；单次质量档
+  (85/75/65/55/45/35) 仍超限时继续按 0.8 缩放，直到满足上限；_baidu_ocr_request 再设一道
+  发送前大小保护，确保超限图不会发往 provider。
+- _baidu_recognize 在取到 token 后只预处理一次，正文与 token 过期重试共用该副本；入/出库与
+  recognize_text_image 共用同一预处理和发送路径；调用点未改，原始照片仍由现有照片逻辑保存。
+- 测试：更新 test_label_ocr 的离线样例为有效图片，并断言发往 provider 的不是原始图片字节；
+  新增 test_label_ocr_image_normalization.py（9 项）用 mock provider 捕获真实表单 data：
+  高像素噪声大图缩边/压缩、EXIF 方向、透明 PNG 白底、空图/损坏图/小图不发起 OCR 请求、
+  质量降不下去时继续缩边、通用文本 OCR 也走同一规范化。
+- 未改上传 API 字段/响应、数据库/迁移、种子、前端/小程序、依赖清单；Pillow 11.3.0 为既有依赖。
+- 所有测试仅 mock requests.post，未调用真实百度 API。
+
+二、验证（原始输出见同目录文件）
+- 编译：129-compile.log = compile_exit=0。
+- OCR/图片专项：129-targeted.log = 14 passed in 6.78s（旧 5 项 + 新增 9 项）。
+- 船厂专项：129-shipyard.log = 377 passed in 89.68s。
+- 全量后端门禁：129-gate.log = 3398 passed, 59 skipped, 11 warnings in 401.74s；
+  基线 3389/59，净增 9 项（新增测试文件 9 项）。
+- 发送 payload 实测（129-payload.txt）：3000x2000 噪声 JPEG 原图 7,041,551 字节，URL 编码
+  payload 9,929,013 字节；处理后 2048x1365 JPEG 584,252 字节，URL 编码 payload 840,229 字节，
+  上限 1,000,000 字节；payload_normalized=True。
+- 范围：129-scope.txt 显示仅 3 个后端文件改动、依赖清单无变更、入/出库 OCR 调用点未改；
+  diff：129-diff.patch。
+
+三、边界与遗留
+- 真实百度 OCR 烟雾未跑：当前免费额度为 0/1000，未购买资源、未改百度账号/凭据；只完成
+  mock provider 验证，不能宣称“已实测百度通过”。配额恢复后需用至少一张原本超限的吊牌图补测。
+- 未跑 E2E；未推送。
