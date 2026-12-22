@@ -1,0 +1,26 @@
+M128 两托 E2E 夹具 — 无百度依赖的离线验收证据
+日期：2026-12-22
+依据：任务书 §五「验收口径变更（2026-12-22，负责人批准）」
+
+一、范围审查（128-scope-review.txt）
+- 代码提交 0c9f7f0：仅 6 个文件，全部位于 miniprogram/e2e/；
+  未改产品代码、后端、管理端、迁移、种子、基础配置或 run.ps1 的备份/还原逻辑。
+- 改动文件：README.md、lib/api.js、lib/inbound-fixture.js、lib/stock-tickets.js、run.js、videos.js。
+- 未因本次验收新增 mock 注入，真实 E2E 对 OCR 的调用方式保持不变。
+
+二、离线验证（均 exit=0）
+1. 小程序单测：cd miniprogram; node --test tests
+   结果：104 tests / 104 pass / 0 fail / 0 skipped（128-unit.log）。
+2. 改动 JS 语法检查：5 个 E2E 脚本 node --check
+   结果：run.js、videos.js、lib/api.js、lib/inbound-fixture.js、lib/stock-tickets.js 全部 exit=0（128-node-check.txt）。
+3. B129 OCR mock provider 专项（不访问百度）：
+   docker exec sentry-api sh -c 'export TEST_DATABASE_URL="${DATABASE_URL%/*}/sentry_test"; python -m pytest tests/shipyard/test_label_ocr.py tests/shipyard/test_label_ocr_image_normalization.py -q'
+   结果：14 passed in 6.73s（128-mock-ocr.log）。
+   测试用 monkeypatch 将 label_ocr.requests.post 替换为 fake_post；覆盖旧 OCR 契约与
+   B129 图片预压缩/发送大小、EXIF、透明图、损坏图、小图不发 OCR 等分支（见范围审查中的映射）。
+
+三、边界与未验证项
+- 本次按批准后的口径以 mock/人工验收收口；没有重跑官方完整 mini E2E。
+- 既有两次真实 E2E 尝试均因百度 OCR 配额 error_code=17 停在两托夹具初始化，node exit=1、restore exit=0，
+  原始日志保留（128-e2e-attempt1.log、128-e2e.log）；未生成最终截图。
+- 不宣称“完整 mini E2E 通过”或“真实 OCR 两托核销通过”；二者仍为额度恢复后的外部未验证项。

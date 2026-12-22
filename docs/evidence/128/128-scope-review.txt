@@ -1,0 +1,32 @@
+M128 scope review
+code_commit=0c9f7f0
+base=0c9f7f0^
+
+-- code commit name-status --
+M	miniprogram/e2e/README.md
+M	miniprogram/e2e/lib/api.js
+A	miniprogram/e2e/lib/inbound-fixture.js
+M	miniprogram/e2e/lib/stock-tickets.js
+M	miniprogram/e2e/run.js
+M	miniprogram/e2e/videos.js
+
+-- non-miniprogram/e2e paths in code commit --
+none
+
+-- evidence commit name-status --
+A	docs/evidence/128/128-diff.txt
+A	docs/evidence/128/128-e2e-attempt1.log
+A	docs/evidence/128/128-e2e-result.json
+A	docs/evidence/128/128-e2e-summary.txt
+A	docs/evidence/128/128-e2e.log
+A	docs/evidence/128/128-node-check.txt
+A	docs/evidence/128/128-ocr-diagnostic.txt
+A	docs/evidence/128/128-scope.txt
+A	docs/evidence/128/128-selector-check.txt
+A	docs/evidence/128/128-unit.log
+
+-- no-Baidu dependency: mocked post sites --
+api/tests/shipyard/test_label_ocr.py:101: monkeypatch.setattr(label_ocr.requests, "post", fake_post)
+api/tests/shipyard/test_label_ocr.py:153: monkeypatch.setattr(label_ocr.requests, "post", fake_post)
+api/tests/shipyard/test_label_ocr.py:182: monkeypatch.setattr(label_ocr.requests, "post", fake_post)
+api/tests/shipyard/test_label_ocr_image_normalization.py:58: monkeypatch.setattr(label_ocr.requests, "post", fake_post)

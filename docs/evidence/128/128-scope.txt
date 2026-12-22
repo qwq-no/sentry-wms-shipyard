@@ -1,3 +1,5 @@
+说明：本文件记录首次真实 E2E 尝试时的范围与阻断状态；2026-12-22 批准的口径变更及离线验收见 128-acceptance.txt。
+
 任务：128-M-mini-e2e-two-pallet-fixture
 范围：miniprogram/e2e/** 与 docs/evidence/128/
 实现：新增 e2e/lib/inbound-fixture.js，用公开 HTTP API 自建 H415E5CF 两托票（MAT-B41-EVID、数量4、托盘后缀1-1/1-2、真实吊牌 PNG 入账）作为 outboundA；outboundB 改为从 IN_STOCK 动态选取一张并排除 A，支持 E2E_STOCK_TICKET_2 覆盖；E2E API 客户端补充 multipart/PUT 能力；README 更新。
