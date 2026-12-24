@@ -1,0 +1,37 @@
+M142 小程序现场实收只显示应收与实收 — 执行证据摘要
+
+起点：2219a13（F141 已验收）
+代码提交：9bd4c78 fix(miniprogram): 现场实收只显示应收与实收（M142）
+计划：docs/协作/计划/plans/142-M-prewarehouse-arrival-receivable-display.md
+迁移：无
+
+一、改动
+- 待实收列表：“清单数量合计”改为“应收数量合计”。
+- 托盘组明细头改为“应收数量合计”，每条物资改为“应收数量”。
+- 成功结果页只保留“应收合计”“实收合计”两个数字块；应收取详情返回的
+  pallet_group.listed_quantity_total_text，实收取 actual_quantity_total_text，不做业务计算。
+- receiptDetailView 不再生成库存合计/差异合计的展示文案；页面 JS/WXML 不再引用
+  inventory_quantity*/difference_quantity*/outbound_quantity* 展示数量。累计出库的提交拦截提示保留。
+- 定向 E2E 切换到 docs/evidence/142，新增渲染文案断言：列表/明细为应收口径，成功页只有应收/实收；
+  公开 API 回读仍核对后端实收结果及未改动的派生字段。
+
+二、验证结果
+- 单测：142-unit.log = 130 tests / 130 pass / 0 fail / 0 skipped，exit=0（基线 129，净增 1 项）。
+  新用例覆盖成功状态只含应收/实收合计、null 为 —、0 为 0；既有 M138/M139 提交、锁定、权限、
+  422/409/网络错误与重试用例继续通过。
+- 语法：142-node-check.txt = 4 个改动 JS 全部 exit=0。
+- 定向 E2E：142-e2e.log = node exit=0、restore exit=0、restore verified；
+  17 项关键表行数在还原后与备份一致。前置仓 4 表运行前全 0；运行中 imports=1 /
+  pallet_groups=1 / items=2 / receipts=1；还原后 4 表全 0。
+- 定向结果：142-run.json / 142-run.jsonl 的 M142-E01..E04 全 PASS，consoleErrors=[]、exceptions=[]；
+  E2E 核对列表标签为“物资条数|应收数量合计”、明细为应收数量、成功页标签为“应收合计|实收合计”、
+  数值为“10|3.5”，且已移除文案/引用不再出现。
+- 截图：screenshots/m142-prewarehouse-receipt-success.png，390x840，131757 bytes，单张成功页。
+- 凭据扫描：142-credential-scan.txt；改动文件中演示口令命中为 0，docs/evidence/142 文本证据中
+  演示口令及敏感头/令牌标记命中均为 0。E2E 期间 F90_PASSWORD 只注入进程环境，不写死、不落盘、不回显。
+
+三、边界
+- 本批只改 miniprogram/** 与 docs/evidence/142；未改 admin、后端、接口字段、实收值、异常生成、
+  旧入库扫描/出库/票货页面、迁移、种子、STATUS、台账或任务书；未重启 API、未推送。
+- 定向 E2E 不依赖百度 OCR；旧 M115 全量真实 OCR 回归未在本批重跑。
+- E2E 使用开发库备份/还原；脚本已还原并验证行数，前置仓 4 表归零。

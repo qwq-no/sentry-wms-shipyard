@@ -1,0 +1,4 @@
+miniprogram/pages/prewarehouse-receipt/index.js	exit=0
+miniprogram/utils/prewarehouse-receipt.js	exit=0
+miniprogram/tests/prewarehouse-receipt.test.js	exit=0
+miniprogram/e2e/prewarehouse-receipt.js	exit=0

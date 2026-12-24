@@ -1,0 +1,436 @@
+diff --git a/miniprogram/e2e/README.md b/miniprogram/e2e/README.md
+index 1f24e0b..162b125 100644
+--- a/miniprogram/e2e/README.md
++++ b/miniprogram/e2e/README.md
+@@ -16,7 +16,7 @@
+ 
+ - 本机 `ffmpeg`/`ffprobe` 在 PATH，用于演示视频。
+ - OCR 使用本机已配置的百度高精度识别凭据，不在仓库或证据里记录密钥。
+-- E2E 登录口令只从环境变量读取：完整回归/演示设 `F90_DEMO_PASSWORD`，M139 前置仓定向设
++- E2E 登录口令只从环境变量读取：完整回归/演示设 `F90_DEMO_PASSWORD`，前置仓定向设
+   `F90_PASSWORD`；缺失时进程直接失败，脚本不提供默认口令也不回显口令值。
+ 
+ ## M115 回归
+@@ -47,7 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+ 
+ 结果写入 `docs/evidence/115/115-run.json`、`115-run.jsonl` 和 `screenshots/`。
+ 
+-## M139 前置仓现场实收定向 E2E（不依赖百度 OCR）
++## M142 前置仓现场实收定向 E2E（不依赖百度 OCR）
+ 
+ ```powershell
+ cd miniprogram
+@@ -55,13 +55,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -Entry prewareho
+ ```
+ 
+ - 运行前在当前终端显式设置 `F90_PASSWORD`；脚本不提供默认口令，缺失时直接失败退出。
+-- 用小程序管理端账号经公开 API 导入一张合成 XLSX，创建一个未实收托盘组（两条物资，清单数量 4/6）。
+-- 以收货员登录小程序，从首页“前置仓现场实收”进入，按托盘号本地筛选该组，核对实收数量输入默认空白、
+-  实际库位未预填清单来源位置；逐行填写 `3.5`、`0`，手工填写实际库位后提交整组实收。
+-- 断言成功页展示船号/托盘号/实际库位，待实收列表移除该组；再用公开 API 回读
+-  `actual_quantity`、`inventory_quantity`、`difference_quantity`、`actual_storage_location`。
++- 用小程序管理端账号经公开 API 导入一张合成 XLSX，创建一个未实收托盘组（两条物资，应收数量 4/6）。
++- 以收货员登录小程序，从首页“前置仓现场实收”进入，按托盘号本地筛选该组，核对列表/明细文案为应收数量、
++  实收数量输入默认空白、实际库位未预填来源库位；逐行填写 `3.5`、`0`，手工填写实际库位后提交整组实收。
++- 断言成功页只展示应收合计与实收合计、不含清单/差异/库存/累计出库，并展示船号/托盘号/实际库位；
++  待实收列表移除该组；再用公开 API 回读 `listed_quantity`、`actual_quantity`、`actual_storage_location`
++  及后端原有派生值（仅接口核对，页面不展示）。
+ - 全程不调用扫码、OCR、相机、照片或上传吊牌；只保存一张 390×844 内的成功页截图。
+-- 结果写入 `docs/evidence/139/139-run.json`、`139-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
++- 结果写入 `docs/evidence/142/142-run.json`、`142-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
+ 
+ ## 照片/OCR 方式
+ 
+diff --git a/miniprogram/e2e/prewarehouse-receipt.js b/miniprogram/e2e/prewarehouse-receipt.js
+index e6ff470..f8bf558 100644
+--- a/miniprogram/e2e/prewarehouse-receipt.js
++++ b/miniprogram/e2e/prewarehouse-receipt.js
+@@ -9,7 +9,7 @@ const {
+   listAllPrewarehouseGroups,
+ } = require('./lib/prewarehouse-fixture');
+ 
+-const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/139');
++const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/142');
+ const REPO_ROOT = path.resolve(__dirname, '../..');
+ const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
+ const MANAGER = 'demo_shipyard_manager';
+@@ -33,10 +33,25 @@ async function runCase(h, evidence, caseId, title, fn) {
+   }
+ }
+ 
++async function elementTexts(root, selector) {
++  const elements = await root.$$(selector);
++  const texts = [];
++  for (const element of elements) {
++    texts.push(String(await element.text()).trim());
++  }
++  return texts;
++}
++
++function assertNoRetiredQuantityText(h, text, label) {
++  for (const term of ['清单', '差异', '库存', '累计出库']) {
++    h.equal(text.includes(term), false, `${label}不应再出现“${term}”`);
++  }
++}
++
+ async function main() {
+   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+   const evidence = {
+-    batch: 'M139',
++    batch: 'M142',
+     startedAt: new Date().toISOString(),
+     apiBase: API_BASE,
+     fixture: null,
+@@ -47,7 +62,7 @@ async function main() {
+   };
+   const h = await new Harness({
+     evidenceDir: EVIDENCE_DIR,
+-    logFile: path.join(EVIDENCE_DIR, '139-run.jsonl'),
++    logFile: path.join(EVIDENCE_DIR, '142-run.jsonl'),
+   }).connect();
+   const api = new ApiClient({ baseUrl: API_BASE });
+   let fixture = null;
+@@ -58,7 +73,7 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M139-E01',
++      'M142-E01',
+       '公开 API 导入合成未实收托盘组并核对初始状态',
+       async () => {
+         fixture = await createPrewarehouseFixture(api, { warehouseId: 1 });
+@@ -78,7 +93,7 @@ async function main() {
+         const before = await api.getPrewarehousePalletGroup(fixture.groupId);
+         h.equal(before.receipt, null, '新托盘组应未实收');
+         h.equal(before.pallet_group.actual_quantity_total, null, '新托盘组实收合计应为空');
+-        h.equal(before.pallet_group.storage_location, fixture.sourceStorageLocation, '清单来源位置已保存');
++        h.equal(before.pallet_group.storage_location, fixture.sourceStorageLocation, '来源库位已保存');
+         h.equal(before.items.length, 2, '详情应返回两条物资');
+       },
+     );
+@@ -86,7 +101,7 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M139-E02',
++      'M142-E02',
+       '首页入口、待实收列表与本地船号托盘号筛选',
+       async () => {
+         await h.login(RECEIVER, PASSWORD);
+@@ -126,14 +141,22 @@ async function main() {
+           '本地筛选命中夹具托盘号',
+           10000,
+         );
+-        h.equal(filtered.visibleGroups[0].listed_quantity_total_text, '10', '列表展示清单数量合计');
++        h.equal(filtered.visibleGroups[0].listed_quantity_total_text, '10', '列表展示应收数量合计');
++        const listCard = await page.$('.group-card');
++        h.assert(listCard, '筛选后应出现夹具托盘组卡片');
++        h.equal(
++          (await elementTexts(listCard, '.label')).join('|'),
++          '物资条数|应收数量合计',
++          '待实收列表只展示物资条数与应收数量合计',
++        );
++        assertNoRetiredQuantityText(h, String(await listCard.text()), '待实收列表');
+       },
+     );
+ 
+     await runCase(
+       h,
+       evidence,
+-      'M139-E03',
++      'M142-E03',
+       '打开待收组、默认空白逐行填数、手填实际库位并提交整组实收',
+       async () => {
+         let page = await h.currentPage();
+@@ -153,16 +176,32 @@ async function main() {
+           detail.items.every((item) => item.actual_quantity === ''),
+           '每条实收数量输入必须默认空白',
+         );
+-        h.equal(detail.actualStorageLocation, '', '实际库位默认不得预填清单来源位置');
++        h.equal(detail.actualStorageLocation, '', '实际库位默认不得预填来源库位');
+         h.equal(
+           detail.detail.pallet_group.storage_location,
+           fixture.sourceStorageLocation,
+-          '清单来源位置只作为清单字段保留',
++          '来源库位只作为到货记录字段保留',
+         );
+-        h.equal(detail.items[0].listed_quantity_text, '4', '第一条清单数量展示');
+-        h.equal(detail.items[1].listed_quantity_text, '6', '第二条清单数量展示');
++        h.equal(detail.items[0].listed_quantity_text, '4', '第一条应收数量展示');
++        h.equal(detail.items[1].listed_quantity_text, '6', '第二条应收数量展示');
+ 
+         page = await h.currentPage();
++        const detailHead = await page.$('.detail-head');
++        h.assert(detailHead, '托盘组明细头应存在');
++        const detailHeadText = String(await detailHead.text());
++        h.assert(detailHeadText.includes('应收数量合计 10'), '明细头展示应收数量合计');
++        assertNoRetiredQuantityText(h, detailHeadText, '明细头');
++        const itemCards = await page.$$('.item-card');
++        h.equal(itemCards.length, 2, '页面应展示两张物资明细卡');
++        const itemTexts = [];
++        for (const itemCard of itemCards) {
++          itemTexts.push(String(await itemCard.text()));
++        }
++        h.assert(itemTexts[0].includes('应收数量：4'), '第一条物资展示应收数量');
++        h.assert(itemTexts[1].includes('应收数量：6'), '第二条物资展示应收数量');
++        for (const itemText of itemTexts) {
++          assertNoRetiredQuantityText(h, itemText, '物资明细');
++        }
+         const quantityInputs = await page.$$('.quantity-input');
+         h.equal(quantityInputs.length, 2, '页面应有两个逐行实收数量输入');
+         await quantityInputs[0].input('3.5');
+@@ -204,18 +243,34 @@ async function main() {
+           '成功结果展示服务端实际库位',
+         );
+         h.equal(success.success.actual_quantity_total_text, '3.5', '成功结果展示实收合计');
+-        h.equal(success.success.inventory_quantity_total_text, '3.5', '成功结果展示库存合计');
+-        h.equal(success.success.difference_quantity_total_text, '6.5', '成功结果展示差异合计');
++        h.equal(success.success.listed_quantity_total_text, '10', '成功结果展示应收合计');
++        h.equal(Object.hasOwn(success.success, 'inventory_quantity_total_text'), false, '成功结果不再携带库存合计');
++        h.equal(Object.hasOwn(success.success, 'difference_quantity_total_text'), false, '成功结果不再携带差异合计');
+         h.equal(
+           success.visibleGroups.some((item) => item.group_id === fixture.groupId),
+           false,
+           '待实收列表不应再出现已提交托盘组',
+         );
+ 
++        page = await h.currentPage();
++        const successCard = await page.$('.receipt-success');
++        h.assert(successCard, '提交成功后应展示成功结果卡');
++        h.equal(
++          (await elementTexts(successCard, '.label')).join('|'),
++          '应收合计|实收合计',
++          '成功页只显示应收合计与实收合计',
++        );
++        h.equal(
++          (await elementTexts(successCard, '.value')).join('|'),
++          '10|3.5',
++          '成功页应收合计与实收合计数值正确',
++        );
++        assertNoRetiredQuantityText(h, String(await successCard.text()), '成功页');
++
+         await h.scrollTo(0);
+         await sleep(500);
+         const screenshotPath = await h.screenshot(
+-          'm139-prewarehouse-receipt-success',
++          'm142-prewarehouse-receipt-success',
+           { maxWidth: 390, maxHeight: 844 },
+         );
+         evidence.screenshot = path.relative(REPO_ROOT, screenshotPath).replaceAll('\\', '/');
+@@ -225,24 +280,25 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M139-E04',
++      'M142-E04',
+       '通过公开 API 回读实际库位、actual、inventory 与 difference',
+       async () => {
+         const after = await api.getPrewarehousePalletGroup(fixture.groupId);
+         h.equal(after.receipt.actual_storage_location, fixture.actualStorageLocation, '实收头实际库位回读');
+         h.equal(after.pallet_group.actual_storage_location, fixture.actualStorageLocation, '托盘组实际库位回读');
+         h.equal(after.receipt.note, fixture.note, '备注回读');
++        h.equal(Number(after.pallet_group.listed_quantity_total), 10, '整组应收合计回读');
+         h.equal(Number(after.pallet_group.actual_quantity_total), 3.5, '整组实收合计回读');
+-        h.equal(Number(after.pallet_group.inventory_quantity_total), 3.5, '整组库存合计回读');
+-        h.equal(Number(after.pallet_group.difference_quantity_total), 6.5, '整组差异合计回读');
++        h.equal(Number(after.pallet_group.inventory_quantity_total), 3.5, '整组库存派生值仅 API 回读');
++        h.equal(Number(after.pallet_group.difference_quantity_total), 6.5, '整组差异派生值仅 API 回读');
+         h.equal(after.items.length, 2, '回读明细条数');
+         fixture.expectedItems.forEach((expected, index) => {
+           const actual = after.items[index];
+           h.equal(actual.item_name, expected.item_name, `第 ${index + 1} 行物资名称`);
+-          h.equal(Number(actual.listed_quantity), Number(expected.listed_quantity), `第 ${index + 1} 行清单数量`);
++          h.equal(Number(actual.listed_quantity), Number(expected.listed_quantity), `第 ${index + 1} 行应收数量`);
+           h.equal(Number(actual.actual_quantity), Number(expected.actual_quantity), `第 ${index + 1} 行实际数量`);
+-          h.equal(Number(actual.inventory_quantity), Number(expected.inventory_quantity), `第 ${index + 1} 行库存数量`);
+-          h.equal(Number(actual.difference_quantity), Number(expected.difference_quantity), `第 ${index + 1} 行差异数量`);
++          h.equal(Number(actual.inventory_quantity), Number(expected.inventory_quantity), `第 ${index + 1} 行库存派生值仅 API 回读`);
++          h.equal(Number(actual.difference_quantity), Number(expected.difference_quantity), `第 ${index + 1} 行差异派生值仅 API 回读`);
+         });
+         const listed = (await listAllPrewarehouseGroups(api, 1))
+           .find((item) => item.group_id === fixture.groupId);
+@@ -269,7 +325,7 @@ async function main() {
+   } finally {
+     await h.disconnect();
+     fs.writeFileSync(
+-      path.join(EVIDENCE_DIR, '139-run.json'),
++      path.join(EVIDENCE_DIR, '142-run.json'),
+       `${JSON.stringify(evidence, null, 2)}\n`,
+     );
+   }
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.js b/miniprogram/pages/prewarehouse-receipt/index.js
+index cd327b8..9e814d0 100644
+--- a/miniprogram/pages/prewarehouse-receipt/index.js
++++ b/miniprogram/pages/prewarehouse-receipt/index.js
+@@ -1,6 +1,5 @@
+ const { request } = require('../../utils/request');
+ const { requireSession, saveSession } = require('../../utils/session');
+-const { formatQuantity } = require('../../utils/quantity');
+ const {
+   buildReceiptPayload,
+   decoratePalletGroup,
+@@ -405,10 +404,8 @@ Page({
+           pallet_no: group.pallet_no || '',
+           actual_storage_location: receipt.actual_storage_location
+             || cleanText(this.data.actualStorageLocation),
+-          actual_quantity_total_text: group.actual_quantity_total_text
+-            || formatQuantity(group.actual_quantity_total),
+-          inventory_quantity_total_text: group.inventory_quantity_total_text || '—',
+-          difference_quantity_total_text: group.difference_quantity_total_text || '—',
++          listed_quantity_total_text: group.listed_quantity_total_text || '—',
++          actual_quantity_total_text: group.actual_quantity_total_text || '—',
+         },
+         selectedGroupId: '',
+         detail: null,
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.wxml b/miniprogram/pages/prewarehouse-receipt/index.wxml
+index 6aa2715..d95e8bb 100644
+--- a/miniprogram/pages/prewarehouse-receipt/index.wxml
++++ b/miniprogram/pages/prewarehouse-receipt/index.wxml
+@@ -14,10 +14,9 @@
+       <view class="chip chip-success">提交成功</view>
+     </view>
+     <view class="success-location">实际库位：{{success.actual_storage_location}}</view>
+-    <view class="grid-3 success-numbers">
++    <view class="grid-2 success-numbers">
++      <view><view class="label">应收合计</view><view class="value">{{success.listed_quantity_total_text}}</view></view>
+       <view><view class="label">实收合计</view><view class="value">{{success.actual_quantity_total_text}}</view></view>
+-      <view><view class="label">库存合计</view><view class="value">{{success.inventory_quantity_total_text}}</view></view>
+-      <view><view class="label">差异合计</view><view class="value">{{success.difference_quantity_total_text}}</view></view>
+     </view>
+     <button class="button-secondary" bindtap="continueAfterSuccess">继续查看待实收</button>
+   </view>
+@@ -85,7 +84,7 @@
+                 <view class="value">{{item.item_count}} 条</view>
+               </view>
+               <view>
+-                <view class="label">清单数量合计</view>
++                <view class="label">应收数量合计</view>
+                 <view class="value">{{item.listed_quantity_total_text}}</view>
+               </view>
+             </view>
+@@ -108,7 +107,7 @@
+         <block wx:elif="{{detail}}">
+           <view class="card detail-head">
+             <view class="title">船号 {{detail.pallet_group.ship_no}}</view>
+-            <view class="subtitle">托盘号 {{detail.pallet_group.pallet_no}} · 清单数量合计 {{detail.pallet_group.listed_quantity_total_text}}</view>
++            <view class="subtitle">托盘号 {{detail.pallet_group.pallet_no}} · 应收数量合计 {{detail.pallet_group.listed_quantity_total_text}}</view>
+           </view>
+           <view wx:if="{{blockedReason}}" class="notice">
+             {{blockedReason}}<text wx:if="{{detail.receipt}}"> · 实际库位：{{detail.receipt.actual_storage_location}}</text>
+@@ -122,7 +121,7 @@
+             <view class="item-heading">
+               <view class="grow">
+                 <view class="item-name">{{index + 1}}. {{item.item_name}}</view>
+-                <view class="muted">单位：{{item.unit || '—'}} · 清单数量：{{item.listed_quantity_text}}</view>
++                <view class="muted">单位：{{item.unit || '—'}} · 应收数量：{{item.listed_quantity_text}}</view>
+                 <view class="muted item-id">明细ID：{{item.item_id}}</view>
+               </view>
+             </view>
+diff --git a/miniprogram/tests/prewarehouse-receipt.test.js b/miniprogram/tests/prewarehouse-receipt.test.js
+index 14c0f35..d3df350 100644
+--- a/miniprogram/tests/prewarehouse-receipt.test.js
++++ b/miniprogram/tests/prewarehouse-receipt.test.js
+@@ -271,6 +271,8 @@ test('detail inputs start blank for pending groups and registered groups are rea
+   assert.match(received.blockReason, /已登记实收/);
+   assert.deepEqual(received.items.map((item) => item.actual_quantity_text), ['3.5', '0']);
+   assert.equal(received.detail.receipt.actual_storage_location, 'M138-LOC-01');
++  assert.equal(Object.hasOwn(received.detail.pallet_group, 'inventory_quantity_total_text'), false);
++  assert.equal(Object.hasOwn(received.detail.pallet_group, 'difference_quantity_total_text'), false);
+ 
+   const outbound = receiptDetailView(detail('g1', { outbound: '1.0000' }));
+   assert.equal(outbound.canSubmit, false);
+@@ -390,7 +392,9 @@ test('page opens a group with blank inputs, validates locally and posts the whol
+   assert.equal(page.data.success.pallet_no, 'P-138-g1');
+   assert.equal(page.data.success.actual_storage_location, 'M138-LOC-01');
+   assert.equal(page.data.success.actual_quantity_total_text, '3.5');
+-  assert.equal(page.data.success.difference_quantity_total_text, '6.5');
++  assert.equal(page.data.success.listed_quantity_total_text, '10');
++  assert.equal(Object.hasOwn(page.data.success, 'inventory_quantity_total_text'), false);
++  assert.equal(Object.hasOwn(page.data.success, 'difference_quantity_total_text'), false);
+   assert.equal(page.data.pendingGroups.some((item) => item.group_id === 'g1'), false);
+   assert.equal(page.data.submitting, false);
+ 
+@@ -400,6 +404,51 @@ test('page opens a group with blank inputs, validates locally and posts the whol
+   assert.deepEqual(page.data.items.map((item) => item.actual_quantity_text), ['3.5', '0']);
+ });
+ 
++test('success keeps only receivable and actual totals with null as dash and zero as zero', async () => {
++  const cases = [
++    {
++      listed: null,
++      actual: '0.0000',
++      listedText: '—',
++      actualText: '0',
++    },
++    {
++      listed: '0.0000',
++      actual: null,
++      listedText: '0',
++      actualText: '—',
++    },
++  ];
++  const successKeys = [
++    'actual_quantity_total_text',
++    'actual_storage_location',
++    'group_id',
++    'listed_quantity_total_text',
++    'pallet_no',
++    'ship_no',
++  ];
++
++  for (const fixture of cases) {
++    const { page } = setupPage((options) => {
++      if (options.method === 'POST') {
++        const response = detail('g1', { received: true });
++        response.pallet_group.listed_quantity_total = fixture.listed;
++        response.pallet_group.actual_quantity_total = fixture.actual;
++        return response;
++      }
++      if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
++      return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++    });
++    await page.onShow();
++    await page.openGroup('g1');
++    fillForm(page);
++    await page.submitReceipt();
++    assert.equal(page.data.success.listed_quantity_total_text, fixture.listedText);
++    assert.equal(page.data.success.actual_quantity_total_text, fixture.actualText);
++    assert.deepEqual(Object.keys(page.data.success).sort(), successKeys);
++  }
++});
++
+ test('page keeps entries and shows diagnostics after a 422 response', async () => {
+   const { page, calls } = setupPage((options) => {
+     if (options.method === 'POST') {
+@@ -827,7 +876,17 @@ test('the prewarehouse receipt page stays manual and never adds scan, OCR or pho
+   assert.ok(wxml.includes('type="digit"'));
+   assert.ok(wxml.includes('实收数量'));
+   assert.ok(wxml.includes('实际库位（必填）'));
+-  assert.ok(wxml.includes('清单数量'));
++  assert.ok(wxml.includes('应收数量合计'));
++  assert.ok(wxml.includes('应收数量：'));
++  assert.ok(wxml.includes('>应收合计<'));
++  assert.ok(wxml.includes('>实收合计<'));
++  assert.ok(wxml.includes('{{success.listed_quantity_total_text}}'));
++  assert.ok(wxml.includes('{{success.actual_quantity_total_text}}'));
++  for (const forbidden of ['清单', '库存', '差异', '累计出库', 'inventory_quantity', 'difference_quantity', 'outbound_quantity']) {
++    assert.equal(wxml.includes(forbidden), false, `WXML still contains ${forbidden}`);
++  }
++  assert.equal(js.includes('inventory_quantity'), false);
++  assert.equal(js.includes('difference_quantity'), false);
+   assert.ok(wxml.includes('value="{{actualStorageLocation}}"'));
+   assert.equal(js.includes('scanCode'), false);
+   assert.equal(js.includes('chooseMedia'), false);
+diff --git a/miniprogram/utils/prewarehouse-receipt.js b/miniprogram/utils/prewarehouse-receipt.js
+index ee63daa..ab7fe31 100644
+--- a/miniprogram/utils/prewarehouse-receipt.js
++++ b/miniprogram/utils/prewarehouse-receipt.js
+@@ -107,8 +107,6 @@ function receiptDetailView(payload) {
+         ...group,
+         listed_quantity_total_text: formatQuantity(group.listed_quantity_total),
+         actual_quantity_total_text: formatQuantity(group.actual_quantity_total),
+-        inventory_quantity_total_text: formatQuantity(group.inventory_quantity_total),
+-        difference_quantity_total_text: formatQuantity(group.difference_quantity_total),
+       },
+     },
+     items,

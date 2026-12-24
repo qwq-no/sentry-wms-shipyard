@@ -1,0 +1,26 @@
+M142 小程序现场实收只显示应收与实收 — 改动范围
+base=2219a13
+code_commit=9bd4c78
+
+-- name-status (base..code_commit, miniprogram only) --
+M	miniprogram/e2e/README.md
+M	miniprogram/e2e/prewarehouse-receipt.js
+M	miniprogram/pages/prewarehouse-receipt/index.js
+M	miniprogram/pages/prewarehouse-receipt/index.wxml
+M	miniprogram/tests/prewarehouse-receipt.test.js
+M	miniprogram/utils/prewarehouse-receipt.js
+
+-- paths outside miniprogram/ in code commit --
+none
+
+-- M142 evidence files (separate docs commit) --
+docs/evidence/142/142-credential-scan.txt
+docs/evidence/142/142-diff.patch
+docs/evidence/142/142-e2e.log
+docs/evidence/142/142-node-check.txt
+docs/evidence/142/142-run.json
+docs/evidence/142/142-run.jsonl
+docs/evidence/142/142-scope.txt
+docs/evidence/142/142-summary.txt
+docs/evidence/142/142-unit.log
+docs/evidence/142/screenshots/m142-prewarehouse-receipt-success.png
