@@ -1,0 +1,173 @@
+{
+  "import_status_code": 201,
+  "import_response": {
+    "accepted_row_count": 3,
+    "header_row_no": 2,
+    "import_id": "15bc3572-b8b1-4ace-8373-cb7dea42a4fe",
+    "imported_at": "2026-12-24T08:36:44.239983+00:00",
+    "imported_by": "admin",
+    "item_count": 3,
+    "pallet_group_count": 2,
+    "sheet_name": "合成交货明细",
+    "skipped_no_pallet": {
+      "count": 1,
+      "rows": [
+        {
+          "drawing_no": "66LME301EM",
+          "item_name": "合成无托物资",
+          "listed_quantity": "2",
+          "pallet_no": "/",
+          "reason": "NO_PALLET",
+          "row_no": 6,
+          "ship_no": "H1407铁168"
+        }
+      ]
+    },
+    "source_file_name": "合成证据交货明细130.xlsx",
+    "source_file_sha256": "a8d62d073564831554ccd08eb523629a7bc9a626e4573ea2fe1bc1aa71b3a674",
+    "warehouse_id": 1
+  },
+  "list_status_code": 200,
+  "list_response": {
+    "limit": 100,
+    "offset": 0,
+    "pallet_groups": [
+      {
+        "actual_quantity_total": null,
+        "group_id": "f31b3697-757f-4faf-abe5-cd343769c116",
+        "inventory_quantity_total": null,
+        "item_count": 2,
+        "listed_quantity_total": "15.0000",
+        "pallet_no": "SYN-130-A",
+        "ship_no": "H1407铁168",
+        "storage_location": "SYN-A-01"
+      },
+      {
+        "actual_quantity_total": null,
+        "group_id": "a4bf0af9-daa2-44f2-9013-f23de801b4c8",
+        "inventory_quantity_total": null,
+        "item_count": 1,
+        "listed_quantity_total": "7.0000",
+        "pallet_no": "SYN-130-B",
+        "ship_no": "H1407铁168",
+        "storage_location": "SYN-B-02"
+      }
+    ],
+    "total": 2
+  },
+  "detail_status_code": 200,
+  "detail_response": {
+    "items": [
+      {
+        "actual_quantity": null,
+        "change_order_no": "SYN-CO-130",
+        "created_at": "2026-12-24T08:36:44.239983+00:00",
+        "delivery_note_no": "SYN-DN-130",
+        "drawing_no": "66LME301EM",
+        "group_id": "f31b3697-757f-4faf-abe5-cd343769c116",
+        "import_id": "15bc3572-b8b1-4ace-8373-cb7dea42a4fe",
+        "inventory_quantity": null,
+        "item_id": "396e2b32-a79b-4b26-a2f9-ee38abea0801",
+        "item_name": "合成物资甲",
+        "listed_quantity": "10.0000",
+        "outbound_quantity": "0.0000",
+        "po_line_no": "10",
+        "po_no": "SYN-PO-130",
+        "raw_data": {
+          "PO号": "SYN-PO-130",
+          "PO行号": 10,
+          "供应商": "合成供应商130",
+          "到货数量": 10,
+          "单位": "件",
+          "图号": "66LME301EM",
+          "备注": "合成证据样例，不含客户数据",
+          "存放位置": "SYN-A-01",
+          "工程号（船号）": "H1407铁168",
+          "托盘号": "SYN-130-A",
+          "托盘描述": "合成托盘A",
+          "收货日期": "2026-12-24T00:00:00",
+          "改单号": "SYN-CO-130",
+          "物资名称": "合成物资甲",
+          "送货单号": "SYN-DN-130",
+          "重量(kg)": 12.5
+        },
+        "receipt_date": "2026-12-24",
+        "remark": "合成证据样例，不含客户数据",
+        "source_row_no": 3,
+        "storage_location": "SYN-A-01",
+        "supplier": "合成供应商130",
+        "unit": "件",
+        "weight_kg": "12.5000"
+      },
+      {
+        "actual_quantity": null,
+        "change_order_no": "SYN-CO-130",
+        "created_at": "2026-12-24T08:36:44.239983+00:00",
+        "delivery_note_no": "SYN-DN-130",
+        "drawing_no": "66LME301EM",
+        "group_id": "f31b3697-757f-4faf-abe5-cd343769c116",
+        "import_id": "15bc3572-b8b1-4ace-8373-cb7dea42a4fe",
+        "inventory_quantity": null,
+        "item_id": "54c1d466-4308-4330-8d91-3bf32cf8d419",
+        "item_name": "合成物资乙",
+        "listed_quantity": "5.0000",
+        "outbound_quantity": "0.0000",
+        "po_line_no": "20",
+        "po_no": "SYN-PO-130",
+        "raw_data": {
+          "PO号": "SYN-PO-130",
+          "PO行号": 20,
+          "供应商": "合成供应商130",
+          "到货数量": 5,
+          "单位": "套",
+          "图号": "66LME301EM",
+          "备注": "同托第二条合成物资",
+          "存放位置": "SYN-A-01",
+          "工程号（船号）": "H1407铁168",
+          "托盘号": "SYN-130-A",
+          "托盘描述": "合成托盘A",
+          "收货日期": "2026-12-24T00:00:00",
+          "改单号": "SYN-CO-130",
+          "物资名称": "合成物资乙",
+          "送货单号": "SYN-DN-130",
+          "重量(kg)": 3
+        },
+        "receipt_date": "2026-12-24",
+        "remark": "同托第二条合成物资",
+        "source_row_no": 4,
+        "storage_location": "SYN-A-01",
+        "supplier": "合成供应商130",
+        "unit": "套",
+        "weight_kg": "3.0000"
+      }
+    ],
+    "pallet_group": {
+      "actual_quantity_total": null,
+      "created_at": "2026-12-24T08:36:44.239983+00:00",
+      "group_id": "f31b3697-757f-4faf-abe5-cd343769c116",
+      "import_id": "15bc3572-b8b1-4ace-8373-cb7dea42a4fe",
+      "inventory_quantity_total": null,
+      "item_count": 2,
+      "listed_quantity_total": "15.0000",
+      "pallet_description": "合成托盘A",
+      "pallet_no": "SYN-130-A",
+      "ship_no": "H1407铁168",
+      "source_import": {
+        "accepted_row_count": 3,
+        "file_name": "合成证据交货明细130.xlsx",
+        "file_sha256": "a8d62d073564831554ccd08eb523629a7bc9a626e4573ea2fe1bc1aa71b3a674",
+        "file_size": 5617,
+        "header_row_no": 2,
+        "import_id": "15bc3572-b8b1-4ace-8373-cb7dea42a4fe",
+        "imported_at": "2026-12-24T08:36:44.239983+00:00",
+        "imported_by": "admin",
+        "item_count": 3,
+        "sheet_name": "合成交货明细",
+        "skipped_no_pallet_count": 1
+      },
+      "storage_location": "SYN-A-01",
+      "warehouse_id": 1
+    }
+  },
+  "generated_at": "2026-12-24T08:36:44"
+}

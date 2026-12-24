@@ -1,0 +1,11 @@
+1d423cf feat(shipyard): 新增前置仓有托盘交货明细导入底座（B130）
+ api/constants.py                                 |   1 +
+ api/routes/shipyard/__init__.py                  |   1 +
+ api/routes/shipyard/prewarehouse.py              | 128 ++++
+ api/services/shipyard/errors.py                  |  16 +
+ api/services/shipyard/prewarehouse_parser.py     | 763 ++++++++++++++++++++
+ api/services/shipyard/prewarehouse_service.py    | 498 +++++++++++++
+ api/tests/conftest.py                            |   3 +
+ api/tests/shipyard/test_prewarehouse_inbound.py  | 846 +++++++++++++++++++++++
+ db/migrations/114_shipyard_prewarehouse_core.sql | 152 ++++
+ 9 files changed, 2408 insertions(+)

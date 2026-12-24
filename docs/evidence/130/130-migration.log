@@ -1,0 +1,61 @@
+# B130 migration 114 on dedicated sentry_test database
+# command: Get-Content -Raw db/migrations/114_shipyard_prewarehouse_core.sql | docker exec -i sentry-db psql -U sentry -d sentry_test -v ON_ERROR_STOP=1
+
+## Run 1
+SET
+SET
+BEGIN
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_imports" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_import_warehouse" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_pallet_groups" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_group_import" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_group_warehouse" already exists, skipping
+NOTICE:  relation "shipyard_prewarehouse_items" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_item_group" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_item_import" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+run_1_exit=0
+
+## Run 2
+SET
+SET
+BEGIN
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_imports" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_import_warehouse" already exists, skipping
+CREATE INDEX
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_pallet_groups" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_group_import" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_group_warehouse" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_items" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_item_group" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_item_import" already exists, skipping
+CREATE INDEX
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+run_2_exit=0
+
+## Scope check (test database only; sentry business database untouched)
+sentry_test prewarehouse tables=3
+sentry business has no prewarehouse table=True (expected true)
+sentry_test has 3 prewarehouse tables=True (expected true)

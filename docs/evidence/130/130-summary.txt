@@ -1,0 +1,33 @@
+B130 前置仓 v1 有托盘入库底座 — 证据摘要
+代码提交：1d423cf（分支 wang，未推送）
+证据提交：本目录单独提交
+
+范围
+- 新增独立前置仓域：迁移 114 的导入记录/托盘组/物资明细三张表、XLSX 解析导入、托盘组列表与详情两个读接口、导入审计。
+- 只应用迁移 114 到 sentry_test 并连跑两次；sentry 业务库未创建前置仓表。
+- 未改旧 shipyard_* 表/接口、未改前端/小程序、未改 docs/shipyard、未引入依赖、未跑 E2E。
+
+验证（均来自实际运行）
+- python -m py_compile 新增路由/服务/解析/错误/常量/测试：compile_exit=0。
+- 本批专项 tests/shipyard/test_prewarehouse_inbound.py：16 passed in 6.77s。
+- 船厂回归 tests/shipyard：393 passed in 98.03s（B130 前基线 377，净增 16）。
+- 后端全量 tests/：3414 passed, 59 skipped, 11 warnings in 412.32s（基线 3398/59，净增 16）。
+- 迁移 114：sentry_test 第一次 exit=0，第二次 exit=0；三张表存在。
+
+合成样例实跑（synthetic xlsx；非客户原表、无个人信息）
+- POST /api/shipyard/prewarehouse/imports -> 201；GET pallet-groups -> 200；GET pallet-groups/{id} -> 200。
+- 同托盘两行合并为一组：item_count=2，listed_quantity_total="15.0000"，actual_quantity_total=null，inventory_quantity_total=null。
+- 另一托盘一行形成第二组：item_count=1，listed_quantity_total="7.0000"。
+- “/” 无托盘行：skipped_no_pallet.count=1，row_no=6，reason=NO_PALLET；不建组、不写物资明细。
+- 明细：listed_quantity="10.0000"，actual_quantity=null，outbound_quantity="0.0000"，inventory_quantity=null；source_row_no=3。
+- 来源：sheet_name="合成交货明细"，header_row_no=2，原文件字节保存在导入记录，原始行在 raw_data。
+- 完整实际响应见 130-sample-response.json。
+
+文件
+- 130-migration.log：迁移两次输出及 sentry/sentry_test 范围检查
+- 130-targeted.log：本批专项
+- 130-shipyard.log：船厂回归
+- 130-gate.log：后端全量门禁
+- 130-compile.log：编译
+- 130-scope.txt：代码提交文件清单
+- 130-sample-response.json：合成样例导入/列表/详情响应

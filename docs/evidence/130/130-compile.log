@@ -1,0 +1,2 @@
+docker exec sentry-api python -m py_compile /app/services/shipyard/prewarehouse_parser.py /app/services/shipyard/prewarehouse_service.py /app/routes/shipyard/prewarehouse.py /app/services/shipyard/errors.py /app/constants.py /app/tests/shipyard/test_prewarehouse_inbound.py
+compile_exit=0
