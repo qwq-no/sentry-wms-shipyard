@@ -177,7 +177,7 @@ test('the prewarehouse receipt entry checks role, inbound page grant and warehou
   assert.equal(outbound.data.canPrewarehouseReceipt, false);
 });
 
-test('home hides the prewarehouse entry when /auth/me lacks the inbound page grant', async () => {
+test('home keeps the prewarehouse entry hidden before and after /auth/me lacks the inbound grant', async () => {
   const page = loadHome({
     user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
     warehouseId: 1,
@@ -185,9 +185,45 @@ test('home hides the prewarehouse entry when /auth/me lacks the inbound page gra
     if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
     return { warehouses: [] };
   });
-  assert.equal(page.data.canPrewarehouseReceipt, true);
+  assert.equal(page.data.canPrewarehouseReceipt, false);
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(page.data.canPrewarehouseReceipt, false);
+});
+
+test('home shows the prewarehouse entry only after /auth/me confirms the inbound grant', async () => {
+  for (const role of ['RECEIVER', 'ADMIN']) {
+    let resolveAuth;
+    const authGate = new Promise((resolve) => {
+      resolveAuth = resolve;
+    });
+    const calls = [];
+    const page = loadHome({
+      user: role === 'RECEIVER'
+        ? { role, allowed_functions: ['shipyard_receive'] }
+        : { role },
+      warehouseId: 1,
+    }, (options) => {
+      calls.push(options.path);
+      if (options.path === '/auth/me') return authGate;
+      if (options.path === '/warehouses/list') return { warehouses: [] };
+      return {};
+    });
+
+    assert.equal(page.data.canPrewarehouseReceipt, false, `${role} before /auth/me`);
+    if (role === 'RECEIVER') {
+      assert.equal(page.data.canInboundScan, true, '旧入库扫描入口的既有判定保持不变');
+    }
+    page.openPrewarehouseReceipt();
+    assert.equal(navigations.length, 0);
+    assert.equal(toasts[toasts.length - 1].title, '当前账号没有该作业权限');
+    assert.equal(calls.some((item) => item.includes('prewarehouse')), false);
+
+    resolveAuth({ allowed_pages: ['dashboard', 'inbound'] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(page.data.canPrewarehouseReceipt, true, `${role} after /auth/me`);
+    page.openPrewarehouseReceipt();
+    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
+  }
 });
 
 test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
@@ -238,8 +274,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
     }
     return { warehouses: [] };
   });
+  assert.equal(page.data.canPrewarehouseReceipt, false);
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(page.data.canInboundScan, false);
+  assert.equal(page.data.canPrewarehouseReceipt, false);
 
   const allowed = loadHome({
     user: {
@@ -253,8 +291,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
     }
     return { warehouses: [] };
   });
+  assert.equal(allowed.data.canPrewarehouseReceipt, false);
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(allowed.data.canInboundScan, true);
+  assert.equal(allowed.data.canPrewarehouseReceipt, true);
   allowed.openInboundScan();
   assert.equal(navigations[0].url, '/pages/inbound-scan/index');
 });

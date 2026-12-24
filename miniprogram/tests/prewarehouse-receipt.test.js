@@ -94,10 +94,15 @@ function requestError(statusCode, code, message, extra = {}) {
   return error;
 }
 
-function setupPage(handler) {
+function setupPage(handler, { session = SESSION } = {}) {
   const calls = [];
+  const savedSessions = [];
   installMock('utils/session.js', {
-    requireSession: () => SESSION,
+    requireSession: () => session,
+    saveSession: (next) => {
+      savedSessions.push(next);
+      return next;
+    },
   });
   installMock('utils/request.js', {
     request: async (options) => {
@@ -111,8 +116,18 @@ function setupPage(handler) {
     stopPullDownRefresh: () => {},
   };
   const page = instantiate(loadPage('pages/prewarehouse-receipt/index.js'));
-  page.onLoad();
-  return { page, calls, relaunched };
+  const loadResult = page.onLoad();
+  return { page, calls, relaunched, savedSessions, loadResult };
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
 function queryOffset(requestPath) {
@@ -126,17 +141,17 @@ function fillForm(page) {
   page.onNoteInput({ detail: { value: '  现场备注  ' } });
 }
 
-test('prewarehouse receipt access requires warehouse, allowed role and inbound page grant', () => {
+test('prewarehouse receipt access requires warehouse, allowed role and a confirmed inbound page grant', () => {
   for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
     assert.equal(hasPrewarehouseReceiptAccess({
       warehouseId: 1,
       user: { role, allowed_pages: ['inbound'] },
     }), true, role);
+    assert.equal(hasPrewarehouseReceiptAccess({
+      warehouseId: 1,
+      user: { role },
+    }), false, `${role} missing allowed_pages`);
   }
-  assert.equal(hasPrewarehouseReceiptAccess({
-    warehouseId: 1,
-    user: { role: 'ADMIN' },
-  }), true);
   assert.equal(hasPrewarehouseReceiptAccess({
     warehouseId: 1,
     user: { role: 'VIEWER', allowed_pages: ['inbound'] },
@@ -409,6 +424,55 @@ test('page keeps entries and shows diagnostics after a 422 response', async () =
   assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
 });
 
+test('page keeps every draft field and shows a readable error after a 403 response', async () => {
+  const { page, calls } = setupPage((options) => {
+    if (options.method === 'POST') {
+      throw requestError(403, 'role_forbidden', '当前账号没有该仓库的实收权限');
+    }
+    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
+    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
+  });
+  await page.onShow();
+  await page.openGroup('g1');
+  fillForm(page);
+  const before = calls.length;
+  await page.submitReceipt();
+  assert.equal(page.data.success, null);
+  assert.equal(page.data.submitting, false);
+  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
+  assert.equal(page.data.actualStorageLocation, '  A-01  ');
+  assert.equal(page.data.note, '  现场备注  ');
+  assert.match(page.data.submitError, /没有该仓库的实收权限/);
+  assert.equal(calls.length, before + 1, '403 后不得自动补发请求');
+  assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
+});
+
+test('page keeps every draft field and shows a readable error after a network failure', async () => {
+  const { page, calls } = setupPage((options) => {
+    if (options.method === 'POST') {
+      const error = new Error('request:fail');
+      error.statusCode = 0;
+      error.networkError = true;
+      throw error;
+    }
+    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
+    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
+  });
+  await page.onShow();
+  await page.openGroup('g1');
+  fillForm(page);
+  const before = calls.length;
+  await page.submitReceipt();
+  assert.equal(page.data.success, null);
+  assert.equal(page.data.submitting, false);
+  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
+  assert.equal(page.data.actualStorageLocation, '  A-01  ');
+  assert.equal(page.data.note, '  现场备注  ');
+  assert.match(page.data.submitError, /网络连接失败.*已保留/);
+  assert.equal(calls.length, before + 1, '网络失败后不得自动补发请求');
+  assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
+});
+
 test('page does not submit twice while the first request is still pending', async () => {
   let resolvePost;
   const postGate = new Promise((resolve) => {
@@ -434,6 +498,151 @@ test('page does not submit twice while the first request is still pending', asyn
   resolvePost();
   await first;
   assert.equal(page.data.success.ship_no, 'H-138-ALPHA');
+});
+
+test('page locks group selection, refresh and duplicate submit while a POST is pending', async () => {
+  const postGate = deferred();
+  let received = false;
+  const { page, calls } = setupPage(async (options) => {
+    if (options.method === 'POST') {
+      await postGate.promise;
+      received = true;
+      return detail('g1', { received: true });
+    }
+    if (options.path.endsWith('/pallet-groups/g1')) {
+      return detail('g1', { received });
+    }
+    if (options.path.endsWith('/pallet-groups/g2')) return detail('g2');
+    return {
+      pallet_groups: received ? [group('g2')] : [group('g1'), group('g2')],
+      total: received ? 1 : 2,
+      limit: 200,
+      offset: 0,
+    };
+  });
+  await page.onShow();
+  await page.openGroup('g1');
+  fillForm(page);
+  const before = calls.length;
+  const pending = page.submitReceipt();
+  assert.equal(page.data.submitting, true);
+
+  page.onGroupTap({ currentTarget: { dataset: { id: 'g2' } } });
+  await page.openGroup('g1');
+  await page.openGroup('g2');
+  await page.onPullDownRefresh();
+  await page.loadGroups();
+  await page.loadSelectedGroup();
+  await page.submitReceipt();
+
+  assert.equal(calls.length, before + 1, '提交在途时不得再发 GET/POST');
+  assert.equal(calls[calls.length - 1].method, 'POST');
+  assert.equal(page.data.selectedGroupId, 'g1');
+  assert.equal(page.data.detail.pallet_group.group_id, 'g1');
+  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
+  assert.equal(page.data.actualStorageLocation, '  A-01  ');
+  assert.equal(page.data.note, '  现场备注  ');
+  assert.equal(page.data.submitting, true);
+  assert.equal(page.data.success, null);
+
+  postGate.resolve();
+  await pending;
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.success.group_id, 'g1');
+  assert.equal(page.data.pendingGroups.some((item) => item.group_id === 'g1'), false);
+});
+
+test('a late success does not clear a newer selected group or its drafts', async () => {
+  const postGate = deferred();
+  const { page } = setupPage(async (options) => {
+    if (options.method === 'POST') {
+      await postGate.promise;
+      return detail('g1', { received: true });
+    }
+    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
+    if (options.path.endsWith('/pallet-groups/g2')) return detail('g2');
+    return {
+      pallet_groups: [group('g1'), group('g2')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    };
+  });
+  await page.onShow();
+  await page.openGroup('g1');
+  fillForm(page);
+  const pending = page.submitReceipt();
+
+  // Simulate a newer selection taking the page while the old callback is late.
+  page.setData({ submitting: false });
+  await page.openGroup('g2');
+  page.onQuantityInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '7' } });
+  page.onLocationInput({ detail: { value: 'B-02' } });
+  page.onNoteInput({ detail: { value: '新组草稿' } });
+
+  postGate.resolve();
+  await pending;
+  assert.equal(page.data.selectedGroupId, 'g2');
+  assert.equal(page.data.detail.pallet_group.group_id, 'g2');
+  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['7', '']);
+  assert.equal(page.data.actualStorageLocation, 'B-02');
+  assert.equal(page.data.note, '新组草稿');
+  assert.equal(page.data.success, null);
+  assert.equal(page.data.submitting, false);
+});
+
+test('a late failure cannot reset a newer in-flight submission', async () => {
+  const firstGate = deferred();
+  const secondGate = deferred();
+  let postCount = 0;
+  const { page } = setupPage(async (options) => {
+    if (options.method === 'POST') {
+      postCount += 1;
+      if (postCount === 1) {
+        await firstGate.promise;
+        throw requestError(403, 'role_forbidden', '当前账号没有该仓库的实收权限');
+      }
+      await secondGate.promise;
+      return detail('g2', { received: true });
+    }
+    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
+    if (options.path.endsWith('/pallet-groups/g2')) return detail('g2');
+    return {
+      pallet_groups: [group('g1'), group('g2')],
+      total: 2,
+      limit: 200,
+      offset: 0,
+    };
+  });
+  await page.onShow();
+  await page.openGroup('g1');
+  fillForm(page);
+  const first = page.submitReceipt();
+
+  // Simulate the page being unlocked and a newer submission starting.
+  page.setData({ submitting: false });
+  await page.openGroup('g2');
+  page.onQuantityInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '7' } });
+  page.onQuantityInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '0' } });
+  page.onLocationInput({ detail: { value: 'B-02' } });
+  page.onNoteInput({ detail: { value: '新组草稿' } });
+  const second = page.submitReceipt();
+  assert.equal(page.data.submitting, true);
+  assert.equal(postCount, 2);
+
+  firstGate.resolve();
+  await first;
+  assert.equal(page.data.submitting, true, '旧失败不得复位新提交');
+  assert.equal(page.data.selectedGroupId, 'g2');
+  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['7', '0']);
+  assert.equal(page.data.actualStorageLocation, 'B-02');
+  assert.equal(page.data.note, '新组草稿');
+  assert.equal(page.data.submitError, '');
+
+  secondGate.resolve();
+  await second;
+  assert.equal(page.data.success.group_id, 'g2');
+  assert.equal(page.data.submitting, false);
 });
 
 test('a 409 refreshes the group and pending list while preserving the failure and entries', async () => {
@@ -478,6 +687,7 @@ test('page blocks direct access without permission and retries a failed list loa
       warehouseId: 1,
       user: { role: 'VIEWER', allowed_pages: ['inbound'] },
     }),
+    saveSession: (next) => next,
   });
   let requests = 0;
   installMock('utils/request.js', {
@@ -510,6 +720,104 @@ test('page blocks direct access without permission and retries a failed list loa
   await page.onRetry();
   assert.equal(page.data.error, '');
   assert.equal(page.data.pendingCount, 1);
+});
+
+test('direct receipt page waits for /auth/me before loading groups when allowed_pages is missing', async () => {
+  for (const role of ['RECEIVER', 'ADMIN']) {
+    const authGate = deferred();
+    let postCalls = 0;
+    const { page, calls, loadResult, savedSessions } = setupPage((options) => {
+      if (options.path === '/auth/me') return authGate.promise;
+      if (options.path.startsWith('/shipyard/prewarehouse/')) {
+        if (options.method === 'POST') postCalls += 1;
+        return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
+      }
+      return {};
+    }, {
+      session: { warehouseId: 1, user: { role } },
+    });
+
+    assert.equal(page.data.canUse, false, `${role} must not be granted before /auth/me`);
+    assert.equal(page.data.permissionLoading, true);
+    assert.equal(page.data.error, '');
+    assert.equal(page.data.detail, null);
+    assert.deepEqual(page.data.items, []);
+    assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
+    await page.onShow();
+    assert.equal(calls.length, 1, `${role} onShow must not load groups before /auth/me`);
+    assert.equal(postCalls, 0);
+
+    authGate.resolve({ allowed_pages: ['dashboard', 'inbound'] });
+    await loadResult;
+    assert.equal(page.data.canUse, true, `${role} after confirmed inbound grant`);
+    assert.equal(page.data.permissionLoading, false);
+    assert.equal(page.data.permissionRetryable, false);
+    assert.equal(page.data.pendingGroups.length, 1);
+    assert.equal(page.data.items.length, 0);
+    assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
+    assert.ok(calls.some((item) => item.path.startsWith('/shipyard/prewarehouse/pallet-groups?')));
+    assert.deepEqual(
+      savedSessions[savedSessions.length - 1].user.allowed_pages,
+      ['dashboard', 'inbound'],
+    );
+  }
+});
+
+test('direct receipt page treats missing or failed /auth/me as unavailable and retries it', async () => {
+  let mode = 'missing';
+  const { page, calls, loadResult } = setupPage((options) => {
+    if (options.path === '/auth/me') {
+      if (mode === 'missing') return { allowed_pages: null };
+      if (mode === 'network') {
+        const error = new Error('request:fail');
+        error.statusCode = 0;
+        error.networkError = true;
+        throw error;
+      }
+      return { allowed_pages: ['inbound'] };
+    }
+    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
+  }, {
+    session: { warehouseId: 1, user: { role: 'RECEIVER' } },
+  });
+  await loadResult;
+  assert.equal(page.data.canUse, false);
+  assert.equal(page.data.permissionLoading, false);
+  assert.equal(page.data.permissionRetryable, true);
+  assert.match(page.data.error, /未能确认.*权限/);
+  assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
+
+  mode = 'network';
+  await page.onRetry();
+  assert.equal(page.data.canUse, false);
+  assert.equal(page.data.permissionRetryable, true);
+  assert.match(page.data.error, /无法确认.*权限/);
+  assert.deepEqual(calls.map((item) => item.path), ['/auth/me', '/auth/me']);
+  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
+
+  mode = 'inbound';
+  await page.onRetry();
+  assert.equal(page.data.canUse, true);
+  assert.equal(page.data.error, '');
+  assert.equal(page.data.pendingGroups.length, 1);
+  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
+});
+
+test('direct receipt page denies a receiver with a confirmed non-inbound grant without business requests', async () => {
+  const { page, calls, loadResult } = setupPage((options) => {
+    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
+    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
+  }, {
+    session: { warehouseId: 1, user: { role: 'RECEIVER' } },
+  });
+  await loadResult;
+  assert.equal(page.data.canUse, false);
+  assert.match(page.data.error, /没有该作业权限/);
+  assert.equal(page.data.permissionRetryable, false);
+  assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
+  await page.onShow();
+  assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
+  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
 });
 
 test('the prewarehouse receipt page stays manual and never adds scan, OCR or photo calls', () => {

@@ -337,7 +337,8 @@ class Harness {
     );
   }
 
-  async login(username, password = process.env.F90_DEMO_PASSWORD || 'ShipyardDemo2026!') {
+  async login(username, password = process.env.F90_DEMO_PASSWORD) {
+    if (!password) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
     await this.clearSession();
     await this.mini.reLaunch('/pages/login/index');
     await this.waitForPage('pages/login/index');

@@ -55,7 +55,8 @@ class ApiClient {
     }
   }
 
-  async login(username, password = process.env.F90_DEMO_PASSWORD || 'ShipyardDemo2026!') {
+  async login(username, password = process.env.F90_DEMO_PASSWORD) {
+    if (!password) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
     const response = await this.raw('POST', '/auth/login', {
       body: { username, password },
     });

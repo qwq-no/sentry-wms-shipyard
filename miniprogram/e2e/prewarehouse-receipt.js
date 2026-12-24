@@ -9,12 +9,13 @@ const {
   listAllPrewarehouseGroups,
 } = require('./lib/prewarehouse-fixture');
 
-const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/138');
+const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/139');
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
 const MANAGER = 'demo_shipyard_manager';
 const RECEIVER = 'demo_shipyard_receiver';
-const PASSWORD = process.env.F90_PASSWORD || 'ShipyardDemo2026!';
+const PASSWORD = process.env.F90_PASSWORD;
+if (!PASSWORD) throw new Error('缺少环境变量 F90_PASSWORD');
 
 async function runCase(h, evidence, caseId, title, fn) {
   const started = Date.now();
@@ -35,7 +36,7 @@ async function runCase(h, evidence, caseId, title, fn) {
 async function main() {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const evidence = {
-    batch: 'M138',
+    batch: 'M139',
     startedAt: new Date().toISOString(),
     apiBase: API_BASE,
     fixture: null,
@@ -46,7 +47,7 @@ async function main() {
   };
   const h = await new Harness({
     evidenceDir: EVIDENCE_DIR,
-    logFile: path.join(EVIDENCE_DIR, '138-run.jsonl'),
+    logFile: path.join(EVIDENCE_DIR, '139-run.jsonl'),
   }).connect();
   const api = new ApiClient({ baseUrl: API_BASE });
   let fixture = null;
@@ -57,7 +58,7 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M138-E01',
+      'M139-E01',
       '公开 API 导入合成未实收托盘组并核对初始状态',
       async () => {
         fixture = await createPrewarehouseFixture(api, { warehouseId: 1 });
@@ -85,7 +86,7 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M138-E02',
+      'M139-E02',
       '首页入口、待实收列表与本地船号托盘号筛选',
       async () => {
         await h.login(RECEIVER, PASSWORD);
@@ -132,7 +133,7 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M138-E03',
+      'M139-E03',
       '打开待收组、默认空白逐行填数、手填实际库位并提交整组实收',
       async () => {
         let page = await h.currentPage();
@@ -214,7 +215,7 @@ async function main() {
         await h.scrollTo(0);
         await sleep(500);
         const screenshotPath = await h.screenshot(
-          'm138-prewarehouse-receipt-success',
+          'm139-prewarehouse-receipt-success',
           { maxWidth: 390, maxHeight: 844 },
         );
         evidence.screenshot = path.relative(REPO_ROOT, screenshotPath).replaceAll('\\', '/');
@@ -224,7 +225,7 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M138-E04',
+      'M139-E04',
       '通过公开 API 回读实际库位、actual、inventory 与 difference',
       async () => {
         const after = await api.getPrewarehousePalletGroup(fixture.groupId);
@@ -268,7 +269,7 @@ async function main() {
   } finally {
     await h.disconnect();
     fs.writeFileSync(
-      path.join(EVIDENCE_DIR, '138-run.json'),
+      path.join(EVIDENCE_DIR, '139-run.json'),
       `${JSON.stringify(evidence, null, 2)}\n`,
     );
   }

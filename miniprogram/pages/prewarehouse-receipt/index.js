@@ -1,5 +1,5 @@
 const { request } = require('../../utils/request');
-const { requireSession } = require('../../utils/session');
+const { requireSession, saveSession } = require('../../utils/session');
 const { formatQuantity } = require('../../utils/quantity');
 const {
   buildReceiptPayload,
@@ -45,6 +45,8 @@ Page({
     formError: '',
     submitError: '',
     submitting: false,
+    permissionLoading: false,
+    permissionRetryable: false,
     draftPreserved: false,
     success: null,
   },
@@ -54,34 +56,95 @@ Page({
     if (!session) return;
     const warehouseId = cleanText(session.warehouseId);
     const canUse = hasPrewarehouseReceiptAccess(session);
-    let error = '';
-    if (!canUse) {
-      error = warehouseId
-        ? '当前账号没有该作业权限'
-        : '请先选择仓库';
-    }
+    const mustConfirmPages = !canUse
+      && Boolean(warehouseId)
+      && Boolean(session.user)
+      && !Array.isArray(session.user.allowed_pages);
+    const error = !canUse && !mustConfirmPages
+      ? (warehouseId ? '当前账号没有该作业权限' : '请先选择仓库')
+      : '';
     this.groupsSeq = 0;
     this.detailSeq = 0;
+    this.submitSeq = 0;
+    this.permissionSeq = 0;
     this.setData({
       session,
       warehouseId,
       canUse,
       error,
+      permissionLoading: mustConfirmPages,
+      permissionRetryable: false,
     });
+    if (mustConfirmPages) return this.loadPagePermissions();
   },
 
   onShow() {
-    if (!this.data.canUse) return;
+    if (!this.data.canUse || this.data.submitting) return;
     return this.loadGroups();
+  },
+
+  async loadPagePermissions() {
+    if (!this.data.session?.user) return;
+    const seq = (this.permissionSeq || 0) + 1;
+    this.permissionSeq = seq;
+    this.setData({
+      permissionLoading: true,
+      permissionRetryable: false,
+      canUse: false,
+      error: '',
+    });
+    try {
+      const data = await request({ path: '/auth/me' });
+      if (seq !== this.permissionSeq) return;
+      if (!Array.isArray(data?.allowed_pages)) {
+        this.setData({
+          permissionLoading: false,
+          permissionRetryable: true,
+          error: '未能确认当前账号的作业权限，请重试',
+        });
+        return;
+      }
+      const current = this.data.session;
+      const next = saveSession({
+        ...current,
+        user: {
+          ...current.user,
+          allowed_pages: data.allowed_pages,
+        },
+      });
+      const warehouseId = cleanText(next.warehouseId);
+      const canUse = hasPrewarehouseReceiptAccess(next);
+      this.setData({
+        session: next,
+        warehouseId,
+        canUse,
+        error: canUse
+          ? ''
+          : (warehouseId ? '当前账号没有该作业权限' : '请先选择仓库'),
+        permissionLoading: false,
+        permissionRetryable: false,
+      });
+      if (canUse) await this.loadGroups();
+    } catch {
+      if (seq !== this.permissionSeq) return;
+      this.setData({
+        permissionLoading: false,
+        permissionRetryable: true,
+        canUse: false,
+        error: '无法确认当前账号的作业权限，请重试',
+      });
+    }
   },
 
   onUnload() {
     this.groupsSeq = (this.groupsSeq || 0) + 1;
     this.detailSeq = (this.detailSeq || 0) + 1;
+    this.submitSeq = (this.submitSeq || 0) + 1;
+    this.permissionSeq = (this.permissionSeq || 0) + 1;
   },
 
   async onPullDownRefresh() {
-    if (!this.data.canUse) {
+    if (!this.data.canUse || this.data.submitting) {
       if (wx.stopPullDownRefresh) wx.stopPullDownRefresh();
       return;
     }
@@ -99,7 +162,7 @@ Page({
   },
 
   async loadGroups() {
-    if (!this.data.canUse) return;
+    if (!this.data.canUse || this.data.submitting) return;
     const seq = (this.groupsSeq || 0) + 1;
     this.groupsSeq = seq;
     this.setData({ loading: true, error: '' });
@@ -127,6 +190,9 @@ Page({
   },
 
   onRetry() {
+    if (this.data.permissionRetryable && !this.data.canUse) {
+      return this.loadPagePermissions();
+    }
     return this.loadGroups();
   },
 
@@ -151,7 +217,8 @@ Page({
 
   async openGroup(groupId) {
     const id = cleanText(groupId);
-    if (!id) return;
+    if (!id || !this.data.canUse || this.data.submitting) return;
+    this.submitSeq = (this.submitSeq || 0) + 1;
     this.setData({
       selectedGroupId: id,
       detail: null,
@@ -177,7 +244,7 @@ Page({
 
   async loadSelectedGroup(options = {}) {
     const groupId = cleanText(this.data.selectedGroupId);
-    if (!groupId || !this.data.canUse) return;
+    if (!groupId || !this.data.canUse || this.data.submitting) return;
     const seq = (this.detailSeq || 0) + 1;
     this.detailSeq = seq;
     const patch = {
@@ -234,6 +301,7 @@ Page({
   },
 
   onQuantityInput(event) {
+    if (this.data.submitting) return;
     const index = Number(event?.currentTarget?.dataset?.index);
     if (!Number.isInteger(index) || index < 0 || index >= this.data.items.length) return;
     const value = String(event?.detail?.value ?? '');
@@ -250,6 +318,7 @@ Page({
   },
 
   onLocationInput(event) {
+    if (this.data.submitting) return;
     this.setData({
       actualStorageLocation: String(event?.detail?.value ?? ''),
       locationError: '',
@@ -259,6 +328,7 @@ Page({
   },
 
   onNoteInput(event) {
+    if (this.data.submitting) return;
     this.setData({
       note: String(event?.detail?.value ?? ''),
       submitError: '',
@@ -295,6 +365,13 @@ Page({
       return;
     }
 
+    const payload = buildReceiptPayload(
+      checkedItems,
+      this.data.actualStorageLocation,
+      this.data.note,
+    );
+    const submissionSeq = (this.submitSeq || 0) + 1;
+    this.submitSeq = submissionSeq;
     this.setData({
       items: checkedItems,
       submitting: true,
@@ -306,12 +383,12 @@ Page({
       const response = await request({
         path: `${GROUPS_PATH}/${encodeURIComponent(groupId)}/receipts`,
         method: 'POST',
-        data: buildReceiptPayload(
-          this.data.items,
-          this.data.actualStorageLocation,
-          this.data.note,
-        ),
+        data: payload,
       });
+      if (
+        submissionSeq !== this.submitSeq
+        || cleanText(this.data.selectedGroupId) !== groupId
+      ) return;
       const view = receiptDetailView(response);
       const group = view.detail.pallet_group;
       const receipt = view.detail.receipt || {};
@@ -350,6 +427,10 @@ Page({
       });
       await this.loadGroups();
     } catch (error) {
+      if (
+        submissionSeq !== this.submitSeq
+        || cleanText(this.data.selectedGroupId) !== groupId
+      ) return;
       this.setData({
         submitting: false,
         submitError: describeReceiptError(error),

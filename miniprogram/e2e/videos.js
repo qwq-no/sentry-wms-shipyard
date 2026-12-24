@@ -17,7 +17,8 @@ const REGION = (process.env.F90_VIDEO_REGION || '1100,160,340,740')
 const OUTBOUND = 'demo_shipyard_outbound';
 const MANAGER = 'demo_shipyard_manager';
 const ADMIN = 'demo_shipyard_admin';
-const PASSWORD = process.env.F90_DEMO_PASSWORD || 'ShipyardDemo2026!';
+const PASSWORD = process.env.F90_DEMO_PASSWORD;
+if (!PASSWORD) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
 const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
 
 function fixture(name) {

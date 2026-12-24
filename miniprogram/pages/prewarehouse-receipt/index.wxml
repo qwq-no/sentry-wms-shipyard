@@ -22,7 +22,10 @@
     <button class="button-secondary" bindtap="continueAfterSuccess">继续查看待实收</button>
   </view>
 
-  <block wx:if="{{canUse}}">
+  <view wx:if="{{permissionLoading}}" class="empty">
+    正在确认当前账号的作业权限…
+  </view>
+  <block wx:elif="{{canUse}}">
     <view wx:if="{{error}}" class="error-panel">
       <view class="error-text">{{error}}</view>
       <button class="button-secondary" bindtap="onRetry">重新加载</button>
@@ -59,10 +62,13 @@
             待实收 {{pendingCount}} 托
             <text wx:if="{{keyword}}"> · 筛选匹配 {{visibleGroups.length}} 托</text>
           </view>
+          <view wx:if="{{submitting}}" class="load-tip">
+            正在提交整组实收，暂不能切换托盘组或刷新。
+          </view>
           <view
             wx:for="{{visibleGroups}}"
             wx:key="group_id"
-            class="card group-card {{selectedGroupId === item.group_id ? 'card-active' : ''}}"
+            class="card group-card {{selectedGroupId === item.group_id ? 'card-active' : ''}} {{submitting ? 'group-card-locked' : ''}}"
             data-id="{{item.group_id}}"
             bindtap="onGroupTap"
           >
@@ -183,6 +189,7 @@
   <view wx:elif="{{error}}" class="card no-access">
     <view class="title">{{error}}</view>
     <view class="subtitle">请从首页“现场作业”进入；仓库和页面权限以服务端校验为准。</view>
+    <button wx:if="{{permissionRetryable}}" class="button-secondary" bindtap="onRetry">重新确认权限</button>
     <button class="button-secondary" bindtap="backToHome">返回首页</button>
   </view>
 </view>

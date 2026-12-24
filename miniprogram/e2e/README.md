@@ -16,6 +16,8 @@
 
 - 本机 `ffmpeg`/`ffprobe` 在 PATH，用于演示视频。
 - OCR 使用本机已配置的百度高精度识别凭据，不在仓库或证据里记录密钥。
+- E2E 登录口令只从环境变量读取：完整回归/演示设 `F90_DEMO_PASSWORD`，M139 前置仓定向设
+  `F90_PASSWORD`；缺失时进程直接失败，脚本不提供默认口令也不回显口令值。
 
 ## M115 回归
 
@@ -45,20 +47,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
 
 结果写入 `docs/evidence/115/115-run.json`、`115-run.jsonl` 和 `screenshots/`。
 
-## M138 前置仓现场实收定向 E2E（不依赖百度 OCR）
+## M139 前置仓现场实收定向 E2E（不依赖百度 OCR）
 
 ```powershell
 cd miniprogram
 powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -Entry prewarehouse-receipt.js
 ```
 
+- 运行前在当前终端显式设置 `F90_PASSWORD`；脚本不提供默认口令，缺失时直接失败退出。
 - 用小程序管理端账号经公开 API 导入一张合成 XLSX，创建一个未实收托盘组（两条物资，清单数量 4/6）。
 - 以收货员登录小程序，从首页“前置仓现场实收”进入，按托盘号本地筛选该组，核对实收数量输入默认空白、
   实际库位未预填清单来源位置；逐行填写 `3.5`、`0`，手工填写实际库位后提交整组实收。
 - 断言成功页展示船号/托盘号/实际库位，待实收列表移除该组；再用公开 API 回读
   `actual_quantity`、`inventory_quantity`、`difference_quantity`、`actual_storage_location`。
 - 全程不调用扫码、OCR、相机、照片或上传吊牌；只保存一张 390×844 内的成功页截图。
-- 结果写入 `docs/evidence/138/138-run.json`、`138-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
+- 结果写入 `docs/evidence/139/139-run.json`、`139-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
 
 ## 照片/OCR 方式
 

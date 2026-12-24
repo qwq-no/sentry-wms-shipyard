@@ -29,6 +29,10 @@
   margin-top: 18rpx;
 }
 
+.group-card-locked {
+  opacity: 0.55;
+}
+
 .group-numbers {
   margin-top: 24rpx;
 }

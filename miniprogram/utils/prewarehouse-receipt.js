@@ -10,8 +10,8 @@ function text(value) {
 }
 
 function hasInboundPagePermission(user) {
-  return !Array.isArray(user?.allowed_pages)
-    || user.allowed_pages.includes('inbound');
+  return Array.isArray(user?.allowed_pages)
+    && user.allowed_pages.includes('inbound');
 }
 
 function hasPrewarehouseReceiptAccess(session) {
