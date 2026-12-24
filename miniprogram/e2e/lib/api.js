@@ -119,6 +119,19 @@ class ApiClient {
     return this.get(`/shipyard/inbound/manifests/${manifestId}`);
   }
 
+  async listPrewarehousePalletGroups(warehouseId, { limit = 200, offset = 0 } = {}) {
+    const query = new URLSearchParams({
+      warehouse_id: String(warehouseId),
+      limit: String(limit),
+      offset: String(offset),
+    });
+    return this.get(`/shipyard/prewarehouse/pallet-groups?${query.toString()}`);
+  }
+
+  async getPrewarehousePalletGroup(groupId) {
+    return this.get(`/shipyard/prewarehouse/pallet-groups/${encodeURIComponent(groupId)}`);
+  }
+
   async getOrder(orderId) {
     return this.get(`/shipyard/outbound/mobile/orders/${orderId}`);
   }

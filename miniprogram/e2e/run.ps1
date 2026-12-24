@@ -37,6 +37,10 @@ UNION ALL SELECT 'shipyard_outbound_confirmations=' || count(*) FROM shipyard_ou
 UNION ALL SELECT 'shipyard_outbound_exception_pallets=' || count(*) FROM shipyard_outbound_exception_pallets
 UNION ALL SELECT 'shipyard_outbound_loading_confirmations=' || count(*) FROM shipyard_outbound_loading_confirmations
 UNION ALL SELECT 'shipyard_outbound_handovers=' || count(*) FROM shipyard_outbound_handovers
+UNION ALL SELECT 'shipyard_prewarehouse_imports=' || count(*) FROM shipyard_prewarehouse_imports
+UNION ALL SELECT 'shipyard_prewarehouse_pallet_groups=' || count(*) FROM shipyard_prewarehouse_pallet_groups
+UNION ALL SELECT 'shipyard_prewarehouse_items=' || count(*) FROM shipyard_prewarehouse_items
+UNION ALL SELECT 'shipyard_prewarehouse_receipts=' || count(*) FROM shipyard_prewarehouse_receipts
 ORDER BY 1;
 "@
   $output = & docker exec $DbContainer psql -U sentry -d $DbName -Atc $sql

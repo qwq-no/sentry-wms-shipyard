@@ -25,6 +25,7 @@ test('every declared mini-program page has its four source files', () => {
 test('the mini-program registers the new inbound scan, status and outbound flows', () => {
   assert.ok(app.pages.includes('pages/inbound-scan/index'));
   assert.ok(app.pages.includes('pages/inbound-scan-work/index'));
+  assert.ok(app.pages.includes('pages/prewarehouse-receipt/index'));
   assert.ok(app.pages.includes('pages/ticket-status/index'));
   assert.ok(app.pages.includes('pages/outbound/index'));
   assert.ok(app.pages.includes('pages/outbound/task'));
@@ -36,13 +37,22 @@ test('only the active page and helper files remain', () => {
     'pages/home/index',
     'pages/inbound-scan/index',
     'pages/inbound-scan-work/index',
+    'pages/prewarehouse-receipt/index',
     'pages/ticket-status/index',
     'pages/outbound/index',
     'pages/outbound/task',
   ]);
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'pages')).sort(),
-    ['home', 'inbound-scan', 'inbound-scan-work', 'login', 'outbound', 'ticket-status'],
+    [
+      'home',
+      'inbound-scan',
+      'inbound-scan-work',
+      'login',
+      'outbound',
+      'prewarehouse-receipt',
+      'ticket-status',
+    ],
   );
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'utils')).sort(),
@@ -51,6 +61,7 @@ test('only the active page and helper files remain', () => {
       'inbound-scan.js',
       'pallet.js',
       'payload.js',
+      'prewarehouse-receipt.js',
       'quantity.js',
       'request.js',
       'session.js',

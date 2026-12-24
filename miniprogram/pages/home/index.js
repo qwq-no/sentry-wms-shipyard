@@ -1,6 +1,9 @@
 const { request } = require('../../utils/request');
 const { clearSession, requireSession, saveSession } = require('../../utils/session');
 const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
+const {
+  hasPrewarehouseReceiptAccess,
+} = require('../../utils/prewarehouse-receipt');
 
 const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
 const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
@@ -28,7 +31,14 @@ function resolveWorkPermissions(session) {
     && pageAllowed
     && (user.role === 'ADMIN' || canReceive);
   const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
-  return { canReceive, canOutbound, canInboundScan, canTicketStatus };
+  const canPrewarehouseReceipt = hasPrewarehouseReceiptAccess(session);
+  return {
+    canReceive,
+    canOutbound,
+    canInboundScan,
+    canTicketStatus,
+    canPrewarehouseReceipt,
+  };
 }
 
 Page({
@@ -41,6 +51,7 @@ Page({
     canOutbound: false,
     canInboundScan: false,
     canTicketStatus: false,
+    canPrewarehouseReceipt: false,
   },
 
   onShow() {
@@ -142,6 +153,21 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/inbound-scan/index' });
+  },
+
+  openPrewarehouseReceipt() {
+    if (!this.data.canPrewarehouseReceipt) {
+      wx.showToast({
+        title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
+        icon: 'none',
+      });
+      return;
+    }
+    if (!this.data.warehouseId) {
+      wx.showToast({ title: '请先选择仓库', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/prewarehouse-receipt/index' });
   },
 
   openTicketStatus() {

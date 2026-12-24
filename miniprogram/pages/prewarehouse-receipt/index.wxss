@@ -1,0 +1,115 @@
+.hero-chip {
+  color: #eaf5f1;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.search-card {
+  margin-bottom: 24rpx;
+}
+
+.search-foot {
+  margin-top: 16rpx;
+  text-align: right;
+}
+
+.clear-link {
+  display: inline-block;
+  padding: 6rpx 2rpx;
+  color: #1f5d89;
+  font-size: 24rpx;
+}
+
+.summary {
+  margin: 4rpx 4rpx 16rpx;
+  color: #68788a;
+  font-size: 24rpx;
+}
+
+.group-card {
+  margin-top: 18rpx;
+}
+
+.group-numbers {
+  margin-top: 24rpx;
+}
+
+.group-open {
+  margin-top: 22rpx;
+  color: #1f5d89;
+  font-size: 24rpx;
+  text-align: right;
+}
+
+.load-tip {
+  padding: 12rpx 0;
+  color: #7b8a99;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+.detail-head {
+  margin-top: 8rpx;
+}
+
+.item-card {
+  margin-top: 16rpx;
+}
+
+.item-name {
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.item-id {
+  margin-top: 4rpx;
+  word-break: break-all;
+}
+
+.item-heading {
+  display: flex;
+  gap: 18rpx;
+}
+
+.read-only-value {
+  margin-top: 12rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 14rpx;
+  color: #4d6072;
+  background: #f1f5f8;
+}
+
+.receipt-form {
+  margin-top: 20rpx;
+}
+
+.field-error {
+  margin-top: 10rpx;
+}
+
+.submit-error {
+  margin-top: 18rpx;
+}
+
+.receipt-success {
+  border-color: #9bcbb3;
+  background: #f7fcf9;
+}
+
+.success-location {
+  margin-top: 22rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.success-numbers {
+  margin-top: 20rpx;
+}
+
+.empty-actions {
+  margin-top: 12rpx;
+}
+
+.no-access {
+  margin-top: 30rpx;
+}

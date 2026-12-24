@@ -51,6 +51,16 @@
   background: linear-gradient(145deg, #214b74, #2f6f9f);
 }
 
+.prewarehouse-card {
+  grid-column: 1 / -1;
+  min-height: 220rpx;
+  background: linear-gradient(145deg, #235849, #337b67);
+}
+
+.prewarehouse-card .work-desc {
+  padding-right: 72rpx;
+}
+
 .status-card {
   grid-column: 1 / -1;
   min-height: 220rpx;

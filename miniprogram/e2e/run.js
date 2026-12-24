@@ -172,11 +172,11 @@ async function main() {
       );
 
       const roles = [
-        { name: RECEIVER, canReceive: true, outbound: false, scan: true, status: true },
-        { name: OUTBOUND, canReceive: false, outbound: true, scan: false, status: true },
-        { name: MANAGER, canReceive: true, outbound: true, scan: true, status: true },
-        { name: ADMIN, canReceive: true, outbound: true, scan: true, status: true },
-        { name: VIEWER, canReceive: false, outbound: false, scan: false, status: true },
+        { name: RECEIVER, canReceive: true, outbound: false, scan: true, status: true, prewarehouse: true },
+        { name: OUTBOUND, canReceive: false, outbound: true, scan: false, status: true, prewarehouse: false },
+        { name: MANAGER, canReceive: true, outbound: true, scan: true, status: true, prewarehouse: true },
+        { name: ADMIN, canReceive: true, outbound: true, scan: true, status: true, prewarehouse: true },
+        { name: VIEWER, canReceive: false, outbound: false, scan: false, status: true, prewarehouse: false },
       ];
       for (const role of roles) {
         await h.login(role.name, PASSWORD);
@@ -186,14 +186,20 @@ async function main() {
         h.equal(data.canInboundScan, role.scan, `${role.name} canInboundScan`);
         h.equal(data.canOutbound, role.outbound, `${role.name} canOutbound`);
         h.equal(data.canTicketStatus, role.status, `${role.name} canTicketStatus`);
+        h.equal(data.canPrewarehouseReceipt, role.prewarehouse, `${role.name} canPrewarehouseReceipt`);
         h.equal(
           (await page.$$('.work-card')).length,
-          Number(role.scan) + Number(role.status) + Number(role.outbound),
+          Number(role.scan) + Number(role.status) + Number(role.outbound) + Number(role.prewarehouse),
           `${role.name} 首页作业卡数量`,
         );
         h.equal((await page.$$('.scan-card')).length, role.scan ? 1 : 0, `${role.name} 入库扫描卡数量`);
         h.equal((await page.$$('.status-card')).length, role.status ? 1 : 0, `${role.name} 票货状态卡数量`);
         h.equal((await page.$$('.outbound-card')).length, role.outbound ? 1 : 0, `${role.name} 出库卡数量`);
+        h.equal(
+          (await page.$$('.prewarehouse-card')).length,
+          role.prewarehouse ? 1 : 0,
+          `${role.name} 前置仓现场实收卡数量`,
+        );
         const functions = data.session?.user?.allowed_functions || [];
         if (Array.isArray(data.session?.user?.allowed_functions)) {
           h.equal(functions.includes('shipyard_receive'), role.canReceive, `${role.name} 收货功能位与权限`);

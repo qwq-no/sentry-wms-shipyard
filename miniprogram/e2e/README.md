@@ -26,7 +26,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
 # powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -NodeExe C:\path\to\node.exe
 ```
 
-`run.ps1` 会在执行前 `pg_dump` 开发库 `sentry`，退出后强制 `pg_restore` 并核对 14 张业务/审计表的行数；
+`run.ps1` 会在执行前 `pg_dump` 开发库 `sentry`，退出后强制 `pg_restore` 并核对 17 张业务/审计表的行数
+（含前置仓导入、托盘组、物资与实收四张表）；
 任何还原失败都会返回非零。脚本只通过公开 HTTP API 造夹具，不修改产品代码、认证或数据库触发器。
 
 `run.js` 的每轮夹具：
@@ -43,6 +44,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
 - 自动化只覆盖当前注册页面与新流程入口。
 
 结果写入 `docs/evidence/115/115-run.json`、`115-run.jsonl` 和 `screenshots/`。
+
+## M138 前置仓现场实收定向 E2E（不依赖百度 OCR）
+
+```powershell
+cd miniprogram
+powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -Entry prewarehouse-receipt.js
+```
+
+- 用小程序管理端账号经公开 API 导入一张合成 XLSX，创建一个未实收托盘组（两条物资，清单数量 4/6）。
+- 以收货员登录小程序，从首页“前置仓现场实收”进入，按托盘号本地筛选该组，核对实收数量输入默认空白、
+  实际库位未预填清单来源位置；逐行填写 `3.5`、`0`，手工填写实际库位后提交整组实收。
+- 断言成功页展示船号/托盘号/实际库位，待实收列表移除该组；再用公开 API 回读
+  `actual_quantity`、`inventory_quantity`、`difference_quantity`、`actual_storage_location`。
+- 全程不调用扫码、OCR、相机、照片或上传吊牌；只保存一张 390×844 内的成功页截图。
+- 结果写入 `docs/evidence/138/138-run.json`、`138-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
 
 ## 照片/OCR 方式
 

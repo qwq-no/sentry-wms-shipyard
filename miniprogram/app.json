@@ -4,6 +4,7 @@
     "pages/home/index",
     "pages/inbound-scan/index",
     "pages/inbound-scan-work/index",
+    "pages/prewarehouse-receipt/index",
     "pages/ticket-status/index",
     "pages/outbound/index",
     "pages/outbound/task"

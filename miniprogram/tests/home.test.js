@@ -123,13 +123,71 @@ test('the home template gates each card and shows the fallback sentence', () => 
   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
   assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
-  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus}}"'));
+  assert.ok(template.includes('wx:if="{{canPrewarehouseReceipt}}"'));
+  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt}}"'));
   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
   assert.equal(
     (template.match(/class="work-card /g) || []).length,
-    3,
-    '首页仅保留票货状态、入库扫描与出库三张现场作业卡',
+    4,
+    '首页保留原三张现场作业卡并新增前置仓现场实收卡',
   );
+});
+
+test('the prewarehouse receipt entry checks role, inbound page grant and warehouse', () => {
+  for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
+    const page = loadHome({
+      user: { role, allowed_functions: ['shipyard_receive'], allowed_pages: ['inbound'] },
+      warehouseId: 1,
+    });
+    assert.equal(page.data.canPrewarehouseReceipt, true, role);
+    page.openPrewarehouseReceipt();
+    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
+  }
+
+  const noPage = loadHome({
+    user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
+    warehouseId: 1,
+  });
+  assert.equal(noPage.data.canPrewarehouseReceipt, false);
+  noPage.openPrewarehouseReceipt();
+  assert.equal(toasts[0].title, '当前账号没有该作业权限');
+  assert.equal(navigations.length, 0);
+
+  const noWarehouse = loadHome({
+    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
+    warehouseId: null,
+  });
+  assert.equal(noWarehouse.data.canPrewarehouseReceipt, false);
+  noWarehouse.openPrewarehouseReceipt();
+  assert.equal(toasts[0].title, '请先选择仓库');
+  assert.equal(navigations.length, 0);
+
+  const viewer = loadHome({
+    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
+    warehouseId: 1,
+  });
+  assert.equal(viewer.data.canPrewarehouseReceipt, false);
+  viewer.openPrewarehouseReceipt();
+  assert.equal(navigations.length, 0);
+
+  const outbound = loadHome({
+    user: { role: 'OUTBOUND', allowed_pages: ['inbound'] },
+    warehouseId: 1,
+  });
+  assert.equal(outbound.data.canPrewarehouseReceipt, false);
+});
+
+test('home hides the prewarehouse entry when /auth/me lacks the inbound page grant', async () => {
+  const page = loadHome({
+    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
+    warehouseId: 1,
+  }, (options) => {
+    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
+    return { warehouses: [] };
+  });
+  assert.equal(page.data.canPrewarehouseReceipt, true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(page.data.canPrewarehouseReceipt, false);
 });
 
 test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {

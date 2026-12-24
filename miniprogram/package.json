@@ -8,6 +8,7 @@
     "e2e:video": "powershell -NoProfile -ExecutionPolicy Bypass -File e2e/record.ps1"
   },
   "devDependencies": {
-    "miniprogram-automator": "0.13.0"
+    "miniprogram-automator": "0.13.0",
+    "pngjs": "3.4.0"
   }
 }

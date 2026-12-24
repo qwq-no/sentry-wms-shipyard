@@ -8,6 +8,54 @@ const { sleep } = require('./api');
 
 const WS_ENDPOINT = process.env.F90_WS_ENDPOINT || 'ws://127.0.0.1:9420';
 
+function fitPngToBounds(filePath, maxWidth, maxHeight) {
+  const { PNG } = require('pngjs');
+  const source = PNG.sync.read(fs.readFileSync(filePath));
+  const original = { width: source.width, height: source.height };
+  if (source.width <= maxWidth && source.height <= maxHeight) {
+    return {
+      ...original,
+      originalWidth: source.width,
+      originalHeight: source.height,
+    };
+  }
+  const scale = Math.min(maxWidth / source.width, maxHeight / source.height);
+  const width = Math.max(1, Math.floor(source.width * scale));
+  const height = Math.max(1, Math.floor(source.height * scale));
+  const target = new PNG({ width, height });
+  const ratioX = source.width / width;
+  const ratioY = source.height / height;
+  for (let y = 0; y < height; y += 1) {
+    const sourceY = (y + 0.5) * ratioY - 0.5;
+    const y0 = Math.max(0, Math.min(source.height - 1, Math.floor(sourceY)));
+    const y1 = Math.min(source.height - 1, y0 + 1);
+    const fy = Math.max(0, Math.min(1, sourceY - y0));
+    for (let x = 0; x < width; x += 1) {
+      const sourceX = (x + 0.5) * ratioX - 0.5;
+      const x0 = Math.max(0, Math.min(source.width - 1, Math.floor(sourceX)));
+      const x1 = Math.min(source.width - 1, x0 + 1);
+      const fx = Math.max(0, Math.min(1, sourceX - x0));
+      const targetIndex = (y * width + x) * 4;
+      for (let channel = 0; channel < 4; channel += 1) {
+        const topLeft = source.data[(y0 * source.width + x0) * 4 + channel];
+        const topRight = source.data[(y0 * source.width + x1) * 4 + channel];
+        const bottomLeft = source.data[(y1 * source.width + x0) * 4 + channel];
+        const bottomRight = source.data[(y1 * source.width + x1) * 4 + channel];
+        const top = topLeft + (topRight - topLeft) * fx;
+        const bottom = bottomLeft + (bottomRight - bottomLeft) * fx;
+        target.data[targetIndex + channel] = Math.round(top + (bottom - top) * fy);
+      }
+    }
+  }
+  fs.writeFileSync(filePath, PNG.sync.write(target));
+  return {
+    width,
+    height,
+    originalWidth: original.width,
+    originalHeight: original.height,
+  };
+}
+
 class Harness {
   constructor({
     evidenceDir = path.resolve(__dirname, '../../../docs/evidence/90'),
@@ -310,6 +358,10 @@ class Harness {
       'inbound-scan': { selector: '.scan-card', target: 'pages/inbound-scan/index' },
       'ticket-status': { selector: '.status-card', target: 'pages/ticket-status/index' },
       outbound: { selector: '.outbound-card', target: 'pages/outbound/index' },
+      'prewarehouse-receipt': {
+        selector: '.prewarehouse-card',
+        target: 'pages/prewarehouse-receipt/index',
+      },
     };
     const entry = cards[kind];
     this.assert(entry, `未知首页卡片类型 ${kind}`);
@@ -453,7 +505,7 @@ class Harness {
     await sleep(400);
   }
 
-  async screenshot(name) {
+  async screenshot(name, { maxWidth = 0, maxHeight = 0 } = {}) {
     const filePath = path.join(this.screenshotDir, `${name}.png`);
     let lastError = null;
     for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -467,7 +519,16 @@ class Harness {
       if (fs.existsSync(filePath)) {
         const stat = fs.statSync(filePath);
         if (stat.size > 1000) {
-          this.log('screenshot', { name, path: filePath, bytes: stat.size });
+          const dimensions = maxWidth > 0 && maxHeight > 0
+            ? fitPngToBounds(filePath, maxWidth, maxHeight)
+            : {};
+          const finalBytes = dimensions.width ? fs.statSync(filePath).size : stat.size;
+          this.log('screenshot', {
+            name,
+            path: filePath,
+            bytes: finalBytes,
+            ...dimensions,
+          });
           return filePath;
         }
       }
