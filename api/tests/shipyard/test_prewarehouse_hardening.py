@@ -689,3 +689,84 @@ def test_detail_is_still_available_to_manager_with_same_warehouse_access(
     response = client.get(f"{GROUPS_URL}/{group_id}", headers=manager)
     assert response.status_code == 200, response.get_json()
     assert response.get_json()["items"][0]["item_name"] == "同仓鉴权物资"
+
+
+def test_horizontal_merge_from_unmapped_anchor_is_rejected(client, auth_headers):
+    content = _xlsx(
+        [["NOT_A_SHIP", None, "P-X", "item-x", 7]],
+        headers=["辅助列", "工程号（船号）", "托盘号", "物资名称", "到货数量"],
+        merges=("A2:B2",),
+    )
+    with pytest.raises(PrewarehouseParseError) as caught:
+        parse_prewarehouse_workbook(content)
+    assert caught.value.code == "prewarehouse_import_rejected"
+    diagnostic = caught.value.details["diagnostics"][0]
+    assert diagnostic["code"] == "MERGED_RANGE_NOT_SINGLE_BUSINESS_COLUMN"
+    assert diagnostic["range"] == "A2:B2"
+    assert diagnostic["fields"] == ["ship_no"]
+    assert diagnostic["anchor_cell"] == "A2"
+    assert diagnostic["anchor_in_business_column"] is False
+
+    response = _upload(client, auth_headers, content)
+    assert response.status_code == 422, response.get_json()
+    body = response.get_json()
+    assert body["error"] == "prewarehouse_import_rejected"
+    assert body["diagnostics"][0]["code"] == diagnostic["code"]
+    assert _count("shipyard_prewarehouse_imports") == 0
+    assert _count("shipyard_prewarehouse_pallet_groups") == 0
+    assert _count("shipyard_prewarehouse_items") == 0
+
+
+def test_horizontal_merge_extending_business_anchor_to_unmapped_column_is_rejected(
+    client, auth_headers
+):
+    content = _xlsx(
+        [["H-EXTEND-132", "扩展辅助文本", "P-EXTEND-132", "扩展物资", 7]],
+        headers=["工程号（船号）", "辅助列", "托盘号", "物资名称", "到货数量"],
+        merges=("A2:B2",),
+    )
+    with pytest.raises(PrewarehouseParseError) as caught:
+        parse_prewarehouse_workbook(content)
+    assert caught.value.code == "prewarehouse_import_rejected"
+    diagnostic = caught.value.details["diagnostics"][0]
+    assert diagnostic["code"] == "MERGED_RANGE_NOT_SINGLE_BUSINESS_COLUMN"
+    assert diagnostic["range"] == "A2:B2"
+    assert diagnostic["fields"] == ["ship_no"]
+    assert diagnostic["anchor_cell"] == "A2"
+    assert diagnostic["anchor_in_business_column"] is True
+
+    response = _upload(client, auth_headers, content)
+    assert response.status_code == 422, response.get_json()
+    assert response.get_json()["diagnostics"][0]["code"] == diagnostic["code"]
+    assert _count("shipyard_prewarehouse_imports") == 0
+    assert _count("shipyard_prewarehouse_pallet_groups") == 0
+    assert _count("shipyard_prewarehouse_items") == 0
+
+
+def test_single_business_column_vertical_merge_still_passes(client, auth_headers):
+    content = _xlsx(
+        [
+            ["辅助甲", "H-VERTICAL-132", "P-VERTICAL-132", "纵向物资甲", 4],
+            [None, None, None, "纵向物资乙", 3],
+            [None, None, None, "纵向物资丙", 2],
+        ],
+        headers=["辅助列", "工程号（船号）", "托盘号", "物资名称", "到货数量"],
+        merges=("A2:A4", "B2:B4", "C2:C4"),
+    )
+    parsed = parse_prewarehouse_workbook(content)
+    assert len(parsed.pallets) == 1
+    pallet = parsed.pallets[0]
+    assert (pallet.ship_no, pallet.pallet_no) == (
+        "H-VERTICAL-132",
+        "P-VERTICAL-132",
+    )
+    assert [(item.source_row_no, item.item_name) for item in pallet.items] == [
+        (2, "纵向物资甲"),
+        (3, "纵向物资乙"),
+        (4, "纵向物资丙"),
+    ]
+
+    response = _upload(client, auth_headers, content)
+    assert response.status_code == 201, response.get_json()
+    assert response.get_json()["pallet_group_count"] == 1
+    assert response.get_json()["item_count"] == 3

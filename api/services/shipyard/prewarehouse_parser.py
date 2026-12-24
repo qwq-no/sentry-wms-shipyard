@@ -533,6 +533,27 @@ def _parse_business_rows(
                 }
             )
             continue
+        business_column = covered_columns[0]
+        if min_col != max_col or min_col - 1 != business_column:
+            unsafe_merge_diagnostics.append(
+                {
+                    "code": "MERGED_RANGE_NOT_SINGLE_BUSINESS_COLUMN",
+                    "sheet_name": sheet_name,
+                    "range": range_ref,
+                    "fields": [field_by_column[business_column]],
+                    "business_column": business_column + 1,
+                    "business_column_letter": get_column_letter(business_column + 1),
+                    "anchor_cell": f"{get_column_letter(min_col)}{min_row}",
+                    "anchor_column": min_col,
+                    "anchor_column_letter": get_column_letter(min_col),
+                    "anchor_in_business_column": min_col - 1 == business_column,
+                    "message": (
+                        "合并区域触及业务字段时只允许该字段自身的单列纵向合并，"
+                        "不能从其他列取锚点或跨列扩展"
+                    ),
+                }
+            )
+            continue
         for column_index in covered_columns:
             merged_by_column[column_index].append(
                 (min_row, max_row, min_col, max_col)
