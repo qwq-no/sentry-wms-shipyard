@@ -1,0 +1,26 @@
+F136 前置仓详情去来源解析信息与导入重试修正
+============================================
+
+结论：F135 验收缺口已修正并验证通过。详情只保留业务信息；多业务表重提的普通失败保留候选项与已选工作表，可直接改选重试。只改 admin/** 与证据，0 后端、0 迁移。
+
+一、改动
+- 详情物资表固定 7 列：图号、物资名称、单位、清单数量、实收数量、差异数量、库存数量；保留 null=—、0=0、已/未实收、合计与逐行差异。
+- 删除详情“只读来源”整段及 source 变量、source_row_no 单元格；不再渲染来源文件、工作表、表头行号、接受行数、跳过无托盘行数、导入人、导入时间。后端 source_import/source_row_no 响应不变。
+- 导入成功摘要的 skipped_no_pallet.rows 与失败 diagnostics 的行号/工作表错误定位保持不变。
+- 普通失败不再清空 importCandidates/importSheet；仅换文件、成功或收到新的 prewarehouse_sheet_selection_required 时清空。文件保留、防重复提交、忙碌禁用不变。
+- 删除不再使用的详情来源 i18n key（中英各 9 个），空明细提示同步去掉“来源文件”措辞；删除无用的 .prewarehouse-source-grid 样式。
+
+二、验证
+- 定向单测：1 file / 14 tests passed（原 13 项，新增 1 项失败保留与改选重试）。
+- 全量单测：54 files / 528 tests passed（起点 54 / 527）。
+- 构建：JS index-ZfA_CnAD.js 854778 B；CSS index-CpxT3cTx.css 45242 B。相对 F135 的 856489 / 45366：JS -1711 B、CSS -124 B。
+- ESLint：改动 JS/JSX/E2E 通过，EXIT_CODE=0。
+- i18n：zh=3149、en=3149、onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0。
+- 定向 E2E：npx playwright test e2e/prewarehouse-inventory.spec.js，1 passed (5.4s)。
+- 排版：1440x900、1280x800 下列表与详情均无横向溢出；新截图见 136-list-*.png、136-detail-*.png。
+- 8090：仅重建 admin 容器（API 未重启）；服务端 JS/CSS SHA256 与 dist 一致，见 136-8090-assets.txt。
+- 按任务书未重跑完整 host E2E。
+
+三、说明
+- 定向 E2E 在开发库新增 1 个唯一后缀 F136 托盘组，未自行清库/还原；原有 2 个 F135 定向托盘组未动。
+- 只改 admin/** 与 docs/evidence/136/**；未改后端、迁移、小程序、旧页面、STATUS、台账、任务书或契约；未推送。

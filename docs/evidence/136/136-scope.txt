@@ -1,0 +1,20 @@
+F136 改动范围
+=============
+
+产品代码（全部在 admin/src）：
+- admin/src/pages/ShipyardPrewarehouse.jsx（详情去来源解析信息；普通失败保留 sheet）
+- admin/src/App.css（删除已无用的来源网格样式）
+- admin/src/i18n/zh-CN.json、admin/src/i18n/en.json（删除来源详情 key，空明细提示去来源措辞）
+
+测试：
+- admin/src/test/shipyard-prewarehouse.test.jsx（7 列表头/7 单元格/无来源断言；新增 sheet 普通失败后保留与改选重试用例）
+- admin/e2e/prewarehouse-inventory.spec.js（新证据目录与截图名；7 列断言；详情无来源断言）
+
+证据：
+- docs/evidence/136/**
+
+明确未改：
+- 后端代码 / API 契约 / 数据库迁移
+- miniprogram/**
+- admin/src/pages/ShipyardInventory.jsx 等旧页面及旧行为
+- docs/协作/计划/STATUS.md、任务书、台账

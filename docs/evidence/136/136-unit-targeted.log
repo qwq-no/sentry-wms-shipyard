@@ -1,0 +1,15 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" src/test/shipyard-prewarehouse.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/shipyard-prewarehouse.test.jsx (14 tests) 2028ms
+   ✓ 列表带当前仓库和固定分页参数，翻页与切换仓库后重新加载  405ms
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  19:13:59
+   Duration  4.90s (transform 368ms, setup 497ms, import 439ms, tests 2.03s, environment 1.62s)
+
