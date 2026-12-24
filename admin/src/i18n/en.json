@@ -74,7 +74,8 @@
     "settings": "Settings",
     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
     "shipyard-inbound-batches": "Inbound batches",
-    "shipyard-inbound-exceptions": "Inbound exceptions"
+    "shipyard-inbound-exceptions": "Inbound exceptions",
+    "shipyard-prewarehouse": "Pre-warehouse Inventory"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -138,7 +139,8 @@
     "transfers": "Could not load transfers.",
     "transferOrders": "Could not load transfer orders.",
     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
-    "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again."
+    "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
+    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -3909,6 +3911,126 @@
       "warehouse": "The warehouse does not exist or is inactive → choose another warehouse.",
       "process": "Could not process the exception → check the network or permission and retry.",
       "generic": "The operation failed → check the network or permission and retry."
+    }
+  },
+  "shipyardPrewarehouse": {
+    "title": "Pre-warehouse Inventory",
+    "warehouseRequired": "No warehouse selected → choose a warehouse at the top first.",
+    "refresh": "Refresh",
+    "actions": {
+      "import": "Import delivery details",
+      "viewDetail": "View details"
+    },
+    "filters": {
+      "location": "Actual location",
+      "locationPlaceholder": "Filter by exact actual location",
+      "apply": "Filter",
+      "clear": "Clear"
+    },
+    "list": {
+      "title": "Pre-warehouse pallet groups",
+      "note": "Scoped to the current warehouse; 50 pallet groups per page.",
+      "columns": {
+        "shipNo": "Project / ship no.",
+        "palletNo": "Pallet no.",
+        "actualLocation": "Actual location",
+        "itemCount": "Items",
+        "listedActual": "Listed / received total",
+        "differenceInventory": "Difference / inventory total",
+        "actions": "Actions"
+      },
+      "listedLabel": "Listed",
+      "actualLabel": "Received",
+      "differenceLabel": "Difference",
+      "inventoryLabel": "Inventory",
+      "notReceived": "Not received",
+      "empty": "No pre-warehouse pallet groups yet → click \"Import delivery details\" to import the first one.",
+      "emptyReadonly": "This warehouse has no pre-warehouse pallet groups yet → ask a manager to import delivery details.",
+      "emptyFiltered": "No pallet groups match this actual location → clear the filter or try another actual location.",
+      "loading": "Loading pre-warehouse pallet groups…",
+      "loadError": "Could not load pre-warehouse inventory → click \"Retry\" to try again."
+    },
+    "detail": {
+      "title": "Pre-warehouse pallet group details",
+      "loading": "Loading pallet group details…",
+      "loadError": "Could not load pallet group details → try again.",
+      "summary": "Pallet group",
+      "receiptTitle": "Receipt information",
+      "receiptEmpty": "Not received",
+      "itemsTitle": "Items",
+      "itemsEmpty": "This pallet group has no items → ask a manager to check the source file.",
+      "sourceTitle": "Read-only source",
+      "fields": {
+        "shipNo": "Project / ship no.",
+        "palletNo": "Pallet no.",
+        "actualLocation": "Actual location",
+        "itemCount": "Items",
+        "listedTotal": "Listed quantity total",
+        "actualTotal": "Received quantity total",
+        "differenceTotal": "Difference quantity total",
+        "inventoryTotal": "Inventory quantity total",
+        "receivedBy": "Received by",
+        "receivedAt": "Received at",
+        "note": "Note",
+        "fileName": "Source file",
+        "sheetName": "Worksheet",
+        "headerRowNo": "Header row",
+        "acceptedRowCount": "Accepted rows",
+        "skippedNoPalletCount": "Skipped no-pallet rows",
+        "importedBy": "Imported by",
+        "importedAt": "Imported at"
+      },
+      "columns": {
+        "drawingNo": "Drawing no.",
+        "itemName": "Item name",
+        "unit": "Unit",
+        "listedQuantity": "Listed quantity",
+        "actualQuantity": "Received quantity",
+        "differenceQuantity": "Difference",
+        "inventoryQuantity": "Inventory quantity",
+        "sourceRowNo": "Source row"
+      }
+    },
+    "import": {
+      "title": "Import delivery details",
+      "note": "Accept .xlsx only; imports into the current warehouse. A failed import writes no pallet groups.",
+      "file": "Delivery details file (.xlsx)",
+      "noFile": "No file selected",
+      "fileHint": "The selected file is retained after a failure or cancel and cleared after a successful import.",
+      "submit": "Import",
+      "submitting": "Importing…",
+      "sheetLabel": "Worksheet",
+      "sheetPlaceholder": "Select a business worksheet",
+      "sheetHint": "The selected file is retained; no worksheet is chosen silently.",
+      "sheetRequired": "Select a business worksheet → choose one before importing.",
+      "sheetSelectionRequired": "Multiple visible business worksheets found → select a worksheet and import again.",
+      "sheetResubmit": "Import selected worksheet",
+      "diagnosticsTitle": "Diagnostics ({{count}} total)",
+      "diagnosticsRow": "Row {{row}}",
+      "diagnosticsSheet": "Worksheet {{sheet}}",
+      "diagnosticsUnknown": "No readable diagnostic was provided."
+    },
+    "notice": {
+      "success": "Import complete: {{groups}} pallet groups, {{items}} items; skipped {{skipped}} no-pallet rows.",
+      "skippedTitle": "These no-pallet business rows were not written ({{count}} total):",
+      "skippedRow": "Row {{row}} · Project / ship no. {{shipNo}} · Drawing {{drawingNo}} · Item {{itemName}} · Listed quantity {{quantity}} · Reason {{reason}}",
+      "skippedReasonNoPallet": "No pallet no."
+    },
+    "errors": {
+      "forbiddenImport": "This role cannot import delivery details → ask a manager to do it.",
+      "unsupportedFileType": "Only .xlsx files are accepted → choose another file.",
+      "unsupportedMediaType": "Unsupported upload format → choose an .xlsx file again.",
+      "fileRequired": "No delivery details file selected → choose an .xlsx file.",
+      "fileTooLarge": "The file is too large to import → compress or split it and try again.",
+      "emptyFile": "The file is empty → choose a valid .xlsx file.",
+      "duplicateImport": "This delivery details file was already imported into this warehouse → choose another file.",
+      "palletConflict": "The import conflicts with an existing pallet group; nothing was written → check the pallet numbers and try again.",
+      "importRejected": "The delivery details contain rows that cannot be imported; nothing was written → fix the diagnostics below and try again.",
+      "sheetNotFound": "The selected worksheet does not exist → choose the file or worksheet again.",
+      "sheetNotVisible": "The selected worksheet is hidden → choose a visible business worksheet.",
+      "sheetTooLarge": "The worksheet is too large to import → split the file and try again.",
+      "noBusinessRows": "The delivery details have no business rows → check the file contents.",
+      "importFailed": "Delivery details import failed → check the file and try again."
     }
   }
 }

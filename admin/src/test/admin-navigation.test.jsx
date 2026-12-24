@@ -29,6 +29,7 @@ describe('管理端白名单与默认落地（B86）', () => {
       '/shipyard-inbound',
       '/shipyard-inbound-batches',
       '/shipyard-inbound-exceptions',
+      '/shipyard-prewarehouse',
       '/shipyard-outbound',
       '/shipyard-settings',
       '/data',
@@ -182,6 +183,28 @@ describe('F92 直达路由与旧路径拦截', () => {
       role: 'USER',
       allowed_pages: ['inbound'],
     }, '/shipyard-inbound-exceptions')).toBe(false);
+  });
+
+  it('F135 前置仓库存复用 inbound 页键，不增加新权限也不改变默认落地', () => {
+    const viewer = {
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
+    };
+    const receiver = {
+      role: 'RECEIVER',
+      allowed_pages: ['dashboard', 'inbound'],
+    };
+    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse')).toBe(true);
+    expect(canAccessPath(viewer, '/shipyard-prewarehouse')).toBe(true);
+    expect(canAccessPath(receiver, '/shipyard-prewarehouse')).toBe(true);
+    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse');
+    expect(canAccessPath({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+    }, '/shipyard-prewarehouse')).toBe(false);
+    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
+    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
+    expect(getLandingPath(receiver)).toBeNull();
   });
 
   it('R03 基础数据直达页按具体 tab 权限判断', () => {

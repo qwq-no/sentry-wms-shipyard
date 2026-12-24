@@ -79,6 +79,11 @@ export const NAV = [
         pageKey: 'inbound',
         roles: ['ADMIN', 'SHIPYARD_MANAGER', 'VIEWER'],
       },
+      {
+        to: '/shipyard-prewarehouse',
+        labelKey: 'nav.shipyard-prewarehouse',
+        pageKey: 'inbound',
+      },
     ],
   },
   {
