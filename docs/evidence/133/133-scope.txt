@@ -1,0 +1,16 @@
+B133 scope
+code commit: 0d6c0ae
+base at start: b77302f
+
+git show --stat --oneline --no-renames 0d6c0ae
+
+0d6c0ae feat(shipyard): 新增前置仓有托盘整组实收与逐行差异（B133）
+ api/constants.py                                   |    3 +
+ api/routes/shipyard/prewarehouse.py                |   30 +
+ api/services/shipyard/errors.py                    |   13 +
+ api/services/shipyard/prewarehouse_service.py      |  410 +++++++-
+ api/tests/shipyard/test_prewarehouse_hardening.py  |   11 +-
+ api/tests/shipyard/test_prewarehouse_inbound.py    |   17 +-
+ api/tests/shipyard/test_prewarehouse_receipts.py   | 1002 ++++++++++++++++++++
+ .../115_shipyard_prewarehouse_receipts.sql         |   46 +
+ 8 files changed, 1523 insertions(+), 9 deletions(-)

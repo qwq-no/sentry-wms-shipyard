@@ -1,0 +1,39 @@
+B133 前置仓有托盘整组实收与逐行差异 — 证据摘要
+代码提交：0d6c0ae（分支 wang，未推送；本批起点 b77302f）
+证据提交：本目录单独提交
+
+实现
+- 新增迁移 115：shipyard_prewarehouse_receipts 实收头（receipt_id/group_id/warehouse_id/received_by/received_at/note），group_id 唯一；用 (group_id, warehouse_id) 复合外键保证仓库与托盘组一致；只用于 sentry_test，未应用 sentry。
+- 新增 POST /api/shipyard/prewarehouse/pallet-groups/<uuid>/receipts：要求登录、inbound 页面、SHIPYARD_MANAGER/RECEIVER（ADMIN 沿用 decorator 放行）；先按仓库范围鉴权；组行 FOR UPDATE 锁内查重、查出库为 0、插实收头、逐行更新 actual_quantity、写审计、同事务提交。
+- 实收必须覆盖该组全部 item 恰好一次；重复/缺行/外组或未知 item、body/items/note 形状非法、非法 UUID、空/NULL/负数/NaN/Infinity/越界/超 4 位小数均 422 prewarehouse_receipt_invalid 整批拒绝；0 合法；重复登记 409 prewarehouse_receipt_already_recorded 并带原 receipt_id；不覆盖旧值。
+- 读模型：详情 item 新增 difference_quantity = listed_quantity - actual_quantity（actual 为空则为 null），top-level receipt（未实收 null）；列表和详情组汇总新增 difference_quantity_total（全部 actual 非空才求和，否则 null）。actual/inventory 原“全有值才求和”口径不变，listed 原值不变，inventory 继续由 generated column 计算。
+- 审计新常量 ACTION_SHIPYARD_PREWAREHOUSE_RECEIPT_RECORDED，details 含 receipt_id/group_id/received_item_count/difference_item_count，不含备注或数量原文。
+- 复核 130–132：原 114 不修改，导入、解析、鉴权与读取口径不回退。
+
+验证（均为本批实际运行）
+- 迁移 115：sentry_test 连跑两次均 exit=0；sentry_test 有 receipts 表，sentry 业务库无该表；列/唯一/外键/check 见 133-schema.txt。
+- compile_exit=0。
+- B130 既有 16 项：16 passed in 6.80s。
+- B131 既有 24 项：24 passed in 7.24s。
+- 新增 receipts 专项 40 项：40 passed in 10.73s。
+- 三文件合并定向：80 passed in 14.70s（B130+B131 基线 40，净增 40）。
+- 船厂 tests/shipyard -q：457 passed in 108.90s（B133 前基线 417，净增 40）。
+- 后端全量 tests/ -q：3478 passed, 59 skipped, 11 warnings in 405.85s（B133 前基线 3438 passed / 59 skipped，净增 40）。
+- 未重启 sentry-api、未跑 E2E/前端、未改旧 shipyard_*、STATUS/台账/任务书；未推送。
+
+新增 40 项覆盖摘要
+- 主流程：初始 actual/inventory/difference/receipt 均空；提交后明细 actual、inventory（8.5000/6.5000）、difference（+1.5000/-1.5000）、组 actual/inventory 15.0000、diff 0.0000、listed 15.0000 原值不变、source_row/raw_data 保留；另一未实收组保持空。
+- 0 实收成功（actual/inventory=0.0000、diff=清单）；NUMERIC(18,4) 上界成功。
+- 非对象 body 4 例，缺行/重复/外组/未知 id/坏 UUID/坏 note/坏 items 等 9 例，非法 actual 数量 23 例；均 422 且无 receipt、actual 不变。
+- 已有出库或已有 actual 无 receipt 状态冲突 2 例（409、旧值不变）；二次登记 409 原 receipt_id、明细与 receipt 不变；审计写入后置失败回滚测试无 receipt、actual 仍 NULL。
+- 权限：MANAGER/RECEIVER 各成功、无 inbound 页面 403、USER/VIEWER/OUTBOUND 403、外仓与未知 UUID 同 403、ADMIN 未知 404、未登录 401。
+- 并发：2 个独立服务会话同组同时调用，恰好 1 个成功、1 个 AlreadyRecorded，数据库仅 1 条 receipt 且 actual/inventory=7.5000；并发测试数据已清理。
+
+文件
+- 133-migration.log：迁移 115 连跑两次
+- 133-schema.txt：b133 表列/约束与 sentry_test/sentry 存在性对照
+- 133-compile.log：改动文件编译
+- 133-targeted-b130.log / 133-targeted-hardening.log / 133-targeted-new.log / 133-targeted.log：分文件及合并定向
+- 133-shipyard.log：船厂套件
+- 133-gate.log：后端全量门禁
+- 133-scope.txt：代码提交文件与 diffstat

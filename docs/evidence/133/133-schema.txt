@@ -1,0 +1,17 @@
+B133 schema evidence
+
+## sentry_test receipt columns and constraints
+receipt_id|uuid|NO
+group_id|uuid|NO
+warehouse_id|integer|NO
+received_by|character varying|NO
+received_at|timestamp with time zone|NO
+note|text|YES
+ck_shipyard_prewarehouse_receipt_received_by|CHECK ((btrim((received_by)::text) <> ''::text))
+fk_shipyard_prewarehouse_receipt_group_warehouse|FOREIGN KEY (group_id, warehouse_id) REFERENCES shipyard_prewarehouse_pallet_groups(group_id, warehouse_id) ON DELETE RESTRICT
+shipyard_prewarehouse_receipts_pkey|PRIMARY KEY (receipt_id)
+shipyard_prewarehouse_receipts_warehouse_id_fkey|FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id) ON DELETE RESTRICT
+uq_shipyard_prewarehouse_receipt_group|UNIQUE (group_id)
+
+sentry_test receipts table: shipyard_prewarehouse_receipts
+sentry business receipts table: NULL

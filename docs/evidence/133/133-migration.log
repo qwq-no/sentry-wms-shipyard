@@ -1,0 +1,31 @@
+# B133 migration 115 on dedicated sentry_test database
+# command: Get-Content -Raw db/migrations/115_shipyard_prewarehouse_receipts.sql | docker exec -i sentry-db psql -U sentry -d sentry_test -v ON_ERROR_STOP=1
+
+## Run 1
+SET
+SET
+BEGIN
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+run_1_exit=0
+
+## Run 2
+SET
+SET
+BEGIN
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+NOTICE:  relation "uq_shipyard_prewarehouse_group_warehouse_identity" already exists, skipping
+NOTICE:  relation "shipyard_prewarehouse_receipts" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_receipt_warehouse" already exists, skipping
+run_2_exit=0
