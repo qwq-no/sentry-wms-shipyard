@@ -1,0 +1,9 @@
+B132 scope
+code commit: fcefc74
+
+git show --stat --oneline --no-renames fcefc74
+
+fcefc74 fix(shipyard): 收紧前置仓合并单元格锚点继承（B132）
+ api/services/shipyard/prewarehouse_parser.py      | 21 ++++++
+ api/tests/shipyard/test_prewarehouse_hardening.py | 81 +++++++++++++++++++++++
+ 2 files changed, 102 insertions(+)

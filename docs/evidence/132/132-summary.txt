@@ -1,0 +1,37 @@
+B132 前置仓合并单元格锚点安全整改 — 证据摘要
+代码提交：fcefc74（分支 wang，未推送；起点 e8925d1）
+证据提交：本目录单独提交
+
+根因与修复
+- 131 的合并逻辑只检查覆盖了几个已映射字段，再从 min_col 取锚点；A2:B2 覆盖 B 列船号时会从 A 列辅助列取到 NOT_A_SHIP。
+- 现在合并区只要触及已映射业务列，只允许 min_col == max_col == 该业务列的单列纵向合并；跨列、锚点不在业务列、延伸进未映射列均整份拒绝，返回 422 prewarehouse_import_rejected 和 MERGED_RANGE_NOT_SINGLE_BUSINESS_COLUMN 诊断（含 range、字段、锚点列、业务列）。
+- 覆盖多个业务字段仍由既有 MERGED_RANGE_COVERS_MULTIPLE_FIELDS 拒绝；跨表头、非法合并范围、非锚点值冲突的既有拒绝不变。
+- 未映射列内部的合并继续忽略；合法单列纵向合并继续继承锚点值，并保留每行自己的 source_row_no、物资与数量。
+- 131 的 dimension、Decimal 重复语义、同义表头拒绝、千分位、组汇总、raw_data 白名单及大小上限、详情先鉴权均未改动。
+
+合成内存 xlsx 复现（无客户文件/个人信息；同一 .run/132_repro.py 前后实跑）
+- A2:B2 锚点 A 为辅助列、B 为船号：前 ACCEPTED，ship_no=NOT_A_SHIP，1 条明细；后 REJECTED，MERGED_RANGE_NOT_SINGLE_BUSINESS_COLUMN，anchor_in_business_column=false。
+- A2:B2 锚点 A 为船号且向 B 辅助列延伸：前 ACCEPTED；后 REJECTED，同诊断，anchor_in_business_column=true。
+- B2:B4、C2:C4 合法单列纵向合并（同用例另在 A2:A4 未映射列内部合并）：前后均 ACCEPTED，保留第 2/3/4 行 3 条明细，船号托盘号正确继承。
+- 完整前后原文：132-before.txt / 132-after.txt；新增回归先红后绿：132-red-new.log（2 failed, 1 passed）→ 132-targeted-new.log（3 passed）。
+
+验证（本批实际运行）
+- compile_exit=0。
+- B130 既有 16 项：16 passed in 6.92s。
+- B131 加固文件（原 21 项断言不改 + 新增 3 项）：24 passed in 7.33s。
+- 两文件合并定向：40 passed in 9.00s。
+- 船厂回归 tests/shipyard -q：417 passed in 102.01s（B131 基线 414，净增 3）。
+- 后端全量 tests/ -q：3438 passed, 59 skipped, 11 warnings in 411.59s（B131 基线 3435/59，净增 3）。
+- 未新增或修改迁移（仍 114），未对 sentry 运行迁移；未重启 API、未跑 E2E、未推送、未改前端/旧接口/STATUS/台账。
+
+文件
+- 132-before.txt / 132-after.txt：同一合成复现脚本整改前后输出
+- 132-red-new.log：修复前新增 3 项 red-first 输出
+- 132-targeted-new.log：修复后新增 3 项
+- 132-targeted-b130.log：B130 16 项
+- 132-targeted-hardening.log：B131 原 21 项 + 新增 3 项
+- 132-targeted.log：两文件合并定向 40 项
+- 132-shipyard.log：船厂套件
+- 132-gate.log：后端全量门禁
+- 132-compile.log：改动文件编译
+- 132-scope.txt：代码提交文件清单与 diffstat

@@ -1,0 +1,41 @@
+FF.                                                                      [100%]
+=================================== FAILURES ===================================
+____________ test_horizontal_merge_from_unmapped_anchor_is_rejected ____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...jNDdjMWM0ZS02MDVkLTQ1MzQtYTRmMC05N2YzYzk1MjIyOTEiLCJleHAiOjE3OTgxMzIwNzl9.gbuLfErekRuHP9OsBT12gD0A1CL95lz-nebBcL-zbnk'}
+
+    def test_horizontal_merge_from_unmapped_anchor_is_rejected(client, auth_headers):
+        content = _xlsx(
+            [["NOT_A_SHIP", None, "P-X", "item-x", 7]],
+            headers=["辅助列", "工程号（船号）", "托盘号", "物资名称", "到货数量"],
+            merges=("A2:B2",),
+        )
+>       with pytest.raises(PrewarehouseParseError) as caught:
+E       Failed: DID NOT RAISE <class 'services.shipyard.prewarehouse_parser.PrewarehouseParseError'>
+
+tests/shipyard/test_prewarehouse_hardening.py:700: Failed
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+_ test_horizontal_merge_extending_business_anchor_to_unmapped_column_is_rejected _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...jNDdjMWM0ZS02MDVkLTQ1MzQtYTRmMC05N2YzYzk1MjIyOTEiLCJleHAiOjE3OTgxMzIwNzl9.gbuLfErekRuHP9OsBT12gD0A1CL95lz-nebBcL-zbnk'}
+
+    def test_horizontal_merge_extending_business_anchor_to_unmapped_column_is_rejected(
+        client, auth_headers
+    ):
+        content = _xlsx(
+            [["H-EXTEND-132", "扩展辅助文本", "P-EXTEND-132", "扩展物资", 7]],
+            headers=["工程号（船号）", "辅助列", "托盘号", "物资名称", "到货数量"],
+            merges=("A2:B2",),
+        )
+>       with pytest.raises(PrewarehouseParseError) as caught:
+E       Failed: DID NOT RAISE <class 'services.shipyard.prewarehouse_parser.PrewarehouseParseError'>
+
+tests/shipyard/test_prewarehouse_hardening.py:728: Failed
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_hardening.py::test_horizontal_merge_from_unmapped_anchor_is_rejected
+FAILED tests/shipyard/test_prewarehouse_hardening.py::test_horizontal_merge_extending_business_anchor_to_unmapped_column_is_rejected
+2 failed, 1 passed, 21 deselected in 6.13s
