@@ -22,6 +22,7 @@ from constants import (
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
     DuplicatePreWarehouseImportError,
+    PreWarehouseExceptionNotFoundError,
     PreWarehousePalletConflictError,
     PreWarehousePalletGroupNotFoundError,
     PreWarehouseReceiptAlreadyRecordedError,
@@ -82,6 +83,48 @@ _RECEIPT_QUANTITY_RE = re.compile(
 )
 _RECEIPT_QUANTITY_QUANTUM = Decimal("0.0001")
 _RECEIPT_MAX_QUANTITY = Decimal("99999999999999.9999")
+PREWAREHOUSE_EXCEPTION_TYPES = ("SHORTAGE", "OVER")
+PREWAREHOUSE_EXCEPTION_STATUSES = ("OPEN",)
+
+_EXCEPTION_SELECT = """
+    SELECT e.exception_id,
+           e.warehouse_id,
+           e.group_id,
+           e.item_id,
+           e.receipt_id,
+           e.exception_type,
+           e.status,
+           e.listed_quantity,
+           e.actual_quantity,
+           e.difference_quantity,
+           e.created_by,
+           e.created_at,
+           g.import_id,
+           g.ship_no,
+           g.pallet_no,
+           g.pallet_description,
+           g.storage_location AS group_storage_location,
+           g.created_at AS group_created_at,
+           i.item_name,
+           i.drawing_no,
+           i.unit,
+           i.source_row_no,
+           r.received_by,
+           r.received_at,
+           r.note AS receipt_note,
+           r.actual_storage_location AS receipt_actual_storage_location
+      FROM shipyard_prewarehouse_exceptions e
+      JOIN shipyard_prewarehouse_pallet_groups g
+        ON g.group_id = e.group_id
+       AND g.warehouse_id = e.warehouse_id
+      JOIN shipyard_prewarehouse_items i
+        ON i.item_id = e.item_id
+       AND i.group_id = e.group_id
+      JOIN shipyard_prewarehouse_receipts r
+        ON r.receipt_id = e.receipt_id
+       AND r.group_id = e.group_id
+       AND r.warehouse_id = e.warehouse_id
+"""
 
 
 def _decimal_text(value: Any) -> str | None:
@@ -317,6 +360,28 @@ def _receipt_payload(row: Any) -> dict[str, Any] | None:
         "received_at": _iso(row.received_at),
         "note": row.note,
         "actual_storage_location": row.actual_storage_location,
+    }
+
+
+def _exception_payload(row: Any) -> dict[str, Any]:
+    return {
+        "exception_id": str(row.exception_id),
+        "warehouse_id": int(row.warehouse_id),
+        "exception_type": row.exception_type,
+        "status": row.status,
+        "group_id": str(row.group_id),
+        "item_id": str(row.item_id),
+        "receipt_id": str(row.receipt_id),
+        "ship_no": row.ship_no,
+        "pallet_no": row.pallet_no,
+        "item_name": row.item_name,
+        "drawing_no": row.drawing_no,
+        "unit": row.unit,
+        "listed_quantity": _decimal_text(row.listed_quantity),
+        "actual_quantity": _decimal_text(row.actual_quantity),
+        "difference_quantity": _decimal_text(row.difference_quantity),
+        "created_by": row.created_by,
+        "created_at": _iso(row.created_at),
     }
 
 
@@ -1003,6 +1068,47 @@ def record_prewarehouse_receipt(
             if updated.rowcount != 1:
                 raise RuntimeError("实收更新未能唯一命中托盘组物资明细")
 
+        exception_counts = {"SHORTAGE": 0, "OVER": 0}
+        for row in item_rows:
+            item_id = str(row.item_id)
+            actual_quantity = actual_by_id[item_id]
+            if actual_quantity == row.listed_quantity:
+                continue
+            exception_type = (
+                "OVER" if actual_quantity > row.listed_quantity else "SHORTAGE"
+            )
+            inserted = db.execute(
+                text(
+                    """
+                    INSERT INTO shipyard_prewarehouse_exceptions
+                        (warehouse_id, group_id, item_id, receipt_id,
+                         exception_type, listed_quantity, actual_quantity,
+                         difference_quantity, status, created_at, created_by)
+                    VALUES
+                        (:warehouse_id, :group_id, :item_id, :receipt_id,
+                         :exception_type, :listed_quantity, :actual_quantity,
+                         :difference_quantity, 'OPEN', :created_at,
+                         :created_by)
+                    RETURNING exception_id
+                    """
+                ),
+                {
+                    "warehouse_id": int(group.warehouse_id),
+                    "group_id": group_id,
+                    "item_id": item_id,
+                    "receipt_id": str(receipt.receipt_id),
+                    "exception_type": exception_type,
+                    "listed_quantity": row.listed_quantity,
+                    "actual_quantity": actual_quantity,
+                    "difference_quantity": row.listed_quantity - actual_quantity,
+                    "created_at": receipt.received_at,
+                    "created_by": received_by,
+                },
+            ).fetchone()
+            if inserted is None:
+                raise RuntimeError("前置仓差异异常插入未返回 exception_id")
+            exception_counts[exception_type] += 1
+
         difference_item_count = sum(
             1
             for row in item_rows
@@ -1020,6 +1126,8 @@ def record_prewarehouse_receipt(
                 "group_id": str(group.group_id),
                 "received_item_count": len(item_rows),
                 "difference_item_count": difference_item_count,
+                "shortage_exception_count": exception_counts["SHORTAGE"],
+                "over_exception_count": exception_counts["OVER"],
             },
         )
         detail = get_prewarehouse_pallet_group(db, group_id=group_id)
@@ -1051,3 +1159,110 @@ def record_prewarehouse_receipt(
     except Exception:
         db.rollback()
         raise
+
+
+def list_prewarehouse_exceptions(
+    db,
+    *,
+    warehouse_id: int,
+    status: str | None = None,
+    exception_type: str | None = None,
+    group_id: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Return exception rows in a stable, warehouse-scoped order."""
+
+    conditions = ["e.warehouse_id = :warehouse_id"]
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    if status is not None:
+        conditions.append("e.status = :status")
+        params["status"] = status
+    if exception_type is not None:
+        conditions.append("e.exception_type = :exception_type")
+        params["exception_type"] = exception_type
+    if group_id is not None:
+        conditions.append("e.group_id = CAST(:group_id AS uuid)")
+        params["group_id"] = group_id
+    where_sql = " AND ".join(conditions)
+
+    total = db.execute(
+        text(
+            f"""
+            SELECT COUNT(*)::int
+              FROM shipyard_prewarehouse_exceptions e
+             WHERE {where_sql}
+            """
+        ),
+        params,
+    ).fetchone()[0]
+    rows = db.execute(
+        text(
+            f"""
+            {_EXCEPTION_SELECT}
+             WHERE {where_sql}
+             ORDER BY e.created_at DESC, e.exception_id
+             LIMIT :limit OFFSET :offset
+            """
+        ),
+        {**params, "limit": limit, "offset": offset},
+    ).fetchall()
+    return {
+        "exceptions": [_exception_payload(row) for row in rows],
+        "total": int(total),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def get_prewarehouse_exception_warehouse_id(
+    db,
+    *,
+    exception_id: str,
+) -> int | None:
+    row = db.execute(
+        text(
+            """
+            SELECT warehouse_id
+              FROM shipyard_prewarehouse_exceptions
+             WHERE exception_id = :exception_id
+            """
+        ),
+        {"exception_id": exception_id},
+    ).fetchone()
+    return int(row.warehouse_id) if row is not None else None
+
+
+def get_prewarehouse_exception(db, *, exception_id: str) -> dict[str, Any]:
+    row = db.execute(
+        text(
+            f"""
+            {_EXCEPTION_SELECT}
+             WHERE e.exception_id = :exception_id
+            """
+        ),
+        {"exception_id": exception_id},
+    ).fetchone()
+    if row is None:
+        raise PreWarehouseExceptionNotFoundError("前置仓差异异常不存在")
+    payload = _exception_payload(row)
+    payload["pallet_group"] = {
+        "group_id": str(row.group_id),
+        "import_id": str(row.import_id),
+        "warehouse_id": int(row.warehouse_id),
+        "ship_no": row.ship_no,
+        "pallet_no": row.pallet_no,
+        "pallet_description": row.pallet_description,
+        "storage_location": row.group_storage_location,
+        "created_at": _iso(row.group_created_at),
+    }
+    payload["receipt"] = {
+        "receipt_id": str(row.receipt_id),
+        "group_id": str(row.group_id),
+        "warehouse_id": int(row.warehouse_id),
+        "received_by": row.received_by,
+        "received_at": _iso(row.received_at),
+        "note": row.receipt_note,
+        "actual_storage_location": row.receipt_actual_storage_location,
+    }
+    return payload

@@ -76,6 +76,10 @@ class PreWarehouseReceiptStateConflictError(ShipyardConflictError):
     code = "prewarehouse_receipt_state_conflict"
 
 
+class PreWarehouseExceptionNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_exception_not_found"
+
+
 class ZoneConfigurationError(ShipyardServiceError):
     code = "zone_configuration_required"
     status_code = 422

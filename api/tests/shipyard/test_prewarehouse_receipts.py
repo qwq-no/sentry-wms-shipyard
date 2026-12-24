@@ -38,6 +38,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "116_shipyard_prewarehouse_actual_location.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "117_shipyard_prewarehouse_exceptions.sql",
 )
 
 
@@ -348,6 +352,8 @@ def test_receipt_success_updates_read_models_audit_and_leaves_other_group(
         "group_id": group_id,
         "received_item_count": 2,
         "difference_item_count": 2,
+        "shortage_exception_count": 1,
+        "over_exception_count": 1,
     }
     assert "首托人工清点" not in str(details)
 
@@ -1021,6 +1027,10 @@ def test_concurrent_service_calls_allow_only_one_receipt():
         try:
             cleanup_cursor = cleanup.cursor()
             if group_id is not None:
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_exceptions WHERE group_id = %s",
+                    (group_id,),
+                )
                 cleanup_cursor.execute(
                     "DELETE FROM shipyard_prewarehouse_receipts WHERE group_id = %s",
                     (group_id,),

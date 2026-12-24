@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from flask import g, jsonify, request
 
 from middleware.auth_middleware import (
@@ -10,12 +12,20 @@ from middleware.auth_middleware import (
     require_auth,
 )
 from middleware.db import with_db
-from services.shipyard.errors import PreWarehousePalletGroupNotFoundError
+from services.shipyard.errors import (
+    PreWarehouseExceptionNotFoundError,
+    PreWarehousePalletGroupNotFoundError,
+)
 from services.shipyard.prewarehouse_parser import PrewarehouseParseError
 from services.shipyard.prewarehouse_service import (
+    PREWAREHOUSE_EXCEPTION_STATUSES,
+    PREWAREHOUSE_EXCEPTION_TYPES,
+    get_prewarehouse_exception,
+    get_prewarehouse_exception_warehouse_id,
     get_prewarehouse_pallet_group,
     get_prewarehouse_pallet_group_warehouse_id,
     import_prewarehouse_workbook,
+    list_prewarehouse_exceptions,
     list_prewarehouse_pallets,
     list_prewarehouse_storage_locations,
     record_prewarehouse_receipt,
@@ -142,6 +152,82 @@ def get_prewarehouse_storage_locations():
             warehouse_id=warehouse_id,
         )
     )
+
+
+@shipyard_bp.get("/prewarehouse/exceptions")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_exceptions():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return jsonify(
+            {"error": "warehouse_id, limit and offset must be integers"}
+        ), 400
+    if limit < 1 or limit > 200 or offset < 0:
+        return jsonify(
+            {
+                "error": "limit must be 1..200 and offset must be >= 0"
+            }
+        ), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+
+    status = (request.args.get("status") or "").strip().upper() or None
+    if status is not None and status not in PREWAREHOUSE_EXCEPTION_STATUSES:
+        return jsonify({"error": "status must be OPEN"}), 400
+    exception_type = (
+        (request.args.get("exception_type") or "").strip().upper() or None
+    )
+    if (
+        exception_type is not None
+        and exception_type not in PREWAREHOUSE_EXCEPTION_TYPES
+    ):
+        return jsonify({"error": "exception_type must be SHORTAGE or OVER"}), 400
+    raw_group_id = (request.args.get("group_id") or "").strip() or None
+    group_id = None
+    if raw_group_id is not None:
+        try:
+            group_id = str(UUID(raw_group_id))
+        except (ValueError, AttributeError):
+            return jsonify({"error": "group_id must be a UUID"}), 400
+
+    return jsonify(
+        list_prewarehouse_exceptions(
+            g.db,
+            warehouse_id=warehouse_id,
+            status=status,
+            exception_type=exception_type,
+            group_id=group_id,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/exceptions/<uuid:exception_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_exception_detail(exception_id):
+    warehouse_id = get_prewarehouse_exception_warehouse_id(
+        g.db,
+        exception_id=str(exception_id),
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseExceptionNotFoundError("前置仓差异异常不存在")
+        # A scoped user must not distinguish a foreign UUID from an unknown one.
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    payload = get_prewarehouse_exception(g.db, exception_id=str(exception_id))
+    return jsonify(payload)
 
 
 @shipyard_bp.get("/prewarehouse/pallet-groups/<uuid:group_id>")
