@@ -19,7 +19,7 @@ index 2b36f63..8968b40 100644
  const BASE_URL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8090';
  const WAREHOUSE_ID = 1;
 -const USERNAME = process.env.E2E_USERNAME || 'demo_shipyard_manager';
--const PASSWORD = process.env.E2E_PASSWORD || 'ShipyardDemo2026!';
+-const PASSWORD = process.env.E2E_PASSWORD || '<redacted-credential>';
 +const DEFAULT_ROLE = 'manager';
 +const PASSWORD = process.env.E2E_PASSWORD || DEFAULT_PASSWORD;
  // B74 deviation: the dev warehouse has no QUARANTINE zone/bin, so the
@@ -113,8 +113,8 @@ index 9ec397e..10784cb 100644
 +  viewer: 'demo_shipyard_viewer',
  };
  
--const DEFAULT_PASSWORD = 'ShipyardDemo2026!';
-+export const DEFAULT_PASSWORD = 'ShipyardDemo2026!';
+-const DEFAULT_PASSWORD = '<redacted-credential>';
++export const DEFAULT_PASSWORD = '<redacted-credential>';
  
  // The task book asks for the cache under `.run/`; run.ps1 mounts the repo
  // root `.run/` at `/app/.run/` inside the Playwright container, so the same

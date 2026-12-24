@@ -13,7 +13,7 @@ index 0000000..2b36f63
 +const BASE_URL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8090';
 +const WAREHOUSE_ID = 1;
 +const USERNAME = process.env.E2E_USERNAME || 'demo_shipyard_manager';
-+const PASSWORD = process.env.E2E_PASSWORD || 'ShipyardDemo2026!';
++const PASSWORD = process.env.E2E_PASSWORD || '<redacted-credential>';
 +// B74 deviation: the dev warehouse has no QUARANTINE zone/bin, so the
 +// quarantine chain seeds one through the admin warehouse API. The manager
 +// account (used for every business write) has no "zones" permission. run.ps1

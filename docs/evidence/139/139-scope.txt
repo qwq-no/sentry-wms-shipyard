@@ -1,0 +1,42 @@
+M139 小程序现场实收验收整改 — 改动范围
+base=a7a9675
+code_commit=403c133
+
+-- name-status (base..code_commit, miniprogram only) --
+M	miniprogram/e2e/README.md
+M	miniprogram/e2e/lib/api.js
+M	miniprogram/e2e/lib/harness.js
+M	miniprogram/e2e/prewarehouse-receipt.js
+M	miniprogram/e2e/run.js
+M	miniprogram/e2e/videos.js
+M	miniprogram/pages/prewarehouse-receipt/index.js
+M	miniprogram/pages/prewarehouse-receipt/index.wxml
+M	miniprogram/pages/prewarehouse-receipt/index.wxss
+M	miniprogram/tests/home.test.js
+M	miniprogram/tests/prewarehouse-receipt.test.js
+M	miniprogram/utils/prewarehouse-receipt.js
+
+-- paths outside miniprogram/ in code commit --
+none
+
+-- existing evidence sanitized (凭据已脱敏修复) --
+M	docs/evidence/138/138-diff.patch
+M	docs/evidence/138/138-summary.txt
+M	docs/evidence/71/71-diff.txt
+M	docs/evidence/74/74-diff.txt
+M	docs/evidence/75/75-diff.txt
+M	docs/evidence/78/78-diff.txt
+
+-- M139 evidence files (separate docs commit) --
+docs/evidence/139/139-credential-scan.txt
+docs/evidence/139/139-diff.patch
+docs/evidence/139/139-e2e.log
+docs/evidence/139/139-env-missing.txt
+docs/evidence/139/139-json-check.txt
+docs/evidence/139/139-node-check.txt
+docs/evidence/139/139-run.json
+docs/evidence/139/139-run.jsonl
+docs/evidence/139/139-scope.txt
+docs/evidence/139/139-summary.txt
+docs/evidence/139/139-unit.log
+docs/evidence/139/screenshots/m139-prewarehouse-receipt-success.png

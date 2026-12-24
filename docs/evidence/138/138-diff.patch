@@ -422,7 +422,7 @@ index 0000000..fc0c8b8
 +const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
 +const MANAGER = 'demo_shipyard_manager';
 +const RECEIVER = 'demo_shipyard_receiver';
-+const PASSWORD = process.env.F90_PASSWORD || 'ShipyardDemo2026!';
++const PASSWORD = process.env.F90_PASSWORD || '<redacted-credential>';
 +
 +async function runCase(h, evidence, caseId, title, fn) {
 +  const started = Date.now();

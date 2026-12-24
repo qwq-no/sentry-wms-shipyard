@@ -1,0 +1,6 @@
+missing=F90_PASSWORD entry=e2e/prewarehouse-receipt.js exit=1
+if (!PASSWORD) throw new Error('缺少环境变量 F90_PASSWORD');
+missing=F90_DEMO_PASSWORD entry=e2e/run.js exit=1
+if (!PASSWORD) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
+missing=F90_DEMO_PASSWORD entry=e2e/videos.js exit=1
+if (!PASSWORD) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');

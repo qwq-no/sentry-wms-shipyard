@@ -1,0 +1,71 @@
+=== [1/3] backup dev database 'sentry' ===
+backup: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\f90-backup-20261224-223030.dump (544273 bytes)
+rows before (also the restore target):
+  audit_log=455
+  shipyard_cargo_tickets=14
+  shipyard_inbound_manifests=5
+  shipyard_label_recognitions=15
+  shipyard_outbound_confirmations=1
+  shipyard_outbound_exception_pallets=1
+  shipyard_outbound_handovers=0
+  shipyard_outbound_loading_confirmations=1
+  shipyard_outbound_orders=1
+  shipyard_outbound_tasks=1
+  shipyard_pallet_units=13
+  shipyard_photos=18
+  shipyard_prewarehouse_imports=0
+  shipyard_prewarehouse_items=0
+  shipyard_prewarehouse_pallet_groups=0
+  shipyard_prewarehouse_receipts=0
+  shipyard_receipts=13
+=== [2/3] run prewarehouse-receipt.js ===
+[CASE] start
+[CASE] PASS
+[CASE] start
+[CASE] PASS
+[CASE] start
+[INFO] tap retry (view)
+[INFO] tap single (button)
+[CASE] PASS
+[CASE] start
+[CASE] PASS
+node exit code: 0
+=== [3/3] restore dev database ===
+rows after run (before restore):
+  audit_log=457
+  shipyard_cargo_tickets=14
+  shipyard_inbound_manifests=5
+  shipyard_label_recognitions=15
+  shipyard_outbound_confirmations=1
+  shipyard_outbound_exception_pallets=1
+  shipyard_outbound_handovers=0
+  shipyard_outbound_loading_confirmations=1
+  shipyard_outbound_orders=1
+  shipyard_outbound_tasks=1
+  shipyard_pallet_units=13
+  shipyard_photos=18
+  shipyard_prewarehouse_imports=1
+  shipyard_prewarehouse_items=2
+  shipyard_prewarehouse_pallet_groups=1
+  shipyard_prewarehouse_receipts=1
+  shipyard_receipts=13
+rows after restore:
+  audit_log=455
+  shipyard_cargo_tickets=14
+  shipyard_inbound_manifests=5
+  shipyard_label_recognitions=15
+  shipyard_outbound_confirmations=1
+  shipyard_outbound_exception_pallets=1
+  shipyard_outbound_handovers=0
+  shipyard_outbound_loading_confirmations=1
+  shipyard_outbound_orders=1
+  shipyard_outbound_tasks=1
+  shipyard_pallet_units=13
+  shipyard_photos=18
+  shipyard_prewarehouse_imports=0
+  shipyard_prewarehouse_items=0
+  shipyard_prewarehouse_pallet_groups=0
+  shipyard_prewarehouse_receipts=0
+  shipyard_receipts=13
+restore verified: key row counts match the pre-run backup (C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\f90-backup-20261224-223030.dump).
+=== summary: node exit=0, restore exit=0 ===

@@ -1,0 +1,63 @@
+{
+  "batch": "M139",
+  "startedAt": "2026-12-24T14:30:31.550Z",
+  "apiBase": "http://127.0.0.1:5000/api",
+  "fixture": {
+    "importId": "5ccbf23a-c016-40b8-aede-39e24474bca3",
+    "groupId": "872b2cbb-1e72-4429-b334-abbc6ad0af17",
+    "shipNo": "H-F90-P138-MY1NSEDW-PAAW",
+    "palletNo": "P-F90-P138-MY1NSEDW-PAAW",
+    "fileName": "prewarehouse-F90-P138-MY1NSEDW-PAAW.xlsx",
+    "actualStorageLocation": "M138-LOC-F90-P138-MY1NSEDW-PAAW",
+    "sourceStorageLocation": "SOURCE-LOC-F90-P138-MY1NSEDW-PAAW",
+    "expectedItems": [
+      {
+        "item_name": "M138实收物资甲-F90-P138-MY1NSEDW-PAAW",
+        "unit": "件",
+        "listed_quantity": "4",
+        "actual_quantity": "3.5",
+        "inventory_quantity": "3.5",
+        "difference_quantity": "0.5"
+      },
+      {
+        "item_name": "M138实收物资乙-F90-P138-MY1NSEDW-PAAW",
+        "unit": "件",
+        "listed_quantity": "6",
+        "actual_quantity": "0",
+        "inventory_quantity": "0",
+        "difference_quantity": "6"
+      }
+    ]
+  },
+  "screenshot": "docs/evidence/139/screenshots/m139-prewarehouse-receipt-success.png",
+  "cases": [
+    {
+      "case": "M139-E01",
+      "title": "公开 API 导入合成未实收托盘组并核对初始状态",
+      "status": "PASS",
+      "durationMs": 103
+    },
+    {
+      "case": "M139-E02",
+      "title": "首页入口、待实收列表与本地船号托盘号筛选",
+      "status": "PASS",
+      "durationMs": 7282
+    },
+    {
+      "case": "M139-E03",
+      "title": "打开待收组、默认空白逐行填数、手填实际库位并提交整组实收",
+      "status": "PASS",
+      "durationMs": 13961
+    },
+    {
+      "case": "M139-E04",
+      "title": "通过公开 API 回读实际库位、actual、inventory 与 difference",
+      "status": "PASS",
+      "durationMs": 27
+    }
+  ],
+  "consoleErrors": [],
+  "exceptions": [],
+  "finishedAt": "2026-12-24T14:30:53.265Z",
+  "status": "PASS"
+}

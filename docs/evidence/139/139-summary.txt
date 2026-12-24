@@ -1,0 +1,38 @@
+M139 小程序前置仓现场实收验收整改（提交锁定、权限门、凭据清理）— 执行证据摘要
+
+起点：a7a9675（M138 代码 eba81e8 + 证据）
+代码提交：403c133 fix(miniprogram): 补齐现场实收提交锁定与权限门（M139）
+计划：docs/协作/计划/plans/139-M-prewarehouse-receipt-hardening.md
+迁移：无
+
+一、整改范围
+- 提交锁定：submitting 时组卡、openGroup、下拉刷新、列表/明细重读、输入事件和二次提交均被拦截；
+  POST 期间不切组、不清草稿、不另发 GET/POST；old callback 以 submitSeq + selectedGroupId 校验，
+  迟到成功不清新组，迟到失败不复位新提交；卡片提交时置灰并有锁定提示。
+- 权限门：只有 Array.isArray(allowed_pages) && allowed_pages.includes('inbound') 才算已确认；
+  首页入口在 /auth/me 返回前为 false；直达页先请求 /auth/me，确认前不拉待收、不显示表单/不发写请求；
+  权限缺失或失败时无业务请求且可重试，不访问仍不放行；旧入库扫描判定保持不变。
+- E2E 凭据：prewarehouse-receipt.js 只从 F90_PASSWORD，run.js/videos.js/lib/api.js/lib/harness.js
+  只从 F90_DEMO_PASSWORD 读取，无默认口令，缺失即失败退出且不回显；README 同步说明。
+- 凭据已脱敏修复：138-diff.patch 及同值命中的旧 evidence diff 均以 <redacted-credential> 替换，
+  138-summary 追加修复说明；保留历史提交，不改写 Git 历史。
+
+二、验证结果
+- 单测：139-unit.log = 129 tests / 129 pass / 0 fail / 0 skipped，exit=0（基线 120，净增 9 项）。
+  新增页面级 403/网络失败保留三份草稿、提交在途锁卡锁刷新、二次 POST 拦截、迟到成功/失败隔离、
+  /auth/me 确认前无业务请求与失败重试；既有 422 诊断、409 刷新仍通过。
+- 语法：139-node-check.txt = 9 个改动 JS 均 exit=0；139-json-check.txt = 3 个 JSON 解析通过。
+- 行为验证：139-e2e.log = node exit=0、restore exit=0、restore verified（17 项关键表计数与备份一致）。
+  前置仓 4 表运行前全 0；运行中 imports=1 / pallet_groups=1 / items=2 / receipts=1；还原后全部回 0。
+- 定向 E2E：139-run.json / 139-run.jsonl 的 M139-E01..E04 全 PASS，consoleErrors=[]、exceptions=[]；
+  真实覆盖 首页→待收→筛选→空白逐行输入→手填库位→提交→API 回读。
+- 截图：screenshots/m139-prewarehouse-receipt-success.png，390x840，单张成功页。
+- 凭据扫描：139-credential-scan.txt；miniprogram/e2e、docs/evidence 及 docs/evidence/138 修复后命中均为 0；
+  139-env-missing.txt 证明 F90_PASSWORD / F90_DEMO_PASSWORD 缺失时三个入口均 exit=1。
+
+三、边界
+- 本批只改 miniprogram/** 与 docs/evidence/；未改后端、管理端、旧页面、迁移、种子、STATUS、台账、
+  任务书；未重启 API、未推送。
+- 定向 E2E 不依赖百度 OCR；依赖真实 OCR 的旧 M115 全量未在本批重跑。
+- 只读全仓定位仍发现范围外的历史种子、管理端 E2E 与 ignored .run 临时文件含同值，本批未改动，
+  由计划记录并处理演示口令轮换。

@@ -1,0 +1,956 @@
+M139 小程序代码差异（a7a9675..403c133）
+凭据已脱敏修复：旧 E2E 明文口令回退在 diff 中以 <redacted-credential> 显示，本文件不含原值。
+diff --git a/miniprogram/e2e/README.md b/miniprogram/e2e/README.md
+index abc6c60..1f24e0b 100644
+--- a/miniprogram/e2e/README.md
++++ b/miniprogram/e2e/README.md
+@@ -16,6 +16,8 @@
+ 
+ - 本机 `ffmpeg`/`ffprobe` 在 PATH，用于演示视频。
+ - OCR 使用本机已配置的百度高精度识别凭据，不在仓库或证据里记录密钥。
++- E2E 登录口令只从环境变量读取：完整回归/演示设 `F90_DEMO_PASSWORD`，M139 前置仓定向设
++  `F90_PASSWORD`；缺失时进程直接失败，脚本不提供默认口令也不回显口令值。
+ 
+ ## M115 回归
+ 
+@@ -45,20 +47,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+ 
+ 结果写入 `docs/evidence/115/115-run.json`、`115-run.jsonl` 和 `screenshots/`。
+ 
+-## M138 前置仓现场实收定向 E2E（不依赖百度 OCR）
++## M139 前置仓现场实收定向 E2E（不依赖百度 OCR）
+ 
+ ```powershell
+ cd miniprogram
+ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -Entry prewarehouse-receipt.js
+ ```
+ 
++- 运行前在当前终端显式设置 `F90_PASSWORD`；脚本不提供默认口令，缺失时直接失败退出。
+ - 用小程序管理端账号经公开 API 导入一张合成 XLSX，创建一个未实收托盘组（两条物资，清单数量 4/6）。
+ - 以收货员登录小程序，从首页“前置仓现场实收”进入，按托盘号本地筛选该组，核对实收数量输入默认空白、
+   实际库位未预填清单来源位置；逐行填写 `3.5`、`0`，手工填写实际库位后提交整组实收。
+ - 断言成功页展示船号/托盘号/实际库位，待实收列表移除该组；再用公开 API 回读
+   `actual_quantity`、`inventory_quantity`、`difference_quantity`、`actual_storage_location`。
+ - 全程不调用扫码、OCR、相机、照片或上传吊牌；只保存一张 390×844 内的成功页截图。
+-- 结果写入 `docs/evidence/138/138-run.json`、`138-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
++- 结果写入 `docs/evidence/139/139-run.json`、`139-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
+ 
+ ## 照片/OCR 方式
+ 
+diff --git a/miniprogram/e2e/lib/api.js b/miniprogram/e2e/lib/api.js
+index a8283e2..98a1ab3 100644
+--- a/miniprogram/e2e/lib/api.js
++++ b/miniprogram/e2e/lib/api.js
+@@ -55,7 +55,8 @@ class ApiClient {
+     }
+   }
+ 
+-  async login(username, password = process.env.F90_DEMO_PASSWORD || '<redacted-credential>') {
++  async login(username, password = process.env.F90_DEMO_PASSWORD) {
++    if (!password) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
+     const response = await this.raw('POST', '/auth/login', {
+       body: { username, password },
+     });
+diff --git a/miniprogram/e2e/lib/harness.js b/miniprogram/e2e/lib/harness.js
+index 38d9ffd..4603259 100644
+--- a/miniprogram/e2e/lib/harness.js
++++ b/miniprogram/e2e/lib/harness.js
+@@ -337,7 +337,8 @@ class Harness {
+     );
+   }
+ 
+-  async login(username, password = process.env.F90_DEMO_PASSWORD || '<redacted-credential>') {
++  async login(username, password = process.env.F90_DEMO_PASSWORD) {
++    if (!password) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
+     await this.clearSession();
+     await this.mini.reLaunch('/pages/login/index');
+     await this.waitForPage('pages/login/index');
+diff --git a/miniprogram/e2e/prewarehouse-receipt.js b/miniprogram/e2e/prewarehouse-receipt.js
+index fc0c8b8..e6ff470 100644
+--- a/miniprogram/e2e/prewarehouse-receipt.js
++++ b/miniprogram/e2e/prewarehouse-receipt.js
+@@ -9,12 +9,13 @@ const {
+   listAllPrewarehouseGroups,
+ } = require('./lib/prewarehouse-fixture');
+ 
+-const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/138');
++const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/139');
+ const REPO_ROOT = path.resolve(__dirname, '../..');
+ const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
+ const MANAGER = 'demo_shipyard_manager';
+ const RECEIVER = 'demo_shipyard_receiver';
+-const PASSWORD = process.env.F90_PASSWORD || '<redacted-credential>';
++const PASSWORD = process.env.F90_PASSWORD;
++if (!PASSWORD) throw new Error('缺少环境变量 F90_PASSWORD');
+ 
+ async function runCase(h, evidence, caseId, title, fn) {
+   const started = Date.now();
+@@ -35,7 +36,7 @@ async function runCase(h, evidence, caseId, title, fn) {
+ async function main() {
+   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
+   const evidence = {
+-    batch: 'M138',
++    batch: 'M139',
+     startedAt: new Date().toISOString(),
+     apiBase: API_BASE,
+     fixture: null,
+@@ -46,7 +47,7 @@ async function main() {
+   };
+   const h = await new Harness({
+     evidenceDir: EVIDENCE_DIR,
+-    logFile: path.join(EVIDENCE_DIR, '138-run.jsonl'),
++    logFile: path.join(EVIDENCE_DIR, '139-run.jsonl'),
+   }).connect();
+   const api = new ApiClient({ baseUrl: API_BASE });
+   let fixture = null;
+@@ -57,7 +58,7 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M138-E01',
++      'M139-E01',
+       '公开 API 导入合成未实收托盘组并核对初始状态',
+       async () => {
+         fixture = await createPrewarehouseFixture(api, { warehouseId: 1 });
+@@ -85,7 +86,7 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M138-E02',
++      'M139-E02',
+       '首页入口、待实收列表与本地船号托盘号筛选',
+       async () => {
+         await h.login(RECEIVER, PASSWORD);
+@@ -132,7 +133,7 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M138-E03',
++      'M139-E03',
+       '打开待收组、默认空白逐行填数、手填实际库位并提交整组实收',
+       async () => {
+         let page = await h.currentPage();
+@@ -214,7 +215,7 @@ async function main() {
+         await h.scrollTo(0);
+         await sleep(500);
+         const screenshotPath = await h.screenshot(
+-          'm138-prewarehouse-receipt-success',
++          'm139-prewarehouse-receipt-success',
+           { maxWidth: 390, maxHeight: 844 },
+         );
+         evidence.screenshot = path.relative(REPO_ROOT, screenshotPath).replaceAll('\\', '/');
+@@ -224,7 +225,7 @@ async function main() {
+     await runCase(
+       h,
+       evidence,
+-      'M138-E04',
++      'M139-E04',
+       '通过公开 API 回读实际库位、actual、inventory 与 difference',
+       async () => {
+         const after = await api.getPrewarehousePalletGroup(fixture.groupId);
+@@ -268,7 +269,7 @@ async function main() {
+   } finally {
+     await h.disconnect();
+     fs.writeFileSync(
+-      path.join(EVIDENCE_DIR, '138-run.json'),
++      path.join(EVIDENCE_DIR, '139-run.json'),
+       `${JSON.stringify(evidence, null, 2)}\n`,
+     );
+   }
+diff --git a/miniprogram/e2e/run.js b/miniprogram/e2e/run.js
+index a98f9c7..be70cd9 100644
+--- a/miniprogram/e2e/run.js
++++ b/miniprogram/e2e/run.js
+@@ -14,7 +14,8 @@ const OUTBOUND = 'demo_shipyard_outbound';
+ const MANAGER = 'demo_shipyard_manager';
+ const ADMIN = 'demo_shipyard_admin';
+ const VIEWER = 'demo_shipyard_viewer';
+-const PASSWORD = process.env.F90_DEMO_PASSWORD || '<redacted-credential>';
++const PASSWORD = process.env.F90_DEMO_PASSWORD;
++if (!PASSWORD) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
+ const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
+ 
+ function fixture(name) {
+diff --git a/miniprogram/e2e/videos.js b/miniprogram/e2e/videos.js
+index d7ae6ef..1fb32f2 100644
+--- a/miniprogram/e2e/videos.js
++++ b/miniprogram/e2e/videos.js
+@@ -17,7 +17,8 @@ const REGION = (process.env.F90_VIDEO_REGION || '1100,160,340,740')
+ const OUTBOUND = 'demo_shipyard_outbound';
+ const MANAGER = 'demo_shipyard_manager';
+ const ADMIN = 'demo_shipyard_admin';
+-const PASSWORD = process.env.F90_DEMO_PASSWORD || '<redacted-credential>';
++const PASSWORD = process.env.F90_DEMO_PASSWORD;
++if (!PASSWORD) throw new Error('缺少环境变量 F90_DEMO_PASSWORD');
+ const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
+ 
+ function fixture(name) {
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.js b/miniprogram/pages/prewarehouse-receipt/index.js
+index 948531c..cd327b8 100644
+--- a/miniprogram/pages/prewarehouse-receipt/index.js
++++ b/miniprogram/pages/prewarehouse-receipt/index.js
+@@ -1,5 +1,5 @@
+ const { request } = require('../../utils/request');
+-const { requireSession } = require('../../utils/session');
++const { requireSession, saveSession } = require('../../utils/session');
+ const { formatQuantity } = require('../../utils/quantity');
+ const {
+   buildReceiptPayload,
+@@ -45,6 +45,8 @@ Page({
+     formError: '',
+     submitError: '',
+     submitting: false,
++    permissionLoading: false,
++    permissionRetryable: false,
+     draftPreserved: false,
+     success: null,
+   },
+@@ -54,34 +56,95 @@ Page({
+     if (!session) return;
+     const warehouseId = cleanText(session.warehouseId);
+     const canUse = hasPrewarehouseReceiptAccess(session);
+-    let error = '';
+-    if (!canUse) {
+-      error = warehouseId
+-        ? '当前账号没有该作业权限'
+-        : '请先选择仓库';
+-    }
++    const mustConfirmPages = !canUse
++      && Boolean(warehouseId)
++      && Boolean(session.user)
++      && !Array.isArray(session.user.allowed_pages);
++    const error = !canUse && !mustConfirmPages
++      ? (warehouseId ? '当前账号没有该作业权限' : '请先选择仓库')
++      : '';
+     this.groupsSeq = 0;
+     this.detailSeq = 0;
++    this.submitSeq = 0;
++    this.permissionSeq = 0;
+     this.setData({
+       session,
+       warehouseId,
+       canUse,
+       error,
++      permissionLoading: mustConfirmPages,
++      permissionRetryable: false,
+     });
++    if (mustConfirmPages) return this.loadPagePermissions();
+   },
+ 
+   onShow() {
+-    if (!this.data.canUse) return;
++    if (!this.data.canUse || this.data.submitting) return;
+     return this.loadGroups();
+   },
+ 
++  async loadPagePermissions() {
++    if (!this.data.session?.user) return;
++    const seq = (this.permissionSeq || 0) + 1;
++    this.permissionSeq = seq;
++    this.setData({
++      permissionLoading: true,
++      permissionRetryable: false,
++      canUse: false,
++      error: '',
++    });
++    try {
++      const data = await request({ path: '/auth/me' });
++      if (seq !== this.permissionSeq) return;
++      if (!Array.isArray(data?.allowed_pages)) {
++        this.setData({
++          permissionLoading: false,
++          permissionRetryable: true,
++          error: '未能确认当前账号的作业权限，请重试',
++        });
++        return;
++      }
++      const current = this.data.session;
++      const next = saveSession({
++        ...current,
++        user: {
++          ...current.user,
++          allowed_pages: data.allowed_pages,
++        },
++      });
++      const warehouseId = cleanText(next.warehouseId);
++      const canUse = hasPrewarehouseReceiptAccess(next);
++      this.setData({
++        session: next,
++        warehouseId,
++        canUse,
++        error: canUse
++          ? ''
++          : (warehouseId ? '当前账号没有该作业权限' : '请先选择仓库'),
++        permissionLoading: false,
++        permissionRetryable: false,
++      });
++      if (canUse) await this.loadGroups();
++    } catch {
++      if (seq !== this.permissionSeq) return;
++      this.setData({
++        permissionLoading: false,
++        permissionRetryable: true,
++        canUse: false,
++        error: '无法确认当前账号的作业权限，请重试',
++      });
++    }
++  },
++
+   onUnload() {
+     this.groupsSeq = (this.groupsSeq || 0) + 1;
+     this.detailSeq = (this.detailSeq || 0) + 1;
++    this.submitSeq = (this.submitSeq || 0) + 1;
++    this.permissionSeq = (this.permissionSeq || 0) + 1;
+   },
+ 
+   async onPullDownRefresh() {
+-    if (!this.data.canUse) {
++    if (!this.data.canUse || this.data.submitting) {
+       if (wx.stopPullDownRefresh) wx.stopPullDownRefresh();
+       return;
+     }
+@@ -99,7 +162,7 @@ Page({
+   },
+ 
+   async loadGroups() {
+-    if (!this.data.canUse) return;
++    if (!this.data.canUse || this.data.submitting) return;
+     const seq = (this.groupsSeq || 0) + 1;
+     this.groupsSeq = seq;
+     this.setData({ loading: true, error: '' });
+@@ -127,6 +190,9 @@ Page({
+   },
+ 
+   onRetry() {
++    if (this.data.permissionRetryable && !this.data.canUse) {
++      return this.loadPagePermissions();
++    }
+     return this.loadGroups();
+   },
+ 
+@@ -151,7 +217,8 @@ Page({
+ 
+   async openGroup(groupId) {
+     const id = cleanText(groupId);
+-    if (!id) return;
++    if (!id || !this.data.canUse || this.data.submitting) return;
++    this.submitSeq = (this.submitSeq || 0) + 1;
+     this.setData({
+       selectedGroupId: id,
+       detail: null,
+@@ -177,7 +244,7 @@ Page({
+ 
+   async loadSelectedGroup(options = {}) {
+     const groupId = cleanText(this.data.selectedGroupId);
+-    if (!groupId || !this.data.canUse) return;
++    if (!groupId || !this.data.canUse || this.data.submitting) return;
+     const seq = (this.detailSeq || 0) + 1;
+     this.detailSeq = seq;
+     const patch = {
+@@ -234,6 +301,7 @@ Page({
+   },
+ 
+   onQuantityInput(event) {
++    if (this.data.submitting) return;
+     const index = Number(event?.currentTarget?.dataset?.index);
+     if (!Number.isInteger(index) || index < 0 || index >= this.data.items.length) return;
+     const value = String(event?.detail?.value ?? '');
+@@ -250,6 +318,7 @@ Page({
+   },
+ 
+   onLocationInput(event) {
++    if (this.data.submitting) return;
+     this.setData({
+       actualStorageLocation: String(event?.detail?.value ?? ''),
+       locationError: '',
+@@ -259,6 +328,7 @@ Page({
+   },
+ 
+   onNoteInput(event) {
++    if (this.data.submitting) return;
+     this.setData({
+       note: String(event?.detail?.value ?? ''),
+       submitError: '',
+@@ -295,6 +365,13 @@ Page({
+       return;
+     }
+ 
++    const payload = buildReceiptPayload(
++      checkedItems,
++      this.data.actualStorageLocation,
++      this.data.note,
++    );
++    const submissionSeq = (this.submitSeq || 0) + 1;
++    this.submitSeq = submissionSeq;
+     this.setData({
+       items: checkedItems,
+       submitting: true,
+@@ -306,12 +383,12 @@ Page({
+       const response = await request({
+         path: `${GROUPS_PATH}/${encodeURIComponent(groupId)}/receipts`,
+         method: 'POST',
+-        data: buildReceiptPayload(
+-          this.data.items,
+-          this.data.actualStorageLocation,
+-          this.data.note,
+-        ),
++        data: payload,
+       });
++      if (
++        submissionSeq !== this.submitSeq
++        || cleanText(this.data.selectedGroupId) !== groupId
++      ) return;
+       const view = receiptDetailView(response);
+       const group = view.detail.pallet_group;
+       const receipt = view.detail.receipt || {};
+@@ -350,6 +427,10 @@ Page({
+       });
+       await this.loadGroups();
+     } catch (error) {
++      if (
++        submissionSeq !== this.submitSeq
++        || cleanText(this.data.selectedGroupId) !== groupId
++      ) return;
+       this.setData({
+         submitting: false,
+         submitError: describeReceiptError(error),
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.wxml b/miniprogram/pages/prewarehouse-receipt/index.wxml
+index afbe00d..6aa2715 100644
+--- a/miniprogram/pages/prewarehouse-receipt/index.wxml
++++ b/miniprogram/pages/prewarehouse-receipt/index.wxml
+@@ -22,7 +22,10 @@
+     <button class="button-secondary" bindtap="continueAfterSuccess">继续查看待实收</button>
+   </view>
+ 
+-  <block wx:if="{{canUse}}">
++  <view wx:if="{{permissionLoading}}" class="empty">
++    正在确认当前账号的作业权限…
++  </view>
++  <block wx:elif="{{canUse}}">
+     <view wx:if="{{error}}" class="error-panel">
+       <view class="error-text">{{error}}</view>
+       <button class="button-secondary" bindtap="onRetry">重新加载</button>
+@@ -59,10 +62,13 @@
+             待实收 {{pendingCount}} 托
+             <text wx:if="{{keyword}}"> · 筛选匹配 {{visibleGroups.length}} 托</text>
+           </view>
++          <view wx:if="{{submitting}}" class="load-tip">
++            正在提交整组实收，暂不能切换托盘组或刷新。
++          </view>
+           <view
+             wx:for="{{visibleGroups}}"
+             wx:key="group_id"
+-            class="card group-card {{selectedGroupId === item.group_id ? 'card-active' : ''}}"
++            class="card group-card {{selectedGroupId === item.group_id ? 'card-active' : ''}} {{submitting ? 'group-card-locked' : ''}}"
+             data-id="{{item.group_id}}"
+             bindtap="onGroupTap"
+           >
+@@ -183,6 +189,7 @@
+   <view wx:elif="{{error}}" class="card no-access">
+     <view class="title">{{error}}</view>
+     <view class="subtitle">请从首页“现场作业”进入；仓库和页面权限以服务端校验为准。</view>
++    <button wx:if="{{permissionRetryable}}" class="button-secondary" bindtap="onRetry">重新确认权限</button>
+     <button class="button-secondary" bindtap="backToHome">返回首页</button>
+   </view>
+ </view>
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.wxss b/miniprogram/pages/prewarehouse-receipt/index.wxss
+index 4a4d742..ce00cac 100644
+--- a/miniprogram/pages/prewarehouse-receipt/index.wxss
++++ b/miniprogram/pages/prewarehouse-receipt/index.wxss
+@@ -29,6 +29,10 @@
+   margin-top: 18rpx;
+ }
+ 
++.group-card-locked {
++  opacity: 0.55;
++}
++
+ .group-numbers {
+   margin-top: 24rpx;
+ }
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+index f177a85..e72c8cb 100644
+--- a/miniprogram/tests/home.test.js
++++ b/miniprogram/tests/home.test.js
+@@ -177,7 +177,7 @@ test('the prewarehouse receipt entry checks role, inbound page grant and warehou
+   assert.equal(outbound.data.canPrewarehouseReceipt, false);
+ });
+ 
+-test('home hides the prewarehouse entry when /auth/me lacks the inbound page grant', async () => {
++test('home keeps the prewarehouse entry hidden before and after /auth/me lacks the inbound grant', async () => {
+   const page = loadHome({
+     user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
+     warehouseId: 1,
+@@ -185,11 +185,47 @@ test('home hides the prewarehouse entry when /auth/me lacks the inbound page gra
+     if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
+     return { warehouses: [] };
+   });
+-  assert.equal(page.data.canPrewarehouseReceipt, true);
++  assert.equal(page.data.canPrewarehouseReceipt, false);
+   await new Promise((resolve) => setTimeout(resolve, 0));
+   assert.equal(page.data.canPrewarehouseReceipt, false);
+ });
+ 
++test('home shows the prewarehouse entry only after /auth/me confirms the inbound grant', async () => {
++  for (const role of ['RECEIVER', 'ADMIN']) {
++    let resolveAuth;
++    const authGate = new Promise((resolve) => {
++      resolveAuth = resolve;
++    });
++    const calls = [];
++    const page = loadHome({
++      user: role === 'RECEIVER'
++        ? { role, allowed_functions: ['shipyard_receive'] }
++        : { role },
++      warehouseId: 1,
++    }, (options) => {
++      calls.push(options.path);
++      if (options.path === '/auth/me') return authGate;
++      if (options.path === '/warehouses/list') return { warehouses: [] };
++      return {};
++    });
++
++    assert.equal(page.data.canPrewarehouseReceipt, false, `${role} before /auth/me`);
++    if (role === 'RECEIVER') {
++      assert.equal(page.data.canInboundScan, true, '旧入库扫描入口的既有判定保持不变');
++    }
++    page.openPrewarehouseReceipt();
++    assert.equal(navigations.length, 0);
++    assert.equal(toasts[toasts.length - 1].title, '当前账号没有该作业权限');
++    assert.equal(calls.some((item) => item.includes('prewarehouse')), false);
++
++    resolveAuth({ allowed_pages: ['dashboard', 'inbound'] });
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    assert.equal(page.data.canPrewarehouseReceipt, true, `${role} after /auth/me`);
++    page.openPrewarehouseReceipt();
++    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
++  }
++});
++
+ test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
+   const denied = loadHome({
+     user: {
+@@ -238,8 +274,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
+     }
+     return { warehouses: [] };
+   });
++  assert.equal(page.data.canPrewarehouseReceipt, false);
+   await new Promise((resolve) => setTimeout(resolve, 0));
+   assert.equal(page.data.canInboundScan, false);
++  assert.equal(page.data.canPrewarehouseReceipt, false);
+ 
+   const allowed = loadHome({
+     user: {
+@@ -253,8 +291,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
+     }
+     return { warehouses: [] };
+   });
++  assert.equal(allowed.data.canPrewarehouseReceipt, false);
+   await new Promise((resolve) => setTimeout(resolve, 0));
+   assert.equal(allowed.data.canInboundScan, true);
++  assert.equal(allowed.data.canPrewarehouseReceipt, true);
+   allowed.openInboundScan();
+   assert.equal(navigations[0].url, '/pages/inbound-scan/index');
+ });
+diff --git a/miniprogram/tests/prewarehouse-receipt.test.js b/miniprogram/tests/prewarehouse-receipt.test.js
+index d2b4fa1..14c0f35 100644
+--- a/miniprogram/tests/prewarehouse-receipt.test.js
++++ b/miniprogram/tests/prewarehouse-receipt.test.js
+@@ -94,10 +94,15 @@ function requestError(statusCode, code, message, extra = {}) {
+   return error;
+ }
+ 
+-function setupPage(handler) {
++function setupPage(handler, { session = SESSION } = {}) {
+   const calls = [];
++  const savedSessions = [];
+   installMock('utils/session.js', {
+-    requireSession: () => SESSION,
++    requireSession: () => session,
++    saveSession: (next) => {
++      savedSessions.push(next);
++      return next;
++    },
+   });
+   installMock('utils/request.js', {
+     request: async (options) => {
+@@ -111,8 +116,18 @@ function setupPage(handler) {
+     stopPullDownRefresh: () => {},
+   };
+   const page = instantiate(loadPage('pages/prewarehouse-receipt/index.js'));
+-  page.onLoad();
+-  return { page, calls, relaunched };
++  const loadResult = page.onLoad();
++  return { page, calls, relaunched, savedSessions, loadResult };
++}
++
++function deferred() {
++  let resolve;
++  let reject;
++  const promise = new Promise((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  return { promise, resolve, reject };
+ }
+ 
+ function queryOffset(requestPath) {
+@@ -126,17 +141,17 @@ function fillForm(page) {
+   page.onNoteInput({ detail: { value: '  现场备注  ' } });
+ }
+ 
+-test('prewarehouse receipt access requires warehouse, allowed role and inbound page grant', () => {
++test('prewarehouse receipt access requires warehouse, allowed role and a confirmed inbound page grant', () => {
+   for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
+     assert.equal(hasPrewarehouseReceiptAccess({
+       warehouseId: 1,
+       user: { role, allowed_pages: ['inbound'] },
+     }), true, role);
++    assert.equal(hasPrewarehouseReceiptAccess({
++      warehouseId: 1,
++      user: { role },
++    }), false, `${role} missing allowed_pages`);
+   }
+-  assert.equal(hasPrewarehouseReceiptAccess({
+-    warehouseId: 1,
+-    user: { role: 'ADMIN' },
+-  }), true);
+   assert.equal(hasPrewarehouseReceiptAccess({
+     warehouseId: 1,
+     user: { role: 'VIEWER', allowed_pages: ['inbound'] },
+@@ -409,6 +424,55 @@ test('page keeps entries and shows diagnostics after a 422 response', async () =
+   assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
+ });
+ 
++test('page keeps every draft field and shows a readable error after a 403 response', async () => {
++  const { page, calls } = setupPage((options) => {
++    if (options.method === 'POST') {
++      throw requestError(403, 'role_forbidden', '当前账号没有该仓库的实收权限');
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
++    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  const before = calls.length;
++  await page.submitReceipt();
++  assert.equal(page.data.success, null);
++  assert.equal(page.data.submitting, false);
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
++  assert.equal(page.data.actualStorageLocation, '  A-01  ');
++  assert.equal(page.data.note, '  现场备注  ');
++  assert.match(page.data.submitError, /没有该仓库的实收权限/);
++  assert.equal(calls.length, before + 1, '403 后不得自动补发请求');
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
++});
++
++test('page keeps every draft field and shows a readable error after a network failure', async () => {
++  const { page, calls } = setupPage((options) => {
++    if (options.method === 'POST') {
++      const error = new Error('request:fail');
++      error.statusCode = 0;
++      error.networkError = true;
++      throw error;
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
++    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  const before = calls.length;
++  await page.submitReceipt();
++  assert.equal(page.data.success, null);
++  assert.equal(page.data.submitting, false);
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
++  assert.equal(page.data.actualStorageLocation, '  A-01  ');
++  assert.equal(page.data.note, '  现场备注  ');
++  assert.match(page.data.submitError, /网络连接失败.*已保留/);
++  assert.equal(calls.length, before + 1, '网络失败后不得自动补发请求');
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
++});
++
+ test('page does not submit twice while the first request is still pending', async () => {
+   let resolvePost;
+   const postGate = new Promise((resolve) => {
+@@ -436,6 +500,151 @@ test('page does not submit twice while the first request is still pending', asyn
+   assert.equal(page.data.success.ship_no, 'H-138-ALPHA');
+ });
+ 
++test('page locks group selection, refresh and duplicate submit while a POST is pending', async () => {
++  const postGate = deferred();
++  let received = false;
++  const { page, calls } = setupPage(async (options) => {
++    if (options.method === 'POST') {
++      await postGate.promise;
++      received = true;
++      return detail('g1', { received: true });
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) {
++      return detail('g1', { received });
++    }
++    if (options.path.endsWith('/pallet-groups/g2')) return detail('g2');
++    return {
++      pallet_groups: received ? [group('g2')] : [group('g1'), group('g2')],
++      total: received ? 1 : 2,
++      limit: 200,
++      offset: 0,
++    };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  const before = calls.length;
++  const pending = page.submitReceipt();
++  assert.equal(page.data.submitting, true);
++
++  page.onGroupTap({ currentTarget: { dataset: { id: 'g2' } } });
++  await page.openGroup('g1');
++  await page.openGroup('g2');
++  await page.onPullDownRefresh();
++  await page.loadGroups();
++  await page.loadSelectedGroup();
++  await page.submitReceipt();
++
++  assert.equal(calls.length, before + 1, '提交在途时不得再发 GET/POST');
++  assert.equal(calls[calls.length - 1].method, 'POST');
++  assert.equal(page.data.selectedGroupId, 'g1');
++  assert.equal(page.data.detail.pallet_group.group_id, 'g1');
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
++  assert.equal(page.data.actualStorageLocation, '  A-01  ');
++  assert.equal(page.data.note, '  现场备注  ');
++  assert.equal(page.data.submitting, true);
++  assert.equal(page.data.success, null);
++
++  postGate.resolve();
++  await pending;
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.success.group_id, 'g1');
++  assert.equal(page.data.pendingGroups.some((item) => item.group_id === 'g1'), false);
++});
++
++test('a late success does not clear a newer selected group or its drafts', async () => {
++  const postGate = deferred();
++  const { page } = setupPage(async (options) => {
++    if (options.method === 'POST') {
++      await postGate.promise;
++      return detail('g1', { received: true });
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
++    if (options.path.endsWith('/pallet-groups/g2')) return detail('g2');
++    return {
++      pallet_groups: [group('g1'), group('g2')],
++      total: 2,
++      limit: 200,
++      offset: 0,
++    };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  const pending = page.submitReceipt();
++
++  // Simulate a newer selection taking the page while the old callback is late.
++  page.setData({ submitting: false });
++  await page.openGroup('g2');
++  page.onQuantityInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '7' } });
++  page.onLocationInput({ detail: { value: 'B-02' } });
++  page.onNoteInput({ detail: { value: '新组草稿' } });
++
++  postGate.resolve();
++  await pending;
++  assert.equal(page.data.selectedGroupId, 'g2');
++  assert.equal(page.data.detail.pallet_group.group_id, 'g2');
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['7', '']);
++  assert.equal(page.data.actualStorageLocation, 'B-02');
++  assert.equal(page.data.note, '新组草稿');
++  assert.equal(page.data.success, null);
++  assert.equal(page.data.submitting, false);
++});
++
++test('a late failure cannot reset a newer in-flight submission', async () => {
++  const firstGate = deferred();
++  const secondGate = deferred();
++  let postCount = 0;
++  const { page } = setupPage(async (options) => {
++    if (options.method === 'POST') {
++      postCount += 1;
++      if (postCount === 1) {
++        await firstGate.promise;
++        throw requestError(403, 'role_forbidden', '当前账号没有该仓库的实收权限');
++      }
++      await secondGate.promise;
++      return detail('g2', { received: true });
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
++    if (options.path.endsWith('/pallet-groups/g2')) return detail('g2');
++    return {
++      pallet_groups: [group('g1'), group('g2')],
++      total: 2,
++      limit: 200,
++      offset: 0,
++    };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  const first = page.submitReceipt();
++
++  // Simulate the page being unlocked and a newer submission starting.
++  page.setData({ submitting: false });
++  await page.openGroup('g2');
++  page.onQuantityInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '7' } });
++  page.onQuantityInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '0' } });
++  page.onLocationInput({ detail: { value: 'B-02' } });
++  page.onNoteInput({ detail: { value: '新组草稿' } });
++  const second = page.submitReceipt();
++  assert.equal(page.data.submitting, true);
++  assert.equal(postCount, 2);
++
++  firstGate.resolve();
++  await first;
++  assert.equal(page.data.submitting, true, '旧失败不得复位新提交');
++  assert.equal(page.data.selectedGroupId, 'g2');
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['7', '0']);
++  assert.equal(page.data.actualStorageLocation, 'B-02');
++  assert.equal(page.data.note, '新组草稿');
++  assert.equal(page.data.submitError, '');
++
++  secondGate.resolve();
++  await second;
++  assert.equal(page.data.success.group_id, 'g2');
++  assert.equal(page.data.submitting, false);
++});
++
+ test('a 409 refreshes the group and pending list while preserving the failure and entries', async () => {
+   let recorded = false;
+   const { page, calls } = setupPage((options) => {
+@@ -478,6 +687,7 @@ test('page blocks direct access without permission and retries a failed list loa
+       warehouseId: 1,
+       user: { role: 'VIEWER', allowed_pages: ['inbound'] },
+     }),
++    saveSession: (next) => next,
+   });
+   let requests = 0;
+   installMock('utils/request.js', {
+@@ -512,6 +722,104 @@ test('page blocks direct access without permission and retries a failed list loa
+   assert.equal(page.data.pendingCount, 1);
+ });
+ 
++test('direct receipt page waits for /auth/me before loading groups when allowed_pages is missing', async () => {
++  for (const role of ['RECEIVER', 'ADMIN']) {
++    const authGate = deferred();
++    let postCalls = 0;
++    const { page, calls, loadResult, savedSessions } = setupPage((options) => {
++      if (options.path === '/auth/me') return authGate.promise;
++      if (options.path.startsWith('/shipyard/prewarehouse/')) {
++        if (options.method === 'POST') postCalls += 1;
++        return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++      }
++      return {};
++    }, {
++      session: { warehouseId: 1, user: { role } },
++    });
++
++    assert.equal(page.data.canUse, false, `${role} must not be granted before /auth/me`);
++    assert.equal(page.data.permissionLoading, true);
++    assert.equal(page.data.error, '');
++    assert.equal(page.data.detail, null);
++    assert.deepEqual(page.data.items, []);
++    assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
++    await page.onShow();
++    assert.equal(calls.length, 1, `${role} onShow must not load groups before /auth/me`);
++    assert.equal(postCalls, 0);
++
++    authGate.resolve({ allowed_pages: ['dashboard', 'inbound'] });
++    await loadResult;
++    assert.equal(page.data.canUse, true, `${role} after confirmed inbound grant`);
++    assert.equal(page.data.permissionLoading, false);
++    assert.equal(page.data.permissionRetryable, false);
++    assert.equal(page.data.pendingGroups.length, 1);
++    assert.equal(page.data.items.length, 0);
++    assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++    assert.ok(calls.some((item) => item.path.startsWith('/shipyard/prewarehouse/pallet-groups?')));
++    assert.deepEqual(
++      savedSessions[savedSessions.length - 1].user.allowed_pages,
++      ['dashboard', 'inbound'],
++    );
++  }
++});
++
++test('direct receipt page treats missing or failed /auth/me as unavailable and retries it', async () => {
++  let mode = 'missing';
++  const { page, calls, loadResult } = setupPage((options) => {
++    if (options.path === '/auth/me') {
++      if (mode === 'missing') return { allowed_pages: null };
++      if (mode === 'network') {
++        const error = new Error('request:fail');
++        error.statusCode = 0;
++        error.networkError = true;
++        throw error;
++      }
++      return { allowed_pages: ['inbound'] };
++    }
++    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++  }, {
++    session: { warehouseId: 1, user: { role: 'RECEIVER' } },
++  });
++  await loadResult;
++  assert.equal(page.data.canUse, false);
++  assert.equal(page.data.permissionLoading, false);
++  assert.equal(page.data.permissionRetryable, true);
++  assert.match(page.data.error, /未能确认.*权限/);
++  assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
++
++  mode = 'network';
++  await page.onRetry();
++  assert.equal(page.data.canUse, false);
++  assert.equal(page.data.permissionRetryable, true);
++  assert.match(page.data.error, /无法确认.*权限/);
++  assert.deepEqual(calls.map((item) => item.path), ['/auth/me', '/auth/me']);
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++
++  mode = 'inbound';
++  await page.onRetry();
++  assert.equal(page.data.canUse, true);
++  assert.equal(page.data.error, '');
++  assert.equal(page.data.pendingGroups.length, 1);
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++});
++
++test('direct receipt page denies a receiver with a confirmed non-inbound grant without business requests', async () => {
++  const { page, calls, loadResult } = setupPage((options) => {
++    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
++    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++  }, {
++    session: { warehouseId: 1, user: { role: 'RECEIVER' } },
++  });
++  await loadResult;
++  assert.equal(page.data.canUse, false);
++  assert.match(page.data.error, /没有该作业权限/);
++  assert.equal(page.data.permissionRetryable, false);
++  assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
++  await page.onShow();
++  assert.deepEqual(calls.map((item) => item.path), ['/auth/me']);
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++});
++
+ test('the prewarehouse receipt page stays manual and never adds scan, OCR or photo calls', () => {
+   const root = path.resolve(__dirname, '..');
+   const js = fs.readFileSync(path.join(root, 'pages/prewarehouse-receipt/index.js'), 'utf8');
+diff --git a/miniprogram/utils/prewarehouse-receipt.js b/miniprogram/utils/prewarehouse-receipt.js
+index cc13cb5..ee63daa 100644
+--- a/miniprogram/utils/prewarehouse-receipt.js
++++ b/miniprogram/utils/prewarehouse-receipt.js
+@@ -10,8 +10,8 @@ function text(value) {
+ }
+ 
+ function hasInboundPagePermission(user) {
+-  return !Array.isArray(user?.allowed_pages)
+-    || user.allowed_pages.includes('inbound');
++  return Array.isArray(user?.allowed_pages)
++    && user.allowed_pages.includes('inbound');
+ }
+ 
+ function hasPrewarehouseReceiptAccess(session) {

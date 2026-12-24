@@ -77,7 +77,7 @@ index 0000000..3ae3414
 +
 +  async function handleLogin() {
 +    try {
-+      const loggedInUser = await login('demo_shipyard_manager', 'ShipyardDemo2026!');
++      const loggedInUser = await login('demo_shipyard_manager', '<redacted-credential>');
 +      setReturnedPages(
 +        loggedInUser?.allowed_pages
 +          ? JSON.stringify(loggedInUser.allowed_pages)
