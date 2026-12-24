@@ -10,9 +10,11 @@ from middleware.auth_middleware import (
     require_auth,
 )
 from middleware.db import with_db
+from services.shipyard.errors import PreWarehousePalletGroupNotFoundError
 from services.shipyard.prewarehouse_parser import PrewarehouseParseError
 from services.shipyard.prewarehouse_service import (
     get_prewarehouse_pallet_group,
+    get_prewarehouse_pallet_group_warehouse_id,
     import_prewarehouse_workbook,
     list_prewarehouse_pallets,
 )
@@ -121,8 +123,17 @@ def get_prewarehouse_pallet_groups():
 @require_admin_or_page_permission("inbound")
 @with_db
 def get_prewarehouse_pallet_group_detail(group_id):
-    payload = get_prewarehouse_pallet_group(g.db, group_id=str(group_id))
-    ok, denied = check_warehouse_access(payload["pallet_group"]["warehouse_id"])
+    warehouse_id = get_prewarehouse_pallet_group_warehouse_id(
+        g.db,
+        group_id=str(group_id),
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")
+        # A scoped user must not distinguish a foreign UUID from an unknown one.
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
     if not ok:
         return denied
+    payload = get_prewarehouse_pallet_group(g.db, group_id=str(group_id))
     return jsonify(payload)

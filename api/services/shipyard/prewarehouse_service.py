@@ -33,8 +33,16 @@ _GROUP_SUMMARY_SELECT = """
            g.created_at,
            COUNT(i.item_id)::int AS item_count,
            COALESCE(SUM(i.listed_quantity), 0) AS listed_quantity_total,
-           SUM(i.actual_quantity) AS actual_quantity_total,
-           SUM(i.inventory_quantity) AS inventory_quantity_total
+           CASE
+               WHEN COUNT(i.actual_quantity) = COUNT(*)
+                AND COUNT(i.inventory_quantity) = COUNT(*)
+               THEN SUM(i.actual_quantity)
+           END AS actual_quantity_total,
+           CASE
+               WHEN COUNT(i.actual_quantity) = COUNT(*)
+                AND COUNT(i.inventory_quantity) = COUNT(*)
+               THEN SUM(i.inventory_quantity)
+           END AS inventory_quantity_total
       FROM shipyard_prewarehouse_pallet_groups g
       JOIN shipyard_prewarehouse_items i ON i.group_id = g.group_id
 """
@@ -403,6 +411,22 @@ def list_prewarehouse_pallets(
         "limit": limit,
         "offset": offset,
     }
+
+
+def get_prewarehouse_pallet_group_warehouse_id(db, *, group_id: str) -> int | None:
+    """Read only the group's warehouse scope before any detail is loaded."""
+
+    row = db.execute(
+        text(
+            """
+            SELECT warehouse_id
+              FROM shipyard_prewarehouse_pallet_groups
+             WHERE group_id = :group_id
+            """
+        ),
+        {"group_id": group_id},
+    ).fetchone()
+    return int(row.warehouse_id) if row is not None else None
 
 
 def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:

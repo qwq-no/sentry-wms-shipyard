@@ -8,6 +8,7 @@ only. Actual receipt remains NULL until a later scanning/manual flow writes it.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -15,9 +16,12 @@ from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from typing import Any
-from zipfile import BadZipFile
+from xml.etree.ElementTree import iterparse
+from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 
 from services.shipyard.xlsx_security import XlsxSecurityError, validate_xlsx_archive
@@ -25,6 +29,11 @@ from services.shipyard.xlsx_security import XlsxSecurityError, validate_xlsx_arc
 MAX_SCAN_ROWS = 5000
 MAX_TEMPLATE_COLUMNS = 64
 HEADER_SEARCH_ROWS = 30
+MAX_RAW_ROW_JSON_BYTES = 16 * 1024
+MAX_RAW_BATCH_JSON_BYTES = 4 * 1024 * 1024
+
+_THOUSANDS_NUMBER_RE = re.compile(r"[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?")
+_PLAIN_NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
 
 HEADER_ALIASES = {
     "ship_no": (
@@ -189,8 +198,14 @@ def _to_decimal(value: Any) -> Decimal | None:
     elif isinstance(value, (int, float)):
         number = Decimal(str(value))
     else:
-        text = str(value).strip().replace(",", "").replace("，", "")
+        text = unicodedata.normalize("NFKC", str(value)).strip()
         if not text:
+            return None
+        if "," in text:
+            if _THOUSANDS_NUMBER_RE.fullmatch(text) is None:
+                return None
+            text = text.replace(",", "")
+        elif _PLAIN_NUMBER_RE.fullmatch(text) is None:
             return None
         try:
             number = Decimal(text)
@@ -211,6 +226,17 @@ def _fits_numeric_18_4(value: Decimal | None) -> bool:
     if value is None or not value.is_finite() or abs(value) > _MAX_NUMERIC_18_4:
         return False
     return value.normalize().as_tuple().exponent >= -4
+
+
+def _decimal_signature(value: Decimal | None) -> str:
+    """Return one canonical representation for numerically equal values."""
+
+    if value is None:
+        return ""
+    normalized = value.normalize()
+    if normalized == 0:
+        normalized = Decimal("0")
+    return format(normalized, "f")
 
 
 def _to_date(value: Any) -> date | None:
@@ -253,62 +279,145 @@ def _cell(values: tuple[Any, ...], index: int | None) -> Any:
     return values[index]
 
 
+def _raise_sheet_too_large(worksheet, *, rows: int, columns: int) -> None:
+    raise PrewarehouseParseError(
+        "工作表尺寸超过可安全解析上限，整份文件未导入",
+        [
+            {
+                "code": "SHEET_TOO_LARGE",
+                "sheet_name": worksheet.title,
+                "rows": rows,
+                "columns": columns,
+                "max_rows": MAX_SCAN_ROWS,
+                "max_columns": MAX_TEMPLATE_COLUMNS,
+                "message": "不会截断大表后静默导入",
+            }
+        ],
+        code="prewarehouse_sheet_too_large",
+    )
+
+
+def _read_merged_ranges(
+    archive: ZipFile,
+    worksheet_path: str,
+    sheet_name: str,
+) -> tuple[tuple[int, int, int, int], ...]:
+    """Read only merge ranges from the worksheet XML, with explicit rejection."""
+
+    ranges: list[tuple[int, int, int, int]] = []
+    with archive.open(worksheet_path) as source:
+        for _event, element in iterparse(source, events=("end",)):
+            if element.tag.rsplit("}", 1)[-1] == "mergeCell":
+                ref = element.attrib.get("ref")
+                try:
+                    min_col, min_row, max_col, max_row = range_boundaries(ref)
+                except (TypeError, ValueError) as exc:
+                    raise PrewarehouseParseError(
+                        "合并单元格范围无法安全继承，整份文件未导入",
+                        [
+                            {
+                                "code": "INVALID_MERGED_CELL_RANGE",
+                                "sheet_name": sheet_name,
+                                "range": ref,
+                                "message": "合并单元格范围无法识别，不能猜测或静默丢行",
+                            }
+                        ],
+                    ) from exc
+                if min_row > max_row or min_col > max_col:
+                    raise PrewarehouseParseError(
+                        "合并单元格范围无法安全继承，整份文件未导入",
+                        [
+                            {
+                                "code": "INVALID_MERGED_CELL_RANGE",
+                                "sheet_name": sheet_name,
+                                "range": ref,
+                                "message": "合并单元格起止坐标颠倒，不能猜测或静默丢行",
+                            }
+                        ],
+                    )
+                ranges.append((min_row, max_row, min_col, max_col))
+            element.clear()
+    return tuple(ranges)
+
+
 def _read_sheet_rows(worksheet) -> list[tuple[int, tuple[Any, ...]]]:
-    max_row = worksheet.max_row or 0
-    if max_row <= 0:
-        return []
-    max_column = worksheet.max_column or 1
-    if max_row > MAX_SCAN_ROWS or max_column > MAX_TEMPLATE_COLUMNS:
-        raise PrewarehouseParseError(
-            "工作表尺寸超过可安全解析上限，整份文件未导入",
-            [
-                {
-                    "code": "SHEET_TOO_LARGE",
-                    "sheet_name": worksheet.title,
-                    "rows": max_row,
-                    "columns": max_column,
-                    "max_rows": MAX_SCAN_ROWS,
-                    "max_columns": MAX_TEMPLATE_COLUMNS,
-                    "message": "不会截断大表后静默导入",
-                }
-            ],
-            code="prewarehouse_sheet_too_large",
-        )
-    return [
-        (excel_row, tuple(values))
-        for excel_row, values in enumerate(
-            worksheet.iter_rows(
-                min_row=1,
-                max_row=max_row,
-                max_col=max_column,
-                values_only=True,
-            ),
-            start=1,
-        )
-    ]
+    # In read-only mode openpyxl otherwise trusts the worksheet's declared
+    # dimension, both as an iteration end and as a synthetic blank-row source.
+    # Reset it and walk the real row/column nodes instead.
+    worksheet.reset_dimensions()
+    rows: list[tuple[int, tuple[Any, ...]]] = []
+    for excel_row, values in enumerate(
+        worksheet.iter_rows(min_row=1, values_only=True),
+        start=1,
+    ):
+        if excel_row > MAX_SCAN_ROWS:
+            _raise_sheet_too_large(
+                worksheet,
+                rows=excel_row,
+                columns=len(values) if values is not None else 0,
+            )
+        row_values = tuple(values)
+        if len(row_values) > MAX_TEMPLATE_COLUMNS:
+            _raise_sheet_too_large(
+                worksheet,
+                rows=excel_row,
+                columns=len(row_values),
+            )
+        rows.append((excel_row, row_values))
+    return rows
 
 
 def _find_header(
     rows: list[tuple[int, tuple[Any, ...]]],
-) -> tuple[int, dict[str, int], dict[str, str], int] | None:
+    *,
+    sheet_name: str,
+) -> tuple[str, Any] | None:
     best = None
     best_score = -1
     for excel_row, values in rows[:HEADER_SEARCH_ROWS]:
         mapping: dict[str, int] = {}
         labels: dict[str, str] = {}
+        duplicate_diagnostics: list[dict[str, Any]] = []
         for column_index, value in enumerate(values[:MAX_TEMPLATE_COLUMNS]):
             normalized = _normalize_header(value)
             canonical = _ALIAS_TO_CANONICAL.get(normalized)
-            if canonical and canonical not in mapping:
+            if canonical is None:
+                continue
+            if canonical in mapping:
+                previous_index = mapping[canonical]
+                duplicate_diagnostics.append(
+                    {
+                        "code": "DUPLICATE_HEADER_FIELD",
+                        "sheet_name": sheet_name,
+                        "row_no": excel_row,
+                        "field": canonical,
+                        "columns": [previous_index + 1, column_index + 1],
+                        "column_letters": [
+                            get_column_letter(previous_index + 1),
+                            get_column_letter(column_index + 1),
+                        ],
+                        "labels": [
+                            str(values[previous_index]).strip(),
+                            str(value).strip(),
+                        ],
+                        "message": (
+                            f"同一表头行第 {previous_index + 1} 列与第 "
+                            f"{column_index + 1} 列都映射到业务字段 {canonical}"
+                        ),
+                    }
+                )
+            else:
                 mapping[canonical] = column_index
                 labels[canonical] = str(value).strip()
+        if duplicate_diagnostics and set(_REQUIRED_HEADER_FIELDS).issubset(mapping):
+            return ("invalid", duplicate_diagnostics)
         if not set(_REQUIRED_HEADER_FIELDS).issubset(mapping):
             continue
         score = len(mapping)
         if score > best_score:
             best = (excel_row, mapping, labels, score)
             best_score = score
-    return best
+    return ("valid", best) if best is not None else None
 
 
 def _header_not_found(sheet_name: str) -> dict[str, Any]:
@@ -321,16 +430,55 @@ def _header_not_found(sheet_name: str) -> dict[str, Any]:
     }
 
 
-def _raw_row(data_columns: list[str | None], values: tuple[Any, ...]) -> dict[str, Any]:
+def _effective_cell(
+    *,
+    rows: list[tuple[int, tuple[Any, ...]]],
+    values: tuple[Any, ...],
+    excel_row: int,
+    column_index: int,
+    merged_by_column: dict[int, list[tuple[int, int, int, int]]],
+) -> tuple[Any, bool]:
+    original = _cell(values, column_index)
+    for min_row, max_row, min_col, max_col in merged_by_column.get(column_index, ()):
+        if min_row <= excel_row <= max_row:
+            anchor_values = rows[min_row - 1][1]
+            anchor = _cell(anchor_values, min_col - 1)
+            is_non_anchor = (
+                excel_row != min_row or column_index + 1 != min_col
+            )
+            has_conflict = (
+                is_non_anchor
+                and _to_text(original) is not None
+                and _to_text(original) != _to_text(anchor)
+            )
+            return anchor, has_conflict
+    return original, False
+
+
+def _raw_row(
+    *,
+    mapping: dict[str, int],
+    labels: dict[str, str],
+    effective_by_column: dict[int, Any],
+) -> dict[str, Any]:
     raw: dict[str, Any] = {}
-    for index, value in enumerate(values):
+    for field, index in mapping.items():
+        value = effective_by_column.get(index)
         if _to_text(value) is None:
             continue
-        key = data_columns[index] if index < len(data_columns) else None
-        if not key:
-            key = f"column_{index + 1}"
-        raw[key] = _json_value(value)
+        raw[labels[field]] = _json_value(value)
     return raw
+
+
+def _raw_json_bytes(raw: dict[str, Any]) -> int:
+    return len(
+        json.dumps(
+            raw,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    )
 
 
 def _parse_business_rows(
@@ -340,31 +488,107 @@ def _parse_business_rows(
     mapping: dict[str, int],
     labels: dict[str, str],
     sheet_name: str,
+    merged_ranges: tuple[tuple[int, int, int, int], ...],
 ) -> tuple[tuple[ParsedPreWarehousePallet, ...], tuple[dict[str, Any], ...]]:
-    header_values = rows[header_index][1]
-    data_columns: list[str | None] = []
-    used_labels: dict[str, int] = {}
-    for index, value in enumerate(header_values):
-        label = _to_text(value)
-        if label is None:
-            data_columns.append(None)
+    header_row_no = rows[header_index][0]
+    mapped_columns = sorted(set(mapping.values()))
+    field_by_column = {column_index: field for field, column_index in mapping.items()}
+    merged_by_column: dict[int, list[tuple[int, int, int, int]]] = {
+        column_index: [] for column_index in mapped_columns
+    }
+    unsafe_merge_diagnostics: list[dict[str, Any]] = []
+    for min_row, max_row, min_col, max_col in merged_ranges:
+        if max_row <= header_row_no:
             continue
-        used_labels[label] = used_labels.get(label, 0) + 1
-        if used_labels[label] > 1:
-            label = f"{label} ({used_labels[label]})"
-        data_columns.append(label)
+        covered_columns = [
+            column_index
+            for column_index in mapped_columns
+            if min_col <= column_index + 1 <= max_col
+        ]
+        if not covered_columns:
+            continue
+        range_ref = (
+            f"{get_column_letter(min_col)}{min_row}:"
+            f"{get_column_letter(max_col)}{max_row}"
+        )
+        if min_row <= header_row_no:
+            unsafe_merge_diagnostics.append(
+                {
+                    "code": "MERGED_RANGE_CROSSES_HEADER",
+                    "sheet_name": sheet_name,
+                    "range": range_ref,
+                    "header_row_no": header_row_no,
+                    "message": "合并区域跨过业务表头，无法安全确定应继承哪个值",
+                }
+            )
+            continue
+        if len(covered_columns) > 1:
+            unsafe_merge_diagnostics.append(
+                {
+                    "code": "MERGED_RANGE_COVERS_MULTIPLE_FIELDS",
+                    "sheet_name": sheet_name,
+                    "range": range_ref,
+                    "fields": [field_by_column[index] for index in covered_columns],
+                    "message": "合并区域覆盖多个业务字段，不能把同一锚点值写入不同字段",
+                }
+            )
+            continue
+        for column_index in covered_columns:
+            merged_by_column[column_index].append(
+                (min_row, max_row, min_col, max_col)
+            )
+    if unsafe_merge_diagnostics:
+        raise PrewarehouseParseError(
+            "合并单元格无法安全继承，整份文件未导入",
+            unsafe_merge_diagnostics,
+        )
 
     skipped: list[dict[str, Any]] = []
     diagnostics: list[dict[str, Any]] = []
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     seen_rows: dict[tuple[Any, ...], int] = {}
+    raw_batch_bytes = 2
+    raw_batch_count = 0
+    raw_batch_too_large = False
 
     for excel_row, values in rows[header_index + 1 :]:
-        ship_raw = _cell(values, mapping.get("ship_no"))
-        pallet_raw = _cell(values, mapping.get("pallet_no"))
-        drawing_raw = _cell(values, mapping.get("drawing_no"))
-        item_raw = _cell(values, mapping.get("item_name"))
-        quantity_raw = _cell(values, mapping.get("listed_quantity"))
+        original_business_values = [
+            _cell(values, column_index) for column_index in mapped_columns
+        ]
+        if not any(_to_text(value) is not None for value in original_business_values):
+            continue
+
+        effective_by_column: dict[int, Any] = {}
+        row_has_merge_conflict = False
+        for column_index in mapped_columns:
+            effective_value, has_conflict = _effective_cell(
+                rows=rows,
+                values=values,
+                excel_row=excel_row,
+                column_index=column_index,
+                merged_by_column=merged_by_column,
+            )
+            effective_by_column[column_index] = effective_value
+            if has_conflict:
+                row_has_merge_conflict = True
+                diagnostics.append(
+                    {
+                        "code": "CONFLICTING_MERGED_CELL_VALUE",
+                        "sheet_name": sheet_name,
+                        "row_no": excel_row,
+                        "field": field_by_column[column_index],
+                        "column": column_index + 1,
+                        "message": "合并区域非锚点单元格含不同值，不能安全继承或静默丢弃",
+                    }
+                )
+        if row_has_merge_conflict:
+            continue
+
+        ship_raw = effective_by_column.get(mapping.get("ship_no"))
+        pallet_raw = effective_by_column.get(mapping.get("pallet_no"))
+        drawing_raw = effective_by_column.get(mapping.get("drawing_no"))
+        item_raw = effective_by_column.get(mapping.get("item_name"))
+        quantity_raw = effective_by_column.get(mapping.get("listed_quantity"))
 
         ship_no = _to_text(ship_raw)
         pallet_no = _to_text(pallet_raw)
@@ -439,7 +663,7 @@ def _parse_business_rows(
                 )
                 listed_quantity = None
 
-        weight_raw = _cell(values, mapping.get("weight_kg"))
+        weight_raw = effective_by_column.get(mapping.get("weight_kg"))
         weight_kg: Decimal | None = None
         if _to_text(weight_raw) is not None:
             weight_kg = _to_weight_decimal(weight_raw)
@@ -460,7 +684,7 @@ def _parse_business_rows(
                 )
                 weight_kg = None
 
-        receipt_raw = _cell(values, mapping.get("receipt_date"))
+        receipt_raw = effective_by_column.get(mapping.get("receipt_date"))
         receipt_date: date | None = None
         if _to_text(receipt_raw) is not None:
             receipt_date = _to_date(receipt_raw)
@@ -480,24 +704,28 @@ def _parse_business_rows(
             "ship_no": ship_no,
             "pallet_no": pallet_no,
             "pallet_description": _to_text(
-                _cell(values, mapping.get("pallet_description"))
+                effective_by_column.get(mapping.get("pallet_description"))
             ),
             "drawing_no": drawing_no,
             "item_name": item_name,
-            "unit": _to_text(_cell(values, mapping.get("unit"))),
+            "unit": _to_text(effective_by_column.get(mapping.get("unit"))),
             "delivery_note_no": _to_text(
-                _cell(values, mapping.get("delivery_note_no"))
+                effective_by_column.get(mapping.get("delivery_note_no"))
             ),
-            "po_no": _to_text(_cell(values, mapping.get("po_no"))),
-            "po_line_no": _to_text(_cell(values, mapping.get("po_line_no"))),
+            "po_no": _to_text(effective_by_column.get(mapping.get("po_no"))),
+            "po_line_no": _to_text(
+                effective_by_column.get(mapping.get("po_line_no"))
+            ),
             "change_order_no": _to_text(
-                _cell(values, mapping.get("change_order_no"))
+                effective_by_column.get(mapping.get("change_order_no"))
             ),
-            "supplier": _to_text(_cell(values, mapping.get("supplier"))),
+            "supplier": _to_text(
+                effective_by_column.get(mapping.get("supplier"))
+            ),
             "storage_location": _to_text(
-                _cell(values, mapping.get("storage_location"))
+                effective_by_column.get(mapping.get("storage_location"))
             ),
-            "remark": _to_text(_cell(values, mapping.get("remark"))),
+            "remark": _to_text(effective_by_column.get(mapping.get("remark"))),
         }
         for field, max_length in _FIELD_MAX_LENGTHS.items():
             value = normalized.get(field)
@@ -527,8 +755,8 @@ def _parse_business_rows(
             drawing_no or "",
             item_name,
             normalized["unit"] or "",
-            format(weight_kg, "f") if weight_kg is not None else "",
-            format(listed_quantity, "f"),
+            _decimal_signature(weight_kg),
+            _decimal_signature(listed_quantity),
             normalized["delivery_note_no"] or "",
             normalized["po_no"] or "",
             normalized["po_line_no"] or "",
@@ -554,6 +782,44 @@ def _parse_business_rows(
             )
             continue
         seen_rows[signature] = excel_row
+
+        raw_data = _raw_row(
+            mapping=mapping,
+            labels=labels,
+            effective_by_column=effective_by_column,
+        )
+        raw_row_bytes = _raw_json_bytes(raw_data)
+        if raw_row_bytes > MAX_RAW_ROW_JSON_BYTES:
+            diagnostics.append(
+                {
+                    "code": "RAW_ROW_TOO_LARGE",
+                    "sheet_name": sheet_name,
+                    "row_no": excel_row,
+                    "bytes": raw_row_bytes,
+                    "max_bytes": MAX_RAW_ROW_JSON_BYTES,
+                    "message": "单行业务列原始 JSON 超过上限，整批未导入且未截断",
+                }
+            )
+            continue
+        projected_batch_bytes = (
+            raw_batch_bytes + (1 if raw_batch_count else 0) + raw_row_bytes
+        )
+        if projected_batch_bytes > MAX_RAW_BATCH_JSON_BYTES:
+            if not raw_batch_too_large:
+                diagnostics.append(
+                    {
+                        "code": "RAW_BATCH_TOO_LARGE",
+                        "sheet_name": sheet_name,
+                        "row_no": excel_row,
+                        "bytes": projected_batch_bytes,
+                        "max_bytes": MAX_RAW_BATCH_JSON_BYTES,
+                        "message": "整批业务列原始 JSON 超过上限，整批未导入且未截断",
+                    }
+                )
+                raw_batch_too_large = True
+            continue
+        raw_batch_bytes = projected_batch_bytes
+        raw_batch_count += 1
 
         group_key = (ship_no, pallet_no)
         group = groups.get(group_key)
@@ -609,7 +875,7 @@ def _parse_business_rows(
                 receipt_date=receipt_date,
                 storage_location=normalized["storage_location"],
                 remark=normalized["remark"],
-                raw_data=_raw_row(data_columns, values),
+                raw_data=raw_data,
             )
         )
 
@@ -680,23 +946,51 @@ def parse_prewarehouse_workbook(
 
     rows_by_sheet: dict[str, list[tuple[int, tuple[Any, ...]]]] = {}
     candidates: dict[str, tuple[Any, ...]] = {}
+    header_errors: dict[str, list[dict[str, Any]]] = {}
+    merges_by_sheet: dict[str, tuple[tuple[int, int, int, int], ...]] = {}
     sheet_states: dict[str, str] = {}
     try:
         all_sheet_names = list(workbook.sheetnames)
-        for worksheet in workbook.worksheets:
-            state = str(getattr(worksheet, "sheet_state", "visible")).lower()
-            sheet_states[worksheet.title] = state
-            if state != "visible":
-                continue
-            rows = _read_sheet_rows(worksheet)
-            rows_by_sheet[worksheet.title] = rows
-            candidate = _find_header(rows)
-            if candidate is not None:
-                candidates[worksheet.title] = (rows, candidate)
+        with ZipFile(BytesIO(content)) as archive:
+            for worksheet in workbook.worksheets:
+                state = str(getattr(worksheet, "sheet_state", "visible")).lower()
+                sheet_states[worksheet.title] = state
+                if state != "visible":
+                    continue
+                merged_ranges = _read_merged_ranges(
+                    archive,
+                    worksheet._worksheet_path,
+                    worksheet.title,
+                )
+                for min_row, max_row, min_col, max_col in merged_ranges:
+                    if (
+                        max_row > MAX_SCAN_ROWS
+                        or max_col > MAX_TEMPLATE_COLUMNS
+                    ):
+                        _raise_sheet_too_large(
+                            worksheet,
+                            rows=max_row,
+                            columns=max_col,
+                        )
+                merges_by_sheet[worksheet.title] = merged_ranges
+                rows = _read_sheet_rows(worksheet)
+                rows_by_sheet[worksheet.title] = rows
+                found = _find_header(rows, sheet_name=worksheet.title)
+                if found is None:
+                    continue
+                if found[0] == "valid":
+                    candidates[worksheet.title] = (rows, found[1])
+                else:
+                    header_errors[worksheet.title] = found[1]
     finally:
         workbook.close()
 
     visible_sheets = list(rows_by_sheet)
+    business_sheets = [
+        name
+        for name in visible_sheets
+        if name in candidates or name in header_errors
+    ]
     requested = (sheet_name or "").strip() or None
     if requested is not None:
         if requested not in all_sheet_names:
@@ -711,6 +1005,11 @@ def parse_prewarehouse_workbook(
                 code="prewarehouse_sheet_not_visible",
                 details={"sheet_name": requested, "visible_sheets": visible_sheets},
             )
+        if requested in header_errors:
+            raise PrewarehouseParseError(
+                "指定工作表存在同义表头冲突，整份文件未导入",
+                header_errors[requested],
+            )
         if requested not in candidates:
             raise PrewarehouseParseError(
                 "指定工作表中未找到业务表头",
@@ -718,17 +1017,16 @@ def parse_prewarehouse_workbook(
                 code="prewarehouse_import_rejected",
             )
         selected_sheet = requested
-    elif len(candidates) > 1:
-        sheets = list(candidates)
+    elif len(business_sheets) > 1:
         raise PrewarehouseParseError(
             "存在多个可见的业务工作表，请指定 sheet_name 后重新导入",
             code="prewarehouse_sheet_selection_required",
             details={
-                "candidate_sheets": sheets,
+                "candidate_sheets": business_sheets,
                 "message": "整份文件未写入，不会静默选择其中一张表",
             },
         )
-    elif not candidates:
+    elif not business_sheets:
         raise PrewarehouseParseError(
             "未找到前置仓交货明细业务表",
             [_header_not_found(name) for name in visible_sheets] or [
@@ -740,7 +1038,12 @@ def parse_prewarehouse_workbook(
             code="prewarehouse_import_rejected",
         )
     else:
-        selected_sheet = next(iter(candidates))
+        selected_sheet = business_sheets[0]
+        if selected_sheet in header_errors:
+            raise PrewarehouseParseError(
+                "工作表存在同义表头冲突，整份文件未导入",
+                header_errors[selected_sheet],
+            )
 
     rows, candidate = candidates[selected_sheet]
     header_row_no, mapping, labels, _score = candidate
@@ -753,6 +1056,7 @@ def parse_prewarehouse_workbook(
         mapping=mapping,
         labels=labels,
         sheet_name=selected_sheet,
+        merged_ranges=merges_by_sheet[selected_sheet],
     )
     return ParsedPreWarehouseWorkbook(
         sheet_name=selected_sheet,
