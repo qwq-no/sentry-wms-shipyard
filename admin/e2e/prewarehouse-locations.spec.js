@@ -10,12 +10,12 @@ import {
   uniqueTag,
 } from './inbound-helpers.js';
 
-// F137: create two received pallet groups through the public API/UI, then use
-// the location overview cards to enter the filtered inventory list and open
-// the existing F136 detail modal.
+// F137/F141 regression: create two received pallet groups through the public
+// API/UI, then use the location overview cards to enter the filtered arrival
+// list and open the existing detail modal.
 const EVIDENCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../docs/evidence/137',
+  '../../docs/evidence/141',
 );
 
 async function layoutMetrics(page, rootSelector) {
@@ -50,7 +50,7 @@ function receiptPayload(detail, location) {
   };
 }
 
-test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看详情', async ({ page }) => {
+test('F141 库位总览联动到货页：两列卡片可点，URL 筛选并刷新后仍可看详情', async ({ page }) => {
   const api = await createApi('manager');
   try {
     const tag = uniqueTag('l137');
@@ -72,7 +72,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看�
     ];
 
     await loginAs(page, 'manager');
-    await page.getByRole('link', { name: '前置仓库存', exact: true }).click();
+    await page.getByRole('link', { name: '前置仓到货', exact: true }).click();
     await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
     await page.getByRole('button', { name: '导入交货明细', exact: true }).click();
     const importDialog = page.getByRole('dialog');
@@ -149,7 +149,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看�
       page.getByRole('link', { name: '库位总览', exact: true }),
     ).toHaveClass(/active/);
     await expect(
-      page.getByRole('link', { name: '前置仓库存', exact: true }),
+      page.getByRole('link', { name: '前置仓到货', exact: true }),
     ).not.toHaveClass(/active/);
 
     const locationCards = page.getByTestId('prewarehouse-location-card');
@@ -194,7 +194,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看�
         twoColumns,
       });
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `137-locations-${size.label}.png`),
+        path: path.join(EVIDENCE_DIR, `141-locations-${size.label}.png`),
       });
     }
 
@@ -206,7 +206,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看�
     expect(filteredUrl.search).toBe(
       `?${new URLSearchParams({ actual_storage_location: locationA }).toString()}`,
     );
-    await expect(page.getByRole('heading', { name: '前置仓库存', exact: true }))
+    await expect(page.getByRole('heading', { name: '前置仓到货', exact: true }))
       .toBeVisible();
     await expect(page.locator('#prewarehouse-actual-location-filter'))
       .toHaveValue(locationA);
@@ -234,7 +234,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看�
       .toHaveValue(locationA);
 
     fs.writeFileSync(
-      path.join(EVIDENCE_DIR, '137-layout-metrics.json'),
+      path.join(EVIDENCE_DIR, '141-locations-metrics.json'),
       `${JSON.stringify({
         source: 'prewarehouse-locations.spec.js',
         measurements,

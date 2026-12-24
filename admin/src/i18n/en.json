@@ -75,7 +75,7 @@
     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
     "shipyard-inbound-batches": "Inbound batches",
     "shipyard-inbound-exceptions": "Inbound exceptions",
-    "shipyard-prewarehouse": "Pre-warehouse Inventory",
+    "shipyard-prewarehouse": "Pre-warehouse Arrivals",
     "shipyard-prewarehouse-locations": "Location overview"
   },
   "topbar": {
@@ -141,7 +141,7 @@
     "transferOrders": "Could not load transfer orders.",
     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
-    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page.",
+    "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
     "shipyardPrewarehouseLocations": "Could not load the pre-warehouse location overview → reload the page."
   },
   "inventory": {
@@ -3916,7 +3916,7 @@
     }
   },
   "shipyardPrewarehouse": {
-    "title": "Pre-warehouse Inventory",
+    "title": "Pre-warehouse Arrivals",
     "warehouseRequired": "No warehouse selected → choose a warehouse at the top first.",
     "refresh": "Refresh",
     "actions": {
@@ -3929,8 +3929,8 @@
       "note": "Shows only actual locations that contain received pallets; click a card to view the pallets at that location.",
       "loading": "Loading location overview…",
       "loadError": "Could not load the location overview → click \"Retry\" to try again.",
-      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Inventory to import delivery details and complete receiving.",
-      "emptyAction": "Go to Pre-warehouse Inventory",
+      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Arrivals to import delivery details and complete receiving.",
+      "emptyAction": "Go to Pre-warehouse Arrivals",
       "occupied": "Occupied",
       "emptyStatus": "Empty location",
       "counts": "{{pallets}} pallets · {{items}} items"
@@ -3949,20 +3949,17 @@
         "palletNo": "Pallet no.",
         "actualLocation": "Actual location",
         "itemCount": "Items",
-        "listedActual": "Listed / received total",
-        "differenceInventory": "Difference / inventory total",
+        "receivableActual": "Receivable / received total",
         "actions": "Actions"
       },
-      "listedLabel": "Listed",
+      "receivableLabel": "Receivable",
       "actualLabel": "Received",
-      "differenceLabel": "Difference",
-      "inventoryLabel": "Inventory",
       "notReceived": "Not received",
-      "empty": "No pre-warehouse pallet groups yet → click \"Import delivery details\" to import the first one.",
-      "emptyReadonly": "This warehouse has no pre-warehouse pallet groups yet → ask a manager to import delivery details.",
+      "empty": "No pre-warehouse arrival pallet groups yet → click \"Import delivery details\" to import the first one.",
+      "emptyReadonly": "This warehouse has no pre-warehouse arrival pallet groups yet → ask a manager to import delivery details.",
       "emptyFiltered": "No pallet groups match this actual location → clear the filter or try another actual location.",
       "loading": "Loading pre-warehouse pallet groups…",
-      "loadError": "Could not load pre-warehouse inventory → click \"Retry\" to try again."
+      "loadError": "Could not load pre-warehouse arrivals → click \"Retry\" to try again."
     },
     "detail": {
       "title": "Pre-warehouse pallet group details",
@@ -3978,10 +3975,8 @@
         "palletNo": "Pallet no.",
         "actualLocation": "Actual location",
         "itemCount": "Items",
-        "listedTotal": "Listed quantity total",
+        "receivableTotal": "Receivable quantity total",
         "actualTotal": "Received quantity total",
-        "differenceTotal": "Difference quantity total",
-        "inventoryTotal": "Inventory quantity total",
         "receivedBy": "Received by",
         "receivedAt": "Received at",
         "note": "Note"
@@ -3990,10 +3985,8 @@
         "drawingNo": "Drawing no.",
         "itemName": "Item name",
         "unit": "Unit",
-        "listedQuantity": "Listed quantity",
-        "actualQuantity": "Received quantity",
-        "differenceQuantity": "Difference",
-        "inventoryQuantity": "Inventory quantity"
+        "receivableQuantity": "Receivable quantity",
+        "actualQuantity": "Received quantity"
       }
     },
     "import": {
@@ -4018,7 +4011,7 @@
     "notice": {
       "success": "Import complete: {{groups}} pallet groups, {{items}} items; skipped {{skipped}} no-pallet rows.",
       "skippedTitle": "These no-pallet business rows were not written ({{count}} total):",
-      "skippedRow": "Row {{row}} · Project / ship no. {{shipNo}} · Drawing {{drawingNo}} · Item {{itemName}} · Listed quantity {{quantity}} · Reason {{reason}}",
+      "skippedRow": "Row {{row}} · Project / ship no. {{shipNo}} · Drawing {{drawingNo}} · Item {{itemName}} · Receivable quantity {{quantity}} · Reason {{reason}}",
       "skippedReasonNoPallet": "No pallet no."
     },
     "errors": {

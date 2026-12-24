@@ -373,12 +373,12 @@ function PrewarehouseContent({ warehouseId }) {
     },
     {
       key: 'listed_actual',
-      label: t('shipyardPrewarehouse.list.columns.listedActual'),
+      label: t('shipyardPrewarehouse.list.columns.receivableActual'),
       render: (row) => (
         <div className="prewarehouse-quantity-pair">
           <span>
             <span className="prewarehouse-quantity-label">
-              {t('shipyardPrewarehouse.list.listedLabel')}
+              {t('shipyardPrewarehouse.list.receivableLabel')}
             </span>
             {' '}
             <span className="mono">{formatQuantity(row.listed_quantity_total)}</span>
@@ -389,28 +389,6 @@ function PrewarehouseContent({ warehouseId }) {
             </span>
             {' '}
             <span className="mono">{formatQuantity(row.actual_quantity_total)}</span>
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'difference_inventory',
-      label: t('shipyardPrewarehouse.list.columns.differenceInventory'),
-      render: (row) => (
-        <div className="prewarehouse-quantity-pair">
-          <span>
-            <span className="prewarehouse-quantity-label">
-              {t('shipyardPrewarehouse.list.differenceLabel')}
-            </span>
-            {' '}
-            <span className="mono">{formatQuantity(row.difference_quantity_total)}</span>
-          </span>
-          <span>
-            <span className="prewarehouse-quantity-label">
-              {t('shipyardPrewarehouse.list.inventoryLabel')}
-            </span>
-            {' '}
-            <span className="mono">{formatQuantity(row.inventory_quantity_total)}</span>
           </span>
         </div>
       ),
@@ -628,20 +606,12 @@ function PrewarehouseContent({ warehouseId }) {
                       value={group.item_count ?? '—'}
                     />
                     <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.listedTotal')}
+                      label={t('shipyardPrewarehouse.detail.fields.receivableTotal')}
                       value={formatQuantity(group.listed_quantity_total)}
                     />
                     <DetailField
                       label={t('shipyardPrewarehouse.detail.fields.actualTotal')}
                       value={formatQuantity(group.actual_quantity_total)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.differenceTotal')}
-                      value={formatQuantity(group.difference_quantity_total)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.inventoryTotal')}
-                      value={formatQuantity(group.inventory_quantity_total)}
                     />
                   </div>
                 </section>
@@ -692,16 +662,10 @@ function PrewarehouseContent({ warehouseId }) {
                             <th>{t('shipyardPrewarehouse.detail.columns.itemName')}</th>
                             <th>{t('shipyardPrewarehouse.detail.columns.unit')}</th>
                             <th className="prewarehouse-num">
-                              {t('shipyardPrewarehouse.detail.columns.listedQuantity')}
+                              {t('shipyardPrewarehouse.detail.columns.receivableQuantity')}
                             </th>
                             <th className="prewarehouse-num">
                               {t('shipyardPrewarehouse.detail.columns.actualQuantity')}
-                            </th>
-                            <th className="prewarehouse-num">
-                              {t('shipyardPrewarehouse.detail.columns.differenceQuantity')}
-                            </th>
-                            <th className="prewarehouse-num">
-                              {t('shipyardPrewarehouse.detail.columns.inventoryQuantity')}
                             </th>
                           </tr>
                         </thead>
@@ -716,12 +680,6 @@ function PrewarehouseContent({ warehouseId }) {
                               </td>
                               <td className="mono prewarehouse-num">
                                 {formatQuantity(item.actual_quantity)}
-                              </td>
-                              <td className="mono prewarehouse-num">
-                                {formatQuantity(item.difference_quantity)}
-                              </td>
-                              <td className="mono prewarehouse-num">
-                                {formatQuantity(item.inventory_quantity)}
                               </td>
                             </tr>
                           ))}

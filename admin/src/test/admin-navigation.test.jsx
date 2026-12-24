@@ -186,7 +186,7 @@ describe('F92 直达路由与旧路径拦截', () => {
     }, '/shipyard-inbound-exceptions')).toBe(false);
   });
 
-  it('F135 前置仓库存复用 inbound 页键，不增加新权限也不改变默认落地', () => {
+  it('F135 前置仓到货复用 inbound 页键，不增加新权限也不改变默认落地', () => {
     const viewer = {
       role: 'VIEWER',
       allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],

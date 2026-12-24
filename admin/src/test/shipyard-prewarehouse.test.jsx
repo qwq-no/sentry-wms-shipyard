@@ -283,7 +283,7 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重�
   await waitFor(() => expect(api.get).toHaveBeenCalledWith(
     '/shipyard/prewarehouse/pallet-groups?warehouse_id=2&limit=50&offset=0',
   ));
-  await screen.findByText('还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。');
+  await screen.findByText('还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。');
 });
 
 test('实际库位筛选传给后端并回到第一页，同步 URL、筛选空态与清除恢复', async () => {
@@ -320,7 +320,7 @@ test('实际库位筛选传给后端并回到第一页，同步 URL、筛选空�
   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
 });
 
-test('库存页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求', async () => {
+test('到货页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求', async () => {
   totalOverride = 120;
   const firstLocation = 'A-01 / RACK-1';
   const firstQuery = new URLSearchParams({
@@ -368,29 +368,46 @@ test('库存页从 URL 初始化筛选，翻页保留筛选，返回恢复上一
   ))).toBe(false);
 });
 
-test('null 显示为 —、0 显示为 0，且列表不把 Excel 来源库位当作实际库位', async () => {
-  listRows = [GROUP_UNRECEIVED, GROUP_ZERO];
+test('列表仅显示应收/实收，null 显示为 —、0 显示为 0，且不显示差异、库存或 Excel 来源库位', async () => {
+  listRows = [GROUP_UNRECEIVED, GROUP_RECEIVED, GROUP_ZERO];
   await renderWithRows();
+
+  const listHeaders = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+  expect(listHeaders).toEqual([
+    '工程号（船号）',
+    '托盘号',
+    '实际库位',
+    '物资条数',
+    '应收 / 实收合计',
+    '操作',
+  ]);
+  expect(listHeaders).not.toEqual(expect.arrayContaining(['差异 / 库存合计']));
+  expect(document.querySelector('.data-table')).not.toHaveTextContent(/差异|库存|累计出库/);
 
   const nullRow = screen.getByText('P-UNRECEIVED').closest('tr');
   expect(within(nullRow).getByText('未实收')).toBeInTheDocument();
   const nullText = nullRow.textContent.replace(/\s+/g, ' ');
+  expect(nullText).toContain('应收 10');
   expect(nullText).toContain('实收 —');
-  expect(nullText).toContain('差异 —');
-  expect(nullText).toContain('库存 —');
+  expect(nullText).not.toMatch(/差异|库存|累计出库/);
   expect(screen.queryByText('EXCEL-UNRECEIVED')).toBeNull();
+
+  const receivedRow = screen.getByText('P-RECEIVED').closest('tr');
+  expect(receivedRow).toHaveTextContent('应收 10');
+  expect(receivedRow).toHaveTextContent('实收 8');
+  expect(receivedRow).not.toHaveTextContent(/差异|库存|累计出库/);
 
   const zeroRow = screen.getByText('P-ZERO').closest('tr');
   const zeroCells = within(zeroRow).getAllByRole('cell');
-  expect(zeroCells[4]).toHaveTextContent('清单 0');
+  expect(zeroCells).toHaveLength(6);
+  expect(zeroCells[4]).toHaveTextContent('应收 0');
   expect(zeroCells[4]).toHaveTextContent('实收 0');
-  expect(zeroCells[5]).toHaveTextContent('差异 0');
-  expect(zeroCells[5]).toHaveTextContent('库存 0');
+  expect(zeroRow).not.toHaveTextContent(/差异|库存|累计出库/);
   expect(within(zeroRow).getByText('Z-01')).toBeInTheDocument();
   expect(screen.queryByText('EXCEL-ZERO')).toBeNull();
 });
 
-test('点行请求详情只展示业务信息、未实收和已实收与逐行差异，不展示导入来源', async () => {
+test('详情摘要与明细只展示应收/实收和业务信息，不展示差异、库存、累计出库或导入来源', async () => {
   await renderWithRows();
 
   fireEvent.click(screen.getByText('P-UNRECEIVED').closest('tr'));
@@ -408,12 +425,17 @@ test('点行请求详情只展示业务信息、未实收和已实收与逐行�
   expect(dialog).not.toHaveTextContent('来源文件');
   expect(dialog).not.toHaveTextContent('工作表');
   expect(within(dialog).queryByText('unreceived-135.xlsx')).toBeNull();
+  expect(dialog).not.toHaveTextContent(/差异|库存|累计出库/);
+  expect(within(dialog).getByText('应收数量合计').closest('.prewarehouse-detail-field'))
+    .toHaveTextContent('10');
+  expect(within(dialog).getByText('实收数量合计').closest('.prewarehouse-detail-field'))
+    .toHaveTextContent('—');
   const unreceivedTable = within(dialog).getByTestId('prewarehouse-items-table');
   expect(within(unreceivedTable).getAllByRole('columnheader').map((cell) => cell.textContent))
-    .toEqual(['图号', '物资名称', '单位', '清单数量', '实收数量', '差异数量', '库存数量']);
+    .toEqual(['图号', '物资名称', '单位', '应收数量', '实收数量']);
   const unreceivedItem = within(unreceivedTable).getByText('D-UNREC').closest('tr');
   expect(within(unreceivedItem).getAllByRole('cell').map((cell) => cell.textContent))
-    .toEqual(['D-UNREC', '待收物资', '件', '10', '—', '—', '—']);
+    .toEqual(['D-UNREC', '待收物资', '件', '10', '—']);
 
   fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -430,12 +452,17 @@ test('点行请求详情只展示业务信息、未实收和已实收与逐行�
   expect(within(dialog).queryByText('received-135.xlsx')).toBeNull();
   expect(within(dialog).queryByText('收货明细')).toBeNull();
   expect(within(dialog).queryByTestId('prewarehouse-not-received')).toBeNull();
+  expect(dialog).not.toHaveTextContent(/差异|库存|累计出库/);
+  expect(within(dialog).getByText('应收数量合计').closest('.prewarehouse-detail-field'))
+    .toHaveTextContent('10');
+  expect(within(dialog).getByText('实收数量合计').closest('.prewarehouse-detail-field'))
+    .toHaveTextContent('8');
   const receivedTable = within(dialog).getByTestId('prewarehouse-items-table');
   expect(within(receivedTable).getAllByRole('columnheader').map((cell) => cell.textContent))
-    .toEqual(['图号', '物资名称', '单位', '清单数量', '实收数量', '差异数量', '库存数量']);
+    .toEqual(['图号', '物资名称', '单位', '应收数量', '实收数量']);
   const receivedItem = within(receivedTable).getByText('D-REC').closest('tr');
   expect(within(receivedItem).getAllByRole('cell').map((cell) => cell.textContent))
-    .toEqual(['D-REC', '已收物资', '件', '10', '8', '2', '8']);
+    .toEqual(['D-REC', '已收物资', '件', '10', '8']);
 });
 
 test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并刷新当前列表', async () => {
@@ -484,7 +511,8 @@ test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并�
   expect(noticeText).toContain('H-SKIP');
   expect(noticeText).toContain('D-SKIP');
   expect(noticeText).toContain('无托物资');
-  expect(noticeText).toContain('清单数量 4');
+  expect(noticeText).toContain('应收数量 4');
+  expect(noticeText).not.toContain('清单数量');
   expect(noticeText).toContain('原因 无托盘号');
 
   await waitFor(() => expect(listCalls()).toHaveLength(2));
@@ -656,10 +684,10 @@ test('导入失败展示后端摘要与诊断，不清已选文件、不刷新�
 });
 
 test.each([
-  ['ADMIN', '还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
-  ['SHIPYARD_MANAGER', '还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
-  ['VIEWER', '当前仓库还没有前置仓托盘组 → 请联系主管导入交货明细。', false],
-  ['RECEIVER', '当前仓库还没有前置仓托盘组 → 请联系主管导入交货明细。', false],
+  ['ADMIN', '还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
+  ['SHIPYARD_MANAGER', '还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
+  ['VIEWER', '当前仓库还没有前置仓到货托盘组 → 请联系主管导入交货明细。', false],
+  ['RECEIVER', '当前仓库还没有前置仓到货托盘组 → 请联系主管导入交货明细。', false],
 ])('空态按角色提示，%s 的导入入口可见性为 %s', async (role, emptyText, canImport) => {
   authState.user = { role };
   listRows = [];
@@ -676,7 +704,7 @@ test.each([
 test('未选择仓库时提示先选仓且不请求列表', () => {
   warehouseState.warehouseId = null;
   render(pageTree());
-  expect(screen.getByRole('heading', { name: '前置仓库存' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '前置仓到货' })).toBeInTheDocument();
   expect(screen.getByText('未选择仓库 → 请先在顶部选择仓库。')).toBeInTheDocument();
   expect(api.get).not.toHaveBeenCalled();
 });
@@ -685,7 +713,7 @@ test('列表加载失败显示可理解提示，重试后恢复', async () => {
   api.get.mockResolvedValueOnce(errorJson({ error: 'temporary_failure' }, 500));
   render(pageTree());
   expect(await screen.findByText(
-    '前置仓库存加载失败 → 请点击「重试」再试。',
+    '前置仓到货加载失败 → 请点击「重试」再试。',
   )).toBeInTheDocument();
 
   api.get.mockResolvedValueOnce(okJson({
@@ -696,5 +724,5 @@ test('列表加载失败显示可理解提示，重试后恢复', async () => {
   }));
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
-  expect(screen.queryByText('前置仓库存加载失败 → 请点击「重试」再试。')).toBeNull();
+  expect(screen.queryByText('前置仓到货加载失败 → 请点击「重试」再试。')).toBeNull();
 });

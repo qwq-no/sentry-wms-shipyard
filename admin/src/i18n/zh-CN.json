@@ -75,7 +75,7 @@
     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
     "shipyard-inbound-batches": "入库分配确认",
     "shipyard-inbound-exceptions": "入库异常处理",
-    "shipyard-prewarehouse": "前置仓库存",
+    "shipyard-prewarehouse": "前置仓到货",
     "shipyard-prewarehouse-locations": "库位总览"
   },
   "topbar": {
@@ -141,7 +141,7 @@
     "transferOrders": "无法加载调拨单。",
     "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
     "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。",
-    "shipyardPrewarehouse": "无法加载前置仓库存 → 刷新页面重试。",
+    "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
     "shipyardPrewarehouseLocations": "无法加载前置仓库位总览 → 刷新页面重试。"
   },
   "inventory": {
@@ -3916,7 +3916,7 @@
     }
   },
   "shipyardPrewarehouse": {
-    "title": "前置仓库存",
+    "title": "前置仓到货",
     "warehouseRequired": "未选择仓库 → 请先在顶部选择仓库。",
     "refresh": "刷新",
     "actions": {
@@ -3929,8 +3929,8 @@
       "note": "仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。",
       "loading": "正在加载库位总览…",
       "loadError": "库位总览加载失败 → 请点击「重试」再试。",
-      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。",
-      "emptyAction": "前往前置仓库存",
+      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。",
+      "emptyAction": "前往前置仓到货",
       "occupied": "有货",
       "emptyStatus": "空库位",
       "counts": "{{pallets}} 托 · {{items}} 条物资"
@@ -3949,20 +3949,17 @@
         "palletNo": "托盘号",
         "actualLocation": "实际库位",
         "itemCount": "物资条数",
-        "listedActual": "清单 / 实收合计",
-        "differenceInventory": "差异 / 库存合计",
+        "receivableActual": "应收 / 实收合计",
         "actions": "操作"
       },
-      "listedLabel": "清单",
+      "receivableLabel": "应收",
       "actualLabel": "实收",
-      "differenceLabel": "差异",
-      "inventoryLabel": "库存",
       "notReceived": "未实收",
-      "empty": "还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。",
-      "emptyReadonly": "当前仓库还没有前置仓托盘组 → 请联系主管导入交货明细。",
+      "empty": "还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。",
+      "emptyReadonly": "当前仓库还没有前置仓到货托盘组 → 请联系主管导入交货明细。",
       "emptyFiltered": "当前实际库位没有匹配的托盘组 → 清除筛选或换一个实际库位再试。",
       "loading": "正在加载前置仓托盘组…",
-      "loadError": "前置仓库存加载失败 → 请点击「重试」再试。"
+      "loadError": "前置仓到货加载失败 → 请点击「重试」再试。"
     },
     "detail": {
       "title": "前置仓托盘组详情",
@@ -3978,10 +3975,8 @@
         "palletNo": "托盘号",
         "actualLocation": "实际库位",
         "itemCount": "物资条数",
-        "listedTotal": "清单数量合计",
+        "receivableTotal": "应收数量合计",
         "actualTotal": "实收数量合计",
-        "differenceTotal": "差异数量合计",
-        "inventoryTotal": "库存数量合计",
         "receivedBy": "实收人",
         "receivedAt": "实收时间",
         "note": "备注"
@@ -3990,10 +3985,8 @@
         "drawingNo": "图号",
         "itemName": "物资名称",
         "unit": "单位",
-        "listedQuantity": "清单数量",
-        "actualQuantity": "实收数量",
-        "differenceQuantity": "差异数量",
-        "inventoryQuantity": "库存数量"
+        "receivableQuantity": "应收数量",
+        "actualQuantity": "实收数量"
       }
     },
     "import": {
@@ -4018,7 +4011,7 @@
     "notice": {
       "success": "导入完成：{{groups}} 个托盘组、{{items}} 条物资，跳过无托盘行 {{skipped}} 条。",
       "skippedTitle": "以下无托盘业务行未写入（{{count}} 条）：",
-      "skippedRow": "第 {{row}} 行 · 工程号（船号） {{shipNo}} · 图号 {{drawingNo}} · 物资 {{itemName}} · 清单数量 {{quantity}} · 原因 {{reason}}",
+      "skippedRow": "第 {{row}} 行 · 工程号（船号） {{shipNo}} · 图号 {{drawingNo}} · 物资 {{itemName}} · 应收数量 {{quantity}} · 原因 {{reason}}",
       "skippedReasonNoPallet": "无托盘号"
     },
     "errors": {

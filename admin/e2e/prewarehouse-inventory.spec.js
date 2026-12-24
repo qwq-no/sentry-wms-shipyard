@@ -10,12 +10,12 @@ import {
   uniqueTag,
 } from './inbound-helpers.js';
 
-// F136: import a synthetic delivery-detail workbook through the real admin
-// modal, find the new pallet group in the list, open its business-only detail
-// modal and read both back through the API. run.ps1 restores the dev database.
+// F141 (F135/F136 regression): import a synthetic delivery-detail workbook
+// through the real admin modal, then verify the arrival list and its detail
+// show only receivable/received quantities. run.ps1 restores the dev database.
 const EVIDENCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../docs/evidence/136',
+  '../../docs/evidence/141',
 );
 
 function groupRow(page, palletNo) {
@@ -50,7 +50,7 @@ async function layoutMetrics(page, rootSelector) {
   }, rootSelector);
 }
 
-test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务详情的托盘组详情', async ({ page }) => {
+test('F141 前置仓到货只显示应收与实收，交货明细导入与托盘组详情回归通过', async ({ page }) => {
   const api = await createApi('manager');
   try {
     const tag = uniqueTag('p136');
@@ -72,12 +72,20 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
 
     await loginAs(page, 'manager');
     await page
-      .getByRole('link', { name: '前置仓库存', exact: true })
+      .getByRole('link', { name: '前置仓到货', exact: true })
       .click();
     await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
     await expect(
-      page.getByRole('heading', { name: '前置仓库存', exact: true }),
+      page.getByRole('heading', { name: '前置仓到货', exact: true }),
     ).toBeVisible();
+    await expect(page.locator('.data-table thead th')).toHaveText([
+      '工程号（船号）',
+      '托盘号',
+      '实际库位',
+      '物资条数',
+      '应收 / 实收合计',
+      '操作',
+    ]);
 
     await page
       .getByRole('button', { name: '导入交货明细', exact: true })
@@ -107,17 +115,25 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
     await expect(notice).toContainText(shipNo);
     await expect(notice).toContainText(skippedDrawingNo);
     await expect(notice).toContainText(skippedName);
+    await expect(notice).toContainText('应收数量 2');
     await expect(notice).toContainText('原因 无托盘号');
+    await expect(notice).not.toContainText('清单数量');
+    await expect(notice).not.toContainText('差异');
+    await expect(notice).not.toContainText('库存');
 
     const row = groupRow(page, palletNo);
     await expect(row).toBeVisible();
     await expect(row).toContainText(shipNo);
     await expect(row).toContainText('未实收');
-    await expect(row).toContainText('清单 10');
+    await expect(row).toContainText('应收 10');
     await expect(row).toContainText('实收 —');
-    await expect(row).toContainText('差异 —');
-    await expect(row).toContainText('库存 —');
+    await expect(row).not.toContainText('差异');
+    await expect(row).not.toContainText('库存');
+    await expect(row).not.toContainText('累计出库');
     await expect(row).not.toContainText('EXCEL-ORIGIN');
+    await expect(page.locator('.data-table')).not.toContainText('差异');
+    await expect(page.locator('.data-table')).not.toContainText('库存');
+    await expect(page.locator('.data-table')).not.toContainText('累计出库');
 
     const groupsResponse = await api.rawGet(
       '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=200&offset=0',
@@ -166,7 +182,7 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
       const listMetrics = await layoutMetrics(page, '.data-table-wrapper');
       expect(listMetrics.horizontalOverflow, `list ${size.label}`).toBe(false);
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `136-list-${size.label}.png`),
+        path: path.join(EVIDENCE_DIR, `141-arrivals-${size.label}.png`),
       });
       measurements.push({ viewport: size.label, list: listMetrics });
     }
@@ -180,6 +196,11 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
     ).toBeVisible();
     await expect(detailDialog).toContainText(shipNo);
     await expect(detailDialog).toContainText(palletNo);
+    await expect(detailDialog).toContainText('应收数量合计');
+    await expect(detailDialog).toContainText('实收数量合计');
+    await expect(detailDialog).not.toContainText('差异数量合计');
+    await expect(detailDialog).not.toContainText('库存数量合计');
+    await expect(detailDialog).not.toContainText('累计出库');
     await expect(detailDialog.getByTestId('prewarehouse-not-received'))
       .toHaveText('未实收');
     const itemsTable = detailDialog.getByTestId('prewarehouse-items-table');
@@ -189,10 +210,8 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
       '图号',
       '物资名称',
       '单位',
-      '清单数量',
+      '应收数量',
       '实收数量',
-      '差异数量',
-      '库存数量',
     ]);
     const firstItem = itemsTable.locator('tbody tr').filter({ hasText: firstDrawingNo });
     await expect(firstItem.locator('td')).toHaveText([
@@ -201,8 +220,6 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
       '件',
       '4',
       '—',
-      '—',
-      '—',
     ]);
     const secondItem = itemsTable.locator('tbody tr').filter({ hasText: secondDrawingNo });
     await expect(secondItem.locator('td')).toHaveText([
@@ -210,8 +227,6 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
       secondName,
       '件',
       '6',
-      '—',
-      '—',
       '—',
     ]);
     await expect(detailDialog).not.toContainText(fileName);
@@ -227,12 +242,12 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
       const detailMetrics = await layoutMetrics(page, '.modal');
       expect(detailMetrics.horizontalOverflow, `detail ${size.label}`).toBe(false);
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `136-detail-${size.label}.png`),
+        path: path.join(EVIDENCE_DIR, `141-detail-${size.label}.png`),
       });
       measurements.push({ viewport: size.label, detail: detailMetrics });
     }
     fs.writeFileSync(
-      path.join(EVIDENCE_DIR, '136-layout-metrics.json'),
+      path.join(EVIDENCE_DIR, '141-layout-metrics.json'),
       `${JSON.stringify({ source: 'prewarehouse-inventory.spec.js', measurements }, null, 2)}\n`,
     );
 

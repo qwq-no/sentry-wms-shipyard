@@ -258,25 +258,26 @@ test('加载中显示加载态，不提前显示空态或卡片', async () => {
   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
   expect(screen.queryAllByTestId('prewarehouse-location-card')).toHaveLength(0);
   expect(screen.queryByText(
-    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
+    '当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。',
   )).toBeNull();
   view.unmount();
 });
 
-test('空态不渲染卡片，可点击提示前往前置仓库存', async () => {
+test('空态不渲染卡片，可点击提示前往前置仓到货', async () => {
   locationsPayload = { warehouse_id: 1, storage_locations: [], total: 0 };
   render(routerTree());
 
   expect(await screen.findByText(
-    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
+    '当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。',
   )).toBeInTheDocument();
   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
   expect(screen.queryAllByTestId('prewarehouse-location-card')).toHaveLength(0);
-  const link = screen.getByRole('link', { name: '前往前置仓库存' });
+  const link = screen.getByRole('link', { name: '前往前置仓到货' });
   expect(link).toHaveAttribute('href', '/shipyard-prewarehouse');
   fireEvent.click(link);
   await waitFor(() => expect(currentLocation.pathname).toBe('/shipyard-prewarehouse'));
   expect(await screen.findByText('P137-OVERVIEW')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '前置仓到货' })).toBeInTheDocument();
 });
 
 test('库位总览加载失败显示重试，重试成功后恢复卡片', async () => {
@@ -289,7 +290,7 @@ test('库位总览加载失败显示重试，重试成功后恢复卡片', async
   expect(screen.queryByText('正在加载库位总览…')).toBeNull();
   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
   expect(screen.queryByText(
-    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
+    '当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。',
   )).toBeNull();
 
   api.get.mockResolvedValueOnce(okJson(locationsPayload));
@@ -362,7 +363,7 @@ test('未选择仓库时提示先选仓且不请求库位总览', () => {
   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
 });
 
-test('点击库位卡片进入库存页，URL 带编码后的实际库位筛选并可打开托盘详情', async () => {
+test('点击库位卡片进入前置仓到货页，URL 带编码后的实际库位筛选并可打开托盘详情', async () => {
   render(routerTree());
 
   const card = await screen.findByRole('link', { name: /A-01 \/ RACK-1/ });
@@ -389,7 +390,7 @@ test('点击库位卡片进入库存页，URL 带编码后的实际库位筛选�
   expect(within(dialog).getByText('D137-1')).toBeInTheDocument();
 });
 
-test('库位总览路由只高亮库位总览，不同时高亮前置仓库存', () => {
+test('库位总览路由只高亮库位总览，不同时高亮前置仓到货', () => {
   render(
     <MemoryRouter initialEntries={['/shipyard-prewarehouse/locations']}>
       <Sidebar />
@@ -397,5 +398,5 @@ test('库位总览路由只高亮库位总览，不同时高亮前置仓库存',
   );
 
   expect(screen.getByRole('link', { name: '库位总览' })).toHaveClass('active');
-  expect(screen.getByRole('link', { name: '前置仓库存' })).not.toHaveClass('active');
+  expect(screen.getByRole('link', { name: '前置仓到货' })).not.toHaveClass('active');
 });
