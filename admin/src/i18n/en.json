@@ -3958,8 +3958,7 @@
       "receiptTitle": "Receipt information",
       "receiptEmpty": "Not received",
       "itemsTitle": "Items",
-      "itemsEmpty": "This pallet group has no items → ask a manager to check the source file.",
-      "sourceTitle": "Read-only source",
+      "itemsEmpty": "This pallet group has no items.",
       "fields": {
         "shipNo": "Project / ship no.",
         "palletNo": "Pallet no.",
@@ -3971,14 +3970,7 @@
         "inventoryTotal": "Inventory quantity total",
         "receivedBy": "Received by",
         "receivedAt": "Received at",
-        "note": "Note",
-        "fileName": "Source file",
-        "sheetName": "Worksheet",
-        "headerRowNo": "Header row",
-        "acceptedRowCount": "Accepted rows",
-        "skippedNoPalletCount": "Skipped no-pallet rows",
-        "importedBy": "Imported by",
-        "importedAt": "Imported at"
+        "note": "Note"
       },
       "columns": {
         "drawingNo": "Drawing no.",
@@ -3987,8 +3979,7 @@
         "listedQuantity": "Listed quantity",
         "actualQuantity": "Received quantity",
         "differenceQuantity": "Difference",
-        "inventoryQuantity": "Inventory quantity",
-        "sourceRowNo": "Source row"
+        "inventoryQuantity": "Inventory quantity"
       }
     },
     "import": {

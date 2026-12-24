@@ -3159,10 +3159,6 @@ a {
   gap: 12px 18px;
 }
 
-.prewarehouse-source-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .prewarehouse-detail-field {
   display: flex;
   flex-direction: column;
@@ -3257,15 +3253,13 @@ a {
 }
 
 @media (max-width: 1000px) {
-  .prewarehouse-detail-grid,
-  .prewarehouse-source-grid {
+  .prewarehouse-detail-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
-  .prewarehouse-detail-grid,
-  .prewarehouse-source-grid {
+  .prewarehouse-detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

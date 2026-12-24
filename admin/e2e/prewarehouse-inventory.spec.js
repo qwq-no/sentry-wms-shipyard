@@ -10,12 +10,12 @@ import {
   uniqueTag,
 } from './inbound-helpers.js';
 
-// F135: import a synthetic delivery-detail workbook through the real admin
-// modal, find the new pallet group in the list, open its detail modal and read
-// both back through the API. run.ps1 restores the dev database afterwards.
+// F136: import a synthetic delivery-detail workbook through the real admin
+// modal, find the new pallet group in the list, open its business-only detail
+// modal and read both back through the API. run.ps1 restores the dev database.
 const EVIDENCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../docs/evidence/135',
+  '../../docs/evidence/136',
 );
 
 function groupRow(page, palletNo) {
@@ -50,15 +50,15 @@ async function layoutMetrics(page, rootSelector) {
   }, rootSelector);
 }
 
-test('F135 前置仓交货明细导入后列表出现，并能打开托盘组详情', async ({ page }) => {
+test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务详情的托盘组详情', async ({ page }) => {
   const api = await createApi('manager');
   try {
-    const tag = uniqueTag('p135');
+    const tag = uniqueTag('p136');
     const shipNo = `H-${tag.toUpperCase()}`;
     const palletNo = `P-${tag.toUpperCase()}`;
-    const firstDrawingNo = `D-P135-A-${tag}`;
-    const secondDrawingNo = `D-P135-B-${tag}`;
-    const skippedDrawingNo = `D-P135-SKIP-${tag}`;
+    const firstDrawingNo = `D-P136-A-${tag}`;
+    const secondDrawingNo = `D-P136-B-${tag}`;
+    const skippedDrawingNo = `D-P136-SKIP-${tag}`;
     const firstName = `前置仓物资甲-${tag}`;
     const secondName = `前置仓物资乙-${tag}`;
     const skippedName = `无托盘物资-${tag}`;
@@ -166,7 +166,7 @@ test('F135 前置仓交货明细导入后列表出现，并能打开托盘组详
       const listMetrics = await layoutMetrics(page, '.data-table-wrapper');
       expect(listMetrics.horizontalOverflow, `list ${size.label}`).toBe(false);
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `135-list-${size.label}.png`),
+        path: path.join(EVIDENCE_DIR, `136-list-${size.label}.png`),
       });
       measurements.push({ viewport: size.label, list: listMetrics });
     }
@@ -185,6 +185,15 @@ test('F135 前置仓交货明细导入后列表出现，并能打开托盘组详
     const itemsTable = detailDialog.getByTestId('prewarehouse-items-table');
     await expect(itemsTable).toBeVisible();
     await expect(itemsTable.locator('tbody tr')).toHaveCount(2);
+    await expect(itemsTable.locator('thead th')).toHaveText([
+      '图号',
+      '物资名称',
+      '单位',
+      '清单数量',
+      '实收数量',
+      '差异数量',
+      '库存数量',
+    ]);
     const firstItem = itemsTable.locator('tbody tr').filter({ hasText: firstDrawingNo });
     await expect(firstItem.locator('td')).toHaveText([
       firstDrawingNo,
@@ -194,7 +203,6 @@ test('F135 前置仓交货明细导入后列表出现，并能打开托盘组详
       '—',
       '—',
       '—',
-      '2',
     ]);
     const secondItem = itemsTable.locator('tbody tr').filter({ hasText: secondDrawingNo });
     await expect(secondItem.locator('td')).toHaveText([
@@ -205,10 +213,11 @@ test('F135 前置仓交货明细导入后列表出现，并能打开托盘组详
       '—',
       '—',
       '—',
-      '3',
     ]);
-    await expect(detailDialog).toContainText(fileName);
-    await expect(detailDialog).toContainText('交货明细');
+    await expect(detailDialog).not.toContainText(fileName);
+    await expect(detailDialog).not.toContainText('交货明细');
+    await expect(detailDialog).not.toContainText('来源行号');
+    await expect(detailDialog).not.toContainText('只读来源');
 
     for (const size of [
       { label: '1440x900', width: 1440, height: 900 },
@@ -218,12 +227,12 @@ test('F135 前置仓交货明细导入后列表出现，并能打开托盘组详
       const detailMetrics = await layoutMetrics(page, '.modal');
       expect(detailMetrics.horizontalOverflow, `detail ${size.label}`).toBe(false);
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `135-detail-${size.label}.png`),
+        path: path.join(EVIDENCE_DIR, `136-detail-${size.label}.png`),
       });
       measurements.push({ viewport: size.label, detail: detailMetrics });
     }
     fs.writeFileSync(
-      path.join(EVIDENCE_DIR, '135-layout-metrics.json'),
+      path.join(EVIDENCE_DIR, '136-layout-metrics.json'),
       `${JSON.stringify({ source: 'prewarehouse-inventory.spec.js', measurements }, null, 2)}\n`,
     );
 

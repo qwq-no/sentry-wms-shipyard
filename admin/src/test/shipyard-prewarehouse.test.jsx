@@ -308,7 +308,7 @@ test('null 显示为 —、0 显示为 0，且列表不把 Excel 来源库位当
   expect(screen.queryByText('EXCEL-ZERO')).toBeNull();
 });
 
-test('点行请求详情，展示未实收和已实收、逐行差异和只读来源', async () => {
+test('点行请求详情只展示业务信息、未实收和已实收与逐行差异，不展示导入来源', async () => {
   await renderWithRows();
 
   fireEvent.click(screen.getByText('P-UNRECEIVED').closest('tr'));
@@ -316,15 +316,22 @@ test('点行请求详情，展示未实收和已实收、逐行差异和只读�
     `/shipyard/prewarehouse/pallet-groups/${GROUP_UNRECEIVED.group_id}`,
   ));
   let dialog = await screen.findByRole('dialog');
-  await within(dialog).findByText('unreceived-135.xlsx');
+  await within(dialog).findByText('D-UNREC');
   expect(within(dialog).getByText('H135-UNRECEIVED')).toBeInTheDocument();
   expect(within(dialog).getAllByText('未实收').length).toBeGreaterThanOrEqual(2);
   expect(within(dialog).getByTestId('prewarehouse-not-received')).toHaveTextContent('未实收');
   expect(within(dialog).queryByRole('button', { name: /编辑|保存|删除/ })).toBeNull();
+  expect(dialog).not.toHaveTextContent('只读来源');
+  expect(dialog).not.toHaveTextContent('来源行号');
+  expect(dialog).not.toHaveTextContent('来源文件');
+  expect(dialog).not.toHaveTextContent('工作表');
+  expect(within(dialog).queryByText('unreceived-135.xlsx')).toBeNull();
   const unreceivedTable = within(dialog).getByTestId('prewarehouse-items-table');
+  expect(within(unreceivedTable).getAllByRole('columnheader').map((cell) => cell.textContent))
+    .toEqual(['图号', '物资名称', '单位', '清单数量', '实收数量', '差异数量', '库存数量']);
   const unreceivedItem = within(unreceivedTable).getByText('D-UNREC').closest('tr');
   expect(within(unreceivedItem).getAllByRole('cell').map((cell) => cell.textContent))
-    .toEqual(['D-UNREC', '待收物资', '件', '10', '—', '—', '—', '4']);
+    .toEqual(['D-UNREC', '待收物资', '件', '10', '—', '—', '—']);
 
   fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -334,13 +341,19 @@ test('点行请求详情，展示未实收和已实收、逐行差异和只读�
   await within(dialog).findByText('receiver-135');
   expect(within(dialog).getByText('复核无误')).toBeInTheDocument();
   expect(within(dialog).getAllByText('A-01 / RACK-1').length).toBeGreaterThanOrEqual(2);
-  expect(within(dialog).getByText('received-135.xlsx')).toBeInTheDocument();
-  expect(within(dialog).getByText('收货明细')).toBeInTheDocument();
+  expect(dialog).not.toHaveTextContent('只读来源');
+  expect(dialog).not.toHaveTextContent('来源行号');
+  expect(dialog).not.toHaveTextContent('来源文件');
+  expect(dialog).not.toHaveTextContent('工作表');
+  expect(within(dialog).queryByText('received-135.xlsx')).toBeNull();
+  expect(within(dialog).queryByText('收货明细')).toBeNull();
   expect(within(dialog).queryByTestId('prewarehouse-not-received')).toBeNull();
   const receivedTable = within(dialog).getByTestId('prewarehouse-items-table');
+  expect(within(receivedTable).getAllByRole('columnheader').map((cell) => cell.textContent))
+    .toEqual(['图号', '物资名称', '单位', '清单数量', '实收数量', '差异数量', '库存数量']);
   const receivedItem = within(receivedTable).getByText('D-REC').closest('tr');
   expect(within(receivedItem).getAllByRole('cell').map((cell) => cell.textContent))
-    .toEqual(['D-REC', '已收物资', '件', '10', '8', '2', '8', '7']);
+    .toEqual(['D-REC', '已收物资', '件', '10', '8', '2', '8']);
 });
 
 test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并刷新当前列表', async () => {
@@ -453,6 +466,60 @@ test('多业务工作表时保留文件，取消后再次打开仍可选表并�
   expect(form.get('file').name).toBe('多表交货明细.xlsx');
   expect(form.get('sheet_name')).toBe('交货明细');
   expect(api.postForm.mock.calls[0][1].get('sheet_name')).toBeNull();
+  expect(await screen.findByTestId('prewarehouse-import-notice'))
+    .toHaveTextContent('导入完成：1 个托盘组、1 条物资，跳过无托盘行 0 条。');
+});
+
+test('多业务表重提普通失败后保留候选与已选 sheet，改选后可直接重试', async () => {
+  await renderWithRows();
+  fireEvent.click(screen.getByRole('button', { name: '导入交货明细' }));
+  const dialog = screen.getByRole('dialog');
+  chooseImportFile(dialog, '多表重试.xlsx');
+  api.postForm.mockResolvedValueOnce(errorJson({
+    error: 'prewarehouse_sheet_selection_required',
+    message: '存在多个可见的业务工作表，请指定 sheet_name 后重新导入',
+    candidate_sheets: ['汇总表', '交货明细'],
+  }, 422));
+  fireEvent.click(within(dialog).getByRole('button', { name: '导入', exact: true }));
+  expect(await within(dialog).findByText(
+    '检测到多个可见的业务工作表 → 请选择一个工作表后重新导入。',
+  )).toBeInTheDocument();
+
+  fireEvent.change(within(dialog).getByLabelText('工作表'), {
+    target: { value: '交货明细' },
+  });
+  api.postForm.mockResolvedValueOnce(errorJson({
+    error: 'duplicate_prewarehouse_import',
+    message: '该交货明细文件已在本仓导入，不能重复建立托盘组或物资明细',
+  }, 409));
+  fireEvent.click(within(dialog).getByRole('button', { name: '按所选工作表导入' }));
+  expect(await within(dialog).findByText(
+    '该交货明细文件已在本仓导入 → 请更换文件。',
+  )).toBeInTheDocument();
+
+  expect(api.postForm).toHaveBeenCalledTimes(2);
+  expect(api.postForm.mock.calls[1][1].get('sheet_name')).toBe('交货明细');
+  expect(within(dialog).getByTestId('prewarehouse-import-file-name'))
+    .toHaveTextContent('多表重试.xlsx');
+  expect(within(dialog).getByRole('option', { name: '汇总表' })).toBeInTheDocument();
+  expect(within(dialog).getByLabelText('工作表')).toHaveValue('交货明细');
+  expect(within(dialog).getByRole('button', { name: '按所选工作表导入' })).toBeEnabled();
+
+  fireEvent.change(within(dialog).getByLabelText('工作表'), {
+    target: { value: '汇总表' },
+  });
+  api.postForm.mockResolvedValueOnce(okJson({
+    pallet_group_count: 1,
+    item_count: 1,
+    skipped_no_pallet: { count: 0, rows: [] },
+  }, 201));
+  fireEvent.click(within(dialog).getByRole('button', { name: '按所选工作表导入' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.postForm).toHaveBeenCalledTimes(3);
+  const [, retryForm] = api.postForm.mock.calls[2];
+  expect(retryForm.get('file').name).toBe('多表重试.xlsx');
+  expect(retryForm.get('sheet_name')).toBe('汇总表');
   expect(await screen.findByTestId('prewarehouse-import-notice'))
     .toHaveTextContent('导入完成：1 个托盘组、1 条物资，跳过无托盘行 0 条。');
 });

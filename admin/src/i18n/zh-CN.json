@@ -3958,8 +3958,7 @@
       "receiptTitle": "实收信息",
       "receiptEmpty": "未实收",
       "itemsTitle": "物资明细",
-      "itemsEmpty": "该托盘组没有物资明细 → 请联系主管核对来源文件。",
-      "sourceTitle": "只读来源",
+      "itemsEmpty": "该托盘组没有物资明细。",
       "fields": {
         "shipNo": "工程号（船号）",
         "palletNo": "托盘号",
@@ -3971,14 +3970,7 @@
         "inventoryTotal": "库存数量合计",
         "receivedBy": "实收人",
         "receivedAt": "实收时间",
-        "note": "备注",
-        "fileName": "来源文件",
-        "sheetName": "工作表",
-        "headerRowNo": "表头行号",
-        "acceptedRowCount": "接受业务行数",
-        "skippedNoPalletCount": "跳过无托盘行数",
-        "importedBy": "导入人",
-        "importedAt": "导入时间"
+        "note": "备注"
       },
       "columns": {
         "drawingNo": "图号",
@@ -3987,8 +3979,7 @@
         "listedQuantity": "清单数量",
         "actualQuantity": "实收数量",
         "differenceQuantity": "差异数量",
-        "inventoryQuantity": "库存数量",
-        "sourceRowNo": "来源行号"
+        "inventoryQuantity": "库存数量"
       }
     },
     "import": {

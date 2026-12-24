@@ -268,8 +268,6 @@ function PrewarehouseContent({ warehouseId }) {
           });
           return;
         }
-        setImportCandidates([]);
-        setImportSheet('');
         setImportError({
           message: importErrorMessage(data, response.status, t),
           diagnostics: Array.isArray(data?.diagnostics) ? data.diagnostics : [],
@@ -402,7 +400,6 @@ function PrewarehouseContent({ warehouseId }) {
   const detail = detailState?.data;
   const group = detail?.pallet_group;
   const receipt = detail?.receipt || null;
-  const source = group?.source_import || {};
   const items = Array.isArray(detail?.items) ? detail.items : [];
 
   return (
@@ -670,7 +667,6 @@ function PrewarehouseContent({ warehouseId }) {
                             <th className="prewarehouse-num">
                               {t('shipyardPrewarehouse.detail.columns.inventoryQuantity')}
                             </th>
-                            <th>{t('shipyardPrewarehouse.detail.columns.sourceRowNo')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -691,47 +687,12 @@ function PrewarehouseContent({ warehouseId }) {
                               <td className="mono prewarehouse-num">
                                 {formatQuantity(item.inventory_quantity)}
                               </td>
-                              <td>{textOrDash(item.source_row_no)}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
                   )}
-                </section>
-
-                <section className="prewarehouse-detail-section">
-                  <h3>{t('shipyardPrewarehouse.detail.sourceTitle')}</h3>
-                  <div className="prewarehouse-detail-grid prewarehouse-source-grid">
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.fileName')}
-                      value={textOrDash(source.file_name)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.sheetName')}
-                      value={textOrDash(source.sheet_name)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.headerRowNo')}
-                      value={textOrDash(source.header_row_no)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.acceptedRowCount')}
-                      value={textOrDash(source.accepted_row_count)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.skippedNoPalletCount')}
-                      value={textOrDash(source.skipped_no_pallet_count)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.importedBy')}
-                      value={textOrDash(source.imported_by)}
-                    />
-                    <DetailField
-                      label={t('shipyardPrewarehouse.detail.fields.importedAt')}
-                      value={formatDateTime(source.imported_at)}
-                    />
-                  </div>
                 </section>
               </>
             )}
