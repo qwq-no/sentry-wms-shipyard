@@ -1,0 +1,1391 @@
+diff --git a/admin/e2e/prewarehouse-locations.spec.js b/admin/e2e/prewarehouse-locations.spec.js
+new file mode 100644
+index 0000000..e6f5ea2
+--- /dev/null
++++ b/admin/e2e/prewarehouse-locations.spec.js
+@@ -0,0 +1,256 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { test, expect } from '@playwright/test';
++import { loginAs } from './fixtures.js';
++import { createApi } from './api.js';
++import {
++  XLSX_MIME,
++  buildInboundXlsx,
++  uniqueTag,
++} from './inbound-helpers.js';
++
++// F137: create two received pallet groups through the public API/UI, then use
++// the location overview cards to enter the filtered inventory list and open
++// the existing F136 detail modal.
++const EVIDENCE_DIR = path.resolve(
++  path.dirname(fileURLToPath(import.meta.url)),
++  '../../docs/evidence/137',
++);
++
++async function layoutMetrics(page, rootSelector) {
++  return page.evaluate((selector) => {
++    const doc = document.documentElement;
++    const content = document.querySelector('.content');
++    const root = document.querySelector(selector);
++    return {
++      viewport: { width: window.innerWidth, height: window.innerHeight },
++      docClientWidth: doc.clientWidth,
++      docScrollWidth: doc.scrollWidth,
++      contentClientWidth: content?.clientWidth ?? null,
++      contentScrollWidth: content?.scrollWidth ?? null,
++      rootClientWidth: root?.clientWidth ?? null,
++      rootScrollWidth: root?.scrollWidth ?? null,
++      horizontalOverflow: Boolean(
++        doc.scrollWidth > doc.clientWidth + 1
++        || (content && content.scrollWidth > content.clientWidth + 1)
++        || (root && root.scrollWidth > root.clientWidth + 1),
++      ),
++    };
++  }, rootSelector);
++}
++
++function receiptPayload(detail, location) {
++  return {
++    actual_storage_location: location,
++    items: detail.items.map((item) => ({
++      item_id: item.item_id,
++      actual_quantity: item.listed_quantity,
++    })),
++  };
++}
++
++test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看详情', async ({ page }) => {
++  const api = await createApi('manager');
++  try {
++    const tag = uniqueTag('l137');
++    const upperTag = tag.toUpperCase();
++    const shipNo = `H-137-${upperTag}`;
++    const palletA = `P-137-${upperTag}-A`;
++    const palletB = `P-137-${upperTag}-B`;
++    const drawingA1 = `D-137-${upperTag}-A1`;
++    const drawingA2 = `D-137-${upperTag}-A2`;
++    const drawingB1 = `D-137-${upperTag}-B1`;
++    const locationA = `A-137-${tag} / 东区`;
++    const locationB = `B-137-${tag} / 西区`;
++    const fileName = `F137库位总览-${tag}.xlsx`;
++    const rows = [
++      ['工程号（船号）', '托盘号', '图号', '物资名称', '单位', '到货数量', '存放位置'],
++      [shipNo, palletA, drawingA1, `库位物资甲-${tag}`, '件', 4, 'EXCEL-137'],
++      [shipNo, palletA, drawingA2, `库位物资乙-${tag}`, '件', 6, 'EXCEL-137'],
++      [shipNo, palletB, drawingB1, `库位物资丙-${tag}`, '件', 3, 'EXCEL-137'],
++    ];
++
++    await loginAs(page, 'manager');
++    await page.getByRole('link', { name: '前置仓库存', exact: true }).click();
++    await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
++    await page.getByRole('button', { name: '导入交货明细', exact: true }).click();
++    const importDialog = page.getByRole('dialog');
++    await importDialog.locator('#prewarehouse-import-file').setInputFiles({
++      name: fileName,
++      mimeType: XLSX_MIME,
++      buffer: buildInboundXlsx(rows, '交货明细'),
++    });
++    await importDialog.getByRole('button', { name: '导入', exact: true }).click();
++    await expect(importDialog).toHaveCount(0);
++    await expect(page.getByTestId('prewarehouse-import-notice')).toContainText(
++      '导入完成：2 个托盘组、3 条物资，跳过无托盘行 0 条。',
++    );
++
++    const groupsResponse = await api.rawGet(
++      '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=200&offset=0',
++    );
++    expect(groupsResponse.status, groupsResponse.text).toBe(200);
++    const groups = groupsResponse.body?.pallet_groups || [];
++    const groupA = groups.find((group) => group.pallet_no === palletA);
++    const groupB = groups.find((group) => group.pallet_no === palletB);
++    expect(groupA, '导入后应能回读托盘组 A').toBeTruthy();
++    expect(groupB, '导入后应能回读托盘组 B').toBeTruthy();
++
++    const detailA = await api.rawGet(
++      `/shipyard/prewarehouse/pallet-groups/${groupA.group_id}`,
++    );
++    const detailB = await api.rawGet(
++      `/shipyard/prewarehouse/pallet-groups/${groupB.group_id}`,
++    );
++    expect(detailA.status, detailA.text).toBe(200);
++    expect(detailB.status, detailB.text).toBe(200);
++    expect(detailA.body?.items).toHaveLength(2);
++    expect(detailB.body?.items).toHaveLength(1);
++
++    const receiptA = await api.rawPost(
++      `/shipyard/prewarehouse/pallet-groups/${groupA.group_id}/receipts`,
++      receiptPayload(detailA.body, locationA),
++    );
++    const receiptB = await api.rawPost(
++      `/shipyard/prewarehouse/pallet-groups/${groupB.group_id}/receipts`,
++      receiptPayload(detailB.body, locationB),
++    );
++    expect(receiptA.status, receiptA.text).toBe(201);
++    expect(receiptB.status, receiptB.text).toBe(201);
++    expect(receiptA.body?.pallet_group?.actual_storage_location).toBe(locationA);
++    expect(receiptB.body?.pallet_group?.actual_storage_location).toBe(locationB);
++
++    const summaryResponse = await api.rawGet(
++      '/shipyard/prewarehouse/storage-locations?warehouse_id=1',
++    );
++    expect(summaryResponse.status, summaryResponse.text).toBe(200);
++    const locationSummaryA = (summaryResponse.body?.storage_locations || [])
++      .find((row) => row.actual_storage_location === locationA);
++    const locationSummaryB = (summaryResponse.body?.storage_locations || [])
++      .find((row) => row.actual_storage_location === locationB);
++    expect(locationSummaryA).toMatchObject({
++      actual_storage_location: locationA,
++      pallet_count: 1,
++      item_count: 2,
++    });
++    expect(locationSummaryB).toMatchObject({
++      actual_storage_location: locationB,
++      pallet_count: 1,
++      item_count: 1,
++    });
++
++    await page.getByRole('link', { name: '库位总览', exact: true }).click();
++    await expect(page).toHaveURL(/\/shipyard-prewarehouse\/locations$/);
++    await expect(
++      page.getByRole('heading', { name: '库位总览', exact: true }),
++    ).toBeVisible();
++    await expect(
++      page.getByRole('link', { name: '库位总览', exact: true }),
++    ).toHaveClass(/active/);
++    await expect(
++      page.getByRole('link', { name: '前置仓库存', exact: true }),
++    ).not.toHaveClass(/active/);
++
++    const locationCards = page.getByTestId('prewarehouse-location-card');
++    const cardA = locationCards.filter({ hasText: locationA });
++    const cardB = locationCards.filter({ hasText: locationB });
++    await expect(cardA).toBeVisible();
++    await expect(cardB).toBeVisible();
++    await expect(cardA).toContainText('1 托 · 2 条物资');
++    await expect(cardA).toContainText('有货');
++    await expect(cardB).toContainText('1 托 · 1 条物资');
++    await expect(cardA).not.toContainText('容量');
++    await expect(cardA).not.toContainText('%');
++    await expect(page.getByText(
++      '仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。',
++    )).toBeVisible();
++
++    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
++    const measurements = [];
++    for (const size of [
++      { label: '1440x900', width: 1440, height: 900 },
++      { label: '1280x800', width: 1280, height: 800 },
++    ]) {
++      await page.setViewportSize({ width: size.width, height: size.height });
++      const layout = await layoutMetrics(page, '.prewarehouse-locations-page');
++      expect(layout.horizontalOverflow, `locations ${size.label}`).toBe(false);
++      const cardRects = await locationCards.evaluateAll((cards) => cards.map((card) => {
++        const rect = card.getBoundingClientRect();
++        return {
++          top: Math.round(rect.top),
++          left: Math.round(rect.left),
++          width: Math.round(rect.width),
++        };
++      }));
++      const twoColumns = cardRects.length >= 2
++        && Math.abs(cardRects[0].top - cardRects[1].top) <= 2
++        && cardRects[1].left > cardRects[0].left;
++      expect(twoColumns, `locations two columns ${size.label}`).toBe(true);
++      measurements.push({
++        viewport: size.label,
++        locations: layout,
++        cardRects,
++        twoColumns,
++      });
++      await page.screenshot({
++        path: path.join(EVIDENCE_DIR, `137-locations-${size.label}.png`),
++      });
++    }
++
++    await page.setViewportSize({ width: 1440, height: 900 });
++    await cardA.click();
++    await expect(page).toHaveURL(/\/shipyard-prewarehouse\?actual_storage_location=/);
++    const filteredUrl = new URL(page.url());
++    expect(filteredUrl.pathname).toBe('/shipyard-prewarehouse');
++    expect(filteredUrl.search).toBe(
++      `?${new URLSearchParams({ actual_storage_location: locationA }).toString()}`,
++    );
++    await expect(page.getByRole('heading', { name: '前置仓库存', exact: true }))
++      .toBeVisible();
++    await expect(page.locator('#prewarehouse-actual-location-filter'))
++      .toHaveValue(locationA);
++    const filteredRow = page.locator('.data-table tbody tr').filter({ hasText: palletA });
++    await expect(filteredRow).toBeVisible();
++    await expect(page.locator('.data-table tbody tr')).toHaveCount(1);
++    await expect(filteredRow).toContainText(locationA);
++    await expect(page.locator('.data-table tbody tr').filter({ hasText: palletB }))
++      .toHaveCount(0);
++
++    const inventoryLayout = await layoutMetrics(page, '.data-table-wrapper');
++    expect(inventoryLayout.horizontalOverflow, 'filtered inventory 1440x900').toBe(false);
++    measurements.push({
++      viewport: '1440x900',
++      filteredInventory: inventoryLayout,
++    });
++
++    const filteredPath = page.url();
++    await page.reload();
++    await expect(page).toHaveURL(filteredPath);
++    await expect(
++      page.locator('.data-table tbody tr').filter({ hasText: palletA }),
++    ).toBeVisible();
++    await expect(page.locator('#prewarehouse-actual-location-filter'))
++      .toHaveValue(locationA);
++
++    fs.writeFileSync(
++      path.join(EVIDENCE_DIR, '137-layout-metrics.json'),
++      `${JSON.stringify({
++        source: 'prewarehouse-locations.spec.js',
++        measurements,
++      }, null, 2)}\n`,
++    );
++
++    await page.locator('.data-table tbody tr').filter({ hasText: palletA }).click();
++    const detailDialog = page.getByRole('dialog');
++    await expect(detailDialog).toBeVisible();
++    await expect(
++      detailDialog.getByRole('heading', { name: '前置仓托盘组详情', exact: true }),
++    ).toBeVisible();
++    await expect(detailDialog).toContainText(locationA);
++    await expect(detailDialog).toContainText(drawingA1);
++    await expect(detailDialog).toContainText(drawingA2);
++  } finally {
++    await api.dispose();
++  }
++});
+diff --git a/admin/src/App.css b/admin/src/App.css
+index 8f5f2ce..7a4c828 100644
+--- a/admin/src/App.css
++++ b/admin/src/App.css
+@@ -3263,3 +3263,101 @@ a {
+     grid-template-columns: minmax(0, 1fr);
+   }
+ }
++
++/* ── Pre-warehouse location overview (F137) ───── */
++
++.prewarehouse-location-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 14px;
++}
++
++.prewarehouse-location-card {
++  display: flex;
++  flex-direction: column;
++  gap: 10px;
++  min-width: 0;
++  padding: 16px 18px;
++  border: 1px solid #e0b684;
++  border-left: 4px solid var(--copper);
++  border-radius: var(--radius-lg);
++  background: #fff6eb;
++  color: var(--text);
++  text-decoration: none;
++  transition: border-color 120ms ease, box-shadow 120ms ease;
++}
++
++.prewarehouse-location-card:hover {
++  border-color: var(--copper);
++  box-shadow: 0 4px 14px rgba(196, 114, 42, 0.14);
++}
++
++.prewarehouse-location-card:focus-visible {
++  outline: 2px solid var(--accent);
++  outline-offset: 2px;
++}
++
++.prewarehouse-location-card.is-empty {
++  border-color: #b9d3e3;
++  border-left-color: var(--info);
++  background: var(--info-bg);
++}
++
++.prewarehouse-location-card.is-empty:hover {
++  border-color: var(--info);
++  box-shadow: 0 4px 14px rgba(30, 95, 138, 0.12);
++}
++
++.prewarehouse-location-card-head {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 12px;
++}
++
++.prewarehouse-location-card-name {
++  min-width: 0;
++  font-size: 16px;
++  font-weight: 700;
++  line-height: 1.4;
++  overflow-wrap: anywhere;
++}
++
++.prewarehouse-location-card-state {
++  flex: 0 0 auto;
++  padding: 2px 8px;
++  border-radius: 999px;
++  background: rgba(196, 114, 42, 0.13);
++  color: #8b4a12;
++  font-size: 11px;
++  font-weight: 600;
++  white-space: nowrap;
++}
++
++.prewarehouse-location-card.is-empty .prewarehouse-location-card-state {
++  background: rgba(30, 95, 138, 0.12);
++  color: var(--info);
++}
++
++.prewarehouse-location-card-counts {
++  color: var(--text-secondary);
++  font-size: 13px;
++}
++
++.prewarehouse-locations-empty {
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  gap: 12px;
++  color: var(--text-secondary);
++}
++
++.prewarehouse-locations-empty p {
++  margin: 0;
++}
++
++@media (max-width: 760px) {
++  .prewarehouse-location-grid {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
+diff --git a/admin/src/App.jsx b/admin/src/App.jsx
+index b8568c7..3f8ccff 100644
+--- a/admin/src/App.jsx
++++ b/admin/src/App.jsx
+@@ -18,6 +18,7 @@ import ShipyardInboundStage2 from './pages/ShipyardInboundStage2.jsx';
+ import ShipyardInboundExceptions from './pages/ShipyardInboundExceptions.jsx';
+ import ShipyardInventory from './pages/ShipyardInventory.jsx';
+ import ShipyardPrewarehouse from './pages/ShipyardPrewarehouse.jsx';
++import ShipyardPrewarehouseLocations from './pages/ShipyardPrewarehouseLocations.jsx';
+ import ShipyardReports from './pages/ShipyardReports.jsx';
+ import ShipyardSettings from './pages/ShipyardSettings.jsx';
+ 
+@@ -72,6 +73,7 @@ export default function App() {
+         <Route path="/shipyard-inbound-batches" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundStage2')}><ShipyardInboundStage2 /></ErrorBoundary>} />
+         <Route path="/shipyard-inbound-exceptions" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundExceptions')}><ShipyardInboundExceptions /></ErrorBoundary>} />
+         <Route path="/shipyard-prewarehouse" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouse')}><ShipyardPrewarehouse /></ErrorBoundary>} />
++        <Route path="/shipyard-prewarehouse/locations" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseLocations')}><ShipyardPrewarehouseLocations /></ErrorBoundary>} />
+         <Route path="/shipyard-reports" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardReports')}><ShipyardReports /></ErrorBoundary>} />
+         <Route path="/shipyard-settings" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardSettings')}><ShipyardSettings /></ErrorBoundary>} />
+         {/* Warehouse layout stays under /data with only the three tabs used
+diff --git a/admin/src/components/Sidebar.jsx b/admin/src/components/Sidebar.jsx
+index 40bade5..46dd1a6 100644
+--- a/admin/src/components/Sidebar.jsx
++++ b/admin/src/components/Sidebar.jsx
+@@ -68,6 +68,7 @@ export default function Sidebar() {
+               <NavLink
+                 key={item.to}
+                 to={item.to}
++                end={item.end}
+                 className={({ isActive }) =>
+                   `sidebar-link${isActive ? ' active' : ''}`
+                 }
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index f835942..4022099 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -75,7 +75,8 @@
+     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
+     "shipyard-inbound-batches": "Inbound batches",
+     "shipyard-inbound-exceptions": "Inbound exceptions",
+-    "shipyard-prewarehouse": "Pre-warehouse Inventory"
++    "shipyard-prewarehouse": "Pre-warehouse Inventory",
++    "shipyard-prewarehouse-locations": "Location overview"
+   },
+   "topbar": {
+     "searchPlaceholder": "Search items, bins, orders...",
+@@ -140,7 +141,8 @@
+     "transferOrders": "Could not load transfer orders.",
+     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
+     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
+-    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page."
++    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page.",
++    "shipyardPrewarehouseLocations": "Could not load the pre-warehouse location overview → reload the page."
+   },
+   "inventory": {
+     "title": "Inventory",
+@@ -3921,6 +3923,18 @@
+       "import": "Import delivery details",
+       "viewDetail": "View details"
+     },
++    "locations": {
++      "title": "Location overview",
++      "sectionTitle": "Locations with received pallets",
++      "note": "Shows only actual locations that contain received pallets; click a card to view the pallets at that location.",
++      "loading": "Loading location overview…",
++      "loadError": "Could not load the location overview → click \"Retry\" to try again.",
++      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Inventory to import delivery details and complete receiving.",
++      "emptyAction": "Go to Pre-warehouse Inventory",
++      "occupied": "Occupied",
++      "emptyStatus": "Empty location",
++      "counts": "{{pallets}} pallets · {{items}} items"
++    },
+     "filters": {
+       "location": "Actual location",
+       "locationPlaceholder": "Filter by exact actual location",
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index cc0c38b..79a9108 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -75,7 +75,8 @@
+     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
+     "shipyard-inbound-batches": "入库分配确认",
+     "shipyard-inbound-exceptions": "入库异常处理",
+-    "shipyard-prewarehouse": "前置仓库存"
++    "shipyard-prewarehouse": "前置仓库存",
++    "shipyard-prewarehouse-locations": "库位总览"
+   },
+   "topbar": {
+     "searchPlaceholder": "搜索商品、库位、订单…",
+@@ -140,7 +141,8 @@
+     "transferOrders": "无法加载调拨单。",
+     "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
+     "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。",
+-    "shipyardPrewarehouse": "无法加载前置仓库存 → 刷新页面重试。"
++    "shipyardPrewarehouse": "无法加载前置仓库存 → 刷新页面重试。",
++    "shipyardPrewarehouseLocations": "无法加载前置仓库位总览 → 刷新页面重试。"
+   },
+   "inventory": {
+     "title": "库存",
+@@ -3921,6 +3923,18 @@
+       "import": "导入交货明细",
+       "viewDetail": "查看详情"
+     },
++    "locations": {
++      "title": "库位总览",
++      "sectionTitle": "已实收托盘所在库位",
++      "note": "仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。",
++      "loading": "正在加载库位总览…",
++      "loadError": "库位总览加载失败 → 请点击「重试」再试。",
++      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。",
++      "emptyAction": "前往前置仓库存",
++      "occupied": "有货",
++      "emptyStatus": "空库位",
++      "counts": "{{pallets}} 托 · {{items}} 条物资"
++    },
+     "filters": {
+       "location": "实际库位",
+       "locationPlaceholder": "输入实际库位精确筛选",
+diff --git a/admin/src/navigation.js b/admin/src/navigation.js
+index f55dab6..16a827b 100644
+--- a/admin/src/navigation.js
++++ b/admin/src/navigation.js
+@@ -83,6 +83,13 @@ export const NAV = [
+         to: '/shipyard-prewarehouse',
+         labelKey: 'nav.shipyard-prewarehouse',
+         pageKey: 'inbound',
++        end: true,
++      },
++      {
++        to: '/shipyard-prewarehouse/locations',
++        labelKey: 'nav.shipyard-prewarehouse-locations',
++        pageKey: 'inbound',
++        end: true,
+       },
+     ],
+   },
+diff --git a/admin/src/pages/ShipyardPrewarehouse.jsx b/admin/src/pages/ShipyardPrewarehouse.jsx
+index e801d66..e9a60a3 100644
+--- a/admin/src/pages/ShipyardPrewarehouse.jsx
++++ b/admin/src/pages/ShipyardPrewarehouse.jsx
+@@ -1,5 +1,6 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
++import { useSearchParams } from 'react-router-dom';
+ import { api } from '../api.js';
+ import { useAuth } from '../auth.jsx';
+ import DataTable from '../components/DataTable.jsx';
+@@ -82,12 +83,14 @@ function PrewarehouseContent({ warehouseId }) {
+   const { t } = useTranslation();
+   const auth = useAuth();
+   const canImport = IMPORT_ROLES.includes(auth?.user?.role);
++  const [searchParams, setSearchParams] = useSearchParams();
++  const urlLocation = (searchParams.get('actual_storage_location') || '').trim();
+ 
+   const [groups, setGroups] = useState([]);
+   const [total, setTotal] = useState(0);
+   const [offset, setOffset] = useState(0);
+-  const [filterInput, setFilterInput] = useState('');
+-  const [locationFilter, setLocationFilter] = useState('');
++  const [filterInput, setFilterInput] = useState(urlLocation);
++  const [locationFilter, setLocationFilter] = useState(urlLocation);
+   const [listLoading, setListLoading] = useState(true);
+   const [listError, setListError] = useState('');
+   const [reloadTick, setReloadTick] = useState(0);
+@@ -146,6 +149,19 @@ function PrewarehouseContent({ warehouseId }) {
+     };
+   }, [loadList, reloadTick]);
+ 
++  useEffect(() => {
++    let cancelled = false;
++    Promise.resolve().then(() => {
++      if (cancelled) return;
++      setLocationFilter(urlLocation);
++      setFilterInput(urlLocation);
++      setOffset(0);
++    });
++    return () => {
++      cancelled = true;
++    };
++  }, [urlLocation]);
++
+   async function openDetail(groupId) {
+     const requestId = detailRequestRef.current + 1;
+     detailRequestRef.current = requestId;
+@@ -185,16 +201,36 @@ function PrewarehouseContent({ warehouseId }) {
+ 
+   function applyFilter(event) {
+     event.preventDefault();
++    const nextFilter = filterInput.trim();
++    setFilterInput(nextFilter);
++    setLocationFilter(nextFilter);
+     setOffset(0);
+-    setLocationFilter(filterInput.trim());
+     setReloadTick((value) => value + 1);
++    if (searchParams.get('actual_storage_location') !== nextFilter) {
++      setSearchParams((current) => {
++        const next = new URLSearchParams(current);
++        if (nextFilter) {
++          next.set('actual_storage_location', nextFilter);
++        } else {
++          next.delete('actual_storage_location');
++        }
++        return next;
++      });
++    }
+   }
+ 
+   function clearFilter() {
+     setFilterInput('');
+-    setOffset(0);
+     setLocationFilter('');
++    setOffset(0);
+     setReloadTick((value) => value + 1);
++    if (searchParams.has('actual_storage_location')) {
++      setSearchParams((current) => {
++        const next = new URLSearchParams(current);
++        next.delete('actual_storage_location');
++        return next;
++      });
++    }
+   }
+ 
+   function openImport() {
+diff --git a/admin/src/pages/ShipyardPrewarehouseLocations.jsx b/admin/src/pages/ShipyardPrewarehouseLocations.jsx
+new file mode 100644
+index 0000000..82f53d4
+--- /dev/null
++++ b/admin/src/pages/ShipyardPrewarehouseLocations.jsx
+@@ -0,0 +1,168 @@
++import { useEffect, useState } from 'react';
++import { Link } from 'react-router-dom';
++import { useTranslation } from 'react-i18next';
++import { api } from '../api.js';
++import PageHeader from '../components/PageHeader.jsx';
++import { useWarehouse } from '../warehouse.jsx';
++
++function locationCount(value) {
++  const parsed = Number(value);
++  return Number.isFinite(parsed) ? parsed : 0;
++}
++
++function LocationOverviewContent({ warehouseId }) {
++  const { t } = useTranslation();
++  const [locations, setLocations] = useState([]);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState('');
++  const [reloadTick, setReloadTick] = useState(0);
++
++  useEffect(() => {
++    let cancelled = false;
++    Promise.resolve().then(async () => {
++      if (cancelled) return;
++      setLoading(true);
++      setError('');
++      try {
++        const response = await api.get(
++          `/shipyard/prewarehouse/storage-locations?warehouse_id=${warehouseId}`,
++        );
++        const data = await response.json().catch(() => null);
++        if (cancelled) return;
++        if (!response.ok || !data) {
++          setLocations([]);
++          setError(t('shipyardPrewarehouse.locations.loadError'));
++          return;
++        }
++        setLocations(
++          Array.isArray(data.storage_locations) ? data.storage_locations : [],
++        );
++      } catch {
++        if (!cancelled) {
++          setLocations([]);
++          setError(t('shipyardPrewarehouse.locations.loadError'));
++        }
++      } finally {
++        if (!cancelled) setLoading(false);
++      }
++    });
++    return () => {
++      cancelled = true;
++    };
++  }, [reloadTick, t, warehouseId]);
++
++  return (
++    <div
++      className="shipyard-page prewarehouse-page prewarehouse-locations-page"
++      data-testid="prewarehouse-locations-page"
++    >
++      <PageHeader title={t('shipyardPrewarehouse.locations.title')}>
++        <button
++          type="button"
++          className="btn"
++          onClick={() => setReloadTick((value) => value + 1)}
++          disabled={loading}
++        >
++          {loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
++        </button>
++      </PageHeader>
++
++      <section className="settings-section">
++        <div className="shipyard-section-heading">
++          <div>
++            <h3>{t('shipyardPrewarehouse.locations.sectionTitle')}</h3>
++            <p className="settings-note">{t('shipyardPrewarehouse.locations.note')}</p>
++          </div>
++        </div>
++
++        {error && (
++          <div className="shipyard-notice shipyard-notice-error" role="alert">
++            <span>{error}</span>
++            <button
++              type="button"
++              className="btn btn-sm"
++              onClick={() => setReloadTick((value) => value + 1)}
++            >
++              {t('common.retry')}
++            </button>
++          </div>
++        )}
++
++        {!error && loading && (
++          <div className="prewarehouse-empty" role="status">
++            {t('shipyardPrewarehouse.locations.loading')}
++          </div>
++        )}
++
++        {!error && !loading && locations.length === 0 && (
++          <div className="prewarehouse-empty prewarehouse-locations-empty" role="status">
++            <p>{t('shipyardPrewarehouse.locations.empty')}</p>
++            <Link className="btn btn-primary" to="/shipyard-prewarehouse">
++              {t('shipyardPrewarehouse.locations.emptyAction')}
++            </Link>
++          </div>
++        )}
++
++        {!error && !loading && locations.length > 0 && (
++          <div
++            className="prewarehouse-location-grid"
++            data-testid="prewarehouse-location-grid"
++          >
++            {locations.map((location, index) => {
++              const pallets = locationCount(location.pallet_count);
++              const items = locationCount(location.item_count);
++              const occupied = pallets > 0;
++              const params = new URLSearchParams({
++                actual_storage_location: String(location.actual_storage_location ?? ''),
++              });
++              return (
++                <Link
++                  key={`${location.actual_storage_location ?? 'location'}-${index}`}
++                  to={`/shipyard-prewarehouse?${params.toString()}`}
++                  className={`prewarehouse-location-card${occupied ? ' is-occupied' : ' is-empty'}`}
++                  data-testid="prewarehouse-location-card"
++                  data-state={occupied ? 'occupied' : 'empty'}
++                >
++                  <span className="prewarehouse-location-card-head">
++                    <span className="prewarehouse-location-card-name">
++                      {location.actual_storage_location ?? '—'}
++                    </span>
++                    <span className="prewarehouse-location-card-state">
++                      {occupied
++                        ? t('shipyardPrewarehouse.locations.occupied')
++                        : t('shipyardPrewarehouse.locations.emptyStatus')}
++                    </span>
++                  </span>
++                  <span className="prewarehouse-location-card-counts">
++                    {t('shipyardPrewarehouse.locations.counts', { pallets, items })}
++                  </span>
++                </Link>
++              );
++            })}
++          </div>
++        )}
++      </section>
++    </div>
++  );
++}
++
++export default function ShipyardPrewarehouseLocations() {
++  const { t } = useTranslation();
++  const { warehouseId } = useWarehouse();
++
++  if (!warehouseId) {
++    return (
++      <div
++        className="shipyard-page prewarehouse-page prewarehouse-locations-page"
++        data-testid="prewarehouse-locations-page"
++      >
++        <PageHeader title={t('shipyardPrewarehouse.locations.title')} />
++        <div className="shipyard-notice shipyard-notice-warning" role="status">
++          <span>{t('shipyardPrewarehouse.warehouseRequired')}</span>
++        </div>
++      </div>
++    );
++  }
++
++  return <LocationOverviewContent key={warehouseId} warehouseId={warehouseId} />;
++}
+diff --git a/admin/src/test/admin-navigation.test.jsx b/admin/src/test/admin-navigation.test.jsx
+index 454a789..bf7f071 100644
+--- a/admin/src/test/admin-navigation.test.jsx
++++ b/admin/src/test/admin-navigation.test.jsx
+@@ -30,6 +30,7 @@ describe('管理端白名单与默认落地（B86）', () => {
+       '/shipyard-inbound-batches',
+       '/shipyard-inbound-exceptions',
+       '/shipyard-prewarehouse',
++      '/shipyard-prewarehouse/locations',
+       '/shipyard-outbound',
+       '/shipyard-settings',
+       '/data',
+@@ -207,6 +208,28 @@ describe('F92 直达路由与旧路径拦截', () => {
+     expect(getLandingPath(receiver)).toBeNull();
+   });
+ 
++  it('F137 库位总览复用 inbound 页键，不增加新权限也不改变默认落地', () => {
++    const viewer = {
++      role: 'VIEWER',
++      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
++    };
++    const receiver = {
++      role: 'RECEIVER',
++      allowed_pages: ['dashboard', 'inbound'],
++    };
++    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse/locations')).toBe(true);
++    expect(canAccessPath(viewer, '/shipyard-prewarehouse/locations')).toBe(true);
++    expect(canAccessPath(receiver, '/shipyard-prewarehouse/locations')).toBe(true);
++    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse/locations');
++    expect(canAccessPath({
++      role: 'OUTBOUND',
++      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
++    }, '/shipyard-prewarehouse/locations')).toBe(false);
++    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
++    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
++    expect(getLandingPath(receiver)).toBeNull();
++  });
++
+   it('R03 基础数据直达页按具体 tab 权限判断', () => {
+     const binUser = { role: 'USER', allowed_pages: ['bins'] };
+     expect(canAccessPath(binUser, '/data')).toBe(true);
+diff --git a/admin/src/test/shipyard-prewarehouse-locations.test.jsx b/admin/src/test/shipyard-prewarehouse-locations.test.jsx
+new file mode 100644
+index 0000000..881b07f
+--- /dev/null
++++ b/admin/src/test/shipyard-prewarehouse-locations.test.jsx
+@@ -0,0 +1,401 @@
++import {
++  act,
++  fireEvent,
++  render,
++  screen,
++  waitFor,
++  within,
++} from '@testing-library/react';
++import { useEffect } from 'react';
++import {
++  MemoryRouter,
++  Route,
++  Routes,
++  useLocation,
++} from 'react-router-dom';
++import { beforeEach, expect, test, vi } from 'vitest';
++
++vi.mock('../api.js', () => ({
++  api: {
++    get: vi.fn(),
++    postForm: vi.fn(),
++  },
++}));
++
++const warehouseState = vi.hoisted(() => ({ warehouseId: 1 }));
++vi.mock('../warehouse.jsx', () => ({
++  useWarehouse: () => ({ warehouseId: warehouseState.warehouseId }),
++}));
++
++const authState = vi.hoisted(() => ({ user: { role: 'ADMIN' } }));
++vi.mock('../auth.jsx', () => ({
++  useAuth: () => ({ user: authState.user }),
++}));
++
++import i18n from '../i18n/index.js';
++import { api } from '../api.js';
++import Sidebar from '../components/Sidebar.jsx';
++import ShipyardPrewarehouseLocations from '../pages/ShipyardPrewarehouseLocations.jsx';
++import ShipyardPrewarehouse from '../pages/ShipyardPrewarehouse.jsx';
++
++const LOCATION_A = 'A-01 / RACK-1';
++const LOCATION_B = 'B-02';
++const LOCATION_EMPTY = 'C-EMPTY';
++
++const GROUP = {
++  group_id: '44444444-4444-4444-4444-444444444444',
++  ship_no: 'H137-OVERVIEW',
++  pallet_no: 'P137-OVERVIEW',
++  item_count: 1,
++  listed_quantity_total: '4.0000',
++  actual_quantity_total: '4.0000',
++  difference_quantity_total: '0.0000',
++  inventory_quantity_total: '4.0000',
++  actual_storage_location: LOCATION_A,
++  storage_location: 'EXCEL-SOURCE',
++};
++
++const DETAIL = {
++  pallet_group: GROUP,
++  items: [{
++    item_id: 'item-137',
++    drawing_no: 'D137-1',
++    item_name: '已收物资',
++    unit: '件',
++    listed_quantity: '4.0000',
++    actual_quantity: '4.0000',
++    difference_quantity: '0.0000',
++    inventory_quantity: '4.0000',
++  }],
++  receipt: {
++    receipt_id: 'receipt-137',
++    received_by: 'receiver-137',
++    received_at: '2026-12-24T12:00:00',
++    note: '',
++    actual_storage_location: LOCATION_A,
++  },
++};
++
++const LOCATION_ROWS = [
++  {
++    actual_storage_location: LOCATION_A,
++    pallet_count: 2,
++    item_count: 3,
++    actual_quantity_total: '14.0000',
++    inventory_quantity_total: '11.0000',
++    difference_quantity_total: '2.0000',
++  },
++  {
++    actual_storage_location: LOCATION_B,
++    pallet_count: 1,
++    item_count: 4,
++    actual_quantity_total: '9.0000',
++    inventory_quantity_total: '9.0000',
++    difference_quantity_total: '0.0000',
++  },
++];
++
++let locationsPayload;
++let currentLocation;
++
++function LocationProbe() {
++  const location = useLocation();
++  useEffect(() => {
++    currentLocation = location;
++  }, [location]);
++  return null;
++}
++
++function routerTree(initialEntry = '/shipyard-prewarehouse/locations') {
++  return (
++    <MemoryRouter initialEntries={[initialEntry]}>
++      <LocationProbe />
++      <Routes>
++        <Route
++          path="/shipyard-prewarehouse/locations"
++          element={<ShipyardPrewarehouseLocations />}
++        />
++        <Route
++          path="/shipyard-prewarehouse"
++          element={<ShipyardPrewarehouse />}
++        />
++      </Routes>
++    </MemoryRouter>
++  );
++}
++
++function okJson(data, status = 200) {
++  return Promise.resolve({
++    ok: true,
++    status,
++    json: () => Promise.resolve(data),
++  });
++}
++
++function errorJson(data, status = 400) {
++  return Promise.resolve({
++    ok: false,
++    status,
++    json: () => Promise.resolve(data),
++  });
++}
++
++beforeEach(async () => {
++  vi.clearAllMocks();
++  warehouseState.warehouseId = 1;
++  authState.user = { role: 'ADMIN' };
++  currentLocation = null;
++  locationsPayload = {
++    warehouse_id: 1,
++    storage_locations: LOCATION_ROWS,
++    total: LOCATION_ROWS.length,
++  };
++  await i18n.changeLanguage('zh-CN');
++
++  api.get.mockImplementation((path) => {
++    if (path === '/shipyard/prewarehouse/storage-locations?warehouse_id=1') {
++      return okJson(locationsPayload);
++    }
++    if (path.startsWith('/shipyard/prewarehouse/pallet-groups?')) {
++      const params = new URLSearchParams(path.split('?')[1]);
++      const offset = Number(params.get('offset') || 0);
++      const location = params.get('actual_storage_location');
++      const rows = (!location || location === GROUP.actual_storage_location) && offset === 0
++        ? [GROUP]
++        : [];
++      return okJson({
++        pallet_groups: rows,
++        total: rows.length,
++        limit: 50,
++        offset,
++      });
++    }
++    if (path === `/shipyard/prewarehouse/pallet-groups/${GROUP.group_id}`) {
++      return okJson(DETAIL);
++    }
++    return okJson({});
++  });
++  api.postForm.mockResolvedValue(okJson({
++    pallet_group_count: 0,
++    item_count: 0,
++    skipped_no_pallet: { count: 0, rows: [] },
++  }, 201));
++});
++
++test('按当前仓库加载两列卡片，显示实际库位名称、托盘数、物资条数与有货状态', async () => {
++  render(routerTree());
++
++  const grid = await screen.findByTestId('prewarehouse-location-grid');
++  expect(grid).toHaveClass('prewarehouse-location-grid');
++  expect(api.get).toHaveBeenCalledWith(
++    '/shipyard/prewarehouse/storage-locations?warehouse_id=1',
++  );
++  expect(screen.getByRole('heading', { name: '库位总览' })).toBeInTheDocument();
++  expect(screen.getByText(
++    '仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。',
++  )).toBeInTheDocument();
++
++  const cards = within(grid).getAllByTestId('prewarehouse-location-card');
++  expect(cards).toHaveLength(2);
++  expect(cards[0]).toHaveAttribute(
++    'href',
++    '/shipyard-prewarehouse?actual_storage_location=A-01+%2F+RACK-1',
++  );
++  expect(cards[0]).toHaveClass('is-occupied');
++  expect(cards[0]).toHaveAttribute('data-state', 'occupied');
++  expect(cards[0]).toHaveTextContent(LOCATION_A);
++  expect(cards[0]).toHaveTextContent('有货');
++  expect(cards[0]).toHaveTextContent('2 托 · 3 条物资');
++
++  expect(cards[1]).toHaveAttribute(
++    'href',
++    '/shipyard-prewarehouse?actual_storage_location=B-02',
++  );
++  expect(cards[1]).toHaveClass('is-occupied');
++  expect(cards[1]).toHaveTextContent(LOCATION_B);
++  expect(cards[1]).toHaveTextContent('1 托 · 4 条物资');
++
++  expect(grid).not.toHaveTextContent('容量');
++  expect(grid).not.toHaveTextContent('占用率');
++  expect(grid).not.toHaveTextContent('%');
++  expect(grid).not.toHaveTextContent('14.0000');
++  expect(grid).not.toHaveTextContent('11.0000');
++  expect(grid).not.toHaveTextContent('EXCEL-SOURCE');
++});
++
++test('pallet_count 为 0 的库位使用蓝色空状态并显示 0 托 · 0 条物资', async () => {
++  locationsPayload = {
++    warehouse_id: 1,
++    storage_locations: [{
++      actual_storage_location: LOCATION_EMPTY,
++      pallet_count: 0,
++      item_count: 0,
++      actual_quantity_total: '7.0000',
++      inventory_quantity_total: '7.0000',
++      difference_quantity_total: '1.0000',
++    }],
++    total: 1,
++  };
++  render(routerTree());
++
++  const card = await screen.findByTestId('prewarehouse-location-card');
++  expect(card).toHaveClass('is-empty');
++  expect(card).not.toHaveClass('is-occupied');
++  expect(card).toHaveAttribute('data-state', 'empty');
++  expect(card).toHaveTextContent(LOCATION_EMPTY);
++  expect(card).toHaveTextContent('空库位');
++  expect(card).toHaveTextContent('0 托 · 0 条物资');
++  expect(card).not.toHaveTextContent('7.0000');
++  expect(card).not.toHaveTextContent('容量');
++  expect(card).not.toHaveTextContent('%');
++});
++
++test('加载中显示加载态，不提前显示空态或卡片', async () => {
++  api.get.mockReturnValueOnce(new Promise(() => {}));
++  const view = render(routerTree());
++
++  expect(await screen.findByText('正在加载库位总览…')).toBeInTheDocument();
++  expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
++  expect(screen.queryAllByTestId('prewarehouse-location-card')).toHaveLength(0);
++  expect(screen.queryByText(
++    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
++  )).toBeNull();
++  view.unmount();
++});
++
++test('空态不渲染卡片，可点击提示前往前置仓库存', async () => {
++  locationsPayload = { warehouse_id: 1, storage_locations: [], total: 0 };
++  render(routerTree());
++
++  expect(await screen.findByText(
++    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
++  )).toBeInTheDocument();
++  expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
++  expect(screen.queryAllByTestId('prewarehouse-location-card')).toHaveLength(0);
++  const link = screen.getByRole('link', { name: '前往前置仓库存' });
++  expect(link).toHaveAttribute('href', '/shipyard-prewarehouse');
++  fireEvent.click(link);
++  await waitFor(() => expect(currentLocation.pathname).toBe('/shipyard-prewarehouse'));
++  expect(await screen.findByText('P137-OVERVIEW')).toBeInTheDocument();
++});
++
++test('库位总览加载失败显示重试，重试成功后恢复卡片', async () => {
++  api.get.mockResolvedValueOnce(errorJson({ error: 'temporary_failure' }, 500));
++  render(routerTree());
++
++  expect(await screen.findByText(
++    '库位总览加载失败 → 请点击「重试」再试。',
++  )).toBeInTheDocument();
++  expect(screen.queryByText('正在加载库位总览…')).toBeNull();
++  expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
++  expect(screen.queryByText(
++    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
++  )).toBeNull();
++
++  api.get.mockResolvedValueOnce(okJson(locationsPayload));
++  fireEvent.click(screen.getByRole('button', { name: '重试' }));
++  expect(await screen.findByText(LOCATION_A)).toBeInTheDocument();
++  expect(screen.queryByText('库位总览加载失败 → 请点击「重试」再试。')).toBeNull();
++  expect(api.get).toHaveBeenCalledTimes(2);
++});
++
++test('切换仓库重新加载，旧仓库慢响应不会覆盖新仓库卡片', async () => {
++  let resolveWarehouseOne;
++  let resolveWarehouseTwo;
++  api.get.mockImplementation((path) => {
++    if (path === '/shipyard/prewarehouse/storage-locations?warehouse_id=1') {
++      return new Promise((resolve) => {
++        resolveWarehouseOne = resolve;
++      });
++    }
++    if (path === '/shipyard/prewarehouse/storage-locations?warehouse_id=2') {
++      return new Promise((resolve) => {
++        resolveWarehouseTwo = resolve;
++      });
++    }
++    return okJson({});
++  });
++
++  const view = render(routerTree());
++  await waitFor(() => expect(resolveWarehouseOne).toBeTypeOf('function'));
++  warehouseState.warehouseId = 2;
++  view.rerender(routerTree());
++  await waitFor(() => expect(resolveWarehouseTwo).toBeTypeOf('function'));
++  await act(async () => {
++    resolveWarehouseTwo(okJson({
++      warehouse_id: 2,
++      storage_locations: [{
++        actual_storage_location: 'WH2-库位',
++        pallet_count: 1,
++        item_count: 2,
++      }],
++      total: 1,
++    }));
++  });
++  expect(await screen.findByText('WH2-库位')).toBeInTheDocument();
++
++  await act(async () => {
++    resolveWarehouseOne(okJson({
++      warehouse_id: 1,
++      storage_locations: [{
++        actual_storage_location: 'WH1-库位',
++        pallet_count: 1,
++        item_count: 2,
++      }],
++      total: 1,
++    }));
++  });
++  expect(screen.getByText('WH2-库位')).toBeInTheDocument();
++  expect(screen.queryByText('WH1-库位')).toBeNull();
++  expect(api.get).toHaveBeenCalledWith(
++    '/shipyard/prewarehouse/storage-locations?warehouse_id=2',
++  );
++});
++
++test('未选择仓库时提示先选仓且不请求库位总览', () => {
++  warehouseState.warehouseId = null;
++  render(routerTree());
++
++  expect(screen.getByRole('heading', { name: '库位总览' })).toBeInTheDocument();
++  expect(screen.getByText('未选择仓库 → 请先在顶部选择仓库。')).toBeInTheDocument();
++  expect(api.get).not.toHaveBeenCalled();
++  expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
++});
++
++test('点击库位卡片进入库存页，URL 带编码后的实际库位筛选并可打开托盘详情', async () => {
++  render(routerTree());
++
++  const card = await screen.findByRole('link', { name: /A-01 \/ RACK-1/ });
++  expect(card).toHaveAttribute(
++    'href',
++    '/shipyard-prewarehouse?actual_storage_location=A-01+%2F+RACK-1',
++  );
++  fireEvent.click(card);
++
++  await waitFor(() => expect(currentLocation.pathname).toBe('/shipyard-prewarehouse'));
++  expect(currentLocation.search).toBe(
++    '?actual_storage_location=A-01+%2F+RACK-1',
++  );
++  expect(await screen.findByText('P137-OVERVIEW')).toBeInTheDocument();
++  expect(api.get).toHaveBeenCalledWith(
++    '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=A-01+%2F+RACK-1',
++  );
++  expect(screen.getByLabelText('实际库位')).toHaveValue(LOCATION_A);
++
++  fireEvent.click(screen.getByText('P137-OVERVIEW').closest('tr'));
++  const dialog = await screen.findByRole('dialog');
++  expect(within(dialog).getByRole('heading', { name: '前置仓托盘组详情' }))
++    .toBeInTheDocument();
++  expect(within(dialog).getByText('D137-1')).toBeInTheDocument();
++});
++
++test('库位总览路由只高亮库位总览，不同时高亮前置仓库存', () => {
++  render(
++    <MemoryRouter initialEntries={['/shipyard-prewarehouse/locations']}>
++      <Sidebar />
++    </MemoryRouter>,
++  );
++
++  expect(screen.getByRole('link', { name: '库位总览' })).toHaveClass('active');
++  expect(screen.getByRole('link', { name: '前置仓库存' })).not.toHaveClass('active');
++});
+diff --git a/admin/src/test/shipyard-prewarehouse.test.jsx b/admin/src/test/shipyard-prewarehouse.test.jsx
+index b39906d..d46767e 100644
+--- a/admin/src/test/shipyard-prewarehouse.test.jsx
++++ b/admin/src/test/shipyard-prewarehouse.test.jsx
+@@ -1,4 +1,13 @@
+-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
++import {
++  act,
++  fireEvent,
++  render,
++  screen,
++  waitFor,
++  within,
++} from '@testing-library/react';
++import { useEffect } from 'react';
++import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+ import { beforeEach, expect, test, vi } from 'vitest';
+ 
+ vi.mock('../api.js', () => ({
+@@ -151,6 +160,27 @@ const DETAIL_BY_ID = {
+ let listRows;
+ let totalOverride;
+ let detailById;
++let currentLocation;
++let navigateHistory;
++
++function RouterProbe() {
++  const location = useLocation();
++  const navigate = useNavigate();
++  useEffect(() => {
++    currentLocation = location;
++    navigateHistory = navigate;
++  }, [location, navigate]);
++  return null;
++}
++
++function pageTree(initialEntry = '/shipyard-prewarehouse') {
++  return (
++    <MemoryRouter initialEntries={[initialEntry]}>
++      <RouterProbe />
++      <ShipyardPrewarehouse />
++    </MemoryRouter>
++  );
++}
+ 
+ beforeEach(async () => {
+   vi.clearAllMocks();
+@@ -206,7 +236,7 @@ function chooseImportFile(dialog, name) {
+ }
+ 
+ async function renderWithRows() {
+-  render(<ShipyardPrewarehouse />);
++  render(pageTree());
+   await screen.findByText('P-UNRECEIVED');
+ }
+ 
+@@ -226,7 +256,7 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重
+     return okJson({});
+   });
+ 
+-  const view = render(<ShipyardPrewarehouse />);
++  const view = render(pageTree());
+   await screen.findByText('P-UNRECEIVED');
+   expect(api.get).toHaveBeenCalledWith(
+     '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0',
+@@ -249,14 +279,14 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重
+     }
+     return okJson({});
+   });
+-  view.rerender(<ShipyardPrewarehouse />);
++  view.rerender(pageTree());
+   await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+     '/shipyard/prewarehouse/pallet-groups?warehouse_id=2&limit=50&offset=0',
+   ));
+   await screen.findByText('还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。');
+ });
+ 
+-test('实际库位筛选传给后端并回到第一页，筛选空态与清除恢复', async () => {
++test('实际库位筛选传给后端并回到第一页，同步 URL、筛选空态与清除恢复', async () => {
+   totalOverride = 120;
+   await renderWithRows();
+   fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+@@ -272,6 +302,9 @@ test('实际库位筛选传给后端并回到第一页，筛选空态与清除
+ 
+   const filteredPath = '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=A-01+%2F+RACK-1';
+   await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(filteredPath));
++  expect(currentLocation.search).toBe(
++    '?actual_storage_location=A-01+%2F+RACK-1',
++  );
+   expect(listCalls()).toHaveLength(3);
+   expect(await screen.findByText(
+     '当前实际库位没有匹配的托盘组 → 清除筛选或换一个实际库位再试。',
+@@ -283,9 +316,58 @@ test('实际库位筛选传给后端并回到第一页，筛选空态与清除
+     '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0',
+   ));
+   expect(input).toHaveValue('');
++  expect(currentLocation.search).toBe('');
+   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
+ });
+ 
++test('库存页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求', async () => {
++  totalOverride = 120;
++  const firstLocation = 'A-01 / RACK-1';
++  const firstQuery = new URLSearchParams({
++    actual_storage_location: firstLocation,
++  }).toString();
++  render(pageTree(`/shipyard-prewarehouse?${firstQuery}`));
++  await screen.findByText('P-UNRECEIVED');
++
++  const firstPath = `/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=A-01+%2F+RACK-1`;
++  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(firstPath));
++  const input = screen.getByLabelText('实际库位');
++  expect(input).toHaveValue(firstLocation);
++  expect(new URLSearchParams(currentLocation.search).get('actual_storage_location'))
++    .toBe(firstLocation);
++  expect(await screen.findByText('第 1 / 3 页（共 120 条）')).toBeInTheDocument();
++
++  fireEvent.change(input, { target: { value: '  B-02  ' } });
++  fireEvent.click(screen.getByRole('button', { name: '筛选' }));
++  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(
++    '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=B-02',
++  ));
++  expect(input).toHaveValue('B-02');
++  expect(new URLSearchParams(currentLocation.search).get('actual_storage_location'))
++    .toBe('B-02');
++
++  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
++  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(
++    '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=50&actual_storage_location=B-02',
++  ));
++  expect(new URLSearchParams(currentLocation.search).get('actual_storage_location'))
++    .toBe('B-02');
++
++  act(() => {
++    navigateHistory(-1);
++  });
++  await waitFor(() => expect(
++    new URLSearchParams(currentLocation.search).get('actual_storage_location'),
++  ).toBe(firstLocation));
++  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(firstPath));
++  expect(input).toHaveValue(firstLocation);
++  expect(screen.getByText('第 1 / 3 页（共 120 条）')).toBeInTheDocument();
++  expect(api.get.mock.calls.some(([path]) => (
++    path.includes('actual_storage_location=A-01+%2F+RACK-1')
++    && path.includes('offset=50')
++  ))).toBe(false);
++});
++
+ test('null 显示为 —、0 显示为 0，且列表不把 Excel 来源库位当作实际库位', async () => {
+   listRows = [GROUP_UNRECEIVED, GROUP_ZERO];
+   await renderWithRows();
+@@ -581,7 +663,7 @@ test.each([
+ ])('空态按角色提示，%s 的导入入口可见性为 %s', async (role, emptyText, canImport) => {
+   authState.user = { role };
+   listRows = [];
+-  render(<ShipyardPrewarehouse />);
++  render(pageTree());
+   expect(await screen.findByText(emptyText)).toBeInTheDocument();
+   const importButton = screen.queryByRole('button', { name: '导入交货明细' });
+   if (canImport) {
+@@ -593,7 +675,7 @@ test.each([
+ 
+ test('未选择仓库时提示先选仓且不请求列表', () => {
+   warehouseState.warehouseId = null;
+-  render(<ShipyardPrewarehouse />);
++  render(pageTree());
+   expect(screen.getByRole('heading', { name: '前置仓库存' })).toBeInTheDocument();
+   expect(screen.getByText('未选择仓库 → 请先在顶部选择仓库。')).toBeInTheDocument();
+   expect(api.get).not.toHaveBeenCalled();
+@@ -601,7 +683,7 @@ test('未选择仓库时提示先选仓且不请求列表', () => {
+ 
+ test('列表加载失败显示可理解提示，重试后恢复', async () => {
+   api.get.mockResolvedValueOnce(errorJson({ error: 'temporary_failure' }, 500));
+-  render(<ShipyardPrewarehouse />);
++  render(pageTree());
+   expect(await screen.findByText(
+     '前置仓库存加载失败 → 请点击「重试」再试。',
+   )).toBeInTheDocument();

@@ -1,0 +1,25 @@
+F137 改动范围
+=============
+
+产品代码（全部在 admin/src）：
+- admin/src/pages/ShipyardPrewarehouseLocations.jsx（新增只读库位总览页）
+- admin/src/pages/ShipyardPrewarehouse.jsx（实际库位筛选与 URL query 同步/返回/翻页）
+- admin/src/App.jsx（注册 /shipyard-prewarehouse/locations 路由）
+- admin/src/navigation.js（入库组新增“库位总览”，pageKey: inbound；前置仓两项 end）
+- admin/src/components/Sidebar.jsx（透传 NavLink end，避免嵌套路径同时高亮）
+- admin/src/App.css（两列卡片、橙/蓝状态与空态样式）
+- admin/src/i18n/zh-CN.json、admin/src/i18n/en.json（新增中英各 12 个叶子）
+
+测试：
+- admin/src/test/shipyard-prewarehouse-locations.test.jsx（新增 9 项）
+- admin/src/test/shipyard-prewarehouse.test.jsx（MemoryRouter 适配 + URL 初始化/返回用例）
+- admin/src/test/admin-navigation.test.jsx（ADMIN 路径清单与 F137 权限/默认落地用例）
+- admin/e2e/prewarehouse-locations.spec.js（新增 1 条已实收卡片→URL 筛选→详情 E2E）
+
+证据：
+- docs/evidence/137/**
+
+明确未改：
+- 后端代码 / API 契约 / 数据库迁移
+- miniprogram/**
+- 旧页面/ShipyardInventory/STATUS/台账/任务书

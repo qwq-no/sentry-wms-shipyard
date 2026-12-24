@@ -1,0 +1,10 @@
+F137 定向 E2E 开发库残留（只读 SQL 计数）
+=========================================
+
+运行前：pallet_groups=0, receipts=0, distinct_actual_locations=0
+运行后：pallet_groups=3, receipts=2, distinct_actual_locations=2
+
+说明：
+- 新 F137 E2E 通过公开 API 创建 2 个已实收托盘组（2 个唯一实际库位），用于两列卡片、URL 筛选和详情验证。
+- 既有库存 E2E 回归创建 1 个未实收托盘组（不出现在库位总览）。
+- 未自行清库或还原；仅记录实际残留。

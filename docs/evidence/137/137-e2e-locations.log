@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-locations.spec.js:53:1 › F137 已实收库位两列卡片可点，URL 筛选进入库存并可看详情 (3.5s)
+
+  1 passed (5.6s)

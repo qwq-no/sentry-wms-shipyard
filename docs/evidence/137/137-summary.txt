@@ -1,0 +1,31 @@
+F137 管理端前置仓库位总览
+==========================
+
+结论：完成并验证通过。新增只读库位总览页，用现有库位汇总接口按当前仓库展示两列可点卡片；点卡片以 URL query 进入既有库存页的精确实际库位筛选，仍可打开 F136 只读详情。只改 admin/** 与 docs/evidence/137/**，0 后端、0 迁移。
+
+一、实现范围
+- 新路由 `/shipyard-prewarehouse/locations`；入库组导航新增“库位总览”，与“前置仓库存”并列，复用 `pageKey: 'inbound'`，不改默认落地；NavLink end 修正使两入口互不串高亮。
+- 新页标题“库位总览”：调用 `GET /api/shipyard/prewarehouse/storage-locations?warehouse_id=<当前仓库>`；有 loading、可重试失败、空态引导前往前置仓库存、刷新与无仓库提示；按 warehouseId 重建并用取消标记防旧请求串页。
+- 按 `storage_locations` 实际名称渲染两列卡片（≤760px 降一列）；卡片仅显示实际库位名称、状态文字及“N 托 · M 条物资”，不显示容量/占用率/百分比，也不展示三类数量合计；pallet_count>0 为橙色 `is-occupied`/“有货”，0 为蓝色 `is-empty`/“空库位”；不编造空库位。
+- 卡片 Link 指向 `/shipyard-prewarehouse?actual_storage_location=<URLSearchParams 编码>`；库存页初始化/URL 变化（含返回）读取筛选并回输入框、第一页和后端实际库位精确筛选；筛选/清筛选同步 URL 并保留其它 query，翻页保持筛选；清筛选移除参数。
+- F136 业务详情语义保持不变；导入 skipped 摘要与 diagnostics 仍保留。
+
+二、验证数字
+- 定向单测：3 files / 39 tests passed（locations 9、库存 15、admin-navigation 15）。
+- 全量 npm test：55 files / 539 tests passed（起点 54 / 528，净增 11）。
+- 构建：JS index-Bk0ZPQwA.js 860532 B；CSS index-Bbp5XSXT.css 46860 B。相对 F136 的 854778 / 45242：JS +5754 B、CSS +1618 B。
+- ESLint（改动 JS/JSX/E2E）：EXIT_CODE=0。
+- i18n：zh=3161、en=3161、onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0（较 F136 各 +12）。
+- 新页定向 E2E：npx playwright test e2e/prewarehouse-locations.spec.js → 1 passed (5.6s)。
+- 既有库存 E2E 回归：npx playwright test e2e/prewarehouse-inventory.spec.js → 1 passed (5.2s)。
+- 排版：1440x900、1280x800 的库位总览均为两列同顶卡片且无横向溢出；1440x900 的筛选库存页也无横向溢出；137-layout-metrics.json。
+- 8090：只重建 admin 容器（API 未重启），JS/CSS HTTP 200 且 SHA256 与 dist 一致；137-8090-assets.txt。
+- 按任务书未重跑完整 host E2E。
+
+三、测试说明
+- 定向运行前开发库托盘组/实收/有实际库位实收均为 0；运行后托盘组=3、实收=2、不同实际库位=2（新 F137 E2E 的 2 个已实收组/2 个库位 + 既有库存 E2E 的 1 个未实收组）。未自行清库或还原；见 137-data-residual.txt。
+- 既有库存 E2E 会重写 docs/evidence/136 的 4 张截图；运行后已恢复这些历史证据到 HEAD，仅保留本次 docs/evidence/137/**，历史证据无净改动。
+- 只改 admin/** 与 docs/evidence/137/**；未改后端、迁移、小程序、旧页面、STATUS、台账、任务书或契约；未推送。
+
+四、证据清单
+137-summary.txt、137-scope.txt、137-diff.patch、137-diff-stat.txt、137-unit.log、137-unit-target.log、137-build.log、137-lint.log、137-i18n.txt、137-e2e-locations.log、137-e2e-inventory.log、137-layout-metrics.json、137-locations-1440x900.png、137-locations-1280x800.png、137-8090-assets.txt、137-data-residual.txt、admin 容器重建日志。
