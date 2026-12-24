@@ -1,0 +1,42 @@
+B131 前置仓有托盘导入验收整改 — 证据摘要
+代码提交：227c84a（分支 wang，未推送；起点 c3194a7）
+证据提交：本目录单独提交
+
+整改
+- 合并单元格：按工作表真实 mergeCell 范围为已映射业务列继承锚点值，保留非锚点业务行及自己的 source_row_no；非法范围、跨表头、跨多个业务字段或非锚点冲突值整份拒绝。
+- 工作表尺寸：读只读工作簿前 reset_dimensions，实际遍历行列；不信任偏小/偏大 dimension，实际行号 >5000 或实际行宽 >64 报 prewarehouse_sheet_too_large。
+- 数值与表头：数量/重量签名按 Decimal 归一化；非法千分位分组拒绝；同义表头撞车返回字段、1-based 列号和列字母并整份拒绝。
+- raw_data：只含已映射业务列；单行 UTF-8 紧凑 JSON 上限 16384 B，整批 JSON 数组上限 4194304 B，超限在落库前报 RAW_ROW_TOO_LARGE / RAW_BATCH_TOO_LARGE，不截断；原文件字节仍保留。
+- 汇总：仅当组内实收和库存生成列全部非空才求和，否则两项合计均为 null；清单合计独立。
+- 详情鉴权：先只查 group.warehouse_id，再检查仓库范围，通过后才调用完整详情加载；受限用户看外仓和不存在的 UUID 都是同一个 403，ADMIN 查不存在仍是带类型的 404。
+- 不新增或修改迁移；未对 sentry/sentry_test 运行迁移，未重启 API。
+
+验证（均来自本批实际运行）
+- compile：compile_exit=0。
+- 新增定向 tests/shipyard/test_prewarehouse_hardening.py：21 passed in 7.05s。
+- 既有 B130 断言 tests/shipyard/test_prewarehouse_inbound.py：16 passed in 6.12s（原文件未修改）。
+- 两文件合跑：37 passed in 8.71s。
+- 船厂回归 tests/shipyard -q：414 passed in 94.23s（B130 后基线 393，净增 21）。
+- 后端全量 tests/ -q：3435 passed, 59 skipped, 11 warnings in 398.51s（基线 3414/59，净增 21）。
+
+合成文件复现前后（无客户文件/个人信息）
+- 合并两数据行：前 groups=1/items=1，第 3 行进 skipped_no_pallet；后 groups=1/items=2，source_row_no=[2,3]，skipped=[]。
+- dimension=A1:D2：前只导入第 2 行 1 条；后导入第 2/3/4 行 3 条。
+- dimension=A1:XFD1048576（实际仅 4 行 4 列）：前误报 prewarehouse_sheet_too_large；后正常导入 3 条。
+- 10 与 "10.0"、12.5 与 "12.50"：前各入 2 条；后均以 DUPLICATE_ROW 整批拒绝。
+- 船号与工程号（船号）同表头行并存：前成功并取第一列；后 DUPLICATE_HEADER_FIELD，列 [1,2]/[A,B]。
+- "1,2" 与 "12,34"：前静默读成 12/1234 并导入；后 INVALID_LISTED_QUANTITY 整批拒绝。
+- 未映射列联系电话/证件号码：前 raw_data 保存并返回；后 raw_data 只有 4 个已映射业务列，原文件字节仍等于上传字节。
+- 36097 B 的超长原始行：前成功解析；后 RAW_ROW_TOO_LARGE 整批拒绝且未写库。
+- 完整前后原文：131-before.txt / 131-after.txt。
+
+文件
+- 131-before.txt：整改前合成 xlsx 解析基线输出
+- 131-after.txt：整改后同一复现脚本输出
+- 131-targeted-new.log：新增 21 项
+- 131-b130-regression.log：既有 16 项
+- 131-targeted.log：两文件合跑 37 项
+- 131-shipyard.log：船厂套件
+- 131-gate.log：后端全量门禁
+- 131-compile.log：编译
+- 131-scope.txt：代码提交文件清单与 diffstat

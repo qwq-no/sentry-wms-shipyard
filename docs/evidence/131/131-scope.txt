@@ -1,0 +1,11 @@
+B131 scope
+code commit: 227c84a
+
+git show --stat --oneline --no-renames 227c84a
+
+227c84a fix(shipyard): 整改前置仓有托盘导入边界与详情鉴权（B131）
+ api/routes/shipyard/prewarehouse.py               |  15 +-
+ api/services/shipyard/prewarehouse_parser.py      | 480 ++++++++++++---
+ api/services/shipyard/prewarehouse_service.py     |  28 +-
+ api/tests/shipyard/test_prewarehouse_hardening.py | 691 ++++++++++++++++++++++
+ 4 files changed, 1122 insertions(+), 92 deletions(-)
