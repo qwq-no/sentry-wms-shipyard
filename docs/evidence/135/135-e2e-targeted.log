@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-inventory.spec.js:53:1 › F135 前置仓交货明细导入后列表出现，并能打开托盘组详情 (3.1s)
+
+  1 passed (4.9s)
+
+EXIT_CODE=0

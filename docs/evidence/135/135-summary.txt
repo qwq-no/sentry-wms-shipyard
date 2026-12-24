@@ -1,0 +1,35 @@
+F135 管理端前置仓库存表、详情与交货明细导入
+================================================
+
+结论：实现并验证通过。新增管理端前置仓库存页，支持托盘组列表、实际库位精确筛选、后端分页、详情浮窗和交货明细 .xlsx 导入；只改 admin/** 与证据，0 后端、0 迁移。
+
+一、实现范围
+- 新路由 `/shipyard-prewarehouse`，导航“前置仓库存”放在“入库”组；复用现有 `pageKey: 'inbound'`，未新增权限。未写入 LANDING_ORDER，默认落地不变。
+- 列表：GET /api/shipyard/prewarehouse/pallet-groups?warehouse_id=&limit=50&offset=，可选 actual_storage_location；使用当前仓库，支持精确筛选（回到第一页）、清除、上一页/下一页、空态、加载与错误提示。
+- 列：工程号（船号）、托盘号、实际库位、物资条数、清单/实收合计、差异/库存合计、查看详情。null 显示 —，真实 0 显示 0，未实收显示“未实收”；未用 Excel 来源 storage_location 代替实际库位。
+- 详情：点行或“查看详情”打开现有 Modal；GET /api/shipyard/prewarehouse/pallet-groups/<group_id>。显示定位、条数、清单/实收/差异/库存合计、receipt 实收信息（无则“未实收”）、逐条物资的清单/实收/差异/库存与来源行号、只读来源区（文件/工作表等）。只读，可关闭。
+- 导入：页面顶部“导入交货明细”入口仅 ADMIN/SHIPYARD_MANAGER 可见可用。Modal 内 .xlsx 文件选择，POST /api/shipyard/prewarehouse/imports（multipart：file + 当前 warehouse_id；重提时带 sheet_name）。禁用忙碌期重复提交与关闭；取消/失败保留文件；成功后关闭、清空文件、报告摘要并刷新列表。
+- 成功摘要展示 pallet_group_count、item_count、skipped_no_pallet.count；skipped > 0 时逐条展示 row_no、ship_no、drawing_no、item_name、listed_quantity、原因。
+- 多可见业务工作表：显示后端 candidate_sheets 选择器，未选时本地拦截；选择后带 sheet_name 重提并保留文件。
+- 错误展示：已映射错误码（重复导入、托盘冲突、解析拒绝、sheet 不存在/不可见/过大、无业务行、文件类型/大小/空文件、无权限）给出中英可读摘要；解析/冲突的 diagnostics 逐条显示行号、工作表和后端可读说明，不显示成功提示、不清空列表。
+- i18n 中英同步；复用 Modal、DataTable、PageHeader、useWarehouse、useAuth、api、formatQuantity 和既有错误/页面样式；未引入组件库或依赖。
+
+二、验证证据
+- 单测：54 files / 527 tests passed（起点 53 / 513；新增本页 13 项 + admin-navigation 1 项）。日志 135-unit.log。
+- 构建：JS admin/dist/assets/index-BVyBsmwU.js 856489 B；CSS index-CiypgZEH.css 45366 B。相对 F126 的 828008 / 42610：JS +28481 B，CSS +2756 B。日志 135-build.log。
+- ESLint：改动 JS/JSX/E2E 全部通过，EXIT_CODE=0；日志 135-lint.log。
+- i18n：zh=3158、en=3158 个叶子，onlyZh=0、onlyEn=0、空值=0（较起点 3058 各 +100）；135-i18n.txt。
+- 定向 E2E：npx playwright test e2e/prewarehouse-inventory.spec.js，1 passed (4.9s)，EXIT_CODE=0；135-e2e-targeted.log。
+- 官方 host 全量：tools/e2e_ui/run.ps1 -Mode host，98 passed (3.0m)，Playwright exit=0、restore exit=0；135-e2e.log。
+- 官方备份/还原 7 项旧业务计数一致：tickets=14、IN_STOCK_tickets=12、LOADED_orders=1、outbound_orders=1、outbound_tasks=1、outbound_returns=0、outbound_reversals=0。
+- 排版：1440x900 与 1280x800 下列表与详情浮窗均无横向溢出；135-layout-metrics.json、135-list-*.png、135-detail-*.png。
+- 8090：已重建 admin 容器（API 未重启）；页面引用 index-BVyBsmwU.js / index-CiypgZEH.css，HTTP 200 且 SHA256 与 dist 一致；135-8090-assets.txt。
+
+三、测试说明
+- 任务要求先定向跑通；定向阶段在开发库留下 2 个唯一后缀的 F135 托盘组。官方 runner 的全量前备份包含它们，全量后按备份原样还原，因此开发库保留这 2 组；全量中新建的测试托盘组已由还原清除。135-e2e.log 的 7 项旧业务计数校验一致。
+- 未改管理端旧 ShipyardInventory 页面行为；未改后端/迁移/小程序/STATUS/台账/任务书/契约；未推送。
+
+四、证据清单
+135-e2e-targeted.log、135-e2e.log、135-unit.log、135-build.log、135-lint.log、135-i18n.txt、
+135-layout-metrics.json、135-list-1440x900.png、135-list-1280x800.png、135-detail-1440x900.png、
+135-detail-1280x800.png、135-8090-assets.txt、135-diff.patch、135-diff-stat.txt、135-scope.txt、135-summary.txt。

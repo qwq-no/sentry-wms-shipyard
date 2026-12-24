@@ -1,0 +1,23 @@
+F135 改动范围
+=============
+
+产品代码（全部在 admin/src）：
+- admin/src/pages/ShipyardPrewarehouse.jsx（新增前置仓库存页）
+- admin/src/App.jsx（注册 /shipyard-prewarehouse 路由）
+- admin/src/navigation.js（入库组新增“前置仓库存”，复用 pageKey: inbound，不加入 LANDING_ORDER）
+- admin/src/App.css（前置仓列表/详情/导入样式）
+- admin/src/i18n/zh-CN.json、admin/src/i18n/en.json（导航、fallback、shipyardPrewarehouse 中英文案）
+
+测试：
+- admin/src/test/shipyard-prewarehouse.test.jsx（新增 13 项行为用例）
+- admin/src/test/admin-navigation.test.jsx（路由权限与默认落地用例 + 既有 ADMIN 路径清单）
+- admin/e2e/prewarehouse-inventory.spec.js（新增 1 条真实导入→列表→详情 host E2E）
+
+证据：
+- docs/evidence/135/**
+
+明确未改：
+- 后端代码 / API 契约 / 数据库迁移
+- miniprogram/**
+- admin/src/pages/ShipyardInventory.jsx 等旧页面及旧行为
+- docs/协作/计划/STATUS.md、任务书、台账
