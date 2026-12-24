@@ -1,0 +1,37 @@
+M138 小程序前置仓现场实收（手工逐行 + 手动库位）— 执行证据摘要
+
+代码提交：eba81e8 feat(miniprogram): 新增前置仓现场手工实收页面（M138）
+计划：docs/协作/计划/plans/138-M-prewarehouse-manual-receipt.md
+迁移：无
+
+一、实现范围
+- 新增 pages/prewarehouse-receipt/：待实收列表、本地船号/托盘号筛选、详情逐条手填实收数量、
+  必填实际库位（trim、最多 255 字符）、可选备注、整组提交、成功结果、失败重试。
+- 新增 utils/prewarehouse-receipt.js：权限门、逐页收集全部托盘组后再筛 actual_quantity_total === null、
+  本地筛选、默认空白明细、全 item 覆盖的提交 payload、基础格式校验、错误文案与冲突刷新辅助。
+- 首页“现场作业”新增“前置仓现场实收”入口，仅 ADMIN/SHIPYARD_MANAGER/RECEIVER、当前仓库存在且
+  具备 inbound 页面权限时显示/可进；app.json 注册新页面。
+- 新增不依赖百度 OCR 的定向 E2E：公开 API 导入合成 XLSX 托盘组；脚本实际登录小程序走
+  收货员入口 → 筛选托盘 → 默认空白逐行填 3.5/0 → 手填实际库位 → 提交 → 成功 → 列表移除该组。
+- E2E 辅助：补充前置仓 API 读取、最小 XLSX 构造和 run.ps1 对前置仓 4 张表的计数核对。
+- 未改后端/管理端/旧入库扫描/旧票货/迁移/种子/STATUS/台账/任务书；未新增扫码、OCR、相机或照片。
+
+二、验证结果（原始输出见同目录）
+- 小程序单测：138-unit.log = 120 tests / 120 pass / 0 fail / 0 skipped，exit=0（基线 104，新增 16 项）。
+  覆盖权限门、逐页加载不漏组、本地筛选、默认空白、0/小数、trim/超长、payload item 集合、
+  422 诊断、409 刷新、403/网络失败保留输入、防重复提交、WXML 无扫码/OCR/相机/照片。
+- JS 语法：138-node-check.txt = 11 个改动 JS 均 exit=0；138-json-check.txt = 3 个 JSON 解析通过。
+- 定向 E2E（官方 run.ps1 备份/还原）：
+  cd miniprogram; powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -Entry prewarehouse-receipt.js
+  138-e2e.log = node exit=0，restore exit=0，restore verified（17 项关键表计数与备份一致）。
+  运行前前置仓 4 表均为 0；运行后 imports=1 / pallet_groups=1 / items=2 / receipts=1；
+  还原后 4 表均回到 0，无夹具残留。
+- 138-run.json / 138-run.jsonl：M138-E01..E04 全 PASS，consoleErrors=[]、exceptions=[]。
+  回读实际库位 M138-LOC-*、实际/库存 [3.5, 0]、差异 [0.5, 6]、整组合计 3.5/3.5/6.5 均符合。
+- 截图：screenshots/m138-prewarehouse-receipt-success.png，390x840（≤390x844），单张成功页；
+  harness 对 488x1052 原始截图按上限等比缩放，138-run.jsonl 记录了原始与最终尺寸。
+
+三、边界与遗留
+- 本批定向 E2E 全程不调用百度 OCR、不拍照、不上传吊牌；无需 OCR 配额。
+- 依赖真实百度 OCR 的旧 M115 全量 M01–M08 未在本批重跑；其 M01 首页卡数量期望已同步为 4 张。
+- 未重启 API、未做业务库迁移；未推送。工作树最终状态见提交后 git status。

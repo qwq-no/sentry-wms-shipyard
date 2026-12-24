@@ -1,0 +1,13 @@
+{"at":"2026-12-24T13:43:53.966Z","kind":"case","case":"M138-E01","title":"公开 API 导入合成未实收托盘组并核对初始状态","status":"start"}
+{"at":"2026-12-24T13:43:54.037Z","kind":"fixture","importId":"39d4fd99-be01-462f-8981-3eb07848aa28","groupId":"347fad2b-513e-4e10-9637-40e3b6198bbd","shipNo":"H-F90-P138-MY1M4FHS-ANXY","palletNo":"P-F90-P138-MY1M4FHS-ANXY","fileName":"prewarehouse-F90-P138-MY1M4FHS-ANXY.xlsx","actualStorageLocation":"M138-LOC-F90-P138-MY1M4FHS-ANXY","sourceStorageLocation":"SOURCE-LOC-F90-P138-MY1M4FHS-ANXY","expectedItems":[{"item_name":"M138实收物资甲-F90-P138-MY1M4FHS-ANXY","unit":"件","listed_quantity":"4","actual_quantity":"3.5","inventory_quantity":"3.5","difference_quantity":"0.5"},{"item_name":"M138实收物资乙-F90-P138-MY1M4FHS-ANXY","unit":"件","listed_quantity":"6","actual_quantity":"0","inventory_quantity":"0","difference_quantity":"6"}]}
+{"at":"2026-12-24T13:43:54.057Z","kind":"case","case":"M138-E01","title":"公开 API 导入合成未实收托盘组并核对初始状态","status":"PASS","durationMs":91}
+{"at":"2026-12-24T13:43:54.058Z","kind":"case","case":"M138-E02","title":"首页入口、待实收列表与本地船号托盘号筛选","status":"start"}
+{"at":"2026-12-24T13:44:01.753Z","kind":"case","case":"M138-E02","title":"首页入口、待实收列表与本地船号托盘号筛选","status":"PASS","durationMs":7695}
+{"at":"2026-12-24T13:44:01.754Z","kind":"case","case":"M138-E03","title":"打开待收组、默认空白逐行填数、手填实际库位并提交整组实收","status":"start"}
+{"at":"2026-12-24T13:44:02.373Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-24T13:44:04.740Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-24T13:44:07.985Z","kind":"screenshot","name":"m138-prewarehouse-receipt-success","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\138\\screenshots\\m138-prewarehouse-receipt-success.png","bytes":135257,"width":390,"height":840,"originalWidth":488,"originalHeight":1052}
+{"at":"2026-12-24T13:44:07.986Z","kind":"case","case":"M138-E03","title":"打开待收组、默认空白逐行填数、手填实际库位并提交整组实收","status":"PASS","durationMs":6232}
+{"at":"2026-12-24T13:44:07.987Z","kind":"case","case":"M138-E04","title":"通过公开 API 回读实际库位、actual、inventory 与 difference","status":"start"}
+{"at":"2026-12-24T13:44:08.034Z","kind":"case","case":"M138-E04","title":"通过公开 API 回读实际库位、actual、inventory 与 difference","status":"PASS","durationMs":47}
+{"at":"2026-12-24T13:44:08.034Z","kind":"summary","status":"PASS","cases":4}

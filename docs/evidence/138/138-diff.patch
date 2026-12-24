@@ -1,0 +1,2493 @@
+diff --git a/miniprogram/app.json b/miniprogram/app.json
+index 4a0abae..92b1967 100644
+--- a/miniprogram/app.json
++++ b/miniprogram/app.json
+@@ -4,6 +4,7 @@
+     "pages/home/index",
+     "pages/inbound-scan/index",
+     "pages/inbound-scan-work/index",
++    "pages/prewarehouse-receipt/index",
+     "pages/ticket-status/index",
+     "pages/outbound/index",
+     "pages/outbound/task"
+diff --git a/miniprogram/e2e/README.md b/miniprogram/e2e/README.md
+index cee7715..abc6c60 100644
+--- a/miniprogram/e2e/README.md
++++ b/miniprogram/e2e/README.md
+@@ -26,7 +26,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+ # powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -NodeExe C:\path\to\node.exe
+ ```
+ 
+-`run.ps1` 会在执行前 `pg_dump` 开发库 `sentry`，退出后强制 `pg_restore` 并核对 14 张业务/审计表的行数；
++`run.ps1` 会在执行前 `pg_dump` 开发库 `sentry`，退出后强制 `pg_restore` 并核对 17 张业务/审计表的行数
++（含前置仓导入、托盘组、物资与实收四张表）；
+ 任何还原失败都会返回非零。脚本只通过公开 HTTP API 造夹具，不修改产品代码、认证或数据库触发器。
+ 
+ `run.js` 的每轮夹具：
+@@ -44,6 +45,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1
+ 
+ 结果写入 `docs/evidence/115/115-run.json`、`115-run.jsonl` 和 `screenshots/`。
+ 
++## M138 前置仓现场实收定向 E2E（不依赖百度 OCR）
++
++```powershell
++cd miniprogram
++powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1 -Entry prewarehouse-receipt.js
++```
++
++- 用小程序管理端账号经公开 API 导入一张合成 XLSX，创建一个未实收托盘组（两条物资，清单数量 4/6）。
++- 以收货员登录小程序，从首页“前置仓现场实收”进入，按托盘号本地筛选该组，核对实收数量输入默认空白、
++  实际库位未预填清单来源位置；逐行填写 `3.5`、`0`，手工填写实际库位后提交整组实收。
++- 断言成功页展示船号/托盘号/实际库位，待实收列表移除该组；再用公开 API 回读
++  `actual_quantity`、`inventory_quantity`、`difference_quantity`、`actual_storage_location`。
++- 全程不调用扫码、OCR、相机、照片或上传吊牌；只保存一张 390×844 内的成功页截图。
++- 结果写入 `docs/evidence/138/138-run.json`、`138-run.jsonl` 与 `screenshots/`；`run.ps1` 结束后还原开发库。
++
+ ## 照片/OCR 方式
+ 
+ - `wx.chooseMedia` mock 返回真实 PNG 路径；测试脚本先把 `e2e/fixtures/*.png` 的原始字节写入
+diff --git a/miniprogram/e2e/lib/api.js b/miniprogram/e2e/lib/api.js
+index bcf7dfc..a8283e2 100644
+--- a/miniprogram/e2e/lib/api.js
++++ b/miniprogram/e2e/lib/api.js
+@@ -119,6 +119,19 @@ class ApiClient {
+     return this.get(`/shipyard/inbound/manifests/${manifestId}`);
+   }
+ 
++  async listPrewarehousePalletGroups(warehouseId, { limit = 200, offset = 0 } = {}) {
++    const query = new URLSearchParams({
++      warehouse_id: String(warehouseId),
++      limit: String(limit),
++      offset: String(offset),
++    });
++    return this.get(`/shipyard/prewarehouse/pallet-groups?${query.toString()}`);
++  }
++
++  async getPrewarehousePalletGroup(groupId) {
++    return this.get(`/shipyard/prewarehouse/pallet-groups/${encodeURIComponent(groupId)}`);
++  }
++
+   async getOrder(orderId) {
+     return this.get(`/shipyard/outbound/mobile/orders/${orderId}`);
+   }
+diff --git a/miniprogram/e2e/lib/harness.js b/miniprogram/e2e/lib/harness.js
+index ec83f56..38d9ffd 100644
+--- a/miniprogram/e2e/lib/harness.js
++++ b/miniprogram/e2e/lib/harness.js
+@@ -8,6 +8,54 @@ const { sleep } = require('./api');
+ 
+ const WS_ENDPOINT = process.env.F90_WS_ENDPOINT || 'ws://127.0.0.1:9420';
+ 
++function fitPngToBounds(filePath, maxWidth, maxHeight) {
++  const { PNG } = require('pngjs');
++  const source = PNG.sync.read(fs.readFileSync(filePath));
++  const original = { width: source.width, height: source.height };
++  if (source.width <= maxWidth && source.height <= maxHeight) {
++    return {
++      ...original,
++      originalWidth: source.width,
++      originalHeight: source.height,
++    };
++  }
++  const scale = Math.min(maxWidth / source.width, maxHeight / source.height);
++  const width = Math.max(1, Math.floor(source.width * scale));
++  const height = Math.max(1, Math.floor(source.height * scale));
++  const target = new PNG({ width, height });
++  const ratioX = source.width / width;
++  const ratioY = source.height / height;
++  for (let y = 0; y < height; y += 1) {
++    const sourceY = (y + 0.5) * ratioY - 0.5;
++    const y0 = Math.max(0, Math.min(source.height - 1, Math.floor(sourceY)));
++    const y1 = Math.min(source.height - 1, y0 + 1);
++    const fy = Math.max(0, Math.min(1, sourceY - y0));
++    for (let x = 0; x < width; x += 1) {
++      const sourceX = (x + 0.5) * ratioX - 0.5;
++      const x0 = Math.max(0, Math.min(source.width - 1, Math.floor(sourceX)));
++      const x1 = Math.min(source.width - 1, x0 + 1);
++      const fx = Math.max(0, Math.min(1, sourceX - x0));
++      const targetIndex = (y * width + x) * 4;
++      for (let channel = 0; channel < 4; channel += 1) {
++        const topLeft = source.data[(y0 * source.width + x0) * 4 + channel];
++        const topRight = source.data[(y0 * source.width + x1) * 4 + channel];
++        const bottomLeft = source.data[(y1 * source.width + x0) * 4 + channel];
++        const bottomRight = source.data[(y1 * source.width + x1) * 4 + channel];
++        const top = topLeft + (topRight - topLeft) * fx;
++        const bottom = bottomLeft + (bottomRight - bottomLeft) * fx;
++        target.data[targetIndex + channel] = Math.round(top + (bottom - top) * fy);
++      }
++    }
++  }
++  fs.writeFileSync(filePath, PNG.sync.write(target));
++  return {
++    width,
++    height,
++    originalWidth: original.width,
++    originalHeight: original.height,
++  };
++}
++
+ class Harness {
+   constructor({
+     evidenceDir = path.resolve(__dirname, '../../../docs/evidence/90'),
+@@ -310,6 +358,10 @@ class Harness {
+       'inbound-scan': { selector: '.scan-card', target: 'pages/inbound-scan/index' },
+       'ticket-status': { selector: '.status-card', target: 'pages/ticket-status/index' },
+       outbound: { selector: '.outbound-card', target: 'pages/outbound/index' },
++      'prewarehouse-receipt': {
++        selector: '.prewarehouse-card',
++        target: 'pages/prewarehouse-receipt/index',
++      },
+     };
+     const entry = cards[kind];
+     this.assert(entry, `未知首页卡片类型 ${kind}`);
+@@ -453,7 +505,7 @@ class Harness {
+     await sleep(400);
+   }
+ 
+-  async screenshot(name) {
++  async screenshot(name, { maxWidth = 0, maxHeight = 0 } = {}) {
+     const filePath = path.join(this.screenshotDir, `${name}.png`);
+     let lastError = null;
+     for (let attempt = 0; attempt < 4; attempt += 1) {
+@@ -467,7 +519,16 @@ class Harness {
+       if (fs.existsSync(filePath)) {
+         const stat = fs.statSync(filePath);
+         if (stat.size > 1000) {
+-          this.log('screenshot', { name, path: filePath, bytes: stat.size });
++          const dimensions = maxWidth > 0 && maxHeight > 0
++            ? fitPngToBounds(filePath, maxWidth, maxHeight)
++            : {};
++          const finalBytes = dimensions.width ? fs.statSync(filePath).size : stat.size;
++          this.log('screenshot', {
++            name,
++            path: filePath,
++            bytes: finalBytes,
++            ...dimensions,
++          });
+           return filePath;
+         }
+       }
+diff --git a/miniprogram/e2e/lib/prewarehouse-fixture.js b/miniprogram/e2e/lib/prewarehouse-fixture.js
+new file mode 100644
+index 0000000..389b2fc
+--- /dev/null
++++ b/miniprogram/e2e/lib/prewarehouse-fixture.js
+@@ -0,0 +1,227 @@
++'use strict';
++
++const { deflateRawSync } = require('node:zlib');
++const { uniqueSuffix } = require('./api');
++
++const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
++const CRC_TABLE = (() => {
++  const table = new Uint32Array(256);
++  for (let n = 0; n < 256; n += 1) {
++    let value = n;
++    for (let k = 0; k < 8; k += 1) {
++      value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
++    }
++    table[n] = value >>> 0;
++  }
++  return table;
++})();
++
++function crc32(buffer) {
++  let crc = 0xffffffff;
++  for (let index = 0; index < buffer.length; index += 1) {
++    crc = CRC_TABLE[(crc ^ buffer[index]) & 0xff] ^ (crc >>> 8);
++  }
++  return (crc ^ 0xffffffff) >>> 0;
++}
++
++function zipBuffer(entries) {
++  const localParts = [];
++  const centralParts = [];
++  let offset = 0;
++  entries.forEach(({ name, content }) => {
++    const nameBytes = Buffer.from(name, 'utf8');
++    const data = Buffer.from(content, 'utf8');
++    const compressed = deflateRawSync(data);
++    const checksum = crc32(data);
++
++    const local = Buffer.alloc(30);
++    local.writeUInt32LE(0x04034b50, 0);
++    local.writeUInt16LE(20, 4);
++    local.writeUInt16LE(0x0800, 6);
++    local.writeUInt16LE(8, 8);
++    local.writeUInt32LE(checksum, 14);
++    local.writeUInt32LE(compressed.length, 18);
++    local.writeUInt32LE(data.length, 22);
++    local.writeUInt16LE(nameBytes.length, 26);
++    localParts.push(local, nameBytes, compressed);
++
++    const central = Buffer.alloc(46);
++    central.writeUInt32LE(0x02014b50, 0);
++    central.writeUInt16LE(20, 4);
++    central.writeUInt16LE(20, 6);
++    central.writeUInt16LE(0x0800, 8);
++    central.writeUInt16LE(8, 10);
++    central.writeUInt32LE(checksum, 16);
++    central.writeUInt32LE(compressed.length, 20);
++    central.writeUInt32LE(data.length, 24);
++    central.writeUInt16LE(nameBytes.length, 28);
++    central.writeUInt32LE(offset, 42);
++    centralParts.push(central, nameBytes);
++    offset += local.length + nameBytes.length + compressed.length;
++  });
++  const centralDirectory = Buffer.concat(centralParts);
++  const eocd = Buffer.alloc(22);
++  eocd.writeUInt32LE(0x06054b50, 0);
++  eocd.writeUInt16LE(entries.length, 8);
++  eocd.writeUInt16LE(entries.length, 10);
++  eocd.writeUInt32LE(centralDirectory.length, 12);
++  eocd.writeUInt32LE(offset, 16);
++  return Buffer.concat([...localParts, centralDirectory, eocd]);
++}
++
++function escapeXml(value) {
++  return String(value ?? '')
++    .replaceAll('&', '&amp;')
++    .replaceAll('<', '&lt;')
++    .replaceAll('>', '&gt;')
++    .replaceAll('"', '&quot;');
++}
++
++function columnName(index) {
++  let value = index + 1;
++  let name = '';
++  while (value > 0) {
++    const remainder = (value - 1) % 26;
++    name = String.fromCharCode(65 + remainder) + name;
++    value = Math.floor((value - 1) / 26);
++  }
++  return name;
++}
++
++// Minimal XLSX writer for the prewarehouse public import endpoint. The parser
++// accepts inline strings, so no shared-strings table is needed.
++function buildPrewarehouseXlsx(rows, sheetName = '现场实收E2E') {
++  const sheetRows = rows.map((row, rowIndex) => {
++    const cells = row.map((value, columnIndex) => {
++      const ref = `${columnName(columnIndex)}${rowIndex + 1}`;
++      if (typeof value === 'number') {
++        return `<c r="${ref}"><v>${value}</v></c>`;
++      }
++      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`;
++    });
++    return `<row r="${rowIndex + 1}">${cells.join('')}</row>`;
++  }).join('');
++  const width = rows.reduce((max, row) => Math.max(max, row.length), 1);
++  const dimension = `A1:${columnName(width - 1)}${Math.max(rows.length, 1)}`;
++  return zipBuffer([
++    {
++      name: '[Content_Types].xml',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
++        + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
++        + '<Default Extension="xml" ContentType="application/xml"/>'
++        + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
++        + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
++        + '</Types>',
++    },
++    {
++      name: '_rels/.rels',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
++        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
++        + '</Relationships>',
++    },
++    {
++      name: 'xl/workbook.xml',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
++        + 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
++        + `<sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets>`
++        + '</workbook>',
++    },
++    {
++      name: 'xl/_rels/workbook.xml.rels',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
++        + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
++        + '</Relationships>',
++    },
++    {
++      name: 'xl/worksheets/sheet1.xml',
++      content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
++        + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
++        + `<dimension ref="${dimension}"/><sheetData>${sheetRows}</sheetData>`
++        + '</worksheet>',
++    },
++  ]);
++}
++
++async function listAllPrewarehouseGroups(api, warehouseId) {
++  const rows = [];
++  let offset = 0;
++  while (true) {
++    const page = await api.listPrewarehousePalletGroups(warehouseId, { limit: 200, offset });
++    const groups = Array.isArray(page.pallet_groups) ? page.pallet_groups : [];
++    rows.push(...groups);
++    offset += groups.length;
++    if (!groups.length) break;
++    const total = Number(page.total);
++    if (Number.isFinite(total)) {
++      if (offset >= total) break;
++    } else if (groups.length < 200) {
++      break;
++    }
++  }
++  return rows;
++}
++
++async function createPrewarehouseFixture(api, { warehouseId = 1 } = {}) {
++  const tag = uniqueSuffix('P138');
++  const shipNo = `H-${tag}`;
++  const palletNo = `P-${tag}`;
++  const actualStorageLocation = `M138-LOC-${tag}`;
++  const sourceStorageLocation = `SOURCE-LOC-${tag}`;
++  const note = `M138 现场实收 ${tag}`;
++  const expectedItems = [
++    {
++      item_name: `M138实收物资甲-${tag}`,
++      unit: '件',
++      listed_quantity: '4',
++      actual_quantity: '3.5',
++      inventory_quantity: '3.5',
++      difference_quantity: '0.5',
++    },
++    {
++      item_name: `M138实收物资乙-${tag}`,
++      unit: '件',
++      listed_quantity: '6',
++      actual_quantity: '0',
++      inventory_quantity: '0',
++      difference_quantity: '6',
++    },
++  ];
++  const rows = [
++    ['工程号（船号）', '托盘号', '图号', '物资名称', '单位', '到货数量', '存放位置'],
++    [shipNo, palletNo, `D-${tag}-A`, expectedItems[0].item_name, '件', 4, sourceStorageLocation],
++    [shipNo, palletNo, `D-${tag}-B`, expectedItems[1].item_name, '件', 6, sourceStorageLocation],
++  ];
++  const fileName = `prewarehouse-${tag}.xlsx`;
++  const imported = await api.upload(
++    '/shipyard/prewarehouse/imports',
++    { warehouse_id: warehouseId },
++    { name: fileName, mimeType: XLSX_MIME, buffer: buildPrewarehouseXlsx(rows, '现场实收E2E') },
++  );
++  const groups = await listAllPrewarehouseGroups(api, warehouseId);
++  const group = groups.find((item) => item.ship_no === shipNo && item.pallet_no === palletNo);
++  if (!group) {
++    throw new Error(`导入前置仓夹具后找不到托盘组 ${shipNo}/${palletNo}`);
++  }
++  return {
++    importId: imported.import_id,
++    groupId: group.group_id,
++    shipNo,
++    palletNo,
++    fileName,
++    actualStorageLocation,
++    sourceStorageLocation,
++    note,
++    expectedItems,
++    imported,
++  };
++}
++
++module.exports = {
++  buildPrewarehouseXlsx,
++  createPrewarehouseFixture,
++  listAllPrewarehouseGroups,
++};
+diff --git a/miniprogram/e2e/prewarehouse-receipt.js b/miniprogram/e2e/prewarehouse-receipt.js
+new file mode 100644
+index 0000000..fc0c8b8
+--- /dev/null
++++ b/miniprogram/e2e/prewarehouse-receipt.js
+@@ -0,0 +1,280 @@
++'use strict';
++
++const fs = require('node:fs');
++const path = require('node:path');
++const { ApiClient, sleep } = require('./lib/api');
++const { Harness } = require('./lib/harness');
++const {
++  createPrewarehouseFixture,
++  listAllPrewarehouseGroups,
++} = require('./lib/prewarehouse-fixture');
++
++const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/138');
++const REPO_ROOT = path.resolve(__dirname, '../..');
++const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
++const MANAGER = 'demo_shipyard_manager';
++const RECEIVER = 'demo_shipyard_receiver';
++const PASSWORD = process.env.F90_PASSWORD || 'ShipyardDemo2026!';
++
++async function runCase(h, evidence, caseId, title, fn) {
++  const started = Date.now();
++  h.log('case', { case: caseId, title, status: 'start' });
++  try {
++    await fn();
++    const durationMs = Date.now() - started;
++    h.log('case', { case: caseId, title, status: 'PASS', durationMs });
++    evidence.cases.push({ case: caseId, title, status: 'PASS', durationMs });
++  } catch (error) {
++    const durationMs = Date.now() - started;
++    h.log('error', { case: caseId, title, message: error.message, stack: error.stack });
++    evidence.cases.push({ case: caseId, title, status: 'FAIL', message: error.message, durationMs });
++    throw error;
++  }
++}
++
++async function main() {
++  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
++  const evidence = {
++    batch: 'M138',
++    startedAt: new Date().toISOString(),
++    apiBase: API_BASE,
++    fixture: null,
++    screenshot: '',
++    cases: [],
++    consoleErrors: [],
++    exceptions: [],
++  };
++  const h = await new Harness({
++    evidenceDir: EVIDENCE_DIR,
++    logFile: path.join(EVIDENCE_DIR, '138-run.jsonl'),
++  }).connect();
++  const api = new ApiClient({ baseUrl: API_BASE });
++  let fixture = null;
++
++  try {
++    await api.login(MANAGER, PASSWORD);
++
++    await runCase(
++      h,
++      evidence,
++      'M138-E01',
++      '公开 API 导入合成未实收托盘组并核对初始状态',
++      async () => {
++        fixture = await createPrewarehouseFixture(api, { warehouseId: 1 });
++        evidence.fixture = {
++          importId: fixture.importId,
++          groupId: fixture.groupId,
++          shipNo: fixture.shipNo,
++          palletNo: fixture.palletNo,
++          fileName: fixture.fileName,
++          actualStorageLocation: fixture.actualStorageLocation,
++          sourceStorageLocation: fixture.sourceStorageLocation,
++          expectedItems: fixture.expectedItems,
++        };
++        h.log('fixture', evidence.fixture);
++        h.equal(fixture.imported.pallet_group_count, 1, '导入应创建一个托盘组');
++        h.equal(fixture.imported.item_count, 2, '导入应创建两条物资');
++        const before = await api.getPrewarehousePalletGroup(fixture.groupId);
++        h.equal(before.receipt, null, '新托盘组应未实收');
++        h.equal(before.pallet_group.actual_quantity_total, null, '新托盘组实收合计应为空');
++        h.equal(before.pallet_group.storage_location, fixture.sourceStorageLocation, '清单来源位置已保存');
++        h.equal(before.items.length, 2, '详情应返回两条物资');
++      },
++    );
++
++    await runCase(
++      h,
++      evidence,
++      'M138-E02',
++      '首页入口、待实收列表与本地船号托盘号筛选',
++      async () => {
++        await h.login(RECEIVER, PASSWORD);
++        let page = await h.waitForPage('pages/home/index');
++        const home = await h.waitForData(
++          (data) => data.canPrewarehouseReceipt === true
++            && data.session?.user?.role === 'RECEIVER',
++          '收货员首页前置仓实收入口',
++          15000,
++        );
++        h.equal(home.canPrewarehouseReceipt, true, '收货员应看到前置仓实收入口');
++        h.equal((await page.$$('.prewarehouse-card')).length, 1, '首页应展示一个前置仓现场实收卡');
++        await h.openHomeCard('prewarehouse-receipt');
++        await h.waitForPage('pages/prewarehouse-receipt/index');
++        const list = await h.waitForData(
++          (data) => data.canUse
++            && !data.loading
++            && Array.isArray(data.pendingGroups),
++          '待实收托盘列表加载',
++          30000,
++        );
++        h.equal(list.warehouseId, '1', '页面沿用当前会话仓库');
++        h.equal(list.error, '', '待实收列表不应报错');
++        h.assert(
++          list.pendingGroups.some((item) => item.group_id === fixture.groupId),
++          '待实收列表应包含合成夹具托盘组',
++        );
++
++        page = await h.currentPage();
++        const searchInput = await page.$('.search-input');
++        h.assert(searchInput, '待实收列表应有船号/托盘号筛选输入');
++        await searchInput.input(fixture.palletNo);
++        const filtered = await h.waitForData(
++          (data) => data.keyword === fixture.palletNo
++            && data.visibleGroups.length === 1
++            && data.visibleGroups[0].group_id === fixture.groupId,
++          '本地筛选命中夹具托盘号',
++          10000,
++        );
++        h.equal(filtered.visibleGroups[0].listed_quantity_total_text, '10', '列表展示清单数量合计');
++      },
++    );
++
++    await runCase(
++      h,
++      evidence,
++      'M138-E03',
++      '打开待收组、默认空白逐行填数、手填实际库位并提交整组实收',
++      async () => {
++        let page = await h.currentPage();
++        const card = await page.$('.group-card');
++        h.assert(card, '筛选后应出现夹具托盘组卡片');
++        await h.tapElement(card);
++        const detail = await h.waitForData(
++          (data) => data.selectedGroupId === fixture.groupId
++            && !data.detailLoading
++            && Boolean(data.detail)
++            && data.canSubmit,
++          '托盘组明细加载',
++          20000,
++        );
++        h.equal(detail.items.length, 2, '明细应展示全部两条物资');
++        h.assert(
++          detail.items.every((item) => item.actual_quantity === ''),
++          '每条实收数量输入必须默认空白',
++        );
++        h.equal(detail.actualStorageLocation, '', '实际库位默认不得预填清单来源位置');
++        h.equal(
++          detail.detail.pallet_group.storage_location,
++          fixture.sourceStorageLocation,
++          '清单来源位置只作为清单字段保留',
++        );
++        h.equal(detail.items[0].listed_quantity_text, '4', '第一条清单数量展示');
++        h.equal(detail.items[1].listed_quantity_text, '6', '第二条清单数量展示');
++
++        page = await h.currentPage();
++        const quantityInputs = await page.$$('.quantity-input');
++        h.equal(quantityInputs.length, 2, '页面应有两个逐行实收数量输入');
++        await quantityInputs[0].input('3.5');
++        await sleep(250);
++        await quantityInputs[1].input('0');
++        await sleep(250);
++        const locationInput = await page.$('.location-input');
++        h.assert(locationInput, '页面应有实际库位输入');
++        await locationInput.input(`  ${fixture.actualStorageLocation}  `);
++        await sleep(250);
++        const noteInput = await page.$('.note-input');
++        h.assert(noteInput, '页面应有可选备注输入');
++        await noteInput.input(fixture.note);
++        await h.waitForData(
++          (data) => data.items[0]?.actual_quantity === '3.5'
++            && data.items[1]?.actual_quantity === '0'
++            && String(data.actualStorageLocation || '').trim() === fixture.actualStorageLocation
++            && data.note === fixture.note,
++          '手工录入内容进入页面状态',
++          10000,
++        );
++
++        const submit = await h.findText('button', '提交整组实收');
++        await h.tapElement(submit);
++        const success = await h.waitForData(
++          (data) => data.success
++            && data.success.group_id === fixture.groupId
++            && !data.submitting
++            && data.pendingGroups.every((item) => item.group_id !== fixture.groupId),
++          '整组实收提交成功并刷新待收列表',
++          30000,
++        );
++        h.equal(success.error, '', '提交成功页不应出现列表错误');
++        h.equal(success.success.ship_no, fixture.shipNo, '成功结果展示船号');
++        h.equal(success.success.pallet_no, fixture.palletNo, '成功结果展示托盘号');
++        h.equal(
++          success.success.actual_storage_location,
++          fixture.actualStorageLocation,
++          '成功结果展示服务端实际库位',
++        );
++        h.equal(success.success.actual_quantity_total_text, '3.5', '成功结果展示实收合计');
++        h.equal(success.success.inventory_quantity_total_text, '3.5', '成功结果展示库存合计');
++        h.equal(success.success.difference_quantity_total_text, '6.5', '成功结果展示差异合计');
++        h.equal(
++          success.visibleGroups.some((item) => item.group_id === fixture.groupId),
++          false,
++          '待实收列表不应再出现已提交托盘组',
++        );
++
++        await h.scrollTo(0);
++        await sleep(500);
++        const screenshotPath = await h.screenshot(
++          'm138-prewarehouse-receipt-success',
++          { maxWidth: 390, maxHeight: 844 },
++        );
++        evidence.screenshot = path.relative(REPO_ROOT, screenshotPath).replaceAll('\\', '/');
++      },
++    );
++
++    await runCase(
++      h,
++      evidence,
++      'M138-E04',
++      '通过公开 API 回读实际库位、actual、inventory 与 difference',
++      async () => {
++        const after = await api.getPrewarehousePalletGroup(fixture.groupId);
++        h.equal(after.receipt.actual_storage_location, fixture.actualStorageLocation, '实收头实际库位回读');
++        h.equal(after.pallet_group.actual_storage_location, fixture.actualStorageLocation, '托盘组实际库位回读');
++        h.equal(after.receipt.note, fixture.note, '备注回读');
++        h.equal(Number(after.pallet_group.actual_quantity_total), 3.5, '整组实收合计回读');
++        h.equal(Number(after.pallet_group.inventory_quantity_total), 3.5, '整组库存合计回读');
++        h.equal(Number(after.pallet_group.difference_quantity_total), 6.5, '整组差异合计回读');
++        h.equal(after.items.length, 2, '回读明细条数');
++        fixture.expectedItems.forEach((expected, index) => {
++          const actual = after.items[index];
++          h.equal(actual.item_name, expected.item_name, `第 ${index + 1} 行物资名称`);
++          h.equal(Number(actual.listed_quantity), Number(expected.listed_quantity), `第 ${index + 1} 行清单数量`);
++          h.equal(Number(actual.actual_quantity), Number(expected.actual_quantity), `第 ${index + 1} 行实际数量`);
++          h.equal(Number(actual.inventory_quantity), Number(expected.inventory_quantity), `第 ${index + 1} 行库存数量`);
++          h.equal(Number(actual.difference_quantity), Number(expected.difference_quantity), `第 ${index + 1} 行差异数量`);
++        });
++        const listed = (await listAllPrewarehouseGroups(api, 1))
++          .find((item) => item.group_id === fixture.groupId);
++        h.assert(listed, 'API 列表仍能查到已实收托盘组');
++        h.equal(Number(listed.actual_quantity_total), 3.5, '列表实际合计已回写');
++        h.assert(listed.actual_quantity_total !== null, '已实收组不应再被识别为待实收');
++      },
++    );
++
++    await h.assertNoUncaught();
++    evidence.finishedAt = new Date().toISOString();
++    evidence.status = 'PASS';
++    evidence.consoleErrors = h.consoleErrors;
++    evidence.exceptions = h.exceptions;
++    h.log('summary', { status: 'PASS', cases: evidence.cases.length });
++  } catch (error) {
++    evidence.finishedAt = new Date().toISOString();
++    evidence.status = 'FAIL';
++    evidence.error = error.message;
++    evidence.consoleErrors = h.consoleErrors;
++    evidence.exceptions = h.exceptions;
++    h.log('summary', { status: 'FAIL', error: error.message });
++    throw error;
++  } finally {
++    await h.disconnect();
++    fs.writeFileSync(
++      path.join(EVIDENCE_DIR, '138-run.json'),
++      `${JSON.stringify(evidence, null, 2)}\n`,
++    );
++  }
++}
++
++main().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/miniprogram/e2e/run.js b/miniprogram/e2e/run.js
+index dcb3c3b..a98f9c7 100644
+--- a/miniprogram/e2e/run.js
++++ b/miniprogram/e2e/run.js
+@@ -172,11 +172,11 @@ async function main() {
+       );
+ 
+       const roles = [
+-        { name: RECEIVER, canReceive: true, outbound: false, scan: true, status: true },
+-        { name: OUTBOUND, canReceive: false, outbound: true, scan: false, status: true },
+-        { name: MANAGER, canReceive: true, outbound: true, scan: true, status: true },
+-        { name: ADMIN, canReceive: true, outbound: true, scan: true, status: true },
+-        { name: VIEWER, canReceive: false, outbound: false, scan: false, status: true },
++        { name: RECEIVER, canReceive: true, outbound: false, scan: true, status: true, prewarehouse: true },
++        { name: OUTBOUND, canReceive: false, outbound: true, scan: false, status: true, prewarehouse: false },
++        { name: MANAGER, canReceive: true, outbound: true, scan: true, status: true, prewarehouse: true },
++        { name: ADMIN, canReceive: true, outbound: true, scan: true, status: true, prewarehouse: true },
++        { name: VIEWER, canReceive: false, outbound: false, scan: false, status: true, prewarehouse: false },
+       ];
+       for (const role of roles) {
+         await h.login(role.name, PASSWORD);
+@@ -186,14 +186,20 @@ async function main() {
+         h.equal(data.canInboundScan, role.scan, `${role.name} canInboundScan`);
+         h.equal(data.canOutbound, role.outbound, `${role.name} canOutbound`);
+         h.equal(data.canTicketStatus, role.status, `${role.name} canTicketStatus`);
++        h.equal(data.canPrewarehouseReceipt, role.prewarehouse, `${role.name} canPrewarehouseReceipt`);
+         h.equal(
+           (await page.$$('.work-card')).length,
+-          Number(role.scan) + Number(role.status) + Number(role.outbound),
++          Number(role.scan) + Number(role.status) + Number(role.outbound) + Number(role.prewarehouse),
+           `${role.name} 首页作业卡数量`,
+         );
+         h.equal((await page.$$('.scan-card')).length, role.scan ? 1 : 0, `${role.name} 入库扫描卡数量`);
+         h.equal((await page.$$('.status-card')).length, role.status ? 1 : 0, `${role.name} 票货状态卡数量`);
+         h.equal((await page.$$('.outbound-card')).length, role.outbound ? 1 : 0, `${role.name} 出库卡数量`);
++        h.equal(
++          (await page.$$('.prewarehouse-card')).length,
++          role.prewarehouse ? 1 : 0,
++          `${role.name} 前置仓现场实收卡数量`,
++        );
+         const functions = data.session?.user?.allowed_functions || [];
+         if (Array.isArray(data.session?.user?.allowed_functions)) {
+           h.equal(functions.includes('shipyard_receive'), role.canReceive, `${role.name} 收货功能位与权限`);
+diff --git a/miniprogram/e2e/run.ps1 b/miniprogram/e2e/run.ps1
+index ddba525..803f2d5 100644
+--- a/miniprogram/e2e/run.ps1
++++ b/miniprogram/e2e/run.ps1
+@@ -37,6 +37,10 @@ UNION ALL SELECT 'shipyard_outbound_confirmations=' || count(*) FROM shipyard_ou
+ UNION ALL SELECT 'shipyard_outbound_exception_pallets=' || count(*) FROM shipyard_outbound_exception_pallets
+ UNION ALL SELECT 'shipyard_outbound_loading_confirmations=' || count(*) FROM shipyard_outbound_loading_confirmations
+ UNION ALL SELECT 'shipyard_outbound_handovers=' || count(*) FROM shipyard_outbound_handovers
++UNION ALL SELECT 'shipyard_prewarehouse_imports=' || count(*) FROM shipyard_prewarehouse_imports
++UNION ALL SELECT 'shipyard_prewarehouse_pallet_groups=' || count(*) FROM shipyard_prewarehouse_pallet_groups
++UNION ALL SELECT 'shipyard_prewarehouse_items=' || count(*) FROM shipyard_prewarehouse_items
++UNION ALL SELECT 'shipyard_prewarehouse_receipts=' || count(*) FROM shipyard_prewarehouse_receipts
+ ORDER BY 1;
+ "@
+   $output = & docker exec $DbContainer psql -U sentry -d $DbName -Atc $sql
+diff --git a/miniprogram/package-lock.json b/miniprogram/package-lock.json
+index b67913d..b54992c 100644
+--- a/miniprogram/package-lock.json
++++ b/miniprogram/package-lock.json
+@@ -8,7 +8,8 @@
+       "name": "sentry-shipyard-miniprogram",
+       "version": "0.1.0",
+       "devDependencies": {
+-        "miniprogram-automator": "0.13.0"
++        "miniprogram-automator": "0.13.0",
++        "pngjs": "3.4.0"
+       }
+     },
+     "node_modules/@jimp/bmp": {
+diff --git a/miniprogram/package.json b/miniprogram/package.json
+index 4a7b038..40eaf9f 100644
+--- a/miniprogram/package.json
++++ b/miniprogram/package.json
+@@ -8,6 +8,7 @@
+     "e2e:video": "powershell -NoProfile -ExecutionPolicy Bypass -File e2e/record.ps1"
+   },
+   "devDependencies": {
+-    "miniprogram-automator": "0.13.0"
++    "miniprogram-automator": "0.13.0",
++    "pngjs": "3.4.0"
+   }
+ }
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index bb56359..77366ba 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -1,6 +1,9 @@
+ const { request } = require('../../utils/request');
+ const { clearSession, requireSession, saveSession } = require('../../utils/session');
+ const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
++const {
++  hasPrewarehouseReceiptAccess,
++} = require('../../utils/prewarehouse-receipt');
+ 
+ const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
+ const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
+@@ -28,7 +31,14 @@ function resolveWorkPermissions(session) {
+     && pageAllowed
+     && (user.role === 'ADMIN' || canReceive);
+   const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
+-  return { canReceive, canOutbound, canInboundScan, canTicketStatus };
++  const canPrewarehouseReceipt = hasPrewarehouseReceiptAccess(session);
++  return {
++    canReceive,
++    canOutbound,
++    canInboundScan,
++    canTicketStatus,
++    canPrewarehouseReceipt,
++  };
+ }
+ 
+ Page({
+@@ -41,6 +51,7 @@ Page({
+     canOutbound: false,
+     canInboundScan: false,
+     canTicketStatus: false,
++    canPrewarehouseReceipt: false,
+   },
+ 
+   onShow() {
+@@ -144,6 +155,21 @@ Page({
+     wx.navigateTo({ url: '/pages/inbound-scan/index' });
+   },
+ 
++  openPrewarehouseReceipt() {
++    if (!this.data.canPrewarehouseReceipt) {
++      wx.showToast({
++        title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
++        icon: 'none',
++      });
++      return;
++    }
++    if (!this.data.warehouseId) {
++      wx.showToast({ title: '请先选择仓库', icon: 'none' });
++      return;
++    }
++    wx.navigateTo({ url: '/pages/prewarehouse-receipt/index' });
++  },
++
+   openTicketStatus() {
+     if (!this.data.canTicketStatus) {
+       wx.showToast({ title: '当前账号没有该查询权限', icon: 'none' });
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index f4b26c6..170b5e0 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -27,7 +27,7 @@
+   </view>
+ 
+   <view class="section-title">现场作业</view>
+-  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus}}">
++  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseReceipt}}">
+     <view class="work-card status-card" wx:if="{{canTicketStatus}}" bindtap="openTicketStatus">
+       <view class="work-kicker">READ ONLY · TICKET STATUS</view>
+       <view class="work-title">票货状态</view>
+@@ -40,6 +40,12 @@
+       <view class="work-desc">逐托登记实际件数、质量与照片，已扫描待确认、尚未入账</view>
+       <view class="work-arrow">→</view>
+     </view>
++    <view class="work-card prewarehouse-card" wx:if="{{canPrewarehouseReceipt}}" bindtap="openPrewarehouseReceipt">
++      <view class="work-kicker">PREWAREHOUSE · MANUAL RECEIPT</view>
++      <view class="work-title">前置仓现场实收</view>
++      <view class="work-desc">选择待实收托盘组，逐条填写实收数量与实际库位</view>
++      <view class="work-arrow">→</view>
++    </view>
+     <view class="work-card outbound-card" wx:if="{{canOutbound}}" bindtap="openOutbound">
+       <view class="work-kicker">OUTBOUND</view>
+       <view class="work-title">出库与装车</view>
+@@ -47,7 +53,7 @@
+       <view class="work-arrow">→</view>
+     </view>
+   </view>
+-  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus}}">
++  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt}}">
+     当前账号暂无现场作业权限，请联系主管分配权限。
+   </view>
+ 
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index feac16d..8c4b1e9 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -51,6 +51,16 @@
+   background: linear-gradient(145deg, #214b74, #2f6f9f);
+ }
+ 
++.prewarehouse-card {
++  grid-column: 1 / -1;
++  min-height: 220rpx;
++  background: linear-gradient(145deg, #235849, #337b67);
++}
++
++.prewarehouse-card .work-desc {
++  padding-right: 72rpx;
++}
++
+ .status-card {
+   grid-column: 1 / -1;
+   min-height: 220rpx;
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.js b/miniprogram/pages/prewarehouse-receipt/index.js
+new file mode 100644
+index 0000000..948531c
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-receipt/index.js
+@@ -0,0 +1,374 @@
++const { request } = require('../../utils/request');
++const { requireSession } = require('../../utils/session');
++const { formatQuantity } = require('../../utils/quantity');
++const {
++  buildReceiptPayload,
++  decoratePalletGroup,
++  describeLoadError,
++  describeReceiptError,
++  fetchPendingGroups,
++  filterGroups,
++  hasPrewarehouseReceiptAccess,
++  isReceiptConflict,
++  receiptDetailView,
++  validateReceiptForm,
++} = require('../../utils/prewarehouse-receipt');
++
++const GROUPS_PATH = '/shipyard/prewarehouse/pallet-groups';
++
++function cleanText(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++Page({
++  data: {
++    session: null,
++    warehouseId: '',
++    canUse: false,
++    loading: false,
++    error: '',
++    keyword: '',
++    pendingGroups: [],
++    pendingCount: 0,
++    visibleGroups: [],
++    selectedGroupId: '',
++    detailLoading: false,
++    detailError: '',
++    detail: null,
++    items: [],
++    canSubmit: false,
++    blockedReason: '',
++    actualStorageLocation: '',
++    note: '',
++    locationError: '',
++    formError: '',
++    submitError: '',
++    submitting: false,
++    draftPreserved: false,
++    success: null,
++  },
++
++  onLoad() {
++    const session = requireSession();
++    if (!session) return;
++    const warehouseId = cleanText(session.warehouseId);
++    const canUse = hasPrewarehouseReceiptAccess(session);
++    let error = '';
++    if (!canUse) {
++      error = warehouseId
++        ? '当前账号没有该作业权限'
++        : '请先选择仓库';
++    }
++    this.groupsSeq = 0;
++    this.detailSeq = 0;
++    this.setData({
++      session,
++      warehouseId,
++      canUse,
++      error,
++    });
++  },
++
++  onShow() {
++    if (!this.data.canUse) return;
++    return this.loadGroups();
++  },
++
++  onUnload() {
++    this.groupsSeq = (this.groupsSeq || 0) + 1;
++    this.detailSeq = (this.detailSeq || 0) + 1;
++  },
++
++  async onPullDownRefresh() {
++    if (!this.data.canUse) {
++      if (wx.stopPullDownRefresh) wx.stopPullDownRefresh();
++      return;
++    }
++    try {
++      await this.loadGroups();
++      if (this.data.selectedGroupId && this.data.detail) {
++        await this.loadSelectedGroup({
++          preserveInputs: true,
++          preserveSubmitError: true,
++        });
++      }
++    } finally {
++      if (wx.stopPullDownRefresh) wx.stopPullDownRefresh();
++    }
++  },
++
++  async loadGroups() {
++    if (!this.data.canUse) return;
++    const seq = (this.groupsSeq || 0) + 1;
++    this.groupsSeq = seq;
++    this.setData({ loading: true, error: '' });
++    try {
++      const groups = await fetchPendingGroups(({ limit, offset }) => request({
++        path: `${GROUPS_PATH}?warehouse_id=${encodeURIComponent(this.data.warehouseId)}`
++          + `&limit=${limit}&offset=${offset}`,
++      }));
++      if (seq !== this.groupsSeq) return;
++      const pendingGroups = groups.map(decoratePalletGroup);
++      this.setData({
++        loading: false,
++        error: '',
++        pendingGroups,
++        pendingCount: pendingGroups.length,
++        visibleGroups: filterGroups(pendingGroups, this.data.keyword),
++      });
++    } catch (error) {
++      if (seq !== this.groupsSeq) return;
++      this.setData({
++        loading: false,
++        error: describeLoadError(error, '读取待实收托盘失败'),
++      });
++    }
++  },
++
++  onRetry() {
++    return this.loadGroups();
++  },
++
++  onSearchInput(event) {
++    const keyword = event?.detail?.value || '';
++    this.setData({
++      keyword,
++      visibleGroups: filterGroups(this.data.pendingGroups, keyword),
++    });
++  },
++
++  onSearchClear() {
++    this.setData({
++      keyword: '',
++      visibleGroups: filterGroups(this.data.pendingGroups, ''),
++    });
++  },
++
++  onGroupTap(event) {
++    return this.openGroup(event?.currentTarget?.dataset?.id);
++  },
++
++  async openGroup(groupId) {
++    const id = cleanText(groupId);
++    if (!id) return;
++    this.setData({
++      selectedGroupId: id,
++      detail: null,
++      detailLoading: true,
++      detailError: '',
++      items: [],
++      canSubmit: false,
++      blockedReason: '',
++      actualStorageLocation: '',
++      note: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++      submitting: false,
++      draftPreserved: false,
++      success: null,
++    });
++    await this.loadSelectedGroup({
++      preserveInputs: false,
++      preserveSubmitError: false,
++    });
++  },
++
++  async loadSelectedGroup(options = {}) {
++    const groupId = cleanText(this.data.selectedGroupId);
++    if (!groupId || !this.data.canUse) return;
++    const seq = (this.detailSeq || 0) + 1;
++    this.detailSeq = seq;
++    const patch = {
++      selectedGroupId: groupId,
++      detailLoading: true,
++      detailError: '',
++    };
++    if (!options.preserveSubmitError) patch.submitError = '';
++    if (!options.preserveInputs) {
++      patch.actualStorageLocation = '';
++      patch.note = '';
++    }
++    this.setData(patch);
++    try {
++      const payload = await request({
++        path: `${GROUPS_PATH}/${encodeURIComponent(groupId)}`,
++      });
++      if (seq !== this.detailSeq) return;
++      const view = receiptDetailView(payload);
++      let items = view.items;
++      if (options.preserveInputs) {
++        const previous = new Map(
++          (this.data.items || []).map((item) => [item.item_id, item.actual_quantity]),
++        );
++        items = items.map((item) => (
++          previous.has(item.item_id)
++            ? { ...item, actual_quantity: previous.get(item.item_id) }
++            : item
++        ));
++      }
++      this.setData({
++        detail: view.detail,
++        items,
++        canSubmit: view.canSubmit,
++        blockedReason: view.blockReason,
++        draftPreserved: Boolean(options.preserveInputs),
++        detailLoading: false,
++        detailError: '',
++      });
++    } catch (error) {
++      if (seq !== this.detailSeq) return;
++      this.setData({
++        detailLoading: false,
++        detailError: describeLoadError(error, '读取托盘组明细失败'),
++      });
++    }
++  },
++
++  onDetailRetry() {
++    return this.loadSelectedGroup({
++      preserveInputs: true,
++      preserveSubmitError: true,
++    });
++  },
++
++  onQuantityInput(event) {
++    const index = Number(event?.currentTarget?.dataset?.index);
++    if (!Number.isInteger(index) || index < 0 || index >= this.data.items.length) return;
++    const value = String(event?.detail?.value ?? '');
++    const items = this.data.items.map((item, itemIndex) => (
++      itemIndex === index
++        ? { ...item, actual_quantity: value, error: '' }
++        : item
++    ));
++    this.setData({
++      items,
++      formError: '',
++      submitError: '',
++    });
++  },
++
++  onLocationInput(event) {
++    this.setData({
++      actualStorageLocation: String(event?.detail?.value ?? ''),
++      locationError: '',
++      formError: '',
++      submitError: '',
++    });
++  },
++
++  onNoteInput(event) {
++    this.setData({
++      note: String(event?.detail?.value ?? ''),
++      submitError: '',
++    });
++  },
++
++  async submitReceipt() {
++    if (this.data.submitting || this.data.detailLoading) return;
++    const groupId = cleanText(this.data.selectedGroupId);
++    if (!groupId || !this.data.detail || !this.data.canSubmit) return;
++
++    const validation = validateReceiptForm(
++      this.data.items,
++      this.data.actualStorageLocation,
++    );
++    const itemErrors = new Map(
++      validation.errors
++        .filter((error) => error.field === 'actual_quantity')
++        .map((error) => [error.index, error.message]),
++    );
++    const locationError = validation.errors
++      .find((error) => error.field === 'actual_storage_location')?.message || '';
++    const checkedItems = this.data.items.map((item, index) => ({
++      ...item,
++      error: itemErrors.get(index) || '',
++    }));
++    if (!validation.ok) {
++      this.setData({
++        items: checkedItems,
++        locationError,
++        formError: validation.errors.map((error) => error.message).join('；'),
++        submitError: '',
++      });
++      return;
++    }
++
++    this.setData({
++      items: checkedItems,
++      submitting: true,
++      formError: '',
++      locationError: '',
++      submitError: '',
++    });
++    try {
++      const response = await request({
++        path: `${GROUPS_PATH}/${encodeURIComponent(groupId)}/receipts`,
++        method: 'POST',
++        data: buildReceiptPayload(
++          this.data.items,
++          this.data.actualStorageLocation,
++          this.data.note,
++        ),
++      });
++      const view = receiptDetailView(response);
++      const group = view.detail.pallet_group;
++      const receipt = view.detail.receipt || {};
++      const pendingGroups = this.data.pendingGroups.filter(
++        (item) => item.group_id !== groupId,
++      );
++      this.setData({
++        pendingGroups,
++        pendingCount: pendingGroups.length,
++        visibleGroups: filterGroups(pendingGroups, this.data.keyword),
++        success: {
++          group_id: group.group_id || groupId,
++          ship_no: group.ship_no || '',
++          pallet_no: group.pallet_no || '',
++          actual_storage_location: receipt.actual_storage_location
++            || cleanText(this.data.actualStorageLocation),
++          actual_quantity_total_text: group.actual_quantity_total_text
++            || formatQuantity(group.actual_quantity_total),
++          inventory_quantity_total_text: group.inventory_quantity_total_text || '—',
++          difference_quantity_total_text: group.difference_quantity_total_text || '—',
++        },
++        selectedGroupId: '',
++        detail: null,
++        detailLoading: false,
++        detailError: '',
++        items: [],
++        canSubmit: false,
++        blockedReason: '',
++        actualStorageLocation: '',
++        note: '',
++        locationError: '',
++        formError: '',
++        submitError: '',
++        submitting: false,
++        draftPreserved: false,
++      });
++      await this.loadGroups();
++    } catch (error) {
++      this.setData({
++        submitting: false,
++        submitError: describeReceiptError(error),
++      });
++      if (isReceiptConflict(error) && this.data.selectedGroupId === groupId) {
++        await this.loadSelectedGroup({
++          preserveInputs: true,
++          preserveSubmitError: true,
++        });
++        await this.loadGroups();
++      }
++    }
++  },
++
++  continueAfterSuccess() {
++    this.setData({ success: null });
++  },
++
++  backToHome() {
++    wx.reLaunch({ url: '/pages/home/index' });
++  },
++});
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.json b/miniprogram/pages/prewarehouse-receipt/index.json
+new file mode 100644
+index 0000000..6669fc5
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-receipt/index.json
+@@ -0,0 +1,4 @@
++{
++  "navigationBarTitleText": "前置仓现场实收",
++  "enablePullDownRefresh": true
++}
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.wxml b/miniprogram/pages/prewarehouse-receipt/index.wxml
+new file mode 100644
+index 0000000..afbe00d
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-receipt/index.wxml
+@@ -0,0 +1,188 @@
++<view class="page">
++  <view class="hero">
++    <view class="chip hero-chip">PREWAREHOUSE · MANUAL RECEIPT</view>
++    <view class="hero-title">前置仓现场实收</view>
++    <view class="hero-meta">选择待实收托盘组，逐条手工填写实收数量和实际库位后提交。</view>
++  </view>
++
++  <view wx:if="{{success}}" class="card receipt-success">
++    <view class="row-start">
++      <view class="grow">
++        <view class="title">实收提交成功</view>
++        <view class="subtitle">{{success.ship_no}} · {{success.pallet_no}}</view>
++      </view>
++      <view class="chip chip-success">提交成功</view>
++    </view>
++    <view class="success-location">实际库位：{{success.actual_storage_location}}</view>
++    <view class="grid-3 success-numbers">
++      <view><view class="label">实收合计</view><view class="value">{{success.actual_quantity_total_text}}</view></view>
++      <view><view class="label">库存合计</view><view class="value">{{success.inventory_quantity_total_text}}</view></view>
++      <view><view class="label">差异合计</view><view class="value">{{success.difference_quantity_total_text}}</view></view>
++    </view>
++    <button class="button-secondary" bindtap="continueAfterSuccess">继续查看待实收</button>
++  </view>
++
++  <block wx:if="{{canUse}}">
++    <view wx:if="{{error}}" class="error-panel">
++      <view class="error-text">{{error}}</view>
++      <button class="button-secondary" bindtap="onRetry">重新加载</button>
++    </view>
++
++    <block wx:else>
++      <view class="section-title">待实收托盘</view>
++      <view class="card search-card">
++        <input
++          class="input search-input"
++          value="{{keyword}}"
++          maxlength="120"
++          placeholder="按船号或托盘号筛选"
++          confirm-type="search"
++          bindinput="onSearchInput"
++        />
++        <view wx:if="{{keyword}}" class="search-foot">
++          <view class="clear-link" bindtap="onSearchClear">清除筛选</view>
++        </view>
++      </view>
++
++      <view wx:if="{{loading && !pendingGroups.length}}" class="empty">正在读取待实收托盘…</view>
++      <view wx:elif="{{loading}}" class="load-tip">正在刷新待实收…</view>
++
++      <block wx:if="{{!loading || pendingGroups.length}}">
++        <view wx:if="{{!pendingGroups.length}}" class="empty">
++          当前仓库没有待实收托盘
++        </view>
++        <view wx:elif="{{!visibleGroups.length}}" class="empty">
++          没有匹配的待实收托盘，请调整筛选条件
++        </view>
++        <block wx:else>
++          <view class="summary">
++            待实收 {{pendingCount}} 托
++            <text wx:if="{{keyword}}"> · 筛选匹配 {{visibleGroups.length}} 托</text>
++          </view>
++          <view
++            wx:for="{{visibleGroups}}"
++            wx:key="group_id"
++            class="card group-card {{selectedGroupId === item.group_id ? 'card-active' : ''}}"
++            data-id="{{item.group_id}}"
++            bindtap="onGroupTap"
++          >
++            <view class="row-start">
++              <view class="grow">
++                <view class="title">船号 {{item.ship_no}}</view>
++                <view class="subtitle">托盘号 {{item.pallet_no}}</view>
++              </view>
++              <view class="chip">待实收</view>
++            </view>
++            <view class="grid-2 group-numbers">
++              <view>
++                <view class="label">物资条数</view>
++                <view class="value">{{item.item_count}} 条</view>
++              </view>
++              <view>
++                <view class="label">清单数量合计</view>
++                <view class="value">{{item.listed_quantity_total_text}}</view>
++              </view>
++            </view>
++            <view class="group-open">查看明细并填写实收 →</view>
++          </view>
++        </block>
++      </block>
++
++      <view wx:if="{{!pendingGroups.length && !loading}}" class="empty-actions">
++        <button class="button-secondary" bindtap="backToHome">返回首页</button>
++      </view>
++
++      <block wx:if="{{selectedGroupId}}">
++        <view class="section-title">托盘组明细</view>
++        <view wx:if="{{detailLoading}}" class="empty">正在读取托盘组明细…</view>
++        <view wx:elif="{{detailError}}" class="error-panel">
++          <view class="error-text">{{detailError}}</view>
++          <button class="button-secondary" bindtap="onDetailRetry">重新加载明细</button>
++        </view>
++        <block wx:elif="{{detail}}">
++          <view class="card detail-head">
++            <view class="title">船号 {{detail.pallet_group.ship_no}}</view>
++            <view class="subtitle">托盘号 {{detail.pallet_group.pallet_no}} · 清单数量合计 {{detail.pallet_group.listed_quantity_total_text}}</view>
++          </view>
++          <view wx:if="{{blockedReason}}" class="notice">
++            {{blockedReason}}<text wx:if="{{detail.receipt}}"> · 实际库位：{{detail.receipt.actual_storage_location}}</text>
++          </view>
++
++          <view
++            wx:for="{{items}}"
++            wx:key="item_id"
++            class="card item-card"
++          >
++            <view class="item-heading">
++              <view class="grow">
++                <view class="item-name">{{index + 1}}. {{item.item_name}}</view>
++                <view class="muted">单位：{{item.unit || '—'}} · 清单数量：{{item.listed_quantity_text}}</view>
++                <view class="muted item-id">明细ID：{{item.item_id}}</view>
++              </view>
++            </view>
++            <view class="field">
++              <view class="label">实收数量</view>
++              <input
++                wx:if="{{canSubmit || item.actual_quantity !== ''}}"
++                class="input quantity-input"
++                type="digit"
++                value="{{item.actual_quantity}}"
++                data-index="{{index}}"
++                placeholder="必填，可填 0 或小数"
++                disabled="{{!canSubmit || submitting}}"
++                bindinput="onQuantityInput"
++              />
++              <view wx:else class="read-only-value">实收数量：{{item.actual_quantity_text}}</view>
++              <view wx:if="{{item.error}}" class="error-text field-error">{{item.error}}</view>
++            </view>
++          </view>
++
++          <block wx:if="{{canSubmit || draftPreserved}}">
++            <view class="card receipt-form">
++              <view class="field">
++                <view class="label">实际库位（必填）</view>
++                <input
++                  class="input location-input"
++                  value="{{actualStorageLocation}}"
++                  maxlength="500"
++                  placeholder="手工填写实际存放库位"
++                  disabled="{{!canSubmit || submitting}}"
++                  bindinput="onLocationInput"
++                />
++                <view class="subtitle">请按现场实际存放位置填写；同一库位可登记多托。</view>
++                <view wx:if="{{locationError}}" class="error-text field-error">{{locationError}}</view>
++              </view>
++              <view class="field">
++                <view class="label">备注（可选）</view>
++                <textarea
++                  class="textarea note-input"
++                  value="{{note}}"
++                  maxlength="500"
++                  placeholder="可填写现场情况说明"
++                  disabled="{{!canSubmit || submitting}}"
++                  bindinput="onNoteInput"
++                />
++              </view>
++              <view wx:if="{{formError}}" class="notice">{{formError}}</view>
++              <view wx:if="{{submitError}}" class="notice submit-error">{{submitError}}</view>
++              <button
++                wx:if="{{canSubmit}}"
++                class="button-primary"
++                loading="{{submitting}}"
++                disabled="{{submitting}}"
++                bindtap="submitReceipt"
++              >{{submitting ? '正在提交整组实收…' : '提交整组实收'}}</button>
++            </view>
++          </block>
++          <view wx:elif="{{submitError}}" class="notice submit-error">{{submitError}}</view>
++        </block>
++      </block>
++    </block>
++  </block>
++
++  <view wx:elif="{{error}}" class="card no-access">
++    <view class="title">{{error}}</view>
++    <view class="subtitle">请从首页“现场作业”进入；仓库和页面权限以服务端校验为准。</view>
++    <button class="button-secondary" bindtap="backToHome">返回首页</button>
++  </view>
++</view>
+diff --git a/miniprogram/pages/prewarehouse-receipt/index.wxss b/miniprogram/pages/prewarehouse-receipt/index.wxss
+new file mode 100644
+index 0000000..4a4d742
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-receipt/index.wxss
+@@ -0,0 +1,115 @@
++.hero-chip {
++  color: #eaf5f1;
++  background: rgba(255, 255, 255, 0.14);
++}
++
++.search-card {
++  margin-bottom: 24rpx;
++}
++
++.search-foot {
++  margin-top: 16rpx;
++  text-align: right;
++}
++
++.clear-link {
++  display: inline-block;
++  padding: 6rpx 2rpx;
++  color: #1f5d89;
++  font-size: 24rpx;
++}
++
++.summary {
++  margin: 4rpx 4rpx 16rpx;
++  color: #68788a;
++  font-size: 24rpx;
++}
++
++.group-card {
++  margin-top: 18rpx;
++}
++
++.group-numbers {
++  margin-top: 24rpx;
++}
++
++.group-open {
++  margin-top: 22rpx;
++  color: #1f5d89;
++  font-size: 24rpx;
++  text-align: right;
++}
++
++.load-tip {
++  padding: 12rpx 0;
++  color: #7b8a99;
++  font-size: 24rpx;
++  text-align: center;
++}
++
++.detail-head {
++  margin-top: 8rpx;
++}
++
++.item-card {
++  margin-top: 16rpx;
++}
++
++.item-name {
++  font-size: 30rpx;
++  font-weight: 700;
++  line-height: 1.45;
++}
++
++.item-id {
++  margin-top: 4rpx;
++  word-break: break-all;
++}
++
++.item-heading {
++  display: flex;
++  gap: 18rpx;
++}
++
++.read-only-value {
++  margin-top: 12rpx;
++  padding: 20rpx 22rpx;
++  border-radius: 14rpx;
++  color: #4d6072;
++  background: #f1f5f8;
++}
++
++.receipt-form {
++  margin-top: 20rpx;
++}
++
++.field-error {
++  margin-top: 10rpx;
++}
++
++.submit-error {
++  margin-top: 18rpx;
++}
++
++.receipt-success {
++  border-color: #9bcbb3;
++  background: #f7fcf9;
++}
++
++.success-location {
++  margin-top: 22rpx;
++  font-size: 30rpx;
++  font-weight: 700;
++}
++
++.success-numbers {
++  margin-top: 20rpx;
++}
++
++.empty-actions {
++  margin-top: 12rpx;
++}
++
++.no-access {
++  margin-top: 30rpx;
++}
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+index 6cb4712..f177a85 100644
+--- a/miniprogram/tests/home.test.js
++++ b/miniprogram/tests/home.test.js
+@@ -123,15 +123,73 @@ test('the home template gates each card and shows the fallback sentence', () =>
+   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
+   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
+   assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
+-  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus}}"'));
++  assert.ok(template.includes('wx:if="{{canPrewarehouseReceipt}}"'));
++  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt}}"'));
+   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
+   assert.equal(
+     (template.match(/class="work-card /g) || []).length,
+-    3,
+-    '首页仅保留票货状态、入库扫描与出库三张现场作业卡',
++    4,
++    '首页保留原三张现场作业卡并新增前置仓现场实收卡',
+   );
+ });
+ 
++test('the prewarehouse receipt entry checks role, inbound page grant and warehouse', () => {
++  for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
++    const page = loadHome({
++      user: { role, allowed_functions: ['shipyard_receive'], allowed_pages: ['inbound'] },
++      warehouseId: 1,
++    });
++    assert.equal(page.data.canPrewarehouseReceipt, true, role);
++    page.openPrewarehouseReceipt();
++    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
++  }
++
++  const noPage = loadHome({
++    user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
++    warehouseId: 1,
++  });
++  assert.equal(noPage.data.canPrewarehouseReceipt, false);
++  noPage.openPrewarehouseReceipt();
++  assert.equal(toasts[0].title, '当前账号没有该作业权限');
++  assert.equal(navigations.length, 0);
++
++  const noWarehouse = loadHome({
++    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
++    warehouseId: null,
++  });
++  assert.equal(noWarehouse.data.canPrewarehouseReceipt, false);
++  noWarehouse.openPrewarehouseReceipt();
++  assert.equal(toasts[0].title, '请先选择仓库');
++  assert.equal(navigations.length, 0);
++
++  const viewer = loadHome({
++    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
++    warehouseId: 1,
++  });
++  assert.equal(viewer.data.canPrewarehouseReceipt, false);
++  viewer.openPrewarehouseReceipt();
++  assert.equal(navigations.length, 0);
++
++  const outbound = loadHome({
++    user: { role: 'OUTBOUND', allowed_pages: ['inbound'] },
++    warehouseId: 1,
++  });
++  assert.equal(outbound.data.canPrewarehouseReceipt, false);
++});
++
++test('home hides the prewarehouse entry when /auth/me lacks the inbound page grant', async () => {
++  const page = loadHome({
++    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
++    warehouseId: 1,
++  }, (options) => {
++    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
++    return { warehouses: [] };
++  });
++  assert.equal(page.data.canPrewarehouseReceipt, true);
++  await new Promise((resolve) => setTimeout(resolve, 0));
++  assert.equal(page.data.canPrewarehouseReceipt, false);
++});
++
+ test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
+   const denied = loadHome({
+     user: {
+diff --git a/miniprogram/tests/prewarehouse-receipt.test.js b/miniprogram/tests/prewarehouse-receipt.test.js
+new file mode 100644
+index 0000000..d2b4fa1
+--- /dev/null
++++ b/miniprogram/tests/prewarehouse-receipt.test.js
+@@ -0,0 +1,529 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const {
++  buildReceiptPayload,
++  describeReceiptError,
++  fetchPendingGroups,
++  filterGroups,
++  hasPrewarehouseReceiptAccess,
++  isPendingGroup,
++  isReceiptConflict,
++  receiptDetailView,
++  validateReceiptForm,
++} = require('../utils/prewarehouse-receipt');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const SESSION = {
++  warehouseId: 1,
++  user: {
++    role: 'RECEIVER',
++    allowed_pages: ['dashboard', 'inbound'],
++  },
++};
++
++function group(id, overrides = {}) {
++  return {
++    group_id: id,
++    ship_no: 'H-138-ALPHA',
++    pallet_no: `P-138-${id}`,
++    item_count: 2,
++    listed_quantity_total: '10.0000',
++    actual_quantity_total: null,
++    inventory_quantity_total: null,
++    difference_quantity_total: null,
++    ...overrides,
++  };
++}
++
++function detail(id, { received = false, outbound = '0.0000' } = {}) {
++  const actualA = received ? '3.5000' : null;
++  const actualB = received ? '0.0000' : null;
++  const items = [
++    {
++      item_id: `${id}-item-a`,
++      item_name: '现场物资甲',
++      unit: '件',
++      listed_quantity: '4.0000',
++      actual_quantity: actualA,
++      outbound_quantity: outbound,
++      inventory_quantity: received ? '3.5000' : null,
++      difference_quantity: received ? '0.5000' : null,
++    },
++    {
++      item_id: `${id}-item-b`,
++      item_name: '现场物资乙',
++      unit: '件',
++      listed_quantity: '6.0000',
++      actual_quantity: actualB,
++      outbound_quantity: '0.0000',
++      inventory_quantity: received ? '0.0000' : null,
++      difference_quantity: received ? '6.0000' : null,
++    },
++  ];
++  return {
++    pallet_group: group(id, received ? {
++      actual_quantity_total: '3.5000',
++      inventory_quantity_total: '3.5000',
++      difference_quantity_total: '6.5000',
++    } : {}),
++    items,
++    receipt: received ? {
++      receipt_id: `${id}-receipt`,
++      group_id: id,
++      actual_storage_location: 'M138-LOC-01',
++      received_by: 'demo_shipyard_receiver',
++      note: '现场实收',
++    } : null,
++  };
++}
++
++function requestError(statusCode, code, message, extra = {}) {
++  const error = new Error(message);
++  error.statusCode = statusCode;
++  error.code = code;
++  error.response = {
++    statusCode,
++    data: { error: code, message, ...extra },
++  };
++  return error;
++}
++
++function setupPage(handler) {
++  const calls = [];
++  installMock('utils/session.js', {
++    requireSession: () => SESSION,
++  });
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return handler(options, calls);
++    },
++  });
++  const relaunched = [];
++  global.wx = {
++    reLaunch: (options) => relaunched.push(options),
++    stopPullDownRefresh: () => {},
++  };
++  const page = instantiate(loadPage('pages/prewarehouse-receipt/index.js'));
++  page.onLoad();
++  return { page, calls, relaunched };
++}
++
++function queryOffset(requestPath) {
++  return Number(new URL(`http://localhost${requestPath}`).searchParams.get('offset'));
++}
++
++function fillForm(page) {
++  page.onQuantityInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '0' } });
++  page.onQuantityInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '3.5' } });
++  page.onLocationInput({ detail: { value: '  A-01  ' } });
++  page.onNoteInput({ detail: { value: '  现场备注  ' } });
++}
++
++test('prewarehouse receipt access requires warehouse, allowed role and inbound page grant', () => {
++  for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
++    assert.equal(hasPrewarehouseReceiptAccess({
++      warehouseId: 1,
++      user: { role, allowed_pages: ['inbound'] },
++    }), true, role);
++  }
++  assert.equal(hasPrewarehouseReceiptAccess({
++    warehouseId: 1,
++    user: { role: 'ADMIN' },
++  }), true);
++  assert.equal(hasPrewarehouseReceiptAccess({
++    warehouseId: 1,
++    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
++  }), false);
++  assert.equal(hasPrewarehouseReceiptAccess({
++    warehouseId: 1,
++    user: { role: 'OUTBOUND', allowed_pages: ['inbound'] },
++  }), false);
++  assert.equal(hasPrewarehouseReceiptAccess({
++    warehouseId: 1,
++    user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
++  }), false);
++  assert.equal(hasPrewarehouseReceiptAccess({
++    warehouseId: null,
++    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
++  }), false);
++});
++
++test('pending groups are detected by actual_quantity_total === null after all pages load', async () => {
++  assert.equal(isPendingGroup(group('g1', { actual_quantity_total: null })), true);
++  assert.equal(isPendingGroup(group('g2', { actual_quantity_total: '0.0000' })), false);
++
++  const all = Array.from({ length: 401 }, (_, index) => group(
++    `g${index}`,
++    index === 199 || index === 400
++      ? {}
++      : { actual_quantity_total: '1.0000' },
++  ));
++  const calls = [];
++  const pending = await fetchPendingGroups(async ({ limit, offset }) => {
++    calls.push({ limit, offset });
++    return {
++      pallet_groups: all.slice(offset, offset + limit),
++      total: all.length,
++      limit,
++      offset,
++    };
++  });
++  assert.deepEqual(calls, [
++    { limit: 200, offset: 0 },
++    { limit: 200, offset: 200 },
++    { limit: 200, offset: 400 },
++  ]);
++  assert.deepEqual(pending.map((item) => item.group_id), ['g199', 'g400']);
++});
++
++test('local filter matches ship number and pallet number without changing source order', () => {
++  const rows = [
++    group('g1', { ship_no: 'H-Alpha', pallet_no: 'P-001' }),
++    group('g2', { ship_no: 'H-Beta', pallet_no: 'P-Alpha-2' }),
++  ];
++  assert.deepEqual(filterGroups(rows, 'ALPHA').map((item) => item.group_id), ['g1', 'g2']);
++  assert.deepEqual(filterGroups(rows, 'p-alpha').map((item) => item.group_id), ['g2']);
++  assert.deepEqual(filterGroups(rows, '  ').map((item) => item.group_id), ['g1', 'g2']);
++  assert.equal(rows.length, 2);
++});
++
++test('receipt validation keeps zero and decimals legal and trims actual location', () => {
++  const items = [
++    { item_id: 'a', actual_quantity: '0' },
++    { item_id: 'b', actual_quantity: '3.50' },
++  ];
++  assert.deepEqual(validateReceiptForm(items, '  A-01  '), { ok: true, errors: [] });
++
++  const missing = validateReceiptForm([
++    { item_id: 'a', actual_quantity: '' },
++    { item_id: 'b', actual_quantity: '   ' },
++  ], '   ');
++  assert.equal(missing.ok, false);
++  assert.deepEqual(
++    missing.errors.map((error) => error.field),
++    ['actual_storage_location', 'actual_quantity', 'actual_quantity'],
++  );
++  assert.match(missing.errors[1].message, /第 1 行/);
++
++  const long = validateReceiptForm(items, 'x'.repeat(256));
++  assert.equal(long.ok, false);
++  assert.equal(long.errors[0].field, 'actual_storage_location');
++  assert.match(long.errors[0].message, /最多 255/);
++
++  const invalid = validateReceiptForm([
++    { item_id: 'a', actual_quantity: 'abc' },
++    { item_id: 'b', actual_quantity: '-1' },
++  ], 'A-01');
++  assert.equal(invalid.ok, false);
++  assert.equal(invalid.errors.length, 2);
++  assert.match(invalid.errors[0].message, /非负数字/);
++});
++
++test('receipt payload covers every detail item exactly once with trimmed strings', () => {
++  const detailItems = detail('g1').items;
++  const first = { ...detailItems[0], actual_quantity: ' 0 ' };
++  const second = { ...detailItems[1], actual_quantity: ' 3.50 ' };
++  const payload = buildReceiptPayload([first, second], '  B-02  ', '  交接待确认  ');
++  assert.deepEqual(payload, {
++    items: [
++      { item_id: detailItems[0].item_id, actual_quantity: '0' },
++      { item_id: detailItems[1].item_id, actual_quantity: '3.50' },
++    ],
++    actual_storage_location: 'B-02',
++    note: '交接待确认',
++  });
++  assert.equal(new Set(payload.items.map((item) => item.item_id)).size, detailItems.length);
++  assert.equal('note' in buildReceiptPayload([first], 'B-02', '   '), false);
++});
++
++test('detail inputs start blank for pending groups and registered groups are read-only', () => {
++  const pending = receiptDetailView(detail('g1'));
++  assert.equal(pending.canSubmit, true);
++  assert.equal(pending.blockReason, '');
++  assert.deepEqual(pending.items.map((item) => item.actual_quantity), ['', '']);
++  assert.deepEqual(pending.items.map((item) => item.listed_quantity_text), ['4', '6']);
++  assert.equal(pending.items[0].actual_quantity_text, '—');
++
++  const received = receiptDetailView(detail('g1', { received: true }));
++  assert.equal(received.canSubmit, false);
++  assert.match(received.blockReason, /已登记实收/);
++  assert.deepEqual(received.items.map((item) => item.actual_quantity_text), ['3.5', '0']);
++  assert.equal(received.detail.receipt.actual_storage_location, 'M138-LOC-01');
++
++  const outbound = receiptDetailView(detail('g1', { outbound: '1.0000' }));
++  assert.equal(outbound.canSubmit, false);
++  assert.match(outbound.blockReason, /累计出库数量/);
++});
++
++test('receipt errors include 422 diagnostics and readable 409, 403 and network messages', () => {
++  const invalid = requestError(422, 'prewarehouse_receipt_invalid', '实收数据校验失败，整批未写入', {
++    diagnostics: [{ message: '实际库位最多 255 个字符' }, { message: '数量精度超限' }],
++  });
++  const invalidText = describeReceiptError(invalid);
++  assert.match(invalidText, /实收数据校验失败/);
++  assert.match(invalidText, /实际库位最多 255 个字符/);
++  assert.match(invalidText, /数量精度超限/);
++  assert.match(describeReceiptError(requestError(409, 'prewarehouse_receipt_already_recorded', 'x')), /已经登记过实收/);
++  assert.match(describeReceiptError(requestError(409, 'prewarehouse_receipt_state_conflict', '状态已变更')), /状态已变更.*刷新/);
++  assert.match(describeReceiptError(requestError(403, 'role_forbidden', 'x')), /没有该仓库的实收权限/);
++  const network = new Error('request:fail');
++  network.statusCode = 0;
++  network.networkError = true;
++  assert.match(describeReceiptError(network), /网络连接失败.*已保留/);
++  assert.equal(isReceiptConflict(invalid), false);
++  assert.equal(isReceiptConflict(requestError(409, 'prewarehouse_receipt_already_recorded', 'x')), true);
++});
++
++test('page loads every page before filtering and searches locally', async () => {
++  const all = Array.from({ length: 201 }, (_, index) => group(
++    `g${index}`,
++    index === 199
++      ? { ship_no: 'H-ALPHA-199', pallet_no: 'P-ALPHA-199' }
++      : index === 200
++        ? { ship_no: 'H-BETA-200', pallet_no: 'P-BETA-200' }
++        : { actual_quantity_total: '1.0000' },
++  ));
++  const { page, calls } = setupPage((options) => {
++    assert.match(options.path, /^\/shipyard\/prewarehouse\/pallet-groups\?/);
++    assert.match(options.path, /limit=200/);
++    const offset = queryOffset(options.path);
++    return {
++      pallet_groups: all.slice(offset, offset + 200),
++      total: all.length,
++      limit: 200,
++      offset,
++    };
++  });
++  await page.onShow();
++  assert.equal(calls.length, 2);
++  assert.equal(page.data.error, '');
++  assert.equal(page.data.loading, false);
++  assert.equal(page.data.pendingCount, 2);
++  assert.deepEqual(page.data.pendingGroups.map((item) => item.group_id), ['g199', 'g200']);
++  assert.equal(page.data.pendingGroups[0].listed_quantity_total_text, '10');
++
++  page.onSearchInput({ detail: { value: 'beta' } });
++  assert.deepEqual(page.data.visibleGroups.map((item) => item.group_id), ['g200']);
++  assert.equal(calls.length, 2);
++  page.onSearchClear();
++  assert.deepEqual(page.data.visibleGroups.map((item) => item.group_id), ['g199', 'g200']);
++});
++
++test('page opens a group with blank inputs, validates locally and posts the whole receipt', async () => {
++  let received = false;
++  const { page, calls } = setupPage((options) => {
++    if (options.method === 'POST') {
++      received = true;
++      return detail('g1', { received: true });
++    }
++    if (options.path === '/shipyard/prewarehouse/pallet-groups/g1') {
++      return detail('g1', { received });
++    }
++    return {
++      pallet_groups: received ? [] : [group('g1')],
++      total: received ? 0 : 1,
++      limit: 200,
++      offset: 0,
++    };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  assert.equal(page.data.detailError, '');
++  assert.equal(page.data.canSubmit, true);
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['', '']);
++  assert.equal(page.data.actualStorageLocation, '');
++  assert.equal(page.data.items[0].listed_quantity_text, '4');
++
++  await page.submitReceipt();
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++  assert.match(page.data.formError, /请填写实际库位/);
++  assert.match(page.data.items[0].error, /第 1 行/);
++  assert.equal(page.data.locationError, '请填写实际库位');
++
++  page.onQuantityInput({ currentTarget: { dataset: { index: 0 } }, detail: { value: '0' } });
++  page.onQuantityInput({ currentTarget: { dataset: { index: 1 } }, detail: { value: '3.5' } });
++  page.onLocationInput({ detail: { value: 'x'.repeat(256) } });
++  await page.submitReceipt();
++  assert.match(page.data.locationError, /最多 255/);
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 0);
++
++  page.onLocationInput({ detail: { value: '  A-01  ' } });
++  page.onNoteInput({ detail: { value: '  现场备注  ' } });
++  await page.submitReceipt();
++  const posts = calls.filter((item) => item.method === 'POST');
++  assert.equal(posts.length, 1);
++  assert.equal(
++    posts[0].path,
++    '/shipyard/prewarehouse/pallet-groups/g1/receipts',
++  );
++  assert.deepEqual(posts[0].data, {
++    items: [
++      { item_id: 'g1-item-a', actual_quantity: '0' },
++      { item_id: 'g1-item-b', actual_quantity: '3.5' },
++    ],
++    actual_storage_location: 'A-01',
++    note: '现场备注',
++  });
++  assert.equal(page.data.success.ship_no, 'H-138-ALPHA');
++  assert.equal(page.data.success.pallet_no, 'P-138-g1');
++  assert.equal(page.data.success.actual_storage_location, 'M138-LOC-01');
++  assert.equal(page.data.success.actual_quantity_total_text, '3.5');
++  assert.equal(page.data.success.difference_quantity_total_text, '6.5');
++  assert.equal(page.data.pendingGroups.some((item) => item.group_id === 'g1'), false);
++  assert.equal(page.data.submitting, false);
++
++  await page.openGroup('g1');
++  assert.equal(page.data.canSubmit, false);
++  assert.match(page.data.blockedReason, /已登记实收/);
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity_text), ['3.5', '0']);
++});
++
++test('page keeps entries and shows diagnostics after a 422 response', async () => {
++  const { page, calls } = setupPage((options) => {
++    if (options.method === 'POST') {
++      throw requestError(422, 'prewarehouse_receipt_invalid', '实收数据校验失败，整批未写入', {
++        diagnostics: [{ message: '实际库位不符合服务端规则' }],
++      });
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
++    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  await page.submitReceipt();
++  assert.equal(page.data.success, null);
++  assert.equal(page.data.submitting, false);
++  assert.match(page.data.submitError, /实收数据校验失败/);
++  assert.match(page.data.submitError, /实际库位不符合服务端规则/);
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
++  assert.equal(page.data.actualStorageLocation, '  A-01  ');
++  assert.equal(page.data.note, '  现场备注  ');
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
++});
++
++test('page does not submit twice while the first request is still pending', async () => {
++  let resolvePost;
++  const postGate = new Promise((resolve) => {
++    resolvePost = resolve;
++  });
++  let received = false;
++  const { page, calls } = setupPage(async (options) => {
++    if (options.method === 'POST') {
++      await postGate;
++      received = true;
++      return detail('g1', { received: true });
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) return detail('g1', { received });
++    return { pallet_groups: received ? [] : [group('g1')], total: received ? 0 : 1, limit: 200, offset: 0 };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  const first = page.submitReceipt();
++  const second = page.submitReceipt();
++  await second;
++  assert.equal(calls.filter((item) => item.method === 'POST').length, 1);
++  resolvePost();
++  await first;
++  assert.equal(page.data.success.ship_no, 'H-138-ALPHA');
++});
++
++test('a 409 refreshes the group and pending list while preserving the failure and entries', async () => {
++  let recorded = false;
++  const { page, calls } = setupPage((options) => {
++    if (options.method === 'POST') {
++      recorded = true;
++      throw requestError(409, 'prewarehouse_receipt_already_recorded', '该托盘组已经登记过实收，不能再次覆盖');
++    }
++    if (options.path.endsWith('/pallet-groups/g1')) {
++      return detail('g1', { received: recorded });
++    }
++    return {
++      pallet_groups: recorded ? [] : [group('g1')],
++      total: recorded ? 0 : 1,
++      limit: 200,
++      offset: 0,
++    };
++  });
++  await page.onShow();
++  await page.openGroup('g1');
++  fillForm(page);
++  await page.submitReceipt();
++  assert.equal(page.data.success, null);
++  assert.equal(page.data.submitting, false);
++  assert.match(page.data.submitError, /已经登记过实收/);
++  assert.match(page.data.blockedReason, /已登记实收/);
++  assert.equal(page.data.canSubmit, false);
++  assert.equal(page.data.draftPreserved, true);
++  assert.equal(page.data.pendingGroups.length, 0);
++  assert.deepEqual(page.data.items.map((item) => item.actual_quantity), ['0', '3.5']);
++  assert.equal(page.data.actualStorageLocation, '  A-01  ');
++  const posts = calls.filter((item) => item.method === 'POST');
++  assert.equal(posts.length, 1);
++  assert.ok(calls.slice(calls.indexOf(posts[0]) + 1).some((item) => !item.method
++    && item.path.endsWith('/pallet-groups/g1')));
++});
++
++test('page blocks direct access without permission and retries a failed list load', async () => {
++  installMock('utils/session.js', {
++    requireSession: () => ({
++      warehouseId: 1,
++      user: { role: 'VIEWER', allowed_pages: ['inbound'] },
++    }),
++  });
++  let requests = 0;
++  installMock('utils/request.js', {
++    request: async () => {
++      requests += 1;
++      return {};
++    },
++  });
++  global.wx = { reLaunch: () => {} };
++  const denied = instantiate(loadPage('pages/prewarehouse-receipt/index.js'));
++  denied.onLoad();
++  assert.equal(denied.data.canUse, false);
++  assert.match(denied.data.error, /没有该作业权限/);
++  await denied.onShow();
++  assert.equal(requests, 0);
++
++  let fail = true;
++  const { page } = setupPage(() => {
++    if (fail) {
++      const error = new Error('request:fail');
++      error.statusCode = 0;
++      error.networkError = true;
++      throw error;
++    }
++    return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
++  });
++  await page.onShow();
++  assert.match(page.data.error, /网络连接失败/);
++  fail = false;
++  await page.onRetry();
++  assert.equal(page.data.error, '');
++  assert.equal(page.data.pendingCount, 1);
++});
++
++test('the prewarehouse receipt page stays manual and never adds scan, OCR or photo calls', () => {
++  const root = path.resolve(__dirname, '..');
++  const js = fs.readFileSync(path.join(root, 'pages/prewarehouse-receipt/index.js'), 'utf8');
++  const wxml = fs.readFileSync(path.join(root, 'pages/prewarehouse-receipt/index.wxml'), 'utf8');
++  assert.ok(wxml.includes('type="digit"'));
++  assert.ok(wxml.includes('实收数量'));
++  assert.ok(wxml.includes('实际库位（必填）'));
++  assert.ok(wxml.includes('清单数量'));
++  assert.ok(wxml.includes('value="{{actualStorageLocation}}"'));
++  assert.equal(js.includes('scanCode'), false);
++  assert.equal(js.includes('chooseMedia'), false);
++  assert.equal(js.includes('uploadFile'), false);
++  assert.equal(wxml.includes('扫一扫'), false);
++  assert.equal(js.includes('OCR'), false);
++});
+diff --git a/miniprogram/tests/structure.test.js b/miniprogram/tests/structure.test.js
+index b62a62a..41edac5 100644
+--- a/miniprogram/tests/structure.test.js
++++ b/miniprogram/tests/structure.test.js
+@@ -25,6 +25,7 @@ test('every declared mini-program page has its four source files', () => {
+ test('the mini-program registers the new inbound scan, status and outbound flows', () => {
+   assert.ok(app.pages.includes('pages/inbound-scan/index'));
+   assert.ok(app.pages.includes('pages/inbound-scan-work/index'));
++  assert.ok(app.pages.includes('pages/prewarehouse-receipt/index'));
+   assert.ok(app.pages.includes('pages/ticket-status/index'));
+   assert.ok(app.pages.includes('pages/outbound/index'));
+   assert.ok(app.pages.includes('pages/outbound/task'));
+@@ -36,13 +37,22 @@ test('only the active page and helper files remain', () => {
+     'pages/home/index',
+     'pages/inbound-scan/index',
+     'pages/inbound-scan-work/index',
++    'pages/prewarehouse-receipt/index',
+     'pages/ticket-status/index',
+     'pages/outbound/index',
+     'pages/outbound/task',
+   ]);
+   assert.deepEqual(
+     fs.readdirSync(path.join(root, 'pages')).sort(),
+-    ['home', 'inbound-scan', 'inbound-scan-work', 'login', 'outbound', 'ticket-status'],
++    [
++      'home',
++      'inbound-scan',
++      'inbound-scan-work',
++      'login',
++      'outbound',
++      'prewarehouse-receipt',
++      'ticket-status',
++    ],
+   );
+   assert.deepEqual(
+     fs.readdirSync(path.join(root, 'utils')).sort(),
+@@ -51,6 +61,7 @@ test('only the active page and helper files remain', () => {
+       'inbound-scan.js',
+       'pallet.js',
+       'payload.js',
++      'prewarehouse-receipt.js',
+       'quantity.js',
+       'request.js',
+       'session.js',
+diff --git a/miniprogram/utils/prewarehouse-receipt.js b/miniprogram/utils/prewarehouse-receipt.js
+new file mode 100644
+index 0000000..cc13cb5
+--- /dev/null
++++ b/miniprogram/utils/prewarehouse-receipt.js
+@@ -0,0 +1,233 @@
++const { formatQuantity } = require('./quantity');
++
++const RECEIPT_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'RECEIVER'];
++const PAGE_LIMIT = 200;
++const QUANTITY_PATTERN = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
++
++function text(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function hasInboundPagePermission(user) {
++  return !Array.isArray(user?.allowed_pages)
++    || user.allowed_pages.includes('inbound');
++}
++
++function hasPrewarehouseReceiptAccess(session) {
++  const user = session?.user;
++  return Boolean(session?.warehouseId)
++    && Boolean(user)
++    && RECEIPT_ROLES.includes(user.role)
++    && hasInboundPagePermission(user);
++}
++
++function isPendingGroup(group) {
++  return Boolean(group) && group.actual_quantity_total === null;
++}
++
++function filterGroups(groups, keyword) {
++  const query = text(keyword).toLowerCase();
++  if (!query) return Array.isArray(groups) ? groups.slice() : [];
++  return (Array.isArray(groups) ? groups : []).filter((group) => (
++    text(group.ship_no).toLowerCase().includes(query)
++    || text(group.pallet_no).toLowerCase().includes(query)
++  ));
++}
++
++// Read every page from the server before removing received groups locally.
++async function fetchPendingGroups(loadPage, { pageSize = PAGE_LIMIT } = {}) {
++  const all = [];
++  let offset = 0;
++  while (true) {
++    const payload = await loadPage({ limit: pageSize, offset });
++    const pageGroups = Array.isArray(payload?.pallet_groups)
++      ? payload.pallet_groups
++      : [];
++    all.push(...pageGroups);
++    offset += pageGroups.length;
++    if (!pageGroups.length) break;
++    const total = Number(payload?.total);
++    if (Number.isFinite(total)) {
++      if (offset >= total) break;
++    } else if (pageGroups.length < pageSize) {
++      break;
++    }
++  }
++  return all.filter(isPendingGroup);
++}
++
++function decoratePalletGroup(group) {
++  return {
++    ...group,
++    listed_quantity_total_text: formatQuantity(group.listed_quantity_total),
++  };
++}
++
++function hasNonZeroDecimal(value) {
++  const raw = text(value);
++  if (!/^-?\d+(?:\.\d+)?$/.test(raw)) return false;
++  return /[1-9]/.test(raw);
++}
++
++function receiptBlockReason(detail) {
++  const group = detail?.pallet_group;
++  if (!group) return '';
++  const items = Array.isArray(detail.items) ? detail.items : [];
++  if (
++    detail.receipt
++    || group.actual_quantity_total !== null
++    || items.some((item) => text(item.actual_quantity) !== '')
++  ) {
++    return '该托盘组已登记实收，不能再次提交';
++  }
++  if (items.some((item) => hasNonZeroDecimal(item.outbound_quantity))) {
++    return '该托盘组已有累计出库数量，不能登记实收';
++  }
++  if (!items.length) return '该托盘组没有可实收的物资明细';
++  return '';
++}
++
++function receiptDetailView(payload) {
++  const detail = payload || {};
++  const group = detail.pallet_group || {};
++  const blockReason = receiptBlockReason(detail);
++  const items = (Array.isArray(detail.items) ? detail.items : []).map((item) => ({
++    ...item,
++    listed_quantity_text: formatQuantity(item.listed_quantity),
++    actual_quantity_text: formatQuantity(item.actual_quantity),
++    actual_quantity: '',
++    error: '',
++  }));
++  return {
++    detail: {
++      ...detail,
++      receipt: detail.receipt || null,
++      pallet_group: {
++        ...group,
++        listed_quantity_total_text: formatQuantity(group.listed_quantity_total),
++        actual_quantity_total_text: formatQuantity(group.actual_quantity_total),
++        inventory_quantity_total_text: formatQuantity(group.inventory_quantity_total),
++        difference_quantity_total_text: formatQuantity(group.difference_quantity_total),
++      },
++    },
++    items,
++    blockReason,
++    canSubmit: !blockReason,
++  };
++}
++
++function validateReceiptForm(items, actualStorageLocation) {
++  const errors = [];
++  const location = text(actualStorageLocation);
++  if (!location) {
++    errors.push({
++      field: 'actual_storage_location',
++      message: '请填写实际库位',
++    });
++  } else if (Array.from(location).length > 255) {
++    errors.push({
++      field: 'actual_storage_location',
++      message: '实际库位最多 255 个字符',
++    });
++  }
++  const list = Array.isArray(items) ? items : [];
++  if (!list.length) {
++    errors.push({ field: 'items', message: '该托盘组没有可实收的物资明细' });
++  }
++  list.forEach((item, index) => {
++    const raw = text(item.actual_quantity);
++    if (!raw) {
++      errors.push({
++        field: 'actual_quantity',
++        index,
++        message: `第 ${index + 1} 行请填写实收数量`,
++      });
++    } else if (!QUANTITY_PATTERN.test(raw)) {
++      errors.push({
++        field: 'actual_quantity',
++        index,
++        message: `第 ${index + 1} 行实收数量请填写非负数字`,
++      });
++    }
++  });
++  return { ok: errors.length === 0, errors };
++}
++
++function buildReceiptPayload(items, actualStorageLocation, note) {
++  const payload = {
++    items: (Array.isArray(items) ? items : []).map((item) => ({
++      item_id: item.item_id,
++      actual_quantity: text(item.actual_quantity),
++    })),
++    actual_storage_location: text(actualStorageLocation),
++  };
++  const trimmedNote = text(note);
++  if (trimmedNote) payload.note = trimmedNote;
++  return payload;
++}
++
++function isReceiptConflict(error) {
++  const code = error?.code || error?.response?.data?.error || '';
++  return error?.statusCode === 409
++    || code === 'prewarehouse_receipt_already_recorded'
++    || code === 'prewarehouse_receipt_state_conflict';
++}
++
++function describeReceiptError(error) {
++  const payload = error?.response?.data || {};
++  const code = payload.error || error?.code || '';
++  const diagnostics = Array.isArray(payload.diagnostics)
++    ? payload.diagnostics
++    : [];
++  const diagnosticText = diagnostics
++    .map((item) => text(item?.message))
++    .filter(Boolean)
++    .slice(0, 3)
++    .join('；');
++  if (code === 'prewarehouse_receipt_invalid') {
++    const base = text(payload.message) || '实收数据校验失败，整批未写入';
++    return diagnosticText ? `${base}：${diagnosticText}` : base;
++  }
++  if (code === 'prewarehouse_receipt_already_recorded') {
++    return '该托盘组已经登记过实收，不能再次覆盖';
++  }
++  if (code === 'prewarehouse_receipt_state_conflict') {
++    const base = text(payload.message) || '该托盘组状态已变化，不能登记实收';
++    return `${base}，请刷新后重试`;
++  }
++  if (error?.statusCode === 403 || code === 'role_forbidden') {
++    return '当前账号没有该仓库的实收权限';
++  }
++  if (error?.networkError || error?.statusCode === 0) {
++    return '网络连接失败，请检查网络后重试，已填写内容已保留';
++  }
++  return text(payload.message) || text(error?.message) || '提交失败，请稍后重试';
++}
++
++function describeLoadError(error, fallback = '读取失败，请稍后重试') {
++  if (error?.statusCode === 403) return '当前账号没有该仓库的实收权限';
++  if (error?.networkError || error?.statusCode === 0) {
++    return '网络连接失败，请检查网络后重试';
++  }
++  return text(error?.response?.data?.message)
++    || text(error?.message)
++    || fallback;
++}
++
++module.exports = {
++  PAGE_LIMIT,
++  RECEIPT_ROLES,
++  buildReceiptPayload,
++  decoratePalletGroup,
++  describeLoadError,
++  describeReceiptError,
++  fetchPendingGroups,
++  filterGroups,
++  hasPrewarehouseReceiptAccess,
++  isPendingGroup,
++  isReceiptConflict,
++  receiptBlockReason,
++  receiptDetailView,
++  validateReceiptForm,
++};

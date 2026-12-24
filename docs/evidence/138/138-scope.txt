@@ -1,0 +1,39 @@
+M138 前置仓现场手工实收 — 改动范围
+commit=eba81e8
+
+-- name-status (code commit parent..commit) --
+M	miniprogram/app.json
+M	miniprogram/e2e/README.md
+M	miniprogram/e2e/lib/api.js
+M	miniprogram/e2e/lib/harness.js
+A	miniprogram/e2e/lib/prewarehouse-fixture.js
+A	miniprogram/e2e/prewarehouse-receipt.js
+M	miniprogram/e2e/run.js
+M	miniprogram/e2e/run.ps1
+M	miniprogram/package-lock.json
+M	miniprogram/package.json
+M	miniprogram/pages/home/index.js
+M	miniprogram/pages/home/index.wxml
+M	miniprogram/pages/home/index.wxss
+A	miniprogram/pages/prewarehouse-receipt/index.js
+A	miniprogram/pages/prewarehouse-receipt/index.json
+A	miniprogram/pages/prewarehouse-receipt/index.wxml
+A	miniprogram/pages/prewarehouse-receipt/index.wxss
+M	miniprogram/tests/home.test.js
+A	miniprogram/tests/prewarehouse-receipt.test.js
+M	miniprogram/tests/structure.test.js
+A	miniprogram/utils/prewarehouse-receipt.js
+
+-- paths outside miniprogram/ in code commit --
+none
+
+-- evidence files (separate docs commit) --
+docs/evidence/138/138-diff.patch
+docs/evidence/138/138-e2e.log
+docs/evidence/138/138-json-check.txt
+docs/evidence/138/138-node-check.txt
+docs/evidence/138/138-run.json
+docs/evidence/138/138-run.jsonl
+docs/evidence/138/138-summary.txt
+docs/evidence/138/138-unit.log
+docs/evidence/138/screenshots/m138-prewarehouse-receipt-success.png
