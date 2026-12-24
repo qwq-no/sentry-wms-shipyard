@@ -40,6 +40,7 @@ _GROUP_SUMMARY_SELECT = """
            g.pallet_no,
            g.pallet_description,
            g.storage_location,
+           MAX(r.actual_storage_location) AS actual_storage_location,
            g.created_at,
            COUNT(i.item_id)::int AS item_count,
            COALESCE(SUM(i.listed_quantity), 0) AS listed_quantity_total,
@@ -60,6 +61,7 @@ _GROUP_SUMMARY_SELECT = """
            END AS difference_quantity_total
       FROM shipyard_prewarehouse_pallet_groups g
       JOIN shipyard_prewarehouse_items i ON i.group_id = g.group_id
+      LEFT JOIN shipyard_prewarehouse_receipts r ON r.group_id = g.group_id
 """
 
 _GROUP_LIST_FIELDS = (
@@ -72,6 +74,7 @@ _GROUP_LIST_FIELDS = (
     "inventory_quantity_total",
     "difference_quantity_total",
     "storage_location",
+    "actual_storage_location",
 )
 
 _RECEIPT_QUANTITY_RE = re.compile(
@@ -106,6 +109,7 @@ def _group_totals(row: Any) -> dict[str, Any]:
         "pallet_no": row.pallet_no,
         "pallet_description": row.pallet_description,
         "storage_location": row.storage_location,
+        "actual_storage_location": row.actual_storage_location,
         "item_count": int(row.item_count),
         "listed_quantity_total": _decimal_text(row.listed_quantity_total),
         "actual_quantity_total": _decimal_text(row.actual_quantity_total),
@@ -163,7 +167,7 @@ def _parse_receipt_quantity(value: Any) -> Decimal:
 
 def _normalize_receipt_payload(
     payload: Any,
-) -> tuple[dict[str, Decimal], str | None]:
+) -> tuple[dict[str, Decimal], str | None, str]:
     if not isinstance(payload, dict):
         raise PreWarehouseReceiptValidationError(
             "实收请求体必须是包含 items 的 JSON 对象，整批未写入",
@@ -178,6 +182,39 @@ def _normalize_receipt_payload(
         )
 
     diagnostics: list[dict[str, Any]] = []
+    raw_actual_storage_location = payload.get("actual_storage_location")
+    actual_storage_location: str | None = None
+    if not isinstance(raw_actual_storage_location, str):
+        diagnostics.append(
+            {
+                "code": "INVALID_ACTUAL_STORAGE_LOCATION",
+                "message": "actual_storage_location 必须是必填字符串",
+            }
+        )
+    else:
+        actual_storage_location = raw_actual_storage_location.strip()
+        if not actual_storage_location:
+            diagnostics.append(
+                {
+                    "code": "INVALID_ACTUAL_STORAGE_LOCATION",
+                    "message": "actual_storage_location 不能为空或纯空白",
+                }
+            )
+        elif len(actual_storage_location) > 255:
+            diagnostics.append(
+                {
+                    "code": "INVALID_ACTUAL_STORAGE_LOCATION",
+                    "message": "actual_storage_location 最多 255 个字符",
+                }
+            )
+        elif "\x00" in actual_storage_location:
+            diagnostics.append(
+                {
+                    "code": "INVALID_ACTUAL_STORAGE_LOCATION",
+                    "message": "actual_storage_location 不能包含 NUL 字符",
+                }
+            )
+
     raw_items = payload.get("items")
     if not isinstance(raw_items, list):
         diagnostics.append(
@@ -265,7 +302,8 @@ def _normalize_receipt_payload(
             "实收数据校验失败，整批未写入",
             {"diagnostics": diagnostics},
         )
-    return quantities, note
+    assert actual_storage_location is not None
+    return quantities, note, actual_storage_location
 
 
 def _receipt_payload(row: Any) -> dict[str, Any] | None:
@@ -278,6 +316,7 @@ def _receipt_payload(row: Any) -> dict[str, Any] | None:
         "received_by": row.received_by,
         "received_at": _iso(row.received_at),
         "note": row.note,
+        "actual_storage_location": row.actual_storage_location,
     }
 
 
@@ -558,29 +597,39 @@ def list_prewarehouse_pallets(
     warehouse_id: int,
     limit: int = 100,
     offset: int = 0,
+    actual_storage_location: str | None = None,
 ) -> dict[str, Any]:
+    filters = ["g.warehouse_id = :warehouse_id"]
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    location_filter = (actual_storage_location or "").strip()
+    if location_filter:
+        filters.append("r.actual_storage_location = :actual_storage_location")
+        params["actual_storage_location"] = location_filter
+    where_clause = " AND ".join(filters)
     total = db.execute(
         text(
-            """
+            f"""
             SELECT COUNT(*)::int AS total
-              FROM shipyard_prewarehouse_pallet_groups
-             WHERE warehouse_id = :warehouse_id
+              FROM shipyard_prewarehouse_pallet_groups g
+              LEFT JOIN shipyard_prewarehouse_receipts r
+                ON r.group_id = g.group_id
+             WHERE {where_clause}
             """
         ),
-        {"warehouse_id": warehouse_id},
+        params,
     ).scalar_one()
     rows = db.execute(
         text(
             _GROUP_SUMMARY_SELECT
-            + """
-             WHERE g.warehouse_id = :warehouse_id
+            + f"""
+             WHERE {where_clause}
              GROUP BY g.group_id
              ORDER BY g.created_at, g.ship_no, g.pallet_no, g.group_id
              LIMIT :limit OFFSET :offset
             """
         ),
         {
-            "warehouse_id": warehouse_id,
+            **params,
             "limit": limit,
             "offset": offset,
         },
@@ -594,6 +643,79 @@ def list_prewarehouse_pallets(
         "total": int(total),
         "limit": limit,
         "offset": offset,
+    }
+
+
+def list_prewarehouse_storage_locations(
+    db,
+    *,
+    warehouse_id: int,
+) -> dict[str, Any]:
+    """Return received pallet groups aggregated by their actual location."""
+
+    rows = db.execute(
+        text(
+            """
+            WITH group_totals AS (
+                SELECT g.group_id,
+                       r.actual_storage_location,
+                       COUNT(i.item_id)::int AS item_count,
+                       CASE
+                           WHEN COUNT(i.actual_quantity) = COUNT(i.item_id)
+                            AND COUNT(i.inventory_quantity) = COUNT(i.item_id)
+                           THEN SUM(i.actual_quantity)
+                       END AS actual_quantity_total,
+                       CASE
+                           WHEN COUNT(i.actual_quantity) = COUNT(i.item_id)
+                            AND COUNT(i.inventory_quantity) = COUNT(i.item_id)
+                           THEN SUM(i.inventory_quantity)
+                       END AS inventory_quantity_total,
+                       CASE
+                           WHEN COUNT(i.actual_quantity) = COUNT(i.item_id)
+                            AND COUNT(i.inventory_quantity) = COUNT(i.item_id)
+                           THEN SUM(i.listed_quantity - i.actual_quantity)
+                       END AS difference_quantity_total
+                  FROM shipyard_prewarehouse_receipts r
+                  JOIN shipyard_prewarehouse_pallet_groups g
+                    ON g.group_id = r.group_id
+                  LEFT JOIN shipyard_prewarehouse_items i
+                    ON i.group_id = g.group_id
+                 WHERE r.warehouse_id = :warehouse_id
+                   AND r.actual_storage_location IS NOT NULL
+                 GROUP BY g.group_id, r.actual_storage_location
+            )
+            SELECT actual_storage_location,
+                   COUNT(*)::int AS pallet_count,
+                   COALESCE(SUM(item_count), 0)::int AS item_count,
+                   SUM(actual_quantity_total) AS actual_quantity_total,
+                   SUM(inventory_quantity_total) AS inventory_quantity_total,
+                   SUM(difference_quantity_total) AS difference_quantity_total
+              FROM group_totals
+             GROUP BY actual_storage_location
+             ORDER BY actual_storage_location ASC
+            """
+        ),
+        {"warehouse_id": warehouse_id},
+    ).fetchall()
+    locations = [
+        {
+            "actual_storage_location": row.actual_storage_location,
+            "pallet_count": int(row.pallet_count),
+            "item_count": int(row.item_count),
+            "actual_quantity_total": _decimal_text(row.actual_quantity_total),
+            "inventory_quantity_total": _decimal_text(
+                row.inventory_quantity_total
+            ),
+            "difference_quantity_total": _decimal_text(
+                row.difference_quantity_total
+            ),
+        }
+        for row in rows
+    ]
+    return {
+        "warehouse_id": warehouse_id,
+        "storage_locations": locations,
+        "total": len(locations),
     }
 
 
@@ -663,7 +785,7 @@ def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:
         text(
             """
             SELECT receipt_id, group_id, warehouse_id, received_by,
-                   received_at, note
+                   received_at, note, actual_storage_location
               FROM shipyard_prewarehouse_receipts
              WHERE group_id = :group_id
             """
@@ -732,7 +854,9 @@ def record_prewarehouse_receipt(
 ) -> dict[str, Any]:
     """Record one whole-group actual receipt and return the updated detail."""
 
-    actual_by_id, note = _normalize_receipt_payload(payload)
+    actual_by_id, note, actual_storage_location = _normalize_receipt_payload(
+        payload
+    )
     try:
         group = db.execute(
             text(
@@ -841,11 +965,13 @@ def record_prewarehouse_receipt(
             text(
                 """
                 INSERT INTO shipyard_prewarehouse_receipts
-                    (group_id, warehouse_id, received_by, note)
+                    (group_id, warehouse_id, received_by, note,
+                     actual_storage_location)
                 VALUES
-                    (:group_id, :warehouse_id, :received_by, :note)
+                    (:group_id, :warehouse_id, :received_by, :note,
+                     :actual_storage_location)
                 RETURNING receipt_id, group_id, warehouse_id, received_by,
-                          received_at, note
+                          received_at, note, actual_storage_location
                 """
             ),
             {
@@ -853,6 +979,7 @@ def record_prewarehouse_receipt(
                 "warehouse_id": int(group.warehouse_id),
                 "received_by": received_by,
                 "note": note,
+                "actual_storage_location": actual_storage_location,
             },
         ).fetchone()
 

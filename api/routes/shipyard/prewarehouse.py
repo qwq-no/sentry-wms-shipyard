@@ -17,6 +17,7 @@ from services.shipyard.prewarehouse_service import (
     get_prewarehouse_pallet_group_warehouse_id,
     import_prewarehouse_workbook,
     list_prewarehouse_pallets,
+    list_prewarehouse_storage_locations,
     record_prewarehouse_receipt,
 )
 from utils.uploads import UploadTooLargeError, read_upload_bytes, safe_upload_name
@@ -116,6 +117,29 @@ def get_prewarehouse_pallet_groups():
             warehouse_id=warehouse_id,
             limit=limit,
             offset=offset,
+            actual_storage_location=request.args.get(
+                "actual_storage_location"
+            ),
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/storage-locations")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_storage_locations():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify({"error": "warehouse_id must be an integer"}), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_storage_locations(
+            g.db,
+            warehouse_id=warehouse_id,
         )
     )
 

@@ -34,6 +34,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "115_shipyard_prewarehouse_receipts.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "116_shipyard_prewarehouse_actual_location.sql",
 )
 
 
@@ -123,8 +127,9 @@ def _detail(client, headers, group_id):
     return response.get_json()
 
 
-def _receipt_body(detail, actuals):
+def _receipt_body(detail, actuals, *, actual_storage_location="B133-A-01"):
     return {
+        "actual_storage_location": actual_storage_location,
         "items": [
             {
                 "item_id": item["item_id"],
@@ -252,6 +257,7 @@ def test_receipt_success_updates_read_models_audit_and_leaves_other_group(
         "received_by",
         "received_at",
         "note",
+        "actual_storage_location",
     }
     uuid.UUID(receipt["receipt_id"])
     assert receipt["group_id"] == group_id
@@ -259,6 +265,7 @@ def test_receipt_success_updates_read_models_audit_and_leaves_other_group(
     assert receipt["received_by"] == "admin"
     assert receipt["received_at"]
     assert receipt["note"] == "首托人工清点"
+    assert receipt["actual_storage_location"] == "B133-A-01"
 
     group = recorded["pallet_group"]
     assert group["listed_quantity_total"] == "15.0000"
@@ -442,41 +449,69 @@ def test_missing_duplicate_foreign_and_unknown_items_reject_whole_batch(
     first, second = before["items"]
     first_entry = {"item_id": first["item_id"], "actual_quantity": "8"}
     second_entry = {"item_id": second["item_id"], "actual_quantity": "4"}
+    location = {"actual_storage_location": "B133-A-01"}
     cases = [
         (
-            {"items": []},
+            {**location, "items": []},
             "MISSING_ITEM_IDS",
         ),
         (
-            {"items": [first_entry]},
+            {**location, "items": [first_entry]},
             "MISSING_ITEM_IDS",
         ),
         (
-            {"items": [first_entry, dict(first_entry)]},
+            {**location, "items": [first_entry, dict(first_entry)]},
             "DUPLICATE_ITEM_ID",
         ),
         (
-            {"items": [first_entry, second_entry, {"item_id": str(uuid.uuid4()), "actual_quantity": "1"}]},
+            {
+                **location,
+                "items": [
+                    first_entry,
+                    second_entry,
+                    {"item_id": str(uuid.uuid4()), "actual_quantity": "1"},
+                ],
+            },
             "UNKNOWN_ITEM_IDS",
         ),
         (
-            {"items": [first_entry, second_entry, {"item_id": foreign_item_id, "actual_quantity": "1"}]},
+            {
+                **location,
+                "items": [
+                    first_entry,
+                    second_entry,
+                    {"item_id": foreign_item_id, "actual_quantity": "1"},
+                ],
+            },
             "UNKNOWN_ITEM_IDS",
         ),
         (
-            {"items": "not-a-list"},
+            {**location, "items": "not-a-list"},
             "INVALID_ITEMS",
         ),
         (
-            {"items": [first_entry, second_entry, "not-an-object"]},
+            {
+                **location,
+                "items": [first_entry, second_entry, "not-an-object"],
+            },
             "INVALID_RECEIPT_ITEM",
         ),
         (
-            {"items": [first_entry, {"item_id": "not-a-uuid", "actual_quantity": "1"}]},
+            {
+                **location,
+                "items": [
+                    first_entry,
+                    {"item_id": "not-a-uuid", "actual_quantity": "1"},
+                ],
+            },
             "INVALID_ITEM_ID",
         ),
         (
-            {"items": [first_entry, second_entry], "note": 123},
+            {
+                **location,
+                "items": [first_entry, second_entry],
+                "note": 123,
+            },
             "INVALID_NOTE",
         ),
     ]
@@ -649,7 +684,12 @@ def test_second_receipt_returns_original_receipt_id_without_overwrite(
         client,
         auth_headers,
         group_id,
-        _receipt_body(before, ["1", "2"]) | {"note": "不应覆盖"},
+        _receipt_body(
+            before,
+            ["1", "2"],
+            actual_storage_location="B133-不应覆盖",
+        )
+        | {"note": "不应覆盖"},
     )
     assert second.status_code == 409, second.get_json()
     assert second.get_json() == {
@@ -912,6 +952,7 @@ def test_concurrent_service_calls_allow_only_one_receipt():
         connection.close()
 
     payload = {
+        "actual_storage_location": "B133-并发-01",
         "items": [{"item_id": item_id, "actual_quantity": "7.5000"}],
         "note": "并发只许成功一次",
     }

@@ -28,6 +28,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "115_shipyard_prewarehouse_receipts.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "116_shipyard_prewarehouse_actual_location.sql",
 )
 
 HEADERS = [
@@ -408,6 +412,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
         "inventory_quantity_total",
         "difference_quantity_total",
         "storage_location",
+        "actual_storage_location",
     }
     assert all(set(group) == expected_list_fields for group in body["pallet_groups"])
     groups = {group["pallet_no"]: group for group in body["pallet_groups"]}
@@ -419,12 +424,14 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert first["inventory_quantity_total"] is None
     assert first["difference_quantity_total"] is None
     assert first["storage_location"] == "A-01"
+    assert first["actual_storage_location"] is None
     assert groups["P-002"]["item_count"] == 1
     assert groups["P-002"]["listed_quantity_total"] == "7.0000"
     assert groups["P-002"]["actual_quantity_total"] is None
     assert groups["P-002"]["inventory_quantity_total"] is None
     assert groups["P-002"]["difference_quantity_total"] is None
     assert groups["P-002"]["storage_location"] == "B-02"
+    assert groups["P-002"]["actual_storage_location"] is None
 
     detail_response = client.get(
         f"{GROUPS_URL}/{first['group_id']}",
@@ -442,6 +449,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert group["actual_quantity_total"] is None
     assert group["inventory_quantity_total"] is None
     assert group["difference_quantity_total"] is None
+    assert group["actual_storage_location"] is None
     assert group["source_import"]["file_name"] == "合成交货明细-多托.xlsx"
     assert group["source_import"]["file_sha256"] == hashlib.sha256(content).hexdigest()
     assert group["source_import"]["sheet_name"] == "交货明细"
