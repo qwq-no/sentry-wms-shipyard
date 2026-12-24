@@ -1,0 +1,34 @@
+F141 管理端前置仓到货：只显示应收与实收
+==========================================
+
+结论：完成并验证通过。`/shipyard-prewarehouse` 页面、导航、标题、错误/空态文案统一为“前置仓到货”；列表与托盘组详情只显示应收与实收，不显示、不引用差异、库存、累计出库。只改 admin/** 与 docs/evidence/141/**，0 后端、0 迁移。
+
+一、实现范围
+- 导航、页面标题、ErrorBoundary fallback、列表加载错误与空态文案改为“前置仓到货”；F137 库位总览空态与返回入口同步指向“前置仓到货”。路由、inbound pageKey、默认落地、权限不变，未改旧 ShipyardInventory。
+- 列表：列改为“应收 / 实收合计”，标签“应收”“实收”，删除“差异 / 库存合计”整列；保留工程号（船号）、托盘号、实际库位、物资条数、操作。API 仍返回的 difference/inventory 字段不读取；测试夹具带非零差异/库存值仍不展示。
+- 详情：组摘要只保留定位/条数/应收数量合计/实收数量合计及实收信息；物资明细表只保留图号、物资名称、单位、应收数量、实收数量；F136 不展示来源解析信息的约束保留。
+- 导入提示：无托盘 skipped 行的“清单数量”改“应收数量”；诊断原始行号/工作表提示保留。清理本页不再使用的差异/库存/清单旧 i18n 键，其他页面键未动。
+- E2E 与单测改为中文新口径，并增加非零 difference/inventory 仍隐藏、列表表头、详情摘要与明细等断言；E2E 新截图/JSON 输出到 docs/evidence/141，避免覆写 F136/F137 历史证据。
+
+二、验证数字
+- 定向单测：3 files / 39 tests passed（到货页 15、库位总览 9、导航权限 15；扩展断言，未减少回归）。
+- 全量 npm test：55 files / 539 tests passed（用例数与 F137 持平，断言已更新；0 failed）。
+- npm run build：JS index-BD3LeuIj.js 858863 B；CSS index-Bbp5XSXT.css 46860 B。相对 F137 的 860532 / 46860：JS -1669 B、CSS 0 B。
+- ESLint（改动的 JSX/JS/E2E 共 6 个文件）：EXIT_CODE=0。
+- i18n：zh=3154、en=3154、onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0；较 F137 每语种 -7 个旧业务键。shipyardPrewarehouse 子树旧业务键=0，禁用旧展示词命中=0。
+- 到货页定向 E2E：npx playwright test e2e/prewarehouse-inventory.spec.js → 1 passed (6.3s)。真实导入→列表/通知→详情，断言表头、行值、摘要及无差异/库存/累计出库。
+- F137 库位总览联动 E2E 回归：npx playwright test e2e/prewarehouse-locations.spec.js → 1 passed (5.0s)。空态/返回新标题、两列卡片、URL 筛选、刷新后保持、详情均通过。
+- 排版：1440x900、1280x800 的到货列表与详情均无横向溢出；目视两张到货截图标题/导航为“前置仓到货”，表头仅“应收 / 实收合计”，行内为“应收 10 / 实收 —”，通知为“应收数量 2”，无差异/库存/累计出库字样；详情截图仅应收/实收。见 141-layout-metrics.json 与 6 张本批截图（到货 2 张为关键截图，另有详情 2 张、库位回归 2 张）。
+- 仅重建 admin 容器并更新 8090（API 未重启）；JS/CSS HTTP 200，SHA256 与 dist 一致：
+  JS 2FE1F88DB2B9EEC33FD2AEBBFE94ADBA312A7859A95CFC0A1F8609DE290990FC
+  CSS 216B9E3E73AFC6591C6001B3111C185C7DC47A4AAE69335E93387DE0FF83B8A3
+- 未重跑完整 host E2E；本批执行到货页及 F137 两条定向 E2E。
+
+三、说明与偏差
+- 运行前开发库 pallet_groups=0、receipts=0、distinct_actual_locations=0；运行后 pallet_groups=3、receipts=2、distinct_actual_locations=2、groups_with_receipt=2（到货 E2E 1 个未实收组 + F137 回归 2 个已实收组/2 个库位）。未自行清库或还原；见 141-data-residual.txt。
+- 历史 docs/evidence/136、137 无净改动；本次 E2E 输出目录已改 141。未改后端、迁移、小程序、旧库存看板、STATUS、台账、任务书或契约；未推送。
+- 首次尝试 compose up --build admin 时连带构建 API 因环境依赖下载失败，检查四容器未变更；随后仅 docker compose build admin 成功，再 up -d --no-deps admin 只重建 admin，未重启 API。
+- 没有需要后端配合；后端可继续保留额外字段，本页不读取。
+
+四、证据清单
+141-summary.txt、141-scope.txt、141-diff.patch、141-diff-stat.txt、141-unit-target.log、141-unit.log、141-build.log、141-lint.log、141-i18n.txt、141-e2e-arrivals.log、141-e2e-locations.log、141-layout-metrics.json、141-locations-metrics.json、141-arrivals-1440x900.png、141-arrivals-1280x800.png、141-detail-1440x900.png、141-detail-1280x800.png、141-locations-1440x900.png、141-locations-1280x800.png、141-8090-assets.txt、141-data-residual.txt、141-admin-up.log。

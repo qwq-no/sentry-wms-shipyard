@@ -1,0 +1,22 @@
+F141 管理端前置仓到货：只显示应收与实收（范围核对）
+====================================================
+
+起点：cd557c5（B140 已验收）
+工位：管理端前端 F141；档位 L1；0 后端；0 迁移；无分支。
+
+本批代码改动（仅 admin/**）：
+- admin/src/pages/ShipyardPrewarehouse.jsx
+- admin/src/i18n/zh-CN.json
+- admin/src/i18n/en.json
+- admin/src/test/shipyard-prewarehouse.test.jsx
+- admin/src/test/shipyard-prewarehouse-locations.test.jsx
+- admin/src/test/admin-navigation.test.jsx
+- admin/e2e/prewarehouse-inventory.spec.js
+- admin/e2e/prewarehouse-locations.spec.js
+
+本批证据：docs/evidence/141/**
+本地 ignored 报告：docs/协作/开发/reports/141-F-prewarehouse-arrival-display.md
+
+未改：后端、迁移、小程序、旧 ShipyardInventory 船厂库存看板、STATUS、台账、任务书、契约；未推送。
+接口字段、实收值、异常生成均未改；前端不再展示或引用 difference/inventory 业务字段。
+历史证据 docs/evidence/136/**、docs/evidence/137/** 未改；回归 E2E 的新输出改存 docs/evidence/141/**。

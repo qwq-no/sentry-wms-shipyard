@@ -1,0 +1,779 @@
+diff --git a/admin/e2e/prewarehouse-inventory.spec.js b/admin/e2e/prewarehouse-inventory.spec.js
+index c9ec2b2..9e7e0f8 100644
+--- a/admin/e2e/prewarehouse-inventory.spec.js
++++ b/admin/e2e/prewarehouse-inventory.spec.js
+@@ -10,12 +10,12 @@ import {
+   uniqueTag,
+ } from './inbound-helpers.js';
+ 
+-// F136: import a synthetic delivery-detail workbook through the real admin
+-// modal, find the new pallet group in the list, open its business-only detail
+-// modal and read both back through the API. run.ps1 restores the dev database.
++// F141 (F135/F136 regression): import a synthetic delivery-detail workbook
++// through the real admin modal, then verify the arrival list and its detail
++// show only receivable/received quantities. run.ps1 restores the dev database.
+ const EVIDENCE_DIR = path.resolve(
+   path.dirname(fileURLToPath(import.meta.url)),
+-  '../../docs/evidence/136',
++  '../../docs/evidence/141',
+ );
+ 
+ function groupRow(page, palletNo) {
+@@ -50,7 +50,7 @@ async function layoutMetrics(page, rootSelector) {
+   }, rootSelector);
+ }
+ 
+-test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务详情的托盘组详情', async ({ page }) => {
++test('F141 前置仓到货只显示应收与实收，交货明细导入与托盘组详情回归通过', async ({ page }) => {
+   const api = await createApi('manager');
+   try {
+     const tag = uniqueTag('p136');
+@@ -72,12 +72,20 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+ 
+     await loginAs(page, 'manager');
+     await page
+-      .getByRole('link', { name: '前置仓库存', exact: true })
++      .getByRole('link', { name: '前置仓到货', exact: true })
+       .click();
+     await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+     await expect(
+-      page.getByRole('heading', { name: '前置仓库存', exact: true }),
++      page.getByRole('heading', { name: '前置仓到货', exact: true }),
+     ).toBeVisible();
++    await expect(page.locator('.data-table thead th')).toHaveText([
++      '工程号（船号）',
++      '托盘号',
++      '实际库位',
++      '物资条数',
++      '应收 / 实收合计',
++      '操作',
++    ]);
+ 
+     await page
+       .getByRole('button', { name: '导入交货明细', exact: true })
+@@ -107,17 +115,25 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+     await expect(notice).toContainText(shipNo);
+     await expect(notice).toContainText(skippedDrawingNo);
+     await expect(notice).toContainText(skippedName);
++    await expect(notice).toContainText('应收数量 2');
+     await expect(notice).toContainText('原因 无托盘号');
++    await expect(notice).not.toContainText('清单数量');
++    await expect(notice).not.toContainText('差异');
++    await expect(notice).not.toContainText('库存');
+ 
+     const row = groupRow(page, palletNo);
+     await expect(row).toBeVisible();
+     await expect(row).toContainText(shipNo);
+     await expect(row).toContainText('未实收');
+-    await expect(row).toContainText('清单 10');
++    await expect(row).toContainText('应收 10');
+     await expect(row).toContainText('实收 —');
+-    await expect(row).toContainText('差异 —');
+-    await expect(row).toContainText('库存 —');
++    await expect(row).not.toContainText('差异');
++    await expect(row).not.toContainText('库存');
++    await expect(row).not.toContainText('累计出库');
+     await expect(row).not.toContainText('EXCEL-ORIGIN');
++    await expect(page.locator('.data-table')).not.toContainText('差异');
++    await expect(page.locator('.data-table')).not.toContainText('库存');
++    await expect(page.locator('.data-table')).not.toContainText('累计出库');
+ 
+     const groupsResponse = await api.rawGet(
+       '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=200&offset=0',
+@@ -166,7 +182,7 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+       const listMetrics = await layoutMetrics(page, '.data-table-wrapper');
+       expect(listMetrics.horizontalOverflow, `list ${size.label}`).toBe(false);
+       await page.screenshot({
+-        path: path.join(EVIDENCE_DIR, `136-list-${size.label}.png`),
++        path: path.join(EVIDENCE_DIR, `141-arrivals-${size.label}.png`),
+       });
+       measurements.push({ viewport: size.label, list: listMetrics });
+     }
+@@ -180,6 +196,11 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+     ).toBeVisible();
+     await expect(detailDialog).toContainText(shipNo);
+     await expect(detailDialog).toContainText(palletNo);
++    await expect(detailDialog).toContainText('应收数量合计');
++    await expect(detailDialog).toContainText('实收数量合计');
++    await expect(detailDialog).not.toContainText('差异数量合计');
++    await expect(detailDialog).not.toContainText('库存数量合计');
++    await expect(detailDialog).not.toContainText('累计出库');
+     await expect(detailDialog.getByTestId('prewarehouse-not-received'))
+       .toHaveText('未实收');
+     const itemsTable = detailDialog.getByTestId('prewarehouse-items-table');
+@@ -189,10 +210,8 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+       '图号',
+       '物资名称',
+       '单位',
+-      '清单数量',
++      '应收数量',
+       '实收数量',
+-      '差异数量',
+-      '库存数量',
+     ]);
+     const firstItem = itemsTable.locator('tbody tr').filter({ hasText: firstDrawingNo });
+     await expect(firstItem.locator('td')).toHaveText([
+@@ -201,8 +220,6 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+       '件',
+       '4',
+       '—',
+-      '—',
+-      '—',
+     ]);
+     const secondItem = itemsTable.locator('tbody tr').filter({ hasText: secondDrawingNo });
+     await expect(secondItem.locator('td')).toHaveText([
+@@ -211,8 +228,6 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+       '件',
+       '6',
+       '—',
+-      '—',
+-      '—',
+     ]);
+     await expect(detailDialog).not.toContainText(fileName);
+     await expect(detailDialog).not.toContainText('交货明细');
+@@ -227,12 +242,12 @@ test('F136 前置仓交货明细导入后列表出现，并能打开仅含业务
+       const detailMetrics = await layoutMetrics(page, '.modal');
+       expect(detailMetrics.horizontalOverflow, `detail ${size.label}`).toBe(false);
+       await page.screenshot({
+-        path: path.join(EVIDENCE_DIR, `136-detail-${size.label}.png`),
++        path: path.join(EVIDENCE_DIR, `141-detail-${size.label}.png`),
+       });
+       measurements.push({ viewport: size.label, detail: detailMetrics });
+     }
+     fs.writeFileSync(
+-      path.join(EVIDENCE_DIR, '136-layout-metrics.json'),
++      path.join(EVIDENCE_DIR, '141-layout-metrics.json'),
+       `${JSON.stringify({ source: 'prewarehouse-inventory.spec.js', measurements }, null, 2)}\n`,
+     );
+ 
+diff --git a/admin/e2e/prewarehouse-locations.spec.js b/admin/e2e/prewarehouse-locations.spec.js
+index e6f5ea2..3317d46 100644
+--- a/admin/e2e/prewarehouse-locations.spec.js
++++ b/admin/e2e/prewarehouse-locations.spec.js
+@@ -10,12 +10,12 @@ import {
+   uniqueTag,
+ } from './inbound-helpers.js';
+ 
+-// F137: create two received pallet groups through the public API/UI, then use
+-// the location overview cards to enter the filtered inventory list and open
+-// the existing F136 detail modal.
++// F137/F141 regression: create two received pallet groups through the public
++// API/UI, then use the location overview cards to enter the filtered arrival
++// list and open the existing detail modal.
+ const EVIDENCE_DIR = path.resolve(
+   path.dirname(fileURLToPath(import.meta.url)),
+-  '../../docs/evidence/137',
++  '../../docs/evidence/141',
+ );
+ 
+ async function layoutMetrics(page, rootSelector) {
+@@ -50,7 +50,7 @@ function receiptPayload(detail, location) {
+   };
+ }
+ 
+-test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看详情', async ({ page }) => {
++test('F141 库位总览联动到货页：两列卡片可点，URL 筛选并刷新后仍可看详情', async ({ page }) => {
+   const api = await createApi('manager');
+   try {
+     const tag = uniqueTag('l137');
+@@ -72,7 +72,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看
+     ];
+ 
+     await loginAs(page, 'manager');
+-    await page.getByRole('link', { name: '前置仓库存', exact: true }).click();
++    await page.getByRole('link', { name: '前置仓到货', exact: true }).click();
+     await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+     await page.getByRole('button', { name: '导入交货明细', exact: true }).click();
+     const importDialog = page.getByRole('dialog');
+@@ -149,7 +149,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看
+       page.getByRole('link', { name: '库位总览', exact: true }),
+     ).toHaveClass(/active/);
+     await expect(
+-      page.getByRole('link', { name: '前置仓库存', exact: true }),
++      page.getByRole('link', { name: '前置仓到货', exact: true }),
+     ).not.toHaveClass(/active/);
+ 
+     const locationCards = page.getByTestId('prewarehouse-location-card');
+@@ -194,7 +194,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看
+         twoColumns,
+       });
+       await page.screenshot({
+-        path: path.join(EVIDENCE_DIR, `137-locations-${size.label}.png`),
++        path: path.join(EVIDENCE_DIR, `141-locations-${size.label}.png`),
+       });
+     }
+ 
+@@ -206,7 +206,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看
+     expect(filteredUrl.search).toBe(
+       `?${new URLSearchParams({ actual_storage_location: locationA }).toString()}`,
+     );
+-    await expect(page.getByRole('heading', { name: '前置仓库存', exact: true }))
++    await expect(page.getByRole('heading', { name: '前置仓到货', exact: true }))
+       .toBeVisible();
+     await expect(page.locator('#prewarehouse-actual-location-filter'))
+       .toHaveValue(locationA);
+@@ -234,7 +234,7 @@ test('F137 已实收库位两列卡片可点，URL 筛选进入库存并可看
+       .toHaveValue(locationA);
+ 
+     fs.writeFileSync(
+-      path.join(EVIDENCE_DIR, '137-layout-metrics.json'),
++      path.join(EVIDENCE_DIR, '141-locations-metrics.json'),
+       `${JSON.stringify({
+         source: 'prewarehouse-locations.spec.js',
+         measurements,
+diff --git a/admin/src/i18n/en.json b/admin/src/i18n/en.json
+index 4022099..70af7c5 100644
+--- a/admin/src/i18n/en.json
++++ b/admin/src/i18n/en.json
+@@ -75,7 +75,7 @@
+     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
+     "shipyard-inbound-batches": "Inbound batches",
+     "shipyard-inbound-exceptions": "Inbound exceptions",
+-    "shipyard-prewarehouse": "Pre-warehouse Inventory",
++    "shipyard-prewarehouse": "Pre-warehouse Arrivals",
+     "shipyard-prewarehouse-locations": "Location overview"
+   },
+   "topbar": {
+@@ -141,7 +141,7 @@
+     "transferOrders": "Could not load transfer orders.",
+     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
+     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
+-    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page.",
++    "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
+     "shipyardPrewarehouseLocations": "Could not load the pre-warehouse location overview → reload the page."
+   },
+   "inventory": {
+@@ -3916,7 +3916,7 @@
+     }
+   },
+   "shipyardPrewarehouse": {
+-    "title": "Pre-warehouse Inventory",
++    "title": "Pre-warehouse Arrivals",
+     "warehouseRequired": "No warehouse selected → choose a warehouse at the top first.",
+     "refresh": "Refresh",
+     "actions": {
+@@ -3929,8 +3929,8 @@
+       "note": "Shows only actual locations that contain received pallets; click a card to view the pallets at that location.",
+       "loading": "Loading location overview…",
+       "loadError": "Could not load the location overview → click \"Retry\" to try again.",
+-      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Inventory to import delivery details and complete receiving.",
+-      "emptyAction": "Go to Pre-warehouse Inventory",
++      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Arrivals to import delivery details and complete receiving.",
++      "emptyAction": "Go to Pre-warehouse Arrivals",
+       "occupied": "Occupied",
+       "emptyStatus": "Empty location",
+       "counts": "{{pallets}} pallets · {{items}} items"
+@@ -3949,20 +3949,17 @@
+         "palletNo": "Pallet no.",
+         "actualLocation": "Actual location",
+         "itemCount": "Items",
+-        "listedActual": "Listed / received total",
+-        "differenceInventory": "Difference / inventory total",
++        "receivableActual": "Receivable / received total",
+         "actions": "Actions"
+       },
+-      "listedLabel": "Listed",
++      "receivableLabel": "Receivable",
+       "actualLabel": "Received",
+-      "differenceLabel": "Difference",
+-      "inventoryLabel": "Inventory",
+       "notReceived": "Not received",
+-      "empty": "No pre-warehouse pallet groups yet → click \"Import delivery details\" to import the first one.",
+-      "emptyReadonly": "This warehouse has no pre-warehouse pallet groups yet → ask a manager to import delivery details.",
++      "empty": "No pre-warehouse arrival pallet groups yet → click \"Import delivery details\" to import the first one.",
++      "emptyReadonly": "This warehouse has no pre-warehouse arrival pallet groups yet → ask a manager to import delivery details.",
+       "emptyFiltered": "No pallet groups match this actual location → clear the filter or try another actual location.",
+       "loading": "Loading pre-warehouse pallet groups…",
+-      "loadError": "Could not load pre-warehouse inventory → click \"Retry\" to try again."
++      "loadError": "Could not load pre-warehouse arrivals → click \"Retry\" to try again."
+     },
+     "detail": {
+       "title": "Pre-warehouse pallet group details",
+@@ -3978,10 +3975,8 @@
+         "palletNo": "Pallet no.",
+         "actualLocation": "Actual location",
+         "itemCount": "Items",
+-        "listedTotal": "Listed quantity total",
++        "receivableTotal": "Receivable quantity total",
+         "actualTotal": "Received quantity total",
+-        "differenceTotal": "Difference quantity total",
+-        "inventoryTotal": "Inventory quantity total",
+         "receivedBy": "Received by",
+         "receivedAt": "Received at",
+         "note": "Note"
+@@ -3990,10 +3985,8 @@
+         "drawingNo": "Drawing no.",
+         "itemName": "Item name",
+         "unit": "Unit",
+-        "listedQuantity": "Listed quantity",
+-        "actualQuantity": "Received quantity",
+-        "differenceQuantity": "Difference",
+-        "inventoryQuantity": "Inventory quantity"
++        "receivableQuantity": "Receivable quantity",
++        "actualQuantity": "Received quantity"
+       }
+     },
+     "import": {
+@@ -4018,7 +4011,7 @@
+     "notice": {
+       "success": "Import complete: {{groups}} pallet groups, {{items}} items; skipped {{skipped}} no-pallet rows.",
+       "skippedTitle": "These no-pallet business rows were not written ({{count}} total):",
+-      "skippedRow": "Row {{row}} · Project / ship no. {{shipNo}} · Drawing {{drawingNo}} · Item {{itemName}} · Listed quantity {{quantity}} · Reason {{reason}}",
++      "skippedRow": "Row {{row}} · Project / ship no. {{shipNo}} · Drawing {{drawingNo}} · Item {{itemName}} · Receivable quantity {{quantity}} · Reason {{reason}}",
+       "skippedReasonNoPallet": "No pallet no."
+     },
+     "errors": {
+diff --git a/admin/src/i18n/zh-CN.json b/admin/src/i18n/zh-CN.json
+index 79a9108..b27276d 100644
+--- a/admin/src/i18n/zh-CN.json
++++ b/admin/src/i18n/zh-CN.json
+@@ -75,7 +75,7 @@
+     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
+     "shipyard-inbound-batches": "入库分配确认",
+     "shipyard-inbound-exceptions": "入库异常处理",
+-    "shipyard-prewarehouse": "前置仓库存",
++    "shipyard-prewarehouse": "前置仓到货",
+     "shipyard-prewarehouse-locations": "库位总览"
+   },
+   "topbar": {
+@@ -141,7 +141,7 @@
+     "transferOrders": "无法加载调拨单。",
+     "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
+     "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。",
+-    "shipyardPrewarehouse": "无法加载前置仓库存 → 刷新页面重试。",
++    "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
+     "shipyardPrewarehouseLocations": "无法加载前置仓库位总览 → 刷新页面重试。"
+   },
+   "inventory": {
+@@ -3916,7 +3916,7 @@
+     }
+   },
+   "shipyardPrewarehouse": {
+-    "title": "前置仓库存",
++    "title": "前置仓到货",
+     "warehouseRequired": "未选择仓库 → 请先在顶部选择仓库。",
+     "refresh": "刷新",
+     "actions": {
+@@ -3929,8 +3929,8 @@
+       "note": "仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。",
+       "loading": "正在加载库位总览…",
+       "loadError": "库位总览加载失败 → 请点击「重试」再试。",
+-      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。",
+-      "emptyAction": "前往前置仓库存",
++      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。",
++      "emptyAction": "前往前置仓到货",
+       "occupied": "有货",
+       "emptyStatus": "空库位",
+       "counts": "{{pallets}} 托 · {{items}} 条物资"
+@@ -3949,20 +3949,17 @@
+         "palletNo": "托盘号",
+         "actualLocation": "实际库位",
+         "itemCount": "物资条数",
+-        "listedActual": "清单 / 实收合计",
+-        "differenceInventory": "差异 / 库存合计",
++        "receivableActual": "应收 / 实收合计",
+         "actions": "操作"
+       },
+-      "listedLabel": "清单",
++      "receivableLabel": "应收",
+       "actualLabel": "实收",
+-      "differenceLabel": "差异",
+-      "inventoryLabel": "库存",
+       "notReceived": "未实收",
+-      "empty": "还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。",
+-      "emptyReadonly": "当前仓库还没有前置仓托盘组 → 请联系主管导入交货明细。",
++      "empty": "还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。",
++      "emptyReadonly": "当前仓库还没有前置仓到货托盘组 → 请联系主管导入交货明细。",
+       "emptyFiltered": "当前实际库位没有匹配的托盘组 → 清除筛选或换一个实际库位再试。",
+       "loading": "正在加载前置仓托盘组…",
+-      "loadError": "前置仓库存加载失败 → 请点击「重试」再试。"
++      "loadError": "前置仓到货加载失败 → 请点击「重试」再试。"
+     },
+     "detail": {
+       "title": "前置仓托盘组详情",
+@@ -3978,10 +3975,8 @@
+         "palletNo": "托盘号",
+         "actualLocation": "实际库位",
+         "itemCount": "物资条数",
+-        "listedTotal": "清单数量合计",
++        "receivableTotal": "应收数量合计",
+         "actualTotal": "实收数量合计",
+-        "differenceTotal": "差异数量合计",
+-        "inventoryTotal": "库存数量合计",
+         "receivedBy": "实收人",
+         "receivedAt": "实收时间",
+         "note": "备注"
+@@ -3990,10 +3985,8 @@
+         "drawingNo": "图号",
+         "itemName": "物资名称",
+         "unit": "单位",
+-        "listedQuantity": "清单数量",
+-        "actualQuantity": "实收数量",
+-        "differenceQuantity": "差异数量",
+-        "inventoryQuantity": "库存数量"
++        "receivableQuantity": "应收数量",
++        "actualQuantity": "实收数量"
+       }
+     },
+     "import": {
+@@ -4018,7 +4011,7 @@
+     "notice": {
+       "success": "导入完成：{{groups}} 个托盘组、{{items}} 条物资，跳过无托盘行 {{skipped}} 条。",
+       "skippedTitle": "以下无托盘业务行未写入（{{count}} 条）：",
+-      "skippedRow": "第 {{row}} 行 · 工程号（船号） {{shipNo}} · 图号 {{drawingNo}} · 物资 {{itemName}} · 清单数量 {{quantity}} · 原因 {{reason}}",
++      "skippedRow": "第 {{row}} 行 · 工程号（船号） {{shipNo}} · 图号 {{drawingNo}} · 物资 {{itemName}} · 应收数量 {{quantity}} · 原因 {{reason}}",
+       "skippedReasonNoPallet": "无托盘号"
+     },
+     "errors": {
+diff --git a/admin/src/pages/ShipyardPrewarehouse.jsx b/admin/src/pages/ShipyardPrewarehouse.jsx
+index e9a60a3..4acb546 100644
+--- a/admin/src/pages/ShipyardPrewarehouse.jsx
++++ b/admin/src/pages/ShipyardPrewarehouse.jsx
+@@ -373,12 +373,12 @@ function PrewarehouseContent({ warehouseId }) {
+     },
+     {
+       key: 'listed_actual',
+-      label: t('shipyardPrewarehouse.list.columns.listedActual'),
++      label: t('shipyardPrewarehouse.list.columns.receivableActual'),
+       render: (row) => (
+         <div className="prewarehouse-quantity-pair">
+           <span>
+             <span className="prewarehouse-quantity-label">
+-              {t('shipyardPrewarehouse.list.listedLabel')}
++              {t('shipyardPrewarehouse.list.receivableLabel')}
+             </span>
+             {' '}
+             <span className="mono">{formatQuantity(row.listed_quantity_total)}</span>
+@@ -393,28 +393,6 @@ function PrewarehouseContent({ warehouseId }) {
+         </div>
+       ),
+     },
+-    {
+-      key: 'difference_inventory',
+-      label: t('shipyardPrewarehouse.list.columns.differenceInventory'),
+-      render: (row) => (
+-        <div className="prewarehouse-quantity-pair">
+-          <span>
+-            <span className="prewarehouse-quantity-label">
+-              {t('shipyardPrewarehouse.list.differenceLabel')}
+-            </span>
+-            {' '}
+-            <span className="mono">{formatQuantity(row.difference_quantity_total)}</span>
+-          </span>
+-          <span>
+-            <span className="prewarehouse-quantity-label">
+-              {t('shipyardPrewarehouse.list.inventoryLabel')}
+-            </span>
+-            {' '}
+-            <span className="mono">{formatQuantity(row.inventory_quantity_total)}</span>
+-          </span>
+-        </div>
+-      ),
+-    },
+     {
+       key: 'actions',
+       label: t('shipyardPrewarehouse.list.columns.actions'),
+@@ -628,21 +606,13 @@ function PrewarehouseContent({ warehouseId }) {
+                       value={group.item_count ?? '—'}
+                     />
+                     <DetailField
+-                      label={t('shipyardPrewarehouse.detail.fields.listedTotal')}
++                      label={t('shipyardPrewarehouse.detail.fields.receivableTotal')}
+                       value={formatQuantity(group.listed_quantity_total)}
+                     />
+                     <DetailField
+                       label={t('shipyardPrewarehouse.detail.fields.actualTotal')}
+                       value={formatQuantity(group.actual_quantity_total)}
+                     />
+-                    <DetailField
+-                      label={t('shipyardPrewarehouse.detail.fields.differenceTotal')}
+-                      value={formatQuantity(group.difference_quantity_total)}
+-                    />
+-                    <DetailField
+-                      label={t('shipyardPrewarehouse.detail.fields.inventoryTotal')}
+-                      value={formatQuantity(group.inventory_quantity_total)}
+-                    />
+                   </div>
+                 </section>
+ 
+@@ -692,17 +662,11 @@ function PrewarehouseContent({ warehouseId }) {
+                             <th>{t('shipyardPrewarehouse.detail.columns.itemName')}</th>
+                             <th>{t('shipyardPrewarehouse.detail.columns.unit')}</th>
+                             <th className="prewarehouse-num">
+-                              {t('shipyardPrewarehouse.detail.columns.listedQuantity')}
++                              {t('shipyardPrewarehouse.detail.columns.receivableQuantity')}
+                             </th>
+                             <th className="prewarehouse-num">
+                               {t('shipyardPrewarehouse.detail.columns.actualQuantity')}
+                             </th>
+-                            <th className="prewarehouse-num">
+-                              {t('shipyardPrewarehouse.detail.columns.differenceQuantity')}
+-                            </th>
+-                            <th className="prewarehouse-num">
+-                              {t('shipyardPrewarehouse.detail.columns.inventoryQuantity')}
+-                            </th>
+                           </tr>
+                         </thead>
+                         <tbody>
+@@ -717,12 +681,6 @@ function PrewarehouseContent({ warehouseId }) {
+                               <td className="mono prewarehouse-num">
+                                 {formatQuantity(item.actual_quantity)}
+                               </td>
+-                              <td className="mono prewarehouse-num">
+-                                {formatQuantity(item.difference_quantity)}
+-                              </td>
+-                              <td className="mono prewarehouse-num">
+-                                {formatQuantity(item.inventory_quantity)}
+-                              </td>
+                             </tr>
+                           ))}
+                         </tbody>
+diff --git a/admin/src/test/admin-navigation.test.jsx b/admin/src/test/admin-navigation.test.jsx
+index bf7f071..26364c6 100644
+--- a/admin/src/test/admin-navigation.test.jsx
++++ b/admin/src/test/admin-navigation.test.jsx
+@@ -186,7 +186,7 @@ describe('F92 直达路由与旧路径拦截', () => {
+     }, '/shipyard-inbound-exceptions')).toBe(false);
+   });
+ 
+-  it('F135 前置仓库存复用 inbound 页键，不增加新权限也不改变默认落地', () => {
++  it('F135 前置仓到货复用 inbound 页键，不增加新权限也不改变默认落地', () => {
+     const viewer = {
+       role: 'VIEWER',
+       allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
+diff --git a/admin/src/test/shipyard-prewarehouse-locations.test.jsx b/admin/src/test/shipyard-prewarehouse-locations.test.jsx
+index 881b07f..e2e57f3 100644
+--- a/admin/src/test/shipyard-prewarehouse-locations.test.jsx
++++ b/admin/src/test/shipyard-prewarehouse-locations.test.jsx
+@@ -258,25 +258,26 @@ test('加载中显示加载态，不提前显示空态或卡片', async () => {
+   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
+   expect(screen.queryAllByTestId('prewarehouse-location-card')).toHaveLength(0);
+   expect(screen.queryByText(
+-    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
++    '当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。',
+   )).toBeNull();
+   view.unmount();
+ });
+ 
+-test('空态不渲染卡片，可点击提示前往前置仓库存', async () => {
++test('空态不渲染卡片，可点击提示前往前置仓到货', async () => {
+   locationsPayload = { warehouse_id: 1, storage_locations: [], total: 0 };
+   render(routerTree());
+ 
+   expect(await screen.findByText(
+-    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
++    '当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。',
+   )).toBeInTheDocument();
+   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
+   expect(screen.queryAllByTestId('prewarehouse-location-card')).toHaveLength(0);
+-  const link = screen.getByRole('link', { name: '前往前置仓库存' });
++  const link = screen.getByRole('link', { name: '前往前置仓到货' });
+   expect(link).toHaveAttribute('href', '/shipyard-prewarehouse');
+   fireEvent.click(link);
+   await waitFor(() => expect(currentLocation.pathname).toBe('/shipyard-prewarehouse'));
+   expect(await screen.findByText('P137-OVERVIEW')).toBeInTheDocument();
++  expect(screen.getByRole('heading', { name: '前置仓到货' })).toBeInTheDocument();
+ });
+ 
+ test('库位总览加载失败显示重试，重试成功后恢复卡片', async () => {
+@@ -289,7 +290,7 @@ test('库位总览加载失败显示重试，重试成功后恢复卡片', async
+   expect(screen.queryByText('正在加载库位总览…')).toBeNull();
+   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
+   expect(screen.queryByText(
+-    '当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。',
++    '当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。',
+   )).toBeNull();
+ 
+   api.get.mockResolvedValueOnce(okJson(locationsPayload));
+@@ -362,7 +363,7 @@ test('未选择仓库时提示先选仓且不请求库位总览', () => {
+   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
+ });
+ 
+-test('点击库位卡片进入库存页，URL 带编码后的实际库位筛选并可打开托盘详情', async () => {
++test('点击库位卡片进入前置仓到货页，URL 带编码后的实际库位筛选并可打开托盘详情', async () => {
+   render(routerTree());
+ 
+   const card = await screen.findByRole('link', { name: /A-01 \/ RACK-1/ });
+@@ -389,7 +390,7 @@ test('点击库位卡片进入库存页，URL 带编码后的实际库位筛选
+   expect(within(dialog).getByText('D137-1')).toBeInTheDocument();
+ });
+ 
+-test('库位总览路由只高亮库位总览，不同时高亮前置仓库存', () => {
++test('库位总览路由只高亮库位总览，不同时高亮前置仓到货', () => {
+   render(
+     <MemoryRouter initialEntries={['/shipyard-prewarehouse/locations']}>
+       <Sidebar />
+@@ -397,5 +398,5 @@ test('库位总览路由只高亮库位总览，不同时高亮前置仓库存',
+   );
+ 
+   expect(screen.getByRole('link', { name: '库位总览' })).toHaveClass('active');
+-  expect(screen.getByRole('link', { name: '前置仓库存' })).not.toHaveClass('active');
++  expect(screen.getByRole('link', { name: '前置仓到货' })).not.toHaveClass('active');
+ });
+diff --git a/admin/src/test/shipyard-prewarehouse.test.jsx b/admin/src/test/shipyard-prewarehouse.test.jsx
+index d46767e..f766390 100644
+--- a/admin/src/test/shipyard-prewarehouse.test.jsx
++++ b/admin/src/test/shipyard-prewarehouse.test.jsx
+@@ -283,7 +283,7 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重
+   await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+     '/shipyard/prewarehouse/pallet-groups?warehouse_id=2&limit=50&offset=0',
+   ));
+-  await screen.findByText('还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。');
++  await screen.findByText('还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。');
+ });
+ 
+ test('实际库位筛选传给后端并回到第一页，同步 URL、筛选空态与清除恢复', async () => {
+@@ -320,7 +320,7 @@ test('实际库位筛选传给后端并回到第一页，同步 URL、筛选空
+   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
+ });
+ 
+-test('库存页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求', async () => {
++test('到货页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求', async () => {
+   totalOverride = 120;
+   const firstLocation = 'A-01 / RACK-1';
+   const firstQuery = new URLSearchParams({
+@@ -368,29 +368,46 @@ test('库存页从 URL 初始化筛选，翻页保留筛选，返回恢复上一
+   ))).toBe(false);
+ });
+ 
+-test('null 显示为 —、0 显示为 0，且列表不把 Excel 来源库位当作实际库位', async () => {
+-  listRows = [GROUP_UNRECEIVED, GROUP_ZERO];
++test('列表仅显示应收/实收，null 显示为 —、0 显示为 0，且不显示差异、库存或 Excel 来源库位', async () => {
++  listRows = [GROUP_UNRECEIVED, GROUP_RECEIVED, GROUP_ZERO];
+   await renderWithRows();
+ 
++  const listHeaders = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
++  expect(listHeaders).toEqual([
++    '工程号（船号）',
++    '托盘号',
++    '实际库位',
++    '物资条数',
++    '应收 / 实收合计',
++    '操作',
++  ]);
++  expect(listHeaders).not.toEqual(expect.arrayContaining(['差异 / 库存合计']));
++  expect(document.querySelector('.data-table')).not.toHaveTextContent(/差异|库存|累计出库/);
++
+   const nullRow = screen.getByText('P-UNRECEIVED').closest('tr');
+   expect(within(nullRow).getByText('未实收')).toBeInTheDocument();
+   const nullText = nullRow.textContent.replace(/\s+/g, ' ');
++  expect(nullText).toContain('应收 10');
+   expect(nullText).toContain('实收 —');
+-  expect(nullText).toContain('差异 —');
+-  expect(nullText).toContain('库存 —');
++  expect(nullText).not.toMatch(/差异|库存|累计出库/);
+   expect(screen.queryByText('EXCEL-UNRECEIVED')).toBeNull();
+ 
++  const receivedRow = screen.getByText('P-RECEIVED').closest('tr');
++  expect(receivedRow).toHaveTextContent('应收 10');
++  expect(receivedRow).toHaveTextContent('实收 8');
++  expect(receivedRow).not.toHaveTextContent(/差异|库存|累计出库/);
++
+   const zeroRow = screen.getByText('P-ZERO').closest('tr');
+   const zeroCells = within(zeroRow).getAllByRole('cell');
+-  expect(zeroCells[4]).toHaveTextContent('清单 0');
++  expect(zeroCells).toHaveLength(6);
++  expect(zeroCells[4]).toHaveTextContent('应收 0');
+   expect(zeroCells[4]).toHaveTextContent('实收 0');
+-  expect(zeroCells[5]).toHaveTextContent('差异 0');
+-  expect(zeroCells[5]).toHaveTextContent('库存 0');
++  expect(zeroRow).not.toHaveTextContent(/差异|库存|累计出库/);
+   expect(within(zeroRow).getByText('Z-01')).toBeInTheDocument();
+   expect(screen.queryByText('EXCEL-ZERO')).toBeNull();
+ });
+ 
+-test('点行请求详情只展示业务信息、未实收和已实收与逐行差异，不展示导入来源', async () => {
++test('详情摘要与明细只展示应收/实收和业务信息，不展示差异、库存、累计出库或导入来源', async () => {
+   await renderWithRows();
+ 
+   fireEvent.click(screen.getByText('P-UNRECEIVED').closest('tr'));
+@@ -408,12 +425,17 @@ test('点行请求详情只展示业务信息、未实收和已实收与逐行
+   expect(dialog).not.toHaveTextContent('来源文件');
+   expect(dialog).not.toHaveTextContent('工作表');
+   expect(within(dialog).queryByText('unreceived-135.xlsx')).toBeNull();
++  expect(dialog).not.toHaveTextContent(/差异|库存|累计出库/);
++  expect(within(dialog).getByText('应收数量合计').closest('.prewarehouse-detail-field'))
++    .toHaveTextContent('10');
++  expect(within(dialog).getByText('实收数量合计').closest('.prewarehouse-detail-field'))
++    .toHaveTextContent('—');
+   const unreceivedTable = within(dialog).getByTestId('prewarehouse-items-table');
+   expect(within(unreceivedTable).getAllByRole('columnheader').map((cell) => cell.textContent))
+-    .toEqual(['图号', '物资名称', '单位', '清单数量', '实收数量', '差异数量', '库存数量']);
++    .toEqual(['图号', '物资名称', '单位', '应收数量', '实收数量']);
+   const unreceivedItem = within(unreceivedTable).getByText('D-UNREC').closest('tr');
+   expect(within(unreceivedItem).getAllByRole('cell').map((cell) => cell.textContent))
+-    .toEqual(['D-UNREC', '待收物资', '件', '10', '—', '—', '—']);
++    .toEqual(['D-UNREC', '待收物资', '件', '10', '—']);
+ 
+   fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
+   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+@@ -430,12 +452,17 @@ test('点行请求详情只展示业务信息、未实收和已实收与逐行
+   expect(within(dialog).queryByText('received-135.xlsx')).toBeNull();
+   expect(within(dialog).queryByText('收货明细')).toBeNull();
+   expect(within(dialog).queryByTestId('prewarehouse-not-received')).toBeNull();
++  expect(dialog).not.toHaveTextContent(/差异|库存|累计出库/);
++  expect(within(dialog).getByText('应收数量合计').closest('.prewarehouse-detail-field'))
++    .toHaveTextContent('10');
++  expect(within(dialog).getByText('实收数量合计').closest('.prewarehouse-detail-field'))
++    .toHaveTextContent('8');
+   const receivedTable = within(dialog).getByTestId('prewarehouse-items-table');
+   expect(within(receivedTable).getAllByRole('columnheader').map((cell) => cell.textContent))
+-    .toEqual(['图号', '物资名称', '单位', '清单数量', '实收数量', '差异数量', '库存数量']);
++    .toEqual(['图号', '物资名称', '单位', '应收数量', '实收数量']);
+   const receivedItem = within(receivedTable).getByText('D-REC').closest('tr');
+   expect(within(receivedItem).getAllByRole('cell').map((cell) => cell.textContent))
+-    .toEqual(['D-REC', '已收物资', '件', '10', '8', '2', '8']);
++    .toEqual(['D-REC', '已收物资', '件', '10', '8']);
+ });
+ 
+ test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并刷新当前列表', async () => {
+@@ -484,7 +511,8 @@ test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并
+   expect(noticeText).toContain('H-SKIP');
+   expect(noticeText).toContain('D-SKIP');
+   expect(noticeText).toContain('无托物资');
+-  expect(noticeText).toContain('清单数量 4');
++  expect(noticeText).toContain('应收数量 4');
++  expect(noticeText).not.toContain('清单数量');
+   expect(noticeText).toContain('原因 无托盘号');
+ 
+   await waitFor(() => expect(listCalls()).toHaveLength(2));
+@@ -656,10 +684,10 @@ test('导入失败展示后端摘要与诊断，不清已选文件、不刷新
+ });
+ 
+ test.each([
+-  ['ADMIN', '还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
+-  ['SHIPYARD_MANAGER', '还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
+-  ['VIEWER', '当前仓库还没有前置仓托盘组 → 请联系主管导入交货明细。', false],
+-  ['RECEIVER', '当前仓库还没有前置仓托盘组 → 请联系主管导入交货明细。', false],
++  ['ADMIN', '还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
++  ['SHIPYARD_MANAGER', '还没有前置仓到货托盘组 → 点击「导入交货明细」导入第一份交货明细。', true],
++  ['VIEWER', '当前仓库还没有前置仓到货托盘组 → 请联系主管导入交货明细。', false],
++  ['RECEIVER', '当前仓库还没有前置仓到货托盘组 → 请联系主管导入交货明细。', false],
+ ])('空态按角色提示，%s 的导入入口可见性为 %s', async (role, emptyText, canImport) => {
+   authState.user = { role };
+   listRows = [];
+@@ -676,7 +704,7 @@ test.each([
+ test('未选择仓库时提示先选仓且不请求列表', () => {
+   warehouseState.warehouseId = null;
+   render(pageTree());
+-  expect(screen.getByRole('heading', { name: '前置仓库存' })).toBeInTheDocument();
++  expect(screen.getByRole('heading', { name: '前置仓到货' })).toBeInTheDocument();
+   expect(screen.getByText('未选择仓库 → 请先在顶部选择仓库。')).toBeInTheDocument();
+   expect(api.get).not.toHaveBeenCalled();
+ });
+@@ -685,7 +713,7 @@ test('列表加载失败显示可理解提示，重试后恢复', async () => {
+   api.get.mockResolvedValueOnce(errorJson({ error: 'temporary_failure' }, 500));
+   render(pageTree());
+   expect(await screen.findByText(
+-    '前置仓库存加载失败 → 请点击「重试」再试。',
++    '前置仓到货加载失败 → 请点击「重试」再试。',
+   )).toBeInTheDocument();
+ 
+   api.get.mockResolvedValueOnce(okJson({
+@@ -696,5 +724,5 @@ test('列表加载失败显示可理解提示，重试后恢复', async () => {
+   }));
+   fireEvent.click(screen.getByRole('button', { name: '重试' }));
+   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
+-  expect(screen.queryByText('前置仓库存加载失败 → 请点击「重试」再试。')).toBeNull();
++  expect(screen.queryByText('前置仓到货加载失败 → 请点击「重试」再试。')).toBeNull();
+ });

@@ -1,0 +1,13 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (15 tests) 17ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (9 tests) 777ms
+ ✓ src/test/shipyard-prewarehouse.test.jsx (15 tests) 1850ms
+   ✓ 列表带当前仓库和固定分页参数，翻页与切换仓库后重新加载  379ms
+
+ Test Files  3 passed (3)
+      Tests  39 passed (39)
+   Start at  00:08:00
+   Duration  4.24s (transform 806ms, setup 1.14s, import 956ms, tests 2.64s, environment 3.90s)
+

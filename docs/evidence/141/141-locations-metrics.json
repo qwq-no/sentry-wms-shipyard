@@ -1,0 +1,79 @@
+{
+  "source": "prewarehouse-locations.spec.js",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "locations": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1200,
+        "rootScrollWidth": 1200,
+        "horizontalOverflow": false
+      },
+      "cardRects": [
+        {
+          "top": 211,
+          "left": 237,
+          "width": 572
+        },
+        {
+          "top": 211,
+          "left": 823,
+          "width": 572
+        }
+      ],
+      "twoColumns": true
+    },
+    {
+      "viewport": "1280x800",
+      "locations": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1040,
+        "rootScrollWidth": 1040,
+        "horizontalOverflow": false
+      },
+      "cardRects": [
+        {
+          "top": 211,
+          "left": 237,
+          "width": 492
+        },
+        {
+          "top": 211,
+          "left": 743,
+          "width": 492
+        }
+      ],
+      "twoColumns": true
+    },
+    {
+      "viewport": "1440x900",
+      "filteredInventory": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1156,
+        "rootScrollWidth": 1156,
+        "horizontalOverflow": false
+      }
+    }
+  ]
+}

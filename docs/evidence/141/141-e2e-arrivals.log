@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-inventory.spec.js:53:1 › F141 前置仓到货只显示应收与实收，交货明细导入与托盘组详情回归通过 (3.9s)
+
+  1 passed (6.3s)

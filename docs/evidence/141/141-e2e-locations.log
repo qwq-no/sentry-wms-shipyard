@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-locations.spec.js:53:1 › F141 库位总览联动到货页：两列卡片可点，URL 筛选并刷新后仍可看详情 (3.1s)
+
+  1 passed (5.0s)

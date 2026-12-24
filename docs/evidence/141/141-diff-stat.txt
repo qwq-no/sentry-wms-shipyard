@@ -1,0 +1,9 @@
+ admin/e2e/prewarehouse-inventory.spec.js           | 55 +++++++++++------
+ admin/e2e/prewarehouse-locations.spec.js           | 20 +++---
+ admin/src/i18n/en.json                             | 35 +++++------
+ admin/src/i18n/zh-CN.json                          | 35 +++++------
+ admin/src/pages/ShipyardPrewarehouse.jsx           | 50 ++-------------
+ admin/src/test/admin-navigation.test.jsx           |  2 +-
+ .../test/shipyard-prewarehouse-locations.test.jsx  | 17 ++---
+ admin/src/test/shipyard-prewarehouse.test.jsx      | 72 +++++++++++++++-------
+ 8 files changed, 137 insertions(+), 149 deletions(-)

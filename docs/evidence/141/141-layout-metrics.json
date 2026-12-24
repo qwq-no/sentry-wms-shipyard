@@ -1,0 +1,77 @@
+{
+  "source": "prewarehouse-inventory.spec.js",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "list": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1156,
+        "rootScrollWidth": 1156,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "horizontalOverflow": false
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "list": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 996,
+        "rootScrollWidth": 996,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "horizontalOverflow": false
+      }
+    },
+    {
+      "viewport": "1440x900",
+      "detail": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1280,
+        "rootScrollWidth": 1280,
+        "modalBodyClientWidth": 1280,
+        "modalBodyScrollWidth": 1280,
+        "horizontalOverflow": false
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "detail": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1216,
+        "rootScrollWidth": 1216,
+        "modalBodyClientWidth": 1216,
+        "modalBodyScrollWidth": 1216,
+        "horizontalOverflow": false
+      }
+    }
+  ]
+}
