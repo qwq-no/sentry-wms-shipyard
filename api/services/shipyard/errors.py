@@ -47,6 +47,22 @@ class DuplicateManifestFileError(ShipyardConflictError):
     code = "duplicate_manifest_file"
 
 
+class DuplicatePreWarehouseImportError(ShipyardConflictError):
+    """The same warehouse already imported these exact workbook bytes."""
+
+    code = "duplicate_prewarehouse_import"
+
+
+class PreWarehousePalletConflictError(ShipyardConflictError):
+    """A new file would create a pallet group that already exists."""
+
+    code = "prewarehouse_pallet_conflict"
+
+
+class PreWarehousePalletGroupNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_pallet_not_found"
+
+
 class ZoneConfigurationError(ShipyardServiceError):
     code = "zone_configuration_required"
     status_code = 422

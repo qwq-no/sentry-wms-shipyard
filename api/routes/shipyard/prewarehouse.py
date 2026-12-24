@@ -1,0 +1,128 @@
+"""Prewarehouse v1 delivery-detail imports and pallet-group read endpoints."""
+
+from __future__ import annotations
+
+from flask import g, jsonify, request
+
+from middleware.auth_middleware import (
+    check_warehouse_access,
+    require_admin_or_page_permission,
+    require_auth,
+)
+from middleware.db import with_db
+from services.shipyard.prewarehouse_parser import PrewarehouseParseError
+from services.shipyard.prewarehouse_service import (
+    get_prewarehouse_pallet_group,
+    import_prewarehouse_workbook,
+    list_prewarehouse_pallets,
+)
+from utils.uploads import UploadTooLargeError, read_upload_bytes, safe_upload_name
+
+from . import require_shipyard_roles, shipyard_bp
+
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PREWAREHOUSE_IMPORT_ROLES = ("SHIPYARD_MANAGER",)
+
+
+@shipyard_bp.post("/prewarehouse/imports")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_IMPORT_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def import_prewarehouse_delivery_detail():
+    if not (request.mimetype or "").startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传 Excel 交货明细",
+            }
+        ), 415
+
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "file_required"}), 400
+    source_file_name = safe_upload_name(
+        uploaded.filename,
+        fallback="prewarehouse-delivery.xlsx",
+    )
+    if not source_file_name.lower().endswith(".xlsx"):
+        return jsonify(
+            {
+                "error": "unsupported_file_type",
+                "message": "前置仓交货明细仅接受 .xlsx 文件",
+            }
+        ), 415
+
+    try:
+        warehouse_id = int(request.form.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify({"error": "warehouse_id is required"}), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+
+    try:
+        content = read_upload_bytes(uploaded)
+    except UploadTooLargeError as exc:
+        return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+    if not content:
+        return jsonify({"error": "empty_file"}), 400
+
+    sheet_name = (request.form.get("sheet_name") or "").strip() or None
+    try:
+        payload = import_prewarehouse_workbook(
+            g.db,
+            warehouse_id=warehouse_id,
+            source_file_name=source_file_name,
+            content=content,
+            imported_by=g.current_user["username"],
+            sheet_name=sheet_name,
+        )
+    except PrewarehouseParseError as exc:
+        body = dict(exc.details)
+        body["error"] = exc.code
+        body["message"] = str(exc)
+        return jsonify(body), exc.status_code
+    return jsonify(payload), 201
+
+
+@shipyard_bp.get("/prewarehouse/pallet-groups")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_pallet_groups():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "100"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return jsonify(
+            {"error": "warehouse_id, limit and offset must be integers"}
+        ), 400
+    if limit < 1 or limit > 200 or offset < 0:
+        return jsonify(
+            {"error": "limit must be 1..200 and offset must be >= 0"}
+        ), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_pallets(
+            g.db,
+            warehouse_id=warehouse_id,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/pallet-groups/<uuid:group_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_pallet_group_detail(group_id):
+    payload = get_prewarehouse_pallet_group(g.db, group_id=str(group_id))
+    ok, denied = check_warehouse_access(payload["pallet_group"]["warehouse_id"])
+    if not ok:
+        return denied
+    return jsonify(payload)
