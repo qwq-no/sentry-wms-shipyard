@@ -1,0 +1,24 @@
+17e11e2 feat(shipyard): 新增前置仓实收差异异常与只读查询（B140）
+
+ api/routes/shipyard/prewarehouse.py                |  88 +-
+ api/services/shipyard/errors.py                    |   4 +
+ api/services/shipyard/prewarehouse_service.py      | 215 +++++
+ api/tests/conftest.py                              |   1 +
+ .../shipyard/test_prewarehouse_actual_locations.py |   4 +
+ api/tests/shipyard/test_prewarehouse_exceptions.py | 971 +++++++++++++++++++++
+ api/tests/shipyard/test_prewarehouse_hardening.py  |   4 +
+ api/tests/shipyard/test_prewarehouse_inbound.py    |   4 +
+ api/tests/shipyard/test_prewarehouse_receipts.py   |  10 +
+ .../117_shipyard_prewarehouse_exceptions.sql       | 100 +++
+ 10 files changed, 1400 insertions(+), 1 deletion(-)
+
+M	api/routes/shipyard/prewarehouse.py
+M	api/services/shipyard/errors.py
+M	api/services/shipyard/prewarehouse_service.py
+M	api/tests/conftest.py
+M	api/tests/shipyard/test_prewarehouse_actual_locations.py
+A	api/tests/shipyard/test_prewarehouse_exceptions.py
+M	api/tests/shipyard/test_prewarehouse_hardening.py
+M	api/tests/shipyard/test_prewarehouse_inbound.py
+M	api/tests/shipyard/test_prewarehouse_receipts.py
+A	db/migrations/117_shipyard_prewarehouse_exceptions.sql

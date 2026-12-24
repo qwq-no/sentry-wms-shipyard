@@ -1,0 +1,35 @@
+                                                                           Table "public.shipyard_prewarehouse_exceptions"
+       Column        |           Type           | Collation | Nullable |          Default          | Storage  | Compression | Stats target |                       Description                       
+---------------------+--------------------------+-----------+----------+---------------------------+----------+-------------+--------------+---------------------------------------------------------
+ exception_id        | uuid                     |           | not null | gen_random_uuid()         | plain    |             |              | 
+ warehouse_id        | integer                  |           | not null |                           | plain    |             |              | 
+ group_id            | uuid                     |           | not null |                           | plain    |             |              | 
+ item_id             | uuid                     |           | not null |                           | plain    |             |              | 
+ receipt_id          | uuid                     |           | not null |                           | plain    |             |              | 
+ exception_type      | character varying(16)    |           | not null |                           | extended |             |              | 
+ listed_quantity     | numeric(18,4)            |           | not null |                           | main     |             |              | 
+ actual_quantity     | numeric(18,4)            |           | not null |                           | main     |             |              | 
+ difference_quantity | numeric(18,4)            |           | not null |                           | main     |             |              | 清单数量 - 实收数量（带符号；SHORTAGE 为正，OVER 为负）
+ status              | character varying(16)    |           | not null | 'OPEN'::character varying | extended |             |              | B140 只生成 OPEN；处置状态另批设计
+ created_at          | timestamp with time zone |           | not null | now()                     | plain    |             |              | 与对应实收同一事务时间
+ created_by          | character varying(100)   |           | not null |                           | extended |             |              | 生成异常的实收登录用户名
+Indexes:
+    "shipyard_prewarehouse_exceptions_pkey" PRIMARY KEY, btree (exception_id)
+    "ix_shipyard_prewarehouse_exception_group_created" btree (warehouse_id, group_id, created_at DESC, exception_id)
+    "ix_shipyard_prewarehouse_exception_type_created" btree (warehouse_id, exception_type, created_at DESC, exception_id)
+    "ix_shipyard_prewarehouse_exception_warehouse_created" btree (warehouse_id, created_at DESC, exception_id)
+    "uq_shipyard_prewarehouse_exception_item" UNIQUE CONSTRAINT, btree (item_id)
+Check constraints:
+    "ck_shipyard_prewarehouse_exception_created_by" CHECK (btrim(created_by::text) <> ''::text)
+    "ck_shipyard_prewarehouse_exception_difference" CHECK (difference_quantity = (listed_quantity - actual_quantity))
+    "ck_shipyard_prewarehouse_exception_quantities" CHECK (listed_quantity > 0::numeric AND actual_quantity >= 0::numeric)
+    "ck_shipyard_prewarehouse_exception_sign" CHECK (exception_type::text = 'SHORTAGE'::text AND listed_quantity > actual_quantity AND difference_quantity > 0::numeric OR exception_type::text = 'OVER'::text AND listed_quantity < actual_quantity AND difference_quantity < 0::numeric)
+    "ck_shipyard_prewarehouse_exception_status" CHECK (status::text = 'OPEN'::text)
+    "ck_shipyard_prewarehouse_exception_type" CHECK (exception_type::text = ANY (ARRAY['SHORTAGE'::character varying, 'OVER'::character varying]::text[]))
+Foreign-key constraints:
+    "fk_shipyard_prewarehouse_exception_group_warehouse" FOREIGN KEY (group_id, warehouse_id) REFERENCES shipyard_prewarehouse_pallet_groups(group_id, warehouse_id) ON DELETE RESTRICT
+    "fk_shipyard_prewarehouse_exception_item_group" FOREIGN KEY (item_id, group_id) REFERENCES shipyard_prewarehouse_items(item_id, group_id) ON DELETE RESTRICT
+    "fk_shipyard_prewarehouse_exception_receipt" FOREIGN KEY (receipt_id, group_id, warehouse_id) REFERENCES shipyard_prewarehouse_receipts(receipt_id, group_id, warehouse_id) ON DELETE RESTRICT
+    "shipyard_prewarehouse_exceptions_warehouse_id_fkey" FOREIGN KEY (warehouse_id) REFERENCES warehouses(warehouse_id) ON DELETE RESTRICT
+Access method: heap
+psql_exit=0

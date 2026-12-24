@@ -1,0 +1,49 @@
+# B140 migration 117 on dedicated sentry_test database
+# command: Get-Content -Raw db/migrations/117_shipyard_prewarehouse_exceptions.sql | docker exec -i sentry-db psql -U sentry -d sentry_test -v ON_ERROR_STOP=1
+
+## Run 1
+NOTICE:  relation "uq_shipyard_prewarehouse_item_group_identity" already exists, skipping
+SET
+SET
+BEGIN
+CREATE INDEX
+NOTICE:  relation "uq_shipyard_prewarehouse_receipt_identity" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "shipyard_prewarehouse_exceptions" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_exception_warehouse_created" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_exception_type_created" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_exception_group_created" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+run_1_exit=0
+## Run 2
+SET
+SET
+BEGIN
+NOTICE:  relation "uq_shipyard_prewarehouse_item_group_identity" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "uq_shipyard_prewarehouse_receipt_identity" already exists, skipping
+NOTICE:  relation "shipyard_prewarehouse_exceptions" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_exception_warehouse_created" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_exception_type_created" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_exception_group_created" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+run_2_exit=0

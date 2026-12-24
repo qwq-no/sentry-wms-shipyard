@@ -1,0 +1,42 @@
+B140 前置仓清单/实收差异异常记录 — 证据摘要
+代码提交：17e11e2（分支 wang，未推送；本批起点 9933e4a）
+证据提交：本目录单独提交
+
+实现
+- 新增迁移 117：shipyard_prewarehouse_exceptions，含 exception_id/warehouse_id/group_id/item_id/receipt_id/exception_type/listed_quantity/actual_quantity/difference_quantity/status/created_at/created_by；item_id 唯一；CHECK 限 SHORTAGE/OVER、仅 OPEN、difference=listed-actual 并按类型校验正负号；组合外键把仓、组、物资、receipt 绑定一致；仅新增组合外键所需唯一索引与查询索引，不改 114–116、不改旧 shipyard_* 表。
+- POST /api/shipyard/prewarehouse/pallet-groups/<uuid>/receipts 在同一事务逐 item 比较：actual<listed 生成 SHORTAGE（diff 正）、actual>listed 生成 OVER（diff 负）、相等不建；Decimal 比较，0 与小数正常；同组一短一超分别成条不按组抵销。created_by=当前实收用户、created_at 与 receipt 同事务时间；异常插入失败回滚 receipt/actual/审计。
+- 沿用 receipt 审计，details 只增 shortage_exception_count / over_exception_count（连同既有 receipt_id/group_id）；未新增独立异常动作常量。
+- GET /api/shipyard/prewarehouse/exceptions：登录 + inbound 页面 + 仓库范围；warehouse_id 必填；limit 默认 50、上限 200、offset>=0；status/exception_type/group_id 可选；默认 created_at DESC, exception_id ASC；返回 exceptions/total/limit/offset 与规定的异常字段（另带 warehouse_id）。
+- GET /api/shipyard/prewarehouse/exceptions/<uuid>：同字段并带 pallet_group（group_id/import_id/warehouse_id/ship_no/pallet_no/pallet_description/storage_location/created_at）与完整 receipt 基础信息；ADMIN 未知=404 prewarehouse_exception_not_found；受限用户外仓和未知 UUID 同为 403 Access denied for this warehouse（沿用 B132）；无处置/修改/删除接口。
+- 既有 /pallet-groups 响应未改；异常插入随 receipt 原子提交；第二次 409 不新增异常。测试中注入异常 INSERT 触发器失败返回 503，receipt/actual/exception/audit 均回滚。
+
+验证（均为本批实际运行）
+- compile_exit=0。
+- 迁移 117：sentry_test 连跑两次 exit=0（run_1_exit=0、run_2_exit=0）；sentry_test 表存在 12 列，sentry 无该表（只读检查，sentry.column_count=0）。
+- 新增异常专项：21 passed in 7.61s。
+- 五个前置仓文件合并定向：121 passed in 20.38s（B134 后原四文件 100，净增 21）。
+- 船厂 tests/shipyard -q：498 passed in 115.42s（B134 后基线 477，净增 21）。
+- 后端全量 tests/ -q：3519 passed, 59 skipped, 11 warnings in 422.21s（基线 3498 passed / 59 skipped，净增 21 passed）。
+- 未应用 117 到 sentry、未重启 API、未跑 E2E/前端、未改旧表/旧接口/前端/小程序、未改 STATUS/台账/任务书、未推送。
+
+新增 21 项覆盖摘要
+- 迁移结构：12 列类型/非空/默认值、item_id UNIQUE、SHORTAGE/OVER 与 OPEN 检查、difference 公式与正负号检查、数量非负、created_by 非空、3 个组合 FK 和 3 个查询索引。
+- 实收生成：10→8 SHORTAGE +2.0000、8→10 OVER -2.0000、相等不建；组 difference_quantity_total=0 仍分别成两条，证明不按组合计抵销；created_at 与 receipt.received_at 相等、created_by=当前用户、receipt/group/item 字段齐全、审计两类型计数正确。
+- 0 与小数为合法差：3→0 SHORTAGE +3.0000；0.75→1.25 OVER -0.5000；2.5→2.5 不建。
+- 未实收组不生成；已实收组生成的异常不串到其他组；未实收/空结果正常空列表。
+- 重复实收 409 返回原 receipt_id，异常数量/ID/内容不变，receipt 库位与 item actual 不被覆盖。
+- 真实异常 INSERT 失败触发回滚：无 receipt、无 exception、item actual 仍 NULL、无 receipt 审计、详情仍无 receipt。
+- 列表：默认 limit=50/offset=0，全量 total=5，稳定序与 SQL ORDER BY 一致；limit/offset 分页切片且每页 total 不变；offset 越界空列表；type/status/group/组合筛选、大小写无碍、合法未知组 UUID 空 total=0；12 个参数例覆盖缺 warehouse_id/非整数/小数/limit 0 或 201/offset 负或非整数/非法 status、exception_type、group_id 均 400。
+- 详情：顶层与列表行同字段，来源 pallet_group 与 receipt 基本字段完整，只读前后 DB 值不变；ADMIN 未知 UUID=404 类型化 prewarehouse_exception_not_found。
+- 鉴权/隔离：未登录列表与详情=401；无 inbound 页面=403；本仓 inbound VIEWER 列表/详情=200；跨仓列表/详情=403；受限用户未知 UUID 同为 403；一仓/二仓异常互不串。
+
+文件
+- 140-migration.log：迁移 117 连跑两次
+- 140-schema.txt：sentry_test 的 \d+ 结构原文
+- 140-sentry-check.txt：sentry_test 已应用、sentry 未应用的只读对照
+- 140-compile.log：改动文件编译
+- 140-targeted-new.log：异常专项 21 项
+- 140-targeted.log：五个前置仓文件合并 121 项
+- 140-shipyard.log：船厂套件 498 项
+- 140-gate.log：后端全量 3519 passed / 59 skipped
+- 140-scope.txt：代码提交文件与 diffstat

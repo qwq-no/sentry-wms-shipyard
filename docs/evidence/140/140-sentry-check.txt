@@ -1,0 +1,5 @@
+B140 migration 117 sentry isolation (read-only)
+sentry_test.shipyard_prewarehouse_exceptions=shipyard_prewarehouse_exceptions
+sentry_test.column_count=12
+sentry.shipyard_prewarehouse_exceptions=<missing>
+sentry.column_count=0
