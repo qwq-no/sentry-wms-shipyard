@@ -271,6 +271,8 @@ test('detail inputs start blank for pending groups and registered groups are rea
   assert.match(received.blockReason, /已登记实收/);
   assert.deepEqual(received.items.map((item) => item.actual_quantity_text), ['3.5', '0']);
   assert.equal(received.detail.receipt.actual_storage_location, 'M138-LOC-01');
+  assert.equal(Object.hasOwn(received.detail.pallet_group, 'inventory_quantity_total_text'), false);
+  assert.equal(Object.hasOwn(received.detail.pallet_group, 'difference_quantity_total_text'), false);
 
   const outbound = receiptDetailView(detail('g1', { outbound: '1.0000' }));
   assert.equal(outbound.canSubmit, false);
@@ -390,7 +392,9 @@ test('page opens a group with blank inputs, validates locally and posts the whol
   assert.equal(page.data.success.pallet_no, 'P-138-g1');
   assert.equal(page.data.success.actual_storage_location, 'M138-LOC-01');
   assert.equal(page.data.success.actual_quantity_total_text, '3.5');
-  assert.equal(page.data.success.difference_quantity_total_text, '6.5');
+  assert.equal(page.data.success.listed_quantity_total_text, '10');
+  assert.equal(Object.hasOwn(page.data.success, 'inventory_quantity_total_text'), false);
+  assert.equal(Object.hasOwn(page.data.success, 'difference_quantity_total_text'), false);
   assert.equal(page.data.pendingGroups.some((item) => item.group_id === 'g1'), false);
   assert.equal(page.data.submitting, false);
 
@@ -398,6 +402,51 @@ test('page opens a group with blank inputs, validates locally and posts the whol
   assert.equal(page.data.canSubmit, false);
   assert.match(page.data.blockedReason, /已登记实收/);
   assert.deepEqual(page.data.items.map((item) => item.actual_quantity_text), ['3.5', '0']);
+});
+
+test('success keeps only receivable and actual totals with null as dash and zero as zero', async () => {
+  const cases = [
+    {
+      listed: null,
+      actual: '0.0000',
+      listedText: '—',
+      actualText: '0',
+    },
+    {
+      listed: '0.0000',
+      actual: null,
+      listedText: '0',
+      actualText: '—',
+    },
+  ];
+  const successKeys = [
+    'actual_quantity_total_text',
+    'actual_storage_location',
+    'group_id',
+    'listed_quantity_total_text',
+    'pallet_no',
+    'ship_no',
+  ];
+
+  for (const fixture of cases) {
+    const { page } = setupPage((options) => {
+      if (options.method === 'POST') {
+        const response = detail('g1', { received: true });
+        response.pallet_group.listed_quantity_total = fixture.listed;
+        response.pallet_group.actual_quantity_total = fixture.actual;
+        return response;
+      }
+      if (options.path.endsWith('/pallet-groups/g1')) return detail('g1');
+      return { pallet_groups: [group('g1')], total: 1, limit: 200, offset: 0 };
+    });
+    await page.onShow();
+    await page.openGroup('g1');
+    fillForm(page);
+    await page.submitReceipt();
+    assert.equal(page.data.success.listed_quantity_total_text, fixture.listedText);
+    assert.equal(page.data.success.actual_quantity_total_text, fixture.actualText);
+    assert.deepEqual(Object.keys(page.data.success).sort(), successKeys);
+  }
 });
 
 test('page keeps entries and shows diagnostics after a 422 response', async () => {
@@ -827,7 +876,17 @@ test('the prewarehouse receipt page stays manual and never adds scan, OCR or pho
   assert.ok(wxml.includes('type="digit"'));
   assert.ok(wxml.includes('实收数量'));
   assert.ok(wxml.includes('实际库位（必填）'));
-  assert.ok(wxml.includes('清单数量'));
+  assert.ok(wxml.includes('应收数量合计'));
+  assert.ok(wxml.includes('应收数量：'));
+  assert.ok(wxml.includes('>应收合计<'));
+  assert.ok(wxml.includes('>实收合计<'));
+  assert.ok(wxml.includes('{{success.listed_quantity_total_text}}'));
+  assert.ok(wxml.includes('{{success.actual_quantity_total_text}}'));
+  for (const forbidden of ['清单', '库存', '差异', '累计出库', 'inventory_quantity', 'difference_quantity', 'outbound_quantity']) {
+    assert.equal(wxml.includes(forbidden), false, `WXML still contains ${forbidden}`);
+  }
+  assert.equal(js.includes('inventory_quantity'), false);
+  assert.equal(js.includes('difference_quantity'), false);
   assert.ok(wxml.includes('value="{{actualStorageLocation}}"'));
   assert.equal(js.includes('scanCode'), false);
   assert.equal(js.includes('chooseMedia'), false);

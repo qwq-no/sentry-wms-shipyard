@@ -9,7 +9,7 @@ const {
   listAllPrewarehouseGroups,
 } = require('./lib/prewarehouse-fixture');
 
-const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/139');
+const EVIDENCE_DIR = path.resolve(__dirname, '../../docs/evidence/142');
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const API_BASE = process.env.F90_API_BASE || 'http://127.0.0.1:5000/api';
 const MANAGER = 'demo_shipyard_manager';
@@ -33,10 +33,25 @@ async function runCase(h, evidence, caseId, title, fn) {
   }
 }
 
+async function elementTexts(root, selector) {
+  const elements = await root.$$(selector);
+  const texts = [];
+  for (const element of elements) {
+    texts.push(String(await element.text()).trim());
+  }
+  return texts;
+}
+
+function assertNoRetiredQuantityText(h, text, label) {
+  for (const term of ['清单', '差异', '库存', '累计出库']) {
+    h.equal(text.includes(term), false, `${label}不应再出现“${term}”`);
+  }
+}
+
 async function main() {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const evidence = {
-    batch: 'M139',
+    batch: 'M142',
     startedAt: new Date().toISOString(),
     apiBase: API_BASE,
     fixture: null,
@@ -47,7 +62,7 @@ async function main() {
   };
   const h = await new Harness({
     evidenceDir: EVIDENCE_DIR,
-    logFile: path.join(EVIDENCE_DIR, '139-run.jsonl'),
+    logFile: path.join(EVIDENCE_DIR, '142-run.jsonl'),
   }).connect();
   const api = new ApiClient({ baseUrl: API_BASE });
   let fixture = null;
@@ -58,7 +73,7 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M139-E01',
+      'M142-E01',
       '公开 API 导入合成未实收托盘组并核对初始状态',
       async () => {
         fixture = await createPrewarehouseFixture(api, { warehouseId: 1 });
@@ -78,7 +93,7 @@ async function main() {
         const before = await api.getPrewarehousePalletGroup(fixture.groupId);
         h.equal(before.receipt, null, '新托盘组应未实收');
         h.equal(before.pallet_group.actual_quantity_total, null, '新托盘组实收合计应为空');
-        h.equal(before.pallet_group.storage_location, fixture.sourceStorageLocation, '清单来源位置已保存');
+        h.equal(before.pallet_group.storage_location, fixture.sourceStorageLocation, '来源库位已保存');
         h.equal(before.items.length, 2, '详情应返回两条物资');
       },
     );
@@ -86,7 +101,7 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M139-E02',
+      'M142-E02',
       '首页入口、待实收列表与本地船号托盘号筛选',
       async () => {
         await h.login(RECEIVER, PASSWORD);
@@ -126,14 +141,22 @@ async function main() {
           '本地筛选命中夹具托盘号',
           10000,
         );
-        h.equal(filtered.visibleGroups[0].listed_quantity_total_text, '10', '列表展示清单数量合计');
+        h.equal(filtered.visibleGroups[0].listed_quantity_total_text, '10', '列表展示应收数量合计');
+        const listCard = await page.$('.group-card');
+        h.assert(listCard, '筛选后应出现夹具托盘组卡片');
+        h.equal(
+          (await elementTexts(listCard, '.label')).join('|'),
+          '物资条数|应收数量合计',
+          '待实收列表只展示物资条数与应收数量合计',
+        );
+        assertNoRetiredQuantityText(h, String(await listCard.text()), '待实收列表');
       },
     );
 
     await runCase(
       h,
       evidence,
-      'M139-E03',
+      'M142-E03',
       '打开待收组、默认空白逐行填数、手填实际库位并提交整组实收',
       async () => {
         let page = await h.currentPage();
@@ -153,16 +176,32 @@ async function main() {
           detail.items.every((item) => item.actual_quantity === ''),
           '每条实收数量输入必须默认空白',
         );
-        h.equal(detail.actualStorageLocation, '', '实际库位默认不得预填清单来源位置');
+        h.equal(detail.actualStorageLocation, '', '实际库位默认不得预填来源库位');
         h.equal(
           detail.detail.pallet_group.storage_location,
           fixture.sourceStorageLocation,
-          '清单来源位置只作为清单字段保留',
+          '来源库位只作为到货记录字段保留',
         );
-        h.equal(detail.items[0].listed_quantity_text, '4', '第一条清单数量展示');
-        h.equal(detail.items[1].listed_quantity_text, '6', '第二条清单数量展示');
+        h.equal(detail.items[0].listed_quantity_text, '4', '第一条应收数量展示');
+        h.equal(detail.items[1].listed_quantity_text, '6', '第二条应收数量展示');
 
         page = await h.currentPage();
+        const detailHead = await page.$('.detail-head');
+        h.assert(detailHead, '托盘组明细头应存在');
+        const detailHeadText = String(await detailHead.text());
+        h.assert(detailHeadText.includes('应收数量合计 10'), '明细头展示应收数量合计');
+        assertNoRetiredQuantityText(h, detailHeadText, '明细头');
+        const itemCards = await page.$$('.item-card');
+        h.equal(itemCards.length, 2, '页面应展示两张物资明细卡');
+        const itemTexts = [];
+        for (const itemCard of itemCards) {
+          itemTexts.push(String(await itemCard.text()));
+        }
+        h.assert(itemTexts[0].includes('应收数量：4'), '第一条物资展示应收数量');
+        h.assert(itemTexts[1].includes('应收数量：6'), '第二条物资展示应收数量');
+        for (const itemText of itemTexts) {
+          assertNoRetiredQuantityText(h, itemText, '物资明细');
+        }
         const quantityInputs = await page.$$('.quantity-input');
         h.equal(quantityInputs.length, 2, '页面应有两个逐行实收数量输入');
         await quantityInputs[0].input('3.5');
@@ -204,18 +243,34 @@ async function main() {
           '成功结果展示服务端实际库位',
         );
         h.equal(success.success.actual_quantity_total_text, '3.5', '成功结果展示实收合计');
-        h.equal(success.success.inventory_quantity_total_text, '3.5', '成功结果展示库存合计');
-        h.equal(success.success.difference_quantity_total_text, '6.5', '成功结果展示差异合计');
+        h.equal(success.success.listed_quantity_total_text, '10', '成功结果展示应收合计');
+        h.equal(Object.hasOwn(success.success, 'inventory_quantity_total_text'), false, '成功结果不再携带库存合计');
+        h.equal(Object.hasOwn(success.success, 'difference_quantity_total_text'), false, '成功结果不再携带差异合计');
         h.equal(
           success.visibleGroups.some((item) => item.group_id === fixture.groupId),
           false,
           '待实收列表不应再出现已提交托盘组',
         );
 
+        page = await h.currentPage();
+        const successCard = await page.$('.receipt-success');
+        h.assert(successCard, '提交成功后应展示成功结果卡');
+        h.equal(
+          (await elementTexts(successCard, '.label')).join('|'),
+          '应收合计|实收合计',
+          '成功页只显示应收合计与实收合计',
+        );
+        h.equal(
+          (await elementTexts(successCard, '.value')).join('|'),
+          '10|3.5',
+          '成功页应收合计与实收合计数值正确',
+        );
+        assertNoRetiredQuantityText(h, String(await successCard.text()), '成功页');
+
         await h.scrollTo(0);
         await sleep(500);
         const screenshotPath = await h.screenshot(
-          'm139-prewarehouse-receipt-success',
+          'm142-prewarehouse-receipt-success',
           { maxWidth: 390, maxHeight: 844 },
         );
         evidence.screenshot = path.relative(REPO_ROOT, screenshotPath).replaceAll('\\', '/');
@@ -225,24 +280,25 @@ async function main() {
     await runCase(
       h,
       evidence,
-      'M139-E04',
+      'M142-E04',
       '通过公开 API 回读实际库位、actual、inventory 与 difference',
       async () => {
         const after = await api.getPrewarehousePalletGroup(fixture.groupId);
         h.equal(after.receipt.actual_storage_location, fixture.actualStorageLocation, '实收头实际库位回读');
         h.equal(after.pallet_group.actual_storage_location, fixture.actualStorageLocation, '托盘组实际库位回读');
         h.equal(after.receipt.note, fixture.note, '备注回读');
+        h.equal(Number(after.pallet_group.listed_quantity_total), 10, '整组应收合计回读');
         h.equal(Number(after.pallet_group.actual_quantity_total), 3.5, '整组实收合计回读');
-        h.equal(Number(after.pallet_group.inventory_quantity_total), 3.5, '整组库存合计回读');
-        h.equal(Number(after.pallet_group.difference_quantity_total), 6.5, '整组差异合计回读');
+        h.equal(Number(after.pallet_group.inventory_quantity_total), 3.5, '整组库存派生值仅 API 回读');
+        h.equal(Number(after.pallet_group.difference_quantity_total), 6.5, '整组差异派生值仅 API 回读');
         h.equal(after.items.length, 2, '回读明细条数');
         fixture.expectedItems.forEach((expected, index) => {
           const actual = after.items[index];
           h.equal(actual.item_name, expected.item_name, `第 ${index + 1} 行物资名称`);
-          h.equal(Number(actual.listed_quantity), Number(expected.listed_quantity), `第 ${index + 1} 行清单数量`);
+          h.equal(Number(actual.listed_quantity), Number(expected.listed_quantity), `第 ${index + 1} 行应收数量`);
           h.equal(Number(actual.actual_quantity), Number(expected.actual_quantity), `第 ${index + 1} 行实际数量`);
-          h.equal(Number(actual.inventory_quantity), Number(expected.inventory_quantity), `第 ${index + 1} 行库存数量`);
-          h.equal(Number(actual.difference_quantity), Number(expected.difference_quantity), `第 ${index + 1} 行差异数量`);
+          h.equal(Number(actual.inventory_quantity), Number(expected.inventory_quantity), `第 ${index + 1} 行库存派生值仅 API 回读`);
+          h.equal(Number(actual.difference_quantity), Number(expected.difference_quantity), `第 ${index + 1} 行差异派生值仅 API 回读`);
         });
         const listed = (await listAllPrewarehouseGroups(api, 1))
           .find((item) => item.group_id === fixture.groupId);
@@ -269,7 +325,7 @@ async function main() {
   } finally {
     await h.disconnect();
     fs.writeFileSync(
-      path.join(EVIDENCE_DIR, '139-run.json'),
+      path.join(EVIDENCE_DIR, '142-run.json'),
       `${JSON.stringify(evidence, null, 2)}\n`,
     );
   }

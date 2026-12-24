@@ -1,6 +1,5 @@
 const { request } = require('../../utils/request');
 const { requireSession, saveSession } = require('../../utils/session');
-const { formatQuantity } = require('../../utils/quantity');
 const {
   buildReceiptPayload,
   decoratePalletGroup,
@@ -405,10 +404,8 @@ Page({
           pallet_no: group.pallet_no || '',
           actual_storage_location: receipt.actual_storage_location
             || cleanText(this.data.actualStorageLocation),
-          actual_quantity_total_text: group.actual_quantity_total_text
-            || formatQuantity(group.actual_quantity_total),
-          inventory_quantity_total_text: group.inventory_quantity_total_text || '—',
-          difference_quantity_total_text: group.difference_quantity_total_text || '—',
+          listed_quantity_total_text: group.listed_quantity_total_text || '—',
+          actual_quantity_total_text: group.actual_quantity_total_text || '—',
         },
         selectedGroupId: '',
         detail: null,

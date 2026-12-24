@@ -14,10 +14,9 @@
       <view class="chip chip-success">提交成功</view>
     </view>
     <view class="success-location">实际库位：{{success.actual_storage_location}}</view>
-    <view class="grid-3 success-numbers">
+    <view class="grid-2 success-numbers">
+      <view><view class="label">应收合计</view><view class="value">{{success.listed_quantity_total_text}}</view></view>
       <view><view class="label">实收合计</view><view class="value">{{success.actual_quantity_total_text}}</view></view>
-      <view><view class="label">库存合计</view><view class="value">{{success.inventory_quantity_total_text}}</view></view>
-      <view><view class="label">差异合计</view><view class="value">{{success.difference_quantity_total_text}}</view></view>
     </view>
     <button class="button-secondary" bindtap="continueAfterSuccess">继续查看待实收</button>
   </view>
@@ -85,7 +84,7 @@
                 <view class="value">{{item.item_count}} 条</view>
               </view>
               <view>
-                <view class="label">清单数量合计</view>
+                <view class="label">应收数量合计</view>
                 <view class="value">{{item.listed_quantity_total_text}}</view>
               </view>
             </view>
@@ -108,7 +107,7 @@
         <block wx:elif="{{detail}}">
           <view class="card detail-head">
             <view class="title">船号 {{detail.pallet_group.ship_no}}</view>
-            <view class="subtitle">托盘号 {{detail.pallet_group.pallet_no}} · 清单数量合计 {{detail.pallet_group.listed_quantity_total_text}}</view>
+            <view class="subtitle">托盘号 {{detail.pallet_group.pallet_no}} · 应收数量合计 {{detail.pallet_group.listed_quantity_total_text}}</view>
           </view>
           <view wx:if="{{blockedReason}}" class="notice">
             {{blockedReason}}<text wx:if="{{detail.receipt}}"> · 实际库位：{{detail.receipt.actual_storage_location}}</text>
@@ -122,7 +121,7 @@
             <view class="item-heading">
               <view class="grow">
                 <view class="item-name">{{index + 1}}. {{item.item_name}}</view>
-                <view class="muted">单位：{{item.unit || '—'}} · 清单数量：{{item.listed_quantity_text}}</view>
+                <view class="muted">单位：{{item.unit || '—'}} · 应收数量：{{item.listed_quantity_text}}</view>
                 <view class="muted item-id">明细ID：{{item.item_id}}</view>
               </view>
             </view>

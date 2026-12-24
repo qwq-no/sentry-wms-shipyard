@@ -107,8 +107,6 @@ function receiptDetailView(payload) {
         ...group,
         listed_quantity_total_text: formatQuantity(group.listed_quantity_total),
         actual_quantity_total_text: formatQuantity(group.actual_quantity_total),
-        inventory_quantity_total_text: formatQuantity(group.inventory_quantity_total),
-        difference_quantity_total_text: formatQuantity(group.difference_quantity_total),
       },
     },
     items,
