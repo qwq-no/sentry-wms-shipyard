@@ -63,6 +63,19 @@ class PreWarehousePalletGroupNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_pallet_not_found"
 
 
+class PreWarehouseReceiptValidationError(ShipyardServiceError):
+    code = "prewarehouse_receipt_invalid"
+    status_code = 422
+
+
+class PreWarehouseReceiptAlreadyRecordedError(ShipyardConflictError):
+    code = "prewarehouse_receipt_already_recorded"
+
+
+class PreWarehouseReceiptStateConflictError(ShipyardConflictError):
+    code = "prewarehouse_receipt_state_conflict"
+
+
 class ZoneConfigurationError(ShipyardServiceError):
     code = "zone_configuration_required"
     status_code = 422

@@ -27,11 +27,15 @@ from services.shipyard.prewarehouse_parser import (
 
 IMPORT_URL = "/api/shipyard/prewarehouse/imports"
 GROUPS_URL = "/api/shipyard/prewarehouse/pallet-groups"
-MIGRATION_PATH = (
+MIGRATION_PATHS = (
     Path(__file__).resolve().parents[3]
     / "db"
     / "migrations"
-    / "114_shipyard_prewarehouse_core.sql"
+    / "114_shipyard_prewarehouse_core.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "115_shipyard_prewarehouse_receipts.sql",
 )
 BASE_HEADERS = ["工程号（船号）", "托盘号", "物资名称", "到货数量"]
 
@@ -41,7 +45,8 @@ def _ensure_prewarehouse_schema():
     connection.autocommit = True
     try:
         cursor = connection.cursor()
-        cursor.execute(MIGRATION_PATH.read_text(encoding="utf-8"))
+        for migration_path in MIGRATION_PATHS:
+            cursor.execute(migration_path.read_text(encoding="utf-8"))
         cursor.close()
     finally:
         connection.close()

@@ -19,11 +19,15 @@ from services.shipyard.prewarehouse_parser import parse_prewarehouse_workbook
 
 IMPORT_URL = "/api/shipyard/prewarehouse/imports"
 GROUPS_URL = "/api/shipyard/prewarehouse/pallet-groups"
-MIGRATION_PATH = (
+MIGRATION_PATHS = (
     Path(__file__).resolve().parents[3]
     / "db"
     / "migrations"
-    / "114_shipyard_prewarehouse_core.sql"
+    / "114_shipyard_prewarehouse_core.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "115_shipyard_prewarehouse_receipts.sql",
 )
 
 HEADERS = [
@@ -51,7 +55,8 @@ def _ensure_prewarehouse_schema():
     connection.autocommit = True
     try:
         cursor = connection.cursor()
-        cursor.execute(MIGRATION_PATH.read_text(encoding="utf-8"))
+        for migration_path in MIGRATION_PATHS:
+            cursor.execute(migration_path.read_text(encoding="utf-8"))
         cursor.close()
     finally:
         connection.close()
@@ -401,6 +406,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
         "listed_quantity_total",
         "actual_quantity_total",
         "inventory_quantity_total",
+        "difference_quantity_total",
         "storage_location",
     }
     assert all(set(group) == expected_list_fields for group in body["pallet_groups"])
@@ -411,11 +417,13 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert first["listed_quantity_total"] == "15.0000"
     assert first["actual_quantity_total"] is None
     assert first["inventory_quantity_total"] is None
+    assert first["difference_quantity_total"] is None
     assert first["storage_location"] == "A-01"
     assert groups["P-002"]["item_count"] == 1
     assert groups["P-002"]["listed_quantity_total"] == "7.0000"
     assert groups["P-002"]["actual_quantity_total"] is None
     assert groups["P-002"]["inventory_quantity_total"] is None
+    assert groups["P-002"]["difference_quantity_total"] is None
     assert groups["P-002"]["storage_location"] == "B-02"
 
     detail_response = client.get(
@@ -433,6 +441,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert group["listed_quantity_total"] == "15.0000"
     assert group["actual_quantity_total"] is None
     assert group["inventory_quantity_total"] is None
+    assert group["difference_quantity_total"] is None
     assert group["source_import"]["file_name"] == "合成交货明细-多托.xlsx"
     assert group["source_import"]["file_sha256"] == hashlib.sha256(content).hexdigest()
     assert group["source_import"]["sheet_name"] == "交货明细"
@@ -449,6 +458,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert item["weight_kg"] == "12.5000"
     assert item["listed_quantity"] == "10.0000"
     assert item["actual_quantity"] is None
+    assert item["difference_quantity"] is None
     assert item["outbound_quantity"] == "0.0000"
     assert item["inventory_quantity"] is None
     assert item["delivery_note_no"] == "DN-SYN-001"
@@ -468,6 +478,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert second["item_name"] == "合成物资乙"
     assert second["listed_quantity"] == "5.0000"
     assert second["actual_quantity"] is None
+    assert second["difference_quantity"] is None
     assert second["inventory_quantity"] is None
 
 

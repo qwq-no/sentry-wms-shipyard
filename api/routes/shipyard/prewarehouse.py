@@ -17,6 +17,7 @@ from services.shipyard.prewarehouse_service import (
     get_prewarehouse_pallet_group_warehouse_id,
     import_prewarehouse_workbook,
     list_prewarehouse_pallets,
+    record_prewarehouse_receipt,
 )
 from utils.uploads import UploadTooLargeError, read_upload_bytes, safe_upload_name
 
@@ -24,6 +25,7 @@ from . import require_shipyard_roles, shipyard_bp
 
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PREWAREHOUSE_IMPORT_ROLES = ("SHIPYARD_MANAGER",)
+PREWAREHOUSE_RECEIPT_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 
 
 @shipyard_bp.post("/prewarehouse/imports")
@@ -137,3 +139,31 @@ def get_prewarehouse_pallet_group_detail(group_id):
         return denied
     payload = get_prewarehouse_pallet_group(g.db, group_id=str(group_id))
     return jsonify(payload)
+
+
+@shipyard_bp.post("/prewarehouse/pallet-groups/<uuid:group_id>/receipts")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_RECEIPT_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def record_prewarehouse_pallet_receipt(group_id):
+    warehouse_id = get_prewarehouse_pallet_group_warehouse_id(
+        g.db,
+        group_id=str(group_id),
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")
+        # A scoped user must not distinguish a foreign UUID from an unknown one.
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    payload = request.get_json(silent=True)
+    detail = record_prewarehouse_receipt(
+        g.db,
+        group_id=str(group_id),
+        payload=payload,
+        received_by=g.current_user["username"],
+    )
+    return jsonify(detail), 201

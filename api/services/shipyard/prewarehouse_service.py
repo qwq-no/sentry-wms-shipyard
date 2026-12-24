@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 import hashlib
+import math
+import re
+import unicodedata
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
+from uuid import UUID
 
 from psycopg2.extras import Json
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from constants import ACTION_SHIPYARD_PREWAREHOUSE_IMPORTED
+from constants import (
+    ACTION_SHIPYARD_PREWAREHOUSE_IMPORTED,
+    ACTION_SHIPYARD_PREWAREHOUSE_RECEIPT_RECORDED,
+)
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
     DuplicatePreWarehouseImportError,
     PreWarehousePalletConflictError,
     PreWarehousePalletGroupNotFoundError,
+    PreWarehouseReceiptAlreadyRecordedError,
+    PreWarehouseReceiptStateConflictError,
+    PreWarehouseReceiptValidationError,
 )
 from services.shipyard.prewarehouse_parser import (
     parse_prewarehouse_workbook,
@@ -42,7 +52,12 @@ _GROUP_SUMMARY_SELECT = """
                WHEN COUNT(i.actual_quantity) = COUNT(*)
                 AND COUNT(i.inventory_quantity) = COUNT(*)
                THEN SUM(i.inventory_quantity)
-           END AS inventory_quantity_total
+           END AS inventory_quantity_total,
+           CASE
+               WHEN COUNT(i.actual_quantity) = COUNT(*)
+                AND COUNT(i.inventory_quantity) = COUNT(*)
+               THEN SUM(i.listed_quantity - i.actual_quantity)
+           END AS difference_quantity_total
       FROM shipyard_prewarehouse_pallet_groups g
       JOIN shipyard_prewarehouse_items i ON i.group_id = g.group_id
 """
@@ -55,8 +70,15 @@ _GROUP_LIST_FIELDS = (
     "listed_quantity_total",
     "actual_quantity_total",
     "inventory_quantity_total",
+    "difference_quantity_total",
     "storage_location",
 )
+
+_RECEIPT_QUANTITY_RE = re.compile(
+    r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+)
+_RECEIPT_QUANTITY_QUANTUM = Decimal("0.0001")
+_RECEIPT_MAX_QUANTITY = Decimal("99999999999999.9999")
 
 
 def _decimal_text(value: Any) -> str | None:
@@ -88,6 +110,7 @@ def _group_totals(row: Any) -> dict[str, Any]:
         "listed_quantity_total": _decimal_text(row.listed_quantity_total),
         "actual_quantity_total": _decimal_text(row.actual_quantity_total),
         "inventory_quantity_total": _decimal_text(row.inventory_quantity_total),
+        "difference_quantity_total": _decimal_text(row.difference_quantity_total),
         "created_at": _iso(row.created_at),
     }
 
@@ -95,6 +118,167 @@ def _group_totals(row: Any) -> dict[str, Any]:
 def _conflict_constraint(exc: IntegrityError) -> str | None:
     diagnostic = getattr(getattr(exc, "orig", None), "diag", None)
     return getattr(diagnostic, "constraint_name", None) if diagnostic else None
+
+
+def _parse_receipt_quantity(value: Any) -> Decimal:
+    message = (
+        "actual_quantity 必须是有限的非负十进制数，最多 4 位小数，"
+        "且不超过 NUMERIC(18,4) 上限"
+    )
+    if value is None or isinstance(value, bool):
+        raise ValueError(message)
+    if isinstance(value, Decimal):
+        number = value
+    elif isinstance(value, int):
+        number = Decimal(value)
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(message)
+        number = Decimal(str(value))
+    elif isinstance(value, str):
+        normalized_text = unicodedata.normalize("NFKC", value).strip()
+        if not normalized_text or _RECEIPT_QUANTITY_RE.fullmatch(normalized_text) is None:
+            raise ValueError(message)
+        try:
+            number = Decimal(normalized_text)
+        except InvalidOperation as exc:
+            raise ValueError(message) from exc
+    else:
+        raise ValueError(message)
+    if (
+        not number.is_finite()
+        or number < 0
+        or number > _RECEIPT_MAX_QUANTITY
+    ):
+        raise ValueError(message)
+    if number == 0:
+        number = Decimal("0")
+    if number.normalize().as_tuple().exponent < -4:
+        raise ValueError(message)
+    try:
+        return number.quantize(_RECEIPT_QUANTITY_QUANTUM)
+    except InvalidOperation as exc:
+        raise ValueError(message) from exc
+
+
+def _normalize_receipt_payload(
+    payload: Any,
+) -> tuple[dict[str, Decimal], str | None]:
+    if not isinstance(payload, dict):
+        raise PreWarehouseReceiptValidationError(
+            "实收请求体必须是包含 items 的 JSON 对象，整批未写入",
+            {
+                "diagnostics": [
+                    {
+                        "code": "INVALID_RECEIPT_BODY",
+                        "message": "请求体必须是 JSON 对象",
+                    }
+                ]
+            },
+        )
+
+    diagnostics: list[dict[str, Any]] = []
+    raw_items = payload.get("items")
+    if not isinstance(raw_items, list):
+        diagnostics.append(
+            {
+                "code": "INVALID_ITEMS",
+                "message": "items 必须是数组",
+            }
+        )
+        raw_items = []
+
+    raw_note = payload.get("note")
+    if raw_note is not None and not isinstance(raw_note, str):
+        diagnostics.append(
+            {
+                "code": "INVALID_NOTE",
+                "message": "note 必须是字符串或 null",
+            }
+        )
+        raw_note = None
+    note = raw_note.strip() if isinstance(raw_note, str) else None
+    note = note or None
+
+    quantities: dict[str, Decimal] = {}
+    first_index: dict[str, int] = {}
+    for index, entry in enumerate(raw_items):
+        if not isinstance(entry, dict):
+            diagnostics.append(
+                {
+                    "code": "INVALID_RECEIPT_ITEM",
+                    "index": index,
+                    "message": "items 中每一项必须是对象",
+                }
+            )
+            continue
+        raw_item_id = entry.get("item_id")
+        item_id: str | None = None
+        if not isinstance(raw_item_id, str):
+            diagnostics.append(
+                {
+                    "code": "INVALID_ITEM_ID",
+                    "index": index,
+                    "message": "item_id 必须是 UUID 字符串",
+                }
+            )
+        else:
+            try:
+                item_id = str(UUID(raw_item_id))
+            except (AttributeError, ValueError):
+                diagnostics.append(
+                    {
+                        "code": "INVALID_ITEM_ID",
+                        "index": index,
+                        "message": "item_id 必须是 UUID 字符串",
+                    }
+                )
+        if item_id is not None and item_id in first_index:
+            diagnostics.append(
+                {
+                    "code": "DUPLICATE_ITEM_ID",
+                    "item_id": item_id,
+                    "item_indexes": [first_index[item_id], index],
+                    "message": "同一 item_id 在同一请求中重复出现",
+                }
+            )
+            continue
+        if item_id is not None:
+            first_index[item_id] = index
+        try:
+            quantity = _parse_receipt_quantity(entry.get("actual_quantity"))
+        except ValueError as exc:
+            diagnostic: dict[str, Any] = {
+                "code": "INVALID_ACTUAL_QUANTITY",
+                "index": index,
+                "message": str(exc),
+            }
+            if item_id is not None:
+                diagnostic["item_id"] = item_id
+            diagnostics.append(diagnostic)
+            continue
+        if item_id is not None:
+            quantities[item_id] = quantity
+
+    if diagnostics:
+        raise PreWarehouseReceiptValidationError(
+            "实收数据校验失败，整批未写入",
+            {"diagnostics": diagnostics},
+        )
+    return quantities, note
+
+
+def _receipt_payload(row: Any) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {
+        "receipt_id": str(row.receipt_id),
+        "group_id": str(row.group_id),
+        "warehouse_id": int(row.warehouse_id),
+        "received_by": row.received_by,
+        "received_at": _iso(row.received_at),
+        "note": row.note,
+    }
 
 
 def _existing_import(db, *, warehouse_id: int, file_hash: str):
@@ -475,6 +659,17 @@ def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:
         ),
         {"group_id": group_id},
     ).fetchall()
+    receipt_row = db.execute(
+        text(
+            """
+            SELECT receipt_id, group_id, warehouse_id, received_by,
+                   received_at, note
+              FROM shipyard_prewarehouse_receipts
+             WHERE group_id = :group_id
+            """
+        ),
+        {"group_id": group_id},
+    ).fetchone()
     items = [
         {
             "item_id": str(item.item_id),
@@ -487,6 +682,11 @@ def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:
             "weight_kg": _decimal_text(item.weight_kg),
             "listed_quantity": _decimal_text(item.listed_quantity),
             "actual_quantity": _decimal_text(item.actual_quantity),
+            "difference_quantity": (
+                _decimal_text(item.listed_quantity - item.actual_quantity)
+                if item.actual_quantity is not None
+                else None
+            ),
             "outbound_quantity": _decimal_text(item.outbound_quantity),
             "inventory_quantity": _decimal_text(item.inventory_quantity),
             "delivery_note_no": item.delivery_note_no,
@@ -519,4 +719,208 @@ def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:
     return {
         "pallet_group": group,
         "items": items,
+        "receipt": _receipt_payload(receipt_row),
     }
+
+
+def record_prewarehouse_receipt(
+    db,
+    *,
+    group_id: str,
+    payload: Any,
+    received_by: str,
+) -> dict[str, Any]:
+    """Record one whole-group actual receipt and return the updated detail."""
+
+    actual_by_id, note = _normalize_receipt_payload(payload)
+    try:
+        group = db.execute(
+            text(
+                """
+                SELECT group_id, warehouse_id
+                  FROM shipyard_prewarehouse_pallet_groups
+                 WHERE group_id = :group_id
+                 FOR UPDATE
+                """
+            ),
+            {"group_id": group_id},
+        ).fetchone()
+        if group is None:
+            raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")
+
+        existing = db.execute(
+            text(
+                """
+                SELECT receipt_id
+                  FROM shipyard_prewarehouse_receipts
+                 WHERE group_id = :group_id
+                """
+            ),
+            {"group_id": group_id},
+        ).fetchone()
+        if existing is not None:
+            raise PreWarehouseReceiptAlreadyRecordedError(
+                "该托盘组已经登记过实收，不能再次覆盖",
+                {
+                    "receipt_id": str(existing.receipt_id),
+                    "group_id": group_id,
+                },
+            )
+
+        item_rows = db.execute(
+            text(
+                """
+                SELECT item_id, listed_quantity, actual_quantity,
+                       outbound_quantity
+                  FROM shipyard_prewarehouse_items
+                 WHERE group_id = :group_id
+                 ORDER BY source_row_no, item_id
+                 FOR UPDATE
+                """
+            ),
+            {"group_id": group_id},
+        ).fetchall()
+        group_item_ids = {str(row.item_id) for row in item_rows}
+        provided_item_ids = set(actual_by_id)
+        missing_item_ids = sorted(group_item_ids - provided_item_ids)
+        unknown_item_ids = sorted(provided_item_ids - group_item_ids)
+        diagnostics: list[dict[str, Any]] = []
+        if missing_item_ids:
+            diagnostics.append(
+                {
+                    "code": "MISSING_ITEM_IDS",
+                    "missing_item_ids": missing_item_ids,
+                    "message": "该组全部物资必须恰好各出现一次",
+                }
+            )
+        if unknown_item_ids:
+            diagnostics.append(
+                {
+                    "code": "UNKNOWN_ITEM_IDS",
+                    "unknown_item_ids": unknown_item_ids,
+                    "message": "提交了不属于该托盘组的 item_id",
+                }
+            )
+        if diagnostics:
+            raise PreWarehouseReceiptValidationError(
+                "实收明细与该托盘组不匹配，整批未写入",
+                {"diagnostics": diagnostics},
+            )
+
+        already_received_ids = [
+            str(row.item_id)
+            for row in item_rows
+            if row.actual_quantity is not None
+        ]
+        if already_received_ids:
+            raise PreWarehouseReceiptStateConflictError(
+                "该托盘组明细已有实收值但没有实收头，不能覆盖旧值",
+                {
+                    "reason": "ACTUAL_QUANTITY_ALREADY_PRESENT",
+                    "group_id": group_id,
+                    "item_ids": already_received_ids,
+                },
+            )
+
+        outbound_item_ids = [
+            str(row.item_id)
+            for row in item_rows
+            if row.outbound_quantity != 0
+        ]
+        if outbound_item_ids:
+            raise PreWarehouseReceiptStateConflictError(
+                "该托盘组已有累计出库数量，不能登记实收",
+                {
+                    "reason": "OUTBOUND_QUANTITY_NONZERO",
+                    "group_id": group_id,
+                    "item_ids": outbound_item_ids,
+                },
+            )
+
+        receipt = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_receipts
+                    (group_id, warehouse_id, received_by, note)
+                VALUES
+                    (:group_id, :warehouse_id, :received_by, :note)
+                RETURNING receipt_id, group_id, warehouse_id, received_by,
+                          received_at, note
+                """
+            ),
+            {
+                "group_id": group_id,
+                "warehouse_id": int(group.warehouse_id),
+                "received_by": received_by,
+                "note": note,
+            },
+        ).fetchone()
+
+        for row in item_rows:
+            item_id = str(row.item_id)
+            updated = db.execute(
+                text(
+                    """
+                    UPDATE shipyard_prewarehouse_items
+                       SET actual_quantity = :actual_quantity
+                     WHERE group_id = :group_id
+                       AND item_id = :item_id
+                    """
+                ),
+                {
+                    "actual_quantity": actual_by_id[item_id],
+                    "group_id": group_id,
+                    "item_id": item_id,
+                },
+            )
+            if updated.rowcount != 1:
+                raise RuntimeError("实收更新未能唯一命中托盘组物资明细")
+
+        difference_item_count = sum(
+            1
+            for row in item_rows
+            if actual_by_id[str(row.item_id)] != row.listed_quantity
+        )
+        write_audit_log(
+            db,
+            action_type=ACTION_SHIPYARD_PREWAREHOUSE_RECEIPT_RECORDED,
+            entity_type="shipyard_prewarehouse_receipt",
+            entity_id=0,
+            user_id=received_by,
+            warehouse_id=int(group.warehouse_id),
+            details={
+                "receipt_id": str(receipt.receipt_id),
+                "group_id": str(group.group_id),
+                "received_item_count": len(item_rows),
+                "difference_item_count": difference_item_count,
+            },
+        )
+        detail = get_prewarehouse_pallet_group(db, group_id=group_id)
+        db.commit()
+        return detail
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = _conflict_constraint(exc)
+        if constraint == "uq_shipyard_prewarehouse_receipt_group":
+            existing = db.execute(
+                text(
+                    """
+                    SELECT receipt_id
+                      FROM shipyard_prewarehouse_receipts
+                     WHERE group_id = :group_id
+                    """
+                ),
+                {"group_id": group_id},
+            ).fetchone()
+            if existing is not None:
+                raise PreWarehouseReceiptAlreadyRecordedError(
+                    "该托盘组已经登记过实收，不能再次覆盖",
+                    {
+                        "receipt_id": str(existing.receipt_id),
+                        "group_id": group_id,
+                    },
+                ) from exc
+        raise
+    except Exception:
+        db.rollback()
+        raise
