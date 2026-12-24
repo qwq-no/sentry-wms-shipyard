@@ -1,0 +1,4 @@
+# B134 read-only presence check for migration 116
+# db|receipts_table|has_location_column
+sentry|shipyard_prewarehouse_receipts|f
+sentry_test|shipyard_prewarehouse_receipts|t

@@ -1,0 +1,42 @@
+B134 前置仓实际库位落库与库位汇总 — 证据摘要
+代码提交：5af5cef（分支 wang，未推送；本批起点 ba9cadf）
+证据提交：本目录单独提交
+
+实现
+- 新增迁移 116：shipyard_prewarehouse_receipts.actual_storage_location VARCHAR(255) 可空（旧 115 实收不回填猜值）；CHECK 仅允许 NULL 或 btrim 非空；普通非唯一索引 (warehouse_id, actual_storage_location)，同库位可放多托；不改 114/115。
+- POST /api/shipyard/prewarehouse/pallet-groups/<uuid>/receipts 新增必填 actual_storage_location：字符串 trim 后非空、最多 255 字符，按 trim 后原值保存，不折叠大小写；非法与原有非法实收同为 422 prewarehouse_receipt_invalid（diagnostic INVALID_ACTUAL_STORAGE_LOCATION），整批不写 receipt/actual。实收头插入、逐行 actual、审计、详情返回仍同事务，B133 的锁、一次实收、状态冲突、权限和回滚规则不变。
+- receipt（详情和成功响应）带 actual_storage_location；组列表/详情顶层带当前 actual_storage_location，未实收或旧无库位实收为 null；storage_location 仍是清单来源字段，item 不复制实际库位。
+- GET /api/shipyard/prewarehouse/storage-locations?warehouse_id=<int>：登录 + inbound 页面 + 仓库范围；只汇总该仓已实收且有实际库位的组，按 actual_storage_location 升序返回库位、托盘组数、物资条数、actual/inventory/difference 三类十进制合计与 total。
+- 既有 GET /pallet-groups 新增可选 actual_storage_location 精确筛选（trim 后匹配，空值不筛选）；分页/总数保持且随筛选，未知值空列表。
+
+验证（均为本批实际运行）
+- 迁移 116：sentry_test 连跑两次 exit=0（run_1_exit=0、run_2_exit=0）；sentry_test 有 actual_storage_location 列，sentry 为无（只读检查）。
+- compile_exit=0。
+- B130 既有 16 项：16 passed in 6.53s。
+- B131 既有 24 项：24 passed in 7.02s。
+- B133 receipts 适配 40 项：40 passed in 10.54s。
+- 新增 actual locations 专项 20 项：20 passed in 7.55s。
+- 四个前置仓文件合并定向：100 passed in 16.87s（B133 后基线 80，净增 20）。
+- 船厂 tests/shipyard -q：477 passed in 106.95s（B133 后基线 457，净增 20）。
+- 后端全量 tests/ -q：3498 passed, 59 skipped, 11 warnings in 399.48s（B133 后基线 3478/59，净增 20）。
+- 未应用 116 到 sentry、未重启 API、未跑 E2E/前端、未改旧 shipyard_*、STATUS/台账/任务书；未推送。
+
+新增 20 项覆盖摘要
+- 迁移结构：列 VARCHAR(255) 可 NULL、CHECK 含 IS NULL 与 btrim、普通索引非 UNIQUE 且列为 (warehouse_id, actual_storage_location)。
+- 实收库位校验：10 个参数例覆盖 null/空串/空白/数字/bool/list/object/超 255/带空白后仍超长/全角空白，另缺字段例；均 422、含 INVALID_ACTUAL_STORAGE_LOCATION、无 receipt 且 item actual 仍空。
+- 原值：带首尾空格的实际库位 trim 后保存（内部空格和大小写保留），receipt/组详情/组列表一致；source storage_location 和 item storage_location 保持清单来源，不串值；255 字符边界成功。
+- 汇总：同库位两托成功，按库位聚合 pallet_count=2/item_count=3/actual=14.0000/inventory=14.0000/difference=5.0000，另一库位 pallet_count=1/item_count=1/actual=9.0000/inventory=9.0000/difference=-2.0000，顺序 A-01、B-02，未实收组不出现；total=2。
+- 仓隔离：两个仓各自登记同名“共同库位-01”互不混算；带筛选 W1 只回本仓库的一组。
+- 旧记录：直接构造 B133 无库位 receipt 仍可读，组 actual 有值但 actual_storage_location=null，汇总只含新有库位组；空串/纯空白筛选视为不筛选，未知筛选空列表 total=0。
+- 筛选：带空白 A-01 精确匹配两组且分页 limit=1/offset 0/1 的 total 都为 2；小写 a-01 只命中本值，部分字符串/未知值空列表；空筛选保留全部 4 组。
+- 只读鉴权：未登录 401；缺 inbound 页面 403；跨仓 403 同口径；inbound 且本仓范围的角色 200；空数据返回 warehouse_id/storage_locations=[]/total=0；warehouse_id 缺失/空/非整数/小数 400。
+
+文件
+- 134-migration.log：迁移 116 连跑两次
+- 134-schema.txt：sentry_test 列/CHECK/索引原文
+- 134-sentry-check.txt：sentry 未应用、sentry_test 已应用的只读对照
+- 134-compile.log：改动文件编译
+- 134-targeted-b130.log / 134-targeted-hardening.log / 134-targeted-receipts.log / 134-targeted-new.log / 134-targeted.log：单文件及合并定向
+- 134-shipyard.log：船厂套件
+- 134-gate.log：后端全量门禁
+- 134-scope.txt：代码提交文件与 diffstat，确认 114/115 未改

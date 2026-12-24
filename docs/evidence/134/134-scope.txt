@@ -1,0 +1,17 @@
+B134 scope
+code commit: 5af5cef
+base at start: ba9cadf
+
+git show --stat --oneline --no-renames 5af5cef
+
+5af5cef feat(shipyard): 新增前置仓实际库位落库与库位汇总（B134）
+ api/routes/shipyard/prewarehouse.py                |  24 +
+ api/services/shipyard/prewarehouse_service.py      | 155 +++-
+ .../shipyard/test_prewarehouse_actual_locations.py | 854 +++++++++++++++++++++
+ api/tests/shipyard/test_prewarehouse_hardening.py  |   4 +
+ api/tests/shipyard/test_prewarehouse_inbound.py    |   8 +
+ api/tests/shipyard/test_prewarehouse_receipts.py   |  63 +-
+ .../116_shipyard_prewarehouse_actual_location.sql  |  42 +
+ 7 files changed, 1125 insertions(+), 25 deletions(-)
+
+migration files 114/115 untouched by code commit:

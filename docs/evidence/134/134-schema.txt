@@ -1,0 +1,28 @@
+           table_name           |       column_name       |     data_type     | character_maximum_length | is_nullable
+--------------------------------+-------------------------+-------------------+--------------------------+-------------
+ shipyard_prewarehouse_receipts | actual_storage_location | character varying |                      255 | YES
+(1 row)
+
+                     conname                      |                                             definition
+--------------------------------------------------+-----------------------------------------------------------------------------------------------------
+ ck_shipyard_prewarehouse_receipt_actual_location | CHECK (((actual_storage_location IS NULL) OR (btrim((actual_storage_location)::text) <> ''::text)))
+(1 row)
+
+                    indexname                     |                                                                          indexdef
+--------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------
+ ix_shipyard_prewarehouse_receipt_actual_location | CREATE INDEX ix_shipyard_prewarehouse_receipt_actual_location ON public.shipyard_prewarehouse_receipts USING btree (warehouse_id, actual_storage_location)
+ ix_shipyard_prewarehouse_receipt_warehouse       | CREATE INDEX ix_shipyard_prewarehouse_receipt_warehouse ON public.shipyard_prewarehouse_receipts USING btree (warehouse_id, received_at DESC)
+ shipyard_prewarehouse_receipts_pkey              | CREATE UNIQUE INDEX shipyard_prewarehouse_receipts_pkey ON public.shipyard_prewarehouse_receipts USING btree (receipt_id)
+ uq_shipyard_prewarehouse_receipt_group           | CREATE UNIQUE INDEX uq_shipyard_prewarehouse_receipt_group ON public.shipyard_prewarehouse_receipts USING btree (group_id)
+(4 rows)
+
+ null_legacy_locations
+-----------------------
+                     0
+(1 row)
+
+
+# Sentry presence comparison (read-only)
+db|receipts_table|has_location_column
+sentry|shipyard_prewarehouse_receipts|f
+sentry_test|shipyard_prewarehouse_receipts|t

@@ -1,0 +1,27 @@
+# B134 migration 116 on dedicated sentry_test database
+# command: Get-Content -Raw db/migrations/116_shipyard_prewarehouse_actual_location.sql | docker exec -i sentry-db psql -U sentry -d sentry_test -v ON_ERROR_STOP=1
+
+## Run 1
+SET
+SET
+BEGIN
+ALTER TABLE
+NOTICE:  column "actual_storage_location" of relation "shipyard_prewarehouse_receipts" already exists, skipping
+DO
+NOTICE:  relation "ix_shipyard_prewarehouse_receipt_actual_location" already exists, skipping
+CREATE INDEX
+COMMENT
+COMMIT
+run_1_exit=0
+## Run 2
+SET
+SET
+BEGIN
+ALTER TABLE
+NOTICE:  column "actual_storage_location" of relation "shipyard_prewarehouse_receipts" already exists, skipping
+DO
+NOTICE:  relation "ix_shipyard_prewarehouse_receipt_actual_location" already exists, skipping
+CREATE INDEX
+COMMENT
+COMMIT
+run_2_exit=0
