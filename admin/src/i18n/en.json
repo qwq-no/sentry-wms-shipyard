@@ -75,7 +75,8 @@
     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
     "shipyard-inbound-batches": "Inbound batches",
     "shipyard-inbound-exceptions": "Inbound exceptions",
-    "shipyard-prewarehouse": "Pre-warehouse Inventory"
+    "shipyard-prewarehouse": "Pre-warehouse Inventory",
+    "shipyard-prewarehouse-locations": "Location overview"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -140,7 +141,8 @@
     "transferOrders": "Could not load transfer orders.",
     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
-    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page."
+    "shipyardPrewarehouse": "Could not load pre-warehouse inventory → reload the page.",
+    "shipyardPrewarehouseLocations": "Could not load the pre-warehouse location overview → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -3920,6 +3922,18 @@
     "actions": {
       "import": "Import delivery details",
       "viewDetail": "View details"
+    },
+    "locations": {
+      "title": "Location overview",
+      "sectionTitle": "Locations with received pallets",
+      "note": "Shows only actual locations that contain received pallets; click a card to view the pallets at that location.",
+      "loading": "Loading location overview…",
+      "loadError": "Could not load the location overview → click \"Retry\" to try again.",
+      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Inventory to import delivery details and complete receiving.",
+      "emptyAction": "Go to Pre-warehouse Inventory",
+      "occupied": "Occupied",
+      "emptyStatus": "Empty location",
+      "counts": "{{pallets}} pallets · {{items}} items"
     },
     "filters": {
       "location": "Actual location",

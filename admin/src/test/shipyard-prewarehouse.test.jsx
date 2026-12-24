@@ -1,4 +1,13 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { useEffect } from 'react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('../api.js', () => ({
@@ -151,6 +160,27 @@ const DETAIL_BY_ID = {
 let listRows;
 let totalOverride;
 let detailById;
+let currentLocation;
+let navigateHistory;
+
+function RouterProbe() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    currentLocation = location;
+    navigateHistory = navigate;
+  }, [location, navigate]);
+  return null;
+}
+
+function pageTree(initialEntry = '/shipyard-prewarehouse') {
+  return (
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <RouterProbe />
+      <ShipyardPrewarehouse />
+    </MemoryRouter>
+  );
+}
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -206,7 +236,7 @@ function chooseImportFile(dialog, name) {
 }
 
 async function renderWithRows() {
-  render(<ShipyardPrewarehouse />);
+  render(pageTree());
   await screen.findByText('P-UNRECEIVED');
 }
 
@@ -226,7 +256,7 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重�
     return okJson({});
   });
 
-  const view = render(<ShipyardPrewarehouse />);
+  const view = render(pageTree());
   await screen.findByText('P-UNRECEIVED');
   expect(api.get).toHaveBeenCalledWith(
     '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0',
@@ -249,14 +279,14 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重�
     }
     return okJson({});
   });
-  view.rerender(<ShipyardPrewarehouse />);
+  view.rerender(pageTree());
   await waitFor(() => expect(api.get).toHaveBeenCalledWith(
     '/shipyard/prewarehouse/pallet-groups?warehouse_id=2&limit=50&offset=0',
   ));
   await screen.findByText('还没有前置仓托盘组 → 点击「导入交货明细」导入第一份交货明细。');
 });
 
-test('实际库位筛选传给后端并回到第一页，筛选空态与清除恢复', async () => {
+test('实际库位筛选传给后端并回到第一页，同步 URL、筛选空态与清除恢复', async () => {
   totalOverride = 120;
   await renderWithRows();
   fireEvent.click(screen.getByRole('button', { name: '下一页' }));
@@ -272,6 +302,9 @@ test('实际库位筛选传给后端并回到第一页，筛选空态与清除�
 
   const filteredPath = '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=A-01+%2F+RACK-1';
   await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(filteredPath));
+  expect(currentLocation.search).toBe(
+    '?actual_storage_location=A-01+%2F+RACK-1',
+  );
   expect(listCalls()).toHaveLength(3);
   expect(await screen.findByText(
     '当前实际库位没有匹配的托盘组 → 清除筛选或换一个实际库位再试。',
@@ -283,7 +316,56 @@ test('实际库位筛选传给后端并回到第一页，筛选空态与清除�
     '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0',
   ));
   expect(input).toHaveValue('');
+  expect(currentLocation.search).toBe('');
   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
+});
+
+test('库存页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求', async () => {
+  totalOverride = 120;
+  const firstLocation = 'A-01 / RACK-1';
+  const firstQuery = new URLSearchParams({
+    actual_storage_location: firstLocation,
+  }).toString();
+  render(pageTree(`/shipyard-prewarehouse?${firstQuery}`));
+  await screen.findByText('P-UNRECEIVED');
+
+  const firstPath = `/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=A-01+%2F+RACK-1`;
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(firstPath));
+  const input = screen.getByLabelText('实际库位');
+  expect(input).toHaveValue(firstLocation);
+  expect(new URLSearchParams(currentLocation.search).get('actual_storage_location'))
+    .toBe(firstLocation);
+  expect(await screen.findByText('第 1 / 3 页（共 120 条）')).toBeInTheDocument();
+
+  fireEvent.change(input, { target: { value: '  B-02  ' } });
+  fireEvent.click(screen.getByRole('button', { name: '筛选' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(
+    '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=0&actual_storage_location=B-02',
+  ));
+  expect(input).toHaveValue('B-02');
+  expect(new URLSearchParams(currentLocation.search).get('actual_storage_location'))
+    .toBe('B-02');
+
+  fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(
+    '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=50&offset=50&actual_storage_location=B-02',
+  ));
+  expect(new URLSearchParams(currentLocation.search).get('actual_storage_location'))
+    .toBe('B-02');
+
+  act(() => {
+    navigateHistory(-1);
+  });
+  await waitFor(() => expect(
+    new URLSearchParams(currentLocation.search).get('actual_storage_location'),
+  ).toBe(firstLocation));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(firstPath));
+  expect(input).toHaveValue(firstLocation);
+  expect(screen.getByText('第 1 / 3 页（共 120 条）')).toBeInTheDocument();
+  expect(api.get.mock.calls.some(([path]) => (
+    path.includes('actual_storage_location=A-01+%2F+RACK-1')
+    && path.includes('offset=50')
+  ))).toBe(false);
 });
 
 test('null 显示为 —、0 显示为 0，且列表不把 Excel 来源库位当作实际库位', async () => {
@@ -581,7 +663,7 @@ test.each([
 ])('空态按角色提示，%s 的导入入口可见性为 %s', async (role, emptyText, canImport) => {
   authState.user = { role };
   listRows = [];
-  render(<ShipyardPrewarehouse />);
+  render(pageTree());
   expect(await screen.findByText(emptyText)).toBeInTheDocument();
   const importButton = screen.queryByRole('button', { name: '导入交货明细' });
   if (canImport) {
@@ -593,7 +675,7 @@ test.each([
 
 test('未选择仓库时提示先选仓且不请求列表', () => {
   warehouseState.warehouseId = null;
-  render(<ShipyardPrewarehouse />);
+  render(pageTree());
   expect(screen.getByRole('heading', { name: '前置仓库存' })).toBeInTheDocument();
   expect(screen.getByText('未选择仓库 → 请先在顶部选择仓库。')).toBeInTheDocument();
   expect(api.get).not.toHaveBeenCalled();
@@ -601,7 +683,7 @@ test('未选择仓库时提示先选仓且不请求列表', () => {
 
 test('列表加载失败显示可理解提示，重试后恢复', async () => {
   api.get.mockResolvedValueOnce(errorJson({ error: 'temporary_failure' }, 500));
-  render(<ShipyardPrewarehouse />);
+  render(pageTree());
   expect(await screen.findByText(
     '前置仓库存加载失败 → 请点击「重试」再试。',
   )).toBeInTheDocument();

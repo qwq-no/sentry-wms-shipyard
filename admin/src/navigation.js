@@ -83,6 +83,13 @@ export const NAV = [
         to: '/shipyard-prewarehouse',
         labelKey: 'nav.shipyard-prewarehouse',
         pageKey: 'inbound',
+        end: true,
+      },
+      {
+        to: '/shipyard-prewarehouse/locations',
+        labelKey: 'nav.shipyard-prewarehouse-locations',
+        pageKey: 'inbound',
+        end: true,
       },
     ],
   },

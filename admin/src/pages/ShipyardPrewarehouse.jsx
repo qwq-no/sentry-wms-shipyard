@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -82,12 +83,14 @@ function PrewarehouseContent({ warehouseId }) {
   const { t } = useTranslation();
   const auth = useAuth();
   const canImport = IMPORT_ROLES.includes(auth?.user?.role);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlLocation = (searchParams.get('actual_storage_location') || '').trim();
 
   const [groups, setGroups] = useState([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
-  const [filterInput, setFilterInput] = useState('');
-  const [locationFilter, setLocationFilter] = useState('');
+  const [filterInput, setFilterInput] = useState(urlLocation);
+  const [locationFilter, setLocationFilter] = useState(urlLocation);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
@@ -146,6 +149,19 @@ function PrewarehouseContent({ warehouseId }) {
     };
   }, [loadList, reloadTick]);
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLocationFilter(urlLocation);
+      setFilterInput(urlLocation);
+      setOffset(0);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [urlLocation]);
+
   async function openDetail(groupId) {
     const requestId = detailRequestRef.current + 1;
     detailRequestRef.current = requestId;
@@ -185,16 +201,36 @@ function PrewarehouseContent({ warehouseId }) {
 
   function applyFilter(event) {
     event.preventDefault();
+    const nextFilter = filterInput.trim();
+    setFilterInput(nextFilter);
+    setLocationFilter(nextFilter);
     setOffset(0);
-    setLocationFilter(filterInput.trim());
     setReloadTick((value) => value + 1);
+    if (searchParams.get('actual_storage_location') !== nextFilter) {
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        if (nextFilter) {
+          next.set('actual_storage_location', nextFilter);
+        } else {
+          next.delete('actual_storage_location');
+        }
+        return next;
+      });
+    }
   }
 
   function clearFilter() {
     setFilterInput('');
-    setOffset(0);
     setLocationFilter('');
+    setOffset(0);
     setReloadTick((value) => value + 1);
+    if (searchParams.has('actual_storage_location')) {
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete('actual_storage_location');
+        return next;
+      });
+    }
   }
 
   function openImport() {

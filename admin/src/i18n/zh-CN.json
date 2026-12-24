@@ -75,7 +75,8 @@
     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
     "shipyard-inbound-batches": "入库分配确认",
     "shipyard-inbound-exceptions": "入库异常处理",
-    "shipyard-prewarehouse": "前置仓库存"
+    "shipyard-prewarehouse": "前置仓库存",
+    "shipyard-prewarehouse-locations": "库位总览"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -140,7 +141,8 @@
     "transferOrders": "无法加载调拨单。",
     "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
     "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。",
-    "shipyardPrewarehouse": "无法加载前置仓库存 → 刷新页面重试。"
+    "shipyardPrewarehouse": "无法加载前置仓库存 → 刷新页面重试。",
+    "shipyardPrewarehouseLocations": "无法加载前置仓库位总览 → 刷新页面重试。"
   },
   "inventory": {
     "title": "库存",
@@ -3920,6 +3922,18 @@
     "actions": {
       "import": "导入交货明细",
       "viewDetail": "查看详情"
+    },
+    "locations": {
+      "title": "库位总览",
+      "sectionTitle": "已实收托盘所在库位",
+      "note": "仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。",
+      "loading": "正在加载库位总览…",
+      "loadError": "库位总览加载失败 → 请点击「重试」再试。",
+      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓库存导入交货明细并完成实收。",
+      "emptyAction": "前往前置仓库存",
+      "occupied": "有货",
+      "emptyStatus": "空库位",
+      "counts": "{{pallets}} 托 · {{items}} 条物资"
     },
     "filters": {
       "location": "实际库位",

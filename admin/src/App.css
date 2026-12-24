@@ -3263,3 +3263,101 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Pre-warehouse location overview (F137) ───── */
+
+.prewarehouse-location-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.prewarehouse-location-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #e0b684;
+  border-left: 4px solid var(--copper);
+  border-radius: var(--radius-lg);
+  background: #fff6eb;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.prewarehouse-location-card:hover {
+  border-color: var(--copper);
+  box-shadow: 0 4px 14px rgba(196, 114, 42, 0.14);
+}
+
+.prewarehouse-location-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.prewarehouse-location-card.is-empty {
+  border-color: #b9d3e3;
+  border-left-color: var(--info);
+  background: var(--info-bg);
+}
+
+.prewarehouse-location-card.is-empty:hover {
+  border-color: var(--info);
+  box-shadow: 0 4px 14px rgba(30, 95, 138, 0.12);
+}
+
+.prewarehouse-location-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prewarehouse-location-card-name {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-location-card-state {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(196, 114, 42, 0.13);
+  color: #8b4a12;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.prewarehouse-location-card.is-empty .prewarehouse-location-card-state {
+  background: rgba(30, 95, 138, 0.12);
+  color: var(--info);
+}
+
+.prewarehouse-location-card-counts {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.prewarehouse-locations-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+}
+
+.prewarehouse-locations-empty p {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .prewarehouse-location-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
