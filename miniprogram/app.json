@@ -4,6 +4,7 @@
     "pages/home/index",
     "pages/inbound-scan/index",
     "pages/inbound-scan-work/index",
+    "pages/prewarehouse-count/index",
     "pages/prewarehouse-receipt/index",
     "pages/prewarehouse-stock/index",
     "pages/ticket-status/index",

@@ -51,10 +51,20 @@
   background: linear-gradient(145deg, #214b74, #2f6f9f);
 }
 
-.prewarehouse-card {
+.count-card {
   grid-column: 1 / -1;
   min-height: 220rpx;
   background: linear-gradient(145deg, #235849, #337b67);
+}
+
+.count-permission-card {
+  min-height: 220rpx;
+}
+
+.permission-retry {
+  margin-top: 18rpx;
+  font-size: 24rpx;
+  font-weight: 700;
 }
 
 .stock-card {
@@ -63,7 +73,7 @@
   background: linear-gradient(145deg, #315a78, #417b99);
 }
 
-.prewarehouse-card .work-desc,
+.count-card .work-desc,
 .stock-card .work-desc {
   padding-right: 72rpx;
 }

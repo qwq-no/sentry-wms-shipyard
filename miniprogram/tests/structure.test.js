@@ -25,6 +25,7 @@ test('every declared mini-program page has its four source files', () => {
 test('the mini-program registers the new inbound scan, status and outbound flows', () => {
   assert.ok(app.pages.includes('pages/inbound-scan/index'));
   assert.ok(app.pages.includes('pages/inbound-scan-work/index'));
+  assert.ok(app.pages.includes('pages/prewarehouse-count/index'));
   assert.ok(app.pages.includes('pages/prewarehouse-receipt/index'));
   assert.ok(app.pages.includes('pages/prewarehouse-stock/index'));
   assert.ok(app.pages.includes('pages/ticket-status/index'));
@@ -38,6 +39,7 @@ test('only the active page and helper files remain', () => {
     'pages/home/index',
     'pages/inbound-scan/index',
     'pages/inbound-scan-work/index',
+    'pages/prewarehouse-count/index',
     'pages/prewarehouse-receipt/index',
     'pages/prewarehouse-stock/index',
     'pages/ticket-status/index',
@@ -52,6 +54,7 @@ test('only the active page and helper files remain', () => {
       'inbound-scan-work',
       'login',
       'outbound',
+      'prewarehouse-count',
       'prewarehouse-receipt',
       'prewarehouse-stock',
       'ticket-status',
@@ -64,6 +67,7 @@ test('only the active page and helper files remain', () => {
       'inbound-scan.js',
       'pallet.js',
       'payload.js',
+      'prewarehouse-count.js',
       'prewarehouse-receipt.js',
       'prewarehouse-stock.js',
       'quantity.js',

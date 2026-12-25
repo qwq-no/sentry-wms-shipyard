@@ -115,7 +115,7 @@ test('missing allowed_functions falls back to the user role', () => {
   }
 });
 
-test('the home template gates each card and shows the fallback sentence', () => {
+test('the home template gates each card and replaces the legacy receipt entry with counting', () => {
   const template = fs.readFileSync(
     path.join(__dirname, '..', 'pages/home/index.wxml'),
     'utf8',
@@ -123,35 +123,41 @@ test('the home template gates each card and shows the fallback sentence', () => 
   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
   assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
-  assert.ok(template.includes('wx:if="{{canPrewarehouseReceipt}}"'));
+  assert.ok(template.includes('wx:elif="{{canPrewarehouseCount}}"'));
   assert.ok(template.includes('wx:if="{{canPrewarehouseStock}}"'));
-  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt && !canPrewarehouseStock}}"'));
+  assert.ok(template.includes('bindtap="openPrewarehouseCount"'));
+  assert.ok(template.includes('countPermissionLoading'));
+  assert.ok(template.includes('countPermissionError'));
+  assert.ok(template.includes('retryPrewarehouseCountPermission'));
+  assert.ok(template.includes('前置仓现场清点'));
+  assert.ok(template.includes('PREWAREHOUSE · COUNTING'));
   assert.ok(template.includes('前置仓在库状态'));
   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
-  assert.equal(
-    (template.match(/class="work-card /g) || []).length,
-    5,
-    '首页保留原有现场作业卡并新增前置仓在库状态卡',
-  );
+  assert.equal(template.includes('canPrewarehouseReceipt'), false);
+  assert.equal(template.includes('openPrewarehouseReceipt'), false);
+  assert.equal(template.includes('前置仓现场实收'), false);
+  assert.equal(template.includes('MANUAL RECEIPT'), false);
 });
 
-test('the prewarehouse receipt entry checks role, inbound page grant and warehouse', () => {
+test('the prewarehouse counting entry checks role, inbound grant and warehouse and removes the old entry', () => {
   for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
     const page = loadHome({
       user: { role, allowed_functions: ['shipyard_receive'], allowed_pages: ['inbound'] },
       warehouseId: 1,
     });
-    assert.equal(page.data.canPrewarehouseReceipt, true, role);
-    page.openPrewarehouseReceipt();
-    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
+    assert.equal(page.data.canPrewarehouseCount, true, role);
+    assert.equal(page.data.canPrewarehouseStock, true, role);
+    assert.equal(page.openPrewarehouseReceipt, undefined, `${role} old entry removed`);
+    page.openPrewarehouseCount();
+    assert.equal(navigations[0].url, '/pages/prewarehouse-count/index');
   }
 
   const noPage = loadHome({
     user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
     warehouseId: 1,
   });
-  assert.equal(noPage.data.canPrewarehouseReceipt, false);
-  noPage.openPrewarehouseReceipt();
+  assert.equal(noPage.data.canPrewarehouseCount, false);
+  noPage.openPrewarehouseCount();
   assert.equal(toasts[0].title, '当前账号没有该作业权限');
   assert.equal(navigations.length, 0);
 
@@ -159,40 +165,34 @@ test('the prewarehouse receipt entry checks role, inbound page grant and warehou
     user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
     warehouseId: null,
   });
-  assert.equal(noWarehouse.data.canPrewarehouseReceipt, false);
-  noWarehouse.openPrewarehouseReceipt();
+  assert.equal(noWarehouse.data.canPrewarehouseCount, false);
+  noWarehouse.openPrewarehouseCount();
   assert.equal(toasts[0].title, '请先选择仓库');
   assert.equal(navigations.length, 0);
 
-  const viewer = loadHome({
-    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
+  for (const role of ['VIEWER', 'OUTBOUND']) {
+    const denied = loadHome({
+      user: { role, allowed_pages: ['inbound'] },
+      warehouseId: 1,
+    });
+    assert.equal(denied.data.canPrewarehouseCount, false, role);
+    denied.openPrewarehouseCount();
+    assert.equal(toasts[0].title, '当前账号没有该作业权限', role);
+    assert.equal(navigations.length, 0, role);
+  }
+
+  const missingPages = loadHome({
+    user: { role: 'RECEIVER' },
     warehouseId: 1,
   });
-  assert.equal(viewer.data.canPrewarehouseReceipt, false);
-  viewer.openPrewarehouseReceipt();
+  assert.equal(missingPages.data.countPermissionLoading, true);
+  assert.equal(missingPages.data.canPrewarehouseCount, false);
+  missingPages.openPrewarehouseCount();
+  assert.equal(toasts[0].title, '正在确认清点权限，请稍后');
   assert.equal(navigations.length, 0);
-
-  const outbound = loadHome({
-    user: { role: 'OUTBOUND', allowed_pages: ['inbound'] },
-    warehouseId: 1,
-  });
-  assert.equal(outbound.data.canPrewarehouseReceipt, false);
 });
 
-test('home keeps the prewarehouse entry hidden before and after /auth/me lacks the inbound grant', async () => {
-  const page = loadHome({
-    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
-    warehouseId: 1,
-  }, (options) => {
-    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
-    return { warehouses: [] };
-  });
-  assert.equal(page.data.canPrewarehouseReceipt, false);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(page.data.canPrewarehouseReceipt, false);
-});
-
-test('home shows the prewarehouse entry only after /auth/me confirms the inbound grant', async () => {
+test('home confirms missing allowed_pages before revealing counting and sends no counting request early', async () => {
   for (const role of ['RECEIVER', 'ADMIN']) {
     let resolveAuth;
     const authGate = new Promise((resolve) => {
@@ -211,21 +211,82 @@ test('home shows the prewarehouse entry only after /auth/me confirms the inbound
       return {};
     });
 
-    assert.equal(page.data.canPrewarehouseReceipt, false, `${role} before /auth/me`);
+    assert.equal(page.data.canPrewarehouseCount, false, `${role} before /auth/me`);
+    assert.equal(page.data.countPermissionLoading, true);
     if (role === 'RECEIVER') {
       assert.equal(page.data.canInboundScan, true, '旧入库扫描入口的既有判定保持不变');
     }
-    page.openPrewarehouseReceipt();
+    page.openPrewarehouseCount();
     assert.equal(navigations.length, 0);
-    assert.equal(toasts[toasts.length - 1].title, '当前账号没有该作业权限');
-    assert.equal(calls.some((item) => item.includes('prewarehouse')), false);
+    assert.equal(toasts[toasts.length - 1].title, '正在确认清点权限，请稍后');
+    assert.equal(calls.some((item) => item.includes('counting')), false);
 
     resolveAuth({ allowed_pages: ['dashboard', 'inbound'] });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(page.data.canPrewarehouseReceipt, true, `${role} after /auth/me`);
-    page.openPrewarehouseReceipt();
-    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
+    assert.equal(page.data.countPermissionLoading, false);
+    assert.equal(page.data.canPrewarehouseCount, true, `${role} after /auth/me`);
+    page.openPrewarehouseCount();
+    assert.equal(navigations[0].url, '/pages/prewarehouse-count/index');
+    assert.equal(calls.some((item) => item.includes('counting')), false);
   }
+});
+
+test('home hides counting after /auth/me lacks inbound and exposes retry after auth failure/403', async () => {
+  const denied = loadHome({
+    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
+    warehouseId: 1,
+  }, (options) => {
+    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
+    return { warehouses: [] };
+  });
+  assert.equal(denied.data.canPrewarehouseCount, false);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(denied.data.canPrewarehouseCount, false);
+  assert.equal(denied.data.countPermissionLoading, false);
+  assert.equal(denied.data.countPermissionError, '');
+  denied.openPrewarehouseCount();
+  assert.equal(toasts[0].title, '当前账号没有该作业权限');
+  assert.equal(navigations.length, 0);
+
+  let phase = 'network';
+  const retrying = loadHome({
+    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
+    warehouseId: 1,
+  }, (options) => {
+    if (options.path !== '/auth/me') return { warehouses: [] };
+    if (phase === 'network') {
+      const error = new Error('network');
+      error.statusCode = 0;
+      error.networkError = true;
+      throw error;
+    }
+    if (phase === '403') {
+      const error = new Error('forbidden');
+      error.statusCode = 403;
+      throw error;
+    }
+    return { allowed_pages: ['dashboard', 'inbound'] };
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(retrying.data.countPermissionRetryable, true);
+  assert.equal(retrying.data.countPermissionError, '无法确认当前账号的作业权限，请重试');
+  retrying.openPrewarehouseCount();
+  assert.equal(toasts[toasts.length - 1].title, '当前账号没有该作业权限');
+  assert.equal(navigations.length, 0);
+
+  phase = '403';
+  await retrying.retryPrewarehouseCountPermission();
+  assert.equal(retrying.data.countPermissionRetryable, true);
+  assert.equal(retrying.data.countPermissionError, '当前账号没有该作业权限');
+  assert.equal(retrying.data.canPrewarehouseCount, false);
+
+  phase = 'ok';
+  await retrying.retryPrewarehouseCountPermission();
+  assert.equal(retrying.data.countPermissionRetryable, false);
+  assert.equal(retrying.data.countPermissionError, '');
+  assert.equal(retrying.data.canPrewarehouseCount, true);
+  retrying.openPrewarehouseCount();
+  assert.equal(navigations[0].url, '/pages/prewarehouse-count/index');
 });
 
 test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
@@ -276,10 +337,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
     }
     return { warehouses: [] };
   });
-  assert.equal(page.data.canPrewarehouseReceipt, false);
+  assert.equal(page.data.canPrewarehouseCount, false);
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(page.data.canInboundScan, false);
-  assert.equal(page.data.canPrewarehouseReceipt, false);
+  assert.equal(page.data.canPrewarehouseCount, false);
 
   const allowed = loadHome({
     user: {
@@ -293,10 +354,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
     }
     return { warehouses: [] };
   });
-  assert.equal(allowed.data.canPrewarehouseReceipt, false);
+  assert.equal(allowed.data.canPrewarehouseCount, false);
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(allowed.data.canInboundScan, true);
-  assert.equal(allowed.data.canPrewarehouseReceipt, true);
+  assert.equal(allowed.data.canPrewarehouseCount, true);
   allowed.openInboundScan();
   assert.equal(navigations[0].url, '/pages/inbound-scan/index');
 });

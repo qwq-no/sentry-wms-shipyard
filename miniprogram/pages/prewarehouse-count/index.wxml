@@ -1,0 +1,439 @@
+<view class="page">
+  <view class="hero">
+    <view class="chip hero-chip">PREWAREHOUSE · COUNTING</view>
+    <view class="hero-title">前置仓现场清点</view>
+    <view class="hero-meta">按送货单清点物资，逐行填写实际数量与实际库位后登记。</view>
+  </view>
+
+  <view wx:if="{{permissionLoading}}" class="empty">
+    正在确认当前账号的作业权限…
+  </view>
+  <view wx:elif="{{!canUse}}" class="card no-access">
+    <view class="title">{{accessError || '当前账号没有该作业权限'}}</view>
+    <view class="subtitle">请从首页“现场作业”进入；仓库和页面权限以服务端校验为准。</view>
+    <button
+      wx:if="{{permissionRetryable}}"
+      class="button-secondary"
+      bindtap="onRetryPermission"
+    >重新确认权限</button>
+    <button class="button-secondary" bindtap="backToHome">返回首页</button>
+  </view>
+
+  <block wx:else>
+    <block wx:if="{{!activeSessionId}}">
+      <view class="section-title">送货单清单</view>
+      <view wx:if="{{opening}}" class="loading-tip">
+        正在打开送货单 {{openingDeliveryNoteNo}}…
+      </view>
+
+      <view wx:if="{{openError}}" class="error-panel">
+        <view class="error-text">{{openError}}</view>
+        <button
+          wx:if="{{openRetryNoteNo}}"
+          class="button-secondary"
+          disabled="{{opening}}"
+          bindtap="onRetryOpen"
+        >重试打开</button>
+        <button
+          class="button-secondary"
+          disabled="{{opening}}"
+          bindtap="onRefreshFromOpenError"
+        >刷新清单</button>
+      </view>
+
+      <view wx:if="{{listError}}" class="error-panel">
+        <view class="error-text">{{listError}}</view>
+        <button class="button-secondary" bindtap="onRetryList">重新加载清单</button>
+      </view>
+
+      <view wx:if="{{listLoading && !deliveryNotes.length}}" class="empty">
+        正在读取待清点送货单…
+      </view>
+      <block wx:elif="{{deliveryNotes.length}}">
+        <view wx:if="{{listLoading}}" class="loading-tip">正在刷新待清点送货单…</view>
+        <view class="summary">共 {{listTotal}} 单</view>
+        <view
+          wx:for="{{deliveryNotes}}"
+          wx:key="delivery_note_no"
+          class="card note-card {{opening ? 'note-card-locked' : ''}}"
+          data-note="{{item.delivery_note_no}}"
+          bindtap="onDeliveryNoteTap"
+        >
+          <view class="row-start">
+            <view class="grow">
+              <view class="title note-no">{{item.delivery_note_no}}</view>
+              <view class="subtitle">船号 {{item.ship_nos_text}}</view>
+            </view>
+            <view class="chip {{item.status_class}}">{{item.status_label}}</view>
+          </view>
+          <view class="grid-2 note-counts">
+            <view>
+              <view class="label">托盘（已登记 / 未登记）</view>
+              <view class="value">{{item.pallet_registered}} / {{item.pallet_unregistered}}</view>
+            </view>
+            <view>
+              <view class="label">无托盘货池（已登记 / 未登记）</view>
+              <view class="value">{{item.pool_registered}} / {{item.pool_unregistered}}</view>
+            </view>
+            <view>
+              <view class="label">行进度（已登记 / 总计）</view>
+              <view class="value">{{item.line_registered}} / {{item.line_total}}</view>
+            </view>
+            <view>
+              <view class="label">未登记行数</view>
+              <view class="value">{{item.line_unregistered}} 行</view>
+            </view>
+          </view>
+          <view class="note-action">
+            {{item.status === 'CLOSED' ? '查看只读详情 →' : (item.status === 'OPEN' ? '继续清点 →' : '开始清点 →')}}
+          </view>
+        </view>
+      </block>
+      <view
+        wx:if="{{!listLoading && !listError && !deliveryNotes.length}}"
+        class="empty"
+      >当前仓暂无待清点送货单</view>
+
+      <button class="button-secondary home-button" bindtap="backToHome">返回首页</button>
+    </block>
+
+    <block wx:else>
+      <view class="detail-toolbar">
+        <button
+          class="button-secondary back-button"
+          disabled="{{submitting || closing || opening || closePromptOpen}}"
+          bindtap="onBackToList"
+        >← 返回清单</button>
+      </view>
+
+      <view class="card count-head">
+        <view class="row-start">
+          <view class="grow">
+            <view class="title">{{countSession.delivery_note_no}}</view>
+            <view class="subtitle">船号 {{countSession.ship_nos_text}}</view>
+          </view>
+          <view class="chip {{countSession.status_class}}">{{countSession.status_label}}</view>
+        </view>
+        <view class="grid-2 count-grid">
+          <view>
+            <view class="label">托盘已登记</view>
+            <view class="value">{{countSession.pallet_registered}} 托</view>
+          </view>
+          <view>
+            <view class="label">托盘未登记</view>
+            <view class="value">{{countSession.pallet_unregistered}} 托</view>
+          </view>
+          <view>
+            <view class="label">无托盘货池已登记</view>
+            <view class="value">{{countSession.pool_registered}} 池</view>
+          </view>
+          <view>
+            <view class="label">无托盘货池未登记</view>
+            <view class="value">{{countSession.pool_unregistered}} 池</view>
+          </view>
+          <view>
+            <view class="label">已登记行</view>
+            <view class="value">{{countSession.line_registered}} 行</view>
+          </view>
+          <view>
+            <view class="label">未登记行</view>
+            <view class="value">{{countSession.line_unregistered}} 行</view>
+          </view>
+          <view>
+            <view class="label">全部物资行</view>
+            <view class="value">{{countSession.line_total}} 行</view>
+          </view>
+          <view>
+            <view class="label">托盘 / 货池总数</view>
+            <view class="value">{{countSession.pallet_total}} / {{countSession.pool_total}}</view>
+          </view>
+        </view>
+
+        <view wx:if="{{countSession.is_closed}}" class="closed-line">
+          关闭人 {{countSession.closed_by_text}} · 关闭时间 {{countSession.closed_at_text}}
+        </view>
+        <view wx:if="{{closeError}}" class="notice">{{closeError}}</view>
+        <button
+          wx:if="{{countSession.is_open}}"
+          class="button-danger end-button"
+          loading="{{closing}}"
+          disabled="{{closing || submitting || opening || closePromptOpen || sessionStale}}"
+          bindtap="onCloseSession"
+        >{{closing ? '正在结束登记…' : '结束登记'}}</button>
+      </view>
+
+      <view wx:if="{{sessionRefreshing}}" class="loading-tip">正在刷新当前送货单…</view>
+      <view wx:if="{{sessionError}}" class="error-panel">
+        <view class="error-text">{{sessionError}}</view>
+        <button
+          class="button-secondary"
+          disabled="{{sessionRefreshing}}"
+          bindtap="onRetrySession"
+        >重新加载当前送货单</button>
+      </view>
+      <view wx:if="{{sessionStale}}" class="notice">
+        会话状态已变化，请先重新加载当前送货单，再决定是否登记。
+      </view>
+      <view
+        wx:if="{{countSession.is_open && countSession.unregistered_total === 0}}"
+        class="notice done-notice"
+      >本单已全部登记</view>
+
+      <view class="card search-card">
+        <view class="label">托盘号直达 / 当前单搜索</view>
+        <view class="input-row">
+          <input
+            class="input lookup-input"
+            value="{{keyword}}"
+            focus="{{keywordFocus}}"
+            maxlength="120"
+            placeholder="托盘号 / 船号 / 物资 / 规格 / 图号"
+            confirm-type="search"
+            disabled="{{submitting || closing || sessionStale}}"
+            bindinput="onKeywordInput"
+            bindconfirm="onConfirmObjectSearch"
+          />
+          <button
+            class="small-button"
+            disabled="{{submitting || closing || sessionStale}}"
+            bindtap="onConfirmObjectSearch"
+          >确认</button>
+        </view>
+        <view class="subtitle">
+          输入托盘号并确认：唯一命中未登记对象时直接展开登记表；否则在当前送货单对象中筛选。
+        </view>
+        <view wx:if="{{keyword}}" class="search-foot">
+          <view class="inline-action" bindtap="onClearKeyword">清除搜索</view>
+        </view>
+      </view>
+
+      <view class="tab-bar">
+        <view
+          class="tab-item {{activeTab === 'unregistered' ? 'tab-item-active' : ''}}"
+          data-tab="unregistered"
+          bindtap="onTabTap"
+        >未登记 {{countSession.unregistered_total}}</view>
+        <view
+          class="tab-item {{activeTab === 'registered' ? 'tab-item-active' : ''}}"
+          data-tab="registered"
+          bindtap="onTabTap"
+        >已登记 {{countSession.registered_total}}</view>
+      </view>
+
+      <view wx:if="{{keyword && !visibleObjects.length}}" class="empty">
+        没有匹配的当前送货单对象，请调整关键字或切换标签
+      </view>
+      <view
+        wx:elif="{{!keyword && activeTab === 'unregistered' && !visibleObjects.length}}"
+        class="empty"
+      >{{countSession.is_open ? '本单已全部登记' : '本单无未登记对象'}}</view>
+      <view
+        wx:elif="{{!keyword && activeTab === 'registered' && !visibleObjects.length}}"
+        class="empty"
+      >暂无已登记对象</view>
+
+      <block wx:if="{{visibleObjects.length}}">
+        <view
+          wx:for="{{displayGroups}}"
+          wx:for-item="group"
+          wx:key="key"
+        >
+          <view class="section-title">{{group.title}}</view>
+          <view
+            wx:for="{{group.items}}"
+            wx:for-item="object"
+            wx:key="key"
+            class="card object-card {{selectedObjectKey === object.key ? 'object-card-active' : ''}} {{object.registered ? 'object-card-registered' : ''}}"
+            data-key="{{object.key}}"
+            bindtap="onObjectTap"
+          >
+            <view class="row-start">
+              <view class="grow">
+                <view wx:if="{{object.is_pool}}" class="title">{{object.item_name_text}}</view>
+                <view wx:else class="title">托盘号 {{object.pallet_no_text}}</view>
+                <view class="subtitle">船号 {{object.ship_no_text}}</view>
+              </view>
+              <view class="chip {{object.registered ? 'chip-success' : (countSession.is_closed ? 'chip-warning' : '')}}">
+                {{object.registered ? '已登记' : (countSession.is_closed ? '本次未登记' : '未登记')}}
+              </view>
+            </view>
+            <view class="object-meta">规格 {{object.specification_text}} · 描述 {{object.pallet_description_text}}</view>
+            <view class="object-meta">物资 {{object.item_count}} 条 · 清单数量合计 {{object.listed_quantity_total_text}}</view>
+            <view wx:if="{{object.registered}}" class="registry-summary">
+              实收地点 {{object.registration.actual_storage_location_text}} · 登记人 {{object.registration.recorded_by_text}} · {{object.registration.recorded_at_text}}
+            </view>
+            <view wx:if="{{object.registered}}" class="registered-lines">
+              <view class="label">已登记明细（只读）</view>
+              <view
+                wx:for="{{object.lines}}"
+                wx:for-item="line"
+                wx:key="line_id"
+                class="registered-line"
+              >
+                {{line.drawing_no_text}} · {{line.item_name_text}} · {{line.unit_text}} · 实际数量 {{line.actual_quantity_text}}
+              </view>
+            </view>
+            <view wx:if="{{object.registered}}" class="object-open">查看已登记详情 →</view>
+            <view wx:elif="{{countSession.is_open}}" class="object-open">点击登记 →</view>
+            <view wx:else class="object-open">本次未登记</view>
+          </view>
+        </view>
+      </block>
+
+      <block wx:if="{{selectedObject}}">
+        <view class="section-title">{{selectedObject.registered ? '已登记详情（只读）' : (countSession.is_open ? '登记表单' : '未登记详情（只读）')}}</view>
+        <view class="card detail-card">
+          <view class="row-start">
+            <view class="grow">
+              <view wx:if="{{selectedObject.is_pool}}" class="title">{{selectedObject.item_name_text}}</view>
+              <view wx:else class="title">托盘号 {{selectedObject.pallet_no_text}}</view>
+              <view class="subtitle">船号 {{selectedObject.ship_no_text}} · 规格 {{selectedObject.specification_text}}</view>
+            </view>
+            <view class="chip {{selectedObject.registered ? 'chip-success' : (countSession.is_closed ? 'chip-warning' : '')}}">
+              {{selectedObject.registered ? '已登记' : (countSession.is_closed ? '本次未登记' : '未登记')}}
+            </view>
+          </view>
+
+          <view class="detail-row">
+            <view class="label">对象类型</view>
+            <view class="detail-value">{{selectedObject.object_type_label}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">船号</view>
+            <view class="detail-value">{{selectedObject.ship_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">托盘号</view>
+            <view class="detail-value">{{selectedObject.pallet_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">原始托盘描述</view>
+            <view class="detail-value">{{selectedObject.pallet_description_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">物资名称</view>
+            <view class="detail-value">{{selectedObject.item_name_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">规格</view>
+            <view class="detail-value">{{selectedObject.specification_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">物资条数 / 清单数量合计</view>
+            <view class="detail-value">{{selectedObject.item_count}} 条 · {{selectedObject.listed_quantity_total_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">会话状态</view>
+            <view class="detail-value">{{countSession.status_label}}</view>
+          </view>
+
+          <view wx:if="{{submitError}}" class="notice submit-error">{{submitError}}</view>
+
+          <view
+            wx:for="{{selectedObject.lines}}"
+            wx:key="line_id"
+            class="line-card"
+          >
+            <view class="item-heading">物资行 {{index + 1}}</view>
+            <view class="line-grid">
+              <view>
+                <view class="label">图号</view>
+                <view class="line-value">{{item.drawing_no_text}}</view>
+              </view>
+              <view>
+                <view class="label">名称</view>
+                <view class="line-value">{{item.item_name_text}}</view>
+              </view>
+              <view>
+                <view class="label">单位</view>
+                <view class="line-value">{{item.unit_text}}</view>
+              </view>
+              <view>
+                <view class="label">清单数量</view>
+                <view class="line-value">{{item.listed_quantity_text}}</view>
+              </view>
+            </view>
+            <view wx:if="{{selectedObject.registered}}" class="read-only-value">
+              实际数量：{{item.actual_quantity_text}}
+            </view>
+            <view wx:elif="{{countSession.is_open}}" class="field">
+              <view class="label">实际数量（必填）</view>
+              <input
+                class="input quantity-input"
+                type="digit"
+                maxlength="30"
+                value="{{item.actual_quantity}}"
+                placeholder="可填 0 或小数，最多 4 位"
+                disabled="{{submitting || closing || sessionStale}}"
+                data-index="{{index}}"
+                bindinput="onLineQuantityInput"
+              />
+              <view wx:if="{{item.error}}" class="error-text field-error">{{item.error}}</view>
+            </view>
+            <view
+              wx:elif="{{item.actual_quantity !== ''}}"
+              class="read-only-value"
+            >未提交的实际数量：{{item.actual_quantity}}</view>
+            <view wx:else class="read-only-value">实际数量：—</view>
+          </view>
+
+          <view
+            wx:if="{{!selectedObject.registered && !countSession.is_open && formLocation}}"
+            class="read-only-value"
+          >未提交的实际库位：{{formLocation}}</view>
+
+          <block wx:if="{{selectedObject.registered}}">
+            <view class="detail-row">
+              <view class="label">实收地点</view>
+              <view class="detail-value">{{selectedObject.registration.actual_storage_location_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">登记人</view>
+              <view class="detail-value">{{selectedObject.registration.recorded_by_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">登记时间</view>
+              <view class="detail-value">{{selectedObject.registration.recorded_at_text}}</view>
+            </view>
+          </block>
+
+          <block wx:if="{{countSession.is_open && !selectedObject.registered}}">
+            <view class="field">
+              <view class="label">实际库位（必填）</view>
+              <input
+                class="input location-input"
+                maxlength="255"
+                value="{{formLocation}}"
+                placeholder="手工填写实际库位"
+                disabled="{{submitting || closing || sessionStale}}"
+                bindinput="onFormLocationInput"
+              />
+              <view wx:if="{{locationError}}" class="error-text field-error">{{locationError}}</view>
+            </view>
+            <view wx:if="{{formError}}" class="notice">{{formError}}</view>
+            <button
+              class="button-primary"
+              loading="{{submitting}}"
+              disabled="{{submitting || closing || sessionStale}}"
+              bindtap="submitRegistration"
+            >{{submitting ? '正在提交登记…' : '提交登记'}}</button>
+            <button
+              class="button-secondary"
+              disabled="{{submitting || closing}}"
+              bindtap="onCancelSelection"
+            >关闭表单</button>
+          </block>
+
+          <view wx:elif="{{!selectedObject.registered}}" class="notice">
+            本次未登记
+          </view>
+        </view>
+      </block>
+
+      <button
+        class="button-secondary home-button"
+        bindtap="onBackToList"
+      >返回清单</button>
+    </block>
+  </block>
+</view>

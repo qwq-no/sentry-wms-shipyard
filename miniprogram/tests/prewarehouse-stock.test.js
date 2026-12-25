@@ -448,8 +448,8 @@ test('home shows the stock entry by permission, not role, and keeps existing ent
     user: { role: 'VIEWER', allowed_pages: ['inbound'] },
   });
   assert.equal(viewer.page.data.canPrewarehouseStock, true);
-  assert.equal(viewer.page.data.canPrewarehouseReceipt, false);
-  viewer.page.openPrewarehouseReceipt();
+  assert.equal(viewer.page.data.canPrewarehouseCount, false);
+  viewer.page.openPrewarehouseCount();
   assert.equal(viewer.navigations.length, 0);
   assert.equal(viewer.toasts[0].title, '当前账号没有该作业权限');
 
@@ -458,9 +458,10 @@ test('home shows the stock entry by permission, not role, and keeps existing ent
     user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
   });
   assert.equal(receiver.page.data.canPrewarehouseStock, true);
-  assert.equal(receiver.page.data.canPrewarehouseReceipt, true);
-  receiver.page.openPrewarehouseReceipt();
-  assert.equal(receiver.navigations[0].url, '/pages/prewarehouse-receipt/index');
+  assert.equal(receiver.page.data.canPrewarehouseCount, true);
+  assert.equal(receiver.page.openPrewarehouseReceipt, undefined);
+  receiver.page.openPrewarehouseCount();
+  assert.equal(receiver.navigations[0].url, '/pages/prewarehouse-count/index');
 
   const noWarehouse = loadHome({
     warehouseId: null,

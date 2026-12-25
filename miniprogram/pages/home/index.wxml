@@ -27,7 +27,7 @@
   </view>
 
   <view class="section-title">现场作业</view>
-  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseReceipt || canPrewarehouseStock}}">
+  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseCount || canPrewarehouseStock || countPermissionLoading || countPermissionError}}">
     <view class="work-card status-card" wx:if="{{canTicketStatus}}" bindtap="openTicketStatus">
       <view class="work-kicker">READ ONLY · TICKET STATUS</view>
       <view class="work-title">票货状态</view>
@@ -40,10 +40,25 @@
       <view class="work-desc">逐托登记实际件数、质量与照片，已扫描待确认、尚未入账</view>
       <view class="work-arrow">→</view>
     </view>
-    <view class="work-card prewarehouse-card" wx:if="{{canPrewarehouseReceipt}}" bindtap="openPrewarehouseReceipt">
-      <view class="work-kicker">PREWAREHOUSE · MANUAL RECEIPT</view>
-      <view class="work-title">前置仓现场实收</view>
-      <view class="work-desc">选择待实收托盘组，逐条填写实收数量与实际库位</view>
+    <view class="work-card count-card count-permission-card" wx:if="{{countPermissionLoading}}">
+      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
+      <view class="work-title">前置仓现场清点</view>
+      <view class="work-desc">正在确认当前账号的清点权限…</view>
+    </view>
+    <view class="work-card count-card count-permission-card" wx:elif="{{countPermissionError}}">
+      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
+      <view class="work-title">前置仓现场清点</view>
+      <view class="work-desc">{{countPermissionError}}</view>
+      <view
+        wx:if="{{countPermissionRetryable}}"
+        class="permission-retry"
+        catchtap="retryPrewarehouseCountPermission"
+      >重新确认权限 →</view>
+    </view>
+    <view class="work-card count-card" wx:elif="{{canPrewarehouseCount}}" bindtap="openPrewarehouseCount">
+      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
+      <view class="work-title">前置仓现场清点</view>
+      <view class="work-desc">按送货单清点物资，填写实际数量与实际库位后登记</view>
       <view class="work-arrow">→</view>
     </view>
     <view class="work-card stock-card" wx:if="{{canPrewarehouseStock}}" bindtap="openPrewarehouseStock">
@@ -59,7 +74,7 @@
       <view class="work-arrow">→</view>
     </view>
   </view>
-  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt && !canPrewarehouseStock}}">
+  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseCount && !canPrewarehouseStock && !countPermissionLoading && !countPermissionError}}">
     当前账号暂无现场作业权限，请联系主管分配权限。
   </view>
 

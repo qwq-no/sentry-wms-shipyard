@@ -2,8 +2,9 @@ const { request } = require('../../utils/request');
 const { clearSession, requireSession, saveSession } = require('../../utils/session');
 const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
 const {
-  hasPrewarehouseReceiptAccess,
-} = require('../../utils/prewarehouse-receipt');
+  hasPrewarehouseCountAccess,
+  needsPrewarehouseCountPermission,
+} = require('../../utils/prewarehouse-count');
 const {
   hasPrewarehouseStockAccess,
 } = require('../../utils/prewarehouse-stock');
@@ -34,15 +35,24 @@ function resolveWorkPermissions(session) {
     && pageAllowed
     && (user.role === 'ADMIN' || canReceive);
   const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
-  const canPrewarehouseReceipt = hasPrewarehouseReceiptAccess(session);
+  const canPrewarehouseCount = hasPrewarehouseCountAccess(session);
   const canPrewarehouseStock = hasPrewarehouseStockAccess(session);
   return {
     canReceive,
     canOutbound,
     canInboundScan,
     canTicketStatus,
-    canPrewarehouseReceipt,
+    canPrewarehouseCount,
     canPrewarehouseStock,
+  };
+}
+
+function prewarehouseCountPermissionState(session) {
+  return {
+    canPrewarehouseCount: hasPrewarehouseCountAccess(session),
+    countPermissionLoading: needsPrewarehouseCountPermission(session),
+    countPermissionRetryable: false,
+    countPermissionError: '',
   };
 }
 
@@ -56,28 +66,65 @@ Page({
     canOutbound: false,
     canInboundScan: false,
     canTicketStatus: false,
-    canPrewarehouseReceipt: false,
+    canPrewarehouseCount: false,
     canPrewarehouseStock: false,
+    countPermissionLoading: false,
+    countPermissionRetryable: false,
+    countPermissionError: '',
+  },
+
+  onLoad() {
+    this.permissionSeq = 0;
+    this.warehouseSeq = 0;
   },
 
   onShow() {
     const session = requireSession();
     if (!session) return;
+    const permissionSeq = (this.permissionSeq || 0) + 1;
+    this.permissionSeq = permissionSeq;
+    const warehouseSeq = (this.warehouseSeq || 0) + 1;
+    this.warehouseSeq = warehouseSeq;
+    const countState = prewarehouseCountPermissionState(session);
     this.setData({
       session,
       warehouseId: String(session.warehouseId || ''),
       ...resolveWorkPermissions(session),
+      ...countState,
     });
-    this.loadWarehouses(session);
-    this.loadPagePermissions(session);
+    this.loadWarehouses(session, warehouseSeq);
+    if (session.user && !Array.isArray(session.user.allowed_pages)) {
+      this.loadPagePermissions(
+        session,
+        permissionSeq,
+        countState.countPermissionLoading,
+      );
+    }
   },
 
-  async loadPagePermissions(session) {
+  onUnload() {
+    this.permissionSeq = (this.permissionSeq || 0) + 1;
+    this.warehouseSeq = (this.warehouseSeq || 0) + 1;
+  },
+
+  async loadPagePermissions(session, permissionSeq, countConfirming = false) {
     if (!session?.user || Array.isArray(session.user.allowed_pages)) return;
     try {
       const data = await request({ path: '/auth/me' });
-      if (!Array.isArray(data?.allowed_pages)) return;
+      if (permissionSeq !== this.permissionSeq) return;
+      if (!Array.isArray(data?.allowed_pages)) {
+        if (countConfirming) {
+          this.setData({
+            countPermissionLoading: false,
+            countPermissionRetryable: true,
+            canPrewarehouseCount: false,
+            countPermissionError: '未能确认当前账号的作业权限，请重试',
+          });
+        }
+        return;
+      }
       const current = this.data.session || session;
+      if (String(current.warehouseId ?? '') !== String(session.warehouseId ?? '')) return;
       const next = {
         ...current,
         user: {
@@ -86,19 +133,35 @@ Page({
         },
       };
       saveSession(next);
-      this.setData({
+      const patch = {
         session: next,
         ...resolveWorkPermissions(next),
-      });
-    } catch {
-      // Permission details are a best-effort refinement; the server still
-      // enforces access on every call.
+      };
+      if (countConfirming) {
+        patch.countPermissionLoading = false;
+        patch.countPermissionRetryable = false;
+        patch.countPermissionError = '';
+      }
+      this.setData(patch);
+    } catch (error) {
+      if (permissionSeq !== this.permissionSeq) return;
+      if (countConfirming) {
+        this.setData({
+          countPermissionLoading: false,
+          countPermissionRetryable: true,
+          canPrewarehouseCount: false,
+          countPermissionError: error?.statusCode === 403
+            ? '当前账号没有该作业权限'
+            : '无法确认当前账号的作业权限，请重试',
+        });
+      }
     }
   },
 
-  async loadWarehouses(session) {
+  async loadWarehouses(session, warehouseSeq = this.warehouseSeq) {
     try {
       const data = await request({ path: '/warehouses/list' });
+      if (warehouseSeq !== this.warehouseSeq) return;
       const rawWarehouses = Array.isArray(data)
         ? data
         : (data.warehouses || []);
@@ -139,6 +202,10 @@ Page({
       ...this.data.session,
       warehouseId,
     });
+    const permissionSeq = (this.permissionSeq || 0) + 1;
+    this.permissionSeq = permissionSeq;
+    this.warehouseSeq = (this.warehouseSeq || 0) + 1;
+    const countState = prewarehouseCountPermissionState(session);
     this.setData({
       session,
       warehouseId: String(warehouseId),
@@ -146,12 +213,40 @@ Page({
         ? warehouse.warehouse_name || warehouse.warehouse_code
         : '',
       ...resolveWorkPermissions(session),
+      ...countState,
     });
+    if (session.user && !Array.isArray(session.user.allowed_pages)) {
+      this.loadPagePermissions(
+        session,
+        permissionSeq,
+        countState.countPermissionLoading,
+      );
+    }
+  },
+
+  retryPrewarehouseCountPermission() {
+    if (this.data.countPermissionLoading || !this.data.countPermissionRetryable) {
+      return undefined;
+    }
+    const session = this.data.session || requireSession();
+    if (!session?.user || Array.isArray(session.user.allowed_pages)) return undefined;
+    const permissionSeq = (this.permissionSeq || 0) + 1;
+    this.permissionSeq = permissionSeq;
+    this.setData({
+      countPermissionLoading: true,
+      countPermissionRetryable: false,
+      countPermissionError: '',
+      canPrewarehouseCount: false,
+    });
+    return this.loadPagePermissions(session, permissionSeq, true);
   },
 
   openInboundScan() {
     if (!this.data.canInboundScan) {
-      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
+      wx.showToast({
+        title: '当前账号没有该作业权限',
+        icon: 'none',
+      });
       return;
     }
     if (!this.data.warehouseId) {
@@ -161,19 +256,19 @@ Page({
     wx.navigateTo({ url: '/pages/inbound-scan/index' });
   },
 
-  openPrewarehouseReceipt() {
-    if (!this.data.canPrewarehouseReceipt) {
+  openPrewarehouseCount() {
+    if (this.data.countPermissionLoading) {
+      wx.showToast({ title: '正在确认清点权限，请稍后', icon: 'none' });
+      return;
+    }
+    if (!this.data.canPrewarehouseCount) {
       wx.showToast({
         title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
         icon: 'none',
       });
       return;
     }
-    if (!this.data.warehouseId) {
-      wx.showToast({ title: '请先选择仓库', icon: 'none' });
-      return;
-    }
-    wx.navigateTo({ url: '/pages/prewarehouse-receipt/index' });
+    wx.navigateTo({ url: '/pages/prewarehouse-count/index' });
   },
 
   openPrewarehouseStock() {
