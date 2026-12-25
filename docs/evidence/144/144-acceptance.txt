@@ -1,0 +1,25 @@
+F144 计划独立验收（2026-12-25）
+
+提交：起点 4a8068c → 代码 e9a5fa8 → 证据 d97d959；分支 wang，未推送。
+范围：仅 admin/** 与 docs/evidence/144/**；无后端、迁移、小程序或依赖改动。
+
+独立复跑：
+- 定向单测（在库页/导航/i18n）：3 files / 43 passed，10.59s，exit 0。
+- 管理端全量 npm test：55 files / 552 passed，0 failed，40.33s，exit 0。
+- ESLint：ShipyardPrewarehouseLocations.jsx、在库页测试、导航测试、F144 E2E，exit 0。
+- npm run build：exit 0；index-CbhE0g5X.js 885,537 B；index-DLCDf1Nf.css 51,269 B。
+  重新构建后的本地 dist 与 8090 当前资源 SHA256 均一致；/api/health 200。
+- 官方 tools/e2e_ui/run.ps1 -Mode host：99 passed / 0 failed，2.6m；Playwright exit 0、
+  restore exit 0；restore verified（关键行计数与 pre-run backup 一致）。
+  F144 case 4.2s 通过；F141 到货页回归 1.7s 通过。
+
+复核：
+- 页面只调用 B143 的 in-stock-objects / in-stock-objects/<id> / in-stock-locations；
+  生产页面代码无旧 storage-locations、pallet-groups、旧数量字段引用。
+- 筛选来自 URL、重复参数按 append 传递；库位卡与多选候选、聚合卡、分页、来源选项跨页、
+  详情四段、NULL 文案、竞态与空态均有断言；未改到货页。
+- 截图复核：在库状态导航与标题、两列卡、未记录库位、实收合计及详情明细正确，无旧库存指标。
+- 全量 E2E 会顺带重写历史固定截图与 metrics；已恢复这些工作树副作用，验收后 git diff 为空。
+- 验收后 sentry 前置仓五表 0/0/0/0/0；sentry-admin、sentry-api（healthy）、sentry-db、redis 正常。
+
+非阻塞：git diff --check 对既有证据日志报告的尾随空白/newline 属生成日志格式，不在产品代码。
