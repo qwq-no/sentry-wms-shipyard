@@ -1,9 +1,11 @@
-"""Read-only in-stock facts for prewarehouse pallets and pallet-less pools.
+"""Read-only in-stock facts for drawing groups and uncovered legacy receipts.
 
-The three views in this module share one object set derived at read time.
-Positive count lines produce COUNT objects; positive legacy receipt rows not
-covered by any count line produce LEGACY_RECEIPT objects. No table is written
-and legacy listed/difference/inventory/outbound quantities are never read.
+The three views share one object set derived at read time. A positive
+drawing-count registration is one whole DRAWING_GROUP or MANUAL_GROUP object,
+using its single recorded total without allocating it to snapshot lines.
+Positive legacy receipt rows remain only when no drawing-count snapshot covers
+the same pallet item. No table is written and legacy
+listed/difference/inventory/outbound quantities are never read.
 """
 
 from __future__ import annotations
@@ -19,82 +21,65 @@ from sqlalchemy import text
 _IN_STOCK_ROWS_CTE = """
     WITH in_stock_rows AS (
         SELECT
-            'COUNT'::text AS source_kind,
-            cs.warehouse_id,
-            cr.object_type::text AS object_type,
-            ('count:' || cr.record_id::text)::text AS object_id,
-            cr.pallet_group_id AS group_id,
-            cr.pool_id AS pool_id,
+            'DRAWING_COUNT'::text AS source_kind,
+            s.warehouse_id,
+            CASE r.group_kind
+                WHEN 'DRAWING' THEN 'DRAWING_GROUP'
+                ELSE 'MANUAL_GROUP'
+            END::text AS object_type,
+            ('drawing:' || r.record_id::text)::text AS object_id,
+            NULL::uuid AS group_id,
+            NULL::uuid AS pool_id,
+            r.ship_no::text AS ship_no,
+            NULL::text AS pallet_no,
             CASE
-                WHEN cr.object_type = 'PALLET_GROUP' THEN cg.ship_no
-                ELSE cp.ship_no
-            END::text AS ship_no,
-            CASE
-                WHEN cr.object_type = 'PALLET_GROUP' THEN cg.pallet_no
-                ELSE NULL::varchar(128)
-            END::text AS pallet_no,
-            CASE
-                WHEN cr.object_type = 'POOL' THEN cp.item_name
+                WHEN r.group_kind = 'MANUAL' THEN r.drawing_key
                 ELSE NULL::varchar(500)
             END::text AS object_item_name,
+            NULL::text AS object_specification,
             CASE
-                WHEN cr.object_type = 'POOL' THEN cp.specification
-                ELSE NULL::varchar(500)
-            END::text AS object_specification,
-            cr.actual_storage_location::text AS actual_storage_location,
-            cr.recorded_by::text AS received_by,
-            cr.recorded_at AS received_at,
-            cr.record_id,
+                WHEN r.group_kind = 'DRAWING' THEN r.drawing_key
+                ELSE NULL::varchar(255)
+            END::text AS object_drawing_no,
+            r.actual_storage_location::text AS actual_storage_location,
+            r.recorded_by::text AS received_by,
+            r.recorded_at AS received_at,
+            r.record_id,
             NULL::uuid AS receipt_id,
-            imp.import_id,
+            r.actual_quantity AS group_actual_quantity,
+            l.import_id,
             imp.source_file_name::text AS source_file_name,
             imp.source_sheet_name::text AS source_sheet_name,
-            cl.line_id,
-            cl.line_kind::text AS line_kind,
-            cl.pallet_item_id AS item_id,
-            cl.pool_line_id,
-            COALESCE(ci.source_row_no, cpl.source_row_no)::int AS source_row_no,
-            COALESCE(ci.drawing_no, cpl.drawing_no)::text AS drawing_no,
-            CASE
-                WHEN cl.line_kind = 'PALLET_ITEM' THEN ci.item_name
-                ELSE cp.item_name
-            END::text AS item_name,
-            COALESCE(ci.unit, cpl.unit)::text AS unit,
-            cl.actual_quantity,
-            COALESCE(ci.delivery_note_no, cpl.delivery_note_no)::text
-                AS delivery_note_no,
-            COALESCE(ci.po_no, cpl.po_no)::text AS po_no,
-            COALESCE(ci.po_line_no, cpl.po_line_no)::text AS po_line_no,
-            COALESCE(ci.change_order_no, cpl.change_order_no)::text
-                AS change_order_no,
-            COALESCE(ci.supplier, cpl.supplier)::text AS supplier,
-            COALESCE(ci.receipt_date, cpl.receipt_date) AS receipt_date,
-            COALESCE(ci.remark, cpl.remark)::text AS remark
-          FROM shipyard_prewarehouse_count_lines cl
-          JOIN shipyard_prewarehouse_count_records cr
-            ON cr.record_id = cl.record_id
-          JOIN shipyard_prewarehouse_count_sessions cs
-            ON cs.session_id = cr.session_id
-          LEFT JOIN shipyard_prewarehouse_pallet_groups cg
-            ON cr.object_type = 'PALLET_GROUP'
-           AND cg.group_id = cr.pallet_group_id
-           AND cg.warehouse_id = cs.warehouse_id
-          LEFT JOIN shipyard_prewarehouse_pools cp
-            ON cr.object_type = 'POOL'
-           AND cp.pool_id = cr.pool_id
-           AND cp.warehouse_id = cs.warehouse_id
-          LEFT JOIN shipyard_prewarehouse_items ci
-            ON cl.line_kind = 'PALLET_ITEM'
-           AND ci.item_id = cl.pallet_item_id
-          LEFT JOIN shipyard_prewarehouse_pool_lines cpl
-            ON cl.line_kind = 'POOL_LINE'
-           AND cpl.line_id = cl.pool_line_id
+            l.snapshot_id,
+            COALESCE(l.pallet_item_id, l.pool_line_id)::uuid AS line_id,
+            l.line_kind::text AS line_kind,
+            l.pallet_item_id AS item_id,
+            l.pool_line_id,
+            l.pallet_group_id AS line_group_id,
+            l.pool_id AS line_pool_id,
+            l.source_row_no::int AS source_row_no,
+            l.pallet_no::text AS line_pallet_no,
+            l.pallet_description::text AS pallet_description,
+            l.drawing_no::text AS drawing_no,
+            l.item_name::text AS item_name,
+            l.unit::text AS unit,
+            l.listed_quantity AS listed_quantity,
+            NULL::numeric AS actual_quantity,
+            l.delivery_note_no::text AS delivery_note_no,
+            NULL::text AS po_no,
+            NULL::text AS po_line_no,
+            NULL::text AS change_order_no,
+            NULL::text AS supplier,
+            NULL::date AS receipt_date,
+            NULL::text AS remark
+          FROM shipyard_prewarehouse_drawing_count_lines l
+          JOIN shipyard_prewarehouse_drawing_count_records r
+            ON r.record_id = l.record_id
+          JOIN shipyard_prewarehouse_drawing_count_sessions s
+            ON s.session_id = r.session_id
           JOIN shipyard_prewarehouse_imports imp
-            ON imp.import_id = CASE
-                WHEN cl.line_kind = 'PALLET_ITEM' THEN ci.import_id
-                ELSE cpl.import_id
-            END
-         WHERE cl.actual_quantity > 0
+            ON imp.import_id = l.import_id
+         WHERE r.actual_quantity > 0
 
         UNION ALL
 
@@ -109,22 +94,30 @@ _IN_STOCK_ROWS_CTE = """
             g.pallet_no::text AS pallet_no,
             NULL::text AS object_item_name,
             NULL::text AS object_specification,
+            NULL::text AS object_drawing_no,
             r.actual_storage_location::text AS actual_storage_location,
             r.received_by::text AS received_by,
             r.received_at,
             NULL::uuid AS record_id,
             r.receipt_id,
+            NULL::numeric AS group_actual_quantity,
             imp.import_id,
             imp.source_file_name::text AS source_file_name,
             imp.source_sheet_name::text AS source_sheet_name,
+            NULL::uuid AS snapshot_id,
             i.item_id AS line_id,
             'PALLET_ITEM'::text AS line_kind,
             i.item_id,
             NULL::uuid AS pool_line_id,
+            i.group_id AS line_group_id,
+            NULL::uuid AS line_pool_id,
             i.source_row_no,
+            g.pallet_no::text AS line_pallet_no,
+            NULL::text AS pallet_description,
             i.drawing_no::text AS drawing_no,
             i.item_name::text AS item_name,
             i.unit::text AS unit,
+            NULL::numeric AS listed_quantity,
             i.actual_quantity,
             i.delivery_note_no::text AS delivery_note_no,
             i.po_no::text AS po_no,
@@ -144,7 +137,7 @@ _IN_STOCK_ROWS_CTE = """
          WHERE i.actual_quantity > 0
            AND NOT EXISTS (
                SELECT 1
-                 FROM shipyard_prewarehouse_count_lines covered
+                 FROM shipyard_prewarehouse_drawing_count_lines covered
                 WHERE covered.pallet_item_id = i.item_id
            )
     )
@@ -166,13 +159,28 @@ _IN_STOCK_CTE = (
             r.pallet_no,
             r.object_item_name AS item_name,
             r.object_specification AS specification,
+            r.object_drawing_no AS drawing_no,
             r.actual_storage_location,
             r.received_by,
             r.received_at,
             r.receipt_id,
             r.record_id,
+            BOOL_OR(
+                CASE
+                    WHEN r.source_kind = 'LEGACY_RECEIPT' THEN TRUE
+                    ELSE (
+                        r.line_pallet_no IS NOT NULL
+                        AND btrim(r.line_pallet_no) <> ''
+                        AND btrim(r.line_pallet_no) NOT IN ('/', '／')
+                    )
+                END
+            )::boolean AS has_pallet,
             COUNT(*)::int AS item_count,
-            SUM(r.actual_quantity) AS actual_quantity_total
+            CASE
+                WHEN r.source_kind = 'DRAWING_COUNT'
+                    THEN MAX(r.group_actual_quantity)
+                ELSE SUM(r.actual_quantity)
+            END AS actual_quantity_total
           FROM in_stock_rows r
          GROUP BY
             r.warehouse_id,
@@ -185,6 +193,7 @@ _IN_STOCK_CTE = (
             r.pallet_no,
             r.object_item_name,
             r.object_specification,
+            r.object_drawing_no,
             r.actual_storage_location,
             r.received_by,
             r.received_at,
@@ -205,11 +214,13 @@ _OBJECT_FIELDS = """
     o.pallet_no,
     o.item_name,
     o.specification,
+    o.drawing_no,
     o.actual_storage_location,
     o.received_by,
     o.received_at,
     o.receipt_id,
     o.record_id,
+    o.has_pallet,
     o.item_count,
     o.actual_quantity_total
 """
@@ -219,17 +230,23 @@ _ITEM_FIELDS = """
     r.object_id,
     r.line_id,
     r.line_kind,
+    r.snapshot_id,
     r.group_id,
     r.pool_id,
     r.item_id,
     r.pool_line_id,
+    r.line_group_id,
+    r.line_pool_id,
     r.import_id,
     r.source_file_name,
     r.source_sheet_name,
     r.source_row_no,
+    r.line_pallet_no,
+    r.pallet_description,
     r.drawing_no,
     r.item_name,
     r.unit,
+    r.listed_quantity,
     r.actual_quantity,
     r.delivery_note_no,
     r.po_no,
@@ -266,9 +283,9 @@ def _uuid_text(value: Any) -> str | None:
 
 
 def _canonical_object_id(object_id: str) -> str | None:
-    if object_id.startswith("count:"):
+    if object_id.startswith("drawing:"):
         try:
-            return "count:" + str(UUID(object_id[len("count:") :]))
+            return "drawing:" + str(UUID(object_id[len("drawing:") :]))
         except (TypeError, ValueError, AttributeError):
             return None
     try:
@@ -309,9 +326,9 @@ def _build_object_filters(
     params: dict[str, Any] = {"warehouse_id": warehouse_id}
 
     if has_pallet is True:
-        filters.append("o.object_type = 'PALLET_GROUP'")
+        filters.append("o.has_pallet = TRUE")
     elif has_pallet is False:
-        filters.append("o.object_type = 'POOL'")
+        filters.append("o.has_pallet = FALSE")
 
     if include_location:
         if actual_storage_locations:
@@ -364,6 +381,7 @@ def _build_object_filters(
         filters.append(
             "(POSITION(LOWER(:q) IN LOWER(COALESCE(o.ship_no, ''))) > 0 "
             "OR POSITION(LOWER(:q) IN LOWER(COALESCE(o.pallet_no, ''))) > 0 "
+            "OR POSITION(LOWER(:q) IN LOWER(COALESCE(o.drawing_no, ''))) > 0 "
             "OR POSITION(LOWER(:q) IN LOWER(COALESCE(o.item_name, ''))) > 0 "
             "OR POSITION(LOWER(:q) IN LOWER(COALESCE(o.specification, ''))) > 0 "
             "OR EXISTS ("
@@ -371,11 +389,23 @@ def _build_object_filters(
             "WHERE fq.source_kind = o.source_kind "
             "AND fq.object_id = o.object_id AND ("
             "POSITION(LOWER(:q) IN LOWER(fq.item_name)) > 0 "
-            "OR POSITION(LOWER(:q) IN LOWER(COALESCE(fq.drawing_no, ''))) > 0"
+            "OR POSITION(LOWER(:q) IN LOWER(COALESCE(fq.line_pallet_no, ''))) > 0 "
+            "OR POSITION(LOWER(:q) IN LOWER(COALESCE(fq.drawing_no, ''))) > 0 "
+            "OR POSITION(LOWER(:q) IN LOWER(COALESCE(fq.source_file_name, ''))) > 0 "
+            "OR POSITION(LOWER(:q) IN LOWER(COALESCE(fq.source_sheet_name, ''))) > 0"
             ")))"
         )
 
     return " AND ".join(filters), params
+
+
+def _real_pallet_no(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text_value = value.strip()
+    if not text_value or text_value in ("/", "／"):
+        return None
+    return text_value
 
 
 def _build_object_info(rows: list[Any]) -> dict[str, Any]:
@@ -383,11 +413,15 @@ def _build_object_info(rows: list[Any]) -> dict[str, Any]:
     sources: list[dict[str, Any]] = []
     import_ids: list[str] = []
     delivery_note_nos: list[str] = []
+    pallet_nos: set[str] = set()
     seen_imports: set[str] = set()
     seen_notes: set[str] = set()
     for row in rows:
         if row.item_name not in item_names:
             item_names.append(row.item_name)
+        pallet_no = _real_pallet_no(row.line_pallet_no)
+        if pallet_no is not None:
+            pallet_nos.add(pallet_no)
         import_id = str(row.import_id)
         if import_id not in seen_imports:
             seen_imports.add(import_id)
@@ -403,8 +437,13 @@ def _build_object_info(rows: list[Any]) -> dict[str, Any]:
         if note is not None and note.strip() and note not in seen_notes:
             seen_notes.add(note)
             delivery_note_nos.append(note)
+    ordered_pallet_nos = sorted(pallet_nos)
     return {
         "item_names": item_names,
+        "pallet_nos": ordered_pallet_nos,
+        "pallet_no": (
+            ordered_pallet_nos[0] if len(ordered_pallet_nos) == 1 else None
+        ),
         "import_ids": import_ids,
         "sources": sources,
         "delivery_note_nos": delivery_note_nos,
@@ -440,10 +479,11 @@ def _fetch_object_rows(db, object_keys: list[tuple[str, str]]) -> list[Any]:
             _IN_STOCK_CTE
             + f"""
             SELECT {_ITEM_FIELDS}
-              FROM in_stock_rows r
+             FROM in_stock_rows r
              WHERE {' OR '.join(clauses)}
              ORDER BY r.object_id ASC, r.source_kind ASC,
-                      r.source_row_no ASC, r.line_id ASC
+                      r.source_row_no ASC, r.import_id ASC,
+                      r.line_kind ASC, r.line_id ASC
             """
         ),
         params,
@@ -457,9 +497,15 @@ def _object_payload(row: Any, info: dict[str, Any]) -> dict[str, Any]:
         "object_id": row.object_id,
         "group_id": _uuid_text(row.group_id),
         "pool_id": _uuid_text(row.pool_id),
-        "has_pallet": row.object_type == "PALLET_GROUP",
+        "has_pallet": bool(row.has_pallet),
         "ship_no": row.ship_no,
-        "pallet_no": row.pallet_no,
+        "pallet_no": (
+            row.pallet_no
+            if row.source_kind == "LEGACY_RECEIPT"
+            else info["pallet_no"]
+        ),
+        "pallet_nos": info["pallet_nos"],
+        "drawing_no": row.drawing_no,
         "item_name": row.item_name,
         "specification": row.specification,
         "actual_storage_location": row.actual_storage_location,
@@ -480,6 +526,29 @@ def _object_payload(row: Any, info: dict[str, Any]) -> dict[str, Any]:
 
 
 def _item_payload(row: Any) -> dict[str, Any]:
+    if row.source_kind == "DRAWING_COUNT":
+        return {
+            "source_kind": row.source_kind,
+            "line_id": str(row.line_id),
+            "line_kind": row.line_kind,
+            "snapshot_id": str(row.snapshot_id),
+            "group_id": _uuid_text(row.line_group_id),
+            "pallet_group_id": _uuid_text(row.line_group_id),
+            "item_id": _uuid_text(row.item_id),
+            "pool_id": _uuid_text(row.line_pool_id),
+            "pool_line_id": _uuid_text(row.pool_line_id),
+            "import_id": str(row.import_id),
+            "source_file_name": row.source_file_name,
+            "source_sheet_name": row.source_sheet_name,
+            "source_row_no": int(row.source_row_no),
+            "pallet_no": row.line_pallet_no,
+            "pallet_description": row.pallet_description,
+            "drawing_no": row.drawing_no,
+            "item_name": row.item_name,
+            "unit": row.unit,
+            "listed_quantity": _decimal_text(row.listed_quantity),
+            "delivery_note_no": row.delivery_note_no,
+        }
     return {
         "line_id": str(row.line_id),
         "line_kind": row.line_kind,
@@ -654,50 +723,32 @@ def get_prewarehouse_in_stock_object(
         result["receipt"] = _receipt_payload(receipt_row)
         result["source"] = _source_payload(source_row)
     else:
-        registration_row = db.execute(
-            text(
-                """
-                SELECT r.record_id, r.session_id, s.delivery_note_no,
-                       r.recorded_by, r.recorded_at,
-                       r.actual_storage_location
-                  FROM shipyard_prewarehouse_count_records r
-                  JOIN shipyard_prewarehouse_count_sessions s
-                    ON s.session_id = r.session_id
-                 WHERE r.record_id = :record_id
-                """
-            ),
-            {"record_id": row.record_id},
-        ).fetchone()
-        if registration_row is not None:
-            result["registration"] = {
-                "record_id": str(registration_row.record_id),
-                "session_id": str(registration_row.session_id),
-                "delivery_note_no": registration_row.delivery_note_no,
-                "recorded_by": registration_row.recorded_by,
-                "recorded_at": _iso(registration_row.recorded_at),
-                "actual_storage_location": (
-                    registration_row.actual_storage_location
-                ),
-            }
+        result["registration"] = {
+            "record_id": str(row.record_id),
+            "actual_quantity": _decimal_text(row.actual_quantity_total),
+            "actual_storage_location": row.actual_storage_location,
+            "recorded_by": row.received_by,
+            "recorded_at": _iso(row.received_at),
+        }
     return result
 
 
 def get_prewarehouse_in_stock_object_warehouse_id(
     db, *, object_id: str
 ) -> int | None:
-    """Resolve only the warehouse scope for COUNT or legacy object ids."""
+    """Resolve only the warehouse scope for drawing or legacy object ids."""
 
     canonical_object_id = _canonical_object_id(object_id)
     if canonical_object_id is None:
         return None
-    if canonical_object_id.startswith("count:"):
-        record_id = canonical_object_id[len("count:") :]
+    if canonical_object_id.startswith("drawing:"):
+        record_id = canonical_object_id[len("drawing:") :]
         row = db.execute(
             text(
                 """
                 SELECT s.warehouse_id
-                  FROM shipyard_prewarehouse_count_records r
-                  JOIN shipyard_prewarehouse_count_sessions s
+                  FROM shipyard_prewarehouse_drawing_count_records r
+                  JOIN shipyard_prewarehouse_drawing_count_sessions s
                     ON s.session_id = r.session_id
                  WHERE r.record_id = :record_id
                 """
