@@ -1,0 +1,27 @@
+B143 计划独立验收（2026-12-25）
+
+提交：起点 3bb994e → 代码 bcbfb59 → 证据 2511c16；分支 wang，未推送。
+范围：仅 api/routes/shipyard/prewarehouse.py、api/services/shipyard/prewarehouse_in_stock_service.py、
+api/tests/shipyard/test_prewarehouse_in_stock.py；无迁移/依赖/前端改动。
+
+独立复跑（docker compose run --rm --no-deps api，TEST_DATABASE_URL 指向 sentry_test）：
+- tests/shipyard/test_prewarehouse_in_stock.py -q：8 passed in 12.16s，exit 0。
+- 前置仓六文件 -q：129 passed in 26.44s，exit 0。
+- tests/shipyard -q：506 passed in 132.23s，exit 0。
+- tests/ -q：3527 passed, 59 skipped, 11 warnings in 448.42s，exit 0。
+
+静态复核：
+- 三接口共用 in_stock_rows / in_stock_objects；谓词为 receipt 头存在且 actual_quantity > 0。
+- 新模块不读/不返回旧 listed/difference/inventory/outbound 数量；实际库位只取 receipt 头。
+- 筛选绑定参数；q 用 POSITION + LOWER 字面匹配；多库位/送货单/来源 OR、跨维 AND。
+- git diff --check 通过；api Python 文件与 143 证据无冲突标记。
+- 既有接口未改；新增 8 项覆盖正/零实收、旧 NULL 库位、仓隔离、分页、搜索、组合筛选、对账、
+  旧库存反例、权限与参数校验。
+
+环境复核：
+- 开工 API 为 Exited (1)；验收后由计划会话执行 docker start sentry-api，容器 healthy。
+- GET http://127.0.0.1:5000/api/health → 200 {"service":"sentry-wms","status":"ok"}。
+- 新对象/库位接口未登录分别返回 401 {"error":"Unauthorized"}，确认新路由实际加载。
+- 验收后 sentry 与 sentry_test 五张前置仓表计数均为 0/0/0/0/0。
+- Docker build 曾在 PyPI 安装阶段读超时；无依赖改动，以既有镜像挂载代码完成上述全部门禁，
+  不宣称镜像重建通过。
