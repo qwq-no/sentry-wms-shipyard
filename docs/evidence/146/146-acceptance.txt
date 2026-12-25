@@ -1,0 +1,27 @@
+B146 计划独立验收（2026-12-25）
+
+提交：起点 1d75b51 → 代码 2b74833 → 证据 540ed7b；分支 wang，未推送。
+范围：api/**、db/migrations/118_shipyard_prewarehouse_pools.sql、docs/evidence/146/**；
+无前端/小程序/依赖/种子改动。
+
+独立复跑（测试库 sentry_test，经现有 sentry-api 容器设置 TEST_DATABASE_URL）：
+- tests/shipyard/test_prewarehouse_pools.py -q：19 passed in 6.72s，exit 0。
+- 迁移 118 经 sentry-db psql 连续执行两次：first_exit=0、second_exit=0（重复建表/加列跳过）。
+- 前置仓七文件 -q：148 passed in 25.05s，exit 0。
+- tests/shipyard -q：525 passed in 118.47s，exit 0。
+- tests/ -q：3546 passed, 59 skipped, 11 warnings in 481.28s，exit 0。
+
+复核：
+- 迁移新增 pools / pool_lines 两表及 imports 两计数列；池键含 warehouse+ship+item_name+
+  trim 后托盘描述规格，唯一约束防并发重复；没有假托盘号，也没有实际/库存/出库字段。
+- 无托盘行改走完整校验；同文件同键合并、不同文件/送货单追加、空规格独立、跨仓隔离；
+  导入/池行/审计同事务，非法行/重复文件/托盘冲突/审计失败回滚均有专项。
+- 仅新增 pools 列表/详情读接口；原在库接口、实收、异常、旧托盘的回归通过。
+- 旧测试仅把与新规则冲突的无托盘 skip 断言改为入池断言，未弱化完整性/隔离。
+
+验收后环境：
+- 已将 118 应用到本地 sentry；schema=pools/pool_lines 存在、imports 有 2 个池计数列。
+- 重启 sentry-api，容器 healthy，GET /api/health 200；未登录 GET pools 与 in-stock-objects 均 401。
+- sentry 前置仓 7 表计数 0/0/0/0/0/0/0（imports/groups/items/receipts/exceptions/pools/pool_lines）。
+
+非阻塞：git diff --check 如命中生成日志尾随空格，属证据文本格式，不在产品代码。
