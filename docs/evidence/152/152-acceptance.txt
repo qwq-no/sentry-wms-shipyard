@@ -1,0 +1,29 @@
+B152 计划独立验收（2026-12-25）
+
+提交：起点 0bbf58b → 代码 dbfec26 → 证据 1fd5af4（本地，未推送）。
+范围：新图号组清点域、迁移 120、后端测试/证据；0 前端、0 OCR、0 旧 /counting 或 /in-stock 接口改动。
+
+独立复跑（sentry-api 容器，TEST_DATABASE_URL 指向 sentry_test）：
+- python -m pytest tests/shipyard/test_prewarehouse_drawing_counting.py -q
+  → 32 passed in 11.26s，exit 0。
+- python -m pytest tests/ -q
+  → 3594 passed, 59 skipped, 11 warnings in 440.88s，exit 0。
+- 新专项含迁移 120 在已有 119 的 sentry_test 连跑两次；改后 5 个改动 Python 文件 py_compile exit 0。
+
+复核实现：
+- _EXPECTED_CTE 合并 PALLET_ITEM 与 POOL_LINE，按同单同船 trim 图号归 DRAWING 组；
+  空、空白、ASCII /、全角 ／ 进 MANUAL，以船号+trim 物资名称归组，不造图号。
+- 同一图号跨多托盘、无托盘 pool 行、多个描述/物资名都进同一组；pallet_nos 去重，
+  每组 line_count/listed_quantity_total 来自来源行，line 不返回逐行 actual。
+- 登记头按 session+kind+ship+key 唯一，只存一个 actual_quantity 和实际库位；
+  登记同事务快照该组全部真实来源行，无逐行实收；重复 409、关单 409、缺组 404、坏字段/数量 422，0 合法。
+- 新域不写 119 三表、旧 receipt、items.actual_quantity、inventory、exceptions；报告加分页、
+  全角占位、kind 互斥字段按 null 判定、响应多字段等偏差均不改变本批口径，接受。
+
+验收后操作：
+- 将迁移 120 在本地 sentry 连续应用两次均成功；重启 sentry-api 后 Docker health=healthy、GET /api/health=200、
+  未登录新 delivery-notes 路由=401（路由已加载）。
+- 本地 sentry：10 张旧前置仓业务表 0 行；3 张新图号清点表 0 行；工作树在只提交本验收文件前干净。
+
+结论：B152 通过验收。图号组登记后端已可用；实时入在库、齐套、小程序/管理端页面和新域切换仍未做，
+旧 B151 继续不验收。
