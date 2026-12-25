@@ -1,0 +1,27 @@
+B153 — 图号组清点实收实时进入在库读模型
+
+起点: af0e356 (wang)
+实现: bcd08d9
+交付: 在库三读接口改读 B152 图号组登记与未覆盖旧 receipt；0 迁移、0 写入口、0 前端。
+
+一、行为红绿（均为当轮实际输出）
+- 153-before.txt: 实现前新专项 6 failed in 8.36s；新对象前缀/图号组对象尚读不到，详情为 404。
+- 153-compile.log: 2 个改动 Python 文件 py_compile exit=0。
+- 153-targeted.log: 新专项 6 passed in 9.51s。
+- 153-related.log: 新专项 + B152 图号组专项 + 旧在库专项 => 46 passed in 17.43s。
+- 153-shipyard.log: tests/shipyard -q => 573 passed in 135.20s（基线 573；删旧 B151 6 项、补 B153 6 项）。
+- 153-gate.log: tests/ -q => 3594 passed, 59 skipped, 11 warnings in 448.28s（与基线 3594/59/11 相同）。
+
+二、覆盖点
+- 实时对象: 仅 actual_quantity>0 的登记头产生一个 whole-group 对象；OPEN 登记后立即可见，CLOSED 后仍只一条，0 始终不出现；DRAWING=>DRAWING_GROUP，MANUAL=>MANUAL_GROUP，object_id=drawing:<record_id>；同图号不同船、不同送货单、不同会话不合并。
+- 整组语义: 跨两托盘+无托货池+多描述+多物资名称仍一组；actual_quantity_total 取登记头唯一总数（12.5）而非清单合计或子行分摊；item_count 取快照行数；同组后到导入不扩张已登记快照。
+- 列表字段: pallet_nos 从快照真实托盘号去重排序（排除空与 /、／），混合组 has_pallet=true、全无托=false；单托保留兼容 pallet_no，多托/无托为 null；MANUAL drawing_no=null、item_name=登记键；来源、import_ids、送单号、item_names 稳定去重。
+- 旧 receipt: 只保留未被任意 drawing_count_lines 快照覆盖的正实收 pallet item；覆盖组 actual=0 仍屏蔽旧 receipt 行；部分覆盖时旧对象只剩未覆盖行、item_count/总数/来源只算这些行，全部覆盖后旧对象消失。原始 receipt/items 写法与数量不变。
+- 旧 119: 旧 counting 写入的逐行 count_lines（含 Pool）不再进入新 stock；新代码不读 119 记录/行，也不调用齐套。
+- 详情: DRAWING_COUNT 的 items 全部来自本 record 快照，含 line_kind/line_id/snapshot_id/适用 pallet_group_id、pool_id/import_id/source_row_no/pallet_no/pallet_description/drawing_no/item_name/unit/listed_quantity/delivery_note_no；不得返回逐行 actual_quantity。registration 为 record_id/actual_quantity/actual_storage_location/recorded_by/recorded_at 五项，receipt=null。旧对象仍返回原 receipt、无 registration，旧 items 字段不变。drawing:<uuid> 与旧 group UUID 均可寻址，count: 旧前缀不再可寻址。
+- 筛选/汇总: import_id、delivery_note_no、q、has_pallet、actual_storage_location/location_missing/default 在同维 OR、跨维 AND；q 搜船号、图号、托盘号、所有组内物资名及计入来源文件/表名；列表分页 total/稳定序；locations 与列表同对象集，逐对象只计一次并对账。
+- 权限/只读: 登录+inbound+仓范围沿用路由；新 drawing object 的仓由 record->session 解析；跨仓/未知 scoped 同为 403，admin 未知为已有 404 错误；读前后 120 三表、旧 receipt/items/pools/exceptions/inventory、119 三表行数与摘要全部不变。
+
+三、范围
+- 只改 api/services/shipyard/prewarehouse_in_stock_service.py、api/tests/shipyard 相关测试与 docs/evidence/153；无迁移、无前端、无旧写入口改动。
+- 未应用数据库迁移、未重启 API、未重建镜像、未跑前端/E2E、未推送。运行中进程尚未加载新代码。

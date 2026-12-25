@@ -1,0 +1,2 @@
+B153 py_compile: services/shipyard/prewarehouse_in_stock_service.py tests/shipyard/test_prewarehouse_drawing_count_instock.py
+exit=0

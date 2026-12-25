@@ -1,0 +1,466 @@
+FFFFFF                                                                   [100%]
+=================================== FAILURES ===================================
+______ test_open_drawing_and_manual_groups_enter_stock_whole_immediately _______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...5YTY2Njc2ZC01NzMyLTQ4NDQtYmQyNC00MDJjZTNkZDcxMjQiLCJleHAiOjE3OTgyMjQxMzR9.639Ta2x24d5jFmLz34CzR2BqB_ezy19TEavnygTWt08'}
+
+    def test_open_drawing_and_manual_groups_enter_stock_whole_immediately(client, auth_headers):
+        rows = drawing._group_rows("DN-153-A")
+        rows.append(
+            drawing._row(
+                送货单号="DN-153-A",
+                ship_no="H-A",
+                托盘号="P-A3",
+                图号="D-ZERO-153",
+                物资名称="零物资-153",
+                到货数量=1,
+            )
+        )
+        rows.append(
+            drawing._row(
+                送货单号="DN-153-B",
+                ship_no="H-A",
+                托盘号="P-OTHER-153",
+                图号="D-11",
+                物资名称="跨单物资",
+                到货数量=9,
+            )
+        )
+        imported = drawing._import_rows(
+            client, auth_headers, rows, filename="B153-main.xlsx"
+        )
+        opened = drawing._open_ok(client, auth_headers, "DN-153-A")
+        session_id = opened["session"]["session_id"]
+        drawing_group = drawing._group(opened, "DRAWING", "H-A", drawing_no="D-11")
+        manual_group = drawing._group(opened, "MANUAL", "H-A", item_name="人工物")
+        zero_group = drawing._group(
+            opened, "DRAWING", "H-A", drawing_no="D-ZERO-153"
+        )
+        assert drawing_group["line_count"] == 4
+        assert manual_group["line_count"] == 2
+        assert _objects(client, auth_headers)["total"] == 0
+    
+        registered = drawing._register(
+            client,
+            auth_headers,
+            session_id,
+            drawing._drawing_payload(quantity="12.5", location="LOC-153-A"),
+        )
+        assert registered.status_code == 201, registered.get_json()
+        registration = registered.get_json()["registration"]
+        object_id = f"drawing:{registration['record_id']}"
+    
+        listed = _objects(client, auth_headers)
+>       assert listed["total"] == 1
+E       assert 0 == 1
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:129: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+_________ test_same_drawing_never_merges_across_ship_or_delivery_note __________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...5YTY2Njc2ZC01NzMyLTQ4NDQtYmQyNC00MDJjZTNkZDcxMjQiLCJleHAiOjE3OTgyMjQxMzR9.639Ta2x24d5jFmLz34CzR2BqB_ezy19TEavnygTWt08'}
+
+    def test_same_drawing_never_merges_across_ship_or_delivery_note(client, auth_headers):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                drawing._row(
+                    送货单号="DN-153-S1",
+                    ship_no="H-S1",
+                    托盘号="P-S1",
+                    图号="D-SHARED",
+                    物资名称="共享一",
+                    到货数量=1,
+                ),
+                drawing._row(
+                    送货单号="DN-153-S1",
+                    ship_no="H-S2",
+                    托盘号="P-S2",
+                    图号="D-SHARED",
+                    物资名称="共享二",
+                    到货数量=2,
+                ),
+                drawing._row(
+                    送货单号="DN-153-S2",
+                    ship_no="H-S1",
+                    托盘号="P-S3",
+                    图号="D-SHARED",
+                    物资名称="共享三",
+                    到货数量=3,
+                ),
+            ],
+            filename="B153-separate.xlsx",
+        )
+        s1 = drawing._open_ok(client, auth_headers, "DN-153-S1")
+        s1_id = s1["session"]["session_id"]
+        for ship, quantity, location in (
+            ("H-S1", "11", "LOC-S1"),
+            ("H-S2", "17", "LOC-S2"),
+        ):
+            response = drawing._register(
+                client,
+                auth_headers,
+                s1_id,
+                drawing._drawing_payload(
+                    ship=ship,
+                    drawing="D-SHARED",
+                    quantity=quantity,
+                    location=location,
+                ),
+            )
+            assert response.status_code == 201, response.get_json()
+        s2 = drawing._open_ok(client, auth_headers, "DN-153-S2")
+        s2_register = drawing._register(
+            client,
+            auth_headers,
+            s2["session"]["session_id"],
+            drawing._drawing_payload(
+                ship="H-S1",
+                drawing="D-SHARED",
+                quantity="23",
+                location="LOC-S3",
+            ),
+        )
+        assert s2_register.status_code == 201, s2_register.get_json()
+    
+        listed = _objects(client, auth_headers)
+>       assert listed["total"] == 3
+E       assert 0 == 3
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:356: AssertionError
+____________ test_legacy_receipt_keeps_only_uncovered_positive_rows ____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...5YTY2Njc2ZC01NzMyLTQ4NDQtYmQyNC00MDJjZTNkZDcxMjQiLCJleHAiOjE3OTgyMjQxMzR9.639Ta2x24d5jFmLz34CzR2BqB_ezy19TEavnygTWt08'}
+
+    def test_legacy_receipt_keeps_only_uncovered_positive_rows(client, auth_headers):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                drawing._row(
+                    送货单号="DN-153-LEG",
+                    ship_no="H-LEG",
+                    托盘号="P-LEG",
+                    托盘描述="LEG-DESC",
+                    图号="D-LEG-A",
+                    物资名称="被覆盖甲",
+                    到货数量=5,
+                ),
+                drawing._row(
+                    送货单号="DN-153-LEG",
+                    ship_no="H-LEG",
+                    托盘号="P-LEG",
+                    托盘描述="LEG-DESC",
+                    图号="D-LEG-B",
+                    物资名称="保留乙",
+                    到货数量=7,
+                ),
+                drawing._row(
+                    送货单号="DN-153-LEG",
+                    ship_no="H-LEG",
+                    托盘号="P-LEG",
+                    托盘描述="LEG-DESC",
+                    图号="D-LEG-C",
+                    物资名称="清零覆盖丙",
+                    到货数量=9,
+                ),
+            ],
+            filename="B153-legacy-overlap.xlsx",
+        )
+        group_id = _group_id(client, auth_headers, "P-LEG")
+        _receive(client, auth_headers, group_id, ["7", "7", "7"], location="LOC-LEG")
+        session = drawing._open_ok(client, auth_headers, "DN-153-LEG")
+        session_id = session["session"]["session_id"]
+        before_registration = _all_table_digests()
+    
+        for drawing_no, quantity, location in (
+            ("D-LEG-A", "3.5", "LOC-NEW-A"),
+            ("D-LEG-C", "0", "LOC-NEW-C"),
+        ):
+            response = drawing._register(
+                client,
+                auth_headers,
+                session_id,
+                drawing._drawing_payload(
+                    ship="H-LEG",
+                    drawing=drawing_no,
+                    quantity=quantity,
+                    location=location,
+                ),
+            )
+            assert response.status_code == 201, response.get_json()
+    
+        listed = _objects(client, auth_headers)
+>       assert listed["total"] == 2
+E       assert 1 == 2
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:446: AssertionError
+____________ test_old_119_count_lines_are_never_an_in_stock_source _____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...5YTY2Njc2ZC01NzMyLTQ4NDQtYmQyNC00MDJjZTNkZDcxMjQiLCJleHAiOjE3OTgyMjQxMzR9.639Ta2x24d5jFmLz34CzR2BqB_ezy19TEavnygTWt08'}
+
+    def test_old_119_count_lines_are_never_an_in_stock_source(client, auth_headers):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                drawing._row(
+                    送货单号="DN-153-OLD",
+                    ship_no="H-OLD",
+                    托盘号="P-OLD-153",
+                    图号="D-OLD-PALLET",
+                    物资名称="旧托盘物资",
+                    到货数量=5,
+                ),
+                drawing._row(
+                    送货单号="DN-153-OLD",
+                    ship_no="H-OLD",
+                    托盘号="/",
+                    托盘描述="旧池描述",
+                    图号="D-OLD-POOL",
+                    物资名称="旧货池物资",
+                    到货数量=3,
+                ),
+            ],
+            filename="B153-old-119.xlsx",
+        )
+        opened = legacy_counting._open_ok(client, auth_headers, "DN-153-OLD")
+        session_id = opened["session"]["session_id"]
+        assert {obj["object_type"] for obj in opened["objects"]} == {
+            "PALLET_GROUP",
+            "POOL",
+        }
+        for obj in opened["objects"]:
+            response = legacy_counting._register(
+                client,
+                auth_headers,
+                session_id,
+                legacy_counting._payload_from_object(
+                    obj, ["9"] * len(obj["lines"]), location="LOC-OLD-119"
+                ),
+            )
+            assert response.status_code == 201, response.get_json()
+        assert drawing._count(
+            "shipyard_prewarehouse_count_lines", "WHERE actual_quantity > 0"
+        ) == 2
+>       assert _objects(client, auth_headers)["total"] == 0
+E       assert 2 == 0
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:558: AssertionError
+__________ test_group_filters_search_pallets_locations_and_pagination __________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...5YTY2Njc2ZC01NzMyLTQ4NDQtYmQyNC00MDJjZTNkZDcxMjQiLCJleHAiOjE3OTgyMjQxMzR9.639Ta2x24d5jFmLz34CzR2BqB_ezy19TEavnygTWt08'}
+
+    def test_group_filters_search_pallets_locations_and_pagination(client, auth_headers):
+        imported = drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-A",
+                    托盘号="P-FLT-A1",
+                    托盘描述="FLT-DESC-A1",
+                    图号="D-FLT-A",
+                    物资名称="Alpha件",
+                    到货数量=5,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-A",
+                    托盘号="P-FLT-A1",
+                    托盘描述="FLT-DESC-A1",
+                    图号="D-FLT-A",
+                    物资名称="Beta件",
+                    到货数量=2,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-A",
+                    托盘号="P-FLT-A2",
+                    托盘描述="FLT-DESC-A2",
+                    图号="D-FLT-A",
+                    物资名称="Alpha件",
+                    到货数量=3,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-A",
+                    托盘号="/",
+                    托盘描述="FLT-DESC-POOL",
+                    图号="D-FLT-A",
+                    物资名称="Pool件",
+                    到货数量=1,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-M",
+                    托盘号="/",
+                    托盘描述="FLT-DESC-M1",
+                    图号=None,
+                    物资名称="Manual-Alpha",
+                    到货数量=4,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-M",
+                    托盘号="/",
+                    托盘描述="FLT-DESC-M2",
+                    图号="/",
+                    物资名称="Manual-Alpha",
+                    到货数量=2,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-C",
+                    托盘号="/",
+                    托盘描述="FLT-DESC-C",
+                    图号="D-FLT-C",
+                    物资名称="LocC物资",
+                    到货数量=8,
+                ),
+                drawing._row(
+                    送货单号="DN-153-FLT-A",
+                    ship_no="H-FLT-Z",
+                    托盘号="P-FLT-Z",
+                    图号="D-FLT-ZERO",
+                    物资名称="HiddenZero",
+                    到货数量=1,
+                ),
+            ],
+            filename="B153-filter-one.xlsx",
+        )
+        other_import = drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                drawing._row(
+                    送货单号="DN-153-FLT-B",
+                    ship_no="H-FLT-B",
+                    托盘号="P-FLT-B1",
+                    托盘描述="FLT-DESC-B1",
+                    图号="D-FLT-B",
+                    物资名称="LocB物资",
+                    到货数量=6,
+                )
+            ],
+            filename="B153-filter-two.xlsx",
+        )
+        session_a = drawing._open_ok(client, auth_headers, "DN-153-FLT-A")
+        session_b = drawing._open_ok(client, auth_headers, "DN-153-FLT-B")
+        regs = {}
+        for session_id, payload, key in (
+            (
+                session_a["session"]["session_id"],
+                drawing._drawing_payload(
+                    ship="H-FLT-A", drawing="D-FLT-A", quantity="20.5", location="LOC-FLT-A"
+                ),
+                "A",
+            ),
+            (
+                session_a["session"]["session_id"],
+                drawing._manual_payload(
+                    ship="H-FLT-M", item="Manual-Alpha", quantity="9", location="LOC-FLT-B"
+                ),
+                "M",
+            ),
+            (
+                session_a["session"]["session_id"],
+                drawing._drawing_payload(
+                    ship="H-FLT-C", drawing="D-FLT-C", quantity="8", location="LOC-FLT-A"
+                ),
+                "C",
+            ),
+            (
+                session_a["session"]["session_id"],
+                drawing._drawing_payload(
+                    ship="H-FLT-Z",
+                    drawing="D-FLT-ZERO",
+                    quantity="0",
+                    location="LOC-ZERO",
+                ),
+                "Z",
+            ),
+            (
+                session_b["session"]["session_id"],
+                drawing._drawing_payload(
+                    ship="H-FLT-B", drawing="D-FLT-B", quantity="6", location="LOC-FLT-B"
+                ),
+                "B",
+            ),
+        ):
+            response = drawing._register(client, auth_headers, session_id, payload)
+            assert response.status_code == 201, response.get_json()
+            regs[key] = response.get_json()["registration"]
+    
+        all_payload = _objects(client, auth_headers, limit=200)
+>       assert all_payload["total"] == 4
+E       assert 0 == 4
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:705: AssertionError
+___________ test_drawing_stock_permissions_unknown_ids_and_read_only ___________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...5YTY2Njc2ZC01NzMyLTQ4NDQtYmQyNC00MDJjZTNkZDcxMjQiLCJleHAiOjE3OTgyMjQxMzR9.639Ta2x24d5jFmLz34CzR2BqB_ezy19TEavnygTWt08'}
+app = <Flask 'app'>
+
+    def test_drawing_stock_permissions_unknown_ids_and_read_only(
+        client, auth_headers, app
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows("DN-153-PERM"),
+            filename="B153-permissions.xlsx",
+        )
+        opened = drawing._open_ok(client, auth_headers, "DN-153-PERM")
+        registered = drawing._register(
+            client,
+            auth_headers,
+            opened["session"]["session_id"],
+            drawing._drawing_payload(quantity="5", location="LOC-PERM-153"),
+        )
+        assert registered.status_code == 201, registered.get_json()
+        object_id = f"drawing:{registered.get_json()['registration']['record_id']}"
+    
+        before = _all_table_digests()
+        for response in (
+            client.get(OBJECTS_URL, query_string={"warehouse_id": 1}, headers=auth_headers),
+            client.get(
+                OBJECTS_URL,
+                query_string={
+                    "warehouse_id": 1,
+                    "q": "p-a1",
+                    "has_pallet": "true",
+                },
+                headers=auth_headers,
+            ),
+            client.get(
+                LOCATIONS_URL,
+                query_string={"warehouse_id": 1},
+                headers=auth_headers,
+            ),
+            _detail(client, auth_headers, object_id),
+        ):
+>           assert response.status_code == 200, response.get_json()
+E           AssertionError: {'error': 'prewarehouse_pallet_not_found', 'message': '前置仓托盘组不存在'}
+E           assert 404 == 200
+E            +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:897: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_open_drawing_and_manual_groups_enter_stock_whole_immediately
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_same_drawing_never_merges_across_ship_or_delivery_note
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_legacy_receipt_keeps_only_uncovered_positive_rows
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_old_119_count_lines_are_never_an_in_stock_source
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_group_filters_search_pallets_locations_and_pagination
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_drawing_stock_permissions_unknown_ids_and_read_only
+6 failed in 8.36s
