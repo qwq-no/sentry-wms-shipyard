@@ -1,0 +1,19 @@
+B148 scope
+branch: wang
+base: 3a1471d
+code_commit: b2e998b
+migration: db/migrations/119_shipyard_prewarehouse_count.sql
+code_paths:
+api/constants.py
+api/routes/shipyard/prewarehouse.py
+api/services/shipyard/errors.py
+api/services/shipyard/prewarehouse_count_service.py
+api/tests/conftest.py
+api/tests/shipyard/test_prewarehouse_counting.py
+db/migrations/119_shipyard_prewarehouse_count.sql
+
+untouched_by_this_batch:
+- db/migrations/114..118 (no edits)
+- admin/** and miniprogram/** (no frontend)
+- STATUS.md, ledger, task book, seed, dependencies (not edited)
+- sentry database was not migrated; migration 119 only ran on sentry_test

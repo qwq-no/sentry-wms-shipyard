@@ -1,0 +1,26 @@
+B148 summary
+branch: wang
+base: 3a1471d
+code_commit: b2e998b
+migration_119_sha256: 1b6c9d1c205b256c6a265591cdf147c0e447f77ebfa7817df7d0da7eee5abf8e
+
+verification:
+- python -m py_compile changed Python files: exit 0
+- migration 119 applied twice on sentry_test: run 1 exit=0, run 2 exit=0
+- sentry_test count tables present: True, True, True
+- sentry count tables present: False, False, False
+- B148 targeted: 10 passed in 11.87s
+- prewarehouse eight files: 158 passed in 34.29s
+- shipyard suite: 535 passed in 130.84s
+- backend full gate: 3556 passed, 59 skipped, 11 warnings in 468.78s
+
+behavior covered by tests:
+- delivery-note expected union from pallet items and pool lines; exact note filter; blank/NULL notes excluded
+- one session per warehouse+note; OPEN idempotency; CLOSED no reopen; concurrent open one row
+- object registration full-line coverage; 0 valid; duplicate/closed conflicts; rollback on audit failure
+- concurrency duplicate registration leaves one record and one line
+- checklist PENDING for NOT_STARTED/OPEN; CLOSED unregistered actual 0; per-line SHORTAGE/OVER/NORMAL; actual total only CLOSED
+- permissions, warehouse scope, typed not-found, pagination and invalid parameters
+- old prewarehouse item actual/outbound/inventory, receipts and exceptions untouched
+
+not done: no sentry migration, no API restart, no frontend/miniprogram changes, no push.

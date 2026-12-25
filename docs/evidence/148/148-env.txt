@@ -1,0 +1,4 @@
+migration_119_sha256=1b6c9d1c205b256c6a265591cdf147c0e447f77ebfa7817df7d0da7eee5abf8e
+sentry: database=sentry, count_tables_present=(False, False, False)
+sentry_test: database=sentry_test, count_tables_present=(True, True, True)
+

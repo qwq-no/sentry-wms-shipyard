@@ -1,0 +1,3 @@
+command: docker exec sentry-api sh -c python -m py_compile services/shipyard/prewarehouse_count_service.py routes/shipyard/prewarehouse.py services/shipyard/errors.py constants.py tests/conftest.py tests/shipyard/test_prewarehouse_counting.py; rc=$?; echo "py_compile exit=$rc"; exit $rc
+py_compile exit=0
+
