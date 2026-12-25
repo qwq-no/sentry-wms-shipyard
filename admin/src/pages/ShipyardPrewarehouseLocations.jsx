@@ -1,49 +1,355 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import DataTable from '../components/DataTable.jsx';
+import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
 import { useWarehouse } from '../warehouse.jsx';
 
-function locationCount(value) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
+const LIST_PAGE_SIZE = 50;
+const IMPORT_FACET_PAGE_SIZE = 200;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uniqueStrings(values, transform = (value) => value) {
+  const seen = new Set();
+  const result = [];
+  for (const value of values) {
+    const normalized = transform(String(value).trim());
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(normalized);
+  }
+  return result;
 }
 
-function LocationOverviewContent({ warehouseId }) {
+function parseInStockSearch(searchParams) {
+  const rawHasPallet = searchParams.get('has_pallet');
+  return {
+    filters: {
+      q: (searchParams.get('q') || '').trim(),
+      locations: uniqueStrings(searchParams.getAll('actual_storage_location')),
+      locationMissing: searchParams.get('location_missing') === 'true',
+      deliveryNotes: uniqueStrings(searchParams.getAll('delivery_note_no')),
+      importIds: uniqueStrings(
+        searchParams.getAll('import_id').filter((value) => UUID_RE.test(value.trim())),
+        (value) => value.toLowerCase(),
+      ),
+      hasPallet: rawHasPallet === 'true'
+        ? true
+        : rawHasPallet === 'false' ? false : null,
+    },
+  };
+}
+
+function filtersToSearchParams(filters) {
+  const params = new URLSearchParams();
+  if (filters.q) params.set('q', filters.q);
+  for (const location of filters.locations) {
+    params.append('actual_storage_location', location);
+  }
+  if (filters.locationMissing) params.set('location_missing', 'true');
+  for (const deliveryNote of filters.deliveryNotes) {
+    params.append('delivery_note_no', deliveryNote);
+  }
+  for (const importId of filters.importIds) {
+    params.append('import_id', importId);
+  }
+  if (filters.hasPallet !== null) {
+    params.set('has_pallet', String(filters.hasPallet));
+  }
+  return params;
+}
+
+function hasActiveFilters(filters) {
+  return Boolean(
+    filters.q
+    || filters.locations.length > 0
+    || filters.locationMissing
+    || filters.deliveryNotes.length > 0
+    || filters.importIds.length > 0
+    || filters.hasPallet !== null,
+  );
+}
+
+function objectsQuery(warehouseId, filters, offset) {
+  const params = new URLSearchParams({
+    warehouse_id: String(warehouseId),
+    limit: String(LIST_PAGE_SIZE),
+    offset: String(offset),
+  });
+  const filterParams = filtersToSearchParams(filters);
+  for (const [key, value] of filterParams.entries()) params.append(key, value);
+  return `/shipyard/prewarehouse/in-stock-objects?${params.toString()}`;
+}
+
+function locationSummaryQuery(warehouseId, filters) {
+  const params = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  if (filters.q) params.set('q', filters.q);
+  for (const deliveryNote of filters.deliveryNotes) {
+    params.append('delivery_note_no', deliveryNote);
+  }
+  for (const importId of filters.importIds) {
+    params.append('import_id', importId);
+  }
+  if (filters.hasPallet !== null) {
+    params.set('has_pallet', String(filters.hasPallet));
+  }
+  return `/shipyard/prewarehouse/in-stock-locations?${params.toString()}`;
+}
+
+function unfilteredLocationQuery(warehouseId) {
+  return `/shipyard/prewarehouse/in-stock-locations?warehouse_id=${warehouseId}`;
+}
+
+function importFacetQuery(warehouseId, offset) {
+  return '/shipyard/prewarehouse/in-stock-objects'
+    + `?warehouse_id=${warehouseId}&limit=${IMPORT_FACET_PAGE_SIZE}&offset=${offset}`;
+}
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
+    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+function textOrDash(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  return String(value);
+}
+
+function itemNamesText(value) {
+  if (!Array.isArray(value)) return '—';
+  const names = value
+    .filter((name) => name !== null && name !== undefined && String(name).trim() !== '')
+    .map(String);
+  return names.length > 0 ? names.join('、') : '—';
+}
+
+function purchaseOrderText(item) {
+  const poNo = textOrDash(item.po_no);
+  const poLine = textOrDash(item.po_line_no);
+  if (poNo === '—' && poLine === '—') return '—';
+  return `${poNo} / ${poLine}`;
+}
+
+function DetailField({ label, value, mono = false }) {
+  return (
+    <div className="prewarehouse-detail-field">
+      <span className="detail-label">{label}</span>
+      <span className={`prewarehouse-detail-value${mono ? ' mono' : ''}`}>{value}</span>
+    </div>
+  );
+}
+
+function InStockContent({ warehouseId }) {
   const { t } = useTranslation();
-  const [locations, setLocations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { filters } = parseInStockSearch(searchParams);
+  const filterSignature = filtersToSearchParams(filters).toString();
+  const [paging, setPaging] = useState(() => ({
+    filterSignature,
+    offset: 0,
+  }));
+  const offset = paging.filterSignature === filterSignature ? paging.offset : 0;
+  const listEndpoint = objectsQuery(warehouseId, filters, offset);
+  const summaryEndpoint = locationSummaryQuery(warehouseId, filters);
+  const locationOptionsEndpoint = unfilteredLocationQuery(warehouseId);
+
+  const [listState, setListState] = useState({
+    loading: true, error: '', objects: [], total: 0,
+  });
+  const [summaryState, setSummaryState] = useState({
+    loading: true, error: '', locations: [],
+  });
+  const [locationOptionsState, setLocationOptionsState] = useState({
+    loading: true, error: '', locations: [],
+  });
+  const [importOptionsState, setImportOptionsState] = useState({
+    loading: true, error: '', options: [],
+  });
   const [reloadTick, setReloadTick] = useState(0);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [detailState, setDetailState] = useState(null);
+  const detailRequestRef = useRef(0);
+  const queryInputRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
     Promise.resolve().then(async () => {
       if (cancelled) return;
-      setLoading(true);
-      setError('');
+      setListState({ loading: true, error: '', objects: [], total: 0 });
       try {
-        const response = await api.get(
-          `/shipyard/prewarehouse/storage-locations?warehouse_id=${warehouseId}`,
-        );
+        const response = await api.get(listEndpoint);
         const data = await response.json().catch(() => null);
         if (cancelled) return;
         if (!response.ok || !data) {
-          setLocations([]);
-          setError(t('shipyardPrewarehouse.locations.loadError'));
+          setListState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.list.loadError'),
+            objects: [],
+            total: 0,
+          });
           return;
         }
-        setLocations(
-          Array.isArray(data.storage_locations) ? data.storage_locations : [],
-        );
+        const parsedTotal = Number(data.total);
+        setListState({
+          loading: false,
+          error: '',
+          objects: Array.isArray(data.objects) ? data.objects : [],
+          total: Number.isSafeInteger(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0,
+        });
       } catch {
         if (!cancelled) {
-          setLocations([]);
-          setError(t('shipyardPrewarehouse.locations.loadError'));
+          setListState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.list.loadError'),
+            objects: [],
+            total: 0,
+          });
         }
-      } finally {
-        if (!cancelled) setLoading(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [listEndpoint, reloadTick, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setSummaryState({ loading: true, error: '', locations: [] });
+      try {
+        const response = await api.get(summaryEndpoint);
+        const data = await response.json().catch(() => null);
+        if (cancelled) return;
+        if (!response.ok || !data) {
+          setSummaryState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.summary.loadError'),
+            locations: [],
+          });
+          return;
+        }
+        setSummaryState({
+          loading: false,
+          error: '',
+          locations: Array.isArray(data.locations) ? data.locations : [],
+        });
+      } catch {
+        if (!cancelled) {
+          setSummaryState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.summary.loadError'),
+            locations: [],
+          });
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [summaryEndpoint, reloadTick, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setLocationOptionsState({ loading: true, error: '', locations: [] });
+      try {
+        const response = await api.get(locationOptionsEndpoint);
+        const data = await response.json().catch(() => null);
+        if (cancelled) return;
+        if (!response.ok || !data) {
+          setLocationOptionsState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.filters.locationsLoadError'),
+            locations: [],
+          });
+          return;
+        }
+        setLocationOptionsState({
+          loading: false,
+          error: '',
+          locations: Array.isArray(data.locations) ? data.locations : [],
+        });
+      } catch {
+        if (!cancelled) {
+          setLocationOptionsState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.filters.locationsLoadError'),
+            locations: [],
+          });
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [locationOptionsEndpoint, reloadTick, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setImportOptionsState({ loading: true, error: '', options: [] });
+      const byImportId = new Map();
+      try {
+        let pageOffset = 0;
+        let total = Infinity;
+        while (pageOffset === 0 || pageOffset < total) {
+          const response = await api.get(importFacetQuery(warehouseId, pageOffset));
+          const data = await response.json().catch(() => null);
+          if (cancelled) return;
+          if (!response.ok || !data) {
+            setImportOptionsState({
+              loading: false,
+              error: t('shipyardPrewarehouse.locations.filters.importsLoadError'),
+              options: [],
+            });
+            return;
+          }
+          const objects = Array.isArray(data.objects) ? data.objects : [];
+          for (const object of objects) {
+            if (!object || !object.import_id || byImportId.has(object.import_id)) continue;
+            byImportId.set(object.import_id, {
+              importId: object.import_id,
+              sourceFileName: object.source_file_name || object.import_id,
+            });
+          }
+          const parsedTotal = Number(data.total);
+          if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 0) {
+            setImportOptionsState({
+              loading: false,
+              error: t('shipyardPrewarehouse.locations.filters.importsLoadError'),
+              options: [],
+            });
+            return;
+          }
+          total = parsedTotal;
+          if (objects.length === 0) break;
+          pageOffset += IMPORT_FACET_PAGE_SIZE;
+        }
+        if (!cancelled) {
+          setImportOptionsState({
+            loading: false,
+            error: '',
+            options: Array.from(byImportId.values()),
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setImportOptionsState({
+            loading: false,
+            error: t('shipyardPrewarehouse.locations.filters.importsLoadError'),
+            options: [],
+          });
+        }
       }
     });
     return () => {
@@ -51,33 +357,452 @@ function LocationOverviewContent({ warehouseId }) {
     };
   }, [reloadTick, t, warehouseId]);
 
+  // A URL/filter change makes any in-flight or open detail response stale.
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      detailRequestRef.current += 1;
+      setDetailState(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [listEndpoint]);
+
+  function commitFilters(nextFilters) {
+    const params = filtersToSearchParams(nextFilters);
+    setPaging({ filterSignature: params.toString(), offset: 0 });
+    setSearchParams(params);
+  }
+
+  function clearAllFilters() {
+    setNoteDraft('');
+    setPaging({ filterSignature: '', offset: 0 });
+    setSearchParams(new URLSearchParams());
+  }
+
+  function applyKeyword(event) {
+    event.preventDefault();
+    const q = (queryInputRef.current?.value || '').trim();
+    commitFilters({ ...filters, q });
+  }
+
+  function toggleLocation(location) {
+    if (location === null) {
+      commitFilters({ ...filters, locationMissing: !filters.locationMissing });
+      return;
+    }
+    const locations = filters.locations.includes(location)
+      ? filters.locations.filter((value) => value !== location)
+      : [...filters.locations, location];
+    commitFilters({ ...filters, locations });
+  }
+
+  function toggleImport(importId) {
+    const importIds = filters.importIds.includes(importId)
+      ? filters.importIds.filter((value) => value !== importId)
+      : [...filters.importIds, importId];
+    commitFilters({ ...filters, importIds });
+  }
+
+  function changeHasPallet(event) {
+    const value = event.target.value;
+    commitFilters({
+      ...filters,
+      hasPallet: value === 'true' ? true : value === 'false' ? false : null,
+    });
+  }
+
+  function addDeliveryNote(event) {
+    event.preventDefault();
+    const deliveryNote = noteDraft.trim();
+    if (!deliveryNote) return;
+    if (!filters.deliveryNotes.includes(deliveryNote)) {
+      commitFilters({
+        ...filters,
+        deliveryNotes: [...filters.deliveryNotes, deliveryNote],
+      });
+    }
+    setNoteDraft('');
+  }
+
+  function removeDeliveryNote(deliveryNote) {
+    commitFilters({
+      ...filters,
+      deliveryNotes: filters.deliveryNotes.filter((value) => value !== deliveryNote),
+    });
+  }
+
+  function changePage(page) {
+    setPaging({
+      filterSignature,
+      offset: Math.max(0, page - 1) * LIST_PAGE_SIZE,
+    });
+  }
+
+  function refreshAll() {
+    setPaging({ filterSignature, offset: 0 });
+    setReloadTick((value) => value + 1);
+  }
+
+  async function openDetail(objectId) {
+    const requestId = detailRequestRef.current + 1;
+    detailRequestRef.current = requestId;
+    setDetailState({
+      objectId, endpoint: listEndpoint, loading: true, data: null, error: '',
+    });
+    try {
+      const response = await api.get(
+        `/shipyard/prewarehouse/in-stock-objects/${encodeURIComponent(objectId)}`,
+      );
+      const data = await response.json().catch(() => null);
+      if (detailRequestRef.current !== requestId) return;
+      if (!response.ok || !data || !data.object) {
+        setDetailState({
+          objectId,
+          endpoint: listEndpoint,
+          loading: false,
+          data: null,
+          error: t('shipyardPrewarehouse.locations.detail.loadError'),
+        });
+        return;
+      }
+      setDetailState({
+        objectId, endpoint: listEndpoint, loading: false, data, error: '',
+      });
+    } catch {
+      if (detailRequestRef.current === requestId) {
+        setDetailState({
+          objectId,
+          endpoint: listEndpoint,
+          loading: false,
+          data: null,
+          error: t('shipyardPrewarehouse.locations.detail.loadError'),
+        });
+      }
+    }
+  }
+
+  function closeDetail() {
+    detailRequestRef.current += 1;
+    setDetailState(null);
+  }
+
+  const columns = [
+    {
+      key: 'ship_no',
+      label: t('shipyardPrewarehouse.locations.list.columns.shipNo'),
+      render: (row) => (
+        <div className="prewarehouse-instock-object-cell">
+          <span className="mono">{textOrDash(row.ship_no)}</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={(event) => {
+              event.stopPropagation();
+              openDetail(row.object_id);
+            }}
+          >
+            {t('shipyardPrewarehouse.actions.viewDetail')}
+          </button>
+        </div>
+      ),
+    },
+    {
+      key: 'pallet_no',
+      label: t('shipyardPrewarehouse.locations.list.columns.palletNo'),
+      mono: true,
+      render: (row) => textOrDash(row.pallet_no),
+    },
+    {
+      key: 'actual_storage_location',
+      label: t('shipyardPrewarehouse.locations.list.columns.actualLocation'),
+      render: (row) => (
+        <span className={row.actual_storage_location ? '' : 'prewarehouse-muted'}>
+          {row.actual_storage_location || t('shipyardPrewarehouse.locations.unrecordedLocation')}
+        </span>
+      ),
+    },
+    {
+      key: 'item_names',
+      label: t('shipyardPrewarehouse.locations.list.columns.itemNames'),
+      render: (row) => (
+        <span className="prewarehouse-instock-item-names">{itemNamesText(row.item_names)}</span>
+      ),
+    },
+    {
+      key: 'item_count',
+      label: t('shipyardPrewarehouse.locations.list.columns.itemCount'),
+      render: (row) => row.item_count ?? '—',
+    },
+    {
+      key: 'actual_quantity_total',
+      label: t('shipyardPrewarehouse.locations.list.columns.actualTotal'),
+      mono: true,
+      render: (row) => formatQuantity(row.actual_quantity_total),
+    },
+  ];
+
+  const hasFilters = hasActiveFilters(filters);
+  const page = Math.floor(offset / LIST_PAGE_SIZE) + 1;
+  const pages = Math.max(1, Math.ceil(listState.total / LIST_PAGE_SIZE));
+  const visibleDetailState = detailState?.endpoint === listEndpoint ? detailState : null;
+  const detail = visibleDetailState?.data;
+  const detailObject = detail?.object;
+  const detailReceipt = detail?.receipt || null;
+  const detailSource = detail?.source || null;
+  const detailItems = Array.isArray(detail?.items) ? detail.items : [];
+
+  let listEmptyMessage = t('shipyardPrewarehouse.locations.list.emptyFiltered');
+  if (listState.loading) {
+    listEmptyMessage = t('shipyardPrewarehouse.locations.list.loading');
+  } else if (!hasFilters && listState.total === 0) {
+    listEmptyMessage = (
+      <div className="prewarehouse-instock-empty" data-testid="prewarehouse-instock-empty">
+        <p>{t('shipyardPrewarehouse.locations.list.empty')}</p>
+        <Link className="btn btn-primary" to="/shipyard-prewarehouse">
+          {t('shipyardPrewarehouse.locations.list.emptyAction')}
+        </Link>
+      </div>
+    );
+  } else if (!listState.loading) {
+    listEmptyMessage = (
+      <div className="prewarehouse-instock-empty" data-testid="prewarehouse-instock-no-match">
+        <p>{t('shipyardPrewarehouse.locations.list.emptyFiltered')}</p>
+        <button type="button" className="btn btn-sm" onClick={clearAllFilters}>
+          {t('shipyardPrewarehouse.locations.filters.clearAll')}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="shipyard-page prewarehouse-page prewarehouse-locations-page"
+      className="shipyard-page prewarehouse-page prewarehouse-locations-page prewarehouse-instock-page"
       data-testid="prewarehouse-locations-page"
     >
       <PageHeader title={t('shipyardPrewarehouse.locations.title')}>
         <button
           type="button"
           className="btn"
-          onClick={() => setReloadTick((value) => value + 1)}
-          disabled={loading}
+          onClick={refreshAll}
+          disabled={listState.loading}
         >
-          {loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
+          {listState.loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
         </button>
       </PageHeader>
 
-      <section className="settings-section">
+      <section className="settings-section prewarehouse-instock-filter-panel">
         <div className="shipyard-section-heading">
           <div>
-            <h3>{t('shipyardPrewarehouse.locations.sectionTitle')}</h3>
-            <p className="settings-note">{t('shipyardPrewarehouse.locations.note')}</p>
+            <h3>{t('shipyardPrewarehouse.locations.filters.title')}</h3>
+            <p className="settings-note">{t('shipyardPrewarehouse.locations.filters.note')}</p>
           </div>
         </div>
 
-        {error && (
+        <form className="prewarehouse-instock-search" role="search" onSubmit={applyKeyword}>
+          <label htmlFor="prewarehouse-instock-keyword">
+            <span>{t('shipyardPrewarehouse.locations.filters.q')}</span>
+            <input
+              key={filters.q}
+              ref={queryInputRef}
+              id="prewarehouse-instock-keyword"
+              className="form-input"
+              defaultValue={filters.q}
+              placeholder={t('shipyardPrewarehouse.locations.filters.qPlaceholder')}
+            />
+          </label>
+          <button type="submit" className="btn btn-primary">
+            {t('shipyardPrewarehouse.locations.filters.apply')}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={clearAllFilters}
+            disabled={searchParams.toString() === ''}
+          >
+            {t('shipyardPrewarehouse.locations.filters.clearAll')}
+          </button>
+        </form>
+
+        <div className="prewarehouse-instock-filter-grid">
+          <label
+            className="prewarehouse-instock-field"
+            htmlFor="prewarehouse-instock-has-pallet"
+          >
+            <span>{t('shipyardPrewarehouse.locations.filters.hasPallet')}</span>
+            <select
+              id="prewarehouse-instock-has-pallet"
+              className="form-select"
+              value={filters.hasPallet === null ? '' : String(filters.hasPallet)}
+              onChange={changeHasPallet}
+            >
+              <option value="">{t('shipyardPrewarehouse.locations.filters.hasPalletAll')}</option>
+              <option value="true">{t('shipyardPrewarehouse.locations.filters.hasPalletTrue')}</option>
+              <option value="false">{t('shipyardPrewarehouse.locations.filters.hasPalletFalse')}</option>
+            </select>
+          </label>
+
+          <fieldset className="prewarehouse-instock-fieldset">
+            <legend>{t('shipyardPrewarehouse.locations.filters.locations')}</legend>
+            {locationOptionsState.loading && (
+              <span className="prewarehouse-instock-options-note" role="status">
+                {t('shipyardPrewarehouse.locations.filters.locationsLoading')}
+              </span>
+            )}
+            {locationOptionsState.error && (
+              <span className="prewarehouse-instock-options-error" role="alert">
+                {locationOptionsState.error}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setReloadTick((value) => value + 1)}
+                >
+                  {t('common.retry')}
+                </button>
+              </span>
+            )}
+            {!locationOptionsState.loading
+              && !locationOptionsState.error
+              && locationOptionsState.locations.length === 0 && (
+                <span className="prewarehouse-instock-options-note">
+                  {t('shipyardPrewarehouse.locations.filters.locationsEmpty')}
+                </span>
+              )}
+            {!locationOptionsState.loading
+              && !locationOptionsState.error
+              && locationOptionsState.locations.length > 0 && (
+                <div className="prewarehouse-instock-options">
+                  {locationOptionsState.locations.map((location) => {
+                    const value = location.actual_storage_location;
+                    const selected = value === null
+                      ? filters.locationMissing
+                      : filters.locations.includes(value);
+                    return (
+                      <button
+                        key={value === null ? '__missing__' : `location:${value}`}
+                        type="button"
+                        className={`prewarehouse-instock-option${selected ? ' is-selected' : ''}`}
+                        aria-pressed={selected}
+                        data-testid="prewarehouse-location-option"
+                        onClick={() => toggleLocation(value)}
+                      >
+                        {value === null
+                          ? t('shipyardPrewarehouse.locations.unrecordedLocation')
+                          : value}
+                        {selected && <span aria-hidden="true"> ✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+          </fieldset>
+
+          <fieldset className="prewarehouse-instock-fieldset">
+            <legend>{t('shipyardPrewarehouse.locations.filters.imports')}</legend>
+            {importOptionsState.loading && (
+              <span className="prewarehouse-instock-options-note" role="status">
+                {t('shipyardPrewarehouse.locations.filters.importsLoading')}
+              </span>
+            )}
+            {importOptionsState.error && (
+              <span className="prewarehouse-instock-options-error" role="alert">
+                {importOptionsState.error}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setReloadTick((value) => value + 1)}
+                >
+                  {t('common.retry')}
+                </button>
+              </span>
+            )}
+            {!importOptionsState.loading
+              && !importOptionsState.error
+              && importOptionsState.options.length === 0 && (
+                <span className="prewarehouse-instock-options-note">
+                  {t('shipyardPrewarehouse.locations.filters.importsEmpty')}
+                </span>
+              )}
+            {!importOptionsState.loading
+              && !importOptionsState.error
+              && importOptionsState.options.length > 0 && (
+                <div className="prewarehouse-instock-options">
+                  {importOptionsState.options.map((option) => {
+                    const selected = filters.importIds.includes(option.importId);
+                    return (
+                      <button
+                        key={option.importId}
+                        type="button"
+                        className={`prewarehouse-instock-option${selected ? ' is-selected' : ''}`}
+                        aria-pressed={selected}
+                        data-testid="prewarehouse-import-option"
+                        onClick={() => toggleImport(option.importId)}
+                      >
+                        {option.sourceFileName}
+                        {selected && <span aria-hidden="true"> ✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+          </fieldset>
+        </div>
+
+        <div className="prewarehouse-instock-delivery-filter">
+          <form className="prewarehouse-instock-inline-form" onSubmit={addDeliveryNote}>
+            <label htmlFor="prewarehouse-instock-delivery-note">
+              <span>{t('shipyardPrewarehouse.locations.filters.deliveryNote')}</span>
+              <input
+                id="prewarehouse-instock-delivery-note"
+                className="form-input"
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+                placeholder={t('shipyardPrewarehouse.locations.filters.deliveryNotePlaceholder')}
+              />
+            </label>
+            <button type="submit" className="btn" disabled={!noteDraft.trim()}>
+              {t('shipyardPrewarehouse.locations.filters.addDeliveryNote')}
+            </button>
+          </form>
+          <div className="prewarehouse-instock-delivery-chips">
+            <span className="prewarehouse-instock-chips-label">
+              {t('shipyardPrewarehouse.locations.filters.selectedDeliveryNotes')}
+            </span>
+            {filters.deliveryNotes.length === 0 ? (
+              <span className="prewarehouse-instock-options-note">
+                {t('shipyardPrewarehouse.locations.filters.noDeliveryNotes')}
+              </span>
+            ) : filters.deliveryNotes.map((deliveryNote) => (
+              <span className="prewarehouse-instock-chip" key={deliveryNote}>
+                <span>{deliveryNote}</span>
+                <button
+                  type="button"
+                  aria-label={t('shipyardPrewarehouse.locations.filters.removeDeliveryNote', {
+                    value: deliveryNote,
+                  })}
+                  onClick={() => removeDeliveryNote(deliveryNote)}
+                >
+                  &times;
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section prewarehouse-instock-locations-section">
+        <div className="shipyard-section-heading">
+          <div>
+            <h3>{t('shipyardPrewarehouse.locations.summary.title')}</h3>
+            <p className="settings-note">{t('shipyardPrewarehouse.locations.summary.note')}</p>
+          </div>
+        </div>
+
+        {summaryState.error && (
           <div className="shipyard-notice shipyard-notice-error" role="alert">
-            <span>{error}</span>
+            <span>{summaryState.error}</span>
             <button
               type="button"
               className="btn btn-sm"
@@ -88,60 +813,289 @@ function LocationOverviewContent({ warehouseId }) {
           </div>
         )}
 
-        {!error && loading && (
+        {!summaryState.error && summaryState.loading && (
           <div className="prewarehouse-empty" role="status">
-            {t('shipyardPrewarehouse.locations.loading')}
+            {t('shipyardPrewarehouse.locations.summary.loading')}
           </div>
         )}
 
-        {!error && !loading && locations.length === 0 && (
-          <div className="prewarehouse-empty prewarehouse-locations-empty" role="status">
-            <p>{t('shipyardPrewarehouse.locations.empty')}</p>
-            <Link className="btn btn-primary" to="/shipyard-prewarehouse">
-              {t('shipyardPrewarehouse.locations.emptyAction')}
-            </Link>
+        {!summaryState.error && !summaryState.loading && summaryState.locations.length === 0 && (
+          <div
+            className="prewarehouse-empty prewarehouse-locations-empty"
+            role="status"
+            data-testid="prewarehouse-location-summary-empty"
+          >
+            <p>
+              {hasFilters
+                ? t('shipyardPrewarehouse.locations.summary.emptyFiltered')
+                : t('shipyardPrewarehouse.locations.summary.empty')}
+            </p>
           </div>
         )}
 
-        {!error && !loading && locations.length > 0 && (
+        {!summaryState.error && !summaryState.loading && summaryState.locations.length > 0 && (
           <div
             className="prewarehouse-location-grid"
             data-testid="prewarehouse-location-grid"
           >
-            {locations.map((location, index) => {
-              const pallets = locationCount(location.pallet_count);
-              const items = locationCount(location.item_count);
-              const occupied = pallets > 0;
-              const params = new URLSearchParams({
-                actual_storage_location: String(location.actual_storage_location ?? ''),
-              });
+            {summaryState.locations.map((location) => {
+              const value = location.actual_storage_location;
+              const selected = value === null
+                ? filters.locationMissing
+                : filters.locations.includes(value);
+              const name = value === null
+                ? t('shipyardPrewarehouse.locations.unrecordedLocation')
+                : value;
               return (
-                <Link
-                  key={`${location.actual_storage_location ?? 'location'}-${index}`}
-                  to={`/shipyard-prewarehouse?${params.toString()}`}
-                  className={`prewarehouse-location-card${occupied ? ' is-occupied' : ' is-empty'}`}
+                <button
+                  key={value === null ? '__missing__' : `card:${value}`}
+                  type="button"
+                  className={`prewarehouse-location-card is-occupied${selected ? ' is-selected' : ''}`}
+                  aria-pressed={selected}
                   data-testid="prewarehouse-location-card"
-                  data-state={occupied ? 'occupied' : 'empty'}
+                  data-state="occupied"
+                  data-selected={selected ? 'true' : 'false'}
+                  onClick={() => toggleLocation(value)}
                 >
                   <span className="prewarehouse-location-card-head">
-                    <span className="prewarehouse-location-card-name">
-                      {location.actual_storage_location ?? '—'}
-                    </span>
-                    <span className="prewarehouse-location-card-state">
-                      {occupied
-                        ? t('shipyardPrewarehouse.locations.occupied')
-                        : t('shipyardPrewarehouse.locations.emptyStatus')}
+                    <span className="prewarehouse-location-card-name">{name}</span>
+                    <span className="prewarehouse-location-card-badges">
+                      <span className="prewarehouse-location-card-state">
+                        {t('shipyardPrewarehouse.locations.summary.inStock')}
+                      </span>
+                      {selected && (
+                        <span className="prewarehouse-location-card-selected">
+                          ✓ {t('shipyardPrewarehouse.locations.summary.selected')}
+                        </span>
+                      )}
                     </span>
                   </span>
                   <span className="prewarehouse-location-card-counts">
-                    {t('shipyardPrewarehouse.locations.counts', { pallets, items })}
+                    {t('shipyardPrewarehouse.locations.summary.counts', {
+                      objects: location.object_count ?? '—',
+                      items: location.item_count ?? '—',
+                    })}
                   </span>
-                </Link>
+                  <span className="prewarehouse-location-card-quantity">
+                    {t('shipyardPrewarehouse.locations.summary.actualTotal', {
+                      quantity: formatQuantity(location.actual_quantity_total),
+                    })}
+                  </span>
+                </button>
               );
             })}
           </div>
         )}
       </section>
+
+      <section className="settings-section prewarehouse-instock-list">
+        <div className="shipyard-section-heading">
+          <div>
+            <h3>{t('shipyardPrewarehouse.locations.list.title')}</h3>
+            <p className="settings-note">{t('shipyardPrewarehouse.locations.list.note')}</p>
+          </div>
+        </div>
+
+        {listState.error && (
+          <div className="shipyard-notice shipyard-notice-error" role="alert">
+            <span>{listState.error}</span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setReloadTick((value) => value + 1)}
+            >
+              {t('common.retry')}
+            </button>
+          </div>
+        )}
+
+        {!listState.error && (
+          <DataTable
+            columns={columns}
+            data={listState.objects}
+            rowKey="object_id"
+            onRowClick={(row) => openDetail(row.object_id)}
+            emptyMessage={listEmptyMessage}
+            pagination={listState.total > 0
+              ? { page, pages, total: listState.total }
+              : null}
+            onPageChange={changePage}
+            exportable={false}
+          />
+        )}
+      </section>
+
+      {visibleDetailState && (
+        <Modal
+          title={t('shipyardPrewarehouse.locations.detail.title')}
+          onClose={closeDetail}
+          size="wide"
+          footer={(
+            <button type="button" className="btn" onClick={closeDetail}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <div data-testid="prewarehouse-instock-detail">
+            {visibleDetailState.loading && (
+              <div className="prewarehouse-empty" role="status">
+                {t('shipyardPrewarehouse.locations.detail.loading')}
+              </div>
+            )}
+            {visibleDetailState.error && (
+              <div className="prewarehouse-empty prewarehouse-detail-error" role="alert">
+                <span>{visibleDetailState.error}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => openDetail(visibleDetailState.objectId)}
+                >
+                  {t('common.retry')}
+                </button>
+              </div>
+            )}
+            {detailObject && (
+              <>
+                <section className="prewarehouse-detail-section">
+                  <h3>{t('shipyardPrewarehouse.locations.detail.objectTitle')}</h3>
+                  <div className="prewarehouse-detail-grid">
+                    <DetailField
+                      label={t('shipyardPrewarehouse.locations.detail.fields.shipNo')}
+                      value={textOrDash(detailObject.ship_no)}
+                    />
+                    <DetailField
+                      label={t('shipyardPrewarehouse.locations.detail.fields.palletNo')}
+                      value={textOrDash(detailObject.pallet_no)}
+                    />
+                    <DetailField
+                      label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
+                      value={detailObject.actual_storage_location
+                        || t('shipyardPrewarehouse.locations.unrecordedLocation')}
+                    />
+                    <DetailField
+                      label={t('shipyardPrewarehouse.locations.detail.fields.itemCount')}
+                      value={detailObject.item_count ?? '—'}
+                    />
+                    <DetailField
+                      label={t('shipyardPrewarehouse.locations.detail.fields.actualTotal')}
+                      value={formatQuantity(detailObject.actual_quantity_total)}
+                      mono
+                    />
+                  </div>
+                </section>
+
+                <section className="prewarehouse-detail-section">
+                  <h3>{t('shipyardPrewarehouse.locations.detail.receiptTitle')}</h3>
+                  {detailReceipt ? (
+                    <div className="prewarehouse-detail-grid">
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.receivedBy')}
+                        value={textOrDash(detailReceipt.received_by)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.receivedAt')}
+                        value={formatDateTime(detailReceipt.received_at)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
+                        value={detailReceipt.actual_storage_location
+                          || t('shipyardPrewarehouse.locations.unrecordedLocation')}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.note')}
+                        value={textOrDash(detailReceipt.note)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="prewarehouse-muted">
+                      {t('shipyardPrewarehouse.locations.detail.receiptEmpty')}
+                    </div>
+                  )}
+                </section>
+
+                <section className="prewarehouse-detail-section">
+                  <h3>{t('shipyardPrewarehouse.locations.detail.sourceTitle')}</h3>
+                  {detailSource ? (
+                    <div className="prewarehouse-detail-grid">
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.sourceFileName')}
+                        value={textOrDash(detailSource.source_file_name)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.sourceSheet')}
+                        value={textOrDash(detailSource.source_sheet_name)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.importedBy')}
+                        value={textOrDash(detailSource.imported_by)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.importedAt')}
+                        value={formatDateTime(detailSource.imported_at)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="prewarehouse-muted">
+                      {t('shipyardPrewarehouse.locations.detail.sourceEmpty')}
+                    </div>
+                  )}
+                </section>
+
+                <section className="prewarehouse-detail-section">
+                  <h3>{t('shipyardPrewarehouse.locations.detail.itemsTitle')}</h3>
+                  {detailItems.length === 0 ? (
+                    <div className="prewarehouse-muted">
+                      {t('shipyardPrewarehouse.locations.detail.itemsEmpty')}
+                    </div>
+                  ) : (
+                    <div className="shipyard-table-wrap">
+                      <table
+                        className="prewarehouse-instock-items-table"
+                        data-testid="prewarehouse-instock-items-table"
+                      >
+                        <thead>
+                          <tr>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.drawingNo')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.itemName')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.unit')}</th>
+                            <th className="prewarehouse-num">
+                              {t('shipyardPrewarehouse.locations.detail.columns.actualQuantity')}
+                            </th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.deliveryNote')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.po')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.changeOrder')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.supplier')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.receiptDate')}</th>
+                            <th>{t('shipyardPrewarehouse.locations.detail.columns.remark')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailItems.map((item) => (
+                            <tr key={item.item_id}>
+                              <td className="mono">{textOrDash(item.drawing_no)}</td>
+                              <td>{textOrDash(item.item_name)}</td>
+                              <td>{textOrDash(item.unit)}</td>
+                              <td className="mono prewarehouse-num">
+                                {formatQuantity(item.actual_quantity)}
+                              </td>
+                              <td>{textOrDash(item.delivery_note_no)}</td>
+                              <td>{purchaseOrderText(item)}</td>
+                              <td>{textOrDash(item.change_order_no)}</td>
+                              <td>{textOrDash(item.supplier)}</td>
+                              <td>{textOrDash(item.receipt_date)}</td>
+                              <td className="prewarehouse-instock-remark">{textOrDash(item.remark)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -153,7 +1107,7 @@ export default function ShipyardPrewarehouseLocations() {
   if (!warehouseId) {
     return (
       <div
-        className="shipyard-page prewarehouse-page prewarehouse-locations-page"
+        className="shipyard-page prewarehouse-page prewarehouse-locations-page prewarehouse-instock-page"
         data-testid="prewarehouse-locations-page"
       >
         <PageHeader title={t('shipyardPrewarehouse.locations.title')} />
@@ -164,5 +1118,5 @@ export default function ShipyardPrewarehouseLocations() {
     );
   }
 
-  return <LocationOverviewContent key={warehouseId} warehouseId={warehouseId} />;
+  return <InStockContent key={warehouseId} warehouseId={warehouseId} />;
 }

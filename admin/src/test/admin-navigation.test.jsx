@@ -208,7 +208,7 @@ describe('F92 直达路由与旧路径拦截', () => {
     expect(getLandingPath(receiver)).toBeNull();
   });
 
-  it('F137 库位总览复用 inbound 页键，不增加新权限也不改变默认落地', () => {
+  it('F144 在库状态复用 inbound 页键，不增加新权限也不改变默认落地', () => {
     const viewer = {
       role: 'VIEWER',
       allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],

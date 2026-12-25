@@ -76,7 +76,7 @@
     "shipyard-inbound-batches": "Inbound batches",
     "shipyard-inbound-exceptions": "Inbound exceptions",
     "shipyard-prewarehouse": "Pre-warehouse Arrivals",
-    "shipyard-prewarehouse-locations": "Location overview"
+    "shipyard-prewarehouse-locations": "In-stock status"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -142,7 +142,7 @@
     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
     "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
-    "shipyardPrewarehouseLocations": "Could not load the pre-warehouse location overview → reload the page."
+    "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -3924,16 +3924,101 @@
       "viewDetail": "View details"
     },
     "locations": {
-      "title": "Location overview",
-      "sectionTitle": "Locations with received pallets",
-      "note": "Shows only actual locations that contain received pallets; click a card to view the pallets at that location.",
-      "loading": "Loading location overview…",
-      "loadError": "Could not load the location overview → click \"Retry\" to try again.",
-      "empty": "This warehouse has no actual locations with received pallets yet → go to Pre-warehouse Arrivals to import delivery details and complete receiving.",
-      "emptyAction": "Go to Pre-warehouse Arrivals",
-      "occupied": "Occupied",
-      "emptyStatus": "Empty location",
-      "counts": "{{pallets}} pallets · {{items}} items"
+      "title": "In-stock status",
+      "unrecordedLocation": "Unrecorded location",
+      "filters": {
+        "title": "Filters",
+        "note": "Keyword, delivery note, source import and has-pallet filter the in-stock objects; actual locations can be multi-selected on the cards or candidate buttons below.",
+        "q": "Keyword",
+        "qPlaceholder": "Project / ship no. / pallet no. / drawing no. / item name",
+        "apply": "Filter",
+        "clearAll": "Clear all filters",
+        "hasPallet": "Has pallet",
+        "hasPalletAll": "All",
+        "hasPalletTrue": "With pallet",
+        "hasPalletFalse": "Without pallet",
+        "locations": "Current actual locations (multi-select)",
+        "locationsLoading": "Loading location options…",
+        "locationsLoadError": "Could not load location options → click Retry to try again.",
+        "locationsEmpty": "No actual storage locations are available to filter in this warehouse.",
+        "imports": "Source imports (multi-select)",
+        "importsLoading": "Loading source imports…",
+        "importsLoadError": "Could not load source imports → click Retry to try again.",
+        "importsEmpty": "No source imports are available to filter in this warehouse.",
+        "deliveryNote": "Exact delivery note no.",
+        "deliveryNotePlaceholder": "Enter a delivery note no. and add it",
+        "addDeliveryNote": "Add delivery note",
+        "selectedDeliveryNotes": "Selected delivery notes",
+        "noDeliveryNotes": "No delivery notes added",
+        "removeDeliveryNote": "Remove delivery note {{value}}"
+      },
+      "summary": {
+        "title": "Locations",
+        "note": "In-stock objects and their items grouped by current actual location under the non-location filters; click cards to include or exclude locations.",
+        "loading": "Loading location summary…",
+        "loadError": "Could not load the location summary → click Retry to try again.",
+        "empty": "No in-stock location buckets in this warehouse.",
+        "emptyFiltered": "No in-stock location buckets match the current filters.",
+        "inStock": "In stock",
+        "selected": "Selected",
+        "counts": "{{objects}} objects · {{items}} items",
+        "actualTotal": "Received quantity total {{quantity}}"
+      },
+      "list": {
+        "title": "In-stock objects",
+        "note": "Only objects with a receipt and received quantity greater than 0 are queried; results are scoped to the current warehouse and filters.",
+        "loading": "Loading in-stock objects…",
+        "loadError": "Could not load in-stock objects → click Retry to try again.",
+        "empty": "No in-stock objects in this warehouse → go to Pre-warehouse Arrivals to complete receiving.",
+        "emptyAction": "Go to Pre-warehouse Arrivals",
+        "emptyFiltered": "No in-stock objects match the current filters.",
+        "columns": {
+          "shipNo": "Project / ship no.",
+          "palletNo": "Pallet no.",
+          "actualLocation": "Current actual location",
+          "itemNames": "Item summary",
+          "itemCount": "Items",
+          "actualTotal": "Received quantity total"
+        }
+      },
+      "detail": {
+        "title": "In-stock object details",
+        "loading": "Loading in-stock object details…",
+        "loadError": "Could not load in-stock object details → try again.",
+        "objectTitle": "Object identification",
+        "receiptTitle": "Receipt information",
+        "receiptEmpty": "No receipt information recorded.",
+        "sourceTitle": "Source information",
+        "sourceEmpty": "No source information recorded.",
+        "itemsTitle": "Received items",
+        "itemsEmpty": "This in-stock object has no items with a received quantity greater than 0.",
+        "fields": {
+          "shipNo": "Project / ship no.",
+          "palletNo": "Pallet no.",
+          "actualLocation": "Current actual location",
+          "itemCount": "Items",
+          "actualTotal": "Received quantity total",
+          "receivedBy": "Received by",
+          "receivedAt": "Received at",
+          "note": "Note",
+          "sourceFileName": "Source file",
+          "sourceSheet": "Worksheet",
+          "importedBy": "Imported by",
+          "importedAt": "Imported at"
+        },
+        "columns": {
+          "drawingNo": "Drawing no.",
+          "itemName": "Item name",
+          "unit": "Unit",
+          "actualQuantity": "Received quantity",
+          "deliveryNote": "Delivery note no.",
+          "po": "PO no. / PO line",
+          "changeOrder": "Change order no.",
+          "supplier": "Supplier",
+          "receiptDate": "Receipt date",
+          "remark": "Remark"
+        }
+      }
     },
     "filters": {
       "location": "Actual location",

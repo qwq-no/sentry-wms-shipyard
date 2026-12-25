@@ -76,7 +76,7 @@
     "shipyard-inbound-batches": "入库分配确认",
     "shipyard-inbound-exceptions": "入库异常处理",
     "shipyard-prewarehouse": "前置仓到货",
-    "shipyard-prewarehouse-locations": "库位总览"
+    "shipyard-prewarehouse-locations": "在库状态"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -142,7 +142,7 @@
     "shipyardInboundStage2": "入库分配/确认页面发生错误，请刷新重试。",
     "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。",
     "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
-    "shipyardPrewarehouseLocations": "无法加载前置仓库位总览 → 刷新页面重试。"
+    "shipyardPrewarehouseLocations": "无法加载在库状态 → 刷新页面重试。"
   },
   "inventory": {
     "title": "库存",
@@ -3924,16 +3924,101 @@
       "viewDetail": "查看详情"
     },
     "locations": {
-      "title": "库位总览",
-      "sectionTitle": "已实收托盘所在库位",
-      "note": "仅展示已实收托盘所在的实际库位；点击卡片查看该库位的托盘。",
-      "loading": "正在加载库位总览…",
-      "loadError": "库位总览加载失败 → 请点击「重试」再试。",
-      "empty": "当前仓库还没有已实收的实际库位 → 请前往前置仓到货导入交货明细并完成实收。",
-      "emptyAction": "前往前置仓到货",
-      "occupied": "有货",
-      "emptyStatus": "空库位",
-      "counts": "{{pallets}} 托 · {{items}} 条物资"
+      "title": "在库状态",
+      "unrecordedLocation": "未记录库位",
+      "filters": {
+        "title": "筛选",
+        "note": "关键词、送货单号、来源清单与是否有托盘共同筛选在库对象；实际库位可在下方卡片或候选项多选。",
+        "q": "关键词",
+        "qPlaceholder": "工程号（船号）/ 托盘号 / 图号 / 物资名称",
+        "apply": "筛选",
+        "clearAll": "清除全部筛选",
+        "hasPallet": "是否有托盘",
+        "hasPalletAll": "全部",
+        "hasPalletTrue": "有托盘",
+        "hasPalletFalse": "无托盘",
+        "locations": "当前实际库位（可多选）",
+        "locationsLoading": "正在加载库位选项…",
+        "locationsLoadError": "库位选项加载失败 → 请点击「重试」再试。",
+        "locationsEmpty": "当前仓库暂无可以筛选的实际库位。",
+        "imports": "来源清单（可多选）",
+        "importsLoading": "正在加载来源清单…",
+        "importsLoadError": "来源清单加载失败 → 请点击「重试」再试。",
+        "importsEmpty": "当前仓库暂无来源清单可筛选。",
+        "deliveryNote": "精确送货单号",
+        "deliveryNotePlaceholder": "输入送货单号后添加",
+        "addDeliveryNote": "添加送货单",
+        "selectedDeliveryNotes": "已选送货单",
+        "noDeliveryNotes": "尚未添加送货单",
+        "removeDeliveryNote": "移除送货单 {{value}}"
+      },
+      "summary": {
+        "title": "库位情况",
+        "note": "在当前非库位筛选下，按实际库位汇总在库对象及其物资；点击卡片可多选或取消实际库位。",
+        "loading": "正在加载库位情况…",
+        "loadError": "库位情况加载失败 → 请点击「重试」再试。",
+        "empty": "当前仓库暂无在库库位情况。",
+        "emptyFiltered": "当前筛选下没有库位情况。",
+        "inStock": "有货",
+        "selected": "已选",
+        "counts": "{{objects}} 个对象 · {{items}} 条物资",
+        "actualTotal": "实收数量合计 {{quantity}}"
+      },
+      "list": {
+        "title": "在库对象",
+        "note": "仅查询已实收且实收数量大于 0 的在库对象；按当前仓库与筛选返回。",
+        "loading": "正在加载在库对象…",
+        "loadError": "在库对象加载失败 → 请点击「重试」再试。",
+        "empty": "当前仓库暂无在库对象 → 请前往前置仓到货完成实收。",
+        "emptyAction": "前往前置仓到货",
+        "emptyFiltered": "没有符合条件的在库对象。",
+        "columns": {
+          "shipNo": "工程号（船号）",
+          "palletNo": "托盘号",
+          "actualLocation": "当前实际库位",
+          "itemNames": "物资摘要",
+          "itemCount": "物资条数",
+          "actualTotal": "实收数量合计"
+        }
+      },
+      "detail": {
+        "title": "在库对象详情",
+        "loading": "正在加载在库对象详情…",
+        "loadError": "在库对象详情加载失败 → 请重试。",
+        "objectTitle": "对象定位",
+        "receiptTitle": "实收信息",
+        "receiptEmpty": "未记录实收信息。",
+        "sourceTitle": "来源信息",
+        "sourceEmpty": "未记录来源信息。",
+        "itemsTitle": "物资明细",
+        "itemsEmpty": "该在库对象没有实收数量大于 0 的物资。",
+        "fields": {
+          "shipNo": "工程号（船号）",
+          "palletNo": "托盘号",
+          "actualLocation": "当前实际库位",
+          "itemCount": "物资条数",
+          "actualTotal": "实收数量合计",
+          "receivedBy": "实收人",
+          "receivedAt": "实收时间",
+          "note": "备注",
+          "sourceFileName": "来源文件",
+          "sourceSheet": "工作表",
+          "importedBy": "导入人",
+          "importedAt": "导入时间"
+        },
+        "columns": {
+          "drawingNo": "图号",
+          "itemName": "物资名称",
+          "unit": "单位",
+          "actualQuantity": "实收数量",
+          "deliveryNote": "送货单号",
+          "po": "PO号 / PO行号",
+          "changeOrder": "改单号",
+          "supplier": "供应商",
+          "receiptDate": "收货日期",
+          "remark": "备注"
+        }
+      }
     },
     "filters": {
       "location": "实际库位",
