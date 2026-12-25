@@ -1,0 +1,9 @@
+B146 environment
+captured_at=2026-12-25T13:03:01.6707308+08:00
+branch=wang
+head=1d75b5108e602bf9b86fadf8cbadd8421380348e
+api_status=sentry-api Up About an hour (healthy)
+db_status=sentry-db Up 2 hours (healthy)
+tests_database=sentry_test via TEST_DATABASE_URL
+service_restarted=false
+migration_applied_to_sentry=f

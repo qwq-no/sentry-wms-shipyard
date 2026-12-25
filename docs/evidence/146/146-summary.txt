@@ -1,0 +1,12 @@
+B146 evidence summary
+branch=wang
+anchor=1d75b5108e602bf9b86fadf8cbadd8421380348e
+code_commit=2b74833
+migration=118_shipyard_prewarehouse_pools.sql (sentry_test only; sentry not applied)
+migration_118_repeat_exit=0,0 (see 146-migration-smoke.log)
+py_compile_exit=0 (all changed Python files; see 146-compile.log)
+new_pool_tests=19 passed in 8.40s (see 146-targeted-new.log)
+prewarehouse_7_modules=148 passed in 27.59s (baseline 6 modules 129 + new 19; see 146-prewarehouse.log)
+shipyard_suite=525 passed in 117.58s (baseline 506 + new 19; see 146-shipyard.log)
+backend_full_gate=3546 passed, 59 skipped, 11 warnings in 434.69s (baseline 3527/59/11; +19 passed; see 146-gate.log)
+tests_database=sentry_test via TEST_DATABASE_URL; API service was healthy and was not restarted (see 146-env.txt)

@@ -1,0 +1,16 @@
+B146 code commit scope (2b74833)
+
+61	0	api/routes/shipyard/prewarehouse.py
+4	0	api/services/shipyard/errors.py
+119	80	api/services/shipyard/prewarehouse_parser.py
+211	0	api/services/shipyard/prewarehouse_pool_service.py
+71	3	api/services/shipyard/prewarehouse_service.py
+2	0	api/tests/conftest.py
+4	0	api/tests/shipyard/test_prewarehouse_actual_locations.py
+4	0	api/tests/shipyard/test_prewarehouse_exceptions.py
+4	0	api/tests/shipyard/test_prewarehouse_hardening.py
+4	0	api/tests/shipyard/test_prewarehouse_in_stock.py
+32	19	api/tests/shipyard/test_prewarehouse_inbound.py
+1044	0	api/tests/shipyard/test_prewarehouse_pools.py
+4	0	api/tests/shipyard/test_prewarehouse_receipts.py
+105	0	db/migrations/118_shipyard_prewarehouse_pools.sql

@@ -1,0 +1,52 @@
+B146 migration 118 repeat smoke
+database=sentry_test
+command=psql -U sentry -d sentry_test -v ON_ERROR_STOP=1 < db/migrations/118_shipyard_prewarehouse_pools.sql
+first_exit=0
+--- first output ---
+SET
+SET
+BEGIN
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_pools" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_pool_warehouse_sort" already exists, skipping
+CREATE INDEX
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_pool_lines" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_pool_line_pool" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_pool_line_import" already exists, skipping
+NOTICE:  column "pool_count" of relation "shipyard_prewarehouse_imports" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "pool_line_count" of relation "shipyard_prewarehouse_imports" already exists, skipping
+DO
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+second_exit=0
+--- second output ---
+SET
+SET
+BEGIN
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_pools" already exists, skipping
+NOTICE:  relation "ix_shipyard_prewarehouse_pool_warehouse_sort" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "shipyard_prewarehouse_pool_lines" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "ix_shipyard_prewarehouse_pool_line_pool" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_pool_line_import" already exists, skipping
+CREATE INDEX
+NOTICE:  column "pool_count" of relation "shipyard_prewarehouse_imports" already exists, skipping
+ALTER TABLE
+ALTER TABLE
+NOTICE:  column "pool_line_count" of relation "shipyard_prewarehouse_imports" already exists, skipping
+DO
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+repeat_ok=True
