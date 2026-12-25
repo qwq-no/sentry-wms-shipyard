@@ -1,0 +1,28 @@
+B151 red-first baseline (new test file; implementation not yet changed)
+
+command:
+  docker exec sentry-api sh -c 'export TEST_DATABASE_URL="${DATABASE_URL%/*}/sentry_test"; python -m pytest tests/shipyard/test_prewarehouse_count_instock.py -q'
+
+result:
+  FFFFFF [100%]
+  6 failed in 10.72s
+
+selected failure output:
+  test_open_registration_is_immediately_in_stock_and_all_zero_stays_absent_after_close
+    assert listed["total"] == 1
+    E assert 0 == 1
+  test_pool_registration_uses_real_pool_identity_multiple_sources_and_only_counts_this_note
+    assert listed["total"] == 1
+    E assert 0 == 1
+  test_same_pallet_two_delivery_notes_are_separate_objects_and_details
+    assert listed["total"] == 2
+    E assert 0 == 2
+  test_count_lines_replace_legacy_rows_and_zero_shields_only_the_covered_line
+    assert legacy_before["source_kind"] == "LEGACY_RECEIPT"
+    E KeyError: 'source_kind'
+  test_mixed_count_and_legacy_locations_reconcile_and_paginate_stably
+    assert first["total"] == second["total"] == every["total"] == 3
+    E assert 1 == 3
+  test_count_detail_permissions_and_all_in_stock_reads_have_no_side_effects
+    assert anonymous.get(f"{OBJECTS_URL}/{count_id}").status_code == 401
+    E AssertionError: assert 404 == 401

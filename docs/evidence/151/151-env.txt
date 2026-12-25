@@ -1,0 +1,26 @@
+batch: B151
+branch: wang
+task_start_head: ac57857cb5448553f6b82f2cab96d538dd43fddc
+concurrent_docs_commit: 36bbb1e3392d1b9f62a31258e89e700d9f2a19bf
+code_commit: 886405b26b3ad287fdd780d2044442ec8fa97cff
+ahead_origin: 55
+
+== code paths (git show --name-only) ==
+api/routes/shipyard/prewarehouse.py
+api/services/shipyard/prewarehouse_in_stock_service.py
+api/tests/shipyard/test_prewarehouse_count_instock.py
+api/tests/shipyard/test_prewarehouse_in_stock.py
+
+== evidence files ==
+151-before.txt
+151-compile.log
+151-env.txt
+151-gate.log
+151-related.log
+151-shipyard.log
+151-summary.txt
+151-targeted-new.log
+
+== worktree status ==
+## wang...origin/wang [ahead 55]
+?? docs/evidence/151/

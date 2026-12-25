@@ -1,0 +1,2 @@
+command: docker exec sentry-api python -m py_compile services/shipyard/prewarehouse_in_stock_service.py routes/shipyard/prewarehouse.py tests/shipyard/test_prewarehouse_count_instock.py tests/shipyard/test_prewarehouse_in_stock.py
+exit_code=0

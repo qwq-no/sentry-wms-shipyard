@@ -1,0 +1,33 @@
+B151 前置仓清点实收实时进入在库读模型 — 交付证据摘要
+
+范围
+  api/routes/shipyard/prewarehouse.py
+  api/services/shipyard/prewarehouse_in_stock_service.py
+  api/tests/shipyard/test_prewarehouse_in_stock.py
+  api/tests/shipyard/test_prewarehouse_count_instock.py（新增 6 项）
+  docs/evidence/151/
+  未改迁移、前端、依赖、种子、STATUS、台账、任务书。
+
+起点与分支
+  分支 wang；任务书起点 ac57857；工作树在开工时为干净。
+  测试期间并行工位新增纯文档提交 36bbb1e（docs/shipyard/decision-log.md），未改本批文件。
+  本批代码提交：886405b feat(shipyard): 清点登记实时进入在库读模型（B151）。
+
+验证（实测）
+  red-first: 新专项 6 failed in 10.72s（见 151-before.txt）
+  py_compile: exit_code=0（见 151-compile.log）
+  B151 新专项: 6 passed in 7.64s（另一次复跑；见 151-targeted-new.log）
+  相关四文件: 43 passed in 18.82s（见 151-related.log）
+  船厂套件: 541 passed in 124.46s（基线 535，净增 6；见 151-shipyard.log）
+  后端全量: 3562 passed, 59 skipped, 11 warnings in 453.44s
+             （基线 3556/59/11，净增 6；见 151-gate.log）
+  迁移冒烟: 未跑（本批 0 迁移、未改库结构）。
+
+行为证据位置
+  OPEN 登记即时可见、全零不出、CLOSED 后只有一条、货池真实身份/跨来源、
+  一托两单分离、清点行覆盖旧 receipt（0 也屏蔽）、旧行保留、来源/送货单/搜索、
+  库位汇总对账、分页、COUNT 详情权限/跨仓/typed 404、读 API 无副作用：
+  均由 test_prewarehouse_count_instock.py 的 6 项测试及上述日志覆盖。
+
+未做
+  未应用迁移、未重启 API、未重建镜像、未推送、未跑前端/E2E。
