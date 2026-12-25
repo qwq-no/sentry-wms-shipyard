@@ -1,0 +1,22 @@
+F150 计划独立验收（2026-12-25）
+
+提交：起点 94e7d47 → 代码 2a75a33 → 证据 25c4de0（本地，未推送）。
+范围：仅 admin/** 与 docs/evidence/150/**；无后端、迁移、小程序或依赖改动。
+
+独立复跑：
+- 定向单测（清点/到货/货池/导航/i18n）：5 files / 78 passed，exit 0。
+- 管理端全量 npm test：57 files / 594 passed，0 failed，exit 0。
+- ESLint（App/navigation/页面/2 测试/E2E）：exit 0。
+- npm run build：exit 0；index-D3gcvVEU.js 942,054 B；index-TJ9cD_Xc.css 56,585 B。
+  重建后本地 dist 与 8090 当前资源 SHA256 一致；/api/health 200。
+- 官方 tools/e2e_ui/run.ps1 -Mode host：101 passed / 0 failed，3.3m；
+  Playwright exit 0、restore exit 0、restore verified（关键行与备份一致）。
+  F150 14.1s；F141 1.6s、F144 4.8s、F147 3.2s 回归通过。
+
+复核：
+- 首页无；新页前置仓清点两页签只读，只请求 B148 counting GET：进度/齐套列表/详情。
+- 进度轮询使用递归定时并隔离迟到响应，后端 counts 显示已/未登记；详情区分未登记/已登记。
+- 齐套 PENDING 的 actual 为 null 显示—；CLOSED 未登记实收 0 判 SHORTAGE；逐行分类不抵销。
+- 真实 API E2E 从导入、开单、登记、自动/手动刷新、关闭到齐套变化逐项对账；页面无写入口。
+- 截图复核进度与齐套详情，状态/数量/说明正确；E2E 改写的固定历史证据已恢复，验收后 git diff 为空。
+- 验收后本地 sentry 十张前置仓表 0/0/0/0/0/0/0/0/0/0；admin/API/DB/redis 健康。
