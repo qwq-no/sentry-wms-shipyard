@@ -1,0 +1,29 @@
+B148 计划独立验收（2026-12-25）
+
+提交：起点 3a1471d → 代码 b2e998b → 证据 25641a5；分支 wang，未推送。
+范围：api/**、db/migrations/119_shipyard_prewarehouse_count.sql、docs/evidence/148/**；
+无前端/小程序/依赖/种子改动。
+
+独立复跑（sentry_test，经现有 sentry-api 容器设置 TEST_DATABASE_URL）：
+- tests/shipyard/test_prewarehouse_counting.py -q：10 passed in 12.64s，exit 0。
+- 迁移 119 连续执行两次：first_exit=0、second_exit=0（重复建表/索引跳过）。
+- 前置仓八文件 -q：158 passed in 35.89s，exit 0。
+- tests/shipyard -q：535 passed in 142.29s，exit 0。
+- tests/ -q：3556 passed, 59 skipped, 11 warnings in 451.26s，exit 0。
+
+复核：
+- 新表按仓+送货单唯一会话，登记头/行按对象和 expected 行约束；无假托盘；OPEN/CLOSED 约束完整。
+- expected 行按送货单号从托盘 items 与 pool lines 取；一托两单只取本单行；同池跨单独立。
+- 开单/登记/关闭锁会话行，完整覆盖、数量/库位校验、0 合法、重复/关闭冲突、审计失败回滚、
+  并发单次结果均由代码与专项覆盖；结束不改旧 receipt/actual/inventory/异常。
+- 清单齐套只对 CLOSED 行结算：未开始/OPEN 为 PENDING 实收 null；CLOSED 未登记为 0，
+  逐行 SHORTAGE/OVER/NORMAL，未跨行抵销。旧在库/到货/货池接口回归通过。
+
+验收后环境：
+- 已将 119 应用到本地 sentry；count_sessions/count_records/count_lines 三表存在。
+- 重启 sentry-api，容器 healthy，/api/health 200；未登录 counting/delivery-notes、
+  counting/checklists、pools 均 401，确认新路由已加载。
+- sentry 前置仓十表计数 0/0/0/0/0/0/0/0/0/0
+  （imports/groups/items/receipts/exceptions/pools/pool_lines/count_sessions/count_records/count_lines）。
+
+非阻塞：报告所述 422 校验/审计算偏差已在任务书允许范围，不影响契约与验收。
