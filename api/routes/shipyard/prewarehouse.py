@@ -17,6 +17,11 @@ from services.shipyard.errors import (
     PreWarehousePalletGroupNotFoundError,
 )
 from services.shipyard.prewarehouse_parser import PrewarehouseParseError
+from services.shipyard.prewarehouse_in_stock_service import (
+    get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
+    list_prewarehouse_in_stock_locations,
+    list_prewarehouse_in_stock_objects,
+)
 from services.shipyard.prewarehouse_service import (
     PREWAREHOUSE_EXCEPTION_STATUSES,
     PREWAREHOUSE_EXCEPTION_TYPES,
@@ -37,6 +42,33 @@ from . import require_shipyard_roles, shipyard_bp
 XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PREWAREHOUSE_IMPORT_ROLES = ("SHIPYARD_MANAGER",)
 PREWAREHOUSE_RECEIPT_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
+
+
+def _prewarehouse_query_bool(name):
+    raw = (request.args.get(name) or "").strip()
+    if not raw:
+        return None
+    if raw not in ("true", "false"):
+        raise ValueError(f"{name} must be true or false")
+    return raw == "true"
+
+
+def _prewarehouse_repeated_trimmed(name):
+    return tuple(
+        value.strip()
+        for value in request.args.getlist(name)
+        if value.strip()
+    )
+
+
+def _prewarehouse_import_ids():
+    import_ids = []
+    for raw in _prewarehouse_repeated_trimmed("import_id"):
+        try:
+            import_ids.append(str(UUID(raw)))
+        except (ValueError, AttributeError) as exc:
+            raise ValueError("import_id must be a UUID") from exc
+    return tuple(import_ids)
 
 
 @shipyard_bp.post("/prewarehouse/imports")
@@ -130,6 +162,112 @@ def get_prewarehouse_pallet_groups():
             actual_storage_location=request.args.get(
                 "actual_storage_location"
             ),
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/in-stock-objects")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_in_stock_objects():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return jsonify(
+            {"error": "warehouse_id, limit and offset must be integers"}
+        ), 400
+    if limit < 1 or limit > 200 or offset < 0:
+        return jsonify(
+            {"error": "limit must be 1..200 and offset must be >= 0"}
+        ), 400
+    try:
+        has_pallet = _prewarehouse_query_bool("has_pallet")
+        location_missing = _prewarehouse_query_bool("location_missing")
+        import_ids = _prewarehouse_import_ids()
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    actual_locations = _prewarehouse_repeated_trimmed(
+        "actual_storage_location"
+    )
+    delivery_notes = _prewarehouse_repeated_trimmed("delivery_note_no")
+    q = (request.args.get("q") or "").strip() or None
+
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_in_stock_objects(
+            g.db,
+            warehouse_id=warehouse_id,
+            limit=limit,
+            offset=offset,
+            q=q,
+            has_pallet=has_pallet,
+            location_missing=location_missing is True,
+            actual_storage_locations=actual_locations,
+            delivery_note_nos=delivery_notes,
+            import_ids=import_ids,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/in-stock-objects/<uuid:group_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_in_stock_object_detail(group_id):
+    warehouse_id = get_prewarehouse_pallet_group_warehouse_id(
+        g.db,
+        group_id=str(group_id),
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")
+        # A scoped user must not distinguish a foreign UUID from an unknown one.
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    payload = read_prewarehouse_in_stock_object(
+        g.db,
+        group_id=str(group_id),
+    )
+    if payload is None:
+        raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")
+    return jsonify(payload)
+
+
+@shipyard_bp.get("/prewarehouse/in-stock-locations")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_in_stock_locations():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify({"error": "warehouse_id must be an integer"}), 400
+    try:
+        has_pallet = _prewarehouse_query_bool("has_pallet")
+        import_ids = _prewarehouse_import_ids()
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    delivery_notes = _prewarehouse_repeated_trimmed("delivery_note_no")
+    q = (request.args.get("q") or "").strip() or None
+
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_in_stock_locations(
+            g.db,
+            warehouse_id=warehouse_id,
+            q=q,
+            has_pallet=has_pallet,
+            delivery_note_nos=delivery_notes,
+            import_ids=import_ids,
         )
     )
 
