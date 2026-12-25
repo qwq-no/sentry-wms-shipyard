@@ -1,0 +1,35 @@
+M149 小程序前置仓送货单清点登记工作台 — 改动范围
+base=9884cb7
+code_commit=66ab45f
+
+-- name-status (base..code_commit, miniprogram only) --
+M	miniprogram/app.json
+M	miniprogram/pages/home/index.js
+M	miniprogram/pages/home/index.wxml
+M	miniprogram/pages/home/index.wxss
+A	miniprogram/pages/prewarehouse-count/index.js
+A	miniprogram/pages/prewarehouse-count/index.json
+A	miniprogram/pages/prewarehouse-count/index.wxml
+A	miniprogram/pages/prewarehouse-count/index.wxss
+M	miniprogram/tests/home.test.js
+A	miniprogram/tests/prewarehouse-count.test.js
+M	miniprogram/tests/prewarehouse-stock.test.js
+M	miniprogram/tests/structure.test.js
+A	miniprogram/utils/prewarehouse-count.js
+
+-- paths outside miniprogram/ in code commit --
+none
+
+-- M149 evidence files (separate docs commit) --
+docs/evidence/149/149-credential-scan.txt
+docs/evidence/149/149-diff.patch
+docs/evidence/149/149-node-check.txt
+docs/evidence/149/149-scope.txt
+docs/evidence/149/149-summary.txt
+docs/evidence/149/149-unit.log
+docs/evidence/149/149-wxml-check.txt
+
+-- not run --
+mini E2E / real device / WeChat DevTools: per task, port 9420 unavailable and not a gate.
+Old receipt E2E assets still assert the retired home entry; kept unchanged and not run
+for this batch (unit-test suite is the gate).

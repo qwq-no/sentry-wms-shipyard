@@ -1,0 +1,5112 @@
+diff --git a/miniprogram/app.json b/miniprogram/app.json
+index 853bec2..2bd4328 100644
+--- a/miniprogram/app.json
++++ b/miniprogram/app.json
+@@ -4,6 +4,7 @@
+     "pages/home/index",
+     "pages/inbound-scan/index",
+     "pages/inbound-scan-work/index",
++    "pages/prewarehouse-count/index",
+     "pages/prewarehouse-receipt/index",
+     "pages/prewarehouse-stock/index",
+     "pages/ticket-status/index",
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index 34571b3..f6783b0 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -2,8 +2,9 @@ const { request } = require('../../utils/request');
+ const { clearSession, requireSession, saveSession } = require('../../utils/session');
+ const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
+ const {
+-  hasPrewarehouseReceiptAccess,
+-} = require('../../utils/prewarehouse-receipt');
++  hasPrewarehouseCountAccess,
++  needsPrewarehouseCountPermission,
++} = require('../../utils/prewarehouse-count');
+ const {
+   hasPrewarehouseStockAccess,
+ } = require('../../utils/prewarehouse-stock');
+@@ -34,18 +35,27 @@ function resolveWorkPermissions(session) {
+     && pageAllowed
+     && (user.role === 'ADMIN' || canReceive);
+   const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
+-  const canPrewarehouseReceipt = hasPrewarehouseReceiptAccess(session);
++  const canPrewarehouseCount = hasPrewarehouseCountAccess(session);
+   const canPrewarehouseStock = hasPrewarehouseStockAccess(session);
+   return {
+     canReceive,
+     canOutbound,
+     canInboundScan,
+     canTicketStatus,
+-    canPrewarehouseReceipt,
++    canPrewarehouseCount,
+     canPrewarehouseStock,
+   };
+ }
+ 
++function prewarehouseCountPermissionState(session) {
++  return {
++    canPrewarehouseCount: hasPrewarehouseCountAccess(session),
++    countPermissionLoading: needsPrewarehouseCountPermission(session),
++    countPermissionRetryable: false,
++    countPermissionError: '',
++  };
++}
++
+ Page({
+   data: {
+     session: null,
+@@ -56,28 +66,65 @@ Page({
+     canOutbound: false,
+     canInboundScan: false,
+     canTicketStatus: false,
+-    canPrewarehouseReceipt: false,
++    canPrewarehouseCount: false,
+     canPrewarehouseStock: false,
++    countPermissionLoading: false,
++    countPermissionRetryable: false,
++    countPermissionError: '',
++  },
++
++  onLoad() {
++    this.permissionSeq = 0;
++    this.warehouseSeq = 0;
+   },
+ 
+   onShow() {
+     const session = requireSession();
+     if (!session) return;
++    const permissionSeq = (this.permissionSeq || 0) + 1;
++    this.permissionSeq = permissionSeq;
++    const warehouseSeq = (this.warehouseSeq || 0) + 1;
++    this.warehouseSeq = warehouseSeq;
++    const countState = prewarehouseCountPermissionState(session);
+     this.setData({
+       session,
+       warehouseId: String(session.warehouseId || ''),
+       ...resolveWorkPermissions(session),
++      ...countState,
+     });
+-    this.loadWarehouses(session);
+-    this.loadPagePermissions(session);
++    this.loadWarehouses(session, warehouseSeq);
++    if (session.user && !Array.isArray(session.user.allowed_pages)) {
++      this.loadPagePermissions(
++        session,
++        permissionSeq,
++        countState.countPermissionLoading,
++      );
++    }
+   },
+ 
+-  async loadPagePermissions(session) {
++  onUnload() {
++    this.permissionSeq = (this.permissionSeq || 0) + 1;
++    this.warehouseSeq = (this.warehouseSeq || 0) + 1;
++  },
++
++  async loadPagePermissions(session, permissionSeq, countConfirming = false) {
+     if (!session?.user || Array.isArray(session.user.allowed_pages)) return;
+     try {
+       const data = await request({ path: '/auth/me' });
+-      if (!Array.isArray(data?.allowed_pages)) return;
++      if (permissionSeq !== this.permissionSeq) return;
++      if (!Array.isArray(data?.allowed_pages)) {
++        if (countConfirming) {
++          this.setData({
++            countPermissionLoading: false,
++            countPermissionRetryable: true,
++            canPrewarehouseCount: false,
++            countPermissionError: '未能确认当前账号的作业权限，请重试',
++          });
++        }
++        return;
++      }
+       const current = this.data.session || session;
++      if (String(current.warehouseId ?? '') !== String(session.warehouseId ?? '')) return;
+       const next = {
+         ...current,
+         user: {
+@@ -86,19 +133,35 @@ Page({
+         },
+       };
+       saveSession(next);
+-      this.setData({
++      const patch = {
+         session: next,
+         ...resolveWorkPermissions(next),
+-      });
+-    } catch {
+-      // Permission details are a best-effort refinement; the server still
+-      // enforces access on every call.
++      };
++      if (countConfirming) {
++        patch.countPermissionLoading = false;
++        patch.countPermissionRetryable = false;
++        patch.countPermissionError = '';
++      }
++      this.setData(patch);
++    } catch (error) {
++      if (permissionSeq !== this.permissionSeq) return;
++      if (countConfirming) {
++        this.setData({
++          countPermissionLoading: false,
++          countPermissionRetryable: true,
++          canPrewarehouseCount: false,
++          countPermissionError: error?.statusCode === 403
++            ? '当前账号没有该作业权限'
++            : '无法确认当前账号的作业权限，请重试',
++        });
++      }
+     }
+   },
+ 
+-  async loadWarehouses(session) {
++  async loadWarehouses(session, warehouseSeq = this.warehouseSeq) {
+     try {
+       const data = await request({ path: '/warehouses/list' });
++      if (warehouseSeq !== this.warehouseSeq) return;
+       const rawWarehouses = Array.isArray(data)
+         ? data
+         : (data.warehouses || []);
+@@ -139,6 +202,10 @@ Page({
+       ...this.data.session,
+       warehouseId,
+     });
++    const permissionSeq = (this.permissionSeq || 0) + 1;
++    this.permissionSeq = permissionSeq;
++    this.warehouseSeq = (this.warehouseSeq || 0) + 1;
++    const countState = prewarehouseCountPermissionState(session);
+     this.setData({
+       session,
+       warehouseId: String(warehouseId),
+@@ -146,12 +213,40 @@ Page({
+         ? warehouse.warehouse_name || warehouse.warehouse_code
+         : '',
+       ...resolveWorkPermissions(session),
++      ...countState,
+     });
++    if (session.user && !Array.isArray(session.user.allowed_pages)) {
++      this.loadPagePermissions(
++        session,
++        permissionSeq,
++        countState.countPermissionLoading,
++      );
++    }
++  },
++
++  retryPrewarehouseCountPermission() {
++    if (this.data.countPermissionLoading || !this.data.countPermissionRetryable) {
++      return undefined;
++    }
++    const session = this.data.session || requireSession();
++    if (!session?.user || Array.isArray(session.user.allowed_pages)) return undefined;
++    const permissionSeq = (this.permissionSeq || 0) + 1;
++    this.permissionSeq = permissionSeq;
++    this.setData({
++      countPermissionLoading: true,
++      countPermissionRetryable: false,
++      countPermissionError: '',
++      canPrewarehouseCount: false,
++    });
++    return this.loadPagePermissions(session, permissionSeq, true);
+   },
+ 
+   openInboundScan() {
+     if (!this.data.canInboundScan) {
+-      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
++      wx.showToast({
++        title: '当前账号没有该作业权限',
++        icon: 'none',
++      });
+       return;
+     }
+     if (!this.data.warehouseId) {
+@@ -161,19 +256,19 @@ Page({
+     wx.navigateTo({ url: '/pages/inbound-scan/index' });
+   },
+ 
+-  openPrewarehouseReceipt() {
+-    if (!this.data.canPrewarehouseReceipt) {
++  openPrewarehouseCount() {
++    if (this.data.countPermissionLoading) {
++      wx.showToast({ title: '正在确认清点权限，请稍后', icon: 'none' });
++      return;
++    }
++    if (!this.data.canPrewarehouseCount) {
+       wx.showToast({
+         title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
+         icon: 'none',
+       });
+       return;
+     }
+-    if (!this.data.warehouseId) {
+-      wx.showToast({ title: '请先选择仓库', icon: 'none' });
+-      return;
+-    }
+-    wx.navigateTo({ url: '/pages/prewarehouse-receipt/index' });
++    wx.navigateTo({ url: '/pages/prewarehouse-count/index' });
+   },
+ 
+   openPrewarehouseStock() {
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index a155117..9b5e0fb 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -27,7 +27,7 @@
+   </view>
+ 
+   <view class="section-title">现场作业</view>
+-  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseReceipt || canPrewarehouseStock}}">
++  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseCount || canPrewarehouseStock || countPermissionLoading || countPermissionError}}">
+     <view class="work-card status-card" wx:if="{{canTicketStatus}}" bindtap="openTicketStatus">
+       <view class="work-kicker">READ ONLY · TICKET STATUS</view>
+       <view class="work-title">票货状态</view>
+@@ -40,10 +40,25 @@
+       <view class="work-desc">逐托登记实际件数、质量与照片，已扫描待确认、尚未入账</view>
+       <view class="work-arrow">→</view>
+     </view>
+-    <view class="work-card prewarehouse-card" wx:if="{{canPrewarehouseReceipt}}" bindtap="openPrewarehouseReceipt">
+-      <view class="work-kicker">PREWAREHOUSE · MANUAL RECEIPT</view>
+-      <view class="work-title">前置仓现场实收</view>
+-      <view class="work-desc">选择待实收托盘组，逐条填写实收数量与实际库位</view>
++    <view class="work-card count-card count-permission-card" wx:if="{{countPermissionLoading}}">
++      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
++      <view class="work-title">前置仓现场清点</view>
++      <view class="work-desc">正在确认当前账号的清点权限…</view>
++    </view>
++    <view class="work-card count-card count-permission-card" wx:elif="{{countPermissionError}}">
++      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
++      <view class="work-title">前置仓现场清点</view>
++      <view class="work-desc">{{countPermissionError}}</view>
++      <view
++        wx:if="{{countPermissionRetryable}}"
++        class="permission-retry"
++        catchtap="retryPrewarehouseCountPermission"
++      >重新确认权限 →</view>
++    </view>
++    <view class="work-card count-card" wx:elif="{{canPrewarehouseCount}}" bindtap="openPrewarehouseCount">
++      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
++      <view class="work-title">前置仓现场清点</view>
++      <view class="work-desc">按送货单清点物资，填写实际数量与实际库位后登记</view>
+       <view class="work-arrow">→</view>
+     </view>
+     <view class="work-card stock-card" wx:if="{{canPrewarehouseStock}}" bindtap="openPrewarehouseStock">
+@@ -59,7 +74,7 @@
+       <view class="work-arrow">→</view>
+     </view>
+   </view>
+-  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt && !canPrewarehouseStock}}">
++  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseCount && !canPrewarehouseStock && !countPermissionLoading && !countPermissionError}}">
+     当前账号暂无现场作业权限，请联系主管分配权限。
+   </view>
+ 
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index d0e0e9e..332dc3d 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -51,19 +51,29 @@
+   background: linear-gradient(145deg, #214b74, #2f6f9f);
+ }
+ 
+-.prewarehouse-card {
++.count-card {
+   grid-column: 1 / -1;
+   min-height: 220rpx;
+   background: linear-gradient(145deg, #235849, #337b67);
+ }
+ 
++.count-permission-card {
++  min-height: 220rpx;
++}
++
++.permission-retry {
++  margin-top: 18rpx;
++  font-size: 24rpx;
++  font-weight: 700;
++}
++
+ .stock-card {
+   grid-column: 1 / -1;
+   min-height: 220rpx;
+   background: linear-gradient(145deg, #315a78, #417b99);
+ }
+ 
+-.prewarehouse-card .work-desc,
++.count-card .work-desc,
+ .stock-card .work-desc {
+   padding-right: 72rpx;
+ }
+diff --git a/miniprogram/pages/prewarehouse-count/index.js b/miniprogram/pages/prewarehouse-count/index.js
+new file mode 100644
+index 0000000..be1dabd
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-count/index.js
+@@ -0,0 +1,961 @@
++const { request } = require('../../utils/request');
++const { requireSession, saveSession } = require('../../utils/session');
++const {
++  buildCloseSessionPath,
++  buildCreateSessionPath,
++  buildDeliveryNotesPath,
++  buildRegistrationPath,
++  buildRegistrationPayload,
++  buildSessionPath,
++  closeConfirmText,
++  decorateCountPayload,
++  decorateDeliveryNote,
++  describeCountError,
++  exactPalletMatches,
++  groupVisibleObjects,
++  hasPrewarehouseCountAccess,
++  isCountConflictError,
++  mergeDraftIntoObject,
++  needsPrewarehouseCountPermission,
++  prewarehouseCountAccessError,
++  validateRegistrationForm,
++  visibleObjectsForTab,
++} = require('../../utils/prewarehouse-count');
++
++const EMPTY_LIST = {
++  deliveryNotes: [],
++  listTotal: 0,
++  listLoading: false,
++  listError: '',
++  opening: false,
++  openingDeliveryNoteNo: '',
++  openError: '',
++  openRetryNoteNo: '',
++};
++
++const EMPTY_WORKBENCH = {
++  activeSessionId: '',
++  activeDeliveryNoteNo: '',
++  countSession: null,
++  objects: [],
++  visibleObjects: [],
++  displayGroups: [],
++  activeTab: 'unregistered',
++  keyword: '',
++  keywordFocus: false,
++  selectedObjectKey: '',
++  selectedObject: null,
++  formLocation: '',
++  locationError: '',
++  formError: '',
++  submitError: '',
++  submitting: false,
++  closing: false,
++  closePromptOpen: false,
++  closeError: '',
++  sessionRefreshing: false,
++  sessionError: '',
++  sessionStale: false,
++};
++
++function cleanText(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function warehousePayloadId(value) {
++  const number = Number(value);
++  if (Number.isInteger(number) && number > 0) return number;
++  return value;
++}
++
++function isCurrentScope(page, scope) {
++  return scope === page.scopeSeq;
++}
++
++Page({
++  data: {
++    session: null,
++    warehouseId: '',
++    canUse: false,
++    permissionLoading: false,
++    permissionRetryable: false,
++    accessError: '',
++    ...EMPTY_LIST,
++    ...EMPTY_WORKBENCH,
++  },
++
++  onLoad() {
++    this.scopeSeq = 0;
++    this.permissionSeq = 0;
++    this.listSeq = 0;
++    this.openSeq = 0;
++    this.sessionSeq = 0;
++    this.registrationSeq = 0;
++    this.closeSeq = 0;
++    this.openingLock = false;
++    const session = requireSession();
++    if (!session) return undefined;
++    const warehouseId = cleanText(session.warehouseId);
++    const canUse = hasPrewarehouseCountAccess(session);
++    const mustConfirm = needsPrewarehouseCountPermission(session);
++    this.setData({
++      session,
++      warehouseId,
++      canUse,
++      permissionLoading: mustConfirm,
++      permissionRetryable: false,
++      accessError: canUse || mustConfirm
++        ? ''
++        : prewarehouseCountAccessError(session),
++    });
++    if (mustConfirm) return this.loadPagePermissions();
++    return undefined;
++  },
++
++  async onShow() {
++    const session = requireSession();
++    if (!session) return undefined;
++    const warehouseId = cleanText(session.warehouseId);
++    const canUse = hasPrewarehouseCountAccess(session);
++    const mustConfirm = needsPrewarehouseCountPermission(session);
++    const warehouseChanged = warehouseId !== cleanText(this.data.warehouseId);
++
++    if (warehouseChanged) {
++      this.invalidateAllRequests();
++      this.openingLock = false;
++      this.setData({
++        ...EMPTY_LIST,
++        ...EMPTY_WORKBENCH,
++        session,
++        warehouseId,
++        canUse,
++        permissionLoading: mustConfirm,
++        permissionRetryable: false,
++        accessError: canUse || mustConfirm
++          ? ''
++          : prewarehouseCountAccessError(session),
++      });
++      if (mustConfirm) return this.loadPagePermissions();
++      if (canUse) return this.loadDeliveryNotes();
++      return undefined;
++    }
++
++    if (this.data.permissionLoading) {
++      this.setData({ session });
++      return undefined;
++    }
++
++    if (mustConfirm) {
++      if (this.data.canUse || !this.data.permissionRetryable) {
++        this.invalidateAllRequests();
++        this.openingLock = false;
++        this.setData({
++          ...EMPTY_LIST,
++          ...EMPTY_WORKBENCH,
++          session,
++          warehouseId,
++          canUse: false,
++          permissionLoading: true,
++          permissionRetryable: false,
++          accessError: '',
++        });
++        return this.loadPagePermissions();
++      }
++      return undefined;
++    }
++
++    if (!canUse) {
++      if (this.data.canUse || this.data.activeSessionId || this.data.deliveryNotes.length) {
++        this.invalidateAllRequests();
++        this.openingLock = false;
++        this.setData({
++          ...EMPTY_LIST,
++          ...EMPTY_WORKBENCH,
++          session,
++          warehouseId,
++          canUse: false,
++          permissionLoading: false,
++          permissionRetryable: false,
++          accessError: prewarehouseCountAccessError(session),
++        });
++        return undefined;
++      }
++      this.setData({
++        session,
++        canUse: false,
++        permissionLoading: false,
++        accessError: prewarehouseCountAccessError(session),
++      });
++      return undefined;
++    }
++
++    this.setData({
++      session,
++      canUse: true,
++      permissionLoading: false,
++      permissionRetryable: false,
++      accessError: '',
++    });
++    if (this.isWriteBusy()) return undefined;
++    if (this.data.activeSessionId) {
++      return this.refreshActiveSession({ preserveDraft: true });
++    }
++    return this.loadDeliveryNotes();
++  },
++
++  onUnload() {
++    this.invalidateAllRequests();
++    this.openingLock = false;
++  },
++
++  invalidateAllRequests() {
++    this.scopeSeq = (this.scopeSeq || 0) + 1;
++    this.permissionSeq = (this.permissionSeq || 0) + 1;
++    this.listSeq = (this.listSeq || 0) + 1;
++    this.openSeq = (this.openSeq || 0) + 1;
++    this.sessionSeq = (this.sessionSeq || 0) + 1;
++    this.registrationSeq = (this.registrationSeq || 0) + 1;
++    this.closeSeq = (this.closeSeq || 0) + 1;
++  },
++
++  isWriteBusy() {
++    return Boolean(
++      this.data.submitting
++      || this.data.closing
++      || this.data.opening
++      || this.data.closePromptOpen,
++    );
++  },
++
++  async loadPagePermissions() {
++    const session = this.data.session;
++    if (!session?.user || !cleanText(this.data.warehouseId)) return;
++    const seq = (this.permissionSeq || 0) + 1;
++    this.permissionSeq = seq;
++    const scope = this.scopeSeq;
++    this.setData({
++      permissionLoading: true,
++      permissionRetryable: false,
++      canUse: false,
++      accessError: '',
++    });
++    try {
++      const data = await request({ path: '/auth/me' });
++      if (!isCurrentScope(this, scope) || seq !== this.permissionSeq) return;
++      if (!Array.isArray(data?.allowed_pages)) {
++        this.setData({
++          permissionLoading: false,
++          permissionRetryable: true,
++          canUse: false,
++          accessError: '未能确认当前账号的作业权限，请重试',
++        });
++        return;
++      }
++      const current = this.data.session;
++      const next = saveSession({
++        ...current,
++        user: {
++          ...current.user,
++          allowed_pages: data.allowed_pages,
++        },
++      });
++      const warehouseId = cleanText(next.warehouseId);
++      const canUse = hasPrewarehouseCountAccess(next);
++      this.setData({
++        session: next,
++        warehouseId,
++        canUse,
++        permissionLoading: false,
++        permissionRetryable: false,
++        accessError: canUse ? '' : prewarehouseCountAccessError(next),
++      });
++      if (canUse) await this.loadDeliveryNotes();
++    } catch (error) {
++      if (!isCurrentScope(this, scope) || seq !== this.permissionSeq) return;
++      this.setData({
++        permissionLoading: false,
++        permissionRetryable: true,
++        canUse: false,
++        accessError: error?.statusCode === 403
++          ? '当前账号没有该作业权限'
++          : '无法确认当前账号的作业权限，请重试',
++      });
++    }
++  },
++
++  onRetryPermission() {
++    if (!this.data.permissionRetryable || this.data.canUse) return undefined;
++    return this.loadPagePermissions();
++  },
++
++  async onPullDownRefresh() {
++    try {
++      if (!this.data.canUse || this.isWriteBusy()) return;
++      if (this.data.activeSessionId) {
++        await this.refreshActiveSession({ preserveDraft: true });
++      } else {
++        await this.loadDeliveryNotes();
++      }
++    } finally {
++      if (wx.stopPullDownRefresh) wx.stopPullDownRefresh();
++    }
++  },
++
++  backToHome() {
++    wx.reLaunch({ url: '/pages/home/index' });
++  },
++
++  async loadDeliveryNotes({ preserveOpenError = false } = {}) {
++    if (!this.data.canUse || !cleanText(this.data.warehouseId)) return;
++    const scope = this.scopeSeq;
++    const seq = (this.listSeq || 0) + 1;
++    this.listSeq = seq;
++    const clearingOpenError = !preserveOpenError;
++    this.setData({
++      listLoading: true,
++      listError: '',
++      ...(clearingOpenError ? { openError: '', openRetryNoteNo: '' } : {}),
++    });
++    try {
++      const data = await request({
++        path: buildDeliveryNotesPath(this.data.warehouseId),
++        method: 'GET',
++      });
++      if (!isCurrentScope(this, scope) || seq !== this.listSeq) return;
++      const notes = (Array.isArray(data?.delivery_notes) ? data.delivery_notes : [])
++        .map(decorateDeliveryNote);
++      const total = Number(data?.total);
++      this.setData({
++        deliveryNotes: notes,
++        listTotal: Number.isFinite(total) ? total : notes.length,
++        listLoading: false,
++        listError: '',
++      });
++    } catch (error) {
++      if (!isCurrentScope(this, scope) || seq !== this.listSeq) return;
++      this.setData({
++        listLoading: false,
++        listError: describeCountError(error, '读取待清点送货单失败，请稍后重试'),
++      });
++    }
++  },
++
++  onRetryList() {
++    if (this.data.listLoading) return undefined;
++    return this.loadDeliveryNotes();
++  },
++
++  onRefreshFromOpenError() {
++    if (this.data.listLoading || this.data.opening) return undefined;
++    return this.loadDeliveryNotes();
++  },
++
++  onRetryOpen() {
++    const noteNo = this.data.openRetryNoteNo;
++    if (!noteNo || this.data.opening || this.data.openingLock) return undefined;
++    const note = this.data.deliveryNotes.find(
++      (item) => item.delivery_note_no === noteNo,
++    );
++    if (!note) return this.loadDeliveryNotes();
++    return this.onDeliveryNoteTap({
++      currentTarget: { dataset: { note: note.delivery_note_no } },
++    });
++  },
++
++  async onDeliveryNoteTap(event) {
++    if (this.openingLock || this.isWriteBusy()) return undefined;
++    const noteNo = cleanText(
++      event?.currentTarget?.dataset?.note
++      ?? event?.currentTarget?.dataset?.deliveryNoteNo,
++    );
++    const note = this.data.deliveryNotes.find(
++      (item) => item.delivery_note_no === noteNo,
++    );
++    if (!note) return undefined;
++
++    const scope = this.scopeSeq;
++    const seq = (this.openSeq || 0) + 1;
++    this.openSeq = seq;
++    this.openingLock = true;
++    this.setData({
++      opening: true,
++      openingDeliveryNoteNo: note.delivery_note_no,
++      openError: '',
++      openRetryNoteNo: '',
++    });
++    try {
++      let payload;
++      if (note.status === 'NOT_STARTED') {
++        payload = await request({
++          path: buildCreateSessionPath(),
++          method: 'POST',
++          data: {
++            warehouse_id: warehousePayloadId(this.data.warehouseId),
++            delivery_note_no: note.delivery_note_no,
++          },
++        });
++      } else {
++        if (!note.session_id) throw new Error('missing session id');
++        payload = await request({
++          path: buildSessionPath(note.session_id),
++          method: 'GET',
++        });
++      }
++      if (!isCurrentScope(this, scope) || seq !== this.openSeq) return;
++      if (!payload?.session?.session_id) throw new Error('invalid session payload');
++      this.openingLock = false;
++      this.activateSession(payload);
++      return undefined;
++    } catch (error) {
++      if (!isCurrentScope(this, scope) || seq !== this.openSeq) return undefined;
++      this.openingLock = false;
++      this.setData({
++        opening: false,
++        openingDeliveryNoteNo: '',
++        openError: describeCountError(error, '打开送货单失败，请稍后重试'),
++        openRetryNoteNo: note.delivery_note_no,
++      });
++      if (error?.statusCode === 409 || error?.statusCode === 404) {
++        await this.loadDeliveryNotes({ preserveOpenError: true });
++      }
++      return undefined;
++    }
++  },
++
++  mergeSessionIntoNotes(session) {
++    const replacement = decorateDeliveryNote(session);
++    return this.data.deliveryNotes.map((note) => (
++      note.delivery_note_no === replacement.delivery_note_no
++        || (replacement.session_id && note.session_id === replacement.session_id)
++        ? replacement
++        : note
++    ));
++  },
++
++  refreshVisibleObjects() {
++    const objects = Array.isArray(this.data.objects) ? this.data.objects : [];
++    const visibleObjects = visibleObjectsForTab(
++      objects,
++      this.data.activeTab,
++      this.data.keyword,
++    );
++    const { palletObjects, poolObjects } = groupVisibleObjects(visibleObjects);
++    const displayGroups = [];
++    if (palletObjects.length) {
++      displayGroups.push({
++        key: 'pallet',
++        title: '托盘对象',
++        items: palletObjects,
++      });
++    }
++    if (poolObjects.length) {
++      displayGroups.push({
++        key: 'pool',
++        title: '无托盘货',
++        items: poolObjects,
++      });
++    }
++    this.setData({ visibleObjects, displayGroups });
++  },
++
++  activateSession(payload) {
++    const decorated = decorateCountPayload(payload);
++    this.sessionSeq = (this.sessionSeq || 0) + 1;
++    this.setData({
++      ...EMPTY_WORKBENCH,
++      deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
++      activeSessionId: decorated.session.session_id || '',
++      activeDeliveryNoteNo: decorated.session.delivery_note_no || '',
++      countSession: decorated.session,
++      objects: decorated.objects,
++      opening: false,
++      openingDeliveryNoteNo: '',
++      openError: '',
++      openRetryNoteNo: '',
++      listLoading: false,
++      listError: '',
++    });
++    this.refreshVisibleObjects();
++  },
++
++  async refreshActiveSession({
++    preserveDraft = true,
++    markStaleOnFailure = false,
++  } = {}) {
++    if (!this.data.canUse || !this.data.activeSessionId) return undefined;
++    const scope = this.scopeSeq;
++    const sessionId = this.data.activeSessionId;
++    const seq = (this.sessionSeq || 0) + 1;
++    this.sessionSeq = seq;
++    this.setData({ sessionRefreshing: true, sessionError: '' });
++    try {
++      const payload = await request({
++        path: buildSessionPath(sessionId),
++        method: 'GET',
++      });
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.sessionSeq
++        || this.data.activeSessionId !== sessionId
++      ) return;
++      if (!payload?.session?.session_id) throw new Error('invalid session payload');
++      if (cleanText(payload.session.session_id) !== sessionId) {
++        this.setData({
++          sessionRefreshing: false,
++          sessionError: '会话状态已变化，请返回清单后重试',
++        });
++        return;
++      }
++      this.applyRefreshedPayload(payload, { preserveDraft });
++    } catch (error) {
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.sessionSeq
++        || this.data.activeSessionId !== sessionId
++      ) return;
++      this.setData({
++        sessionRefreshing: false,
++        sessionError: describeCountError(error, '读取当前送货单失败，请稍后重试'),
++        ...(markStaleOnFailure ? { sessionStale: true } : {}),
++      });
++    }
++  },
++
++  applyRefreshedPayload(payload, { preserveDraft = true } = {}) {
++    const fresh = decorateCountPayload(payload);
++    const old = this.data;
++    const freshByKey = new Map(fresh.objects.map((object) => [object.key, object]));
++    let activeTab = old.activeTab;
++    let selectedObjectKey = old.selectedObjectKey;
++    let selectedObject = null;
++    let formLocation = old.formLocation;
++    let locationError = old.locationError;
++    let formError = old.formError;
++    const freshSelected = selectedObjectKey
++      ? freshByKey.get(selectedObjectKey)
++      : undefined;
++
++    if (freshSelected) {
++      const hasDraft = preserveDraft
++        && old.selectedObject
++        && !old.selectedObject.registered;
++      if (hasDraft && !freshSelected.registered) {
++        selectedObject = mergeDraftIntoObject(freshSelected, old.selectedObject);
++      } else {
++        selectedObject = freshSelected;
++      }
++      if (!preserveDraft) {
++        formLocation = '';
++        locationError = '';
++        formError = '';
++      }
++      if (freshSelected.registered) activeTab = 'registered';
++      else if (activeTab === 'registered') activeTab = 'unregistered';
++    } else {
++      selectedObjectKey = '';
++      selectedObject = null;
++      formLocation = '';
++      locationError = '';
++      formError = '';
++    }
++
++    this.setData({
++      countSession: fresh.session,
++      objects: fresh.objects,
++      deliveryNotes: this.mergeSessionIntoNotes(fresh.session),
++      activeTab,
++      selectedObjectKey,
++      selectedObject,
++      formLocation,
++      locationError,
++      formError,
++      sessionRefreshing: false,
++      sessionError: '',
++      sessionStale: false,
++    });
++    this.refreshVisibleObjects();
++  },
++
++  onRetrySession() {
++    if (this.data.sessionRefreshing) return undefined;
++    return this.refreshActiveSession({ preserveDraft: true });
++  },
++
++  onTabTap(event) {
++    if (this.isWriteBusy()) return;
++    const rawTab = event?.currentTarget?.dataset?.tab;
++    const activeTab = rawTab === 'registered' ? 'registered' : 'unregistered';
++    if (activeTab === this.data.activeTab) return;
++    this.setData({
++      activeTab,
++      selectedObjectKey: '',
++      selectedObject: null,
++      formLocation: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++    });
++    this.refreshVisibleObjects();
++  },
++
++  onKeywordInput(event) {
++    if (this.isWriteBusy()) return;
++    const value = event?.detail?.value;
++    this.setData({ keyword: value === null || value === undefined ? '' : String(value) });
++    this.refreshVisibleObjects();
++  },
++
++  onClearKeyword() {
++    if (this.isWriteBusy()) return;
++    this.setData({ keyword: '' });
++    this.refreshVisibleObjects();
++  },
++
++  onConfirmObjectSearch() {
++    if (this.isWriteBusy() || this.data.sessionStale) return;
++    const query = cleanText(this.data.keyword);
++    this.setData({ keyword: query });
++    this.refreshVisibleObjects();
++    if (!query) return;
++    const matches = exactPalletMatches(this.data.objects, query);
++    if (matches.length === 1) {
++      this.selectObject(matches[0]);
++      return;
++    }
++    this.setData({
++      selectedObjectKey: '',
++      selectedObject: null,
++      formLocation: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++    });
++  },
++
++  onObjectTap(event) {
++    if (this.isWriteBusy() || this.data.sessionStale) return;
++    const key = event?.currentTarget?.dataset?.key;
++    const object = this.data.objects.find((item) => item.key === key);
++    if (!object) return;
++    this.selectObject(object);
++  },
++
++  selectObject(object) {
++    if (!object) return;
++    const editable = Boolean(this.data.countSession?.is_open)
++      && !object.registered;
++    const selectedObject = editable
++      ? {
++        ...object,
++        lines: object.lines.map((line) => ({
++          ...line,
++          actual_quantity: '',
++          error: '',
++        })),
++      }
++      : { ...object };
++    this.setData({
++      activeTab: object.registered ? 'registered' : 'unregistered',
++      selectedObjectKey: object.key,
++      selectedObject,
++      formLocation: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++    });
++    this.refreshVisibleObjects();
++  },
++
++  onCancelSelection() {
++    if (this.data.submitting || this.data.closing) return;
++    this.setData({
++      selectedObjectKey: '',
++      selectedObject: null,
++      formLocation: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++    });
++  },
++
++  onLineQuantityInput(event) {
++    if (this.data.submitting || this.data.closing || this.data.sessionStale) return;
++    if (!this.data.countSession?.is_open || !this.data.selectedObject
++      || this.data.selectedObject.registered) return;
++    const index = Number(event?.currentTarget?.dataset?.index);
++    const selected = this.data.selectedObject;
++    if (!Number.isInteger(index) || index < 0 || index >= selected.lines.length) return;
++    const value = event?.detail?.value;
++    const lines = selected.lines.map((line, lineIndex) => (
++      lineIndex === index
++        ? {
++          ...line,
++          actual_quantity: value === null || value === undefined ? '' : String(value),
++          error: '',
++        }
++        : line
++    ));
++    this.setData({
++      selectedObject: { ...selected, lines },
++      formError: '',
++    });
++  },
++
++  onFormLocationInput(event) {
++    if (this.data.submitting || this.data.closing || this.data.sessionStale) return;
++    if (!this.data.countSession?.is_open || !this.data.selectedObject
++      || this.data.selectedObject.registered) return;
++    const value = event?.detail?.value;
++    this.setData({
++      formLocation: value === null || value === undefined ? '' : String(value),
++      locationError: '',
++      formError: '',
++    });
++  },
++
++  async submitRegistration() {
++    if (
++      this.data.submitting
++      || this.data.closing
++      || this.data.opening
++      || this.data.sessionStale
++    ) return undefined;
++    const countSession = this.data.countSession;
++    const selected = this.data.selectedObject;
++    if (!countSession?.is_open || !selected || selected.registered) return undefined;
++
++    const validation = validateRegistrationForm(selected.lines, this.data.formLocation);
++    if (!validation.ok) {
++      const lineErrors = {};
++      let locationError = '';
++      let linesError = '';
++      for (const error of validation.errors) {
++        if (error.field === 'actual_quantity') lineErrors[error.index] = error.message;
++        else if (error.field === 'actual_storage_location') locationError = error.message;
++        else if (error.field === 'lines') linesError = error.message;
++      }
++      const lines = selected.lines.map((line, index) => ({
++        ...line,
++        error: lineErrors[index] || '',
++      }));
++      this.setData({
++        selectedObject: { ...selected, lines },
++        locationError,
++        formError: linesError || '请修正表单中标出的问题',
++        submitError: '',
++      });
++      return undefined;
++    }
++
++    const payload = buildRegistrationPayload(selected, this.data.formLocation);
++    const scope = this.scopeSeq;
++    const sessionId = this.data.activeSessionId;
++    const seq = (this.registrationSeq || 0) + 1;
++    this.registrationSeq = seq;
++    const clearedLines = selected.lines.map((line) => ({ ...line, error: '' }));
++    this.setData({
++      submitting: true,
++      selectedObject: { ...selected, lines: clearedLines },
++      formError: '',
++      locationError: '',
++      submitError: '',
++    });
++    try {
++      const data = await request({
++        path: buildRegistrationPath(sessionId),
++        method: 'POST',
++        data: payload,
++      });
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.registrationSeq
++        || this.data.activeSessionId !== sessionId
++      ) return undefined;
++      this.setData({ submitting: false });
++      this.applyRegistrationSuccess(data);
++      return undefined;
++    } catch (error) {
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.registrationSeq
++        || this.data.activeSessionId !== sessionId
++      ) return undefined;
++      this.setData({
++        submitting: false,
++        submitError: describeCountError(error, '登记失败，请稍后重试'),
++      });
++      if (isCountConflictError(error)) {
++        this.setData({ sessionStale: true });
++        await this.refreshActiveSession({
++          preserveDraft: true,
++          markStaleOnFailure: true,
++        });
++      }
++      return undefined;
++    }
++  },
++
++  applyRegistrationSuccess(payload) {
++    const decorated = decorateCountPayload(payload);
++    this.sessionSeq = (this.sessionSeq || 0) + 1;
++    this.setData({
++      activeSessionId: decorated.session.session_id || this.data.activeSessionId,
++      activeDeliveryNoteNo: decorated.session.delivery_note_no
++        || this.data.activeDeliveryNoteNo,
++      countSession: decorated.session,
++      objects: decorated.objects,
++      deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
++      activeTab: 'unregistered',
++      keyword: '',
++      keywordFocus: false,
++      selectedObjectKey: '',
++      selectedObject: null,
++      formLocation: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++      sessionError: '',
++      sessionRefreshing: false,
++      sessionStale: false,
++      closeError: '',
++    });
++    this.refreshVisibleObjects();
++    if (typeof wx.nextTick === 'function') {
++      wx.nextTick(() => this.setData({ keywordFocus: true }));
++    } else {
++      this.setData({ keywordFocus: true });
++    }
++  },
++
++  async onCloseSession() {
++    if (
++      !this.data.countSession?.is_open
++      || this.data.submitting
++      || this.data.closing
++      || this.data.opening
++      || this.data.closePromptOpen
++      || this.data.sessionStale
++    ) return undefined;
++    const scope = this.scopeSeq;
++    const content = closeConfirmText(this.data.countSession);
++    const confirmed = await new Promise((resolve) => {
++      let settled = false;
++      const finish = (value) => {
++        if (settled) return;
++        settled = true;
++        if (isCurrentScope(this, scope)) this.setData({ closePromptOpen: false });
++        resolve(value);
++      };
++      this.setData({ closePromptOpen: true });
++      try {
++        wx.showModal({
++          title: '结束登记',
++          content,
++          confirmText: '确认结束',
++          cancelText: '取消',
++          success: (result) => finish(Boolean(result?.confirm)),
++          fail: () => finish(false),
++        });
++      } catch {
++        finish(false);
++      }
++    });
++    if (!isCurrentScope(this, scope) || !confirmed) return undefined;
++    if (
++      !this.data.countSession?.is_open
++      || this.data.submitting
++      || this.data.closing
++      || this.data.sessionStale
++    ) return undefined;
++    return this.postCloseSession();
++  },
++
++  async postCloseSession() {
++    if (
++      !this.data.countSession?.is_open
++      || this.data.submitting
++      || this.data.closing
++      || this.data.sessionStale
++    ) return undefined;
++    const scope = this.scopeSeq;
++    const sessionId = this.data.activeSessionId;
++    const seq = (this.closeSeq || 0) + 1;
++    this.closeSeq = seq;
++    this.setData({ closing: true, closeError: '' });
++    try {
++      const data = await request({
++        path: buildCloseSessionPath(sessionId),
++        method: 'POST',
++      });
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.closeSeq
++        || this.data.activeSessionId !== sessionId
++      ) return undefined;
++      this.setData({ closing: false });
++      this.applyClosedPayload(data);
++      return undefined;
++    } catch (error) {
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.closeSeq
++        || this.data.activeSessionId !== sessionId
++      ) return undefined;
++      this.setData({
++        closing: false,
++        closeError: describeCountError(error, '结束登记失败，请稍后重试'),
++      });
++      if (isCountConflictError(error)) {
++        this.setData({ sessionStale: true });
++        await this.refreshActiveSession({
++          preserveDraft: true,
++          markStaleOnFailure: true,
++        });
++      }
++      return undefined;
++    }
++  },
++
++  applyClosedPayload(payload) {
++    const decorated = decorateCountPayload(payload);
++    this.sessionSeq = (this.sessionSeq || 0) + 1;
++    this.setData({
++      activeSessionId: decorated.session.session_id || this.data.activeSessionId,
++      activeDeliveryNoteNo: decorated.session.delivery_note_no
++        || this.data.activeDeliveryNoteNo,
++      countSession: decorated.session,
++      objects: decorated.objects,
++      deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
++      closing: false,
++      closePromptOpen: false,
++      closeError: '',
++      sessionError: '',
++      sessionRefreshing: false,
++      sessionStale: false,
++      selectedObjectKey: '',
++      selectedObject: null,
++      formLocation: '',
++      locationError: '',
++      formError: '',
++      submitError: '',
++      keywordFocus: false,
++    });
++    this.refreshVisibleObjects();
++  },
++
++  async onBackToList() {
++    if (this.isWriteBusy()) return undefined;
++    this.invalidateAllRequests();
++    this.openingLock = false;
++    this.setData({
++      ...EMPTY_WORKBENCH,
++      listError: '',
++      openError: '',
++      openRetryNoteNo: '',
++      opening: false,
++      openingDeliveryNoteNo: '',
++    });
++    return this.loadDeliveryNotes();
++  },
++});
+diff --git a/miniprogram/pages/prewarehouse-count/index.json b/miniprogram/pages/prewarehouse-count/index.json
+new file mode 100644
+index 0000000..16bffef
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-count/index.json
+@@ -0,0 +1,4 @@
++{
++  "navigationBarTitleText": "前置仓现场清点",
++  "enablePullDownRefresh": true
++}
+diff --git a/miniprogram/pages/prewarehouse-count/index.wxml b/miniprogram/pages/prewarehouse-count/index.wxml
+new file mode 100644
+index 0000000..6b992fe
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-count/index.wxml
+@@ -0,0 +1,439 @@
++<view class="page">
++  <view class="hero">
++    <view class="chip hero-chip">PREWAREHOUSE · COUNTING</view>
++    <view class="hero-title">前置仓现场清点</view>
++    <view class="hero-meta">按送货单清点物资，逐行填写实际数量与实际库位后登记。</view>
++  </view>
++
++  <view wx:if="{{permissionLoading}}" class="empty">
++    正在确认当前账号的作业权限…
++  </view>
++  <view wx:elif="{{!canUse}}" class="card no-access">
++    <view class="title">{{accessError || '当前账号没有该作业权限'}}</view>
++    <view class="subtitle">请从首页“现场作业”进入；仓库和页面权限以服务端校验为准。</view>
++    <button
++      wx:if="{{permissionRetryable}}"
++      class="button-secondary"
++      bindtap="onRetryPermission"
++    >重新确认权限</button>
++    <button class="button-secondary" bindtap="backToHome">返回首页</button>
++  </view>
++
++  <block wx:else>
++    <block wx:if="{{!activeSessionId}}">
++      <view class="section-title">送货单清单</view>
++      <view wx:if="{{opening}}" class="loading-tip">
++        正在打开送货单 {{openingDeliveryNoteNo}}…
++      </view>
++
++      <view wx:if="{{openError}}" class="error-panel">
++        <view class="error-text">{{openError}}</view>
++        <button
++          wx:if="{{openRetryNoteNo}}"
++          class="button-secondary"
++          disabled="{{opening}}"
++          bindtap="onRetryOpen"
++        >重试打开</button>
++        <button
++          class="button-secondary"
++          disabled="{{opening}}"
++          bindtap="onRefreshFromOpenError"
++        >刷新清单</button>
++      </view>
++
++      <view wx:if="{{listError}}" class="error-panel">
++        <view class="error-text">{{listError}}</view>
++        <button class="button-secondary" bindtap="onRetryList">重新加载清单</button>
++      </view>
++
++      <view wx:if="{{listLoading && !deliveryNotes.length}}" class="empty">
++        正在读取待清点送货单…
++      </view>
++      <block wx:elif="{{deliveryNotes.length}}">
++        <view wx:if="{{listLoading}}" class="loading-tip">正在刷新待清点送货单…</view>
++        <view class="summary">共 {{listTotal}} 单</view>
++        <view
++          wx:for="{{deliveryNotes}}"
++          wx:key="delivery_note_no"
++          class="card note-card {{opening ? 'note-card-locked' : ''}}"
++          data-note="{{item.delivery_note_no}}"
++          bindtap="onDeliveryNoteTap"
++        >
++          <view class="row-start">
++            <view class="grow">
++              <view class="title note-no">{{item.delivery_note_no}}</view>
++              <view class="subtitle">船号 {{item.ship_nos_text}}</view>
++            </view>
++            <view class="chip {{item.status_class}}">{{item.status_label}}</view>
++          </view>
++          <view class="grid-2 note-counts">
++            <view>
++              <view class="label">托盘（已登记 / 未登记）</view>
++              <view class="value">{{item.pallet_registered}} / {{item.pallet_unregistered}}</view>
++            </view>
++            <view>
++              <view class="label">无托盘货池（已登记 / 未登记）</view>
++              <view class="value">{{item.pool_registered}} / {{item.pool_unregistered}}</view>
++            </view>
++            <view>
++              <view class="label">行进度（已登记 / 总计）</view>
++              <view class="value">{{item.line_registered}} / {{item.line_total}}</view>
++            </view>
++            <view>
++              <view class="label">未登记行数</view>
++              <view class="value">{{item.line_unregistered}} 行</view>
++            </view>
++          </view>
++          <view class="note-action">
++            {{item.status === 'CLOSED' ? '查看只读详情 →' : (item.status === 'OPEN' ? '继续清点 →' : '开始清点 →')}}
++          </view>
++        </view>
++      </block>
++      <view
++        wx:if="{{!listLoading && !listError && !deliveryNotes.length}}"
++        class="empty"
++      >当前仓暂无待清点送货单</view>
++
++      <button class="button-secondary home-button" bindtap="backToHome">返回首页</button>
++    </block>
++
++    <block wx:else>
++      <view class="detail-toolbar">
++        <button
++          class="button-secondary back-button"
++          disabled="{{submitting || closing || opening || closePromptOpen}}"
++          bindtap="onBackToList"
++        >← 返回清单</button>
++      </view>
++
++      <view class="card count-head">
++        <view class="row-start">
++          <view class="grow">
++            <view class="title">{{countSession.delivery_note_no}}</view>
++            <view class="subtitle">船号 {{countSession.ship_nos_text}}</view>
++          </view>
++          <view class="chip {{countSession.status_class}}">{{countSession.status_label}}</view>
++        </view>
++        <view class="grid-2 count-grid">
++          <view>
++            <view class="label">托盘已登记</view>
++            <view class="value">{{countSession.pallet_registered}} 托</view>
++          </view>
++          <view>
++            <view class="label">托盘未登记</view>
++            <view class="value">{{countSession.pallet_unregistered}} 托</view>
++          </view>
++          <view>
++            <view class="label">无托盘货池已登记</view>
++            <view class="value">{{countSession.pool_registered}} 池</view>
++          </view>
++          <view>
++            <view class="label">无托盘货池未登记</view>
++            <view class="value">{{countSession.pool_unregistered}} 池</view>
++          </view>
++          <view>
++            <view class="label">已登记行</view>
++            <view class="value">{{countSession.line_registered}} 行</view>
++          </view>
++          <view>
++            <view class="label">未登记行</view>
++            <view class="value">{{countSession.line_unregistered}} 行</view>
++          </view>
++          <view>
++            <view class="label">全部物资行</view>
++            <view class="value">{{countSession.line_total}} 行</view>
++          </view>
++          <view>
++            <view class="label">托盘 / 货池总数</view>
++            <view class="value">{{countSession.pallet_total}} / {{countSession.pool_total}}</view>
++          </view>
++        </view>
++
++        <view wx:if="{{countSession.is_closed}}" class="closed-line">
++          关闭人 {{countSession.closed_by_text}} · 关闭时间 {{countSession.closed_at_text}}
++        </view>
++        <view wx:if="{{closeError}}" class="notice">{{closeError}}</view>
++        <button
++          wx:if="{{countSession.is_open}}"
++          class="button-danger end-button"
++          loading="{{closing}}"
++          disabled="{{closing || submitting || opening || closePromptOpen || sessionStale}}"
++          bindtap="onCloseSession"
++        >{{closing ? '正在结束登记…' : '结束登记'}}</button>
++      </view>
++
++      <view wx:if="{{sessionRefreshing}}" class="loading-tip">正在刷新当前送货单…</view>
++      <view wx:if="{{sessionError}}" class="error-panel">
++        <view class="error-text">{{sessionError}}</view>
++        <button
++          class="button-secondary"
++          disabled="{{sessionRefreshing}}"
++          bindtap="onRetrySession"
++        >重新加载当前送货单</button>
++      </view>
++      <view wx:if="{{sessionStale}}" class="notice">
++        会话状态已变化，请先重新加载当前送货单，再决定是否登记。
++      </view>
++      <view
++        wx:if="{{countSession.is_open && countSession.unregistered_total === 0}}"
++        class="notice done-notice"
++      >本单已全部登记</view>
++
++      <view class="card search-card">
++        <view class="label">托盘号直达 / 当前单搜索</view>
++        <view class="input-row">
++          <input
++            class="input lookup-input"
++            value="{{keyword}}"
++            focus="{{keywordFocus}}"
++            maxlength="120"
++            placeholder="托盘号 / 船号 / 物资 / 规格 / 图号"
++            confirm-type="search"
++            disabled="{{submitting || closing || sessionStale}}"
++            bindinput="onKeywordInput"
++            bindconfirm="onConfirmObjectSearch"
++          />
++          <button
++            class="small-button"
++            disabled="{{submitting || closing || sessionStale}}"
++            bindtap="onConfirmObjectSearch"
++          >确认</button>
++        </view>
++        <view class="subtitle">
++          输入托盘号并确认：唯一命中未登记对象时直接展开登记表；否则在当前送货单对象中筛选。
++        </view>
++        <view wx:if="{{keyword}}" class="search-foot">
++          <view class="inline-action" bindtap="onClearKeyword">清除搜索</view>
++        </view>
++      </view>
++
++      <view class="tab-bar">
++        <view
++          class="tab-item {{activeTab === 'unregistered' ? 'tab-item-active' : ''}}"
++          data-tab="unregistered"
++          bindtap="onTabTap"
++        >未登记 {{countSession.unregistered_total}}</view>
++        <view
++          class="tab-item {{activeTab === 'registered' ? 'tab-item-active' : ''}}"
++          data-tab="registered"
++          bindtap="onTabTap"
++        >已登记 {{countSession.registered_total}}</view>
++      </view>
++
++      <view wx:if="{{keyword && !visibleObjects.length}}" class="empty">
++        没有匹配的当前送货单对象，请调整关键字或切换标签
++      </view>
++      <view
++        wx:elif="{{!keyword && activeTab === 'unregistered' && !visibleObjects.length}}"
++        class="empty"
++      >{{countSession.is_open ? '本单已全部登记' : '本单无未登记对象'}}</view>
++      <view
++        wx:elif="{{!keyword && activeTab === 'registered' && !visibleObjects.length}}"
++        class="empty"
++      >暂无已登记对象</view>
++
++      <block wx:if="{{visibleObjects.length}}">
++        <view
++          wx:for="{{displayGroups}}"
++          wx:for-item="group"
++          wx:key="key"
++        >
++          <view class="section-title">{{group.title}}</view>
++          <view
++            wx:for="{{group.items}}"
++            wx:for-item="object"
++            wx:key="key"
++            class="card object-card {{selectedObjectKey === object.key ? 'object-card-active' : ''}} {{object.registered ? 'object-card-registered' : ''}}"
++            data-key="{{object.key}}"
++            bindtap="onObjectTap"
++          >
++            <view class="row-start">
++              <view class="grow">
++                <view wx:if="{{object.is_pool}}" class="title">{{object.item_name_text}}</view>
++                <view wx:else class="title">托盘号 {{object.pallet_no_text}}</view>
++                <view class="subtitle">船号 {{object.ship_no_text}}</view>
++              </view>
++              <view class="chip {{object.registered ? 'chip-success' : (countSession.is_closed ? 'chip-warning' : '')}}">
++                {{object.registered ? '已登记' : (countSession.is_closed ? '本次未登记' : '未登记')}}
++              </view>
++            </view>
++            <view class="object-meta">规格 {{object.specification_text}} · 描述 {{object.pallet_description_text}}</view>
++            <view class="object-meta">物资 {{object.item_count}} 条 · 清单数量合计 {{object.listed_quantity_total_text}}</view>
++            <view wx:if="{{object.registered}}" class="registry-summary">
++              实收地点 {{object.registration.actual_storage_location_text}} · 登记人 {{object.registration.recorded_by_text}} · {{object.registration.recorded_at_text}}
++            </view>
++            <view wx:if="{{object.registered}}" class="registered-lines">
++              <view class="label">已登记明细（只读）</view>
++              <view
++                wx:for="{{object.lines}}"
++                wx:for-item="line"
++                wx:key="line_id"
++                class="registered-line"
++              >
++                {{line.drawing_no_text}} · {{line.item_name_text}} · {{line.unit_text}} · 实际数量 {{line.actual_quantity_text}}
++              </view>
++            </view>
++            <view wx:if="{{object.registered}}" class="object-open">查看已登记详情 →</view>
++            <view wx:elif="{{countSession.is_open}}" class="object-open">点击登记 →</view>
++            <view wx:else class="object-open">本次未登记</view>
++          </view>
++        </view>
++      </block>
++
++      <block wx:if="{{selectedObject}}">
++        <view class="section-title">{{selectedObject.registered ? '已登记详情（只读）' : (countSession.is_open ? '登记表单' : '未登记详情（只读）')}}</view>
++        <view class="card detail-card">
++          <view class="row-start">
++            <view class="grow">
++              <view wx:if="{{selectedObject.is_pool}}" class="title">{{selectedObject.item_name_text}}</view>
++              <view wx:else class="title">托盘号 {{selectedObject.pallet_no_text}}</view>
++              <view class="subtitle">船号 {{selectedObject.ship_no_text}} · 规格 {{selectedObject.specification_text}}</view>
++            </view>
++            <view class="chip {{selectedObject.registered ? 'chip-success' : (countSession.is_closed ? 'chip-warning' : '')}}">
++              {{selectedObject.registered ? '已登记' : (countSession.is_closed ? '本次未登记' : '未登记')}}
++            </view>
++          </view>
++
++          <view class="detail-row">
++            <view class="label">对象类型</view>
++            <view class="detail-value">{{selectedObject.object_type_label}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">船号</view>
++            <view class="detail-value">{{selectedObject.ship_no_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">托盘号</view>
++            <view class="detail-value">{{selectedObject.pallet_no_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">原始托盘描述</view>
++            <view class="detail-value">{{selectedObject.pallet_description_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">物资名称</view>
++            <view class="detail-value">{{selectedObject.item_name_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">规格</view>
++            <view class="detail-value">{{selectedObject.specification_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">物资条数 / 清单数量合计</view>
++            <view class="detail-value">{{selectedObject.item_count}} 条 · {{selectedObject.listed_quantity_total_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">会话状态</view>
++            <view class="detail-value">{{countSession.status_label}}</view>
++          </view>
++
++          <view wx:if="{{submitError}}" class="notice submit-error">{{submitError}}</view>
++
++          <view
++            wx:for="{{selectedObject.lines}}"
++            wx:key="line_id"
++            class="line-card"
++          >
++            <view class="item-heading">物资行 {{index + 1}}</view>
++            <view class="line-grid">
++              <view>
++                <view class="label">图号</view>
++                <view class="line-value">{{item.drawing_no_text}}</view>
++              </view>
++              <view>
++                <view class="label">名称</view>
++                <view class="line-value">{{item.item_name_text}}</view>
++              </view>
++              <view>
++                <view class="label">单位</view>
++                <view class="line-value">{{item.unit_text}}</view>
++              </view>
++              <view>
++                <view class="label">清单数量</view>
++                <view class="line-value">{{item.listed_quantity_text}}</view>
++              </view>
++            </view>
++            <view wx:if="{{selectedObject.registered}}" class="read-only-value">
++              实际数量：{{item.actual_quantity_text}}
++            </view>
++            <view wx:elif="{{countSession.is_open}}" class="field">
++              <view class="label">实际数量（必填）</view>
++              <input
++                class="input quantity-input"
++                type="digit"
++                maxlength="30"
++                value="{{item.actual_quantity}}"
++                placeholder="可填 0 或小数，最多 4 位"
++                disabled="{{submitting || closing || sessionStale}}"
++                data-index="{{index}}"
++                bindinput="onLineQuantityInput"
++              />
++              <view wx:if="{{item.error}}" class="error-text field-error">{{item.error}}</view>
++            </view>
++            <view
++              wx:elif="{{item.actual_quantity !== ''}}"
++              class="read-only-value"
++            >未提交的实际数量：{{item.actual_quantity}}</view>
++            <view wx:else class="read-only-value">实际数量：—</view>
++          </view>
++
++          <view
++            wx:if="{{!selectedObject.registered && !countSession.is_open && formLocation}}"
++            class="read-only-value"
++          >未提交的实际库位：{{formLocation}}</view>
++
++          <block wx:if="{{selectedObject.registered}}">
++            <view class="detail-row">
++              <view class="label">实收地点</view>
++              <view class="detail-value">{{selectedObject.registration.actual_storage_location_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">登记人</view>
++              <view class="detail-value">{{selectedObject.registration.recorded_by_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">登记时间</view>
++              <view class="detail-value">{{selectedObject.registration.recorded_at_text}}</view>
++            </view>
++          </block>
++
++          <block wx:if="{{countSession.is_open && !selectedObject.registered}}">
++            <view class="field">
++              <view class="label">实际库位（必填）</view>
++              <input
++                class="input location-input"
++                maxlength="255"
++                value="{{formLocation}}"
++                placeholder="手工填写实际库位"
++                disabled="{{submitting || closing || sessionStale}}"
++                bindinput="onFormLocationInput"
++              />
++              <view wx:if="{{locationError}}" class="error-text field-error">{{locationError}}</view>
++            </view>
++            <view wx:if="{{formError}}" class="notice">{{formError}}</view>
++            <button
++              class="button-primary"
++              loading="{{submitting}}"
++              disabled="{{submitting || closing || sessionStale}}"
++              bindtap="submitRegistration"
++            >{{submitting ? '正在提交登记…' : '提交登记'}}</button>
++            <button
++              class="button-secondary"
++              disabled="{{submitting || closing}}"
++              bindtap="onCancelSelection"
++            >关闭表单</button>
++          </block>
++
++          <view wx:elif="{{!selectedObject.registered}}" class="notice">
++            本次未登记
++          </view>
++        </view>
++      </block>
++
++      <button
++        class="button-secondary home-button"
++        bindtap="onBackToList"
++      >返回清单</button>
++    </block>
++  </block>
++</view>
+diff --git a/miniprogram/pages/prewarehouse-count/index.wxss b/miniprogram/pages/prewarehouse-count/index.wxss
+new file mode 100644
+index 0000000..c993814
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-count/index.wxss
+@@ -0,0 +1,366 @@
++.hero-chip {
++  color: #eaf5f1;
++  background: rgba(255, 255, 255, 0.14);
++}
++
++.no-access {
++  margin-top: 28rpx;
++}
++
++.loading-tip,
++.summary {
++  margin: 14rpx 4rpx;
++  color: #68788a;
++  font-size: 24rpx;
++  line-height: 1.55;
++  text-align: center;
++}
++
++.summary {
++  text-align: left;
++}
++
++.error-panel {
++  margin: 16rpx 0 20rpx;
++  padding: 24rpx;
++  border: 1rpx solid #efcaca;
++  border-radius: 20rpx;
++  color: #8a2525;
++  background: #fff7f7;
++  line-height: 1.6;
++}
++
++.error-panel .error-text {
++  margin-bottom: 12rpx;
++  line-height: 1.6;
++}
++
++.note-card {
++  margin-top: 18rpx;
++  transition: opacity 0.15s;
++}
++
++.note-card-locked {
++  opacity: 0.55;
++}
++
++.note-no {
++  overflow-wrap: anywhere;
++  word-break: break-all;
++}
++
++.note-counts {
++  gap: 20rpx;
++  margin-top: 22rpx;
++}
++
++.note-counts .value {
++  font-size: 30rpx;
++  overflow-wrap: anywhere;
++}
++
++.note-action {
++  margin-top: 22rpx;
++  color: #1f5d89;
++  font-size: 24rpx;
++  text-align: right;
++}
++
++.status-not-started {
++  color: #425466;
++  background: #e9eff3;
++}
++
++.status-open {
++  color: #17613a;
++  background: #e5f5ec;
++}
++
++.status-closed {
++  color: #80520d;
++  background: #fff3d9;
++}
++
++.home-button {
++  width: 100%;
++  margin-top: 30rpx;
++}
++
++.detail-toolbar {
++  margin: 24rpx 0 4rpx;
++}
++
++.back-button {
++  display: inline-block;
++  width: auto !important;
++  min-height: 76rpx;
++  height: 76rpx;
++  margin: 0;
++  padding: 0 30rpx;
++  font-size: 26rpx;
++  line-height: 76rpx;
++}
++
++.back-button[disabled] {
++  opacity: 0.5;
++}
++
++.count-head {
++  margin-top: 16rpx;
++}
++
++.count-head .title {
++  overflow-wrap: anywhere;
++  word-break: break-all;
++}
++
++.count-grid {
++  gap: 20rpx 18rpx;
++  margin-top: 24rpx;
++  padding-top: 20rpx;
++  border-top: 1rpx solid #edf1f4;
++}
++
++.count-grid .value {
++  overflow-wrap: anywhere;
++}
++
++.closed-line {
++  margin-top: 22rpx;
++  padding: 18rpx 22rpx;
++  border-radius: 14rpx;
++  color: #5d4b32;
++  background: #f6efe3;
++  font-size: 26rpx;
++  line-height: 1.6;
++}
++
++.end-button {
++  width: 100%;
++  margin-top: 24rpx;
++}
++
++.search-card {
++  margin-top: 24rpx;
++}
++
++.input-row {
++  display: flex;
++  align-items: center;
++  gap: 12rpx;
++  margin-top: 10rpx;
++}
++
++.lookup-input {
++  flex: 1;
++  min-width: 0;
++  margin-top: 0;
++}
++
++.small-button {
++  flex: 0 0 auto;
++  width: auto !important;
++  height: 88rpx;
++  min-height: 88rpx;
++  margin: 0;
++  padding: 0 28rpx;
++  color: #ffffff;
++  background: #1f5d89;
++  border-radius: 14rpx;
++  font-size: 26rpx;
++  font-weight: 700;
++  line-height: 88rpx;
++}
++
++.small-button::after,
++.back-button::after {
++  border: 0;
++}
++
++.search-foot {
++  margin-top: 12rpx;
++  text-align: right;
++}
++
++.inline-action {
++  display: inline-block;
++  padding: 6rpx 2rpx;
++  color: #1f5d89;
++  font-size: 24rpx;
++}
++
++.tab-bar {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 12rpx;
++  margin: 24rpx 0 4rpx;
++  padding: 8rpx;
++  border-radius: 18rpx;
++  background: #e9eef3;
++}
++
++.tab-item {
++  min-height: 76rpx;
++  padding: 0 12rpx;
++  border-radius: 14rpx;
++  color: #54697c;
++  font-size: 26rpx;
++  font-weight: 600;
++  line-height: 76rpx;
++  text-align: center;
++}
++
++.tab-item-active {
++  color: #ffffff;
++  background: #1f5d89;
++  box-shadow: 0 6rpx 16rpx rgba(31, 93, 137, 0.22);
++}
++
++.object-card {
++  margin-bottom: 18rpx;
++  padding: 24rpx 26rpx;
++}
++
++.object-card-active {
++  border-color: #2f6f9f;
++  box-shadow: 0 8rpx 24rpx rgba(47, 111, 159, 0.14);
++}
++
++.object-card .title {
++  overflow-wrap: anywhere;
++  word-break: break-all;
++}
++
++.object-card-registered {
++  border-left: 8rpx solid #69aa86;
++}
++
++.object-meta {
++  margin-top: 14rpx;
++  color: #4b6073;
++  font-size: 25rpx;
++  line-height: 1.6;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.registry-summary {
++  margin-top: 14rpx;
++  padding: 16rpx 18rpx;
++  border-radius: 12rpx;
++  color: #3f5e51;
++  background: #f0f8f4;
++  font-size: 24rpx;
++  line-height: 1.6;
++  overflow-wrap: anywhere;
++}
++
++.registered-lines {
++  margin-top: 14rpx;
++  padding: 14rpx 18rpx;
++  border-radius: 12rpx;
++  background: #f6f9fb;
++}
++
++.registered-line {
++  margin-top: 8rpx;
++  color: #344b5f;
++  font-size: 24rpx;
++  line-height: 1.55;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.object-open {
++  margin-top: 16rpx;
++  color: #1f5d89;
++  font-size: 24rpx;
++  text-align: right;
++}
++
++.detail-card {
++  padding-top: 24rpx;
++  padding-bottom: 6rpx;
++}
++
++.detail-row {
++  padding: 15rpx 0;
++}
++
++.detail-row + .detail-row {
++  border-top: 1rpx solid #edf1f4;
++}
++
++.detail-row .label {
++  font-size: 23rpx;
++}
++
++.detail-value {
++  margin-top: 6rpx;
++  color: #263b4d;
++  font-size: 28rpx;
++  line-height: 1.55;
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.line-card {
++  margin-top: 22rpx;
++  padding: 22rpx 20rpx;
++  border: 1rpx solid #e2e9ee;
++  border-radius: 16rpx;
++  background: #fbfcfd;
++}
++
++.item-heading {
++  margin-bottom: 14rpx;
++  color: #17324d;
++  font-size: 29rpx;
++  font-weight: 700;
++}
++
++.line-grid {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 16rpx 20rpx;
++}
++
++.line-value {
++  margin-top: 6rpx;
++  color: #263b4d;
++  font-size: 27rpx;
++  font-weight: 600;
++  line-height: 1.5;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.field-error {
++  margin-top: 10rpx;
++  font-size: 24rpx;
++  line-height: 1.5;
++}
++
++.read-only-value {
++  margin-top: 16rpx;
++  padding: 18rpx 20rpx;
++  border-radius: 12rpx;
++  color: #4d6072;
++  background: #eef3f6;
++  font-size: 27rpx;
++  line-height: 1.55;
++}
++
++.submit-error {
++  margin-top: 18rpx;
++}
++
++.done-notice {
++  color: #17613a;
++  background: #e9f7ef;
++}
++
++.home-button {
++  margin-bottom: 10rpx;
++}
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+index 33ed1f2..660aaa1 100644
+--- a/miniprogram/tests/home.test.js
++++ b/miniprogram/tests/home.test.js
+@@ -115,7 +115,7 @@ test('missing allowed_functions falls back to the user role', () => {
+   }
+ });
+ 
+-test('the home template gates each card and shows the fallback sentence', () => {
++test('the home template gates each card and replaces the legacy receipt entry with counting', () => {
+   const template = fs.readFileSync(
+     path.join(__dirname, '..', 'pages/home/index.wxml'),
+     'utf8',
+@@ -123,35 +123,41 @@ test('the home template gates each card and shows the fallback sentence', () =>
+   assert.ok(template.includes('wx:if="{{canOutbound}}"'));
+   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
+   assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
+-  assert.ok(template.includes('wx:if="{{canPrewarehouseReceipt}}"'));
++  assert.ok(template.includes('wx:elif="{{canPrewarehouseCount}}"'));
+   assert.ok(template.includes('wx:if="{{canPrewarehouseStock}}"'));
+-  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt && !canPrewarehouseStock}}"'));
++  assert.ok(template.includes('bindtap="openPrewarehouseCount"'));
++  assert.ok(template.includes('countPermissionLoading'));
++  assert.ok(template.includes('countPermissionError'));
++  assert.ok(template.includes('retryPrewarehouseCountPermission'));
++  assert.ok(template.includes('前置仓现场清点'));
++  assert.ok(template.includes('PREWAREHOUSE · COUNTING'));
+   assert.ok(template.includes('前置仓在库状态'));
+   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
+-  assert.equal(
+-    (template.match(/class="work-card /g) || []).length,
+-    5,
+-    '首页保留原有现场作业卡并新增前置仓在库状态卡',
+-  );
++  assert.equal(template.includes('canPrewarehouseReceipt'), false);
++  assert.equal(template.includes('openPrewarehouseReceipt'), false);
++  assert.equal(template.includes('前置仓现场实收'), false);
++  assert.equal(template.includes('MANUAL RECEIPT'), false);
+ });
+ 
+-test('the prewarehouse receipt entry checks role, inbound page grant and warehouse', () => {
++test('the prewarehouse counting entry checks role, inbound grant and warehouse and removes the old entry', () => {
+   for (const role of ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN']) {
+     const page = loadHome({
+       user: { role, allowed_functions: ['shipyard_receive'], allowed_pages: ['inbound'] },
+       warehouseId: 1,
+     });
+-    assert.equal(page.data.canPrewarehouseReceipt, true, role);
+-    page.openPrewarehouseReceipt();
+-    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
++    assert.equal(page.data.canPrewarehouseCount, true, role);
++    assert.equal(page.data.canPrewarehouseStock, true, role);
++    assert.equal(page.openPrewarehouseReceipt, undefined, `${role} old entry removed`);
++    page.openPrewarehouseCount();
++    assert.equal(navigations[0].url, '/pages/prewarehouse-count/index');
+   }
+ 
+   const noPage = loadHome({
+     user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
+     warehouseId: 1,
+   });
+-  assert.equal(noPage.data.canPrewarehouseReceipt, false);
+-  noPage.openPrewarehouseReceipt();
++  assert.equal(noPage.data.canPrewarehouseCount, false);
++  noPage.openPrewarehouseCount();
+   assert.equal(toasts[0].title, '当前账号没有该作业权限');
+   assert.equal(navigations.length, 0);
+ 
+@@ -159,40 +165,34 @@ test('the prewarehouse receipt entry checks role, inbound page grant and warehou
+     user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
+     warehouseId: null,
+   });
+-  assert.equal(noWarehouse.data.canPrewarehouseReceipt, false);
+-  noWarehouse.openPrewarehouseReceipt();
++  assert.equal(noWarehouse.data.canPrewarehouseCount, false);
++  noWarehouse.openPrewarehouseCount();
+   assert.equal(toasts[0].title, '请先选择仓库');
+   assert.equal(navigations.length, 0);
+ 
+-  const viewer = loadHome({
+-    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
+-    warehouseId: 1,
+-  });
+-  assert.equal(viewer.data.canPrewarehouseReceipt, false);
+-  viewer.openPrewarehouseReceipt();
+-  assert.equal(navigations.length, 0);
+-
+-  const outbound = loadHome({
+-    user: { role: 'OUTBOUND', allowed_pages: ['inbound'] },
+-    warehouseId: 1,
+-  });
+-  assert.equal(outbound.data.canPrewarehouseReceipt, false);
+-});
++  for (const role of ['VIEWER', 'OUTBOUND']) {
++    const denied = loadHome({
++      user: { role, allowed_pages: ['inbound'] },
++      warehouseId: 1,
++    });
++    assert.equal(denied.data.canPrewarehouseCount, false, role);
++    denied.openPrewarehouseCount();
++    assert.equal(toasts[0].title, '当前账号没有该作业权限', role);
++    assert.equal(navigations.length, 0, role);
++  }
+ 
+-test('home keeps the prewarehouse entry hidden before and after /auth/me lacks the inbound grant', async () => {
+-  const page = loadHome({
+-    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
++  const missingPages = loadHome({
++    user: { role: 'RECEIVER' },
+     warehouseId: 1,
+-  }, (options) => {
+-    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
+-    return { warehouses: [] };
+   });
+-  assert.equal(page.data.canPrewarehouseReceipt, false);
+-  await new Promise((resolve) => setTimeout(resolve, 0));
+-  assert.equal(page.data.canPrewarehouseReceipt, false);
++  assert.equal(missingPages.data.countPermissionLoading, true);
++  assert.equal(missingPages.data.canPrewarehouseCount, false);
++  missingPages.openPrewarehouseCount();
++  assert.equal(toasts[0].title, '正在确认清点权限，请稍后');
++  assert.equal(navigations.length, 0);
+ });
+ 
+-test('home shows the prewarehouse entry only after /auth/me confirms the inbound grant', async () => {
++test('home confirms missing allowed_pages before revealing counting and sends no counting request early', async () => {
+   for (const role of ['RECEIVER', 'ADMIN']) {
+     let resolveAuth;
+     const authGate = new Promise((resolve) => {
+@@ -211,23 +211,84 @@ test('home shows the prewarehouse entry only after /auth/me confirms the inbound
+       return {};
+     });
+ 
+-    assert.equal(page.data.canPrewarehouseReceipt, false, `${role} before /auth/me`);
++    assert.equal(page.data.canPrewarehouseCount, false, `${role} before /auth/me`);
++    assert.equal(page.data.countPermissionLoading, true);
+     if (role === 'RECEIVER') {
+       assert.equal(page.data.canInboundScan, true, '旧入库扫描入口的既有判定保持不变');
+     }
+-    page.openPrewarehouseReceipt();
++    page.openPrewarehouseCount();
+     assert.equal(navigations.length, 0);
+-    assert.equal(toasts[toasts.length - 1].title, '当前账号没有该作业权限');
+-    assert.equal(calls.some((item) => item.includes('prewarehouse')), false);
++    assert.equal(toasts[toasts.length - 1].title, '正在确认清点权限，请稍后');
++    assert.equal(calls.some((item) => item.includes('counting')), false);
+ 
+     resolveAuth({ allowed_pages: ['dashboard', 'inbound'] });
+     await new Promise((resolve) => setTimeout(resolve, 0));
+-    assert.equal(page.data.canPrewarehouseReceipt, true, `${role} after /auth/me`);
+-    page.openPrewarehouseReceipt();
+-    assert.equal(navigations[0].url, '/pages/prewarehouse-receipt/index');
++    assert.equal(page.data.countPermissionLoading, false);
++    assert.equal(page.data.canPrewarehouseCount, true, `${role} after /auth/me`);
++    page.openPrewarehouseCount();
++    assert.equal(navigations[0].url, '/pages/prewarehouse-count/index');
++    assert.equal(calls.some((item) => item.includes('counting')), false);
+   }
+ });
+ 
++test('home hides counting after /auth/me lacks inbound and exposes retry after auth failure/403', async () => {
++  const denied = loadHome({
++    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
++    warehouseId: 1,
++  }, (options) => {
++    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
++    return { warehouses: [] };
++  });
++  assert.equal(denied.data.canPrewarehouseCount, false);
++  await new Promise((resolve) => setTimeout(resolve, 0));
++  assert.equal(denied.data.canPrewarehouseCount, false);
++  assert.equal(denied.data.countPermissionLoading, false);
++  assert.equal(denied.data.countPermissionError, '');
++  denied.openPrewarehouseCount();
++  assert.equal(toasts[0].title, '当前账号没有该作业权限');
++  assert.equal(navigations.length, 0);
++
++  let phase = 'network';
++  const retrying = loadHome({
++    user: { role: 'RECEIVER', allowed_functions: ['shipyard_receive'] },
++    warehouseId: 1,
++  }, (options) => {
++    if (options.path !== '/auth/me') return { warehouses: [] };
++    if (phase === 'network') {
++      const error = new Error('network');
++      error.statusCode = 0;
++      error.networkError = true;
++      throw error;
++    }
++    if (phase === '403') {
++      const error = new Error('forbidden');
++      error.statusCode = 403;
++      throw error;
++    }
++    return { allowed_pages: ['dashboard', 'inbound'] };
++  });
++  await new Promise((resolve) => setTimeout(resolve, 0));
++  assert.equal(retrying.data.countPermissionRetryable, true);
++  assert.equal(retrying.data.countPermissionError, '无法确认当前账号的作业权限，请重试');
++  retrying.openPrewarehouseCount();
++  assert.equal(toasts[toasts.length - 1].title, '当前账号没有该作业权限');
++  assert.equal(navigations.length, 0);
++
++  phase = '403';
++  await retrying.retryPrewarehouseCountPermission();
++  assert.equal(retrying.data.countPermissionRetryable, true);
++  assert.equal(retrying.data.countPermissionError, '当前账号没有该作业权限');
++  assert.equal(retrying.data.canPrewarehouseCount, false);
++
++  phase = 'ok';
++  await retrying.retryPrewarehouseCountPermission();
++  assert.equal(retrying.data.countPermissionRetryable, false);
++  assert.equal(retrying.data.countPermissionError, '');
++  assert.equal(retrying.data.canPrewarehouseCount, true);
++  retrying.openPrewarehouseCount();
++  assert.equal(navigations[0].url, '/pages/prewarehouse-count/index');
++});
++
+ test('the inbound scan entry requires the inbound page grant and a selected warehouse', () => {
+   const denied = loadHome({
+     user: {
+@@ -276,10 +337,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
+     }
+     return { warehouses: [] };
+   });
+-  assert.equal(page.data.canPrewarehouseReceipt, false);
++  assert.equal(page.data.canPrewarehouseCount, false);
+   await new Promise((resolve) => setTimeout(resolve, 0));
+   assert.equal(page.data.canInboundScan, false);
+-  assert.equal(page.data.canPrewarehouseReceipt, false);
++  assert.equal(page.data.canPrewarehouseCount, false);
+ 
+   const allowed = loadHome({
+     user: {
+@@ -293,10 +354,10 @@ test('home loads the inbound page grant from /auth/me when the login session lac
+     }
+     return { warehouses: [] };
+   });
+-  assert.equal(allowed.data.canPrewarehouseReceipt, false);
++  assert.equal(allowed.data.canPrewarehouseCount, false);
+   await new Promise((resolve) => setTimeout(resolve, 0));
+   assert.equal(allowed.data.canInboundScan, true);
+-  assert.equal(allowed.data.canPrewarehouseReceipt, true);
++  assert.equal(allowed.data.canPrewarehouseCount, true);
+   allowed.openInboundScan();
+   assert.equal(navigations[0].url, '/pages/inbound-scan/index');
+ });
+diff --git a/miniprogram/tests/prewarehouse-count.test.js b/miniprogram/tests/prewarehouse-count.test.js
+new file mode 100644
+index 0000000..e0d45e8
+--- /dev/null
++++ b/miniprogram/tests/prewarehouse-count.test.js
+@@ -0,0 +1,2186 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const {
++  buildCloseSessionPath,
++  buildCreateSessionPath,
++  buildDeliveryNotesPath,
++  buildRegistrationPath,
++  buildRegistrationPayload,
++  buildSessionPath,
++  closeConfirmText,
++  decorateCountPayload,
++  decorateCountObject,
++  decorateDeliveryNote,
++  describeCountError,
++  exactPalletMatches,
++  filterObjectsByKeyword,
++  groupVisibleObjects,
++  hasPrewarehouseCountAccess,
++  isAlreadyRegisteredError,
++  isCountConflictError,
++  isSessionClosedError,
++  isValidActualQuantity,
++  mergeDraftIntoObject,
++  needsPrewarehouseCountPermission,
++  prewarehouseCountAccessError,
++  validateRegistrationForm,
++  visibleObjectsForTab,
++} = require('../utils/prewarehouse-count');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const NOTES_PATH = '/shipyard/prewarehouse/counting/delivery-notes';
++const SESSIONS_PATH = '/shipyard/prewarehouse/counting/sessions';
++const OPEN_ID = '00000000-0000-4000-8000-000000000149';
++const CLOSED_ID = '00000000-0000-4000-8000-000000000150';
++const NEW_ID = '00000000-0000-4000-8000-000000000151';
++const ACCESS = {
++  warehouseId: 11,
++  user: {
++    role: 'RECEIVER',
++    allowed_pages: ['dashboard', 'inbound'],
++  },
++};
++
++function deferred() {
++  let resolve;
++  let reject;
++  const promise = new Promise((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  return { promise, resolve, reject };
++}
++
++function tick() {
++  return new Promise((resolve) => setImmediate(resolve));
++}
++
++function clone(value) {
++  return JSON.parse(JSON.stringify(value));
++}
++
++function urlOf(options) {
++  return new URL(`http://localhost${options.path}`);
++}
++
++function requestError(statusCode, code, message = '', extra = {}) {
++  const error = new Error(message || code);
++  error.statusCode = statusCode;
++  error.code = code;
++  error.response = {
++    statusCode,
++    data: {
++      error: code,
++      message,
++      ...extra,
++    },
++  };
++  return error;
++}
++
++function networkError() {
++  const error = new Error('socket hang up');
++  error.statusCode = 0;
++  error.networkError = true;
++  return error;
++}
++
++function makeNewObjects() {
++  return [
++    {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-new-1',
++      ship_no: 'H-NEW',
++      pallet_no: 'P-NEW-1',
++      pallet_description: '新单托盘一',
++      item_name: '新单物资甲',
++      specification: 'N-1',
++      item_count: 1,
++      listed_quantity_total: '1.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-new-1',
++          drawing_no: 'DWG-N1',
++          item_name: '新单物资甲',
++          unit: '件',
++          listed_quantity: '1.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-new-2',
++      ship_no: 'H-NEW-2',
++      pallet_no: 'P-NEW-2',
++      pallet_description: '新单托盘二',
++      item_name: '新单物资乙',
++      specification: 'N-2',
++      item_count: 2,
++      listed_quantity_total: '5.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-new-2a',
++          drawing_no: 'DWG-N2',
++          item_name: '新单物资乙',
++          unit: '件',
++          listed_quantity: '2.0000',
++        },
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-new-2b',
++          drawing_no: 'DWG-N3',
++          item_name: '新单物资丙',
++          unit: '根',
++          listed_quantity: '3.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'POOL',
++      object_id: 'obj-new-pool',
++      ship_no: 'H-NEW',
++      pallet_no: null,
++      pallet_description: '新单无托盘描述',
++      item_name: '新单散件',
++      specification: 'N-POOL',
++      item_count: 1,
++      listed_quantity_total: '2.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'POOL_LINE',
++          line_id: 'line-new-pool',
++          drawing_no: 'DWG-NP',
++          item_name: '新单散件',
++          unit: '件',
++          listed_quantity: '2.0000',
++        },
++      ],
++    },
++  ];
++}
++
++function makeOpenObjects() {
++  return [
++    {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-u1',
++      ship_no: 'H-OPEN',
++      pallet_no: 'P-100',
++      pallet_description: '木托甲',
++      item_name: '甲法兰',
++      specification: 'DN100',
++      item_count: 2,
++      listed_quantity_total: '9.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-u1-a',
++          drawing_no: 'DWG-A1',
++          item_name: '甲法兰',
++          unit: '件',
++          listed_quantity: '4.0000',
++        },
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-u1-b',
++          drawing_no: 'DWG-A2',
++          item_name: '甲垫片',
++          unit: '件',
++          listed_quantity: '5.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-dup1',
++      ship_no: 'H-OPEN',
++      pallet_no: 'P-DUP',
++      pallet_description: '重复托盘一',
++      item_name: '乙垫片',
++      specification: 'DUP-SPEC-1',
++      item_count: 1,
++      listed_quantity_total: '2.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-dup1',
++          drawing_no: 'DWG-D1',
++          item_name: '乙垫片',
++          unit: '件',
++          listed_quantity: '2.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-dup2',
++      ship_no: 'H-OPEN',
++      pallet_no: 'P-DUP',
++      pallet_description: '重复托盘二',
++      item_name: '乙垫片二',
++      specification: 'DUP-SPEC-2',
++      item_count: 1,
++      listed_quantity_total: '1.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-dup2',
++          drawing_no: 'DWG-D2',
++          item_name: '乙垫片二',
++          unit: '件',
++          listed_quantity: '1.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'POOL',
++      object_id: 'obj-pool-u',
++      ship_no: 'H-OPEN',
++      pallet_no: null,
++      pallet_description: '无托散件描述',
++      item_name: '散件甲',
++      specification: '散件规格',
++      item_count: 1,
++      listed_quantity_total: '2.0000',
++      registered: false,
++      lines: [
++        {
++          line_kind: 'POOL_LINE',
++          line_id: 'line-pool-u',
++          drawing_no: 'DWG-P',
++          item_name: '散件甲',
++          unit: '件',
++          listed_quantity: '2.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-r',
++      ship_no: 'H-OPEN',
++      pallet_no: 'R-300',
++      pallet_description: '已登记托盘',
++      item_name: '已登记物资',
++      specification: 'R-SPEC',
++      item_count: 2,
++      listed_quantity_total: '6.0000',
++      registered: true,
++      registration: {
++        record_id: 'rec-r',
++        actual_storage_location: '库位甲',
++        recorded_by: 'receiver-x',
++        recorded_at: '2026-12-25T02:30:00Z',
++        lines: [
++          { line_id: 'line-r1', actual_quantity: '3.5000' },
++          { line_id: 'line-r2', actual_quantity: '0.0000' },
++        ],
++      },
++      lines: [
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-r1',
++          drawing_no: 'DWG-R1',
++          item_name: '已登记物资',
++          unit: '件',
++          listed_quantity: '5.0000',
++        },
++        {
++          line_kind: 'PALLET_ITEM',
++          line_id: 'line-r2',
++          drawing_no: null,
++          item_name: '辅材',
++          unit: null,
++          listed_quantity: '1.0000',
++        },
++      ],
++    },
++    {
++      object_type: 'POOL',
++      object_id: 'obj-pool-r',
++      ship_no: 'H-OPEN',
++      pallet_no: null,
++      pallet_description: '已登记无托',
++      item_name: '已登记散件',
++      specification: 'P-R-SPEC',
++      item_count: 1,
++      listed_quantity_total: '1.0000',
++      registered: true,
++      registration: {
++        record_id: 'rec-pool-r',
++        actual_storage_location: '库位乙',
++        recorded_by: 'receiver-y',
++        recorded_at: '2026-12-25T02:45:00Z',
++        lines: [{ line_id: 'line-pool-r', actual_quantity: '1.0000' }],
++      },
++      lines: [
++        {
++          line_kind: 'POOL_LINE',
++          line_id: 'line-pool-r',
++          drawing_no: 'DWG-PR',
++          item_name: '已登记散件',
++          unit: '件',
++          listed_quantity: '1.0000',
++        },
++      ],
++    },
++  ];
++}
++
++function recountSession(session, objects) {
++  const pallets = objects.filter((object) => object.object_type === 'PALLET_GROUP');
++  const pools = objects.filter((object) => object.object_type === 'POOL');
++  let lineTotal = 0;
++  let lineRegistered = 0;
++  for (const object of objects) {
++    const lineCount = object.lines.length;
++    lineTotal += lineCount;
++    if (object.registered) lineRegistered += lineCount;
++  }
++  Object.assign(session, {
++    pallet_total: pallets.length,
++    pallet_registered: pallets.filter((object) => object.registered).length,
++    pallet_unregistered: pallets.filter((object) => !object.registered).length,
++    pool_total: pools.length,
++    pool_registered: pools.filter((object) => object.registered).length,
++    pool_unregistered: pools.filter((object) => !object.registered).length,
++    line_total: lineTotal,
++    line_registered: lineRegistered,
++    line_unregistered: lineTotal - lineRegistered,
++  });
++  return session;
++}
++
++function makeDefaultState() {
++  const newObjects = makeNewObjects();
++  const newNote = recountSession({
++    warehouse_id: 11,
++    delivery_note_no: 'DN-NEW',
++    session_id: null,
++    status: 'NOT_STARTED',
++    ship_nos: ['H-NEW', 'H-NEW-2'],
++    opened_by: null,
++    opened_at: null,
++    closed_by: null,
++    closed_at: null,
++  }, newObjects);
++
++  const openObjects = makeOpenObjects();
++  const openNote = recountSession({
++    warehouse_id: 11,
++    delivery_note_no: 'DN-OPEN',
++    session_id: OPEN_ID,
++    status: 'OPEN',
++    ship_nos: ['H-OPEN'],
++    opened_by: 'receiver-a',
++    opened_at: '2026-12-25T01:00:00Z',
++    closed_by: null,
++    closed_at: null,
++  }, openObjects);
++
++  const closedObjects = makeOpenObjects();
++  const closedNote = recountSession({
++    warehouse_id: 11,
++    delivery_note_no: 'DN-CLOSED',
++    session_id: CLOSED_ID,
++    status: 'CLOSED',
++    ship_nos: ['H-DONE'],
++    opened_by: 'receiver-a',
++    opened_at: '2026-12-24T23:00:00Z',
++    closed_by: 'receiver-b',
++    closed_at: '2026-12-25T03:00:00Z',
++  }, closedObjects);
++
++  return {
++    notes: [clone(newNote), clone(openNote), clone(closedNote)],
++    sessions: new Map([
++      [OPEN_ID, { session: clone(openNote), objects: clone(openObjects) }],
++      [CLOSED_ID, { session: clone(closedNote), objects: clone(closedObjects) }],
++    ]),
++    newObjects,
++  };
++}
++
++function syncNote(state, session) {
++  const index = state.notes.findIndex((note) => (
++    note.delivery_note_no === session.delivery_note_no
++  ));
++  if (index >= 0) state.notes[index] = clone(session);
++}
++
++function makeBackend(state = makeDefaultState()) {
++  const handler = async (options) => {
++    const url = urlOf(options);
++    const method = String(options.method || 'GET').toUpperCase();
++    if (url.pathname === NOTES_PATH && method === 'GET') {
++      const warehouseId = Number(url.searchParams.get('warehouse_id'));
++      const notes = state.notes.filter((note) => Number(note.warehouse_id) === warehouseId);
++      return {
++        warehouse_id: warehouseId,
++        delivery_notes: clone(notes),
++        total: notes.length,
++      };
++    }
++    if (url.pathname === SESSIONS_PATH && method === 'POST') {
++      const noteNo = String(options.data?.delivery_note_no || '').trim();
++      const noteIndex = state.notes.findIndex((note) => note.delivery_note_no === noteNo);
++      if (noteIndex < 0) {
++        throw requestError(404, 'prewarehouse_delivery_note_not_found', '该送货单不存在');
++      }
++      const note = state.notes[noteIndex];
++      if (note.status === 'CLOSED') {
++        throw requestError(409, 'prewarehouse_count_session_closed', '该送货单清点已结束');
++      }
++      if (note.status === 'OPEN' && note.session_id && state.sessions.has(note.session_id)) {
++        return { ...clone(state.sessions.get(note.session_id)), reason: 'already_open' };
++      }
++      const objects = makeNewObjects();
++      const session = recountSession({
++        ...clone(note),
++        session_id: NEW_ID,
++        status: 'OPEN',
++        opened_by: 'receiver-a',
++        opened_at: '2026-12-25T05:00:00Z',
++        closed_by: null,
++        closed_at: null,
++      }, objects);
++      state.sessions.set(NEW_ID, { session, objects });
++      state.notes[noteIndex] = clone(session);
++      return { ...clone({ session, objects }), reason: 'created' };
++    }
++    let match = url.pathname.match(
++      /^\/shipyard\/prewarehouse\/counting\/sessions\/([^/]+)\/registrations$/,
++    );
++    if (match && method === 'POST') {
++      const sessionId = decodeURIComponent(match[1]);
++      const item = state.sessions.get(sessionId);
++      if (!item) {
++        throw requestError(404, 'prewarehouse_count_session_not_found', '清点会话不存在');
++      }
++      if (item.session.status === 'CLOSED') {
++        throw requestError(409, 'prewarehouse_count_session_closed', '该送货单清点已结束');
++      }
++      const payload = options.data || {};
++      const object = item.objects.find((candidate) => (
++        candidate.object_type === payload.object_type
++        && candidate.object_id === payload.object_id
++      ));
++      if (!object) {
++        throw requestError(422, 'prewarehouse_count_registration_invalid', '对象不在会话中', {
++          diagnostics: [{ code: 'OBJECT_NOT_IN_SESSION', message: '对象不属于本会话' }],
++        });
++      }
++      if (object.registered) {
++        throw requestError(409, 'prewarehouse_count_already_registered', '该对象已登记');
++      }
++      if (!payload.actual_storage_location || !String(payload.actual_storage_location).trim()) {
++        throw requestError(422, 'prewarehouse_count_registration_invalid', '库位必填', {
++          diagnostics: [{ code: 'INVALID_ACTUAL_STORAGE_LOCATION', message: '库位无效' }],
++        });
++      }
++      const expected = object.lines.map((line) => line.line_id).sort();
++      const submitted = (payload.lines || []).map((line) => line.line_id).sort();
++      if (
++        expected.length !== submitted.length
++        || expected.some((lineId, index) => lineId !== submitted[index])
++      ) {
++        throw requestError(422, 'prewarehouse_count_registration_invalid', '行覆盖不正确', {
++          diagnostics: [
++            ...(expected.length > submitted.length ? [{ code: 'MISSING_LINE' }] : []),
++            ...(submitted.length > expected.length ? [{ code: 'UNEXPECTED_LINE' }] : []),
++          ],
++        });
++      }
++      object.registered = true;
++      object.registration = {
++        record_id: `rec-${object.object_id}`,
++        actual_storage_location: String(payload.actual_storage_location).trim(),
++        recorded_by: 'tester',
++        recorded_at: '2026-12-25T06:00:00Z',
++        lines: (payload.lines || []).map((line) => ({
++          line_id: line.line_id,
++          actual_quantity: String(line.actual_quantity),
++        })),
++      };
++      recountSession(item.session, item.objects);
++      syncNote(state, item.session);
++      return { ...clone(item), reason: 'registered' };
++    }
++    match = url.pathname.match(
++      /^\/shipyard\/prewarehouse\/counting\/sessions\/([^/]+)\/close$/,
++    );
++    if (match && method === 'POST') {
++      const sessionId = decodeURIComponent(match[1]);
++      const item = state.sessions.get(sessionId);
++      if (!item) {
++        throw requestError(404, 'prewarehouse_count_session_not_found', '清点会话不存在');
++      }
++      if (item.session.status === 'CLOSED') {
++        return { ...clone(item), reason: 'already_closed' };
++      }
++      item.session.status = 'CLOSED';
++      item.session.closed_by = 'tester';
++      item.session.closed_at = '2026-12-25T07:00:00Z';
++      syncNote(state, item.session);
++      return { ...clone(item), reason: 'closed' };
++    }
++    match = url.pathname.match(/^\/shipyard\/prewarehouse\/counting\/sessions\/([^/]+)$/);
++    if (match && method === 'GET') {
++      const sessionId = decodeURIComponent(match[1]);
++      const item = state.sessions.get(sessionId);
++      if (!item) {
++        throw requestError(404, 'prewarehouse_count_session_not_found', '清点会话不存在');
++      }
++      return clone(item);
++    }
++    throw new Error(`unexpected request ${method} ${options.path}`);
++  };
++  handler.state = state;
++  return handler;
++}
++
++function setupPage(handler, { session = ACCESS } = {}) {
++  const calls = [];
++  const savedSessions = [];
++  const navigations = [];
++  const modalCalls = [];
++  let currentSession = session;
++  let activeHandler = handler;
++  let modalResponder = { confirm: true };
++  let stopPullDownCount = 0;
++  installMock('utils/session.js', {
++    requireSession: () => currentSession,
++    saveSession: (next) => {
++      savedSessions.push(next);
++      currentSession = next;
++      return next;
++    },
++    clearSession: () => {},
++  });
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return activeHandler(options);
++    },
++  });
++  global.wx = {
++    navigateTo: (options) => navigations.push(options),
++    reLaunch: (options) => navigations.push(options),
++    showToast: () => {},
++    stopPullDownRefresh: () => {
++      stopPullDownCount += 1;
++    },
++    showModal: (options) => {
++      modalCalls.push(options);
++      const result = typeof modalResponder === 'function'
++        ? modalResponder(options)
++        : modalResponder;
++      if (result && typeof result.then === 'function') {
++        result.then((value) => options.success?.(value));
++        return;
++      }
++      if (result && typeof result === 'object' && Object.hasOwn(result, 'confirm')) {
++        options.success?.(result);
++        return;
++      }
++      options.success?.({ confirm: result !== false, cancel: result === false });
++    },
++    nextTick: (callback) => callback(),
++  };
++  const page = instantiate(loadPage('pages/prewarehouse-count/index.js'));
++  const onLoadResult = page.onLoad();
++  return {
++    page,
++    calls,
++    savedSessions,
++    navigations,
++    modalCalls,
++    onLoadResult,
++    setSession: (next) => {
++      currentSession = next;
++    },
++    setHandler: (next) => {
++      activeHandler = next;
++    },
++    setModalResponder: (next) => {
++      modalResponder = next;
++    },
++    stopPullDownCount: () => stopPullDownCount,
++  };
++}
++
++async function loadList(handler, options = {}) {
++  const context = setupPage(handler, options);
++  await context.page.onShow();
++  return context;
++}
++
++function eventFor(dataset, detail = {}) {
++  return { currentTarget: { dataset }, detail };
++}
++
++async function openNote(context, noteNo = 'DN-OPEN') {
++  await context.page.onDeliveryNoteTap(eventFor({ note: noteNo }));
++}
++
++async function selectUnregisteredForm(context) {
++  context.page.onKeywordInput(eventFor({}, { value: 'P-100' }));
++  context.page.onConfirmObjectSearch();
++  assert.equal(context.page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++}
++
++function fillDraft(context, { first = '3.50', second = '0.0000', location = ' A-01 ' } = {}) {
++  context.page.onLineQuantityInput(eventFor({ index: 0 }, { value: first }));
++  context.page.onLineQuantityInput(eventFor({ index: 1 }, { value: second }));
++  context.page.onFormLocationInput(eventFor({}, { value: location }));
++}
++
++function isRegistrationCall(options) {
++  return String(options.method || 'GET').toUpperCase() === 'POST'
++    && /\/counting\/sessions\/[^/]+\/registrations$/.test(urlOf(options).pathname);
++}
++
++function isCloseCall(options) {
++  return String(options.method || 'GET').toUpperCase() === 'POST'
++    && /\/counting\/sessions\/[^/]+\/close$/.test(urlOf(options).pathname);
++}
++
++function isSessionGet(options) {
++  return String(options.method || 'GET').toUpperCase() === 'GET'
++    && /\/counting\/sessions\/[^/]+$/.test(urlOf(options).pathname);
++}
++
++function isListGet(options) {
++  return String(options.method || 'GET').toUpperCase() === 'GET'
++    && urlOf(options).pathname === NOTES_PATH;
++}
++
++test('count access requires warehouse, user, eligible write role and confirmed inbound page grant', () => {
++  for (const role of ['ADMIN', 'SHIPYARD_MANAGER', 'RECEIVER']) {
++    assert.equal(hasPrewarehouseCountAccess({
++      warehouseId: 11,
++      user: { role, allowed_pages: ['dashboard', 'inbound'] },
++    }), true, role);
++  }
++  for (const role of ['VIEWER', 'OUTBOUND', 'AUDITOR']) {
++    assert.equal(hasPrewarehouseCountAccess({
++      warehouseId: 11,
++      user: { role, allowed_pages: ['inbound'] },
++    }), false, role);
++  }
++  assert.equal(hasPrewarehouseCountAccess({
++    warehouseId: null,
++    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
++  }), false);
++  assert.equal(hasPrewarehouseCountAccess({
++    warehouseId: '   ',
++    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
++  }), false);
++  assert.equal(hasPrewarehouseCountAccess({
++    warehouseId: 11,
++    user: null,
++  }), false);
++  assert.equal(hasPrewarehouseCountAccess({
++    warehouseId: 11,
++    user: { role: 'RECEIVER' },
++  }), false);
++  assert.equal(hasPrewarehouseCountAccess({
++    warehouseId: 11,
++    user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
++  }), false);
++
++  const missing = { warehouseId: 11, user: { role: 'RECEIVER' } };
++  assert.equal(needsPrewarehouseCountPermission(missing), true);
++  assert.equal(needsPrewarehouseCountPermission({
++    ...missing,
++    user: { role: 'RECEIVER', allowed_pages: [] },
++  }), false);
++  assert.equal(needsPrewarehouseCountPermission({
++    warehouseId: null,
++    user: { role: 'RECEIVER' },
++  }), false);
++  assert.equal(prewarehouseCountAccessError({ warehouseId: null }), '请先选择仓库');
++  assert.equal(prewarehouseCountAccessError({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
++  }), '当前账号没有该作业权限');
++  assert.equal(prewarehouseCountAccessError(ACCESS), '');
++});
++
++test('counting paths are scoped to B148 counting endpoints and encode session ids', () => {
++  assert.equal(buildDeliveryNotesPath('11'), `${NOTES_PATH}?warehouse_id=11`);
++  assert.equal(buildDeliveryNotesPath('A B'), `${NOTES_PATH}?warehouse_id=A%20B`);
++  assert.equal(buildCreateSessionPath(), SESSIONS_PATH);
++  assert.equal(buildSessionPath('a/b'), `${SESSIONS_PATH}/a%2Fb`);
++  assert.equal(buildRegistrationPath('a/b'), `${SESSIONS_PATH}/a%2Fb/registrations`);
++  assert.equal(buildCloseSessionPath('a/b'), `${SESSIONS_PATH}/a%2Fb/close`);
++  for (const built of [
++    buildDeliveryNotesPath(11),
++    buildCreateSessionPath(),
++    buildSessionPath(OPEN_ID),
++    buildRegistrationPath(OPEN_ID),
++    buildCloseSessionPath(OPEN_ID),
++  ]) {
++    assert.equal(built.includes('checklists'), false);
++    assert.equal(built.includes('receipts'), false);
++    assert.equal(built.includes('in-stock'), false);
++    assert.equal(built.includes('pallet-groups'), false);
++  }
++});
++
++test('delivery note, session and object decoration preserves backend order, counts and readonly quantities', () => {
++  const state = makeDefaultState();
++  const note = decorateDeliveryNote(state.notes[2]);
++  assert.equal(note.status_label, '已结束');
++  assert.equal(note.status_class, 'status-closed');
++  assert.equal(note.ship_nos_text, 'H-DONE');
++  assert.equal(note.line_total, 8);
++  assert.equal(note.line_registered, 3);
++  assert.equal(note.line_unregistered, 5);
++  assert.equal(note.pallet_unregistered, 3);
++  assert.equal(note.pool_unregistered, 1);
++  assert.equal(note.closed_by_text, 'receiver-b');
++  assert.equal(note.closed_at_text, '12-25 11:00');
++
++  const parsed = decorateCountPayload({
++    session: state.sessions.get(OPEN_ID).session,
++    objects: state.sessions.get(OPEN_ID).objects,
++  });
++  assert.equal(parsed.session.is_open, true);
++  assert.equal(parsed.session.unregistered_total, 4);
++  assert.equal(parsed.session.registered_total, 2);
++  assert.deepEqual(
++    parsed.objects.map((object) => object.object_id),
++    ['obj-u1', 'obj-dup1', 'obj-dup2', 'obj-pool-u', 'obj-r', 'obj-pool-r'],
++  );
++  const unregistered = parsed.objects.find((object) => object.object_id === 'obj-u1');
++  assert.equal(unregistered.pallet_no_text, 'P-100');
++  assert.equal(unregistered.lines[0].listed_quantity_text, '4');
++  assert.deepEqual(unregistered.lines.map((line) => line.actual_quantity), ['', '']);
++  assert.deepEqual(unregistered.lines.map((line) => line.actual_quantity_text), ['—', '—']);
++  assert.equal(unregistered.registration, null);
++
++  const registered = parsed.objects.find((object) => object.object_id === 'obj-r');
++  assert.equal(registered.registration.actual_storage_location_text, '库位甲');
++  assert.equal(registered.registration.recorded_by_text, 'receiver-x');
++  assert.equal(registered.registration.recorded_at_text, '12-25 10:30');
++  assert.deepEqual(
++    registered.lines.map((line) => line.actual_quantity_text),
++    ['3.5', '0'],
++  );
++  assert.equal(registered.lines[1].drawing_no_text, '—');
++  assert.equal(registered.lines[1].unit_text, '—');
++
++  const pool = parsed.objects.find((object) => object.object_id === 'obj-pool-u');
++  assert.equal(pool.is_pool, true);
++  assert.equal(pool.object_type_label, '无托盘货池');
++  assert.equal(pool.pallet_no_text, '无托盘');
++  assert.equal(decorateDeliveryNote({ status: 'UNKNOWN', ship_nos: [] }).status_label, 'UNKNOWN');
++  assert.equal(decorateCountObject({}).key, 'PALLET_GROUP:');
++});
++
++test('pallet lookup is exact and keyword filtering covers all required fields case-insensitively', () => {
++  const { objects } = decorateCountPayload({
++    session: makeDefaultState().sessions.get(OPEN_ID).session,
++    objects: makeDefaultState().sessions.get(OPEN_ID).objects,
++  });
++  assert.deepEqual(exactPalletMatches(objects, '  P-100  ').map((item) => item.object_id), ['obj-u1']);
++  assert.deepEqual(exactPalletMatches(objects, 'p-100'), []);
++  assert.deepEqual(exactPalletMatches(objects, 'P-DUP').map((item) => item.object_id), ['obj-dup1', 'obj-dup2']);
++  assert.deepEqual(exactPalletMatches(objects, 'R-300').map((item) => item.object_id), ['obj-r']);
++  assert.deepEqual(exactPalletMatches(objects, ''), []);
++  assert.deepEqual(exactPalletMatches(objects, '散件甲'), []);
++
++  assert.deepEqual(filterObjectsByKeyword(objects, 'h-open').length, 6);
++  assert.deepEqual(filterObjectsByKeyword(objects, 'p-100').map((item) => item.object_id), ['obj-u1']);
++  assert.deepEqual(filterObjectsByKeyword(objects, '甲法兰').map((item) => item.object_id), ['obj-u1']);
++  assert.deepEqual(filterObjectsByKeyword(objects, 'dn100').map((item) => item.object_id), ['obj-u1']);
++  assert.deepEqual(filterObjectsByKeyword(objects, '辅材').map((item) => item.object_id), ['obj-r']);
++  assert.deepEqual(filterObjectsByKeyword(objects, 'dwg-a1').map((item) => item.object_id), ['obj-u1']);
++  assert.deepEqual(filterObjectsByKeyword(objects, 'dwg-p').map((item) => item.object_id), ['obj-pool-u', 'obj-pool-r']);
++  assert.deepEqual(filterObjectsByKeyword(objects, '散件规格').map((item) => item.object_id), ['obj-pool-u']);
++  assert.deepEqual(filterObjectsByKeyword(objects, 'missing-keyword'), []);
++
++  const unregistered = visibleObjectsForTab(objects, 'unregistered', '');
++  assert.deepEqual(unregistered.map((item) => item.object_id), ['obj-u1', 'obj-dup1', 'obj-dup2', 'obj-pool-u']);
++  assert.deepEqual(
++    visibleObjectsForTab(objects, 'registered', 'h-open').map((item) => item.object_id),
++    ['obj-r', 'obj-pool-r'],
++  );
++  assert.deepEqual(
++    visibleObjectsForTab(objects, 'unregistered', 'dwg-r1'),
++    [],
++  );
++  const grouped = groupVisibleObjects(unregistered);
++  assert.deepEqual(grouped.palletObjects.map((item) => item.object_id), ['obj-u1', 'obj-dup1', 'obj-dup2']);
++  assert.deepEqual(grouped.poolObjects.map((item) => item.object_id), ['obj-pool-u']);
++});
++
++test('registration validation accepts zero and numeric limits and rejects bad values and locations', () => {
++  for (const value of ['0', '0.0000', '3.5', '.5', '1.', '+1', ' 2.50 ']) {
++    assert.equal(isValidActualQuantity(value), true, value);
++  }
++  assert.equal(isValidActualQuantity('99999999999999.9999'), true);
++  assert.equal(isValidActualQuantity('00099999999999999.9999'), true);
++  for (const value of [
++    '', '   ', '-1', '-0.1', 'abc', 'NaN', 'Infinity', '1e3',
++    '1.00000', '0.00001', '100000000000000', '100000000000000.0000',
++    '99999999999999.99990', '1,000', '1 2', null, undefined,
++  ]) {
++    assert.equal(isValidActualQuantity(value), false, String(value));
++  }
++
++  const good = validateRegistrationForm([
++    { actual_quantity: '0' },
++    { actual_quantity: '99999999999999.9999' },
++  ], '  A-01  ');
++  assert.deepEqual(good, { ok: true, errors: [] });
++  assert.equal(validateRegistrationForm([
++    { actual_quantity: '0' },
++  ], 'x'.repeat(255)).ok, true);
++
++  const bad = validateRegistrationForm([
++    { actual_quantity: '' },
++    { actual_quantity: '1.00000' },
++  ], '   ');
++  assert.equal(bad.ok, false);
++  assert.deepEqual(bad.errors.map((error) => error.field), [
++    'actual_storage_location', 'actual_quantity', 'actual_quantity',
++  ]);
++  assert.equal(bad.errors[0].message, '请填写实际库位');
++  assert.match(bad.errors[1].message, /第 1 行请填写实际数量/);
++  assert.match(bad.errors[2].message, /第 2 行.*最多 4 位小数/);
++  assert.equal(validateRegistrationForm([], 'A-01').errors[0].field, 'lines');
++  const long = validateRegistrationForm([{ actual_quantity: '0' }], 'x'.repeat(256));
++  assert.equal(long.errors[0].message, '实际库位最多 255 个字符');
++});
++
++test('registration payload covers every line and close text carries backend counts', () => {
++  const object = decorateCountObject(makeOpenObjects()[0]);
++  const payload = buildRegistrationPayload({
++    ...object,
++    lines: [
++      { ...object.lines[0], actual_quantity: ' 3.50 ' },
++      { ...object.lines[1], actual_quantity: '＋０' },
++    ],
++  }, '  A-01  ');
++  assert.deepEqual(payload, {
++    object_type: 'PALLET_GROUP',
++    object_id: 'obj-u1',
++    actual_storage_location: 'A-01',
++    lines: [
++      { line_id: 'line-u1-a', actual_quantity: '3.50' },
++      { line_id: 'line-u1-b', actual_quantity: '0' },
++    ],
++  });
++  assert.equal(payload.lines.length, 2);
++
++  const session = decorateCountPayload({
++    session: makeDefaultState().sessions.get(OPEN_ID).session,
++    objects: [],
++  }).session;
++  const text = closeConfirmText(session);
++  assert.match(text, /未登记托盘 3 托/);
++  assert.match(text, /无托盘货池 1 池/);
++  assert.match(text, /未登记行 5 行/);
++  assert.match(text, /结束后不能再登记/);
++  assert.match(text, /确认结束/);
++});
++
++test('count errors stay local and readable while summarizing diagnostics', () => {
++  const invalid = requestError(422, 'prewarehouse_count_registration_invalid', 'RAW_BACKEND_MESSAGE', {
++    diagnostics: [
++      { code: 'INVALID_ACTUAL_QUANTITY', message: 'RAW_DIAGNOSTIC' },
++      { code: 'MISSING_LINE', message: 'RAW_DIAGNOSTIC_2' },
++      { code: 'INVALID_ACTUAL_STORAGE_LOCATION' },
++    ],
++  });
++  const invalidText = describeCountError(invalid);
++  assert.match(invalidText, /登记数据未通过校验/);
++  assert.match(invalidText, /实际数量/);
++  assert.match(invalidText, /有物资行未填写/);
++  assert.equal(invalidText.includes('RAW_BACKEND_MESSAGE'), false);
++  assert.equal(invalidText.includes('RAW_DIAGNOSTIC'), false);
++  assert.equal(describeCountError(requestError(403, 'role_forbidden')), '当前账号没有该仓库的清点权限');
++  assert.equal(describeCountError(requestError(404, 'x')), '记录不存在，请刷新清单后重试');
++  assert.equal(describeCountError(requestError(409, 'prewarehouse_count_session_closed')), '该送货单清点已结束，不能继续登记或重新打开');
++  assert.equal(describeCountError(requestError(409, 'prewarehouse_count_already_registered')), '该对象已登记，不能重复登记');
++  assert.equal(describeCountError(requestError(409, 'other_code')), '会话状态已变化，请重新加载当前送货单后重试');
++  assert.equal(describeCountError(networkError()), '网络连接失败，请检查网络后重试');
++  assert.equal(describeCountError(requestError(503, 'x')), '服务暂时不可用，请稍后重试');
++  assert.equal(describeCountError(new Error('secret stack'), '兜底'), '兜底');
++  assert.equal(describeCountError({ statusCode: 500, message: 'secret stack' }), '服务暂时不可用，请稍后重试');
++  assert.equal(describeCountError({
++    statusCode: 422,
++    response: { data: { error: 'prewarehouse_count_registration_invalid', diagnostics: [] } },
++  }), '登记数据未通过校验，请核对全部实际数量和实际库位后重新提交');
++});
++
++test('error classifiers and draft merging are narrow', () => {
++  assert.equal(isAlreadyRegisteredError(requestError(409, 'prewarehouse_count_already_registered')), true);
++  assert.equal(isSessionClosedError(requestError(409, 'prewarehouse_count_session_closed')), true);
++  assert.equal(isCountConflictError(requestError(409, 'x')), true);
++  assert.equal(isCountConflictError(requestError(422, 'x')), false);
++  assert.deepEqual(exactPalletMatches([], 'P'), []);
++
++  const fresh = decorateCountObject(makeOpenObjects()[0]);
++  const draft = {
++    ...fresh,
++    lines: fresh.lines.map((line, index) => ({
++      ...line,
++      actual_quantity: index === 0 ? '9.90' : '0',
++      error: index === 0 ? 'old error' : '',
++    })),
++  };
++  const merged = mergeDraftIntoObject(fresh, draft);
++  assert.deepEqual(merged.lines.map((line) => line.actual_quantity), ['9.90', '0']);
++  assert.equal(merged.lines[0].error, 'old error');
++  assert.equal(fresh.lines[0].actual_quantity, '');
++  const registeredFresh = { ...fresh, registered: true };
++  assert.equal(mergeDraftIntoObject(registeredFresh, draft), registeredFresh);
++});
++
++test('no warehouse and confirmed-no-permission page states send no business reads', async () => {
++  const backend = makeBackend();
++  const noWarehouse = setupPage(backend, {
++    session: { warehouseId: null, user: { role: 'RECEIVER', allowed_pages: ['inbound'] } },
++  });
++  assert.equal(noWarehouse.page.data.canUse, false);
++  assert.equal(noWarehouse.page.data.accessError, '请先选择仓库');
++  await noWarehouse.page.onShow();
++  assert.equal(noWarehouse.calls.length, 0);
++
++  for (const user of [
++    { role: 'VIEWER', allowed_pages: ['inbound'] },
++    { role: 'OUTBOUND', allowed_pages: ['inbound'] },
++    { role: 'RECEIVER', allowed_pages: ['dashboard'] },
++    null,
++  ]) {
++    const context = setupPage(backend, {
++      session: { warehouseId: 11, user },
++    });
++    assert.equal(context.page.data.canUse, false);
++    await context.page.onShow();
++    assert.equal(context.page.data.accessError, '当前账号没有该作业权限');
++    assert.equal(context.calls.length, 0);
++    assert.equal(context.calls.some(isListGet), false);
++  }
++});
++
++test('missing allowed_pages asks /auth/me and sends no counting read before confirmation', async () => {
++  const auth = deferred();
++  const backend = makeBackend();
++  const context = setupPage((options) => (
++    options.path === '/auth/me' ? auth.promise : backend(options)
++  ), {
++    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
++  });
++  assert.equal(context.page.data.permissionLoading, true);
++  assert.deepEqual(context.calls.map((options) => options.path), ['/auth/me']);
++  await context.page.onShow();
++  assert.deepEqual(context.calls.map((options) => options.path), ['/auth/me']);
++  assert.equal(context.page.data.canUse, false);
++  assert.equal(context.page.data.deliveryNotes.length, 0);
++
++  auth.resolve({ allowed_pages: ['dashboard', 'inbound'] });
++  await context.onLoadResult;
++  assert.equal(context.savedSessions.length, 1);
++  assert.deepEqual(context.savedSessions[0].user.allowed_pages, ['dashboard', 'inbound']);
++  assert.equal(context.page.data.canUse, true);
++  assert.equal(context.page.data.permissionLoading, false);
++  assert.equal(context.page.data.accessError, '');
++  assert.equal(context.page.data.deliveryNotes.length, 3);
++  assert.equal(context.calls.every((options) => (
++    options.path === '/auth/me' || options.path.startsWith('/shipyard/prewarehouse/counting/')
++  )), true);
++});
++
++test('permission denial and failure expose explicit retry without business reads', async () => {
++  const backend = makeBackend();
++  const denied = setupPage((options) => (
++    options.path === '/auth/me' ? { allowed_pages: ['dashboard'] } : backend(options)
++  ), {
++    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
++  });
++  await denied.onLoadResult;
++  assert.equal(denied.page.data.canUse, false);
++  assert.equal(denied.page.data.accessError, '当前账号没有该作业权限');
++  assert.equal(denied.page.data.permissionRetryable, false);
++  assert.equal(denied.calls.every((options) => options.path === '/auth/me'), true);
++
++  let phase = 'network';
++  const retrying = setupPage((options) => {
++    if (options.path !== '/auth/me') return backend(options);
++    if (phase === 'network') throw networkError();
++    if (phase === '403') throw requestError(403, 'forbidden');
++    return { allowed_pages: ['dashboard', 'inbound'] };
++  }, {
++    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
++  });
++  await retrying.onLoadResult;
++  assert.equal(retrying.page.data.accessError, '无法确认当前账号的作业权限，请重试');
++  assert.equal(retrying.page.data.permissionRetryable, true);
++  assert.equal(retrying.page.data.deliveryNotes.length, 0);
++  assert.equal(retrying.calls.every((options) => options.path === '/auth/me'), true);
++
++  phase = '403';
++  await retrying.page.onRetryPermission();
++  assert.equal(retrying.page.data.accessError, '当前账号没有该作业权限');
++  assert.equal(retrying.page.data.permissionRetryable, true);
++  assert.equal(retrying.page.data.canUse, false);
++  assert.equal(retrying.calls.every((options) => options.path === '/auth/me'), true);
++
++  phase = 'ok';
++  await retrying.page.onRetryPermission();
++  assert.equal(retrying.page.data.canUse, true);
++  assert.equal(retrying.page.data.accessError, '');
++  assert.equal(retrying.page.data.permissionLoading, false);
++  assert.equal(retrying.page.data.deliveryNotes.length, 3);
++  assert.equal(retrying.calls.some(isListGet), true);
++});
++
++test('list loading, empty and error states are distinct and error can retry', async () => {
++  const first = deferred();
++  let attempt = 0;
++  const handler = (options) => {
++    if (!isListGet(options)) throw new Error('unexpected call');
++    attempt += 1;
++    if (attempt === 1) return first.promise;
++    if (attempt === 2) throw networkError();
++    return { warehouse_id: 11, delivery_notes: [], total: 0 };
++  };
++  const context = setupPage(handler);
++  const pending = context.page.onShow();
++  assert.equal(context.page.data.listLoading, true);
++  assert.equal(context.page.data.deliveryNotes.length, 0);
++  first.resolve({ warehouse_id: 11, delivery_notes: [], total: 0 });
++  await pending;
++  assert.equal(context.page.data.listLoading, false);
++  assert.deepEqual(context.page.data.deliveryNotes, []);
++  assert.equal(context.page.data.listError, '');
++
++  const failed = setupPage(handler);
++  await failed.page.onShow();
++  assert.equal(failed.page.data.listLoading, false);
++  assert.equal(failed.page.data.deliveryNotes.length, 0);
++  assert.equal(failed.page.data.listError, '网络连接失败，请检查网络后重试');
++  await failed.page.onRetryList();
++  assert.equal(failed.page.data.listError, '');
++  assert.equal(failed.page.data.listLoading, false);
++  assert.equal(failed.page.data.listTotal, 0);
++  assert.equal(attempt, 3);
++});
++
++test('initial list uses only delivery-notes and shows stable backend note fields', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  assert.equal(context.calls.length, 1);
++  assert.equal(isListGet(context.calls[0]), true);
++  assert.equal(
++    context.calls[0].path,
++    '/shipyard/prewarehouse/counting/delivery-notes?warehouse_id=11',
++  );
++  assert.equal(context.page.data.listLoading, false);
++  assert.equal(context.page.data.listError, '');
++  assert.equal(context.page.data.listTotal, 3);
++  const notes = context.page.data.deliveryNotes;
++  assert.deepEqual(notes.map((note) => note.delivery_note_no), ['DN-NEW', 'DN-OPEN', 'DN-CLOSED']);
++  assert.deepEqual(notes.map((note) => note.status_label), ['未开始', '登记中', '已结束']);
++  assert.equal(notes[0].ship_nos_text, 'H-NEW、H-NEW-2');
++  assert.equal(notes[1].pallet_unregistered, 3);
++  assert.equal(notes[1].pool_unregistered, 1);
++  assert.equal(notes[1].line_registered, 3);
++  assert.equal(notes[1].line_total, 8);
++  assert.equal(notes[2].closed_by_text, 'receiver-b');
++});
++
++test('NOT_STARTED opens with POST sessions and a second tap is locked out', async () => {
++  const backend = makeBackend();
++  const gate = deferred();
++  let opens = 0;
++  const context = await loadList(async (options) => {
++    if (options.path === SESSIONS_PATH && options.method === 'POST') {
++      opens += 1;
++      await gate.promise;
++    }
++    return backend(options);
++  });
++  const first = context.page.onDeliveryNoteTap(eventFor({ note: 'DN-NEW' }));
++  assert.equal(context.page.data.opening, true);
++  assert.equal(context.page.data.openingDeliveryNoteNo, 'DN-NEW');
++  const second = context.page.onDeliveryNoteTap(eventFor({ note: 'DN-NEW' }));
++  await second;
++  assert.equal(opens, 1);
++  assert.equal(context.page.data.opening, true);
++  gate.resolve();
++  await first;
++  assert.equal(context.page.data.opening, false);
++  assert.equal(context.page.data.activeDeliveryNoteNo, 'DN-NEW');
++  assert.equal(context.page.data.activeSessionId, NEW_ID);
++  assert.equal(context.page.data.activeTab, 'unregistered');
++  assert.equal(context.page.data.keyword, '');
++  assert.equal(context.page.data.countSession.is_open, true);
++  assert.equal(context.page.data.countSession.pallet_total, 2);
++  assert.equal(context.page.data.countSession.pool_total, 1);
++  assert.equal(context.page.data.objects.length, 3);
++  assert.equal(opens, 1, 'second tap was a no-op and did not reach POST');
++
++  const post = context.calls.find((options) => options.path === SESSIONS_PATH && options.method === 'POST');
++  assert.deepEqual(post.data, { warehouse_id: 11, delivery_note_no: 'DN-NEW' });
++  assert.equal(context.calls.filter((options) => options.path === SESSIONS_PATH).length, 1);
++  assert.equal(context.calls.some((options) => options.path.includes('receipts')), false);
++});
++
++test('OPEN and CLOSED cards load GET session details without POST and restore tabs', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context, 'DN-OPEN');
++  assert.equal(context.calls.filter((options) => options.path === SESSIONS_PATH).length, 0);
++  assert.equal(context.calls.filter(isSessionGet).length, 1);
++  assert.equal(context.calls.at(-1).path, buildSessionPath(OPEN_ID));
++  assert.equal(context.page.data.activeTab, 'unregistered');
++  assert.equal(context.page.data.countSession.is_open, true);
++
++  const back = await context.page.onBackToList();
++  assert.equal(back, undefined);
++  assert.equal(context.page.data.activeSessionId, '');
++  assert.equal(context.page.data.countSession, null);
++  assert.equal(context.calls.filter(isListGet).length, 2);
++
++  await openNote(context, 'DN-CLOSED');
++  assert.equal(context.page.data.activeSessionId, CLOSED_ID);
++  assert.equal(context.page.data.countSession.is_open, false);
++  assert.equal(context.page.data.countSession.is_closed, true);
++  assert.equal(context.page.data.countSession.closed_by_text, 'receiver-b');
++  assert.equal(context.page.data.activeTab, 'unregistered');
++  assert.equal(context.calls.filter((options) => options.path === SESSIONS_PATH).length, 0);
++});
++
++test('open 409 reloads the list to correct the note and retry then reads the readonly detail', async () => {
++  const backend = makeBackend();
++  let listCalls = 0;
++  const context = await loadList(async (options) => {
++    if (isListGet(options)) {
++      listCalls += 1;
++      if (listCalls === 2) {
++        const note = backend.state.notes.find((item) => item.delivery_note_no === 'DN-NEW');
++        note.status = 'CLOSED';
++        note.session_id = CLOSED_ID;
++        note.closed_by = 'receiver-b';
++        note.closed_at = '2026-12-25T03:00:00Z';
++      }
++      return backend(options);
++    }
++    if (options.path === SESSIONS_PATH && options.method === 'POST') {
++      throw requestError(409, 'prewarehouse_count_session_closed', 'RAW');
++    }
++    return backend(options);
++  });
++  await openNote(context, 'DN-NEW');
++  assert.equal(context.page.data.opening, false);
++  assert.equal(context.page.data.activeSessionId, '');
++  assert.equal(context.page.data.openError, '该送货单清点已结束，不能继续登记或重新打开');
++  assert.equal(context.page.data.openRetryNoteNo, 'DN-NEW');
++  assert.equal(listCalls, 2);
++  assert.equal(context.page.data.listError, '');
++  assert.equal(
++    context.page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-NEW').status_label,
++    '已结束',
++  );
++
++  await context.page.onRetryOpen();
++  assert.equal(context.page.data.openError, '');
++  assert.equal(context.page.data.activeSessionId, CLOSED_ID);
++  assert.equal(context.page.data.countSession.is_closed, true);
++  assert.equal(context.calls.filter((options) => options.path === SESSIONS_PATH).length, 1);
++});
++
++test('open failures show local errors and remain retryable for 403 and network', async () => {
++  const backend = makeBackend();
++  let fail = true;
++  const context = await loadList(async (options) => {
++    if (options.path === SESSIONS_PATH && options.method === 'POST' && fail) {
++      throw requestError(403, 'role_forbidden', 'RAW_STACK');
++    }
++    return backend(options);
++  });
++  await openNote(context, 'DN-NEW');
++  assert.equal(context.page.data.openError, '当前账号没有该仓库的清点权限');
++  assert.equal(context.page.data.openError.includes('RAW_STACK'), false);
++  assert.equal(context.page.data.activeSessionId, '');
++  assert.equal(context.page.data.deliveryNotes.length, 3);
++
++  fail = false;
++  await context.page.onRetryOpen();
++  assert.equal(context.page.data.openError, '');
++  assert.equal(context.page.data.activeSessionId, NEW_ID);
++
++  const back = await context.page.onBackToList();
++  assert.equal(back, undefined);
++  let network = true;
++  const backend2 = makeBackend();
++  const context2 = await loadList(async (options) => {
++    if (options.path === SESSIONS_PATH && options.method === 'POST' && network) {
++      throw networkError();
++    }
++    return backend2(options);
++  });
++  await openNote(context2, 'DN-NEW');
++  assert.equal(context2.page.data.openError, '网络连接失败，请检查网络后重试');
++  assert.equal(context2.page.data.opening, false);
++  assert.equal(context2.page.data.deliveryNotes.length, 3);
++  network = false;
++  await context2.page.onRetryOpen();
++  assert.equal(context2.page.data.activeSessionId, NEW_ID);
++});
++
++test('workbench defaults to unregistered using backend counts and tabs keep the keyword', async () => {
++  const backend = makeBackend();
++  const context = await loadList(async (options) => {
++    const data = await backend(options);
++    if (isSessionGet(options)) {
++      data.session.pallet_unregistered = 99;
++    }
++    return data;
++  });
++  await openNote(context, 'DN-OPEN');
++  const { page } = context;
++  assert.equal(page.data.activeTab, 'unregistered');
++  assert.equal(page.data.countSession.unregistered_total, 100);
++  assert.equal(page.data.visibleObjects.length, 4);
++  assert.deepEqual(
++    page.data.visibleObjects.map((object) => object.object_id),
++    ['obj-u1', 'obj-dup1', 'obj-dup2', 'obj-pool-u'],
++  );
++  assert.deepEqual(page.data.displayGroups.map((group) => group.title), ['托盘对象', '无托盘货']);
++  assert.equal(page.data.displayGroups[0].items.length, 3);
++  assert.equal(page.data.displayGroups[1].items.length, 1);
++
++  page.onKeywordInput(eventFor({}, { value: 'h-open' }));
++  assert.equal(page.data.visibleObjects.length, 4);
++  page.onTabTap(eventFor({ tab: 'registered' }));
++  assert.equal(page.data.activeTab, 'registered');
++  assert.equal(page.data.keyword, 'h-open');
++  assert.deepEqual(
++    page.data.visibleObjects.map((object) => object.object_id),
++    ['obj-r', 'obj-pool-r'],
++  );
++  page.onTabTap(eventFor({ tab: 'unregistered' }));
++  assert.equal(page.data.keyword, 'h-open');
++  assert.equal(page.data.visibleObjects.length, 4);
++  page.onClearKeyword();
++  assert.equal(page.data.keyword, '');
++  assert.equal(page.data.visibleObjects.length, 4);
++});
++
++test('pallet confirmation routes unique, registered, duplicate and missing values correctly', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  const { page } = context;
++  const callsBefore = context.calls.length;
++
++  page.onKeywordInput(eventFor({}, { value: '  P-100  ' }));
++  page.onConfirmObjectSearch();
++  assert.equal(page.data.keyword, 'P-100');
++  assert.equal(page.data.activeTab, 'unregistered');
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.equal(page.data.selectedObject.registered, false);
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity), ['', '']);
++  assert.equal(page.data.formLocation, '');
++  assert.equal(context.calls.length, callsBefore);
++
++  page.onKeywordInput(eventFor({}, { value: ' R-300 ' }));
++  page.onConfirmObjectSearch();
++  assert.equal(page.data.keyword, 'R-300');
++  assert.equal(page.data.activeTab, 'registered');
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-r');
++  assert.equal(page.data.selectedObject.registered, true);
++  assert.deepEqual(
++    page.data.selectedObject.lines.map((line) => line.actual_quantity_text),
++    ['3.5', '0'],
++  );
++  assert.equal(page.data.selectedObject.registration.actual_storage_location_text, '库位甲');
++  assert.equal(context.calls.length, callsBefore);
++
++  page.onTabTap(eventFor({ tab: 'unregistered' }));
++  page.onKeywordInput(eventFor({}, { value: ' P-DUP ' }));
++  page.onConfirmObjectSearch();
++  assert.equal(page.data.selectedObject, null);
++  assert.equal(page.data.keyword, 'P-DUP');
++  assert.deepEqual(
++    page.data.visibleObjects.map((object) => object.object_id),
++    ['obj-dup1', 'obj-dup2'],
++  );
++  assert.equal(page.data.activeTab, 'unregistered');
++
++  page.onKeywordInput(eventFor({}, { value: ' P-NOPE ' }));
++  page.onConfirmObjectSearch();
++  assert.equal(page.data.selectedObject, null);
++  assert.equal(page.data.keyword, 'P-NOPE');
++  assert.equal(page.data.visibleObjects.length, 0);
++  assert.equal(context.calls.length, callsBefore);
++});
++
++test('keyword filtering is case-insensitive across ship, pallet, object and line fields', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  const { page } = context;
++  const cases = [
++    ['h-open', 4],
++    ['p-100', 1],
++    ['甲法兰', 1],
++    ['dn100', 1],
++    ['dwg-a1', 1],
++    ['散件规格', 1],
++    ['dwg-p', 1],
++    ['nothing-here', 0],
++  ];
++  for (const [query, count] of cases) {
++    page.onKeywordInput(eventFor({}, { value: query }));
++    assert.equal(page.data.visibleObjects.length, count, query);
++  }
++  page.onTabTap(eventFor({ tab: 'registered' }));
++  page.onKeywordInput(eventFor({}, { value: '辅材' }));
++  assert.deepEqual(page.data.visibleObjects.map((object) => object.object_id), ['obj-r']);
++  page.onKeywordInput(eventFor({}, { value: 'dwg-pr' }));
++  assert.deepEqual(page.data.visibleObjects.map((object) => object.object_id), ['obj-pool-r']);
++});
++
++test('pools have no pallet shortcut and require an extra card tap; closed objects stay readonly', async () => {
++  const backend = makeBackend();
++  const list = await loadList(backend);
++  await openNote(list);
++  let { page } = list;
++  page.onKeywordInput(eventFor({}, { value: '散件甲' }));
++  page.onConfirmObjectSearch();
++  assert.equal(page.data.selectedObjectKey, '');
++  assert.deepEqual(page.data.visibleObjects.map((object) => object.object_id), ['obj-pool-u']);
++  page.onObjectTap(eventFor({ key: 'POOL:obj-pool-u' }));
++  assert.equal(page.data.selectedObjectKey, 'POOL:obj-pool-u');
++  assert.equal(page.data.activeTab, 'unregistered');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity), ['']);
++  assert.equal(page.data.countSession.is_open, true);
++
++  await page.onBackToList();
++  await openNote(list, 'DN-CLOSED');
++  page = list.page;
++  page.onKeywordInput(eventFor({}, { value: ' P-100 ' }));
++  page.onConfirmObjectSearch();
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.equal(page.data.countSession.is_closed, true);
++  assert.equal(page.data.selectedObject.registered, false);
++  const callsBefore = list.calls.length;
++  page.onLineQuantityInput(eventFor({ index: 0 }, { value: '8' }));
++  page.onFormLocationInput(eventFor({}, { value: '库位甲' }));
++  await page.submitRegistration();
++  await page.onCloseSession();
++  assert.equal(page.data.selectedObject.lines[0].actual_quantity, '');
++  assert.equal(page.data.formLocation, '');
++  assert.equal(list.calls.length, callsBefore);
++  assert.equal(list.modalCalls.length, 0);
++});
++
++test('card selection opens a blank form, card selection is read-only when registered, and cancel posts nothing', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  const { page } = context;
++  const callsBefore = context.calls.length;
++  page.onObjectTap(eventFor({ key: 'PALLET_GROUP:obj-u1' }));
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity), ['', '']);
++  assert.equal(page.data.selectedObject.lines[0].listed_quantity_text, '4');
++  assert.equal(page.data.selectedObject.lines[0].drawing_no_text, 'DWG-A1');
++  fillDraft(context, { first: '7', second: '8', location: 'A-01' });
++  page.onCancelSelection();
++  assert.equal(page.data.selectedObject, null);
++  assert.equal(page.data.selectedObjectKey, '');
++  assert.equal(page.data.formLocation, '');
++  assert.equal(page.data.formError, '');
++  assert.equal(context.calls.length, callsBefore);
++  page.onObjectTap(eventFor({ key: 'PALLET_GROUP:obj-r' }));
++  page.onLineQuantityInput(eventFor({ index: 0 }, { value: '999' }));
++  page.onFormLocationInput(eventFor({}, { value: '修改' }));
++  await page.submitRegistration();
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-r');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity_text), ['3.5', '0']);
++  assert.equal(context.calls.length, callsBefore);
++});
++
++test('validation marks missing and invalid values locally and sends no POST', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  const callsBefore = context.calls.length;
++  await context.page.submitRegistration();
++  const page = context.page;
++  assert.equal(context.calls.length, callsBefore);
++  assert.equal(page.data.locationError, '请填写实际库位');
++  assert.equal(page.data.formError, '请修正表单中标出的问题');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.error), [
++    '第 1 行请填写实际数量',
++    '第 2 行请填写实际数量',
++  ]);
++  assert.equal(page.data.submitting, false);
++
++  page.onLineQuantityInput(eventFor({ index: 0 }, { value: '1.00000' }));
++  page.onLineQuantityInput(eventFor({ index: 1 }, { value: '0' }));
++  page.onFormLocationInput(eventFor({}, { value: 'X'.repeat(256) }));
++  await page.submitRegistration();
++  assert.equal(context.calls.length, callsBefore);
++  assert.equal(page.data.locationError, '实际库位最多 255 个字符');
++  assert.match(page.data.selectedObject.lines[0].error, /第 1 行实际数量须为不超过/);
++  assert.equal(page.data.selectedObject.lines[1].error, '');
++  assert.equal(page.data.selectedObject.lines[0].actual_quantity, '1.00000');
++  assert.equal(page.data.selectedObject.lines[1].actual_quantity, '0');
++  assert.equal(page.data.formLocation, 'X'.repeat(256));
++});
++
++test('successful registration covers all lines, locks duplicate submits and uses returned counts', async () => {
++  const backend = makeBackend();
++  const gate = deferred();
++  let registrationCalls = 0;
++  const context = await loadList(async (options) => {
++    if (isRegistrationCall(options)) {
++      registrationCalls += 1;
++      await gate.promise;
++    }
++    return backend(options);
++  });
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  fillDraft(context);
++  const first = context.page.submitRegistration();
++  assert.equal(context.page.data.submitting, true);
++  const second = context.page.submitRegistration();
++  await second;
++  assert.equal(registrationCalls, 1);
++  assert.equal(context.page.data.selectedObject.registered, false);
++  assert.equal(context.page.data.formLocation, ' A-01 ');
++
++  gate.resolve();
++  await first;
++  const page = context.page;
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.activeTab, 'unregistered');
++  assert.equal(page.data.keyword, '');
++  assert.equal(page.data.keywordFocus, true);
++  assert.equal(page.data.selectedObjectKey, '');
++  assert.equal(page.data.selectedObject, null);
++  assert.equal(page.data.formLocation, '');
++  assert.equal(page.data.formError, '');
++  assert.equal(page.data.submitError, '');
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(page.data.countSession.pallet_registered, 2);
++  assert.equal(page.data.countSession.pallet_unregistered, 2);
++  assert.equal(page.data.countSession.line_registered, 5);
++  assert.equal(page.data.countSession.line_unregistered, 3);
++  assert.equal(page.data.objects.find((object) => object.object_id === 'obj-u1').registered, true);
++  assert.equal(page.data.visibleObjects.some((object) => object.object_id === 'obj-u1'), false);
++  assert.equal(registrationCalls, 1);
++
++  const post = context.calls.find(isRegistrationCall);
++  assert.equal(post.path, buildRegistrationPath(OPEN_ID));
++  assert.deepEqual(post.data, {
++    object_type: 'PALLET_GROUP',
++    object_id: 'obj-u1',
++    actual_storage_location: 'A-01',
++    lines: [
++      { line_id: 'line-u1-a', actual_quantity: '3.50' },
++      { line_id: 'line-u1-b', actual_quantity: '0.0000' },
++    ],
++  });
++});
++
++test('422 and network failures preserve the selected draft with local messages and no resync', async () => {
++  const backend = makeBackend();
++  let attempt = 0;
++  const context = await loadList(async (options) => {
++    if (isRegistrationCall(options)) {
++      attempt += 1;
++      if (attempt === 1) {
++        throw requestError(422, 'prewarehouse_count_registration_invalid', 'RAW_STACK', {
++          diagnostics: [{ code: 'INVALID_ACTUAL_QUANTITY', message: 'RAW_DETAIL' }],
++        });
++      }
++      if (attempt === 2) throw networkError();
++    }
++    return backend(options);
++  });
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  fillDraft(context);
++  const callsBefore = context.calls.length;
++  await context.page.submitRegistration();
++  assert.equal(context.page.data.submitting, false);
++  assert.equal(context.page.data.submitError, '登记数据未通过校验：实际数量须为不超过上限的非负数，最多 4 位小数');
++  assert.equal(context.page.data.submitError.includes('RAW_STACK'), false);
++  assert.equal(context.page.data.submitError.includes('RAW_DETAIL'), false);
++  assert.equal(context.page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.deepEqual(context.page.data.selectedObject.lines.map((line) => line.actual_quantity), ['3.50', '0.0000']);
++  assert.equal(context.page.data.formLocation, ' A-01 ');
++  assert.equal(context.page.data.sessionStale, false);
++  assert.equal(context.calls.length, callsBefore + 1);
++  assert.equal(context.calls.slice(callsBefore).some(isSessionGet), false);
++
++  await context.page.submitRegistration();
++  assert.equal(context.page.data.submitError, '网络连接失败，请检查网络后重试');
++  assert.equal(context.page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.deepEqual(context.page.data.selectedObject.lines.map((line) => line.actual_quantity), ['3.50', '0.0000']);
++  assert.equal(context.page.data.formLocation, ' A-01 ');
++  assert.equal(context.page.data.sessionStale, false);
++  assert.equal(context.page.data.submitting, false);
++  assert.equal(context.calls.slice(callsBefore).some(isSessionGet), false);
++});
++
++test('409 already_registered resyncs to the readonly registered state and blocks blind retry', async () => {
++  const backend = makeBackend();
++  let first = true;
++  const context = await loadList(async (options) => {
++    if (isRegistrationCall(options) && first) {
++      first = false;
++      await backend(options);
++      throw requestError(409, 'prewarehouse_count_already_registered', 'RAW');
++    }
++    return backend(options);
++  });
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  fillDraft(context);
++  const callsBefore = context.calls.length;
++  await context.page.submitRegistration();
++  const page = context.page;
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.submitError, '该对象已登记，不能重复登记');
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(page.data.activeTab, 'registered');
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.equal(page.data.selectedObject.registered, true);
++  assert.equal(page.data.selectedObject.registration.actual_storage_location_text, 'A-01');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity_text), ['3.5', '0']);
++  assert.equal(page.data.formLocation, ' A-01 ');
++  assert.equal(page.data.countSession.registered_total, 3);
++  assert.equal(page.data.countSession.unregistered_total, 3);
++  assert.equal(context.calls.slice(callsBefore).some(isSessionGet), true);
++  const postsAfterConflict = context.calls.filter(isRegistrationCall).length;
++  await page.submitRegistration();
++  assert.equal(context.calls.filter(isRegistrationCall).length, postsAfterConflict);
++  assert.equal(context.calls.filter(isRegistrationCall).length, 1);
++});
++
++test('409 session_closed resyncs read-only state and disables further registration and close', async () => {
++  const backend = makeBackend();
++  let first = true;
++  const context = await loadList(async (options) => {
++    if (isRegistrationCall(options) && first) {
++      first = false;
++      const item = backend.state.sessions.get(OPEN_ID);
++      item.session.status = 'CLOSED';
++      item.session.closed_by = 'other-user';
++      item.session.closed_at = '2026-12-25T06:30:00Z';
++      throw requestError(409, 'prewarehouse_count_session_closed', 'RAW');
++    }
++    return backend(options);
++  });
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  fillDraft(context);
++  await context.page.submitRegistration();
++  const page = context.page;
++  assert.equal(page.data.submitError, '该送货单清点已结束，不能继续登记或重新打开');
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(page.data.countSession.is_open, false);
++  assert.equal(page.data.countSession.is_closed, true);
++  assert.equal(page.data.countSession.closed_by_text, 'other-user');
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.equal(page.data.selectedObject.registered, false);
++  assert.equal(page.data.formLocation, ' A-01 ');
++  assert.deepEqual(
++    page.data.selectedObject.lines.map((line) => line.actual_quantity),
++    ['3.50', '0.0000'],
++  );
++  assert.deepEqual(
++    page.data.selectedObject.lines.map((line) => line.actual_quantity_text),
++    ['—', '—'],
++  );
++  const callsBefore = context.calls.length;
++  const modalBefore = context.modalCalls.length;
++  await page.submitRegistration();
++  await page.onCloseSession();
++  assert.equal(context.calls.length, callsBefore);
++  assert.equal(context.modalCalls.length, modalBefore);
++});
++
++test('conflict refresh failure keeps stale state and blocks retry until an explicit session reload succeeds', async () => {
++  const backend = makeBackend();
++  let first = true;
++  let failGet = false;
++  const context = await loadList(async (options) => {
++    if (isRegistrationCall(options) && first) {
++      first = false;
++      await backend(options);
++      failGet = true;
++      throw requestError(409, 'prewarehouse_count_already_registered', 'RAW');
++    }
++    if (isSessionGet(options) && failGet) throw networkError();
++    return backend(options);
++  });
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  fillDraft(context);
++  await context.page.submitRegistration();
++  const page = context.page;
++  assert.equal(page.data.sessionStale, true);
++  assert.equal(page.data.sessionError, '网络连接失败，请检查网络后重试');
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.submitError, '该对象已登记，不能重复登记');
++  assert.equal(page.data.activeTab, 'unregistered');
++  assert.equal(page.data.selectedObject.registered, false);
++  const registrationPosts = context.calls.filter(isRegistrationCall).length;
++  await page.submitRegistration();
++  assert.equal(context.calls.filter(isRegistrationCall).length, registrationPosts);
++  assert.equal(context.calls.filter(isRegistrationCall).length, 1);
++
++  failGet = false;
++  await page.onRetrySession();
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(page.data.sessionError, '');
++  assert.equal(page.data.activeTab, 'registered');
++  assert.equal(page.data.selectedObject.registered, true);
++  assert.equal(page.data.selectedObject.lines[0].actual_quantity_text, '3.5');
++  assert.equal(page.data.countSession.registered_total, 3);
++});
++
++test('pull-down refresh reloads the current session, preserves a draft, then reflects external registration', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  await selectUnregisteredForm(context);
++  fillDraft(context);
++  const draftSnapshot = JSON.parse(JSON.stringify(context.page.data.selectedObject.lines));
++  const stopBefore = context.stopPullDownCount();
++  await context.page.onPullDownRefresh();
++  assert.equal(context.stopPullDownCount(), stopBefore + 1);
++  assert.equal(context.page.data.keyword, 'P-100');
++  assert.equal(context.page.data.formLocation, ' A-01 ');
++  assert.deepEqual(context.page.data.selectedObject.lines, draftSnapshot);
++  assert.equal(context.page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++
++  const session = backend.state.sessions.get(OPEN_ID);
++  await backend({
++    path: buildRegistrationPath(OPEN_ID),
++    method: 'POST',
++    data: {
++      object_type: 'PALLET_GROUP',
++      object_id: 'obj-u1',
++      actual_storage_location: '库位丙',
++      lines: session.objects.find((object) => object.object_id === 'obj-u1').lines.map((line) => ({
++        line_id: line.line_id,
++        actual_quantity: '1',
++      })),
++    },
++  });
++  await context.page.onPullDownRefresh();
++  const page = context.page;
++  assert.equal(page.data.activeTab, 'registered');
++  assert.equal(page.data.selectedObject.registered, true);
++  assert.equal(page.data.selectedObject.registration.actual_storage_location_text, '库位丙');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity_text), ['1', '1']);
++  assert.equal(page.data.formLocation, ' A-01 ');
++  assert.equal(page.data.keyword, 'P-100');
++  assert.equal(page.data.countSession.registered_total, 3);
++});
++
++test('a late refresh response cannot overwrite a newer registration or close result', async () => {
++  const registrationBackend = makeBackend();
++  const registrationGate = deferred();
++  let slowRegistrationGet = false;
++  const registrationContext = await loadList(async (options) => {
++    if (isSessionGet(options) && slowRegistrationGet) {
++      slowRegistrationGet = false;
++      return registrationGate.promise;
++    }
++    return registrationBackend(options);
++  });
++  await openNote(registrationContext);
++  slowRegistrationGet = true;
++  await selectUnregisteredForm(registrationContext);
++  fillDraft(registrationContext);
++  const staleRegistrationPayload = clone({
++    session: registrationBackend.state.sessions.get(OPEN_ID).session,
++    objects: registrationBackend.state.sessions.get(OPEN_ID).objects,
++  });
++  const pendingRegistrationRefresh = registrationContext.page.onPullDownRefresh();
++  assert.equal(registrationContext.page.data.sessionRefreshing, true);
++  await registrationContext.page.submitRegistration();
++  assert.equal(registrationContext.page.data.countSession.registered_total, 3);
++  registrationGate.resolve(staleRegistrationPayload);
++  await pendingRegistrationRefresh;
++  assert.equal(registrationContext.page.data.countSession.registered_total, 3);
++  assert.equal(registrationContext.page.data.objects.find((object) => object.object_id === 'obj-u1').registered, true);
++  assert.equal(registrationContext.page.data.selectedObject, null);
++  assert.equal(registrationContext.page.data.submitError, '');
++
++  const closeBackend = makeBackend();
++  const closeGate = deferred();
++  let slowCloseGet = false;
++  const closeContext = await loadList(async (options) => {
++    if (isSessionGet(options) && slowCloseGet) {
++      slowCloseGet = false;
++      return closeGate.promise;
++    }
++    return closeBackend(options);
++  });
++  await openNote(closeContext);
++  slowCloseGet = true;
++  const staleClosePayload = clone({
++    session: closeBackend.state.sessions.get(OPEN_ID).session,
++    objects: closeBackend.state.sessions.get(OPEN_ID).objects,
++  });
++  const pendingCloseRefresh = closeContext.page.onPullDownRefresh();
++  assert.equal(closeContext.page.data.sessionRefreshing, true);
++  closeContext.setModalResponder({ confirm: true });
++  await closeContext.page.onCloseSession();
++  assert.equal(closeContext.page.data.countSession.is_closed, true);
++  closeGate.resolve(staleClosePayload);
++  await pendingCloseRefresh;
++  assert.equal(closeContext.page.data.countSession.is_closed, true);
++  assert.equal(closeContext.page.data.countSession.is_open, false);
++  assert.equal(closeContext.page.data.objects.length, 6);
++});
++
++test('reference list pull-down reloads the list and always stops the indicator', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  const before = context.calls.filter(isListGet).length;
++  await context.page.onPullDownRefresh();
++  assert.equal(context.calls.filter(isListGet).length, before + 1);
++  assert.equal(context.stopPullDownCount(), 1);
++  assert.equal(context.page.data.deliveryNotes.length, 3);
++  await openNote(context);
++  const activeCalls = context.calls.length;
++  await context.page.onPullDownRefresh();
++  assert.equal(context.calls.slice(activeCalls).filter(isSessionGet).length, 1);
++  assert.equal(context.stopPullDownCount(), 2);
++});
++
++test('returning to the list refreshes it and the next onShow reloads the active session', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  const { page } = context;
++  page.onKeywordInput(eventFor({}, { value: 'P-100' }));
++  page.onConfirmObjectSearch();
++  fillDraft(context, { first: '5', second: '0', location: 'A-01' });
++  const callsBeforeShow = context.calls.length;
++  await page.onShow();
++  assert.equal(context.calls.slice(callsBeforeShow).filter(isSessionGet).length, 1);
++  assert.equal(page.data.selectedObjectKey, 'PALLET_GROUP:obj-u1');
++  assert.deepEqual(page.data.selectedObject.lines.map((line) => line.actual_quantity), ['5', '0']);
++  assert.equal(page.data.formLocation, 'A-01');
++
++  const listBefore = context.calls.filter(isListGet).length;
++  await page.onBackToList();
++  assert.equal(context.calls.filter(isListGet).length, listBefore + 1);
++  assert.equal(page.data.activeSessionId, '');
++  assert.equal(page.data.countSession, null);
++  assert.equal(page.data.selectedObject, null);
++  assert.equal(page.data.keyword, '');
++  assert.equal(page.data.formLocation, '');
++  assert.equal(page.data.deliveryNotes.length, 3);
++});
++
++test('close confirmation carries backend counts, cancel posts nothing, confirm closes read-only', async () => {
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  await openNote(context);
++  const { page } = context;
++  context.setModalResponder({ confirm: false });
++  await page.onCloseSession();
++  assert.equal(context.modalCalls.length, 1);
++  const content = context.modalCalls[0].content;
++  assert.match(content, /未登记托盘 3 托/);
++  assert.match(content, /无托盘货池 1 池/);
++  assert.match(content, /未登记行 5 行/);
++  assert.match(content, /结束后不能再登记/);
++  assert.equal(context.calls.filter(isCloseCall).length, 0);
++  assert.equal(page.isWriteBusy(), false);
++  assert.equal(page.data.closePromptOpen, false);
++  assert.equal(page.data.closing, false);
++  assert.equal(page.data.countSession.is_open, true);
++
++  context.setModalResponder({ confirm: true });
++  await page.onCloseSession();
++  assert.equal(context.modalCalls.length, 2);
++  assert.equal(context.calls.filter(isCloseCall).length, 1);
++  const post = context.calls.find(isCloseCall);
++  assert.equal(post.path, buildCloseSessionPath(OPEN_ID));
++  assert.equal(post.data, undefined);
++  assert.equal(page.data.closing, false);
++  assert.equal(page.data.closePromptOpen, false);
++  assert.equal(page.data.countSession.is_open, false);
++  assert.equal(page.data.countSession.is_closed, true);
++  assert.equal(page.data.countSession.closed_by_text, 'tester');
++  assert.equal(page.data.countSession.closed_at_text, '12-25 15:00');
++  assert.equal(page.data.countSession.unregistered_total, 4);
++  assert.equal(page.data.objects.length, 6);
++  assert.equal(page.data.selectedObject, null);
++  assert.equal(page.data.submitError, '');
++  assert.equal(page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-OPEN').status_label, '已结束');
++
++  const callsAfterClose = context.calls.length;
++  const modalsAfterClose = context.modalCalls.length;
++  await page.onCloseSession();
++  await page.submitRegistration();
++  assert.equal(context.calls.length, callsAfterClose);
++  assert.equal(context.modalCalls.length, modalsAfterClose);
++});
++
++test('close is locked during its POST and an already_closed response is applied idempotently', async () => {
++  const backend = makeBackend();
++  const gate = deferred();
++  let closeCalls = 0;
++  const context = await loadList(async (options) => {
++    if (isCloseCall(options)) {
++      closeCalls += 1;
++      await gate.promise;
++    }
++    return backend(options);
++  });
++  await openNote(context);
++  context.setModalResponder({ confirm: true });
++  const first = context.page.onCloseSession();
++  await tick();
++  assert.equal(context.page.data.closing, true);
++  assert.equal(closeCalls, 1);
++  await context.page.onCloseSession();
++  assert.equal(context.modalCalls.length, 1);
++  gate.resolve();
++  await first;
++  assert.equal(context.page.data.closing, false);
++  assert.equal(context.page.data.countSession.is_closed, true);
++  assert.equal(closeCalls, 1);
++
++  const second = makeBackend();
++  const context2 = await loadList(second);
++  await openNote(context2);
++  const item = second.state.sessions.get(OPEN_ID);
++  item.session.status = 'CLOSED';
++  item.session.closed_by = 'other';
++  item.session.closed_at = '2026-12-25T08:00:00Z';
++  context2.setModalResponder({ confirm: true });
++  await context2.page.onCloseSession();
++  assert.equal(context2.page.data.countSession.is_closed, true);
++  assert.equal(context2.page.data.countSession.closed_by_text, 'other');
++  assert.equal(context2.calls.filter(isCloseCall).length, 1);
++  assert.equal(context2.page.data.closePromptOpen, false);
++});
++
++test('close network failure keeps the session OPEN and can retry, then updates only once', async () => {
++  const backend = makeBackend();
++  let failures = 1;
++  const context = await loadList(async (options) => {
++    if (isCloseCall(options) && failures > 0) {
++      failures -= 1;
++      throw networkError();
++    }
++    return backend(options);
++  });
++  await openNote(context);
++  context.setModalResponder({ confirm: true });
++  await context.page.onCloseSession();
++  const page = context.page;
++  assert.equal(page.data.countSession.is_open, true);
++  assert.equal(page.data.closing, false);
++  assert.equal(page.data.closePromptOpen, false);
++  assert.equal(page.data.closeError, '网络连接失败，请检查网络后重试');
++  assert.equal(page.data.submitError, '');
++  assert.equal(context.calls.filter(isCloseCall).length, 1);
++  assert.equal(context.modalCalls.length, 1);
++
++  await page.onCloseSession();
++  assert.equal(context.calls.filter(isCloseCall).length, 2);
++  assert.equal(context.modalCalls.length, 2);
++  assert.equal(page.data.closeError, '');
++  assert.equal(page.data.countSession.is_closed, true);
++  assert.equal(page.data.countSession.closed_by_text, 'tester');
++});
++
++test('late list and detail responses cannot overwrite the new warehouse or returned list', async () => {
++  const oldListGate = deferred();
++  let oldListCalls = 0;
++  const base = makeBackend();
++  const context = setupPage(async (options) => {
++    if (isListGet(options)) {
++      const warehouseId = urlOf(options).searchParams.get('warehouse_id');
++      if (warehouseId === '11') {
++        oldListCalls += 1;
++        return oldListGate.promise;
++      }
++      return {
++        warehouse_id: 22,
++        delivery_notes: [{
++          warehouse_id: 22,
++          delivery_note_no: 'DN-22',
++          session_id: null,
++          status: 'NOT_STARTED',
++          ship_nos: ['H-22'],
++          pallet_total: 1,
++          pallet_registered: 0,
++          pallet_unregistered: 1,
++          pool_total: 0,
++          pool_registered: 0,
++          pool_unregistered: 0,
++          line_total: 1,
++          line_registered: 0,
++          line_unregistered: 1,
++        }],
++        total: 1,
++      };
++    }
++    return base(options);
++  });
++  const firstShow = context.page.onShow();
++  assert.equal(context.page.data.deliveryNotes.length, 0);
++  assert.equal(oldListCalls, 1);
++  const access22 = {
++    warehouseId: 22,
++    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
++  };
++  context.setSession(access22);
++  await context.page.onShow();
++  assert.equal(context.page.data.warehouseId, '22');
++  assert.deepEqual(context.page.data.deliveryNotes.map((note) => note.delivery_note_no), ['DN-22']);
++  oldListGate.resolve({
++    warehouse_id: 11,
++    delivery_notes: [{
++      warehouse_id: 11,
++      delivery_note_no: 'DN-OLD',
++      session_id: null,
++      status: 'NOT_STARTED',
++      ship_nos: ['H-OLD'],
++    }],
++    total: 1,
++  });
++  await firstShow;
++  assert.equal(context.page.data.warehouseId, '22');
++  assert.deepEqual(context.page.data.deliveryNotes.map((note) => note.delivery_note_no), ['DN-22']);
++  assert.equal(context.page.data.listLoading, false);
++
++  const backend = makeBackend();
++  const detailContext = await loadList(backend);
++  await openNote(detailContext);
++  const detailGate = deferred();
++  backend.state.sessions.get(OPEN_ID).session.line_unregistered = 99;
++  let slowGet = true;
++  detailContext.setHandler(async (options) => {
++    if (isSessionGet(options) && slowGet) {
++      slowGet = false;
++      return detailGate.promise;
++    }
++    return backend(options);
++  });
++  const pendingRefresh = detailContext.page.onShow();
++  assert.equal(detailContext.page.data.sessionRefreshing, true);
++  await detailContext.page.onBackToList();
++  assert.equal(detailContext.page.data.activeSessionId, '');
++  assert.equal(detailContext.page.data.countSession, null);
++  detailGate.resolve(clone({
++    session: backend.state.sessions.get(OPEN_ID).session,
++    objects: backend.state.sessions.get(OPEN_ID).objects,
++  }));
++  await pendingRefresh;
++  assert.equal(detailContext.page.data.activeSessionId, '');
++  assert.equal(detailContext.page.data.countSession, null);
++  assert.equal(detailContext.page.data.deliveryNotes.length, 3);
++});
++
++test('late registration and close responses cannot overwrite a newly selected warehouse', async () => {
++  const backend = makeBackend();
++  const registrationGate = deferred();
++  const registerContext = await loadList(async (options) => {
++    if (isRegistrationCall(options)) {
++      await registrationGate.promise;
++    }
++    return backend(options);
++  });
++  await openNote(registerContext);
++  await selectUnregisteredForm(registerContext);
++  fillDraft(registerContext);
++  const pendingRegistration = registerContext.page.submitRegistration();
++  assert.equal(registerContext.page.data.submitting, true);
++  const access22 = {
++    warehouseId: 22,
++    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
++  };
++  registerContext.setSession(access22);
++  const switchHandler = async (options) => {
++    if (isListGet(options) && urlOf(options).searchParams.get('warehouse_id') === '22') {
++      return {
++        warehouse_id: 22,
++        delivery_notes: [{
++          warehouse_id: 22,
++          delivery_note_no: 'DN-22',
++          session_id: null,
++          status: 'NOT_STARTED',
++          ship_nos: ['H-22'],
++          pallet_total: 1,
++          pallet_registered: 0,
++          pallet_unregistered: 1,
++          pool_total: 0,
++          pool_registered: 0,
++          pool_unregistered: 0,
++          line_total: 1,
++          line_registered: 0,
++          line_unregistered: 1,
++        }],
++        total: 1,
++      };
++    }
++    throw new Error(`unexpected switch request ${options.path}`);
++  };
++  registerContext.setHandler(switchHandler);
++  await registerContext.page.onShow();
++  assert.equal(registerContext.page.data.warehouseId, '22');
++  assert.equal(registerContext.page.data.activeSessionId, '');
++  assert.equal(registerContext.page.data.countSession, null);
++  registrationGate.resolve();
++  await pendingRegistration;
++  assert.equal(registerContext.page.data.warehouseId, '22');
++  assert.equal(registerContext.page.data.activeSessionId, '');
++  assert.equal(registerContext.page.data.countSession, null);
++  assert.deepEqual(registerContext.page.data.deliveryNotes.map((note) => note.delivery_note_no), ['DN-22']);
++
++  const closeBackend = makeBackend();
++  const closeGate = deferred();
++  const closeContext = await loadList(async (options) => {
++    if (isCloseCall(options)) {
++      await closeGate.promise;
++    }
++    return closeBackend(options);
++  });
++  await openNote(closeContext);
++  closeContext.setModalResponder({ confirm: true });
++  const pendingClose = closeContext.page.onCloseSession();
++  await tick();
++  assert.equal(closeContext.page.data.closing, true);
++  closeContext.setSession(access22);
++  closeContext.setHandler(switchHandler);
++  await closeContext.page.onShow();
++  assert.equal(closeContext.page.data.warehouseId, '22');
++  assert.equal(closeContext.page.data.activeSessionId, '');
++  closeGate.resolve();
++  await pendingClose;
++  assert.equal(closeContext.page.data.warehouseId, '22');
++  assert.equal(closeContext.page.data.activeSessionId, '');
++  assert.equal(closeContext.page.data.countSession, null);
++  assert.equal(closeContext.page.data.closing, false);
++  assert.deepEqual(closeContext.page.data.deliveryNotes.map((note) => note.delivery_note_no), ['DN-22']);
++});
++
++test('unload makes an in-flight list response invisible', async () => {
++  const gate = deferred();
++  const pendingContext = setupPage(() => gate.promise);
++  const pending = pendingContext.page.onShow();
++  assert.equal(pendingContext.page.data.listLoading, true);
++  pendingContext.page.onUnload();
++  gate.resolve({
++    warehouse_id: 11,
++    delivery_notes: [{
++      warehouse_id: 11,
++      delivery_note_no: 'DN-LATE',
++      session_id: null,
++      status: 'NOT_STARTED',
++      ship_nos: [],
++    }],
++    total: 1,
++  });
++  await pending;
++  assert.equal(pendingContext.page.data.deliveryNotes.length, 0);
++  assert.equal(pendingContext.page.data.listLoading, true);
++});
++
++test('new page config and template expose only counting actions and read-only closed/registered state', () => {
++  const root = path.resolve(__dirname, '..');
++  const template = fs.readFileSync(
++    path.join(root, 'pages/prewarehouse-count/index.wxml'),
++    'utf8',
++  );
++  const pageJs = fs.readFileSync(
++    path.join(root, 'pages/prewarehouse-count/index.js'),
++    'utf8',
++  );
++  const util = fs.readFileSync(
++    path.join(root, 'utils/prewarehouse-count.js'),
++    'utf8',
++  );
++  const config = JSON.parse(fs.readFileSync(
++    path.join(root, 'pages/prewarehouse-count/index.json'),
++    'utf8',
++  ));
++  assert.equal(config.navigationBarTitleText, '前置仓现场清点');
++  assert.equal(config.enablePullDownRefresh, true);
++  for (const label of [
++    '前置仓现场清点', '待清点送货单', '当前仓暂无待清点送货单',
++    '未登记', '已登记', '本次未登记', '本单已全部登记', '结束登记',
++    '托盘号直达', '实际数量', '实际库位',
++    '清单数量', '图号', '名称', '单位', '实收地点', '登记人', '登记时间',
++    '关闭人', '关闭时间', '返回清单', '没有匹配的当前送货单对象',
++    '已登记明细（只读）', '未提交的实际数量', '未提交的实际库位',
++  ]) {
++    assert.ok(template.includes(label), `template includes ${label}`);
++  }
++  assert.ok(pageJs.includes('托盘对象'), 'page builds the pallet object group');
++  assert.ok(pageJs.includes('无托盘货'), 'page builds the separate no-pallet group');
++  for (const forbidden of ['缺件', '库存', '在库', '异常', '齐套', '重新打开', '删除']) {
++    assert.equal(template.includes(forbidden), false, `template excludes ${forbidden}`);
++  }
++  for (const source of [template, pageJs, util]) {
++    for (const forbidden of [
++      '/receipts', 'prewarehouse-receipt', 'pallet-groups', 'in-stock',
++      'checklists',
++    ]) {
++      assert.equal(source.includes(forbidden), false, `source excludes ${forbidden}`);
++    }
++  }
++  assert.equal(pageJs.includes('onPullDownRefresh'), true);
++  assert.equal(pageJs.includes('onUnload'), true);
++  assert.equal(pageJs.includes('wx.showModal'), true);
++  assert.equal(pageJs.includes('isOpen'), false);
++  assert.equal(pageJs.includes('listed_quantity_total_text'), false);
++  assert.equal(template.includes('loading="{{closing}}"'), true);
++  assert.equal(template.includes('loading="{{submitting}}"'), true);
++  assert.equal(template.includes('disabled="{{submitting || closing || sessionStale}}"'), true);
++  assert.equal(template.includes('wx:if="{{countSession.is_open}}"'), true);
++  assert.equal(template.includes('wx:if="{{countSession.is_closed}}"'), true);
++  assert.equal(template.includes('wx:if="{{keyword && !visibleObjects.length}}"'), true);
++  assert.equal(template.includes('{{selectedObject.registered ?'), true);
++  assert.equal((template.match(/class="line-card"/g) || []).length, 1);
++});
++
++test('home count entry has no legacy receipt request and direct role checks match the helper', async () => {
++  const { hasPrewarehouseCountAccess: homeHas } = require('../utils/prewarehouse-count');
++  assert.equal(homeHas(ACCESS), true);
++  const backend = makeBackend();
++  const context = await loadList(backend);
++  assert.equal(context.calls.every((options) => (
++    options.path === '/auth/me' || options.path.startsWith('/shipyard/prewarehouse/counting/')
++  )), true);
++  assert.equal(context.calls.some((options) => options.path.includes('receipt')), false);
++});
+diff --git a/miniprogram/tests/prewarehouse-stock.test.js b/miniprogram/tests/prewarehouse-stock.test.js
+index 38f377f..0b1925c 100644
+--- a/miniprogram/tests/prewarehouse-stock.test.js
++++ b/miniprogram/tests/prewarehouse-stock.test.js
+@@ -448,8 +448,8 @@ test('home shows the stock entry by permission, not role, and keeps existing ent
+     user: { role: 'VIEWER', allowed_pages: ['inbound'] },
+   });
+   assert.equal(viewer.page.data.canPrewarehouseStock, true);
+-  assert.equal(viewer.page.data.canPrewarehouseReceipt, false);
+-  viewer.page.openPrewarehouseReceipt();
++  assert.equal(viewer.page.data.canPrewarehouseCount, false);
++  viewer.page.openPrewarehouseCount();
+   assert.equal(viewer.navigations.length, 0);
+   assert.equal(viewer.toasts[0].title, '当前账号没有该作业权限');
+ 
+@@ -458,9 +458,10 @@ test('home shows the stock entry by permission, not role, and keeps existing ent
+     user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
+   });
+   assert.equal(receiver.page.data.canPrewarehouseStock, true);
+-  assert.equal(receiver.page.data.canPrewarehouseReceipt, true);
+-  receiver.page.openPrewarehouseReceipt();
+-  assert.equal(receiver.navigations[0].url, '/pages/prewarehouse-receipt/index');
++  assert.equal(receiver.page.data.canPrewarehouseCount, true);
++  assert.equal(receiver.page.openPrewarehouseReceipt, undefined);
++  receiver.page.openPrewarehouseCount();
++  assert.equal(receiver.navigations[0].url, '/pages/prewarehouse-count/index');
+ 
+   const noWarehouse = loadHome({
+     warehouseId: null,
+diff --git a/miniprogram/tests/structure.test.js b/miniprogram/tests/structure.test.js
+index b726591..38d6b1e 100644
+--- a/miniprogram/tests/structure.test.js
++++ b/miniprogram/tests/structure.test.js
+@@ -25,6 +25,7 @@ test('every declared mini-program page has its four source files', () => {
+ test('the mini-program registers the new inbound scan, status and outbound flows', () => {
+   assert.ok(app.pages.includes('pages/inbound-scan/index'));
+   assert.ok(app.pages.includes('pages/inbound-scan-work/index'));
++  assert.ok(app.pages.includes('pages/prewarehouse-count/index'));
+   assert.ok(app.pages.includes('pages/prewarehouse-receipt/index'));
+   assert.ok(app.pages.includes('pages/prewarehouse-stock/index'));
+   assert.ok(app.pages.includes('pages/ticket-status/index'));
+@@ -38,6 +39,7 @@ test('only the active page and helper files remain', () => {
+     'pages/home/index',
+     'pages/inbound-scan/index',
+     'pages/inbound-scan-work/index',
++    'pages/prewarehouse-count/index',
+     'pages/prewarehouse-receipt/index',
+     'pages/prewarehouse-stock/index',
+     'pages/ticket-status/index',
+@@ -52,6 +54,7 @@ test('only the active page and helper files remain', () => {
+       'inbound-scan-work',
+       'login',
+       'outbound',
++      'prewarehouse-count',
+       'prewarehouse-receipt',
+       'prewarehouse-stock',
+       'ticket-status',
+@@ -64,6 +67,7 @@ test('only the active page and helper files remain', () => {
+       'inbound-scan.js',
+       'pallet.js',
+       'payload.js',
++      'prewarehouse-count.js',
+       'prewarehouse-receipt.js',
+       'prewarehouse-stock.js',
+       'quantity.js',
+diff --git a/miniprogram/utils/prewarehouse-count.js b/miniprogram/utils/prewarehouse-count.js
+new file mode 100644
+index 0000000..b9ec0cc
+--- /dev/null
++++ b/miniprogram/utils/prewarehouse-count.js
+@@ -0,0 +1,469 @@
++const { formatBeijing } = require('./time');
++const { formatQuantity } = require('./quantity');
++
++const COUNT_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'RECEIVER'];
++const DELIVERY_NOTES_PATH = '/shipyard/prewarehouse/counting/delivery-notes';
++const SESSIONS_PATH = '/shipyard/prewarehouse/counting/sessions';
++const QUANTITY_MAX_TEXT = '99999999999999.9999';
++const QUANTITY_MAX_INTEGER = '99999999999999';
++const QUANTITY_PATTERN = /^\+?(?:\d+(?:\.\d{0,4})?|\.\d{1,4})$/;
++const STATUS_LABELS = {
++  NOT_STARTED: '未开始',
++  OPEN: '登记中',
++  CLOSED: '已结束',
++};
++const DIAGNOSTIC_MESSAGES = {
++  INVALID_REGISTRATION_BODY: '登记内容格式不正确',
++  INVALID_OBJECT_TYPE: '登记对象类型不正确',
++  INVALID_OBJECT_ID: '登记对象标识不正确',
++  INVALID_ACTUAL_STORAGE_LOCATION: '实际库位不符合要求',
++  INVALID_LINES: '登记物资行不能为空',
++  INVALID_LINE: '登记物资行格式不正确',
++  INVALID_LINE_ID: '物资行标识不正确',
++  DUPLICATE_LINE_ID: '同一物资行重复出现',
++  INVALID_ACTUAL_QUANTITY: '实际数量须为不超过上限的非负数，最多 4 位小数',
++  OBJECT_NOT_IN_SESSION: '登记对象不属于当前送货单',
++  MISSING_LINE: '有物资行未填写',
++  UNEXPECTED_LINE: '包含不属于当前对象的物资行',
++};
++
++function text(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function quantityText(value) {
++  if (value === null || value === undefined) return '';
++  const raw = String(value);
++  const normalized = typeof raw.normalize === 'function'
++    ? raw.normalize('NFKC')
++    : raw;
++  return normalized.trim();
++}
++
++function countNumber(value) {
++  const number = Number(value);
++  return Number.isFinite(number) && number >= 0 ? number : 0;
++}
++
++function hasPrewarehouseCountAccess(session) {
++  const user = session?.user;
++  const warehouseId = text(session?.warehouseId);
++  return Boolean(warehouseId)
++    && Boolean(user)
++    && COUNT_ROLES.includes(user.role)
++    && Array.isArray(user.allowed_pages)
++    && user.allowed_pages.includes('inbound');
++}
++
++function needsPrewarehouseCountPermission(session) {
++  return Boolean(session)
++    && Boolean(text(session.warehouseId))
++    && Boolean(session.user)
++    && !Array.isArray(session.user.allowed_pages);
++}
++
++function prewarehouseCountAccessError(session) {
++  if (!text(session?.warehouseId)) return '请先选择仓库';
++  if (!hasPrewarehouseCountAccess(session)) return '当前账号没有该作业权限';
++  return '';
++}
++
++function buildDeliveryNotesPath(warehouseId) {
++  return `${DELIVERY_NOTES_PATH}?warehouse_id=${encodeURIComponent(text(warehouseId))}`;
++}
++
++function buildCreateSessionPath() {
++  return SESSIONS_PATH;
++}
++
++function buildSessionPath(sessionId) {
++  return `${SESSIONS_PATH}/${encodeURIComponent(text(sessionId))}`;
++}
++
++function buildRegistrationPath(sessionId) {
++  return `${buildSessionPath(sessionId)}/registrations`;
++}
++
++function buildCloseSessionPath(sessionId) {
++  return `${buildSessionPath(sessionId)}/close`;
++}
++
++function statusClass(status) {
++  if (status === 'OPEN') return 'status-open';
++  if (status === 'CLOSED') return 'status-closed';
++  return 'status-not-started';
++}
++
++function decorateDeliveryNote(note) {
++  const raw = note || {};
++  const status = text(raw.status) || 'NOT_STARTED';
++  const ships = Array.isArray(raw.ship_nos)
++    ? raw.ship_nos.map(text).filter(Boolean)
++    : [];
++  return {
++    ...raw,
++    status,
++    status_label: STATUS_LABELS[status] || status,
++    status_class: statusClass(status),
++    ship_nos_text: ships.length ? ships.join('、') : '—',
++    pallet_registered: countNumber(raw.pallet_registered),
++    pallet_unregistered: countNumber(raw.pallet_unregistered),
++    pallet_total: countNumber(raw.pallet_total),
++    pool_registered: countNumber(raw.pool_registered),
++    pool_unregistered: countNumber(raw.pool_unregistered),
++    pool_total: countNumber(raw.pool_total),
++    line_registered: countNumber(raw.line_registered),
++    line_unregistered: countNumber(raw.line_unregistered),
++    line_total: countNumber(raw.line_total),
++    opened_by_text: text(raw.opened_by) || '—',
++    opened_at_text: formatBeijing(raw.opened_at) || '—',
++    closed_by_text: text(raw.closed_by) || '—',
++    closed_at_text: formatBeijing(raw.closed_at) || '—',
++  };
++}
++
++function decorateCountSession(session) {
++  const base = decorateDeliveryNote(session);
++  const status = base.status;
++  const palletUnregistered = base.pallet_unregistered;
++  const poolUnregistered = base.pool_unregistered;
++  const palletRegistered = base.pallet_registered;
++  const poolRegistered = base.pool_registered;
++  return {
++    ...base,
++    is_open: status === 'OPEN',
++    is_closed: status === 'CLOSED',
++    unregistered_total: palletUnregistered + poolUnregistered,
++    registered_total: palletRegistered + poolRegistered,
++  };
++}
++
++function closeConfirmText(session) {
++  const current = session || {};
++  return `当前还有未登记托盘 ${countNumber(current.pallet_unregistered)} 托、`
++    + `无托盘货池 ${countNumber(current.pool_unregistered)} 池、`
++    + `未登记行 ${countNumber(current.line_unregistered)} 行。`
++    + '结束后不能再登记，确认结束本次送货单清点吗？';
++}
++
++function decorateRegistration(registration) {
++  const raw = registration || {};
++  return {
++    ...raw,
++    record_id: text(raw.record_id),
++    actual_storage_location_text: text(raw.actual_storage_location) || '—',
++    recorded_by_text: text(raw.recorded_by) || '—',
++    recorded_at_text: formatBeijing(raw.recorded_at) || '—',
++    lines: (Array.isArray(raw.lines) ? raw.lines : []).map((line) => ({
++      ...line,
++      line_id: text(line.line_id),
++      actual_quantity: quantityText(line.actual_quantity),
++      actual_quantity_text: formatQuantity(line.actual_quantity),
++    })),
++  };
++}
++
++function decorateCountObject(object) {
++  const raw = object || {};
++  const objectType = text(raw.object_type) || 'PALLET_GROUP';
++  const objectId = text(raw.object_id);
++  const registered = raw.registered === true;
++  const registration = registered ? decorateRegistration(raw.registration) : null;
++  const actualByLine = new Map(
++    (registration?.lines || []).map((line) => [line.line_id, line]),
++  );
++  const lines = (Array.isArray(raw.lines) ? raw.lines : []).map((line) => {
++    const lineId = text(line.line_id);
++    const actual = actualByLine.get(lineId);
++    const actualQuantity = actual ? actual.actual_quantity : '';
++    return {
++      ...line,
++      line_id: lineId,
++      drawing_no_text: text(line.drawing_no) || '—',
++      item_name_text: text(line.item_name) || '—',
++      unit_text: text(line.unit) || '—',
++      listed_quantity_text: formatQuantity(line.listed_quantity),
++      actual_quantity: actualQuantity,
++      actual_quantity_text: actual ? formatQuantity(actual.actual_quantity) : '—',
++      error: '',
++    };
++  });
++  return {
++    ...raw,
++    key: `${objectType}:${objectId}`,
++    object_type: objectType,
++    object_id: objectId,
++    object_type_label: objectType === 'POOL' ? '无托盘货池' : '托盘',
++    is_pool: objectType === 'POOL',
++    registered,
++    ship_no_text: text(raw.ship_no) || '—',
++    pallet_no_text: text(raw.pallet_no) || '无托盘',
++    pallet_description_text: text(raw.pallet_description) || '—',
++    item_name_text: text(raw.item_name) || '—',
++    specification_text: text(raw.specification) || '—',
++    item_count: countNumber(raw.item_count),
++    listed_quantity_total_text: formatQuantity(raw.listed_quantity_total),
++    registration,
++    lines,
++  };
++}
++
++function decorateCountPayload(payload) {
++  const source = payload || {};
++  return {
++    session: decorateCountSession(source.session || {}),
++    objects: (Array.isArray(source.objects) ? source.objects : [])
++      .map(decorateCountObject),
++  };
++}
++
++function normalizeQuantity(value) {
++  return quantityText(value).replace(/^\+/, '');
++}
++
++function isValidActualQuantity(value) {
++  const raw = quantityText(value);
++  if (!QUANTITY_PATTERN.test(raw)) return false;
++  const unsigned = raw.replace(/^\+/, '');
++  const parts = unsigned.split('.');
++  const integerPart = (parts[0] || '0').replace(/^0+(?=\d)/, '') || '0';
++  if (integerPart.length > QUANTITY_MAX_INTEGER.length) return false;
++  if (integerPart.length === QUANTITY_MAX_INTEGER.length
++    && integerPart > QUANTITY_MAX_INTEGER) return false;
++  return true;
++}
++
++function validateRegistrationForm(lines, actualStorageLocation) {
++  const errors = [];
++  const location = text(actualStorageLocation);
++  if (!location) {
++    errors.push({
++      field: 'actual_storage_location',
++      message: '请填写实际库位',
++    });
++  } else if (Array.from(location).length > 255) {
++    errors.push({
++      field: 'actual_storage_location',
++      message: '实际库位最多 255 个字符',
++    });
++  }
++  const list = Array.isArray(lines) ? lines : [];
++  if (!list.length) {
++    errors.push({ field: 'lines', message: '该对象没有可登记的物资行' });
++  }
++  list.forEach((line, index) => {
++    const raw = quantityText(line.actual_quantity);
++    if (!raw) {
++      errors.push({
++        field: 'actual_quantity',
++        index,
++        message: `第 ${index + 1} 行请填写实际数量`,
++      });
++    } else if (!isValidActualQuantity(raw)) {
++      errors.push({
++        field: 'actual_quantity',
++        index,
++        message: `第 ${index + 1} 行实际数量须为不超过 ${QUANTITY_MAX_TEXT} 的非负数，最多 4 位小数`,
++      });
++    }
++  });
++  return { ok: errors.length === 0, errors };
++}
++
++function buildRegistrationPayload(object, actualStorageLocation) {
++  const source = object || {};
++  return {
++    object_type: source.object_type,
++    object_id: source.object_id,
++    actual_storage_location: text(actualStorageLocation),
++    lines: (Array.isArray(source.lines) ? source.lines : []).map((line) => ({
++      line_id: line.line_id,
++      actual_quantity: normalizeQuantity(line.actual_quantity),
++    })),
++  };
++}
++
++function errorCode(error) {
++  return text(error?.response?.data?.error) || text(error?.code) || '';
++}
++
++function errorStatus(error) {
++  if (error?.statusCode !== null && error?.statusCode !== undefined) {
++    return Number(error.statusCode);
++  }
++  if (error?.response?.statusCode !== null
++    && error?.response?.statusCode !== undefined) {
++    return Number(error.response.statusCode);
++  }
++  return Number.NaN;
++}
++
++function isAlreadyRegisteredError(error) {
++  return errorCode(error) === 'prewarehouse_count_already_registered';
++}
++
++function isSessionClosedError(error) {
++  return errorCode(error) === 'prewarehouse_count_session_closed';
++}
++
++function isCountConflictError(error) {
++  return errorStatus(error) === 409
++    || isAlreadyRegisteredError(error)
++    || isSessionClosedError(error);
++}
++
++function diagnosticText(diagnostics) {
++  const list = Array.isArray(diagnostics) ? diagnostics : [];
++  const messages = [];
++  for (const diagnostic of list) {
++    const code = text(diagnostic?.code);
++    const message = DIAGNOSTIC_MESSAGES[code] || '请检查登记内容';
++    if (!messages.includes(message)) messages.push(message);
++    if (messages.length >= 3) break;
++  }
++  return messages.join('；');
++}
++
++function describeCountError(error, fallback = '操作失败，请稍后重试') {
++  const code = errorCode(error);
++  const status = errorStatus(error);
++  if (code === 'prewarehouse_count_already_registered') {
++    return '该对象已登记，不能重复登记';
++  }
++  if (code === 'prewarehouse_count_session_closed') {
++    return '该送货单清点已结束，不能继续登记或重新打开';
++  }
++  if (code === 'prewarehouse_delivery_note_not_found') {
++    return '该送货单已不存在，请刷新清单后重试';
++  }
++  if (code === 'prewarehouse_count_session_not_found') {
++    return '清点会话不存在，请返回清单刷新后重试';
++  }
++  if (code === 'prewarehouse_count_registration_invalid') {
++    const details = diagnosticText(error?.response?.data?.diagnostics);
++    return details
++      ? `登记数据未通过校验：${details}`
++      : '登记数据未通过校验，请核对全部实际数量和实际库位后重新提交';
++  }
++  if (code === 'prewarehouse_count_request_invalid') {
++    return '请求内容无效，请返回清单后重试';
++  }
++  if (code === 'role_forbidden' || status === 403) {
++    return '当前账号没有该仓库的清点权限';
++  }
++  if (status === 404) return '记录不存在，请刷新清单后重试';
++  if (status === 409) return '会话状态已变化，请重新加载当前送货单后重试';
++  if (status === 422) return '登记数据未通过校验，请核对后重新提交';
++  if (error?.networkError || status === 0) {
++    return '网络连接失败，请检查网络后重试';
++  }
++  if (status >= 500) return '服务暂时不可用，请稍后重试';
++  if (status === 400) return '请求内容不正确，请刷新后重试';
++  return fallback;
++}
++
++function matchesObjectKeyword(object, keyword) {
++  const query = text(keyword).toLowerCase();
++  if (!query) return true;
++  const raw = object || {};
++  const parts = [
++    raw.ship_no,
++    raw.pallet_no,
++    raw.item_name,
++    raw.specification,
++  ];
++  for (const line of Array.isArray(raw.lines) ? raw.lines : []) {
++    parts.push(line.item_name, line.drawing_no);
++  }
++  return parts
++    .map((part) => text(part).toLowerCase())
++    .join(' ')
++    .includes(query);
++}
++
++function filterObjectsByKeyword(objects, keyword) {
++  const list = Array.isArray(objects) ? objects : [];
++  return list.filter((object) => matchesObjectKeyword(object, keyword));
++}
++
++function visibleObjectsForTab(objects, activeTab, keyword) {
++  const registered = activeTab === 'registered';
++  const tabObjects = (Array.isArray(objects) ? objects : [])
++    .filter((object) => Boolean(object.registered) === registered);
++  return filterObjectsByKeyword(tabObjects, keyword);
++}
++
++function groupVisibleObjects(objects) {
++  const palletObjects = [];
++  const poolObjects = [];
++  for (const object of Array.isArray(objects) ? objects : []) {
++    if (object.is_pool || object.object_type === 'POOL') {
++      poolObjects.push(object);
++    } else {
++      palletObjects.push(object);
++    }
++  }
++  return { palletObjects, poolObjects };
++}
++
++function exactPalletMatches(objects, rawPalletNo) {
++  const palletNo = text(rawPalletNo);
++  if (!palletNo) return [];
++  return (Array.isArray(objects) ? objects : [])
++    .filter((object) => text(object.pallet_no) === palletNo);
++}
++
++function mergeDraftIntoObject(freshObject, draftObject) {
++  if (!freshObject || !draftObject || freshObject.registered) return freshObject;
++  const draftByLine = new Map(
++    (Array.isArray(draftObject.lines) ? draftObject.lines : [])
++      .map((line) => [line.line_id, line]),
++  );
++  return {
++    ...freshObject,
++    lines: (Array.isArray(freshObject.lines) ? freshObject.lines : [])
++      .map((line) => {
++        const draft = draftByLine.get(line.line_id);
++        return draft
++          ? {
++            ...line,
++            actual_quantity: draft.actual_quantity || '',
++            error: draft.error || '',
++          }
++          : line;
++      }),
++  };
++}
++
++module.exports = {
++  COUNT_ROLES,
++  QUANTITY_MAX_TEXT,
++  buildCloseSessionPath,
++  buildCreateSessionPath,
++  buildDeliveryNotesPath,
++  buildRegistrationPath,
++  buildRegistrationPayload,
++  buildSessionPath,
++  closeConfirmText,
++  decorateCountObject,
++  decorateCountPayload,
++  decorateCountSession,
++  decorateDeliveryNote,
++  describeCountError,
++  exactPalletMatches,
++  filterObjectsByKeyword,
++  groupVisibleObjects,
++  hasPrewarehouseCountAccess,
++  isAlreadyRegisteredError,
++  isCountConflictError,
++  isSessionClosedError,
++  isValidActualQuantity,
++  matchesObjectKeyword,
++  mergeDraftIntoObject,
++  needsPrewarehouseCountPermission,
++  normalizeQuantity,
++  prewarehouseCountAccessError,
++  validateRegistrationForm,
++  visibleObjectsForTab,
++};

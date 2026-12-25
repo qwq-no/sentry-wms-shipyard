@@ -1,0 +1,990 @@
+TAP version 13
+# Subtest: login page has no API address input and never forwards apiBase
+ok 1 - login page has no API address input and never forwards apiBase
+  ---
+  duration_ms: 14.6473
+  ...
+# Subtest: getApiBase uses normalized config address and ignores old session apiBase
+ok 2 - getApiBase uses normalized config address and ignores old session apiBase
+  ---
+  duration_ms: 2.501
+  ...
+# Subtest: saveSession does not persist apiBase
+ok 3 - saveSession does not persist apiBase
+  ---
+  duration_ms: 3.025
+  ...
+# Subtest: README points API address configuration at config.js
+ok 4 - README points API address configuration at config.js
+  ---
+  duration_ms: 0.9119
+  ...
+# Subtest: a receiver keeps canReceive for inbound permission but sees no legacy receive entry
+ok 5 - a receiver keeps canReceive for inbound permission but sees no legacy receive entry
+  ---
+  duration_ms: 20.1778
+  ...
+# Subtest: an outbound operator only sees the outbound task entry
+ok 6 - an outbound operator only sees the outbound task entry
+  ---
+  duration_ms: 2.4678
+  ...
+# Subtest: managers and admins can open both inbound scan and outbound entries
+ok 7 - managers and admins can open both inbound scan and outbound entries
+  ---
+  duration_ms: 4.7615
+  ...
+# Subtest: a viewer only sees the read-only ticket status entry
+ok 8 - a viewer only sees the read-only ticket status entry
+  ---
+  duration_ms: 4.8567
+  ...
+# Subtest: missing allowed_functions falls back to the user role
+ok 9 - missing allowed_functions falls back to the user role
+  ---
+  duration_ms: 8.2443
+  ...
+# Subtest: the home template gates each card and replaces the legacy receipt entry with counting
+ok 10 - the home template gates each card and replaces the legacy receipt entry with counting
+  ---
+  duration_ms: 0.9388
+  ...
+# Subtest: the prewarehouse counting entry checks role, inbound grant and warehouse and removes the old entry
+ok 11 - the prewarehouse counting entry checks role, inbound grant and warehouse and removes the old entry
+  ---
+  duration_ms: 14.5095
+  ...
+# Subtest: home confirms missing allowed_pages before revealing counting and sends no counting request early
+ok 12 - home confirms missing allowed_pages before revealing counting and sends no counting request early
+  ---
+  duration_ms: 32.587
+  ...
+# Subtest: home hides counting after /auth/me lacks inbound and exposes retry after auth failure/403
+ok 13 - home hides counting after /auth/me lacks inbound and exposes retry after auth failure/403
+  ---
+  duration_ms: 11.2185
+  ...
+# Subtest: the inbound scan entry requires the inbound page grant and a selected warehouse
+ok 14 - the inbound scan entry requires the inbound page grant and a selected warehouse
+  ---
+  duration_ms: 5.7284
+  ...
+# Subtest: home loads the inbound page grant from /auth/me when the login session lacks it
+ok 15 - home loads the inbound page grant from /auth/me when the login session lacks it
+  ---
+  duration_ms: 24.2492
+  ...
+# Subtest: ticket status entry opens with the current warehouse and requires one
+ok 16 - ticket status entry opens with the current warehouse and requires one
+  ---
+  duration_ms: 5.0871
+  ...
+# Subtest: ticket status entry is hidden and blocked for roles without query access
+ok 17 - ticket status entry is hidden and blocked for roles without query access
+  ---
+  duration_ms: 1.6551
+  ...
+# Subtest: switching warehouse updates the ticket status entry target
+ok 18 - switching warehouse updates the ticket status entry target
+  ---
+  duration_ms: 2.5396
+  ...
+# Subtest: blocked task methods toast and never navigate
+ok 19 - blocked task methods toast and never navigate
+  ---
+  duration_ms: 3.0638
+  ...
+# Subtest: manifest feature titles prefer manufacturer, ship and delivery note then fall back
+ok 20 - manifest feature titles prefer manufacturer, ship and delivery note then fall back
+  ---
+  duration_ms: 2.3873
+  ...
+# Subtest: scan form requires a positive integer quantity and a quality choice
+ok 21 - scan form requires a positive integer quantity and a quality choice
+  ---
+  duration_ms: 3.2363
+  ...
+# Subtest: open batch lookup reuses manifest and delivery-note batches only while OPEN
+ok 22 - open batch lookup reuses manifest and delivery-note batches only while OPEN
+  ---
+  duration_ms: 0.6784
+  ...
+# Subtest: scan view formats quantity and marks an OCR-failed suffix as pending
+ok 23 - scan view formats quantity and marks an OCR-failed suffix as pending
+  ---
+  duration_ms: 1.6054
+  ...
+# Subtest: batch view labels source/status and keeps the no-finalization state
+ok 24 - batch view labels source/status and keeps the no-finalization state
+  ---
+  duration_ms: 0.5396
+  ...
+# Subtest: manifest entry page reuses an open batch and creates a new manifest batch when needed
+ok 25 - manifest entry page reuses an open batch and creates a new manifest batch when needed
+  ---
+  duration_ms: 23.7894
+  ...
+# Subtest: no-ticket entry reuses a matching open batch and otherwise posts source and delivery note
+ok 26 - no-ticket entry reuses a matching open batch and otherwise posts source and delivery note
+  ---
+  duration_ms: 2.1373
+  ...
+# Subtest: scan page validates before opening the camera and uploads the stage 1 fields
+ok 27 - scan page validates before opening the camera and uploads the stage 1 fields
+  ---
+  duration_ms: 4.6072
+  ...
+# Subtest: OCR failure keeps the saved scan and opens the manager suffix correction
+ok 28 - OCR failure keeps the saved scan and opens the manager suffix correction
+  ---
+  duration_ms: 3.4888
+  ...
+# Subtest: manager correction PATCHes the scan and updates the list
+ok 29 - manager correction PATCHes the scan and updates the list
+  ---
+  duration_ms: 3.7679
+  ...
+# Subtest: decorated manifests keep their feature title on the new inbound scan page
+ok 30 - decorated manifests keep their feature title on the new inbound scan page
+  ---
+  duration_ms: 0.5665
+  ...
+# Subtest: manager void uses the B108 endpoint and keeps the record marked void
+ok 31 - manager void uses the B108 endpoint and keeps the record marked void
+  ---
+  duration_ms: 14.221
+  ...
+# Subtest: receiver and non-open batches cannot void a scan
+ok 32 - receiver and non-open batches cannot void a scan
+  ---
+  duration_ms: 3.2632
+  ...
+# Subtest: void errors preserve scan state and surface the backend message
+ok 33 - void errors preserve scan state and surface the backend message
+  ---
+  duration_ms: 3.8888
+  ...
+# Subtest: the stage 1 work template states no finalization and formats scan quantities
+ok 34 - the stage 1 work template states no finalization and formats scan quantities
+  ---
+  duration_ms: 0.6669
+  ...
+# Subtest: the confirmation body carries the five exception keys verbatim
+ok 35 - the confirmation body carries the five exception keys verbatim
+  ---
+  duration_ms: 3.609
+  ...
+# Subtest: a three-argument confirmation keeps the pre-B50 body byte for byte
+ok 36 - a three-argument confirmation keeps the pre-B50 body byte for byte
+  ---
+  duration_ms: 0.4572
+  ...
+# Subtest: three scanned pallets plus one exception release form a complete ticket
+ok 37 - three scanned pallets plus one exception release form a complete ticket
+  ---
+  duration_ms: 12.2575
+  ...
+# Subtest: a missing pallet still blocks the ticket and unfinished releases are named
+ok 38 - a missing pallet still blocks the ticket and unfinished releases are named
+  ---
+  duration_ms: 2.6963
+  ...
+# Subtest: only a manager sees the exception entry on the task screen
+ok 39 - only a manager sees the exception entry on the task screen
+  ---
+  duration_ms: 25.6787
+  ...
+# Subtest: a non-manager can never start a release even by calling the handler
+ok 40 - a non-manager can never start a release even by calling the handler
+  ---
+  duration_ms: 2.6754
+  ...
+# Subtest: an empty or over-long reason sends nothing to the API
+ok 41 - an empty or over-long reason sends nothing to the API
+  ---
+  duration_ms: 2.5923
+  ...
+# Subtest: the three photos are captured physical, area, note and carry the suffix
+ok 42 - the three photos are captured physical, area, note and carry the suffix
+  ---
+  duration_ms: 6.0385
+  ...
+# Subtest: a failed upload keeps the finished photos and retries only the rest
+ok 43 - a failed upload keeps the finished photos and retries only the rest
+  ---
+  duration_ms: 5.4245
+  ...
+# Subtest: cancelling the camera keeps the reason and the photos already uploaded
+ok 44 - cancelling the camera keeps the reason and the photos already uploaded
+  ---
+  duration_ms: 4.6271
+  ...
+# Subtest: revoking a release returns the pallet to the unreleased list
+ok 45 - revoking a release returns the pallet to the unreleased list
+  ---
+  duration_ms: 3.545
+  ...
+# Subtest: confirmation failures use local wording instead of backend text
+ok 46 - confirmation failures use local wording instead of backend text
+  ---
+  duration_ms: 13.8527
+  ...
+# Subtest: a half-finished release is restored from the draft when the screen reopens
+ok 47 - a half-finished release is restored from the draft when the screen reopens
+  ---
+  duration_ms: 3.3274
+  ...
+# Subtest: a sign-off entry only appears for a LOADED order
+ok 48 - a sign-off entry only appears for a LOADED order
+  ---
+  duration_ms: 17.0753
+  ...
+# Subtest: receiver and admin roles do not see the sign-off entry
+ok 49 - receiver and admin roles do not see the sign-off entry
+  ---
+  duration_ms: 3.5108
+  ...
+# Subtest: outbound role can open the sign-off sheet and fields start empty
+ok 50 - outbound role can open the sign-off sheet and fields start empty
+  ---
+  duration_ms: 3.1973
+  ...
+# Subtest: an empty receiver name is blocked before any request
+ok 51 - an empty receiver name is blocked before any request
+  ---
+  duration_ms: 5.9962
+  ...
+# Subtest: a photo is optional: the photo-less branch posts multipart without a file part
+ok 52 - a photo is optional: the photo-less branch posts multipart without a file part
+  ---
+  duration_ms: 4.1079
+  ...
+# Subtest: a chosen photo goes through wx.uploadFile with the same two fields
+ok 53 - a chosen photo goes through wx.uploadFile with the same two fields
+  ---
+  duration_ms: 3.9476
+  ...
+# Subtest: a second tap while submitting does not send another handover
+ok 54 - a second tap while submitting does not send another handover
+  ---
+  duration_ms: 25.1203
+  ...
+# Subtest: success closes the sheet, refreshes the order and shows the signed line
+ok 55 - success closes the sheet, refreshes the order and shows the signed line
+  ---
+  duration_ms: 4.412
+  ...
+# Subtest: a 409 keeps the sheet open with a local message
+ok 56 - a 409 keeps the sheet open with a local message
+  ---
+  duration_ms: 8.7733
+  ...
+# Subtest: a 415 splits the two backend photo messages
+ok 57 - a 415 splits the two backend photo messages
+  ---
+  duration_ms: 10.9941
+  ...
+# Subtest: 403 and a broken network each get a local message
+ok 58 - 403 and a broken network each get a local message
+  ---
+  duration_ms: 4.7246
+  ...
+# Subtest: timestamps render in Beijing time even when the process runs in another zone
+ok 59 - timestamps render in Beijing time even when the process runs in another zone
+  ---
+  duration_ms: 12.3201
+  ...
+# Subtest: records list the sign-off and an authenticated photo download can be previewed
+ok 60 - records list the sign-off and an authenticated photo download can be previewed
+  ---
+  duration_ms: 4.9265
+  ...
+# Subtest: outbound asks only for the remaining suffix when OCR misses it
+ok 61 - outbound asks only for the remaining suffix when OCR misses it
+  ---
+  duration_ms: 22.1989
+  ...
+# Subtest: outbound list refreshes whenever the task screen returns
+ok 62 - outbound list refreshes whenever the task screen returns
+  ---
+  duration_ms: 3.5525
+  ...
+# Subtest: outbound restores photographed pallets before confirmation
+ok 63 - outbound restores photographed pallets before confirmation
+  ---
+  duration_ms: 3.5357
+  ...
+# Subtest: loading confirmation reuses its key after an unknown network outcome
+ok 64 - loading confirmation reuses its key after an unknown network outcome
+  ---
+  duration_ms: 20.5483
+  ...
+# Subtest: outbound success cannot recreate its draft when the page closes
+ok 65 - outbound success cannot recreate its draft when the page closes
+  ---
+  duration_ms: 8.4245
+  ...
+# Subtest: outbound conflict clears the old draft and refreshes the task
+ok 66 - outbound conflict clears the old draft and refreshes the task
+  ---
+  duration_ms: 3.2797
+  ...
+# Subtest: loading conflict clears its key and refreshes the order list
+ok 67 - loading conflict clears its key and refreshes the order list
+  ---
+  duration_ms: 8.888
+  ...
+# Subtest: outbound persists an in-flight marker before awaiting the response
+ok 68 - outbound persists an in-flight marker before awaiting the response
+  ---
+  duration_ms: 3.7795
+  ...
+# Subtest: loading restores the uncertain state from its persisted key
+ok 69 - loading restores the uncertain state from its persisted key
+  ---
+  duration_ms: 2.8725
+  ...
+# Subtest: validates suffixes and chooses the next whole-ticket pallet
+ok 70 - validates suffixes and chooses the next whole-ticket pallet
+  ---
+  duration_ms: 6.6855
+  ...
+# Subtest: outbound confirmation requires every local evidence item
+ok 71 - outbound confirmation requires every local evidence item
+  ---
+  duration_ms: 3.1799
+  ...
+# Subtest: count access requires warehouse, user, eligible write role and confirmed inbound page grant
+ok 72 - count access requires warehouse, user, eligible write role and confirmed inbound page grant
+  ---
+  duration_ms: 5.1086
+  ...
+# Subtest: counting paths are scoped to B148 counting endpoints and encode session ids
+ok 73 - counting paths are scoped to B148 counting endpoints and encode session ids
+  ---
+  duration_ms: 0.7613
+  ...
+# Subtest: delivery note, session and object decoration preserves backend order, counts and readonly quantities
+ok 74 - delivery note, session and object decoration preserves backend order, counts and readonly quantities
+  ---
+  duration_ms: 6.3736
+  ...
+# Subtest: pallet lookup is exact and keyword filtering covers all required fields case-insensitively
+ok 75 - pallet lookup is exact and keyword filtering covers all required fields case-insensitively
+  ---
+  duration_ms: 4.1794
+  ...
+# Subtest: registration validation accepts zero and numeric limits and rejects bad values and locations
+ok 76 - registration validation accepts zero and numeric limits and rejects bad values and locations
+  ---
+  duration_ms: 1.4536
+  ...
+# Subtest: registration payload covers every line and close text carries backend counts
+ok 77 - registration payload covers every line and close text carries backend counts
+  ---
+  duration_ms: 1.3736
+  ...
+# Subtest: count errors stay local and readable while summarizing diagnostics
+ok 78 - count errors stay local and readable while summarizing diagnostics
+  ---
+  duration_ms: 1.57
+  ...
+# Subtest: error classifiers and draft merging are narrow
+ok 79 - error classifiers and draft merging are narrow
+  ---
+  duration_ms: 0.8216
+  ...
+# Subtest: no warehouse and confirmed-no-permission page states send no business reads
+ok 80 - no warehouse and confirmed-no-permission page states send no business reads
+  ---
+  duration_ms: 25.9649
+  ...
+# Subtest: missing allowed_pages asks /auth/me and sends no counting read before confirmation
+ok 81 - missing allowed_pages asks /auth/me and sends no counting read before confirmation
+  ---
+  duration_ms: 5.9818
+  ...
+# Subtest: permission denial and failure expose explicit retry without business reads
+ok 82 - permission denial and failure expose explicit retry without business reads
+  ---
+  duration_ms: 6.1057
+  ...
+# Subtest: list loading, empty and error states are distinct and error can retry
+ok 83 - list loading, empty and error states are distinct and error can retry
+  ---
+  duration_ms: 6.1049
+  ...
+# Subtest: initial list uses only delivery-notes and shows stable backend note fields
+ok 84 - initial list uses only delivery-notes and shows stable backend note fields
+  ---
+  duration_ms: 5.3823
+  ...
+# Subtest: NOT_STARTED opens with POST sessions and a second tap is locked out
+ok 85 - NOT_STARTED opens with POST sessions and a second tap is locked out
+  ---
+  duration_ms: 13.8229
+  ...
+# Subtest: OPEN and CLOSED cards load GET session details without POST and restore tabs
+ok 86 - OPEN and CLOSED cards load GET session details without POST and restore tabs
+  ---
+  duration_ms: 19.3743
+  ...
+# Subtest: open 409 reloads the list to correct the note and retry then reads the readonly detail
+ok 87 - open 409 reloads the list to correct the note and retry then reads the readonly detail
+  ---
+  duration_ms: 11.6299
+  ...
+# Subtest: open failures show local errors and remain retryable for 403 and network
+ok 88 - open failures show local errors and remain retryable for 403 and network
+  ---
+  duration_ms: 10.4748
+  ...
+# Subtest: workbench defaults to unregistered using backend counts and tabs keep the keyword
+ok 89 - workbench defaults to unregistered using backend counts and tabs keep the keyword
+  ---
+  duration_ms: 4.7706
+  ...
+# Subtest: pallet confirmation routes unique, registered, duplicate and missing values correctly
+ok 90 - pallet confirmation routes unique, registered, duplicate and missing values correctly
+  ---
+  duration_ms: 4.4321
+  ...
+# Subtest: keyword filtering is case-insensitive across ship, pallet, object and line fields
+ok 91 - keyword filtering is case-insensitive across ship, pallet, object and line fields
+  ---
+  duration_ms: 6.7448
+  ...
+# Subtest: pools have no pallet shortcut and require an extra card tap; closed objects stay readonly
+ok 92 - pools have no pallet shortcut and require an extra card tap; closed objects stay readonly
+  ---
+  duration_ms: 5.9227
+  ...
+# Subtest: card selection opens a blank form, card selection is read-only when registered, and cancel posts nothing
+ok 93 - card selection opens a blank form, card selection is read-only when registered, and cancel posts nothing
+  ---
+  duration_ms: 4.9807
+  ...
+# Subtest: validation marks missing and invalid values locally and sends no POST
+ok 94 - validation marks missing and invalid values locally and sends no POST
+  ---
+  duration_ms: 5.5905
+  ...
+# Subtest: successful registration covers all lines, locks duplicate submits and uses returned counts
+ok 95 - successful registration covers all lines, locks duplicate submits and uses returned counts
+  ---
+  duration_ms: 6.4556
+  ...
+# Subtest: 422 and network failures preserve the selected draft with local messages and no resync
+ok 96 - 422 and network failures preserve the selected draft with local messages and no resync
+  ---
+  duration_ms: 5.5987
+  ...
+# Subtest: 409 already_registered resyncs to the readonly registered state and blocks blind retry
+ok 97 - 409 already_registered resyncs to the readonly registered state and blocks blind retry
+  ---
+  duration_ms: 6.5216
+  ...
+# Subtest: 409 session_closed resyncs read-only state and disables further registration and close
+ok 98 - 409 session_closed resyncs read-only state and disables further registration and close
+  ---
+  duration_ms: 7.2382
+  ...
+# Subtest: conflict refresh failure keeps stale state and blocks retry until an explicit session reload succeeds
+ok 99 - conflict refresh failure keeps stale state and blocks retry until an explicit session reload succeeds
+  ---
+  duration_ms: 8.6036
+  ...
+# Subtest: pull-down refresh reloads the current session, preserves a draft, then reflects external registration
+ok 100 - pull-down refresh reloads the current session, preserves a draft, then reflects external registration
+  ---
+  duration_ms: 7.2567
+  ...
+# Subtest: a late refresh response cannot overwrite a newer registration or close result
+ok 101 - a late refresh response cannot overwrite a newer registration or close result
+  ---
+  duration_ms: 11.8635
+  ...
+# Subtest: reference list pull-down reloads the list and always stops the indicator
+ok 102 - reference list pull-down reloads the list and always stops the indicator
+  ---
+  duration_ms: 6.6117
+  ...
+# Subtest: returning to the list refreshes it and the next onShow reloads the active session
+ok 103 - returning to the list refreshes it and the next onShow reloads the active session
+  ---
+  duration_ms: 9.7989
+  ...
+# Subtest: close confirmation carries backend counts, cancel posts nothing, confirm closes read-only
+ok 104 - close confirmation carries backend counts, cancel posts nothing, confirm closes read-only
+  ---
+  duration_ms: 5.4905
+  ...
+# Subtest: close is locked during its POST and an already_closed response is applied idempotently
+ok 105 - close is locked during its POST and an already_closed response is applied idempotently
+  ---
+  duration_ms: 41.4944
+  ...
+# Subtest: close network failure keeps the session OPEN and can retry, then updates only once
+ok 106 - close network failure keeps the session OPEN and can retry, then updates only once
+  ---
+  duration_ms: 5.5749
+  ...
+# Subtest: late list and detail responses cannot overwrite the new warehouse or returned list
+ok 107 - late list and detail responses cannot overwrite the new warehouse or returned list
+  ---
+  duration_ms: 6.9395
+  ...
+# Subtest: late registration and close responses cannot overwrite a newly selected warehouse
+ok 108 - late registration and close responses cannot overwrite a newly selected warehouse
+  ---
+  duration_ms: 12.969
+  ...
+# Subtest: unload makes an in-flight list response invisible
+ok 109 - unload makes an in-flight list response invisible
+  ---
+  duration_ms: 3.6948
+  ...
+# Subtest: new page config and template expose only counting actions and read-only closed/registered state
+ok 110 - new page config and template expose only counting actions and read-only closed/registered state
+  ---
+  duration_ms: 3.1467
+  ...
+# Subtest: home count entry has no legacy receipt request and direct role checks match the helper
+ok 111 - home count entry has no legacy receipt request and direct role checks match the helper
+  ---
+  duration_ms: 2.645
+  ...
+# Subtest: prewarehouse receipt access requires warehouse, allowed role and a confirmed inbound page grant
+ok 112 - prewarehouse receipt access requires warehouse, allowed role and a confirmed inbound page grant
+  ---
+  duration_ms: 2.2285
+  ...
+# Subtest: pending groups are detected by actual_quantity_total === null after all pages load
+ok 113 - pending groups are detected by actual_quantity_total === null after all pages load
+  ---
+  duration_ms: 2.9988
+  ...
+# Subtest: local filter matches ship number and pallet number without changing source order
+ok 114 - local filter matches ship number and pallet number without changing source order
+  ---
+  duration_ms: 0.4993
+  ...
+# Subtest: receipt validation keeps zero and decimals legal and trims actual location
+ok 115 - receipt validation keeps zero and decimals legal and trims actual location
+  ---
+  duration_ms: 0.9555
+  ...
+# Subtest: receipt payload covers every detail item exactly once with trimmed strings
+ok 116 - receipt payload covers every detail item exactly once with trimmed strings
+  ---
+  duration_ms: 0.8008
+  ...
+# Subtest: detail inputs start blank for pending groups and registered groups are read-only
+ok 117 - detail inputs start blank for pending groups and registered groups are read-only
+  ---
+  duration_ms: 1.3778
+  ...
+# Subtest: receipt errors include 422 diagnostics and readable 409, 403 and network messages
+ok 118 - receipt errors include 422 diagnostics and readable 409, 403 and network messages
+  ---
+  duration_ms: 0.8718
+  ...
+# Subtest: page loads every page before filtering and searches locally
+ok 119 - page loads every page before filtering and searches locally
+  ---
+  duration_ms: 22.8809
+  ...
+# Subtest: page opens a group with blank inputs, validates locally and posts the whole receipt
+ok 120 - page opens a group with blank inputs, validates locally and posts the whole receipt
+  ---
+  duration_ms: 4.0194
+  ...
+# Subtest: success keeps only receivable and actual totals with null as dash and zero as zero
+ok 121 - success keeps only receivable and actual totals with null as dash and zero as zero
+  ---
+  duration_ms: 7.0772
+  ...
+# Subtest: page keeps entries and shows diagnostics after a 422 response
+ok 122 - page keeps entries and shows diagnostics after a 422 response
+  ---
+  duration_ms: 7.4191
+  ...
+# Subtest: page keeps every draft field and shows a readable error after a 403 response
+ok 123 - page keeps every draft field and shows a readable error after a 403 response
+  ---
+  duration_ms: 4.1795
+  ...
+# Subtest: page keeps every draft field and shows a readable error after a network failure
+ok 124 - page keeps every draft field and shows a readable error after a network failure
+  ---
+  duration_ms: 6.5474
+  ...
+# Subtest: page does not submit twice while the first request is still pending
+ok 125 - page does not submit twice while the first request is still pending
+  ---
+  duration_ms: 3.2402
+  ...
+# Subtest: page locks group selection, refresh and duplicate submit while a POST is pending
+ok 126 - page locks group selection, refresh and duplicate submit while a POST is pending
+  ---
+  duration_ms: 4.3847
+  ...
+# Subtest: a late success does not clear a newer selected group or its drafts
+ok 127 - a late success does not clear a newer selected group or its drafts
+  ---
+  duration_ms: 7.5199
+  ...
+# Subtest: a late failure cannot reset a newer in-flight submission
+ok 128 - a late failure cannot reset a newer in-flight submission
+  ---
+  duration_ms: 4.1554
+  ...
+# Subtest: a 409 refreshes the group and pending list while preserving the failure and entries
+ok 129 - a 409 refreshes the group and pending list while preserving the failure and entries
+  ---
+  duration_ms: 5.4037
+  ...
+# Subtest: page blocks direct access without permission and retries a failed list load
+ok 130 - page blocks direct access without permission and retries a failed list load
+  ---
+  duration_ms: 5.2236
+  ...
+# Subtest: direct receipt page waits for /auth/me before loading groups when allowed_pages is missing
+ok 131 - direct receipt page waits for /auth/me before loading groups when allowed_pages is missing
+  ---
+  duration_ms: 7.9448
+  ...
+# Subtest: direct receipt page treats missing or failed /auth/me as unavailable and retries it
+ok 132 - direct receipt page treats missing or failed /auth/me as unavailable and retries it
+  ---
+  duration_ms: 3.4549
+  ...
+# Subtest: direct receipt page denies a receiver with a confirmed non-inbound grant without business requests
+ok 133 - direct receipt page denies a receiver with a confirmed non-inbound grant without business requests
+  ---
+  duration_ms: 2.79
+  ...
+# Subtest: the prewarehouse receipt page stays manual and never adds scan, OCR or photo calls
+ok 134 - the prewarehouse receipt page stays manual and never adds scan, OCR or photo calls
+  ---
+  duration_ms: 2.174
+  ...
+# Subtest: stock access requires warehouse, user and confirmed inbound page grant only
+ok 135 - stock access requires warehouse, user and confirmed inbound page grant only
+  ---
+  duration_ms: 2.465
+  ...
+# Subtest: home shows the stock entry by permission, not role, and keeps existing entries
+ok 136 - home shows the stock entry by permission, not role, and keeps existing entries
+  ---
+  duration_ms: 24.8987
+  ...
+# Subtest: home reveals the stock entry only after /auth/me confirms the inbound grant
+ok 137 - home reveals the stock entry only after /auth/me confirms the inbound grant
+  ---
+  duration_ms: 12.3013
+  ...
+# Subtest: no-warehouse and confirmed-no-permission states send no business reads
+ok 138 - no-warehouse and confirmed-no-permission states send no business reads
+  ---
+  duration_ms: 33.074
+  ...
+# Subtest: missing allowed_pages asks /auth/me first and loads only after inbound is confirmed
+ok 139 - missing allowed_pages asks /auth/me first and loads only after inbound is confirmed
+  ---
+  duration_ms: 26.9384
+  ...
+# Subtest: permission confirmation handles denial, failure and 403 with an explicit retry path
+ok 140 - permission confirmation handles denial, failure and 403 with an explicit retry path
+  ---
+  duration_ms: 6.2731
+  ...
+# Subtest: query builders trim q, repeat dimensions, encode values and scope parameters by endpoint
+ok 141 - query builders trim q, repeat dimensions, encode values and scope parameters by endpoint
+  ---
+  duration_ms: 1.3164
+  ...
+# Subtest: import facets walk every unfiltered page by total and deduplicate source files
+ok 142 - import facets walk every unfiltered page by total and deduplicate source files
+  ---
+  duration_ms: 1.1963
+  ...
+# Subtest: initial load uses list limit 50 offset 0, read-only requests and independent resources
+ok 143 - initial load uses list limit 50 offset 0, read-only requests and independent resources
+  ---
+  duration_ms: 5.3915
+  ...
+# Subtest: query input commits only after trimmed search confirmation
+ok 144 - query input commits only after trimmed search confirmation
+  ---
+  duration_ms: 8.1719
+  ...
+# Subtest: location chips select multiple named buckets and NULL with repeated params; clear and card taps work
+ok 145 - location chips select multiple named buckets and NULL with repeated params; clear and card taps work
+  ---
+  duration_ms: 7.9676
+  ...
+# Subtest: delivery-note chips trim exact values, deduplicate, remove and repeat query parameters
+ok 146 - delivery-note chips trim exact values, deduplicate, remove and repeat query parameters
+  ---
+  duration_ms: 5.5603
+  ...
+# Subtest: import options read every unfiltered source page and selections repeat import_id
+ok 147 - import options read every unfiltered source page and selections repeat import_id
+  ---
+  duration_ms: 12.832
+  ...
+# Subtest: has_pallet picker covers all, true and false; false is a distinct empty state and clears
+ok 148 - has_pallet picker covers all, true and false; false is a distinct empty state and clears
+  ---
+  duration_ms: 5.0021
+  ...
+# Subtest: combined dimensions reach the list and non-location summary, no-match keeps filters, clear resets all
+ok 149 - combined dimensions reach the list and non-location summary, no-match keeps filters, clear resets all
+  ---
+  duration_ms: 6.8742
+  ...
+# Subtest: list, summary, location options and import options fail and retry independently
+ok 150 - list, summary, location options and import options fail and retry independently
+  ---
+  duration_ms: 5.5888
+  ...
+# Subtest: list failure retries independently while summary and options remain available
+ok 151 - list failure retries independently while summary and options remain available
+  ---
+  duration_ms: 4.0128
+  ...
+# Subtest: pagination appends 50-row pages, guards double loads, uses server offsets and stops at total
+ok 152 - pagination appends 50-row pages, guards double loads, uses server offsets and stops at total
+  ---
+  duration_ms: 6.7033
+  ...
+# Subtest: pagination skip duplicates without reordering and trusts server offset and total
+ok 153 - pagination skip duplicates without reordering and trusts server offset and total
+  ---
+  duration_ms: 3.7759
+  ...
+# Subtest: load-more failure preserves the current list and can be retried
+ok 154 - load-more failure preserves the current list and can be retried
+  ---
+  duration_ms: 7.6196
+  ...
+# Subtest: pull-down refresh restarts at offset 0 while retaining every active filter
+ok 155 - pull-down refresh restarts at offset 0 while retaining every active filter
+  ---
+  duration_ms: 20.5379
+  ...
+# Subtest: warehouse switch clears all filters and old responses cannot overwrite the new warehouse
+ok 156 - warehouse switch clears all filters and old responses cannot overwrite the new warehouse
+  ---
+  duration_ms: 6.9623
+  ...
+# Subtest: object detail renders all four sections and item source fields with NULL labels
+ok 157 - object detail renders all four sections and item source fields with NULL labels
+  ---
+  duration_ms: 5.384
+  ...
+# Subtest: detail failure can retry and a slow old detail cannot overwrite the current object
+ok 158 - detail failure can retry and a slow old detail cannot overwrite the current object
+  ---
+  duration_ms: 3.9743
+  ...
+# Subtest: unload makes an in-flight list response invisible
+ok 159 - unload makes an in-flight list response invisible
+  ---
+  duration_ms: 2.7624
+  ...
+# Subtest: stock template is read-only, has six object points, NULL text and no legacy quantity words
+ok 160 - stock template is read-only, has six object points, NULL text and no legacy quantity words
+  ---
+  duration_ms: 2.2467
+  ...
+# Subtest: formatQuantity drops only meaningless trailing zeros
+ok 161 - formatQuantity drops only meaningless trailing zeros
+  ---
+  duration_ms: 4.0224
+  ...
+# Subtest: outbound list and order detail format piece quantities and progress
+ok 162 - outbound list and order detail format piece quantities and progress
+  ---
+  duration_ms: 35.9319
+  ...
+# Subtest: outbound task formats its planned quantity and deduction confirmation
+ok 163 - outbound task formats its planned quantity and deduction confirmation
+  ---
+  duration_ms: 7.0803
+  ...
+# Subtest: page templates bind the formatted quantity fields instead of raw decimal strings
+ok 164 - page templates bind the formatted quantity fields instead of raw decimal strings
+  ---
+  duration_ms: 2.0771
+  ...
+# Subtest: keeps API details and turns them into a field-level recovery message
+ok 165 - keeps API details and turns them into a field-level recovery message
+  ---
+  duration_ms: 4.346
+  ...
+# Subtest: uses config API address even when the session has a stale apiBase
+ok 166 - uses config API address even when the session has a stale apiBase
+  ---
+  duration_ms: 0.7879
+  ...
+# Subtest: marks transport failures as ambiguous writes
+ok 167 - marks transport failures as ambiguous writes
+  ---
+  duration_ms: 0.6665
+  ...
+# Subtest: every declared mini-program page has its four source files
+ok 168 - every declared mini-program page has its four source files
+  ---
+  duration_ms: 15.9617
+  ...
+# Subtest: the mini-program registers the new inbound scan, status and outbound flows
+ok 169 - the mini-program registers the new inbound scan, status and outbound flows
+  ---
+  duration_ms: 0.4037
+  ...
+# Subtest: only the active page and helper files remain
+ok 170 - only the active page and helper files remain
+  ---
+  duration_ms: 3.4158
+  ...
+# Subtest: formal-outbound pages use camera capture only
+ok 171 - formal-outbound pages use camera capture only
+  ---
+  duration_ms: 1.9617
+  ...
+# Subtest: the shared input keeps a fixed height without a line-height override
+ok 172 - the shared input keeps a fixed height without a line-height override
+  ---
+  duration_ms: 0.9626
+  ...
+# Subtest: inline row action buttons keep compact fixed dimensions
+ok 173 - inline row action buttons keep compact fixed dimensions
+  ---
+  duration_ms: 1.2389
+  ...
+# Subtest: suffix statuses keep five distinct labels and classes
+ok 174 - suffix statuses keep five distinct labels and classes
+  ---
+  duration_ms: 3.4471
+  ...
+# Subtest: suffix exceptions show readable types, quality, quantity and location
+ok 175 - suffix exceptions show readable types, quality, quantity and location
+  ---
+  duration_ms: 1.7414
+  ...
+# Subtest: duplicate suffixes keep every row and count them without dropping entries
+ok 176 - duplicate suffixes keep every row and count them without dropping entries
+  ---
+  duration_ms: 0.9681
+  ...
+# Subtest: a missing or unplanned suffix falls back without inventing one
+ok 177 - a missing or unplanned suffix falls back without inventing one
+  ---
+  duration_ms: 0.6769
+  ...
+# Subtest: ticket features lead with manufacturer and line features then fall back to the ticket number
+ok 178 - ticket features lead with manufacturer and line features then fall back to the ticket number
+  ---
+  duration_ms: 1.0053
+  ...
+# Subtest: ticket quantities reuse the shared formatter and remove meaningless zeros
+ok 179 - ticket quantities reuse the shared formatter and remove meaningless zeros
+  ---
+  duration_ms: 0.5651
+  ...
+# Subtest: missing ticket features fall back to the short internal id
+ok 180 - missing ticket features fall back to the short internal id
+  ---
+  duration_ms: 0.7694
+  ...
+# Subtest: page loads the selected warehouse and searches by suffix, feature or ticket number
+ok 181 - page loads the selected warehouse and searches by suffix, feature or ticket number
+  ---
+  duration_ms: 46.0544
+  ...
+# Subtest: page loads more results without duplicating the current page
+ok 182 - page loads more results without duplicating the current page
+  ---
+  duration_ms: 15.0276
+  ...
+# Subtest: page reloads with the new warehouse after switching on home
+ok 183 - page reloads with the new warehouse after switching on home
+  ---
+  duration_ms: 15.7805
+  ...
+# Subtest: page shows local Chinese messages for 401, 403, 404 and network failures
+ok 184 - page shows local Chinese messages for 401, 403, 404 and network failures
+  ---
+  duration_ms: 76.6878
+  ...
+# Subtest: retry clears a failed load and renders the fresh result
+ok 185 - retry clears a failed load and renders the fresh result
+  ---
+  duration_ms: 15.2057
+  ...
+# Subtest: a late response from an older search never overwrites the newer result
+ok 186 - a late response from an older search never overwrites the newer result
+  ---
+  duration_ms: 30.9847
+  ...
+# Subtest: page stays read-only with no write or finalization handlers in its template
+ok 187 - page stays read-only with no write or finalization handlers in its template
+  ---
+  duration_ms: 1.5636
+  ...
+# Subtest: empty responses stay empty and never fabricate ticket rows
+ok 188 - empty responses stay empty and never fabricate ticket rows
+  ---
+  duration_ms: 0.4071
+  ...
+# Subtest: a UTC timestamp is shifted to Beijing time
+ok 189 - a UTC timestamp is shifted to Beijing time
+  ---
+  duration_ms: 2.4438
+  ...
+# Subtest: a timestamp that already carries +08:00 is left at the same wall clock
+ok 190 - a timestamp that already carries +08:00 is left at the same wall clock
+  ---
+  duration_ms: 0.2739
+  ...
+# Subtest: a UTC evening timestamp rolls over to the next Beijing day
+ok 191 - a UTC evening timestamp rolls over to the next Beijing day
+  ---
+  duration_ms: 0.2451
+  ...
+# Subtest: month, day, hour and minute are all zero padded
+ok 192 - month, day, hour and minute are all zero padded
+  ---
+  duration_ms: 0.2938
+  ...
+# Subtest: empty and unparsable values are passed through, never shown as now
+ok 193 - empty and unparsable values are passed through, never shown as now
+  ---
+  duration_ms: 0.285
+  ...
+# Subtest: reuses a pending submission key until the business action is resolved
+ok 194 - reuses a pending submission key until the business action is resolved
+  ---
+  duration_ms: 3.104
+  ...
+# Subtest: detects network and gateway failures as ambiguous write outcomes
+ok 195 - detects network and gateway failures as ambiguous write outcomes
+  ---
+  duration_ms: 0.3746
+  ...
+# Subtest: persists and clears a page draft without changing its business shape
+ok 196 - persists and clears a page draft without changing its business shape
+  ---
+  duration_ms: 1.319
+  ...
+1..196
+# tests 196
+# suites 0
+# pass 196
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 640.509

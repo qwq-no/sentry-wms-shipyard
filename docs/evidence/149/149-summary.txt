@@ -1,0 +1,56 @@
+M149 小程序前置仓送货单清点登记工作台 — 执行证据摘要
+
+起点：9884cb7（B148 已验收）
+代码提交：66ab45f feat(miniprogram): 新增前置仓库送货单清点工作台（M149）
+计划：docs/协作/计划/plans/149-M-prewarehouse-count-workbench.md
+迁移：无
+
+一、改动
+- 新增 miniprogram/utils/prewarehouse-count.js：按 B148 写权限要求校验已选仓库、session.user、ADMIN/
+  SHIPYARD_MANAGER/RECEIVER 和 allowed_pages 含 inbound；仅构造 delivery-notes/sessions/registrations/close
+  路径；实现送货单、会话、对象、逐行实收的展示模型；托盘号 trim 精确匹配、当前单字段不区分大小写过滤、
+  分行分组、逐行十进制/NUMERIC(18,4)/实际库位校验、登记载荷、结束提示、本地错误映射与草稿合并。
+- 新增 miniprogram/pages/prewarehouse-count/index 四文件并注册 app.json：标题“前置仓现场清点”、
+  enablePullDownRefresh。权限缺失先 /auth/me，加载/失败/403/拒绝态和重试；无仓、无权限不加载业务数据；
+  未确认前不发 counting 请求，切仓/返回/卸载重读 session 并递增作用域与请求序号。
+- 送货单清单：后端顺序展示单号、船号、状态、托盘/无托盘货池已登记与未登记数、行进度；loading、空态、
+  本地错误重试、下拉刷新、切仓重载；NOT_STARTED 经 POST sessions 开单并有同步防双击锁，OPEN/CLOSED
+  只 GET 会话；打开失败显示可重试提示，404/409 重拉清单校正。
+- 工作台：后端 session counts 更新头部与未登记/已登记 tab，默认未登记，切 tab 保留关键字；托盘号确认先
+  精确匹配 pallet_no，唯一未登记且 OPEN 直接展开空表单，唯一已登记切到只读详情；重复/未命中留在当前单
+  关键字过滤；POOL 无托盘号须另点“无托盘货”区卡片。所有对象行只读展示图号、名称、单位、清单数量；
+  已登记展示实收地点、登记人/时间及每行实际数量与 readonly 明细；CLOSED 时未登记对象仅显“本次未登记”。
+- 登记：全 expected 行必填，0/有限非负十进制/最多 4 位小数/99999999999999.9999 上限、实际库位 trim 后
+  必填且 <=255；按钮 loading+同步提交锁，载荷覆盖全部行；成功用响应替换 session/objects、回未登记 tab、
+  清空搜索与表单、焦点留输入、更新计数；无未登记显示“本单已全部登记”。422/409/网络失败保留草稿和对象
+  选择并提示本地文案；409/冲突后置 sessionStale 并重拉会话，already_registered 转只读已登记、closed 转
+  只读 CLOSED，重拉失败保持 stale 并阻止盲重试；迟到详情/登记/关闭响应不能覆盖更新后的状态。
+- 结束登记：仅 OPEN 展示；wx.showModal 二次确认文案带后端未登记托盘/无托池/未登记行数及结束后不可登记；
+  取消无 POST；确认 POST 有同步锁；成功或 already_closed 用返回状态转 CLOSED 只读，展示关闭人/时间、
+  保留未登记对象且无登记/重开/修改/删除入口；网络失败保留 OPEN 可重试。
+- 首页：现场作业旧“前置仓现场实收”卡替换为“前置仓现场清点（PREWAREHOUSE · COUNTING）”；新 helper 权限
+  与直接进入同口径；allowed_pages 缺失先 /auth/me，加载/失败/403/可重试，确认前不发 counting 请求；
+  无仓/无权限 toast 且不跳转；stock/outbound/ticket 等原入口条件不改。旧 receipt 页面/路由/单测保留。
+- 更新 tests/home.test.js（新入口替换/权限/确认/重试/原卡回归）、tests/prewarehouse-stock.test.js（首页
+  入口断言同步）与 tests/structure.test.js（新页四文件、注册、目录白名单）；新增 tests/prewarehouse-count.test.js
+  （40 项）。
+
+二、验证结果
+- 单测：149-unit.log = 196 tests / 196 pass / 0 fail / 0 skipped，exit=0（基线 156，净增 40 项）。
+  覆盖 helper 权限/路径/展示/精确匹配/关键字全字段/校验边界/载荷/错误/草稿合并；无仓、无权限、缺
+  allowed_pages 先 /auth/me、403/失败/重试和无业务请求；列表 loading/空/错误/重试与卡片字段；POST
+  开单锁、OPEN/CLOSED 分流、404/409 校正与网络/403 重试；后端 counts、tab 保留关键字、未登记顺序与
+  无托盘货区；托盘号唯一/已登记/重复/缺失/POOL 分流及大小写过滤；表单全行/0/小数/上限/坏值/空白库位/
+  255 界/缺行；提交锁/成功清空与计数/422/网络/409 already_registered/409 closed/stale 阻断与显式重载；
+  结束确认取消/确认/幂等/提交锁/网络保留 OPEN/重试/CLOSED 只读；迟到列表/详情/刷新/登记/关闭与切仓/
+  卸载隔离；模板仅 B148 counting 路径、无旧 receipt/库存/缺件/齐套字样；home/structure 回归。
+- 语法：149-node-check.txt = 7 个改动 JS 与 2 个 JSON 校验全部 exit=0。
+- 静态 WXML：149-wxml-check.txt = 改动首页和新页 WXML 标签闭平衡检查通过。
+- 敏感标记扫描：149-credential-scan.txt，代码改动文件与文本证据命中总数 0；未读取、使用或回显演示凭据。
+
+三、边界
+- 未运行 E2E/真机/微信开发者工具：任务书明确当前自动化端口 9420 不可用，本批不以 E2E/真机为门禁，
+  不宣称 E2E 通过，也未生成截图。旧 receipt 的 E2E 仍保留旧首页入口断言，本批未改动也未运行。
+- 只改 miniprogram/** 与 docs/evidence/149/**；未改后端/迁移/管理端/旧 receipt 页面实现/种子/依赖/
+  STATUS/台账/任务书，未重启服务、未写业务库；单测全部使用请求 mock，未请求真实 API。
+- 未推送。
