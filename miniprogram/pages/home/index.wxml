@@ -27,7 +27,7 @@
   </view>
 
   <view class="section-title">现场作业</view>
-  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseReceipt}}">
+  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseReceipt || canPrewarehouseStock}}">
     <view class="work-card status-card" wx:if="{{canTicketStatus}}" bindtap="openTicketStatus">
       <view class="work-kicker">READ ONLY · TICKET STATUS</view>
       <view class="work-title">票货状态</view>
@@ -46,6 +46,12 @@
       <view class="work-desc">选择待实收托盘组，逐条填写实收数量与实际库位</view>
       <view class="work-arrow">→</view>
     </view>
+    <view class="work-card stock-card" wx:if="{{canPrewarehouseStock}}" bindtap="openPrewarehouseStock">
+      <view class="work-kicker">PREWAREHOUSE · IN-STOCK STATUS</view>
+      <view class="work-title">前置仓在库状态</view>
+      <view class="work-desc">只读查看在库对象、库位情况与实收明细</view>
+      <view class="work-arrow">→</view>
+    </view>
     <view class="work-card outbound-card" wx:if="{{canOutbound}}" bindtap="openOutbound">
       <view class="work-kicker">OUTBOUND</view>
       <view class="work-title">出库与装车</view>
@@ -53,7 +59,7 @@
       <view class="work-arrow">→</view>
     </view>
   </view>
-  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt}}">
+  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt && !canPrewarehouseStock}}">
     当前账号暂无现场作业权限，请联系主管分配权限。
   </view>
 

@@ -4,6 +4,9 @@ const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
 const {
   hasPrewarehouseReceiptAccess,
 } = require('../../utils/prewarehouse-receipt');
+const {
+  hasPrewarehouseStockAccess,
+} = require('../../utils/prewarehouse-stock');
 
 const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
 const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
@@ -32,12 +35,14 @@ function resolveWorkPermissions(session) {
     && (user.role === 'ADMIN' || canReceive);
   const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
   const canPrewarehouseReceipt = hasPrewarehouseReceiptAccess(session);
+  const canPrewarehouseStock = hasPrewarehouseStockAccess(session);
   return {
     canReceive,
     canOutbound,
     canInboundScan,
     canTicketStatus,
     canPrewarehouseReceipt,
+    canPrewarehouseStock,
   };
 }
 
@@ -52,6 +57,7 @@ Page({
     canInboundScan: false,
     canTicketStatus: false,
     canPrewarehouseReceipt: false,
+    canPrewarehouseStock: false,
   },
 
   onShow() {
@@ -168,6 +174,17 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/prewarehouse-receipt/index' });
+  },
+
+  openPrewarehouseStock() {
+    if (!this.data.canPrewarehouseStock) {
+      wx.showToast({
+        title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
+        icon: 'none',
+      });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/prewarehouse-stock/index' });
   },
 
   openTicketStatus() {

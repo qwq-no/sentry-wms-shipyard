@@ -1,0 +1,390 @@
+<view class="page">
+  <view class="hero">
+    <view class="chip hero-chip">PREWAREHOUSE · IN-STOCK STATUS</view>
+    <view class="hero-title">前置仓在库状态</view>
+    <view class="hero-meta">只读查看在库对象、库位情况与实收明细。</view>
+  </view>
+
+  <view wx:if="{{permissionLoading}}" class="empty">
+    正在确认当前账号的查看权限…
+  </view>
+  <view wx:elif="{{accessError}}" class="card no-access">
+    <view class="title">{{accessError}}</view>
+    <view class="subtitle">请从首页“现场作业”进入；仓库和页面权限以服务端校验为准。</view>
+    <button
+      wx:if="{{permissionRetryable}}"
+      class="button-secondary"
+      bindtap="onRetryPermission"
+    >重新确认权限</button>
+    <button class="button-secondary" bindtap="backToHome">返回首页</button>
+  </view>
+
+  <block wx:elif="{{canUse}}">
+    <block wx:if="{{detailObjectId}}">
+      <view class="detail-toolbar">
+        <button class="button-secondary back-button" bindtap="closeDetail">← 返回列表</button>
+      </view>
+      <view wx:if="{{detailLoading}}" class="empty">正在读取在库对象详情…</view>
+      <view wx:elif="{{detailError}}" class="error-panel">
+        <view class="error-text">{{detailError}}</view>
+        <button class="button-secondary" bindtap="onDetailRetry">重新加载详情</button>
+        <button class="button-secondary" bindtap="closeDetail">返回列表</button>
+      </view>
+      <block wx:elif="{{detail}}">
+        <view class="section-title">对象定位</view>
+        <view class="card detail-card">
+          <view class="detail-row">
+            <view class="label">船号</view>
+            <view class="detail-value detail-emphasis">{{detail.object.ship_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">托盘号</view>
+            <view class="detail-value">{{detail.object.pallet_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">当前实际库位</view>
+            <view class="detail-value">{{detail.object.actual_storage_location_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">实收数量合计</view>
+            <view class="detail-value detail-emphasis">{{detail.object.actual_quantity_total_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">物资条数</view>
+            <view class="detail-value">{{detail.object.item_count_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">物资摘要</view>
+            <view class="detail-value">{{detail.object.item_names_text}}</view>
+          </view>
+        </view>
+
+        <view class="section-title">实收信息</view>
+        <view class="card detail-card">
+          <view class="detail-row">
+            <view class="label">实收人</view>
+            <view class="detail-value">{{detail.receipt.received_by_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">实收时间</view>
+            <view class="detail-value">{{detail.receipt.received_at_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">实际库位</view>
+            <view class="detail-value">{{detail.receipt.actual_storage_location_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">备注</view>
+            <view class="detail-value">{{detail.receipt.note_text}}</view>
+          </view>
+        </view>
+
+        <view class="section-title">来源信息</view>
+        <view class="card detail-card">
+          <view class="detail-row">
+            <view class="label">来源文件名</view>
+            <view class="detail-value">{{detail.source.source_file_name_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">工作表</view>
+            <view class="detail-value">{{detail.source.source_sheet_name_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">导入人</view>
+            <view class="detail-value">{{detail.source.imported_by_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">导入时间</view>
+            <view class="detail-value">{{detail.source.imported_at_text}}</view>
+          </view>
+        </view>
+
+        <view class="section-title">实收物资（{{detail.items.length}} 条）</view>
+        <view wx:if="{{!detail.items.length}}" class="empty">该对象暂无实收物资</view>
+        <view
+          wx:for="{{detail.items}}"
+          wx:key="item_id"
+          class="card detail-item"
+        >
+          <view class="item-heading">物资 {{index + 1}}</view>
+          <view class="detail-row">
+            <view class="label">图号</view>
+            <view class="detail-value">{{item.drawing_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">名称</view>
+            <view class="detail-value">{{item.item_name_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">单位</view>
+            <view class="detail-value">{{item.unit_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">实收数量</view>
+            <view class="detail-value detail-emphasis">{{item.actual_quantity_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">送货单号</view>
+            <view class="detail-value">{{item.delivery_note_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">PO号 / 行号</view>
+            <view class="detail-value">{{item.po_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">改单号</view>
+            <view class="detail-value">{{item.change_order_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">供应商</view>
+            <view class="detail-value">{{item.supplier_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">收货日期</view>
+            <view class="detail-value">{{item.receipt_date_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">备注</view>
+            <view class="detail-value">{{item.remark_text}}</view>
+          </view>
+        </view>
+
+        <button class="button-secondary home-button" bindtap="backToHome">返回首页</button>
+      </block>
+    </block>
+
+    <block wx:else>
+      <view class="card filter-card">
+        <view class="row filter-head" bindtap="toggleFilters">
+          <view class="grow">
+            <view class="title">筛选条件</view>
+            <view class="subtitle">{{hasActiveFilters ? '已应用筛选，可展开调整或清除' : '按需筛选后查看在库对象'}}</view>
+          </view>
+          <view class="filter-toggle">{{filtersExpanded ? '收起' : '展开'}} {{filtersExpanded ? '⌃' : '⌄'}}</view>
+        </view>
+
+        <block wx:if="{{filtersExpanded}}">
+          <view class="field">
+            <view class="label">搜索</view>
+            <view class="input-row">
+              <input
+                class="input filter-input"
+                value="{{queryInput}}"
+                maxlength="120"
+                placeholder="船号 / 托盘号 / 物资名称 / 图号"
+                confirm-type="search"
+                bindinput="onQueryInput"
+                bindconfirm="onConfirmSearch"
+              />
+              <button class="small-button" bindtap="onConfirmSearch">搜索</button>
+            </view>
+            <view class="subtitle">输入后点搜索，将按去除首尾空格后的内容查询。</view>
+          </view>
+
+          <view class="field">
+            <view class="label">是否有托盘</view>
+            <picker
+              mode="selector"
+              range="{{hasPalletOptions}}"
+              range-key="label"
+              value="{{hasPalletIndex}}"
+              bindchange="onHasPalletChange"
+            >
+              <view class="picker-field">
+                <text>{{hasPalletLabel}}</text>
+                <text class="muted">▾</text>
+              </view>
+            </picker>
+          </view>
+
+          <view class="field">
+            <view class="row">
+              <view class="label">库位（可多选）</view>
+              <view
+                wx:if="{{locationFilterActive}}"
+                class="inline-action"
+                bindtap="clearLocations"
+              >清除全部库位</view>
+            </view>
+            <view wx:if="{{locationOptionsLoading}}" class="option-tip">正在读取库位候选…</view>
+            <view wx:elif="{{locationOptionsError}}" class="option-error">
+              <view class="error-text">{{locationOptionsError}}</view>
+              <button class="link-button" bindtap="onRetryLocationOptions">重试</button>
+            </view>
+            <view wx:elif="{{locationOptions.length}}" class="chip-group">
+              <view
+                wx:for="{{locationOptions}}"
+                wx:key="key"
+                class="option-chip {{item.selected ? 'option-chip-active' : ''}}"
+                data-index="{{index}}"
+                bindtap="onLocationOptionTap"
+              >{{item.selected ? '✓ ' : ''}}{{item.location_text}}</view>
+            </view>
+            <view wx:else class="option-tip">当前仓暂无可选库位</view>
+          </view>
+
+          <view class="field">
+            <view class="label">送货单号（可多选）</view>
+            <view class="input-row">
+              <input
+                class="input filter-input"
+                value="{{deliveryNoteInput}}"
+                maxlength="200"
+                placeholder="输入完整送货单号"
+                confirm-type="done"
+                bindinput="onDeliveryNoteInput"
+                bindconfirm="onAddDeliveryNote"
+              />
+              <button class="small-button" bindtap="onAddDeliveryNote">添加</button>
+            </view>
+            <view wx:if="{{deliveryNotes.length}}" class="chip-group selected-chip-group">
+              <view
+                wx:for="{{deliveryNotes}}"
+                wx:key="*this"
+                class="chip chip-remove"
+                data-value="{{item}}"
+                bindtap="onRemoveDeliveryNote"
+              >{{item}} ×</view>
+            </view>
+            <view wx:else class="option-tip">输入精确送货单号后添加，点已选标签可移除</view>
+          </view>
+
+          <view class="field">
+            <view class="label">来源清单（可多选）</view>
+            <view wx:if="{{importOptionsLoading}}" class="option-tip">正在读取当前仓全部来源清单…</view>
+            <view wx:elif="{{importOptionsError}}" class="option-error">
+              <view class="error-text">{{importOptionsError}}</view>
+              <button class="link-button" bindtap="onRetryImportOptions">重试</button>
+            </view>
+            <view wx:elif="{{importOptions.length}}" class="chip-group">
+              <view
+                wx:for="{{importOptions}}"
+                wx:key="import_id"
+                class="option-chip import-option {{item.selected ? 'option-chip-active' : ''}}"
+                data-index="{{index}}"
+                bindtap="onImportOptionTap"
+              >{{item.selected ? '✓ ' : ''}}{{item.label}}</view>
+            </view>
+            <view wx:else class="option-tip">当前仓暂无来源清单</view>
+          </view>
+
+          <button
+            class="button-secondary filter-reset"
+            disabled="{{!hasActiveFilters}}"
+            bindtap="clearFilters"
+          >清除筛选</button>
+        </block>
+      </view>
+
+      <view class="section-title section-row">
+        <text>库位情况</text>
+        <text wx:if="{{locationFilterActive}}" class="section-hint">已选库位可多选</text>
+      </view>
+      <view wx:if="{{summaryLoading}}" class="loading-panel">正在读取库位情况…</view>
+      <view wx:elif="{{summaryError}}" class="error-panel">
+        <view class="error-text">{{summaryError}}</view>
+        <button class="button-secondary" bindtap="onRetrySummary">重新加载库位情况</button>
+      </view>
+      <view wx:elif="{{locationsSummary.length}}" class="location-grid">
+        <view
+          wx:for="{{locationsSummary}}"
+          wx:key="key"
+          class="location-card {{item.hasObjects ? 'location-card-occupied' : ''}} {{item.selected ? 'location-card-active' : ''}}"
+          data-index="{{index}}"
+          bindtap="onLocationCardTap"
+        >
+          <view class="location-heading">
+            <view class="location-name">{{item.location_text}}</view>
+            <view wx:if="{{item.selected}}" class="chip chip-warning">已选</view>
+          </view>
+          <view class="grid-2 location-stats">
+            <view>
+              <view class="label">对象数</view>
+              <view class="value">{{item.object_count}}</view>
+            </view>
+            <view>
+              <view class="label">条数</view>
+              <view class="value">{{item.item_count}}</view>
+            </view>
+          </view>
+          <view class="location-total">
+            <view class="label">实收合计</view>
+            <view class="value">{{item.actual_quantity_total_text}}</view>
+          </view>
+        </view>
+      </view>
+      <view wx:else class="empty small-empty">当前筛选下暂无库位情况</view>
+
+      <view class="section-title section-row">
+        <text>在库对象</text>
+        <text wx:if="{{!loading && !error && objects.length}}" class="section-hint">共 {{total}} 个 · 已加载 {{objects.length}} 个</text>
+      </view>
+      <view wx:if="{{loading}}" class="loading-panel">正在读取在库对象…</view>
+      <view wx:elif="{{error}}" class="error-panel">
+        <view class="error-text">{{error}}</view>
+        <button class="button-secondary" bindtap="onRetryObjects">重新加载在库对象</button>
+      </view>
+      <block wx:elif="{{objects.length}}">
+        <view
+          wx:for="{{objects}}"
+          wx:key="object_id"
+          class="card object-card"
+          data-id="{{item.object_id}}"
+          bindtap="onObjectTap"
+        >
+          <view class="object-field">
+            <view class="label">船号</view>
+            <view class="object-main">{{item.ship_no_text}}</view>
+          </view>
+          <view class="object-field">
+            <view class="label">托盘号</view>
+            <view class="object-value">{{item.pallet_no_text}}</view>
+          </view>
+          <view class="object-field">
+            <view class="label">当前实际库位</view>
+            <view class="object-value object-location">{{item.actual_storage_location_text}}</view>
+          </view>
+          <view class="object-field">
+            <view class="label">物资摘要</view>
+            <view class="object-value">{{item.item_names_text}}</view>
+          </view>
+          <view class="object-field">
+            <view class="label">物资条数</view>
+            <view class="object-value">{{item.item_count_text}}</view>
+          </view>
+          <view class="object-field">
+            <view class="label">实收数量合计</view>
+            <view class="object-total">{{item.actual_quantity_total_text}}</view>
+          </view>
+          <view class="object-open">查看详情 ›</view>
+        </view>
+
+        <view class="list-footer">
+          <view wx:if="{{loadMoreError}}" class="notice load-more-error">
+            <view>{{loadMoreError}}</view>
+            <button class="button-secondary" bindtap="onRetryLoadMore">重试加载更多</button>
+          </view>
+          <button
+            wx:elif="{{hasMore}}"
+            class="button-secondary load-more-button"
+            loading="{{loadingMore}}"
+            disabled="{{loadingMore}}"
+            bindtap="onLoadMore"
+          >{{loadingMore ? '正在加载更多…' : '加载更多'}}</button>
+          <view wx:else class="load-end">已显示全部 {{total}} 个在库对象</view>
+        </view>
+      </block>
+      <view wx:elif="{{!hasActiveFilters}}" class="empty">当前仓暂无在库对象</view>
+      <view wx:elif="{{hasPallet === false}}" class="empty">
+        当前筛选下暂无无托盘的在库对象
+        <button class="button-secondary empty-action" bindtap="clearFilters">清除筛选</button>
+      </view>
+      <view wx:else class="empty">
+        没有匹配的在库对象，请调整筛选条件
+        <button class="button-secondary empty-action" bindtap="clearFilters">清除筛选</button>
+      </view>
+
+      <button class="button-secondary home-button" bindtap="backToHome">返回首页</button>
+    </block>
+  </block>
+</view>

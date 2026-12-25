@@ -124,12 +124,14 @@ test('the home template gates each card and shows the fallback sentence', () => 
   assert.ok(template.includes('wx:if="{{canInboundScan}}"'));
   assert.ok(template.includes('wx:if="{{canTicketStatus}}"'));
   assert.ok(template.includes('wx:if="{{canPrewarehouseReceipt}}"'));
-  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt}}"'));
+  assert.ok(template.includes('wx:if="{{canPrewarehouseStock}}"'));
+  assert.ok(template.includes('wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseReceipt && !canPrewarehouseStock}}"'));
+  assert.ok(template.includes('前置仓在库状态'));
   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
   assert.equal(
     (template.match(/class="work-card /g) || []).length,
-    4,
-    '首页保留原三张现场作业卡并新增前置仓现场实收卡',
+    5,
+    '首页保留原有现场作业卡并新增前置仓在库状态卡',
   );
 });
 
