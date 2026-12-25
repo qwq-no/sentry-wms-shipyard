@@ -36,6 +36,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "117_shipyard_prewarehouse_exceptions.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "118_shipyard_prewarehouse_pools.sql",
 )
 
 HEADERS = [
@@ -284,8 +288,15 @@ def test_parser_recognizes_aliases_without_database_writes():
     assert item.supplier == "合成别名供应商"
     assert item.receipt_date == date(2026, 12, 23)
     assert item.remark == "合成别名备注"
-    assert parsed.skipped_no_pallet[0]["reason"] == "NO_PALLET"
-    assert parsed.skipped_no_pallet[0]["pallet_no"] == "／"
+    assert parsed.skipped_no_pallet == ()
+    assert len(parsed.pools) == 1
+    pool = parsed.pools[0]
+    assert (pool.ship_no, pool.item_name, pool.specification) == (
+        "H1407铁168",
+        "合成无托物资",
+        "",
+    )
+    assert [line.source_row_no for line in pool.lines] == [3]
 
 
 def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
@@ -344,22 +355,19 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert payload["source_file_sha256"] == hashlib.sha256(content).hexdigest()
     assert payload["sheet_name"] == "交货明细"
     assert payload["header_row_no"] == 2
-    assert payload["accepted_row_count"] == 3
+    assert payload["accepted_row_count"] == 5
     assert payload["pallet_group_count"] == 2
     assert payload["item_count"] == 3
-    assert payload["skipped_no_pallet"]["count"] == 2
-    assert [
-        row["row_no"] for row in payload["skipped_no_pallet"]["rows"]
-    ] == [6, 7]
-    assert payload["skipped_no_pallet"]["rows"][0]["pallet_no"] == "/"
-    assert payload["skipped_no_pallet"]["rows"][0]["reason"] == "NO_PALLET"
-    assert payload["skipped_no_pallet"]["rows"][1]["pallet_no"] == "／"
+    assert payload["pool_count"] == 2
+    assert payload["pool_line_count"] == 2
+    assert payload["skipped_no_pallet"] == {"count": 0, "rows": []}
     assert payload["imported_by"] == "admin"
 
     saved = _sql_one(
         """
         SELECT source_file_bytes, source_file_size, source_file_sha256,
-               source_sheet_name, header_row_no, skipped_no_pallet_rows
+               source_sheet_name, header_row_no, skipped_no_pallet_rows,
+               skipped_no_pallet_count, pool_count, pool_line_count
           FROM shipyard_prewarehouse_imports
          WHERE import_id = %s
         """,
@@ -371,8 +379,8 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert saved[2] == hashlib.sha256(content).hexdigest()
     assert saved[3] == "交货明细"
     assert saved[4] == 2
-    assert len(saved[5]) == 2
-    assert saved[5][0]["reason"] == "NO_PALLET"
+    assert saved[5] == []
+    assert saved[6:] == (0, 2, 2)
 
     audit = _sql_one(
         """
@@ -384,6 +392,8 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert audit == (1, payload["import_id"])
     assert _count("shipyard_prewarehouse_pallet_groups") == 2
     assert _count("shipyard_prewarehouse_items") == 3
+    assert _count("shipyard_prewarehouse_pools") == 2
+    assert _count("shipyard_prewarehouse_pool_lines") == 2
     for table, count_before in before.items():
         assert _count(table) == count_before
     no_pallet_groups = _sql_one(
@@ -458,9 +468,9 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert group["source_import"]["file_sha256"] == hashlib.sha256(content).hexdigest()
     assert group["source_import"]["sheet_name"] == "交货明细"
     assert group["source_import"]["header_row_no"] == 2
-    assert group["source_import"]["accepted_row_count"] == 3
+    assert group["source_import"]["accepted_row_count"] == 5
     assert group["source_import"]["item_count"] == 3
-    assert group["source_import"]["skipped_no_pallet_count"] == 2
+    assert group["source_import"]["skipped_no_pallet_count"] == 0
     assert len(detail["items"]) == 2
     item = detail["items"][0]
     assert item["source_row_no"] == 3
@@ -494,7 +504,7 @@ def test_import_groups_multi_pallet_reads_list_detail_and_preserves_source(
     assert second["inventory_quantity"] is None
 
 
-def test_all_no_pallet_file_keeps_import_record_without_groups(client, auth_headers):
+def test_all_no_pallet_file_keeps_pools_without_groups(client, auth_headers):
     content = _xlsx(
         [
             _row(
@@ -520,12 +530,15 @@ def test_all_no_pallet_file_keeps_import_record_without_groups(client, auth_head
     payload = response.get_json()
     assert payload["pallet_group_count"] == 0
     assert payload["item_count"] == 0
-    assert payload["accepted_row_count"] == 0
-    assert payload["skipped_no_pallet"]["count"] == 2
-    assert [row["row_no"] for row in payload["skipped_no_pallet"]["rows"]] == [2, 3]
+    assert payload["accepted_row_count"] == 2
+    assert payload["pool_count"] == 2
+    assert payload["pool_line_count"] == 2
+    assert payload["skipped_no_pallet"] == {"count": 0, "rows": []}
     assert _count("shipyard_prewarehouse_imports") == 1
     assert _count("shipyard_prewarehouse_pallet_groups") == 0
     assert _count("shipyard_prewarehouse_items") == 0
+    assert _count("shipyard_prewarehouse_pools") == 2
+    assert _count("shipyard_prewarehouse_pool_lines") == 2
     saved = _sql_one(
         "SELECT source_file_bytes FROM shipyard_prewarehouse_imports WHERE import_id = %s",
         (payload["import_id"],),

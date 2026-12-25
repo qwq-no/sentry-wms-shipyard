@@ -481,7 +481,9 @@ def import_prewarehouse_workbook(
         )
 
     item_count = sum(len(pallet.items) for pallet in parsed.pallets)
-    accepted_row_count = item_count
+    pool_count = len(parsed.pools)
+    pool_line_count = sum(len(pool.lines) for pool in parsed.pools)
+    accepted_row_count = item_count + pool_line_count
     try:
         imported = db.execute(
             text(
@@ -491,13 +493,15 @@ def import_prewarehouse_workbook(
                      source_file_size, source_file_bytes, source_sheet_name,
                      header_row_no, accepted_row_count, pallet_group_count,
                      item_count, skipped_no_pallet_count,
-                     skipped_no_pallet_rows, imported_by)
+                     skipped_no_pallet_rows, pool_count, pool_line_count,
+                     imported_by)
                 VALUES
                     (:warehouse_id, :source_file_name, :source_file_sha256,
                      :source_file_size, :source_file_bytes, :source_sheet_name,
                      :header_row_no, :accepted_row_count, :pallet_group_count,
                      :item_count, :skipped_no_pallet_count,
-                     :skipped_no_pallet_rows, :imported_by)
+                     :skipped_no_pallet_rows, :pool_count, :pool_line_count,
+                     :imported_by)
                 RETURNING import_id, imported_at
                 """
             ),
@@ -514,6 +518,8 @@ def import_prewarehouse_workbook(
                 "item_count": item_count,
                 "skipped_no_pallet_count": len(parsed.skipped_no_pallet),
                 "skipped_no_pallet_rows": Json(list(parsed.skipped_no_pallet)),
+                "pool_count": pool_count,
+                "pool_line_count": pool_line_count,
                 "imported_by": imported_by,
             },
         ).fetchone()
@@ -581,6 +587,64 @@ def import_prewarehouse_workbook(
                     },
                 )
 
+        for pool in parsed.pools:
+            pool_id = db.execute(
+                text(
+                    """
+                    INSERT INTO shipyard_prewarehouse_pools
+                        (warehouse_id, ship_no, item_name, specification)
+                    VALUES
+                        (:warehouse_id, :ship_no, :item_name, :specification)
+                    ON CONFLICT (warehouse_id, ship_no, item_name, specification)
+                    DO UPDATE SET updated_at = clock_timestamp()
+                    RETURNING pool_id
+                    """
+                ),
+                {
+                    "warehouse_id": warehouse_id,
+                    "ship_no": pool.ship_no,
+                    "item_name": pool.item_name,
+                    "specification": pool.specification,
+                },
+            ).fetchone()
+            for line in pool.lines:
+                db.execute(
+                    text(
+                        """
+                        INSERT INTO shipyard_prewarehouse_pool_lines
+                            (pool_id, import_id, source_row_no, drawing_no,
+                             unit, weight_kg, listed_quantity,
+                             delivery_note_no, po_no, po_line_no,
+                             change_order_no, supplier, receipt_date,
+                             storage_location, remark, raw_data)
+                        VALUES
+                            (:pool_id, :import_id, :source_row_no, :drawing_no,
+                             :unit, :weight_kg, :listed_quantity,
+                             :delivery_note_no, :po_no, :po_line_no,
+                             :change_order_no, :supplier, :receipt_date,
+                             :storage_location, :remark, :raw_data)
+                        """
+                    ),
+                    {
+                        "pool_id": pool_id.pool_id,
+                        "import_id": import_id,
+                        "source_row_no": line.source_row_no,
+                        "drawing_no": line.drawing_no,
+                        "unit": line.unit,
+                        "weight_kg": line.weight_kg,
+                        "listed_quantity": line.listed_quantity,
+                        "delivery_note_no": line.delivery_note_no,
+                        "po_no": line.po_no,
+                        "po_line_no": line.po_line_no,
+                        "change_order_no": line.change_order_no,
+                        "supplier": line.supplier,
+                        "receipt_date": line.receipt_date,
+                        "storage_location": line.storage_location,
+                        "remark": line.remark,
+                        "raw_data": Json(line.raw_data),
+                    },
+                )
+
         write_audit_log(
             db,
             action_type=ACTION_SHIPYARD_PREWAREHOUSE_IMPORTED,
@@ -596,6 +660,8 @@ def import_prewarehouse_workbook(
                 "pallet_group_count": len(parsed.pallets),
                 "item_count": item_count,
                 "skipped_no_pallet_count": len(parsed.skipped_no_pallet),
+                "pool_count": pool_count,
+                "pool_line_count": pool_line_count,
             },
         )
         db.commit()
@@ -652,6 +718,8 @@ def import_prewarehouse_workbook(
         "accepted_row_count": accepted_row_count,
         "pallet_group_count": len(parsed.pallets),
         "item_count": item_count,
+        "pool_count": pool_count,
+        "pool_line_count": pool_line_count,
         "skipped_no_pallet": skipped_payload,
     }
 

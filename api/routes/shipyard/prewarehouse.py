@@ -15,12 +15,18 @@ from middleware.db import with_db
 from services.shipyard.errors import (
     PreWarehouseExceptionNotFoundError,
     PreWarehousePalletGroupNotFoundError,
+    PreWarehousePoolNotFoundError,
 )
 from services.shipyard.prewarehouse_parser import PrewarehouseParseError
 from services.shipyard.prewarehouse_in_stock_service import (
     get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
     list_prewarehouse_in_stock_locations,
     list_prewarehouse_in_stock_objects,
+)
+from services.shipyard.prewarehouse_pool_service import (
+    get_prewarehouse_pool as read_prewarehouse_pool,
+    get_prewarehouse_pool_warehouse_id,
+    list_prewarehouse_pools,
 )
 from services.shipyard.prewarehouse_service import (
     PREWAREHOUSE_EXCEPTION_STATUSES,
@@ -131,6 +137,61 @@ def import_prewarehouse_delivery_detail():
         body["message"] = str(exc)
         return jsonify(body), exc.status_code
     return jsonify(payload), 201
+
+
+@shipyard_bp.get("/prewarehouse/pools")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_pools():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return jsonify(
+            {"error": "warehouse_id, limit and offset must be integers"}
+        ), 400
+    if limit < 1 or limit > 200 or offset < 0:
+        return jsonify(
+            {"error": "limit must be 1..200 and offset must be >= 0"}
+        ), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    q = (request.args.get("q") or "").strip() or None
+    return jsonify(
+        list_prewarehouse_pools(
+            g.db,
+            warehouse_id=warehouse_id,
+            limit=limit,
+            offset=offset,
+            q=q,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/pools/<uuid:pool_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_pool_detail(pool_id):
+    warehouse_id = get_prewarehouse_pool_warehouse_id(
+        g.db,
+        pool_id=str(pool_id),
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehousePoolNotFoundError("前置仓同名货池不存在")
+        # A scoped user must not distinguish a foreign UUID from an unknown one.
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    payload = read_prewarehouse_pool(g.db, pool_id=str(pool_id))
+    if payload is None:
+        raise PreWarehousePoolNotFoundError("前置仓同名货池不存在")
+    return jsonify(payload)
 
 
 @shipyard_bp.get("/prewarehouse/pallet-groups")

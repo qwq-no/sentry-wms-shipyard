@@ -42,6 +42,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "117_shipyard_prewarehouse_exceptions.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "118_shipyard_prewarehouse_pools.sql",
 )
 
 

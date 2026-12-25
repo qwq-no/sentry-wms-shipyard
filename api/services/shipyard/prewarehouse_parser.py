@@ -161,11 +161,22 @@ class ParsedPreWarehousePallet:
 
 
 @dataclass(frozen=True)
+class ParsedPreWarehousePool:
+    ship_no: str
+    item_name: str
+    specification: str
+    lines: tuple[ParsedPreWarehouseItem, ...]
+
+
+@dataclass(frozen=True)
 class ParsedPreWarehouseWorkbook:
     sheet_name: str
     header_row_no: int
     header_labels: dict[str, str]
     pallets: tuple[ParsedPreWarehousePallet, ...]
+    pools: tuple[ParsedPreWarehousePool, ...]
+    # Kept for callers of the pre-B146 parser shape. No-pallet rows are now
+    # accepted into pools, so new parses always report zero skipped rows.
     skipped_no_pallet: tuple[dict[str, Any], ...]
 
 
@@ -489,7 +500,11 @@ def _parse_business_rows(
     labels: dict[str, str],
     sheet_name: str,
     merged_ranges: tuple[tuple[int, int, int, int], ...],
-) -> tuple[tuple[ParsedPreWarehousePallet, ...], tuple[dict[str, Any], ...]]:
+) -> tuple[
+    tuple[ParsedPreWarehousePallet, ...],
+    tuple[ParsedPreWarehousePool, ...],
+    tuple[dict[str, Any], ...],
+]:
     header_row_no = rows[header_index][0]
     mapped_columns = sorted(set(mapping.values()))
     field_by_column = {column_index: field for field, column_index in mapping.items()}
@@ -564,9 +579,9 @@ def _parse_business_rows(
             unsafe_merge_diagnostics,
         )
 
-    skipped: list[dict[str, Any]] = []
     diagnostics: list[dict[str, Any]] = []
     groups: dict[tuple[str, str], dict[str, Any]] = {}
+    pools: dict[tuple[str, str, str], dict[str, Any]] = {}
     seen_rows: dict[tuple[Any, ...], int] = {}
     raw_batch_bytes = 2
     raw_batch_count = 0
@@ -618,19 +633,7 @@ def _parse_business_rows(
         if not any((ship_no, pallet_no, drawing_no, item_name, _to_text(quantity_raw))):
             continue
 
-        if pallet_no is None or pallet_no in _NO_PALLET_VALUES:
-            skipped.append(
-                {
-                    "row_no": excel_row,
-                    "reason": "NO_PALLET",
-                    "ship_no": ship_no,
-                    "pallet_no": pallet_no,
-                    "drawing_no": drawing_no,
-                    "item_name": item_name,
-                    "listed_quantity": _to_text(quantity_raw),
-                }
-            )
-            continue
+        has_pallet = pallet_no is not None and pallet_no not in _NO_PALLET_VALUES
 
         errors: list[dict[str, Any]] = []
         if not ship_no:
@@ -640,7 +643,11 @@ def _parse_business_rows(
                     "sheet_name": sheet_name,
                     "row_no": excel_row,
                     "field": "ship_no",
-                    "message": "有托盘号的业务行缺少工程号（船号）",
+                    "message": (
+                        "有托盘号的业务行缺少工程号（船号）"
+                        if has_pallet
+                        else "业务行缺少工程号（船号）"
+                    ),
                 }
             )
         if not item_name:
@@ -650,7 +657,11 @@ def _parse_business_rows(
                     "sheet_name": sheet_name,
                     "row_no": excel_row,
                     "field": "item_name",
-                    "message": "有托盘号的业务行缺少物资名称",
+                    "message": (
+                        "有托盘号的业务行缺少物资名称"
+                        if has_pallet
+                        else "业务行缺少物资名称"
+                    ),
                 }
             )
 
@@ -662,7 +673,11 @@ def _parse_business_rows(
                     "sheet_name": sheet_name,
                     "row_no": excel_row,
                     "field": "listed_quantity",
-                    "message": "有托盘号的业务行缺少到货数量",
+                    "message": (
+                        "有托盘号的业务行缺少到货数量"
+                        if has_pallet
+                        else "业务行缺少到货数量"
+                    ),
                 }
             )
         else:
@@ -766,12 +781,11 @@ def _parse_business_rows(
             continue
 
         assert ship_no is not None
-        assert pallet_no is not None
         assert item_name is not None
         assert listed_quantity is not None
         signature = (
             ship_no,
-            pallet_no,
+            pallet_no if has_pallet else "",
             normalized["pallet_description"] or "",
             drawing_no or "",
             item_name,
@@ -842,67 +856,82 @@ def _parse_business_rows(
         raw_batch_bytes = projected_batch_bytes
         raw_batch_count += 1
 
-        group_key = (ship_no, pallet_no)
-        group = groups.get(group_key)
-        if group is None:
-            group = {
-                "ship_no": ship_no,
-                "pallet_no": pallet_no,
-                "pallet_description": None,
-                "storage_location": None,
-                "items": [],
-            }
-            groups[group_key] = group
-
-        for field in ("pallet_description", "storage_location"):
-            value = normalized[field]
-            if value is None:
-                continue
-            current = group[field]
-            if current is None:
-                group[field] = value
-            elif current != value:
-                diagnostics.append(
-                    {
-                        "code": (
-                            "CONFLICTING_PALLET_DESCRIPTION"
-                            if field == "pallet_description"
-                            else "CONFLICTING_STORAGE_LOCATION"
-                        ),
-                        "sheet_name": sheet_name,
-                        "row_no": excel_row,
-                        "ship_no": ship_no,
-                        "pallet_no": pallet_no,
-                        "field": field,
-                        "existing_value": current,
-                        "value": value,
-                        "message": "同一托盘组的该字段出现不同值",
-                    }
-                )
-
-        group["items"].append(
-            ParsedPreWarehouseItem(
-                source_row_no=excel_row,
-                drawing_no=drawing_no,
-                item_name=item_name,
-                unit=normalized["unit"],
-                weight_kg=weight_kg,
-                listed_quantity=listed_quantity,
-                delivery_note_no=normalized["delivery_note_no"],
-                po_no=normalized["po_no"],
-                po_line_no=normalized["po_line_no"],
-                change_order_no=normalized["change_order_no"],
-                supplier=normalized["supplier"],
-                receipt_date=receipt_date,
-                storage_location=normalized["storage_location"],
-                remark=normalized["remark"],
-                raw_data=raw_data,
-            )
+        parsed_item = ParsedPreWarehouseItem(
+            source_row_no=excel_row,
+            drawing_no=drawing_no,
+            item_name=item_name,
+            unit=normalized["unit"],
+            weight_kg=weight_kg,
+            listed_quantity=listed_quantity,
+            delivery_note_no=normalized["delivery_note_no"],
+            po_no=normalized["po_no"],
+            po_line_no=normalized["po_line_no"],
+            change_order_no=normalized["change_order_no"],
+            supplier=normalized["supplier"],
+            receipt_date=receipt_date,
+            storage_location=normalized["storage_location"],
+            remark=normalized["remark"],
+            raw_data=raw_data,
         )
 
+        if has_pallet:
+            assert pallet_no is not None
+            group_key = (ship_no, pallet_no)
+            group = groups.get(group_key)
+            if group is None:
+                group = {
+                    "ship_no": ship_no,
+                    "pallet_no": pallet_no,
+                    "pallet_description": None,
+                    "storage_location": None,
+                    "items": [],
+                }
+                groups[group_key] = group
+
+            for field in ("pallet_description", "storage_location"):
+                value = normalized[field]
+                if value is None:
+                    continue
+                current = group[field]
+                if current is None:
+                    group[field] = value
+                elif current != value:
+                    diagnostics.append(
+                        {
+                            "code": (
+                                "CONFLICTING_PALLET_DESCRIPTION"
+                                if field == "pallet_description"
+                                else "CONFLICTING_STORAGE_LOCATION"
+                            ),
+                            "sheet_name": sheet_name,
+                            "row_no": excel_row,
+                            "ship_no": ship_no,
+                            "pallet_no": pallet_no,
+                            "field": field,
+                            "existing_value": current,
+                            "value": value,
+                            "message": "同一托盘组的该字段出现不同值",
+                        }
+                    )
+
+            group["items"].append(parsed_item)
+        else:
+            specification = normalized["pallet_description"] or ""
+            pool_key = (ship_no, item_name, specification)
+            pool = pools.get(pool_key)
+            if pool is None:
+                pool = {
+                    "ship_no": ship_no,
+                    "item_name": item_name,
+                    "specification": specification,
+                    "lines": [],
+                }
+                pools[pool_key] = pool
+            pool["lines"].append(parsed_item)
+
     skipped_payload = {
-        "count": len(skipped),
-        "rows": skipped,
+        "count": 0,
+        "rows": [],
     }
     if diagnostics:
         raise PrewarehouseParseError(
@@ -921,7 +950,16 @@ def _parse_business_rows(
         )
         for group in groups.values()
     )
-    if not pallets and not skipped:
+    parsed_pools = tuple(
+        ParsedPreWarehousePool(
+            ship_no=pool["ship_no"],
+            item_name=pool["item_name"],
+            specification=pool["specification"],
+            lines=tuple(pool["lines"]),
+        )
+        for pool in pools.values()
+    )
+    if not pallets and not parsed_pools:
         raise PrewarehouseParseError(
             "交货明细中没有业务行",
             [
@@ -933,7 +971,7 @@ def _parse_business_rows(
             ],
             code="prewarehouse_no_business_rows",
         )
-    return pallets, tuple(skipped)
+    return pallets, parsed_pools, ()
 
 
 def parse_prewarehouse_workbook(
@@ -1071,7 +1109,7 @@ def parse_prewarehouse_workbook(
     header_index = next(
         index for index, (excel_row, _) in enumerate(rows) if excel_row == header_row_no
     )
-    pallets, skipped = _parse_business_rows(
+    pallets, pools, skipped = _parse_business_rows(
         rows=rows,
         header_index=header_index,
         mapping=mapping,
@@ -1084,5 +1122,6 @@ def parse_prewarehouse_workbook(
         header_row_no=header_row_no,
         header_labels=labels,
         pallets=pallets,
+        pools=pools,
         skipped_no_pallet=skipped,
     )

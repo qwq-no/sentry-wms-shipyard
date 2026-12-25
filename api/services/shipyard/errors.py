@@ -63,6 +63,10 @@ class PreWarehousePalletGroupNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_pallet_not_found"
 
 
+class PreWarehousePoolNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_pool_not_found"
+
+
 class PreWarehouseReceiptValidationError(ShipyardServiceError):
     code = "prewarehouse_receipt_invalid"
     status_code = 422
