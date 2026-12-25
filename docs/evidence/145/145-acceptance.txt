@@ -1,0 +1,23 @@
+M145 计划独立验收（2026-12-25）
+
+提交：起点 4d63dc3 → 代码 7300266 → 证据 6a39140；分支 wang，未推送。
+范围：仅 miniprogram/** 与 docs/evidence/145/**；无后端、迁移、管理端、依赖改动。
+
+独立复跑：
+- miniprogram/node --test tests：156 tests / 156 pass / 0 fail / 0 skipped，exit 0。
+- node --check：pages/home/index.js、pages/prewarehouse-stock/index.js、
+  utils/prewarehouse-stock.js、tests/home.test.js、tests/prewarehouse-stock.test.js、
+  tests/structure.test.js 全部 exit 0；app.json 与新页 index.json 可解析。
+
+复核：
+- 权限 helper 只要求仓库 + user + inbound 页面权限，未复制实收角色白名单；首页入口、
+  缺 allowed_pages 的 /auth/me 确认与既有入口由单测回归。
+- 页面/工具只读消费 B143 的 in-stock-objects / detail / in-stock-locations；无旧
+  storage-locations、pallet-groups 或 listed/difference/inventory/outbound 生产引用。
+- 核对筛选重复参数、NULL 库位、来源清单全量分页、has_pallet 三态、库位卡与列表对账、
+  加载更多防重、下拉刷新保留筛选、切仓/迟到响应隔离、详情四段与返回保留状态。
+- WXML 无写操作入口，只展示实收数量与来源字段；缺 E2E/真机/截图的原计划偏差已在报告说明。
+- 生产页面未向业务库写数；git status 干净，无其他会话在途。
+
+未验证：未运行小程序 E2E、真机、微信开发者工具；不宣称动态 UI 通过。
+非阻塞：git diff --check 只命中证据补丁 145-diff.patch 中生成文本的空格。
