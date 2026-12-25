@@ -15,6 +15,7 @@ from middleware.db import with_db
 from services.shipyard.errors import (
     PreWarehouseChecklistNotFoundError,
     PreWarehouseCountSessionNotFoundError,
+    PreWarehouseDrawingCountSessionNotFoundError,
     PreWarehouseExceptionNotFoundError,
     PreWarehousePalletGroupNotFoundError,
     PreWarehousePoolNotFoundError,
@@ -30,6 +31,14 @@ from services.shipyard.prewarehouse_count_service import (
     list_prewarehouse_delivery_notes,
     open_prewarehouse_count_session,
     record_prewarehouse_count_registration,
+)
+from services.shipyard.prewarehouse_drawing_count_service import (
+    close_prewarehouse_drawing_count_session,
+    get_prewarehouse_drawing_count_session as read_prewarehouse_drawing_count_session,
+    get_prewarehouse_drawing_count_session_warehouse_id,
+    list_prewarehouse_drawing_delivery_notes,
+    open_prewarehouse_drawing_count_session,
+    record_prewarehouse_drawing_count_registration,
 )
 from services.shipyard.prewarehouse_in_stock_service import (
     get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
@@ -63,6 +72,7 @@ XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml
 PREWAREHOUSE_IMPORT_ROLES = ("SHIPYARD_MANAGER",)
 PREWAREHOUSE_RECEIPT_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_COUNT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
+PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 
 
 def _prewarehouse_query_bool(name):
@@ -675,3 +685,166 @@ def get_prewarehouse_count_checklist_detail(import_id):
     if payload is None:
         raise PreWarehouseChecklistNotFoundError("前置仓来源清单不存在")
     return jsonify(payload)
+
+
+def _prewarehouse_drawing_count_request_invalid(message):
+    return (
+        jsonify(
+            {
+                "error": "prewarehouse_drawing_count_request_invalid",
+                "message": message,
+            }
+        ),
+        400,
+    )
+
+
+@shipyard_bp.get("/prewarehouse/drawing-counting/delivery-notes")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_drawing_count_delivery_notes():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "200"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return _prewarehouse_drawing_count_request_invalid(
+            "warehouse_id, limit and offset must be integers"
+        )
+    if limit < 1 or limit > 200 or offset < 0:
+        return _prewarehouse_drawing_count_request_invalid(
+            "limit must be 1..200 and offset must be >= 0"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_drawing_delivery_notes(
+            g.db,
+            warehouse_id=warehouse_id,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.post("/prewarehouse/drawing-counting/sessions")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def create_prewarehouse_drawing_count_session():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _prewarehouse_drawing_count_request_invalid(
+            "请求体必须是 JSON 对象"
+        )
+    warehouse_id = payload.get("warehouse_id")
+    if isinstance(warehouse_id, bool) or not isinstance(warehouse_id, int):
+        return _prewarehouse_drawing_count_request_invalid(
+            "warehouse_id 必须是整数"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    detail, created, reason = open_prewarehouse_drawing_count_session(
+        g.db,
+        warehouse_id=warehouse_id,
+        delivery_note_no=payload.get("delivery_note_no"),
+        opened_by=g.current_user["username"],
+    )
+    body = dict(detail)
+    body["reason"] = reason
+    return jsonify(body), 201 if created else 200
+
+
+@shipyard_bp.get("/prewarehouse/drawing-counting/sessions/<uuid:session_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_drawing_count_session_detail(session_id):
+    session_id = str(session_id)
+    warehouse_id = get_prewarehouse_drawing_count_session_warehouse_id(
+        g.db, session_id=session_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseDrawingCountSessionNotFoundError(
+                "前置仓图号清点会话不存在"
+            )
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    payload = read_prewarehouse_drawing_count_session(
+        g.db, session_id=session_id
+    )
+    if payload is None:
+        raise PreWarehouseDrawingCountSessionNotFoundError(
+            "前置仓图号清点会话不存在"
+        )
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/drawing-counting/sessions/<uuid:session_id>/registrations"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def post_prewarehouse_drawing_count_registration(session_id):
+    session_id = str(session_id)
+    warehouse_id = get_prewarehouse_drawing_count_session_warehouse_id(
+        g.db, session_id=session_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseDrawingCountSessionNotFoundError(
+                "前置仓图号清点会话不存在"
+            )
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    detail = record_prewarehouse_drawing_count_registration(
+        g.db,
+        session_id=session_id,
+        payload=request.get_json(silent=True),
+        recorded_by=g.current_user["username"],
+    )
+    body = dict(detail)
+    body["reason"] = "registered"
+    return jsonify(body), 201
+
+
+@shipyard_bp.post(
+    "/prewarehouse/drawing-counting/sessions/<uuid:session_id>/close"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def post_prewarehouse_drawing_count_session_close(session_id):
+    session_id = str(session_id)
+    warehouse_id = get_prewarehouse_drawing_count_session_warehouse_id(
+        g.db, session_id=session_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseDrawingCountSessionNotFoundError(
+                "前置仓图号清点会话不存在"
+            )
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    detail, reason = close_prewarehouse_drawing_count_session(
+        g.db,
+        session_id=session_id,
+        closed_by=g.current_user["username"],
+    )
+    body = dict(detail)
+    body["reason"] = reason
+    return jsonify(body), 200

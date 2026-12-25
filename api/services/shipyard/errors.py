@@ -110,6 +110,32 @@ class PreWarehouseCountRequestValidationError(ShipyardServiceError):
     status_code = 400
 
 
+class PreWarehouseDrawingCountSessionNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_drawing_count_session_not_found"
+
+
+class PreWarehouseDrawingCountSessionClosedError(ShipyardConflictError):
+    code = "prewarehouse_drawing_count_session_closed"
+
+
+class PreWarehouseDrawingCountAlreadyRegisteredError(ShipyardConflictError):
+    code = "prewarehouse_drawing_count_already_registered"
+
+
+class PreWarehouseDrawingCountRegistrationValidationError(ShipyardServiceError):
+    code = "prewarehouse_drawing_count_registration_invalid"
+    status_code = 422
+
+
+class PreWarehouseDrawingCountRequestValidationError(ShipyardServiceError):
+    code = "prewarehouse_drawing_count_request_invalid"
+    status_code = 400
+
+
+class PreWarehouseDrawingGroupNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_drawing_group_not_found"
+
+
 class PreWarehouseChecklistNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_checklist_not_found"
 

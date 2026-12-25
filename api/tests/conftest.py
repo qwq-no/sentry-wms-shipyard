@@ -2,7 +2,7 @@ import os
 import sys
 
 # v1.7.0 test-DB isolation gate. Pre-v1.7.0 conftest connected to the
-# application database via DATABASE_URL and TRUNCATEd 39 tables at
+# application database via DATABASE_URL and TRUNCATED 42 tables at
 # session start. v1.7.0 added operator-managed state
 # (inbound_source_systems_allowlist, cross_system_mappings) which made
 # that wipe a real footgun: running pytest against a stack with real
@@ -15,7 +15,7 @@ _TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 _REAL_DATABASE_URL = os.environ.get("DATABASE_URL")
 if not _TEST_DATABASE_URL:
     raise RuntimeError(
-        "TEST_DATABASE_URL is required. The test conftest TRUNCATEs 39 "
+        "TEST_DATABASE_URL is required. The test conftest TRUNCATEs 42 "
         "tables at session start; running against the application DB "
         "would destroy operator state. Set TEST_DATABASE_URL to a "
         "dedicated database, e.g. "
@@ -102,6 +102,9 @@ ALL_TABLES = [
     "inbound_source_systems_allowlist",
     # Shipyard downstream tables. They reference base warehouses, bins, and
     # items, so they must be wiped before those base tables below.
+    "shipyard_prewarehouse_drawing_count_lines",
+    "shipyard_prewarehouse_drawing_count_records",
+    "shipyard_prewarehouse_drawing_count_sessions",
     "shipyard_prewarehouse_count_lines",
     "shipyard_prewarehouse_count_records",
     "shipyard_prewarehouse_count_sessions",
