@@ -1,0 +1,27 @@
+B153 计划独立验收（2026-12-25）
+
+提交：起点 af0e356 → 代码 bcd08d9 → 证据 4eaad41（本地，未推送）。
+范围：只改在库读服务/测试/证据；0 迁移、0 写入口、0 前端。
+
+独立复跑（sentry-api 容器，TEST_DATABASE_URL 指向 sentry_test）：
+- python -m pytest tests/shipyard/test_prewarehouse_drawing_count_instock.py -q
+  → 6 passed in 8.54s，exit 0。
+- python -m pytest tests/ -q
+  → 3594 passed, 59 skipped, 11 warnings in 433.87s，exit 0。
+
+复核实现：
+- in_stock_rows 正来源改为 drawing_count_lines/records/sessions，只读 actual_quantity > 0；
+  object_id=drawing:<record_id>，DRAWING→DRAWING_GROUP、MANUAL→MANUAL_GROUP；组总数取登记头，
+  item_count 取快照行数，不按多托盘/多物资行重算或分摊。
+- 旧 receipt 的 pallet_item 仅在没有 drawing_count_lines 快照覆盖时保留；0 实收的组也会屏蔽旧行；
+  旧 119 count_lines 不再进入在库。新组明细只投影快照行、不返回逐行 actual；registration 五项，
+  receipt=null。旧对象 receipt/items 保留兼容。
+- 新增 pallet_nos、drawing_no、sources、import_ids、delivery_note_nos；has_pallet 按真实托盘点；
+  筛选/搜索/库位汇总共用同一对象集。报告列出的兼容/多字段偏差不改变口径，接受。
+
+验收后操作：
+- 重启 sentry-api 加载 B153，Docker health=healthy、GET /api/health=200、未登录 in-stock 路由=401。
+- 本地 sentry 的旧/新前置仓表仍 0 行；无迁移，不运行迁移。
+
+结论：B153 通过验收。实时在库后端闭环已可用；小程序与管理端仍是旧按托盘/物资行的页面，
+后续先切新图号组登记与在库前端，再处理扫描来源和齐套重做；旧 B151 继续不验收。
