@@ -1,0 +1,11 @@
+F147 i18n parity and static t() key coverage
+zh leaves: 3274
+en leaves: 3274
+onlyZh: 0
+onlyEn: 0
+emptyZh: 0
+emptyEn: 0
+changed pages static t() keys: 123
+changed pages missing keys: 0
+ShipyardPrewarehousePools static t() keys: 55
+ShipyardPrewarehousePools missing keys: 0

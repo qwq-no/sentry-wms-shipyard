@@ -1,0 +1,86 @@
+F147 管理端待实收同名货池与导入结果提示 — 执行证据摘要
+
+代码提交：d3e1dec feat(admin): 新增待实收同名货池只读页与导入提示（F147）
+起点：bedc311（B146 已验收）
+批次/工位：F147 / 管理端 F；计划：docs/协作/计划/plans/147-F-prewarehouse-pool-admin.md
+范围：仅 admin/** 与 docs/evidence/147/**；无后端、迁移、小程序、依赖、种子改动。
+
+一、实现
+- 导入成功提示改用 B146 新口径：保留托盘组/物资条数，新增读取 pool_count/pool_line_count；
+  “导入完成：{{groups}} 个托盘组、{{items}} 条物资；{{pools}} 个同名货池、{{poolLines}} 条待实收行。”
+  缺字段按 0；不再展示旧 skipped 摘要或“跳过/未写入”文案；pool_count>0 时给出“查看待实收同名货池”
+  路由入口，pool_count=0 不出入口。仍刷新到货列表，失败/保留文件/重试/多 sheet 语义未改。
+- 新增 /shipyard-prewarehouse/pools（ShipyardPrewarehousePools.jsx，App 路由 + ErrorBoundary，
+  navigation 入库组“待实收同名货池”，pageKey inbound，无额外角色限制，默认落地不变）。
+  页面显著声明“这些是已导入、尚未实收的货池，不是当前在库。”，中英 i18n（nav/fallback/页面）同步。
+- 列表只调 GET /shipyard/prewarehouse/pools：warehouse_id、limit=50、offset、trim 后的 q；q 从 URL 恢复，
+  offset 只在组件内；筛选变化/顶部刷新/重新挂载/切仓归零，翻页保留 q；页码与总数以后端 total 为准。
+  q 与 URL 变更通过以仓库+筛选签名为 key 的重挂载分界，避免旧 history 条目恢复旧 offset。
+- DataTable 六列：工程号（船号，含“查看详情”按钮）、物资名称、物资规格（托盘描述）、来源行数、
+  来源清单数、应收数量合计（formatQuantity）。空规格显“未填规格”；行点击和按钮均可打开详情。
+  无仓、加载、失败重试、空仓（带返回到货入口）、q 无匹配（保留 q 并可清除）为独立状态。
+- 只读详情 Modal 请求 GET /pools/<pool_id>：摘要含船号、物资名称、规格、来源行数、来源清单数、
+  应收数量合计、首次入池时间（created_at）、追加时间（updated_at）；来源明细按后端稳定序显示
+  13 列：来源行号、图号、物资名称、单位、重量、应收数量、送货单号、PO号/行号、改单号、供应商、
+  收货日期、清单来源存放位置、备注。空值显横线，Decimal 用 formatQuantity；raw_data 只保留在接口中，
+  不显示为托盘/托盘组。无编辑、删除、实收、出库、移库入口。
+- 页面与详情不显示或推导实收数量、差异、库存、累计出库、实际库位或在库状态；不加入 B143 的
+  in-stock/has_pallet=false 结果，未改 F144 页面、到货列表/详情或 B146 接口。
+- 复用 DataTable、Modal、PageHeader、formatQuantity 与既有 prewarehouse 样式；App.css 增加货池列表、
+  单元格与 13 列来源表样式（表头 keep-all、收货日期不折行），移除废弃 skipped 样式。
+- 测试：新增 shipyard-prewarehouse-pools.test.jsx 17 个用例；shipyard-prewarehouse.test.jsx 更新
+  导入提示兼容/入口断言（15 个）；admin-navigation 增加 F147 新路径/权限（16 个）；
+  prewarehouse-pools.spec.js 新增真实 API E2E；两个旧前置仓 E2E 更新导入提示断言。
+
+二、验证与构建
+- 定向：npx vitest run src/test/shipyard-prewarehouse-pools.test.jsx src/test/shipyard-prewarehouse.test.jsx
+  src/test/admin-navigation.test.jsx src/test/i18n-keys.test.js
+  -> 4 files passed，54 tests passed（货池 17、到货 15、导航 16、i18n 6）；147-unit-target.log。
+- 全量：npm test -> 56 files passed，570 tests passed，0 failed（F144 基线 55 files / 552 tests，
+  净增 1 file / 18 tests）；147-unit.log。
+- ESLint（改动页面/入口/测试/三个 E2E 共 10 个 JS/JSX/E2E 文件）：exit 0；147-lint.log。
+- i18n：zh=3274、en=3274、onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0；货池页静态 t() 键 55 个，
+  缺失 0；本次改动的两页合计静态键 123 个，缺失 0；较 F144 每语种 +49；147-i18n.txt。
+- 构建（npm run build）：成功。
+  JS  index-C8j0-9mt.js   901,831 B（F144 885,537 B，+16,294 B）
+  CSS index-Bhy2d9R4.css   52,048 B（F144 51,269 B，+779 B）
+  增长来自完整货池列表/详情页、导入入口和样式；无依赖改动，仅有既有的大 chunk 提示。
+- 8090 已发布本次 dist：JS/CSS HTTP 200，字节与 SHA256 均和本地 dist 一致；
+  见 147-8090-assets.txt（JS SHA256 78821672…B8ACEAF，CSS SHA256 BA93AEFD…C516CB2）。
+- 仅执行 docker compose build admin 与 docker compose up -d --no-deps admin；未重建/重启 API。
+  sentry-api.startedAt 始终为 2026-12-25T05:25:01.626348064Z；最终 sentry-admin.startedAt 为
+  2026-12-25T05:47:07.260525972Z；147-env.txt。
+
+三、真实 API E2E（官方 run.ps1 备份/还原）
+- 命令：powershell -NoProfile -ExecutionPolicy Bypass -File tools/e2e_ui/run.ps1 -Mode host
+  本机无 Playwright 镜像，走脚本既有 host 回退；最终全量 100 passed、0 failed、3.1m，
+  Playwright exit=0、restore exit=0；F147 case 3.1s，F141 回归 2.0s，F144 回归 5.2s；147-e2e.log。
+- 真实 UI 导入一个混合 xlsx：1 个托盘组/1 条物资；4 条无托盘行按 trim 后规格与空规格进入
+  3 个同名货池（规格甲 2 行、规格乙 1 行、空规格 1 行），恰为 4 条待实收行。UI 提示为
+  “导入完成：1 个托盘组、1 条物资；3 个同名货池、4 条待实收行。”，入口可点并进入新页。
+- UI 用 shipNo trim/q 筛选得到 3 行：规格甲行来源行数 2、清单数 1、应收合计 5.75；
+  规格乙 4.125；空规格显“未填规格”且 1。详情验证池摘要与 13 列，两行来源经 API 对账：
+  行 3/4、图号、重量 12.5/—、应收 2.5/3.25、空字段横线；raw_data 托盘占位未出现在 UI。
+  规格乙 q 筛选 → 刷新 URL/q 恢复；行点击与“查看详情”按钮两条入口均通过。
+- API 对账：pools 列表 total=3；pool line_count 1/1/2，详情 lines 1/1/2，合计 4 条；
+  每个池 listed_quantity_total 与来源行 Decimal 合计一致（4.1250/1.0000/5.7500；metrics 中以
+  1e-4 定标存 41250/10000/57500）；池/行无 actual/inventory/outbound/difference 前缀字段。
+- 页面实际读请求全部为 GET，只有 pools 列表与 pools/<uuid> 详情；无 pallet-groups、in-stock 或旧接口。
+  in-stock-objects?has_pallet=false&q=<本次 shipNo> 回读 total=0、objects=[]；在库状态页同筛选
+  显示“没有符合条件的在库对象”，未出现待实收池。reconciliation.inStockHasPalletFalseTotal=0。
+- 布局（147-layout-metrics.json，全部 horizontalOverflow=false）：
+  1440x900 列表：doc 1440/1440、content 1248/1248、root 1200/1200、表格 1156/1156；
+  1280x800 列表：doc 1280/1280、content 1088/1088、root 1040/1040、表格 996/996；
+  1440x900 详情：modalBody 1280/1280、tableWrap 1238/1238；
+  1280x800 详情：modalBody 1216/1216、tableWrap 1174/1174。
+- 永久截图：147-pool-list-{1440x900,1280x800}.png、147-pool-detail-{1440x900,1280x800}.png。
+- 官方全量 E2E 会重写历史批次截图/指标；运行后已 git restore 这些历史证据，最终仅保留本批预期证据。
+  还原后 sentry 的七个 shipyard_prewarehouse_* 表 imports/pools/pool_lines/groups/items/receipts/
+  exceptions 计数均为 0，run.ps1 关键业务计数也与备份一致；147-env.txt。
+
+四、边界、偏差与遗留
+- q 筛选状态写 URL，offset 为组件本地状态；筛选变化后的新页面挂载自然从 offset 0 开始，且不会因
+  返回旧 q 的历史条目恢复旧 offset；翻页不改 URL。与任务书“URL 维持 q、offset 归零”一致。
+- “追加时间”展示接口 updated_at；另展示 created_at 为“首次入池时间”，均为后端原值格式化，不自行推算。
+- 不新增后端字段、不调用或修改实收/在库接口；无需要后端配合项。
+- 未改后端、迁移、小程序、种子、依赖、STATUS、台账、任务书；未推送；工作区无未提交代码/证据。

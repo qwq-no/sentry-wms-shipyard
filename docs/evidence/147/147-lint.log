@@ -1,0 +1,1 @@
+Command: npx eslint src/App.jsx src/navigation.js src/pages/ShipyardPrewarehouse.jsx src/pages/ShipyardPrewarehousePools.jsx src/test/admin-navigation.test.jsx src/test/shipyard-prewarehouse.test.jsx src/test/shipyard-prewarehouse-pools.test.jsx e2e/prewarehouse-inventory.spec.js e2e/prewarehouse-locations.spec.js e2e/prewarehouse-pools.spec.js Exit code: 0

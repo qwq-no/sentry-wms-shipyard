@@ -1,0 +1,33 @@
+F147 code commit: d3e1dec
+
+admin/e2e/prewarehouse-inventory.spec.js
+admin/e2e/prewarehouse-locations.spec.js
+admin/e2e/prewarehouse-pools.spec.js
+admin/src/App.css
+admin/src/App.jsx
+admin/src/i18n/en.json
+admin/src/i18n/zh-CN.json
+admin/src/navigation.js
+admin/src/pages/ShipyardPrewarehouse.jsx
+admin/src/pages/ShipyardPrewarehousePools.jsx
+admin/src/test/admin-navigation.test.jsx
+admin/src/test/shipyard-prewarehouse-pools.test.jsx
+admin/src/test/shipyard-prewarehouse.test.jsx
+
+Evidence paths:
+docs/evidence/147/147-8090-assets.txt
+docs/evidence/147/147-admin-build.log
+docs/evidence/147/147-admin-up.log
+docs/evidence/147/147-build.log
+docs/evidence/147/147-e2e.log
+docs/evidence/147/147-env.txt
+docs/evidence/147/147-i18n.txt
+docs/evidence/147/147-layout-metrics.json
+docs/evidence/147/147-lint.log
+docs/evidence/147/147-pool-detail-1280x800.png
+docs/evidence/147/147-pool-detail-1440x900.png
+docs/evidence/147/147-pool-list-1280x800.png
+docs/evidence/147/147-pool-list-1440x900.png
+docs/evidence/147/147-summary.txt
+docs/evidence/147/147-unit-target.log
+docs/evidence/147/147-unit.log

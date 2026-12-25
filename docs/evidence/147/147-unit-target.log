@@ -1,0 +1,20 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (16 tests) 27ms
+ ✓ src/test/i18n-keys.test.js (6 tests) 394ms
+     ✓ has no empty or whitespace-only values  301ms
+ ✓ src/test/shipyard-prewarehouse.test.jsx (15 tests) 2434ms
+   ✓ 列表带当前仓库和固定分页参数，翻页与切换仓库后重新加载  450ms
+   ✓ 多业务工作表时保留文件，取消后再次打开仍可选表并带 sheet_name 重提  322ms
+ ✓ src/test/shipyard-prewarehouse-pools.test.jsx (17 tests) 3972ms
+   ✓ 首屏仅请求 B146 池列表，展示显著说明、六列、Decimal 与空规格且无旧库存字段  479ms
+   ✓ 翻页保留 q 且 offset 不写 URL；顶部刷新和筛选变化都把 offset 归零  1077ms
+   ✓ 浏览器重新挂载后恢复 URL q 并从 offset 0 重新加载  503ms
+   ✓ 切仓保留 q、把 offset 归零且展示新仓数据，不沿用旧仓结果  436ms
+   ✓ 浏览器返回另一个 q 后再次回到旧 q，offset 仍归零而不会恢复旧页  437ms
+
+ Test Files  4 passed (4)
+      Tests  54 passed (54)
+   Start at  13:36:57
+   Duration  7.79s (transform 1.66s, setup 2.63s, import 1.74s, tests 6.83s, environment 8.37s)

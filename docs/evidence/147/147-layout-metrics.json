@@ -1,0 +1,139 @@
+{
+  "source": "prewarehouse-pools.spec.js",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "surface": "pool-list",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1200,
+        "rootScrollWidth": 1200,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapClientWidth": 1156,
+        "tableWrapScrollWidth": 1156,
+        "horizontalOverflow": false,
+        "listTop": 356,
+        "listVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "pool-list",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1040,
+        "rootScrollWidth": 1040,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapClientWidth": 996,
+        "tableWrapScrollWidth": 996,
+        "horizontalOverflow": false,
+        "listTop": 356,
+        "listVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1440x900",
+      "surface": "pool-detail",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1280,
+        "rootScrollWidth": 1280,
+        "modalBodyClientWidth": 1280,
+        "modalBodyScrollWidth": 1280,
+        "tableWrapClientWidth": 1238,
+        "tableWrapScrollWidth": 1238,
+        "horizontalOverflow": false,
+        "listTop": 356,
+        "listVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "pool-detail",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1216,
+        "rootScrollWidth": 1216,
+        "modalBodyClientWidth": 1216,
+        "modalBodyScrollWidth": 1216,
+        "tableWrapClientWidth": 1174,
+        "tableWrapScrollWidth": 1174,
+        "horizontalOverflow": false,
+        "listTop": 356,
+        "listVisibleInViewport": true
+      }
+    }
+  ],
+  "reconciliation": {
+    "apiTotal": 3,
+    "pools": [
+      {
+        "pool_id": "74efe216-b23c-4ac5-a036-8008ee113d79",
+        "item_name": "法兰同名-p147-1798177780631-17-umh6f",
+        "specification": "规格乙-p147-1798177780631-17-umh6f",
+        "line_count": 1,
+        "api_line_count": 1,
+        "import_count": 1,
+        "listed_quantity_total": "4.1250",
+        "sum_line_listed_quantity": "41250"
+      },
+      {
+        "pool_id": "5a257511-1ab1-4575-8332-103613270313",
+        "item_name": "空规格物资-p147-1798177780631-17-umh6f",
+        "specification": "",
+        "line_count": 1,
+        "api_line_count": 1,
+        "import_count": 1,
+        "listed_quantity_total": "1.0000",
+        "sum_line_listed_quantity": "10000"
+      },
+      {
+        "pool_id": "f993f368-fe7b-4932-9326-d24e92bb2812",
+        "item_name": "钢管同名-p147-1798177780631-17-umh6f",
+        "specification": "规格甲-p147-1798177780631-17-umh6f",
+        "line_count": 2,
+        "api_line_count": 2,
+        "import_count": 1,
+        "listed_quantity_total": "5.7500",
+        "sum_line_listed_quantity": "57500"
+      }
+    ],
+    "lineTotal": 4,
+    "inStockHasPalletFalseTotal": 0
+  },
+  "readPaths": [
+    "/api/shipyard/prewarehouse/pools",
+    "/api/shipyard/prewarehouse/pools/f993f368-fe7b-4932-9326-d24e92bb2812",
+    "/api/shipyard/prewarehouse/pools/74efe216-b23c-4ac5-a036-8008ee113d79"
+  ]
+}

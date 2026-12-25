@@ -1,0 +1,15 @@
+F147 final environment (2026-12-25, Asia/Shanghai)
+Containers:
+/sentry-admin started=2026-12-25T05:47:07.260525972Z status=running
+/sentry-api started=2026-12-25T05:25:01.626348064Z status=running
+Prewarehouse counts after official restore:
+imports=0
+groups=0
+items=0
+receipts=0
+pools=0
+pool_lines=0
+exceptions=0
+Restore summary:
+restore verified: key row counts match the pre-run backup (C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-ui-backup-20261225-134723.dump).
+=== summary: Playwright exit=0, restore exit=0 ===
