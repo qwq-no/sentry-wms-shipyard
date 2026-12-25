@@ -1,0 +1,48 @@
+--- git diff --stat 94e7d47..2a75a33 ---
+ admin/e2e/prewarehouse-counting.spec.js            |  999 ++++++++++++++
+ admin/src/App.css                                  |  251 ++++
+ admin/src/App.jsx                                  |    2 +
+ admin/src/i18n/en.json                             |  161 ++-
+ admin/src/i18n/zh-CN.json                          |  161 ++-
+ admin/src/navigation.js                            |    6 +
+ admin/src/pages/ShipyardPrewarehouseCounting.jsx   | 1397 ++++++++++++++++++++
+ admin/src/test/admin-navigation.test.jsx           |   24 +
+ .../test/shipyard-prewarehouse-counting.test.jsx   | 1361 +++++++++++++++++++
+ 9 files changed, 4358 insertions(+), 4 deletions(-)
+--- git diff --numstat 94e7d47..2a75a33 ---
+999	0	admin/e2e/prewarehouse-counting.spec.js
+251	0	admin/src/App.css
+2	0	admin/src/App.jsx
+159	2	admin/src/i18n/en.json
+159	2	admin/src/i18n/zh-CN.json
+6	0	admin/src/navigation.js
+1397	0	admin/src/pages/ShipyardPrewarehouseCounting.jsx
+24	0	admin/src/test/admin-navigation.test.jsx
+1361	0	admin/src/test/shipyard-prewarehouse-counting.test.jsx
+--- untracked evidence files (not yet committed) ---
+docs/evidence/150/150-8090-assets.txt
+docs/evidence/150/150-admin-build.log
+docs/evidence/150/150-admin-up.log
+docs/evidence/150/150-build.log
+docs/evidence/150/150-checklist-detail-1280x800.png
+docs/evidence/150/150-checklist-detail-1440x900.png
+docs/evidence/150/150-checklist-list-1280x800.png
+docs/evidence/150/150-checklist-list-1440x900.png
+docs/evidence/150/150-diff-stat.txt
+docs/evidence/150/150-e2e-reconciliation.json
+docs/evidence/150/150-e2e.log
+docs/evidence/150/150-env.txt
+docs/evidence/150/150-i18n.txt
+docs/evidence/150/150-layout-metrics.json
+docs/evidence/150/150-lint.log
+docs/evidence/150/150-progress-detail-1280x800.png
+docs/evidence/150/150-progress-detail-1440x900.png
+docs/evidence/150/150-progress-detail-registered-1280x800.png
+docs/evidence/150/150-progress-list-1280x800.png
+docs/evidence/150/150-progress-list-1440x900.png
+docs/evidence/150/150-scope.txt
+docs/evidence/150/150-summary.txt
+docs/evidence/150/150-unit-target.log
+docs/evidence/150/150-unit.log
+--- git diff --check 94e7d47..2a75a33 ---
+DIFF_CHECK_EXIT=0

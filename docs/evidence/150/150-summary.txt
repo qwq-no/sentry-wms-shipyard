@@ -1,0 +1,101 @@
+F150 管理端前置仓清点进度与清单齐套表 — 执行证据摘要
+
+代码提交：2a75a33 feat(admin): 新增前置仓清点进度与清单齐套只读页（F150）
+起点：94e7d47（M149 已验收）
+批次/工位：F150 / 管理端 F；计划：docs/协作/计划/plans/150-F-prewarehouse-count-progress-checklist.md
+范围：仅 admin/** 与 docs/evidence/150/**；无后端、迁移、小程序、依赖、种子、旧页面、STATUS、台账、任务书改动。
+
+一、实现
+- 新增 ShipyardPrewarehouseCounting.jsx 与 /shipyard-prewarehouse/counting（App 路由 + ErrorBoundary，
+  navigation 入库组“前置仓清点”，pageKey inbound，无额外角色限制，默认落地不变）；中英 i18n 同步。
+- 页内两页签以 URL tab=progress|checklists 持久化，默认 progress；非法值回退 progress；两个页签用
+  warehouseId 为 key 的内容重挂载分界，切仓时旧轮询、详情、页码状态不串到新仓。
+- 送货单进度只消费 GET /counting/delivery-notes?warehouse_id=：列送货单号、船号、状态、托盘
+  “已登记/未登记/共”、无托盘货池“已登记/未登记/共”、行“已登记/未登记/共”和操作。所有数字直接取
+  B148 后端 counts，不用对象集合反算；NOT_STARTED 行显示“尚未开始，需在小程序开单登记”，无详情
+  按钮且点行不发请求；OPEN/CLOSED 有 session 的行可点行或“查看详情”。
+- 进度页可见且仍有 NOT_STARTED/OPEN 单时每 5 秒自动轮询；全部 CLOSED 或空仓停止，手动“刷新”
+  始终可用。轮询使用递归 setTimeout，等上一轮列表（及 OPEN 详情）请求完成才排下一轮，列表失败时
+  详情仍可独立刷新；初次加载失败是错误空态，已有数据后的轮询失败保留旧数据并显示可重试横幅。
+  切页签、切仓、卸载、隐藏暂停和关闭详情都清理定时器/令牌并忽略迟到响应。
+- 会话只读 Modal 只调 GET /counting/sessions/<session_id>：摘要为后端 counts、船号、状态、开单人/
+  开单时间/结束人/结束时间；按未登记/已登记对象分区，显示托盘号或“无托盘货池”物资+规格、船号、
+  托盘描述、行数、应收合计、预期行（图号、物资、单位、应收、实收）；已登记对象另显示实际库位、
+  登记人、登记时间及逐行实收。无编辑/登记/结束/重提等写按钮。
+- 清单齐套独立第二页签只消费 GET /counting/checklists?warehouse_id=&limit=50&offset= 与
+  GET /counting/checklists/<import_id>：九列来源文件/工作表、导入时间、待定/正常/缺件/超收条数、
+  清单应收合计、累计实收合计、操作；Decimal 用 formatQuantity；空/错误重试/无仓/分页 total 独立。
+  翻页 offset 本地、保留仓库；刷新、切仓归 0；页签切换重挂载不沿用旧 offset；URL 刷新/返回保留 tab。
+- 齐套显著声明“未结束的送货单待定；已结束但未登记的行实收按 0，缺件/超收逐行判断。”；明细 Modal
+  按后端行序显示送货单、船号、托盘号或无托盘池：物资、物资名称、规格、图号、应收、实收、会话状态、
+  登记情况、齐套结果。PENDING 实收为—（不显示 0），CLOSED 未登记实收 0 且 outcome=SHORTAGE；
+  逐行判断 NORMAL/SHORTAGE/OVER/PENDING，不以前端重算、不用合计抵销。无写入口、无导出/打印。
+- 页面仅请求 counting 四个只读 GET；不请求旧 receipt/in-stock/pools/pallet-groups，也不出现库存
+  数量、累计出库、实际在库等旧口径；实际库位只用于清点登记，不冒充旧到货实收或当前在库。
+- 复用 DataTable/Modal/PageHeader/formatQuantity 与既有 prewarehouse 样式；App.css 新增进度/齐套
+  列表与详情样式（小屏表内横向可滚，长单元格可换行，数值/按钮不折行），未改旧到货或在库页。
+
+二、验证与构建
+- 定向：npx vitest run src/test/shipyard-prewarehouse-counting.test.jsx src/test/shipyard-prewarehouse.test.jsx
+  src/test/shipyard-prewarehouse-pools.test.jsx src/test/admin-navigation.test.jsx src/test/i18n-keys.test.js
+  -> 5 files passed，78 tests passed（清点 23、到货 15、货池 17、导航 17、i18n 6）；150-unit-target.log。
+- 全量：npm test -> 57 files passed，594 tests passed，0 failed（F147 基线 56 files / 570 tests，
+  净增 1 file / 24 tests）；150-unit.log。
+- ESLint（改动的 App/navigation/页面/两个测试/E2E 共 6 个 JS/JSX/E2E 文件）：exit 0；150-lint.log。
+- i18n：zh=3395、en=3395（较 HEAD 每语种 +121），onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0；
+  App/navigation/页面静态 t() 键 130 个缺失 0，动态状态/结果/对象类型键 10 个缺失 0；150-i18n.txt。
+- 构建（npm run build）：成功。
+  JS  index-D3gcvVEU.js   942,054 B（F147 901,831 B，+40,223 B）
+  CSS index-TJ9cD_Xc.css   56,585 B（F147 52,048 B，+4,537 B）
+  增至 91 modules；增长来自清点两页签、两套详情、轮询与样式；无依赖改动，仅有既有的大 chunk 提示。
+- 8090 已发布本次 dist：JS/CSS HTTP 200，字节与 SHA256 均和本地 dist 一致，index 引用正确；
+  150-8090-assets.txt（JS SHA256 1A722796…8D11CF，CSS SHA256 B1836CF6…68FE954）。
+- 仅执行 docker compose build admin 与 docker compose up -d --no-deps admin；未重建/重启 API。
+  sentry-api.startedAt 保持 2026-12-25T07:09:44.181527857Z；最终 sentry-admin.startedAt 为
+  2026-12-25T08:00:20.683966752Z；150-env.txt。
+
+三、真实 API E2E（官方 run.ps1 备份/还原）
+- 命令：pwsh -File tools/e2e_ui/run.ps1 -Mode host。本机无 Playwright 镜像，走脚本既有 host 回退；
+  最终全量 101 passed、0 failed、3.3m，Playwright exit=0、restore exit=0；F150 case 15.1s，
+  F141 回归 2.1s、F144 回归 5.1s、F147 回归 3.2s；150-e2e.log。新增后基线 100 -> 101。
+- 真实 UI 导入一个混合 xlsx（工作表“清点数据”，6 行）：3 个托盘组、4 条物资、2 个同名货池、
+  2 条待实收行，生成 3 张送货单 A/B/C；A 单 1托+1池、B 单 2行同托+1池、C 单 1托。导入提示显示
+  “导入完成：3 个托盘组、4 条物资；2 个同名货池、2 条待实收行。”。
+- 先经公开 API 开 A、B 单（C 保持 NOT_STARTED），页面不刷新即自动轮询把两单变成登记中；A 的托盘
+  登记经 API 提交后，页面停留自动刷新为 A 托盘 1/0/1、货池 0/1/1、行 1/1/2，B 仍为 0/1/1、0/3/3。
+  A 详情对照登记 API：摘要 counts、1 个未登记池（池名+规格、预期行实收—）、1 个已登记托盘（实际
+  库位、登记人、登记时间、逐行实收 5、应收 5/行数/合计）全部来自新响应。
+- B 的托盘两行经 API 登记应收 5/8 对应实收 5/9，点击页面“刷新”从 0/1/1、0/3/3 变为 1/0/1、
+  2/1/3，确认手动刷新可用且不是旧数据；题面要求的响应叠放/迟到/切仓/卸载/隐藏/切 tab 停止隔离
+  另由单测覆盖。
+- 关 B 前清单 6 行全 PENDING：pending=6、normal/shortage/over=0、listed=30、actual=0；明细里 B 已
+  登记托盘行仍显示“登记中/已登记/待定”，actual 为 —，证明未关单不会按 NORMAL 结算。
+  关 B 后清单 API 与 UI 对账：pending=3、normal=1、shortage=1、over=1、listed=30、actual=14；
+  A/C 未结单行仍 PENDING。B 行：托1 NORMAL/5，托2 OVER/9，未登记无托盘池 SHORTAGE/0；A 已登记
+  托盘的 OPEN 行 PENDING/—/已登记，C NOT_STARTED 行未登记/PENDING/—。列表汇总与详情按后端行序
+  11 列逐格一致；detail.checklist == list summary；由 lines 重算的分类计数、listed、actual 与 API
+  合计一致（Decimal 以 1e-4 定标：listed=300000、actual=140000）。
+- readPaths: 页面 counting 请求共 12 个且全部 GET，只出现 delivery-notes、sessions/<A>、checklists、
+  checklists/<import_id>；无 pools、pallet-groups、in-stock、receipts、exceptions 或写请求；只读页
+  与两个详情里无登记/结束/重开/编辑/删除/保存按钮。150-e2e-reconciliation.json。
+- 布局（150-layout-metrics.json，9 个测量面全部 horizontalOverflow=false、tableMaxScrollDelta=0）：
+  1440x900 两列表：doc 1440/1440、content 1248/1248、root 1200/1200；
+  1280x800 两列表：doc 1280/1280、content 1088/1088、root 1040/1040；
+  1440x900 两详情与进度已登记视图：modalBody 1280/1280；
+  1280x800 两详情与进度已登记视图：modalBody 1216/1216；
+  进度详情含 2 个表、清单详情含 1 个表，均无表内横向溢出。
+- 永久截图 9 张：150-progress-list-{1440x900,1280x800}.png、150-progress-detail-{1440x900,1280x800}.png、
+  150-progress-detail-registered-1280x800.png、150-checklist-list-{1440x900,1280x800}.png、
+  150-checklist-detail-{1440x900,1280x800}.png。
+- 官方全量 E2E 会重写历史批次截图/指标；运行后已 git restore 这些历史证据，最终仅保留 150 证据。
+  还原后 sentry 的 10 张 shipyard_prewarehouse_* 表（imports/pools/pool_lines/pallet_groups/items/
+  receipts/exceptions/count_sessions/count_records/count_lines）计数均为 0；run.ps1 关键业务计数
+  与备份一致（IN_STOCK_tickets=12、LOADED_orders=1、outbound_orders=1、tickets=14 等）；150-env.txt。
+
+四、边界、偏差与遗留
+- 进度详情摘要额外展示 B148 payload 已带的 opened_by，属于只读展示，不改契约；其余字段按任务书。
+- tab 缺省/非法只按 progress 展示，不主动改写 URL；点击页签才写入 tab=progress|checklists。两页签
+  切换用重挂载重置 offset，不把页码/旧详情状态写入 URL，刷新或返回按 URL 的 tab 恢复。
+- 不新增后端字段、不调用旧到货/在库/货池接口、无需要后端配合项；未改任务书外任何目录。
+- 未改后端、迁移、小程序、种子、依赖、STATUS、台账、任务书；未推送；代码与证据分别提交，最终
+  工作区干净。

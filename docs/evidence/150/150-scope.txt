@@ -1,0 +1,17 @@
+base=94e7d47
+codeCommit=2a75a33
+branch=wang
+scope=admin/** and docs/evidence/150/** only
+--- code commit paths (2a75a33) ---
+A	admin/e2e/prewarehouse-counting.spec.js
+M	admin/src/App.css
+M	admin/src/App.jsx
+M	admin/src/i18n/en.json
+M	admin/src/i18n/zh-CN.json
+M	admin/src/navigation.js
+A	admin/src/pages/ShipyardPrewarehouseCounting.jsx
+M	admin/src/test/admin-navigation.test.jsx
+A	admin/src/test/shipyard-prewarehouse-counting.test.jsx
+--- status after code commit (evidence still to commit) ---
+?? docs/evidence/150/
+codePathsOutsideAdmin=0

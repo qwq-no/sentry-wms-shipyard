@@ -1,0 +1,32 @@
+{
+  "zhLeaves": 3395,
+  "enLeaves": 3395,
+  "headZhLeaves": 3274,
+  "headEnLeaves": 3274,
+  "addedZh": 121,
+  "addedEn": 121,
+  "onlyZh": [],
+  "onlyEn": [],
+  "emptyZh": [],
+  "emptyEn": [],
+  "scannedFiles": [
+    "admin/src/pages/ShipyardPrewarehouseCounting.jsx",
+    "admin/src/App.jsx",
+    "admin/src/navigation.js"
+  ],
+  "staticLiteralKeys": 130,
+  "missingStaticKeys": [],
+  "dynamicKeys": [
+    "shipyardPrewarehouse.counting.progress.status.NOT_STARTED",
+    "shipyardPrewarehouse.counting.progress.status.OPEN",
+    "shipyardPrewarehouse.counting.progress.status.CLOSED",
+    "shipyardPrewarehouse.counting.checklists.outcomes.PENDING",
+    "shipyardPrewarehouse.counting.checklists.outcomes.NORMAL",
+    "shipyardPrewarehouse.counting.checklists.outcomes.SHORTAGE",
+    "shipyardPrewarehouse.counting.checklists.outcomes.OVER",
+    "shipyardPrewarehouse.counting.progress.detail.objectTypes.PALLET_GROUP",
+    "shipyardPrewarehouse.counting.progress.detail.objectTypes.POOL",
+    "shipyardPrewarehouse.counting.progress.detail.objectTypes.OTHER"
+  ],
+  "missingDynamicKeys": []
+}

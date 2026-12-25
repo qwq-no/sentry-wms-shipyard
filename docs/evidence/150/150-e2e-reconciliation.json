@@ -1,0 +1,523 @@
+{
+  "import": {
+    "import_id": "91b184b2-036e-4288-9633-e8f2ac25af44",
+    "file": "F150前置仓清点-f150-1798185762427-15-oa90f.xlsx",
+    "sheet": "清点数据",
+    "summary": {
+      "pallet_group_count": 3,
+      "item_count": 4,
+      "pool_count": 2,
+      "pool_line_count": 2
+    }
+  },
+  "sessions": {
+    "A": {
+      "note": "DN-150-A-F150-1798185762427-15-OA90F",
+      "session_id": "f27b496b-343b-4e2b-ac9f-118ffe86e745",
+      "after_registration": {
+        "closed_at": null,
+        "closed_by": null,
+        "delivery_note_no": "DN-150-A-F150-1798185762427-15-OA90F",
+        "line_registered": 1,
+        "line_total": 2,
+        "line_unregistered": 1,
+        "opened_at": "2026-12-25T08:02:43.123390+00:00",
+        "opened_by": "demo_shipyard_manager",
+        "pallet_registered": 1,
+        "pallet_total": 1,
+        "pallet_unregistered": 0,
+        "pool_registered": 0,
+        "pool_total": 1,
+        "pool_unregistered": 1,
+        "session_id": "f27b496b-343b-4e2b-ac9f-118ffe86e745",
+        "ship_nos": [
+          "H-150-A-F150-1798185762427-15-OA90F"
+        ],
+        "status": "OPEN",
+        "warehouse_id": 1
+      },
+      "after_close": null
+    },
+    "B": {
+      "note": "DN-150-B-F150-1798185762427-15-OA90F",
+      "session_id": "e80c13a8-8fa9-4284-9c3f-1b6cd290278c",
+      "after_registration": {
+        "closed_at": null,
+        "closed_by": null,
+        "delivery_note_no": "DN-150-B-F150-1798185762427-15-OA90F",
+        "line_registered": 2,
+        "line_total": 3,
+        "line_unregistered": 1,
+        "opened_at": "2026-12-25T08:02:43.148956+00:00",
+        "opened_by": "demo_shipyard_manager",
+        "pallet_registered": 1,
+        "pallet_total": 1,
+        "pallet_unregistered": 0,
+        "pool_registered": 0,
+        "pool_total": 1,
+        "pool_unregistered": 1,
+        "session_id": "e80c13a8-8fa9-4284-9c3f-1b6cd290278c",
+        "ship_nos": [
+          "H-150-B-F150-1798185762427-15-OA90F"
+        ],
+        "status": "OPEN",
+        "warehouse_id": 1
+      },
+      "after_close": {
+        "closed_at": "2026-12-25T08:02:54.691636+00:00",
+        "closed_by": "demo_shipyard_manager",
+        "delivery_note_no": "DN-150-B-F150-1798185762427-15-OA90F",
+        "line_registered": 2,
+        "line_total": 3,
+        "line_unregistered": 1,
+        "opened_at": "2026-12-25T08:02:43.148956+00:00",
+        "opened_by": "demo_shipyard_manager",
+        "pallet_registered": 1,
+        "pallet_total": 1,
+        "pallet_unregistered": 0,
+        "pool_registered": 0,
+        "pool_total": 1,
+        "pool_unregistered": 1,
+        "session_id": "e80c13a8-8fa9-4284-9c3f-1b6cd290278c",
+        "ship_nos": [
+          "H-150-B-F150-1798185762427-15-OA90F"
+        ],
+        "status": "CLOSED",
+        "warehouse_id": 1
+      }
+    },
+    "C": {
+      "note": "DN-150-C-F150-1798185762427-15-OA90F",
+      "session_id": null,
+      "status": "NOT_STARTED"
+    }
+  },
+  "before_close": {
+    "checklist_row": {
+      "pending": 6,
+      "normal": 0,
+      "shortage": 0,
+      "over": 0,
+      "listed": "30",
+      "actual": "0"
+    },
+    "registered_B_pallet_line_still_pending": {
+      "drawing_no": "D-150-B-1-F150-1798185762427-15-OA90F",
+      "actual_quantity": null,
+      "registered": true,
+      "session_status": "OPEN",
+      "outcome": "PENDING"
+    }
+  },
+  "after_close": {
+    "checklist_summary": {
+      "actual_quantity_total": "14.0000",
+      "import_id": "91b184b2-036e-4288-9633-e8f2ac25af44",
+      "imported_at": "2026-12-25T08:02:42.764600+00:00",
+      "line_total": 6,
+      "listed_quantity_total": "30.0000",
+      "normal_line_count": 1,
+      "over_line_count": 1,
+      "pending_line_count": 3,
+      "shortage_line_count": 1,
+      "source_file_name": "F150前置仓清点-f150-1798185762427-15-oa90f.xlsx",
+      "source_sheet_name": "清点数据",
+      "warehouse_id": 1
+    },
+    "checklist_rows_ui": {
+      "pending": "3",
+      "normal": "1",
+      "shortage": "1",
+      "over": "1",
+      "listed": "30",
+      "actual": "14"
+    },
+    "derived_from_detail_lines": {
+      "pending_line_count": 3,
+      "normal_line_count": 1,
+      "shortage_line_count": 1,
+      "over_line_count": 1,
+      "listed_quantity_total": "300000",
+      "actual_quantity_total": "140000"
+    },
+    "lines": [
+      {
+        "delivery_note_no": "DN-150-A-F150-1798185762427-15-OA90F",
+        "ship_no": "H-150-A-F150-1798185762427-15-OA90F",
+        "pallet_no": "P-150-A-F150-1798185762427-15-OA90F",
+        "item_name": "A托盘物资-f150-1798185762427-15-oa90f",
+        "specification": null,
+        "drawing_no": "D-150-A-P-F150-1798185762427-15-OA90F",
+        "listed_quantity": "5.0000",
+        "actual_quantity": null,
+        "session_status": "OPEN",
+        "registered": true,
+        "outcome": "PENDING"
+      },
+      {
+        "delivery_note_no": "DN-150-A-F150-1798185762427-15-OA90F",
+        "ship_no": "H-150-A-F150-1798185762427-15-OA90F",
+        "pallet_no": null,
+        "item_name": "A池物资-f150-1798185762427-15-oa90f",
+        "specification": "A池规格-f150-1798185762427-15-oa90f",
+        "drawing_no": "D-150-A-L-F150-1798185762427-15-OA90F",
+        "listed_quantity": "7.0000",
+        "actual_quantity": null,
+        "session_status": "OPEN",
+        "registered": false,
+        "outcome": "PENDING"
+      },
+      {
+        "delivery_note_no": "DN-150-B-F150-1798185762427-15-OA90F",
+        "ship_no": "H-150-B-F150-1798185762427-15-OA90F",
+        "pallet_no": "P-150-B-F150-1798185762427-15-OA90F",
+        "item_name": "B托盘物资一-f150-1798185762427-15-oa90f",
+        "specification": null,
+        "drawing_no": "D-150-B-1-F150-1798185762427-15-OA90F",
+        "listed_quantity": "5.0000",
+        "actual_quantity": "5.0000",
+        "session_status": "CLOSED",
+        "registered": true,
+        "outcome": "NORMAL"
+      },
+      {
+        "delivery_note_no": "DN-150-B-F150-1798185762427-15-OA90F",
+        "ship_no": "H-150-B-F150-1798185762427-15-OA90F",
+        "pallet_no": "P-150-B-F150-1798185762427-15-OA90F",
+        "item_name": "B托盘物资二-f150-1798185762427-15-oa90f",
+        "specification": null,
+        "drawing_no": "D-150-B-2-F150-1798185762427-15-OA90F",
+        "listed_quantity": "8.0000",
+        "actual_quantity": "9.0000",
+        "session_status": "CLOSED",
+        "registered": true,
+        "outcome": "OVER"
+      },
+      {
+        "delivery_note_no": "DN-150-B-F150-1798185762427-15-OA90F",
+        "ship_no": "H-150-B-F150-1798185762427-15-OA90F",
+        "pallet_no": null,
+        "item_name": "B池物资-f150-1798185762427-15-oa90f",
+        "specification": "B池规格-f150-1798185762427-15-oa90f",
+        "drawing_no": "D-150-B-L-F150-1798185762427-15-OA90F",
+        "listed_quantity": "3.0000",
+        "actual_quantity": "0",
+        "session_status": "CLOSED",
+        "registered": false,
+        "outcome": "SHORTAGE"
+      },
+      {
+        "delivery_note_no": "DN-150-C-F150-1798185762427-15-OA90F",
+        "ship_no": "H-150-C-F150-1798185762427-15-OA90F",
+        "pallet_no": "P-150-C-F150-1798185762427-15-OA90F",
+        "item_name": "C托盘物资-f150-1798185762427-15-oa90f",
+        "specification": null,
+        "drawing_no": "D-150-C-1-F150-1798185762427-15-OA90F",
+        "listed_quantity": "2.0000",
+        "actual_quantity": null,
+        "session_status": "NOT_STARTED",
+        "registered": false,
+        "outcome": "PENDING"
+      }
+    ]
+  },
+  "delivery_notes_after_close": [
+    {
+      "delivery_note_no": "DN-150-A-F150-1798185762427-15-OA90F",
+      "session_id": "f27b496b-343b-4e2b-ac9f-118ffe86e745",
+      "status": "OPEN",
+      "ship_nos": [
+        "H-150-A-F150-1798185762427-15-OA90F"
+      ],
+      "pallet": "1 / 0 / 1",
+      "pool": "0 / 1 / 1",
+      "lines": "1 / 1 / 2",
+      "counts": {
+        "pallet_total": 1,
+        "pallet_registered": 1,
+        "pallet_unregistered": 0,
+        "pool_total": 1,
+        "pool_registered": 0,
+        "pool_unregistered": 1,
+        "line_total": 2,
+        "line_registered": 1,
+        "line_unregistered": 1
+      },
+      "opened_by": "demo_shipyard_manager",
+      "opened_at": "2026-12-25T08:02:43.123390+00:00",
+      "closed_by": null,
+      "closed_at": null
+    },
+    {
+      "delivery_note_no": "DN-150-B-F150-1798185762427-15-OA90F",
+      "session_id": "e80c13a8-8fa9-4284-9c3f-1b6cd290278c",
+      "status": "CLOSED",
+      "ship_nos": [
+        "H-150-B-F150-1798185762427-15-OA90F"
+      ],
+      "pallet": "1 / 0 / 1",
+      "pool": "0 / 1 / 1",
+      "lines": "2 / 1 / 3",
+      "counts": {
+        "pallet_total": 1,
+        "pallet_registered": 1,
+        "pallet_unregistered": 0,
+        "pool_total": 1,
+        "pool_registered": 0,
+        "pool_unregistered": 1,
+        "line_total": 3,
+        "line_registered": 2,
+        "line_unregistered": 1
+      },
+      "opened_by": "demo_shipyard_manager",
+      "opened_at": "2026-12-25T08:02:43.148956+00:00",
+      "closed_by": "demo_shipyard_manager",
+      "closed_at": "2026-12-25T08:02:54.691636+00:00"
+    },
+    {
+      "delivery_note_no": "DN-150-C-F150-1798185762427-15-OA90F",
+      "session_id": null,
+      "status": "NOT_STARTED",
+      "ship_nos": [
+        "H-150-C-F150-1798185762427-15-OA90F"
+      ],
+      "pallet": "0 / 1 / 1",
+      "pool": "0 / 0 / 0",
+      "lines": "0 / 1 / 1",
+      "counts": {
+        "pallet_total": 1,
+        "pallet_registered": 0,
+        "pallet_unregistered": 1,
+        "pool_total": 0,
+        "pool_registered": 0,
+        "pool_unregistered": 0,
+        "line_total": 1,
+        "line_registered": 0,
+        "line_unregistered": 1
+      },
+      "opened_by": null,
+      "opened_at": null,
+      "closed_by": null,
+      "closed_at": null
+    }
+  ],
+  "observed_page_requests": {
+    "all_get": true,
+    "paths": [
+      "/api/shipyard/prewarehouse/counting/delivery-notes",
+      "/api/shipyard/prewarehouse/counting/sessions/f27b496b-343b-4e2b-ac9f-118ffe86e745",
+      "/api/shipyard/prewarehouse/counting/checklists",
+      "/api/shipyard/prewarehouse/counting/checklists/91b184b2-036e-4288-9633-e8f2ac25af44"
+    ],
+    "request_count": 12
+  },
+  "layout_measurements": [
+    {
+      "viewport": "1440x900",
+      "surface": "progress-detail",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1280,
+        "rootScrollWidth": 1280,
+        "modalBodyClientWidth": 1280,
+        "modalBodyScrollWidth": 1280,
+        "tableWrapperCount": 2,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "progress-detail",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1216,
+        "rootScrollWidth": 1216,
+        "modalBodyClientWidth": 1216,
+        "modalBodyScrollWidth": 1216,
+        "tableWrapperCount": 2,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "progress-detail-registered",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1216,
+        "rootScrollWidth": 1216,
+        "modalBodyClientWidth": 1216,
+        "modalBodyScrollWidth": 1216,
+        "tableWrapperCount": 2,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1440x900",
+      "surface": "progress-list",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1200,
+        "rootScrollWidth": 1200,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapperCount": 1,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "progress-list",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1040,
+        "rootScrollWidth": 1040,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapperCount": 1,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1440x900",
+      "surface": "checklist-detail",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1280,
+        "rootScrollWidth": 1280,
+        "modalBodyClientWidth": 1280,
+        "modalBodyScrollWidth": 1280,
+        "tableWrapperCount": 1,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "checklist-detail",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1216,
+        "rootScrollWidth": 1216,
+        "modalBodyClientWidth": 1216,
+        "modalBodyScrollWidth": 1216,
+        "tableWrapperCount": 1,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1440x900",
+      "surface": "checklist-list",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1200,
+        "rootScrollWidth": 1200,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapperCount": 1,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "checklist-list",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1040,
+        "rootScrollWidth": 1040,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapperCount": 1,
+        "tableMaxScrollDelta": 0,
+        "horizontalOverflow": false,
+        "panelTop": 236,
+        "panelVisibleInViewport": true
+      }
+    }
+  ]
+}
