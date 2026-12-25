@@ -1,0 +1,11 @@
+F144 scope (code commit e9a5fa8, baseline 4a8068c)
+Allowed: admin/** and docs/evidence/144/**
+Changed code/test paths:
+admin/e2e/prewarehouse-locations.spec.js
+admin/src/App.css
+admin/src/i18n/en.json
+admin/src/i18n/zh-CN.json
+admin/src/pages/ShipyardPrewarehouseLocations.jsx
+admin/src/test/admin-navigation.test.jsx
+admin/src/test/shipyard-prewarehouse-locations.test.jsx
+Untouched: api/**, db/**, miniprogram/**, admin dependencies, STATUS/ledger/task book, old evidence 98/111/113/116/125/126/127/141

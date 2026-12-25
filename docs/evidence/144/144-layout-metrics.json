@@ -1,0 +1,194 @@
+{
+  "source": "prewarehouse-locations.spec.js",
+  "measurements": [
+    {
+      "viewport": "1440x900",
+      "surface": "locations-and-list",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1200,
+        "rootScrollWidth": 1200,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapClientWidth": null,
+        "tableWrapScrollWidth": null,
+        "horizontalOverflow": false,
+        "cards": [
+          {
+            "top": 240,
+            "left": 237,
+            "width": 572,
+            "bottom": 348
+          },
+          {
+            "top": 240,
+            "left": 823,
+            "width": 572,
+            "bottom": 348
+          },
+          {
+            "top": 362,
+            "left": 237,
+            "width": 572,
+            "bottom": 469
+          }
+        ],
+        "listTop": 506,
+        "listVisibleInViewport": true
+      },
+      "twoColumns": true
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "locations-and-list",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1040,
+        "rootScrollWidth": 1040,
+        "modalBodyClientWidth": null,
+        "modalBodyScrollWidth": null,
+        "tableWrapClientWidth": null,
+        "tableWrapScrollWidth": null,
+        "horizontalOverflow": false,
+        "cards": [
+          {
+            "top": 144,
+            "left": 237,
+            "width": 492,
+            "bottom": 252
+          },
+          {
+            "top": 144,
+            "left": 743,
+            "width": 492,
+            "bottom": 252
+          },
+          {
+            "top": 266,
+            "left": 237,
+            "width": 492,
+            "bottom": 373
+          }
+        ],
+        "listTop": 410,
+        "listVisibleInViewport": true
+      },
+      "twoColumns": true
+    },
+    {
+      "viewport": "1440x900",
+      "surface": "detail",
+      "layout": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "docClientWidth": 1440,
+        "docScrollWidth": 1440,
+        "contentClientWidth": 1248,
+        "contentScrollWidth": 1248,
+        "rootClientWidth": 1280,
+        "rootScrollWidth": 1280,
+        "modalBodyClientWidth": 1280,
+        "modalBodyScrollWidth": 1280,
+        "tableWrapClientWidth": 1238,
+        "tableWrapScrollWidth": 1238,
+        "horizontalOverflow": false,
+        "cards": [
+          {
+            "top": 240,
+            "left": 237,
+            "width": 572,
+            "bottom": 348
+          },
+          {
+            "top": 240,
+            "left": 823,
+            "width": 572,
+            "bottom": 348
+          },
+          {
+            "top": 362,
+            "left": 237,
+            "width": 572,
+            "bottom": 469
+          }
+        ],
+        "listTop": 506,
+        "listVisibleInViewport": true
+      }
+    },
+    {
+      "viewport": "1280x800",
+      "surface": "detail",
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "docClientWidth": 1280,
+        "docScrollWidth": 1280,
+        "contentClientWidth": 1088,
+        "contentScrollWidth": 1088,
+        "rootClientWidth": 1216,
+        "rootScrollWidth": 1216,
+        "modalBodyClientWidth": 1216,
+        "modalBodyScrollWidth": 1216,
+        "tableWrapClientWidth": 1174,
+        "tableWrapScrollWidth": 1174,
+        "horizontalOverflow": false,
+        "cards": [
+          {
+            "top": 240,
+            "left": 237,
+            "width": 492,
+            "bottom": 348
+          },
+          {
+            "top": 240,
+            "left": 743,
+            "width": 492,
+            "bottom": 348
+          },
+          {
+            "top": 362,
+            "left": 237,
+            "width": 492,
+            "bottom": 469
+          }
+        ],
+        "listTop": 506,
+        "listVisibleInViewport": true
+      }
+    }
+  ],
+  "reconciliation": {
+    "apiTotal": 3,
+    "bucketObjectTotal": 3,
+    "bucketItemTotal": 4,
+    "objectItemTotal": 4,
+    "bucketQuantityTotal": "153750",
+    "objectQuantityTotal": "153750",
+    "selectedLocationTotal": 2,
+    "selectedLocationWithMissingTotal": 3
+  },
+  "readPaths": [
+    "/api/shipyard/prewarehouse/in-stock-objects",
+    "/api/shipyard/prewarehouse/in-stock-locations",
+    "/api/shipyard/prewarehouse/in-stock-objects/cda47d60-2594-456d-80d7-910cc17da248"
+  ]
+}

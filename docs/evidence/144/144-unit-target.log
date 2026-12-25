@@ -1,0 +1,16 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (15 tests) 22ms
+ ✓ src/test/i18n-keys.test.js (6 tests) 416ms
+     ✓ has no empty or whitespace-only values  309ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (22 tests) 6298ms
+   ✓ 首屏请求四个 B143 只读视图并显示库位卡、在库对象字段与实收数量  643ms
+   ✓ 送货单号可添加为多值 chips 并逐个移除，其他筛选保持不变  735ms
+   ✓ 翻页按后端 total 生成页码并保留筛选；筛选、刷新、浏览器刷新与切仓后 offset 归零  1961ms
+
+ Test Files  3 passed (3)
+      Tests  43 passed (43)
+   Start at  12:20:02
+   Duration  10.26s (transform 1.18s, setup 1.85s, import 1.21s, tests 6.74s, environment 6.60s)
+

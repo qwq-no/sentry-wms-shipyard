@@ -1,0 +1,15 @@
+zhLeaves=3225
+enLeaves=3225
+onlyZh=0
+onlyEn=0
+emptyZh=0
+emptyEn=0
+pageStaticKeys=87
+pageMissingKeys=0
+navZh=在库状态
+navEn=In-stock status
+titleZh=在库状态
+titleEn=In-stock status
+fallbackZh=无法加载在库状态 → 刷新页面重试。
+fallbackEn=Could not load the in-stock status → reload the page.
+oldLocationKeys=none

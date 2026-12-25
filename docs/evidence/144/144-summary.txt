@@ -1,0 +1,73 @@
+F144 管理端前置仓在库状态视图（只读）— 执行证据摘要
+
+代码提交：e9a5fa8 feat(admin): 新增前置仓在库状态只读视图（F144）
+起点：4a8068c（B143 已验收）
+批次/工位：F144 / 管理端 F；计划：docs/协作/计划/plans/144-F-prewarehouse-instock-admin.md
+范围：仅 admin/** 与 docs/evidence/144/**；无后端、迁移、小程序、依赖改动。
+
+一、实现
+- 原地重写 /shipyard-prewarehouse/locations 为“在库状态 / In-stock status”；路由、pageKey: inbound、
+  默认落地和权限不变，旧 /shipyard-prewarehouse 到货页未改。
+- 仅消费 B143 三个只读接口：in-stock-objects 列表、in-stock-objects/<object_id> 详情、
+  in-stock-locations 汇总/无筛选库位候选；全量翻页收集来源清单选项（limit=200，按 total 取尽并按
+  import_id 去重）。页面不请求旧 /storage-locations 或 /pallet-groups/<id>。
+- 两列橙色“有货”库位卡：实际库位原名/未记录库位、object_count、item_count、实收数量合计；卡片可多选，
+  非 NULL 卡用重复 actual_storage_location，NULL 卡用 location_missing=true；aria-pressed 与“✓ 已选”
+  非仅颜色的选中标记；选中后只重取列表，B 汇总不接收库位参数。
+- 筛选：关键词提交 trim、送货单号多值 chips、来源清单多选 UUID/文件名、是否有托盘三态；
+  URL 为筛选状态唯一来源并恢复，非法布尔/UUID 不转发；分页 50 条、offset 为组件状态，筛选变化、
+  刷新按钮、浏览器重新挂载、切仓均将 offset 归 0，翻页保留全部筛选。清除全部筛选清 URL 并重取。
+- DataTable 六列：工程号（船号）、托盘号、当前实际库位、物资摘要、物资条数、实收数量合计；
+  行可点，首格有“查看详情”按钮且阻止冒泡。列表/汇总/库位候选/来源选项加载、空态、错误重试各自独立。
+- 只读详情 Modal 四段：对象定位、实收信息、来源信息、物资明细；明细为图号、物资名称、单位、
+  实收数量、送货单号、PO号 / PO行号、改单号、供应商、收货日期、备注。NULL 库位显示“未记录库位”；
+  不显示/不引用 listed、difference、inventory、outbound 或应收/差异/库存数量/累计出库，无编辑/出库/移库入口。
+- 复用 DataTable、Modal、PageHeader、formatQuantity、既有 prewarehouse 样式；在 App.css 扩展在库筛选/
+  卡片选中/列表/明细表的响应式样式。中文/英文 i18n 同步更新导航、标题、fallback 与页面文案。
+- 测试：重写在库页 22 个单测；更新导航用例名和原有 F137 定位用例；E2E 改为 F144 真实 B143 只读流程。
+
+二、验证与构建
+- 定向：npx vitest run src/test/shipyard-prewarehouse-locations.test.jsx
+  src/test/admin-navigation.test.jsx src/test/i18n-keys.test.js
+  -> 3 files passed，43 tests passed（在库页 22、导航 15、i18n 6）；144-unit-target.log。
+- 全量：npm test -> 55 files passed，552 tests passed，0 failed（基线 539，净增 13）；144-unit.log。
+- ESLint（页面、在库页测试、导航测试、F144 E2E）：exit 0；144-lint.log。
+- i18n：zh=3225、en=3225、onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0；在库页静态 t() 键 87 个，缺失 0；
+  F141 为每语种 3154，本次 +71；144-i18n.txt。
+- 构建（npm run build）：成功。
+  JS  index-CbhE0g5X.js   885,537 B（F141 858,863 B，+26,674 B）
+  CSS index-DLCDf1Nf.css   51,269 B（F141 46,860 B，+4,409 B）
+  增长来自完整的筛选/卡片/详情只读页与样式；无依赖改动，仅有既有的 chunk 体积告警。
+- 8090 已发布本次 dist：两份资源 HTTP 200，内容 SHA256 与本地 dist 一致；
+  见 144-8090-assets.txt（JS SHA256 55D54984…17C0F0，CSS SHA256 BEC44F05…09CA5C）。
+- 仅执行 docker compose build admin 与 docker compose up -d --no-deps admin；sentry-api 未重启
+  （evidence 记录 api_started=2026-12-25T03:34:50Z，admin_started=04:15:56Z）。
+
+三、真实 API 定向 E2E（run.ps1 备份/还原）
+- 命令：powershell -NoProfile -ExecutionPolicy Bypass -File tools/e2e_ui/run.ps1 -Mode host
+  本机无 Playwright 镜像，走脚本的 host 回退；完整运行 3.1m，99 passed、0 failed，Playwright exit=0、
+  restore exit=0；144-e2e.log。F144 case 4.8s；F141 到货页回归 case 1.9s（同次全量通过）。
+- F144 case：管理员真实 UI 导入 3 托/5 条（A 两件全收 4.5+5.5=10；B 一件 2.25；C 两件只收 3.125，
+  另一件 0）；真实公开 API 回读并实收；然后按 B143 的 legacy 场景将 C 的 receipt.actual_storage_location
+  SQL 置 NULL（仅本 case 生成的 group_id，UUID 校验后用 docker exec sentry-db psql）。还原后前置仓
+  imports/groups/items/receipts 均为 0；run.ps1 的 7 项关键业务计数也与备份一致。
+- UI 实测：首屏三卡（A/B/未记录库位）与 3 行对象；对账 total=3、累计对象数=3、物资条数=4、实收合计
+  15.3750（metrics 中 153750 为小数 4 位定标）；A+B 两卡选择后 filtered.total=2，再加 NULL 后 total=3。
+  多选/取消/URL 重复参数/刷新恢复、关键词 trim、送货单 chip 添加移除、来源文件选项、是否有托盘三态、
+  无匹配清除、NULL 行/卡/详情、四段详情与完整 item 来源字段均通过。
+- 只读观察到的 prewarehouse 请求全部为 GET，且只含 in-stock-objects、in-stock-locations 与
+  in-stock-objects/<uuid>；无旧 storage-locations/pallet-groups；144-layout-metrics.json 的 readPaths 可复核。
+- 布局（144-layout-metrics.json，均 horizontalOverflow=false）：
+  1440x900 列表：doc 1440/1440、content 1248/1248、root 1200/1200；两列卡 true；listTop=506，可见。
+  1280x800 列表：doc 1280/1280、content 1088/1088、root 1040/1040；两列卡 true；listTop=410，可见。
+  1440x900 详情：modalBody 1280/1280、tableWrapper 1238/1238。
+  1280x800 详情：modalBody 1216/1216、tableWrapper 1174/1174。
+- 永久截图：144-locations-list-{1440x900,1280x800}.png 与 144-detail-{1440x900,1280x800}.png。
+
+四、边界、偏差与遗留
+- NULL 库位不能由公开实收接口创建（B134 起 actual_storage_location 必填）；E2E 用数据库夹具模拟
+  B143 已定义的 legacy NULL 桶，未新增产品写入口，且只影响带唯一 tag 的 fixture，由 run.ps1 备份/还原清理。
+- 官方全量 E2E 会顺带重写许多历史批次截图/指标（时间戳/非本批内容）；运行后已用 git restore 只恢复这些
+  历史证据，最终代码/证据提交不含 98、111、113、116、125、126、127、141 的净改动。
+- 未改 API、后端、迁移、小程序、种子、依赖、STATUS、台账或任务书；无需后端配合。
+- 未推送；工作区干净（除内部 ignored 报告）。
