@@ -97,6 +97,12 @@ export const NAV = [
         pageKey: 'inbound',
         end: true,
       },
+      {
+        to: '/shipyard-prewarehouse/counting',
+        labelKey: 'nav.shipyard-prewarehouse-counting',
+        pageKey: 'inbound',
+        end: true,
+      },
     ],
   },
   {

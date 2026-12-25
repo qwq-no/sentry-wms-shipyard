@@ -3693,3 +3693,254 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Pre-warehouse counting progress & checklist reconciliation (F150) ─────── */
+
+.prewarehouse-counting-disclaimer,
+.prewarehouse-counting-checklist-disclaimer {
+  align-items: flex-start;
+}
+
+.prewarehouse-counting-tabs {
+  flex-wrap: wrap;
+}
+
+.prewarehouse-counting-panel .shipyard-section-heading {
+  margin-bottom: 10px;
+}
+
+.prewarehouse-counting-panel .data-table-wrapper {
+  overflow-x: auto;
+}
+
+.prewarehouse-counting-refresh-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 18px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.prewarehouse-counting-progress-list .data-table {
+  min-width: 960px;
+}
+
+.prewarehouse-counting-progress-list .data-table th,
+.prewarehouse-counting-checklists-list .data-table th {
+  line-height: 1.35;
+  white-space: normal;
+  vertical-align: bottom;
+  word-break: keep-all;
+}
+
+.prewarehouse-counting-progress-list .data-table td {
+  vertical-align: middle;
+}
+
+.prewarehouse-counting-progress-list .data-table td .btn {
+  white-space: nowrap;
+}
+
+.prewarehouse-counting-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.prewarehouse-counting-not-started {
+  max-width: 150px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.prewarehouse-counting-status,
+.prewarehouse-counting-outcome,
+.prewarehouse-counting-object-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.prewarehouse-counting-status.is-open,
+.prewarehouse-counting-outcome.is-pending {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.prewarehouse-counting-status.is-closed,
+.prewarehouse-counting-outcome.is-normal {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.prewarehouse-counting-outcome.is-shortage {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.prewarehouse-counting-outcome.is-over {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.prewarehouse-counting-object-kind {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.prewarehouse-counting-checklist-disclaimer {
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+}
+
+.prewarehouse-counting-checklists-list .data-table {
+  min-width: 980px;
+}
+
+.prewarehouse-counting-source {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  max-width: 350px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-counting-source-sheet {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.prewarehouse-counting-number {
+  display: block;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.prewarehouse-counting-object {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.prewarehouse-counting-object:last-child {
+  margin-bottom: 0;
+}
+
+.prewarehouse-counting-object-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 8px;
+}
+
+.prewarehouse-counting-object-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.prewarehouse-counting-object-title strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-counting-object-total {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.prewarehouse-counting-object-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-counting-object-lines h4,
+.prewarehouse-counting-registration h4 {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.prewarehouse-counting-registration {
+  margin: 8px 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--success);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--success-bg);
+}
+
+.prewarehouse-counting-registration-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.shipyard-page table.prewarehouse-counting-lines-table {
+  min-width: 700px;
+  font-size: 12px;
+}
+
+.shipyard-page table.prewarehouse-counting-checklist-lines-table {
+  min-width: 1120px;
+  font-size: 12px;
+}
+
+.shipyard-page .prewarehouse-counting-lines-table th,
+.shipyard-page .prewarehouse-counting-lines-table td,
+.shipyard-page .prewarehouse-counting-checklist-lines-table th,
+.shipyard-page .prewarehouse-counting-checklist-lines-table td {
+  padding: 7px 9px;
+  vertical-align: top;
+}
+
+.shipyard-page .prewarehouse-counting-lines-table th,
+.shipyard-page .prewarehouse-counting-checklist-lines-table th {
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.prewarehouse-counting-lines-table td,
+.prewarehouse-counting-checklist-lines-table td {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .prewarehouse-counting-registration-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prewarehouse-counting-object-total {
+    white-space: normal;
+  }
+}

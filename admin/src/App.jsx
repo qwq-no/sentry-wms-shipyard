@@ -20,6 +20,7 @@ import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardPrewarehouse from './pages/ShipyardPrewarehouse.jsx';
 import ShipyardPrewarehouseLocations from './pages/ShipyardPrewarehouseLocations.jsx';
 import ShipyardPrewarehousePools from './pages/ShipyardPrewarehousePools.jsx';
+import ShipyardPrewarehouseCounting from './pages/ShipyardPrewarehouseCounting.jsx';
 import ShipyardReports from './pages/ShipyardReports.jsx';
 import ShipyardSettings from './pages/ShipyardSettings.jsx';
 
@@ -76,6 +77,7 @@ export default function App() {
         <Route path="/shipyard-prewarehouse" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouse')}><ShipyardPrewarehouse /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/locations" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseLocations')}><ShipyardPrewarehouseLocations /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/pools" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehousePools')}><ShipyardPrewarehousePools /></ErrorBoundary>} />
+        <Route path="/shipyard-prewarehouse/counting" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseCounting')}><ShipyardPrewarehouseCounting /></ErrorBoundary>} />
         <Route path="/shipyard-reports" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardReports')}><ShipyardReports /></ErrorBoundary>} />
         <Route path="/shipyard-settings" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardSettings')}><ShipyardSettings /></ErrorBoundary>} />
         {/* Warehouse layout stays under /data with only the three tabs used

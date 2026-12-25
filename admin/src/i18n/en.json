@@ -77,7 +77,8 @@
     "shipyard-inbound-exceptions": "Inbound exceptions",
     "shipyard-prewarehouse": "Pre-warehouse Arrivals",
     "shipyard-prewarehouse-locations": "In-stock status",
-    "shipyard-prewarehouse-pools": "Pending-receipt same-name pools"
+    "shipyard-prewarehouse-pools": "Pending-receipt same-name pools",
+    "shipyard-prewarehouse-counting": "Pre-warehouse counting"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -144,7 +145,8 @@
     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
     "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
     "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page.",
-    "shipyardPrewarehousePools": "Could not load pending-receipt same-name pools → reload the page."
+    "shipyardPrewarehousePools": "Could not load pending-receipt same-name pools → reload the page.",
+    "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -4175,6 +4177,161 @@
           "receiptDate": "Receipt date",
           "sourceLocation": "Source storage location from import",
           "remark": "Remark"
+        }
+      }
+    },
+    "counting": {
+      "title": "Pre-warehouse counting",
+      "tabs": {
+        "ariaLabel": "Pre-warehouse counting views",
+        "progress": "Delivery note progress",
+        "checklists": "Checklist reconciliation"
+      },
+      "disclaimer": "Counting reflects this arrival only; an unregistered item in this count is not a final conclusion about the checklist.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "loading": "Loading…",
+      "progress": {
+        "sectionTitle": "Delivery note progress",
+        "sectionNote": "Registered and unregistered counts come directly from the counting session backend.",
+        "autoRefreshing": "Auto-refreshing every {{seconds}} seconds",
+        "autoPaused": "Page hidden — auto-refresh paused",
+        "autoStopped": "All delivery notes are closed — auto-refresh stopped",
+        "autoUnavailable": "Auto-refresh is not running",
+        "autoInitializing": "Loading delivery note progress…",
+        "lastUpdated": "Last updated: {{time}}",
+        "loadError": "Could not load delivery note progress → click Retry.",
+        "refreshError": "Refresh failed; the last successful data is still shown → click Retry.",
+        "columns": {
+          "deliveryNoteNo": "Delivery note",
+          "shipNos": "Ship numbers",
+          "status": "Status",
+          "pallet": "Pallets (registered / unregistered / total)",
+          "pool": "No-pallet pools (registered / unregistered / total)",
+          "lines": "Lines (registered / unregistered / total)",
+          "action": "Action"
+        },
+        "status": {
+          "NOT_STARTED": "Not started",
+          "OPEN": "Counting",
+          "CLOSED": "Closed"
+        },
+        "notStartedHint": "Not started — open and register it in the mini program",
+        "empty": "No delivery notes to count in this warehouse.",
+        "emptyAction": "Go to pre-warehouse arrivals",
+        "loading": "Loading delivery note progress…",
+        "viewDetail": "View details",
+        "detail": {
+          "title": "Counting details · {{deliveryNoteNo}}",
+          "loading": "Loading counting details…",
+          "loadError": "Could not load counting details → click Retry.",
+          "refreshError": "Detail refresh failed; the last successful data is still shown → click Retry.",
+          "summaryTitle": "Session summary",
+          "fields": {
+            "deliveryNoteNo": "Delivery note",
+            "status": "Status",
+            "shipNos": "Ship numbers",
+            "pallet": "Pallets (registered / unregistered / total)",
+            "pool": "No-pallet pools (registered / unregistered / total)",
+            "lines": "Lines (registered / unregistered / total)",
+            "openedBy": "Opened by",
+            "openedAt": "Opened at",
+            "closedBy": "Closed by",
+            "closedAt": "Closed at"
+          },
+          "unregisteredTitle": "Unregistered objects ({{count}})",
+          "registeredTitle": "Registered objects ({{count}})",
+          "unregisteredEmpty": "No unregistered objects.",
+          "registeredEmpty": "No registered objects.",
+          "objectTypes": {
+            "PALLET_GROUP": "Pallet group",
+            "POOL": "No-pallet pool",
+            "OTHER": "Other object"
+          },
+          "objectFields": {
+            "palletNo": "Pallet no.",
+            "itemName": "Item name",
+            "specification": "Specification",
+            "palletDescription": "Pallet description",
+            "shipNo": "Ship no.",
+            "lineCount": "Lines",
+            "listedTotal": "Listed total"
+          },
+          "palletObjectTitle": "Pallet no.: {{palletNo}}",
+          "poolObjectTitle": "{{itemName}} · {{specification}}",
+          "expectedLinesTitle": "Expected lines",
+          "linesEmpty": "No expected lines.",
+          "registrationTitle": "Registration",
+          "registrationFields": {
+            "actualLocation": "Actual location",
+            "recordedBy": "Recorded by",
+            "recordedAt": "Recorded at"
+          },
+          "columns": {
+            "drawingNo": "Drawing no.",
+            "itemName": "Item name",
+            "unit": "Unit",
+            "listedQuantity": "Listed quantity",
+            "actualQuantity": "Actual quantity"
+          }
+        }
+      },
+      "checklists": {
+        "sectionTitle": "Checklist reconciliation",
+        "sectionNote": "Compare listed quantities with accumulated actuals for each source checklist; pagination, empty states, and retries are independent of the progress tab.",
+        "disclaimer": "Delivery notes not yet closed remain pending; after closing, unregistered lines count as 0 actual, and shortages/overages are judged line by line.",
+        "loadError": "Could not load checklist reconciliation → click Retry.",
+        "empty": "No source checklists in this warehouse.",
+        "emptyAction": "Go to pre-warehouse arrivals",
+        "columns": {
+          "source": "Source checklist / worksheet",
+          "importedAt": "Imported at",
+          "pending": "Pending",
+          "normal": "Normal",
+          "shortage": "Shortage",
+          "over": "Over",
+          "listedTotal": "Listed total",
+          "actualTotal": "Accumulated actual",
+          "action": "Action"
+        },
+        "sheetLabel": "Worksheet: {{sheet}}",
+        "viewDetail": "View details",
+        "outcomes": {
+          "PENDING": "Pending",
+          "NORMAL": "Normal",
+          "SHORTAGE": "Shortage",
+          "OVER": "Over"
+        },
+        "registered": {
+          "yes": "Registered",
+          "no": "Not registered"
+        },
+        "noPallet": "No-pallet pool: {{item}}",
+        "detail": {
+          "title": "Checklist details · {{fileName}}",
+          "loading": "Loading checklist details…",
+          "loadError": "Could not load checklist details → click Retry.",
+          "summaryTitle": "Source checklist",
+          "fields": {
+            "sourceFile": "Source checklist",
+            "sourceSheet": "Worksheet",
+            "importedAt": "Imported at",
+            "lineTotal": "Checklist lines"
+          },
+          "columns": {
+            "deliveryNoteNo": "Delivery note",
+            "shipNo": "Ship no.",
+            "pallet": "Pallet / no-pallet pool",
+            "itemName": "Item name",
+            "specification": "Specification",
+            "drawingNo": "Drawing no.",
+            "listedQuantity": "Listed quantity",
+            "actualQuantity": "Actual quantity",
+            "sessionStatus": "Session status",
+            "registered": "Registration",
+            "outcome": "Outcome"
+          },
+          "linesEmpty": "No checklist detail lines."
         }
       }
     }

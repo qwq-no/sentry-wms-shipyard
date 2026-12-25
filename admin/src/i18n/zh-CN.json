@@ -77,7 +77,8 @@
     "shipyard-inbound-exceptions": "入库异常处理",
     "shipyard-prewarehouse": "前置仓到货",
     "shipyard-prewarehouse-locations": "在库状态",
-    "shipyard-prewarehouse-pools": "待实收同名货池"
+    "shipyard-prewarehouse-pools": "待实收同名货池",
+    "shipyard-prewarehouse-counting": "前置仓清点"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -144,7 +145,8 @@
     "shipyardInboundExceptions": "入库异常处理页面发生错误，请刷新重试。",
     "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
     "shipyardPrewarehouseLocations": "无法加载在库状态 → 刷新页面重试。",
-    "shipyardPrewarehousePools": "无法加载待实收同名货池 → 刷新页面重试。"
+    "shipyardPrewarehousePools": "无法加载待实收同名货池 → 刷新页面重试。",
+    "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。"
   },
   "inventory": {
     "title": "库存",
@@ -4175,6 +4177,161 @@
           "receiptDate": "收货日期",
           "sourceLocation": "清单来源存放位置",
           "remark": "备注"
+        }
+      }
+    },
+    "counting": {
+      "title": "前置仓清点",
+      "tabs": {
+        "ariaLabel": "前置仓清点视图",
+        "progress": "送货单进度",
+        "checklists": "清单齐套"
+      },
+      "disclaimer": "清点只反映本次到货；本次未登记不代表清单最终结论。",
+      "refresh": "刷新",
+      "refreshing": "刷新中…",
+      "loading": "正在加载…",
+      "progress": {
+        "sectionTitle": "送货单进度",
+        "sectionNote": "登记与未登记数量直接采用清点会话的后端统计。",
+        "autoRefreshing": "自动刷新中：每 {{seconds}} 秒",
+        "autoPaused": "页面不可见，自动刷新已暂停",
+        "autoStopped": "送货单均已结束，自动刷新已停止",
+        "autoUnavailable": "自动刷新未启动",
+        "autoInitializing": "正在加载送货单进度…",
+        "lastUpdated": "最近更新：{{time}}",
+        "loadError": "送货单进度加载失败 → 请点击「重试」再试。",
+        "refreshError": "刷新失败，已保留上次成功数据 → 可点击「重试」。",
+        "columns": {
+          "deliveryNoteNo": "送货单号",
+          "shipNos": "船号",
+          "status": "状态",
+          "pallet": "托盘（已登记 / 未登记 / 共）",
+          "pool": "无托盘货池（已登记 / 未登记 / 共）",
+          "lines": "行（已登记 / 未登记 / 共）",
+          "action": "操作"
+        },
+        "status": {
+          "NOT_STARTED": "未开始",
+          "OPEN": "登记中",
+          "CLOSED": "已结束"
+        },
+        "notStartedHint": "尚未开始，需在小程序开单登记",
+        "empty": "当前仓库暂无待清点的送货单。",
+        "emptyAction": "前往前置仓到货",
+        "loading": "正在加载送货单进度…",
+        "viewDetail": "查看详情",
+        "detail": {
+          "title": "送货单清点详情 · {{deliveryNoteNo}}",
+          "loading": "正在加载清点详情…",
+          "loadError": "送货单清点详情加载失败 → 请点击「重试」再试。",
+          "refreshError": "详情刷新失败，已保留上次成功数据 → 可点击「重试」。",
+          "summaryTitle": "会话概况",
+          "fields": {
+            "deliveryNoteNo": "送货单号",
+            "status": "状态",
+            "shipNos": "船号",
+            "pallet": "托盘（已登记 / 未登记 / 共）",
+            "pool": "无托盘货池（已登记 / 未登记 / 共）",
+            "lines": "行（已登记 / 未登记 / 共）",
+            "openedBy": "开单人",
+            "openedAt": "开单时间",
+            "closedBy": "结束人",
+            "closedAt": "结束时间"
+          },
+          "unregisteredTitle": "未登记对象（{{count}}）",
+          "registeredTitle": "已登记对象（{{count}}）",
+          "unregisteredEmpty": "暂无未登记对象。",
+          "registeredEmpty": "暂无已登记对象。",
+          "objectTypes": {
+            "PALLET_GROUP": "托盘组",
+            "POOL": "无托盘货池",
+            "OTHER": "其他对象"
+          },
+          "objectFields": {
+            "palletNo": "托盘号",
+            "itemName": "物资名称",
+            "specification": "规格",
+            "palletDescription": "托盘描述",
+            "shipNo": "船号",
+            "lineCount": "行数",
+            "listedTotal": "应收合计"
+          },
+          "palletObjectTitle": "托盘号：{{palletNo}}",
+          "poolObjectTitle": "{{itemName}} · {{specification}}",
+          "expectedLinesTitle": "预期明细",
+          "linesEmpty": "暂无预期明细行。",
+          "registrationTitle": "登记信息",
+          "registrationFields": {
+            "actualLocation": "实际库位",
+            "recordedBy": "登记人",
+            "recordedAt": "登记时间"
+          },
+          "columns": {
+            "drawingNo": "图号",
+            "itemName": "物资名称",
+            "unit": "单位",
+            "listedQuantity": "应收数量",
+            "actualQuantity": "实收数量"
+          }
+        }
+      },
+      "checklists": {
+        "sectionTitle": "清单齐套表",
+        "sectionNote": "按来源清单逐张查看应收与累计实收；分页、空态与失败重试独立于进度页签。",
+        "disclaimer": "未结束的送货单待定；已结束但未登记的行实收按 0，缺件/超收逐行判断。",
+        "loadError": "清单齐套表加载失败 → 请点击「重试」再试。",
+        "empty": "当前仓库暂无来源清单。",
+        "emptyAction": "前往前置仓到货",
+        "columns": {
+          "source": "来源清单文件 / 工作表",
+          "importedAt": "导入时间",
+          "pending": "待定",
+          "normal": "正常",
+          "shortage": "缺件",
+          "over": "超收",
+          "listedTotal": "清单应收合计",
+          "actualTotal": "累计实收合计",
+          "action": "操作"
+        },
+        "sheetLabel": "工作表：{{sheet}}",
+        "viewDetail": "查看明细",
+        "outcomes": {
+          "PENDING": "待定",
+          "NORMAL": "正常",
+          "SHORTAGE": "缺件",
+          "OVER": "超收"
+        },
+        "registered": {
+          "yes": "已登记",
+          "no": "未登记"
+        },
+        "noPallet": "无托盘池：{{item}}",
+        "detail": {
+          "title": "清单齐套明细 · {{fileName}}",
+          "loading": "正在加载清单明细…",
+          "loadError": "清单齐套明细加载失败 → 请点击「重试」再试。",
+          "summaryTitle": "来源清单",
+          "fields": {
+            "sourceFile": "来源清单文件",
+            "sourceSheet": "工作表",
+            "importedAt": "导入时间",
+            "lineTotal": "清单行数"
+          },
+          "columns": {
+            "deliveryNoteNo": "送货单号",
+            "shipNo": "船号",
+            "pallet": "托盘号 / 无托盘池",
+            "itemName": "物资名称",
+            "specification": "规格",
+            "drawingNo": "图号",
+            "listedQuantity": "应收数量",
+            "actualQuantity": "实收数量",
+            "sessionStatus": "会话状态",
+            "registered": "登记情况",
+            "outcome": "齐套结果"
+          },
+          "linesEmpty": "暂无清单明细行。"
         }
       }
     }

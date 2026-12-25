@@ -32,6 +32,7 @@ describe('管理端白名单与默认落地（B86）', () => {
       '/shipyard-prewarehouse',
       '/shipyard-prewarehouse/locations',
       '/shipyard-prewarehouse/pools',
+      '/shipyard-prewarehouse/counting',
       '/shipyard-outbound',
       '/shipyard-settings',
       '/data',
@@ -248,6 +249,29 @@ describe('F92 直达路由与旧路径拦截', () => {
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
     }, '/shipyard-prewarehouse/pools')).toBe(false);
+    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
+    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
+    expect(getLandingPath(receiver)).toBeNull();
+  });
+
+  it('F150 前置仓清点复用 inbound 页键，不增加新权限也不改变默认落地', () => {
+    const viewer = {
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
+    };
+    const receiver = {
+      role: 'RECEIVER',
+      allowed_pages: ['dashboard', 'inbound'],
+    };
+    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse/counting')).toBe(true);
+    expect(canAccessPath(viewer, '/shipyard-prewarehouse/counting')).toBe(true);
+    expect(canAccessPath(receiver, '/shipyard-prewarehouse/counting')).toBe(true);
+    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse/counting');
+    expect(allPaths(viewer)).toContain('/shipyard-prewarehouse/counting');
+    expect(canAccessPath({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+    }, '/shipyard-prewarehouse/counting')).toBe(false);
     expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
     expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
     expect(getLandingPath(receiver)).toBeNull();
