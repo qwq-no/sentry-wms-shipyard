@@ -108,16 +108,14 @@ test('F141 前置仓到货只显示应收与实收，交货明细导入与托盘
     const notice = page.getByTestId('prewarehouse-import-notice');
     await expect(notice).toBeVisible();
     await expect(notice).toContainText(
-      '导入完成：1 个托盘组、2 条物资，跳过无托盘行 1 条。',
+      '导入完成：1 个托盘组、2 条物资；1 个同名货池、1 条待实收行。',
     );
-    await expect(notice).toContainText('以下无托盘业务行未写入（1 条）：');
-    await expect(notice).toContainText('第 4 行');
-    await expect(notice).toContainText(shipNo);
-    await expect(notice).toContainText(skippedDrawingNo);
-    await expect(notice).toContainText(skippedName);
-    await expect(notice).toContainText('应收数量 2');
-    await expect(notice).toContainText('原因 无托盘号');
-    await expect(notice).not.toContainText('清单数量');
+    await expect(notice.getByTestId('prewarehouse-pools-link'))
+      .toHaveText('查看待实收同名货池');
+    await expect(notice).not.toContainText('跳过无托盘');
+    await expect(notice).not.toContainText('未写入');
+    await expect(notice).not.toContainText(skippedDrawingNo);
+    await expect(notice).not.toContainText(skippedName);
     await expect(notice).not.toContainText('差异');
     await expect(notice).not.toContainText('库存');
 

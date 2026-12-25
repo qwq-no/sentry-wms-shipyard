@@ -3127,17 +3127,8 @@ a {
   flex-wrap: wrap;
 }
 
-.prewarehouse-skipped {
+.prewarehouse-notice-actions {
   margin-top: 10px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.prewarehouse-skipped ul {
-  margin: 6px 0 0 18px;
-  padding: 0;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
 }
 
 .prewarehouse-detail-section + .prewarehouse-detail-section {
@@ -3619,6 +3610,66 @@ a {
 .prewarehouse-instock-remark {
   min-width: 130px;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ── Pre-warehouse pending-receipt pools (F147) ─────── */
+
+.prewarehouse-pool-disclaimer {
+  align-items: center;
+}
+
+.prewarehouse-pool-filter-panel .shipyard-section-heading {
+  margin-bottom: 10px;
+}
+
+.prewarehouse-pool-list .data-table-wrapper {
+  overflow-x: auto;
+}
+
+.prewarehouse-pool-list .data-table {
+  min-width: 960px;
+}
+
+.prewarehouse-pool-list .data-table td {
+  vertical-align: middle;
+}
+
+.prewarehouse-pool-primary-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 195px;
+}
+
+.prewarehouse-pool-primary-cell .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.shipyard-page table.prewarehouse-pool-lines-table {
+  min-width: 1100px;
+}
+
+.shipyard-page .prewarehouse-pool-lines-table th {
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.prewarehouse-pool-lines-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.prewarehouse-pool-lines-table th:nth-child(11),
+.prewarehouse-pool-lines-table td:nth-child(11) {
+  white-space: nowrap;
+}
+
+.prewarehouse-pool-remark {
+  min-width: 140px;
   white-space: pre-wrap;
 }
 

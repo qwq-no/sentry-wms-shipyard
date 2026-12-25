@@ -465,7 +465,7 @@ test('详情摘要与明细只展示应收/实收和业务信息，不展示差�
     .toEqual(['D-REC', '已收物资', '件', '10', '8']);
 });
 
-test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并刷新当前列表', async () => {
+test('导入成功关闭浮窗、展示托盘组与待实收货池数量、提供只读入口并刷新当前列表', async () => {
   await renderWithRows();
   expect(listCalls()).toHaveLength(1);
   expect(api.postForm).not.toHaveBeenCalled();
@@ -480,6 +480,8 @@ test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并�
   api.postForm.mockResolvedValueOnce(okJson({
     pallet_group_count: 2,
     item_count: 4,
+    pool_count: 1,
+    pool_line_count: 2,
     skipped_no_pallet: {
       count: 1,
       rows: [{
@@ -505,15 +507,15 @@ test('导入成功关闭浮窗、展示托盘组与跳过无托盘行摘要并�
 
   const notice = await screen.findByTestId('prewarehouse-import-notice');
   const noticeText = notice.textContent.replace(/\s+/g, ' ');
-  expect(noticeText).toContain('导入完成：2 个托盘组、4 条物资，跳过无托盘行 1 条。');
-  expect(noticeText).toContain('以下无托盘业务行未写入（1 条）：');
-  expect(noticeText).toContain('第 9 行');
-  expect(noticeText).toContain('H-SKIP');
-  expect(noticeText).toContain('D-SKIP');
-  expect(noticeText).toContain('无托物资');
-  expect(noticeText).toContain('应收数量 4');
-  expect(noticeText).not.toContain('清单数量');
-  expect(noticeText).toContain('原因 无托盘号');
+  expect(noticeText).toContain(
+    '导入完成：2 个托盘组、4 条物资；1 个同名货池、2 条待实收行。',
+  );
+  expect(noticeText).not.toContain('跳过无托盘');
+  expect(noticeText).not.toContain('未写入');
+  expect(noticeText).not.toContain('H-SKIP');
+  expect(noticeText).not.toContain('无托物资');
+  expect(within(notice).getByRole('link', { name: '查看待实收同名货池' }))
+    .toHaveAttribute('href', '/shipyard-prewarehouse/pools');
 
   await waitFor(() => expect(listCalls()).toHaveLength(2));
   expect(screen.getByText('P-UNRECEIVED')).toBeInTheDocument();
@@ -577,7 +579,7 @@ test('多业务工作表时保留文件，取消后再次打开仍可选表并�
   expect(form.get('sheet_name')).toBe('交货明细');
   expect(api.postForm.mock.calls[0][1].get('sheet_name')).toBeNull();
   expect(await screen.findByTestId('prewarehouse-import-notice'))
-    .toHaveTextContent('导入完成：1 个托盘组、1 条物资，跳过无托盘行 0 条。');
+    .toHaveTextContent('导入完成：1 个托盘组、1 条物资；0 个同名货池、0 条待实收行。');
 });
 
 test('多业务表重提普通失败后保留候选与已选 sheet，改选后可直接重试', async () => {
@@ -631,7 +633,7 @@ test('多业务表重提普通失败后保留候选与已选 sheet，改选后�
   expect(retryForm.get('file').name).toBe('多表重试.xlsx');
   expect(retryForm.get('sheet_name')).toBe('汇总表');
   expect(await screen.findByTestId('prewarehouse-import-notice'))
-    .toHaveTextContent('导入完成：1 个托盘组、1 条物资，跳过无托盘行 0 条。');
+    .toHaveTextContent('导入完成：1 个托盘组、1 条物资；0 个同名货池、0 条待实收行。');
 });
 
 test('导入失败展示后端摘要与诊断，不清已选文件、不刷新或清空列表', async () => {

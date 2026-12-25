@@ -195,8 +195,9 @@ test('F144 在库状态：库位卡多选、筛选、实收详情、NULL 库位�
     await importDialog.getByRole('button', { name: '导入', exact: true }).click();
     await expect(importDialog).toHaveCount(0);
     await expect(page.getByTestId('prewarehouse-import-notice')).toContainText(
-      '导入完成：3 个托盘组、5 条物资，跳过无托盘行 0 条。',
+      '导入完成：3 个托盘组、5 条物资；0 个同名货池、0 条待实收行。',
     );
+    await expect(page.getByTestId('prewarehouse-pools-link')).toHaveCount(0);
 
     const groupsResponse = await api.rawGet(
       '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=200&offset=0',

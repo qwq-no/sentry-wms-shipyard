@@ -76,7 +76,8 @@
     "shipyard-inbound-batches": "Inbound batches",
     "shipyard-inbound-exceptions": "Inbound exceptions",
     "shipyard-prewarehouse": "Pre-warehouse Arrivals",
-    "shipyard-prewarehouse-locations": "In-stock status"
+    "shipyard-prewarehouse-locations": "In-stock status",
+    "shipyard-prewarehouse-pools": "Pending-receipt same-name pools"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -142,7 +143,8 @@
     "shipyardInboundStage2": "The inbound assignment page crashed. Refresh and try again.",
     "shipyardInboundExceptions": "The inbound exceptions page crashed. Refresh and try again.",
     "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
-    "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page."
+    "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page.",
+    "shipyardPrewarehousePools": "Could not load pending-receipt same-name pools → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -4094,10 +4096,8 @@
       "diagnosticsUnknown": "No readable diagnostic was provided."
     },
     "notice": {
-      "success": "Import complete: {{groups}} pallet groups, {{items}} items; skipped {{skipped}} no-pallet rows.",
-      "skippedTitle": "These no-pallet business rows were not written ({{count}} total):",
-      "skippedRow": "Row {{row}} · Project / ship no. {{shipNo}} · Drawing {{drawingNo}} · Item {{itemName}} · Receivable quantity {{quantity}} · Reason {{reason}}",
-      "skippedReasonNoPallet": "No pallet no."
+      "success": "Import complete: {{groups}} pallet groups, {{items}} items; {{pools}} same-name pools, {{poolLines}} rows awaiting receipt.",
+      "viewPools": "View pending-receipt same-name pools"
     },
     "errors": {
       "forbiddenImport": "This role cannot import delivery details → ask a manager to do it.",
@@ -4114,6 +4114,69 @@
       "sheetTooLarge": "The worksheet is too large to import → split the file and try again.",
       "noBusinessRows": "The delivery details have no business rows → check the file contents.",
       "importFailed": "Delivery details import failed → check the file and try again."
+    },
+    "pools": {
+      "title": "Pending-receipt same-name pools",
+      "disclaimer": "These pools were imported but have not yet been physically received; they are not current stock.",
+      "filters": {
+        "title": "Filter same-name pools",
+        "note": "The backend matches the trimmed keyword against project / ship no., item name and item specification (pallet description).",
+        "q": "Keyword",
+        "qPlaceholder": "Project / ship no. / item name / item specification (pallet description)",
+        "apply": "Search",
+        "clear": "Clear filter"
+      },
+      "list": {
+        "title": "Same-name pools",
+        "note": "Within this warehouse, pending-receipt source rows with the same project / ship no., item name and item specification (pallet description) belong to one pool.",
+        "loading": "Loading same-name pools…",
+        "loadError": "Could not load same-name pools → click Retry to try again.",
+        "empty": "No pending-receipt same-name pools in this warehouse → go to Pre-warehouse Arrivals to import delivery details.",
+        "emptyAction": "Go to Pre-warehouse Arrivals",
+        "emptyFiltered": "No same-name pools match the current filters.",
+        "unfilledSpecification": "Specification not filled",
+        "columns": {
+          "shipNo": "Project / ship no.",
+          "itemName": "Item name",
+          "specification": "Item specification (pallet description)",
+          "lineCount": "Source rows",
+          "importCount": "Source imports",
+          "listedTotal": "Receivable quantity total"
+        }
+      },
+      "detail": {
+        "title": "Same-name pool details",
+        "loading": "Loading same-name pool details…",
+        "loadError": "Could not load same-name pool details → try again.",
+        "summaryTitle": "Pool summary",
+        "linesTitle": "Source details",
+        "linesEmpty": "This pool has no source rows to display.",
+        "fields": {
+          "shipNo": "Project / ship no.",
+          "itemName": "Item name",
+          "specification": "Item specification (pallet description)",
+          "lineCount": "Source rows",
+          "importCount": "Source imports",
+          "listedTotal": "Receivable quantity total",
+          "createdAt": "First pooled at",
+          "updatedAt": "Appended at"
+        },
+        "columns": {
+          "sourceRowNo": "Source row no.",
+          "drawingNo": "Drawing no.",
+          "itemName": "Item name",
+          "unit": "Unit",
+          "weight": "Weight",
+          "listedQuantity": "Receivable quantity",
+          "deliveryNote": "Delivery note no.",
+          "po": "PO no./line no.",
+          "changeOrder": "Change order no.",
+          "supplier": "Supplier",
+          "receiptDate": "Receipt date",
+          "sourceLocation": "Source storage location from import",
+          "remark": "Remark"
+        }
+      }
     }
   }
 }

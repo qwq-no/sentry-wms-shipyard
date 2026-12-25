@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -311,7 +311,6 @@ function PrewarehouseContent({ warehouseId }) {
         return;
       }
 
-      const skipped = data?.skipped_no_pallet || {};
       setImportOpen(false);
       setImportFile(null);
       setImportSheet('');
@@ -320,10 +319,8 @@ function PrewarehouseContent({ warehouseId }) {
       setNotice({
         groups: Number(data?.pallet_group_count) || 0,
         items: Number(data?.item_count) || 0,
-        skipped: {
-          count: Number(skipped.count) || 0,
-          rows: Array.isArray(skipped.rows) ? skipped.rows : [],
-        },
+        pools: Number(data?.pool_count) || 0,
+        poolLines: Number(data?.pool_line_count) || 0,
       });
       setReloadTick((value) => value + 1);
     } catch {
@@ -446,7 +443,8 @@ function PrewarehouseContent({ warehouseId }) {
                 {t('shipyardPrewarehouse.notice.success', {
                   groups: notice.groups,
                   items: notice.items,
-                  skipped: notice.skipped.count,
+                  pools: notice.pools,
+                  poolLines: notice.poolLines,
                 })}
               </span>
               <button
@@ -457,32 +455,15 @@ function PrewarehouseContent({ warehouseId }) {
                 {t('common.close')}
               </button>
             </div>
-            {notice.skipped.count > 0 && (
-              <div className="prewarehouse-skipped">
-                <strong>
-                  {t('shipyardPrewarehouse.notice.skippedTitle', {
-                    count: notice.skipped.count,
-                  })}
-                </strong>
-                <ul>
-                  {notice.skipped.rows.map((row, index) => {
-                    const reason = row.reason === 'NO_PALLET'
-                      ? t('shipyardPrewarehouse.notice.skippedReasonNoPallet')
-                      : textOrDash(row.reason);
-                    return (
-                      <li key={`${row.row_no ?? 'row'}-${index}`}>
-                        {t('shipyardPrewarehouse.notice.skippedRow', {
-                          row: textOrDash(row.row_no),
-                          shipNo: textOrDash(row.ship_no),
-                          drawingNo: textOrDash(row.drawing_no),
-                          itemName: textOrDash(row.item_name),
-                          quantity: formatQuantity(row.listed_quantity),
-                          reason,
-                        })}
-                      </li>
-                    );
-                  })}
-                </ul>
+            {notice.pools > 0 && (
+              <div className="prewarehouse-notice-actions">
+                <Link
+                  className="btn btn-sm btn-primary"
+                  to="/shipyard-prewarehouse/pools"
+                  data-testid="prewarehouse-pools-link"
+                >
+                  {t('shipyardPrewarehouse.notice.viewPools')}
+                </Link>
               </div>
             )}
           </div>
