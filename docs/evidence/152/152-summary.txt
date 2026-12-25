@@ -1,0 +1,26 @@
+B152 — 前置仓按图号组清点登记后端
+
+起点: 0bbf58b (wang)
+交付: 新独立图号组清点域 + 迁移 120；旧 119 域、在库读模型、前端均未改。
+
+一、行为红绿（都来自当轮实际输出）
+- 152-before.txt: 实现前专项 31 failed, 1 passed in 12.25s。唯一通过的是迁移结构测试；接口尚未注册，行为测试报 404/ImportError。Authorization 值已在入库前脱敏。
+- 152-compile.log: 6 个改动 Python 文件 py_compile exit=0。
+- 152-targeted-new.log: 新专项 32 passed in 11.28s。
+- 152-related.log: 新专项 + 旧 counting/instock/in_stock 文件 56 passed in 22.71s。
+- 152-shipyard.log: tests/shipyard -q => 573 passed in 138.07s（基线 541，净增 32）。
+- 152-gate.log: tests/ -q => 3594 passed, 59 skipped, 11 warnings in 454.02s（基线 3562/59/11，净增 32，skip 与 warning 同基线）。
+- 迁移 120 重复执行两次的专项 test_migration_120_is_repeatable_and_has_expected_schema 通过；只在 sentry_test 执行，未应用 sentry。
+
+二、覆盖点
+- 图号组: 同单+同船+trim 后图号，跨托盘/无托货池/多描述/多物资名归为一组；空、空白、ASCII /、全角 ／ 行仅归 MANUAL 船号+物资名称组；跨船/跨单分开。
+- 列表/详情: 三种状态、船号集合、DRAWING/MANUAL 总数/已登记/未登记、line_total 均只算来源行；列表稳定按送货单号，limit 1..200/offset>=0；详情稳定组序。
+- 登记: 只接受六个白名单字段与一个整组 actual_quantity；DRAWING/MANUAL 字段互斥；0 合法；数量有限非负最多四位；库位必填；缺组 404、重复 409、关单 409、非法 422；成功 201 返回 session/groups/registration。
+- 覆盖行: 同组每条真实 PALLET_ITEM/POOL_LINE 恰快照一次，记录真实行 ID、pallet_group_id/pool_id、import_id/source_row_no 和来源值；无逐行 actual。后续同组导入不增加原登记头快照。
+- 结束: OPEN->CLOSED，重复 close 幂等，审计仅一次，关闭后不登记/不重开。
+- 安全与事务: 管理员/经理/收货人/只读/无 inbound/跨仓/匿名覆盖；scoped 跨仓与未知会话同 403；admin 未知会话 typed 404；审计失败登记/关单全回滚；并发开单和重复登记只落一份。
+- 反证: 读/写新端点前后 119 三表、items（含 actual_quantity）、receipts、exceptions、pallet_groups、inventory 全表 digest 与行数不变；未写旧域、在库或异常。
+
+三、范围约束
+- 未改 114–119；未应用 sentry 迁移 120；未重启 API；未重建镜像；未跑前端/E2E；未推送。
+- 未实现（任务书明确不做）: 页面/扫描/OCR、搜索、齐套/在库/异常/库存/出库、逐物资分摊、修改/撤销、重开、开单后追加导入补登、旧域下线。

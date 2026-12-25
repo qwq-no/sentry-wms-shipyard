@@ -1,0 +1,1616 @@
+.FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                                         [100%]
+=================================== FAILURES ===================================
+_________ test_notes_and_open_group_all_rows_by_drawing_or_manual_key __________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+
+    def test_notes_and_open_group_all_rows_by_drawing_or_manual_key(client, auth_headers):
+        imported = _import_rows(
+            client,
+            auth_headers,
+            _group_rows()
+            + [
+                _row(送货单号="DN-OTHER", ship_no="H-A", 托盘号="P-OTHER", 图号="D-11", 物资名称="别单"),
+                _row(送货单号="DN-DRAW", ship_no="H-A", 托盘号="P-OTHER", 图号="D-11", 物资名称="同单别托", 到货数量=2),
+            ],
+            filename="B152-groups.xlsx",
+        )
+        import_id = imported["import_id"]
+>       before = _notes(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:392: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+warehouse_id = 1, query = {}
+response = <WrapperTestResponse streamed [404 NOT FOUND]>, @py_assert1 = 404
+@py_assert4 = 200, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 200'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 200'
+
+    def _notes(client, headers, *, warehouse_id=1, **query):
+        response = _notes_response(client, headers, warehouse_id=warehouse_id, **query)
+>       assert response.status_code == 200, response.get_json()
+E       AssertionError: None
+E       assert 404 == 200
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:203: AssertionError
+_ test_drawing_registration_one_total_full_snapshot_zero_close_and_idempotence _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+
+    def test_drawing_registration_one_total_full_snapshot_zero_close_and_idempotence(
+        client, auth_headers
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-register.xlsx")
+        legacy_before = _legacy_snapshot()
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:490: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_GROUP_KIND0] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31a8e0>
+diagnostic = 'INVALID_GROUP_KIND'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_GROUP_KIND1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31a980>
+diagnostic = 'INVALID_GROUP_KIND'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_SHIP_NO0] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31aa20>, diagnostic = 'INVALID_SHIP_NO'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_SHIP_NO1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31aac0>, diagnostic = 'INVALID_SHIP_NO'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_DRAWING_NO0] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31ab60>
+diagnostic = 'INVALID_DRAWING_NO'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_DRAWING_NO1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31ac00>
+diagnostic = 'INVALID_DRAWING_NO'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_DRAWING_NO2] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31aca0>
+diagnostic = 'INVALID_DRAWING_NO'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-WRONG_KIND_FIELD] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31ad40>, diagnostic = 'WRONG_KIND_FIELD'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-UNKNOWN_FIELD0] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31ade0>, diagnostic = 'UNKNOWN_FIELD'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-UNKNOWN_FIELD1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31ae80>, diagnostic = 'UNKNOWN_FIELD'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-UNKNOWN_FIELD2] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31af20>, diagnostic = 'UNKNOWN_FIELD'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY0] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31afc0>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b060>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY2] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b100>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY3] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b1a0>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY4] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b240>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY5] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b2e0>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY6] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b380>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY7] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b420>
+diagnostic = 'INVALID_ACTUAL_QUANTITY'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION0] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b4c0>
+diagnostic = 'INVALID_ACTUAL_STORAGE_LOCATION'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b560>
+diagnostic = 'INVALID_ACTUAL_STORAGE_LOCATION'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION2] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b600>
+diagnostic = 'INVALID_ACTUAL_STORAGE_LOCATION'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION3] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+mutate = <function <lambda> at 0x7eefbf31b6a0>
+diagnostic = 'INVALID_ACTUAL_STORAGE_LOCATION'
+
+    @pytest.mark.parametrize(
+        ("mutate", "diagnostic"),
+        [
+            (lambda p: p.pop("group_kind"), "INVALID_GROUP_KIND"),
+            (lambda p: p.update(group_kind="PALLET"), "INVALID_GROUP_KIND"),
+            (lambda p: p.pop("ship_no"), "INVALID_SHIP_NO"),
+            (lambda p: p.update(ship_no="   "), "INVALID_SHIP_NO"),
+            (lambda p: p.pop("drawing_no"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="/"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(drawing_no="／"), "INVALID_DRAWING_NO"),
+            (lambda p: p.update(item_name="物资甲"), "WRONG_KIND_FIELD"),
+            (lambda p: p.update(lines=[]), "UNKNOWN_FIELD"),
+            (lambda p: p.update(line_id=str(uuid.uuid4())), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantities={"x": 1}), "UNKNOWN_FIELD"),
+            (lambda p: p.update(actual_quantity="-1"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="1.00001"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="NaN"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="Infinity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=True), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity=None), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_quantity="100000000000000"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.pop("actual_quantity"), "INVALID_ACTUAL_QUANTITY"),
+            (lambda p: p.update(actual_storage_location="  "), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="x" * 256), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.update(actual_storage_location="A\x00B"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+            (lambda p: p.pop("actual_storage_location"), "INVALID_ACTUAL_STORAGE_LOCATION"),
+        ],
+    )
+    def test_registration_validation_is_422_and_writes_nothing(
+        client, auth_headers, mutate, diagnostic
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-validation.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:625: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+_ test_manual_fields_kind_exclusivity_unknown_group_and_bad_body_are_rejected __
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+
+    def test_manual_fields_kind_exclusivity_unknown_group_and_bad_body_are_rejected(
+        client, auth_headers
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-manual-errors.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:646: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+______ test_snapshot_does_not_expand_when_same_group_gets_a_later_import _______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+
+    def test_snapshot_does_not_expand_when_same_group_gets_a_later_import(client, auth_headers):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-snapshot-first.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:693: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+________________ test_notes_status_counts_order_and_pagination _________________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+
+    def test_notes_status_counts_order_and_pagination(client, auth_headers):
+        rows = _group_rows() + [
+            _row(送货单号="DN-ZERO", ship_no="H-Z", 托盘号="P-Z", 图号="D-Z", 物资名称="单行")
+        ]
+        _import_rows(client, auth_headers, rows, filename="B152-pagination.xlsx")
+>       first_page = _notes(client, auth_headers, limit=1, offset=0)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:731: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+warehouse_id = 1, query = {'limit': 1, 'offset': 0}
+response = <WrapperTestResponse streamed [404 NOT FOUND]>, @py_assert1 = 404
+@py_assert4 = 200, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 200'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 200'
+
+    def _notes(client, headers, *, warehouse_id=1, **query):
+        response = _notes_response(client, headers, warehouse_id=warehouse_id, **query)
+>       assert response.status_code == 200, response.get_json()
+E       AssertionError: None
+E       assert 404 == 200
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:203: AssertionError
+____ test_permissions_warehouse_scope_typed_not_found_and_query_validation _____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+app = <Flask 'app'>
+
+    def test_permissions_warehouse_scope_typed_not_found_and_query_validation(
+        client, auth_headers, app
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-permissions.xlsx")
+        manager = _create_role_user(
+            client, auth_headers, role="SHIPYARD_MANAGER", page_keys=["inbound"], warehouse_ids=[1]
+        )
+        receiver = _create_role_user(
+            client, auth_headers, role="RECEIVER", page_keys=["inbound"], warehouse_ids=[1]
+        )
+        viewer = _create_role_user(
+            client, auth_headers, role="VIEWER", page_keys=["inbound"], warehouse_ids=[1]
+        )
+>       opened = _open_ok(client, manager)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:793: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+________ test_registration_and_close_audit_failure_roll_back_everything ________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<tokens-redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7eefb7bdf3d0>
+
+    def test_registration_and_close_audit_failure_roll_back_everything(
+        client, auth_headers, monkeypatch
+    ):
+        _import_rows(client, auth_headers, _group_rows(), filename="B152-audit-rollback.xlsx")
+>       opened = _open_ok(client, auth_headers)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:883: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '<tokens-redacted>'}
+note = 'DN-DRAW'
+
+    def _open_ok(client, headers, note="DN-DRAW"):
+        response = _open(client, headers, note)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:217: AssertionError
+____ test_concurrent_open_and_duplicate_registration_allow_only_one_result _____
+
+    def test_concurrent_open_and_duplicate_registration_allow_only_one_result():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        cursor = connection.cursor()
+        token = uuid.uuid4().hex
+        note = f"DN-B152-CONC-{token[:12]}"
+        import_id = None
+        group_id = None
+        session_id = None
+        try:
+            source = b"B152-concurrency-placeholder"
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_imports
+                    (warehouse_id, source_file_name, source_file_sha256,
+                     source_file_size, source_file_bytes, source_sheet_name,
+                     header_row_no, accepted_row_count, pallet_group_count,
+                     item_count, imported_by)
+                VALUES
+                    (1, %s, %s, %s, %s, '交货明细', 1, 2, 1, 2, 'admin')
+                RETURNING import_id
+                """,
+                (
+                    f"B152-concurrent-{token[:8]}.xlsx",
+                    hashlib.sha256(token.encode("utf-8")).hexdigest(),
+                    len(source),
+                    psycopg2.Binary(source),
+                ),
+            )
+            import_id = cursor.fetchone()[0]
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_pallet_groups
+                    (import_id, warehouse_id, ship_no, pallet_no)
+                VALUES (%s, 1, %s, %s)
+                RETURNING group_id
+                """,
+                (import_id, f"H-CONC-{token[:8]}", f"P-CONC-{token[:8]}"),
+            )
+            group_id = cursor.fetchone()[0]
+            for row_no, name, qty in ((2, "并发物资甲", 10), (3, "并发物资乙", 5)):
+                cursor.execute(
+                    """
+                    INSERT INTO shipyard_prewarehouse_items
+                        (group_id, import_id, source_row_no, drawing_no, item_name,
+                         listed_quantity, delivery_note_no, raw_data)
+                    VALUES (%s, %s, %s, 'D-CONC', %s, %s, %s, '{}'::jsonb)
+                    """,
+                    (group_id, import_id, row_no, name, qty, note),
+                )
+        finally:
+            cursor.close()
+            connection.close()
+    
+>       from services.shipyard.errors import PreWarehouseDrawingCountAlreadyRegisteredError
+E       ImportError: cannot import name 'PreWarehouseDrawingCountAlreadyRegisteredError' from 'services.shipyard.errors' (/app/services/shipyard/errors.py)
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:958: ImportError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_notes_and_open_group_all_rows_by_drawing_or_manual_key
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_drawing_registration_one_total_full_snapshot_zero_close_and_idempotence
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_GROUP_KIND0]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_GROUP_KIND1]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_SHIP_NO0]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_SHIP_NO1]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_DRAWING_NO0]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_DRAWING_NO1]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_DRAWING_NO2]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-WRONG_KIND_FIELD]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-UNKNOWN_FIELD0]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-UNKNOWN_FIELD1]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-UNKNOWN_FIELD2]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY0]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY1]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY2]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY3]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY4]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY5]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY6]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_QUANTITY7]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION0]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION1]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION2]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_validation_is_422_and_writes_nothing[<lambda>-INVALID_ACTUAL_STORAGE_LOCATION3]
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_manual_fields_kind_exclusivity_unknown_group_and_bad_body_are_rejected
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_snapshot_does_not_expand_when_same_group_gets_a_later_import
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_notes_status_counts_order_and_pagination
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_permissions_warehouse_scope_typed_not_found_and_query_validation
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_registration_and_close_audit_failure_roll_back_everything
+FAILED tests/shipyard/test_prewarehouse_drawing_counting.py::test_concurrent_open_and_duplicate_registration_allow_only_one_result
+31 failed, 1 passed in 12.25s

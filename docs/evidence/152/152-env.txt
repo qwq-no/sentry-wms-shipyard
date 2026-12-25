@@ -1,0 +1,10 @@
+sampled_at=2026-12-25T18:23:07.4660905+08:00
+branch=wang
+start_commit=0bbf58bc0a92febbbb5a4163eb9d198dbc1f13a2
+migration_120_sha256=41ace3a4dcf3b476c45cce5973fef545ada698fe6e77437821af00147eba12d0
+python=Python 3.11.18
+pytest=pytest 9.0.3
+test_database=dedicated sentry_test via TEST_DATABASE_URL; commands never exported the application DATABASE_URL as test target
+applied_sentry_migration=false
+rebuilt_image=false
+restarted_api=false
