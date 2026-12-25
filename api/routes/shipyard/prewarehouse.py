@@ -33,6 +33,7 @@ from services.shipyard.prewarehouse_count_service import (
 )
 from services.shipyard.prewarehouse_in_stock_service import (
     get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
+    get_prewarehouse_in_stock_object_warehouse_id,
     list_prewarehouse_in_stock_locations,
     list_prewarehouse_in_stock_objects,
 )
@@ -289,14 +290,14 @@ def get_prewarehouse_in_stock_objects():
     )
 
 
-@shipyard_bp.get("/prewarehouse/in-stock-objects/<uuid:group_id>")
+@shipyard_bp.get("/prewarehouse/in-stock-objects/<string:object_id>")
 @require_auth
 @require_admin_or_page_permission("inbound")
 @with_db
-def get_prewarehouse_in_stock_object_detail(group_id):
-    warehouse_id = get_prewarehouse_pallet_group_warehouse_id(
+def get_prewarehouse_in_stock_object_detail(object_id):
+    warehouse_id = get_prewarehouse_in_stock_object_warehouse_id(
         g.db,
-        group_id=str(group_id),
+        object_id=object_id,
     )
     if warehouse_id is None:
         if g.current_user.get("role") == "ADMIN":
@@ -308,7 +309,7 @@ def get_prewarehouse_in_stock_object_detail(group_id):
         return denied
     payload = read_prewarehouse_in_stock_object(
         g.db,
-        group_id=str(group_id),
+        object_id=object_id,
     )
     if payload is None:
         raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")

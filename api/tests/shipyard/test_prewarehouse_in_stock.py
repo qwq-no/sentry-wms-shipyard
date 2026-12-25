@@ -483,7 +483,14 @@ def test_in_stock_requires_receipt_and_positive_actuals_and_detail_is_positive_o
     detail_response = _detail(client, auth_headers, mixed_id)
     assert detail_response.status_code == 200
     detail = detail_response.get_json()
-    assert set(detail) == {"object", "items", "receipt", "source"}
+    assert set(detail) == {
+        "object",
+        "items",
+        "receipt",
+        "registration",
+        "sources",
+        "source",
+    }
     assert detail["object"] == obj
     assert len(detail["items"]) == 3
     assert [item["item_name"] for item in detail["items"]] == [
