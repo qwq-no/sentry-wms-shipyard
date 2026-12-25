@@ -1,0 +1,24 @@
+M149 计划独立验收（2026-12-25）
+
+提交：起点 9884cb7 → 代码 66ab45f → 证据 947b19e；分支 wang，未推送。
+范围：仅 miniprogram/** 与 docs/evidence/149/**；无后端、迁移、管理端、依赖改动。
+
+独立复跑：
+- miniprogram/node --test tests：196 tests / 196 pass / 0 fail / 0 skipped，exit 0。
+- node --check：pages/home/index.js、pages/prewarehouse-count/index.js、
+  utils/prewarehouse-count.js、tests/home.test.js、tests/prewarehouse-count.test.js、
+  tests/prewarehouse-stock.test.js、tests/structure.test.js 全部 exit 0；
+  app.json、新页 index.json 可解析。
+
+复核：
+- 首页旧现场实收卡已替换为“前置仓现场清点”，权限仍为写角色+inbound+仓库；在库/出库等入口不回归。
+- 页面只调用 B148 counting 接口；清单列出送货单及进度，默认未登记，已登记分区保存后端 counts。
+- 托盘号唯一未登记时直接进空表单，已登记只读；关键字覆盖船号/托盘/物资/规格/图号；POOL 无托盘
+  快捷入口，须单独点选。
+- 登记全 expected 行覆盖、0/小数/上限/库位校验、提交锁、422/409/网络保留草稿、409 重同步。
+- 结束二次确认、取消不发请求、提交锁、幂等与 CLOSED 后只读/禁写；模板无旧 receipt、库存或齐套结论。
+
+边界：
+- 未运行 E2E/真机/微信开发者工具（自动化端口 9420 不可用，任务书明确非门禁），不宣称动态通过。
+- 遗留：旧 miniprogram/e2e/prewarehouse-receipt.js 与 run.js 仍断言首页旧 .prewarehouse-card；
+  本批按范围未改，待自动化恢复后更新，不能直接称旧迷你 E2E 可跑。
