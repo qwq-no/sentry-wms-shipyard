@@ -84,6 +84,36 @@ class PreWarehouseExceptionNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_exception_not_found"
 
 
+class PreWarehouseDeliveryNoteNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_delivery_note_not_found"
+
+
+class PreWarehouseCountSessionNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_count_session_not_found"
+
+
+class PreWarehouseCountSessionClosedError(ShipyardConflictError):
+    code = "prewarehouse_count_session_closed"
+
+
+class PreWarehouseCountAlreadyRegisteredError(ShipyardConflictError):
+    code = "prewarehouse_count_already_registered"
+
+
+class PreWarehouseCountRegistrationValidationError(ShipyardServiceError):
+    code = "prewarehouse_count_registration_invalid"
+    status_code = 422
+
+
+class PreWarehouseCountRequestValidationError(ShipyardServiceError):
+    code = "prewarehouse_count_request_invalid"
+    status_code = 400
+
+
+class PreWarehouseChecklistNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_checklist_not_found"
+
+
 class ZoneConfigurationError(ShipyardServiceError):
     code = "zone_configuration_required"
     status_code = 422
