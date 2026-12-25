@@ -1,0 +1,39 @@
+M145 小程序前置仓在库状态只读视图 — 执行证据摘要
+
+起点：4d63dc3（F144 已验收）
+代码提交：7300266 feat(miniprogram): 新增前置仓在库状态只读视图（M145）
+计划：docs/协作/计划/plans/145-M-prewarehouse-stock-view.md
+迁移：无
+
+一、改动
+- 新增 miniprogram/utils/prewarehouse-stock.js：访问条件只要求已选仓库、session.user 与 allowed_pages 含 inbound
+  （不复制实收页角色白名单）；构造只读对象列表/详情/库位/来源选项路径，同维重复参数逐个传递、NULL 只用
+  location_missing=true、has_pallet 三态、来源清单按 limit=200 与 total 翻尽全量在库对象并去重；统一对象、库位、
+  详情、错误文案展示。
+- 新增 miniprogram/pages/prewarehouse-stock/index 四文件并注册：标题“前置仓在库状态”、enablePullDownRefresh。
+  权限缺失先 /auth/me（加载/失败/403/拒绝态与重试，未确认前不发业务读请求）；无仓、无权限、loading、独立错误重试、
+  筛选区可折叠；q 仅确认时 trim，多选库位/NULL、送货单 chips、全量来源清单 chips、has_pallet 三态、清筛选、
+  两列橙色有货库位卡、六要点在库对象卡、has_pallet=false 独立空态；每页 50，加载更多/触底防重、服务端 offset/total、
+  去重且不改序、失败保留列表并重试；下拉刷新 offset=0 保留筛选；切仓清空筛选与旧响应，各资源与详情请求序号隔离，
+  onUnload 使迟到响应不可见。详情四段只读展示对象、实收、来源与全部 item 字段，NULL 用“—”/“未记录库位”，
+  支持失败重试和返回保留筛选；无编辑/移库/出库/其他写入口。
+- 首页 resolveWorkPermissions 新增 canPrewarehouseStock；现场作业网格与空态 wx:if 同步纳入；新增“前置仓在库状态”
+  只读卡片，仅权限满足时展示并可跳转，无仓/无权限用原风格 toast 不跳转；原入口与条件不变。
+- 更新 structure.test.js、home.test.js 并新增 prewarehouse-stock.test.js（26 项）。
+
+二、验证结果
+- 单测：145-unit.log = 156 tests / 156 pass / 0 fail / 0 skipped，exit=0（基线 130，净增 26 项）。
+  覆盖权限 helper 与首页入口/权限缺页补全、无权限不发业务请求、403/失败重试、初始 URL（limit=50、offset=0、只读）、
+  q trim、重复库位参数/NULL、送货单 chips、来源清单 200/页翻尽去重、has_pallet 三态与独立空态、跨维组合、
+  清筛选、分页防重/服务端 offset/去重不改序/失败重试、下拉保留筛选、切仓重置与各资源旧响应隔离、
+  库位卡字段/选中/NULL/无容量或无空库位假数据/与列表 total 对账、对象卡六要点/空态/错误重试、
+  详情四段与全部 item 字段/NULL/重试/旧详情不覆盖/返回保留筛选、模板禁旧数量字与无写入口、structure/home 回归。
+- 语法：145-node-check.txt = 6 个改动 JS 与 2 个 JSON 校验全部 exit=0。
+- 静态 WXML 标签闭合检查通过；模板结构、注册页面四文件、首页权限断言均在单测中复核。
+- 敏感标记扫描：145-credential-scan.txt，改动文件与文本证据命中总数 0；未读取、使用或回显任何演示凭据。
+
+三、边界
+- 未运行 E2E/真机/微信开发者工具：当前自动化端口 9420 不可用，任务书明确本批不以 E2E/真机为门禁，不宣称 E2E 通过。
+- 只改 miniprogram/** 与 docs/evidence/145/**；未改后端/接口/迁移/管理端/种子/依赖/STATUS/台账/任务书，
+  未启动或重启服务，未写业务库；单测全部使用请求 mock。
+- 本批未读取、使用或回显任何演示凭据；未推送。

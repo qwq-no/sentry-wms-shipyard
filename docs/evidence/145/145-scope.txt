@@ -1,0 +1,31 @@
+M145 小程序前置仓在库状态只读视图 — 改动范围
+base=4d63dc3
+code_commit=7300266
+
+-- name-status (base..code_commit, miniprogram only) --
+M	miniprogram/app.json
+M	miniprogram/pages/home/index.js
+M	miniprogram/pages/home/index.wxml
+M	miniprogram/pages/home/index.wxss
+A	miniprogram/pages/prewarehouse-stock/index.js
+A	miniprogram/pages/prewarehouse-stock/index.json
+A	miniprogram/pages/prewarehouse-stock/index.wxml
+A	miniprogram/pages/prewarehouse-stock/index.wxss
+M	miniprogram/tests/home.test.js
+A	miniprogram/tests/prewarehouse-stock.test.js
+M	miniprogram/tests/structure.test.js
+A	miniprogram/utils/prewarehouse-stock.js
+
+-- paths outside miniprogram/ in code commit --
+none
+
+-- M145 evidence files (separate docs commit) --
+docs/evidence/145/145-credential-scan.txt
+docs/evidence/145/145-diff.patch
+docs/evidence/145/145-node-check.txt
+docs/evidence/145/145-scope.txt
+docs/evidence/145/145-summary.txt
+docs/evidence/145/145-unit.log
+
+-- not run --
+mini E2E / real device / screenshot: per task, port 9420 unavailable and not a gate.

@@ -1,0 +1,7 @@
+0	miniprogram/pages/home/index.js
+0	miniprogram/pages/prewarehouse-stock/index.js
+0	miniprogram/tests/home.test.js
+0	miniprogram/tests/prewarehouse-stock.test.js
+0	miniprogram/tests/structure.test.js
+0	miniprogram/utils/prewarehouse-stock.js
+0	JSON miniprogram/app.json + miniprogram/pages/prewarehouse-stock/index.json
