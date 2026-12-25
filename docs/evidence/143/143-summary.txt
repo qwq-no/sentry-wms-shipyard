@@ -1,0 +1,55 @@
+B143 前置仓在库对象与库位同源只读底座（2026-12-25）
+
+代码提交：bcbfb59（分支 wang，本地未推送）
+起点：3bb994e
+范围：仅 api/**；未改迁移、前端、依赖、种子、旧接口；未应用迁移、未重启 API。
+
+实现
+1. GET /api/shipyard/prewarehouse/in-stock-objects
+   - 共享在库谓词：组有 receipt 头，且 i.actual_quantity > 0。
+   - 返回对象/库存统计/去重 item_names；分页稳定序 received_at DESC, group_id ASC。
+   - 支持 q、has_pallet、location_missing、可重复 actual_storage_location /
+     delivery_note_no / import_id；同维 OR、跨维 AND；q 为字面子串搜索。
+2. GET /api/shipyard/prewarehouse/in-stock-objects/<uuid>
+   - 复用同一对象集；仅返回正实收物资行，附 receipt 与 source。
+   - 未知/未实收/零实收在鉴权后 404 prewarehouse_pallet_not_found。
+3. GET /api/shipyard/prewarehouse/in-stock-locations
+   - 与列表共用同一 CTE/谓词，仅按实际库位汇总，无库位筛选/分页。
+   - 库位升序 NULL 最后；无托盘合法但空数组。
+
+新读模型不 SELECT 或推导 listed_quantity、difference_quantity、
+inventory_quantity、outbound_quantity 或旧 raw_data；库位仅用 receipt 头，
+旧 NULL 库位保留为 NULL 桶。
+
+实测（代码提交前最终工作树；测试库 sentry_test）
+- py_compile：exit 0（见 143-compile.log）。
+- 新增 tests/shipyard/test_prewarehouse_in_stock.py：8 passed in 8.39s。
+- 前置仓六个测试文件：129 passed in 21.27s（任务书五文件基线 121 + 新增 8）。
+- tests/shipyard -q：506 passed in 111.40s。
+- tests/ -q：3527 passed, 59 skipped, 11 warnings in 426.73s
+  （任务书基线 3519 passed / 59 skipped / 11 warnings，净增 8 passed）。
+
+环境偏差
+- 开工时既有 sentry-api 容器已 Exited (1)：日志为 DB 尚在启动时连接失败。
+  本批未重启服务；测试均在一次性容器 `docker compose run --rm --no-deps api`
+  中执行，TEST_DATABASE_URL 指向 sentry_test。见 143-env.txt。
+- `docker compose build api` 两次均在 pip 安装依赖阶段因 pypi.org 读超时失败
+  （sqlalchemy==2.0.36 找不到可用版本）；无依赖改动。未绕过索引修改镜像。
+  最终以同一既有镜像下 py_compile exit 0 记录语法/字节码编译结果。
+  完整失败原文见 143-build-network-error.log。
+
+未做
+- 同名货池/无托盘对象、库存流水/余额重算、出库/移库/撤销、异常处置、
+  前端页面、真实空库位、OCR/日需/提货/发货均未改。
+- 未更新 STATUS、任务书；未推送。
+
+证据文件
+- 143-targeted-new.log
+- 143-prewarehouse.log
+- 143-shipyard.log
+- 143-gate.log
+- 143-compile.log
+- 143-build-network-error.log
+- 143-env.txt
+- 143-scope.txt
+- 143-summary.txt

@@ -1,0 +1,10 @@
+M	api/routes/shipyard/prewarehouse.py
+A	api/services/shipyard/prewarehouse_in_stock_service.py
+A	api/tests/shipyard/test_prewarehouse_in_stock.py
+bcbfb59 feat(shipyard): 新增前置仓在库对象与库位同源只读查询（B143）
+ api/routes/shipyard/prewarehouse.py                |  138 ++
+ .../shipyard/prewarehouse_in_stock_service.py      |  484 +++++++
+ api/tests/shipyard/test_prewarehouse_in_stock.py   | 1351 ++++++++++++++++++++
+ 3 files changed, 1973 insertions(+)
+ create mode 100644 api/services/shipyard/prewarehouse_in_stock_service.py
+ create mode 100644 api/tests/shipyard/test_prewarehouse_in_stock.py
