@@ -1,0 +1,421 @@
+FFFFFFFFFFFFFFFFFFFFFFFFF.........                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_legacy_ticket_routes_are_not_registered _________________
+
+app = <Flask 'app'>
+
+    def test_legacy_ticket_routes_are_not_registered(app):
+        stale = sorted(
+            rule.rule
+            for rule in app.url_map.iter_rules()
+            if rule.rule.startswith(LEGACY_PREFIXES)
+        )
+>       assert stale == []
+E       AssertionError: assert ['/api/shipya...targets', ...] == []
+E
+E         Left contains 79 more items, first extra item: '/api/shipyard/bindings'
+E         Use -v to get more diff
+
+tests/shipyard/test_legacy_ticket_api_retired.py:50: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/bindings?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/bindings?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/bindings?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/zone-mappings?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/zone-mappings?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/zone-mappings?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inventory/tickets?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/inventory/tickets?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inventory/tickets?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inventory/counts?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/inventory/counts?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inventory/counts?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/manifests?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/inbound/manifests?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/manifests?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/exceptions?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/inbound/exceptions?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/exceptions?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/receipt-batches?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/inbound/receipt-batches?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/receipt-batches?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/ticket-status?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/inbound/ticket-status?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/ticket-status?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/outbound/formal-manifests?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/outbound/formal-manifests?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/outbound/formal-manifests?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/outbound/reversals?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/outbound/reversals?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/outbound/reversals?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/photos/retention?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/photos/retention?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/photos/retention?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/reports/receiving?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+path = '/api/shipyard/reports/receiving?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_without_authentication(client, path):
+        response = client.get(path)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/reports/receiving?warehouse_id=1', {'error': 'Unauthorized'})
+E       assert 401 == 404
+E        +  where 401 = <WrapperTestResponse streamed [401 UNAUTHORIZED]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:56: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/bindings?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/bindings?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/bindings?warehouse_id=1', {'bindings': []})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/zone-mappings?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/zone-mappings?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/zone-mappings?warehouse_id=1', {'mappings': []})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inventory/tickets?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/inventory/tickets?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inventory/tickets?warehouse_id=1', {'items': [], 'limit': 50, 'offset': 0, 'total': 0})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inventory/counts?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/inventory/counts?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inventory/counts?warehouse_id=1', {'items': [], 'total': 0})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/manifests?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/inbound/manifests?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/manifests?warehouse_id=1', {'manifests': []})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/exceptions?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/inbound/exceptions?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/exceptions?warehouse_id=1', {'items': [], 'limit': 50, 'offset': 0, 'total': 0})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/receipt-batches?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/inbound/receipt-batches?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/receipt-batches?warehouse_id=1', {'batches': []})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/ticket-status?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/inbound/ticket-status?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/inbound/ticket-status?warehouse_id=1', {'items': [], 'limit': 50, 'offset': 0, 'total': 0})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/outbound/formal-manifests?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/outbound/formal-manifests?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/outbound/formal-manifests?warehouse_id=1', {'manifests': []})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/outbound/reversals?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/outbound/reversals?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/outbound/reversals?warehouse_id=1', {'items': [], 'total': 0})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/photos/retention?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/photos/retention?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/photos/retention?warehouse_id=1', {'cutoff': '2026-09-27T12:56:52.876210+00:00', 'expired_bytes': 0, 'expired_count': 0, 'oldest_created_at': None, ...})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+_ test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/reports/receiving?warehouse_id=1] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+path = '/api/shipyard/reports/receiving?warehouse_id=1'
+
+    @pytest.mark.parametrize("path", LEGACY_SAMPLE_PATHS)
+    def test_legacy_ticket_routes_answer_404_when_logged_in(
+        client, auth_headers, path
+    ):
+        response = client.get(path, headers=auth_headers)
+>       assert response.status_code == 404, (path, response.get_json())
+E       AssertionError: ('/api/shipyard/reports/receiving?warehouse_id=1', {'as_of': '2026-12-26', 'open_exception_count': 0, 'partial_replenishment_ticket_count': 0, 'pending_ticket_count': 0, ...})
+E       assert 200 == 404
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_legacy_ticket_api_retired.py:64: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_are_not_registered
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/bindings?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/zone-mappings?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inventory/tickets?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inventory/counts?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/manifests?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/exceptions?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/receipt-batches?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/inbound/ticket-status?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/outbound/formal-manifests?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/outbound/reversals?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/photos/retention?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_without_authentication[/api/shipyard/reports/receiving?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/bindings?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/zone-mappings?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inventory/tickets?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inventory/counts?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/manifests?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/exceptions?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/receipt-batches?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/inbound/ticket-status?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/outbound/formal-manifests?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/outbound/reversals?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/photos/retention?warehouse_id=1]
+FAILED tests/shipyard/test_legacy_ticket_api_retired.py::test_legacy_ticket_routes_answer_404_when_logged_in[/api/shipyard/reports/receiving?warehouse_id=1]
+25 failed, 9 passed in 10.00s

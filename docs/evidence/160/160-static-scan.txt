@@ -1,0 +1,8 @@
+scope=api/**/*.py excluding __pycache__/.pytest_cache/.run
+parsed_python_files= 408 parse_errors= 0
+removed_legacy_route_modules= 12 remaining_files= 0
+removed_legacy_service_modules= 23 remaining_files= 0
+removed_legacy_error_classes= 54 stale_error_name_references= 0
+stale_module_import_references= 0 stale_module_string_references= 0
+remaining_route_files= __init__.py,prewarehouse.py
+remaining_service_files= __init__.py,errors.py,label_ocr.py,prewarehouse_count_service.py,prewarehouse_drawing_count_service.py,prewarehouse_drawing_label_photo_service.py,prewarehouse_in_stock_service.py,prewarehouse_parser.py,prewarehouse_pool_service.py,prewarehouse_service.py,xlsx_security.py

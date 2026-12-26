@@ -1,0 +1,42 @@
+B160 后端下线旧票货接口与服务 — 证据摘要
+日期：2026-12-26
+分支：wang（单工作区，不切分支）  起点：4d76fa1  代码提交：480f602
+范围：api/** 与 docs/evidence/160/**；0 迁移、0 前端、0 种子业务数据改动
+
+一、清理结果
+- 删除旧路由模块 12 个：config、counts、formal_outbound、inbound、inbound_exceptions、
+  inbound_stage2、inventory、outbound_reversal、photo_governance、receipt_batches、receipts、reports。
+- routes/shipyard/__init__.py 只再 import prewarehouse；shipyard_bp、错误处理、权限装饰器保留。
+- 删除只服务旧票货的 service/helper 23 个；删除只被旧服务/旧测试使用的错误类 54 个。
+- 保留 prewarehouse 路由与 prewarehouse_* 服务、label_ocr、xlsx_security、errors 中保留域错误与基础异常。
+- 删除只测旧票货的测试文件 30 个（含 api/tests/e2e_shipyard_http.py），并收紧共享夹具为 PNG 常量。
+- test_shipyard_roles.py 只保留角色模板断言；test_shipyard_permission_matrix.py 保留通用路由权限矩阵，
+  删除已不可运行的旧 zone-mapping 专用断言。
+- 新增 test_legacy_ticket_api_retired.py（34 项）：旧路由表/旧模块路径 404、匿名与登录后 404、
+  保留的前置仓集合接口匿名 401 且管理员 200。
+
+二、修前（red-first）
+- 160-red.log：25 failed, 9 passed in 10.00s。
+- 失败包括：旧前缀仍注册 79 条路由规则；12 个旧接口样本匿名返回 401；登录后旧接口返回 200。
+- 9 个保留的前置仓 GET 集合接口在修前已正常（匿名 401/管理员 200）。
+
+三、修后
+- py_compile（compileall routes services tests scripts）：exit=0（160-compile.log）。
+- B160 专项：34 passed in 5.84s（160-targeted.log）。
+- 定向保留测试（B160 专项 + 权限矩阵 + 角色模板 + label OCR 单测/验收单测）：
+  58 passed in 10.82s（160-targeted-retained.log）。
+- tests/shipyard -q：260 passed in 48.40s（160-shipyard.log）。
+- 后端全量 tests/ -q：3281 passed, 59 skipped, 11 warnings in 365.49s（160-full.log），exit=0。
+- 基线与差额：起点 3607 passed / 59 skipped / 11 warnings；删除 360 个旧用例并新增 34 个，
+  3607 - 360 + 34 = 3281；skip 与 warning 数未变。
+- 路由冒烟（160-route-smoke.txt）：/api/shipyard 下 26 条规则全部为 prewarehouse；
+  12 个旧接口样本匿名/登录均 404；9 个新集合接口匿名 401、管理员登录 200。
+- 静态引用扫描（160-static-scan.txt）：408 个 api Python 文件可解析；旧模块 import/字符串引用 0；
+  旧错误类标识符引用 0；12 个旧路由文件、23 个旧 service 文件均不存在。
+
+四、限制
+- 不重启、不重建镜像、不推送；运行中的 sentry-api 进程未加载本批代码（测试用新 create_app 实例）。
+- 未改数据库 schema/数据行/迁移/seed，旧表及旧历史证据保留。
+- 未改前端、STATUS、台账、任务书、依赖或部署。
+- 追踪文档中仍有旧 e2e 文件名引用（docs/shipyard/formal-outbound-api.md、docs/test-lab.md），按任务书
+  “文档清理另排后续”保留，未改。
