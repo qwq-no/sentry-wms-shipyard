@@ -1,0 +1,23 @@
+M155 计划独立验收（2026-12-26）
+
+提交：起点 7d3c8a0 → 代码 9f7513d → 证据 407305e（本地，未推送）。
+范围：仅小程序页面/helper/测试/证据；0 后端、0 迁移、0 管理端。
+
+独立复跑（miniprogram 目录）：
+- node --test tests → 202 tests / 202 pass / 0 fail / 0 skipped，exit 0（598.954ms）。
+- git 改动中的 5 个 JS 文件 node --check 全部 exit 0。
+- Test-NetConnection 127.0.0.1:9420 = False；与报告一致，未跑 E2E/真机。
+
+复核实现：
+- helper 仅构造 `/shipyard/prewarehouse/drawing-counting` 的 delivery-notes/sessions/label-photos/
+  registrations/close 路径；页面与模板无旧 `/counting`、无 wx.scanCode/二维码解析、无托盘搜索框。
+- OCR 上传用 request.upload 整张原照；只读契约五候选；识别失败/无字段仍保留 photo_id 与预览；
+  drawing_no trim 后与当前会话 DRAWING 组精确匹配，0/多命中只显示候选或手输图号，不跨单、不按托盘/物资名匹配。
+- 登记只有一个组级实收输入，OCR 数量可改、0 合法，库位必填、至少一张本组照片；
+  payload 按 group_kind 二选一且带全部去重 label_photo_ids；成功用响应替换，409 后重取只读，
+  422/网络保留输入与照片；无逐物资行实收、无差异/库存数字。
+- “标记清点完毕”说明已实时在库且不可重开；CLOSED 隐藏上传/登记/手工入口；无重开。
+- MANUAL 仅按船号+物资名称卡片手工登记；未登记 DRAWING 组不铺目录；未发现旧域入口或逐行实收回归。
+
+结论：M155 通过验收。图号组小程序入口已切换；管理端旧清点页/在库详情尚未切到新域和新照片，
+下一步排管理端适配。E2E/真机仍受端口不可用限制，不宣称通过。
