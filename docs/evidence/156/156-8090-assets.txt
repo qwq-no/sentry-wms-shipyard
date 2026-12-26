@@ -1,0 +1,8 @@
+F156 8090 admin assets verification
+verifiedAt=2026-12-26T10:56:49Z
+index-C_xfkfH_.js http=200 944820 localBytes=944820 remoteSha256=5c9e42fedcb5d7d74338857e25770f7f01be3d56cb40deff53a0151388d8aaa9 localSha256=5c9e42fedcb5d7d74338857e25770f7f01be3d56cb40deff53a0151388d8aaa9 match=True
+index-w20yi3ZK.css http=200 59287 localBytes=59287 remoteSha256=923a0034b0c67c04051c6fc9fd413ef96ab14096b55f6240ea929a6c97198193 localSha256=923a0034b0c67c04051c6fc9fd413ef96ab14096b55f6240ea929a6c97198193 match=True
+index.html http=200
+index refs: /assets/index-C_xfkfH_.js /assets/index-w20yi3ZK.css
+CSP img-src: self data: blob: (blob object URL required for authenticated B154 original images)
+api.health=200

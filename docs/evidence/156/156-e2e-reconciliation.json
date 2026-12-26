@@ -1,0 +1,96 @@
+{
+  "counting": {
+    "derivedA": {
+      "drawing_total": 1,
+      "drawing_registered": 1,
+      "manual_total": 1,
+      "manual_registered": 0,
+      "line_total": 4
+    },
+    "listed_quantity_total_units": "190000",
+    "every_line_has_no_actual_quantity": true,
+    "page_detail_matched_api": true,
+    "page_status_matched_api": true
+  },
+  "locations": {
+    "unfiltered_total": 5,
+    "q_total": 3,
+    "q_location_total": 3,
+    "q_with_second_import_total": 2,
+    "q_with_location_total": 1,
+    "list_shows_second_import_filter": true,
+    "detail_source_files": [
+      "F156在库来源甲-f156l-1798282210972-17-s1p1l.xlsx",
+      "F156在库来源乙-f156l-1798282210972-17-s1p1l.xlsx"
+    ],
+    "page_uses_only_import_ids_and_sources": true,
+    "legacy_preserved": true,
+    "drawing_items_have_no_actual_quantity": true,
+    "manual_items_have_no_actual_quantity": true,
+    "legacy_items_keep_actual_quantity": true,
+    "card_count_texts": [
+      {
+        "actual_quantity_total": "12.5000",
+        "actual_storage_location": "LOC-156-LA-F156L-1798282210972-17-S1P1L",
+        "item_count": 4,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "4.0000",
+        "actual_storage_location": "LOC-156-LB-F156L-1798282210972-17-S1P1L",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "5.5000",
+        "actual_storage_location": "LOC-156-LL-F156L-1798282210972-17-S1P1L",
+        "item_count": 2,
+        "object_count": 1
+      }
+    ]
+  },
+  "e2e": {
+    "passed": 101,
+    "failed": 0,
+    "playwrightExit": 0,
+    "restoreExit": 0,
+    "f156CountingDuration": "17.7s",
+    "f156LocationsDuration": "5.8s",
+    "suiteDuration": "3.0m"
+  },
+  "requestAudit": {
+    "countingPageMethods": {
+      "GET": 10,
+      "POST": 1
+    },
+    "countingPageDistinctPaths": [
+      "/api/shipyard/prewarehouse/drawing-counting/delivery-notes",
+      "/api/shipyard/prewarehouse/drawing-counting/label-photos/665044ff-06c4-4ef7-86b3-de780464140c",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions/b52c345d-91fc-45b3-9c28-cf96a8255962",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions/c0ee51ff-fe79-45bf-9469-107aa71f8c10",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions/d6747689-8624-4f5e-98b1-32fc9d3446e2"
+    ],
+    "locationsPageMethods": [
+      "GET"
+    ],
+    "locationsPageDistinctPaths": [
+      "/api/shipyard/prewarehouse/drawing-counting/label-photos/c05adbc3-4579-42ee-819f-9924d63123f2",
+      "/api/shipyard/prewarehouse/in-stock-locations",
+      "/api/shipyard/prewarehouse/in-stock-objects",
+      "/api/shipyard/prewarehouse/in-stock-objects/d17aa1f9-e791-4472-a660-7c5cc0769318",
+      "/api/shipyard/prewarehouse/in-stock-objects/drawing%3A4c5a31b9-add2-4e18-9c0d-d93475a40a74",
+      "/api/shipyard/prewarehouse/in-stock-objects/drawing%3Af18e218b-9711-450b-938d-d58cc64c86ac"
+    ]
+  },
+  "imageLifecycle": {
+    "countingBlobUrls": {
+      "created": [
+        "blob:http://127.0.0.1:8090/417970b3-0f42-4dd3-9d75-3eaebece72cb"
+      ],
+      "revoked": [
+        "blob:http://127.0.0.1:8090/417970b3-0f42-4dd3-9d75-3eaebece72cb"
+      ]
+    }
+  }
+}

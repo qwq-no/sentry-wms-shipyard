@@ -1,0 +1,12 @@
+F156 environment snapshot
+capturedAt=2026-12-26T10:56:49Z
+branch=wang
+head=7e4a6b571aafea0e5af7560effbd116a4e269ce1
+api.startedAt=2026-12-26T09:29:20.108919549Z
+admin.startedAt=2026-12-26T10:32:57.098063562Z
+api.image=sha256:61d93e89f84258652c06d2124b6a7f3e7a11fd08b9872b45bae2645eb444bf5f
+admin.image=sha256:012cd8001b73f721f1ad0a8627ce1a9c25bdc89b7271b90f28646bbc7306f020
+commands: npm run build; docker compose build admin; docker compose up -d --no-deps admin
+api was not rebuilt or restarted
+health={"service":"sentry-wms","status":"ok"}
+codeCommit=793b1b8

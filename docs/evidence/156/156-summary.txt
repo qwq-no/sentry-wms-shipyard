@@ -1,0 +1,45 @@
+F156 管理端图号组清点、在库与吊牌原图查看 — 执行证据摘要
+
+代码提交：793b1b8 feat(admin): 适配图号组清点、在库与吊牌原图查看（F156）
+起点：7e4a6b5（M155 已验收）
+批次/工位：F156 / 管理端 F；计划：docs/协作/计划/plans/156-F-prewarehouse-drawing-group-admin-photos.md
+范围：仅 admin/** 与 docs/evidence/156/**；无后端、迁移、小程序、依赖、种子、旧 pool 文件/路由、STATUS、台账、任务书改动。
+
+一、实现
+- 清点页仍为 /shipyard-prewarehouse/counting，但只保留“送货单进度”一页：移除清单齐套页签、齐套列表/详情组件与全部 /counting/*（旧 B148）请求代码，只走 B152 /shipyard/prewarehouse/drawing-counting。
+- 列表只 GET /drawing-counting/delivery-notes?warehouse_id=，七列为送货单号、船号、状态、图号组（已登记/未登记/共）、无图号物资（已登记/未登记/共）、物资行数与操作；所有 counts 直接取 B152 响应。状态文案为“未开始/登记中/已清点完毕”。未开始行提供“开始清点”，点击时 POST /drawing-counting/sessions {warehouse_id,delivery_note_no}（请求加载中防重复），随后打开组详情并刷新列表为登记中；OPEN/CLOSED 只 GET sessions/<id>。
+- 清点组详情按 groups[] 展示：group_kind 图号组/无图号物资、船号、图号或物资名、全部 pallet_nos（空显示“无托盘号”）、item_names、物资行数与清单合计、登记状态；已登记才显示组级 actual_quantity/actual_storage_location/recorded_by/recorded_at 与 label_photos 元数据，不展示 registration 的未登记组不造事实。登记行仅显示快照来源列（图号、物资名称、托盘号、托盘描述、单位、清单数量），不展示/不引用逐行 actual；组总数不分摊。
+- 新增共享组件 PrewarehouseLabelPhotoViewer.jsx：有照片显示文件名/类型/大小列表，不提前请求、不造占位图；点击经 api.get 带登录 Cookie 取 /drawing-counting/label-photos/<photo_id> 原字节，Blob + URL.createObjectURL 在嵌套 Modal 显示原图；无照片（含未登记）显示“无吊牌照片”。有 loading、403/404/网络失败本地可读提示与重试；关闭、卸载、切详情/切仓时 abort、递增请求令牌并 revoke object URL，迟到响应不创建/挂载 URL；关闭/锁定状态仍可查看；无二维码解析、无公开图片 URL、无上传/删改入口。
+- nginx.conf.template 的必要配套：CSP img-src 从 “self data:” 扩为 “self data: blob:”，使受鉴权 Blob 原图能在浏览器显示；script/connect/object 等其余指令未放宽。
+- 在库页适配 B153：列表/库位卡/详情支持 DRAWING_GROUP、MANUAL_GROUP、PALLET_GROUP 与 DRAWING_COUNT/LEGACY_RECEIPT；用 pallet_nos[]（旧单 pallet_no 回退）、drawing_no、item_name、has_pallet、actual_quantity_total、item_names、delivery_note_nos；表内全显示多托、空为无托盘号。import_id 候选项从对象 import_ids 与 sources 合并并去重，多来源对象不漏项；列表/卡片/详情/分页/URL 的既有行为保留。
+- 在库新对象详情：对象定位展示类型、图号/物资名、全部托盘、是否有托盘、送货单号、物资摘要、来源行数、实收数量合计；清点登记区展示组级实收总数、实际库位、登记人/时间与吊牌原图；来源区显示多来源文件/工作表；来源明细 8 列为图号、物资名称、托盘号、托盘描述、单位、清单数量、送货单号、来源，不显示 actual。MANUAL_GROUP 同样处理且无照片显示提示。
+- 旧 LEGACY_RECEIPT/PALLET_GROUP 详情保留原实收信息（实收人/时间/备注）、兼容 source 字段（来源文件/工作表/导入人/时间）与 10 列旧明细（含逐行 actual、PO、供应商等）；不显示新清点登记或吊牌区。在库页面全部只读，无编辑/出库/移库/登记/上传按钮。
+- 导航：移除侧栏“待实收同名货池”导航项，并移除前置仓到货导入成功提示中的旧货池快捷入口；旧 /shipyard-prewarehouse/pools 页面和接口未删除（F147 E2E 改为直接访问旧路径核对暂留能力）。原“前置仓清点”入口与 inbound 权限/默认落地不变；清点无额外角色限制。
+- 中英 i18n：新增 49 个叶子键/语种（3444/3444）；更新清点/在库旧键，只有 zh/en 对称、无空值。复用既有 DataTable、Modal、PageHeader、formatQuantity；新增组级/照片/来源/快照明细样式。
+
+二、验证与构建
+- 定向：5 files / 94 tests passed（counting 22、locations 23、prewarehouse 15、pools 17、navigation 17）；156-unit-target.log。
+- 全量：npm test -> 57 files / 594 tests passed，0 failed；重写计数与在库两套测试后保持原基线数量，但内容改为 F156 新契约（含 loading/错误重试/空态、NOT_STARTED POST、轮询不自叠/失败保留旧值/全关停止、隐藏暂停与详情续取、切仓与迟到隔离、组详情、原图 403/404/网络/重试/Blob URL 生命周期、无旧 endpoints、新在库对象/旧 receipt/多来源筛选/卡片列表对账等）；156-unit.log。
+- ESLint（13 个改动 JS/JSX/E2E 文件，含测试与 E2E）：exit 0；156-lint.log。
+- i18n：zh=3444、en=3444，较 HEAD 每语种 +49；onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0；扫描 5 个改动 TS/JS 源文件静态 t() 字面键 246 个缺失 0，动态状态/组类型/照片错误/对象类型键 11 个缺失 0；156-i18n.txt。
+- 构建（npm run build）：成功。JS index-C_xfkfH_.js 944,820 B（F150 942,054 B，+2,766 B）；CSS index-w20yi3ZK.css 59,287 B（F150 56,585 B，+2,702 B）；92 modules transformed；仅既有大 chunk 提示。
+- 8090 已发布：index HTTP 200 引用上述两资源；两资源 HTTP 200，字节与 SHA256 与本地 dist 一致。
+  JS  SHA256 5c9e42fedcb5d7d74338857e25770f7f01be3d56cb40deff53a0151388d8aaa9
+  CSS SHA256 923a0034b0c67c04051c6fc9fd413ef96ab14096b55f6240ea929a6c97198193
+  响应头 CSP 的 img-src 为 'self' data: blob:；/api/health 200；156-8090-assets.txt、156-env.txt。
+- 仅执行 docker compose build admin 与 docker compose up -d --no-deps admin（CSP 配套后重建一次）；未重建/重启 API。sentry-api.startedAt=2026-12-26T09:29:20.108919549Z 未变；最终 sentry-admin.startedAt=2026-12-26T10:32:57.098063562Z。
+
+三、官方 host E2E（真实 API，run.ps1 备份/还原）
+- 命令：pwsh -NoProfile -File tools/e2e_ui/run.ps1 -Mode host。本机无 Playwright 镜像，走脚本既有 host 回退；最终全量 101 passed / 0 failed / 3.0m，Playwright exit=0、restore exit=0。F156 清点 17.7s、F156 在库 5.8s；F141 回归 1.9s、F147 回归 3.1s。全量 101 基线保持，重写 F156 两个 spec 并适配 F141/F147 的旧货池入口断言；156-e2e.log。
+- 清点真实流程：UI 导入“图号组清点数据”xlsx（7 行，工作簿响应 5 托盘组/5 物资、2 同名货池/2 待实收行）得到 A/B/C 三单。A：同单同船同图号跨两托盘+无托行归 1 个 DRAWING 组（3 行/2 托/2 物资名/清单 15），同单无图号物资归 MANUAL 组（1 行/清单 4）。B：单一 DRAWING 组（1 行/清单 6）。C：1 DRAWING 组 + 1 MANUAL 组。
+- UI 对 C 点“开始清点”实际发 POST /sessions（请求体 {warehouse_id:1,delivery_note_no}），201 后显示 2 个未登记组；A/B 由公开 B152 API 开单后页面无刷新自动变登记中。A 的 DRAWING 组通过 API 上传 2 张吊牌并登记 actual=12、库位 LOC-A；页面自动轮询变 图号组 1/0/1、无图号物资 0/1/1、行 4，手点刷新再确认 GET delivery-notes。B 登记 actual=6 并关闭，页面自动变已清点完毕、结束人/结束时间与 API 一致，详情“查看吊牌原图”仍可见；C 保持登记中。
+- 最终 B152 读回：A OPEN 图号 1/0/1、手工 0/1/1、行 4；B CLOSED 图号 1/0/1、手工 0/0/0、行 1；C OPEN 图号 0/1/1、手工 0/1/1、行 2；详情 groups 派生 counts 与列表相等；清单合计 15+4=19（1e-4 定标 190000）。A 已登记组 registration.actual_quantity=12.0000、label_photos=[两张上传元数据]，未登记 MANUAL 组无 registration；每条 line 均无 actual_quantity（源码与返回双证）。
+- 清点详情 UI 对账：图号组显示全部托盘 A1/A2、物资名、清单 15、登记实收 12/库位/登记人/时间/2 个照片文件名；未登记无图号组显示其托盘 P-156-M、“无吊牌照片”与无登记区；行表 6 列且无实收数量，不含组实际值；按钮不含登记/结束/保存等写操作。页面共观测 11 个 counting 请求（10 GET + 1 POST /sessions）仅 6 条路径（delivery-notes、sessions、三个 sessions/<id>、一个 label-photos/<id>），无旧 /counting/、/in-stock、pools、pallet-groups、registrations、close 或上传请求。原图 GET 200 image/png；img.src=blob:...（不指向 /api）；naturalWidth×naturalHeight=1100×900；Blob created/revoked 各 1 同步匹配；156-e2e-counting.json。
+- 在库真实流程：同一送货单两次 API 导入（来源甲/来源乙）合并成同一 DRAWING 组（4 行/3 托盘/3 物资名/清单 19），另 MANUAL 组 1 行/清单 6；登记图号组 actual=12.5/库位 LOC-LA/2 张照片，无图号组 actual=4/库位 LOC-LB/无照片，并关闭会话。另有未被快照覆盖的旧 receipt：2 行旧物资实收合计 5.5/库位 LOC-LL，仍有旧实收/source/逐行 actual。
+- 在库 UI：全库未筛选 5 个对象（含清点 E2E 留下的 2 个），按唯一 tag 过滤=3（新图号组/新无图号组/旧托盘组），与 B153 API 一致；表 7 列，多托盘全部展示，旧单 pallet_no 兼容回退；按第二来源 import_id 过滤=2（多来源图号组保留，另一个手工组命中，旧 receipt 被排除），按实际库位过滤=1；库位卡对象数/来源行/实收合计对账。所有页面请求均 GET，仅 in-stock-objects、in-stock-locations 与 label-photos/<id> 三类路径（含对象详情与照片），无旧清点/pools/pallet-groups/receipts 请求。
+- 在库组详情：DRAWING_GROUP 对象字段齐全；清点登记区实收 12.5/库位/登记人/时间/照片；来源区显示两来源文件与工作表；明细表 8 列（无实际列、无 actual 值）4 行。MANUAL_GROUP 明细 1 行、无吊牌提示；旧 LEGACY_RECEIPT 详情保留 receipt、来源兼容字段与 10 列逐行 actual（2 行）。原图在库详情经鉴权 GET 200 image/png、Blob URL、1100×900 显示并关闭 revoke；无二维码/解析入口/写按钮。156-e2e-locations.json。
+
+四、布局、范围与还原
+- 156-layout-metrics.json 共 14 个测量面：清点列表 1440/1280、清点详情 1440/1280、原图 Modal 1440；在库列表 1440/1280、图号组详情 1440/1280、原图 Modal 1440、无图号组详情 1440/1280、旧 receipt 详情 1440/1280。全部 horizontalOverflow=false、tableMaxScrollDelta=0；列表 root 1200/1040，详情 modalBody 1280/1216，均 client=scroll。156-locations-*.png 与 156-counting-*.png 为最终截图（共 12 张截图 + 2 份 E2E JSON 等）。
+- 历史 E2E 证据（98/111/113/116/125/126/127/141/147）全量跑后被改写者已 git restore；只保留 docs/evidence/156。代码提交仅 admin 17 路径且 codePathsOutsideAdmin=0；156-scope.txt、156-diff-stat.txt。
+- 未推送；未改后端/迁移/小程序/种子/依赖/STATUS/台账/任务书；未重启 API。E2E 后 restore verified（官方脚本关键业务行数与原备份一致）。

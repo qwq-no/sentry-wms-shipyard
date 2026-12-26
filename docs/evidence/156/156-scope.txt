@@ -1,0 +1,25 @@
+base=7e4a6b5
+codeCommit=793b1b8
+branch=wang
+scope=admin/** and docs/evidence/156/** only
+--- code commit paths (793b1b8) ---
+M	admin/e2e/prewarehouse-counting.spec.js
+M	admin/e2e/prewarehouse-inventory.spec.js
+M	admin/e2e/prewarehouse-locations.spec.js
+M	admin/e2e/prewarehouse-pools.spec.js
+M	admin/nginx.conf.template
+M	admin/src/App.css
+A	admin/src/components/PrewarehouseLabelPhotoViewer.jsx
+M	admin/src/i18n/en.json
+M	admin/src/i18n/zh-CN.json
+M	admin/src/navigation.js
+M	admin/src/pages/ShipyardPrewarehouse.jsx
+M	admin/src/pages/ShipyardPrewarehouseCounting.jsx
+M	admin/src/pages/ShipyardPrewarehouseLocations.jsx
+M	admin/src/test/admin-navigation.test.jsx
+M	admin/src/test/shipyard-prewarehouse-counting.test.jsx
+M	admin/src/test/shipyard-prewarehouse-locations.test.jsx
+M	admin/src/test/shipyard-prewarehouse.test.jsx
+--- status after code commit (evidence still to commit) ---
+?? docs/evidence/156/
+codePathsOutsideAdmin=0

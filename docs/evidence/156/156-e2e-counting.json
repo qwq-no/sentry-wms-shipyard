@@ -1,0 +1,440 @@
+{
+  "tag": "f156c-1798282191327-15-2grkv",
+  "import": {
+    "import_id": "f4cc80df-3a6d-4323-9562-82163502fb7e",
+    "source_file_name": "F156图号组清点-f156c-1798282191327-15-2grkv.xlsx",
+    "pallet_group_count": 5,
+    "item_count": 5,
+    "pool_count": 2,
+    "pool_line_count": 2
+  },
+  "notes": [
+    {
+      "closed_at": null,
+      "closed_by": null,
+      "delivery_note_no": "DN-156-A-F156C-1798282191327-15-2GRKV",
+      "drawing_registered": 1,
+      "drawing_total": 1,
+      "drawing_unregistered": 0,
+      "line_total": 4,
+      "manual_registered": 0,
+      "manual_total": 1,
+      "manual_unregistered": 1,
+      "opened_at": "2026-12-26T10:49:52.122419+00:00",
+      "opened_by": "demo_shipyard_manager",
+      "session_id": "d6747689-8624-4f5e-98b1-32fc9d3446e2",
+      "ship_nos": [
+        "H-156-A-F156C-1798282191327-15-2GRKV"
+      ],
+      "status": "OPEN",
+      "warehouse_id": 1
+    },
+    {
+      "closed_at": "2026-12-26T10:50:03.518414+00:00",
+      "closed_by": "demo_shipyard_manager",
+      "delivery_note_no": "DN-156-B-F156C-1798282191327-15-2GRKV",
+      "drawing_registered": 1,
+      "drawing_total": 1,
+      "drawing_unregistered": 0,
+      "line_total": 1,
+      "manual_registered": 0,
+      "manual_total": 0,
+      "manual_unregistered": 0,
+      "opened_at": "2026-12-26T10:49:52.147042+00:00",
+      "opened_by": "demo_shipyard_manager",
+      "session_id": "b52c345d-91fc-45b3-9c28-cf96a8255962",
+      "ship_nos": [
+        "H-156-B-F156C-1798282191327-15-2GRKV"
+      ],
+      "status": "CLOSED",
+      "warehouse_id": 1
+    },
+    {
+      "closed_at": null,
+      "closed_by": null,
+      "delivery_note_no": "DN-156-C-F156C-1798282191327-15-2GRKV",
+      "drawing_registered": 0,
+      "drawing_total": 1,
+      "drawing_unregistered": 1,
+      "line_total": 2,
+      "manual_registered": 0,
+      "manual_total": 1,
+      "manual_unregistered": 1,
+      "opened_at": "2026-12-26T10:49:51.959494+00:00",
+      "opened_by": "demo_shipyard_manager",
+      "session_id": "c0ee51ff-fe79-45bf-9469-107aa71f8c10",
+      "ship_nos": [
+        "H-156-C-F156C-1798282191327-15-2GRKV"
+      ],
+      "status": "OPEN",
+      "warehouse_id": 1
+    }
+  ],
+  "detailA": {
+    "session": {
+      "closed_at": null,
+      "closed_by": null,
+      "delivery_note_no": "DN-156-A-F156C-1798282191327-15-2GRKV",
+      "drawing_registered": 1,
+      "drawing_total": 1,
+      "drawing_unregistered": 0,
+      "line_total": 4,
+      "manual_registered": 0,
+      "manual_total": 1,
+      "manual_unregistered": 1,
+      "opened_at": "2026-12-26T10:49:52.122419+00:00",
+      "opened_by": "demo_shipyard_manager",
+      "session_id": "d6747689-8624-4f5e-98b1-32fc9d3446e2",
+      "ship_nos": [
+        "H-156-A-F156C-1798282191327-15-2GRKV"
+      ],
+      "status": "OPEN",
+      "warehouse_id": 1
+    },
+    "groups": [
+      {
+        "group_kind": "MANUAL",
+        "ship_no": "H-156-A-F156C-1798282191327-15-2GRKV",
+        "drawing_no": null,
+        "item_name": "A无图号物资-f156c-1798282191327-15-2grkv",
+        "pallet_nos": [
+          "P-156-M-F156C-1798282191327-15-2GRKV"
+        ],
+        "item_names": [
+          "A无图号物资-f156c-1798282191327-15-2grkv"
+        ],
+        "line_count": 1,
+        "listed_quantity_total": "4.0000",
+        "registered": false,
+        "registration": null,
+        "lines": [
+          {
+            "line_kind": "PALLET_ITEM",
+            "line_id": "4c4b53b8-45e6-4d14-b9f9-f8dfd34461a1",
+            "import_id": "f4cc80df-3a6d-4323-9562-82163502fb7e",
+            "source_row_no": 5,
+            "pallet_no": "P-156-M-F156C-1798282191327-15-2GRKV",
+            "pallet_description": "手工托盘规格-f156c-1798282191327-15-2grkv",
+            "drawing_no": "/",
+            "item_name": "A无图号物资-f156c-1798282191327-15-2grkv",
+            "unit": "件",
+            "listed_quantity": "4.0000",
+            "delivery_note_no": "DN-156-A-F156C-1798282191327-15-2GRKV",
+            "has_actual_quantity": false
+          }
+        ]
+      },
+      {
+        "group_kind": "DRAWING",
+        "ship_no": "H-156-A-F156C-1798282191327-15-2GRKV",
+        "drawing_no": "D-156-MULTI-F156C-1798282191327-15-2GRKV",
+        "item_name": null,
+        "pallet_nos": [
+          "P-156-A1-F156C-1798282191327-15-2GRKV",
+          "P-156-A2-F156C-1798282191327-15-2GRKV"
+        ],
+        "item_names": [
+          "A组物资乙-f156c-1798282191327-15-2grkv",
+          "A组物资甲-f156c-1798282191327-15-2grkv"
+        ],
+        "line_count": 3,
+        "listed_quantity_total": "15.0000",
+        "registered": true,
+        "registration": {
+          "actual_quantity": "12.0000",
+          "actual_storage_location": "LOC-156-A-F156C-1798282191327-15-2GRKV",
+          "label_photos": [
+            {
+              "content_type": "image/png",
+              "created_at": "2026-12-26T10:49:57.122686+00:00",
+              "file_name": "吊牌原图-A1-f156c-1798282191327-15-2grkv.png",
+              "file_size": 87360,
+              "photo_id": "665044ff-06c4-4ef7-86b3-de780464140c"
+            },
+            {
+              "content_type": "image/png",
+              "created_at": "2026-12-26T10:49:57.477973+00:00",
+              "file_name": "吊牌原图-A2-f156c-1798282191327-15-2grkv.png",
+              "file_size": 87378,
+              "photo_id": "dc813036-7975-473f-bd86-cb9416458ea7"
+            }
+          ],
+          "record_id": "7ee27bf3-18b4-43dc-9715-efa79f6b7f05",
+          "recorded_at": "2026-12-26T10:49:57.956417+00:00",
+          "recorded_by": "demo_shipyard_manager"
+        },
+        "lines": [
+          {
+            "line_kind": "PALLET_ITEM",
+            "line_id": "e9f66f39-2ea8-4f23-985a-cb6e1a68d7b0",
+            "import_id": "f4cc80df-3a6d-4323-9562-82163502fb7e",
+            "source_row_no": 2,
+            "pallet_no": "P-156-A1-F156C-1798282191327-15-2GRKV",
+            "pallet_description": "托盘规格甲-f156c-1798282191327-15-2grkv",
+            "drawing_no": "D-156-MULTI-F156C-1798282191327-15-2GRKV",
+            "item_name": "A组物资甲-f156c-1798282191327-15-2grkv",
+            "unit": "件",
+            "listed_quantity": "5.0000",
+            "delivery_note_no": "DN-156-A-F156C-1798282191327-15-2GRKV",
+            "has_actual_quantity": false
+          },
+          {
+            "line_kind": "PALLET_ITEM",
+            "line_id": "93380604-914b-42c8-9747-51272722e0cb",
+            "import_id": "f4cc80df-3a6d-4323-9562-82163502fb7e",
+            "source_row_no": 3,
+            "pallet_no": "P-156-A2-F156C-1798282191327-15-2GRKV",
+            "pallet_description": "托盘规格乙-f156c-1798282191327-15-2grkv",
+            "drawing_no": "D-156-MULTI-F156C-1798282191327-15-2GRKV",
+            "item_name": "A组物资乙-f156c-1798282191327-15-2grkv",
+            "unit": "件",
+            "listed_quantity": "8.0000",
+            "delivery_note_no": "DN-156-A-F156C-1798282191327-15-2GRKV",
+            "has_actual_quantity": false
+          },
+          {
+            "line_kind": "POOL_LINE",
+            "line_id": "97597fbc-8a9b-41cb-9deb-2cfe2eb0956d",
+            "import_id": "f4cc80df-3a6d-4323-9562-82163502fb7e",
+            "source_row_no": 4,
+            "pallet_no": null,
+            "pallet_description": "无托规格甲-f156c-1798282191327-15-2grkv",
+            "drawing_no": "D-156-MULTI-F156C-1798282191327-15-2GRKV",
+            "item_name": "A组物资甲-f156c-1798282191327-15-2grkv",
+            "unit": "件",
+            "listed_quantity": "2.0000",
+            "delivery_note_no": "DN-156-A-F156C-1798282191327-15-2GRKV",
+            "has_actual_quantity": false
+          }
+        ]
+      }
+    ]
+  },
+  "detailB": {
+    "session": {
+      "closed_at": "2026-12-26T10:50:03.518414+00:00",
+      "closed_by": "demo_shipyard_manager",
+      "delivery_note_no": "DN-156-B-F156C-1798282191327-15-2GRKV",
+      "drawing_registered": 1,
+      "drawing_total": 1,
+      "drawing_unregistered": 0,
+      "line_total": 1,
+      "manual_registered": 0,
+      "manual_total": 0,
+      "manual_unregistered": 0,
+      "opened_at": "2026-12-26T10:49:52.147042+00:00",
+      "opened_by": "demo_shipyard_manager",
+      "session_id": "b52c345d-91fc-45b3-9c28-cf96a8255962",
+      "ship_nos": [
+        "H-156-B-F156C-1798282191327-15-2GRKV"
+      ],
+      "status": "CLOSED",
+      "warehouse_id": 1
+    },
+    "groups": [
+      {
+        "group_kind": "DRAWING",
+        "registered": true,
+        "registration": {
+          "actual_quantity": "6.0000",
+          "actual_storage_location": "LOC-156-B-F156C-1798282191327-15-2GRKV",
+          "label_photos": [
+            {
+              "content_type": "image/png",
+              "created_at": "2026-12-26T10:49:57.710412+00:00",
+              "file_name": "吊牌原图-B-f156c-1798282191327-15-2grkv.png",
+              "file_size": 87378,
+              "photo_id": "07780a31-56a0-4ba1-9738-9bb9106aaf8a"
+            }
+          ],
+          "record_id": "076b480f-5636-4f55-9882-acef6cce6d5d",
+          "recorded_at": "2026-12-26T10:50:03.490043+00:00",
+          "recorded_by": "demo_shipyard_manager"
+        }
+      }
+    ]
+  },
+  "reconciliation": {
+    "derivedA": {
+      "drawing_total": 1,
+      "drawing_registered": 1,
+      "manual_total": 1,
+      "manual_registered": 0,
+      "line_total": 4
+    },
+    "listed_quantity_total_units": "190000",
+    "every_line_has_no_actual_quantity": true,
+    "page_detail_matched_api": true,
+    "page_status_matched_api": true
+  },
+  "ui": {
+    "importNotice": "导入完成：5 个托盘组、5 条物资；2 个同名货池、2 条待实收行。关闭",
+    "photoNaturalSize": {
+      "width": 1100,
+      "height": 900
+    },
+    "blobUrlLifecycle": {
+      "created": [
+        "blob:http://127.0.0.1:8090/417970b3-0f42-4dd3-9d75-3eaebece72cb"
+      ],
+      "revoked": [
+        "blob:http://127.0.0.1:8090/417970b3-0f42-4dd3-9d75-3eaebece72cb"
+      ]
+    },
+    "methods": {
+      "GET": 10,
+      "POST": 1
+    },
+    "distinctPaths": [
+      "/api/shipyard/prewarehouse/drawing-counting/delivery-notes",
+      "/api/shipyard/prewarehouse/drawing-counting/label-photos/665044ff-06c4-4ef7-86b3-de780464140c",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions/b52c345d-91fc-45b3-9c28-cf96a8255962",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions/c0ee51ff-fe79-45bf-9469-107aa71f8c10",
+      "/api/shipyard/prewarehouse/drawing-counting/sessions/d6747689-8624-4f5e-98b1-32fc9d3446e2"
+    ]
+  },
+  "pageRequests": [
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/delivery-notes"
+    },
+    {
+      "method": "POST",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/sessions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/delivery-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/sessions/c0ee51ff-fe79-45bf-9469-107aa71f8c10"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/delivery-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/delivery-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/delivery-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/sessions/d6747689-8624-4f5e-98b1-32fc9d3446e2"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/label-photos/665044ff-06c4-4ef7-86b3-de780464140c"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/delivery-notes"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shipyard/prewarehouse/drawing-counting/sessions/b52c345d-91fc-45b3-9c28-cf96a8255962"
+    }
+  ],
+  "layoutMeasurements": [
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "counting-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 2,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "counting-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1216,
+      "rootScrollWidth": 1216,
+      "modalBodyClientWidth": 1216,
+      "modalBodyScrollWidth": 1216,
+      "tableWrapperCount": 2,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "label-photo-viewer",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "counting-list",
+      "rootSelector": "[data-testid=\"prewarehouse-counting-page\"]",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1200,
+      "rootScrollWidth": 1200,
+      "modalBodyClientWidth": null,
+      "modalBodyScrollWidth": null,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "counting-list",
+      "rootSelector": "[data-testid=\"prewarehouse-counting-page\"]",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1040,
+      "rootScrollWidth": 1040,
+      "modalBodyClientWidth": null,
+      "modalBodyScrollWidth": null,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+--- git diff --stat 7e4a6b5..793b1b8 ---
+ admin/e2e/prewarehouse-counting.spec.js            | 1312 +++++-------
+ admin/e2e/prewarehouse-inventory.spec.js           |    4 +-
+ admin/e2e/prewarehouse-locations.spec.js           | 1220 ++++++-----
+ admin/e2e/prewarehouse-pools.spec.js               |    8 +-
+ admin/nginx.conf.template                          |    4 +-
+ admin/src/App.css                                  |  173 ++
+ .../components/PrewarehouseLabelPhotoViewer.jsx    |  238 +++
+ admin/src/i18n/en.json                             |  109 +-
+ admin/src/i18n/zh-CN.json                          |  111 +-
+ admin/src/navigation.js                            |    6 -
+ admin/src/pages/ShipyardPrewarehouse.jsx           |   13 +-
+ admin/src/pages/ShipyardPrewarehouseCounting.jsx   |  924 +++------
+ admin/src/pages/ShipyardPrewarehouseLocations.jsx  |  509 +++--
+ admin/src/test/admin-navigation.test.jsx           |   22 +-
+ .../test/shipyard-prewarehouse-counting.test.jsx   | 1935 +++++++++--------
+ .../test/shipyard-prewarehouse-locations.test.jsx  | 2165 ++++++++++----------
+ admin/src/test/shipyard-prewarehouse.test.jsx      |    4 +-
+ 17 files changed, 4396 insertions(+), 4361 deletions(-)
+--- git diff --numstat 7e4a6b5..793b1b8 ---
+543	769	admin/e2e/prewarehouse-counting.spec.js
+2	2	admin/e2e/prewarehouse-inventory.spec.js
+699	521	admin/e2e/prewarehouse-locations.spec.js
+4	4	admin/e2e/prewarehouse-pools.spec.js
+3	1	admin/nginx.conf.template
+173	0	admin/src/App.css
+238	0	admin/src/components/PrewarehouseLabelPhotoViewer.jsx
+83	26	admin/src/i18n/en.json
+84	27	admin/src/i18n/zh-CN.json
+0	6	admin/src/navigation.js
+1	12	admin/src/pages/ShipyardPrewarehouse.jsx
+235	689	admin/src/pages/ShipyardPrewarehouseCounting.jsx
+359	150	admin/src/pages/ShipyardPrewarehouseLocations.jsx
+3	19	admin/src/test/admin-navigation.test.jsx
+923	1012	admin/src/test/shipyard-prewarehouse-counting.test.jsx
+1044	1121	admin/src/test/shipyard-prewarehouse-locations.test.jsx
+2	2	admin/src/test/shipyard-prewarehouse.test.jsx
+--- untracked evidence files (not yet committed) ---
+docs/evidence/156/156-8090-assets.txt
+docs/evidence/156/156-admin-build.log
+docs/evidence/156/156-admin-up.log
+docs/evidence/156/156-build.log
+docs/evidence/156/156-counting-detail-1280x800.png
+docs/evidence/156/156-counting-detail-1440x900.png
+docs/evidence/156/156-counting-list-1280x800.png
+docs/evidence/156/156-counting-list-1440x900.png
+docs/evidence/156/156-diff-stat.txt
+docs/evidence/156/156-e2e-counting.json
+docs/evidence/156/156-e2e-locations.json
+docs/evidence/156/156-e2e-reconciliation.json
+docs/evidence/156/156-e2e.log
+docs/evidence/156/156-env.txt
+docs/evidence/156/156-i18n.txt
+docs/evidence/156/156-label-photo-viewer-1440x900.png
+docs/evidence/156/156-layout-metrics.json
+docs/evidence/156/156-lint.log
+docs/evidence/156/156-locations-drawing-detail-1280x800.png
+docs/evidence/156/156-locations-drawing-detail-1440x900.png
+docs/evidence/156/156-locations-legacy-detail-1280x800.png
+docs/evidence/156/156-locations-legacy-detail-1440x900.png
+docs/evidence/156/156-locations-list-1280x800.png
+docs/evidence/156/156-locations-list-1440x900.png
+docs/evidence/156/156-locations-photo-viewer-1440x900.png
+docs/evidence/156/156-scope.txt
+docs/evidence/156/156-summary.txt
+docs/evidence/156/156-unit-target.log
+docs/evidence/156/156-unit.log

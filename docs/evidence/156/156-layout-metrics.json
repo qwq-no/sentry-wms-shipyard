@@ -1,0 +1,287 @@
+{
+  "measurementCount": 14,
+  "allHorizontalOverflowFalse": true,
+  "allTableMaxScrollDeltaZero": true,
+  "surfaces": [
+    {
+      "source": "156-e2e-counting.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "counting-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 2,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-counting.json",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "counting-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1216,
+      "rootScrollWidth": 1216,
+      "modalBodyClientWidth": 1216,
+      "modalBodyScrollWidth": 1216,
+      "tableWrapperCount": 2,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-counting.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "label-photo-viewer",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-counting.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "counting-list",
+      "rootSelector": "[data-testid=\"prewarehouse-counting-page\"]",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1200,
+      "rootScrollWidth": 1200,
+      "modalBodyClientWidth": null,
+      "modalBodyScrollWidth": null,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-counting.json",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "counting-list",
+      "rootSelector": "[data-testid=\"prewarehouse-counting-page\"]",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1040,
+      "rootScrollWidth": 1040,
+      "modalBodyClientWidth": null,
+      "modalBodyScrollWidth": null,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "in-stock-list",
+      "rootSelector": "[data-testid=\"prewarehouse-locations-page\"]",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1200,
+      "rootScrollWidth": 1200,
+      "modalBodyClientWidth": null,
+      "modalBodyScrollWidth": null,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "in-stock-list",
+      "rootSelector": "[data-testid=\"prewarehouse-locations-page\"]",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1040,
+      "rootScrollWidth": 1040,
+      "modalBodyClientWidth": null,
+      "modalBodyScrollWidth": null,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "in-stock-drawing-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 1,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "in-stock-drawing-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1216,
+      "rootScrollWidth": 1216,
+      "modalBodyClientWidth": 1216,
+      "modalBodyScrollWidth": 1216,
+      "tableWrapperCount": 1,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "in-stock-photo-viewer",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 0,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "in-stock-manual-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 1,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "in-stock-manual-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1216,
+      "rootScrollWidth": 1216,
+      "modalBodyClientWidth": 1216,
+      "modalBodyScrollWidth": 1216,
+      "tableWrapperCount": 1,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "surface": "in-stock-legacy-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1440,
+      "docScrollWidth": 1440,
+      "contentClientWidth": 1248,
+      "contentScrollWidth": 1248,
+      "rootClientWidth": 1280,
+      "rootScrollWidth": 1280,
+      "modalBodyClientWidth": 1280,
+      "modalBodyScrollWidth": 1280,
+      "tableWrapperCount": 1,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    },
+    {
+      "source": "156-e2e-locations.json",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "surface": "in-stock-legacy-detail",
+      "rootSelector": ".modal",
+      "docClientWidth": 1280,
+      "docScrollWidth": 1280,
+      "contentClientWidth": 1088,
+      "contentScrollWidth": 1088,
+      "rootClientWidth": 1216,
+      "rootScrollWidth": 1216,
+      "modalBodyClientWidth": 1216,
+      "modalBodyScrollWidth": 1216,
+      "tableWrapperCount": 1,
+      "tableMaxScrollDelta": 0,
+      "horizontalOverflow": false
+    }
+  ]
+}

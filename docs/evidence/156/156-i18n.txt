@@ -1,0 +1,35 @@
+{
+  "zhLeaves": 3444,
+  "enLeaves": 3444,
+  "headZhLeaves": 3395,
+  "headEnLeaves": 3395,
+  "addedZh": 49,
+  "addedEn": 49,
+  "onlyZh": [],
+  "onlyEn": [],
+  "emptyZh": [],
+  "emptyEn": [],
+  "scannedFiles": [
+    "admin/src/pages/ShipyardPrewarehouseCounting.jsx",
+    "admin/src/pages/ShipyardPrewarehouseLocations.jsx",
+    "admin/src/components/PrewarehouseLabelPhotoViewer.jsx",
+    "admin/src/pages/ShipyardPrewarehouse.jsx",
+    "admin/src/navigation.js"
+  ],
+  "staticLiteralKeys": 246,
+  "missingStaticKeys": [],
+  "dynamicKeys": [
+    "shipyardPrewarehouse.counting.progress.detail.groupKinds.DRAWING",
+    "shipyardPrewarehouse.counting.progress.detail.groupKinds.MANUAL",
+    "shipyardPrewarehouse.counting.progress.status.CLOSED",
+    "shipyardPrewarehouse.counting.progress.status.NOT_STARTED",
+    "shipyardPrewarehouse.counting.progress.status.OPEN",
+    "shipyardPrewarehouse.labelPhotos.errors.forbidden",
+    "shipyardPrewarehouse.labelPhotos.errors.loadError",
+    "shipyardPrewarehouse.labelPhotos.errors.notFound",
+    "shipyardPrewarehouse.locations.detail.objectTypes.DRAWING_GROUP",
+    "shipyardPrewarehouse.locations.detail.objectTypes.MANUAL_GROUP",
+    "shipyardPrewarehouse.locations.detail.objectTypes.PALLET_GROUP"
+  ],
+  "missingDynamicKeys": []
+}

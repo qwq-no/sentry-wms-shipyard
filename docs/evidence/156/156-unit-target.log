@@ -1,0 +1,27 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (17 tests) 19ms
+ ✓ src/test/shipyard-prewarehouse.test.jsx (15 tests) 2309ms
+   ✓ 列表带当前仓库和固定分页参数，翻页与切换仓库后重新加载  419ms
+ ✓ src/test/shipyard-prewarehouse-counting.test.jsx (22 tests) 3025ms
+   ✓ F156 首屏只请求图号组进度：状态、两组 counts、行数与开始清点入口，无旧页签或旧接口  364ms
+ ✓ src/test/shipyard-prewarehouse-pools.test.jsx (17 tests) 3747ms
+   ✓ 首屏仅请求 B146 池列表，展示显著说明、六列、Decimal 与空规格且无旧库存字段  421ms
+   ✓ 翻页保留 q 且 offset 不写 URL；顶部刷新和筛选变化都把 offset 归零  1065ms
+   ✓ 浏览器重新挂载后恢复 URL q 并从 offset 0 重新加载  497ms
+   ✓ 切仓保留 q、把 offset 归零且展示新仓数据，不沿用旧仓结果  398ms
+   ✓ 浏览器返回另一个 q 后再次回到旧 q，offset 仍归零而不会恢复旧页  443ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (23 tests) 5775ms
+   ✓ F156 首屏读取 B153 四个视图：图号组、无图号组与遗留托盘组均显示新字段和多托盘  612ms
+   ✓ F156 库位卡多选和取消只改列表参数：保留 URL 重复参数，不重取库位汇总  315ms
+   ✓ F156 has_pallet=false 保留无托盘图号组，关键词/送货单同步 URL，清除筛选回 offset 0  550ms
+   ✓ F156 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0  1043ms
+   ✓ F156 关键词提交 trim、送货单可添加并移除，其他筛选与 offset 保持不变  320ms
+   ✓ F156 来源选项按 total 翻完 200 分页并去重，多页来源不重复不漏项  387ms
+
+ Test Files  5 passed (5)
+      Tests  94 passed (94)
+   Start at  18:55:24
+   Duration  9.21s (transform 2.47s, setup 2.28s, import 3.05s, tests 14.88s, environment 9.60s)
+
