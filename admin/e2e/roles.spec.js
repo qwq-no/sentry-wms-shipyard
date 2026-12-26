@@ -6,9 +6,10 @@ import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
 
-// F158: role matrix for the admin E2E. These tests are read-only: they assert
-// navigation visibility, the new default landing and legacy API permission
-// denials. The dev database is restored by tools/e2e_ui/run.ps1 after the run.
+// F158/F161: role matrix for the admin E2E. These tests assert navigation
+// visibility, the new default landing and a denied write to the retained
+// pre-warehouse API. The dev database is restored by tools/e2e_ui/run.ps1
+// after the run.
 test.describe.configure({ mode: 'serial' });
 
 const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -183,31 +184,26 @@ test('旧 WMS 隐藏路径直接访问时回到新默认落地页', async ({ pag
   }
 });
 
-function ticketSnapshots(items) {
-  return (items || [])
-    .map((row) => ({
-      ticket_id: row.ticket_id,
-      ticket_no: row.ticket_no,
-      status: row.status,
-      pallet_count: row.pallet_count,
-      tag_suffixes: row.tag_suffixes,
-      on_hand_quantity: row.on_hand_quantity,
-    }))
-    .sort((left, right) => left.ticket_id.localeCompare(right.ticket_id));
+async function prewarehouseSnapshot(manager) {
+  const objects = await manager.rawGet('/shipyard/prewarehouse/in-stock-objects?warehouse_id=1&limit=200');
+  const locations = await manager.rawGet('/shipyard/prewarehouse/in-stock-locations?warehouse_id=1');
+  expect(objects.status, objects.text).toBe(200);
+  expect(locations.status, locations.text).toBe(200);
+  return { objects: objects.body, locations: locations.body };
 }
 
-test('越权 API：RECEIVER 读取旧库存票接口返回 403 且数据不变', async () => {
+test('越权 API：RECEIVER 不能导入前置仓交货明细，返回 403 且前置仓数据不变', async () => {
   const manager = await createApi('manager');
   const receiver = await createApi('receiver');
   try {
-    const before = await manager.listTickets({});
-    const response = await receiver.rawGet(
-      '/shipyard/inventory/tickets?warehouse_id=1',
+    const before = await prewarehouseSnapshot(manager);
+    const response = await receiver.rawPost(
+      '/shipyard/prewarehouse/imports',
+      {},
     );
-    expect(response.status).toBe(403);
+    expect(response.status, response.text).toBe(403);
 
-    const after = await manager.listTickets({});
-    expect(ticketSnapshots(after.items)).toEqual(ticketSnapshots(before.items));
+    expect(await prewarehouseSnapshot(manager)).toEqual(before);
   } finally {
     await receiver.dispose();
     await manager.dispose();

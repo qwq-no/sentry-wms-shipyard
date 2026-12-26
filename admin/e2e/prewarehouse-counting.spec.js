@@ -12,7 +12,7 @@ import {
   buildInboundXlsx,
   readFixture,
   uniqueTag,
-} from './inbound-helpers.js';
+} from './prewarehouse-fixtures.js';
 
 // F156: real UI import, B152 drawing/manual groups, B154 authenticated label
 // originals, the NOT_STARTED open flow, polling, registration/close by public
@@ -442,7 +442,12 @@ test('F156 图号组清点：真实导入、未开始打开、自动轮询、组
       '图号', '物资名称', '托盘号', '托盘描述', '单位', '清单数量',
     ]);
     await expect(registeredLines).not.toContainText('实收数量');
-    await expect(registeredLines).not.toContainText(displayQuantity(
+    // The actual total is intentionally absent from the per-line table, but a
+    // raw substring check also matches the timestamp inside generated pallet
+    // numbers. Compare complete cell text instead.
+    const lineCellTexts = (await registeredLines.locator('tbody td').allTextContents())
+      .map((text) => text.trim());
+    expect(lineCellTexts).not.toContain(displayQuantity(
       registeredDrawingA.registration.actual_quantity,
     ));
 

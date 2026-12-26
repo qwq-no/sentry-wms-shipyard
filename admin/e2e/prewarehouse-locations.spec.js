@@ -12,7 +12,7 @@ import {
   buildInboundXlsx,
   readFixture,
   uniqueTag,
-} from './inbound-helpers.js';
+} from './prewarehouse-fixtures.js';
 
 // F156: seed two imports for one drawing group plus a manual group and a
 // legacy receipt through the real APIs, then exercise the readonly B153 admin

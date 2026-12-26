@@ -1442,34 +1442,9 @@
       "colPickSeq": "Pick Seq",
       "colActive": "Active"
     },
-    "occupancy": {
-      "ticketCount": "Cargo tickets",
-      "palletCount": "Pallets",
-      "onHand": "On hand",
-      "loading": "Loading shipyard occupancy…",
-      "loadFailed": "Could not load shipyard occupancy → press Retry; the list stays usable.",
-      "forbidden": "Your account may not view shipyard occupancy → the list stays usable; ask an administrator for the inventory page permission.",
-      "retry": "Retry"
-    },
     "detail": {
       "code": "Code",
-      "title": "Bin {{code}}",
-      "loading": "Loading shipyard occupancy…",
-      "loadFailed": "Could not load shipyard occupancy → press Retry; legacy SKU inventory is never shown.",
-      "forbidden": "Your account may not view shipyard occupancy → ask an administrator for the inventory page permission.",
-      "locationPath": "Location",
-      "mappedShips": "Assigned vessels",
-      "noMappedShips": "Not assigned",
-      "occupancyTitle": "Cargo tickets occupying this bin",
-      "emptyTickets": "No cargo tickets occupy this bin → choose another bin.",
-      "columns": {
-        "ticketNo": "Ticket",
-        "shipNo": "Vessel",
-        "material": "Material",
-        "quantity": "On hand",
-        "status": "Status",
-        "palletSuffixes": "Pallet suffixes"
-      }
+      "title": "Bin {{code}}"
     },
     "form": {
       "selectType": "Select type",

@@ -383,32 +383,6 @@ test('S04 用户：新建与页面权限、编辑、重置密码、删除与不�
 test('S05 审计日志：加载、筛选、分页与只读无写入口', async ({ page }) => {
   const api = await createApi(ACCOUNTS.admin);
   try {
-    const suffix = uniqueSuffix();
-    const initial = await api.rawGet('/admin/audit-log?page=1&per_page=1');
-    expect(initial.status, initial.text).toBe(200);
-    const currentTotal = Number(initial.body?.total || 0);
-    const needed = Math.max(0, 51 - currentTotal);
-    for (let index = 0; index < needed; index += 1) {
-      const seeded = await api.rawPost('/shipyard/bindings', {
-        ship_no: `E89-AUD-${suffix.toUpperCase()}-${index}`,
-        engineering_no: `E89-AUD-${index}`,
-        production_drawing_no: `E89-AUD-DWG-${index}`,
-        manufacturer_name: 'E89 审计分页夹具',
-      });
-      expect(seeded.status, `创建审计夹具失败：${seeded.text}`).toBe(201);
-    }
-
-    // One deterministic shipyard audit row whose details candidate is nested
-    // under `after.ship_no` (not the legacy top-level SKU fields).
-    const markerShipNo = `E89-AUD-FILTER-${suffix.toUpperCase()}`;
-    const markedBinding = await api.rawPost('/shipyard/bindings', {
-      ship_no: markerShipNo,
-      engineering_no: `E89-AUD-FILTER-${suffix}`,
-      production_drawing_no: `E89-AUD-FILTER-DWG-${suffix}`,
-      manufacturer_name: 'E89 审计筛选夹具',
-    });
-    expect(markedBinding.status, `创建审计筛选夹具失败：${markedBinding.text}`).toBe(201);
-
     const auditPageOne = await api.rawGet(
       '/admin/audit-log?page=1&per_page=50&sort_by=created_at&sort_direction=desc',
     );
@@ -417,18 +391,6 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
     const pages = Number(auditPageOne.body.pages);
     expect(total).toBeGreaterThanOrEqual(51);
     expect(pages).toBeGreaterThanOrEqual(2);
-
-    const manifestAudit = await api.rawGet(
-      '/admin/audit-log?page=1&per_page=1&action_type=SHIPYARD_INBOUND_MANIFEST_PARSED&sort_by=created_at&sort_direction=desc',
-    );
-    expect(manifestAudit.status, manifestAudit.text).toBe(200);
-    const manifestEntry = manifestAudit.body?.entries?.[0];
-    expect(manifestEntry).toBeTruthy();
-    const manifestDetails = typeof manifestEntry.details === 'string'
-      ? JSON.parse(manifestEntry.details)
-      : manifestEntry.details;
-    const manifestNo = manifestDetails?.manifest_no;
-    expect(manifestNo).toBeTruthy();
 
     await loginAs(page, 'admin');
     await page.getByRole('link', { name: '审计日志', exact: true }).click();
@@ -443,20 +405,13 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
       page.getByRole('button', { name: '商品历史', exact: true }),
     ).toHaveCount(0);
     await expect(page.getByPlaceholder(/SKU/)).toHaveCount(0);
-    await expect(
-      page.getByRole('option', { name: '解析入库清单', exact: true }),
-    ).toHaveCount(1);
-    await expect(
-      page.getByRole('option', { name: '票货收货', exact: true }),
-    ).toHaveCount(0);
 
     const pagination = page.locator('.pagination');
     await expect(pagination).toContainText(
       `第 1 / ${pages} 页（共 ${total} 条）`,
     );
 
-    // Filter by the admin username; every seeded binding write is attributed
-    // to this account.
+    // Filter the real retained audit feed by its operator username.
     await fieldAfterLabel(page, '用户').fill(ACCOUNTS.admin);
     const filtered = await api.rawGet(
       `/admin/audit-log?page=1&per_page=50&user_id=${encodeURIComponent(ACCOUNTS.admin)}&sort_by=created_at&sort_direction=desc`,
@@ -482,26 +437,6 @@ test('S05 审计日志：加载、筛选、分页与只读无写入口', async (
     await expect(pagination).toContainText(
       `第 1 / ${pages} 页（共 ${total} 条）`,
     );
-
-    // Shipyard actions are selectable by their raw value and the row shows a
-    // localized action/entity plus an identifier pulled from details.
-    await fieldAfterLabel(page, '操作')
-      .selectOption('SHIPYARD_PROJECT_BINDING_CREATED');
-    const bindingRow = page.locator('tbody tr')
-      .filter({ hasText: markerShipNo }).first();
-    await expect(bindingRow).toBeVisible();
-    await expect(bindingRow).toContainText('创建船号绑定');
-    await expect(bindingRow).toContainText('船号绑定');
-    await expect(bindingRow).toContainText(markerShipNo);
-
-    await fieldAfterLabel(page, '操作')
-      .selectOption('SHIPYARD_INBOUND_MANIFEST_PARSED');
-    const manifestRow = page.locator('tbody tr')
-      .filter({ hasText: manifestNo }).first();
-    await expect(manifestRow).toBeVisible();
-    await expect(manifestRow).toContainText('解析入库清单');
-    await expect(manifestRow).toContainText('入库清单');
-    await expect(manifestRow).toContainText(manifestNo);
 
     // Read-only: no create/edit/delete/save entry on the page or in the
     // detail modal.

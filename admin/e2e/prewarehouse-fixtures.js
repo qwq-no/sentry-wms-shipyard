@@ -4,9 +4,8 @@ import { Buffer } from 'node:buffer';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
-// B89: shared fixture builders and HTTP read-back helpers for the inbound and
-// stage 2 E2E specs. Every write goes through the public API used by the SPA;
-// run.ps1 restores the dev database after the run.
+// F161: shared xlsx/tag/photo fixtures for the retained pre-warehouse specs.
+// No legacy ticket API helpers live here; run.ps1 restores dev data after a run.
 
 const FIXTURES_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -14,8 +13,6 @@ const FIXTURES_DIR = path.join(
 );
 
 export const FIXTURES = {
-  inboundManifest: path.join(FIXTURES_DIR, 'inbound-manifest.xlsx'),
-  outboundManifest: path.join(FIXTURES_DIR, 'outbound-manifest.xlsx'),
   labelImage: path.join(FIXTURES_DIR, 'label-H9909-1-3.png'),
 };
 
@@ -229,148 +226,3 @@ export function buildInboundXlsx(rows, sheetName = 'E2E入库清单') {
   ];
   return zipBuffer(entries);
 }
-
-export const INBOUND_HEADERS = [
-  '序号',
-  '船号',
-  '工程号',
-  '物料编码',
-  '品名',
-  '图号',
-  '图名',
-  '件数',
-  '送货单号',
-  'PO号',
-  '单位',
-  '型号规格',
-];
-
-export async function apiOk(promise, label) {
-  const response = await promise;
-  if (!response.ok) {
-    throw new Error(`${label}: HTTP ${response.status} ${String(response.text || '').slice(0, 300)}`);
-  }
-  return response.body;
-}
-
-export async function findManifestByNo(api, manifestNo) {
-  const body = await apiOk(
-    api.rawGet('/shipyard/inbound/manifests?warehouse_id=1&limit=200'),
-    '读取入库清单列表',
-  );
-  return (body.manifests || []).find((row) => row.manifest_no === manifestNo) || null;
-}
-
-export async function getManifestDetailByNo(api, manifestNo) {
-  const manifest = await findManifestByNo(api, manifestNo);
-  if (!manifest) throw new Error(`找不到入库清单 ${manifestNo}`);
-  return apiOk(
-    api.rawGet(`/shipyard/inbound/manifests/${manifest.manifest_id}`),
-    `读取入库清单 ${manifestNo}`,
-  );
-}
-
-export async function previewManifestByApi(api, {
-  buffer,
-  fileName,
-  manifestNo,
-  manufacturerName = '',
-}) {
-  const multipart = {
-    warehouse_id: '1',
-    file: { name: fileName, mimeType: XLSX_MIME, buffer },
-  };
-  if (manifestNo) multipart.manifest_no = manifestNo;
-  if (manufacturerName) multipart.manufacturer_name = manufacturerName;
-  return apiOk(
-    api.rawUpload('/shipyard/inbound/manifests/preview', multipart),
-    `预览入库清单 ${manifestNo || fileName}`,
-  );
-}
-
-export async function confirmManifestByApi(api, manifestId, label = '确认入库清单') {
-  return apiOk(
-    api.rawPost(`/shipyard/inbound/manifests/${manifestId}/confirm`, {}),
-    label,
-  );
-}
-
-export async function createParsedManifestByApi(api, { marker, manifestNo }) {
-  return previewManifestByApi(api, {
-    buffer: inboundManifestVariant(marker),
-    fileName: `${marker}.xlsx`,
-    manifestNo,
-  });
-}
-
-export async function createConfirmedManifestByApi(api, { marker, manifestNo }) {
-  await ensureShipConfigured(api, {
-    shipNo: 'H9909',
-    engineeringNo: 'H9909',
-    productionDrawingNo: 'D-001',
-  });
-  const preview = await createParsedManifestByApi(api, { marker, manifestNo });
-  await confirmManifestByApi(api, preview.manifest.manifest_id);
-  return preview.manifest;
-}
-
-export async function ensureShipConfigured(api, {
-  shipNo,
-  engineeringNo,
-  productionDrawingNo,
-  manufacturerName = 'E2E 测试船舶配件有限公司',
-}) {
-  const bindingsBody = await apiOk(
-    api.rawGet(
-      `/shipyard/bindings?ship_no=${encodeURIComponent(shipNo)}&active_only=true`,
-    ),
-    `读取船号绑定 ${shipNo}`,
-  );
-  const bindings = bindingsBody.bindings || [];
-  // Empty binding fields never conflict with a manifest value, so an active
-  // binding that matches or leaves these two fields blank is already usable.
-  const usableBinding = bindings.find(
-    (row) => row.status === 'ACTIVE'
-      && (!row.engineering_no || row.engineering_no === engineeringNo)
-      && (!row.production_drawing_no
-        || row.production_drawing_no === productionDrawingNo),
-  );
-  if (!usableBinding) {
-    await apiOk(
-      api.rawPost('/shipyard/bindings', {
-        ship_no: shipNo,
-        engineering_no: engineeringNo,
-        production_drawing_no: productionDrawingNo,
-        manufacturer_name: manufacturerName,
-      }),
-      `创建船号绑定 ${shipNo}`,
-    );
-  }
-
-  const mappingsBody = await apiOk(
-    api.rawGet(
-      `/shipyard/zone-mappings?warehouse_id=1&ship_no=${encodeURIComponent(shipNo)}&active_only=true`,
-    ),
-    `读取船号区域映射 ${shipNo}`,
-  );
-  const mappings = mappingsBody.mappings || [];
-  if (mappings.some((row) => row.status === 'ACTIVE' && row.is_primary !== false)) {
-    return;
-  }
-  const binsBody = await apiOk(
-    api.rawGet('/shipyard/inventory/bins?warehouse_id=1'),
-    '读取库位列表',
-  );
-  const bin = (binsBody.bins || []).find((row) => row.is_active !== false);
-  if (!bin) throw new Error('仓库 1 没有可用库位，无法创建船号区域映射');
-  await apiOk(
-    api.rawPost('/shipyard/zone-mappings', {
-      warehouse_id: 1,
-      bin_id: bin.bin_id,
-      ship_no: shipNo,
-      is_primary: true,
-    }),
-    `创建船号区域映射 ${shipNo}`,
-  );
-}
-

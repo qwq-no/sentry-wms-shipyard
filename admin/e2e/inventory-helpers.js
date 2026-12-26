@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-// Shared API fixtures for the retained Bins occupancy spec. Setup/read-back
-// still goes through the public HTTP API (api.js); the old inventory page
-// helpers were removed with that retired page in F158.
+// Shared zone/bin fixture for the retained Bins base-data spec. Setup still
+// goes through the public /admin API (api.js); no ticket or inventory helper.
 export const WAREHOUSE_ID = 1;
 export const VIEWPORT = { width: 1440, height: 900 };
 
@@ -49,33 +48,4 @@ export async function createZoneWithBins(api, prefix, binCount = 1) {
     bins.push(bin);
   }
   return { zone, bins, zoneLabel: `${zoneCode} / ${zoneName}` };
-}
-
-export async function listInventoryTickets(api, params = {}) {
-  const query = new URLSearchParams({
-    warehouse_id: String(WAREHOUSE_ID),
-    limit: '200',
-    offset: '0',
-    ...params,
-  });
-  return requireOk(
-    await api.rawGet(`/shipyard/inventory/tickets?${query.toString()}`),
-    '读取库存票货',
-  );
-}
-
-export async function pickTicket(api, predicate, label) {
-  const data = await listInventoryTickets(api);
-  const ticket = (data.items || []).find(predicate);
-  if (!ticket) throw new Error(`没有可用的票货夹具：${label}`);
-  return ticket;
-}
-
-export async function moveTicketViaApi(api, ticketId, binId, reason, temporary) {
-  const body = { bin_id: binId, reason };
-  if (temporary !== undefined) body.temporary = temporary;
-  return requireOk(
-    await api.rawJson('POST', `/shipyard/inventory/tickets/${ticketId}/move`, body),
-    'API 改派票货',
-  );
 }

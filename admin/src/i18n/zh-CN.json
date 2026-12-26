@@ -1442,34 +1442,9 @@
       "colPickSeq": "拣货顺序",
       "colActive": "活跃"
     },
-    "occupancy": {
-      "ticketCount": "票货数",
-      "palletCount": "托盘数",
-      "onHand": "在库数量",
-      "loading": "船厂占用加载中…",
-      "loadFailed": "船厂占用加载失败 → 点「重试」；列表仍可继续管理。",
-      "forbidden": "当前账号没有查看船厂占用的权限 → 列表仍可管理；需要时联系管理员开通「库存」页面权限。",
-      "retry": "重试"
-    },
     "detail": {
       "code": "编码",
-      "title": "库位 {{code}}",
-      "loading": "正在读取船厂占用…",
-      "loadFailed": "船厂占用读取失败 → 点「重试」；不会显示旧 SKU 库存。",
-      "forbidden": "当前账号没有查看船厂占用的权限 → 联系管理员开通「库存」页面权限。",
-      "locationPath": "位置",
-      "mappedShips": "定置船号",
-      "noMappedShips": "未定置",
-      "occupancyTitle": "当前占用票货",
-      "emptyTickets": "该库位暂无占用票货 → 请选择其他库位查看。",
-      "columns": {
-        "ticketNo": "票号",
-        "shipNo": "船号",
-        "material": "物料",
-        "quantity": "在库数量",
-        "status": "状态",
-        "palletSuffixes": "托盘后缀"
-      }
+      "title": "库位 {{code}}"
     },
     "form": {
       "selectType": "选择类型",

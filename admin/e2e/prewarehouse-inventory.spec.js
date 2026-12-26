@@ -8,7 +8,7 @@ import {
   XLSX_MIME,
   buildInboundXlsx,
   uniqueTag,
-} from './inbound-helpers.js';
+} from './prewarehouse-fixtures.js';
 
 // F141 (F135/F136 regression): import a synthetic delivery-detail workbook
 // through the real admin modal, then verify the arrival list and its detail

@@ -6,9 +6,9 @@ import { test, expect } from '@playwright/test';
 import { ACCOUNTS, loginAs } from './fixtures.js';
 import { createApi } from './api.js';
 
-// B89 global login/navigation/permission coverage (A01, A04, A07, A09, A10).
-// F158 removed the old ticket-page-only UI checks; the surviving cases exercise
-// login, unauthorized APIs, i18n and the new pre-warehouse default landing.
+// B89/F161 global login/navigation/permission coverage (A01, A04, A07, A09,
+// A10). The surviving cases exercise login, retained pre-warehouse API
+// permission denials, i18n and the new pre-warehouse default landing.
 const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATE_DIR = process.env.E2E_STATE_DIR
   || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
@@ -27,33 +27,23 @@ async function loginFresh(page, role) {
   await loginAs(page, role);
 }
 
-function ticketSnapshots(items) {
-  return (items || [])
-    .map((row) => ({
-      ticket_id: row.ticket_id,
-      ticket_no: row.ticket_no,
-      status: row.status,
-      pallet_count: row.pallet_count,
-      tag_suffixes: row.tag_suffixes,
-      on_hand_quantity: row.on_hand_quantity,
-    }))
-    .sort((left, right) => left.ticket_id.localeCompare(right.ticket_id));
-}
-
 async function snapshotState(manager) {
-  const tickets = await manager.listTickets({});
-  const counts = await manager.rawGet(
-    '/shipyard/inventory/counts?warehouse_id=1&limit=200&offset=0',
+  const objects = await manager.rawGet(
+    '/shipyard/prewarehouse/in-stock-objects?warehouse_id=1&limit=200',
   );
-  const orders = await manager.rawGet(
-    '/shipyard/outbound/orders?warehouse_id=1&limit=200',
+  const locations = await manager.rawGet(
+    '/shipyard/prewarehouse/in-stock-locations?warehouse_id=1',
   );
-  expect(counts.status).toBe(200);
-  expect(orders.status).toBe(200);
+  const pools = await manager.rawGet(
+    '/shipyard/prewarehouse/pools?warehouse_id=1&limit=200',
+  );
+  expect(objects.status, objects.text).toBe(200);
+  expect(locations.status, locations.text).toBe(200);
+  expect(pools.status, pools.text).toBe(200);
   return {
-    tickets: ticketSnapshots(tickets.items),
-    counts: JSON.stringify(counts.body?.items || []),
-    orders: JSON.stringify(orders.body?.orders || []),
+    objects: objects.body,
+    locations: locations.body,
+    pools: pools.body,
   };
 }
 
@@ -108,80 +98,34 @@ const PAGE_DENIALS = {
     '/admin/users?per_page=10',
     '/admin/warehouses?per_page=10',
     '/admin/zones?warehouse_id=1&per_page=10',
-    '/shipyard/bindings?warehouse_id=1',
-    '/shipyard/zone-mappings?warehouse_id=1',
+    '/shipyard/prewarehouse/in-stock-objects?warehouse_id=1&limit=1',
   ],
   viewer: [
     '/admin/users?per_page=10',
     '/admin/warehouses?per_page=10',
     '/admin/zones?warehouse_id=1&per_page=10',
-    '/shipyard/bindings?warehouse_id=1',
-    '/shipyard/zone-mappings?warehouse_id=1',
   ],
   receiver: [
-    '/shipyard/inventory/tickets?warehouse_id=1',
-    '/shipyard/reports/receiving?warehouse_id=1',
-    '/shipyard/outbound/orders?warehouse_id=1',
     '/admin/users?per_page=10',
     '/admin/zones?warehouse_id=1&per_page=10',
-    '/shipyard/bindings?warehouse_id=1',
   ],
 };
+
+const WRITE_PROBES = [
+  {
+    path: '/shipyard/prewarehouse/imports',
+    data: {},
+  },
+];
 
 for (const role of ['outbound', 'viewer', 'receiver']) {
   test(`A07 ${role.toUpperCase()} 越权写接口与无权页面接口返回 403 且数据不变`, async () => {
     const manager = await createApi('manager');
     const actor = await createApi(role);
     try {
-      const list = await manager.listTickets({ status: 'IN_STOCK' });
-      const candidate = (list.items || []).find((row) => row.pallet_count > 0)
-        || (list.items || [])[0];
-      if (!candidate) throw new Error('没有可用的库存票货');
-      const ticketId = candidate.ticket_id;
       const before = await snapshotState(manager);
 
-      const writeProbes = {
-        outbound: [
-          {
-            path: `/shipyard/inventory/tickets/${ticketId}/move`,
-            data: { bin_id: 1, reason: 'A07 越权改派应被拒绝' },
-          },
-          {
-            path: '/shipyard/inventory/counts',
-            data: { warehouse_id: 1, zone_id: 1 },
-          },
-        ],
-        viewer: [
-          {
-            path: `/shipyard/inventory/tickets/${ticketId}/move`,
-            data: { bin_id: 1, reason: 'A07 越权改派应被拒绝' },
-          },
-          {
-            path: '/shipyard/inventory/counts',
-            data: { warehouse_id: 1, zone_id: 1 },
-          },
-          {
-            path: '/shipyard/inbound/manifests/preview',
-            data: {},
-          },
-        ],
-        receiver: [
-          {
-            path: `/shipyard/inventory/tickets/${ticketId}/move`,
-            data: { bin_id: 1, reason: 'A07 越权改派应被拒绝' },
-          },
-          {
-            path: '/shipyard/inventory/counts',
-            data: { warehouse_id: 1, zone_id: 1 },
-          },
-          {
-            path: '/shipyard/inbound/manifests/preview',
-            data: {},
-          },
-        ],
-      };
-
-      for (const probe of writeProbes[role]) {
+      for (const probe of WRITE_PROBES) {
         const response = await actor.rawPost(probe.path, probe.data);
         expect(
           response.status,

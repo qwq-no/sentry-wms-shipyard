@@ -379,36 +379,6 @@ a {
   border: 0;
 }
 
-/* Bins occupancy local load/error states (F96). */
-.bins-occupancy-alert,
-.bins-occupancy-loading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-}
-
-.bins-occupancy-alert {
-  border: 1px solid rgba(220, 80, 80, 0.45);
-  background: rgba(220, 80, 80, 0.08);
-}
-
-.bins-occupancy-loading {
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-}
-
-.bins-detail-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 /* ── Put-Away bin tiles ───────────────── */
 
 .putaway-grid {
