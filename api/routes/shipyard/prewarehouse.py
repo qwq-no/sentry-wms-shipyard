@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from uuid import UUID
 
-from flask import g, jsonify, request
+from flask import g, jsonify, request, send_file
 
 from middleware.auth_middleware import (
     check_warehouse_access,
@@ -16,6 +17,7 @@ from services.shipyard.errors import (
     PreWarehouseChecklistNotFoundError,
     PreWarehouseCountSessionNotFoundError,
     PreWarehouseDrawingCountSessionNotFoundError,
+    PreWarehouseDrawingLabelPhotoNotFoundError,
     PreWarehouseExceptionNotFoundError,
     PreWarehousePalletGroupNotFoundError,
     PreWarehousePoolNotFoundError,
@@ -39,6 +41,11 @@ from services.shipyard.prewarehouse_drawing_count_service import (
     list_prewarehouse_drawing_delivery_notes,
     open_prewarehouse_drawing_count_session,
     record_prewarehouse_drawing_count_registration,
+)
+from services.shipyard.prewarehouse_drawing_label_photo_service import (
+    get_prewarehouse_drawing_label_photo,
+    get_prewarehouse_drawing_label_photo_warehouse_id,
+    upload_prewarehouse_drawing_label_photo,
 )
 from services.shipyard.prewarehouse_in_stock_service import (
     get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
@@ -64,7 +71,14 @@ from services.shipyard.prewarehouse_service import (
     list_prewarehouse_storage_locations,
     record_prewarehouse_receipt,
 )
-from utils.uploads import UploadTooLargeError, read_upload_bytes, safe_upload_name
+from utils.uploads import (
+    UnsupportedImageError,
+    UploadTooLargeError,
+    detect_image_content_type,
+    ensure_decodable,
+    read_upload_bytes,
+    safe_upload_name,
+)
 
 from . import require_shipyard_roles, shipyard_bp
 
@@ -785,6 +799,88 @@ def get_prewarehouse_drawing_count_session_detail(session_id):
             "前置仓图号清点会话不存在"
         )
     return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/drawing-counting/sessions/<uuid:session_id>/label-photos"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def post_prewarehouse_drawing_label_photo(session_id):
+    session_id = str(session_id)
+    warehouse_id = get_prewarehouse_drawing_count_session_warehouse_id(
+        g.db, session_id=session_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseDrawingCountSessionNotFoundError(
+                "前置仓图号清点会话不存在"
+            )
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    if not (request.mimetype or "").startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传吊牌照片",
+            }
+        ), 415
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "file_required"}), 400
+    try:
+        content = read_upload_bytes(uploaded)
+        content_type = detect_image_content_type(content)
+        ensure_decodable(content, content_type)
+    except UploadTooLargeError as exc:
+        return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+    except UnsupportedImageError as exc:
+        return jsonify({"error": "unsupported_file_type", "message": str(exc)}), 415
+    payload = upload_prewarehouse_drawing_label_photo(
+        g.db,
+        session_id=session_id,
+        file_name=safe_upload_name(uploaded.filename, fallback="drawing-label"),
+        content_type=content_type,
+        content=content,
+        uploaded_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201
+
+
+@shipyard_bp.get("/prewarehouse/drawing-counting/label-photos/<uuid:photo_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_drawing_label_photo_file(photo_id):
+    photo_id = str(photo_id)
+    warehouse_id = get_prewarehouse_drawing_label_photo_warehouse_id(
+        g.db, photo_id=photo_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseDrawingLabelPhotoNotFoundError(
+                "前置仓图号组吊牌照片不存在"
+            )
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    photo = get_prewarehouse_drawing_label_photo(g.db, photo_id=photo_id)
+    if photo is None:
+        raise PreWarehouseDrawingLabelPhotoNotFoundError(
+            "前置仓图号组吊牌照片不存在"
+        )
+    return send_file(
+        BytesIO(photo["file_bytes"]),
+        mimetype=photo["content_type"],
+        as_attachment=True,
+        download_name=photo["file_name"],
+        max_age=0,
+    )
 
 
 @shipyard_bp.post(

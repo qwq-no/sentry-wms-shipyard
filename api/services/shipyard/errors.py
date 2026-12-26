@@ -132,6 +132,10 @@ class PreWarehouseDrawingCountRequestValidationError(ShipyardServiceError):
     status_code = 400
 
 
+class PreWarehouseDrawingLabelPhotoNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_drawing_label_photo_not_found"
+
+
 class PreWarehouseDrawingGroupNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_drawing_group_not_found"
 

@@ -17,6 +17,10 @@ from uuid import UUID
 
 from sqlalchemy import text
 
+from services.shipyard.prewarehouse_drawing_label_photo_service import (
+    list_prewarehouse_drawing_label_photos_for_record,
+)
+
 
 _IN_STOCK_ROWS_CTE = """
     WITH in_stock_rows AS (
@@ -729,6 +733,9 @@ def get_prewarehouse_in_stock_object(
             "actual_storage_location": row.actual_storage_location,
             "recorded_by": row.received_by,
             "recorded_at": _iso(row.received_at),
+            "label_photos": list_prewarehouse_drawing_label_photos_for_record(
+                db, record_id=str(row.record_id)
+            ),
         }
     return result
 

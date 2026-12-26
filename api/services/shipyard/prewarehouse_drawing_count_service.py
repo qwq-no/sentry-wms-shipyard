@@ -19,6 +19,7 @@ import unicodedata
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +30,11 @@ from constants import (
     ACTION_SHIPYARD_PREWAREHOUSE_DRAWING_COUNT_SESSION_OPENED,
 )
 from services.audit_service import write_audit_log
+from services.shipyard.prewarehouse_drawing_label_photo_service import (
+    bind_prewarehouse_drawing_label_photos,
+    list_prewarehouse_drawing_label_photos_for_session,
+    lock_prewarehouse_drawing_label_photos_for_registration,
+)
 from services.shipyard.errors import (
     PreWarehouseDeliveryNoteNotFoundError,
     PreWarehouseDrawingCountAlreadyRegisteredError,
@@ -54,6 +60,7 @@ _REGISTRATION_FIELDS = frozenset(
         "item_name",
         "actual_quantity",
         "actual_storage_location",
+        "label_photo_ids",
     }
 )
 _RECORD_UNIQUE_CONSTRAINTS = {
@@ -541,6 +548,15 @@ def _read_session_groups(
             group["drawing_no"] or group["item_name"] or "",
         )
     )
+    photos_by_record = list_prewarehouse_drawing_label_photos_for_session(
+        db, session_id=session_id
+    )
+    for group in result:
+        registration = group.get("registration")
+        if registration is not None:
+            registration["label_photos"] = photos_by_record.get(
+                registration["record_id"], []
+            )
     return result
 
 
@@ -725,7 +741,7 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
             _diagnostic(
                 "UNKNOWN_FIELD",
                 "登记请求只接受 group_kind、ship_no、drawing_no、item_name、"
-                "actual_quantity、actual_storage_location",
+                "actual_quantity、actual_storage_location、label_photo_ids",
                 field=field,
             )
         )
@@ -811,6 +827,53 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
         diagnostics=diagnostics,
     )
 
+    label_photo_ids: list[str] = []
+    raw_label_photo_ids = payload.get("label_photo_ids", [])
+    if not isinstance(raw_label_photo_ids, list):
+        diagnostics.append(
+            _diagnostic(
+                "INVALID_LABEL_PHOTO_IDS",
+                "label_photo_ids 必须是照片 id 数组",
+                field="label_photo_ids",
+            )
+        )
+    else:
+        seen_photo_ids: set[str] = set()
+        for index, raw_photo_id in enumerate(raw_label_photo_ids):
+            field = f"label_photo_ids[{index}]"
+            if not isinstance(raw_photo_id, str) or not raw_photo_id.strip():
+                diagnostics.append(
+                    _diagnostic(
+                        "INVALID_LABEL_PHOTO_ID",
+                        "label_photo_ids 中每项必须是 UUID 字符串",
+                        field=field,
+                    )
+                )
+                continue
+            try:
+                photo_id = str(UUID(raw_photo_id.strip()))
+            except (ValueError, AttributeError):
+                diagnostics.append(
+                    _diagnostic(
+                        "INVALID_LABEL_PHOTO_ID",
+                        "label_photo_ids 中每项必须是 UUID 字符串",
+                        field=field,
+                    )
+                )
+                continue
+            if photo_id in seen_photo_ids:
+                diagnostics.append(
+                    _diagnostic(
+                        "DUPLICATE_LABEL_PHOTO_ID",
+                        "同一张照片不能在登记中重复出现",
+                        field=field,
+                        photo_id=photo_id,
+                    )
+                )
+                continue
+            seen_photo_ids.add(photo_id)
+            label_photo_ids.append(photo_id)
+
     if diagnostics:
         raise PreWarehouseDrawingCountRegistrationValidationError(
             "图号清点登记数据校验失败，整条未写入",
@@ -827,6 +890,7 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
         "drawing_key": group_key,
         "actual_quantity": actual_quantity,
         "actual_storage_location": actual_storage_location,
+        "label_photo_ids": label_photo_ids,
     }
 
 
@@ -902,6 +966,7 @@ def record_prewarehouse_drawing_count_registration(
         group_key = normalized["drawing_key"]
         actual_quantity = normalized["actual_quantity"]
         location = normalized["actual_storage_location"]
+        label_photo_ids = normalized["label_photo_ids"]
 
         expected_rows = db.execute(
             text(
@@ -963,6 +1028,39 @@ def record_prewarehouse_drawing_count_registration(
                 drawing_key=group_key,
                 record_id=str(existing.record_id),
             )
+
+        if label_photo_ids:
+            _locked_photos, not_usable, already_bound = (
+                lock_prewarehouse_drawing_label_photos_for_registration(
+                    db,
+                    session_id=session_id,
+                    warehouse_id=int(session.warehouse_id),
+                    photo_ids=label_photo_ids,
+                )
+            )
+            photo_diagnostics = [
+                _diagnostic(
+                    "LABEL_PHOTO_NOT_USABLE",
+                    "照片不存在、不属于本会话或当前仓库",
+                    field="label_photo_ids",
+                    photo_id=photo_id,
+                )
+                for photo_id in not_usable
+            ]
+            photo_diagnostics.extend(
+                _diagnostic(
+                    "LABEL_PHOTO_ALREADY_BOUND",
+                    "照片已经绑定到另一条登记，不能挪走",
+                    field="label_photo_ids",
+                    photo_id=photo_id,
+                )
+                for photo_id in already_bound
+            )
+            if photo_diagnostics:
+                raise PreWarehouseDrawingCountRegistrationValidationError(
+                    "图号组清点登记中的吊牌照片不可用，整条未写入",
+                    {"diagnostics": photo_diagnostics},
+                )
 
         inserted = db.execute(
             text(
@@ -1037,6 +1135,15 @@ def record_prewarehouse_drawing_count_registration(
                 },
             )
 
+        if label_photo_ids:
+            bind_prewarehouse_drawing_label_photos(
+                db,
+                record_id=record_id,
+                session_id=session_id,
+                warehouse_id=int(session.warehouse_id),
+                photo_ids=label_photo_ids,
+            )
+
         write_audit_log(
             db,
             action_type=ACTION_SHIPYARD_PREWAREHOUSE_DRAWING_COUNT_REGISTERED,
@@ -1054,6 +1161,7 @@ def record_prewarehouse_drawing_count_registration(
                 "line_count": len(expected_rows),
                 "actual_quantity": _decimal_text(actual_quantity),
                 "actual_storage_location": location,
+                "label_photo_ids": label_photo_ids,
             },
         )
         detail = _read_session_detail(db, session_id=session_id)

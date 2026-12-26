@@ -33,8 +33,10 @@ MIGRATION_PATHS = [
     ROOT / "db" / "migrations" / "118_shipyard_prewarehouse_pools.sql",
     ROOT / "db" / "migrations" / "119_shipyard_prewarehouse_count.sql",
     ROOT / "db" / "migrations" / "120_shipyard_prewarehouse_drawing_count.sql",
+    ROOT / "db" / "migrations" / "121_shipyard_prewarehouse_drawing_label_photos.sql",
 ]
-MIGRATION_120 = MIGRATION_PATHS[-1]
+MIGRATION_120 = ROOT / "db" / "migrations" / "120_shipyard_prewarehouse_drawing_count.sql"
+MIGRATION_121 = MIGRATION_PATHS[-1]
 HEADERS = [
     "工程号（船号）",
     "托盘号",
@@ -505,6 +507,7 @@ def test_drawing_registration_one_total_full_snapshot_zero_close_and_idempotence
         "actual_storage_location",
         "recorded_by",
         "recorded_at",
+        "label_photos",
     }
     assert Decimal(registration["actual_quantity"]) == Decimal("12.5")
     assert registration["actual_storage_location"] == "B152-A-01"

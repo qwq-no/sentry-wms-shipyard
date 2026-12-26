@@ -175,6 +175,7 @@ def test_open_drawing_and_manual_groups_enter_stock_whole_immediately(client, au
         "actual_storage_location",
         "recorded_by",
         "recorded_at",
+        "label_photos",
     }
     assert detail["sources"] == obj["sources"]
     assert len(detail["items"]) == 4
