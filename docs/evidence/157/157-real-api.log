@@ -1,0 +1,5 @@
+IMPORT_RESULT {'accepted_row_count': 89, 'pallet_group_count': 10, 'item_count': 87, 'pool_count': 2, 'pool_line_count': 2, 'skipped_no_pallet': {'count': 0, 'rows': []}}
+ROW9 {'source_row_no': 9, 'pallet_description': '664/74分段铁舾件制作图（C）', 'drawing_no': '664MF101FM', 'change_order_no': 'H1407DRF-R0021   替换修改', 'item_name': '拦油扁铁(部件号：FB664-NROC-109W-S1)', 'listed_quantity': '1.0000'}
+COUNTS 10 87 2 89
+.
+1 passed in 7.11s

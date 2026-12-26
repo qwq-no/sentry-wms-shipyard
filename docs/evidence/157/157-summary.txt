@@ -1,0 +1,54 @@
+B157 前置仓交货明细逐行保真导入 — 证据摘要
+================================================
+
+一、修前红灯
+- 真实《上海富荣-前置仓12.22第二车交货明细(1).xlsx》Sheet1（18,300 B）旧解析器拒绝：
+  status=422 code=prewarehouse_import_rejected diagnostics=1。
+- 唯一诊断：CONFLICTING_PALLET_DESCRIPTION，row_no=9，托盘 664FF120121，
+  existing=664/74分段铁舾件制作图（B），value=664/74分段铁舾件制作图（C）。
+  见 157-before.txt。
+- B157 新增测试在实现前：5 failed in 9.73s（迁移 122 尚不存在；混描述 API 返回 422；
+  行级字段读取/回填用例失败；坏行/重复文件回归的合法导入也被旧冲突拒绝挡住）。
+  见 157-red.log（Authorization 已脱敏）。
+
+二、真实上海富荣样表（经公开导入 API，sentry_test，事务回滚）
+- 201；accepted_row_count=89，pallet_group_count=10，item_count=87，
+  pool_count=2，pool_line_count=2，skipped_no_pallet.count=0。
+- 落库：imports=1，pallet_groups=10，items=87，pool_lines=2；87 个托盘物资行
+  pallet_description 无 NULL。见 157-real-api.log。
+- 664FF120121 组（5 行）group.pallet_description=NULL（未拿 B 或 C 冒充全组）；
+  各行回读：
+    row2  描述 B，图号 664MF201FM，改单号 NULL
+    row3  描述 B，图号 664MF201FM，改单号 NULL
+    row4  描述 B，图号 664MF201FM，改单号 NULL
+    row9  描述 C，图号 664MF101FM，改单号 "H1407DRF-R0021   替换修改"
+    row10 描述 B，图号 664MF201FM，改单号 NULL
+- row9 item_name=拦油扁铁(部件号：FB664-NROC-109W-S1)，listed_quantity=1.0000；
+  该行描述、图号、改单号均未被 B 行覆盖，也未丢失。
+
+三、真实宝应两个 sheet 旧/新解析器对比（不写库）
+- Sheet1：old_new_equal=True；pallets=12，pallet_items=12，pools=17，pool_lines=26。
+- Sheet2：old_new_equal=True；pallets=37，pallet_items=38，pools=69，pool_lines=70。
+- 对比时仅从新解析结果的 item 中去除 B157 新增的行级描述字段；其余解析内容（含组级
+  pallet_description/storage_location 摘要）旧新完全一致。见 157-baoying.log。
+
+四、迁移 122 与回填冒烟（仅 sentry_test）
+- 在已有 121 的 sentry_test 上把 122 连跑两次：RUN 1 EXIT=0、RUN 2 EXIT=0，均 COMMIT；
+  第二次新增列已有则 NOTICE skip；列类型 character varying(500)，nullable=YES。
+  见 157-migration.log。
+- 回填冒烟：经公开 API 导入一行同组描述=旧组描述；把该行 pallet_description 置 NULL
+  （模拟旧行）；执行迁移 122 后回读为旧组描述（AFTER_MIGRATION ('旧组描述',)）。
+  见 157-backfill.log。
+
+五、实现后门禁（最终代码）
+- B157 专项：5 passed in 7.14s（157-targeted.log）
+- 全部前置仓测试（test_prewarehouse_*.py）：209 passed in 48.15s（157-related.log）
+- 船厂套件 tests/shipyard -q：586 passed in 139.68s（157-shipyard.log）
+- 后端全量 tests/ -q：3607 passed, 59 skipped, 11 warnings in 452.27s（157-full.log）
+  （基线 3602/59/11，新增 5 个通过用例；未新增 skip）
+- 改动 Python py_compile：exit=0（157-compile.log）
+- 证据中的 JWT/Bearer 扫描命中 0；未提交客户原始工作簿、数据库 dump 或临时脚本。
+
+六、边界
+- 未改前端、114–121 旧迁移、旧 receipt/照片/清点在库写入口、种子、依赖、STATUS/台账/任务书。
+- 未重启 API、未重建镜像、未推送、未对 sentry 应用 122、未调用真实 OCR。

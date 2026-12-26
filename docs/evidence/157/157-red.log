@@ -1,0 +1,274 @@
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+______ test_migration_122_is_repeatable_and_adds_nullable_row_description ______
+
+    def test_migration_122_is_repeatable_and_adds_nullable_row_description():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        try:
+            cursor = connection.cursor()
+            for _ in range(2):
+>               cursor.execute(MIGRATION_122.read_text(encoding="utf-8"))
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_import_row_fidelity.py:59: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.11/pathlib.py:1058: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/db/migrations/122_shipyard_prewarehouse_item_description.sql')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/db/migrations/122_shipyard_prewarehouse_item_description.sql'
+
+/usr/local/lib/python3.11/pathlib.py:1044: FileNotFoundError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+___ test_mixed_group_keeps_each_row_values_without_guessing_a_group_summary ____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+
+    def test_mixed_group_keeps_each_row_values_without_guessing_a_group_summary(
+        client, auth_headers
+    ):
+        rows = [
+            _row(
+                送货单号="DN-B157-MIX",
+                ship_no="H-B157",
+                托盘号="P-MIX",
+                托盘描述="描述-B",
+                图号="D-B157-B",
+                物资名称="物资-B",
+                改单号="改单-B",
+                存放位置="来源位-B",
+                到货数量=2,
+            ),
+            _row(
+                送货单号="DN-B157-MIX",
+                ship_no="H-B157",
+                托盘号="P-MIX",
+                托盘描述="描述-C",
+                图号="D-B157-C",
+                物资名称="物资-C",
+                改单号="改单-C",
+                存放位置="来源位-C",
+                到货数量=3,
+            ),
+            _row(
+                送货单号="DN-B157-MIX",
+                ship_no="H-B157",
+                托盘号="P-ONE",
+                托盘描述="唯一描述",
+                图号="D-B157-ONE",
+                物资名称="唯一物资",
+                改单号="唯一改单",
+                存放位置="唯一来源位",
+                到货数量=4,
+            ),
+        ]
+        content = drawing._xlsx(rows)
+        response = _post_xlsx(
+            client, auth_headers, content, filename="B157-mixed-description.xlsx"
+        )
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: {'diagnostics': [{'code': 'CONFLICTING_PALLET_DESCRIPTION', 'existing_value': '描述-B', 'field': 'pallet_description', '...error': 'prewarehouse_import_rejected', 'message': '交货明细存在无法导入的行，整批未写入', 'skipped_no_pallet': {'count': 0, 'rows': []}}
+E       assert 422 == 201
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/shipyard/test_prewarehouse_import_row_fidelity.py:117: AssertionError
+_______ test_b152_snapshot_and_in_stock_detail_use_each_row_description ________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+
+    def test_b152_snapshot_and_in_stock_detail_use_each_row_description(
+        client, auth_headers
+    ):
+>       drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                _row(
+                    送货单号="DN-B157-SNAP",
+                    ship_no="H-B157-SNAP",
+                    托盘号="P-SNAP",
+                    托盘描述="快照描述-B",
+                    图号="D-B157-SNAP",
+                    物资名称="快照物资-B",
+                    到货数量=2,
+                ),
+                _row(
+                    送货单号="DN-B157-SNAP",
+                    ship_no="H-B157-SNAP",
+                    托盘号="P-SNAP",
+                    托盘描述="快照描述-C",
+                    图号="D-B157-SNAP",
+                    物资名称="快照物资-C",
+                    到货数量=3,
+                ),
+            ],
+            filename="B157-snapshot-source.xlsx",
+        )
+
+tests/shipyard/test_prewarehouse_import_row_fidelity.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': 'Bearer <redacted>'}
+rows = [{'PO号': 'PO-B152', 'PO行号': '10', '供应商': '供应商-B152', '到货数量': 2, ...}, {'PO号': 'PO-B152', 'PO行号': '10', '供应商': '供应商-B152', '到货数量': 3, ...}]
+
+    def _import_rows(client, headers, rows, *, filename="B152-drawing-counting.xlsx", warehouse_id=1):
+        response = client.post(
+            IMPORT_URL,
+            data={"warehouse_id": str(warehouse_id), "file": (BytesIO(_xlsx(rows)), filename)},
+            headers=headers,
+            content_type="multipart/form-data",
+        )
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: {'diagnostics': [{'code': 'CONFLICTING_PALLET_DESCRIPTION', 'existing_value': '快照描述-B', 'field': 'pallet_description',...error': 'prewarehouse_import_rejected', 'message': '交货明细存在无法导入的行，整批未写入', 'skipped_no_pallet': {'count': 0, 'rows': []}}
+E       assert 422 == 201
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:137: AssertionError
+_____ test_legacy_row_without_description_can_fall_back_to_its_group_value _____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+
+    def test_legacy_row_without_description_can_fall_back_to_its_group_value(
+        client, auth_headers
+    ):
+        imported = drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                _row(
+                    送货单号="DN-B157-LEG",
+                    ship_no="H-B157-LEG",
+                    托盘号="P-LEG",
+                    托盘描述="旧组描述",
+                    图号="D-B157-LEG",
+                    物资名称="旧物资",
+                    存放位置="旧来源位",
+                    到货数量=1,
+                )
+            ],
+            filename="B157-legacy-fallback.xlsx",
+        )
+>       drawing._sql_exec(
+            """
+            UPDATE shipyard_prewarehouse_items
+               SET pallet_description = NULL
+             WHERE import_id = %s
+            """,
+            (imported["import_id"],),
+        )
+
+tests/shipyard/test_prewarehouse_import_row_fidelity.py:261: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sql = '\n        UPDATE shipyard_prewarehouse_items\n           SET pallet_description = NULL\n         WHERE import_id = %s\n        '
+params = ('93c01896-1324-4539-aee7-9e69a008433c',)
+
+    def _sql_exec(sql, params=None):
+        connection = get_raw_connection()
+        cursor = connection.cursor()
+>       cursor.execute(sql, params)
+E       psycopg2.errors.UndefinedColumn: column "pallet_description" of relation "shipyard_prewarehouse_items" does not exist
+E       LINE 3:            SET pallet_description = NULL
+E                              ^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:158: UndefinedColumn
+________ test_bad_row_and_duplicate_file_still_reject_the_whole_import _________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+
+    def test_bad_row_and_duplicate_file_still_reject_the_whole_import(
+        client, auth_headers
+    ):
+        bad_content = drawing._xlsx(
+            [
+                _row(
+                    送货单号="DN-B157-BAD",
+                    船_no="unused",
+                    ship_no="H-B157-BAD",
+                    托盘号="P-BAD",
+                    托盘描述="描述-B",
+                    图号="D-B157-BAD",
+                    物资名称="合法物资",
+                    到货数量=1,
+                ),
+                _row(
+                    送货单号="DN-B157-BAD",
+                    ship_no="H-B157-BAD",
+                    托盘号="P-BAD",
+                    托盘描述="描述-C",
+                    图号="D-B157-BAD-C",
+                    物资名称=None,
+                    到货数量=2,
+                ),
+            ]
+        )
+        rejected = _post_xlsx(client, auth_headers, bad_content, filename="B157-bad.xlsx")
+        assert rejected.status_code == 422, rejected.get_json()
+        rejected_body = rejected.get_json()
+        assert rejected_body["error"] == "prewarehouse_import_rejected"
+        assert any(
+            item["code"] == "MISSING_ITEM_NAME"
+            for item in rejected_body["diagnostics"]
+        )
+        assert drawing._count("shipyard_prewarehouse_imports") == 0
+        assert drawing._count("shipyard_prewarehouse_pallet_groups") == 0
+        assert drawing._count("shipyard_prewarehouse_items") == 0
+    
+        valid_content = drawing._xlsx(
+            [
+                _row(
+                    送货单号="DN-B157-DUP",
+                    ship_no="H-B157-DUP",
+                    托盘号="P-DUP",
+                    托盘描述="描述-B",
+                    图号="D-B157-DUP-B",
+                    物资名称="重复物资-B",
+                    到货数量=1,
+                ),
+                _row(
+                    送货单号="DN-B157-DUP",
+                    ship_no="H-B157-DUP",
+                    托盘号="P-DUP",
+                    托盘描述="描述-C",
+                    图号="D-B157-DUP-C",
+                    物资名称="重复物资-C",
+                    到货数量=2,
+                ),
+            ]
+        )
+        first = _post_xlsx(client, auth_headers, valid_content, filename="B157-dup.xlsx")
+>       assert first.status_code == 201, first.get_json()
+E       AssertionError: {'diagnostics': [{'code': 'CONFLICTING_PALLET_DESCRIPTION', 'existing_value': '描述-B', 'field': 'pallet_description', '...error': 'prewarehouse_import_rejected', 'message': '交货明细存在无法导入的行，整批未写入', 'skipped_no_pallet': {'count': 0, 'rows': []}}
+E       assert 422 == 201
+E        +  where 422 = <WrapperTestResponse streamed [422 UNPROCESSABLE ENTITY]>.status_code
+
+tests/shipyard/test_prewarehouse_import_row_fidelity.py:350: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_import_row_fidelity.py::test_migration_122_is_repeatable_and_adds_nullable_row_description
+FAILED tests/shipyard/test_prewarehouse_import_row_fidelity.py::test_mixed_group_keeps_each_row_values_without_guessing_a_group_summary
+FAILED tests/shipyard/test_prewarehouse_import_row_fidelity.py::test_b152_snapshot_and_in_stock_detail_use_each_row_description
+FAILED tests/shipyard/test_prewarehouse_import_row_fidelity.py::test_legacy_row_without_description_can_fall_back_to_its_group_value
+FAILED tests/shipyard/test_prewarehouse_import_row_fidelity.py::test_bad_row_and_duplicate_file_still_reject_the_whole_import
+5 failed in 9.73s

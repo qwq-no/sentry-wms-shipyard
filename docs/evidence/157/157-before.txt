@@ -1,0 +1,3 @@
+bytes 18300
+status 422 code prewarehouse_import_rejected diagnostics 1
+CONFLICTING_PALLET_DESCRIPTION 9 664FF120121 pallet_description '664/74分段铁舾件制作图（B）' '664/74分段铁舾件制作图（C）'
