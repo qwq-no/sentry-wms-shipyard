@@ -1,0 +1,21 @@
+M159 计划独立验收（2026-12-26）
+
+提交：起点 b4a6780 → 代码 fc68905 → 证据 863ea93（本地，未推送）。
+范围：仅 miniprogram/** 与 docs/evidence/159/**；无后端/迁移/管理端改动。
+
+独立复跑（miniprogram 目录）：
+- node --test tests → 102 tests / 102 pass / 0 fail / 0 skipped，exit 0（411.10ms）。
+- git 跟踪的 23 个 miniprogram JS 全部 node --check exit 0。
+- 9420 端口不可用（报告口径），未跑 E2E/真机。
+
+复核：
+- app.json 只剩 login/home/prewarehouse-count/prewarehouse-stock 四页；
+  旧 inbound-scan/inbound-scan-work/ticket-status/outbound/prewarehouse-receipt 的页面四件套已删除。
+- 首页仅保留“前置仓现场清点”“前置仓在库状态”两张卡，无票货状态、入库扫描登记、出库与装车；
+  旧 allowed_functions 不参与新卡判断，清点角色/inbound/仓库规则保留，无权限显示无作业提示。
+- 旧票货 helper、专用组件/测试与失效 E2E 已删；活动页面/helper 对旧路径/旧接口无请求，
+  新清点 prewarehouse-count 与只读在库 prewarehouse-stock 实现/测试未改语义，wx.scanCode/二维码无回归。
+- app.json 标题改“前置仓系统”，首页/登录页旧“船厂仓储/票货”可见文案已改；新页三件套齐全。
+
+结论：M159 通过验收。小程序用户可见旧票货入口已下线。仅剩后端旧票货 API/服务/旧表/造种需清理；
+管理端和小程序新前置仓三页仍可正常使用。E2E/真机继续受 9420 不可用限制。
