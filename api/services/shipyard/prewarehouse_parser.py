@@ -136,6 +136,7 @@ class PrewarehouseParseError(ValueError):
 class ParsedPreWarehouseItem:
     source_row_no: int
     drawing_no: str | None
+    pallet_description: str | None
     item_name: str
     unit: str | None
     weight_kg: Decimal | None
@@ -859,6 +860,7 @@ def _parse_business_rows(
         parsed_item = ParsedPreWarehouseItem(
             source_row_no=excel_row,
             drawing_no=drawing_no,
+            pallet_description=normalized["pallet_description"],
             item_name=item_name,
             unit=normalized["unit"],
             weight_kg=weight_kg,
@@ -888,32 +890,6 @@ def _parse_business_rows(
                 }
                 groups[group_key] = group
 
-            for field in ("pallet_description", "storage_location"):
-                value = normalized[field]
-                if value is None:
-                    continue
-                current = group[field]
-                if current is None:
-                    group[field] = value
-                elif current != value:
-                    diagnostics.append(
-                        {
-                            "code": (
-                                "CONFLICTING_PALLET_DESCRIPTION"
-                                if field == "pallet_description"
-                                else "CONFLICTING_STORAGE_LOCATION"
-                            ),
-                            "sheet_name": sheet_name,
-                            "row_no": excel_row,
-                            "ship_no": ship_no,
-                            "pallet_no": pallet_no,
-                            "field": field,
-                            "existing_value": current,
-                            "value": value,
-                            "message": "同一托盘组的该字段出现不同值",
-                        }
-                    )
-
             group["items"].append(parsed_item)
         else:
             specification = normalized["pallet_description"] or ""
@@ -939,6 +915,15 @@ def _parse_business_rows(
             diagnostics,
             details={"skipped_no_pallet": skipped_payload},
         )
+
+    for group in groups.values():
+        for field in ("pallet_description", "storage_location"):
+            values = [getattr(item, field) for item in group["items"]]
+            # The group columns are legacy summaries only. A single repeated
+            # value can be summarised; a missing/different row value must leave
+            # the summary empty instead of promoting one row to the whole group.
+            if values and values[0] is not None and all(v == values[0] for v in values):
+                group[field] = values[0]
 
     pallets = tuple(
         ParsedPreWarehousePallet(

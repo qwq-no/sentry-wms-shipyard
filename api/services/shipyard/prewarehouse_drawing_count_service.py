@@ -85,7 +85,7 @@ WITH base_rows AS (
         NULL::uuid AS pool_id,
         g.ship_no,
         g.pallet_no,
-        g.pallet_description,
+        COALESCE(i.pallet_description, g.pallet_description) AS pallet_description,
         i.drawing_no AS raw_drawing_no,
         btrim(i.drawing_no) AS drawing_trimmed,
         btrim(i.item_name) AS item_name,

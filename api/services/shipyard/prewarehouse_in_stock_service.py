@@ -117,7 +117,7 @@ _IN_STOCK_ROWS_CTE = """
             NULL::uuid AS line_pool_id,
             i.source_row_no,
             g.pallet_no::text AS line_pallet_no,
-            NULL::text AS pallet_description,
+            COALESCE(i.pallet_description, g.pallet_description)::text AS pallet_description,
             i.drawing_no::text AS drawing_no,
             i.item_name::text AS item_name,
             i.unit::text AS unit,

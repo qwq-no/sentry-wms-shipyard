@@ -30,6 +30,7 @@ MIGRATION_PATHS = (
     ROOT / "db" / "migrations" / "116_shipyard_prewarehouse_actual_location.sql",
     ROOT / "db" / "migrations" / "117_shipyard_prewarehouse_exceptions.sql",
     MIGRATION_PATH,
+    ROOT / "db" / "migrations" / "122_shipyard_prewarehouse_item_description.sql",
 )
 HEADERS = [
     "工程号（船号）",

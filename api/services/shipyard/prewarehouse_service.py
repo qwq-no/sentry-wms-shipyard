@@ -554,14 +554,14 @@ def import_prewarehouse_workbook(
                         """
                         INSERT INTO shipyard_prewarehouse_items
                             (group_id, import_id, source_row_no, drawing_no,
-                             item_name, unit, weight_kg, listed_quantity,
-                             delivery_note_no, po_no, po_line_no,
+                             pallet_description, item_name, unit, weight_kg,
+                             listed_quantity, delivery_note_no, po_no, po_line_no,
                              change_order_no, supplier, receipt_date,
                              storage_location, remark, raw_data)
                         VALUES
                             (:group_id, :import_id, :source_row_no, :drawing_no,
-                             :item_name, :unit, :weight_kg, :listed_quantity,
-                             :delivery_note_no, :po_no, :po_line_no,
+                             :pallet_description, :item_name, :unit, :weight_kg,
+                             :listed_quantity, :delivery_note_no, :po_no, :po_line_no,
                              :change_order_no, :supplier, :receipt_date,
                              :storage_location, :remark, :raw_data)
                         """
@@ -571,6 +571,7 @@ def import_prewarehouse_workbook(
                         "import_id": import_id,
                         "source_row_no": item.source_row_no,
                         "drawing_no": item.drawing_no,
+                        "pallet_description": item.pallet_description,
                         "item_name": item.item_name,
                         "unit": item.unit,
                         "weight_kg": item.weight_kg,
@@ -902,7 +903,7 @@ def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:
         text(
             """
             SELECT item_id, group_id, import_id, source_row_no, drawing_no,
-                   item_name, unit, weight_kg, listed_quantity,
+                   pallet_description, item_name, unit, weight_kg, listed_quantity,
                    actual_quantity, outbound_quantity, inventory_quantity,
                    delivery_note_no, po_no, po_line_no, change_order_no,
                    supplier, receipt_date, storage_location, remark,
@@ -932,6 +933,7 @@ def get_prewarehouse_pallet_group(db, *, group_id: str) -> dict[str, Any]:
             "import_id": str(item.import_id),
             "source_row_no": item.source_row_no,
             "drawing_no": item.drawing_no,
+            "pallet_description": item.pallet_description,
             "item_name": item.item_name,
             "unit": item.unit,
             "weight_kg": _decimal_text(item.weight_kg),

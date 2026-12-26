@@ -34,9 +34,10 @@ MIGRATION_PATHS = [
     ROOT / "db" / "migrations" / "119_shipyard_prewarehouse_count.sql",
     ROOT / "db" / "migrations" / "120_shipyard_prewarehouse_drawing_count.sql",
     ROOT / "db" / "migrations" / "121_shipyard_prewarehouse_drawing_label_photos.sql",
+    ROOT / "db" / "migrations" / "122_shipyard_prewarehouse_item_description.sql",
 ]
 MIGRATION_120 = ROOT / "db" / "migrations" / "120_shipyard_prewarehouse_drawing_count.sql"
-MIGRATION_121 = MIGRATION_PATHS[-1]
+MIGRATION_121 = ROOT / "db" / "migrations" / "121_shipyard_prewarehouse_drawing_label_photos.sql"
 HEADERS = [
     "工程号（船号）",
     "托盘号",

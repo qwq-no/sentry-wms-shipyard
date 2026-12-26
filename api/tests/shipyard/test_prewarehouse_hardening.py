@@ -48,6 +48,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "118_shipyard_prewarehouse_pools.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "122_shipyard_prewarehouse_item_description.sql",
 )
 BASE_HEADERS = ["工程号（船号）", "托盘号", "物资名称", "到货数量"]
 

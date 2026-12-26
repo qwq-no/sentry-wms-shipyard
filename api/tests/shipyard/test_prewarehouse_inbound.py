@@ -40,6 +40,10 @@ MIGRATION_PATHS = (
     / "db"
     / "migrations"
     / "118_shipyard_prewarehouse_pools.sql",
+    Path(__file__).resolve().parents[3]
+    / "db"
+    / "migrations"
+    / "122_shipyard_prewarehouse_item_description.sql",
 )
 
 HEADERS = [
