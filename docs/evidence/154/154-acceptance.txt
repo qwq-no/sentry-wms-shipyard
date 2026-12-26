@@ -1,0 +1,26 @@
+B154 计划独立验收（2026-12-26）
+
+提交：起点 11bb319 → 代码 82331f7 → 证据 5a31f64（本地，未推送）。
+范围：独立吊牌照片表（迁移 121）、上传/OCR 候选、可选登记绑定、B152/B153 详情元数据、鉴权原图读取；0 前端、0 自动登记。
+
+独立复跑（sentry-api 容器，TEST_DATABASE_URL 指向 sentry_test）：
+- python -m pytest tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py -q
+  → 8 passed in 12.96s，exit 0。
+- python -m pytest tests/ -q
+  → 3602 passed, 59 skipped, 11 warnings in 482.90s，exit 0。
+
+复核实现：
+- 上传 multipart 照片按原始字节落新表，SHA-256 取原字节；不裁剪/不重编码；先提交原图和会话归属，再 OCR；
+  OCR 不可用/无字段仍保留照片（201 + FAILED/UNREADABLE），不阻断手工登记。
+- OCR 只映射印刷图号的候选字段，无二维码解码、无 QR 内容参与匹配或拒绝；识别不自动写 records/lines。
+- 登记可选 label_photo_ids 多张，必须同一会话/仓库且未绑定别 record；与登记头/快照/审计同事务，
+  失败整体回滚；registration.label_photos 在 B152 会话及 B153 在库详情给出，列表无逐行 actual 规则未变。
+- 原图读取路由需登录+inbound+仓范围，返回 image/png|jpeg|webp 原始 bytes；JSON 不带 file_bytes。
+  独立新表未复用带 ticket/outbound 归属的 shipyard_photos。报告偏差不改变口径，接受。
+
+验收后操作：
+- 迁移 121 在本地 sentry 连续执行两次成功；重启 sentry-api 后 Docker healthy、/api/health 200、
+  新 label-photos 路由未登录 401。本地 10 张旧前置仓表、3 张图号清点表、1 张新照片表均 0 行。
+
+结论：B154 通过验收。原图留证与印刷图号候选的后端已可用；小程序拍照入口、管理端看图和
+图号组页面切换仍待后续前端任务；旧 B151 继续不验收。
