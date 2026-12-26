@@ -130,7 +130,8 @@ test('the home template gates each card and replaces the legacy receipt entry wi
   assert.ok(template.includes('countPermissionError'));
   assert.ok(template.includes('retryPrewarehouseCountPermission'));
   assert.ok(template.includes('前置仓现场清点'));
-  assert.ok(template.includes('PREWAREHOUSE · COUNTING'));
+  assert.ok(template.includes('PREWAREHOUSE · DRAWING COUNTING'));
+  assert.ok(template.includes('按图号组拍吊牌清点，登记组级实收数量与实际库位'));
   assert.ok(template.includes('前置仓在库状态'));
   assert.ok(template.includes('当前账号暂无现场作业权限，请联系主管分配权限。'));
   assert.equal(template.includes('canPrewarehouseReceipt'), false);

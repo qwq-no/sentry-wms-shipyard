@@ -41,12 +41,12 @@
       <view class="work-arrow">→</view>
     </view>
     <view class="work-card count-card count-permission-card" wx:if="{{countPermissionLoading}}">
-      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
+      <view class="work-kicker">PREWAREHOUSE · DRAWING COUNTING</view>
       <view class="work-title">前置仓现场清点</view>
       <view class="work-desc">正在确认当前账号的清点权限…</view>
     </view>
     <view class="work-card count-card count-permission-card" wx:elif="{{countPermissionError}}">
-      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
+      <view class="work-kicker">PREWAREHOUSE · DRAWING COUNTING</view>
       <view class="work-title">前置仓现场清点</view>
       <view class="work-desc">{{countPermissionError}}</view>
       <view
@@ -56,9 +56,9 @@
       >重新确认权限 →</view>
     </view>
     <view class="work-card count-card" wx:elif="{{canPrewarehouseCount}}" bindtap="openPrewarehouseCount">
-      <view class="work-kicker">PREWAREHOUSE · COUNTING</view>
+      <view class="work-kicker">PREWAREHOUSE · DRAWING COUNTING</view>
       <view class="work-title">前置仓现场清点</view>
-      <view class="work-desc">按送货单清点物资，填写实际数量与实际库位后登记</view>
+      <view class="work-desc">按图号组拍吊牌清点，登记组级实收数量与实际库位</view>
       <view class="work-arrow">→</view>
     </view>
     <view class="work-card stock-card" wx:if="{{canPrewarehouseStock}}" bindtap="openPrewarehouseStock">

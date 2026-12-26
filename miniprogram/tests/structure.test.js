@@ -87,6 +87,23 @@ test('formal-outbound pages use camera capture only', () => {
   assert.ok(source.includes('chooseMedia'), page);
 });
 
+test('prewarehouse counting uses drawing-counting B154 photo capture without old-domain entry points', () => {
+  const page = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.js'), 'utf8');
+  const template = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.wxml'), 'utf8');
+  const helper = fs.readFileSync(path.join(root, 'utils/prewarehouse-count.js'), 'utf8');
+  const sources = `${page}\n${template}\n${helper}`;
+  assert.ok(page.includes('wx.chooseMedia'));
+  assert.ok(page.includes('upload({'));
+  assert.ok(template.includes('拍照识图号/扫吊牌'));
+  assert.ok(template.includes('实收数量（组级必填，可填 0）'));
+  assert.ok(template.includes('标记清点完毕'));
+  assert.ok(helper.includes('/shipyard/prewarehouse/drawing-counting'));
+  assert.ok(helper.includes('matchDrawingGroups'));
+  assert.equal(sources.includes('wx.scanCode'), false);
+  assert.equal(sources.includes('/prewarehouse/counting'), false);
+  assert.equal(sources.includes('object_type'), false);
+});
+
 test('the shared input keeps a fixed height without a line-height override', () => {
   const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
   const match = css.match(/\.input\s*\{([^}]*)\}/);

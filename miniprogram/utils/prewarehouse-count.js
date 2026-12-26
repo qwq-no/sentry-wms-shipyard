@@ -2,29 +2,37 @@ const { formatBeijing } = require('./time');
 const { formatQuantity } = require('./quantity');
 
 const COUNT_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'RECEIVER'];
-const DELIVERY_NOTES_PATH = '/shipyard/prewarehouse/counting/delivery-notes';
-const SESSIONS_PATH = '/shipyard/prewarehouse/counting/sessions';
+const DRAWING_COUNTING_BASE = '/shipyard/prewarehouse/drawing-counting';
+const DELIVERY_NOTES_PATH = `${DRAWING_COUNTING_BASE}/delivery-notes`;
+const SESSIONS_PATH = `${DRAWING_COUNTING_BASE}/sessions`;
 const QUANTITY_MAX_TEXT = '99999999999999.9999';
 const QUANTITY_MAX_INTEGER = '99999999999999';
 const QUANTITY_PATTERN = /^\+?(?:\d+(?:\.\d{0,4})?|\.\d{1,4})$/;
 const STATUS_LABELS = {
   NOT_STARTED: '未开始',
   OPEN: '登记中',
-  CLOSED: '已结束',
+  CLOSED: '已清点完毕',
+};
+const RECOGNITION_LABELS = {
+  OK: '已识别候选，请核对',
+  UNREADABLE: '未识别清楚，可手工输入图号',
+  FAILED: '识别暂不可用，可手工输入图号',
 };
 const DIAGNOSTIC_MESSAGES = {
   INVALID_REGISTRATION_BODY: '登记内容格式不正确',
-  INVALID_OBJECT_TYPE: '登记对象类型不正确',
-  INVALID_OBJECT_ID: '登记对象标识不正确',
-  INVALID_ACTUAL_STORAGE_LOCATION: '实际库位不符合要求',
-  INVALID_LINES: '登记物资行不能为空',
-  INVALID_LINE: '登记物资行格式不正确',
-  INVALID_LINE_ID: '物资行标识不正确',
-  DUPLICATE_LINE_ID: '同一物资行重复出现',
-  INVALID_ACTUAL_QUANTITY: '实际数量须为不超过上限的非负数，最多 4 位小数',
-  OBJECT_NOT_IN_SESSION: '登记对象不属于当前送货单',
-  MISSING_LINE: '有物资行未填写',
-  UNEXPECTED_LINE: '包含不属于当前对象的物资行',
+  INVALID_GROUP_KIND: '登记组类型不正确',
+  INVALID_SHIP_NO: '船号不符合要求',
+  WRONG_KIND_FIELD: '登记对象身份字段不匹配',
+  INVALID_DRAWING_NO: '图号不符合要求',
+  INVALID_ITEM_NAME: '物资名称不符合要求',
+  INVALID_ACTUAL_QUANTITY: '实收数量须为不超过上限的非负数，最多 4 位小数',
+  INVALID_ACTUAL_STORAGE_LOCATION: '实际库位不能为空，最多 255 个字符',
+  INVALID_LABEL_PHOTO_IDS: '照片信息格式不正确',
+  INVALID_LABEL_PHOTO_ID: '存在无效的照片信息',
+  DUPLICATE_LABEL_PHOTO_ID: '同一张照片不能重复提交',
+  LABEL_PHOTO_NOT_USABLE: '有照片不属于当前会话或已失效，请重新拍摄上传',
+  LABEL_PHOTO_ALREADY_BOUND: '有照片已经绑定到其他登记，请重新拍摄上传',
+  UNKNOWN_FIELD: '登记内容包含多余字段',
 };
 
 function text(value) {
@@ -46,10 +54,25 @@ function countNumber(value) {
   return Number.isFinite(number) && number >= 0 ? number : 0;
 }
 
+function ocrText(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
+}
+
+function textList(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map(text).filter(Boolean);
+}
+
+function hasWarehouseId(value) {
+  const warehouseId = text(value);
+  return Boolean(warehouseId) && warehouseId !== '0';
+}
+
 function hasPrewarehouseCountAccess(session) {
   const user = session?.user;
-  const warehouseId = text(session?.warehouseId);
-  return Boolean(warehouseId)
+  return hasWarehouseId(session?.warehouseId)
     && Boolean(user)
     && COUNT_ROLES.includes(user.role)
     && Array.isArray(user.allowed_pages)
@@ -58,13 +81,13 @@ function hasPrewarehouseCountAccess(session) {
 
 function needsPrewarehouseCountPermission(session) {
   return Boolean(session)
-    && Boolean(text(session.warehouseId))
+    && hasWarehouseId(session.warehouseId)
     && Boolean(session.user)
     && !Array.isArray(session.user.allowed_pages);
 }
 
 function prewarehouseCountAccessError(session) {
-  if (!text(session?.warehouseId)) return '请先选择仓库';
+  if (!hasWarehouseId(session?.warehouseId)) return '请先选择仓库';
   if (!hasPrewarehouseCountAccess(session)) return '当前账号没有该作业权限';
   return '';
 }
@@ -79,6 +102,10 @@ function buildCreateSessionPath() {
 
 function buildSessionPath(sessionId) {
   return `${SESSIONS_PATH}/${encodeURIComponent(text(sessionId))}`;
+}
+
+function buildLabelPhotoPath(sessionId) {
+  return `${buildSessionPath(sessionId)}/label-photos`;
 }
 
 function buildRegistrationPath(sessionId) {
@@ -98,23 +125,19 @@ function statusClass(status) {
 function decorateDeliveryNote(note) {
   const raw = note || {};
   const status = text(raw.status) || 'NOT_STARTED';
-  const ships = Array.isArray(raw.ship_nos)
-    ? raw.ship_nos.map(text).filter(Boolean)
-    : [];
+  const ships = textList(raw.ship_nos);
   return {
     ...raw,
     status,
     status_label: STATUS_LABELS[status] || status,
     status_class: statusClass(status),
     ship_nos_text: ships.length ? ships.join('、') : '—',
-    pallet_registered: countNumber(raw.pallet_registered),
-    pallet_unregistered: countNumber(raw.pallet_unregistered),
-    pallet_total: countNumber(raw.pallet_total),
-    pool_registered: countNumber(raw.pool_registered),
-    pool_unregistered: countNumber(raw.pool_unregistered),
-    pool_total: countNumber(raw.pool_total),
-    line_registered: countNumber(raw.line_registered),
-    line_unregistered: countNumber(raw.line_unregistered),
+    drawing_total: countNumber(raw.drawing_total),
+    drawing_registered: countNumber(raw.drawing_registered),
+    drawing_unregistered: countNumber(raw.drawing_unregistered),
+    manual_total: countNumber(raw.manual_total),
+    manual_registered: countNumber(raw.manual_registered),
+    manual_unregistered: countNumber(raw.manual_unregistered),
     line_total: countNumber(raw.line_total),
     opened_by_text: text(raw.opened_by) || '—',
     opened_at_text: formatBeijing(raw.opened_at) || '—',
@@ -123,98 +146,147 @@ function decorateDeliveryNote(note) {
   };
 }
 
-function decorateCountSession(session) {
+function decorateSession(session) {
   const base = decorateDeliveryNote(session);
-  const status = base.status;
-  const palletUnregistered = base.pallet_unregistered;
-  const poolUnregistered = base.pool_unregistered;
-  const palletRegistered = base.pallet_registered;
-  const poolRegistered = base.pool_registered;
   return {
     ...base,
-    is_open: status === 'OPEN',
-    is_closed: status === 'CLOSED',
-    unregistered_total: palletUnregistered + poolUnregistered,
-    registered_total: palletRegistered + poolRegistered,
+    is_open: base.status === 'OPEN',
+    is_closed: base.status === 'CLOSED',
   };
 }
 
 function closeConfirmText(session) {
   const current = session || {};
-  return `当前还有未登记托盘 ${countNumber(current.pallet_unregistered)} 托、`
-    + `无托盘货池 ${countNumber(current.pool_unregistered)} 池、`
-    + `未登记行 ${countNumber(current.line_unregistered)} 行。`
-    + '结束后不能再登记，确认结束本次送货单清点吗？';
+  return '已登记数据已经实时在库；标记清点完毕只锁本单并作为齐套结算依据，'
+    + '之后不能再上传照片或登记，也不能重开。'
+    + `当前未登记图号组 ${countNumber(current.drawing_unregistered)} 组、`
+    + `无图号物资 ${countNumber(current.manual_unregistered)} 组。`
+    + '确认标记清点完毕吗？';
 }
 
 function decorateRegistration(registration) {
   const raw = registration || {};
+  const photos = (Array.isArray(raw.label_photos) ? raw.label_photos : []).map((photo) => ({
+    ...photo,
+    photo_id: text(photo?.photo_id),
+    file_name: text(photo?.file_name) || '吊牌照片',
+  }));
   return {
     ...raw,
     record_id: text(raw.record_id),
+    actual_quantity: quantityText(raw.actual_quantity),
+    actual_quantity_text: formatQuantity(raw.actual_quantity),
     actual_storage_location_text: text(raw.actual_storage_location) || '—',
     recorded_by_text: text(raw.recorded_by) || '—',
     recorded_at_text: formatBeijing(raw.recorded_at) || '—',
-    lines: (Array.isArray(raw.lines) ? raw.lines : []).map((line) => ({
-      ...line,
-      line_id: text(line.line_id),
-      actual_quantity: quantityText(line.actual_quantity),
-      actual_quantity_text: formatQuantity(line.actual_quantity),
-    })),
+    label_photos: photos,
+    photo_count: photos.length,
+    photo_summary_text: photos.length ? `${photos.length} 张` : '0 张',
   };
 }
 
-function decorateCountObject(object) {
-  const raw = object || {};
-  const objectType = text(raw.object_type) || 'PALLET_GROUP';
-  const objectId = text(raw.object_id);
-  const registered = raw.registered === true;
-  const registration = registered ? decorateRegistration(raw.registration) : null;
-  const actualByLine = new Map(
-    (registration?.lines || []).map((line) => [line.line_id, line]),
-  );
-  const lines = (Array.isArray(raw.lines) ? raw.lines : []).map((line) => {
-    const lineId = text(line.line_id);
-    const actual = actualByLine.get(lineId);
-    const actualQuantity = actual ? actual.actual_quantity : '';
-    return {
-      ...line,
-      line_id: lineId,
-      drawing_no_text: text(line.drawing_no) || '—',
-      item_name_text: text(line.item_name) || '—',
-      unit_text: text(line.unit) || '—',
-      listed_quantity_text: formatQuantity(line.listed_quantity),
-      actual_quantity: actualQuantity,
-      actual_quantity_text: actual ? formatQuantity(actual.actual_quantity) : '—',
-      error: '',
-    };
-  });
+function decorateLine(line) {
+  const raw = line || {};
   return {
     ...raw,
-    key: `${objectType}:${objectId}`,
-    object_type: objectType,
-    object_id: objectId,
-    object_type_label: objectType === 'POOL' ? '无托盘货池' : '托盘',
-    is_pool: objectType === 'POOL',
-    registered,
-    ship_no_text: text(raw.ship_no) || '—',
-    pallet_no_text: text(raw.pallet_no) || '无托盘',
+    line_id: text(raw.line_id),
+    pallet_no_text: text(raw.pallet_no) || '—',
     pallet_description_text: text(raw.pallet_description) || '—',
+    drawing_no_text: text(raw.drawing_no) || '—',
     item_name_text: text(raw.item_name) || '—',
-    specification_text: text(raw.specification) || '—',
-    item_count: countNumber(raw.item_count),
+    unit_text: text(raw.unit) || '—',
+    listed_quantity_text: formatQuantity(raw.listed_quantity),
+  };
+}
+
+function groupIdentity(group) {
+  const kind = text(group?.group_kind) === 'MANUAL' ? 'MANUAL' : 'DRAWING';
+  const ship = text(group?.ship_no);
+  const key = kind === 'MANUAL' ? text(group?.item_name) : text(group?.drawing_no);
+  return { kind, ship, key };
+}
+
+function decorateGroup(group) {
+  const raw = group || {};
+  const identity = groupIdentity(raw);
+  const kind = identity.kind;
+  const palletNos = textList(raw.pallet_nos);
+  const descriptions = textList(raw.pallet_descriptions);
+  const itemNames = textList(raw.item_names);
+  const lines = (Array.isArray(raw.lines) ? raw.lines : []).map(decorateLine);
+  const listedLineCount = Number(raw.line_count);
+  const registered = raw.registered === true;
+  const registration = registered && raw.registration
+    ? decorateRegistration(raw.registration)
+    : null;
+  return {
+    ...raw,
+    key: encodeURIComponent(JSON.stringify([kind, identity.ship, identity.key])),
+    group_kind: kind,
+    group_kind_label: kind === 'MANUAL' ? '无图号物资' : '图号组',
+    title_text: kind === 'MANUAL'
+      ? (text(raw.item_name) || '—')
+      : `图号 ${text(raw.drawing_no) || '—'}`,
+    ship_no_text: identity.ship || '—',
+    drawing_no_text: kind === 'DRAWING' ? (text(raw.drawing_no) || '—') : '—',
+    item_name_text: kind === 'MANUAL' ? (text(raw.item_name) || '—') : '—',
+    pallet_nos: palletNos,
+    pallet_nos_text: palletNos.length ? palletNos.join('、') : '无托盘号',
+    pallet_descriptions_text: descriptions.length ? descriptions.join('、') : '—',
+    item_names_text: itemNames.length ? itemNames.join('、') : '—',
+    line_count: Number.isFinite(listedLineCount) && listedLineCount >= 0
+      ? listedLineCount
+      : lines.length,
     listed_quantity_total_text: formatQuantity(raw.listed_quantity_total),
+    registered,
     registration,
     lines,
   };
 }
 
-function decorateCountPayload(payload) {
+function decorateSessionPayload(payload) {
   const source = payload || {};
+  const groups = (Array.isArray(source.groups) ? source.groups : [])
+    .filter((group) => ['DRAWING', 'MANUAL'].includes(text(group?.group_kind)))
+    .map(decorateGroup);
   return {
-    session: decorateCountSession(source.session || {}),
-    objects: (Array.isArray(source.objects) ? source.objects : [])
-      .map(decorateCountObject),
+    session: decorateSession(source.session || {}),
+    groups,
+    manualGroups: groups.filter((group) => group.group_kind === 'MANUAL'),
+  };
+}
+
+function decorateLabelPhotoUpload(payload) {
+  const source = payload || {};
+  const photo = source.photo || {};
+  const recognition = source.recognition && typeof source.recognition === 'object'
+    ? source.recognition
+    : {};
+  const rawFields = recognition.fields && typeof recognition.fields === 'object'
+    ? recognition.fields
+    : {};
+  const fields = {
+    drawing_no: ocrText(rawFields.drawing_no),
+    ship_no: ocrText(rawFields.ship_no),
+    pallet_no: ocrText(rawFields.pallet_no),
+    pallet_description: ocrText(rawFields.pallet_description),
+    label_quantity: ocrText(rawFields.label_quantity),
+  };
+  const rawStatus = text(recognition.status).toUpperCase();
+  const status = rawStatus || 'UNKNOWN';
+  const quantityPrefill = isValidActualQuantity(fields.label_quantity)
+    ? normalizeQuantity(fields.label_quantity)
+    : '';
+  return {
+    photo_id: text(photo.photo_id),
+    file_name: text(photo.file_name) || '吊牌照片',
+    content_type: text(photo.content_type),
+    created_at_text: formatBeijing(photo.created_at) || '—',
+    recognition_status: status,
+    recognition_label: RECOGNITION_LABELS[status] || '照片已上传，请核对识别候选',
+    fields,
+    drawing_no_candidate: fields.drawing_no,
+    quantity_prefill: quantityPrefill,
   };
 }
 
@@ -234,54 +306,72 @@ function isValidActualQuantity(value) {
   return true;
 }
 
-function validateRegistrationForm(lines, actualStorageLocation) {
+function validateRegistrationForm(form) {
+  const input = form || {};
   const errors = [];
-  const location = text(actualStorageLocation);
-  if (!location) {
+  const rawQuantity = quantityText(input.actualQuantity);
+  if (!rawQuantity) {
+    errors.push({ field: 'actual_quantity', message: '请填写实收数量' });
+  } else if (!isValidActualQuantity(rawQuantity)) {
     errors.push({
-      field: 'actual_storage_location',
-      message: '请填写实际库位',
+      field: 'actual_quantity',
+      message: `实收数量须为不超过 ${QUANTITY_MAX_TEXT} 的非负数，最多 4 位小数`,
     });
+  }
+  const location = text(input.actualStorageLocation);
+  if (!location) {
+    errors.push({ field: 'actual_storage_location', message: '请填写实际库位' });
   } else if (Array.from(location).length > 255) {
     errors.push({
       field: 'actual_storage_location',
       message: '实际库位最多 255 个字符',
     });
   }
-  const list = Array.isArray(lines) ? lines : [];
-  if (!list.length) {
-    errors.push({ field: 'lines', message: '该对象没有可登记的物资行' });
+  const photoIds = Array.isArray(input.labelPhotoIds)
+    ? input.labelPhotoIds.map(text).filter(Boolean)
+    : [];
+  if (!photoIds.length) {
+    errors.push({
+      field: 'label_photo_ids',
+      message: '请至少上传一张本组整张吊牌照片',
+    });
   }
-  list.forEach((line, index) => {
-    const raw = quantityText(line.actual_quantity);
-    if (!raw) {
-      errors.push({
-        field: 'actual_quantity',
-        index,
-        message: `第 ${index + 1} 行请填写实际数量`,
-      });
-    } else if (!isValidActualQuantity(raw)) {
-      errors.push({
-        field: 'actual_quantity',
-        index,
-        message: `第 ${index + 1} 行实际数量须为不超过 ${QUANTITY_MAX_TEXT} 的非负数，最多 4 位小数`,
-      });
-    }
-  });
   return { ok: errors.length === 0, errors };
 }
 
-function buildRegistrationPayload(object, actualStorageLocation) {
-  const source = object || {};
-  return {
-    object_type: source.object_type,
-    object_id: source.object_id,
-    actual_storage_location: text(actualStorageLocation),
-    lines: (Array.isArray(source.lines) ? source.lines : []).map((line) => ({
-      line_id: line.line_id,
-      actual_quantity: normalizeQuantity(line.actual_quantity),
-    })),
+function buildRegistrationPayload(group, form) {
+  const source = group || {};
+  const input = form || {};
+  const kind = text(source.group_kind) === 'MANUAL' ? 'MANUAL' : 'DRAWING';
+  const photoIds = Array.from(new Set(
+    (Array.isArray(input.labelPhotoIds) ? input.labelPhotoIds : [])
+      .map(text)
+      .filter(Boolean),
+  ));
+  const common = {
+    group_kind: kind,
+    ship_no: text(source.ship_no),
   };
+  if (kind === 'DRAWING') {
+    common.drawing_no = text(source.drawing_no);
+  } else {
+    common.item_name = text(source.item_name);
+  }
+  return {
+    ...common,
+    actual_quantity: normalizeQuantity(input.actualQuantity),
+    actual_storage_location: text(input.actualStorageLocation),
+    label_photo_ids: photoIds,
+  };
+}
+
+function matchDrawingGroups(groups, rawDrawingNo) {
+  const drawingNo = text(rawDrawingNo);
+  if (!drawingNo) return [];
+  return (Array.isArray(groups) ? groups : []).filter((group) => (
+    text(group?.group_kind) === 'DRAWING'
+    && text(group?.drawing_no) === drawingNo
+  ));
 }
 
 function errorCode(error) {
@@ -300,11 +390,11 @@ function errorStatus(error) {
 }
 
 function isAlreadyRegisteredError(error) {
-  return errorCode(error) === 'prewarehouse_count_already_registered';
+  return errorCode(error) === 'prewarehouse_drawing_count_already_registered';
 }
 
 function isSessionClosedError(error) {
-  return errorCode(error) === 'prewarehouse_count_session_closed';
+  return errorCode(error) === 'prewarehouse_drawing_count_session_closed';
 }
 
 function isCountConflictError(error) {
@@ -328,27 +418,31 @@ function diagnosticText(diagnostics) {
 function describeCountError(error, fallback = '操作失败，请稍后重试') {
   const code = errorCode(error);
   const status = errorStatus(error);
-  if (code === 'prewarehouse_count_already_registered') {
-    return '该对象已登记，不能重复登记';
+  if (code === 'prewarehouse_drawing_count_already_registered') {
+    return '该图号组已登记，不能重复登记或修改';
   }
-  if (code === 'prewarehouse_count_session_closed') {
-    return '该送货单清点已结束，不能继续登记或重新打开';
+  if (code === 'prewarehouse_drawing_count_session_closed') {
+    return '该送货单已标记清点完毕，只能查看不能继续操作';
   }
-  if (code === 'prewarehouse_delivery_note_not_found') {
-    return '该送货单已不存在，请刷新清单后重试';
-  }
-  if (code === 'prewarehouse_count_session_not_found') {
+  if (code === 'prewarehouse_drawing_count_session_not_found') {
     return '清点会话不存在，请返回清单刷新后重试';
   }
-  if (code === 'prewarehouse_count_registration_invalid') {
+  if (code === 'prewarehouse_drawing_count_registration_invalid') {
     const details = diagnosticText(error?.response?.data?.diagnostics);
     return details
       ? `登记数据未通过校验：${details}`
-      : '登记数据未通过校验，请核对全部实际数量和实际库位后重新提交';
+      : '登记数据未通过校验，请核对实收数量、实际库位和照片后重新提交';
   }
-  if (code === 'prewarehouse_count_request_invalid') {
+  if (code === 'prewarehouse_drawing_count_request_invalid') {
     return '请求内容无效，请返回清单后重试';
   }
+  if (code === 'file_too_large' || status === 413) {
+    return '吊牌照片过大，请重新拍摄后上传';
+  }
+  if (code === 'unsupported_file_type' || status === 415) {
+    return '照片格式不受支持，请重新拍摄后上传';
+  }
+  if (code === 'file_required') return '未选择吊牌照片';
   if (code === 'role_forbidden' || status === 403) {
     return '当前账号没有该仓库的清点权限';
   }
@@ -363,107 +457,33 @@ function describeCountError(error, fallback = '操作失败，请稍后重试') 
   return fallback;
 }
 
-function matchesObjectKeyword(object, keyword) {
-  const query = text(keyword).toLowerCase();
-  if (!query) return true;
-  const raw = object || {};
-  const parts = [
-    raw.ship_no,
-    raw.pallet_no,
-    raw.item_name,
-    raw.specification,
-  ];
-  for (const line of Array.isArray(raw.lines) ? raw.lines : []) {
-    parts.push(line.item_name, line.drawing_no);
-  }
-  return parts
-    .map((part) => text(part).toLowerCase())
-    .join(' ')
-    .includes(query);
-}
-
-function filterObjectsByKeyword(objects, keyword) {
-  const list = Array.isArray(objects) ? objects : [];
-  return list.filter((object) => matchesObjectKeyword(object, keyword));
-}
-
-function visibleObjectsForTab(objects, activeTab, keyword) {
-  const registered = activeTab === 'registered';
-  const tabObjects = (Array.isArray(objects) ? objects : [])
-    .filter((object) => Boolean(object.registered) === registered);
-  return filterObjectsByKeyword(tabObjects, keyword);
-}
-
-function groupVisibleObjects(objects) {
-  const palletObjects = [];
-  const poolObjects = [];
-  for (const object of Array.isArray(objects) ? objects : []) {
-    if (object.is_pool || object.object_type === 'POOL') {
-      poolObjects.push(object);
-    } else {
-      palletObjects.push(object);
-    }
-  }
-  return { palletObjects, poolObjects };
-}
-
-function exactPalletMatches(objects, rawPalletNo) {
-  const palletNo = text(rawPalletNo);
-  if (!palletNo) return [];
-  return (Array.isArray(objects) ? objects : [])
-    .filter((object) => text(object.pallet_no) === palletNo);
-}
-
-function mergeDraftIntoObject(freshObject, draftObject) {
-  if (!freshObject || !draftObject || freshObject.registered) return freshObject;
-  const draftByLine = new Map(
-    (Array.isArray(draftObject.lines) ? draftObject.lines : [])
-      .map((line) => [line.line_id, line]),
-  );
-  return {
-    ...freshObject,
-    lines: (Array.isArray(freshObject.lines) ? freshObject.lines : [])
-      .map((line) => {
-        const draft = draftByLine.get(line.line_id);
-        return draft
-          ? {
-            ...line,
-            actual_quantity: draft.actual_quantity || '',
-            error: draft.error || '',
-          }
-          : line;
-      }),
-  };
-}
-
 module.exports = {
   COUNT_ROLES,
+  DRAWING_COUNTING_BASE,
   QUANTITY_MAX_TEXT,
   buildCloseSessionPath,
   buildCreateSessionPath,
   buildDeliveryNotesPath,
+  buildLabelPhotoPath,
   buildRegistrationPath,
   buildRegistrationPayload,
   buildSessionPath,
   closeConfirmText,
-  decorateCountObject,
-  decorateCountPayload,
-  decorateCountSession,
   decorateDeliveryNote,
+  decorateGroup,
+  decorateLabelPhotoUpload,
+  decorateRegistration,
+  decorateSession,
+  decorateSessionPayload,
   describeCountError,
-  exactPalletMatches,
-  filterObjectsByKeyword,
-  groupVisibleObjects,
   hasPrewarehouseCountAccess,
   isAlreadyRegisteredError,
   isCountConflictError,
   isSessionClosedError,
   isValidActualQuantity,
-  matchesObjectKeyword,
-  mergeDraftIntoObject,
+  matchDrawingGroups,
   needsPrewarehouseCountPermission,
   normalizeQuantity,
   prewarehouseCountAccessError,
   validateRegistrationForm,
-  visibleObjectsForTab,
 };
