@@ -6,11 +6,9 @@ import { test, expect } from '@playwright/test';
 import { ACCOUNTS, loginAs } from './fixtures.js';
 import { createApi } from './api.js';
 
-// B89: global login/navigation/permission coverage (A01, A05, A07-A10).
-// Like roles.spec.js these cases only read tenant data through the UI; every
-// write probe is a permission denial and the fixtures are read back to prove
-// nothing changed. run.ps1 restores the database after the run.
-
+// B89 global login/navigation/permission coverage (A01, A04, A07, A09, A10).
+// F158 removed the old ticket-page-only UI checks; the surviving cases exercise
+// login, unauthorized APIs, i18n and the new pre-warehouse default landing.
 const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATE_DIR = process.env.E2E_STATE_DIR
   || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
@@ -68,30 +66,6 @@ async function expectNoRawKeys(page) {
   expect(text).not.toContain('}}');
 }
 
-async function loadExpectedWarehouses(role) {
-  const api = await createApi(role);
-  try {
-    if (role === 'admin') {
-      const response = await api.rawGet('/admin/warehouses?per_page=100');
-      expect(response.status).toBe(200);
-      return (response.body?.warehouses || []).map((row) => ({
-        id: row.warehouse_id,
-        code: row.warehouse_code,
-      }));
-    }
-    const meResponse = await api.rawGet('/auth/me');
-    expect(meResponse.status).toBe(200);
-    const listResponse = await api.rawGet('/warehouses/list');
-    expect(listResponse.status).toBe(200);
-    const userIdWarehouse = meResponse.body?.warehouse_id;
-    return (listResponse.body?.warehouses || [])
-      .filter((row) => userIdWarehouse == null || row.id === userIdWarehouse)
-      .map((row) => ({ id: row.id, code: row.code }));
-  } finally {
-    await api.dispose();
-  }
-}
-
 test('A01 错误密码停留登录页，错误提示在密码框下方且不泄露账号是否存在', async ({ page }) => {
   await page.goto('/login');
   const card = page.locator('.login-card');
@@ -128,78 +102,6 @@ test('A01 错误密码停留登录页，错误提示在密码框下方且不泄�
   expect(knownError).not.toMatch(/不存在|账号|not authorized|disabled/i);
   await expect(card).toBeVisible();
 });
-
-for (const role of ['outbound', 'viewer']) {
-  test(`A05 ${role.toUpperCase()} 库存页只读：无勾选列、批量改派、改派与发起盘点，旧拆票/隔离入口已下线`, async ({ page }) => {
-    const api = await createApi('manager');
-    let ticket;
-    try {
-      const tickets = await api.listTickets({ status: 'IN_STOCK' });
-      ticket = (tickets.items || []).find((row) => row.pallet_count > 0)
-        || (tickets.items || [])[0];
-      if (!ticket) throw new Error('没有可用的库存票货');
-    } finally {
-      await api.dispose();
-    }
-
-    await loginFresh(page, role);
-    await expect(page).toHaveURL(/\/shipyard-inventory$/);
-    await expect(
-      page.getByRole('heading', { name: '船厂库存看板', exact: true }),
-    ).toBeVisible();
-
-    const listSection = page.locator('section.shipyard-ticket-list');
-    await expect(
-      listSection.getByRole('heading', { name: '票货列表', exact: true }),
-    ).toBeVisible();
-    await page.getByLabel('搜索票货').fill(ticket.ticket_no);
-    const row = listSection.locator('tbody tr')
-      .filter({ hasText: ticket.ticket_no })
-      .first();
-    await expect(row).toBeVisible({ timeout: 15000 });
-
-    await expect(
-      listSection.locator('thead input[type="checkbox"]'),
-    ).toHaveCount(0);
-    await expect(
-      listSection.locator('tbody input[type="checkbox"]'),
-    ).toHaveCount(0);
-    await expect(
-      listSection.getByRole('button', { name: '批量改派库位', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      listSection.getByRole('checkbox', { name: '全选当前页', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      listSection.getByRole('columnheader', { name: '隔离处置', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: '发起盘点', exact: true }),
-    ).toHaveCount(0);
-    for (const name of ['隔离', '合格回库', '退厂', '拆票', '改派区域']) {
-      await expect(
-        page.getByRole('button', { name, exact: true }),
-      ).toHaveCount(0);
-    }
-
-    await row.click();
-    const modal = page.locator('.modal').filter({
-      has: page.getByRole('heading', {
-        name: `票货 ${ticket.ticket_no}`,
-        exact: true,
-      }),
-    });
-    await expect(modal).toBeVisible();
-    await expect(
-      modal.getByRole('button', { name: '拆票', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      modal.getByRole('button', { name: '改派区域', exact: true }),
-    ).toHaveCount(0);
-    await modal.locator('.modal-close').click();
-    await expect(modal).toHaveCount(0);
-  });
-}
 
 const PAGE_DENIALS = {
   outbound: [
@@ -303,77 +205,21 @@ for (const role of ['outbound', 'viewer', 'receiver']) {
   });
 }
 
-for (const role of ['admin', 'manager']) {
-  test(`A08 ${role.toUpperCase()} 仓库选择器只显示可用仓库并随切换刷新看板与列表`, async ({ page }) => {
-    const expected = await loadExpectedWarehouses(role);
-    expect(expected.length).toBeGreaterThan(0);
-
-    const summaryWarehouseIds = [];
-    page.on('request', (request) => {
-      const url = request.url();
-      if (url.includes('/api/shipyard/inventory/summary')) {
-        summaryWarehouseIds.push(new URL(url).searchParams.get('warehouse_id'));
-      }
-    });
-
-    await loginFresh(page, role);
-    // F123: supervisors land directly on the inventory board.
-    await expect(page).toHaveURL(/\/shipyard-inventory$/);
-    await expect(
-      page.getByRole('heading', { name: '船厂库存看板', exact: true }),
-    ).toBeVisible();
-    await expect.poll(() => summaryWarehouseIds.length).toBeGreaterThan(0);
-    expect(summaryWarehouseIds[0]).toBe(String(expected[0].id));
-
-    const picker = page.locator('span.topbar-wh-picker');
-    await expect(picker).toContainText(expected[0].code);
-    await picker.click();
-    const options = page.locator('.topbar-wh-dropdown .topbar-wh-option');
-    await expect(options).toHaveCount(expected.length);
-    await expect(page.locator('.topbar-wh-dropdown .topbar-wh-code'))
-      .toHaveText(expected.map((row) => row.code));
-    await expect(
-      page.locator('.topbar-wh-dropdown .topbar-wh-option.active .topbar-wh-code'),
-    ).toHaveText(expected[0].code);
-
-    if (expected.length > 1) {
-      const target = expected[1];
-      const summaryRequest = page.waitForRequest((request) => (
-        request.url().includes('/api/shipyard/inventory/summary')
-        && new URL(request.url()).searchParams.get('warehouse_id')
-          === String(target.id)
-      ));
-      const ticketsRequest = page.waitForRequest((request) => (
-        request.url().includes('/api/shipyard/inventory/tickets')
-        && new URL(request.url()).searchParams.get('warehouse_id')
-          === String(target.id)
-      ));
-      await options
-        .filter({ has: page.getByText(target.code, { exact: true }) })
-        .click();
-      await Promise.all([summaryRequest, ticketsRequest]);
-      await expect(picker).toContainText(target.code);
-      await expect(page.locator('.topbar-wh-dropdown')).toHaveCount(0);
-      expect(summaryWarehouseIds).toContain(String(target.id));
-    }
-  });
-}
-
 for (const role of ALL_ROLES) {
   test(`A09 ${role.toUpperCase()} 中英文切换正常、无 raw key 且可切回中文`, async ({ page }) => {
+    const noPagesZh = '当前账号没有可用的管理端页面，请使用小程序作业。';
+    const noPagesEn = 'This account has no available admin pages. Please use the mini program to work.';
     await loginFresh(page, role);
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     await expect(
       page.getByRole('button', { name: '语言', exact: true }),
     ).toBeVisible();
 
-    const noPagesZh = '当前账号没有可用的管理端页面，请使用小程序作业。';
-    const noPagesEn = 'This account has no available admin pages. Please use the mini program to work.';
-    if (role === 'receiver') {
+    if (role === 'outbound') {
       await expect(page.getByText(noPagesZh, { exact: true })).toBeVisible();
     } else {
       await expect(
-        page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+        page.getByRole('heading', { name: '前置仓到货', exact: true }),
       ).toBeVisible();
     }
 
@@ -384,7 +230,7 @@ for (const role of ALL_ROLES) {
       page.getByRole('button', { name: 'Language', exact: true }),
     ).toBeVisible();
 
-    if (role === 'receiver') {
+    if (role === 'outbound') {
       await expect(page.getByText(noPagesEn, { exact: true })).toBeVisible();
       await expectNoRawKeys(page);
       await page.getByRole('button', { name: 'Language', exact: true }).click();
@@ -394,54 +240,19 @@ for (const role of ALL_ROLES) {
         page.getByRole('button', { name: '语言', exact: true }),
       ).toBeVisible();
       await expect(page.getByText(noPagesZh, { exact: true })).toBeVisible();
-    } else if (role === 'admin' || role === 'manager') {
-      await expect(
-        page.getByRole('heading', { name: 'Shipyard Inventory', exact: true }),
-      ).toBeVisible();
-      await expectNoRawKeys(page);
-
-      await expect(
-        page.getByRole('link', { name: 'Shipyard reports', exact: true }),
-      ).toBeVisible();
-
-      await page.getByRole('link', { name: 'Shipyard reports', exact: true })
-        .click();
-      await expect(page).toHaveURL(/\/shipyard-reports$/);
-      await expect(
-        page.getByRole('heading', { name: 'Shipyard reports', exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: 'Receiving today', exact: true }),
-      ).toBeVisible();
-      await expectNoRawKeys(page);
-
-      await page.getByRole('button', { name: 'Language', exact: true }).click();
-      await page.getByRole('menuitem', { name: '中文', exact: true }).click();
-      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
-      await expect(
-        page.getByRole('heading', { name: '船厂报表', exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: '今日收货', exact: true }),
-      ).toBeVisible();
-      await expectNoRawKeys(page);
     } else {
       await expect(
-        page.getByRole('heading', { name: 'Shipyard Inventory', exact: true }),
+        page.getByRole('heading', { name: 'Pre-warehouse Arrivals', exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Batch move', exact: true }),
-      ).toHaveCount(0);
+        page.getByRole('link', { name: 'Pre-warehouse counting', exact: true }),
+      ).toBeVisible();
       await expectNoRawKeys(page);
 
-      await page.getByRole('link', { name: 'Shipyard Outbound', exact: true })
-        .click();
-      await expect(page).toHaveURL(/\/shipyard-outbound$/);
+      await page.getByRole('link', { name: 'Pre-warehouse counting', exact: true }).click();
+      await expect(page).toHaveURL(/\/shipyard-prewarehouse\/counting$/);
       await expect(
-        page.getByRole('heading', { name: 'Shipyard outbound', exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: 'Refresh', exact: true }),
+        page.getByRole('heading', { name: 'Pre-warehouse counting', exact: true }),
       ).toBeVisible();
       await expectNoRawKeys(page);
 
@@ -449,10 +260,7 @@ for (const role of ALL_ROLES) {
       await page.getByRole('menuitem', { name: '中文', exact: true }).click();
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
       await expect(
-        page.getByRole('heading', { name: '船厂正式出库', exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: '刷新', exact: true }),
+        page.getByRole('heading', { name: '前置仓清点', exact: true }),
       ).toBeVisible();
       await expectNoRawKeys(page);
     }
@@ -460,12 +268,12 @@ for (const role of ALL_ROLES) {
 }
 
 for (const role of ALL_ROLES) {
-  test(`A10 ${role.toUpperCase()} 页面正常加载无未捕获异常且不出现 role=alert`, async ({ page }) => {
+  test(`A10 ${role.toUpperCase()} 默认落点正常加载无未捕获异常且不出现 role=alert`, async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
 
     await loginFresh(page, role);
-    if (role === 'receiver') {
+    if (role === 'outbound') {
       await expect(
         page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', {
           exact: true,
@@ -473,17 +281,8 @@ for (const role of ALL_ROLES) {
       ).toBeVisible();
     } else {
       await expect(
-        page.getByRole('heading', { name: '船厂库存看板', exact: true }),
+        page.getByRole('heading', { name: '前置仓到货', exact: true }),
       ).toBeVisible();
-      await expect(
-        page.locator('section.shipyard-ticket-list .data-table-wrapper'),
-      ).toBeVisible({ timeout: 15000 });
-      const countsSection = page
-        .getByRole('heading', { name: '盘点', exact: true })
-        .locator('xpath=ancestor::section[1]');
-      await expect(
-        countsSection.locator('.data-table-wrapper'),
-      ).toBeVisible({ timeout: 15000 });
       await expect(page.getByText('加载中…', { exact: true })).toHaveCount(0);
     }
 
@@ -495,10 +294,11 @@ for (const role of ALL_ROLES) {
   });
 }
 
-test('A04 /dashboard 旧路径应重定向到默认落地页', async ({ page }) => {
+test('A04 /dashboard 旧路径应重定向到新默认落地页', async ({ page }) => {
   await loginFresh(page, 'manager');
   await page.goto('/dashboard');
-  // F123: the manager's default landing is the inventory board.
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+  await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+  await expect(
+    page.getByRole('heading', { name: '前置仓到货', exact: true }),
+  ).toBeVisible();
 });
-

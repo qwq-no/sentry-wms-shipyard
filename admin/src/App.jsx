@@ -12,17 +12,9 @@ import Data from './pages/Data.jsx';
 import Warehouses from './pages/Warehouses.jsx';
 import Users from './pages/Users.jsx';
 import AuditLog from './pages/AuditLog.jsx';
-import ShipyardOutbound from './pages/ShipyardOutbound.jsx';
-import ShipyardInbound from './pages/ShipyardInbound.jsx';
-import ShipyardInboundStage2 from './pages/ShipyardInboundStage2.jsx';
-import ShipyardInboundExceptions from './pages/ShipyardInboundExceptions.jsx';
-import ShipyardInventory from './pages/ShipyardInventory.jsx';
 import ShipyardPrewarehouse from './pages/ShipyardPrewarehouse.jsx';
 import ShipyardPrewarehouseLocations from './pages/ShipyardPrewarehouseLocations.jsx';
-import ShipyardPrewarehousePools from './pages/ShipyardPrewarehousePools.jsx';
 import ShipyardPrewarehouseCounting from './pages/ShipyardPrewarehouseCounting.jsx';
-import ShipyardReports from './pages/ShipyardReports.jsx';
-import ShipyardSettings from './pages/ShipyardSettings.jsx';
 
 function DefaultLanding() {
   const { user } = useAuth();
@@ -69,17 +61,9 @@ export default function App() {
       <Route element={<ProtectedRoute><PageAccess><Layout /></PageAccess></ProtectedRoute>}>
         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
         <Route path="/" element={<DefaultLanding />} />
-        <Route path="/shipyard-inventory" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInventory')}><ShipyardInventory /></ErrorBoundary>} />
-        <Route path="/shipyard-outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardOutbound')}><ShipyardOutbound /></ErrorBoundary>} />
-        <Route path="/shipyard-inbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInbound')}><ShipyardInbound /></ErrorBoundary>} />
-        <Route path="/shipyard-inbound-batches" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundStage2')}><ShipyardInboundStage2 /></ErrorBoundary>} />
-        <Route path="/shipyard-inbound-exceptions" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardInboundExceptions')}><ShipyardInboundExceptions /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouse')}><ShipyardPrewarehouse /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/locations" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseLocations')}><ShipyardPrewarehouseLocations /></ErrorBoundary>} />
-        <Route path="/shipyard-prewarehouse/pools" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehousePools')}><ShipyardPrewarehousePools /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/counting" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseCounting')}><ShipyardPrewarehouseCounting /></ErrorBoundary>} />
-        <Route path="/shipyard-reports" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardReports')}><ShipyardReports /></ErrorBoundary>} />
-        <Route path="/shipyard-settings" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardSettings')}><ShipyardSettings /></ErrorBoundary>} />
         {/* Warehouse layout stays under /data with only the three tabs used
             by the shipyard workflow. Preferred Bins is hidden like the other
             legacy WMS pages. */}

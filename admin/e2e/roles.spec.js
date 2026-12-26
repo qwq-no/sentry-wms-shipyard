@@ -6,9 +6,9 @@ import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
 
-// B75: role matrix for the admin E2E. These tests are read-only: they assert
-// navigation visibility, write-button gates and backend permission denials.
-// The dev database is restored by tools/e2e_ui/run.ps1 after the run.
+// F158: role matrix for the admin E2E. These tests are read-only: they assert
+// navigation visibility, the new default landing and legacy API permission
+// denials. The dev database is restored by tools/e2e_ui/run.ps1 after the run.
 test.describe.configure({ mode: 'serial' });
 
 const ADMIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,19 +16,26 @@ const STATE_DIR = process.env.E2E_STATE_DIR
   || path.join(ADMIN_ROOT, '.run', 'e2e-ui');
 
 const SIDEBAR_LINKS = {
-  inventory: '船厂库存看板',
-  reports: '船厂报表',
-  outbound: '船厂正式出库',
-  inboundImport: '船厂入库导入',
-  inboundBatches: '入库分配确认',
-  inboundExceptions: '入库异常处理',
-  settings: '船号与区域配置',
+  arrivals: '前置仓到货',
+  locations: '在库状态',
+  counting: '前置仓清点',
   auditLog: '审计日志',
   users: '用户',
   masterData: '基础数据',
 };
+const PREWAREHOUSE_LINKS = [
+  SIDEBAR_LINKS.arrivals,
+  SIDEBAR_LINKS.locations,
+  SIDEBAR_LINKS.counting,
+];
+const WHITELIST_LINKS = [
+  ...PREWAREHOUSE_LINKS,
+  SIDEBAR_LINKS.auditLog,
+  SIDEBAR_LINKS.users,
+  SIDEBAR_LINKS.masterData,
+];
 
-// B86: legacy WMS navigation labels must never render for any role.
+// B86 legacy WMS labels plus F158 retired ticket labels. None may render.
 const HIDDEN_LEGACY_LINKS = [
   '仪表盘',
   '工作台',
@@ -59,81 +66,44 @@ const HIDDEN_LEGACY_LINKS = [
   '导入',
   '集成',
   '设置',
+  '船厂库存看板',
+  '船厂报表',
+  '船厂正式出库',
+  '船厂入库导入',
+  '入库分配确认',
+  '入库异常处理',
+  '船号与区域配置',
+  '待实收同名货池',
 ];
 
-// B86 role facts: visible/absent links per seeded account after hiding the
-// legacy WMS pages. RECEIVER keeps only the old inbound dashboard grant, so it
-// has no whitelisted admin page and sees the no-access message instead.
 const ROLE_CASES = [
   {
     role: 'admin',
-    visible: [
-      SIDEBAR_LINKS.inventory,
-      SIDEBAR_LINKS.reports,
-      SIDEBAR_LINKS.outbound,
-      SIDEBAR_LINKS.inboundImport,
-      SIDEBAR_LINKS.inboundBatches,
-      SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.settings,
-      SIDEBAR_LINKS.auditLog,
-      SIDEBAR_LINKS.users,
-      SIDEBAR_LINKS.masterData,
-    ],
-    hidden: [],
+    visible: WHITELIST_LINKS,
     noPages: false,
   },
   {
     role: 'manager',
-    visible: [
-      SIDEBAR_LINKS.inventory,
-      SIDEBAR_LINKS.reports,
-      SIDEBAR_LINKS.outbound,
-      SIDEBAR_LINKS.inboundImport,
-      SIDEBAR_LINKS.inboundBatches,
-      SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.settings,
-      SIDEBAR_LINKS.auditLog,
-    ],
-    hidden: [SIDEBAR_LINKS.users, SIDEBAR_LINKS.masterData],
+    // SHIPYARD_MANAGER still carries stale inventory/shipyard-outbound keys;
+    // only inbound (new pages) and audit-log remain relevant.
+    visible: [...PREWAREHOUSE_LINKS, SIDEBAR_LINKS.auditLog],
     noPages: false,
   },
   {
     role: 'receiver',
-    visible: [],
-    hidden: Object.values(SIDEBAR_LINKS),
-    noPages: true,
-  },
-  {
-    role: 'outbound',
-    visible: [SIDEBAR_LINKS.inventory, SIDEBAR_LINKS.outbound],
-    hidden: [
-      SIDEBAR_LINKS.reports,
-      SIDEBAR_LINKS.inboundImport,
-      SIDEBAR_LINKS.inboundBatches,
-      SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.settings,
-      SIDEBAR_LINKS.auditLog,
-      SIDEBAR_LINKS.users,
-      SIDEBAR_LINKS.masterData,
-    ],
+    visible: PREWAREHOUSE_LINKS,
     noPages: false,
   },
   {
+    role: 'outbound',
+    // Only old dashboard/inventory/shipyard-outbound keys: no inbound grant,
+    // so the role must stay on the explicit no-pages landing.
+    visible: [],
+    noPages: true,
+  },
+  {
     role: 'viewer',
-    visible: [
-      SIDEBAR_LINKS.inventory,
-      SIDEBAR_LINKS.outbound,
-      SIDEBAR_LINKS.inboundExceptions,
-      SIDEBAR_LINKS.auditLog,
-    ],
-    hidden: [
-      SIDEBAR_LINKS.reports,
-      SIDEBAR_LINKS.inboundImport,
-      SIDEBAR_LINKS.inboundBatches,
-      SIDEBAR_LINKS.settings,
-      SIDEBAR_LINKS.users,
-      SIDEBAR_LINKS.masterData,
-    ],
+    visible: [...PREWAREHOUSE_LINKS, SIDEBAR_LINKS.auditLog],
     noPages: false,
   },
 ];
@@ -143,103 +113,29 @@ function clearCachedSession(role) {
   if (fs.existsSync(cacheFile)) fs.rmSync(cacheFile, { force: true });
 }
 
-// The task book asks these role cases to exercise the real login page, not a
-// cached storageState. Removing the cache and cookies forces loginAs down the
-// form-submit path for each role.
+// Exercise the real login page, not another account's cached storageState.
 async function loginFresh(page, role) {
   await page.context().clearCookies();
   clearCachedSession(role);
   await loginAs(page, role);
 }
 
-async function findGateFixture() {
-  const api = await createApi('manager');
-  try {
-    const tickets = await api.listTickets({ status: 'IN_STOCK' });
-    const ticket = (tickets.items || []).find((row) => row.pallet_count > 0);
-    if (!ticket) throw new Error('没有可用的 IN_STOCK 且有托票');
-
-    const ordersResponse = await api.rawGet(
-      '/shipyard/outbound/orders?warehouse_id=1&limit=200',
-    );
-    expect(ordersResponse.status).toBe(200);
-    const order = (ordersResponse.body?.orders || []).find(
-      (row) => row.status === 'LOADED',
-    );
-    if (!order) throw new Error('没有可用的 LOADED 出库单');
-    return { ticket, order };
-  } finally {
-    await api.dispose();
-  }
-}
-
-let gateFixture;
-test.beforeAll(async () => {
-  gateFixture = await findGateFixture();
-});
-
-async function openTicketDetail(page, ticketNo) {
-  await page.getByRole('link', { name: SIDEBAR_LINKS.inventory, exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
-  await page.getByLabel('搜索票货').fill(ticketNo);
-  const row = page
-    .locator('section.shipyard-ticket-list tbody tr')
-    .filter({ hasText: ticketNo })
-    .first();
-  await expect(row).toBeVisible({ timeout: 15000 });
-  await row.click();
-
-  const modal = page.locator('.modal').filter({
-    has: page.getByRole('heading', { name: `票货 ${ticketNo}`, exact: true }),
-  });
-  await expect(modal).toBeVisible();
-  return modal;
-}
-
-async function closeModal(modal) {
-  await modal.locator('.modal-close').click();
-  await expect(modal).toHaveCount(0);
-}
-
-async function openOrderDetail(page, orderNo) {
-  const existingDetail = page.getByRole('dialog', { name: /^正式出库单 · / });
-  if (await existingDetail.count()) {
-    await existingDetail.locator('.modal-footer')
-      .getByRole('button', { name: '关闭', exact: true }).click();
-    await expect(existingDetail).toHaveCount(0);
-  }
-  await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-outbound$/);
-  await page.getByRole('tab', { name: '出库单与任务', exact: true }).click();
-
-  const ordersSection = page
-    .getByRole('heading', { name: '正式出库任务与装车' })
-    .locator('xpath=ancestor::section[1]');
-  const orderRow = ordersSection.locator('tbody tr').filter({ hasText: orderNo });
-  await expect(orderRow).toBeVisible({ timeout: 20000 });
-  await orderRow.getByRole('button', { name: '查看任务' }).click();
-
-  const detailHeading = page.getByRole('heading', {
-    name: `正式出库单 · ${orderNo}`,
-    exact: true,
-  });
-  await expect(detailHeading).toBeVisible({ timeout: 15000 });
-  return detailHeading.locator('xpath=ancestor::*[@role="dialog"][1]');
-}
-
 for (const roleCase of ROLE_CASES) {
-  test(`角色 ${roleCase.role}：真实登录、仓库选择器与侧栏门禁`, async ({ page }) => {
+  test(`F158 角色 ${roleCase.role}：真实登录、新默认落点与侧栏门禁`, async ({ page }) => {
     await loginFresh(page, roleCase.role);
     if (roleCase.noPages) {
       await expect(page).toHaveURL(/\/$/);
       await expect(
         page.getByText('当前账号没有可用的管理端页面，请使用小程序作业。', { exact: true }),
       ).toBeVisible();
+      for (const link of PREWAREHOUSE_LINKS) {
+        await expect(page.getByRole('heading', { name: link, exact: true })).toHaveCount(0);
+      }
     } else {
-      // F123: supervisors and other roles share the Inventory landing.
-      await expect(page).toHaveURL(/\/shipyard-inventory$/);
-      await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
-        .toBeVisible();
+      await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+      await expect(
+        page.getByRole('heading', { name: '前置仓到货', exact: true }),
+      ).toBeVisible();
     }
     await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
     await expect(page.locator('span.topbar-wh-picker')).toContainText('APT-LAB');
@@ -248,13 +144,17 @@ for (const roleCase of ROLE_CASES) {
     for (const name of roleCase.visible) {
       await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
     }
-    for (const name of [...roleCase.hidden, ...HIDDEN_LEGACY_LINKS]) {
+    const hidden = [
+      ...WHITELIST_LINKS.filter((name) => !roleCase.visible.includes(name)),
+      ...HIDDEN_LEGACY_LINKS,
+    ];
+    for (const name of hidden) {
       await expect(sidebar.getByRole('link', { name, exact: true })).toHaveCount(0);
     }
   });
 }
 
-test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async ({ page }) => {
+test('旧 WMS 隐藏路径直接访问时回到新默认落地页', async ({ page }) => {
   await loginFresh(page, 'manager');
 
   const hiddenPaths = [
@@ -271,10 +171,10 @@ test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async 
 
   for (const hidden of hiddenPaths) {
     await page.goto(hidden.path);
-    // F123: hidden paths and the retired workbench fall back to inventory.
-    await expect(page).toHaveURL(/\/shipyard-inventory$/);
-    await expect(page.getByRole('heading', { name: '船厂库存看板', exact: true }))
-      .toBeVisible();
+    await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+    await expect(
+      page.getByRole('heading', { name: '前置仓到货', exact: true }),
+    ).toBeVisible();
     if (hidden.role) {
       await expect(
         page.getByRole(hidden.role, { name: hidden.name, exact: true }),
@@ -282,96 +182,6 @@ test('隐藏的旧 WMS 路径直接访问时重定向到默认落地页', async 
     }
   }
 });
-
-for (const role of ['outbound', 'viewer']) {
-  test(`写入口门禁：${role.toUpperCase()} 无撤销装车/退回入库且不再有拆票入口`, async ({ page }) => {
-    const { ticket, order } = gateFixture;
-    await loginFresh(page, role);
-
-    const ticketModal = await openTicketDetail(page, ticket.ticket_no);
-    await expect(
-      ticketModal.getByRole('button', { name: '拆票', exact: true }),
-    ).toHaveCount(0);
-    await closeModal(ticketModal);
-
-    const detail = await openOrderDetail(page, order.outbound_order_no);
-    await expect(
-      detail.getByRole('button', { name: '撤销装车', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      detail.getByRole('button', { name: '退回入库', exact: true }),
-    ).toHaveCount(0);
-  });
-}
-
-test('写入口门禁：ADMIN 同一装车单可见撤销装车/退回入库，旧拆票入口已下线', async ({ page }) => {
-  const { ticket, order } = gateFixture;
-  await loginFresh(page, 'admin');
-
-  const ticketModal = await openTicketDetail(page, ticket.ticket_no);
-  await expect(
-    ticketModal.getByRole('button', { name: '拆票', exact: true }),
-  ).toHaveCount(0);
-  await closeModal(ticketModal);
-
-  const detail = await openOrderDetail(page, order.outbound_order_no);
-  await expect(
-    detail.getByRole('button', { name: '撤销装车', exact: true }),
-  ).toBeVisible();
-  await expect(
-    detail.getByRole('button', { name: '退回入库', exact: true }),
-  ).toBeVisible();
-});
-
-for (const role of ['outbound', 'viewer']) {
-  test(`B88 只读角色 ${role.toUpperCase()} 在正式出库页看不到上传区与确认按钮，仍能查看清单`, async ({ page }) => {
-    const api = await createApi();
-    let manifest;
-    try {
-      const tickets = await api.listTickets({ status: 'IN_STOCK' });
-      const ticket = (tickets.items || []).find(
-        (row) => row.production_drawing_no && row.pallet_count > 0,
-      );
-      expect(ticket, '需要一张 IN_STOCK 票货生成 PARSED 清单').toBeTruthy();
-      manifest = await api.createParsedManifest(ticket.ticket_id);
-    } finally {
-      await api.dispose();
-    }
-
-    await loginFresh(page, role);
-    await page.getByRole('link', { name: SIDEBAR_LINKS.outbound, exact: true }).click();
-    await expect(page).toHaveURL(/\/shipyard-outbound$/);
-    await expect(
-      page.getByRole('heading', { name: '导入正式出库清单', exact: true }),
-    ).toBeVisible();
-
-    await expect(page.locator('.shipyard-dropzone')).toHaveCount(0);
-    await expect(page.locator('#shipyard-formal-outbound-file')).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: '识别并匹配库存', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: '手工出库单', exact: true }),
-    ).toHaveCount(0);
-
-    const formalSection = page
-      .getByRole('heading', { name: '导入正式出库清单', exact: true })
-      .locator('xpath=ancestor::section[1]');
-    const row = formalSection.locator('tbody tr').filter({ hasText: manifest.manifest_no });
-    await expect(row).toBeVisible({ timeout: 15000 });
-    await row.getByRole('button', { name: '查看', exact: true }).click();
-    await expect(page.getByRole('heading', {
-      name: `正式出库清单预览 · ${manifest.manifest_no}`,
-      exact: true,
-    })).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: '确认并生成正式出库单', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole('link', { name: '下载原文件', exact: true }),
-    ).toBeVisible();
-  });
-}
 
 function ticketSnapshots(items) {
   return (items || [])
@@ -386,7 +196,7 @@ function ticketSnapshots(items) {
     .sort((left, right) => left.ticket_id.localeCompare(right.ticket_id));
 }
 
-test('越权 API：RECEIVER 读取库存票返回 403 且数据不变', async () => {
+test('越权 API：RECEIVER 读取旧库存票接口返回 403 且数据不变', async () => {
   const manager = await createApi('manager');
   const receiver = await createApi('receiver');
   try {
@@ -403,4 +213,3 @@ test('越权 API：RECEIVER 读取库存票返回 403 且数据不变', async ()
     await manager.dispose();
   }
 });
-

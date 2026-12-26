@@ -62,8 +62,10 @@ describe('i18n shell', () => {
   it('defaults to Chinese and syncs <html lang>', async () => {
     renderShell();
 
-    expect(await screen.findByText('船厂库存看板')).toBeInTheDocument();
-    expect(screen.getByText('船厂正式出库')).toBeInTheDocument();
+    expect(await screen.findByText('前置仓到货')).toBeInTheDocument();
+    expect(screen.getByText('在库状态')).toBeInTheDocument();
+    expect(screen.getByText('前置仓清点')).toBeInTheDocument();
+    expect(screen.queryByText('船厂库存看板')).toBeNull();
     expect(screen.getByPlaceholderText('搜索商品、库位、订单…')).toBeInTheDocument();
     expect(i18n.language).toBe('zh-CN');
     expect(document.documentElement.lang).toBe('zh-CN');
@@ -72,15 +74,17 @@ describe('i18n shell', () => {
   it('switches the shell to English and persists the choice', async () => {
     const view = renderShell();
 
-    await screen.findByText('船厂库存看板');
+    await screen.findByText('前置仓到货');
 
     fireEvent.click(screen.getByRole('button', { name: '语言' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'English' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Shipyard Inventory')).toBeInTheDocument();
+      expect(screen.getByText('Pre-warehouse Arrivals')).toBeInTheDocument();
     });
-    expect(screen.getByText('Shipyard Outbound')).toBeInTheDocument();
+    expect(screen.getByText('In-stock status')).toBeInTheDocument();
+    expect(screen.getByText('Pre-warehouse counting')).toBeInTheDocument();
+    expect(screen.queryByText('Shipyard Inventory')).toBeNull();
     expect(screen.getByPlaceholderText('Search items, bins, orders...')).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
@@ -94,17 +98,17 @@ describe('i18n shell', () => {
 
   it('switches back to Chinese', async () => {
     renderShell();
-    await screen.findByText('船厂库存看板');
+    await screen.findByText('前置仓到货');
 
     fireEvent.click(screen.getByRole('button', { name: '语言' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'English' }));
-    await screen.findByText('Shipyard Inventory');
+    await screen.findByText('Pre-warehouse Arrivals');
 
     fireEvent.click(screen.getByRole('button', { name: 'Language' }));
     fireEvent.click(screen.getByRole('menuitem', { name: '中文' }));
 
     await waitFor(() => {
-      expect(screen.getByText('船厂库存看板')).toBeInTheDocument();
+      expect(screen.getByText('前置仓到货')).toBeInTheDocument();
     });
     expect(screen.getByPlaceholderText('搜索商品、库位、订单…')).toBeInTheDocument();
     expect(i18n.language).toBe('zh-CN');

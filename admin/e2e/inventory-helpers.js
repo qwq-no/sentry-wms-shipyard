@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { expect } from '@playwright/test';
-import { loginAs } from './fixtures.js';
 
-// B89: shared fixtures and page helpers for the inventory action spec. All
-// setup/read-back still goes through the public HTTP API (api.js); the UI is
-// only driven for the operation under test.
+// Shared API fixtures for the retained Bins occupancy spec. Setup/read-back
+// still goes through the public HTTP API (api.js); the old inventory page
+// helpers were removed with that retired page in F158.
 export const WAREHOUSE_ID = 1;
 export const VIEWPORT = { width: 1440, height: 900 };
 
@@ -80,113 +78,4 @@ export async function moveTicketViaApi(api, ticketId, binId, reason, temporary) 
     await api.rawJson('POST', `/shipyard/inventory/tickets/${ticketId}/move`, body),
     'API 改派票货',
   );
-}
-
-export async function getTicketMoves(api, ticketId) {
-  const data = requireOk(
-    await api.rawGet(
-      `/shipyard/inventory/tickets/${ticketId}/moves?warehouse_id=${WAREHOUSE_ID}`,
-    ),
-    '读取改派记录',
-  );
-  return data.moves || [];
-}
-
-export async function getCountDetail(api, countId) {
-  return requireOk(
-    await api.rawGet(
-      `/shipyard/inventory/counts/${countId}?warehouse_id=${WAREHOUSE_ID}`,
-    ),
-    '读取盘点单',
-  );
-}
-
-export async function findCountByNote(api, note) {
-  const data = requireOk(
-    await api.rawGet(
-      `/shipyard/inventory/counts?warehouse_id=${WAREHOUSE_ID}&limit=200&offset=0`,
-    ),
-    '读取盘点单列表',
-  );
-  return (data.items || []).find((row) => row.note === note) || null;
-}
-
-export async function createCountViaApi(api, {
-  zoneId,
-  note,
-  fill,
-  submit = false,
-}) {
-  const created = requireOk(
-    await api.rawPost('/shipyard/inventory/counts', {
-      warehouse_id: WAREHOUSE_ID,
-      zone_id: zoneId,
-      note,
-    }),
-    '创建盘点单夹具',
-  );
-  const countId = created.session?.count_id;
-  if (!countId) throw new Error('创建盘点单夹具没有返回 count_id');
-  if (fill) {
-    const lines = (created.lines || []).map((line) => ({
-      line_id: line.line_id,
-      counted_quantity: fill(line),
-    }));
-    requireOk(
-      await api.rawJson(
-        'PUT',
-        `/shipyard/inventory/counts/${countId}/lines?warehouse_id=${WAREHOUSE_ID}`,
-        { lines },
-      ),
-      '录入盘点夹具实盘数',
-    );
-  }
-  if (submit) {
-    requireOk(
-      await api.rawJson(
-        'POST',
-        `/shipyard/inventory/counts/${countId}/submit?warehouse_id=${WAREHOUSE_ID}`,
-        {},
-      ),
-      '提交盘点夹具复核',
-    );
-  }
-  return {
-    countId,
-    created,
-    detail: await getCountDetail(api, countId),
-  };
-}
-
-export async function openInventory(page, role = 'admin') {
-  await loginAs(page, role);
-  await page.getByRole('link', { name: '船厂库存看板', exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
-  await expect(
-    page.getByRole('heading', { name: '船厂库存看板', exact: true }),
-  ).toBeVisible();
-}
-
-export function ticketRow(page, ticketNo) {
-  return page
-    .locator('section.shipyard-ticket-list tbody tr')
-    .filter({ hasText: ticketNo })
-    .first();
-}
-
-export function countSection(page) {
-  return page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: '盘点', exact: true }) })
-    .first();
-}
-
-export function countRow(page, zoneCode) {
-  return countSection(page).locator('tbody tr').filter({ hasText: zoneCode }).first();
-}
-
-export function modalWithHeading(page, name) {
-  return page.locator('.modal').filter({
-    has: page.getByRole('heading', { name, exact: true }),
-  });
 }

@@ -3,114 +3,197 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
-import { createApi } from './api.js';
-import { createConfirmedManifestByApi, uniqueTag } from './inbound-helpers.js';
 
 const EVIDENCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../docs/evidence/116',
+  '../../docs/evidence/158',
 );
 
-test('F116 旧入库入口与旧统计下线，报表/库存/入库/区域/审计对齐新契约', async ({ page }) => {
-  const tag = uniqueTag('f116');
-  const manifestNo = `IN-F116-${tag}`;
-  const api = await createApi('manager');
-  try {
-    await createConfirmedManifestByApi(api, { marker: `${tag}-manifest`, manifestNo });
-  } finally {
-    await api.dispose();
-  }
+const PREWAREHOUSE_PAGES = [
+  { link: '前置仓到货', path: '/shipyard-prewarehouse' },
+  { link: '在库状态', path: '/shipyard-prewarehouse/locations' },
+  { link: '前置仓清点', path: '/shipyard-prewarehouse/counting' },
+];
 
+const RETIRED_PATHS = [
+  '/shipyard-inventory',
+  '/shipyard-inbound',
+  '/shipyard-inbound-batches',
+  '/shipyard-inbound-exceptions',
+  '/shipyard-outbound',
+  '/shipyard-reports',
+  '/shipyard-settings',
+  '/shipyard-prewarehouse/pools',
+];
+
+const RETIRED_SHIPYARD_LINKS = [
+  '船厂库存看板',
+  '船厂报表',
+  '船厂正式出库',
+  '船厂入库导入',
+  '入库分配确认',
+  '入库异常处理',
+  '船号与区域配置',
+  '待实收同名货池',
+];
+
+const FORBIDDEN_API_PREFIXES = [
+  '/api/shipyard/inventory',
+  '/api/shipyard/inbound',
+  '/api/shipyard/outbound',
+  '/api/shipyard/reports',
+  '/api/shipyard/bindings',
+  '/api/shipyard/zone-mappings',
+  '/api/shipyard/prewarehouse/pools',
+];
+
+test('F158 管理员默认进入前置仓到货，新导航不含任何旧票货入口', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await loginAs(page, 'admin');
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
+
+  await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+  await expect(
+    page.getByRole('heading', { name: '前置仓到货', exact: true }),
+  ).toBeVisible();
 
   const sidebar = page.locator('nav.sidebar');
-  await expect(sidebar.getByRole('link', { name: '到货验收单', exact: true }))
-    .toHaveCount(0);
-  await expect(sidebar.getByRole('link', { name: '入库分配确认', exact: true }))
-    .toBeVisible();
-  await expect(sidebar.getByRole('link', { name: '入库异常处理', exact: true }))
-    .toBeVisible();
-  await expect(page.getByRole('link', { name: '到货验收', exact: true }))
-    .toHaveCount(0);
+  for (const name of [...PREWAREHOUSE_PAGES.map((item) => item.link), '基础数据', '用户', '审计日志']) {
+    await expect(sidebar.getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  for (const name of RETIRED_SHIPYARD_LINKS) {
+    await expect(sidebar.getByRole('link', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByText('无权限访问，请联系管理员')).toHaveCount(0);
 
-  await page.goto('/shipyard-acceptance');
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
-
-  // Reports expose the new inbound exception wording, not the retired aging tab.
-  await page.getByRole('link', { name: '船厂报表', exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-reports$/);
-  await expect(page.getByText('未处理入库异常', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '未关闭差异单', exact: true }))
-    .toHaveCount(0);
-  await expect(page.getByTestId('report-section-aging')).toHaveCount(0);
-  await page.getByRole('button', { name: '盘点与质量', exact: true }).click();
-  await expect(page.getByTestId('report-quality').getByText('错件次数', { exact: true }))
-    .toHaveCount(0);
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.screenshot({ path: path.join(EVIDENCE_DIR, '116-reports-1440x900.png') });
+  const metrics = {};
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    await expect(
+      page.getByRole('heading', { name: '前置仓到货', exact: true }),
+    ).toBeVisible();
+    await expect(page.locator('main .data-table-wrapper, main .shipyard-table-wrap').first())
+      .toBeVisible({ timeout: 15000 });
+    metrics[`${viewport.width}x${viewport.height}`] = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const tableWraps = Array.from(
+        document.querySelectorAll('main .data-table-wrapper, main .shipyard-table-wrap'),
+      );
+      return {
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        docClientWidth: doc.clientWidth,
+        docScrollWidth: doc.scrollWidth,
+        horizontalOverflow: doc.scrollWidth > doc.clientWidth + 1,
+        tableWrapCount: tableWraps.length,
+        tableMaxScrollDelta: Math.max(
+          0,
+          ...tableWraps.map((element) => element.scrollWidth - element.clientWidth),
+        ),
+      };
+    });
+    await page.screenshot({
+      path: path.join(EVIDENCE_DIR, `158-admin-default-${viewport.width}x${viewport.height}.png`),
+    });
+  }
+  fs.writeFileSync(
+    path.join(EVIDENCE_DIR, '158-layout-metrics.json'),
+    `${JSON.stringify(metrics, null, 2)}\n`,
+  );
+  for (const measured of Object.values(metrics)) {
+    expect(measured.horizontalOverflow).toBe(false);
+    expect(measured.tableWrapCount).toBeGreaterThan(0);
+    expect(measured.tableMaxScrollDelta).toBeLessThanOrEqual(1);
+  }
+});
 
-  // Inventory keeps query/move/count and drops split/quarantine entry points.
-  await page.getByRole('link', { name: '船厂库存看板', exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-inventory$/);
-  const listSection = page.locator('section.shipyard-ticket-list');
-  await expect(listSection.locator('tbody tr').first()).toBeVisible({
-    timeout: 15000,
+test('F158 旧票货六页、旧设置与旧 pools 共八条路径均回落新默认页且不请求旧接口', async ({ page }) => {
+  const legacyRequests = [];
+  await loginAs(page, 'admin');
+
+  page.on('request', (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (FORBIDDEN_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+      legacyRequests.push(pathname);
+    }
+  });
+
+  for (const legacyPath of RETIRED_PATHS) {
+    await page.goto(legacyPath);
+    await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+    await expect(
+      page.getByRole('heading', { name: '前置仓到货', exact: true }),
+    ).toBeVisible();
+    for (const name of RETIRED_SHIPYARD_LINKS) {
+      await expect(page.locator('nav.sidebar').getByRole('link', { name, exact: true }))
+        .toHaveCount(0);
+    }
+  }
+  expect(legacyRequests).toEqual([]);
+});
+
+test('F158 新前置仓到货、在库状态、清点三页仍可从导航进入', async ({ page }) => {
+  await loginAs(page, 'admin');
+  await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
+
+  for (const target of PREWAREHOUSE_PAGES) {
+    await page.locator('nav.sidebar')
+      .getByRole('link', { name: target.link, exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${target.path.replaceAll('/', '\\/')}$`));
+    await expect(
+      page.getByRole('heading', { name: target.link, exact: true }),
+    ).toBeVisible();
+    for (const name of RETIRED_SHIPYARD_LINKS) {
+      await expect(page.locator('nav.sidebar').getByRole('link', { name, exact: true }))
+        .toHaveCount(0);
+    }
+  }
+});
+
+test('F158 无 inbound 权限的 OUTBOUND 登录与直达新前置仓均被拦截', async ({ page }) => {
+  await loginAs(page, 'outbound');
+  await expect(page).toHaveURL(/\/$/);
+  const noPages = '当前账号没有可用的管理端页面，请使用小程序作业。';
+  await expect(page.getByText(noPages, { exact: true })).toBeVisible();
+
+  for (const target of PREWAREHOUSE_PAGES) {
+    await page.goto(target.path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText(noPages, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: target.link, exact: true }),
+    ).toHaveCount(0);
+  }
+  for (const name of RETIRED_SHIPYARD_LINKS) {
+    await expect(page.locator('nav.sidebar').getByRole('link', { name, exact: true }))
+      .toHaveCount(0);
+  }
+});
+
+test('F158 用户页面权限选项不再提供已下线的船厂出库与船号区域配置', async ({ page }) => {
+  await loginAs(page, 'admin');
+  await page.locator('nav.sidebar').getByRole('link', { name: '用户', exact: true }).click();
+  await expect(page).toHaveURL(/\/users$/);
+  await page.getByRole('button', { name: '新建用户', exact: true }).click();
+  const modal = page.locator('.modal').filter({
+    has: page.getByRole('heading', { name: '新建用户', exact: true }),
+  });
+  await expect(modal).toBeVisible();
+  await expect(
+    modal.getByRole('checkbox', { name: '审计日志', exact: true }),
+  ).toBeVisible();
+  // "船厂正式出库" still exists as a mobile function grant. Scope this
+  // assertion to the backend-page-permission group where the retired page
+  // option must be gone.
+  const pagePermissions = modal.locator('.form-group').filter({
+    has: page.getByText('后台页面权限', { exact: true }),
   });
   await expect(
-    listSection.getByRole('columnheader', { name: '隔离处置', exact: true }),
-  ).toHaveCount(0);
-  for (const name of ['隔离', '合格回库', '退厂', '拆票']) {
-    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    pagePermissions.getByRole('checkbox', { name: '审计日志', exact: true }),
+  ).toBeVisible();
+  for (const name of ['船厂正式出库', '船厂库存看板', '船厂报表', '船号与区域配置']) {
+    await expect(pagePermissions.getByRole('checkbox', { name, exact: true })).toHaveCount(0);
   }
-  await expect(page.getByLabel('状态', { exact: true }))
-    .not.toContainText('隔离待检');
-  await page.screenshot({ path: path.join(EVIDENCE_DIR, '116-inventory-1440x900.png') });
-
-  // Inbound keeps manifest upload/preview/confirm and ticket viewing, without
-  // the retired pallet-plan / shortage buttons and columns.
-  await page.getByRole('link', { name: '船厂入库导入', exact: true }).click();
-  await expect(page).toHaveURL(/\/shipyard-inbound$/);
-  const manifestSection = page
-    .getByRole('heading', { name: '入库清单', exact: true })
-    .locator('xpath=ancestor::section[1]');
-  const manifestRow = manifestSection.locator('tbody tr')
-    .filter({ hasText: manifestNo })
-    .first();
-  await expect(manifestRow).toBeVisible({ timeout: 15000 });
-  await manifestRow.click();
-  await expect(page.getByRole('heading', { name: '入库清单预览', exact: true }))
-    .toBeVisible();
-  const tickets = page.locator('.shipyard-tickets');
-  await expect(tickets).toBeVisible();
-  for (const header of ['托盘数', '预计托盘', '缺件状态', '操作']) {
-    await expect(tickets.getByRole('columnheader', { name: header, exact: true }))
-      .toHaveCount(0);
-  }
-  await expect(page.getByRole('button', { name: '维护预计托盘', exact: true }))
-    .toHaveCount(0);
-  await expect(page.getByRole('button', { name: '报送缺件', exact: true }))
-    .toHaveCount(0);
-  await page.screenshot({ path: path.join(EVIDENCE_DIR, '116-inbound-1440x900.png') });
-
-  // Zones no longer offer the retired QUARANTINE type.
-  await page.goto('/data/zones');
-  await expect(page.getByRole('heading', { name: '区域', exact: true }))
-    .toBeVisible();
-  await page.getByRole('button', { name: '新建区域', exact: true }).click();
-  const zoneType = page.locator('.modal').getByLabel('类型', { exact: true });
-  await expect(zoneType.locator('option[value="QUARANTINE"]')).toHaveCount(0);
-  await page.locator('.modal').getByRole('button', { name: '取消', exact: true })
-    .click();
-
-  // Audit drops legacy action labels while keeping the new flow labels.
-  await page.getByRole('link', { name: '审计日志', exact: true }).click();
-  await expect(page).toHaveURL(/\/audit-log$/);
-  await expect(page.getByRole('option', { name: '处置入库异常', exact: true }))
-    .toHaveCount(1);
-  for (const name of ['票货收货', '票货隔离', '隔离处理完成', '拆票', '修正验收单']) {
-    await expect(page.getByRole('option', { name, exact: true }))
-      .toHaveCount(0);
-  }
+  await modal.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(modal).toHaveCount(0);
 });

@@ -37,48 +37,23 @@ export const HIDDEN_PATHS = [
   '/preferred-bins',
   '/shipyard-acceptance',
   '/shipyard-workbench',
+  '/shipyard-inventory',
+  '/shipyard-inbound',
+  '/shipyard-inbound-batches',
+  '/shipyard-inbound-exceptions',
+  '/shipyard-outbound',
+  '/shipyard-reports',
+  '/shipyard-settings',
+  '/shipyard-prewarehouse/pools',
 ];
 
-// B86: the shipyard admin only exposes the pages the shipyard workflow uses.
-// Keep this list as the single source for both the sidebar and the `/`
-// default landing; hidden WMS pages keep their component/API code but are no
-// longer reachable from the admin navigation or direct URLs.
+// F158: only the pre-warehouse workflow, warehouse data, users and audit
+// remain in the admin navigation. Keep this list as the single source for
+// both the sidebar and the `/` default landing.
 export const NAV = [
-  {
-    labelKey: 'nav.group.floor',
-    items: [
-      { to: '/shipyard-inventory', labelKey: 'nav.shipyard-inventory', pageKey: 'inventory' },
-      // Reports are read-only and reuse the inventory page key; the backend
-      // endpoints are restricted to SHIPYARD_MANAGER (ADMIN bypasses).
-      {
-        to: '/shipyard-reports',
-        labelKey: 'nav.shipyard-reports',
-        pageKey: 'inventory',
-        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
-      },
-    ],
-  },
   {
     labelKey: 'nav.group.inbound',
     items: [
-      {
-        to: '/shipyard-inbound',
-        labelKey: 'nav.shipyard-inbound',
-        pageKey: 'inbound',
-        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
-      },
-      {
-        to: '/shipyard-inbound-batches',
-        labelKey: 'nav.shipyard-inbound-batches',
-        pageKey: 'inbound',
-        roles: ['ADMIN', 'SHIPYARD_MANAGER'],
-      },
-      {
-        to: '/shipyard-inbound-exceptions',
-        labelKey: 'nav.shipyard-inbound-exceptions',
-        pageKey: 'inbound',
-        roles: ['ADMIN', 'SHIPYARD_MANAGER', 'VIEWER'],
-      },
       {
         to: '/shipyard-prewarehouse',
         labelKey: 'nav.shipyard-prewarehouse',
@@ -100,15 +75,8 @@ export const NAV = [
     ],
   },
   {
-    labelKey: 'nav.group.outbound',
-    items: [
-      { to: '/shipyard-outbound', labelKey: 'nav.shipyard-outbound', pageKey: 'shipyard-outbound' },
-    ],
-  },
-  {
     labelKey: 'nav.group.warehouse',
     items: [
-      { to: '/shipyard-settings', labelKey: 'nav.shipyard-settings', pageKey: 'shipyard-settings' },
       { to: '/data', labelKey: 'nav.data', pageKeys: ['warehouses', 'bins', 'zones'] },
     ],
   },
@@ -123,14 +91,12 @@ export const NAV = [
 
 // `/` priority from the task book. `/data` lands on the first readable tab.
 export const LANDING_ORDER = [
-  '/shipyard-inventory',
-  '/shipyard-outbound',
-  '/shipyard-inbound',
-  '/shipyard-reports',
-  '/shipyard-settings',
+  '/shipyard-prewarehouse',
+  '/shipyard-prewarehouse/locations',
+  '/shipyard-prewarehouse/counting',
+  '/data',
   '/users',
   '/audit-log',
-  '/data',
 ];
 
 const DATA_TABS = [

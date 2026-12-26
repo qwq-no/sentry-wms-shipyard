@@ -124,7 +124,7 @@ describe('language pack parity', () => {
 describe('B84 zh-CN 用户文案清理', () => {
   it('导航与业务文案使用面向用户的新名称', () => {
     const expected = {
-      'nav.group.floor': '库存作业',
+      'nav.group.inbound': '入库',
       'users.groups.floor': '库存作业',
       'users.fieldModuleAccess': '库存作业模块权限',
       'nav.fraud': '风险订单',
@@ -133,11 +133,9 @@ describe('B84 zh-CN 用户文案清理', () => {
       'settings.fraud.title': '风险订单审核',
       'fallback.fraud': '无法加载风险订单队列。',
       'settings.fraud.autoFlagNote': '风险订单队列的一个内置启发式规则：启用后，入站订单的账单地址与收货地址（街道 / 城市 / 州 / 邮编，两侧均有填写）不一致时，会被标记为风险订单并暂不参与拣货，直到客服清除。默认关闭。无论此设置如何，客服随时可以手动标记或清除订单。',
-      'nav.shipyard-settings': '船号与区域配置',
-      'shipyardSettings.page.title': '船号与区域配置',
-      'users.pages.shipyard-settings': '船号与区域配置',
-      'fallback.shipyardSettings': '无法加载船号与区域配置。',
-      'shipyardInventory.count.emptyZones': '当前仓库暂无可盘区域 → 先去「船号与区域配置」配置区域定置。',
+      'nav.shipyard-prewarehouse': '前置仓到货',
+      'nav.shipyard-prewarehouse-locations': '在库状态',
+      'nav.shipyard-prewarehouse-counting': '前置仓清点',
       'dashboard.tabs.shippingHealth': '渠道发货情况',
       'settings.marketplace.title': '渠道发货情况',
       'dashboard.shipping.empty': '尚未配置市场渠道。请在“设置 > 渠道发货情况”下按渠道添加，配置后这里会显示各渠道发货情况。',
@@ -154,24 +152,6 @@ describe('B84 zh-CN 用户文案清理', () => {
       'shipyardInventory.statusOptions.OUTBOUND': '已出库',
       'shipyardInventory.statusOptions.CANCELLED': '已取消',
       'shipyardInventory.statusOptions.EXCEPTION': '待处置',
-      'shipyardInventory.batchMove.action': '批量改派库位',
-      'shipyardInventory.batchMove.title': '批量改派库位（{{count}} 票）',
-      'shipyardInventory.batchMove.note': '逐票提交改派库位，每票独立成功或失败；完成后刷新票货列表。',
-      'shipyardInventory.batchMove.candidatesTitle': '本次改派库位（{{count}} 票）',
-      'shipyardInventory.batchMove.noSelection': '请先勾选要改派库位的票货 → 在列表左侧勾选后再试。',
-      'shipyardInventory.batchMove.reasonLabel': '改派库位原因',
-      'shipyardInventory.batchMove.reasonPlaceholder': '请填写改派库位原因（必填，最多 500 字）',
-      'shipyardInventory.batchMove.submit': '确认批量改派库位',
-      'shipyardInventory.batchMove.resultAllOk': '批量改派库位完成：成功 {{count}} 票。',
-      'shipyardInventory.batchMove.resultPartial': '批量改派库位完成：成功 {{ok}} 票，失败 {{failed}} 票。',
-      'shipyardInventory.batchMove.errors.reasonRequired': '请填写改派库位原因 → 补全后再提交。',
-      'shipyardInventory.batchMove.errors.reasonTooLong': '改派库位原因不能超过 500 个字符 → 删减后重试。',
-      'shipyardInventory.batchMove.errors.notAllowed': '当前状态不允许改派库位 → 刷新后确认票货状态。',
-      'shipyardInventory.batchMove.errors.forbidden': '当前账号没有改派库位权限 → 联系管理员开通权限。',
-      'shipyardInventory.batchMove.errors.generic': '改派库位失败 → 稍后重试。',
-      'shipyardInventory.count.approveConfirm': '确认后将按账面差异写入库存调整流水并覆盖库存，操作不可撤销。',
-      'shipyardOutbound.reverse.restock.note': '确认后该票货数量加回库存并记一条重新入库流水，票货回到在库状态。',
-      'shipyardOutbound.errors.fileType': '只接受船厂下发的 .xlsx 正式出库清单 → 请重新导出后上传。',
       'receiving.lines.receivingDisabled': '采购订单状态为 {{status}}；只有待收货或部分收货的采购订单才能收货。',
       'receiving.unreceive.note': '库存将优先从该收货的原始库位扣减；若商品已完成上架，则从存放该商品的其他库位扣减。采购订单行的计数器与采购订单状态会同步更新，并通知已订阅入库事件的下游系统冲减入库数量。',
       'backorders.columns.parentSo': '原销售单号',
@@ -195,7 +175,7 @@ describe('B84 zh-CN 用户文案清理', () => {
     for (const [key, value] of Object.entries(expected)) {
       expect(zhMap.get(key), key).toBe(value);
     }
-    expect(zh.nav.group.floor).not.toContain('现场');
+    expect(zh.nav.group.inbound).not.toContain('现场');
     expect(zh.nav.fraud).not.toContain('反欺诈');
   });
 });

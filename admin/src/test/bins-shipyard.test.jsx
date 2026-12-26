@@ -220,7 +220,7 @@ describe('Bins shipyard occupancy (F96)', () => {
     fireEvent.click(screen.getByText('A-01'));
 
     expect(await screen.findByText(
-      '该库位暂无占用票货 → 可在「船厂库存看板」查看其他库位。',
+      '该库位暂无占用票货 → 请选择其他库位查看。',
     )).toBeInTheDocument();
     expect(screen.queryByText('库存信息')).toBeNull();
     expect(screen.queryByText('SKU')).toBeNull();

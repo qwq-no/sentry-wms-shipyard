@@ -3,9 +3,32 @@ import {
   canAccessPath,
   getLandingPath,
   HIDDEN_PATHS,
+  NAV,
   visibleNavGroups,
 } from '../navigation.js';
 
+const PREWAREHOUSE_PATHS = [
+  '/shipyard-prewarehouse',
+  '/shipyard-prewarehouse/locations',
+  '/shipyard-prewarehouse/counting',
+];
+const RETIRED_PATHS = [
+  '/shipyard-inventory',
+  '/shipyard-inbound',
+  '/shipyard-inbound-batches',
+  '/shipyard-inbound-exceptions',
+  '/shipyard-outbound',
+  '/shipyard-reports',
+  '/shipyard-settings',
+  '/shipyard-prewarehouse/pools',
+];
+const ALL_NAV_PATHS = [...PREWAREHOUSE_PATHS, '/data', '/users', '/audit-log'];
+
+const allPaths = (user) => visibleNavGroups(user)
+  .flatMap((group) => group.items.map((item) => item.to));
+
+// Deliberately carries the pre-F158 grants. They must not steer landing or
+// make a role without `inbound` eligible for the new pre-warehouse pages.
 const MANAGER = {
   role: 'SHIPYARD_MANAGER',
   allowed_pages: [
@@ -18,250 +41,102 @@ const MANAGER = {
   ],
 };
 
-const allPaths = (user) => visibleNavGroups(user)
-  .flatMap((group) => group.items.map((item) => item.to));
-
-describe('管理端白名单与默认落地（B86）', () => {
-  it('白名单只包含船厂页面、基础数据、用户与审计日志', () => {
-    expect(allPaths({ role: 'ADMIN' })).toEqual([
-      '/shipyard-inventory',
-      '/shipyard-reports',
-      '/shipyard-inbound',
-      '/shipyard-inbound-batches',
-      '/shipyard-inbound-exceptions',
-      '/shipyard-prewarehouse',
-      '/shipyard-prewarehouse/locations',
-      '/shipyard-prewarehouse/counting',
-      '/shipyard-outbound',
-      '/shipyard-settings',
-      '/data',
-      '/users',
-      '/audit-log',
+describe('F158 管理端导航与新默认落点', () => {
+  it('NAV 只保留新前置仓三页、仓库数据、用户与审计', () => {
+    expect(NAV.map((group) => group.labelKey)).toEqual([
+      'nav.group.inbound',
+      'nav.group.warehouse',
+      'nav.group.system',
     ]);
+    expect(allPaths({ role: 'ADMIN' })).toEqual(ALL_NAV_PATHS);
   });
 
-  it('ADMIN 默认落到船厂库存看板', () => {
-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
+  it('旧票货六页、旧设置与旧 pools 均加入隐藏路径，不再是导航入口', () => {
+    for (const path of RETIRED_PATHS) {
+      expect(HIDDEN_PATHS, path).toContain(path);
+      expect(allPaths({ role: 'ADMIN' }), path).not.toContain(path);
+      expect(allPaths(MANAGER), path).not.toContain(path);
+    }
   });
 
-  it('manager 默认落到船厂库存看板，且看不到用户/基础数据', () => {
-    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
+  it('ADMIN 与仍保留旧权限键的主管都默认落到前置仓到货', () => {
+    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-prewarehouse');
+    expect(getLandingPath(MANAGER)).toBe('/shipyard-prewarehouse');
     expect(allPaths(MANAGER)).not.toContain('/users');
     expect(allPaths(MANAGER)).not.toContain('/data');
   });
 
-  it('没有白名单页面时返回 null（RECEIVER）', () => {
-    expect(getLandingPath({
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    })).toBeNull();
-  });
-
-  it('只有基础数据类页面键时落到第一个可读 tab，不落其未授权 tab', () => {
-    expect(getLandingPath({ role: 'USER', allowed_pages: ['bins'] })).toBe('/data/bins');
-    expect(getLandingPath({ role: 'USER', allowed_pages: ['zones'] })).toBe('/data/zones');
-    expect(getLandingPath({
-      role: 'USER',
-      allowed_pages: ['warehouses', 'bins'],
-    })).toBe('/data/warehouses');
-  });
-
-  it('非主管角色同样按白名单落到船厂库存看板', () => {
-    expect(getLandingPath({
-      role: 'OUTBOUND',
-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
-    })).toBe('/shipyard-inventory');
-    expect(getLandingPath({
-      role: 'VIEWER',
-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound', 'audit-log'],
-    })).toBe('/shipyard-inventory');
-    expect(getLandingPath({ role: 'USER', allowed_pages: ['inventory'] })).toBe('/shipyard-inventory');
-  });
-
-  it('按任务书顺序优先选择可用页，而不是按侧栏分组顺序', () => {
-    expect(getLandingPath({
-      role: 'USER',
-      allowed_pages: ['audit-log', 'shipyard-outbound', 'inventory'],
-    })).toBe('/shipyard-inventory');
-    expect(getLandingPath({
-      role: 'USER',
-      allowed_pages: ['audit-log', 'shipyard-outbound'],
-    })).toBe('/shipyard-outbound');
-    expect(getLandingPath({
-      role: 'USER',
-      allowed_pages: ['audit-log', 'users'],
-    })).toBe('/users');
-    expect(getLandingPath({
-      role: 'USER',
-      allowed_pages: ['audit-log'],
-    })).toBe('/audit-log');
-  });
-});
-
-describe('F92 直达路由与旧路径拦截', () => {
-  it('A04 /dashboard 加入隐藏路径重定向', () => {
-    expect(HIDDEN_PATHS).toContain('/dashboard');
-  });
-
-  it('R03 直达路由按导航可见性放行或拦截', () => {
-    const outboundOnly = {
-      role: 'OUTBOUND',
-      allowed_pages: ['shipyard-outbound'],
-    };
-    expect(canAccessPath(outboundOnly, '/shipyard-outbound')).toBe(true);
-    expect(canAccessPath(outboundOnly, '/shipyard-reports')).toBe(false);
-    expect(canAccessPath(outboundOnly, '/shipyard-inbound')).toBe(false);
-
-    const viewer = { role: 'VIEWER', allowed_pages: ['shipyard-outbound'] };
-    expect(canAccessPath(viewer, '/shipyard-outbound')).toBe(true);
-    expect(canAccessPath(viewer, '/shipyard-reports')).toBe(false);
-
-    const receiver = { role: 'RECEIVER', allowed_pages: [] };
-    expect(canAccessPath(receiver, '/shipyard-inbound')).toBe(false);
-    expect(canAccessPath(receiver, '/shipyard-outbound')).toBe(false);
-    expect(HIDDEN_PATHS).toContain('/shipyard-acceptance');
-    expect(allPaths({ role: 'ADMIN' })).not.toContain('/shipyard-acceptance');
-
-    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-reports')).toBe(true);
-    expect(canAccessPath({ role: 'ADMIN' }, '/users')).toBe(true);
-    expect(canAccessPath(MANAGER, '/shipyard-reports')).toBe(true);
-    expect(canAccessPath(MANAGER, '/users')).toBe(false);
-    expect(canAccessPath(MANAGER, '/data')).toBe(false);
-  });
-
-  it('F123 工作台已下线：旧路径隐藏重定向且所有角色侧栏无入口', () => {
-    expect(HIDDEN_PATHS).toContain('/shipyard-workbench');
-    const roles = [
-      { role: 'ADMIN' },
-      MANAGER,
-      { role: 'OUTBOUND', allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'] },
-      { role: 'VIEWER', allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'] },
-      { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] },
-    ];
-    for (const user of roles) {
-      expect(allPaths(user)).not.toContain('/shipyard-workbench');
-    }
-  });
-
-  it('F104 入库分配确认按 inbound 页键仅对 ADMIN/SHIPYARD_MANAGER 开放', () => {
-    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-inbound-batches')).toBe(true);
-    expect(canAccessPath(MANAGER, '/shipyard-inbound-batches')).toBe(true);
-    expect(allPaths(MANAGER)).toContain('/shipyard-inbound-batches');
-    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-inbound-batches');
-    expect(canAccessPath({
-      role: 'OUTBOUND',
-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
-    }, '/shipyard-inbound-batches')).toBe(false);
-    expect(canAccessPath({
-      role: 'VIEWER',
-      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
-    }, '/shipyard-inbound-batches')).toBe(false);
-    expect(canAccessPath({
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    }, '/shipyard-inbound-batches')).toBe(false);
-  });
-
-  it('F111 入库异常处理按 inbound 页键对 ADMIN/SHIPYARD_MANAGER/VIEWER 开放', () => {
+  it('inbound 用户可见并可直达新三页，VIEWER 仍受其原有权限约束', () => {
+    const receiver = { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] };
     const viewer = {
       role: 'VIEWER',
       allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'],
     };
-    expect(canAccessPath({ role: 'ADMIN' }, '/shipyard-inbound-exceptions')).toBe(true);
-    expect(canAccessPath(MANAGER, '/shipyard-inbound-exceptions')).toBe(true);
-    expect(canAccessPath(viewer, '/shipyard-inbound-exceptions')).toBe(true);
-    expect(allPaths({ role: 'ADMIN' })).toContain('/shipyard-inbound-exceptions');
-    expect(allPaths(MANAGER)).toContain('/shipyard-inbound-exceptions');
-    expect(allPaths(viewer)).toContain('/shipyard-inbound-exceptions');
-    expect(canAccessPath({
-      role: 'OUTBOUND',
-      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
-    }, '/shipyard-inbound-exceptions')).toBe(false);
-    expect(canAccessPath({
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    }, '/shipyard-inbound-exceptions')).toBe(false);
-    expect(canAccessPath({
-      role: 'USER',
-      allowed_pages: ['inbound'],
-    }, '/shipyard-inbound-exceptions')).toBe(false);
+    for (const path of PREWAREHOUSE_PATHS) {
+      expect(allPaths(receiver)).toContain(path);
+      expect(canAccessPath(receiver, path)).toBe(true);
+      expect(allPaths(viewer)).toContain(path);
+      expect(canAccessPath(viewer, path)).toBe(true);
+      expect(canAccessPath(MANAGER, path)).toBe(true);
+    }
+    expect(getLandingPath(receiver)).toBe('/shipyard-prewarehouse');
+    expect(getLandingPath(viewer)).toBe('/shipyard-prewarehouse');
+    expect(allPaths(viewer)).toContain('/audit-log');
+    expect(allPaths(viewer)).not.toContain('/users');
+    expect(allPaths(viewer)).not.toContain('/data');
   });
 
-  it('F135 前置仓到货复用 inbound 页键，不增加新权限也不改变默认落地', () => {
-    const viewer = {
-      role: 'VIEWER',
-      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
-    };
-    const receiver = {
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    };
-    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse')).toBe(true);
-    expect(canAccessPath(viewer, '/shipyard-prewarehouse')).toBe(true);
-    expect(canAccessPath(receiver, '/shipyard-prewarehouse')).toBe(true);
-    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse');
-    expect(canAccessPath({
+  it('没有 inbound 的 OUTBOUND 不被带进新前置仓，旧 pageKey 残留也不落入空白页', () => {
+    const outbound = {
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
-    }, '/shipyard-prewarehouse')).toBe(false);
-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
-    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
-    expect(getLandingPath(receiver)).toBeNull();
+    };
+    expect(getLandingPath(outbound)).toBeNull();
+    expect(allPaths(outbound)).toEqual([]);
+    for (const path of PREWAREHOUSE_PATHS) {
+      expect(canAccessPath(outbound, path)).toBe(false);
+    }
+
+    // Old keys alone (or with unrelated hidden-WMS keys) no longer select a
+    // blank deleted route. DefaultLanding renders the explicit no-pages copy.
+    for (const allowed_pages of [
+      ['dashboard', 'inventory'],
+      ['shipyard-outbound'],
+      ['shipyard-settings'],
+      ['shipyard-outbound', 'shipyard-settings', 'inventory', 'dashboard'],
+    ]) {
+      expect(getLandingPath({ role: 'USER', allowed_pages })).toBeNull();
+    }
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['inbound'] }))
+      .toBe('/shipyard-prewarehouse');
   });
 
-  it('F144 在库状态复用 inbound 页键，不增加新权限也不改变默认落地', () => {
-    const viewer = {
-      role: 'VIEWER',
-      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
-    };
-    const receiver = {
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    };
-    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse/locations')).toBe(true);
-    expect(canAccessPath(viewer, '/shipyard-prewarehouse/locations')).toBe(true);
-    expect(canAccessPath(receiver, '/shipyard-prewarehouse/locations')).toBe(true);
-    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse/locations');
-    expect(canAccessPath({
-      role: 'OUTBOUND',
-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
-    }, '/shipyard-prewarehouse/locations')).toBe(false);
-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
-    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
-    expect(getLandingPath(receiver)).toBeNull();
+  it('按新任务书顺序：前置仓到货、在库、清点、仓库、用户、审计', () => {
+    const base = { role: 'USER' };
+    expect(getLandingPath({ ...base, allowed_pages: ['audit-log', 'inbound', 'users'] }))
+      .toBe('/shipyard-prewarehouse');
+    expect(getLandingPath({ ...base, allowed_pages: ['audit-log', 'users'] }))
+      .toBe('/users');
+    expect(getLandingPath({ ...base, allowed_pages: ['audit-log'] }))
+      .toBe('/audit-log');
+    expect(getLandingPath({ ...base, allowed_pages: ['audit-log', 'users', 'bins'] }))
+      .toBe('/data/bins');
+    expect(getLandingPath({ ...base, allowed_pages: ['bins'] })).toBe('/data/bins');
+    expect(getLandingPath({ ...base, allowed_pages: ['zones'] })).toBe('/data/zones');
+    expect(getLandingPath({ ...base, allowed_pages: ['warehouses', 'bins'] }))
+      .toBe('/data/warehouses');
   });
 
-  it('F156 待实收同名货池已移除导航入口，旧路由暂留且不改变默认落地', () => {
-    expect(allPaths({ role: 'ADMIN' })).not.toContain('/shipyard-prewarehouse/pools');
-    expect(allPaths(MANAGER)).not.toContain('/shipyard-prewarehouse/pools');
-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
-    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
-  });
+  it('其他既有隐藏路径与基础数据直达权限保持原口径', () => {
+    for (const path of ['/dashboard', '/settings', '/shipyard-acceptance', '/shipyard-workbench']) {
+      expect(HIDDEN_PATHS).toContain(path);
+      expect(allPaths({ role: 'ADMIN' })).not.toContain(path);
+    }
+    expect(canAccessPath({ role: 'ADMIN' }, '/users')).toBe(true);
+    expect(canAccessPath(MANAGER, '/users')).toBe(false);
+    expect(canAccessPath(MANAGER, '/data')).toBe(false);
+    expect(canAccessPath(MANAGER, '/audit-log')).toBe(true);
 
-  it('F150 前置仓清点复用 inbound 页键，不增加新权限也不改变默认落地', () => {
-    const viewer = {
-      role: 'VIEWER',
-      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
-    };
-    const receiver = {
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    };
-    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse/counting')).toBe(true);
-    expect(canAccessPath(viewer, '/shipyard-prewarehouse/counting')).toBe(true);
-    expect(canAccessPath(receiver, '/shipyard-prewarehouse/counting')).toBe(true);
-    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse/counting');
-    expect(allPaths(viewer)).toContain('/shipyard-prewarehouse/counting');
-    expect(canAccessPath({
-      role: 'OUTBOUND',
-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
-    }, '/shipyard-prewarehouse/counting')).toBe(false);
-    expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
-    expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
-    expect(getLandingPath(receiver)).toBeNull();
-  });
-
-  it('R03 基础数据直达页按具体 tab 权限判断', () => {
     const binUser = { role: 'USER', allowed_pages: ['bins'] };
     expect(canAccessPath(binUser, '/data')).toBe(true);
     expect(canAccessPath(binUser, '/data/bins')).toBe(true);

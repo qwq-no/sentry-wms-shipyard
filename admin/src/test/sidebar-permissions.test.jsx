@@ -21,8 +21,18 @@ vi.mock('../auth.jsx', () => ({
 import { api } from '../api.js';
 import Sidebar from '../components/Sidebar.jsx';
 
-// B86 whitelist: only the pages used by the shipyard workflow remain.
+const PREWAREHOUSE_LINKS = ['前置仓到货', '在库状态', '前置仓清点'];
+
+// F158: only the new pre-warehouse workflow, warehouse data, users and audit
+// are rendered. Old ticket-page labels must never come back.
 const WHITELIST_LINKS = [
+  ...PREWAREHOUSE_LINKS,
+  '基础数据',
+  '用户',
+  '审计日志',
+];
+
+const RETIRED_SHIPYARD_LINKS = [
   '船厂库存看板',
   '船厂报表',
   '船厂正式出库',
@@ -30,9 +40,7 @@ const WHITELIST_LINKS = [
   '入库分配确认',
   '入库异常处理',
   '船号与区域配置',
-  '审计日志',
-  '用户',
-  '基础数据',
+  '待实收同名货池',
 ];
 
 // Legacy WMS navigation labels that must never render again.
@@ -66,6 +74,7 @@ const HIDDEN_LINKS = [
   '导入',
   '集成',
   '设置',
+  ...RETIRED_SHIPYARD_LINKS,
 ];
 
 function renderSidebar(user) {
@@ -106,8 +115,8 @@ beforeEach(() => {
   );
 });
 
-describe('侧栏页面权限过滤（B86 白名单）', () => {
-  it('ADMIN 未提供 allowed_pages 时可见全部白名单页面，且不出现旧 WMS 菜单', async () => {
+describe('侧栏页面权限过滤（F158 白名单）', () => {
+  it('ADMIN 可见新三页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见', async () => {
     renderSidebar({ role: 'ADMIN' });
     await waitForSidebar();
 
@@ -115,7 +124,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     expectHidden(HIDDEN_LINKS);
   });
 
-  it('manager 六键：可见船厂白名单页与审计日志，无用户/基础数据/旧菜单', async () => {
+  it('manager 的旧权限键残留仍只显示新三页与审计日志，不显示用户/基础数据或旧票货', async () => {
     renderSidebar({
       role: 'SHIPYARD_MANAGER',
       allowed_pages: [
@@ -129,46 +138,35 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     });
     await waitForSidebar();
 
-    expectVisible([
-      '船厂库存看板',
-      '船厂报表',
-      '船厂正式出库',
-      '船厂入库导入',
-      '入库分配确认',
-      '入库异常处理',
-      '船号与区域配置',
-      '审计日志',
-    ]);
+    expectVisible([...PREWAREHOUSE_LINKS, '审计日志']);
     expectHidden(['用户', '基础数据', ...HIDDEN_LINKS]);
   });
 
-  it('receiver 两键：只保留被隐藏的旧入库动态，白名单页全部不可见', async () => {
+  it('receiver 的 inbound 权限可见新三页：无审计、用户与基础数据', async () => {
     renderSidebar({
       role: 'RECEIVER',
       allowed_pages: ['dashboard', 'inbound'],
     });
     await waitForSidebar();
 
-    expectHidden([...WHITELIST_LINKS, ...HIDDEN_LINKS]);
+    expectVisible(PREWAREHOUSE_LINKS);
+    expectHidden([
+      ...WHITELIST_LINKS.filter((name) => !PREWAREHOUSE_LINKS.includes(name)),
+      ...HIDDEN_LINKS,
+    ]);
   });
 
-  it('outbound 三键：只可见船厂库存看板与正式出库', async () => {
+  it('outbound 只有旧权限键：不显示新前置仓、旧票货或任何其他入口', async () => {
     renderSidebar({
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
     });
     await waitForSidebar();
 
-    expectVisible(['船厂库存看板', '船厂正式出库']);
-    expectHidden([
-      ...WHITELIST_LINKS.filter(
-        (name) => name !== '船厂库存看板' && name !== '船厂正式出库',
-      ),
-      ...HIDDEN_LINKS,
-    ]);
+    expectHidden([...WHITELIST_LINKS, ...HIDDEN_LINKS]);
   });
 
-  it('viewer 五键：可见看板/出库/审计/入库异常处理，其余白名单页不可见', async () => {
+  it('viewer 有 inbound 时可见新三页与审计日志，其余入口不可见', async () => {
     renderSidebar({
       role: 'VIEWER',
       allowed_pages: [
@@ -181,17 +179,8 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     });
     await waitForSidebar();
 
-    expectVisible(['船厂库存看板', '船厂正式出库', '入库异常处理', '审计日志']);
-    expectHidden([
-      '船厂报表',
-      '船厂入库导入',
-      '入库分配确认',
-      '到货验收单',
-      '船号与区域配置',
-      '用户',
-      '基础数据',
-      ...HIDDEN_LINKS,
-    ]);
+    expectVisible([...PREWAREHOUSE_LINKS, '审计日志']);
+    expectHidden(['用户', '基础数据', ...HIDDEN_LINKS]);
   });
 
   it('pageKeys 按任一可见：只有 bins 时基础数据可见且无其它船厂页', async () => {
@@ -205,7 +194,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     ]);
   });
 
-  it('roles 限制仍生效：USER 有页面键也看不到仅主管入口，且首选库位无入口', async () => {
+  it('USER 仅有 inbound/audit-log/基础数据权限时只显示对应入口，不会借旧 keys 看到用户页', async () => {
     renderSidebar({
       role: 'USER',
       allowed_pages: [
@@ -223,21 +212,7 @@ describe('侧栏页面权限过滤（B86 白名单）', () => {
     });
     await waitForSidebar();
 
-    expectVisible([
-      '船厂库存看板',
-      '船厂正式出库',
-      '船号与区域配置',
-      '审计日志',
-      '基础数据',
-    ]);
-    expectHidden([
-      '船厂报表',
-      '船厂入库导入',
-      '入库分配确认',
-      '入库异常处理',
-      '到货验收单',
-      '用户',
-      ...HIDDEN_LINKS,
-    ]);
+    expectVisible([...PREWAREHOUSE_LINKS, '审计日志', '基础数据']);
+    expectHidden(['用户', ...HIDDEN_LINKS]);
   });
 });

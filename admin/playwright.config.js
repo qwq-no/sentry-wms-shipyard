@@ -9,9 +9,6 @@ const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8090';
 
 export default defineConfig({
   testDir: './e2e',
-  // B89: recorded demo walkthroughs live under e2e/demo and are excluded
-  // from the normal regression run (they are selected by the demo config).
-  testIgnore: ['demo/**'],
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: 0,

@@ -23,11 +23,9 @@ const ALL_FUNCTIONS = [
   { key: 'sell', labelKey: 'users.functions.sellPos' },
 ];
 
-// Web-admin page grants (mig 061). Mirrors the sidebar
-// groups so the create / edit modal feels familiar; keys match
-// api/constants.py ALL_PAGE_KEYS exactly. ADMIN users bypass the
-// permission table server-side, so checking these for an ADMIN is
-// purely cosmetic - the PUT endpoint no-ops for ADMIN targets.
+// Web-admin page grants (mig 061). Mirrors the sidebar groups so the create /
+// edit modal feels familiar. F158 removed the retired ticket-page options;
+// backend-only legacy grants ride along untouched but NAV ignores them.
 const PAGE_GROUPS = [
   {
     labelKey: 'users.groups.floor',
@@ -49,7 +47,6 @@ const PAGE_GROUPS = [
     labelKey: 'users.groups.outbound',
     pages: [
       { key: 'sales-orders', labelKey: 'users.pages.sales-orders' },
-      { key: 'shipyard-outbound', labelKey: 'users.pages.shipyard-outbound' },
       { key: 'fraud', labelKey: 'users.pages.fraud' },
       // picking/packing/shipping retired in favour of the mobile flow;
       // their page_keys are gone from ALL_PAGE_KEYS so a stale grant
@@ -82,7 +79,6 @@ const PAGE_GROUPS = [
       { key: 'imports', labelKey: 'users.pages.imports' },
       { key: 'integrations', labelKey: 'users.pages.integrations' },
       { key: 'settings', labelKey: 'users.pages.settings' },
-      { key: 'shipyard-settings', labelKey: 'users.pages.shipyard-settings' },
     ],
   },
   // Override grants (mig 062): feature-flag grants. Not pages in the

@@ -135,8 +135,10 @@ describe('真实登录后补全用户权限', () => {
     expect(screen.getByTestId('returned-allowed-pages')).toHaveTextContent(
       JSON.stringify(MANAGER_FULL.allowed_pages),
     );
-    expect(await screen.findByRole('link', { name: '船厂库存看板', exact: true })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '船厂正式出库', exact: true })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: '前置仓到货', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '在库状态', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前置仓清点', exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '船厂库存看板', exact: true })).toBeNull();
   });
 
   it('/auth/me 非 ok 时登录成功并回退登录响应中的 user', async () => {

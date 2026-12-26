@@ -2,9 +2,8 @@ import { randomUUID } from 'node:crypto';
 import process from 'node:process';
 import { request } from '@playwright/test';
 
-// F89/S01-S06: shared locators for the admin pages whose <label> is either a
-// sibling of the control (modal forms, audit filters) or wraps it
-// (ShipyardSettings). Keeping the lookups here avoids brittle nth selectors.
+// Shared locators for the admin modals and audit filters whose <label> is a
+// sibling of the control. Keeping the lookups here avoids brittle nth selectors.
 export const BASE_URL = process.env.E2E_BASE_URL || 'http://127.0.0.1:8090';
 
 export function uniqueSuffix() {
@@ -19,23 +18,6 @@ export function modalByTitle(page, title) {
   return page.locator('.modal').filter({
     has: page.getByRole('heading', { name: title, exact: true }),
   });
-}
-
-export function sectionByHeading(page, name) {
-  return page.locator('section.settings-section').filter({
-    has: page.getByRole('heading', { name, exact: true }),
-  }).first();
-}
-
-// ShipyardSettings renders `<label><span>名称</span><input /></label>`.
-export function wrappedField(scope, labelText) {
-  const page = scope.page();
-  const label = scope.locator('label').filter({
-    has: page.locator('span', {
-      hasText: new RegExp(`^${escapeRegExp(labelText)}$`),
-    }),
-  }).first();
-  return label.locator('input, select, textarea').first();
 }
 
 // Modal forms and the audit filter render `<label>名称</label><input />`.
