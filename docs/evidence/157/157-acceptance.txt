@@ -1,0 +1,29 @@
+B157 计划独立验收（2026-12-26）
+
+提交：起点 4c5ec20 → 代码 598b9bb → 证据 cd2c2cd（本地，未推送）。
+范围：迁移 122、导入器逐行描述/位置保真、读取及 B152 快照取值、测试/证据；0 前端。
+
+独立复跑（sentry-api 容器，sentry_test）：
+- python -m pytest tests/shipyard/test_prewarehouse_import_row_fidelity.py -q
+  → 5 passed in 6.04s，exit 0。
+- python -m pytest tests/ -q
+  → 3607 passed, 59 skipped, 11 warnings in 442.94s，exit 0。
+- 对真实《上海富荣-...第二车交货明细(1).xlsx》Sheet1 直接 parse：
+  10 托盘组 / 87 托盘物资行 + 2 同名货池 / 2 池行；87 个托盘行
+  pallet_description 均非 NULL，distinct 7 个描述；此前第9行 B/C 冲突已不再拒绝。
+
+复核实现：
+- 迁移 122 给 items 加可空 pallet_description，按组单值谨慎回填旧行；不改旧迁移。
+- parser 逐行保留 description（storage_location 原已逐行），组级字段仅当全组相同才作摘要；
+  同托不同描述/位置不再整批拒绝。原第9行 C 描述/图号/改单号不被 B 行覆盖。
+- 写库把行值写入 items；到货详情返回 item.pallet_description；B152 `_EXPECTED_CTE`
+  用 COALESCE(行值, 组摘要)，B153 旧 receipt 读取也保留行描述。其余计数/来源/状态不改。
+- 报告称宝应两 sheet 旧新解析数量一致；真实坏行/重复文件仍整批拒绝。未改导入成功文案/前端。
+
+验收后操作：
+- 在本地 sentry 连续应用迁移 122 两次成功，确认 items.pallet_description 为 varchar(500) nullable；
+  重启 sentry-api 后 Docker healthy、/api/health 200。前置仓旧/新表均 0 行。
+
+结论：B157 通过验收。上海富荣真实交货明细现在可完整导入且逐行保真，导入到在库的行级描述链已补齐。
+仍待确认/处理：小程序 E2E 与真机未跑；真实 OCR 质量未批量验证；旧票货出库未接新前置仓、
+旧票货页面清理范围未定；清单齐套未按图号重做。
