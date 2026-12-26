@@ -1,0 +1,7 @@
+0	miniprogram/pages/prewarehouse-count/index.js
+0	miniprogram/utils/prewarehouse-count.js
+0	miniprogram/tests/home.test.js
+0	miniprogram/tests/prewarehouse-count.test.js
+0	miniprogram/tests/structure.test.js
+0	JSON miniprogram/app.json
+0	JSON miniprogram/pages/prewarehouse-count/index.json

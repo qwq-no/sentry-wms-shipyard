@@ -1,0 +1,30 @@
+M155 小程序图号组清点工作台 — 改动范围
+base=7d3c8a0（B154 已验收）
+code_commit=9f7513d3df03cef62a40cc51658f526ae47725ad
+
+-- name-status (base..code_commit, miniprogram only) --
+M	miniprogram/pages/home/index.wxml
+M	miniprogram/pages/prewarehouse-count/index.js
+M	miniprogram/pages/prewarehouse-count/index.wxml
+M	miniprogram/pages/prewarehouse-count/index.wxss
+M	miniprogram/tests/home.test.js
+M	miniprogram/tests/prewarehouse-count.test.js
+M	miniprogram/tests/structure.test.js
+M	miniprogram/utils/prewarehouse-count.js
+
+-- paths outside miniprogram/ in code commit --
+none
+
+-- M155 evidence files (separate docs commit) --
+docs/evidence/155/155-credential-scan.txt
+docs/evidence/155/155-diff.patch
+docs/evidence/155/155-node-check.txt
+docs/evidence/155/155-scope.txt
+docs/evidence/155/155-summary.txt
+docs/evidence/155/155-unit.log
+docs/evidence/155/155-wxml-check.txt
+
+-- not run --
+mini E2E / real device / WeChat DevTools: per task, port 9420 unavailable and not a gate.
+No backend/admin/migration/old receipt page/dependency/STATUS/ledger/task file changed.
+No service restart, real API request or business database write.

@@ -1,0 +1,65 @@
+M155 小程序图号组清点工作台 — 执行证据摘要
+
+起点：7d3c8a0（B154 已验收）
+代码提交：9f7513d feat(miniprogram): 新增前置仓图号组清点工作台（M155）
+计划：docs/协作/计划/plans/155-M-prewarehouse-drawing-group-workbench.md
+迁移：无
+
+一、改动
+- miniprogram/utils/prewarehouse-count.js：保留 M149 的仓库/用户/写角色/inbound 页面权限判定；
+  请求路径全部改到 /shipyard/prewarehouse/drawing-counting（delivery-notes、sessions、label-photos、
+  registrations、close），不再构造任何旧 counting 路径。新增新契约 delivery note/session/group/registration
+  展示模型：图号组与无图号组分别显示进度；group 仅展示组级数据，行数据无 actual_quantity。
+- 新增 OCR 上传结果展示模型：只读取 drawing_no/ship_no/pallet_no/pallet_description/label_quantity
+  五个候选，忽略未知字段、缺失字段、异常结构；OK/UNREADABLE/FAILED/未知状态均有本地提示且不丢照片；
+  有合法 label_quantity 时候选为可编辑预填，非法候选不阻断，不把 OCR 当登记事实。
+- 图号匹配只比较当前会话 groups 中的 DRAWING 组，drawing_no trim 后精确且大小写敏感；不会命中无图号组、
+  物资名称、托盘号或其他会话。组级数量校验接受 0、最多 4 位小数及 NUMERIC(18,4) 上限，实际库位 trim 后
+  必填且最多 255 字符，登记必须至少一张成功照片；载荷 DRAWING 用 ship_no+drawing_no，MANUAL 用
+  ship_no+item_name 且不带另一 kind 字段，label_photo_ids 收集全部已上传照片 id 并去重。
+- 重写 miniprogram/pages/prewarehouse-count/index 四文件：标题“前置仓现场清点”与可下拉刷新保留；
+  权限/无仓/缺 allowed_pages 先 /auth/me/403/失败重试沿用既有规则。送货单首屏用新 delivery-notes，
+  显示单号、船号、状态（未开始/登记中/已清点完毕）、图号组与无图号物资已登记/未登记数和物资行数；
+  CLOSED 显示后端 closed_by/closed_at；loading/空/本地错误重试/切仓隔离保留；NOT_STARTED POST 开单，
+  OPEN/CLOSED GET 会话，409/404 重拉清单后可重试。
+- 图号自动入口为最大主按钮“拍照识图号/扫吊牌”：wx.chooseMedia(camera, image, original) 取整张原照，
+  经 request.upload 的 B154 label-photos 上传；没有 wx.scanCode、没有二维码解析/显示。等待选图/上传时
+  同步锁重复拍摄、提交、关闭；保留已上传照片列表、选中组/候选与原预览；上传失败保留已有 photo ids，
+  记下失败文件和预览，可无重新选图地重试同一路径。成功 OCR 的唯一精确匹配打开表单并预填合法吊牌数量；
+  多组只列这些同图号候选；0 命中提示“本单没找到该图号”并保留手工输入图号兜底；不铺未登记图号组目录；
+  无图号物资只在“无图号物资（手工登记）”区按船号+物资名称卡片进入。
+- 登记表单显示船号、托盘号（多个/无托盘号）、图号、物资名称与清单合计；实收数量只有一个组级输入框，
+  OCR 候选可修改、0 合法；实际库位必填；本组整张照片至少一张。成功以响应替换 session/groups、更新
+  delivery notes 计数、清空选中/数量/库位/照片并回待扫描，显示已实时入在库。422/网络失败保留输入与
+  全部照片并可重试；409 already_registered/session_closed 后重取会话并转只读，重取失败保持 sessionStale
+  并阻断盲提交/拍照/关闭。已登记组（图号重复扫到、无图号卡片）只读显示实收、库位、登记人/时间、绑定
+  照片概要，没有重登、修改、分摊或撤销入口。
+- “标记清点完毕”只在 OPEN 显示，确认文案说明已登记数据已实时在库、只锁本单并作为齐套结算依据、
+  不能重开，并带后端未登记图号组与无图号物资数；取消无请求，确认有锁；CLOSED 页面隐藏全部拍照、登记、
+  手工入口，无重开/修改。close 成功或 already_closed 都应用后端只读状态。
+- 首页保留“前置仓现场清点”及原入口路径/权限规则，卡片副标题与 kicker 更新为图号组拍吊牌清点口径。
+  更新 tests/home.test.js、tests/structure.test.js 与 tests/prewarehouse-count.test.js（重写旧 40 项为
+  45 项，覆盖新契约/新页面；旧域断言只作禁止性检查），未改旧 receipt 页面与实现。
+
+二、验证结果
+- 单测：docs/evidence/155/155-unit.log = 202 tests / 202 pass / 0 fail / 0 skipped，exit=0。
+  原基线 196；重写 prewarehouse-count 为 45 项（旧 40 项）并加 structure 1 项，净增 6 项。
+  覆盖：权限/路径/展示/OCR 候选安全/数量与库位边界/group 载荷/精确匹配/错误映射/关闭文案；无仓、
+  无权限、缺 allowed_pages 先确认；列表 loading/空/错误/重试/新计数与 CLOSED 元数据、POST 开单锁、
+  OPEN/CLOSED GET、409 重拉与 403/网络重试；原照参数与 upload 路径、正常唯一匹配预填、选图/上传锁、
+  上传失败保留旧照片与预览并重试、FAILED/UNREADABLE/未知状态和字段不阻断、大小写/部分/物资名/托盘
+  不误配、同图号多候选点选、0 命中手工图号兜底、选中组时追加同组照片且不自动切组；MANUAL 零数量
+  成功、DRAWING 多图全量 photo_ids、提交锁、422/网络保草稿、409 already_registered/closed、刷新失败
+  stale 阻断与显式恢复、关闭确认取消/确认/幂等/网络失败、下拉刷新保草稿并反映外部登记/关闭、
+  切仓/返回/卸载后迟到列表/会话/选图/上传/登记/关闭响应不覆盖新状态；模板/结构禁止旧 API 与旧表单。
+- 语法：docs/evidence/155/155-node-check.txt = 5 个改动 JS 的 node --check exit=0，app.json 与
+  prewarehouse-count/index.json 解析 exit=0。
+- 静态 WXML：docs/evidence/155/155-wxml-check.txt = 改动首页和新页 WXML 标签闭平衡检查通过。
+- 敏感标记扫描：docs/evidence/155/155-credential-scan.txt 记录扫描命中总数 0；未读取、使用或回显
+  演示凭据；单测请求与上传全部为本地 mock。
+
+三、边界
+- 未运行 E2E/真机/微信开发者工具：任务书明确当前自动化端口 9420 不可用，本批不以 E2E/真机为门禁，
+  不宣称 E2E 通过，也未生成截图。旧 receipt 的 E2E 未改未跑。
+- 仅改 miniprogram/** 与 docs/evidence/155/**；未改后端/迁移/管理端/旧 receipt 页面实现/种子/依赖/
+  STATUS/台账/任务书；未重启服务、未请求真实 API、未写业务库。未推送。
