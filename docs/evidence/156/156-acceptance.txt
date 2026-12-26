@@ -1,0 +1,28 @@
+F156 计划独立验收（2026-12-26）
+
+提交：起点 7e4a6b5 → 代码 793b1b8 → 证据 4786a96（本地，未推送）。
+范围：仅 admin/** 与 docs/evidence/156/**；无后端、迁移或小程序改动。
+
+独立复跑：
+- npm test（admin）：57 files / 594 passed，exit 0（28.45s）。
+- npm run build：exit 0；index-C_xfkfH_.js 944,820 B、index-w20yi3ZK.css 59,287 B，
+  与报告及 8090 当前资源一致。
+- powershell -File tools/e2e_ui/run.ps1 -Mode host：101 passed / 0 failed（2.9m）；
+  Playwright exit 0、restore exit 0、restore verified（备份后关键行数一致）。本批 counting/locations E2E 通过。
+- 复跑后已将全量 E2E 改写的旧证据 git restore；git status 干净；restore 后本地 sentry
+  的旧/新前置仓 14 张表均 0 行，sentry-api healthy、/api/health 200。
+
+复核：
+- 清点页请求仅新 drawing-counting（列表/开单/详情/照片），旧 /counting 齐套页签与请求已移除；
+  groups 详情显示多托盘、无图号/物资名与组级 registration，行表不显示逐行 actual。
+- 在库页区分 DRAWING_GROUP/MANUAL_GROUP/PALLET_GROUP 与 DRAWING_COUNT/LEGACY_RECEIPT；
+  多托盘/多来源/有无托盘显示完整，新组明细无逐行 actual，旧 receipt 保留旧逐行 actual 与 source。
+- 新组件经带登录态的 api.get 取原图字节，Blob URL 显示后关闭/卸载撤销；失败本地提示可重试，
+  不拼公开图片 URL，无二维码解析/写入口；CSP 仅额外允许 img-src blob:，属于显示原图所需。
+- 截图复核清点详情、在库图号组详情及原图查看器：组级实收 12/12.5 未分摊，多托盘展示，
+  两张原图可看；未登记手工组/旧 receipt 分支显示合理。
+- 导航去掉旧待实收货池入口及导入快捷链接；旧 pool 页面/API 暂留，E2E 直接访问回归通过。
+
+结论：F156 通过验收。图号组登记、实时在库、管理端清点/在库、吊牌原图的前后端主链已完成。
+未做/待办：小程序 E2E/真机仍受 9420 端口不可用限制；真实百度 OCR 识别质量/配额未做批量验证；
+清单齐套按图号新口径重做、旧域下线/清理尚未做。
