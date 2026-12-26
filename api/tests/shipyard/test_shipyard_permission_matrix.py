@@ -1,8 +1,6 @@
 import re
 import uuid
 
-from shipyard.helpers import create_zone_mapping
-
 
 def _login(client, username, password):
     response = client.post(
@@ -146,35 +144,3 @@ def test_every_shipyard_write_route_requires_a_business_role(
             response.get_json(),
         )
         assert response.get_json().get("error") == "role_forbidden"
-
-
-def test_zone_mapping_update_is_scoped_to_the_mapping_warehouse(
-    client,
-    auth_headers,
-):
-    admin_headers = _login(client, "admin", "admin")
-    mapping = create_zone_mapping(
-        client,
-        admin_headers,
-        f"HMATRIX-{uuid.uuid4().hex[:8]}",
-    )
-    warehouse_two_manager = _create_role_user(
-        client,
-        admin_headers,
-        role="SHIPYARD_MANAGER",
-        page_keys=["dashboard", "shipyard-settings"],
-        warehouse_ids=[2],
-    )
-
-    list_response = client.get(
-        "/api/shipyard/zone-mappings?warehouse_id=1",
-        headers=warehouse_two_manager,
-    )
-    assert list_response.status_code == 403
-
-    update_response = client.put(
-        f"/api/shipyard/zone-mappings/{mapping['mapping_id']}",
-        json={"is_primary": False},
-        headers=warehouse_two_manager,
-    )
-    assert update_response.status_code == 403

@@ -73,18 +73,4 @@ def _database_error(exc):
     return jsonify({"error": "shipyard_database_unavailable"}), 503
 
 
-from routes.shipyard import (  # noqa: F401
-    config,
-    counts,
-    formal_outbound,
-    inbound,
-    inbound_exceptions,
-    inbound_stage2,
-    inventory,
-    outbound_reversal,
-    photo_governance,
-    prewarehouse,
-    receipt_batches,
-    receipts,
-    reports,
-)
+from routes.shipyard import prewarehouse  # noqa: F401

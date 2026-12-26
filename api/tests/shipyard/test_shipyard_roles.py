@@ -1,6 +1,3 @@
-import uuid
-
-
 def _login(client, username, password):
     response = client.post(
         "/api/auth/login",
@@ -12,32 +9,7 @@ def _login(client, username, password):
     }
 
 
-def _create_role_user(client, admin_headers, *, role, page_keys):
-    username = f"role-{uuid.uuid4().hex[:12]}"
-    password = "RoleDemo2026!"
-    response = client.post(
-        "/api/admin/users",
-        json={
-            "username": username,
-            "password": password,
-            "full_name": f"{role} demo",
-            "role": role,
-            "warehouse_ids": [1],
-        },
-        headers=admin_headers,
-    )
-    assert response.status_code == 201, response.get_json()
-    user_id = response.get_json()["user_id"]
-    permissions = client.put(
-        f"/api/admin/users/{user_id}/permissions",
-        json={"page_keys": page_keys},
-        headers=admin_headers,
-    )
-    assert permissions.status_code == 200, permissions.get_json()
-    return _login(client, username, password)
-
-
-def test_role_templates_define_shipyard_access(client, auth_headers):
+def test_role_templates_define_shipyard_access(client):
     auth_headers = _login(client, "admin", "admin")
     response = client.get("/api/admin/users/role-templates", headers=auth_headers)
 
@@ -55,113 +27,3 @@ def test_role_templates_define_shipyard_access(client, auth_headers):
     assert data["templates"]["RECEIVER"]["functions"] == ["shipyard_receive"]
     assert data["templates"]["OUTBOUND"]["functions"] == ["shipyard_outbound"]
     assert data["templates"]["VIEWER"]["functions"] == []
-
-
-def test_receiver_is_role_scoped_and_cannot_edit_documents(client, auth_headers):
-    auth_headers = _login(client, "admin", "admin")
-    receiver_headers = _create_role_user(
-        client,
-        auth_headers,
-        role="RECEIVER",
-        page_keys=["dashboard", "inbound"],
-    )
-
-    config = client.get("/api/shipyard/bindings", headers=receiver_headers)
-    assert config.status_code == 403
-
-    import_attempt = client.post(
-        "/api/shipyard/inbound/manifests/preview",
-        headers=receiver_headers,
-    )
-    assert import_attempt.status_code == 403
-    assert import_attempt.get_json()["error"] == "role_forbidden"
-
-    batch_attempt = client.post(
-        "/api/shipyard/inbound/receipt-batches",
-        headers=receiver_headers,
-    )
-    assert batch_attempt.status_code != 403
-
-
-def test_outbound_role_can_read_but_cannot_import_or_change_config(
-    client, auth_headers
-):
-    auth_headers = _login(client, "admin", "admin")
-    outbound_headers = _create_role_user(
-        client,
-        auth_headers,
-        role="OUTBOUND",
-        page_keys=["dashboard", "inventory", "shipyard-outbound"],
-    )
-
-    listing = client.get(
-        "/api/shipyard/outbound/mobile/orders?warehouse_id=1",
-        headers=outbound_headers,
-    )
-    assert listing.status_code == 200
-
-    import_attempt = client.post(
-        "/api/shipyard/outbound/formal-manifests/preview",
-        data={"warehouse_id": "1"},
-        content_type="multipart/form-data",
-        headers=outbound_headers,
-    )
-    assert import_attempt.status_code == 403
-    assert import_attempt.get_json()["error"] == "role_forbidden"
-
-    config = client.get("/api/shipyard/bindings", headers=outbound_headers)
-    assert config.status_code == 403
-
-
-def test_outbound_mobile_requires_shipyard_outbound_page_permission(
-    client,
-    auth_headers,
-):
-    auth_headers = _login(client, "admin", "admin")
-    outbound_headers = _create_role_user(
-        client,
-        auth_headers,
-        role="OUTBOUND",
-        page_keys=["dashboard"],
-    )
-
-    listing = client.get(
-        "/api/shipyard/outbound/mobile/orders?warehouse_id=1",
-        headers=outbound_headers,
-    )
-    assert listing.status_code == 403
-
-    recognition = client.post(
-        f"/api/shipyard/outbound/tasks/{uuid.uuid4()}/label-recognition",
-        headers=outbound_headers,
-    )
-    assert recognition.status_code == 403
-
-
-def test_viewer_is_read_only(client, auth_headers):
-    auth_headers = _login(client, "admin", "admin")
-    viewer_headers = _create_role_user(
-        client,
-        auth_headers,
-        role="VIEWER",
-        page_keys=[
-            "dashboard",
-            "inventory",
-            "inbound",
-            "shipyard-outbound",
-            "audit-log",
-        ],
-    )
-
-    listing = client.get(
-        "/api/shipyard/outbound/orders?warehouse_id=1",
-        headers=viewer_headers,
-    )
-    assert listing.status_code == 200
-
-    manifest = client.post(
-        "/api/shipyard/inbound/manifests/preview",
-        headers=viewer_headers,
-    )
-    assert manifest.status_code == 403
-    assert manifest.get_json()["error"] == "role_forbidden"
