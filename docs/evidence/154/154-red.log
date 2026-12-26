@@ -1,0 +1,406 @@
+FFFFFFFF                                                                 [100%]
+=================================== FAILURES ===================================
+___________ test_migration_121_is_repeatable_and_has_expected_schema ___________
+
+    def test_migration_121_is_repeatable_and_has_expected_schema():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        sql = MIGRATION_121.read_text(encoding="utf-8")
+        try:
+            cursor = connection.cursor()
+            cursor.execute(sql)
+            cursor.execute(sql)
+            cursor.execute(
+                """
+                SELECT column_name, data_type, character_maximum_length, is_nullable
+                  FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = %s
+                """,
+                (PHOTO_TABLE,),
+            )
+            columns = {
+                name: (dtype, length, nullable)
+                for name, dtype, length, nullable in cursor.fetchall()
+            }
+            assert set(columns) == {
+                "photo_id",
+                "warehouse_id",
+                "session_id",
+                "record_id",
+                "file_name",
+                "content_type",
+                "file_size",
+                "file_sha256",
+                "file_bytes",
+                "uploaded_by",
+                "created_at",
+            }
+            assert columns["file_sha256"] == ("character", 64, "NO")
+            assert columns["file_size"] == ("bigint", None, "NO")
+            assert columns["file_bytes"] == ("bytea", None, "NO")
+            assert columns["record_id"] == ("uuid", None, "YES")
+    
+            cursor.execute(
+                """
+                SELECT conname
+                  FROM pg_constraint
+                 WHERE conrelid = %s::regclass
+                """,
+                (PHOTO_TABLE,),
+            )
+            constraints = {row[0] for row in cursor.fetchall()}
+            assert {
+                "ck_shipyard_prewarehouse_drawing_label_photo_content_type",
+                "ck_shipyard_prewarehouse_drawing_label_photo_file_size",
+                "ck_shipyard_prewarehouse_drawing_label_photo_file_sha256",
+                "fk_shipyard_prewarehouse_drawing_label_photo_session_wh",
+                "fk_shipyard_prewarehouse_drawing_label_photo_record_session",
+            } <= constraints
+    
+            cursor.execute(
+                """
+                SELECT indexname
+                  FROM pg_indexes
+                 WHERE schemaname = 'public'
+                   AND tablename IN (
+                       %s,
+                       'shipyard_prewarehouse_drawing_count_records',
+                       'shipyard_prewarehouse_drawing_count_sessions'
+                   )
+                """,
+                (PHOTO_TABLE,),
+            )
+            indexes = {row[0] for row in cursor.fetchall()}
+>           assert {
+                "ix_shipyard_prewarehouse_drawing_label_photo_session",
+                "ix_shipyard_prewarehouse_drawing_label_photo_record",
+                "uq_shipyard_prewarehouse_drawing_count_record_session_identity",
+                "uq_shipyard_prewarehouse_drawing_count_session_warehouse_identity",
+            } <= indexes
+E           AssertionError: assert {'ix_shipyard...use_identity'} <= {'ix_shipyard...ns_pkey', ...}
+E             
+E             Extra items in the left set:
+E             'uq_shipyard_prewarehouse_drawing_count_session_warehouse_identity'
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:233: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+____ test_upload_preserves_original_bytes_and_returns_mapped_ocr_candidates ____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d8859a710>
+
+    def test_upload_preserves_original_bytes_and_returns_mapped_ocr_candidates(
+        client, auth_headers, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-UPLOAD"),
+            filename="B154-upload.xlsx",
+        )
+        opened = drawing._open_ok(client, auth_headers, "DN-154-UPLOAD")
+        session_id = opened["session"]["session_id"]
+        calls = []
+        _stub_ocr(monkeypatch, _ocr_fields(), calls=calls)
+    
+        response = _upload(
+            client,
+            auth_headers,
+            session_id,
+            PNG_BYTES,
+            name="../现场/整张 吊牌.png",
+        )
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:265: AssertionError
+_____ test_ocr_unavailable_provider_failure_and_unreadable_keep_the_photo ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d8860e550>
+
+    def test_ocr_unavailable_provider_failure_and_unreadable_keep_the_photo(
+        client, auth_headers, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-OCR"),
+            filename="B154-ocr.xlsx",
+        )
+        session_id = drawing._open_ok(client, auth_headers, "DN-154-OCR")["session"][
+            "session_id"
+        ]
+        null_fields = {key: None for key in RECOGNITION_KEYS}
+        calls = []
+    
+        _stub_ocr(
+            monkeypatch,
+            error=OcrUnavailableError("B154 synthetic unavailable"),
+            calls=calls,
+        )
+>       failed = _upload_ok(client, auth_headers, session_id)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:331: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': 'Bearer <redacted>'}
+session_id = '652d9ca2-dd5c-4684-a6f4-a0adad9b3ec3'
+content = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc8!'\xf7\x1f\x00\x04\xba\x02\x04>W\x1f\xc7\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    def _upload_ok(client, headers, session_id, content=PNG_BYTES, *, name="整张吊牌.png"):
+        response = _upload(client, headers, session_id, content, name=name)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:78: AssertionError
+___________ test_upload_rejects_bad_files_without_rows_or_ocr_calls ____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d884999d0>
+
+    def test_upload_rejects_bad_files_without_rows_or_ocr_calls(
+        client, auth_headers, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-BADFILE"),
+            filename="B154-badfile.xlsx",
+        )
+        session_id = drawing._open_ok(client, auth_headers, "DN-154-BADFILE")["session"][
+            "session_id"
+        ]
+        calls = []
+        _stub_ocr(monkeypatch, _ocr_fields(), calls=calls)
+        url = f"{SESSIONS_URL}/{session_id}/label-photos"
+    
+        json_response = client.post(url, json={}, headers=auth_headers)
+>       assert json_response.status_code == 415
+E       assert 404 == 415
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:418: AssertionError
+_ test_registration_binds_multiple_photos_and_both_details_download_originals __
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d8854c990>
+
+    def test_registration_binds_multiple_photos_and_both_details_download_originals(
+        client, auth_headers, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-BIND"),
+            filename="B154-bind.xlsx",
+        )
+        opened = drawing._open_ok(client, auth_headers, "DN-154-BIND")
+        session_id = opened["session"]["session_id"]
+        _stub_ocr(monkeypatch, _ocr_fields())
+        before_old = _table_digests()
+        assert _in_stock(client, auth_headers)["total"] == 0
+    
+        jpeg = _encoded_image("JPEG")
+>       first = _upload_ok(client, auth_headers, session_id, PNG_BYTES)["photo"]
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:457: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': 'Bearer <redacted>'}
+session_id = '768f2fac-4fcf-4fa1-a2ef-5d21fdf02bb4'
+content = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc8!'\xf7\x1f\x00\x04\xba\x02\x04>W\x1f\xc7\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    def _upload_ok(client, headers, session_id, content=PNG_BYTES, *, name="整张吊牌.png"):
+        response = _upload(client, headers, session_id, content, name=name)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:78: AssertionError
+_ test_bad_wrong_session_duplicate_and_already_bound_photos_roll_back_whole_registration _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d8861b510>
+
+    def test_bad_wrong_session_duplicate_and_already_bound_photos_roll_back_whole_registration(
+        client, auth_headers, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-VALID"),
+            filename="B154-valid.xlsx",
+        )
+>       drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-OTHER"),
+            filename="B154-other-session.xlsx",
+        )
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:573: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': 'Bearer <redacted>'}
+rows = [{'PO号': 'PO-B152', 'PO行号': '10', '供应商': '供应商-B152', '到货数量': 5, ...}, {'PO号': 'PO-B152', 'PO行号': '10', '供应商': '供应商-B15...号': '10', '供应商': '供应商-B152', '到货数量': 4, ...}, {'PO号': 'PO-B152', 'PO行号': '10', '供应商': '供应商-B152', '到货数量': 6, ...}, ...]
+
+    def _import_rows(client, headers, rows, *, filename="B152-drawing-counting.xlsx", warehouse_id=1):
+        response = client.post(
+            IMPORT_URL,
+            data={"warehouse_id": str(warehouse_id), "file": (BytesIO(_xlsx(rows)), filename)},
+            headers=headers,
+            content_type="multipart/form-data",
+        )
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: {'diagnostics': [{'code': 'PALLET_ALREADY_EXISTS', 'group_id': '011657da-4239-43ef-a37e-f6e9e5bbe1c3', 'message': '同仓该...'error': 'prewarehouse_pallet_conflict', 'message': '导入会与已有托盘组冲突，整批未写入', 'skipped_no_pallet': {'count': 0, 'rows': []}}
+E       assert 409 == 201
+E        +  where 409 = <WrapperTestResponse streamed [409 CONFLICT]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:137: AssertionError
+__ test_registration_audit_failure_rolls_back_record_lines_and_photo_binding ___
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d88759950>
+
+    def test_registration_audit_failure_rolls_back_record_lines_and_photo_binding(
+        client, auth_headers, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-ROLLBACK"),
+            filename="B154-rollback.xlsx",
+        )
+        session_id = drawing._open_ok(client, auth_headers, "DN-154-ROLLBACK")["session"][
+            "session_id"
+        ]
+        _stub_ocr(monkeypatch, _ocr_fields())
+>       photo = _upload_ok(client, auth_headers, session_id)["photo"]
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:691: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': 'Bearer <redacted>'}
+session_id = 'f6dcb0fa-e579-4f7d-a2d9-d648af5c5d7d'
+content = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc8!'\xf7\x1f\x00\x04\xba\x02\x04>W\x1f\xc7\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    def _upload_ok(client, headers, session_id, content=PNG_BYTES, *, name="整张吊牌.png"):
+        response = _upload(client, headers, session_id, content, name=name)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:78: AssertionError
+_____ test_upload_and_photo_read_permissions_warehouse_scope_and_unknowns ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer <redacted>'}
+app = <Flask 'app'>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f3d883def90>
+
+    def test_upload_and_photo_read_permissions_warehouse_scope_and_unknowns(
+        client, auth_headers, app, monkeypatch
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            drawing._group_rows(note="DN-154-PERM"),
+            filename="B154-perm.xlsx",
+        )
+        opened = drawing._open_ok(client, auth_headers, "DN-154-PERM")
+        session_id = opened["session"]["session_id"]
+        _stub_ocr(monkeypatch, _ocr_fields())
+        manager = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="SHIPYARD_MANAGER",
+            page_keys=["inbound"],
+            warehouse_ids=[1],
+        )
+        receiver = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="RECEIVER",
+            page_keys=["inbound"],
+            warehouse_ids=[1],
+        )
+        viewer = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="VIEWER",
+            page_keys=["inbound"],
+            warehouse_ids=[1],
+        )
+        wrong_role = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="USER",
+            page_keys=["inbound"],
+            warehouse_ids=[1],
+        )
+        no_page = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="RECEIVER",
+            page_keys=[],
+            warehouse_ids=[1],
+        )
+        scoped_other = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="RECEIVER",
+            page_keys=["inbound"],
+            warehouse_ids=[2],
+        )
+>       by_manager = _upload_ok(client, manager, session_id, name="manager.png")["photo"]
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:769: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': 'Bearer <redacted>'}
+session_id = 'ea831582-49e7-43fe-aaae-686765639ba3'
+content = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc8!'\xf7\x1f\x00\x04\xba\x02\x04>W\x1f\xc7\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    def _upload_ok(client, headers, session_id, content=PNG_BYTES, *, name="整张吊牌.png"):
+        response = _upload(client, headers, session_id, content, name=name)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py:78: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_migration_121_is_repeatable_and_has_expected_schema
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_upload_preserves_original_bytes_and_returns_mapped_ocr_candidates
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_ocr_unavailable_provider_failure_and_unreadable_keep_the_photo
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_upload_rejects_bad_files_without_rows_or_ocr_calls
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_registration_binds_multiple_photos_and_both_details_download_originals
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_bad_wrong_session_duplicate_and_already_bound_photos_roll_back_whole_registration
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_registration_audit_failure_rolls_back_record_lines_and_photo_binding
+FAILED tests/shipyard/test_prewarehouse_drawing_label_photo_ocr.py::test_upload_and_photo_read_permissions_warehouse_scope_and_unknowns
+8 failed in 14.02s

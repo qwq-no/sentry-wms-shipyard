@@ -1,0 +1,39 @@
+B154 图号组吊牌原图留证与印刷图号 OCR 后端（分支 wang）
+
+一、迁移
+- 新迁移：db/migrations/121_shipyard_prewarehouse_drawing_label_photos.sql
+- 新表：shipyard_prewarehouse_drawing_label_photos（原图字节、SHA-256、大小、可选 record_id 绑定）。
+- 在 sentry_test 上先移除 B154 新表/新索引，回到已有 120 的状态，再用 psql ON_ERROR_STOP=1 连跑两次：
+  RUN 1 EXIT=0；RUN 2 EXIT=0；两次均 COMMIT，第二次对已有表/索引给出 skipping NOTICE。
+  详见 154-migration.log。未对 sentry 应用迁移。
+
+二、红灯与绿灯
+- 实现前 B154 新专项：8 failed in 14.02s（154-red.log，已把 traceback 中的 Bearer 令牌脱敏为 <redacted>）。
+  其中迁移测试当时因 PostgreSQL 63 字节标识符截断失败，其余行为测试为 404/缺少登记元数据。
+- 实现后 B154 新专项：8 passed in 12.12s（154-targeted.log）。
+- 新专项 + B152 图号组 + B153 在库读模型：46 passed in 21.19s（154-related.log）。
+- tests/shipyard -q：581 passed in 153.75s（154-shipyard.log；基线 573 + 本批 8）。
+- 后端全量 tests/ -q：3602 passed, 59 skipped, 11 warnings in 504.26s（154-full.log；基线 3594/59/11 + 本批 8）。
+- 改动 Python 文件 py_compile：exit=0（154-compile.log）。
+
+三、本批专项覆盖的关键事实
+- 上传 PNG/JPEG/WebP 原件：file_bytes 与上传字节逐字节相等，file_sha256 为原字节 SHA-256，大小一致；不裁剪/不重编码/不加水印。
+- OCR 映射的可确认候选：drawing_no、ship_no、pallet_no、pallet_description、label_quantity；
+  OCR 成功返回 OK，无任何目标字段返回 UNREADABLE，异常返回 FAILED；后两种照片均已保存并返回 201。
+- OCR 不写任何 drawing_count_records/lines；识别失败/不可读后可继续由现场明示入参登记。
+- 二维码相关任意载荷不进入候选字段，也不参与拒绝、身份或状态；上传仅做原图解码校验。
+- 登记 body 的 label_photo_ids 可省略/为空/多张；同事务绑定，多张按 created_at,photo_id 返回详情元数据；
+  未登记组无 registration；无照片已登记组 registration.label_photos=[]。
+- 非法类型、坏 UUID、未知、错会话、跨仓、数组重复、已绑别 record 的照片：整条 422，record/lines/绑定均未写入；
+  审计失败也回滚 record、lines 和照片 record_id。关闭后登记与上传均 409，未绑照片保持 null。
+- 上传与读图角色/页面/仓库范围：ADMIN、仓内 SHIPYARD_MANAGER/RECEIVER 可上传；VIEWER 或 USER 可凭 inbound 读，
+  无 inbound 或跨仓 403；admin 未知资源 404 typed，非 admin 未知/跨仓同为 403。
+- GET 原图返回原字节与 image/png、image/jpeg、image/webp 正确 Content-Type；JSON 只带元数据，不带 file_bytes。
+- B152 会话详情及成功登记响应、B153 在库对象详情均给出同一 label_photos 元数据；列表/在库总数/旧 receipt 覆盖规则不变。
+- 上传与登记前后 shipyard_photos、shipyard_label_recognitions、119 三表、旧 receipt/items/pools/exceptions/inventory 摘要不变；
+  在库对象数/总数/行数仍只来自 B153 图号组登记，不因照片改变。
+
+四、边界
+- 未改前端、旧迁移（114-120）、旧清点或 B152 登记头/总数语义；无自动识别→登记端点。
+- 未调用真实百度配额；OCR 全部使用 monkeypatch/固定本地样本。
+- 未跑前端/E2E、未重启 API、未重建镜像、未推送；运行中 API 尚未加载本批代码。

@@ -1,0 +1,35 @@
+migration 121 on sentry_test (starting from 120 schema; B154 tables/indexes removed)
+--- run 1 exit=0 ---
+SET
+SET
+BEGIN
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+--- run 2 exit=0 ---
+SET
+SET
+BEGIN
+CREATE INDEX
+NOTICE:  relation "uq_shipyard_prewarehouse_drawing_count_record_session_identity" already exists, skipping
+NOTICE:  relation "uq_shipyard_prewarehouse_drawing_count_session_wh_identity" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "shipyard_prewarehouse_drawing_label_photos" already exists, skipping
+CREATE TABLE
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_drawing_label_photo_session" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_shipyard_prewarehouse_drawing_label_photo_record" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+RESULT: both runs exit=0
