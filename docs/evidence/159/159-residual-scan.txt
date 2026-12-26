@@ -1,0 +1,15 @@
+M159 残留引用与入口审计（不在测试禁止性断言中检索）
+
+active_ui_files=22
+app_pages=pages/login/index,pages/home/index,pages/prewarehouse-count/index,pages/prewarehouse-stock/index
+page_dirs=home,login,prewarehouse-count,prewarehouse-stock
+utils=prewarehouse-count.js,prewarehouse-stock.js,quantity.js,request.js,session.js,time.js
+old_page_or_helper_paths_hits=0
+old_shipyard_endpoints_hits=0
+wx_scanCode_hits=0
+retired_visible_copy_hits=0
+retired_artifacts_existing=0
+harness_legacy_markers=0
+harness_new_cards=1/1
+
+result=PASS

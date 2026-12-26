@@ -1,0 +1,4 @@
+balanced	miniprogram/pages/home/index.wxml
+balanced	miniprogram/pages/login/index.wxml
+balanced	miniprogram/pages/prewarehouse-count/index.wxml
+balanced	miniprogram/pages/prewarehouse-stock/index.wxml

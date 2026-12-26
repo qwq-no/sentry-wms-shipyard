@@ -1,0 +1,53 @@
+M159 小程序下线旧票货与旧现场实收页面 — 执行证据摘要
+
+起点：b4a6780（F158 已验收）
+代码提交：fc68905 refactor(miniprogram): 下线旧票货与旧现场实收页面（M159）
+计划：docs/协作/计划/plans/159-M-retire-legacy-ticket-miniprogram.md
+迁移：无
+
+一、清理范围
+- app.json 只保留 pages/login/index、pages/home/index、pages/prewarehouse-count/index、
+  pages/prewarehouse-stock/index 四页；每页 JS/JSON/WXML/WXSS 四件套齐全。
+- 删除旧票货页面四件套：pages/inbound-scan、pages/inbound-scan-work、pages/ticket-status、
+  pages/outbound（含 index 与 task）；删除旧 pages/prewarehouse-receipt 四件套。
+- 按引用审计删除仅旧页使用的 utils：inbound-scan.js、ticket-status.js、prewarehouse-receipt.js、
+  workflow.js、payload.js、pallet.js、idempotency.js。保留新清点/在库共享的 prewarehouse-count.js、
+  prewarehouse-stock.js、quantity.js、request.js、session.js、time.js，未改新导出或新页实现。
+- 删除旧页专用测试 inbound-scan、outbound-exception、outbound-handover、page-flows、pallet、payload、
+  prewarehouse-receipt、ticket-status、workflow 共 9 个文件；quantity.test.js 只保留共享 formatQuantity
+  用例。重写 home.test.js（8 项）与 structure.test.js（10 项），保留通用测试。
+- 删除不可运行的旧 E2E/演示入口 prewarehouse-receipt.js、run.js、videos.js、record.ps1，及只被它们使用的
+  inbound-fixture.js、prewarehouse-fixture.js、stock-tickets.js、e2e/fixtures。通用 run.ps1 改为必须显式
+  -Entry，package.json 去掉失效 e2e/e2e:video 脚本；harness.openHomeCard 只映射新的清点/在库两张卡，
+  api.js 只留通用登录、HTTP、上传客户端，不再包含旧票货域方法。
+
+二、首页、权限与文案
+- 首页删除 TICKET_STATUS_ROLES、canReceive/canOutbound/canInboundScan/canTicketStatus 及对应 open 方法、
+  模板分支和 CSS；只保留清点/在库两张作业卡。新卡只由仓库、用户角色（清点限 ADMIN/SHIPYARD_MANAGER/
+  RECEIVER）和 allowed_pages 含 inbound 决定，旧 allowed_functions 不参与也不误显示新卡。
+- 保留清点 missing allowed_pages 时先 /auth/me 再展示、loading/失败重试、旧权限错误提示、无仓提示、
+  退出及切仓后重新计算权限；无新页面权限账号只显示无现场作业权限文案，不出现空入口。
+- app.json 窗口标题改为“前置仓系统”，首页标题改为“前置仓系统工作台”；登录页去掉“船厂仓储/SHIPYARD WMS/
+  收货、整票出库、吊牌留证与装车确认”，改为“前置仓系统/图号组清点 · 只读在库”。首页删除票货、
+  入库扫描、出库装车及旧人员边界文案。README/e2e README 改为新清点与在库口径并记录旧入口下线。
+- 未改 prewarehouse-count、prewarehouse-stock 的页面、helper 或既有测试语义；无旧 wx.scanCode/
+  二维码解析回归，新清点仍为 chooseMedia 原照上传/OCR 候选/组级登记/只读关闭。
+
+三、验证结果
+- 单测（miniprogram/ 下 node --test tests）：102 tests / 102 pass / 0 fail / 0 cancelled / 0 skipped，
+  exit=0。基线 202；删除旧页专用测试后剩余通用 + 新前置仓测试全过。home 8/8、structure 10/10；
+  quantity 保留 formatQuantity，request/time/prewarehouse-count/prewarehouse-stock/api-base-config 全过。
+- 语法：159-node-check.txt = 剩余 23 个 miniprogram JS 全部 node --check exit=0；
+  159-json-check.txt = 10 个 JSON 全部 node JSON.parse 成功；
+  159-wxml-check.txt = 保留的 4 个页 WXML 标签闭平衡通过。
+- 残留审计（159-residual-scan.txt）：22 个活动 UI 文件（pages/** 与 utils/**）扫描旧页/helper 路径、
+  旧 shipyard 接口、wx.scanCode、旧可见文案均 0 命中；旧页/E2E 产物存在数 0；harness 旧入口标记 0，
+  新卡映射 1/1。结构测试另行断言 app.json 仅四页、app.pages 精确、pages/utils 目录精确、旧路径不存在。
+- 敏感标记扫描：159-credential-scan.txt 对代码新增行与证据文本扫描总数 0；未读取、使用或回显任何演示
+  凭据；单测请求与上传均为本地 mock。
+
+四、边界
+- 未运行 E2E/真机/微信开发者工具：任务书明确自动化端口 9420 不可用，本批不以 E2E/真机为门禁，
+  不宣称通过、未生成截图；旧 E2E 入口已删，本批未新增新页 E2E。
+- 仅改 miniprogram/** 与 docs/evidence/159/**；未改后端/迁移/管理端/种子/依赖/STATUS/台账/任务书；
+  未重启服务、未请求真实 API、未写业务库；未推送。

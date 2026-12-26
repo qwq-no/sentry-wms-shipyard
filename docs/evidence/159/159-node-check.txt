@@ -1,0 +1,25 @@
+M159 node --check (all remaining miniprogram JS)
+OK miniprogram/app.js
+OK miniprogram/config.js
+OK miniprogram/e2e/lib/api.js
+OK miniprogram/e2e/lib/harness.js
+OK miniprogram/pages/home/index.js
+OK miniprogram/pages/login/index.js
+OK miniprogram/pages/prewarehouse-count/index.js
+OK miniprogram/pages/prewarehouse-stock/index.js
+OK miniprogram/tests/api-base-config.test.js
+OK miniprogram/tests/home.test.js
+OK miniprogram/tests/page-harness.js
+OK miniprogram/tests/prewarehouse-count.test.js
+OK miniprogram/tests/prewarehouse-stock.test.js
+OK miniprogram/tests/quantity.test.js
+OK miniprogram/tests/request.test.js
+OK miniprogram/tests/structure.test.js
+OK miniprogram/tests/time.test.js
+OK miniprogram/utils/prewarehouse-count.js
+OK miniprogram/utils/prewarehouse-stock.js
+OK miniprogram/utils/quantity.js
+OK miniprogram/utils/request.js
+OK miniprogram/utils/session.js
+OK miniprogram/utils/time.js
+checked=23 failed=0

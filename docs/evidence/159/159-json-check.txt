@@ -1,0 +1,12 @@
+M159 JSON parse check (node JSON.parse)
+OK miniprogram/app.json
+OK miniprogram/package-lock.json
+OK miniprogram/package.json
+OK miniprogram/pages/home/index.json
+OK miniprogram/pages/login/index.json
+OK miniprogram/pages/prewarehouse-count/index.json
+OK miniprogram/pages/prewarehouse-stock/index.json
+OK miniprogram/project.config.json
+OK miniprogram/project.private.config.json
+OK miniprogram/sitemap.json
+checked=10 failed=0
