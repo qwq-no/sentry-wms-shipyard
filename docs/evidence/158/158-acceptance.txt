@@ -1,0 +1,24 @@
+F158 计划独立验收（2026-12-26）
+
+提交：起点 ace4d51 → 代码 f67c97c → 证据 61636e8（本地，未推送）。
+范围：仅 admin/** 与 docs/evidence/158/**；不含后端接口/迁移/小程序。
+
+独立复跑：
+- npm test（admin）：48 files / 330 passed，0 failed，exit 0（18.07s）。
+- npm run build：exit 0；index-QMoEUs6h.js 607,277 B、index-DnE2DasH.css 39,143 B；
+  本地构建、8090 实际响应文件 SHA256 一致；/api/health=200。
+- powershell -File tools/e2e_ui/run.ps1 -Mode host：36 passed / 0 failed（1.1m）；
+  Playwright exit 0、restore exit 0、restore verified。
+- E2E 改写的 141/156/158 等证据已 git restore；git status 干净。
+
+复核：
+- 8 个旧入口（旧票货六页 + 旧船号设置 + 旧 pools）的页面文件已删除；App 路由移除，
+  路径加入 HIDDEN_PATHS 回落新默认落点；NAV 仅保留前置仓到货/在库/清点和基础数据/用户/审计，
+  LANDING_ORDER 首项为 /shipyard-prewarehouse。旧权限残留不会被带入新前置仓。
+- 代表截图显示新默认“前置仓到货”，侧栏无旧票货入口；旧路径 E2E 断言无旧 API 请求，
+  新三页可从导航打开，OUTBOUND 无 inbound 时不能进入。
+- 旧页面组件/专用弹窗/旧单测与旧 E2E 已删除，未删除新三页、仓库数据、用户、审计、bins 通用回归。
+  用户页面权限组移除旧 outbound/settings 选项，移动端“船厂正式出库”职能标签按任务保留（非页面入口）。
+- 到货导入提示中的 pool_count 数值后端计数仍在但不形成旧 pools 点击入口；旧后端 API/表未清，另排后续。
+
+结论：F158 通过验收。管理端旧票货页面已下线；下一步还需小程序旧票货页面与后端旧 API/表的清理。
