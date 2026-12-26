@@ -33,7 +33,7 @@ test('keeps API details and turns them into a field-level recovery message', asy
 
   await assert.rejects(
     request({
-      path: '/shipyard/outbound/tasks/task-1/label-recognition',
+      path: '/test/validation-error',
       method: 'POST',
       data: {},
     }),
@@ -83,7 +83,7 @@ test('marks transport failures as ambiguous writes', async () => {
 
   await assert.rejects(
     request({
-      path: '/shipyard/outbound/orders/order-1',
+      path: '/test/ambiguous-write',
       method: 'POST',
       data: {},
     }),

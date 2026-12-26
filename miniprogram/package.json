@@ -3,9 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "test": "node --test tests",
-    "e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File e2e/run.ps1",
-    "e2e:video": "powershell -NoProfile -ExecutionPolicy Bypass -File e2e/record.ps1"
+    "test": "node --test tests"
   },
   "devDependencies": {
     "miniprogram-automator": "0.13.0",

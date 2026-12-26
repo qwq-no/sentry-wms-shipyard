@@ -6,6 +6,16 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
 
+function listFiles(directory) {
+  const files = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...listFiles(full));
+    else files.push(full);
+  }
+  return files;
+}
+
 test('every declared mini-program page has its four source files', () => {
   for (const page of app.pages) {
     for (const extension of ['js', 'json', 'wxml', 'wxss']) {
@@ -22,69 +32,178 @@ test('every declared mini-program page has its four source files', () => {
   }
 });
 
-test('the mini-program registers the new inbound scan, status and outbound flows', () => {
-  assert.ok(app.pages.includes('pages/inbound-scan/index'));
-  assert.ok(app.pages.includes('pages/inbound-scan-work/index'));
-  assert.ok(app.pages.includes('pages/prewarehouse-count/index'));
-  assert.ok(app.pages.includes('pages/prewarehouse-receipt/index'));
-  assert.ok(app.pages.includes('pages/prewarehouse-stock/index'));
-  assert.ok(app.pages.includes('pages/ticket-status/index'));
-  assert.ok(app.pages.includes('pages/outbound/index'));
-  assert.ok(app.pages.includes('pages/outbound/task'));
-});
-
-test('only the active page and helper files remain', () => {
+test('only login, home, drawing counting and read-only stock pages and helpers remain', () => {
   assert.deepEqual(app.pages, [
     'pages/login/index',
     'pages/home/index',
-    'pages/inbound-scan/index',
-    'pages/inbound-scan-work/index',
     'pages/prewarehouse-count/index',
-    'pages/prewarehouse-receipt/index',
     'pages/prewarehouse-stock/index',
-    'pages/ticket-status/index',
-    'pages/outbound/index',
-    'pages/outbound/task',
   ]);
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'pages')).sort(),
-    [
-      'home',
-      'inbound-scan',
-      'inbound-scan-work',
-      'login',
-      'outbound',
-      'prewarehouse-count',
-      'prewarehouse-receipt',
-      'prewarehouse-stock',
-      'ticket-status',
-    ],
+    ['home', 'login', 'prewarehouse-count', 'prewarehouse-stock'],
   );
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'utils')).sort(),
     [
-      'idempotency.js',
-      'inbound-scan.js',
-      'pallet.js',
-      'payload.js',
       'prewarehouse-count.js',
-      'prewarehouse-receipt.js',
       'prewarehouse-stock.js',
       'quantity.js',
       'request.js',
       'session.js',
-      'ticket-status.js',
       'time.js',
-      'workflow.js',
     ],
   );
 });
 
-test('formal-outbound pages use camera capture only', () => {
-  const page = 'pages/outbound/task.js';
-  const source = fs.readFileSync(path.join(root, page), 'utf8');
-  assert.equal(source.includes('wx.scanCode'), false, page);
-  assert.ok(source.includes('chooseMedia'), page);
+test('retired pages, helpers, dedicated tests and old E2E artifacts are removed', () => {
+  const removed = [
+    'pages/inbound-scan',
+    'pages/inbound-scan-work',
+    'pages/ticket-status',
+    'pages/outbound',
+    'pages/prewarehouse-receipt',
+    'utils/inbound-scan.js',
+    'utils/ticket-status.js',
+    'utils/prewarehouse-receipt.js',
+    'utils/workflow.js',
+    'utils/payload.js',
+    'utils/pallet.js',
+    'utils/idempotency.js',
+    'tests/inbound-scan.test.js',
+    'tests/outbound-exception.test.js',
+    'tests/outbound-handover.test.js',
+    'tests/page-flows.test.js',
+    'tests/pallet.test.js',
+    'tests/payload.test.js',
+    'tests/prewarehouse-receipt.test.js',
+    'tests/ticket-status.test.js',
+    'tests/workflow.test.js',
+    'e2e/prewarehouse-receipt.js',
+    'e2e/run.js',
+    'e2e/videos.js',
+    'e2e/record.ps1',
+    'e2e/fixtures',
+    'e2e/lib/prewarehouse-fixture.js',
+    'e2e/lib/inbound-fixture.js',
+    'e2e/lib/stock-tickets.js',
+  ];
+  for (const relativePath of removed) {
+    assert.equal(
+      fs.existsSync(path.join(root, relativePath)),
+      false,
+      `${relativePath} is removed`,
+    );
+  }
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(Object.keys(pkg.scripts), ['test']);
+});
+
+test('active UI code references no retired page, helper or old shipyard endpoint', () => {
+  const activeFiles = [
+    ...listFiles(path.join(root, 'pages')).filter((file) => /\.(?:js|json|wxml|wxss)$/.test(file)),
+    ...listFiles(path.join(root, 'utils')).filter((file) => file.endsWith('.js')),
+  ];
+  const forbidden = [
+    'wx.scanCode',
+    '/pages/inbound-scan',
+    '/pages/inbound-scan-work',
+    '/pages/ticket-status',
+    '/pages/outbound',
+    '/pages/prewarehouse-receipt',
+    'utils/inbound-scan',
+    'utils/ticket-status',
+    'utils/prewarehouse-receipt',
+    'utils/workflow',
+    'utils/payload',
+    'utils/pallet',
+    'utils/idempotency',
+    '/shipyard/inbound/',
+    '/shipyard/outbound/',
+    '/shipyard/prewarehouse/pallet-groups',
+    '/shipyard/prewarehouse/receipts',
+    '/shipyard/prewarehouse/counting',
+  ];
+  for (const file of activeFiles) {
+    const source = fs.readFileSync(file, 'utf8');
+    const relativePath = path.relative(root, file).replaceAll('\\', '/');
+    for (const marker of forbidden) {
+      assert.equal(source.includes(marker), false, `${relativePath} contains ${marker}`);
+    }
+  }
+
+  const harness = fs.readFileSync(path.join(root, 'e2e', 'lib', 'harness.js'), 'utf8');
+  for (const marker of [
+    "'inbound-scan'",
+    "'ticket-status'",
+    "'outbound'",
+    "'prewarehouse-receipt'",
+    '.scan-card',
+    '.status-card',
+    '.outbound-card',
+    '.prewarehouse-card',
+  ]) {
+    assert.equal(harness.includes(marker), false, `harness contains ${marker}`);
+  }
+  assert.ok(harness.includes("'prewarehouse-count'"));
+  assert.ok(harness.includes("'prewarehouse-stock'"));
+});
+
+test('home only exposes the two prewarehouse work cards', () => {
+  const template = fs.readFileSync(
+    path.join(root, 'pages/home/index.wxml'),
+    'utf8',
+  );
+  const actionCards = [...template.matchAll(/class="work-card[^"]*"[^>]*bindtap="([^"]+)"/g)]
+    .map((match) => match[1]);
+  assert.deepEqual(actionCards, [
+    'openPrewarehouseCount',
+    'openPrewarehouseStock',
+  ]);
+  for (const text of [
+    '前置仓现场清点',
+    '前置仓在库状态',
+    'PREWAREHOUSE · DRAWING COUNTING',
+    'wx:elif="{{canPrewarehouseCount}}"',
+    'wx:if="{{canPrewarehouseStock}}"',
+    'retryPrewarehouseCountPermission',
+    '当前账号暂无现场作业权限，请联系主管分配权限。',
+  ]) {
+    assert.ok(template.includes(text), text);
+  }
+  for (const retired of [
+    'canOutbound',
+    'canInboundScan',
+    'canTicketStatus',
+    'canReceive',
+    'openOutbound',
+    'openInboundScan',
+    'openTicketStatus',
+    '票货状态',
+    '入库扫描登记',
+    '出库与装车',
+    '前置仓现场实收',
+  ]) {
+    assert.equal(template.includes(retired), false, retired);
+  }
+});
+
+test('window and visible login/home copy use prewarehouse terminology', () => {
+  assert.equal(app.window.navigationBarTitleText, '前置仓系统');
+  const home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8');
+  const login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8');
+  assert.ok(login.includes('前置仓系统'));
+  assert.ok(login.includes('图号组清点'));
+  for (const oldText of [
+    '船厂仓储',
+    '票货',
+    '整票出库',
+    '入库扫描登记',
+    '出库与装车',
+    '现场实收',
+  ]) {
+    assert.equal(`${home}\n${login}`.includes(oldText), false, oldText);
+  }
 });
 
 test('prewarehouse counting uses drawing-counting B154 photo capture without old-domain entry points', () => {
@@ -104,6 +223,14 @@ test('prewarehouse counting uses drawing-counting B154 photo capture without old
   assert.equal(sources.includes('object_type'), false);
 });
 
+test('read-only stock keeps the in-stock read model helper', () => {
+  const page = fs.readFileSync(path.join(root, 'pages/prewarehouse-stock/index.js'), 'utf8');
+  const helper = fs.readFileSync(path.join(root, 'utils/prewarehouse-stock.js'), 'utf8');
+  assert.ok(page.includes('utils/prewarehouse-stock'));
+  assert.ok(helper.includes('/shipyard/prewarehouse/in-stock-objects'));
+  assert.ok(helper.includes('/shipyard/prewarehouse/in-stock-locations'));
+});
+
 test('the shared input keeps a fixed height without a line-height override', () => {
   const css = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8');
   const match = css.match(/\.input\s*\{([^}]*)\}/);
@@ -113,18 +240,12 @@ test('the shared input keeps a fixed height without a line-height override', () 
   assert.doesNotMatch(match[1], /line-height\s*:/);
 });
 
-test('inline row action buttons keep compact fixed dimensions', () => {
+test('home logout keeps compact fixed dimensions and the hero uses the shared row markup', () => {
   const home = fs.readFileSync(path.join(root, 'pages/home/index.wxss'), 'utf8');
   const logout = home.match(/\.hero-logout\s*\{([^}]*)\}/);
   assert.ok(logout, '.hero-logout rule exists');
   assert.match(logout[1], /width:\s*112rpx\s*!important;/);
   assert.match(logout[1], /height:\s*88rpx;/);
-
-  const task = fs.readFileSync(path.join(root, 'pages/outbound/task.wxss'), 'utf8');
-  const exception = task.match(/\.exception-button\s*\{([^}]*)\}/);
-  assert.ok(exception, '.exception-button rule exists');
-  assert.match(exception[1], /width:\s*208rpx\s*!important;/);
-  assert.match(exception[1], /height:\s*88rpx;/);
 
   const homeTemplate = fs.readFileSync(
     path.join(root, 'pages/home/index.wxml'),

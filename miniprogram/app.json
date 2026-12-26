@@ -2,17 +2,11 @@
   "pages": [
     "pages/login/index",
     "pages/home/index",
-    "pages/inbound-scan/index",
-    "pages/inbound-scan-work/index",
     "pages/prewarehouse-count/index",
-    "pages/prewarehouse-receipt/index",
-    "pages/prewarehouse-stock/index",
-    "pages/ticket-status/index",
-    "pages/outbound/index",
-    "pages/outbound/task"
+    "pages/prewarehouse-stock/index"
   ],
   "window": {
-    "navigationBarTitleText": "船厂仓储",
+    "navigationBarTitleText": "前置仓系统",
     "navigationBarBackgroundColor": "#17324d",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#f4f6f8",

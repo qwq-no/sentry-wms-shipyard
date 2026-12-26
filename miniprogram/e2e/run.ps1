@@ -1,5 +1,6 @@
 param(
-  [string]$Entry = 'run.js',
+  [Parameter(Mandatory = $true)]
+  [string]$Entry,
   [string]$NodeExe = 'node'
 )
 

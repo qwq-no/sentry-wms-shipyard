@@ -1,6 +1,5 @@
 const { request } = require('../../utils/request');
 const { clearSession, requireSession, saveSession } = require('../../utils/session');
-const { TICKET_STATUS_ROLES } = require('../../utils/ticket-status');
 const {
   hasPrewarehouseCountAccess,
   needsPrewarehouseCountPermission,
@@ -9,41 +8,10 @@ const {
   hasPrewarehouseStockAccess,
 } = require('../../utils/prewarehouse-stock');
 
-const BOTH_WORK_ROLES = ['SHIPYARD_MANAGER', 'ADMIN'];
-const INBOUND_SCAN_ROLES = ['RECEIVER', 'SHIPYARD_MANAGER', 'ADMIN'];
-const RECEIVER_WORK_FUNCTIONS = ['shipyard_receive'];
-const OUTBOUND_WORK_FUNCTIONS = ['shipyard_outbound'];
-
 function resolveWorkPermissions(session) {
-  const user = (session && session.user) || {};
-  let canReceive;
-  let canOutbound;
-  if (Array.isArray(user.allowed_functions)) {
-    canReceive = user.allowed_functions.includes(RECEIVER_WORK_FUNCTIONS[0]);
-    canOutbound = user.allowed_functions.includes(OUTBOUND_WORK_FUNCTIONS[0]);
-  } else if (BOTH_WORK_ROLES.includes(user.role)) {
-    canReceive = true;
-    canOutbound = true;
-  } else {
-    canReceive = user.role === 'RECEIVER';
-    canOutbound = user.role === 'OUTBOUND';
-  }
-  const pageAllowed = !Array.isArray(user.allowed_pages)
-    || user.allowed_pages.includes('inbound');
-  const canInboundScan = Boolean(session && session.warehouseId)
-    && INBOUND_SCAN_ROLES.includes(user.role)
-    && pageAllowed
-    && (user.role === 'ADMIN' || canReceive);
-  const canTicketStatus = TICKET_STATUS_ROLES.includes(user.role);
-  const canPrewarehouseCount = hasPrewarehouseCountAccess(session);
-  const canPrewarehouseStock = hasPrewarehouseStockAccess(session);
   return {
-    canReceive,
-    canOutbound,
-    canInboundScan,
-    canTicketStatus,
-    canPrewarehouseCount,
-    canPrewarehouseStock,
+    canPrewarehouseCount: hasPrewarehouseCountAccess(session),
+    canPrewarehouseStock: hasPrewarehouseStockAccess(session),
   };
 }
 
@@ -62,10 +30,6 @@ Page({
     warehouseId: '',
     warehouses: [],
     warehouseName: '',
-    canReceive: false,
-    canOutbound: false,
-    canInboundScan: false,
-    canTicketStatus: false,
     canPrewarehouseCount: false,
     canPrewarehouseStock: false,
     countPermissionLoading: false,
@@ -241,21 +205,6 @@ Page({
     return this.loadPagePermissions(session, permissionSeq, true);
   },
 
-  openInboundScan() {
-    if (!this.data.canInboundScan) {
-      wx.showToast({
-        title: '当前账号没有该作业权限',
-        icon: 'none',
-      });
-      return;
-    }
-    if (!this.data.warehouseId) {
-      wx.showToast({ title: '请先选择仓库', icon: 'none' });
-      return;
-    }
-    wx.navigateTo({ url: '/pages/inbound-scan/index' });
-  },
-
   openPrewarehouseCount() {
     if (this.data.countPermissionLoading) {
       wx.showToast({ title: '正在确认清点权限，请稍后', icon: 'none' });
@@ -280,32 +229,6 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/prewarehouse-stock/index' });
-  },
-
-  openTicketStatus() {
-    if (!this.data.canTicketStatus) {
-      wx.showToast({ title: '当前账号没有该查询权限', icon: 'none' });
-      return;
-    }
-    if (!this.data.warehouseId) {
-      wx.showToast({ title: '请先选择仓库', icon: 'none' });
-      return;
-    }
-    wx.navigateTo({
-      url: `/pages/ticket-status/index?warehouse_id=${encodeURIComponent(this.data.warehouseId)}`,
-    });
-  },
-
-  openOutbound() {
-    if (!this.data.canOutbound) {
-      wx.showToast({ title: '当前账号没有该作业权限', icon: 'none' });
-      return;
-    }
-    if (!this.data.warehouseId) {
-      wx.showToast({ title: '请先选择仓库', icon: 'none' });
-      return;
-    }
-    wx.navigateTo({ url: '/pages/outbound/index' });
   },
 
   logout() {

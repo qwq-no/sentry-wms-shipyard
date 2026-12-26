@@ -1,8 +1,8 @@
 <view class="page login-page">
   <view class="hero">
-    <view class="chip">SHIPYARD WMS</view>
-    <view class="hero-title">船厂仓储现场作业</view>
-    <view class="hero-meta">收货、整票出库、吊牌留证与装车确认</view>
+    <view class="chip">PREWAREHOUSE SYSTEM</view>
+    <view class="hero-title">前置仓系统</view>
+    <view class="hero-meta">图号组清点 · 只读在库</view>
   </view>
 
   <view class="card login-card">

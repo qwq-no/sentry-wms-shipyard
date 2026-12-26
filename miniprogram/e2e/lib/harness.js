@@ -356,12 +356,13 @@ class Harness {
 
   async openHomeCard(kind) {
     const cards = {
-      'inbound-scan': { selector: '.scan-card', target: 'pages/inbound-scan/index' },
-      'ticket-status': { selector: '.status-card', target: 'pages/ticket-status/index' },
-      outbound: { selector: '.outbound-card', target: 'pages/outbound/index' },
-      'prewarehouse-receipt': {
-        selector: '.prewarehouse-card',
-        target: 'pages/prewarehouse-receipt/index',
+      'prewarehouse-count': {
+        selector: '.count-card',
+        target: 'pages/prewarehouse-count/index',
+      },
+      'prewarehouse-stock': {
+        selector: '.stock-card',
+        target: 'pages/prewarehouse-stock/index',
       },
     };
     const entry = cards[kind];

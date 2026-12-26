@@ -27,19 +27,7 @@
   </view>
 
   <view class="section-title">现场作业</view>
-  <view class="work-grid" wx:if="{{canOutbound || canInboundScan || canTicketStatus || canPrewarehouseCount || canPrewarehouseStock || countPermissionLoading || countPermissionError}}">
-    <view class="work-card status-card" wx:if="{{canTicketStatus}}" bindtap="openTicketStatus">
-      <view class="work-kicker">READ ONLY · TICKET STATUS</view>
-      <view class="work-title">票货状态</view>
-      <view class="work-desc">逐托查看已入库、异常、待确认、未到与已出库，只读快速查询</view>
-      <view class="work-arrow">→</view>
-    </view>
-    <view class="work-card scan-card" wx:if="{{canInboundScan}}" bindtap="openInboundScan">
-      <view class="work-kicker">STAGE 1 · INBOUND</view>
-      <view class="work-title">入库扫描登记</view>
-      <view class="work-desc">逐托登记实际件数、质量与照片，已扫描待确认、尚未入账</view>
-      <view class="work-arrow">→</view>
-    </view>
+  <view class="work-grid" wx:if="{{canPrewarehouseCount || canPrewarehouseStock || countPermissionLoading || countPermissionError}}">
     <view class="work-card count-card count-permission-card" wx:if="{{countPermissionLoading}}">
       <view class="work-kicker">PREWAREHOUSE · DRAWING COUNTING</view>
       <view class="work-title">前置仓现场清点</view>
@@ -67,21 +55,15 @@
       <view class="work-desc">只读查看在库对象、库位情况与实收明细</view>
       <view class="work-arrow">→</view>
     </view>
-    <view class="work-card outbound-card" wx:if="{{canOutbound}}" bindtap="openOutbound">
-      <view class="work-kicker">OUTBOUND</view>
-      <view class="work-title">出库与装车</view>
-      <view class="work-desc">整票多吊牌核验、库存扣减与整单装车</view>
-      <view class="work-arrow">→</view>
-    </view>
   </view>
-  <view class="empty" wx:if="{{!canOutbound && !canInboundScan && !canTicketStatus && !canPrewarehouseCount && !canPrewarehouseStock && !countPermissionLoading && !countPermissionError}}">
+  <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !countPermissionLoading && !countPermissionError}}">
     当前账号暂无现场作业权限，请联系主管分配权限。
   </view>
 
   <view class="card info-card">
     <view class="title">操作边界</view>
     <view class="subtitle">
-      收货人、出库人和装车人自动取当前登录账号；区域、票货数量和仓库权限均由服务端校验。
+      现场清点与只读在库的仓库、页面权限均由服务端校验。
     </view>
   </view>
 </view>
