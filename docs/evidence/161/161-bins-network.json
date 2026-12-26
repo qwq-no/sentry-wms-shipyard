@@ -1,0 +1,115 @@
+{
+  "page": "/data/bins",
+  "bin": {
+    "bin_id": 29,
+    "bin_code": "F161-70674B61-1",
+    "zone_name": "F161 区域 70674B61"
+  },
+  "apiRequests": [
+    {
+      "method": "GET",
+      "pathname": "/api/auth/me",
+      "searchParams": {}
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/system-info",
+      "searchParams": {}
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/warehouses",
+      "searchParams": {}
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/shipyard/prewarehouse/pallet-groups",
+      "searchParams": {
+        "warehouse_id": "1",
+        "limit": "50",
+        "offset": "0"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/warehouses",
+      "searchParams": {}
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/bins",
+      "searchParams": {
+        "warehouse_id": "1",
+        "page": "1",
+        "per_page": "50"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/zones",
+      "searchParams": {
+        "warehouse_id": "1"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/bins",
+      "searchParams": {
+        "warehouse_id": "1",
+        "page": "1",
+        "per_page": "50",
+        "q": "F161-70674B61-1"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/zones",
+      "searchParams": {
+        "warehouse_id": "1"
+      }
+    }
+  ],
+  "binsRequests": [
+    {
+      "method": "GET",
+      "pathname": "/api/admin/warehouses",
+      "searchParams": {}
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/bins",
+      "searchParams": {
+        "warehouse_id": "1",
+        "page": "1",
+        "per_page": "50"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/zones",
+      "searchParams": {
+        "warehouse_id": "1"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/bins",
+      "searchParams": {
+        "warehouse_id": "1",
+        "page": "1",
+        "per_page": "50",
+        "q": "F161-70674B61-1"
+      }
+    },
+    {
+      "method": "GET",
+      "pathname": "/api/admin/zones",
+      "searchParams": {
+        "warehouse_id": "1"
+      }
+    }
+  ],
+  "legacyRequests": [],
+  "apiFailures": [],
+  "detailRequestCount": 0
+}

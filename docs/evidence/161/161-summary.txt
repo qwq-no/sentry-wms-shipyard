@@ -1,0 +1,29 @@
+F161 · 管理端清理旧票货接口残留与库位页适配
+
+范围：仅 admin/** 与 docs/evidence/161/**（另有本地报告 docs/协作/开发/reports/161-F-retire-legacy-ticket-integration-fix.md）。
+后端/迁移/小程序：未改，未重启 API。
+
+实现
+- Bins 只读 /admin/bins 与 /admin/zones；列表移除票货数/托盘数/在库数量三列。
+- 点击库位只用当前 /admin/bins 行展示基础详情；不再请求旧 /shipyard/inventory/bins 或额外详情接口。
+- 删除旧占用相关状态、文案、样式、翻译键；保留基础库位列表、搜索、导出、新增/编辑/停用。
+- 删除旧 inbound/outbound/ticket/binding 等 E2E helper 与旧 seed 脚本；共享 xlsx/tag/photo 夹具提取到 e2e/prewarehouse-fixtures.js。
+- Bins/roles/permissions/settings E2E 改为真实 /admin 与 /shipyard/prewarehouse 数据；旧接口仅保留“不得请求/已退役”负向断言。
+
+验证（最终代码）
+- 管理端单测：48 files passed / 326 tests passed（F158 基线 330；仅本批移除 4 个旧 Bins 占用用例）。
+- 改动文件 ESLint：12 个改动 JS/JSX 文件，0 errors / 0 warnings（161-eslint.txt）。
+- 生产构建：通过；dist/assets/index-DFpmvmML.js 601,498 B；dist/assets/index-C7xxJh9T.css 38,714 B。
+  对照 F158：JS 607,277 → 601,498（-5,779 B），CSS 39,143 → 38,714（-429 B）。
+- 已发布的 8090 与本地 dist 新资源 SHA-256 一致；8090 index 引用上述两个新资源；经 8090 的 /api/health = 200（161-8090-assets.txt）。
+- 官方 host E2E：tools/e2e_ui/run.ps1 -Mode host；36 passed (1.1m)，Playwright exit=0。
+  DB backup/restore verified：关键行数恢复为与运行前一致；restore exit=0（161-e2e.log）。
+- Bins 网络证据：进入库位页后实际请求 /api/admin/warehouses、/api/admin/bins（列表与带 q 搜索）、/api/admin/zones；
+  旧票货路径 0 条，4xx/5xx API 响应 0 条，点击详情新增请求 0 条（161-bins-network.json）。
+- 截图：161-bins-detail.png（1440×900，搜索后的库位列表与基础详情浮窗；无旧占用列/表）。
+- E2E 会重写 docs/evidence/141、156、158；已按任务书还原旧历史证据，只保留本批 161 新证据。
+
+备注
+- 全仓 npm run lint 仍报告既有历史错误（含 .run 旧生成物）；本批按“改动 ESLint”只验证 12 个改动 JS/JSX 文件，均为 0 errors / 0 warnings。
+- prewarehouse-counting E2E 的原“全表 not.toContainText(实收总数数字)”会误命中唯一 tag 时间戳中的相同数字；
+  改为逐单元格精确比较，仍断言实收总数不在逐行清单数量列，未改业务断言或产品代码。

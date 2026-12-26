@@ -1,0 +1,16 @@
+F161 static cleanup scan
+
+legacy API path matches in admin (expected: only negative guards / retirement specs):
+admin/e2e/bins.spec.js:117:    expect(legacyRequests, '库位页不得请求旧 /shipyard/inventory/bins 或详情接口').toEqual([]);
+admin/e2e/retire-legacy-admin.spec.js:41:  '/api/shipyard/inventory',
+admin/e2e/retire-legacy-admin.spec.js:42:  '/api/shipyard/inbound',
+admin/e2e/retire-legacy-admin.spec.js:43:  '/api/shipyard/outbound',
+admin/e2e/retire-legacy-admin.spec.js:44:  '/api/shipyard/reports',
+admin/e2e/retire-legacy-admin.spec.js:45:  '/api/shipyard/bindings',
+admin/e2e/retire-legacy-admin.spec.js:46:  '/api/shipyard/zone-mappings',
+
+references to deleted legacy helpers (expected none):
+(none)
+
+bins occupancy/dead UI refs (expected none):
+(none)

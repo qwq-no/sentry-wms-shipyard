@@ -1,0 +1,4 @@
+command: .\node_modules\.bin\eslint.cmd e2e/api.js e2e/bins.spec.js e2e/inventory-helpers.js e2e/permissions-global.spec.js e2e/prewarehouse-counting.spec.js e2e/prewarehouse-inventory.spec.js e2e/prewarehouse-locations.spec.js e2e/prewarehouse-fixtures.js e2e/roles.spec.js e2e/settings-users-audit.spec.js src/pages/Bins.jsx src/test/bins-shipyard.test.jsx
+exit_code: 0
+result: 12 changed JS/JSX files, 0 errors 0 warnings
+--- eslint output ---

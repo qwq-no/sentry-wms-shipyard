@@ -1,0 +1,25 @@
+commit: 3317a293e44cfeb3058aad4da136c72412c4b5a3
+subject: fix(admin): 清理库位旧占用并下线旧票货 E2E 依赖（F161）
+
+M	admin/e2e/api.js
+M	admin/e2e/bins.spec.js
+D	admin/e2e/fixtures/inbound-manifest.xlsx
+M	admin/e2e/fixtures/make_images.py
+D	admin/e2e/fixtures/outbound-manifest-blocked.xlsx
+D	admin/e2e/fixtures/outbound-manifest.xlsx
+D	admin/e2e/inbound-exception-helpers.js
+D	admin/e2e/inbound-stage2-helpers.js
+M	admin/e2e/inventory-helpers.js
+M	admin/e2e/permissions-global.spec.js
+M	admin/e2e/prewarehouse-counting.spec.js
+R064	admin/e2e/inbound-helpers.js	admin/e2e/prewarehouse-fixtures.js
+M	admin/e2e/prewarehouse-inventory.spec.js
+M	admin/e2e/prewarehouse-locations.spec.js
+M	admin/e2e/roles.spec.js
+D	admin/e2e/seed-demo-data.mjs
+M	admin/e2e/settings-users-audit.spec.js
+M	admin/src/App.css
+M	admin/src/i18n/en.json
+M	admin/src/i18n/zh-CN.json
+M	admin/src/pages/Bins.jsx
+M	admin/src/test/bins-shipyard.test.jsx

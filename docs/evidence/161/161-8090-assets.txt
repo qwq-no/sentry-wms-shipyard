@@ -1,0 +1,15 @@
+served_index: http://127.0.0.1:8090/
+index_assets: assets/index-C7xxJh9T.css, assets/index-DFpmvmML.js
+asset: assets/index-C7xxJh9T.css
+local_bytes: 38714
+remote_bytes: 38714
+local_sha256: 9722bc71ba8a368e0c4bdfa1312d5cc76b6d4f100e7bf6b352e8f9e5469ff835
+remote_sha256: 9722bc71ba8a368e0c4bdfa1312d5cc76b6d4f100e7bf6b352e8f9e5469ff835
+match: True
+asset: assets/index-DFpmvmML.js
+local_bytes: 601498
+remote_bytes: 601498
+local_sha256: 02c498a48762a2eb7a29606825cd051202bfbb693b02f6635f1db8e90c33b730
+remote_sha256: 02c498a48762a2eb7a29606825cd051202bfbb693b02f6635f1db8e90c33b730
+match: True
+api_health_via_8090: 200
