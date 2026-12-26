@@ -514,8 +514,8 @@ test('导入成功关闭浮窗、展示托盘组与待实收货池数量、提�
   expect(noticeText).not.toContain('未写入');
   expect(noticeText).not.toContain('H-SKIP');
   expect(noticeText).not.toContain('无托物资');
-  expect(within(notice).getByRole('link', { name: '查看待实收同名货池' }))
-    .toHaveAttribute('href', '/shipyard-prewarehouse/pools');
+  expect(within(notice).queryByRole('link', { name: '查看待实收同名货池' })).toBeNull();
+  expect(within(notice).queryByTestId('prewarehouse-pools-link')).toBeNull();
 
   await waitFor(() => expect(listCalls()).toHaveLength(2));
   expect(screen.getByText('P-UNRECEIVED')).toBeInTheDocument();

@@ -92,12 +92,6 @@ export const NAV = [
         end: true,
       },
       {
-        to: '/shipyard-prewarehouse/pools',
-        labelKey: 'nav.shipyard-prewarehouse-pools',
-        pageKey: 'inbound',
-        end: true,
-      },
-      {
         to: '/shipyard-prewarehouse/counting',
         labelKey: 'nav.shipyard-prewarehouse-counting',
         pageKey: 'inbound',

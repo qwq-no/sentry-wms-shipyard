@@ -213,8 +213,8 @@ test('F147 待实收同名货池：真实 UI 导入、筛选分页入口、完�
     );
     await expect(notice).not.toContainText('跳过无托盘');
     await expect(notice).not.toContainText('未写入');
-    await expect(notice.getByTestId('prewarehouse-pools-link'))
-      .toHaveText('查看待实收同名货池');
+    await expect(notice.getByTestId('prewarehouse-pools-link')).toHaveCount(0);
+    await expect(notice).not.toContainText('查看待实收同名货池');
     const palletRow = page.locator('.data-table tbody tr').filter({ hasText: palletNo });
     await expect(palletRow).toBeVisible();
     await expect(palletRow).toContainText('未实收');
@@ -324,7 +324,7 @@ test('F147 待实收同名货池：真实 UI 导入、筛选分页入口、完�
       }
     });
 
-    await notice.getByTestId('prewarehouse-pools-link').click();
+    await page.goto('/shipyard-prewarehouse/pools');
     await expect(page).toHaveURL(/\/shipyard-prewarehouse\/pools$/);
     const pageRoot = page.getByTestId('prewarehouse-pools-page');
     await expect(pageRoot).toBeVisible();
@@ -335,7 +335,7 @@ test('F147 待实收同名货池：真实 UI 导入、筛选分页入口、完�
     await expect(page.getByRole('link', {
       name: '待实收同名货池',
       exact: true,
-    })).toHaveClass(/active/);
+    })).toHaveCount(0);
     await expect(pageRoot.getByTestId('prewarehouse-pool-disclaimer')).toHaveText(
       '这些是已导入、尚未实收的货池，不是当前在库。',
     );

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
 import { formatQuantity } from '../utils/shipyardDisplay.js';
 import { useWarehouse } from '../warehouse.jsx';
 
 const POLL_INTERVAL_MS = 5000;
-const LIST_PAGE_SIZE = 50;
-const DELIVERY_NOTES_PATH = '/shipyard/prewarehouse/counting/delivery-notes';
-const SESSIONS_PATH = '/shipyard/prewarehouse/counting/sessions';
-const CHECKLISTS_PATH = '/shipyard/prewarehouse/counting/checklists';
+const DRAWING_COUNTING_BASE = '/shipyard/prewarehouse/drawing-counting';
+const DELIVERY_NOTES_PATH = `${DRAWING_COUNTING_BASE}/delivery-notes`;
+const SESSIONS_PATH = `${DRAWING_COUNTING_BASE}/sessions`;
 
 function isDocumentVisible() {
   return typeof document === 'undefined' || document.visibilityState !== 'hidden';
@@ -28,15 +28,6 @@ function hasActiveNotes(notes) {
 
 function deliveryNotesQuery(warehouseId) {
   return `${DELIVERY_NOTES_PATH}?warehouse_id=${encodeURIComponent(warehouseId)}`;
-}
-
-function checklistsQuery(warehouseId, offset) {
-  const params = new URLSearchParams({
-    warehouse_id: String(warehouseId),
-    limit: String(LIST_PAGE_SIZE),
-    offset: String(offset),
-  });
-  return `${CHECKLISTS_PATH}?${params.toString()}`;
 }
 
 function formatDateTime(value, withSeconds = false) {
@@ -68,6 +59,22 @@ function shipNosText(value) {
   return value.map((shipNo) => textOrDash(shipNo)).join('、');
 }
 
+function textList(value) {
+  if (!Array.isArray(value) || value.length === 0) return '—';
+  const entries = value
+    .filter((entry) => entry !== null && entry !== undefined && String(entry).trim() !== '')
+    .map(String);
+  return entries.length > 0 ? entries.join('、') : '—';
+}
+
+function palletNosText(group, t) {
+  const palletNos = Array.isArray(group?.pallet_nos) ? group.pallet_nos : [];
+  if (palletNos.length === 0) {
+    return t('shipyardPrewarehouse.counting.progress.detail.noPalletNo');
+  }
+  return palletNos.map((value) => textOrDash(value)).join('、');
+}
+
 function statusLabel(status, t) {
   if (!status) return '—';
   return t(`shipyardPrewarehouse.counting.progress.status.${status}`, {
@@ -75,26 +82,26 @@ function statusLabel(status, t) {
   });
 }
 
-function outcomeLabel(outcome, t) {
-  if (!outcome) return '—';
-  return t(`shipyardPrewarehouse.counting.checklists.outcomes.${outcome}`, {
-    defaultValue: String(outcome),
+function groupKindLabel(kind, t) {
+  if (!kind) return '—';
+  return t(`shipyardPrewarehouse.counting.progress.detail.groupKinds.${kind}`, {
+    defaultValue: String(kind),
   });
+}
+
+function groupKey(group) {
+  return [
+    group?.group_kind || 'group',
+    group?.ship_no || '',
+    group?.drawing_no || '',
+    group?.item_name || '',
+  ].join('|');
 }
 
 function StatusBadge({ status, t }) {
   return (
     <span className={`prewarehouse-counting-status is-${String(status || 'unknown').toLowerCase()}`}>
       {statusLabel(status, t)}
-    </span>
-  );
-}
-
-function OutcomeBadge({ outcome, t }) {
-  const code = String(outcome || 'unknown').toLowerCase();
-  return (
-    <span className={`prewarehouse-counting-outcome is-${code}`}>
-      {outcomeLabel(outcome, t)}
     </span>
   );
 }
@@ -127,30 +134,26 @@ function SessionSummary({ session, t }) {
           value={shipNosText(session?.ship_nos)}
         />
         <DetailField
-          label={t('shipyardPrewarehouse.counting.progress.detail.fields.pallet')}
+          label={t('shipyardPrewarehouse.counting.progress.detail.fields.drawingGroups')}
           value={countSummary(
-            session?.pallet_registered,
-            session?.pallet_unregistered,
-            session?.pallet_total,
+            session?.drawing_registered,
+            session?.drawing_unregistered,
+            session?.drawing_total,
           )}
           mono
         />
         <DetailField
-          label={t('shipyardPrewarehouse.counting.progress.detail.fields.pool')}
+          label={t('shipyardPrewarehouse.counting.progress.detail.fields.manualGroups')}
           value={countSummary(
-            session?.pool_registered,
-            session?.pool_unregistered,
-            session?.pool_total,
+            session?.manual_registered,
+            session?.manual_unregistered,
+            session?.manual_total,
           )}
           mono
         />
         <DetailField
-          label={t('shipyardPrewarehouse.counting.progress.detail.fields.lines')}
-          value={countSummary(
-            session?.line_registered,
-            session?.line_unregistered,
-            session?.line_total,
-          )}
+          label={t('shipyardPrewarehouse.counting.progress.detail.fields.lineTotal')}
+          value={countOrDash(session?.line_total)}
           mono
         />
         <DetailField
@@ -174,55 +177,35 @@ function SessionSummary({ session, t }) {
   );
 }
 
-function objectTitle(object, t) {
-  if (object?.object_type === 'PALLET_GROUP') {
-    return t('shipyardPrewarehouse.counting.progress.detail.palletObjectTitle', {
-      palletNo: textOrDash(object.pallet_no),
-    });
-  }
-  if (object?.object_type === 'POOL') {
-    return t('shipyardPrewarehouse.counting.progress.detail.poolObjectTitle', {
-      itemName: textOrDash(object?.item_name),
-      specification: textOrDash(object?.specification),
-    });
-  }
-  return t('shipyardPrewarehouse.counting.progress.detail.objectTypes.OTHER', {
-    defaultValue: textOrDash(object?.object_id),
-  });
-}
-
-function ObjectCard({ object, t }) {
-  const objectType = object?.object_type === 'PALLET_GROUP'
-    ? t('shipyardPrewarehouse.counting.progress.detail.objectTypes.PALLET_GROUP')
-    : object?.object_type === 'POOL'
-      ? t('shipyardPrewarehouse.counting.progress.detail.objectTypes.POOL')
-      : textOrDash(object?.object_type);
-  const registration = object?.registration || null;
-  const actualByLine = new Map(
-    (Array.isArray(registration?.lines) ? registration.lines : [])
-      .map((line) => [line.line_id, line.actual_quantity]),
-  );
-  const lines = Array.isArray(object?.lines) ? object.lines : [];
+function GroupCard({ group, sessionId, t }) {
+  const registration = group?.registration || null;
+  const registered = Boolean(group?.registered);
+  const lines = Array.isArray(group?.lines) ? group.lines : [];
+  const primary = group?.group_kind === 'DRAWING' ? group?.drawing_no : group?.item_name;
   return (
     <article
-      className="prewarehouse-counting-object"
-      data-testid="prewarehouse-counting-object"
-      data-object-id={object?.object_id || ''}
-      data-registered={object?.registered ? 'true' : 'false'}
+      className="prewarehouse-counting-object prewarehouse-counting-group"
+      data-testid="prewarehouse-counting-group"
+      data-group-kind={group?.group_kind || ''}
+      data-registered={registered ? 'true' : 'false'}
+      data-group-key={groupKey(group)}
     >
       <div className="prewarehouse-counting-object-head">
         <div className="prewarehouse-counting-object-title">
-          <span className="prewarehouse-counting-object-kind">{objectType}</span>
-          <strong>{objectTitle(object, t)}</strong>
+          <span className="prewarehouse-counting-object-kind">
+            {groupKindLabel(group?.group_kind, t)}
+          </span>
+          <strong className={group?.group_kind === 'DRAWING' ? 'mono' : ''}>
+            {textOrDash(primary)}
+          </strong>
         </div>
-        <span className="prewarehouse-counting-object-total">
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.lineCount')}
-          {' '}
-          {countOrDash(object?.item_count)}
-          {' · '}
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.listedTotal')}
-          {' '}
-          {formatQuantity(object?.listed_quantity_total)}
+        <span
+          className={`prewarehouse-counting-registration-state${registered ? ' is-registered' : ''}`}
+          data-testid="prewarehouse-counting-registration-state"
+        >
+          {registered
+            ? t('shipyardPrewarehouse.counting.progress.detail.registered')
+            : t('shipyardPrewarehouse.counting.progress.detail.unregistered')}
         </span>
       </div>
 
@@ -230,39 +213,42 @@ function ObjectCard({ object, t }) {
         <span>
           {t('shipyardPrewarehouse.counting.progress.detail.objectFields.shipNo')}
           {'：'}
-          {textOrDash(object?.ship_no)}
+          {textOrDash(group?.ship_no)}
         </span>
-        {object?.object_type === 'PALLET_GROUP' && (
-          <span>
-            {t('shipyardPrewarehouse.counting.progress.detail.objectFields.palletDescription')}
-            {'：'}
-            {textOrDash(object?.pallet_description)}
-          </span>
-        )}
-        {(object?.object_type === 'POOL'
-          || (object?.item_name !== null && object?.item_name !== undefined && object?.item_name !== '')) && (
-          <span>
-            {t('shipyardPrewarehouse.counting.progress.detail.objectFields.itemName')}
-            {'：'}
-            {textOrDash(object?.item_name)}
-          </span>
-        )}
-        {(object?.object_type === 'POOL'
-          || (object?.specification !== null
-            && object?.specification !== undefined
-            && object?.specification !== '')) && (
-          <span>
-            {t('shipyardPrewarehouse.counting.progress.detail.objectFields.specification')}
-            {'：'}
-            {textOrDash(object?.specification)}
-          </span>
-        )}
+        <span>
+          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.palletNos')}
+          {'：'}
+          {palletNosText(group, t)}
+        </span>
+        <span>
+          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.itemNames')}
+          {'：'}
+          {textList(group?.item_names)}
+        </span>
+        <span>
+          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.lineCount')}
+          {'：'}
+          {countOrDash(group?.line_count)}
+        </span>
+        <span>
+          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.listedTotal')}
+          {'：'}
+          {formatQuantity(group?.listed_quantity_total)}
+        </span>
       </div>
 
       {registration && (
-        <div className="prewarehouse-counting-registration" data-testid="prewarehouse-counting-registration">
+        <div
+          className="prewarehouse-counting-registration"
+          data-testid="prewarehouse-counting-registration"
+        >
           <h4>{t('shipyardPrewarehouse.counting.progress.detail.registrationTitle')}</h4>
           <div className="prewarehouse-counting-registration-grid">
+            <DetailField
+              label={t('shipyardPrewarehouse.counting.progress.detail.registrationFields.actualQuantity')}
+              value={formatQuantity(registration.actual_quantity)}
+              mono
+            />
             <DetailField
               label={t('shipyardPrewarehouse.counting.progress.detail.registrationFields.actualLocation')}
               value={textOrDash(registration.actual_storage_location)}
@@ -279,6 +265,12 @@ function ObjectCard({ object, t }) {
         </div>
       )}
 
+      <PrewarehouseLabelPhotoViewer
+        key={`counting-photos:${sessionId || ''}:${groupKey(group)}:${registration?.record_id || 'unregistered'}`}
+        photos={registration?.label_photos}
+        contextKey={`counting:${sessionId || ''}:${groupKey(group)}:${registration?.record_id || 'unregistered'}`}
+      />
+
       <div className="prewarehouse-counting-object-lines">
         <h4>{t('shipyardPrewarehouse.counting.progress.detail.expectedLinesTitle')}</h4>
         {lines.length === 0 ? (
@@ -289,32 +281,30 @@ function ObjectCard({ object, t }) {
           <div className="shipyard-table-wrap">
             <table
               className="prewarehouse-counting-lines-table"
-              data-testid="prewarehouse-counting-object-lines"
+              data-testid="prewarehouse-counting-group-lines"
             >
               <thead>
                 <tr>
                   <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.drawingNo')}</th>
                   <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.itemName')}</th>
+                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.palletNo')}</th>
+                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.palletDescription')}</th>
                   <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.unit')}</th>
                   <th className="prewarehouse-num">
                     {t('shipyardPrewarehouse.counting.progress.detail.columns.listedQuantity')}
-                  </th>
-                  <th className="prewarehouse-num">
-                    {t('shipyardPrewarehouse.counting.progress.detail.columns.actualQuantity')}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {lines.map((line) => (
-                  <tr key={line.line_id}>
+                  <tr key={`${line.line_kind || 'line'}:${line.line_id}`}>
                     <td className="mono">{textOrDash(line.drawing_no)}</td>
                     <td>{textOrDash(line.item_name)}</td>
+                    <td className="mono">{textOrDash(line.pallet_no)}</td>
+                    <td>{textOrDash(line.pallet_description)}</td>
                     <td>{textOrDash(line.unit)}</td>
                     <td className="mono prewarehouse-num">
                       {formatQuantity(line.listed_quantity)}
-                    </td>
-                    <td className="mono prewarehouse-num">
-                      {object?.registered ? formatQuantity(actualByLine.get(line.line_id)) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -327,16 +317,17 @@ function ObjectCard({ object, t }) {
   );
 }
 
-function ObjectSection({ title, emptyText, objects, testId, t }) {
+function GroupSection({ title, emptyText, groups, sessionId, testId, t }) {
   return (
     <section className="prewarehouse-detail-section" data-testid={testId}>
       <h3>{title}</h3>
-      {objects.length === 0 ? (
+      {groups.length === 0 ? (
         <div className="prewarehouse-muted">{emptyText}</div>
-      ) : objects.map((object) => (
-        <ObjectCard
-          key={`${object?.object_type || 'object'}:${object?.object_id || 'unknown'}`}
-          object={object}
+      ) : groups.map((group) => (
+        <GroupCard
+          key={groupKey(group)}
+          group={group}
+          sessionId={sessionId}
           t={t}
         />
       ))}
@@ -346,28 +337,30 @@ function ObjectSection({ title, emptyText, objects, testId, t }) {
 
 function SessionDetailContent({ data, t }) {
   const session = data?.session || {};
-  const objects = Array.isArray(data?.objects) ? data.objects : [];
-  const unregistered = objects.filter((object) => !object?.registered);
-  const registered = objects.filter((object) => object?.registered);
+  const groups = Array.isArray(data?.groups) ? data.groups : [];
+  const unregistered = groups.filter((group) => !group?.registered);
+  const registered = groups.filter((group) => group?.registered);
   return (
     <div data-testid="prewarehouse-counting-session-detail">
       <SessionSummary session={session} t={t} />
-      <ObjectSection
+      <GroupSection
         title={t('shipyardPrewarehouse.counting.progress.detail.unregisteredTitle', {
           count: unregistered.length,
         })}
         emptyText={t('shipyardPrewarehouse.counting.progress.detail.unregisteredEmpty')}
-        objects={unregistered}
-        testId="prewarehouse-counting-unregistered-objects"
+        groups={unregistered}
+        sessionId={session.session_id}
+        testId="prewarehouse-counting-unregistered-groups"
         t={t}
       />
-      <ObjectSection
+      <GroupSection
         title={t('shipyardPrewarehouse.counting.progress.detail.registeredTitle', {
           count: registered.length,
         })}
         emptyText={t('shipyardPrewarehouse.counting.progress.detail.registeredEmpty')}
-        objects={registered}
-        testId="prewarehouse-counting-registered-objects"
+        groups={registered}
+        sessionId={session.session_id}
+        testId="prewarehouse-counting-registered-groups"
         t={t}
       />
     </div>
@@ -448,32 +441,45 @@ function ProgressPanel({ warehouseId }) {
   }, []);
 
   const detailErrorText = useCallback((current) => {
-    return current?.data
-      ? t('shipyardPrewarehouse.counting.progress.detail.refreshError')
-      : t('shipyardPrewarehouse.counting.progress.detail.loadError');
+    if (current?.data) {
+      return t('shipyardPrewarehouse.counting.progress.detail.refreshError');
+    }
+    if (current?.operation === 'open') {
+      return t('shipyardPrewarehouse.counting.progress.detail.openError');
+    }
+    return t('shipyardPrewarehouse.counting.progress.detail.loadError');
   }, [t]);
 
-  const runDetailRequest = useCallback(function run(requestId, sessionId) {
+  const runDetailRequest = useCallback(function run(
+    requestId,
+    operation,
+    sessionId,
+    deliveryNoteNo,
+  ) {
     if (detailRequestRef.current !== requestId) return Promise.resolve();
     if (detailInFlightRef.current) {
-      detailQueuedRef.current = { requestId, sessionId };
+      detailQueuedRef.current = { requestId, operation, sessionId, deliveryNoteNo };
       return Promise.resolve();
     }
     detailInFlightRef.current = true;
     return Promise.resolve().then(async () => {
       try {
-        const response = await api.get(
-          `${SESSIONS_PATH}/${encodeURIComponent(sessionId)}`,
-        );
+        const response = operation === 'open'
+          ? await api.post(SESSIONS_PATH, {
+            warehouse_id: warehouseId,
+            delivery_note_no: deliveryNoteNo,
+          })
+          : await api.get(`${SESSIONS_PATH}/${encodeURIComponent(sessionId)}`);
         const data = await response.json().catch(() => null);
         if (detailRequestRef.current !== requestId) return;
         const current = detailRef.current;
-        if (!current || current.sessionId !== sessionId) return;
+        if (!current || current.deliveryNoteNo !== deliveryNoteNo) return;
         if (!response.ok || !data || !data.session) {
           updateDetail({
             ...current,
             loading: false,
             refreshing: false,
+            needsResume: false,
             error: current.data ? '' : detailErrorText(current),
             refreshError: current.data ? detailErrorText(current) : '',
           });
@@ -481,21 +487,28 @@ function ProgressPanel({ warehouseId }) {
         }
         updateDetail({
           ...current,
+          sessionId: data.session?.session_id || current.sessionId,
+          operation: 'get',
           loading: false,
           refreshing: false,
+          needsResume: false,
           data,
           error: '',
           refreshError: '',
           auto: data.session?.status === 'OPEN',
         });
+        if (operation === 'open') {
+          setRefreshNonce((value) => value + 1);
+        }
       } catch {
         if (detailRequestRef.current !== requestId) return;
         const current = detailRef.current;
-        if (!current || current.sessionId !== sessionId) return;
+        if (!current || current.deliveryNoteNo !== deliveryNoteNo) return;
         updateDetail({
           ...current,
           loading: false,
           refreshing: false,
+          needsResume: false,
           error: current.data ? '' : detailErrorText(current),
           refreshError: current.data ? detailErrorText(current) : '',
         });
@@ -504,11 +517,16 @@ function ProgressPanel({ warehouseId }) {
         const queued = detailQueuedRef.current;
         detailQueuedRef.current = null;
         if (queued && detailRequestRef.current === queued.requestId) {
-          void run(queued.requestId, queued.sessionId);
+          void run(
+            queued.requestId,
+            queued.operation,
+            queued.sessionId,
+            queued.deliveryNoteNo,
+          );
         }
       }
     });
-  }, [detailErrorText, updateDetail]);
+  }, [detailErrorText, updateDetail, warehouseId]);
 
   useEffect(() => {
     const handleVisibility = () => setIsVisible(isDocumentVisible());
@@ -525,6 +543,15 @@ function ProgressPanel({ warehouseId }) {
     if (!isVisible) {
       detailRequestRef.current += 1;
       detailQueuedRef.current = null;
+      const current = detailRef.current;
+      if (current && (current.loading || current.refreshing)) {
+        updateDetail({
+          ...current,
+          loading: false,
+          refreshing: false,
+          needsResume: true,
+        });
+      }
       return undefined;
     }
     let active = true;
@@ -608,8 +635,28 @@ function ProgressPanel({ warehouseId }) {
 
       if (active) {
         const openDetail = detailRef.current;
-        if (openDetail?.auto && openDetail.sessionId) {
-          await runDetailRequest(detailRequestRef.current, openDetail.sessionId);
+        if (openDetail?.needsResume) {
+          updateDetail({
+            ...openDetail,
+            needsResume: false,
+            loading: !openDetail.data,
+            refreshing: !!openDetail.data,
+            error: '',
+            refreshError: '',
+          });
+          await runDetailRequest(
+            detailRequestRef.current,
+            openDetail.operation,
+            openDetail.sessionId,
+            openDetail.deliveryNoteNo,
+          );
+        } else if (openDetail?.auto && openDetail.sessionId) {
+          await runDetailRequest(
+            detailRequestRef.current,
+            'get',
+            openDetail.sessionId,
+            openDetail.deliveryNoteNo,
+          );
         }
       }
       inFlight = false;
@@ -621,7 +668,7 @@ function ProgressPanel({ warehouseId }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [warehouseId, refreshNonce, isVisible, t, runDetailRequest, updateProgress]);
+  }, [warehouseId, refreshNonce, isVisible, t, runDetailRequest, updateDetail, updateProgress]);
 
   function refreshAll() {
     if (progressRef.current.loading || progressRef.current.refreshing) return;
@@ -629,25 +676,35 @@ function ProgressPanel({ warehouseId }) {
   }
 
   function canOpenDetail(note) {
-    return Boolean(note?.session_id) && note?.status !== 'NOT_STARTED';
+    if (!note?.delivery_note_no) return false;
+    if (note?.status === 'NOT_STARTED') return true;
+    if (note?.status === 'OPEN' || note?.status === 'CLOSED') {
+      return Boolean(note?.session_id);
+    }
+    return false;
   }
 
   function openDetail(note) {
     if (!canOpenDetail(note)) return;
+    const current = detailRef.current;
+    if (current?.loading && current.deliveryNoteNo === note.delivery_note_no) return;
     detailRequestRef.current += 1;
     detailQueuedRef.current = null;
     const requestId = detailRequestRef.current;
+    const operation = note.status === 'NOT_STARTED' ? 'open' : 'get';
     updateDetail({
-      sessionId: note.session_id,
+      sessionId: note.session_id || null,
       deliveryNoteNo: note.delivery_note_no,
+      operation,
       loading: true,
       refreshing: false,
+      needsResume: false,
       data: null,
       error: '',
       refreshError: '',
-      auto: false,
+      auto: note.status === 'OPEN',
     });
-    void runDetailRequest(requestId, note.session_id);
+    void runDetailRequest(requestId, operation, note.session_id, note.delivery_note_no);
   }
 
   function retryDetail() {
@@ -660,10 +717,16 @@ function ProgressPanel({ warehouseId }) {
       ...current,
       loading: !current.data,
       refreshing: !!current.data,
+      needsResume: false,
       error: '',
       refreshError: '',
     });
-    void runDetailRequest(requestId, current.sessionId);
+    void runDetailRequest(
+      requestId,
+      current.data ? 'get' : current.operation,
+      current.sessionId,
+      current.deliveryNoteNo,
+    );
   }
 
   function closeDetail() {
@@ -705,46 +768,33 @@ function ProgressPanel({ warehouseId }) {
     {
       key: 'status',
       label: t('shipyardPrewarehouse.counting.progress.columns.status'),
-      render: (row) => (
-        <div className="prewarehouse-counting-status-cell">
-          <StatusBadge status={row.status} t={t} />
-          {row.status === 'NOT_STARTED' && (
-            <span className="prewarehouse-counting-not-started">
-              {t('shipyardPrewarehouse.counting.progress.notStartedHint')}
-            </span>
-          )}
-        </div>
+      render: (row) => <StatusBadge status={row.status} t={t} />,
+    },
+    {
+      key: 'drawing_groups',
+      label: t('shipyardPrewarehouse.counting.progress.columns.drawingGroups'),
+      mono: true,
+      render: (row) => countSummary(
+        row.drawing_registered,
+        row.drawing_unregistered,
+        row.drawing_total,
       ),
     },
     {
-      key: 'pallet',
-      label: t('shipyardPrewarehouse.counting.progress.columns.pallet'),
+      key: 'manual_groups',
+      label: t('shipyardPrewarehouse.counting.progress.columns.manualGroups'),
       mono: true,
       render: (row) => countSummary(
-        row.pallet_registered,
-        row.pallet_unregistered,
-        row.pallet_total,
+        row.manual_registered,
+        row.manual_unregistered,
+        row.manual_total,
       ),
     },
     {
-      key: 'pool',
-      label: t('shipyardPrewarehouse.counting.progress.columns.pool'),
+      key: 'line_total',
+      label: t('shipyardPrewarehouse.counting.progress.columns.lineTotal'),
       mono: true,
-      render: (row) => countSummary(
-        row.pool_registered,
-        row.pool_unregistered,
-        row.pool_total,
-      ),
-    },
-    {
-      key: 'lines',
-      label: t('shipyardPrewarehouse.counting.progress.columns.lines'),
-      mono: true,
-      render: (row) => countSummary(
-        row.line_registered,
-        row.line_unregistered,
-        row.line_total,
-      ),
+      render: (row) => countOrDash(row.line_total),
     },
     {
       key: 'action',
@@ -758,7 +808,9 @@ function ProgressPanel({ warehouseId }) {
             openDetail(row);
           }}
         >
-          {t('shipyardPrewarehouse.counting.progress.viewDetail')}
+          {row.status === 'NOT_STARTED'
+            ? t('shipyardPrewarehouse.counting.progress.startCounting')
+            : t('shipyardPrewarehouse.counting.progress.viewDetail')}
         </button>
       ) : '—'),
     },
@@ -854,478 +906,9 @@ function ProgressPanel({ warehouseId }) {
   );
 }
 
-function ChecklistSummary({ checklist, t }) {
-  return (
-    <section className="prewarehouse-detail-section">
-      <h3>{t('shipyardPrewarehouse.counting.checklists.detail.summaryTitle')}</h3>
-      <div className="prewarehouse-detail-grid">
-        <DetailField
-          label={t('shipyardPrewarehouse.counting.checklists.detail.fields.sourceFile')}
-          value={textOrDash(checklist?.source_file_name)}
-        />
-        <DetailField
-          label={t('shipyardPrewarehouse.counting.checklists.detail.fields.sourceSheet')}
-          value={textOrDash(checklist?.source_sheet_name)}
-        />
-        <DetailField
-          label={t('shipyardPrewarehouse.counting.checklists.detail.fields.importedAt')}
-          value={formatDateTime(checklist?.imported_at)}
-        />
-        <DetailField
-          label={t('shipyardPrewarehouse.counting.checklists.detail.fields.lineTotal')}
-          value={countOrDash(checklist?.line_total)}
-          mono
-        />
-      </div>
-    </section>
-  );
-}
-
-function ChecklistDetailContent({ data, t }) {
-  const lines = Array.isArray(data?.lines) ? data.lines : [];
-  return (
-    <div data-testid="prewarehouse-counting-checklist-detail-content">
-      <ChecklistSummary checklist={data?.checklist} t={t} />
-      <section className="prewarehouse-detail-section">
-        {lines.length === 0 ? (
-          <div className="prewarehouse-muted">
-            {t('shipyardPrewarehouse.counting.checklists.detail.linesEmpty')}
-          </div>
-        ) : (
-          <div className="shipyard-table-wrap">
-            <table
-              className="prewarehouse-counting-checklist-lines-table"
-              data-testid="prewarehouse-counting-checklist-lines"
-            >
-              <thead>
-                <tr>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.deliveryNoteNo')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.shipNo')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.pallet')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.itemName')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.specification')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.drawingNo')}</th>
-                  <th className="prewarehouse-num">
-                    {t('shipyardPrewarehouse.counting.checklists.detail.columns.listedQuantity')}
-                  </th>
-                  <th className="prewarehouse-num">
-                    {t('shipyardPrewarehouse.counting.checklists.detail.columns.actualQuantity')}
-                  </th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.sessionStatus')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.registered')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.checklists.detail.columns.outcome')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line) => (
-                  <tr key={`${line.line_kind || 'line'}:${line.line_id}`}>
-                    <td className="mono">{textOrDash(line.delivery_note_no)}</td>
-                    <td className="mono">{textOrDash(line.ship_no)}</td>
-                    <td>
-                      {line.pallet_no
-                        ? line.pallet_no
-                        : t('shipyardPrewarehouse.counting.checklists.noPallet', {
-                          item: textOrDash(line.item_name),
-                        })}
-                    </td>
-                    <td>{textOrDash(line.item_name)}</td>
-                    <td>{textOrDash(line.specification)}</td>
-                    <td className="mono">{textOrDash(line.drawing_no)}</td>
-                    <td className="mono prewarehouse-num">
-                      {formatQuantity(line.listed_quantity)}
-                    </td>
-                    <td className="mono prewarehouse-num">
-                      {line.outcome === 'PENDING' || line.actual_quantity === null
-                        || line.actual_quantity === undefined
-                        ? '—'
-                        : formatQuantity(line.actual_quantity)}
-                    </td>
-                    <td>
-                      {line.session_status
-                        ? <StatusBadge status={line.session_status} t={t} />
-                        : '—'}
-                    </td>
-                    <td>
-                      {line.registered
-                        ? t('shipyardPrewarehouse.counting.checklists.registered.yes')
-                        : t('shipyardPrewarehouse.counting.checklists.registered.no')}
-                    </td>
-                    <td><OutcomeBadge outcome={line.outcome} t={t} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function ChecklistDetail({ detail, onClose, onRetry, t }) {
-  return (
-    <Modal
-      title={t('shipyardPrewarehouse.counting.checklists.detail.title', {
-        fileName: detail.fileName,
-      })}
-      onClose={onClose}
-      size="wide"
-      footer={(
-        <button type="button" className="btn" onClick={onClose}>
-          {t('common.close')}
-        </button>
-      )}
-    >
-      <div data-testid="prewarehouse-counting-checklist-detail">
-        {detail.loading && (
-          <div className="prewarehouse-empty" role="status">
-            {t('shipyardPrewarehouse.counting.checklists.detail.loading')}
-          </div>
-        )}
-        {detail.error && (
-          <div className="prewarehouse-empty prewarehouse-detail-error" role="alert">
-            <span>{detail.error}</span>
-            <button type="button" className="btn btn-sm" onClick={onRetry}>
-              {t('common.retry')}
-            </button>
-          </div>
-        )}
-        {detail.data && !detail.error && (
-          <ChecklistDetailContent data={detail.data} t={t} />
-        )}
-      </div>
-    </Modal>
-  );
-}
-
-function ChecklistsPanel({ warehouseId }) {
-  const { t } = useTranslation();
-  const [offset, setOffset] = useState(0);
-  const [reloadTick, setReloadTick] = useState(0);
-  const [listState, setListState] = useState({
-    loading: true,
-    error: '',
-    checklists: [],
-    total: 0,
-  });
-  const [detail, setDetailState] = useState(null);
-  const [detailTick, setDetailTick] = useState(0);
-  const detailRequestRef = useRef(0);
-  const endpoint = checklistsQuery(warehouseId, offset);
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(async () => {
-      if (cancelled) return;
-      setListState({ loading: true, error: '', checklists: [], total: 0 });
-      try {
-        const response = await api.get(endpoint);
-        const data = await response.json().catch(() => null);
-        if (cancelled) return;
-        if (!response.ok || !data || !Array.isArray(data.checklists)) {
-          setListState({
-            loading: false,
-            error: t('shipyardPrewarehouse.counting.checklists.loadError'),
-            checklists: [],
-            total: 0,
-          });
-          return;
-        }
-        const parsedTotal = Number(data.total);
-        setListState({
-          loading: false,
-          error: '',
-          checklists: data.checklists,
-          total: Number.isSafeInteger(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0,
-        });
-      } catch {
-        if (!cancelled) {
-          setListState({
-            loading: false,
-            error: t('shipyardPrewarehouse.counting.checklists.loadError'),
-            checklists: [],
-            total: 0,
-          });
-        }
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [endpoint, reloadTick, t]);
-
-  useEffect(() => () => {
-    detailRequestRef.current += 1;
-  }, []);
-
-  function invalidateDetail() {
-    detailRequestRef.current += 1;
-    setDetailState(null);
-  }
-
-  function changePage(page) {
-    invalidateDetail();
-    setOffset(Math.max(0, page - 1) * LIST_PAGE_SIZE);
-  }
-
-  function refreshAll() {
-    invalidateDetail();
-    if (offset === 0) {
-      setReloadTick((value) => value + 1);
-    } else {
-      setOffset(0);
-    }
-  }
-
-  function openDetail(row) {
-    detailRequestRef.current += 1;
-    setDetailState({
-      importId: row.import_id,
-      fileName: textOrDash(row.source_file_name),
-      loading: true,
-      data: null,
-      error: '',
-    });
-  }
-
-  const detailImportId = detail?.importId;
-
-  useEffect(() => {
-    if (!detailImportId) return undefined;
-    let cancelled = false;
-    const requestId = detailRequestRef.current;
-    Promise.resolve().then(async () => {
-      if (cancelled) return;
-      try {
-        const response = await api.get(
-          `${CHECKLISTS_PATH}/${encodeURIComponent(detailImportId)}`,
-        );
-        const data = await response.json().catch(() => null);
-        if (cancelled || detailRequestRef.current !== requestId) return;
-        setDetailState((current) => {
-          if (!current || current.importId !== detailImportId || current.loading === false) {
-            return current;
-          }
-          if (!response.ok || !data || !data.checklist) {
-            return {
-              ...current,
-              loading: false,
-              error: t('shipyardPrewarehouse.counting.checklists.detail.loadError'),
-            };
-          }
-          return {
-            ...current,
-            loading: false,
-            data,
-            error: '',
-          };
-        });
-      } catch {
-        if (!cancelled) {
-          setDetailState((current) => {
-            if (!current || current.importId !== detailImportId || current.loading === false) {
-              return current;
-            }
-            return {
-              ...current,
-              loading: false,
-              error: t('shipyardPrewarehouse.counting.checklists.detail.loadError'),
-            };
-          });
-        }
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [detailImportId, detailTick, t]);
-
-  function retryDetail() {
-    if (!detail) return;
-    const requestId = detailRequestRef.current + 1;
-    detailRequestRef.current = requestId;
-    setDetailState({
-      ...detail,
-      loading: true,
-      error: '',
-    });
-    setDetailTick((value) => value + 1);
-  }
-
-  const columns = [
-    {
-      key: 'source',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.source'),
-      render: (row) => (
-        <div className="prewarehouse-counting-source">
-          <span>{textOrDash(row.source_file_name)}</span>
-          <span className="prewarehouse-counting-source-sheet">
-            {t('shipyardPrewarehouse.counting.checklists.sheetLabel', {
-              sheet: textOrDash(row.source_sheet_name),
-            })}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'imported_at',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.importedAt'),
-      render: (row) => formatDateTime(row.imported_at),
-    },
-    {
-      key: 'pending_line_count',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.pending'),
-      render: (row) => <span className="prewarehouse-counting-number">{countOrDash(row.pending_line_count)}</span>,
-    },
-    {
-      key: 'normal_line_count',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.normal'),
-      render: (row) => <span className="prewarehouse-counting-number">{countOrDash(row.normal_line_count)}</span>,
-    },
-    {
-      key: 'shortage_line_count',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.shortage'),
-      render: (row) => <span className="prewarehouse-counting-number">{countOrDash(row.shortage_line_count)}</span>,
-    },
-    {
-      key: 'over_line_count',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.over'),
-      render: (row) => <span className="prewarehouse-counting-number">{countOrDash(row.over_line_count)}</span>,
-    },
-    {
-      key: 'listed_quantity_total',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.listedTotal'),
-      render: (row) => (
-        <span className="prewarehouse-counting-number mono">
-          {formatQuantity(row.listed_quantity_total)}
-        </span>
-      ),
-    },
-    {
-      key: 'actual_quantity_total',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.actualTotal'),
-      render: (row) => (
-        <span className="prewarehouse-counting-number mono">
-          {formatQuantity(row.actual_quantity_total)}
-        </span>
-      ),
-    },
-    {
-      key: 'action',
-      label: t('shipyardPrewarehouse.counting.checklists.columns.action'),
-      render: (row) => (
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={(event) => {
-            event.stopPropagation();
-            openDetail(row);
-          }}
-        >
-          {t('shipyardPrewarehouse.counting.checklists.viewDetail')}
-        </button>
-      ),
-    },
-  ];
-
-  const page = Math.floor(offset / LIST_PAGE_SIZE) + 1;
-  const pages = Math.max(1, Math.ceil(listState.total / LIST_PAGE_SIZE));
-  let emptyMessage = t('shipyardPrewarehouse.counting.checklists.empty');
-  if (listState.loading) {
-    emptyMessage = t('shipyardPrewarehouse.counting.loading');
-  } else if (!listState.error) {
-    emptyMessage = (
-      <div className="prewarehouse-instock-empty" data-testid="prewarehouse-counting-checklists-empty">
-        <p>{t('shipyardPrewarehouse.counting.checklists.empty')}</p>
-        <Link className="btn btn-primary" to="/shipyard-prewarehouse">
-          {t('shipyardPrewarehouse.counting.checklists.emptyAction')}
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <section
-      className="settings-section prewarehouse-counting-panel prewarehouse-counting-checklist-panel"
-      data-testid="prewarehouse-counting-checklists"
-    >
-      <div className="shipyard-section-heading">
-        <div>
-          <h3>{t('shipyardPrewarehouse.counting.checklists.sectionTitle')}</h3>
-          <p className="settings-note">
-            {t('shipyardPrewarehouse.counting.checklists.sectionNote')}
-          </p>
-        </div>
-        <button
-          type="button"
-          className="btn"
-          onClick={refreshAll}
-          disabled={listState.loading}
-        >
-          {listState.loading
-            ? t('shipyardPrewarehouse.counting.refreshing')
-            : t('shipyardPrewarehouse.counting.refresh')}
-        </button>
-      </div>
-
-      <div
-        className="shipyard-notice prewarehouse-counting-checklist-disclaimer"
-        role="note"
-        data-testid="prewarehouse-counting-checklist-disclaimer"
-      >
-        <span>{t('shipyardPrewarehouse.counting.checklists.disclaimer')}</span>
-      </div>
-
-      {listState.error && (
-        <div className="shipyard-notice shipyard-notice-error" role="alert">
-          <span>{listState.error}</span>
-          <button type="button" className="btn btn-sm" onClick={refreshAll}>
-            {t('common.retry')}
-          </button>
-        </div>
-      )}
-
-      {!listState.error && (
-        <div className="prewarehouse-counting-checklists-list">
-          <DataTable
-            columns={columns}
-            data={listState.checklists}
-            rowKey="import_id"
-            onRowClick={openDetail}
-            emptyMessage={emptyMessage}
-            pagination={listState.total > 0
-              ? { page, pages, total: listState.total }
-              : null}
-            onPageChange={changePage}
-            exportable={false}
-          />
-        </div>
-      )}
-
-      {detail && (
-        <ChecklistDetail
-          detail={detail}
-          onClose={invalidateDetail}
-          onRetry={retryDetail}
-          t={t}
-        />
-      )}
-    </section>
-  );
-}
-
 export default function ShipyardPrewarehouseCounting() {
   const { t } = useTranslation();
   const { warehouseId } = useWarehouse();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const rawTab = searchParams.get('tab');
-  const activeTab = rawTab === 'checklists' ? 'checklists' : 'progress';
-
-  function selectTab(tab) {
-    const params = new URLSearchParams(searchParams);
-    params.set('tab', tab);
-    setSearchParams(params);
-  }
 
   if (!warehouseId) {
     return (
@@ -1354,44 +937,7 @@ export default function ShipyardPrewarehouseCounting() {
       >
         <span>{t('shipyardPrewarehouse.counting.disclaimer')}</span>
       </div>
-
-      <div
-        className="data-tabs prewarehouse-counting-tabs"
-        role="tablist"
-        aria-label={t('shipyardPrewarehouse.counting.tabs.ariaLabel')}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'progress'}
-          className={`data-tab${activeTab === 'progress' ? ' active' : ''}`}
-          onClick={() => selectTab('progress')}
-        >
-          {t('shipyardPrewarehouse.counting.tabs.progress')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'checklists'}
-          className={`data-tab${activeTab === 'checklists' ? ' active' : ''}`}
-          onClick={() => selectTab('checklists')}
-        >
-          {t('shipyardPrewarehouse.counting.tabs.checklists')}
-        </button>
-      </div>
-
-      <CountingContent
-        key={warehouseId}
-        warehouseId={warehouseId}
-        activeTab={activeTab}
-      />
+      <ProgressPanel key={warehouseId} warehouseId={warehouseId} />
     </div>
   );
-}
-
-function CountingContent({ warehouseId, activeTab }) {
-  if (activeTab === 'checklists') {
-    return <ChecklistsPanel warehouseId={warehouseId} />;
-  }
-  return <ProgressPanel warehouseId={warehouseId} />;
 }

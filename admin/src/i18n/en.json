@@ -3965,12 +3965,12 @@
         "emptyFiltered": "No in-stock location buckets match the current filters.",
         "inStock": "In stock",
         "selected": "Selected",
-        "counts": "{{objects}} objects · {{items}} items",
+        "counts": "{{objects}} objects · {{items}} source lines",
         "actualTotal": "Received quantity total {{quantity}}"
       },
       "list": {
         "title": "In-stock objects",
-        "note": "Only objects with a receipt and received quantity greater than 0 are queried; results are scoped to the current warehouse and filters.",
+        "note": "Returns only drawing groups, no-drawing item groups, and legacy received objects not covered by counting, with registered actual quantity above 0, in this warehouse and under the current filters.",
         "loading": "Loading in-stock objects…",
         "loadError": "Could not load in-stock objects → click Retry to try again.",
         "empty": "No in-stock objects in this warehouse → go to Pre-warehouse Arrivals to complete receiving.",
@@ -3978,11 +3978,12 @@
         "emptyFiltered": "No in-stock objects match the current filters.",
         "columns": {
           "shipNo": "Project / ship no.",
-          "palletNo": "Pallet no.",
+          "palletNo": "Pallet numbers (all shown)",
           "actualLocation": "Current actual location",
           "itemNames": "Item summary",
-          "itemCount": "Items",
-          "actualTotal": "Received quantity total"
+          "itemCount": "Source lines",
+          "actualTotal": "Received quantity total",
+          "identity": "Drawing / item"
         }
       },
       "detail": {
@@ -3995,12 +3996,12 @@
         "sourceTitle": "Source information",
         "sourceEmpty": "No source information recorded.",
         "itemsTitle": "Received items",
-        "itemsEmpty": "This in-stock object has no items with a received quantity greater than 0.",
+        "itemsEmpty": "This in-stock object has no source details to show.",
         "fields": {
           "shipNo": "Project / ship no.",
           "palletNo": "Pallet no.",
           "actualLocation": "Current actual location",
-          "itemCount": "Items",
+          "itemCount": "Source lines",
           "actualTotal": "Received quantity total",
           "receivedBy": "Received by",
           "receivedAt": "Received at",
@@ -4008,7 +4009,16 @@
           "sourceFileName": "Source file",
           "sourceSheet": "Worksheet",
           "importedBy": "Imported by",
-          "importedAt": "Imported at"
+          "importedAt": "Imported at",
+          "objectType": "Object type",
+          "drawingNo": "Drawing no.",
+          "itemName": "Item name",
+          "hasPallet": "Has pallet",
+          "deliveryNotes": "Delivery notes",
+          "itemNames": "Item summary",
+          "actualQuantity": "Actual total",
+          "recordedBy": "Recorded by",
+          "recordedAt": "Recorded at"
         },
         "columns": {
           "drawingNo": "Drawing no.",
@@ -4020,9 +4030,22 @@
           "changeOrder": "Change order no.",
           "supplier": "Supplier",
           "receiptDate": "Receipt date",
-          "remark": "Remark"
-        }
-      }
+          "remark": "Remark",
+          "palletNo": "Pallet no.",
+          "palletDescription": "Pallet description",
+          "listedQuantity": "Listed quantity",
+          "source": "Source"
+        },
+        "objectTypes": {
+          "DRAWING_GROUP": "Drawing group",
+          "MANUAL_GROUP": "No-drawing item group",
+          "PALLET_GROUP": "Pallet group"
+        },
+        "registrationTitle": "Counting registration",
+        "registrationEmpty": "No counting registration is recorded.",
+        "sourceRow": "Row {{row}}"
+      },
+      "noPalletNo": "No pallet number"
     },
     "filters": {
       "location": "Actual location",
@@ -4193,10 +4216,10 @@
       "loading": "Loading…",
       "progress": {
         "sectionTitle": "Delivery note progress",
-        "sectionNote": "Registered and unregistered counts come directly from the counting session backend.",
+        "sectionNote": "Registered and unregistered counts come directly from the drawing-group counting session.",
         "autoRefreshing": "Auto-refreshing every {{seconds}} seconds",
         "autoPaused": "Page hidden — auto-refresh paused",
-        "autoStopped": "All delivery notes are closed — auto-refresh stopped",
+        "autoStopped": "All delivery notes are complete; automatic refresh stopped",
         "autoUnavailable": "Auto-refresh is not running",
         "autoInitializing": "Loading delivery note progress…",
         "lastUpdated": "Last updated: {{time}}",
@@ -4209,12 +4232,15 @@
           "pallet": "Pallets (registered / unregistered / total)",
           "pool": "No-pallet pools (registered / unregistered / total)",
           "lines": "Lines (registered / unregistered / total)",
-          "action": "Action"
+          "action": "Action",
+          "drawingGroups": "Drawing groups (registered / unregistered / total)",
+          "manualGroups": "No-drawing items (registered / unregistered / total)",
+          "lineTotal": "Source lines"
         },
         "status": {
           "NOT_STARTED": "Not started",
           "OPEN": "Counting",
-          "CLOSED": "Closed"
+          "CLOSED": "Counting complete"
         },
         "notStartedHint": "Not started — open and register it in the mini program",
         "empty": "No delivery notes to count in this warehouse.",
@@ -4237,12 +4263,15 @@
             "openedBy": "Opened by",
             "openedAt": "Opened at",
             "closedBy": "Closed by",
-            "closedAt": "Closed at"
+            "closedAt": "Closed at",
+            "drawingGroups": "Drawing groups (registered / unregistered / total)",
+            "manualGroups": "No-drawing items (registered / unregistered / total)",
+            "lineTotal": "Source lines"
           },
-          "unregisteredTitle": "Unregistered objects ({{count}})",
-          "registeredTitle": "Registered objects ({{count}})",
-          "unregisteredEmpty": "No unregistered objects.",
-          "registeredEmpty": "No registered objects.",
+          "unregisteredTitle": "Unregistered groups ({{count}})",
+          "registeredTitle": "Registered groups ({{count}})",
+          "unregisteredEmpty": "No unregistered groups.",
+          "registeredEmpty": "No registered groups.",
           "objectTypes": {
             "PALLET_GROUP": "Pallet group",
             "POOL": "No-pallet pool",
@@ -4254,8 +4283,10 @@
             "specification": "Specification",
             "palletDescription": "Pallet description",
             "shipNo": "Ship no.",
-            "lineCount": "Lines",
-            "listedTotal": "Listed total"
+            "lineCount": "Source lines",
+            "listedTotal": "Listed total",
+            "palletNos": "Pallet numbers",
+            "itemNames": "Item names"
           },
           "palletObjectTitle": "Pallet no.: {{palletNo}}",
           "poolObjectTitle": "{{itemName}} · {{specification}}",
@@ -4265,16 +4296,28 @@
           "registrationFields": {
             "actualLocation": "Actual location",
             "recordedBy": "Recorded by",
-            "recordedAt": "Recorded at"
+            "recordedAt": "Recorded at",
+            "actualQuantity": "Actual total"
           },
           "columns": {
             "drawingNo": "Drawing no.",
             "itemName": "Item name",
             "unit": "Unit",
             "listedQuantity": "Listed quantity",
-            "actualQuantity": "Actual quantity"
-          }
-        }
+            "actualQuantity": "Actual quantity",
+            "palletNo": "Pallet no.",
+            "palletDescription": "Pallet description"
+          },
+          "openError": "Could not open counting details → check permissions or network, then retry.",
+          "groupKinds": {
+            "DRAWING": "Drawing group",
+            "MANUAL": "No-drawing item group"
+          },
+          "noPalletNo": "No pallet number",
+          "registered": "Registered",
+          "unregistered": "Unregistered"
+        },
+        "startCounting": "Start counting"
       },
       "checklists": {
         "sectionTitle": "Checklist reconciliation",
@@ -4333,6 +4376,20 @@
           },
           "linesEmpty": "No checklist detail lines."
         }
+      }
+    },
+    "labelPhotos": {
+      "title": "Label originals ({{count}})",
+      "empty": "No label photos",
+      "view": "View original",
+      "viewAria": "View label original {{fileName}}",
+      "modalTitle": "Label original · {{fileName}}",
+      "loading": "Loading original image…",
+      "imageAlt": "Label original {{fileName}}",
+      "errors": {
+        "forbidden": "Your account cannot view this label original → contact an administrator.",
+        "notFound": "The label original does not exist or was removed → refresh and try again.",
+        "loadError": "Could not load the original image → click Retry to try again."
       }
     }
   }

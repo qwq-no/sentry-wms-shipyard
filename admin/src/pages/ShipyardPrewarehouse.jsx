@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -455,17 +455,6 @@ function PrewarehouseContent({ warehouseId }) {
                 {t('common.close')}
               </button>
             </div>
-            {notice.pools > 0 && (
-              <div className="prewarehouse-notice-actions">
-                <Link
-                  className="btn btn-sm btn-primary"
-                  to="/shipyard-prewarehouse/pools"
-                  data-testid="prewarehouse-pools-link"
-                >
-                  {t('shipyardPrewarehouse.notice.viewPools')}
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       )}

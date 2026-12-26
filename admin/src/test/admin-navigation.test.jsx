@@ -31,7 +31,6 @@ describe('管理端白名单与默认落地（B86）', () => {
       '/shipyard-inbound-exceptions',
       '/shipyard-prewarehouse',
       '/shipyard-prewarehouse/locations',
-      '/shipyard-prewarehouse/pools',
       '/shipyard-prewarehouse/counting',
       '/shipyard-outbound',
       '/shipyard-settings',
@@ -232,26 +231,11 @@ describe('F92 直达路由与旧路径拦截', () => {
     expect(getLandingPath(receiver)).toBeNull();
   });
 
-  it('F147 待实收同名货池复用 inbound 页键，不增加新权限也不改变默认落地', () => {
-    const viewer = {
-      role: 'VIEWER',
-      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound'],
-    };
-    const receiver = {
-      role: 'RECEIVER',
-      allowed_pages: ['dashboard', 'inbound'],
-    };
-    expect(canAccessPath(MANAGER, '/shipyard-prewarehouse/pools')).toBe(true);
-    expect(canAccessPath(viewer, '/shipyard-prewarehouse/pools')).toBe(true);
-    expect(canAccessPath(receiver, '/shipyard-prewarehouse/pools')).toBe(true);
-    expect(allPaths(MANAGER)).toContain('/shipyard-prewarehouse/pools');
-    expect(canAccessPath({
-      role: 'OUTBOUND',
-      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
-    }, '/shipyard-prewarehouse/pools')).toBe(false);
+  it('F156 待实收同名货池已移除导航入口，旧路由暂留且不改变默认落地', () => {
+    expect(allPaths({ role: 'ADMIN' })).not.toContain('/shipyard-prewarehouse/pools');
+    expect(allPaths(MANAGER)).not.toContain('/shipyard-prewarehouse/pools');
     expect(getLandingPath({ role: 'ADMIN' })).toBe('/shipyard-inventory');
     expect(getLandingPath(MANAGER)).toBe('/shipyard-inventory');
-    expect(getLandingPath(receiver)).toBeNull();
   });
 
   it('F150 前置仓清点复用 inbound 页键，不增加新权限也不改变默认落地', () => {

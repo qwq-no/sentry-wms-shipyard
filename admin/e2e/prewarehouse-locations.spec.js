@@ -1,81 +1,91 @@
 import fs from 'node:fs';
+import { Buffer } from 'node:buffer';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { loginAs } from './fixtures.js';
 import { createApi } from './api.js';
 import {
+  FIXTURES,
+  PNG_MIME,
   XLSX_MIME,
   buildInboundXlsx,
+  readFixture,
   uniqueTag,
 } from './inbound-helpers.js';
 
-// F144: import receipt-backed stock through the real APIs, turn one receipt
-// into the legacy NULL-location bucket, then exercise the read-only admin page.
-// tools/e2e_ui/run.ps1 backs up sentry before this test and restores it after.
-test.setTimeout(120_000);
+// F156: seed two imports for one drawing group plus a manual group and a
+// legacy receipt through the real APIs, then exercise the readonly B153 admin
+// page including the authenticated B154 original-photo viewer.
+test.setTimeout(240_000);
 
 const EVIDENCE_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../docs/evidence/144',
+  '../../docs/evidence/156',
 );
 const OBJECTS_PATH = '/shipyard/prewarehouse/in-stock-objects';
 const LOCATIONS_PATH = '/shipyard/prewarehouse/in-stock-locations';
-
-function uuidLike(value) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
-    throw new Error(`Refusing to interpolate a non-UUID group id: ${value}`);
-  }
-  return value;
-}
-
-function makeLegacyNullLocation(groupId) {
-  const id = uuidLike(groupId);
-  const sql = `UPDATE shipyard_prewarehouse_receipts SET actual_storage_location = NULL WHERE group_id = '${id}'`;
-  const output = execFileSync('docker', [
-    'exec', 'sentry-db', 'psql', '-U', 'sentry', '-d', 'sentry',
-    '-v', 'ON_ERROR_STOP=1', '-Atc', sql,
-  ], { encoding: 'utf8' });
-  if (!output.includes('UPDATE 1')) {
-    throw new Error(`Could not create the NULL-location fixture: ${output.slice(0, 200)}`);
-  }
-}
+const UNUSED_LABEL_PHOTO_PATH = '/shipyard/prewarehouse/drawing-counting/label-photos';
 
 function displayQuantity(value) {
-  const text = String(value ?? '').trim();
-  if (!text.includes('.')) return text;
-  return text.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  if (value === null || value === undefined || value === '') return '—';
+  const text = String(value).trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text;
+  const negative = text.startsWith('-');
+  const unsigned = negative ? text.slice(1) : text;
+  const [whole, fraction = ''] = unsigned.split('.');
+  const trimmedFraction = fraction.replace(/0+$/, '');
+  const trimmedWhole = whole.replace(/^0+(?=\d)/, '');
+  const body = trimmedFraction ? `${trimmedWhole}.${trimmedFraction}` : trimmedWhole;
+  return negative && body !== '0' ? `-${body}` : body;
 }
 
-function decimalUnits(value) {
-  const text = String(value ?? '').trim();
-  if (!/^\d+(?:\.\d+)?$/.test(text)) throw new Error(`Not a non-negative decimal: ${text}`);
-  const [whole, fraction = ''] = text.split('.');
-  if (fraction.length > 4) throw new Error(`Expected at most 4 decimal places: ${text}`);
-  return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0'));
+async function layoutMetrics(page, rootSelector) {
+  return page.evaluate((selector) => {
+    const doc = document.documentElement;
+    const content = document.querySelector('.content');
+    const roots = [...document.querySelectorAll(selector)];
+    const root = roots.at(-1) || null;
+    const modalBody = root?.classList.contains('modal')
+      ? root.querySelector('.modal-body')
+      : null;
+    const tables = root ? [...root.querySelectorAll('.shipyard-table-wrap table')] : [];
+    const tableDeltas = tables.map((table) => table.scrollWidth - table.clientWidth);
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      rootSelector: selector,
+      docClientWidth: doc.clientWidth,
+      docScrollWidth: doc.scrollWidth,
+      contentClientWidth: content?.clientWidth ?? null,
+      contentScrollWidth: content?.scrollWidth ?? null,
+      rootClientWidth: root?.clientWidth ?? null,
+      rootScrollWidth: root?.scrollWidth ?? null,
+      modalBodyClientWidth: modalBody?.clientWidth ?? null,
+      modalBodyScrollWidth: modalBody?.scrollWidth ?? null,
+      tableWrapperCount: tables.length,
+      tableMaxScrollDelta: tableDeltas.length ? Math.max(...tableDeltas) : 0,
+      horizontalOverflow: Boolean(
+        doc.scrollWidth > doc.clientWidth + 1
+        || (content && content.scrollWidth > content.clientWidth + 1)
+        || (root && root.scrollWidth > root.clientWidth + 1)
+        || (modalBody && modalBody.scrollWidth > modalBody.clientWidth + 1)
+        || tableDeltas.some((delta) => delta > 1),
+      ),
+    };
+  }, rootSelector);
 }
 
-function sumDecimal(values) {
-  return values.reduce((sum, value) => sum + decimalUnits(value), 0n);
-}
-
-async function getInStockPageData(api, pageUrl) {
-  const current = new URL(pageUrl);
-  const objectParams = new URLSearchParams({
-    warehouse_id: '1',
-    limit: '50',
-    offset: '0',
-  });
-  for (const key of [
-    'q', 'actual_storage_location', 'location_missing',
-    'delivery_note_no', 'import_id', 'has_pallet',
-  ]) {
-    for (const value of current.searchParams.getAll(key)) objectParams.append(key, value);
-  }
-  const objects = await api.rawGet(`${OBJECTS_PATH}?${objectParams.toString()}`);
-  expect(objects.status, objects.text).toBe(200);
-  return objects.body;
+async function fieldValue(dialog, label) {
+  await dialog.locator('.prewarehouse-detail-field').first().waitFor();
+  const value = await dialog.evaluate((root, wantedLabel) => {
+    const field = [...root.querySelectorAll('.prewarehouse-detail-field')]
+      .find((node) => node.querySelector('.detail-label')?.textContent.trim() === wantedLabel);
+    return field
+      ? field.querySelector('.prewarehouse-detail-value')?.textContent.trim() ?? null
+      : null;
+  }, label);
+  expect(value, `detail field ${label}`).not.toBeNull();
+  return value;
 }
 
 async function scrollContentTo(page, selector) {
@@ -90,551 +100,719 @@ async function scrollContentTo(page, selector) {
   await page.waitForTimeout(100);
 }
 
-async function layoutMetrics(page, rootSelector) {
-  return page.evaluate((selector) => {
-    const doc = document.documentElement;
-    const content = document.querySelector('.content');
-    const root = document.querySelector(selector);
-    const modalBody = root?.classList.contains('modal')
-      ? root.querySelector('.modal-body')
-      : null;
-    const tableWrap = root?.querySelector('.shipyard-table-wrap');
-    const cards = [...document.querySelectorAll('[data-testid="prewarehouse-location-card"]')]
-      .map((card) => {
-        const rect = card.getBoundingClientRect();
-        return {
-          top: Math.round(rect.top),
-          left: Math.round(rect.left),
-          width: Math.round(rect.width),
-          bottom: Math.round(rect.bottom),
-        };
-      });
-    const listSection = document.querySelector('.prewarehouse-instock-list');
-    const listRect = listSection?.getBoundingClientRect();
-    return {
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      docClientWidth: doc.clientWidth,
-      docScrollWidth: doc.scrollWidth,
-      contentClientWidth: content?.clientWidth ?? null,
-      contentScrollWidth: content?.scrollWidth ?? null,
-      rootClientWidth: root?.clientWidth ?? null,
-      rootScrollWidth: root?.scrollWidth ?? null,
-      modalBodyClientWidth: modalBody?.clientWidth ?? null,
-      modalBodyScrollWidth: modalBody?.scrollWidth ?? null,
-      tableWrapClientWidth: tableWrap?.clientWidth ?? null,
-      tableWrapScrollWidth: tableWrap?.scrollWidth ?? null,
-      horizontalOverflow: Boolean(
-        doc.scrollWidth > doc.clientWidth + 1
-        || (content && content.scrollWidth > content.clientWidth + 1)
-        || (root && root.scrollWidth > root.clientWidth + 1)
-        || (modalBody && modalBody.scrollWidth > modalBody.clientWidth + 1)
-        || (tableWrap && tableWrap.scrollWidth > tableWrap.clientWidth + 1),
-      ),
-      cards,
-      listTop: listRect ? Math.round(listRect.top) : null,
-      listVisibleInViewport: Boolean(listRect && listRect.top < window.innerHeight - 60),
-    };
-  }, rootSelector);
+function expectNoWriteButtons(dialog) {
+  return dialog.getByRole('button', {
+    name: /编辑|删除|登记|结束|提交|保存|出库|移库|改绑|上传|照|出库/,
+  }).count();
 }
 
-test('F144 在库状态：库位卡多选、筛选、实收详情、NULL 库位与卡片列表对账', async ({ page }) => {
+function objectFile(name, buffer) {
+  return { name, mimeType: PNG_MIME, buffer };
+}
+
+test('F156 在库适配：真实图号组/无图号组/旧 receipt，多来源筛选、卡片列表对账与鉴权原图', async ({ page }) => {
+  fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const api = await createApi('manager');
+  const observedRequests = [];
+  const measurements = [];
   try {
-    const tag = uniqueTag('l144');
-    const upperTag = tag.toUpperCase();
-    const shipNo = `H-144-${upperTag}`;
-    const palletA = `P-144-${upperTag}-A`;
-    const palletB = `P-144-${upperTag}-B`;
-    const palletC = `P-144-${upperTag}-C`;
-    const drawingA1 = `D-144-${upperTag}-A1`;
-    const drawingA2 = `D-144-${upperTag}-A2`;
-    const drawingB1 = `D-144-${upperTag}-B1`;
-    const drawingC1 = `D-144-${upperTag}-C1`;
-    const drawingC2 = `D-144-${upperTag}-C2`;
-    const nameA1 = `物资甲-${tag}`;
-    const nameA2 = `物资甲二-${tag}`;
-    const nameB1 = `物资乙-${tag}`;
-    const nameC1 = `物资丙-${tag}`;
-    const nameC2 = `物资丙零-${tag}`;
-    const noteA1 = `DN-144-${upperTag}-A1`;
-    const noteB1 = `DN-144-${upperTag}-B1`;
-    const noteC1 = `DN-144-${upperTag}-C1`;
-    const locationA = `A-144-${tag} / 东区`;
-    const locationB = `B-144-${tag} / 西区`;
-    const sourceLocation = `EXCEL-ORIGIN-${tag}`;
-    const fileName = `F144在库状态-${tag}.xlsx`;
-    const headers = [
-      '工程号（船号）', '托盘号', '图号', '物资名称', '单位', '到货数量',
-      '存放位置', '送货单号', 'PO号', 'PO行号', '改单号', '供应商',
-      '收货日期', '备注',
-    ];
-    const rows = [
-      headers,
-      [shipNo, palletA, drawingA1, nameA1, '件', 4.5, sourceLocation,
-        noteA1, `PO-A1-${upperTag}`, '10', `CO-A1-${upperTag}`, '供应商甲', '2026-12-23', '备注甲'],
-      [shipNo, palletA, drawingA2, nameA2, '套', 5.5, sourceLocation,
-        `DN-144-${upperTag}-A2`, `PO-A2-${upperTag}`, '20', `CO-A2-${upperTag}`, '供应商甲', '2026-12-22', '备注甲二'],
-      [shipNo, palletB, drawingB1, nameB1, '张', 2.25, sourceLocation,
-        noteB1, `PO-B1-${upperTag}`, '30', `CO-B1-${upperTag}`, '供应商乙', '2026-12-21', ''],
-      [shipNo, palletC, drawingC1, nameC1, '盒', 3.125, sourceLocation,
-        noteC1, `PO-C1-${upperTag}`, '40', `CO-C1-${upperTag}`, '供应商丙', '2026-12-20', '备注丙'],
-      [shipNo, palletC, drawingC2, nameC2, '盒', 2, sourceLocation,
-        `DN-144-${upperTag}-C2`, `PO-C2-${upperTag}`, '50', '', '供应商丙', '2026-12-20', '零实收'],
-    ];
-
     await loginAs(page, 'manager');
-    await page.getByRole('link', { name: '前置仓到货', exact: true }).click();
-    await expect(page).toHaveURL(/\/shipyard-prewarehouse$/);
-    await page.getByRole('button', { name: '导入交货明细', exact: true }).click();
-    const importDialog = page.getByRole('dialog');
-    await importDialog.locator('#prewarehouse-import-file').setInputFiles({
-      name: fileName,
-      mimeType: XLSX_MIME,
-      buffer: buildInboundXlsx(rows, '交货明细'),
-    });
-    await importDialog.getByRole('button', { name: '导入', exact: true }).click();
-    await expect(importDialog).toHaveCount(0);
-    await expect(page.getByTestId('prewarehouse-import-notice')).toContainText(
-      '导入完成：3 个托盘组、5 条物资；0 个同名货池、0 条待实收行。',
-    );
-    await expect(page.getByTestId('prewarehouse-pools-link')).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
+    const tag = uniqueTag('f156l');
+    const upperTag = tag.toUpperCase();
+    const shipA = `H-156-L-${upperTag}`;
+    const shipL = `H-156-LG-${upperTag}`;
+    const palletA1 = `P-156-LA1-${upperTag}`;
+    const palletA2 = `P-156-LA2-${upperTag}`;
+    const palletA3 = `P-156-LA3-${upperTag}`;
+    const palletM = `P-156-LM-${upperTag}`;
+    const palletLegacy = `P-156-LL-${upperTag}`;
+    const drawingA = `D-156-LA-${upperTag}`;
+    const drawingLegacy1 = `D-156-LL1-${upperTag}`;
+    const drawingLegacy2 = `D-156-LL2-${upperTag}`;
+    const name1 = `图号物资甲-${tag}`;
+    const name2 = `图号物资乙-${tag}`;
+    const name3 = `图号物资丙-${tag}`;
+    const nameManual = `无图号手工物资-${tag}`;
+    const nameLegacy1 = `旧收货物资甲-${tag}`;
+    const nameLegacy2 = `旧收货物资乙-${tag}`;
+    const noteA = `DN-156-LA-${upperTag}`;
+    const noteLegacy = `DN-156-LL-${upperTag}`;
+    const locationA = `LOC-156-LA-${upperTag}`;
+    const locationB = `LOC-156-LB-${upperTag}`;
+    const locationLegacy = `LOC-156-LL-${upperTag}`;
+    const fileName1 = `F156在库来源甲-${tag}.xlsx`;
+    const fileName2 = `F156在库来源乙-${tag}.xlsx`;
+    const photoName1 = `在库吊牌甲-${tag}.png`;
+    const photoName2 = `在库吊牌乙-${tag}.png`;
+    const labelBytes1 = readFixture(FIXTURES.labelImage);
+    const labelBytes2 = Buffer.concat([labelBytes1, Buffer.from('\nF156-stock-photo', 'utf8')]);
+    const headers = [
+      '工程号（船号）', '托盘号', '托盘描述', '图号', '物资名称', '单位', '重量(kg)',
+      '到货数量', '送货单号', 'PO号', 'PO行号', '改单号', '供应商', '收货日期',
+      '存放位置', '备注',
+    ];
+    const row = (
+      shipNo,
+      palletNo,
+      description,
+      drawingNo,
+      itemName,
+      quantity,
+      deliveryNoteNo,
+      suffix,
+      index,
+    ) => [
+      shipNo, palletNo, description, drawingNo, itemName, '件', quantity, quantity,
+      deliveryNoteNo, `PO-156L-${upperTag}-${suffix}`, String(index),
+      `CO-156L-${upperTag}-${suffix}`, `供应商-${tag}`, '2026-12-26', `EXCEL-SRC-${tag}`, `备注-${suffix}`,
+    ];
+    const rows1 = [
+      headers,
+      row(shipA, palletA1, `托盘描述一-${tag}`, drawingA, name1, 5, noteA, 'A1', 1),
+      row(shipA, palletA2, `托盘描述二-${tag}`, drawingA, name2, 8, noteA, 'A2', 2),
+      row(shipA, '/', `无托规格-${tag}`, drawingA, name1, 2, noteA, 'A3', 3),
+      row(shipL, palletLegacy, `旧托盘描述-${tag}`, drawingLegacy1, nameLegacy1, 3.5, noteLegacy, 'L1', 4),
+      row(shipL, palletLegacy, `旧托盘描述-${tag}`, drawingLegacy2, nameLegacy2, 2, noteLegacy, 'L2', 5),
+    ];
+    const rows2 = [
+      headers,
+      row(shipA, palletA3, `托盘描述三-${tag}`, drawingA, name3, 4, noteA, 'A4', 1),
+      row(shipA, palletM, `手工托盘描述-${tag}`, '/', nameManual, 6, noteA, 'AM', 2),
+    ];
+    const rawUploadXlsx = (name, rows, sheet) => api.rawUpload('/shipyard/prewarehouse/imports', {
+      warehouse_id: '1',
+      file: {
+        name,
+        mimeType: XLSX_MIME,
+        buffer: buildInboundXlsx(rows, sheet),
+      },
+    });
+    const imported1 = await rawUploadXlsx(fileName1, rows1, '清点来源甲');
+    expect(imported1.status, imported1.text).toBe(201);
+    const imported2 = await rawUploadXlsx(fileName2, rows2, '清点来源乙');
+    expect(imported2.status, imported2.text).toBe(201);
+    expect(imported1.body.import_id).toBeTruthy();
+    expect(imported2.body.import_id).toBeTruthy();
+    expect(imported1.body.import_id).not.toBe(imported2.body.import_id);
+
+    const open = await api.rawPost('/shipyard/prewarehouse/drawing-counting/sessions', {
+      warehouse_id: 1,
+      delivery_note_no: noteA,
+    }, `开单 ${noteA}`);
+    expect(open.status, open.text).toBe(201);
+    const sessionId = open.body.session.session_id;
+    const drawingGroup = open.body.groups.find((group) => (
+      group.group_kind === 'DRAWING' && group.drawing_no === drawingA && group.ship_no === shipA
+    ));
+    const manualGroup = open.body.groups.find((group) => (
+      group.group_kind === 'MANUAL' && group.item_name === nameManual && group.ship_no === shipA
+    ));
+    expect(drawingGroup, '两次导入的同图号行应在同一个图号组').toBeTruthy();
+    expect(manualGroup, '斜杠图号应归无图号物资组').toBeTruthy();
+    expect(drawingGroup.pallet_nos).toEqual([palletA1, palletA2, palletA3]);
+    expect(drawingGroup.item_names.slice().sort()).toEqual([name1, name2, name3].sort());
+    expect(drawingGroup.line_count).toBe(4);
+    expect(drawingGroup.listed_quantity_total).toBe('19.0000');
+    expect(Array.from(new Set(drawingGroup.lines.map((line) => line.import_id))).sort())
+      .toEqual([imported1.body.import_id, imported2.body.import_id].sort());
+    expect(manualGroup.pallet_nos).toEqual([palletM]);
+    expect(manualGroup.lines).toHaveLength(1);
+    expect(manualGroup.lines[0].import_id).toBe(imported2.body.import_id);
+
+    const uploadPhoto = async (name, buffer) => {
+      const uploaded = await api.rawUpload(
+        `/shipyard/prewarehouse/drawing-counting/sessions/${sessionId}/label-photos`,
+        { file: objectFile(name, buffer) },
+      );
+      expect(uploaded.status, uploaded.text).toBe(201);
+      return uploaded.body.photo.photo_id;
+    };
+    const photoId1 = await uploadPhoto(photoName1, labelBytes1);
+    const photoId2 = await uploadPhoto(photoName2, labelBytes2);
+    const registeredDrawing = await api.rawPost(
+      `/shipyard/prewarehouse/drawing-counting/sessions/${sessionId}/registrations`,
+      {
+        group_kind: 'DRAWING',
+        ship_no: shipA,
+        drawing_no: drawingA,
+        actual_quantity: '12.5',
+        actual_storage_location: locationA,
+        label_photo_ids: [photoId1, photoId2],
+      },
+      `登记图号组 ${drawingA}`,
+    );
+    expect(registeredDrawing.status, registeredDrawing.text).toBe(201);
+    const registeredDrawingGroup = registeredDrawing.body.groups.find((group) => (
+      group.group_kind === 'DRAWING' && group.drawing_no === drawingA
+    ));
+    expect(registeredDrawingGroup.registration).toMatchObject({
+      actual_quantity: '12.5000',
+      actual_storage_location: locationA,
+    });
+    expect(registeredDrawingGroup.registration.label_photos.map((photo) => photo.file_name).sort())
+      .toEqual([photoName1, photoName2].sort());
+    const registeredManual = await api.rawPost(
+      `/shipyard/prewarehouse/drawing-counting/sessions/${sessionId}/registrations`,
+      {
+        group_kind: 'MANUAL',
+        ship_no: shipA,
+        item_name: nameManual,
+        actual_quantity: '4',
+        actual_storage_location: locationB,
+      },
+      `登记无图号组 ${nameManual}`,
+    );
+    expect(registeredManual.status, registeredManual.text).toBe(201);
+    const registeredManualGroup = registeredManual.body.groups.find((group) => (
+      group.group_kind === 'MANUAL' && group.item_name === nameManual
+    ));
+    expect(registeredManualGroup.registration.actual_quantity).toBe('4.0000');
+    expect(registeredManualGroup.registration.label_photos).toEqual([]);
+    const closed = await api.rawPost(
+      `/shipyard/prewarehouse/drawing-counting/sessions/${sessionId}/close`,
+      {},
+      '关闭图号组会话',
+    );
+    expect(closed.status, closed.text).toBe(200);
+    expect(closed.body.session.status).toBe('CLOSED');
+
+    // Legacy receipt on a pallet that is not covered by any drawing snapshot.
     const groupsResponse = await api.rawGet(
       '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=200&offset=0',
     );
     expect(groupsResponse.status, groupsResponse.text).toBe(200);
-    const groups = groupsResponse.body?.pallet_groups || [];
-    const groupA = groups.find((group) => group.pallet_no === palletA);
-    const groupB = groups.find((group) => group.pallet_no === palletB);
-    const groupC = groups.find((group) => group.pallet_no === palletC);
-    expect(groupA, '导入后应能回读托盘组 A').toBeTruthy();
-    expect(groupB, '导入后应能回读托盘组 B').toBeTruthy();
-    expect(groupC, '导入后应能回读托盘组 C').toBeTruthy();
-
-    const detailA = await api.rawGet(`/shipyard/prewarehouse/pallet-groups/${groupA.group_id}`);
-    const detailB = await api.rawGet(`/shipyard/prewarehouse/pallet-groups/${groupB.group_id}`);
-    const detailC = await api.rawGet(`/shipyard/prewarehouse/pallet-groups/${groupC.group_id}`);
-    expect(detailA.status, detailA.text).toBe(200);
-    expect(detailB.status, detailB.text).toBe(200);
-    expect(detailC.status, detailC.text).toBe(200);
-    expect(detailA.body?.items).toHaveLength(2);
-    expect(detailB.body?.items).toHaveLength(1);
-    expect(detailC.body?.items).toHaveLength(2);
-
-    function receiptPayload(detail, location, actualByDrawing) {
-      return {
-        actual_storage_location: location,
-        note: `F144 实收 ${tag}`,
-        items: detail.items.map((item) => ({
+    const legacyGroup = (groupsResponse.body.pallet_groups || [])
+      .find((group) => group.pallet_no === palletLegacy);
+    expect(legacyGroup, '应能回读到未走图号清点的旧托盘组').toBeTruthy();
+    const legacyGroupDetail = await api.rawGet(
+      `/shipyard/prewarehouse/pallet-groups/${legacyGroup.group_id}`,
+    );
+    expect(legacyGroupDetail.status, legacyGroupDetail.text).toBe(200);
+    const legacyItems = legacyGroupDetail.body.items || [];
+    expect(legacyItems).toHaveLength(2);
+    const legacyReceipt = await api.rawPost(
+      `/shipyard/prewarehouse/pallet-groups/${legacyGroup.group_id}/receipts`,
+      {
+        actual_storage_location: locationLegacy,
+        note: `F156 legacy ${tag}`,
+        items: legacyItems.map((item) => ({
           item_id: item.item_id,
-          actual_quantity: actualByDrawing[item.drawing_no],
+          actual_quantity: item.drawing_no === drawingLegacy1 ? '3.5' : '2',
         })),
-      };
-    }
-
-    const receiptA = await api.rawPost(
-      `/shipyard/prewarehouse/pallet-groups/${groupA.group_id}/receipts`,
-      receiptPayload(detailA.body, locationA, {
-        [drawingA1]: '4.5',
-        [drawingA2]: '5.5',
-      }),
+      },
+      '旧托盘组实收',
     );
-    const receiptB = await api.rawPost(
-      `/shipyard/prewarehouse/pallet-groups/${groupB.group_id}/receipts`,
-      receiptPayload(detailB.body, locationB, { [drawingB1]: '2.25' }),
-    );
-    const receiptC = await api.rawPost(
-      `/shipyard/prewarehouse/pallet-groups/${groupC.group_id}/receipts`,
-      receiptPayload(detailC.body, `TEMP-144-${tag}`, {
-        [drawingC1]: '3.125',
-        [drawingC2]: '0',
-      }),
-    );
-    expect(receiptA.status, receiptA.text).toBe(201);
-    expect(receiptB.status, receiptB.text).toBe(201);
-    expect(receiptC.status, receiptC.text).toBe(201);
-    // Receipts reject a null location through the public API. Reproduce the
-    // legacy NULL bucket as a fixture, exactly as B143's read-model tests do.
-    makeLegacyNullLocation(groupC.group_id);
+    expect(legacyReceipt.status, legacyReceipt.text).toBe(201);
 
-    const unfilteredObjectsResponse = await api.rawGet(`${OBJECTS_PATH}?warehouse_id=1&limit=200&offset=0`);
-    const unfilteredLocationsResponse = await api.rawGet(`${LOCATIONS_PATH}?warehouse_id=1`);
-    expect(unfilteredObjectsResponse.status, unfilteredObjectsResponse.text).toBe(200);
-    expect(unfilteredLocationsResponse.status, unfilteredLocationsResponse.text).toBe(200);
-    const unfilteredObjects = unfilteredObjectsResponse.body?.objects || [];
-    const unfilteredLocations = unfilteredLocationsResponse.body?.locations || [];
-    expect(unfilteredObjectsResponse.body?.total).toBe(3);
-    expect(unfilteredObjects.map((object) => object.pallet_no).sort())
-      .toEqual([palletA, palletB, palletC].sort());
-
-    const objectA = unfilteredObjects.find((object) => object.pallet_no === palletA);
-    const objectB = unfilteredObjects.find((object) => object.pallet_no === palletB);
-    const objectC = unfilteredObjects.find((object) => object.pallet_no === palletC);
-    expect(objectA).toMatchObject({
+    const objectsResponse = await api.rawGet(`${OBJECTS_PATH}?warehouse_id=1&limit=200&offset=0`);
+    expect(objectsResponse.status, objectsResponse.text).toBe(200);
+    const unfilteredObjects = objectsResponse.body.objects || [];
+    const objectDrawing = unfilteredObjects.find((object) => (
+      object.source_kind === 'DRAWING_COUNT'
+      && object.object_type === 'DRAWING_GROUP'
+      && object.ship_no === shipA
+      && object.drawing_no === drawingA
+    ));
+    const objectManual = unfilteredObjects.find((object) => (
+      object.source_kind === 'DRAWING_COUNT'
+      && object.object_type === 'MANUAL_GROUP'
+      && object.ship_no === shipA
+      && object.item_name === nameManual
+    ));
+    const objectLegacy = unfilteredObjects.find((object) => (
+      object.source_kind === 'LEGACY_RECEIPT'
+      && object.object_type === 'PALLET_GROUP'
+      && object.ship_no === shipL
+      && object.pallet_no === palletLegacy
+    ));
+    expect(objectDrawing, '图号组登记后应立即在库').toBeTruthy();
+    expect(objectManual, '无图号组登记后应立即在库').toBeTruthy();
+    expect(objectLegacy, '未被图号快照覆盖的旧 receipt 应保留在库').toBeTruthy();
+    expect(objectDrawing).toMatchObject({
+      has_pallet: true,
       actual_storage_location: locationA,
-      item_count: 2,
-      actual_quantity_total: '10.0000',
+      item_count: 4,
+      actual_quantity_total: '12.5000',
     });
-    expect(objectA.item_names.sort()).toEqual([nameA1, nameA2].sort());
-    expect(objectB).toMatchObject({
+    expect(objectDrawing.pallet_nos).toEqual([palletA1, palletA2, palletA3]);
+    expect(objectDrawing.import_ids.slice().sort())
+      .toEqual([imported1.body.import_id, imported2.body.import_id].sort());
+    expect(objectDrawing.sources.map((source) => source.source_file_name).sort())
+      .toEqual([fileName1, fileName2].sort());
+    expect(objectManual).toMatchObject({
+      item_name: nameManual,
+      has_pallet: true,
       actual_storage_location: locationB,
       item_count: 1,
-      actual_quantity_total: '2.2500',
+      actual_quantity_total: '4.0000',
     });
-    expect(objectC).toMatchObject({
-      actual_storage_location: null,
-      item_count: 1,
-      actual_quantity_total: '3.1250',
+    expect(objectManual.pallet_nos).toEqual([palletM]);
+    expect(objectLegacy).toMatchObject({
+      has_pallet: true,
+      actual_storage_location: locationLegacy,
+      item_count: 2,
+      actual_quantity_total: '5.5000',
     });
-    expect(objectC.item_names).toEqual([nameC1]);
-    expect(unfilteredLocations.map((bucket) => bucket.actual_storage_location))
-      .toEqual([locationA, locationB, null]);
+    expect(objectLegacy.pallet_no).toBe(palletLegacy);
+    expect(objectLegacy.pallet_nos).toEqual([palletLegacy]);
 
-    const bucketObjectTotal = unfilteredLocations
-      .reduce((sum, bucket) => sum + Number(bucket.object_count), 0);
-    const objectItemTotal = unfilteredObjects
-      .reduce((sum, object) => sum + Number(object.item_count), 0);
-    const bucketItemTotal = unfilteredLocations
-      .reduce((sum, bucket) => sum + Number(bucket.item_count), 0);
-    expect(bucketObjectTotal).toBe(unfilteredObjectsResponse.body.total);
-    expect(objectItemTotal).toBe(bucketItemTotal);
-    expect(sumDecimal(unfilteredObjects.map((object) => object.actual_quantity_total)))
-      .toBe(sumDecimal(unfilteredLocations.map((bucket) => bucket.actual_quantity_total)));
-    for (const bucket of unfilteredLocations) {
-      const bucketObjects = unfilteredObjects.filter((object) => (
-        object.actual_storage_location === bucket.actual_storage_location
-      ));
-      expect(bucketObjects).toHaveLength(bucket.object_count);
-      expect(bucketObjects.reduce((sum, object) => sum + Number(object.item_count), 0))
-        .toBe(bucket.item_count);
-      expect(sumDecimal(bucketObjects.map((object) => object.actual_quantity_total)))
-        .toBe(decimalUnits(bucket.actual_quantity_total));
-    }
+    const drawingDetail = await api.rawGet(
+      `${OBJECTS_PATH}/${encodeURIComponent(objectDrawing.object_id)}`,
+    );
+    const manualDetail = await api.rawGet(
+      `${OBJECTS_PATH}/${encodeURIComponent(objectManual.object_id)}`,
+    );
+    const legacyDetail = await api.rawGet(
+      `${OBJECTS_PATH}/${encodeURIComponent(objectLegacy.object_id)}`,
+    );
+    expect(drawingDetail.status, drawingDetail.text).toBe(200);
+    expect(manualDetail.status, manualDetail.text).toBe(200);
+    expect(legacyDetail.status, legacyDetail.text).toBe(200);
+    expect(drawingDetail.body.receipt).toBeNull();
+    expect(drawingDetail.body.registration.actual_quantity).toBe('12.5000');
+    expect(drawingDetail.body.registration.actual_storage_location).toBe(locationA);
+    expect(drawingDetail.body.registration.label_photos.map((photo) => photo.file_name).sort())
+      .toEqual([photoName1, photoName2].sort());
+    expect(drawingDetail.body.items).toHaveLength(4);
+    expect(drawingDetail.body.items.every((item) => !Object.hasOwn(item, 'actual_quantity'))).toBe(true);
+    expect(drawingDetail.body.sources.map((source) => source.source_file_name).sort())
+      .toEqual([fileName1, fileName2].sort());
+    expect(manualDetail.body.items.every((item) => !Object.hasOwn(item, 'actual_quantity'))).toBe(true);
+    expect(legacyDetail.body.registration).toBeNull();
+    expect(legacyDetail.body.receipt).toBeTruthy();
+    expect(legacyDetail.body.items).toHaveLength(2);
+    expect(legacyDetail.body.items.every((item) => Object.hasOwn(item, 'actual_quantity'))).toBe(true);
 
-    const observedReadRequests = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
       if (url.pathname.startsWith('/api/shipyard/prewarehouse/')) {
-        observedReadRequests.push({ method: request.method(), path: url.pathname });
+        observedRequests.push({
+          method: request.method(),
+          path: url.pathname,
+          query: url.search,
+        });
       }
     });
-
     await page.getByRole('link', { name: '在库状态', exact: true }).click();
     await expect(page).toHaveURL(/\/shipyard-prewarehouse\/locations$/);
-    await expect(page.getByRole('heading', { name: '在库状态', exact: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: '在库状态', exact: true })).toHaveClass(/active/);
     const pageRoot = page.getByTestId('prewarehouse-locations-page');
-    await expect(pageRoot.getByRole('heading', { name: '库位情况' })).toBeVisible();
-    await expect(pageRoot.getByRole('heading', { name: '在库对象' })).toBeVisible();
+    await expect(pageRoot.getByRole('heading', { name: '在库状态', exact: true })).toBeVisible();
+    await expect(page.getByTestId('prewarehouse-location-grid')).toBeVisible();
+    const listRows = pageRoot.locator('.prewarehouse-instock-list .data-table tbody tr');
+    await expect(listRows.first()).toBeVisible();
+    await expect(listRows).toHaveCount(Math.min(unfilteredObjects.length, 50));
+    const initialList = await api.rawGet(`${OBJECTS_PATH}?warehouse_id=1&limit=50&offset=0`);
+    expect(initialList.body.total).toBe(unfilteredObjects.length);
+
+    await expect(pageRoot.locator('.prewarehouse-instock-list .data-table thead th')).toHaveText([
+      '工程号（船号）',
+      '图号 / 物资名称',
+      '托盘号（多托全部显示）',
+      '当前实际库位',
+      '物资摘要',
+      '来源行数',
+      '实收数量合计',
+    ]);
+
+    // Isolate this test's unique tag with the keyword filter.
+    await pageRoot.getByLabel('关键词').fill(upperTag);
+    await pageRoot.getByRole('button', { name: '筛选', exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(upperTag);
+    await expect.poll(async () => listRows.count()).toBe(3);
+    const qObjects = await api.rawGet(
+      `${OBJECTS_PATH}?warehouse_id=1&limit=50&offset=0&q=${encodeURIComponent(upperTag)}`,
+    );
+    expect(qObjects.body.total).toBe(3);
+    const qLocations = await api.rawGet(
+      `${LOCATIONS_PATH}?warehouse_id=1&q=${encodeURIComponent(upperTag)}`,
+    );
+    expect(qLocations.body.total).toBe(3);
     await expect(pageRoot.getByTestId('prewarehouse-location-card')).toHaveCount(3);
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    await expect(pageRoot).toContainText('第 1 / 1 页（共 3 条）');
+    const drawingRow = listRows.filter({ hasText: drawingA });
+    const manualRow = listRows.filter({ hasText: nameManual });
+    const legacyRow = listRows.filter({ hasText: palletLegacy });
+    await expect(drawingRow).toHaveCount(1);
+    await expect(manualRow).toHaveCount(1);
+    await expect(legacyRow).toHaveCount(1);
+    await expect(drawingRow).toContainText(shipA);
+    await expect(drawingRow).toContainText(drawingA);
+    await expect(drawingRow).toContainText(`${palletA1}、${palletA2}、${palletA3}`);
+    await expect(drawingRow).toContainText(locationA);
+    await expect(drawingRow).toContainText(objectDrawing.item_names.join('、'));
+    await expect(drawingRow).toContainText('4');
+    await expect(drawingRow).toContainText('12.5');
+    await expect(manualRow).toContainText(nameManual);
+    await expect(manualRow).toContainText(palletM);
+    await expect(manualRow).toContainText('4');
+    await expect(legacyRow).toContainText(palletLegacy);
+    await expect(legacyRow).toContainText(nameLegacy1);
+    await expect(legacyRow).toContainText(nameLegacy2);
+    await expect(legacyRow).toContainText('5.5');
+    await expect(drawingRow.getByRole('button', { name: '查看详情', exact: true })).toBeVisible();
 
-    const pageText = await pageRoot.textContent();
-    expect(pageText).not.toMatch(/应收|差异|库存数量|库存合计|累计出库/);
-    await expect(pageRoot).not.toContainText(sourceLocation);
-    expect((await pageRoot.getByRole('button', { name: /编辑|出库|移库/ }).count())).toBe(0);
-
-    const locationCards = pageRoot.getByTestId('prewarehouse-location-card');
-    for (const bucket of unfilteredLocations) {
-      const label = bucket.actual_storage_location ?? '未记录库位';
-      const card = locationCards.filter({ hasText: label });
-      await expect(card).toHaveCount(1);
-      await expect(card).toContainText(`${bucket.object_count} 个对象 · ${bucket.item_count} 条物资`);
+    for (const wanted of [locationA, locationB, locationLegacy]) {
+      const bucket = qLocations.body.locations.find((item) => (
+        item.actual_storage_location === wanted
+      ));
+      expect(bucket, `API location bucket ${wanted}`).toBeTruthy();
+      const card = pageRoot.getByTestId('prewarehouse-location-card').filter({ hasText: wanted });
+      await expect(card).toContainText(
+        `${bucket.object_count} 个对象 · ${bucket.item_count} 条来源行`,
+      );
       await expect(card).toContainText(
         `实收数量合计 ${displayQuantity(bucket.actual_quantity_total)}`,
       );
-      await expect(card).toHaveAttribute('aria-pressed', 'false');
     }
-    const cardA = locationCards.filter({ hasText: locationA });
-    const cardB = locationCards.filter({ hasText: locationB });
-    const cardNull = locationCards.filter({ hasText: '未记录库位' });
-    await expect(cardA).toContainText('有货');
-    await expect(cardNull).toContainText('有货');
 
-    const rowA = pageRoot.locator('.data-table tbody tr').filter({ hasText: palletA });
-    const rowB = pageRoot.locator('.data-table tbody tr').filter({ hasText: palletB });
-    const rowC = pageRoot.locator('.data-table tbody tr').filter({ hasText: palletC });
-    await expect(rowA).toContainText(shipNo);
-    await expect(rowA).toContainText(locationA);
-    await expect(rowA).toContainText(nameA1);
-    await expect(rowA).toContainText(nameA2);
-    await expect(rowA).toContainText('10');
-    await expect(rowB).toContainText(locationB);
-    await expect(rowB).toContainText('2.25');
-    await expect(rowC).toContainText('未记录库位');
-    await expect(rowC).toContainText('3.125');
-    await expect(rowC).not.toContainText(sourceLocation);
-
-    fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
-    const measurements = [];
     for (const size of [
       { label: '1440x900', width: 1440, height: 900 },
       { label: '1280x800', width: 1280, height: 800 },
     ]) {
       await page.setViewportSize({ width: size.width, height: size.height });
-      await scrollContentTo(page, '.prewarehouse-instock-locations-section');
-      const layout = await layoutMetrics(page, '.prewarehouse-instock-page');
-      expect(layout.horizontalOverflow, `list ${size.label}`).toBe(false);
-      expect(layout.listVisibleInViewport, `list visible ${size.label}`).toBe(true);
-      expect(layout.cards).toHaveLength(3);
-      const firstRowTop = layout.cards[0].top;
-      const twoColumns = layout.cards
-        .filter((card) => Math.abs(card.top - firstRowTop) <= 2).length >= 2;
-      expect(twoColumns, `two-column cards ${size.label}`).toBe(true);
+      await scrollContentTo(page, '.prewarehouse-instock-list');
+      const layout = await layoutMetrics(page, '[data-testid="prewarehouse-locations-page"]');
+      expect(layout.horizontalOverflow, `in-stock list ${size.label}`).toBe(false);
+      measurements.push({ viewport: size.label, surface: 'in-stock-list', ...layout });
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `144-locations-list-${size.label}.png`),
-      });
-      measurements.push({
-        viewport: size.label,
-        surface: 'locations-and-list',
-        layout,
-        twoColumns,
+        path: path.join(EVIDENCE_DIR, `156-locations-list-${size.label}.png`),
       });
     }
-
     await page.setViewportSize({ width: 1440, height: 900 });
-    await rowA.getByRole('button', { name: '查看详情', exact: true }).click();
-    const detailDialog = page.getByRole('dialog');
-    await expect(detailDialog).toBeVisible();
-    await expect(
-      detailDialog.getByRole('heading', { name: '在库对象详情', exact: true }),
-    ).toBeVisible();
-    await expect(detailDialog.getByRole('heading', { name: '对象定位' })).toBeVisible();
-    await expect(detailDialog.getByRole('heading', { name: '实收信息' })).toBeVisible();
-    await expect(detailDialog.getByRole('heading', { name: '来源信息' })).toBeVisible();
-    await expect(detailDialog.getByRole('heading', { name: '物资明细' })).toBeVisible();
-    await expect(detailDialog).toContainText(shipNo);
-    await expect(detailDialog).toContainText(palletA);
-    await expect(detailDialog).toContainText(locationA);
-    await expect(detailDialog).toContainText(fileName);
-    await expect(detailDialog).toContainText('交货明细');
-    await expect(detailDialog).toContainText('实收数量合计');
-    for (const forbidden of ['应收', '差异', '库存数量', '累计出库']) {
-      await expect(detailDialog).not.toContainText(forbidden);
-    }
-    await expect(detailDialog.getByRole('button', { name: /编辑|出库|移库/ })).toHaveCount(0);
+    await page.locator('.content').evaluate((node) => { node.scrollTop = 0; });
 
-    const itemsTable = detailDialog.getByTestId('prewarehouse-instock-items-table');
-    await expect(itemsTable.locator('thead th')).toHaveText([
+    // Import options are built from import_ids/sources: the multi-source
+    // object must remain when filtering on its second source.
+    const importOption2 = page.getByTestId('prewarehouse-import-option')
+      .filter({ hasText: fileName2 });
+    await expect(importOption2).toHaveCount(1);
+    await expect(page.getByTestId('prewarehouse-import-option').filter({ hasText: fileName1 }))
+      .toHaveCount(1);
+    await importOption2.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('import_id'))
+      .toBe(imported2.body.import_id);
+    const filteredObjects = await api.rawGet(
+      `${OBJECTS_PATH}?warehouse_id=1&limit=50&offset=0`
+      + `&q=${encodeURIComponent(upperTag)}&import_id=${imported2.body.import_id}`,
+    );
+    expect(filteredObjects.body.total).toBe(2);
+    await expect.poll(async () => listRows.count()).toBe(2);
+    await expect(drawingRow).toHaveCount(1);
+    await expect(manualRow).toHaveCount(1);
+    await expect(legacyRow).toHaveCount(0);
+    await expect(importOption2).toHaveAttribute('aria-pressed', 'true');
+    await expect(pageRoot.getByTestId('prewarehouse-import-option').filter({ hasText: fileName1 }))
+      .toHaveAttribute('aria-pressed', 'false');
+
+    // New DRAWING_GROUP detail: group snapshot columns, no per-line actual.
+    await drawingRow.getByRole('button', { name: '查看详情', exact: true }).click();
+    let dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: '在库对象详情', exact: true }))
+      .toBeVisible();
+    await expect(dialog.getByText('清点登记信息')).toBeVisible();
+    expect(await fieldValue(dialog, '对象类型')).toBe('图号组');
+    expect(await fieldValue(dialog, '图号')).toBe(drawingA);
+    expect(await fieldValue(dialog, '托盘号')).toBe(`${palletA1}、${palletA2}、${palletA3}`);
+    expect(await fieldValue(dialog, '是否有托盘')).toBe('有托盘');
+    expect(await fieldValue(dialog, '送货单号')).toBe(noteA);
+    expect(await fieldValue(dialog, '物资摘要')).toBe(objectDrawing.item_names.join('、'));
+    expect(await fieldValue(dialog, '来源行数')).toBe('4');
+    expect(await fieldValue(dialog, '实收数量合计')).toBe('12.5');
+    expect(await fieldValue(dialog, '实收总数')).toBe('12.5');
+    expect(await fieldValue(dialog, '当前实际库位')).toBe(locationA);
+    expect(await fieldValue(dialog, '登记人')).toBe(registeredDrawingGroup.registration.recorded_by);
+    expect(await fieldValue(dialog, '登记时间')).not.toBe('—');
+    const sourceList = dialog.getByTestId('prewarehouse-instock-source-list');
+    await expect(sourceList).toContainText(fileName1);
+    await expect(sourceList).toContainText(fileName2);
+    await expect(sourceList).toContainText('清点来源甲');
+    await expect(sourceList).toContainText('清点来源乙');
+    const countItemsTable = dialog.getByTestId('prewarehouse-instock-count-items-table');
+    await expect(countItemsTable.locator('thead th')).toHaveText([
+      '图号', '物资名称', '托盘号', '托盘描述', '单位', '清单数量', '送货单号', '来源',
+    ]);
+    await expect(countItemsTable.locator('tbody tr')).toHaveCount(4);
+    await expect(countItemsTable).not.toContainText('实收数量');
+    await expect(countItemsTable).not.toContainText('12.5');
+    for (const item of drawingDetail.body.items) {
+      await expect(countItemsTable).toContainText(item.item_name);
+      await expect(countItemsTable).toContainText(displayQuantity(item.listed_quantity));
+      await expect(countItemsTable).toContainText(item.delivery_note_no);
+    }
+    await expect(dialog).not.toContainText(/二维码|解析/);
+    await expect(dialog.getByTestId('prewarehouse-label-photo-item')).toHaveCount(2);
+    expect(await expectNoWriteButtons(dialog)).toBe(0);
+
+    for (const size of [
+      { label: '1440x900', width: 1440, height: 900 },
+      { label: '1280x800', width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      const layout = await layoutMetrics(page, '.modal');
+      expect(layout.horizontalOverflow, `in-stock drawing detail ${size.label}`).toBe(false);
+      measurements.push({ viewport: size.label, surface: 'in-stock-drawing-detail', ...layout });
+      await page.screenshot({
+        path: path.join(EVIDENCE_DIR, `156-locations-drawing-detail-${size.label}.png`),
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.evaluate(() => {
+      window.__f156Urls = { created: [], revoked: [] };
+      const originalCreate = URL.createObjectURL.bind(URL);
+      const originalRevoke = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        const url = originalCreate(blob);
+        window.__f156Urls.created.push(url);
+        return url;
+      };
+      URL.revokeObjectURL = (url) => {
+        window.__f156Urls.revoked.push(url);
+        return originalRevoke(url);
+      };
+    });
+    const firstPhoto = drawingDetail.body.registration.label_photos[0];
+    const photoResponsePromise = page.waitForResponse((response) => (
+      new URL(response.url()).pathname === `/api${UNUSED_LABEL_PHOTO_PATH}/${firstPhoto.photo_id}`
+    ));
+    await dialog.getByRole('button', {
+      name: `查看吊牌原图 ${firstPhoto.file_name}`,
+      exact: true,
+    }).click();
+    const photoResponse = await photoResponsePromise;
+    expect(photoResponse.status(), await photoResponse.text()).toBe(200);
+    expect(photoResponse.request().method()).toBe('GET');
+    expect(photoResponse.headers()['content-type']).toContain('image/png');
+    const photoDialog = page.getByRole('dialog', {
+      name: `吊牌原图 · ${firstPhoto.file_name}`,
+      exact: true,
+    });
+    await expect(photoDialog.getByRole('heading', { name: `吊牌原图 · ${firstPhoto.file_name}` }))
+      .toBeVisible();
+    const originalImage = photoDialog.locator('.prewarehouse-label-photo-original img');
+    await expect.poll(async () => originalImage.evaluate((element) => ({
+      src: element.src,
+      width: element.naturalWidth,
+      height: element.naturalHeight,
+    }))).toEqual({ src: expect.stringMatching(/^blob:/), width: 1100, height: 900 });
+    const photoSrc = await originalImage.getAttribute('src');
+    expect(photoSrc).not.toContain('/api/');
+    await page.screenshot({
+      path: path.join(EVIDENCE_DIR, '156-locations-photo-viewer-1440x900.png'),
+    });
+    const photoLayout = await layoutMetrics(page, '.modal');
+    expect(photoLayout.horizontalOverflow, 'in-stock photo viewer 1440x900').toBe(false);
+    measurements.push({ viewport: '1440x900', surface: 'in-stock-photo-viewer', ...photoLayout });
+    await photoDialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(photoDialog).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => page.evaluate(() => window.__f156Urls))
+      .toEqual({ created: [photoSrc], revoked: [photoSrc] });
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // MANUAL_GROUP is a first-class in-stock object with group-level actual.
+    await manualRow.getByRole('button', { name: '查看详情', exact: true }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: '在库对象详情', exact: true }))
+      .toBeVisible();
+    await expect(dialog.getByText('清点登记信息')).toBeVisible();
+    expect(await fieldValue(dialog, '对象类型')).toBe('无图号物资');
+    expect(await fieldValue(dialog, '物资名称')).toBe(nameManual);
+    expect(await fieldValue(dialog, '物资摘要')).toBe(nameManual);
+    expect(await fieldValue(dialog, '托盘号')).toBe(palletM);
+    expect(await fieldValue(dialog, '实收总数')).toBe(displayQuantity(
+      registeredManualGroup.registration.actual_quantity,
+    ));
+    expect(await fieldValue(dialog, '登记人')).toBe(registeredManualGroup.registration.recorded_by);
+    await expect(dialog.getByTestId('prewarehouse-label-photos-empty'))
+      .toHaveText('无吊牌照片');
+    const manualTable = dialog.getByTestId('prewarehouse-instock-count-items-table');
+    await expect(manualTable.locator('thead th')).toHaveText([
+      '图号', '物资名称', '托盘号', '托盘描述', '单位', '清单数量', '送货单号', '来源',
+    ]);
+    await expect(manualTable.locator('tbody tr')).toHaveCount(1);
+    await expect(manualTable).toContainText(nameManual);
+    await expect(manualTable).toContainText(displayQuantity(manualDetail.body.items[0].listed_quantity));
+    await expect(manualTable).not.toContainText('实收数量');
+    expect(await expectNoWriteButtons(dialog)).toBe(0);
+    for (const size of [
+      { label: '1440x900', width: 1440, height: 900 },
+      { label: '1280x800', width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      const layout = await layoutMetrics(page, '.modal');
+      expect(layout.horizontalOverflow, `in-stock manual detail ${size.label}`).toBe(false);
+      measurements.push({ viewport: size.label, surface: 'in-stock-manual-detail', ...layout });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Clear source/keyword filters, then click one location card. Card
+    // selection changes only the list request, never the location summary.
+    await pageRoot.locator('.prewarehouse-instock-search')
+      .getByRole('button', { name: '清除全部筛选', exact: true }).click();
+    await expect.poll(() => new URL(page.url()).search).toBe('');
+    await pageRoot.getByLabel('关键词').fill(upperTag);
+    await pageRoot.getByRole('button', { name: '筛选', exact: true }).click();
+    await expect.poll(async () => listRows.count()).toBe(3);
+    await expect(pageRoot.getByTestId('prewarehouse-location-card')).toHaveCount(3);
+    await expect(pageRoot.getByText('正在加载库位情况…')).toHaveCount(0);
+    const summaryCallsBeforeLocation = observedRequests.filter(({ path: requestPath }) => (
+      requestPath === `/api${LOCATIONS_PATH}`
+    )).length;
+    const locationCardA = pageRoot.getByTestId('prewarehouse-location-card')
+      .filter({ hasText: locationA });
+    await locationCardA.click();
+    await expect.poll(() => new URL(page.url()).searchParams.getAll('actual_storage_location'))
+      .toEqual([locationA]);
+    await expect.poll(async () => listRows.count()).toBe(1);
+    await expect(drawingRow).toHaveCount(1);
+    await expect(manualRow).toHaveCount(0);
+    await expect(legacyRow).toHaveCount(0);
+    await expect(locationCardA).toHaveAttribute('aria-pressed', 'true');
+    const locationFiltered = await api.rawGet(
+      `${OBJECTS_PATH}?warehouse_id=1&limit=50&offset=0`
+      + `&q=${encodeURIComponent(upperTag)}&actual_storage_location=${encodeURIComponent(locationA)}`,
+    );
+    expect(locationFiltered.body.total).toBe(1);
+    expect(observedRequests.filter(({ path: requestPath }) => (
+      requestPath === `/api${LOCATIONS_PATH}`
+    )).length).toBe(summaryCallsBeforeLocation);
+    await locationCardA.click();
+    await expect.poll(() => new URL(page.url()).searchParams.getAll('actual_storage_location'))
+      .toEqual([]);
+    await expect.poll(async () => listRows.count()).toBe(3);
+
+    // Legacy receipt detail keeps its source compatibility field and actuals.
+    await legacyRow.getByRole('button', { name: '查看详情', exact: true }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: '在库对象详情', exact: true }))
+      .toBeVisible();
+    await expect(dialog.getByText('实收信息')).toBeVisible();
+    expect(await fieldValue(dialog, '对象类型')).toBe('托盘组');
+    expect(await fieldValue(dialog, '托盘号')).toBe(palletLegacy);
+    expect(await fieldValue(dialog, '实收人')).toBe(legacyDetail.body.receipt.received_by);
+    expect(await fieldValue(dialog, '实收时间')).not.toBe('—');
+    expect(await fieldValue(dialog, '备注')).toBe(`F156 legacy ${tag}`);
+    expect(await fieldValue(dialog, '来源文件')).toBe(fileName1);
+    expect(await fieldValue(dialog, '导入人')).not.toBe('—');
+    expect(await fieldValue(dialog, '导入时间')).not.toBe('—');
+    await expect(dialog.getByText('清点登记信息')).toHaveCount(0);
+    await expect(dialog.getByTestId('prewarehouse-label-photos')).toHaveCount(0);
+    await expect(dialog.getByTestId('prewarehouse-instock-count-items-table')).toHaveCount(0);
+    const legacyTable = dialog.getByTestId('prewarehouse-instock-items-table');
+    await expect(legacyTable.locator('thead th')).toHaveText([
       '图号', '物资名称', '单位', '实收数量', '送货单号', 'PO号 / PO行号',
       '改单号', '供应商', '收货日期', '备注',
     ]);
-    await expect(itemsTable.locator('tbody tr')).toHaveCount(2);
-    const firstItem = itemsTable.locator('tbody tr').filter({ hasText: drawingA1 });
-    await expect(firstItem.locator('td')).toHaveText([
-      drawingA1,
-      nameA1,
-      '件',
-      '4.5',
-      noteA1,
-      `PO-A1-${upperTag} / 10`,
-      `CO-A1-${upperTag}`,
-      '供应商甲',
-      '2026-12-23',
-      '备注甲',
-    ]);
-    const secondItem = itemsTable.locator('tbody tr').filter({ hasText: drawingA2 });
-    await expect(secondItem.locator('td')).toHaveText([
-      drawingA2,
-      nameA2,
-      '套',
-      '5.5',
-      `DN-144-${upperTag}-A2`,
-      `PO-A2-${upperTag} / 20`,
-      `CO-A2-${upperTag}`,
-      '供应商甲',
-      '2026-12-22',
-      '备注甲二',
-    ]);
-
+    await expect(legacyTable.locator('tbody tr')).toHaveCount(2);
+    for (const item of legacyDetail.body.items) {
+      await expect(legacyTable).toContainText(item.item_name);
+      await expect(legacyTable).toContainText(displayQuantity(item.actual_quantity));
+      await expect(legacyTable).toContainText(item.delivery_note_no);
+    }
+    await expect(legacyTable).toContainText('旧收货物资');
+    await expect(dialog).not.toContainText(/二维码|解析/);
+    expect(await expectNoWriteButtons(dialog)).toBe(0);
     for (const size of [
       { label: '1440x900', width: 1440, height: 900 },
       { label: '1280x800', width: 1280, height: 800 },
     ]) {
       await page.setViewportSize({ width: size.width, height: size.height });
-      await detailDialog.locator('.modal-body').evaluate((element) => {
-        element.scrollTop = 0;
-      });
-      await page.waitForTimeout(100);
-      const detailMetrics = await layoutMetrics(page, '.modal');
-      expect(detailMetrics.horizontalOverflow, `detail ${size.label}`).toBe(false);
+      const layout = await layoutMetrics(page, '.modal');
+      expect(layout.horizontalOverflow, `in-stock legacy detail ${size.label}`).toBe(false);
+      measurements.push({ viewport: size.label, surface: 'in-stock-legacy-detail', ...layout });
       await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `144-detail-${size.label}.png`),
-      });
-      measurements.push({
-        viewport: size.label,
-        surface: 'detail',
-        layout: detailMetrics,
+        path: path.join(EVIDENCE_DIR, `156-locations-legacy-detail-${size.label}.png`),
       });
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await detailDialog.getByRole('button', { name: '关闭', exact: true }).click();
-    await expect(detailDialog).toHaveCount(0);
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    // Card selection is a multi-select URL state. B keeps the non-location
-    // filters, so clicking cards does not remove or refetch the three buckets.
-    await cardA.click();
-    let currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.getAll('actual_storage_location')).toEqual([locationA]);
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(1);
-    await expect(rowA).toBeVisible();
-    await expect(rowB).toHaveCount(0);
-    await expect(cardA).toHaveAttribute('aria-pressed', 'true');
-    await expect(cardA).toContainText('已选');
-    await expect(locationCards).toHaveCount(3);
-    let filtered = await getInStockPageData(api, page.url());
-    expect(filtered.total).toBe(1);
-    expect(filtered.objects.map((object) => object.pallet_no)).toEqual([palletA]);
-
-    await cardB.click();
-    currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.getAll('actual_storage_location'))
-      .toEqual([locationA, locationB]);
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(2);
-    await expect(rowA).toBeVisible();
-    await expect(rowB).toBeVisible();
-    await expect(rowC).toHaveCount(0);
-    await expect(cardA).toHaveAttribute('aria-pressed', 'true');
-    await expect(cardB).toHaveAttribute('aria-pressed', 'true');
-    filtered = await getInStockPageData(api, page.url());
-    const selectedObjectCount = unfilteredLocations
-      .filter((bucket) => [locationA, locationB].includes(bucket.actual_storage_location))
-      .reduce((sum, bucket) => sum + Number(bucket.object_count), 0);
-    expect(filtered.total).toBe(selectedObjectCount);
-    expect(filtered.total).toBe(2);
-
-    await cardNull.click();
-    currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.get('location_missing')).toBe('true');
-    expect(currentUrl.searchParams.getAll('actual_storage_location'))
-      .toEqual([locationA, locationB]);
-    expect(currentUrl.search).not.toContain('actual_storage_location=null');
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    await expect(cardNull).toHaveAttribute('aria-pressed', 'true');
-    await expect(cardNull).toContainText('已选');
-    await expect(rowC).toContainText('未记录库位');
-    filtered = await getInStockPageData(api, page.url());
-    const withMissingCount = unfilteredLocations
-      .filter((bucket) => (
-        [locationA, locationB].includes(bucket.actual_storage_location)
-        || bucket.actual_storage_location === null
-      ))
-      .reduce((sum, bucket) => sum + Number(bucket.object_count), 0);
-    expect(filtered.total).toBe(withMissingCount);
-
-    const persistedUrl = page.url();
-    await page.reload();
-    await expect(page.getByRole('heading', { name: '在库状态', exact: true })).toBeVisible();
-    await expect(page).toHaveURL(persistedUrl);
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    await expect(cardA).toHaveAttribute('aria-pressed', 'true');
-    await expect(cardB).toHaveAttribute('aria-pressed', 'true');
-    await expect(cardNull).toHaveAttribute('aria-pressed', 'true');
-    await expect(pageRoot.getByRole('button', { name: /移除实际库位/ })).toHaveCount(0);
-
-    await cardB.click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(2);
-    await expect(rowA).toBeVisible();
-    await expect(rowC).toBeVisible();
-    await expect(rowB).toHaveCount(0);
-    await pageRoot.getByRole('button', { name: '清除全部筛选', exact: true }).click();
-    await expect(page).toHaveURL(/\/shipyard-prewarehouse\/locations$/);
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    await expect(cardA).toHaveAttribute('aria-pressed', 'false');
-
-    const keyword = page.getByLabel('关键词', { exact: true });
-    await keyword.fill(`  ${nameA1}  `);
-    await pageRoot.getByRole('button', { name: '筛选', exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(1);
-    await expect(rowA).toBeVisible();
-    await expect(rowB).toHaveCount(0);
-    currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.get('q')).toBe(nameA1);
-    expect(currentUrl.searchParams.has('offset')).toBe(false);
-    await pageRoot.getByRole('button', { name: '清除全部筛选', exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-
-    const deliveryNoteInput = page.getByLabel('精确送货单号', { exact: true });
-    await deliveryNoteInput.fill(`  ${noteA1}  `);
-    await pageRoot.getByRole('button', { name: '添加送货单', exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(1);
-    await expect(rowA).toBeVisible();
-    await expect(pageRoot.getByRole('button', { name: `移除送货单 ${noteA1}` })).toBeVisible();
-    await expect(deliveryNoteInput).toHaveValue('');
-    currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.getAll('delivery_note_no')).toEqual([noteA1]);
-    await pageRoot.getByRole('button', { name: `移除送货单 ${noteA1}`, exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-
-    const importOption = pageRoot.getByTestId('prewarehouse-import-option')
-      .filter({ hasText: fileName });
-    await expect(importOption).toHaveCount(1);
-    await importOption.click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    await expect(importOption).toHaveAttribute('aria-pressed', 'true');
-    currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.getAll('import_id')).toEqual([objectA.import_id]);
-    await pageRoot.getByRole('button', { name: '清除全部筛选', exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-
-    const hasPallet = page.locator('#prewarehouse-instock-has-pallet');
-    await hasPallet.selectOption('false');
-    await expect(pageRoot.getByTestId('prewarehouse-instock-no-match')).toBeVisible();
-    await expect(pageRoot.getByTestId('prewarehouse-instock-no-match'))
-      .toContainText('没有符合条件的在库对象。');
-    await expect(pageRoot.getByTestId('prewarehouse-location-summary-empty'))
-      .toContainText('当前筛选下没有库位情况。');
-    currentUrl = new URL(page.url());
-    expect(currentUrl.searchParams.get('has_pallet')).toBe('false');
-    expect(currentUrl.searchParams.has('offset')).toBe(false);
-    await pageRoot.getByTestId('prewarehouse-instock-no-match')
-      .getByRole('button', { name: '清除全部筛选', exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    const hasPalletTrueResponse = page.waitForResponse((response) => {
-      const url = new URL(response.url());
-      return url.pathname === `/api${OBJECTS_PATH}`
-        && url.searchParams.get('has_pallet') === 'true'
-        && url.searchParams.get('limit') === '50';
-    });
-    await hasPallet.selectOption('true');
-    await hasPalletTrueResponse;
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-    expect(new URL(page.url()).searchParams.get('has_pallet')).toBe('true');
-    await pageRoot.getByRole('button', { name: '清除全部筛选', exact: true }).click();
-    await expect(pageRoot.locator('.data-table tbody tr')).toHaveCount(3);
-
-    expect(observedReadRequests.every((request) => request.method === 'GET')).toBe(true);
-    const observedPaths = [...new Set(observedReadRequests.map((request) => request.path))];
-    expect(observedPaths.some((pathName) => pathName.includes('/storage-locations'))).toBe(false);
-    expect(observedPaths.some((pathName) => /\/pallet-groups(?:\/[^/]+)?$/.test(pathName))).toBe(false);
-    expect(observedPaths).toContain('/api/shipyard/prewarehouse/in-stock-objects');
-    expect(observedPaths).toContain('/api/shipyard/prewarehouse/in-stock-locations');
-    expect(observedPaths.some((pathName) => (
-      pathName.startsWith('/api/shipyard/prewarehouse/in-stock-objects/')
-    ))).toBe(true);
+    // Final request audit: every browser request is a GET; only the two B153
+    // read views and the B154 photo route are used, with no legacy write page
+    // or old counting endpoint involved.
+    expect(observedRequests.every(({ method }) => method === 'GET')).toBe(true);
+    const distinctPaths = [...new Set(observedRequests.map(({ path: requestPath }) => requestPath))].sort();
+    expect(distinctPaths).toEqual([
+      `/api${LOCATIONS_PATH}`,
+      `/api${OBJECTS_PATH}`,
+      `/api${OBJECTS_PATH}/${encodeURIComponent(objectDrawing.object_id)}`,
+      `/api${OBJECTS_PATH}/${encodeURIComponent(objectManual.object_id)}`,
+      `/api${OBJECTS_PATH}/${encodeURIComponent(objectLegacy.object_id)}`,
+      `/api${UNUSED_LABEL_PHOTO_PATH}/${firstPhoto.photo_id}`,
+    ].sort());
+    expect(observedRequests.some(({ path: requestPath }) => (
+      requestPath.includes('/shipyard/prewarehouse/counting')
+      || /\/pallet-groups|\/receipts|\/pools|\/exceptions/.test(requestPath)
+    ))).toBe(false);
 
     fs.writeFileSync(
-      path.join(EVIDENCE_DIR, '144-layout-metrics.json'),
-      `${JSON.stringify({
-        source: 'prewarehouse-locations.spec.js',
-        measurements,
-        reconciliation: {
-          apiTotal: unfilteredObjectsResponse.body.total,
-          bucketObjectTotal,
-          bucketItemTotal,
-          objectItemTotal,
-          bucketQuantityTotal: unfilteredLocations
-            .reduce((sum, bucket) => sum + decimalUnits(bucket.actual_quantity_total), 0n)
-            .toString(),
-          objectQuantityTotal: sumDecimal(
-            unfilteredObjects.map((object) => object.actual_quantity_total),
-          ).toString(),
-          selectedLocationTotal: 2,
-          selectedLocationWithMissingTotal: 3,
+      path.join(EVIDENCE_DIR, '156-e2e-locations.json'),
+      JSON.stringify({
+        tag,
+        imports: {
+          first: { import_id: imported1.body.import_id, file_name: fileName1 },
+          second: { import_id: imported2.body.import_id, file_name: fileName2 },
         },
-        readPaths: observedPaths,
-      }, null, 2)}\n`,
+        drawing: {
+          object: objectDrawing,
+          registration: drawingDetail.body.registration,
+          items: drawingDetail.body.items.map((item) => ({
+            line_id: item.line_id,
+            line_kind: item.line_kind,
+            import_id: item.import_id,
+            source_file_name: item.source_file_name,
+            source_sheet_name: item.source_sheet_name,
+            source_row_no: item.source_row_no,
+            pallet_no: item.pallet_no,
+            pallet_description: item.pallet_description,
+            drawing_no: item.drawing_no,
+            item_name: item.item_name,
+            unit: item.unit,
+            listed_quantity: item.listed_quantity,
+            delivery_note_no: item.delivery_note_no,
+            has_actual_quantity: Object.hasOwn(item, 'actual_quantity'),
+          })),
+        },
+        manual: {
+          object: objectManual,
+          registration: manualDetail.body.registration,
+          items: manualDetail.body.items,
+        },
+        legacy: {
+          object: objectLegacy,
+          receipt: legacyDetail.body.receipt,
+          source: legacyDetail.body.source || null,
+          items: legacyDetail.body.items,
+          registration_is_null: legacyDetail.body.registration === null,
+        },
+        reconciliation: {
+          unfiltered_total: unfilteredObjects.length,
+          q_total: qObjects.body.total,
+          q_location_total: qLocations.body.total,
+          q_with_second_import_total: filteredObjects.body.total,
+          q_with_location_total: locationFiltered.body.total,
+          list_shows_second_import_filter: true,
+          detail_source_files: drawingDetail.body.sources.map((source) => source.source_file_name),
+          page_uses_only_import_ids_and_sources: true,
+          legacy_preserved: true,
+          drawing_items_have_no_actual_quantity: true,
+          manual_items_have_no_actual_quantity: true,
+          legacy_items_keep_actual_quantity: true,
+          card_count_texts: qLocations.body.locations,
+        },
+        layoutMeasurements: measurements,
+        pageRequests: observedRequests.map(({ method, path: requestPath }) => ({
+          method,
+          path: requestPath,
+        })),
+        distinctPaths,
+      }, null, 2),
     );
   } finally {
     await api.dispose();

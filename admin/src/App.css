@@ -3944,3 +3944,176 @@ a {
     white-space: normal;
   }
 }
+
+/* ── Pre-warehouse drawing groups & authenticated label originals (F156) ─── */
+
+.prewarehouse-counting-registration-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.prewarehouse-counting-registration-state.is-registered {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.prewarehouse-label-photos {
+  margin: 10px 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.prewarehouse-label-photos h4 {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.prewarehouse-label-photo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prewarehouse-label-photo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.prewarehouse-label-photo-item .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.prewarehouse-label-photo-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.prewarehouse-label-photo-file {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.prewarehouse-label-photo-name {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-label-photo-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.prewarehouse-label-photo-original {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  max-height: 70vh;
+  padding: 10px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.prewarehouse-label-photo-original img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.prewarehouse-instock-identity {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-instock-pallet-nos {
+  display: inline-block;
+  max-width: 240px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-instock-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prewarehouse-instock-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-instock-source-sheet {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.shipyard-page table.prewarehouse-instock-count-items-table {
+  min-width: 980px;
+  font-size: 12px;
+}
+
+.prewarehouse-instock-count-items-table th {
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+  vertical-align: bottom;
+}
+
+.prewarehouse-instock-count-items-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+@media (max-width: 760px) {
+  .prewarehouse-label-photo-item {
+    flex-wrap: wrap;
+  }
+
+  .prewarehouse-label-photo-file {
+    flex-basis: calc(100% - 50px);
+  }
+}
