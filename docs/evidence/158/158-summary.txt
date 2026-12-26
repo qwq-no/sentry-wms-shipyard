@@ -1,0 +1,51 @@
+F158 管理端下线旧票货模块 — 证据摘要
+=====================================
+
+基线：ace4d51（B157 已验收）    批次：158 / F158    代码提交：f67c97c
+范围：admin/**、docs/evidence/158/**（报告位于忽略的 docs/协作/开发/reports/158-F-retire-legacy-ticket-admin.md）
+结果：完成；未推送；不改后端/迁移/小程序/依赖/任务书/STATUS。
+
+一、实现
+--------
+1) 路由、导航与默认落点
+- App.jsx 移除 8 个旧页面 import/Route：ShipyardInventory、ShipyardInbound、ShipyardInboundStage2、ShipyardInboundExceptions、ShipyardOutbound、ShipyardReports、ShipyardSettings、ShipyardPrewarehousePools。对应旧组件/页面文件本身已删除。
+- navigation.js 的 HIDDEN_PATHS 新增旧 6 页 + /shipyard-settings + /shipyard-prewarehouse/pools；它们统一经 App 的 Navigate 回 /，再由 DefaultLanding 按权限选择新落点，不渲染旧页。
+- NAV 只保留 nav.group.inbound（前置仓到货、在库状态、前置仓清点）、nav.group.warehouse（基础数据 /data）、nav.group.system（用户、审计日志）。floor/outbound 两组和六条旧票货项、旧 settings 项、pools 项全部移除。
+- LANDING_ORDER = 前置仓到货 → 在库状态 → 前置仓清点 → /data → /users → /audit-log。三张新页继续复用原 pageKey `inbound`。
+- 旧 pageKey 残留不反选已删除页面，也不会自动授予 inbound：SHIPYARD_MANAGER（含旧 inventory/shipyard-outbound/settings 与 inbound）落前置仓到货；OUTBOUND（只有 dashboard/inventory/shipyard-outbound）无页面，落 / 显示既有的“当前账号没有可用的管理端页面，请使用小程序作业。”，不会被带入新前置仓；direct URL 同样被 PageAccess 拦回。
+- Users.jsx 的 PAGE_GROUPS 移除 `shipyard-outbound`、`shipyard-settings` 两个旧页面权限复选框（旧 users.pages.* 文案同步删除）；后台旧授权仍原样随保存保留但 NAV 忽略，不做越权授予或后端权限清理。保留 `users.functions.shipyardOutbound`（移动端职能授权，不是页面入口）。
+
+2) 删除死页面、仅其用的文件与样式
+- 页面 8：上述 Shipyard*.jsx 文件全删。
+- 专用组件 7：ShipyardCountCreateModal、ShipyardCountDetailModal、TicketMoveModal、TicketBatchMoveModal、ManualOutboundManifestModal、OutboundReversalResolveModal、OutboundReverseModal。
+- 删除旧页面/夹具单测 9：shipyard-outbound、shipyard-inbound、shipyard-inbound-stage2、shipyard-inbound-exceptions、shipyard-inventory、shipyard-reports、shipyard-settings、shipyard-prewarehouse-pools、shipyard-terminology。
+- 删除依赖旧入口的 E2E spec 11：business-chains、inbound、inbound-stage2、inbound-exceptions、inbound-exception-stock-actions、inventory-actions、inventory-modals、outbound-actions、reports、settings-inbound-chain、prewarehouse-pools。
+- 删除已无法运行的 demo 套件 6 文件 + playwright.demo.config.js（同时去掉 playwright.config.js 对它的 testIgnore/注释），以及只被旧出库 spec/demo 使用的 outbound-helpers.js。
+- inventory-helpers.js 只留下 B96 bins 仍用的 API fixtures；settings-helpers.js 去掉仅设置旧页用的 wrappedField/sectionByHeading。inbound-stage2-helpers.js / inbound-exception-helpers.js 仍被 seed-demo-data.mjs 使用，未删；旧 API 下线另排 B。
+- App.css 删除旧六页/设置/旧 pool/F104/F111 等仅旧页面使用的规则（最终 numstat +54/-1421，4119→2752 行），保留所有新前置仓共享 shipyard-*、DataTable/StatusTag/audit 共用规则；期间检查到共享 shipyard-notice-success/warning/error 三条样式并已恢复并确认保留。
+- i18n 两语每种删 1154 个叶子：整个 shipyardInbound/Outbound/Reports/Settings/InboundStage2/InboundExceptions、旧 shipyardInventory 除 statusOptions、shipyardPrewarehouse.pools、旧 nav/fallback/users.pages 项等。保留 bins 与 shipyardDisplay.ticketStatusLabel 数据字典所需的 `shipyardInventory.statusOptions.*`（7 项）。bins 空库位提示改为不再指向旧库存看板；删除旧 `shipyardPrewarehouse.notice.viewPools`。
+
+二、验证
+--------
+- 单测：最终 `cd admin && npm test -- --reporter=dot` → 48 files / 330 tests passed，0 failed（基线 57/594；9 个旧页面测试文件删除，其余通用覆盖保留并重写 navigation/sidebar/i18n 断言）。日志 158-unit.log。
+  观察：一次全量运行 audit-log.test 曾偶发未取到中文 entity 文案“货票”；单独重跑该文件 3/3 通过，随后全量重跑 330/330 通过，最终证据为通过日志。未改 AuditLog 或该测试；疑似既有全局 i18n 测试时序波动。
+- ESLint：17 个改动 JS/JSX/MJS（含最终 E2E spec 与 playwright.config.js）exit 0；日志 158-lint.log。
+- i18n：HEAD 3444/3444 → 2290/2290；onlyZh=0、onlyEn=0、emptyZh=0、emptyEn=0。全量 active 静态 t() 1829 个唯一键中，仅有既有 ConsumerGroups 2 处未翻译（HEAD 同样，与本批无关），改动生产文件缺失 0；9 个动态 t 模板前缀均有翻译（含保留的 shipyardInventory.statusOptions.*）。日志 158-i18n.txt。
+- 构建：77 modules transformed（基线 92）；JS index-QMoEUs6h.js 607,277 B（基线 944,820，-337,543）；CSS index-DnE2DasH.css 39,143 B（基线 59,287，-20,144）。仅既有 >500kB chunk 提示。日志 158-build.log、158-build-compare.txt。
+- 8090 实测：index HTTP 200 引用上述两资源；两者 HTTP 200，remote bytes/SHA256 与本地 dist 完全一致：
+  JS sha256=efb2bc8928472e243f9d1b49a002af1b2c8163ecc275a57167c1d664f9814ec3
+  CSS sha256=c5f05e3a8e2e34b7bc8c5e73e8e08bec481e1f10c268c10123d412a9d7928b96
+  CSP 与 F156 相同仍含 img-src 'self' data: blob:；/api/health 200。日志 158-8090-assets.txt。
+- 容器：只执行 docker compose build admin 与 docker compose up -d --no-deps admin（最终重建后 admin startedAt=2026-12-26T12:32:27.891175851Z）；API 始终未重建/未重启，startedAt=2026-12-26T12:08:57.056471413Z 与改动前一致。
+- 官方 host E2E：`pwsh -NoProfile -File tools/e2e_ui/run.ps1 -Mode host` → 36 passed / 0 failed / 36 tests / 1.2m；Playwright exit=0、restore exit=0。本机无 Playwright 镜像，按脚本既有 host 回退（与 F156 相同）。日志 158-e2e.log。
+  F158 新 retire-legacy-admin.spec.js 5 条：管理员默认 /shipyard-prewarehouse 且侧栏无旧 8 入口（并产出 1440/1280 截图、布局指标）；旧 6 页+settings+pools 共 8 条路径逐个直达均落新默认页且 0 次旧 API 前缀请求；新三页仍从侧栏可进；OUTBOUND 登录及直达三张新页全被拦回无权限文案；新建用户弹窗的后台页面权限组不再有旧 outbound/settings/看板/报表选项，同时仍保留移动端“船厂正式出库”职能授权。
+  roles.spec.js 重写为 5 角色门禁（admin/manager/receiver/viewer 可见新三页；outbound 无 inbound 落无页面）、旧 WMS 隐藏路径回新落点、旧 API RECEIVER 403 数据不变。permissions-global 保留 A01 错误登录、A07 越权写/读 403 前后对账、A09 全角色中英切换新落点、A10 页面无异常/无 alert、A04 /dashboard 回新落点；旧库存只读、旧看板仓库筛选等旧页面专属用例随页删除。settings-users-audit 保留 S03 基础数据/S04 用户/S05 审计及 F158 主管落点回归。smoke 改新默认三页只读导航（0 写请求）。bins 通用 B96 保留。
+- 布局指标（158-layout-metrics.json）：1440x900、1280x800 两测量面均 horizontalOverflow=false、tableWrapCount=1、tableMaxScrollDelta=0；最终截图 158-admin-default-1440x900.png、158-admin-default-1280x800.png 已人工复核，仅新导航（前置仓到货/在库状态/前置仓清点、基础数据、用户、审计日志），无旧票货入口。
+- 数据还原：官方 runner 前后及还原后 7 项关键行数一致：IN_STOCK_tickets=12、LOADED_orders=1、outbound_orders=1、outbound_returns=0、outbound_reversals=0、outbound_tasks=1、tickets=14；restore verified。F156/F141 E2E 回写的历史证据已 git restore，仅保留 docs/evidence/158/** 新增。
+
+三、范围、保留项与偏差
+--------------------
+- 无偏差：任务书要求的新默认落点、8 路径不可访问、三新页导航、旧权限残留不白屏、旧页面/专用组件/测试/样式/i18n 清理、全量验证均已完成。
+- 仅改 admin/** 与 docs/evidence/158/**；不改 API/迁移/小程序/种子实现/依赖/STATUS/台账/任务书，不推送。
+- 保留说明（非旧入口）：到货导入成功提示仍显示后端返回的 `pool_count/pool_line_count` 数值，非可点击入口（旧 pool 页面/路由/请求/文案已删）；`users.functions.shipyardOutbound` 是移动端职能权限标签；`shipyardInventory.statusOptions.*` 是 Bins 仍用的票货状态字典；旧后端 API 与用于其数据造种的脚本/辅助函数按任务“另排 B”不删。
+- 删除旧 demo 套件与 outbound-helpers 是本批对旧页面专用测试资产的清理项（原先依赖已删除页面，无法运行）；未保留任何 skip/xfail 或删除全站通用回归。

@@ -1,0 +1,24 @@
+{
+  "1440x900": {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "docClientWidth": 1440,
+    "docScrollWidth": 1440,
+    "horizontalOverflow": false,
+    "tableWrapCount": 1,
+    "tableMaxScrollDelta": 0
+  },
+  "1280x800": {
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "docClientWidth": 1280,
+    "docScrollWidth": 1280,
+    "horizontalOverflow": false,
+    "tableWrapCount": 1,
+    "tableMaxScrollDelta": 0
+  }
+}

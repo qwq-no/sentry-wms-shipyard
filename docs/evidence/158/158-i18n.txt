@@ -1,0 +1,17 @@
+F158 i18n audit
+baseline HEAD ace4d51: zh leaf 3444, en leaf 3444
+current zh-CN: leaf 2290, delta -1154
+current en: leaf 2290, delta -1154
+zh-only keys: 0
+en-only keys: 0
+zh-CN empty values: 0
+en empty values: 0
+removed leaf keys zh: 1154
+removed namespace counts: {"nav":10,"fallback":8,"users":2,"shipyardInbound":107,"shipyardOutbound":284,"shipyardInventory":223,"shipyardReports":57,"shipyardSettings":55,"shipyardInboundStage2":223,"shipyardInboundExceptions":135,"shipyardPrewarehouse":50}
+changed production js/jsx: 9
+active t literal unique keys: 1829; missing (both locales) 2
+  literal-missing admin/src/pages/ConsumerGroups.jsx: consumerGroups.connectors.groupCount
+  literal-missing admin/src/pages/ConsumerGroups.jsx: consumerGroups.connectors.subscriptionCount
+active dynamic t template prefixes: 9; missing prefixes 0
+changed production files missing literal keys: 0
+preserved shipyardInventory.statusOptions keys: shipyardInventory.statusOptions.EXPECTED, shipyardInventory.statusOptions.PARTIAL, shipyardInventory.statusOptions.IN_STOCK, shipyardInventory.statusOptions.ALLOCATED, shipyardInventory.statusOptions.OUTBOUND, shipyardInventory.statusOptions.CANCELLED, shipyardInventory.statusOptions.EXCEPTION

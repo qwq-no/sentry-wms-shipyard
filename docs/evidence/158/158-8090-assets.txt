@@ -1,0 +1,9 @@
+index_status=200
+index_assets=/assets/index-QMoEUs6h.js,/assets/index-DnE2DasH.css
+csp=default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+asset=/assets/index-QMoEUs6h.js http=200 remote_bytes=607277 local_bytes=607277 remote_sha=efb2bc8928472e243f9d1b49a002af1b2c8163ecc275a57167c1d664f9814ec3 local_sha=efb2bc8928472e243f9d1b49a002af1b2c8163ecc275a57167c1d664f9814ec3 same=True
+asset=/assets/index-DnE2DasH.css http=200 remote_bytes=39143 local_bytes=39143 remote_sha=c5f05e3a8e2e34b7bc8c5e73e8e08bec481e1f10c268c10123d412a9d7928b96 local_sha=c5f05e3a8e2e34b7bc8c5e73e8e08bec481e1f10c268c10123d412a9d7928b96 same=True
+api_health=200 {"service":"sentry-wms","status":"ok"}
+
+api_startedAt=2026-12-26T12:08:57.056471413Z
+admin_startedAt=2026-12-26T12:32:27.891175851Z

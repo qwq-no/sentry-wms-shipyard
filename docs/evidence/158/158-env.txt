@@ -1,0 +1,15 @@
+F158 environment and verification settings
+generated_at=2026-12-26T20:37:45+08:00
+baseline=ace4d51 (B157 accepted)
+branch=wang
+workdir=C:\Users\wang\IdeaProjects\sentry-wms-shipyard
+node=v20.19.0
+npm=10.8.2
+playwright=Version 1.66.0
+docker_compose=Docker Compose version v2.40.3-desktop.1
+admin_startedAt=2026-12-26T12:32:27.891175851Z
+api_startedAt=2026-12-26T12:08:57.056471413Z
+api_startedAt_before_admin_redeploy=2026-12-26T12:08:57.056471413Z
+local_admin_verification=Image mcr.microsoft.com/playwright:v1.66.0-noble unavailable; official run.ps1 -Mode host fallback used.
+database=official tools/e2e_ui/run.ps1 backup before tests, restore after tests, restore verified (7 key row counts).
+scope=admin/** and docs/evidence/158/** only; API not restarted; no backend/migration/miniprogram/dependencies/task-book/STATUS edits.

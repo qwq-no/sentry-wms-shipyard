@@ -1,0 +1,21 @@
+command: admin/node_modules/.bin/eslint <changed js/jsx/mjs files>
+exit_code: 0
+changed_js_files: 17
+
+e2e/inventory-helpers.js
+e2e/permissions-global.spec.js
+e2e/retire-legacy-admin.spec.js
+e2e/roles.spec.js
+e2e/settings-helpers.js
+e2e/settings-users-audit.spec.js
+e2e/smoke.spec.js
+playwright.config.js
+src/App.jsx
+src/navigation.js
+src/pages/Users.jsx
+src/test/admin-navigation.test.jsx
+src/test/bins-shipyard.test.jsx
+src/test/i18n-keys.test.js
+src/test/i18n.test.jsx
+src/test/login-hydration.test.jsx
+src/test/sidebar-permissions.test.jsx

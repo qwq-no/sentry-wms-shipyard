@@ -1,0 +1,19 @@
+F158 change scope
+allowed: admin/** and docs/evidence/158/**
+code_commit: f67c97c
+baseline: ace4d51
+
+?? docs/evidence/158/158-8090-assets.txt
+?? docs/evidence/158/158-admin-default-1280x800.png
+?? docs/evidence/158/158-admin-default-1440x900.png
+?? docs/evidence/158/158-build-compare.txt
+?? docs/evidence/158/158-build.log
+?? docs/evidence/158/158-diff-stat.txt
+?? docs/evidence/158/158-e2e.log
+?? docs/evidence/158/158-env.txt
+?? docs/evidence/158/158-i18n.txt
+?? docs/evidence/158/158-layout-metrics.json
+?? docs/evidence/158/158-lint.log
+?? docs/evidence/158/158-scope.txt
+?? docs/evidence/158/158-summary.txt
+?? docs/evidence/158/158-unit.log

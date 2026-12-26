@@ -1,0 +1,77 @@
+=== [1/3] backup dev database 'sentry' ===
+backup: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-ui-backup-20261226-203527.dump (605287 bytes)
+rows before (also the restore target):
+  IN_STOCK_tickets=12
+  LOADED_orders=1
+  outbound_orders=1
+  outbound_returns=0
+  outbound_reversals=0
+  outbound_tasks=1
+  tickets=14
+=== [2/3] run Playwright (admin/e2e) ===
+Playwright image 'mcr.microsoft.com/playwright:v1.66.0-noble' not available; running admin/e2e on the host (deviation from the container requirement).
+
+> admin@1.37.0 e2e
+> playwright test
+
+
+Running 36 tests using 1 worker
+
+  ok  1 [chromium] › e2e\bins.spec.js:22:1 › B96 库位列表不点开可见船厂占用，详情显示船厂票货而非旧 SKU (2.4s)
+  ok  2 [chromium] › e2e\permissions-global.spec.js:69:1 › A01 错误密码停留登录页，错误提示在密码框下方且不泄露账号是否存在 (1.0s)
+  ok  3 [chromium] › e2e\permissions-global.spec.js:132:3 › A07 OUTBOUND 越权写接口与无权页面接口返回 403 且数据不变 (866ms)
+  ok  4 [chromium] › e2e\permissions-global.spec.js:132:3 › A07 VIEWER 越权写接口与无权页面接口返回 403 且数据不变 (851ms)
+  ok  5 [chromium] › e2e\permissions-global.spec.js:132:3 › A07 RECEIVER 越权写接口与无权页面接口返回 403 且数据不变 (856ms)
+  ok  6 [chromium] › e2e\permissions-global.spec.js:209:3 › A09 ADMIN 中英文切换正常、无 raw key 且可切回中文 (1.3s)
+  ok  7 [chromium] › e2e\permissions-global.spec.js:209:3 › A09 MANAGER 中英文切换正常、无 raw key 且可切回中文 (1.3s)
+  ok  8 [chromium] › e2e\permissions-global.spec.js:209:3 › A09 OUTBOUND 中英文切换正常、无 raw key 且可切回中文 (1.1s)
+  ok  9 [chromium] › e2e\permissions-global.spec.js:209:3 › A09 VIEWER 中英文切换正常、无 raw key 且可切回中文 (1.4s)
+  ok 10 [chromium] › e2e\permissions-global.spec.js:209:3 › A09 RECEIVER 中英文切换正常、无 raw key 且可切回中文 (1.3s)
+  ok 11 [chromium] › e2e\permissions-global.spec.js:271:3 › A10 ADMIN 默认落点正常加载无未捕获异常且不出现 role=alert (823ms)
+  ok 12 [chromium] › e2e\permissions-global.spec.js:271:3 › A10 MANAGER 默认落点正常加载无未捕获异常且不出现 role=alert (807ms)
+  ok 13 [chromium] › e2e\permissions-global.spec.js:271:3 › A10 OUTBOUND 默认落点正常加载无未捕获异常且不出现 role=alert (724ms)
+  ok 14 [chromium] › e2e\permissions-global.spec.js:271:3 › A10 VIEWER 默认落点正常加载无未捕获异常且不出现 role=alert (807ms)
+  ok 15 [chromium] › e2e\permissions-global.spec.js:271:3 › A10 RECEIVER 默认落点正常加载无未捕获异常且不出现 role=alert (792ms)
+  ok 16 [chromium] › e2e\permissions-global.spec.js:297:1 › A04 /dashboard 旧路径应重定向到新默认落地页 (875ms)
+  ok 17 [chromium] › e2e\prewarehouse-counting.spec.js:121:1 › F156 图号组清点：真实导入、未开始打开、自动轮询、组级登记与鉴权原图，关闭详情只读 (17.5s)
+  ok 18 [chromium] › e2e\prewarehouse-inventory.spec.js:53:1 › F141 前置仓到货只显示应收与实收，交货明细导入与托盘组详情回归通过 (1.9s)
+  ok 19 [chromium] › e2e\prewarehouse-locations.spec.js:113:1 › F156 在库适配：真实图号组/无图号组/旧 receipt，多来源筛选、卡片列表对账与鉴权原图 (6.2s)
+  ok 20 [chromium] › e2e\retire-legacy-admin.spec.js:50:1 › F158 管理员默认进入前置仓到货，新导航不含任何旧票货入口 (884ms)
+  ok 21 [chromium] › e2e\retire-legacy-admin.spec.js:109:1 › F158 旧票货六页、旧设置与旧 pools 共八条路径均回落新默认页且不请求旧接口 (2.1s)
+  ok 22 [chromium] › e2e\retire-legacy-admin.spec.js:134:1 › F158 新前置仓到货、在库状态、清点三页仍可从导航进入 (954ms)
+  ok 23 [chromium] › e2e\retire-legacy-admin.spec.js:153:1 › F158 无 inbound 权限的 OUTBOUND 登录与直达新前置仓均被拦截 (678ms)
+  ok 24 [chromium] › e2e\retire-legacy-admin.spec.js:173:1 › F158 用户页面权限选项不再提供已下线的船厂出库与船号区域配置 (724ms)
+  ok 25 [chromium] › e2e\roles.spec.js:124:3 › F158 角色 admin：真实登录、新默认落点与侧栏门禁 (1.2s)
+  ok 26 [chromium] › e2e\roles.spec.js:124:3 › F158 角色 manager：真实登录、新默认落点与侧栏门禁 (1.2s)
+  ok 27 [chromium] › e2e\roles.spec.js:124:3 › F158 角色 receiver：真实登录、新默认落点与侧栏门禁 (1.2s)
+  ok 28 [chromium] › e2e\roles.spec.js:124:3 › F158 角色 outbound：真实登录、新默认落点与侧栏门禁 (950ms)
+  ok 29 [chromium] › e2e\roles.spec.js:124:3 › F158 角色 viewer：真实登录、新默认落点与侧栏门禁 (1.2s)
+  ok 30 [chromium] › e2e\roles.spec.js:157:1 › 旧 WMS 隐藏路径直接访问时回到新默认落地页 (2.2s)
+  ok 31 [chromium] › e2e\roles.spec.js:199:1 › 越权 API：RECEIVER 读取旧库存票接口返回 403 且数据不变 (668ms)
+  ok 32 [chromium] › e2e\settings-users-audit.spec.js:26:1 › S03 基础数据：仓库/库位/区域三 tab 加载、增删改与校验 (3.1s)
+  ok 33 [chromium] › e2e\settings-users-audit.spec.js:269:1 › S04 用户：新建与页面权限、编辑、重置密码、删除与不能删自己 (2.8s)
+  ok 34 [chromium] › e2e\settings-users-audit.spec.js:383:1 › S05 审计日志：加载、筛选、分页与只读无写入口 (2.1s)
+  ok 35 [chromium] › e2e\settings-users-audit.spec.js:525:1 › F158 主管默认落到前置仓到货：无基础数据/用户入口，直达 URL 被拦回新落点 (1.2s)
+  ok 36 [chromium] › e2e\smoke.spec.js:8:1 › F158 新默认落地只读烟测：主管可进入前置仓三页且不产生写请求 (803ms)
+
+  36 passed (1.2m)
+Playwright exit code: 0
+=== [3/3] restore dev database ===
+rows after tests (before restore):
+  IN_STOCK_tickets=12
+  LOADED_orders=1
+  outbound_orders=1
+  outbound_returns=0
+  outbound_reversals=0
+  outbound_tasks=1
+  tickets=14
+rows after restore:
+  IN_STOCK_tickets=12
+  LOADED_orders=1
+  outbound_orders=1
+  outbound_returns=0
+  outbound_reversals=0
+  outbound_tasks=1
+  tickets=14
+restore verified: key row counts match the pre-run backup (C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-ui-backup-20261226-203527.dump).
+=== summary: Playwright exit=0, restore exit=0 ===
