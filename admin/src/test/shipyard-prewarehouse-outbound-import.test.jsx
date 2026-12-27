@@ -320,6 +320,12 @@ function orderDetailCalls(orderId) {
   );
 }
 
+function importDetailCalls(importId) {
+  return getCalls.filter(
+    ({ path }) => urlParts(path).pathname === `${IMPORTS_PATH}/${importId}`,
+  );
+}
+
 function handleGet(path, options = {}) {
   const url = urlParts(path);
   if (url.pathname === ORDERS_PATH) {
@@ -1190,6 +1196,234 @@ test('F175 切仓中止旧仓预览请求，迟到详情不覆盖新仓预览', 
     .toHaveTextContent('warehouse-2.xlsx');
   expect(within(newPanel).queryByText('DOC-175')).toBeNull();
   expect(within(newPanel).queryByText('outbound-good.xlsx')).toBeNull();
+});
+
+test('F176 A 已加载并打开确认框时切到 B 预览失败：清除旧批与确认框，错误归 B 且重试后确认 B', async () => {
+  const bSummary = summary({
+    import_id: IMPORT_CONFIRMED_ID,
+    source_document_no: 'DOC-B',
+    file_name: 'outbound-b.xlsx',
+    file_sha256: 'b'.repeat(64),
+  });
+  const bDetail = {
+    ...bSummary,
+    rows: PARSED_ROWS.map((row) => ({ ...row, import_id: IMPORT_CONFIRMED_ID })),
+    row_errors: [],
+  };
+  server.imports = [PARSED_SUMMARY, bSummary];
+  server.details[IMPORT_CONFIRMED_ID] = bDetail;
+  let bAttempts = 0;
+  server.detailHandler = (importId) => {
+    if (importId !== IMPORT_CONFIRMED_ID) return undefined;
+    bAttempts += 1;
+    if (bAttempts === 1) {
+      return errorJson({
+        error: 'prewarehouse_outbound_import_not_found',
+        message: '批次 B 暂时无法读取',
+      }, 503);
+    }
+    return okJson(bDetail, 200);
+  };
+
+  await renderPageAndWait();
+  const panel = await openImports();
+  fireEvent.click(within(historyRow(panel, 'outbound-good.xlsx')).getByRole('button', {
+    name: '查看预览',
+  }));
+  const aPreview = await within(panel).findByTestId('prewarehouse-outbound-import-preview');
+  expect(metaValue(aPreview, '导入批次号')).toContain(IMPORT_PARSED_ID);
+  expect(within(aPreview).getByTestId('prewarehouse-outbound-import-confirm-button'))
+    .toBeEnabled();
+  fireEvent.click(within(aPreview).getByTestId('prewarehouse-outbound-import-confirm-button'));
+  expect(await screen.findByRole('dialog', { name: '确认导入' })).toBeInTheDocument();
+  expect(postCalls).toHaveLength(0);
+
+  fireEvent.click(within(historyRow(panel, 'outbound-b.xlsx')).getByRole('button', {
+    name: '查看预览',
+  }));
+  expect(screen.queryByRole('dialog', { name: '确认导入' })).toBeNull();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-import-preview')).toBeNull();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-import-confirm-button')).toBeNull();
+  expect(within(panel).getByTestId('prewarehouse-outbound-import-preview-placeholder'))
+    .toHaveTextContent('加载预览中…');
+  expect(postCalls).toHaveLength(0);
+
+  const previewError = await within(panel).findByTestId(
+    'prewarehouse-outbound-import-preview-error',
+  );
+  expect(previewError).toHaveTextContent('导入批次号');
+  expect(previewError).toHaveTextContent(IMPORT_CONFIRMED_ID);
+  expect(previewError).toHaveTextContent('批次 B 暂时无法读取');
+  expect(previewError).not.toHaveTextContent(IMPORT_PARSED_ID);
+  expect(previewError).not.toHaveTextContent('DOC-175');
+  expect(within(panel).queryByTestId('prewarehouse-outbound-import-preview')).toBeNull();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-import-confirm-button')).toBeNull();
+  expect(postCalls).toHaveLength(0);
+  expect(bAttempts).toBe(1);
+
+  fireEvent.click(within(previewError).getByRole('button', { name: '重试' }));
+  const bPreview = await within(panel).findByTestId('prewarehouse-outbound-import-preview');
+  await waitFor(() => expect(bPreview).toHaveTextContent('outbound-b.xlsx'));
+  expect(metaValue(bPreview, '导入批次号')).toContain(IMPORT_CONFIRMED_ID);
+  expect(bPreview).not.toHaveTextContent(IMPORT_PARSED_ID);
+  expect(within(panel).queryByTestId('prewarehouse-outbound-import-preview-error')).toBeNull();
+  expect(bAttempts).toBe(2);
+  const bConfirmButton = within(bPreview).getByTestId(
+    'prewarehouse-outbound-import-confirm-button',
+  );
+  expect(bConfirmButton).toBeEnabled();
+
+  const confirmedIds = [];
+  server.confirmHandler = (importId) => {
+    confirmedIds.push(importId);
+    return okJson({
+      import: {
+        ...bDetail,
+        status: 'CONFIRMED',
+        can_confirm: false,
+        created_order_id: CREATED_ORDER_ID,
+      },
+      order: CREATED_ORDER,
+    }, 201);
+  };
+  fireEvent.click(bConfirmButton);
+  const bConfirmDialog = await screen.findByRole('dialog', { name: '确认导入' });
+  expect(bConfirmDialog).toHaveTextContent('DOC-B');
+  expect(bConfirmDialog).not.toHaveTextContent('DOC-175');
+  fireEvent.click(within(bConfirmDialog).getByRole('button', { name: '确认导入' }));
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+  expect(postCalls[0].path).toBe(`${IMPORTS_PATH}/${IMPORT_CONFIRMED_ID}/confirm`);
+  expect(postCalls[0].payload).toBeUndefined();
+  expect(confirmedIds).toEqual([IMPORT_CONFIRMED_ID]);
+  await screen.findByRole('dialog', { name: '出库单详情' });
+});
+
+test('F176 同仓快速切 A/B 时迟到的 A 详情不覆盖已展示的 B 预览', async () => {
+  const gateA = deferred();
+  const gateB = deferred();
+  server.detailHandler = (importId) => {
+    if (importId === IMPORT_PARSED_ID) return gateA.promise;
+    if (importId === IMPORT_CONFIRMED_ID) return gateB.promise;
+    return undefined;
+  };
+  await renderPageAndWait();
+  const panel = await openImports();
+  fireEvent.click(within(historyRow(panel, 'outbound-good.xlsx')).getByRole('button', {
+    name: '查看预览',
+  }));
+  await waitFor(() => expect(importDetailCalls(IMPORT_PARSED_ID)).toHaveLength(1));
+  fireEvent.click(within(historyRow(panel, 'outbound-confirmed.xlsx')).getByRole('button', {
+    name: '查看预览',
+  }));
+  await waitFor(() => expect(importDetailCalls(IMPORT_CONFIRMED_ID)).toHaveLength(1));
+  expect(importDetailCalls(IMPORT_PARSED_ID)[0].options.signal.aborted).toBe(true);
+
+  await act(async () => {
+    gateB.resolve(okJson(CONFIRMED_IMPORT, 200));
+  });
+  let preview = await within(panel).findByTestId('prewarehouse-outbound-import-preview');
+  expect(metaValue(preview, '导入批次号')).toContain(IMPORT_CONFIRMED_ID);
+  expect(preview).toHaveTextContent('outbound-confirmed.xlsx');
+
+  await act(async () => {
+    gateA.resolve(okJson(PARSED_IMPORT, 200));
+  });
+  preview = within(panel).getByTestId('prewarehouse-outbound-import-preview');
+  expect(metaValue(preview, '导入批次号')).toContain(IMPORT_CONFIRMED_ID);
+  expect(preview).toHaveTextContent('outbound-confirmed.xlsx');
+  expect(preview).not.toHaveTextContent('outbound-good.xlsx');
+  expect(postCalls).toHaveLength(0);
+});
+
+test('F176 上传 422 把冲突列、多表头行、候选/可见工作表转成可读诊断并忽略未知字段', async () => {
+  server.uploadHandler = () => errorJson({
+    error: 'prewarehouse_outbound_import_invalid',
+    reason: 'HEADER_CONFLICT',
+    message: '工作表表头存在重复映射列，无法唯一确定字段',
+    field: 'sheet',
+    conflicts: {
+      ship_no: ['B', 'C'],
+      material_spec: ['E', 'F'],
+      ignored_conflict: { raw: 'SHOULD_NOT_RENDER' },
+    },
+    header_rows: [1, 4],
+    candidate_sheets: ['汇总表', '交货明细'],
+    visible_sheets: ['汇总表', '交货明细', '签字页'],
+    row_no: 12,
+    error_count: 3,
+    row_errors: [{
+      row_no: 7,
+      field: 'requested_quantity',
+      column: 'F',
+      message: '数量必须大于 0',
+    }],
+    unknown_payload: { raw: 'SHOULD_NOT_RENDER' },
+  }, 422);
+  await renderPageAndWait();
+  const panel = await openImports();
+  selectFile(panel, xlsxFile('diagnostic.xlsx'));
+  fireEvent.click(within(panel).getByTestId('prewarehouse-outbound-import-upload-button'));
+  const uploadError = await within(panel).findByTestId(
+    'prewarehouse-outbound-import-upload-error',
+  );
+
+  expect(uploadError).toHaveTextContent('工作表表头存在重复映射列，无法唯一确定字段');
+  expect(uploadError).toHaveTextContent('字段：sheet');
+  expect(uploadError).toHaveTextContent('ship_no');
+  expect(uploadError).toHaveTextContent('冲突列：B、C');
+  expect(uploadError).toHaveTextContent('material_spec');
+  expect(uploadError).toHaveTextContent('冲突列：E、F');
+  expect(uploadError).toHaveTextContent('候选表头行：第 1 行、第 4 行');
+  expect(uploadError).toHaveTextContent('候选工作表：汇总表、交货明细');
+  expect(uploadError).toHaveTextContent('可见工作表：汇总表、交货明细、签字页');
+  expect(uploadError).toHaveTextContent('第 12 行');
+  expect(uploadError).toHaveTextContent('错误数：3');
+  expect(uploadError).toHaveTextContent('第 7 行');
+  expect(uploadError).toHaveTextContent('requested_quantity');
+  expect(uploadError).toHaveTextContent('数量必须大于 0');
+  expect(uploadError).not.toHaveTextContent('SHOULD_NOT_RENDER');
+  expect(uploadError).not.toHaveTextContent('unknown_payload');
+  expect(uploadError).not.toHaveTextContent('[object Object]');
+  expect(within(panel).queryByTestId('prewarehouse-outbound-import-preview')).toBeNull();
+  expect(postCalls).toHaveLength(0);
+});
+
+test('F176 确认 409 显示顶层 row_no/error_count 并保留当前预览', async () => {
+  server.confirmHandler = () => errorJson({
+    error: 'prewarehouse_outbound_import_conflict',
+    reason: 'IMPORT_HAS_ERRORS',
+    message: '导入存在错误行，整批不可确认；请修正后重新上传',
+    import_id: IMPORT_PARSED_ID,
+    row_no: 12,
+    error_count: 3,
+    conflicts: { material_spec: ['E', 'F'] },
+  }, 409);
+  await renderPageAndWait();
+  const panel = await openImports();
+  fireEvent.click(within(historyRow(panel, 'outbound-good.xlsx')).getByRole('button', {
+    name: '查看预览',
+  }));
+  const preview = await within(panel).findByTestId('prewarehouse-outbound-import-preview');
+  fireEvent.click(within(preview).getByTestId('prewarehouse-outbound-import-confirm-button'));
+  const confirmDialog = await screen.findByRole('dialog', { name: '确认导入' });
+  fireEvent.click(within(confirmDialog).getByRole('button', { name: '确认导入' }));
+
+  const confirmError = await within(confirmDialog).findByTestId(
+    'prewarehouse-outbound-import-confirm-error',
+  );
+  expect(confirmError).toHaveTextContent('导入存在错误行，整批不可确认；请修正后重新上传');
+  expect(confirmError).toHaveTextContent('第 12 行');
+  expect(confirmError).toHaveTextContent('错误数：3');
+  expect(confirmError).toHaveTextContent('material_spec');
+  expect(confirmError).toHaveTextContent('冲突列：E、F');
+  expect(within(panel).getByTestId('prewarehouse-outbound-import-preview'))
+    .toHaveTextContent(IMPORT_PARSED_ID);
+  expect(postCalls).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${IMPORTS_PATH}/${IMPORT_PARSED_ID}/confirm`);
+  expect(orderDetailCalls(CREATED_ORDER_ID)).toHaveLength(0);
+  await waitFor(() => {
+    expect(within(confirmDialog).getByRole('button', { name: '确认导入' })).toBeEnabled();
+  });
 });
 
 test('F175 英文界面同步显示导入入口、筛选、上传与空态文案', async () => {

@@ -63,6 +63,39 @@ function diagnosticFromItem(item, fallbackField = '') {
   };
 }
 
+function normalizeTextList(value) {
+  const items = Array.isArray(value) ? value : [value];
+  const result = [];
+  for (const item of items) {
+    if (typeof item !== 'string' && typeof item !== 'number') continue;
+    if (typeof item === 'number' && !Number.isFinite(item)) continue;
+    const text = String(item).trim();
+    if (text && !result.includes(text)) result.push(text);
+  }
+  return result;
+}
+
+function normalizeInteger(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    return value;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value);
+    if (Number.isSafeInteger(parsed)) return parsed;
+  }
+  return null;
+}
+
+function normalizeIntegerList(value) {
+  const items = Array.isArray(value) ? value : [value];
+  const result = [];
+  for (const item of items) {
+    const parsed = normalizeInteger(item);
+    if (parsed !== null && !result.includes(parsed)) result.push(parsed);
+  }
+  return result;
+}
+
 function describeFailure(data, fallbackMessage) {
   const primary = [];
   const details = [];
@@ -71,19 +104,34 @@ function describeFailure(data, fallbackMessage) {
     const message = value.trim();
     if (message && !primary.includes(message)) primary.push(message);
   };
-  const addDetail = (item, fallbackField = '') => {
-    const diagnostic = diagnosticFromItem(item, fallbackField);
+  const addDetailEntry = (diagnostic) => {
     if (!diagnostic) return;
-    const signature = [
-      diagnostic.rowNo,
-      diagnostic.field,
-      diagnostic.column,
-      diagnostic.code,
-      diagnostic.message,
-    ].join('|');
+    const signature = JSON.stringify([
+      diagnostic.rowNo ?? null,
+      diagnostic.field ?? '',
+      diagnostic.column ?? '',
+      diagnostic.code ?? '',
+      diagnostic.message ?? '',
+      diagnostic.columns ?? [],
+      diagnostic.headerRows ?? [],
+      diagnostic.candidateSheets ?? [],
+      diagnostic.visibleSheets ?? [],
+      diagnostic.errorCount ?? null,
+    ]);
     if (details.some((entry) => entry.signature === signature)) return;
     details.push({ ...diagnostic, signature });
   };
+  const addDetail = (item, fallbackField = '') => {
+    addDetailEntry(diagnosticFromItem(item, fallbackField));
+  };
+  const addStructuredDetail = (values) => addDetailEntry({
+    message: '',
+    field: '',
+    rowNo: null,
+    column: '',
+    code: '',
+    ...values,
+  });
 
   if (data && typeof data === 'object') {
     addPrimary(data.message);
@@ -100,6 +148,50 @@ function describeFailure(data, fallbackMessage) {
       if (!Array.isArray(data[key])) continue;
       for (const item of data[key]) addDetail(item);
     }
+
+    const summary = { message: '', field: '', rowNo: null, column: '', code: '' };
+    let hasSummary = false;
+    const rowNo = normalizeInteger(data.row_no);
+    if (rowNo !== null) {
+      summary.rowNo = rowNo;
+      hasSummary = true;
+    }
+    const errorCount = normalizeInteger(data.error_count);
+    if (errorCount !== null) {
+      summary.errorCount = errorCount;
+      hasSummary = true;
+    }
+    if (hasSummary) addDetailEntry(summary);
+
+    if (Array.isArray(data.conflicts)) {
+      for (const item of data.conflicts) {
+        if (!item || typeof item !== 'object') continue;
+        const diagnostic = diagnosticFromItem(item);
+        const columns = normalizeTextList(
+          item.columns ?? item.column_letters ?? item.column_letter,
+        );
+        if (!diagnostic && columns.length === 0) continue;
+        addDetailEntry({
+          ...(diagnostic || { message: '', field: '', rowNo: null, column: '', code: '' }),
+          ...(columns.length > 0 ? { columns } : {}),
+        });
+      }
+    } else if (data.conflicts && typeof data.conflicts === 'object') {
+      for (const [rawField, rawColumns] of Object.entries(data.conflicts)) {
+        const field = rawField.trim();
+        const columns = normalizeTextList(rawColumns);
+        if (!field || columns.length === 0) continue;
+        addStructuredDetail({ field, columns });
+      }
+    }
+
+    const headerRows = normalizeIntegerList(data.header_rows);
+    if (headerRows.length > 0) addStructuredDetail({ headerRows });
+    const candidateSheets = normalizeTextList(data.candidate_sheets);
+    if (candidateSheets.length > 0) addStructuredDetail({ candidateSheets });
+    const visibleSheets = normalizeTextList(data.visible_sheets);
+    if (visibleSheets.length > 0) addStructuredDetail({ visibleSheets });
+
     if (primary.length === 0) {
       if (typeof data.error === 'string') addPrimary(data.error);
       else if (typeof data.reason === 'string') addPrimary(data.reason);
@@ -116,11 +208,31 @@ function describeFailure(data, fallbackMessage) {
 }
 
 function DiagnosticList({ details, t }) {
+  const { i18n } = useTranslation();
   if (!details || details.length === 0) return null;
+  const language = String(i18n.resolvedLanguage || i18n.language || '').toLowerCase();
+  const isEnglish = language.startsWith('en');
+  const listSeparator = isEnglish ? ', ' : '、';
+  const labeled = (label, value) => `${label}${isEnglish ? ': ' : '：'}${value}`;
+  const labels = isEnglish
+    ? {
+      conflictColumns: 'Conflict columns',
+      headerRows: 'Candidate header rows',
+      candidateSheets: 'Candidate worksheets',
+      visibleSheets: 'Visible worksheets',
+      errorCount: 'Errors',
+    }
+    : {
+      conflictColumns: '冲突列',
+      headerRows: '候选表头行',
+      candidateSheets: '候选工作表',
+      visibleSheets: '可见工作表',
+      errorCount: '错误数',
+    };
   return (
     <ul className="prewarehouse-import-diagnostics">
       {details.map((detail, index) => (
-        <li key={`${detail.rowNo ?? '-'}-${detail.field}-${detail.code}-${index}`}>
+        <li key={`${detail.rowNo ?? '-'}-${detail.field ?? ''}-${detail.code ?? ''}-${index}`}>
           {detail.rowNo !== null && detail.rowNo !== undefined && (
             <span>{t('shipyardPrewarehouse.outboundImport.failure.row', { row: detail.rowNo })}</span>
           )}
@@ -128,9 +240,31 @@ function DiagnosticList({ details, t }) {
           {detail.column && (
             <span>{t('shipyardPrewarehouse.outboundImport.failure.column', { column: detail.column })}</span>
           )}
-          <span>{detail.message}</span>
+          {Array.isArray(detail.columns) && detail.columns.length > 0 && (
+            <span>{labeled(labels.conflictColumns, detail.columns.join(listSeparator))}</span>
+          )}
+          {Array.isArray(detail.headerRows) && detail.headerRows.length > 0 && (
+            <span>
+              {labeled(
+                labels.headerRows,
+                detail.headerRows.map((row) => (
+                  t('shipyardPrewarehouse.outboundImport.failure.row', { row })
+                )).join(listSeparator),
+              )}
+            </span>
+          )}
+          {Array.isArray(detail.candidateSheets) && detail.candidateSheets.length > 0 && (
+            <span>{labeled(labels.candidateSheets, detail.candidateSheets.join(listSeparator))}</span>
+          )}
+          {Array.isArray(detail.visibleSheets) && detail.visibleSheets.length > 0 && (
+            <span>{labeled(labels.visibleSheets, detail.visibleSheets.join(listSeparator))}</span>
+          )}
+          {detail.message && <span>{detail.message}</span>}
           {detail.code && detail.code !== detail.message && (
             <span className="prewarehouse-import-code">{detail.code}</span>
+          )}
+          {detail.errorCount !== null && detail.errorCount !== undefined && (
+            <span>{labeled(labels.errorCount, detail.errorCount)}</span>
           )}
         </li>
       ))}
@@ -138,7 +272,7 @@ function DiagnosticList({ details, t }) {
   );
 }
 
-function FailureNotice({ failure, t, testId, children }) {
+function FailureNotice({ failure, t, testId, children, context }) {
   if (!failure) return null;
   return (
     <div
@@ -147,6 +281,7 @@ function FailureNotice({ failure, t, testId, children }) {
       data-testid={testId}
     >
       <div className="prewarehouse-import-failure-body">
+        {context}
         <div>{failure.message}</div>
         {failure.field && (
           <div className="prewarehouse-import-failure-field">
@@ -429,6 +564,7 @@ export default function ShipyardPrewarehouseOutboundImports({
   const [uploadIssue, setUploadIssue] = useState(null);
   const [uploadConflict, setUploadConflict] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [activeImportId, setActiveImportId] = useState(null);
   const [previewLoadingId, setPreviewLoadingId] = useState(null);
   const [previewError, setPreviewError] = useState(null);
   const [confirmTarget, setConfirmTarget] = useState(null);
@@ -513,6 +649,11 @@ export default function ShipyardPrewarehouseOutboundImports({
   function cancelPreviewRequest() {
     previewControllerRef.current?.abort();
     previewControllerRef.current = null;
+    setActiveImportId(null);
+    setPreview(null);
+    setPreviewError(null);
+    setConfirmTarget(null);
+    setConfirmError(null);
     if (previewLoadingId) setPreviewLoadingId(null);
   }
 
@@ -622,6 +763,9 @@ export default function ShipyardPrewarehouseOutboundImports({
       resetFileInput();
       setSelectedFile(null);
       setPreview(data);
+      setActiveImportId(
+        typeof data.import_id === 'string' && data.import_id ? data.import_id : null,
+      );
       setPreviewError(null);
       setNotice(t('shipyardPrewarehouse.outboundImport.upload.success'));
       setHistoryTick((value) => value + 1);
@@ -646,9 +790,13 @@ export default function ShipyardPrewarehouseOutboundImports({
     previewControllerRef.current?.abort();
     const controller = new AbortController();
     previewControllerRef.current = controller;
+    setActiveImportId(importId);
+    setPreview(null);
     setPreviewLoadingId(importId);
     setPreviewError(null);
     setNotice('');
+    setConfirmTarget(null);
+    setConfirmError(null);
     try {
       const response = await api.get(`${IMPORT_BASE}/${encodeURIComponent(importId)}`, {
         signal: controller.signal,
@@ -685,6 +833,17 @@ export default function ShipyardPrewarehouseOutboundImports({
         });
         return;
       }
+      if (data.import_id !== importId) {
+        setPreviewError({
+          importId,
+          failure: {
+            message: t('shipyardPrewarehouse.outboundImport.upload.invalidPreview'),
+            field: '',
+            details: [],
+          },
+        });
+        return;
+      }
       setPreview(data);
       setPreviewError(null);
       setUploadIssue(null);
@@ -707,11 +866,22 @@ export default function ShipyardPrewarehouseOutboundImports({
     }
   }
 
+  function isCurrentConfirmable(detail) {
+    return Boolean(
+      canWrite
+      && detail
+      && detail.can_confirm === true
+      && activeImportId
+      && detail.import_id === activeImportId
+      && preview
+      && preview.import_id === activeImportId
+      && preview.can_confirm === true,
+    );
+  }
+
   function openConfirm(detail) {
     if (
-      !canWrite
-      || !detail
-      || detail.can_confirm !== true
+      !isCurrentConfirmable(detail)
       || confirmBusy
       || uploadBusy
       || confirmBusyRef.current
@@ -727,7 +897,11 @@ export default function ShipyardPrewarehouseOutboundImports({
   }
 
   async function submitConfirm() {
-    if (!canWrite || !confirmTarget || confirmBusy || confirmBusyRef.current) return;
+    if (
+      !isCurrentConfirmable(confirmTarget)
+      || confirmBusy
+      || confirmBusyRef.current
+    ) return;
     confirmBusyRef.current = true;
     const target = confirmTarget;
     const controller = new AbortController();
@@ -767,7 +941,9 @@ export default function ShipyardPrewarehouseOutboundImports({
         return;
       }
       const updatedImport = data.import && typeof data.import === 'object' ? data.import : null;
-      if (updatedImport) setPreview(updatedImport);
+      if (updatedImport && updatedImport.import_id === target.import_id) {
+        setPreview(updatedImport);
+      }
       const orderId = data.order?.order_id
         || updatedImport?.created_order_id
         || target.created_order_id
@@ -1099,6 +1275,13 @@ export default function ShipyardPrewarehouseOutboundImports({
           failure={previewError.failure}
           t={t}
           testId="prewarehouse-outbound-import-preview-error"
+          context={(
+            <div className="prewarehouse-import-failure-field">
+              <span>{t('shipyardPrewarehouse.outboundImport.preview.fields.importId')}</span>
+              {' '}
+              <span className="mono">{previewError.importId}</span>
+            </div>
+          )}
         >
           <button
             type="button"
@@ -1121,8 +1304,13 @@ export default function ShipyardPrewarehouseOutboundImports({
           t={t}
         />
       ) : (
-        <p className="settings-note prewarehouse-import-preview-placeholder">
-          {t('shipyardPrewarehouse.outboundImport.preview.placeholder')}
+        <p
+          className="settings-note prewarehouse-import-preview-placeholder"
+          data-testid="prewarehouse-outbound-import-preview-placeholder"
+        >
+          {previewLoadingId
+            ? t('shipyardPrewarehouse.outboundImport.preview.loadingShort')
+            : t('shipyardPrewarehouse.outboundImport.preview.placeholder')}
         </p>
       )}
 
