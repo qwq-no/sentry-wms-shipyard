@@ -1,0 +1,14 @@
+F175 代码提交
+ff045fe5c574035f702b2a372be7a265c86602f9
+feat(admin): 新增出库清单导入预览与确认（F175）
+
+M admin/src/App.css
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+A admin/src/pages/ShipyardPrewarehouseOutboundImports.jsx
+A admin/src/test/shipyard-prewarehouse-outbound-import.test.jsx
+M admin/src/utils/shipyardDisplay.js
+
+范围核对：只在 admin/** 与其测试内；无后端、迁移、小程序、依赖、旧票货、
+STATUS、台账、任务书改动。证据另提交于 docs/evidence/175/**。

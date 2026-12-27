@@ -1,0 +1,38 @@
+F175 管理端出库 Excel 导入、逐行预览与确认建单
+基线：d4f1a41 / wang / 单工作区 / Node v20.19.0
+
+基线单测：49 files / 347 passed（175-baseline-test.log，取自 F171 完成证据，
+与任务书起点一致）
+最终单测：50 files / 362 passed（175-unit.log；新增 15 个测试，无减少）
+改动 JS/JSX 的 ESLint：exit 0，0 errors / 0 warnings（175-eslint.txt）
+构建：npm run build exit 0（175-build.log）
+产物：index-Bf737wYQ.js 684569 B；index-DImtXSML.css 49032 B（175-artifacts.txt）
+相对 F171：JS +36803 B (+5.68%)；CSS +4585 B (+10.32%)
+静态边界扫描：175-static-scan.txt
+
+覆盖要点：
+- 出库页新增“导入清单”入口；写角色/有仓库才可上传，VIEWER 等读角色可看历史、
+  预览和下载原件但无上传/确认；历史按仓库查询，有状态筛选、50 条分页、刷新、
+  加载失败重试、空态/筛选空态。
+- 选择/拖入 .xlsx 后显示文件名/大小，可取消；点击上传才发 multipart，字段仅
+  warehouse_id+file；上传中锁重复点击。201/200 均展示完整只读预览；409 同文件已确认
+  提示并可打开已有出库单；422 展示 message/field/errors/row_errors；网络失败保留文件
+  可重试，不造假预览。
+- 预览展示批次元数据、sheet、来源单据号/发放日期原值、row_count/error_count/
+  can_confirm、Excel 原行号/序号/工程号/托盘号/规格/数量原文/单位/保管员/备注及
+  全部行错误（field/code/原因/列/行号）。无编辑、映射、删行、勾选控件；仅
+  can_confirm===true 可点确认；错误批和 0 行批禁用并说明原因。
+- 确认前弹确认框（来源单据号/生成行数/待出库单），取消不发请求；确认无业务 body，
+  锁重并只 POST 同一 import 的 confirm 一次。201/200 都提示成功、刷新导入与出库单
+  列表并 GET 打开 created_order_id 的现有详情（PENDING 行与需求）；409/422/网络保留
+  预览/原因，可重试同一确认，绝不回退手工 outbound-orders POST。
+- 原件下载仅点击后走鉴权 GET .../file 取 Blob，用 ObjectURL 后 revoke；无 query token、
+  公开链接、localStorage；失败可重试，读角色可下载，已生成订单可打开。
+- 切仓由现有 keyed 页面重建并卸载清理，导入历史/详情请求 AbortController 中止且
+  迟到响应不覆盖；F171 手工新建、候选、照片、在库及中英文同步回归通过。
+
+边界：仅 admin/** 与其 tests、docs/evidence/175/**。未改后端/迁移/小程序/依赖/旧票货；
+未跑会写共享库的 host E2E，未调真实 API/OCR；未推送、未部署、未重启 API。
+验证为单测、ESLint、静态扫描和构建级。
+偏差：无。B173/B174 实际 message/field/reason/errors/row_errors 形状按契约读取，
+无需后端新增字段或配合改动。

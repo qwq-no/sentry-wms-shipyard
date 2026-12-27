@@ -1,0 +1,43 @@
+F175 管理端出库导入静态边界扫描
+
+扫描对象：admin/src/pages/ShipyardPrewarehouseOutboundImports.jsx（生产实现）及
+admin/src/pages/ShipyardPrewarehouseOutbound.jsx 的 F175 接入。
+
+1. 导入请求只有五类，均以 IMPORT_BASE=/shipyard/prewarehouse/outbound-imports 构造
+   - GET  history    : IMPORT_BASE?warehouse_id=&limit=50&offset=&status=
+   - GET  detail     : IMPORT_BASE/<import_id>
+   - GET  original   : IMPORT_BASE/<import_id>/file（仅点击下载时，无 query）
+   - POST upload     : api.postForm(IMPORT_BASE, FormData)
+   - POST confirm    : api.post(IMPORT_BASE/<import_id>/confirm, undefined, { signal })
+   未发现其他 api.get/post/postForm 调用；导入组件未引用 outbound-orders 或旧票货路径。
+
+2. multipart 字段（仅两行 form.append）
+   form.append('warehouse_id', String(warehouseId));
+   form.append('file', file);
+   上传与确认请求都带 AbortController.signal；切仓由父级 key 重建并卸载清理。
+
+3. 确认只认后端 can_confirm
+   const canConfirm = detail.can_confirm === true;
+   disabled={!canConfirm || confirmBusy}
+   openConfirm(): detail.can_confirm !== true 直接 return
+   前端没有按 rows/error_count 生成可确认判定；仅用计数选择不可确认的说明文案。
+
+4. 数量原文只读
+   <td className="mono">{textOrDash(row.requested_quantity, t)}</td>
+   未使用 formatQuantity、未用 Number 解析数量；Number(...) 仅用于文件大小、计数/分页。
+   预览区域无 input/select/textarea/checkbox/radio/contentEditable 编辑控件；
+   页面唯一 file input 位于上传区（选择源 .xlsx）。
+
+5. 原件下载
+   const url = URL.createObjectURL(blob);
+   URL.revokeObjectURL(url);
+   仅在点击下载后调用鉴权 api.get 取得 Blob；未发现 localStorage/sessionStorage、
+   Authorization/Bearer、?token、window.open、location.href。
+
+6. 旧入口/编辑类边界
+   ShipyardPrewarehouseOutboundImports.jsx 与 ShipyardPrewarehouseOutbound.jsx 中
+   localStorage/sessionStorage/Authorization/Bearer/?token/window.open/location.href/
+   checkbox/type="radio"/contentEditable/shipyard_outbound/shipyard-outbound-manifest
+   的匹配数均为 0。
+
+7. 改动仅 admin/** 与 docs/evidence/175/**；未改后端/迁移/小程序/依赖/旧票货。

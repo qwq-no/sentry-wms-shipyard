@@ -1,0 +1,18 @@
+F175 生产构建产物（admin，npm run build exit 0）
+
+上一版 F171（任务起点基线）：
+  index-0AkMEAc-.js    647766 B
+  index-FDQYRWBY.css    44447 B
+
+F175：
+  index-Bf737wYQ.js    684569 B  SHA-256 B8D4ECA8D91C0E30797AF6CDCCA6B33CD514699DE9885B2A701845278C476C1F
+  index-DImtXSML.css    49032 B  SHA-256 C4219D0BD63DF9FA4A2EE9FBB97D74A12729C83BF8954E19644F345EB32CE506
+
+相对 F171：
+  JS  +36803 B (+5.68%)
+  CSS +4585 B (+10.32%)
+
+增长原因：新增出库导入面板（上传/历史筛选分页、完整逐行只读预览、确认弹窗、
+鉴权原件下载）、出库导入中英文案及响应式样式；未新增依赖。
+
+构建日志 175-build.log 仅有既有的 Vite >500 kB chunk 提示。
