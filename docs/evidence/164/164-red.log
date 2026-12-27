@@ -1,0 +1,182 @@
+.....F....F...FF...                                                      [100%]
+=================================== FAILURES ===================================
+_ test_object_matches_true_missing_is_or_with_selected_locations[locations5-True-selected5-True] _
+
+locations = ['L1'], location_missing = True, selected = ('L1',), expected = True
+
+    @pytest.mark.parametrize(
+        ("locations", "location_missing", "selected", "expected"),
+        [
+            # Constructed objects cover the no-location branch even though all new
+            # receiving receipts require an actual storage location.
+            ([], True, (), True),
+            ([], True, ("L1",), True),
+            ([], False, ("L1",), False),
+            ([], False, (), True),
+            (["L1"], True, (), False),
+            (["L1"], True, ("L1",), True),
+            (["L1"], True, ("L2",), False),
+            (["L1"], False, ("L1",), True),
+            (["L1"], False, ("L2",), False),
+            (["L1", "L2"], True, (), False),
+            (["L1", "L2"], True, ("L2",), True),
+            (["L1", "L2"], True, ("L3",), False),
+            (["L1", "L2"], False, ("L1",), True),
+            (["L1", "L2"], False, ("L1", "L3"), True),
+            (["L1", "L2"], True, ("L3", "L2"), True),
+        ],
+    )
+    def test_object_matches_true_missing_is_or_with_selected_locations(
+        locations, location_missing, selected, expected
+    ):
+        obj = _filter_object(locations)
+>       assert (
+            _object_matches(
+                obj,
+                q=None,
+                has_pallet=None,
+                location_missing=location_missing,
+                actual_storage_locations=selected,
+                delivery_note_nos=(),
+                import_ids=(),
+            )
+            is expected
+        )
+E       AssertionError: assert False is True
+E        +  where False = _object_matches({'_sources': [], 'actual_storage_location': 'L1', 'actual_storage_locations': ['L1'], 'delivery_note_nos': ['DN-UNIT'], ...}, q=None, has_pallet=None, location_missing=True, actual_storage_locations=('L1',), delivery_note_nos=(), import_ids=())
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:1001: AssertionError
+_ test_object_matches_true_missing_is_or_with_selected_locations[locations10-True-selected10-True] _
+
+locations = ['L1', 'L2'], location_missing = True, selected = ('L2',)
+expected = True
+
+    @pytest.mark.parametrize(
+        ("locations", "location_missing", "selected", "expected"),
+        [
+            # Constructed objects cover the no-location branch even though all new
+            # receiving receipts require an actual storage location.
+            ([], True, (), True),
+            ([], True, ("L1",), True),
+            ([], False, ("L1",), False),
+            ([], False, (), True),
+            (["L1"], True, (), False),
+            (["L1"], True, ("L1",), True),
+            (["L1"], True, ("L2",), False),
+            (["L1"], False, ("L1",), True),
+            (["L1"], False, ("L2",), False),
+            (["L1", "L2"], True, (), False),
+            (["L1", "L2"], True, ("L2",), True),
+            (["L1", "L2"], True, ("L3",), False),
+            (["L1", "L2"], False, ("L1",), True),
+            (["L1", "L2"], False, ("L1", "L3"), True),
+            (["L1", "L2"], True, ("L3", "L2"), True),
+        ],
+    )
+    def test_object_matches_true_missing_is_or_with_selected_locations(
+        locations, location_missing, selected, expected
+    ):
+        obj = _filter_object(locations)
+>       assert (
+            _object_matches(
+                obj,
+                q=None,
+                has_pallet=None,
+                location_missing=location_missing,
+                actual_storage_locations=selected,
+                delivery_note_nos=(),
+                import_ids=(),
+            )
+            is expected
+        )
+E       AssertionError: assert False is True
+E        +  where False = _object_matches({'_sources': [], 'actual_storage_location': None, 'actual_storage_locations': ['L1', 'L2'], 'delivery_note_nos': ['DN-UNIT'], ...}, q=None, has_pallet=None, location_missing=True, actual_storage_locations=('L2',), delivery_note_nos=(), import_ids=())
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:1001: AssertionError
+_ test_object_matches_true_missing_is_or_with_selected_locations[locations14-True-selected14-True] _
+
+locations = ['L1', 'L2'], location_missing = True, selected = ('L3', 'L2')
+expected = True
+
+    @pytest.mark.parametrize(
+        ("locations", "location_missing", "selected", "expected"),
+        [
+            # Constructed objects cover the no-location branch even though all new
+            # receiving receipts require an actual storage location.
+            ([], True, (), True),
+            ([], True, ("L1",), True),
+            ([], False, ("L1",), False),
+            ([], False, (), True),
+            (["L1"], True, (), False),
+            (["L1"], True, ("L1",), True),
+            (["L1"], True, ("L2",), False),
+            (["L1"], False, ("L1",), True),
+            (["L1"], False, ("L2",), False),
+            (["L1", "L2"], True, (), False),
+            (["L1", "L2"], True, ("L2",), True),
+            (["L1", "L2"], True, ("L3",), False),
+            (["L1", "L2"], False, ("L1",), True),
+            (["L1", "L2"], False, ("L1", "L3"), True),
+            (["L1", "L2"], True, ("L3", "L2"), True),
+        ],
+    )
+    def test_object_matches_true_missing_is_or_with_selected_locations(
+        locations, location_missing, selected, expected
+    ):
+        obj = _filter_object(locations)
+>       assert (
+            _object_matches(
+                obj,
+                q=None,
+                has_pallet=None,
+                location_missing=location_missing,
+                actual_storage_locations=selected,
+                delivery_note_nos=(),
+                import_ids=(),
+            )
+            is expected
+        )
+E       AssertionError: assert False is True
+E        +  where False = _object_matches({'_sources': [], 'actual_storage_location': None, 'actual_storage_locations': ['L1', 'L2'], 'delivery_note_nos': ['DN-UNIT'], ...}, q=None, has_pallet=None, location_missing=True, actual_storage_locations=('L3', 'L2'), delivery_note_nos=(), import_ids=())
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:1001: AssertionError
+_________ test_selected_location_is_not_swallowed_by_location_missing __________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer ****'}
+
+    def test_selected_location_is_not_swallowed_by_location_missing(client, auth_headers):
+        _register_all_for_objects(client, auth_headers)
+        objects = _objects(client, auth_headers, limit=200)
+        p1 = _object(objects, object_type="PALLET", pallet_no="P-STK-1")
+        p2 = _object(objects, object_type="PALLET", pallet_no="P-STK-2")
+        p3 = _object(objects, object_type="PALLET", pallet_no="P-STK-3")
+        drawing_nop = _object(objects, object_type="DRAWING", drawing_no="D-NOP")
+        manual = _object(objects, object_type="MANUAL", item_name="人工物")
+
+        # The single-value field is null for p1, but its actual_storage_locations
+        # list is non-empty: it is a located multi-location object, not "missing".
+        assert p1["actual_storage_location"] is None
+        assert p1["actual_storage_locations"] == ["LOC-A", "LOC-B"]
+        assert _objects(
+            client, auth_headers, location_missing="true", limit=200
+        )["total"] == 0
+
+        for location in ("LOC-A", "LOC-B"):
+            selected = _objects(
+                client,
+                auth_headers,
+                actual_storage_location=location,
+                location_missing="true",
+                limit=200,
+            )
+>           assert selected["total"] == 1
+E           assert 0 == 1
+
+tests/shipyard/test_prewarehouse_drawing_count_instock.py:1040: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_object_matches_true_missing_is_or_with_selected_locations[locations5-True-selected5-True]
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_object_matches_true_missing_is_or_with_selected_locations[locations10-True-selected10-True]
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_object_matches_true_missing_is_or_with_selected_locations[locations14-True-selected14-True]
+FAILED tests/shipyard/test_prewarehouse_drawing_count_instock.py::test_selected_location_is_not_swallowed_by_location_missing
+4 failed, 15 passed, 6 deselected in 6.87s

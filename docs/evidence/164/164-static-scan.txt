@@ -1,0 +1,10 @@
+head=4054018
+branch=wang
+tracked_changed_paths=3
+scope_violations=0
+conflict_marker_lines=0
+diff_check_exit=0
+changed=api/services/shipyard/prewarehouse_in_stock_service.py
+changed=api/tests/shipyard/test_prewarehouse_drawing_count_instock.py
+changed=api/tests/shipyard/test_prewarehouse_drawing_counting.py
+code_commit=0565874

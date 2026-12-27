@@ -1,0 +1,19 @@
+B164 summary
+branch=wang
+base=4054018
+code_commit=0565874
+red_before_fix=4 failed, 15 passed, 6 deselected in 6.87s
+validation_matrix_before_fix=56 passed, 10 deselected in 7.88s
+targeted_after_fix=91 passed in 15.55s
+shipyard_after_fix=304 passed in 44.75s
+full_after_fix=3325 passed, 59 skipped, 11 warnings in 345.88s
+plan_baseline_full=3250 passed, 59 skipped, 11 warnings
+full_passed_delta=+75
+py_compile_exit=0
+scope_violations=0
+conflict_marker_lines=0
+diff_check_exit=0
+migrations_changed=0
+manual_migration_commands=0
+containers_restarted=0
+pushed=0
