@@ -1,0 +1,21 @@
+F178/B179 计划独立验收（2026-12-27）
+
+提交：F178 代码 82ac886 + 证据 7e3dca2；B179 修复 b95ce68 + 证据 c1ca551。
+范围：管理端 OCR 脱敏/原图与草稿校对确认页面 + 后端禁止人工保存后重试覆盖。
+
+独立复跑：
+- F178 管理端 52 files / 389 passed（27.56s），npm run build exit0，改动 ESLint exit0。
+- B179 OCR 专项 35 passed in 12.14s；后端全量 3439/59/11（345.07s）。
+
+复核：
+- F178 原图与 canvas 脱敏副本为两个不同文件/Blob，FormData 字段分离；仅 ocr_file 供识别；
+  OCR 状态/人工校对/PUT 全量保存/dirty/can_confirm/确认只走 B177/原图与脱敏图鉴权Blob/切仓隔离
+  均经静态与测试复核；无其它阻塞。
+- B179 在 recognize 行锁后、provider/attempt/删除前检查 reviewed_at；已有人工保存即 409
+  OCR_REVIEW_LOCKED，不改行/快照/原图，不调 provider；未保存仍可显式重试。补零错/带错人工保存、
+  无副本、OCR_DONE、锁串行化回归。
+- 遗留（非阻塞）：F178 重试按钮在人工保存后仍显示，点击会得到 409 并保留数据；应另批按
+  reviewed_at/OCR_REVIEW_LOCKED 隐藏/禁用并调整文案。旧 OCR 错误在状态转 OCR_DONE 时清除等小项待整理。
+
+运行态：重启 sentry-api 加载 B179，Docker healthy；无新迁移。未调用真实 OCR，未推送，未跑 E2E。
+结论：F178 经 B179 修复后通过验收。OCR 草稿主链已完成；下一步前端重试守卫适配及其它出库后续。
