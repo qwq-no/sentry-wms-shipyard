@@ -143,6 +143,19 @@ class PreWarehouseOutboundLabelPhotoNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_outbound_label_photo_not_found"
 
 
+class PreWarehouseOutboundImportValidationError(ShipyardServiceError):
+    code = "prewarehouse_outbound_import_invalid"
+    status_code = 422
+
+
+class PreWarehouseOutboundImportNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_outbound_import_not_found"
+
+
+class PreWarehouseOutboundImportConflictError(ShipyardConflictError):
+    code = "prewarehouse_outbound_import_conflict"
+
+
 class OcrUnavailableError(ShipyardServiceError):
     code = "ocr_unavailable"
     status_code = 503

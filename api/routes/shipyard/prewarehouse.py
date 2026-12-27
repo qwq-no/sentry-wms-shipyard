@@ -19,6 +19,8 @@ from services.shipyard.errors import (
     PreWarehouseDrawingCountSessionNotFoundError,
     PreWarehouseDrawingLabelPhotoNotFoundError,
     PreWarehouseExceptionNotFoundError,
+    PreWarehouseOutboundImportNotFoundError,
+    PreWarehouseOutboundImportValidationError,
     PreWarehouseOutboundLabelPhotoNotFoundError,
     PreWarehouseOutboundNotFoundError,
     PreWarehouseOutboundValidationError,
@@ -71,6 +73,14 @@ from services.shipyard.prewarehouse_outbound_service import (
     get_prewarehouse_outbound_order_warehouse_id,
     list_prewarehouse_outbound_orders,
     upload_prewarehouse_outbound_label_photo,
+)
+from services.shipyard.prewarehouse_outbound_import_service import (
+    confirm_prewarehouse_outbound_import,
+    create_prewarehouse_outbound_import,
+    get_prewarehouse_outbound_import as read_prewarehouse_outbound_import,
+    get_prewarehouse_outbound_import_file,
+    get_prewarehouse_outbound_import_warehouse_id,
+    list_prewarehouse_outbound_imports,
 )
 from services.shipyard.prewarehouse_service import (
     PREWAREHOUSE_EXCEPTION_STATUSES,
@@ -1166,3 +1176,168 @@ def get_prewarehouse_outbound_label_photo_file(photo_id):
         download_name=photo["file_name"],
         max_age=0,
     )
+
+
+def _prewarehouse_outbound_import_warehouse_for_import(import_id):
+    warehouse_id = get_prewarehouse_outbound_import_warehouse_id(
+        g.db, import_id=import_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseOutboundImportNotFoundError("新出库导入不存在")
+        return None, (jsonify({"error": "Access denied for this warehouse"}), 403)
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return None, denied
+    return warehouse_id, None
+
+
+@shipyard_bp.post("/prewarehouse/outbound-imports")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_import():
+    if not (request.mimetype or "").startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传出库需求 .xlsx 文件",
+            }
+        ), 415
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "file_required"}), 400
+    try:
+        warehouse_id = int(request.form.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be a positive integer"
+        )
+    if warehouse_id <= 0 or warehouse_id > 2147483647:
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be a positive integer"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+
+    file_name = (
+        safe_upload_name(
+            uploaded.filename,
+            fallback="prewarehouse-outbound-import.xlsx",
+        ).strip()
+        or "prewarehouse-outbound-import.xlsx"
+    )
+    if not file_name.lower().endswith(".xlsx"):
+        raise PreWarehouseOutboundImportValidationError(
+            "新出库导入仅支持 .xlsx 文件",
+            {"reason": "UNSUPPORTED_FILE_TYPE", "field": "file"},
+        )
+    try:
+        content = read_upload_bytes(uploaded)
+    except UploadTooLargeError as exc:
+        return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+    payload, created = create_prewarehouse_outbound_import(
+        g.db,
+        warehouse_id=warehouse_id,
+        file_name=file_name,
+        content=content,
+        uploaded_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
+
+
+@shipyard_bp.get("/prewarehouse/outbound-imports")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_imports():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id, limit and offset must be integers"
+        )
+    if warehouse_id <= 0 or limit < 1 or limit > 200 or offset < 0:
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be positive, limit 1..200 and offset >= 0"
+        )
+    status = (request.args.get("status") or "").strip() or None
+    if status is not None and status not in ("PARSED", "CONFIRMED"):
+        return _prewarehouse_outbound_request_invalid(
+            "status must be PARSED or CONFIRMED"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_outbound_imports(
+            g.db,
+            warehouse_id=warehouse_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/outbound-imports/<uuid:import_id>")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_import_detail(import_id):
+    _warehouse_id, denied = _prewarehouse_outbound_import_warehouse_for_import(
+        str(import_id)
+    )
+    if denied is not None:
+        return denied
+    payload = read_prewarehouse_outbound_import(g.db, import_id=str(import_id))
+    if payload is None:
+        raise PreWarehouseOutboundImportNotFoundError("新出库导入不存在")
+    return jsonify(payload)
+
+
+@shipyard_bp.get("/prewarehouse/outbound-imports/<uuid:import_id>/file")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_import_file_route(import_id):
+    _warehouse_id, denied = _prewarehouse_outbound_import_warehouse_for_import(
+        str(import_id)
+    )
+    if denied is not None:
+        return denied
+    original = get_prewarehouse_outbound_import_file(
+        g.db, import_id=str(import_id)
+    )
+    if original is None:
+        raise PreWarehouseOutboundImportNotFoundError("新出库导入不存在")
+    return send_file(
+        BytesIO(original["file_bytes"]),
+        mimetype=XLSX_CONTENT_TYPE,
+        as_attachment=True,
+        download_name=original["file_name"],
+        max_age=0,
+    )
+
+
+@shipyard_bp.post("/prewarehouse/outbound-imports/<uuid:import_id>/confirm")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_import_confirm(import_id):
+    _warehouse_id, denied = _prewarehouse_outbound_import_warehouse_for_import(
+        str(import_id)
+    )
+    if denied is not None:
+        return denied
+    payload, created = confirm_prewarehouse_outbound_import(
+        g.db,
+        import_id=str(import_id),
+        confirmed_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
