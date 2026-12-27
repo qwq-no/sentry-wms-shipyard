@@ -47,6 +47,65 @@ function orderStatusText(value, t) {
   });
 }
 
+function loadingStatusOf(detail) {
+  const status = String(detail?.loading_status || '').toUpperCase();
+  if (status === 'LOADED' || status === 'NOT_LOADED') return status;
+  return detail?.loading ? 'LOADED' : 'NOT_LOADED';
+}
+
+function loadingStatusText(value, t) {
+  const status = String(value || 'NOT_LOADED').toUpperCase();
+  return t(`shipyardPrewarehouse.outbound.loadingStatuses.${status}`, {
+    defaultValue: status,
+  });
+}
+
+function isLoadableOutbound(detail) {
+  if (
+    !detail
+    || detail.status !== 'COMPLETED'
+    || loadingStatusOf(detail) !== 'NOT_LOADED'
+  ) {
+    return false;
+  }
+  const lines = Array.isArray(detail.lines) ? detail.lines : [];
+  return lines.length > 0 && lines.every((line) => line?.status === 'COMPLETED');
+}
+
+function newestLoadingHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return [...history].sort((left, right) => {
+    const leftTime = String(left?.loaded_at || '');
+    const rightTime = String(right?.loaded_at || '');
+    if (leftTime !== rightTime) return leftTime < rightTime ? 1 : -1;
+    const leftId = String(left?.loading_id || '');
+    const rightId = String(right?.loading_id || '');
+    if (leftId === rightId) return 0;
+    return leftId < rightId ? 1 : -1;
+  });
+}
+
+function newClientRequestId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `f183-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+    + `-${Math.random().toString(36).slice(2)}`;
+}
+
+function outboundFailureMessage(data, fallback) {
+  const candidates = [
+    data?.message,
+    data?.detail,
+    data?.reason,
+    data?.error?.message,
+    data?.error?.reason,
+    data?.error,
+  ];
+  const value = candidates.find((part) => typeof part === 'string' && part.trim());
+  return value ? value.trim() : fallback;
+}
+
 function modeText(value, t) {
   if (!value) return t('shipyardPrewarehouse.outbound.emptyValue');
   return t(`shipyardPrewarehouse.outbound.modes.${value}`, {
@@ -186,6 +245,18 @@ function StatusBadge({ status, t }) {
   return (
     <span className={`prewarehouse-outbound-status is-${code}`}>
       {orderStatusText(status, t)}
+    </span>
+  );
+}
+
+function LoadingStatusBadge({ status, t }) {
+  const code = String(status || 'NOT_LOADED').toLowerCase();
+  return (
+    <span
+      className={`prewarehouse-outbound-loading-status is-${code}`}
+      data-testid="prewarehouse-outbound-loading-status"
+    >
+      {loadingStatusText(status, t)}
     </span>
   );
 }
@@ -368,10 +439,23 @@ function CandidatePanel({ state, onRetry, t }) {
   );
 }
 
-function OutboundDetailContent({ detail, candidateState, onShowCandidates, t }) {
+function OutboundDetailContent({
+  detail,
+  candidateState,
+  canWrite,
+  onShowCandidates,
+  onOpenLoad,
+  onOpenUnload,
+  t,
+}) {
   const lines = Array.isArray(detail?.lines) ? detail.lines : [];
   const confirmations = Array.isArray(detail?.confirmations) ? detail.confirmations : [];
   const photos = Array.isArray(detail?.photos) ? detail.photos : [];
+  const loadingStatus = loadingStatusOf(detail);
+  const loading = detail?.loading || null;
+  const loadingHistory = newestLoadingHistory(detail?.loading_history);
+  const canLoad = canWrite && isLoadableOutbound(detail);
+  const canUnload = canWrite && loadingStatus === 'LOADED';
   return (
     <>
       <section
@@ -393,6 +477,10 @@ function OutboundDetailContent({ detail, candidateState, onShowCandidates, t }) 
           <DetailField
             label={t('shipyardPrewarehouse.outbound.detail.fields.orderStatus')}
             value={<StatusBadge status={detail.status} t={t} />}
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.loadingStatus')}
+            value={<LoadingStatusBadge status={loadingStatus} t={t} />}
           />
           <DetailField
             label={t('shipyardPrewarehouse.outbound.detail.fields.requestedTotal')}
@@ -418,6 +506,141 @@ function OutboundDetailContent({ detail, candidateState, onShowCandidates, t }) 
             value={formatDateTime(detail.created_at)}
           />
         </div>
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-loading"
+      >
+        <div className="prewarehouse-outbound-loading-head">
+          <h3>{t('shipyardPrewarehouse.outbound.loadingInfo.title')}</h3>
+          {(canLoad || canUnload) && (
+            <div className="prewarehouse-outbound-loading-actions">
+              {canLoad && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  data-testid="prewarehouse-outbound-load-open"
+                  onClick={onOpenLoad}
+                >
+                  {t('shipyardPrewarehouse.outbound.loadingInfo.actions.load')}
+                </button>
+              )}
+              {canUnload && (
+                <button
+                  type="button"
+                  className="btn"
+                  data-testid="prewarehouse-outbound-unload-open"
+                  onClick={onOpenUnload}
+                >
+                  {t('shipyardPrewarehouse.outbound.loadingInfo.actions.unload')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {loading ? (
+          <div
+            className="prewarehouse-detail-grid"
+            data-testid="prewarehouse-outbound-current-loading"
+          >
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.loadingInfo.fields.loadedBy')}
+              value={textOrDash(loading.loaded_by, t)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.loadingInfo.fields.loadedAt')}
+              value={formatDateTime(loading.loaded_at)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.loadingInfo.fields.notes')}
+              value={textOrDash(loading.notes, t)}
+            />
+          </div>
+        ) : (
+          <div
+            className="prewarehouse-muted"
+            data-testid="prewarehouse-outbound-current-loading-empty"
+          >
+            {t('shipyardPrewarehouse.outbound.loadingInfo.empty')}
+          </div>
+        )}
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-loading-history"
+      >
+        <h3>
+          {t('shipyardPrewarehouse.outbound.loadingInfo.historyTitle', {
+            count: loadingHistory.length,
+          })}
+        </h3>
+        {loadingHistory.length === 0 ? (
+          <div
+            className="prewarehouse-muted"
+            data-testid="prewarehouse-outbound-loading-history-empty"
+          >
+            {t('shipyardPrewarehouse.outbound.loadingInfo.historyEmpty')}
+          </div>
+        ) : loadingHistory.map((entry, index) => {
+          const voided = Boolean(
+            entry?.voided_at || entry?.voided_by || entry?.void_reason,
+          );
+          return (
+            <article
+              key={entry.loading_id || `loading-history:${index}`}
+              className={`prewarehouse-outbound-history-item ${voided ? 'is-voided' : 'is-live'}`}
+              data-testid="prewarehouse-outbound-loading-history-item"
+              data-voided={voided ? 'true' : 'false'}
+            >
+              <div className="prewarehouse-outbound-history-head">
+                <strong>
+                  {t('shipyardPrewarehouse.outbound.loadingInfo.history.itemHeading', {
+                    index: index + 1,
+                  })}
+                </strong>
+                <span
+                  className={`prewarehouse-outbound-history-state ${voided ? 'is-voided' : 'is-live'}`}
+                >
+                  {voided
+                    ? t('shipyardPrewarehouse.outbound.loadingInfo.history.voided')
+                    : t('shipyardPrewarehouse.outbound.loadingInfo.history.live')}
+                </span>
+              </div>
+              <div className="prewarehouse-detail-grid">
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.loadingInfo.fields.loadedBy')}
+                  value={textOrDash(entry.loaded_by, t)}
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.loadingInfo.fields.loadedAt')}
+                  value={formatDateTime(entry.loaded_at)}
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.loadingInfo.fields.notes')}
+                  value={textOrDash(entry.notes, t)}
+                />
+                {voided && (
+                  <>
+                    <DetailField
+                      label={t('shipyardPrewarehouse.outbound.loadingInfo.history.fields.voidedBy')}
+                      value={textOrDash(entry.voided_by, t)}
+                    />
+                    <DetailField
+                      label={t('shipyardPrewarehouse.outbound.loadingInfo.history.fields.voidedAt')}
+                      value={formatDateTime(entry.voided_at)}
+                    />
+                    <DetailField
+                      label={t('shipyardPrewarehouse.outbound.loadingInfo.history.fields.voidReason')}
+                      value={textOrDash(entry.void_reason, t)}
+                    />
+                  </>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </section>
 
       <section
@@ -662,9 +885,13 @@ function OutboundContent({ warehouseId }) {
   const lineKeyRef = useRef(0);
   const [importOpen, setImportOpen] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
+  const [loadingAction, setLoadingAction] = useState(null);
+  const loadingActionBusyRef = useRef(false);
+  const loadingActionSeqRef = useRef(0);
 
   useEffect(() => () => {
     detailGenerationRef.current += 1;
+    loadingActionSeqRef.current += 1;
     for (const controller of candidateControllersRef.current.values()) {
       controller.abort();
     }
@@ -725,7 +952,27 @@ function OutboundContent({ warehouseId }) {
     candidateControllersRef.current.clear();
   }
 
+  function isCurrentLoadingAction(action) {
+    return Boolean(
+      action
+      && loadingActionSeqRef.current === action.token
+      && detailGenerationRef.current === action.generation,
+    );
+  }
+
+  function patchLoadingAction(action, patch) {
+    setLoadingAction((previous) => (
+      previous && previous.token === action.token ? { ...previous, ...patch } : previous
+    ));
+  }
+
+  function invalidateLoadingAction() {
+    loadingActionSeqRef.current += 1;
+    setLoadingAction(null);
+  }
+
   async function openDetail(orderId) {
+    invalidateLoadingAction();
     clearCandidateRequests();
     setCandidateState({});
     detailGenerationRef.current += 1;
@@ -760,6 +1007,7 @@ function OutboundContent({ warehouseId }) {
   }
 
   function closeDetail() {
+    invalidateLoadingAction();
     detailGenerationRef.current += 1;
     clearCandidateRequests();
     setCandidateState({});
@@ -823,6 +1071,208 @@ function OutboundContent({ warehouseId }) {
       if (candidateControllersRef.current.get(lineId) === controller) {
         candidateControllersRef.current.delete(lineId);
       }
+    }
+  }
+
+  function openLoadingAction(kind) {
+    if (
+      !canWrite
+      || loadingActionBusyRef.current
+      || !detailState?.data
+      || detailState.loading
+    ) {
+      return;
+    }
+    if (kind === 'load' && !isLoadableOutbound(detailState.data)) return;
+    if (kind === 'unload' && loadingStatusOf(detailState.data) !== 'LOADED') return;
+    loadingActionSeqRef.current += 1;
+    setLoadingAction({
+      token: loadingActionSeqRef.current,
+      kind,
+      orderId: detailState.orderId,
+      generation: detailGenerationRef.current,
+      requestKey: '',
+      value: '',
+      busy: false,
+      error: '',
+      payloadLocked: false,
+    });
+  }
+
+  function closeLoadingActionDialog() {
+    if (loadingActionBusyRef.current) return;
+    invalidateLoadingAction();
+  }
+
+  function updateLoadingActionValue(value) {
+    if (!loadingAction || loadingAction.busy || loadingAction.payloadLocked) return;
+    patchLoadingAction(loadingAction, { value, error: '' });
+  }
+
+  async function refreshDetailAfterAction(orderId, generation) {
+    try {
+      const response = await api.get(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(orderId)}`,
+        { cache: 'no-store' },
+      );
+      if (detailGenerationRef.current !== generation || !response.ok) return null;
+      const data = await response.json();
+      if (detailGenerationRef.current !== generation) return null;
+      if (!data || data.order_id !== orderId) return null;
+      setDetailState((previous) => (
+        previous && previous.orderId === orderId
+          ? { ...previous, loading: false, error: '', data }
+          : previous
+      ));
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async function submitLoadingAction(event) {
+    event.preventDefault();
+    if (!loadingAction || loadingActionBusyRef.current) return;
+    const action = loadingAction;
+    if (!isCurrentLoadingAction(action) || action.kind !== 'load') return;
+    const initialDetail = detailState?.data;
+    if (!canWrite || !isLoadableOutbound(initialDetail)) return;
+    const notes = String(action.value || '').trim();
+    if (notes.length > 500) {
+      patchLoadingAction(action, {
+        error: t('shipyardPrewarehouse.outbound.loadDialog.errors.notesTooLong'),
+      });
+      return;
+    }
+
+    const requestKey = action.requestKey || newClientRequestId();
+    const payload = { client_request_id: requestKey };
+    if (notes) payload.notes = notes;
+    loadingActionBusyRef.current = true;
+    patchLoadingAction(action, { requestKey, busy: true, error: '' });
+
+    try {
+      const response = await api.post(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(action.orderId)}/loading`,
+        payload,
+      );
+      if (!isCurrentLoadingAction(action)) return;
+      if (response.ok) {
+        const updated = await response.json();
+        if (!isCurrentLoadingAction(action)) return;
+        if (!updated || updated.order_id !== action.orderId) {
+          throw new Error('invalid loading response');
+        }
+        setDetailState((previous) => (
+          previous && previous.orderId === action.orderId
+            ? { ...previous, loading: false, error: '', data: updated }
+            : previous
+        ));
+        setReloadTick((value) => value + 1);
+        invalidateLoadingAction();
+        return;
+      }
+      const failureData = await readResponseData(response);
+      if (!isCurrentLoadingAction(action)) return;
+      const message = outboundFailureMessage(
+        failureData,
+        t('shipyardPrewarehouse.outbound.loadDialog.errors.failed'),
+      );
+      patchLoadingAction(action, {
+        busy: true,
+        error: message,
+        requestKey: '',
+        payloadLocked: false,
+      });
+      setReloadTick((value) => value + 1);
+      await refreshDetailAfterAction(action.orderId, action.generation);
+      if (!isCurrentLoadingAction(action)) return;
+      patchLoadingAction(action, {
+        busy: false,
+        error: message,
+        requestKey: '',
+        payloadLocked: false,
+      });
+    } catch {
+      if (!isCurrentLoadingAction(action)) return;
+      setReloadTick((value) => value + 1);
+      await refreshDetailAfterAction(action.orderId, action.generation);
+      if (!isCurrentLoadingAction(action)) return;
+      patchLoadingAction(action, {
+        busy: false,
+        error: t('shipyardPrewarehouse.outbound.loadDialog.errors.networkUnknown'),
+        payloadLocked: true,
+      });
+    } finally {
+      loadingActionBusyRef.current = false;
+    }
+  }
+
+  async function submitUnloadAction(event) {
+    event.preventDefault();
+    if (!loadingAction || loadingActionBusyRef.current) return;
+    const action = loadingAction;
+    if (!isCurrentLoadingAction(action) || action.kind !== 'unload') return;
+    if (!canWrite || loadingStatusOf(detailState?.data) !== 'LOADED') return;
+    const reason = String(action.value || '').trim();
+    if (!reason) {
+      patchLoadingAction(action, {
+        error: t('shipyardPrewarehouse.outbound.unloadDialog.errors.reasonRequired'),
+      });
+      return;
+    }
+    if (reason.length > 500) {
+      patchLoadingAction(action, {
+        error: t('shipyardPrewarehouse.outbound.unloadDialog.errors.reasonTooLong'),
+      });
+      return;
+    }
+
+    loadingActionBusyRef.current = true;
+    patchLoadingAction(action, { busy: true, error: '' });
+    try {
+      const response = await api.post(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(action.orderId)}/unload`,
+        { reason },
+      );
+      if (!isCurrentLoadingAction(action)) return;
+      if (response.ok) {
+        const updated = await response.json();
+        if (!isCurrentLoadingAction(action)) return;
+        if (!updated || updated.order_id !== action.orderId) {
+          throw new Error('invalid unload response');
+        }
+        setDetailState((previous) => (
+          previous && previous.orderId === action.orderId
+            ? { ...previous, loading: false, error: '', data: updated }
+            : previous
+        ));
+        setReloadTick((value) => value + 1);
+        invalidateLoadingAction();
+        return;
+      }
+      const failureData = await readResponseData(response);
+      if (!isCurrentLoadingAction(action)) return;
+      const message = outboundFailureMessage(
+        failureData,
+        t('shipyardPrewarehouse.outbound.unloadDialog.errors.failed'),
+      );
+      patchLoadingAction(action, { busy: true, error: message });
+      setReloadTick((value) => value + 1);
+      await refreshDetailAfterAction(action.orderId, action.generation);
+      if (!isCurrentLoadingAction(action)) return;
+      patchLoadingAction(action, { busy: false, error: message });
+    } catch {
+      if (!isCurrentLoadingAction(action)) return;
+      setReloadTick((value) => value + 1);
+      await refreshDetailAfterAction(action.orderId, action.generation);
+      if (!isCurrentLoadingAction(action)) return;
+      patchLoadingAction(action, {
+        busy: false,
+        error: t('shipyardPrewarehouse.outbound.unloadDialog.errors.networkUnknown'),
+      });
+    } finally {
+      loadingActionBusyRef.current = false;
     }
   }
 
@@ -930,6 +1380,11 @@ function OutboundContent({ warehouseId }) {
       render: (row) => <StatusBadge status={row.status} t={t} />,
     },
     {
+      key: 'loading_status',
+      label: t('shipyardPrewarehouse.outbound.list.columns.loadingStatus'),
+      render: (row) => <LoadingStatusBadge status={loadingStatusOf(row)} t={t} />,
+    },
+    {
       key: 'requested_quantity_total',
       label: t('shipyardPrewarehouse.outbound.list.columns.requestedTotal'),
       mono: true,
@@ -983,6 +1438,16 @@ function OutboundContent({ warehouseId }) {
       ? t('shipyardPrewarehouse.outbound.list.emptyFiltered')
       : t('shipyardPrewarehouse.outbound.list.empty'));
   const visibleDetail = detailState;
+  const actionDetail = (
+    loadingAction
+    && visibleDetail?.data
+    && visibleDetail.orderId === loadingAction.orderId
+  ) ? visibleDetail.data : null;
+  const actionStillAvailable = Boolean(loadingAction && (
+    loadingAction.kind === 'load'
+      ? isLoadableOutbound(actionDetail)
+      : loadingStatusOf(actionDetail) === 'LOADED'
+  ));
 
   return (
     <div
@@ -1150,13 +1615,132 @@ function OutboundContent({ warehouseId }) {
               <OutboundDetailContent
                 detail={visibleDetail.data}
                 candidateState={candidateState}
+                canWrite={canWrite}
                 onShowCandidates={(lineId) => {
                   if (lineId) loadCandidates(visibleDetail.orderId, lineId);
                 }}
+                onOpenLoad={() => openLoadingAction('load')}
+                onOpenUnload={() => openLoadingAction('unload')}
                 t={t}
               />
             )}
           </div>
+        </Modal>
+      )}
+
+      {loadingAction && (
+        <Modal
+          title={t(loadingAction.kind === 'load'
+            ? 'shipyardPrewarehouse.outbound.loadDialog.title'
+            : 'shipyardPrewarehouse.outbound.unloadDialog.title')}
+          onClose={closeLoadingActionDialog}
+          disableClose={loadingAction.busy}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={closeLoadingActionDialog}
+                disabled={loadingAction.busy}
+              >
+                {t('common.cancel')}
+              </button>
+              {actionStillAvailable && (
+                <button
+                  type="submit"
+                  form="prewarehouse-outbound-loading-action-form"
+                  className="btn btn-primary"
+                  data-testid="prewarehouse-outbound-loading-action-submit"
+                  disabled={loadingAction.busy}
+                >
+                  {loadingAction.busy
+                    ? t(loadingAction.kind === 'load'
+                      ? 'shipyardPrewarehouse.outbound.loadDialog.submitting'
+                      : 'shipyardPrewarehouse.outbound.unloadDialog.submitting')
+                    : t(loadingAction.kind === 'load'
+                      ? 'shipyardPrewarehouse.outbound.loadDialog.submit'
+                      : 'shipyardPrewarehouse.outbound.unloadDialog.submit')}
+                </button>
+              )}
+            </>
+          )}
+        >
+          <form
+            id="prewarehouse-outbound-loading-action-form"
+            className="prewarehouse-outbound-action-form"
+            onSubmit={loadingAction.kind === 'load' ? submitLoadingAction : submitUnloadAction}
+          >
+            <p className="settings-note">
+              {t(loadingAction.kind === 'load'
+                ? 'shipyardPrewarehouse.outbound.loadDialog.target'
+                : 'shipyardPrewarehouse.outbound.unloadDialog.target', {
+                orderId: loadingAction.orderId,
+              })}
+            </p>
+            <p className="prewarehouse-outbound-action-note">
+              {t(loadingAction.kind === 'load'
+                ? 'shipyardPrewarehouse.outbound.loadDialog.note'
+                : 'shipyardPrewarehouse.outbound.unloadDialog.note')}
+            </p>
+            {loadingAction.error && (
+              <div
+                className="shipyard-notice shipyard-notice-error"
+                role="alert"
+                data-testid="prewarehouse-outbound-loading-action-error"
+              >
+                <span>{loadingAction.error}</span>
+              </div>
+            )}
+            {loadingAction.kind === 'load'
+              && loadingAction.payloadLocked
+              && actionStillAvailable && (
+              <p
+                className="settings-note"
+                role="status"
+                data-testid="prewarehouse-outbound-loading-retry-lock"
+              >
+                {t('shipyardPrewarehouse.outbound.loadDialog.retryLock')}
+              </p>
+            )}
+            {loadingAction.error && !actionStillAvailable && (
+              <p
+                className="settings-note"
+                role="status"
+                data-testid="prewarehouse-outbound-loading-state-changed"
+              >
+                {t('shipyardPrewarehouse.outbound.loadingInfo.stale')}
+              </p>
+            )}
+            <div className="form-group">
+              <label htmlFor="prewarehouse-outbound-loading-action-input">
+                {t(loadingAction.kind === 'load'
+                  ? 'shipyardPrewarehouse.outbound.loadDialog.notesLabel'
+                  : 'shipyardPrewarehouse.outbound.unloadDialog.reasonLabel')}
+              </label>
+              <textarea
+                id="prewarehouse-outbound-loading-action-input"
+                className="form-input prewarehouse-outbound-action-input"
+                rows={3}
+                maxLength={500}
+                value={loadingAction.value}
+                disabled={loadingAction.busy || loadingAction.payloadLocked}
+                aria-invalid={loadingAction.error ? 'true' : undefined}
+                placeholder={t(loadingAction.kind === 'load'
+                  ? 'shipyardPrewarehouse.outbound.loadDialog.notesPlaceholder'
+                  : 'shipyardPrewarehouse.outbound.unloadDialog.reasonPlaceholder')}
+                onChange={(event) => updateLoadingActionValue(event.target.value)}
+              />
+              <span
+                className="settings-note"
+                data-testid="prewarehouse-outbound-loading-action-count"
+              >
+                {t('shipyardPrewarehouse.outbound.actionCharCount', {
+                  count: loadingAction.value.length,
+                  max: 500,
+                })}
+              </span>
+            </div>
+          </form>
         </Modal>
       )}
 

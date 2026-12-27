@@ -2937,7 +2937,7 @@
       "title": "Pre-warehouse outbound",
       "list": {
         "title": "Outbound orders",
-        "note": "Only manual outbound orders in this warehouse are shown. The admin view is read-only; on-site confirmation and photo upload happen in the mini program.",
+        "note": "Only outbound orders in this warehouse are shown. Outbound confirmation and photo upload happen in the mini program; admins can view orders and load or unload a whole order here.",
         "loading": "Loading outbound orders…",
         "loadError": "Could not load outbound orders → click Retry to try again.",
         "empty": "No outbound orders in this warehouse.",
@@ -2946,6 +2946,7 @@
           "orderId": "Outbound order no.",
           "sourceDocumentNo": "Source document no.",
           "status": "Outbound status",
+          "loadingStatus": "Loading status",
           "requestedTotal": "Requested total",
           "fulfilledTotal": "Outbound total",
           "remainingTotal": "Remaining total",
@@ -2963,6 +2964,10 @@
         "PARTIAL": "Partially outbound",
         "COMPLETED": "Outbound complete"
       },
+      "loadingStatuses": {
+        "NOT_LOADED": "Not loaded",
+        "LOADED": "Loaded"
+      },
       "modes": {
         "PALLET": "Whole pallet outbound",
         "SPEC": "Specification outbound"
@@ -2974,6 +2979,63 @@
       },
       "emptyValue": "—",
       "emptySpec": "Specification not filled",
+      "actionCharCount": "{{count}}/{{max}}",
+      "loadingInfo": {
+        "title": "Current loading confirmation",
+        "empty": "Not loaded yet.",
+        "fields": {
+          "loadedBy": "Loaded by",
+          "loadedAt": "Loaded at",
+          "notes": "Notes"
+        },
+        "actions": {
+          "load": "Confirm loading",
+          "unload": "Unload order"
+        },
+        "historyTitle": "Loading history ({{count}})",
+        "historyEmpty": "No loading history.",
+        "stale": "The server state has changed. Close this window to see the latest outbound order.",
+        "history": {
+          "itemHeading": "Loading record {{index}}",
+          "live": "Currently active",
+          "voided": "Voided",
+          "fields": {
+            "voidedBy": "Voided by",
+            "voidedAt": "Voided at",
+            "voidReason": "Void reason"
+          }
+        }
+      },
+      "loadDialog": {
+        "title": "Confirm whole-order loading",
+        "target": "Outbound order no.: {{orderId}}",
+        "note": "All confirmed outbound quantities on this order are loaded at once. Stock is not changed and lines are not split.",
+        "notesLabel": "Loading notes (optional)",
+        "notesPlaceholder": "Add loading notes, up to 500 characters.",
+        "retryLock": "The loading result is not yet confirmed. This request ID and its notes have been kept; retry with the same content.",
+        "submit": "Confirm loading",
+        "submitting": "Loading…",
+        "errors": {
+          "notesTooLong": "Loading notes may contain at most 500 characters.",
+          "failed": "Could not load the order. Please try again later.",
+          "networkUnknown": "Network error: the loading result is unknown. This request ID and its notes have been kept; retry with the same content."
+        }
+      },
+      "unloadDialog": {
+        "title": "Unload order",
+        "target": "Outbound order no.: {{orderId}}",
+        "note": "Unloading only voids the current loading confirmation and keeps history. Stock is not returned.",
+        "reasonLabel": "Void reason (required)",
+        "reasonPlaceholder": "Enter the void reason, up to 500 characters.",
+        "submit": "Confirm unload",
+        "submitting": "Unloading…",
+        "errors": {
+          "reasonRequired": "Enter a void reason; it cannot be empty or only whitespace.",
+          "reasonTooLong": "The void reason may contain at most 500 characters.",
+          "failed": "Could not unload the order. Please try again later.",
+          "networkUnknown": "Network error: the unload result is unknown. Details were fetched again; review them before retrying."
+        }
+      },
       "create": {
         "button": "New outbound order",
         "title": "New manual outbound order",
@@ -3006,6 +3068,7 @@
           "orderId": "Outbound order no.",
           "sourceDocumentNo": "Source document no.",
           "orderStatus": "Outbound status",
+          "loadingStatus": "Loading status",
           "requestedTotal": "Requested total",
           "fulfilledTotal": "Outbound total",
           "remainingTotal": "Remaining total",

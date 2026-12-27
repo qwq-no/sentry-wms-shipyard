@@ -2808,7 +2808,8 @@ a {
 }
 
 .prewarehouse-stock-status,
-.prewarehouse-outbound-status {
+.prewarehouse-outbound-status,
+.prewarehouse-outbound-loading-status {
   display: inline-flex;
   align-items: center;
   width: fit-content;
@@ -2835,6 +2836,11 @@ a {
   color: var(--warning);
 }
 
+.prewarehouse-outbound-loading-status.is-loaded {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
 .prewarehouse-outbound-filter {
   display: flex;
   flex-wrap: wrap;
@@ -2858,7 +2864,7 @@ a {
 }
 
 .prewarehouse-outbound-list .data-table {
-  min-width: 1380px;
+  min-width: 1480px;
 }
 
 .prewarehouse-outbound-created {
@@ -2970,6 +2976,97 @@ a {
   color: var(--text-secondary);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.prewarehouse-outbound-loading-head,
+.prewarehouse-outbound-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.prewarehouse-outbound-loading-head h3 {
+  margin: 0;
+}
+
+.prewarehouse-outbound-loading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prewarehouse-outbound-history-item {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.prewarehouse-outbound-history-item:last-child {
+  margin-bottom: 0;
+}
+
+.prewarehouse-outbound-history-item.is-live {
+  border-left-color: var(--success);
+}
+
+.prewarehouse-outbound-history-item.is-voided {
+  border-left-color: var(--danger);
+  background: var(--surface);
+}
+
+.prewarehouse-outbound-history-head {
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.prewarehouse-outbound-history-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.prewarehouse-outbound-history-state.is-live {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.prewarehouse-outbound-history-state.is-voided {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.prewarehouse-outbound-action-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prewarehouse-outbound-action-form .form-group {
+  margin-bottom: 0;
+}
+
+.prewarehouse-outbound-action-note {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.prewarehouse-outbound-action-input {
+  min-height: 84px;
+  resize: vertical;
 }
 
 .prewarehouse-outbound-create-form .form-group {

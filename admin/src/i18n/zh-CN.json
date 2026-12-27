@@ -2937,7 +2937,7 @@
       "title": "前置仓出库",
       "list": {
         "title": "出库单",
-        "note": "仅显示当前仓库的手工出库单；管理端只读查看，现场确认与照片上传由小程序完成。",
+        "note": "仅显示当前仓库的出库单；出库确认与照片上传由小程序完成，管理端可查看并整单装车/撤销装车。",
         "loading": "正在加载出库单…",
         "loadError": "出库单加载失败 → 请点击「重试」再试。",
         "empty": "当前仓库暂无出库单。",
@@ -2946,6 +2946,7 @@
           "orderId": "出库单号",
           "sourceDocumentNo": "来源单据号",
           "status": "出库状态",
+          "loadingStatus": "装车状态",
           "requestedTotal": "需求合计",
           "fulfilledTotal": "已出合计",
           "remainingTotal": "剩余合计",
@@ -2963,6 +2964,10 @@
         "PARTIAL": "部分出库",
         "COMPLETED": "已出库"
       },
+      "loadingStatuses": {
+        "NOT_LOADED": "未装车",
+        "LOADED": "已装车"
+      },
       "modes": {
         "PALLET": "整托出库",
         "SPEC": "按规格出库"
@@ -2974,6 +2979,63 @@
       },
       "emptyValue": "—",
       "emptySpec": "未填规格",
+      "actionCharCount": "{{count}}/{{max}}",
+      "loadingInfo": {
+        "title": "当前装车确认",
+        "empty": "尚未装车。",
+        "fields": {
+          "loadedBy": "装车人",
+          "loadedAt": "装车时间",
+          "notes": "备注"
+        },
+        "actions": {
+          "load": "确认装车",
+          "unload": "撤销装车"
+        },
+        "historyTitle": "装载历史（{{count}}）",
+        "historyEmpty": "暂无装载历史。",
+        "stale": "服务端状态已更新，请关闭此窗口查看最新出库单。",
+        "history": {
+          "itemHeading": "装车记录 {{index}}",
+          "live": "当前有效",
+          "voided": "已作废",
+          "fields": {
+            "voidedBy": "作废人",
+            "voidedAt": "作废时间",
+            "voidReason": "作废原因"
+          }
+        }
+      },
+      "loadDialog": {
+        "title": "确认整单装车",
+        "target": "出库单号：{{orderId}}",
+        "note": "整单全部已确认出库量一次装车，不改库存/不拆行。",
+        "notesLabel": "装车备注（可选）",
+        "notesPlaceholder": "可填写装车备注，最多 500 个字符。",
+        "retryLock": "装车结果尚未确认；已保留本次请求编号和备注，请用相同内容重试。",
+        "submit": "确认装车",
+        "submitting": "正在装车…",
+        "errors": {
+          "notesTooLong": "装车备注最多 500 个字符。",
+          "failed": "装车失败，请稍后重试。",
+          "networkUnknown": "网络异常，装车结果未知 → 已保留本次请求编号和备注，请用相同内容重试。"
+        }
+      },
+      "unloadDialog": {
+        "title": "撤销装车",
+        "target": "出库单号：{{orderId}}",
+        "note": "撤销只作废当前装车确认并保留历史，不退库存。",
+        "reasonLabel": "作废原因（必填）",
+        "reasonPlaceholder": "请填写作废原因，最多 500 个字符。",
+        "submit": "确认撤销装车",
+        "submitting": "正在撤销装车…",
+        "errors": {
+          "reasonRequired": "请填写作废原因，不能为空或纯空白。",
+          "reasonTooLong": "作废原因最多 500 个字符。",
+          "failed": "撤销装车失败，请稍后重试。",
+          "networkUnknown": "网络异常，撤销装车结果未知 → 已重新获取详情，请确认后重试。"
+        }
+      },
       "create": {
         "button": "新建出库单",
         "title": "新建手工出库单",
@@ -3006,6 +3068,7 @@
           "orderId": "出库单号",
           "sourceDocumentNo": "来源单据号",
           "orderStatus": "出库状态",
+          "loadingStatus": "装车状态",
           "requestedTotal": "需求合计",
           "fulfilledTotal": "已出合计",
           "remainingTotal": "剩余合计",
