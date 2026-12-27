@@ -7,11 +7,13 @@ import {
   visibleNavGroups,
 } from '../navigation.js';
 
-const PREWAREHOUSE_PATHS = [
+const INBOUND_PATHS = [
   '/shipyard-prewarehouse',
   '/shipyard-prewarehouse/locations',
   '/shipyard-prewarehouse/counting',
 ];
+const OUTBOUND_PATH = '/shipyard-prewarehouse/outbound';
+const PREWAREHOUSE_PATHS = [...INBOUND_PATHS, OUTBOUND_PATH];
 const RETIRED_PATHS = [
   '/shipyard-inventory',
   '/shipyard-inbound',
@@ -41,8 +43,8 @@ const MANAGER = {
   ],
 };
 
-describe('F158 管理端导航与新默认落点', () => {
-  it('NAV 只保留新前置仓三页、仓库数据、用户与审计', () => {
+describe('F171 管理端导航与新默认落点', () => {
+  it('NAV 只保留新前置仓四页、仓库数据、用户与审计', () => {
     expect(NAV.map((group) => group.labelKey)).toEqual([
       'nav.group.inbound',
       'nav.group.warehouse',
@@ -66,18 +68,24 @@ describe('F158 管理端导航与新默认落点', () => {
     expect(allPaths(MANAGER)).not.toContain('/data');
   });
 
-  it('inbound 用户可见并可直达新三页，VIEWER 仍受其原有权限约束', () => {
+  it('入库三页仍归 inbound；前置仓出库只由 shipyard-outbound 授权', () => {
     const receiver = { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] };
     const viewer = {
       role: 'VIEWER',
       allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'],
     };
-    for (const path of PREWAREHOUSE_PATHS) {
+    for (const path of INBOUND_PATHS) {
       expect(allPaths(receiver)).toContain(path);
       expect(canAccessPath(receiver, path)).toBe(true);
       expect(allPaths(viewer)).toContain(path);
       expect(canAccessPath(viewer, path)).toBe(true);
       expect(canAccessPath(MANAGER, path)).toBe(true);
+    }
+    expect(allPaths(receiver)).not.toContain(OUTBOUND_PATH);
+    expect(canAccessPath(receiver, OUTBOUND_PATH)).toBe(false);
+    for (const user of [viewer, MANAGER]) {
+      expect(allPaths(user)).toContain(OUTBOUND_PATH);
+      expect(canAccessPath(user, OUTBOUND_PATH)).toBe(true);
     }
     expect(getLandingPath(receiver)).toBe('/shipyard-prewarehouse');
     expect(getLandingPath(viewer)).toBe('/shipyard-prewarehouse');
@@ -86,24 +94,24 @@ describe('F158 管理端导航与新默认落点', () => {
     expect(allPaths(viewer)).not.toContain('/data');
   });
 
-  it('没有 inbound 的 OUTBOUND 不被带进新前置仓，旧 pageKey 残留也不落入空白页', () => {
+  it('OUTBOUND 只凭 shipyard-outbound 进入前置仓出库，不被带进入库三页', () => {
     const outbound = {
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
     };
-    expect(getLandingPath(outbound)).toBeNull();
-    expect(allPaths(outbound)).toEqual([]);
-    for (const path of PREWAREHOUSE_PATHS) {
+    expect(getLandingPath(outbound)).toBe(OUTBOUND_PATH);
+    expect(allPaths(outbound)).toEqual([OUTBOUND_PATH]);
+    for (const path of INBOUND_PATHS) {
       expect(canAccessPath(outbound, path)).toBe(false);
     }
+    expect(canAccessPath(outbound, OUTBOUND_PATH)).toBe(true);
 
-    // Old keys alone (or with unrelated hidden-WMS keys) no longer select a
-    // blank deleted route. DefaultLanding renders the explicit no-pages copy.
+    // Retired keys alone (or with unrelated hidden-WMS keys) no longer select
+    // a blank deleted route. DefaultLanding renders the explicit no-pages copy.
     for (const allowed_pages of [
       ['dashboard', 'inventory'],
-      ['shipyard-outbound'],
       ['shipyard-settings'],
-      ['shipyard-outbound', 'shipyard-settings', 'inventory', 'dashboard'],
+      ['shipyard-settings', 'inventory', 'dashboard'],
     ]) {
       expect(getLandingPath({ role: 'USER', allowed_pages })).toBeNull();
     }
@@ -111,10 +119,20 @@ describe('F158 管理端导航与新默认落点', () => {
       .toBe('/shipyard-prewarehouse');
   });
 
-  it('按新任务书顺序：前置仓到货、在库、清点、仓库、用户、审计', () => {
+  it('按新任务书顺序：前置仓到货、在库、清点、出库、仓库、用户、审计', () => {
     const base = { role: 'USER' };
-    expect(getLandingPath({ ...base, allowed_pages: ['audit-log', 'inbound', 'users'] }))
+    expect(getLandingPath({
+      ...base,
+      allowed_pages: ['audit-log', 'inbound', 'users', 'shipyard-outbound'],
+    }))
       .toBe('/shipyard-prewarehouse');
+    expect(getLandingPath({
+      ...base,
+      allowed_pages: ['audit-log', 'users', 'shipyard-outbound'],
+    })).toBe(OUTBOUND_PATH);
+    for (const path of INBOUND_PATHS) {
+      expect(canAccessPath({ ...base, allowed_pages: ['shipyard-outbound'] }, path)).toBe(false);
+    }
     expect(getLandingPath({ ...base, allowed_pages: ['audit-log', 'users'] }))
       .toBe('/users');
     expect(getLandingPath({ ...base, allowed_pages: ['audit-log'] }))

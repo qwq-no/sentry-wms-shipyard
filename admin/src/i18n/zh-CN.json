@@ -68,7 +68,8 @@
     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
     "shipyard-prewarehouse": "前置仓到货",
     "shipyard-prewarehouse-locations": "在库状态",
-    "shipyard-prewarehouse-counting": "前置仓清点"
+    "shipyard-prewarehouse-counting": "前置仓清点",
+    "shipyard-prewarehouse-outbound": "前置仓出库"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -128,7 +129,8 @@
     "transferOrders": "无法加载调拨单。",
     "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
     "shipyardPrewarehouseLocations": "无法加载在库状态 → 刷新页面重试。",
-    "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。"
+    "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。",
+    "shipyardPrewarehouseOutbound": "无法加载前置仓出库 → 刷新页面重试。"
   },
   "inventory": {
     "title": "库存",
@@ -2527,6 +2529,11 @@
     "locations": {
       "title": "在库状态",
       "unrecordedLocation": "未记录库位",
+      "stockStatuses": {
+        "IN_STOCK": "在库",
+        "PARTIAL_OUT": "部分物资已出",
+        "OUTBOUND": "已出库"
+      },
       "filters": {
         "title": "筛选",
         "note": "关键词、送货单号、来源清单与是否有托盘共同筛选在库对象；实际库位可在下方卡片或候选项多选。",
@@ -2579,6 +2586,11 @@
       "itemNames": "物资摘要",
       "itemCount": "来源行数",
       "actualTotal": "实收数量合计",
+      "outboundTotal": "已出数量合计",
+      "remainingTotal": "剩余数量合计",
+      "stockRatio": "剩余/实收",
+      "stockStatus": "库存状态",
+      "stockBreakdown": "实收 {{actual}} · 已出 {{outbound}} · 剩余 {{remaining}}",
       "identity": "对象标识",
       "objectType": "对象类型",
       "specifications": "规格（数量 / 摘要）",
@@ -2620,6 +2632,10 @@
       "actualQuantity": "实收数量",
       "outboundQuantity": "已出数量",
       "remainingQuantity": "剩余数量",
+      "outboundTotal": "已出数量合计",
+      "remainingTotal": "剩余数量合计",
+      "stockRatio": "剩余/实收",
+      "stockStatus": "库存状态",
       "eventId": "事件号",
       "entryMode": "登记方式",
       "deliveryNoteNo": "送货单号",
@@ -2914,6 +2930,151 @@
             "outcome": "齐套结果"
           },
           "linesEmpty": "暂无清单明细行。"
+        }
+      }
+    },
+    "outbound": {
+      "title": "前置仓出库",
+      "list": {
+        "title": "出库单",
+        "note": "仅显示当前仓库的手工出库单；管理端只读查看，现场确认与照片上传由小程序完成。",
+        "loading": "正在加载出库单…",
+        "loadError": "出库单加载失败 → 请点击「重试」再试。",
+        "empty": "当前仓库暂无出库单。",
+        "emptyFiltered": "当前筛选下没有出库单。",
+        "columns": {
+          "orderId": "出库单号",
+          "sourceDocumentNo": "来源单据号",
+          "status": "出库状态",
+          "requestedTotal": "需求合计",
+          "fulfilledTotal": "已出合计",
+          "remainingTotal": "剩余合计",
+          "createdByAt": "创建人 / 时间",
+          "action": "操作"
+        },
+        "viewDetail": "查看详情"
+      },
+      "filters": {
+        "status": "按出库状态筛选",
+        "all": "全部状态"
+      },
+      "statuses": {
+        "PENDING": "待出库",
+        "PARTIAL": "部分出库",
+        "COMPLETED": "已出库"
+      },
+      "modes": {
+        "PALLET": "整托出库",
+        "SPEC": "按规格出库"
+      },
+      "objectTypes": {
+        "PALLET": "托盘",
+        "DRAWING": "图号",
+        "MANUAL": "物资"
+      },
+      "emptyValue": "—",
+      "emptySpec": "未填规格",
+      "create": {
+        "button": "新建出库单",
+        "title": "新建手工出库单",
+        "note": "每行至少填写船号和需求数量；托盘号、物资规格可为空。",
+        "sourceDocumentNo": "来源单据号（可选）",
+        "lineTitle": "第 {{index}} 行",
+        "shipNo": "船号",
+        "palletNo": "托盘号（可选）",
+        "materialSpec": "物资规格（可选）",
+        "requestedQuantity": "需求数量",
+        "requestedHint": "大于 0，最多 4 位小数",
+        "addLine": "添加一行",
+        "removeLine": "移除第 {{index}} 行",
+        "submit": "创建出库单",
+        "submitting": "正在创建…",
+        "errors": {
+          "linesRequired": "至少保留一行出库行。",
+          "shipNoRequired": "第 {{line}} 行：请填写船号。",
+          "quantityInvalid": "第 {{line}} 行：需求数量必须是大于 0 且最多 4 位小数的数字。",
+          "submitFailed": "出库单创建失败 → 请检查输入后重试。",
+          "field": "字段：{{field}}"
+        }
+      },
+      "detail": {
+        "title": "出库单详情",
+        "loading": "正在加载出库单详情…",
+        "loadError": "出库单详情加载失败 → 请点击「重试」再试。",
+        "summaryTitle": "出库单概况",
+        "fields": {
+          "orderId": "出库单号",
+          "sourceDocumentNo": "来源单据号",
+          "orderStatus": "出库状态",
+          "requestedTotal": "需求合计",
+          "fulfilledTotal": "已出合计",
+          "remainingTotal": "剩余合计",
+          "createdBy": "创建人",
+          "createdAt": "创建时间",
+          "shipNo": "船号",
+          "palletNo": "原托盘号",
+          "materialSpec": "原物资规格",
+          "requestedQuantity": "需求数量",
+          "fulfilledQuantity": "已出数量",
+          "remainingQuantity": "剩余数量",
+          "status": "行状态"
+        },
+        "linesTitle": "出库行（{{count}}）",
+        "linesEmpty": "该出库单没有出库行。",
+        "lineHeading": "第 {{index}} 行",
+        "candidates": {
+          "show": "查看候选",
+          "loading": "正在加载候选…",
+          "loadError": "候选加载失败 → 请点击「重试」再试。",
+          "empty": "无可用库存/候选",
+          "title": "候选预览（只读）",
+          "palletNote": "整托出库候选：以下为该托盘各规格当前数量，仅作只读预览；实际出库须由现场在小程序选择并确认。",
+          "specNote": "按规格候选：以下库存仅作只读预览，须由现场在小程序选择并确认；本页不勾选、不提交确认。",
+          "availableTotal": "可出合计",
+          "palletSpecsTitle": "整托规格（{{count}}）",
+          "specCandidatesTitle": "候选对象（{{count}}）",
+          "columns": {
+            "objectType": "对象类型",
+            "object": "对象标识",
+            "materialSpec": "物资规格",
+            "actual": "实收",
+            "outbound": "已出",
+            "remaining": "剩余",
+            "stockRatio": "剩余/实收",
+            "stockStatus": "库存状态"
+          }
+        },
+        "confirmationsTitle": "确认记录（{{count}}）",
+        "confirmationsEmpty": "暂无确认记录。",
+        "confirmationHeading": "确认记录 {{index}}",
+        "confirmationFields": {
+          "mode": "确认模式",
+          "createdBy": "操作人",
+          "createdAt": "操作时间"
+        },
+        "allocationsTitle": "对象×规格分配",
+        "allocationsEmpty": "该确认记录没有分配明细。",
+        "allocationFields": {
+          "objectType": "对象类型",
+          "object": "对象标识",
+          "materialSpec": "物资规格",
+          "quantity": "出库数量"
+        },
+        "photosLabel": "照片名：{{names}}",
+        "photosEmpty": "无照片名。"
+      },
+      "photos": {
+        "title": "出库原图（{{count}}）",
+        "empty": "暂无出库原图",
+        "view": "查看原图",
+        "viewAria": "查看出库原图 {{fileName}}",
+        "modalTitle": "出库原图 · {{fileName}}",
+        "loading": "正在加载原图…",
+        "imageAlt": "出库原图 {{fileName}}",
+        "errors": {
+          "forbidden": "当前账号无权查看这张出库原图 → 请联系管理员。",
+          "notFound": "出库原图不存在或已删除 → 请刷新后重试。",
+          "loadError": "原图加载失败 → 请点击「重试」再试。"
         }
       }
     },

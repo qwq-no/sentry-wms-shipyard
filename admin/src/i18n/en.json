@@ -68,7 +68,8 @@
     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
     "shipyard-prewarehouse": "Pre-warehouse Arrivals",
     "shipyard-prewarehouse-locations": "In-stock status",
-    "shipyard-prewarehouse-counting": "Pre-warehouse counting"
+    "shipyard-prewarehouse-counting": "Pre-warehouse counting",
+    "shipyard-prewarehouse-outbound": "Pre-warehouse outbound"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -128,7 +129,8 @@
     "transferOrders": "Could not load transfer orders.",
     "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
     "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page.",
-    "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page."
+    "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page.",
+    "shipyardPrewarehouseOutbound": "Could not load pre-warehouse outbound → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -2527,6 +2529,11 @@
     "locations": {
       "title": "In-stock status",
       "unrecordedLocation": "Unrecorded location",
+      "stockStatuses": {
+        "IN_STOCK": "In stock",
+        "PARTIAL_OUT": "Partially shipped",
+        "OUTBOUND": "Shipped"
+      },
       "filters": {
         "title": "Filters",
         "note": "Keyword, delivery note, source import and has-pallet filter the in-stock objects; actual locations can be multi-selected on the cards or candidate buttons below.",
@@ -2579,6 +2586,11 @@
       "itemNames": "Item summary",
       "itemCount": "Source lines",
       "actualTotal": "Received quantity total",
+      "outboundTotal": "Outbound quantity total",
+      "remainingTotal": "Remaining quantity total",
+      "stockRatio": "Remaining / received",
+      "stockStatus": "Stock status",
+      "stockBreakdown": "Received {{actual}} · Outbound {{outbound}} · Remaining {{remaining}}",
       "identity": "Object identifier",
       "objectType": "Object type",
       "specifications": "Specifications (count / summary)",
@@ -2620,6 +2632,10 @@
       "actualQuantity": "Received quantity",
       "outboundQuantity": "Outbound quantity",
       "remainingQuantity": "Remaining quantity",
+      "outboundTotal": "Outbound quantity total",
+      "remainingTotal": "Remaining quantity total",
+      "stockRatio": "Remaining / received",
+      "stockStatus": "Stock status",
       "eventId": "Event ID",
       "entryMode": "Entry mode",
       "deliveryNoteNo": "Delivery note no.",
@@ -2914,6 +2930,151 @@
             "outcome": "Outcome"
           },
           "linesEmpty": "No checklist detail lines."
+        }
+      }
+    },
+    "outbound": {
+      "title": "Pre-warehouse outbound",
+      "list": {
+        "title": "Outbound orders",
+        "note": "Only manual outbound orders in this warehouse are shown. The admin view is read-only; on-site confirmation and photo upload happen in the mini program.",
+        "loading": "Loading outbound orders…",
+        "loadError": "Could not load outbound orders → click Retry to try again.",
+        "empty": "No outbound orders in this warehouse.",
+        "emptyFiltered": "No outbound orders match the current status filter.",
+        "columns": {
+          "orderId": "Outbound order no.",
+          "sourceDocumentNo": "Source document no.",
+          "status": "Outbound status",
+          "requestedTotal": "Requested total",
+          "fulfilledTotal": "Outbound total",
+          "remainingTotal": "Remaining total",
+          "createdByAt": "Created by / at",
+          "action": "Actions"
+        },
+        "viewDetail": "View details"
+      },
+      "filters": {
+        "status": "Filter by outbound status",
+        "all": "All statuses"
+      },
+      "statuses": {
+        "PENDING": "Pending outbound",
+        "PARTIAL": "Partially outbound",
+        "COMPLETED": "Outbound complete"
+      },
+      "modes": {
+        "PALLET": "Whole pallet outbound",
+        "SPEC": "Specification outbound"
+      },
+      "objectTypes": {
+        "PALLET": "Pallet",
+        "DRAWING": "Drawing",
+        "MANUAL": "Item"
+      },
+      "emptyValue": "—",
+      "emptySpec": "Specification not filled",
+      "create": {
+        "button": "New outbound order",
+        "title": "New manual outbound order",
+        "note": "Each line needs a ship no. and requested quantity; pallet no. and material specification are optional.",
+        "sourceDocumentNo": "Source document no. (optional)",
+        "lineTitle": "Line {{index}}",
+        "shipNo": "Ship no.",
+        "palletNo": "Pallet no. (optional)",
+        "materialSpec": "Material specification (optional)",
+        "requestedQuantity": "Requested quantity",
+        "requestedHint": "Greater than 0, at most 4 decimal places",
+        "addLine": "Add line",
+        "removeLine": "Remove line {{index}}",
+        "submit": "Create outbound order",
+        "submitting": "Creating…",
+        "errors": {
+          "linesRequired": "Keep at least one outbound line.",
+          "shipNoRequired": "Line {{line}}: enter a ship no.",
+          "quantityInvalid": "Line {{line}}: requested quantity must be a number greater than 0 with at most 4 decimal places.",
+          "submitFailed": "Could not create the outbound order → check the input and try again.",
+          "field": "Field: {{field}}"
+        }
+      },
+      "detail": {
+        "title": "Outbound order details",
+        "loading": "Loading outbound order details…",
+        "loadError": "Could not load outbound order details → click Retry to try again.",
+        "summaryTitle": "Outbound order summary",
+        "fields": {
+          "orderId": "Outbound order no.",
+          "sourceDocumentNo": "Source document no.",
+          "orderStatus": "Outbound status",
+          "requestedTotal": "Requested total",
+          "fulfilledTotal": "Outbound total",
+          "remainingTotal": "Remaining total",
+          "createdBy": "Created by",
+          "createdAt": "Created at",
+          "shipNo": "Ship no.",
+          "palletNo": "Original pallet no.",
+          "materialSpec": "Original material specification",
+          "requestedQuantity": "Requested quantity",
+          "fulfilledQuantity": "Outbound quantity",
+          "remainingQuantity": "Remaining quantity",
+          "status": "Line status"
+        },
+        "linesTitle": "Outbound lines ({{count}})",
+        "linesEmpty": "This outbound order has no lines.",
+        "lineHeading": "Line {{index}}",
+        "candidates": {
+          "show": "View candidates",
+          "loading": "Loading candidates…",
+          "loadError": "Could not load candidates → click Retry to try again.",
+          "empty": "No available stock/candidates",
+          "title": "Candidate preview (read-only)",
+          "palletNote": "Whole-pallet candidate: the current quantities for each specification on this pallet are shown as a read-only preview. On-site staff must select and confirm the outbound in the mini program.",
+          "specNote": "Specification candidates: this stock is a read-only preview and on-site staff must select and confirm it in the mini program. Nothing is selected or confirmed here.",
+          "availableTotal": "Available total",
+          "palletSpecsTitle": "Pallet specifications ({{count}})",
+          "specCandidatesTitle": "Candidate objects ({{count}})",
+          "columns": {
+            "objectType": "Object type",
+            "object": "Object identifier",
+            "materialSpec": "Material specification",
+            "actual": "Received",
+            "outbound": "Outbound",
+            "remaining": "Remaining",
+            "stockRatio": "Remaining / received",
+            "stockStatus": "Stock status"
+          }
+        },
+        "confirmationsTitle": "Confirmations ({{count}})",
+        "confirmationsEmpty": "No confirmations.",
+        "confirmationHeading": "Confirmation {{index}}",
+        "confirmationFields": {
+          "mode": "Confirmation mode",
+          "createdBy": "Operator",
+          "createdAt": "Operated at"
+        },
+        "allocationsTitle": "Object × specification allocations",
+        "allocationsEmpty": "This confirmation has no allocations.",
+        "allocationFields": {
+          "objectType": "Object type",
+          "object": "Object identifier",
+          "materialSpec": "Material specification",
+          "quantity": "Outbound quantity"
+        },
+        "photosLabel": "Photo names: {{names}}",
+        "photosEmpty": "No photo names."
+      },
+      "photos": {
+        "title": "Outbound originals ({{count}})",
+        "empty": "No outbound originals",
+        "view": "View original",
+        "viewAria": "View outbound original {{fileName}}",
+        "modalTitle": "Outbound original · {{fileName}}",
+        "loading": "Loading original image…",
+        "imageAlt": "Outbound original {{fileName}}",
+        "errors": {
+          "forbidden": "Your account cannot view this outbound original → contact an administrator.",
+          "notFound": "The outbound original does not exist or was removed → refresh and try again.",
+          "loadError": "Could not load the original image → click Retry to try again."
         }
       }
     },

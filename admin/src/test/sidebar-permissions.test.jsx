@@ -21,7 +21,9 @@ vi.mock('../auth.jsx', () => ({
 import { api } from '../api.js';
 import Sidebar from '../components/Sidebar.jsx';
 
-const PREWAREHOUSE_LINKS = ['前置仓到货', '在库状态', '前置仓清点'];
+const INBOUND_LINKS = ['前置仓到货', '在库状态', '前置仓清点'];
+const OUTBOUND_LINK = '前置仓出库';
+const PREWAREHOUSE_LINKS = [...INBOUND_LINKS, OUTBOUND_LINK];
 
 // F158: only the new pre-warehouse workflow, warehouse data, users and audit
 // are rendered. Old ticket-page labels must never come back.
@@ -116,7 +118,7 @@ beforeEach(() => {
 });
 
 describe('侧栏页面权限过滤（F158 白名单）', () => {
-  it('ADMIN 可见新三页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见', async () => {
+  it('ADMIN 可见前置仓四页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见', async () => {
     renderSidebar({ role: 'ADMIN' });
     await waitForSidebar();
 
@@ -124,7 +126,7 @@ describe('侧栏页面权限过滤（F158 白名单）', () => {
     expectHidden(HIDDEN_LINKS);
   });
 
-  it('manager 的旧权限键残留仍只显示新三页与审计日志，不显示用户/基础数据或旧票货', async () => {
+  it('manager 凭 inbound 与 shipyard-outbound 见前置仓四页及审计，不见用户/基础数据或旧票货', async () => {
     renderSidebar({
       role: 'SHIPYARD_MANAGER',
       allowed_pages: [
@@ -142,31 +144,35 @@ describe('侧栏页面权限过滤（F158 白名单）', () => {
     expectHidden(['用户', '基础数据', ...HIDDEN_LINKS]);
   });
 
-  it('receiver 的 inbound 权限可见新三页：无审计、用户与基础数据', async () => {
+  it('receiver 的 inbound 权限只见入库三页：无出库、审计、用户与基础数据', async () => {
     renderSidebar({
       role: 'RECEIVER',
       allowed_pages: ['dashboard', 'inbound'],
     });
     await waitForSidebar();
 
-    expectVisible(PREWAREHOUSE_LINKS);
+    expectVisible(INBOUND_LINKS);
     expectHidden([
-      ...WHITELIST_LINKS.filter((name) => !PREWAREHOUSE_LINKS.includes(name)),
+      ...WHITELIST_LINKS.filter((name) => !INBOUND_LINKS.includes(name)),
       ...HIDDEN_LINKS,
     ]);
   });
 
-  it('outbound 只有旧权限键：不显示新前置仓、旧票货或任何其他入口', async () => {
+  it('outbound 只有 shipyard-outbound：只显示前置仓出库，不显示入库三页或旧票货', async () => {
     renderSidebar({
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
     });
     await waitForSidebar();
 
-    expectHidden([...WHITELIST_LINKS, ...HIDDEN_LINKS]);
+    expectVisible([OUTBOUND_LINK]);
+    expectHidden([
+      ...WHITELIST_LINKS.filter((name) => name !== OUTBOUND_LINK),
+      ...HIDDEN_LINKS,
+    ]);
   });
 
-  it('viewer 有 inbound 时可见新三页与审计日志，其余入口不可见', async () => {
+  it('viewer 有 inbound 与 shipyard-outbound 时可见前置仓四页与审计日志，其余入口不可见', async () => {
     renderSidebar({
       role: 'VIEWER',
       allowed_pages: [

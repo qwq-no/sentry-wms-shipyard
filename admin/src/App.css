@@ -2757,6 +2757,297 @@ a {
   min-width: 1280px;
 }
 
+/* ── Remaining/received stock and outbound orders (F171) ──────────────── */
+
+.prewarehouse-instock-list .data-table {
+  min-width: 1860px;
+}
+
+.prewarehouse-instock-spec-summaries {
+  min-width: 330px;
+}
+
+.prewarehouse-instock-spec-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.prewarehouse-instock-spec-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 5px 7px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.prewarehouse-instock-spec-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-instock-spec-ratio {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.prewarehouse-instock-spec-breakdown {
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.prewarehouse-instock-object-ratio {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.prewarehouse-stock-status,
+.prewarehouse-outbound-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.prewarehouse-stock-status.is-in_stock,
+.prewarehouse-outbound-status.is-completed {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.prewarehouse-stock-status.is-partial_out,
+.prewarehouse-outbound-status.is-partial,
+.prewarehouse-outbound-status.is-pending {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.prewarehouse-outbound-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.prewarehouse-outbound-filter label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(100%, 260px);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.prewarehouse-outbound-list .data-table-wrapper,
+.prewarehouse-outbound-candidates .data-table-wrapper {
+  overflow-x: auto;
+}
+
+.prewarehouse-outbound-list .data-table {
+  min-width: 1380px;
+}
+
+.prewarehouse-outbound-created {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.prewarehouse-outbound-line,
+.prewarehouse-outbound-confirmation {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.prewarehouse-outbound-line:last-child,
+.prewarehouse-outbound-confirmation:last-child {
+  margin-bottom: 0;
+}
+
+.prewarehouse-outbound-line-head,
+.prewarehouse-outbound-confirmation-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-outbound-line-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.prewarehouse-outbound-candidates {
+  margin-top: 10px;
+  padding: 12px;
+  border-left: 3px solid var(--info);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface);
+}
+
+.prewarehouse-outbound-candidates-title {
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.prewarehouse-outbound-candidates h5,
+.prewarehouse-outbound-confirmation h4 {
+  margin: 10px 0 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.prewarehouse-outbound-candidates-loading {
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.prewarehouse-outbound-candidates-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.prewarehouse-outbound-candidate-summary {
+  margin: 8px 0 10px;
+}
+
+.prewarehouse-outbound-candidate-table {
+  min-width: 780px;
+  font-size: 12px;
+}
+
+.prewarehouse-outbound-candidate-table th,
+.prewarehouse-outbound-candidate-table td,
+.prewarehouse-outbound-allocation-table th,
+.prewarehouse-outbound-allocation-table td {
+  padding: 7px 8px;
+  vertical-align: top;
+}
+
+.prewarehouse-outbound-candidate-table th,
+.prewarehouse-outbound-allocation-table th {
+  white-space: normal;
+}
+
+.prewarehouse-outbound-allocation-table {
+  min-width: 620px;
+  font-size: 12px;
+}
+
+.prewarehouse-outbound-confirmation-photos {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-outbound-create-form .form-group {
+  margin-bottom: 12px;
+}
+
+.prewarehouse-outbound-create-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.prewarehouse-outbound-create-line {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.prewarehouse-outbound-create-line.is-invalid {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.prewarehouse-outbound-create-line-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.prewarehouse-outbound-create-line-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.prewarehouse-outbound-create-line-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.prewarehouse-outbound-create-line-grid .form-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.prewarehouse-outbound-create-line-grid input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.prewarehouse-outbound-error-field {
+  font-size: 12px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+  .prewarehouse-outbound-create-line-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 760px) {
   .prewarehouse-label-photo-item {
     flex-wrap: wrap;
@@ -2764,5 +3055,9 @@ a {
 
   .prewarehouse-label-photo-file {
     flex-basis: calc(100% - 50px);
+  }
+
+  .prewarehouse-outbound-create-line-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

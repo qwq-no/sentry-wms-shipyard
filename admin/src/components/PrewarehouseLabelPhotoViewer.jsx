@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import Modal from './Modal.jsx';
 
 const LABEL_PHOTO_PATH = '/shipyard/prewarehouse/drawing-counting/label-photos';
+const DEFAULT_I18N_PREFIX = 'shipyardPrewarehouse.labelPhotos';
 
 function formatFileSize(value) {
   const bytes = Number(value);
@@ -19,7 +20,12 @@ function photoErrorKey(status) {
   return 'loadError';
 }
 
-export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
+export default function PrewarehouseLabelPhotoViewer({
+  photos,
+  contextKey,
+  photoPath = LABEL_PHOTO_PATH,
+  i18nPrefix = DEFAULT_I18N_PREFIX,
+}) {
   const { t } = useTranslation();
   const items = Array.isArray(photos) ? photos : [];
   const [viewer, setViewer] = useState(null);
@@ -46,7 +52,7 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
     return invalidate;
     // contextKey changes when the detail switches group/session/warehouse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextKey]);
+  }, [contextKey, photoPath]);
 
   async function openPhoto(photo) {
     invalidate();
@@ -62,7 +68,7 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
     });
     try {
       const response = await api.get(
-        `${LABEL_PHOTO_PATH}/${encodeURIComponent(photo.photo_id)}`,
+        `${photoPath}/${encodeURIComponent(photo.photo_id)}`,
         {
           signal: controller?.signal,
           cache: 'no-store',
@@ -133,13 +139,13 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
       data-testid="prewarehouse-label-photos"
     >
       <h4>
-        {t('shipyardPrewarehouse.labelPhotos.title', {
+        {t(`${i18nPrefix}.title`, {
           count: items.length,
         })}
       </h4>
       {items.length === 0 ? (
         <div className="prewarehouse-muted" data-testid="prewarehouse-label-photos-empty">
-          {t('shipyardPrewarehouse.labelPhotos.empty')}
+          {t(`${i18nPrefix}.empty`)}
         </div>
       ) : (
         <ul className="prewarehouse-label-photo-list">
@@ -167,12 +173,12 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label={t('shipyardPrewarehouse.labelPhotos.viewAria', {
+                aria-label={t(`${i18nPrefix}.viewAria`, {
                   fileName: photo?.file_name || '',
                 })}
                 onClick={() => openPhoto(photo)}
               >
-                {t('shipyardPrewarehouse.labelPhotos.view')}
+                {t(`${i18nPrefix}.view`)}
               </button>
             </li>
           ))}
@@ -181,7 +187,7 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
 
       {activeViewer && activePhoto && (
         <Modal
-          title={t('shipyardPrewarehouse.labelPhotos.modalTitle', {
+          title={t(`${i18nPrefix}.modalTitle`, {
             fileName: activePhoto.file_name || '',
           })}
           onClose={closeViewer}
@@ -198,13 +204,13 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
           >
             {activeViewer.loading && (
               <div className="prewarehouse-empty" role="status">
-                {t('shipyardPrewarehouse.labelPhotos.loading')}
+                {t(`${i18nPrefix}.loading`)}
               </div>
             )}
             {activeViewer.errorKey && (
               <div className="prewarehouse-empty prewarehouse-detail-error" role="alert">
                 <span>
-                  {t(`shipyardPrewarehouse.labelPhotos.errors.${activeViewer.errorKey}`)}
+                  {t(`${i18nPrefix}.errors.${activeViewer.errorKey}`)}
                 </span>
                 <button
                   type="button"
@@ -219,7 +225,7 @@ export default function PrewarehouseLabelPhotoViewer({ photos, contextKey }) {
               <div className="prewarehouse-label-photo-original">
                 <img
                   src={activeViewer.url}
-                  alt={t('shipyardPrewarehouse.labelPhotos.imageAlt', {
+                  alt={t(`${i18nPrefix}.imageAlt`, {
                     fileName: activePhoto.file_name || '',
                   })}
                 />

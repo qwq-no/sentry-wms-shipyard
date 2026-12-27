@@ -136,6 +136,7 @@ describe('B84 zh-CN 用户文案清理', () => {
       'nav.shipyard-prewarehouse': '前置仓到货',
       'nav.shipyard-prewarehouse-locations': '在库状态',
       'nav.shipyard-prewarehouse-counting': '前置仓清点',
+      'nav.shipyard-prewarehouse-outbound': '前置仓出库',
       'dashboard.tabs.shippingHealth': '渠道发货情况',
       'settings.marketplace.title': '渠道发货情况',
       'dashboard.shipping.empty': '尚未配置市场渠道。请在“设置 > 渠道发货情况”下按渠道添加，配置后这里会显示各渠道发货情况。',

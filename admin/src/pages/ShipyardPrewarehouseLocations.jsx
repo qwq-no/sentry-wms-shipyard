@@ -204,6 +204,58 @@ function entryModeText(mode, t) {
   });
 }
 
+function stockStatusText(status, t) {
+  if (!status) return '—';
+  return t(`shipyardPrewarehouse.locations.stockStatuses.${status}`, {
+    defaultValue: String(status),
+  });
+}
+
+function stockRatioText(remaining, actual) {
+  return `${formatQuantity(remaining)}/${formatQuantity(actual)}`;
+}
+
+function SpecificationStockSummary({ object, t }) {
+  const specs = Array.isArray(object?.specifications)
+    ? object.specifications.filter((spec) => spec && typeof spec === 'object')
+    : [];
+  return (
+    <div className="prewarehouse-instock-spec-summaries">
+      <span className="prewarehouse-instock-item-names">
+        {specificationInfo(object, t)}
+      </span>
+      {specs.length > 0 && (
+        <div className="prewarehouse-instock-spec-lines">
+          {specs.map((spec, index) => (
+            <div
+              key={`${spec.material_spec ?? '__empty__'}:${index}`}
+              className="prewarehouse-instock-spec-line"
+              data-testid="prewarehouse-instock-summary-spec"
+            >
+              <span className="prewarehouse-instock-spec-name">
+                {materialSpecText(spec.material_spec, t)}
+              </span>
+              <span className="mono prewarehouse-instock-spec-ratio">
+                {stockRatioText(spec.remaining_quantity, spec.actual_quantity)}
+              </span>
+              <span className={`prewarehouse-stock-status is-${String(spec.stock_status || 'unknown').toLowerCase()}`}>
+                {stockStatusText(spec.stock_status, t)}
+              </span>
+              <span className="prewarehouse-instock-spec-breakdown">
+                {t('shipyardPrewarehouse.locations.list.columns.stockBreakdown', {
+                  actual: formatQuantity(spec.actual_quantity),
+                  outbound: formatQuantity(spec.outbound_quantity),
+                  remaining: formatQuantity(spec.remaining_quantity),
+                })}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DetailField({ label, value, mono = false }) {
   return (
     <div className="prewarehouse-detail-field">
@@ -290,6 +342,28 @@ function InStockDetailContent({ detail, t }) {
             mono
           />
           <DetailField
+            label={t('shipyardPrewarehouse.locations.detail.fields.outboundTotal')}
+            value={formatQuantity(detailObject.outbound_quantity_total)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.locations.detail.fields.remainingTotal')}
+            value={formatQuantity(detailObject.remaining_quantity_total)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.locations.detail.fields.stockRatio')}
+            value={stockRatioText(
+              detailObject.remaining_quantity_total,
+              detailObject.actual_quantity_total,
+            )}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.locations.detail.fields.stockStatus')}
+            value={stockStatusText(detailObject.stock_status, t)}
+          />
+          <DetailField
             label={t('shipyardPrewarehouse.locations.detail.fields.receivedBy')}
             value={textOrDash(detailObject.received_by)}
           />
@@ -347,6 +421,18 @@ function InStockDetailContent({ detail, t }) {
                   label={t('shipyardPrewarehouse.locations.detail.fields.remainingQuantity')}
                   value={formatQuantity(specification?.remaining_quantity)}
                   mono
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.locations.detail.fields.stockRatio')}
+                  value={stockRatioText(
+                    specification?.remaining_quantity,
+                    specification?.actual_quantity,
+                  )}
+                  mono
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.locations.detail.fields.stockStatus')}
+                  value={stockStatusText(specification?.stock_status, t)}
                 />
               </div>
               {receipts.length === 0 ? (
@@ -914,7 +1000,7 @@ function InStockContent({ warehouseId }) {
       key: 'specifications',
       label: t('shipyardPrewarehouse.locations.list.columns.specifications'),
       render: (row) => (
-        <span className="prewarehouse-instock-item-names">{specificationInfo(row, t)}</span>
+        <SpecificationStockSummary object={row} t={t} />
       ),
     },
     {
@@ -934,6 +1020,37 @@ function InStockContent({ warehouseId }) {
       label: t('shipyardPrewarehouse.locations.list.columns.actualTotal'),
       mono: true,
       render: (row) => formatQuantity(row.actual_quantity_total),
+    },
+    {
+      key: 'outbound_quantity_total',
+      label: t('shipyardPrewarehouse.locations.list.columns.outboundTotal'),
+      mono: true,
+      render: (row) => formatQuantity(row.outbound_quantity_total),
+    },
+    {
+      key: 'remaining_quantity_total',
+      label: t('shipyardPrewarehouse.locations.list.columns.remainingTotal'),
+      mono: true,
+      render: (row) => formatQuantity(row.remaining_quantity_total),
+    },
+    {
+      key: 'stock_ratio',
+      label: t('shipyardPrewarehouse.locations.list.columns.stockRatio'),
+      mono: true,
+      render: (row) => (
+        <span className="prewarehouse-instock-object-ratio">
+          {stockRatioText(row.remaining_quantity_total, row.actual_quantity_total)}
+        </span>
+      ),
+    },
+    {
+      key: 'stock_status',
+      label: t('shipyardPrewarehouse.locations.list.columns.stockStatus'),
+      render: (row) => (
+        <span className={`prewarehouse-stock-status is-${String(row.stock_status || 'unknown').toLowerCase()}`}>
+          {stockStatusText(row.stock_status, t)}
+        </span>
+      ),
     },
     {
       key: 'delivery_note_nos',

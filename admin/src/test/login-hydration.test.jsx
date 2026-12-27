@@ -138,6 +138,7 @@ describe('真实登录后补全用户权限', () => {
     expect(await screen.findByRole('link', { name: '前置仓到货', exact: true })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '在库状态', exact: true })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '前置仓清点', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前置仓出库', exact: true })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '船厂库存看板', exact: true })).toBeNull();
   });
 

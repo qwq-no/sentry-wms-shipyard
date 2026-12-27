@@ -93,13 +93,28 @@ const OBJECT_DRAWING = {
   item_name: null,
   specification_count: 2,
   specifications: [
-    { material_spec: '规格甲', actual_quantity: '10.0000' },
-    { material_spec: null, actual_quantity: '2.5000' },
+    {
+      material_spec: '规格甲',
+      actual_quantity: '10.0000',
+      outbound_quantity: '1.0000',
+      remaining_quantity: '9.0000',
+      stock_status: 'PARTIAL_OUT',
+    },
+    {
+      material_spec: null,
+      actual_quantity: '2.5000',
+      outbound_quantity: '0.0000',
+      remaining_quantity: '2.5000',
+      stock_status: 'IN_STOCK',
+    },
   ],
   actual_storage_location: LOCATION_A,
   actual_storage_locations: [LOCATION_A],
   item_count: 2,
   actual_quantity_total: '12.5000',
+  outbound_quantity_total: '1.0000',
+  remaining_quantity_total: '11.5000',
+  stock_status: 'PARTIAL_OUT',
   item_names: ['钢管甲', '法兰乙'],
   received_at: '2026-12-26T09:00:00',
   received_by: 'receiver1',
@@ -109,7 +124,6 @@ const OBJECT_DRAWING = {
   listed_quantity_total: 'POISON-LISTED',
   difference_quantity_total: 'POISON-DIFF',
   inventory_quantity_total: 'POISON-INVENTORY',
-  outbound_quantity_total: 'POISON-OUTBOUND',
   import_id: 'POISON-OLD-IMPORT-ID',
   source_file_name: 'POISON-OLD-SOURCE-NAME',
 };
@@ -125,11 +139,20 @@ const OBJECT_MANUAL = {
   drawing_nos: [],
   item_name: '手工物资甲',
   specification_count: 1,
-  specifications: [{ material_spec: '手工规格', actual_quantity: '4.0000' }],
+  specifications: [{
+    material_spec: '手工规格',
+    actual_quantity: '4.0000',
+    outbound_quantity: '0.0000',
+    remaining_quantity: '4.0000',
+    stock_status: 'IN_STOCK',
+  }],
   actual_storage_location: LOCATION_B,
   actual_storage_locations: [LOCATION_B],
   item_count: 1,
   actual_quantity_total: '4.0000',
+  outbound_quantity_total: '0.0000',
+  remaining_quantity_total: '4.0000',
+  stock_status: 'IN_STOCK',
   item_names: ['手工物资甲'],
   received_at: '2026-12-26T09:20:00',
   received_by: 'receiver2',
@@ -150,13 +173,28 @@ const OBJECT_LEGACY = {
   item_name: null,
   specification_count: 2,
   specifications: [
-    { material_spec: '托盘规格甲', actual_quantity: '3.0000' },
-    { material_spec: '托盘规格乙', actual_quantity: '2.5000' },
+    {
+      material_spec: '托盘规格甲',
+      actual_quantity: '3.0000',
+      outbound_quantity: '3.0000',
+      remaining_quantity: '0.0000',
+      stock_status: 'OUTBOUND',
+    },
+    {
+      material_spec: '托盘规格乙',
+      actual_quantity: '2.5000',
+      outbound_quantity: '2.5000',
+      remaining_quantity: '0.0000',
+      stock_status: 'OUTBOUND',
+    },
   ],
   actual_storage_location: null,
   actual_storage_locations: [LOCATION_B, LOCATION_C],
   item_count: 2,
   actual_quantity_total: '5.5000',
+  outbound_quantity_total: '5.5000',
+  remaining_quantity_total: '0.0000',
+  stock_status: 'OUTBOUND',
   item_names: ['托盘物资甲', '托盘物资乙'],
   received_at: '2026-12-24T12:00:00',
   received_by: '收货员丙',
@@ -166,7 +204,6 @@ const OBJECT_LEGACY = {
   listed_quantity_total: 'POISON-LEGACY-LISTED',
   difference_quantity_total: 'POISON-LEGACY-DIFF',
   inventory_quantity_total: 'POISON-LEGACY-INVENTORY',
-  outbound_quantity_total: 'POISON-LEGACY-OUTBOUND',
 };
 
 const OBJECT_NOPALLET = {
@@ -180,11 +217,20 @@ const OBJECT_NOPALLET = {
   drawing_nos: ['D-168-NOPALLET'],
   item_name: null,
   specification_count: 1,
-  specifications: [{ material_spec: null, actual_quantity: '1.0000' }],
+  specifications: [{
+    material_spec: null,
+    actual_quantity: '1.0000',
+    outbound_quantity: '0.0000',
+    remaining_quantity: '1.0000',
+    stock_status: 'IN_STOCK',
+  }],
   actual_storage_location: null,
   actual_storage_locations: [],
   item_count: 1,
   actual_quantity_total: '1.0000',
+  outbound_quantity_total: '0.0000',
+  remaining_quantity_total: '1.0000',
+  stock_status: 'IN_STOCK',
   item_names: ['无托物资'],
   received_at: '2026-12-26T09:30:00',
   received_by: 'receiver1',
@@ -253,6 +299,7 @@ const DETAIL_DRAWING = {
       actual_quantity: '10.0000',
       outbound_quantity: '1.0000',
       remaining_quantity: '9.0000',
+      stock_status: 'PARTIAL_OUT',
       receipts: [
         receipt(RECEIPT_DRAWING_1_ID, EVENT_DRAWING_ID, {
           reported_quantity: '10.0000',
@@ -277,6 +324,7 @@ const DETAIL_DRAWING = {
       actual_quantity: '2.5000',
       outbound_quantity: '0.0000',
       remaining_quantity: '2.5000',
+      stock_status: 'IN_STOCK',
       receipts: [
         receipt(RECEIPT_DRAWING_3_ID, EVENT_SHARED_ID, {
           entry_mode: 'PALLET',
@@ -319,6 +367,7 @@ const DETAIL_MANUAL = {
     actual_quantity: '4.0000',
     outbound_quantity: '0.0000',
     remaining_quantity: '4.0000',
+    stock_status: 'IN_STOCK',
     receipts: [receipt(RECEIPT_MANUAL_ID, EVENT_MANUAL_ID, {
       entry_mode: 'MANUAL',
       reported_quantity: '4.0000',
@@ -356,6 +405,7 @@ const DETAIL_NOPALLET = {
     actual_quantity: '1.0000',
     outbound_quantity: '0.0000',
     remaining_quantity: '1.0000',
+    stock_status: 'IN_STOCK',
     receipts: [receipt(RECEIPT_NOPALLET_ID, EVENT_NOPALLET_ID, {
       entry_mode: 'DRAWING',
       reported_quantity: '1.0000',
@@ -409,8 +459,9 @@ const DETAIL_LEGACY = {
     {
       material_spec: '托盘规格甲',
       actual_quantity: '3.0000',
-      outbound_quantity: '0.0000',
-      remaining_quantity: '3.0000',
+      outbound_quantity: '3.0000',
+      remaining_quantity: '0.0000',
+      stock_status: 'OUTBOUND',
       receipts: [receipt(RECEIPT_PALLET_ID, EVENT_PALLET_ID, {
         entry_mode: 'PALLET',
         reported_quantity: '5.5000',
@@ -426,8 +477,9 @@ const DETAIL_LEGACY = {
     {
       material_spec: '托盘规格乙',
       actual_quantity: '2.5000',
-      outbound_quantity: '0.0000',
-      remaining_quantity: '2.5000',
+      outbound_quantity: '2.5000',
+      remaining_quantity: '0.0000',
+      stock_status: 'OUTBOUND',
       receipts: [receipt(RECEIPT_PALLET_ID, EVENT_PALLET_ID, {
         entry_mode: 'PALLET',
         reported_quantity: '5.5000',
@@ -777,6 +829,10 @@ test('F168 首屏只在库新模型：三类对象标签、真实标识、多库
     '物资摘要',
     '来源行数',
     '实收数量合计',
+    '已出数量合计',
+    '剩余数量合计',
+    '剩余/实收',
+    '库存状态',
     '送货单号',
     '实收人 / 时间',
   ]);
@@ -1222,11 +1278,12 @@ test('F168 托盘对象详情只用 actual_storage_locations 显示多库位，�
   const specifications = within(dialog).getAllByTestId('prewarehouse-instock-specification');
   expect(specifications).toHaveLength(2);
   expect(detailField(specifications[0], '实收数量')).toHaveTextContent('3');
-  expect(detailField(specifications[0], '已出数量')).toHaveTextContent('0');
-  expect(detailField(specifications[0], '剩余数量')).toHaveTextContent('3');
+  expect(detailField(specifications[0], '已出数量')).toHaveTextContent('3');
+  expect(detailField(specifications[0], '剩余数量')).toHaveTextContent('0');
   expect(detailField(specifications[0], '当前实际库位')).toHaveTextContent(LOCATION_C);
   expect(detailField(specifications[1], '实收数量')).toHaveTextContent('2.5');
-  expect(detailField(specifications[1], '剩余数量')).toHaveTextContent('2.5');
+  expect(detailField(specifications[1], '已出数量')).toHaveTextContent('2.5');
+  expect(detailField(specifications[1], '剩余数量')).toHaveTextContent('0');
   expect(detailField(specifications[1], '当前实际库位')).toHaveTextContent(LOCATION_B);
 
   const table = within(dialog).getByTestId('prewarehouse-instock-count-items-table');
@@ -1380,6 +1437,10 @@ test('F168 英文界面显示对象类型、规格/收据/照片提示，且不�
     'Item summary',
     'Source lines',
     'Received quantity total',
+    'Outbound quantity total',
+    'Remaining quantity total',
+    'Remaining / received',
+    'Stock status',
     'Delivery notes',
     'Received by / at',
   ]);
@@ -1593,4 +1654,118 @@ test('F168 连续打开不同对象详情时，较早的迟到详情响应不得
   expect(visibleDialog).not.toHaveTextContent(OBJECT_DRAWING.drawing_no);
   expect(visibleDialog).not.toHaveTextContent('H-168-A');
   expect(detailField(visibleDialog, '物资名称')).toHaveTextContent(OBJECT_MANUAL.item_name);
+});
+
+test('F171 在库列表和详情显示剩余/实收、三项数量与状态，库位汇总只有实收', async () => {
+  render(routerTree());
+  await waitForInitialLoad();
+
+  const drawingRow = rowFor('H-168-A');
+  const drawingSpecs = within(drawingRow).getAllByTestId('prewarehouse-instock-summary-spec');
+  expect(drawingSpecs).toHaveLength(2);
+  expect(drawingSpecs[0]).toHaveTextContent('规格甲');
+  expect(drawingSpecs[0]).toHaveTextContent('9/10');
+  expect(drawingSpecs[0]).toHaveTextContent('部分物资已出');
+  expect(drawingSpecs[0]).toHaveTextContent('实收 10 · 已出 1 · 剩余 9');
+  expect(drawingSpecs[1]).toHaveTextContent('未填规格');
+  expect(drawingSpecs[1]).toHaveTextContent('2.5/2.5');
+  expect(drawingSpecs[1]).toHaveTextContent('在库');
+  expect(drawingSpecs[1]).toHaveTextContent('实收 2.5 · 已出 0 · 剩余 2.5');
+  expect(drawingRow).toHaveTextContent('11.5/12.5');
+  expect(drawingRow).toHaveTextContent('部分物资已出');
+
+  const manualRow = rowFor('H-168-B');
+  expect(manualRow).toHaveTextContent('4/4');
+  expect(manualRow).toHaveTextContent('实收 4 · 已出 0 · 剩余 4');
+  expect(manualRow).toHaveTextContent('在库');
+
+  const palletRow = rowFor('H-168-P');
+  const palletSpecs = within(palletRow).getAllByTestId('prewarehouse-instock-summary-spec');
+  expect(palletSpecs[0]).toHaveTextContent('0/3');
+  expect(palletSpecs[1]).toHaveTextContent('0/2.5');
+  expect(palletSpecs[0]).toHaveTextContent('已出库');
+  expect(palletSpecs[1]).toHaveTextContent('已出库');
+  expect(palletRow).toHaveTextContent('0/5.5');
+  expect(palletRow).toHaveTextContent('已出库');
+
+  const locationGrid = screen.getByTestId('prewarehouse-location-grid');
+  expect(locationGrid).not.toHaveTextContent(/剩余|已出|部分物资已出|已出库|库存状态/);
+  expect(locationCard(LOCATION_A)).toHaveTextContent('实收数量合计 12.5');
+
+  fireEvent.click(within(drawingRow).getByRole('button', { name: '查看详情' }));
+  let dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('规格实收（2）');
+  expect(detailField(dialog, '实收数量合计')).toHaveTextContent('12.5');
+  expect(detailField(dialog, '已出数量合计')).toHaveTextContent('1');
+  expect(detailField(dialog, '剩余数量合计')).toHaveTextContent('11.5');
+  expect(detailField(dialog, '剩余/实收')).toHaveTextContent('11.5/12.5');
+  expect(detailField(dialog, '库存状态')).toHaveTextContent('部分物资已出');
+  let specifications = within(dialog).getAllByTestId('prewarehouse-instock-specification');
+  expect(detailField(specifications[0], '实收数量')).toHaveTextContent('10');
+  expect(detailField(specifications[0], '已出数量')).toHaveTextContent('1');
+  expect(detailField(specifications[0], '剩余数量')).toHaveTextContent('9');
+  expect(detailField(specifications[0], '剩余/实收')).toHaveTextContent('9/10');
+  expect(detailField(specifications[0], '库存状态')).toHaveTextContent('部分物资已出');
+  expect(detailField(specifications[1], '剩余/实收')).toHaveTextContent('2.5/2.5');
+  expect(detailField(specifications[1], '库存状态')).toHaveTextContent('在库');
+  fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  fireEvent.click(within(palletRow).getByRole('button', { name: '查看详情' }));
+  dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('规格实收（2）');
+  expect(detailField(dialog, '已出数量合计')).toHaveTextContent('5.5');
+  expect(detailField(dialog, '剩余数量合计')).toHaveTextContent('0');
+  expect(detailField(dialog, '剩余/实收')).toHaveTextContent('0/5.5');
+  expect(detailField(dialog, '库存状态')).toHaveTextContent('已出库');
+  specifications = within(dialog).getAllByTestId('prewarehouse-instock-specification');
+  expect(detailField(specifications[0], '剩余/实收')).toHaveTextContent('0/3');
+  expect(detailField(specifications[0], '库存状态')).toHaveTextContent('已出库');
+  expect(detailField(specifications[1], '剩余/实收')).toHaveTextContent('0/2.5');
+  expect(detailField(specifications[1], '已出数量')).toHaveTextContent('2.5');
+  expect(detailField(specifications[1], '剩余数量')).toHaveTextContent('0');
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('F171 未出库规格按后端值显示 7/7 在库，不把已出或剩余做前端推算', async () => {
+  const objectSeven = {
+    ...OBJECT_MANUAL,
+    specification_count: 1,
+    specifications: [{
+      material_spec: '规格七',
+      actual_quantity: '7.0000',
+      outbound_quantity: '0.0000',
+      remaining_quantity: '7.0000',
+      stock_status: 'IN_STOCK',
+    }],
+    actual_quantity_total: '7.0000',
+    outbound_quantity_total: '0.0000',
+    remaining_quantity_total: '7.0000',
+    stock_status: 'IN_STOCK',
+  };
+  const detailSeven = {
+    ...DETAIL_MANUAL,
+    object: objectSeven,
+    specifications: [{
+      ...DETAIL_MANUAL.specifications[0],
+      material_spec: '规格七',
+      actual_quantity: '7.0000',
+      outbound_quantity: '0.0000',
+      remaining_quantity: '7.0000',
+      stock_status: 'IN_STOCK',
+    }],
+  };
+  server.objects = [objectSeven];
+  server.details = { [objectSeven.object_id]: detailSeven };
+  render(routerTree());
+  await waitForInitialLoad();
+
+  const row = rowFor('H-168-B');
+  expect(row).toHaveTextContent('7/7');
+  expect(row).toHaveTextContent('在库');
+  expect(row).toHaveTextContent('实收 7 · 已出 0 · 剩余 7');
+  expect(row).toHaveTextContent('7');
+  expect(row).not.toHaveTextContent('POISON');
+  expect(locationCard(LOCATION_B)).toHaveTextContent('实收数量合计 7');
+  expect(screen.getByTestId('prewarehouse-location-grid')).not.toHaveTextContent(/剩余|已出|库存状态/);
 });

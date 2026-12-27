@@ -1,0 +1,1285 @@
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
+import DataTable from '../components/DataTable.jsx';
+import Modal from '../components/Modal.jsx';
+import PageHeader from '../components/PageHeader.jsx';
+import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
+import { formatQuantity } from '../utils/shipyardDisplay.js';
+import { useWarehouse } from '../warehouse.jsx';
+
+const LIST_PAGE_SIZE = 50;
+const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
+const OUTBOUND_PHOTO_PATH = '/shipyard/prewarehouse/outbound-label-photos';
+const OUTBOUND_PHOTO_I18N_PREFIX = 'shipyardPrewarehouse.outbound.photos';
+const ORDER_STATUSES = ['PENDING', 'PARTIAL', 'COMPLETED'];
+const QUANTITY_RE = /^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
+
+function formatDateTime(value) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
+    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
+function textOrDash(value, t) {
+  if (value === null || value === undefined || value === '') {
+    return t('shipyardPrewarehouse.outbound.emptyValue');
+  }
+  return String(value);
+}
+
+function materialSpecText(value, t) {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    return t('shipyardPrewarehouse.outbound.emptySpec');
+  }
+  return String(value);
+}
+
+function objectTypeText(value, t) {
+  const code = String(value || '').toUpperCase();
+  if (!code) return t('shipyardPrewarehouse.outbound.emptyValue');
+  return t(`shipyardPrewarehouse.outbound.objectTypes.${code}`, {
+    defaultValue: String(value),
+  });
+}
+
+function orderStatusText(value, t) {
+  if (!value) return t('shipyardPrewarehouse.outbound.emptyValue');
+  return t(`shipyardPrewarehouse.outbound.statuses.${value}`, {
+    defaultValue: String(value),
+  });
+}
+
+function modeText(value, t) {
+  if (!value) return t('shipyardPrewarehouse.outbound.emptyValue');
+  return t(`shipyardPrewarehouse.outbound.modes.${value}`, {
+    defaultValue: String(value),
+  });
+}
+
+function stockStatusText(value, t) {
+  if (!value) return t('shipyardPrewarehouse.outbound.emptyValue');
+  return t(`shipyardPrewarehouse.locations.stockStatuses.${value}`, {
+    defaultValue: String(value),
+  });
+}
+
+function objectIdentityText(item, t) {
+  const type = String(item?.object_type || '').toUpperCase();
+  if (type === 'PALLET') return textOrDash(item?.pallet_no, t);
+  if (type === 'DRAWING') return textOrDash(item?.drawing_no, t);
+  if (type === 'MANUAL') return textOrDash(item?.item_name, t);
+  return textOrDash(item?.pallet_no ?? item?.drawing_no ?? item?.item_name, t);
+}
+
+function stockRatioText(remaining, actual) {
+  return `${formatQuantity(remaining)}/${formatQuantity(actual)}`;
+}
+
+function blankLine(key) {
+  return {
+    key,
+    ship_no: '',
+    pallet_no: '',
+    material_spec: '',
+    requested_quantity: '',
+  };
+}
+
+function hasAtMostFourDecimals(value) {
+  const match = QUANTITY_RE.exec(value);
+  if (!match) return false;
+  const fraction = match[2] ?? match[3] ?? '';
+  const exponent = match[4] ? Number(match[4]) : 0;
+  if (!Number.isSafeInteger(exponent)) return false;
+  return fraction.replace(/0+$/, '').length - exponent <= 4;
+}
+
+function validateCreateLines(lines, t) {
+  if (!Array.isArray(lines) || lines.length === 0) {
+    return {
+      message: t('shipyardPrewarehouse.outbound.create.errors.linesRequired'),
+      field: 'lines',
+      lineIndex: null,
+    };
+  }
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (String(line.ship_no || '').trim() === '') {
+      return {
+        message: t('shipyardPrewarehouse.outbound.create.errors.shipNoRequired', {
+          line: index + 1,
+        }),
+        field: `lines[${index}].ship_no`,
+        lineIndex: index,
+      };
+    }
+    const rawQuantity = String(line.requested_quantity || '').trim();
+    const numericQuantity = Number(rawQuantity);
+    if (
+      rawQuantity === ''
+      || !QUANTITY_RE.test(rawQuantity)
+      || !Number.isFinite(numericQuantity)
+      || numericQuantity <= 0
+      || !hasAtMostFourDecimals(rawQuantity)
+    ) {
+      return {
+        message: t('shipyardPrewarehouse.outbound.create.errors.quantityInvalid', {
+          line: index + 1,
+        }),
+        field: `lines[${index}].requested_quantity`,
+        lineIndex: index,
+      };
+    }
+  }
+  return null;
+}
+
+function lineIndexFromField(field) {
+  const match = /^lines\[(\d+)\](?:\.|$)/.exec(String(field || ''));
+  return match ? Number(match[1]) : null;
+}
+
+function fieldFromFailure(data) {
+  if (typeof data?.field === 'string' && data.field) return data.field;
+  if (Array.isArray(data?.messages)) {
+    const item = data.messages.find(
+      (entry) => typeof entry?.field === 'string' && entry.field,
+    );
+    if (item) return item.field;
+  }
+  return '';
+}
+
+function messagesFromFailure(data) {
+  if (Array.isArray(data?.messages)) {
+    return data.messages
+      .map((item) => {
+        if (typeof item === 'string') return item.trim();
+        if (typeof item?.message === 'string') return item.message.trim();
+        return '';
+      })
+      .filter(Boolean);
+  }
+  if (typeof data?.message === 'string' && data.message.trim()) {
+    return [data.message.trim()];
+  }
+  return [];
+}
+
+async function readResponseData(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function DetailField({ label, value, mono = false }) {
+  return (
+    <div className="prewarehouse-detail-field">
+      <span className="detail-label">{label}</span>
+      <span className={`prewarehouse-detail-value${mono ? ' mono' : ''}`}>{value}</span>
+    </div>
+  );
+}
+
+function StatusBadge({ status, t }) {
+  const code = String(status || 'UNKNOWN').toLowerCase();
+  return (
+    <span className={`prewarehouse-outbound-status is-${code}`}>
+      {orderStatusText(status, t)}
+    </span>
+  );
+}
+
+function CandidatePanel({ state, onRetry, t }) {
+  const data = state?.data || null;
+  const mode = data?.mode || '';
+  if (state?.loading) {
+    return (
+      <div className="prewarehouse-outbound-candidates" data-testid="prewarehouse-outbound-candidates">
+        <div className="prewarehouse-outbound-candidates-loading" role="status">
+          {t('shipyardPrewarehouse.outbound.detail.candidates.loading')}
+        </div>
+      </div>
+    );
+  }
+  if (state?.error) {
+    return (
+      <div className="prewarehouse-outbound-candidates" data-testid="prewarehouse-outbound-candidates">
+        <div className="prewarehouse-outbound-candidates-error" role="alert">
+          <span>{state.error}</span>
+          <button type="button" className="btn btn-sm" onClick={onRetry}>
+            {t('common.retry')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!data) return null;
+
+  if (mode === 'PALLET') {
+    const specifications = Array.isArray(data.specifications) ? data.specifications : [];
+    return (
+      <div
+        className="prewarehouse-outbound-candidates"
+        data-testid="prewarehouse-outbound-candidates"
+        data-mode="PALLET"
+      >
+        <div className="prewarehouse-outbound-candidates-title">
+          {t('shipyardPrewarehouse.outbound.detail.candidates.title')}
+        </div>
+        <p className="settings-note">
+          {t('shipyardPrewarehouse.outbound.detail.candidates.palletNote')}
+        </p>
+        <div className="prewarehouse-detail-grid prewarehouse-outbound-candidate-summary">
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.candidates.columns.objectType')}
+            value={objectTypeText(data.object_type, t)}
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.shipNo')}
+            value={textOrDash(data.ship_no, t)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.palletNo')}
+            value={textOrDash(data.pallet_no, t)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.candidates.availableTotal')}
+            value={formatQuantity(data.available_quantity)}
+            mono
+          />
+        </div>
+        <h5>
+          {t('shipyardPrewarehouse.outbound.detail.candidates.palletSpecsTitle', {
+            count: specifications.length,
+          })}
+        </h5>
+        {specifications.length === 0 ? (
+          <div className="prewarehouse-muted" data-testid="prewarehouse-outbound-candidates-empty">
+            {t('shipyardPrewarehouse.outbound.detail.candidates.empty')}
+          </div>
+        ) : (
+          <div className="data-table-wrapper">
+            <table
+              className="data-table prewarehouse-outbound-candidate-table"
+              data-testid="prewarehouse-outbound-pallet-specs"
+            >
+              <thead>
+                <tr>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.materialSpec')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.actual')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.outbound')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.remaining')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.stockRatio')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.stockStatus')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {specifications.map((spec, index) => (
+                  <tr key={`${spec.material_spec ?? '__empty__'}:${index}`}>
+                    <td>{materialSpecText(spec.material_spec, t)}</td>
+                    <td className="mono prewarehouse-num">{formatQuantity(spec.actual_quantity)}</td>
+                    <td className="mono prewarehouse-num">{formatQuantity(spec.outbound_quantity)}</td>
+                    <td className="mono prewarehouse-num">{formatQuantity(spec.remaining_quantity)}</td>
+                    <td className="mono prewarehouse-num">
+                      {stockRatioText(spec.remaining_quantity, spec.actual_quantity)}
+                    </td>
+                    <td>{stockStatusText(spec.stock_status, t)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === 'SPEC') {
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    return (
+      <div
+        className="prewarehouse-outbound-candidates"
+        data-testid="prewarehouse-outbound-candidates"
+        data-mode="SPEC"
+      >
+        <div className="prewarehouse-outbound-candidates-title">
+          {t('shipyardPrewarehouse.outbound.detail.candidates.title')}
+        </div>
+        <p className="settings-note">
+          {t('shipyardPrewarehouse.outbound.detail.candidates.specNote')}
+        </p>
+        <h5>
+          {t('shipyardPrewarehouse.outbound.detail.candidates.specCandidatesTitle', {
+            count: candidates.length,
+          })}
+        </h5>
+        {candidates.length === 0 ? (
+          <div className="prewarehouse-muted" data-testid="prewarehouse-outbound-candidates-empty">
+            {t('shipyardPrewarehouse.outbound.detail.candidates.empty')}
+          </div>
+        ) : (
+          <div className="data-table-wrapper">
+            <table
+              className="data-table prewarehouse-outbound-candidate-table"
+              data-testid="prewarehouse-outbound-spec-candidates"
+            >
+              <thead>
+                <tr>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.objectType')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.object')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.materialSpec')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.actual')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.outbound')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.remaining')}</th>
+                  <th>{t('shipyardPrewarehouse.outbound.detail.candidates.columns.stockRatio')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {candidates.map((candidate, index) => (
+                  <tr key={`${candidate.object_id || 'candidate'}:${index}`}>
+                    <td>{objectTypeText(candidate.object_type, t)}</td>
+                    <td>{objectIdentityText(candidate, t)}</td>
+                    <td>{materialSpecText(candidate.material_spec, t)}</td>
+                    <td className="mono prewarehouse-num">{formatQuantity(candidate.actual_quantity)}</td>
+                    <td className="mono prewarehouse-num">{formatQuantity(candidate.outbound_quantity)}</td>
+                    <td className="mono prewarehouse-num">{formatQuantity(candidate.remaining_quantity)}</td>
+                    <td className="mono prewarehouse-num">
+                      {stockRatioText(candidate.remaining_quantity, candidate.actual_quantity)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="prewarehouse-outbound-candidates" data-testid="prewarehouse-outbound-candidates">
+      <div className="prewarehouse-muted" data-testid="prewarehouse-outbound-candidates-empty">
+        {t('shipyardPrewarehouse.outbound.detail.candidates.empty')}
+      </div>
+    </div>
+  );
+}
+
+function OutboundDetailContent({ detail, candidateState, onShowCandidates, t }) {
+  const lines = Array.isArray(detail?.lines) ? detail.lines : [];
+  const confirmations = Array.isArray(detail?.confirmations) ? detail.confirmations : [];
+  const photos = Array.isArray(detail?.photos) ? detail.photos : [];
+  return (
+    <>
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-detail-summary"
+      >
+        <h3>{t('shipyardPrewarehouse.outbound.detail.summaryTitle')}</h3>
+        <div className="prewarehouse-detail-grid">
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.orderId')}
+            value={textOrDash(detail.order_id, t)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.sourceDocumentNo')}
+            value={textOrDash(detail.source_document_no, t)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.orderStatus')}
+            value={<StatusBadge status={detail.status} t={t} />}
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.requestedTotal')}
+            value={formatQuantity(detail.requested_quantity_total)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.fulfilledTotal')}
+            value={formatQuantity(detail.fulfilled_quantity_total)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.remainingTotal')}
+            value={formatQuantity(detail.remaining_quantity_total)}
+            mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.createdBy')}
+            value={textOrDash(detail.created_by, t)}
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.createdAt')}
+            value={formatDateTime(detail.created_at)}
+          />
+        </div>
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-detail-lines"
+      >
+        <h3>
+          {t('shipyardPrewarehouse.outbound.detail.linesTitle', { count: lines.length })}
+        </h3>
+        {lines.length === 0 ? (
+          <div className="prewarehouse-muted">
+            {t('shipyardPrewarehouse.outbound.detail.linesEmpty')}
+          </div>
+        ) : lines.map((line, index) => (
+          <article
+            key={line.line_id || `line:${index}`}
+            className="prewarehouse-outbound-line"
+            data-testid="prewarehouse-outbound-line"
+          >
+            <div className="prewarehouse-outbound-line-head">
+              <strong>
+                {t('shipyardPrewarehouse.outbound.detail.lineHeading', { index: index + 1 })}
+              </strong>
+              <StatusBadge status={line.status} t={t} />
+            </div>
+            <div className="prewarehouse-detail-grid">
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.shipNo')}
+                value={textOrDash(line.ship_no, t)}
+                mono
+              />
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.palletNo')}
+                value={textOrDash(line.pallet_no, t)}
+                mono
+              />
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.materialSpec')}
+                value={materialSpecText(line.material_spec, t)}
+              />
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.requestedQuantity')}
+                value={formatQuantity(line.requested_quantity)}
+                mono
+              />
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.fulfilledQuantity')}
+                value={formatQuantity(line.fulfilled_quantity)}
+                mono
+              />
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.remainingQuantity')}
+                value={formatQuantity(line.remaining_quantity)}
+                mono
+              />
+              <DetailField
+                label={t('shipyardPrewarehouse.outbound.detail.fields.status')}
+                value={orderStatusText(line.status, t)}
+              />
+            </div>
+            <div className="prewarehouse-outbound-line-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="prewarehouse-outbound-candidates-button"
+                disabled={!line.line_id || Boolean(candidateState[line.line_id]?.loading)}
+                onClick={() => onShowCandidates(line.line_id)}
+              >
+                {candidateState[line.line_id]?.loading
+                  ? t('shipyardPrewarehouse.outbound.detail.candidates.loading')
+                  : t('shipyardPrewarehouse.outbound.detail.candidates.show')}
+              </button>
+            </div>
+            {line.line_id && (
+              <CandidatePanel
+                state={candidateState[line.line_id]}
+                onRetry={() => onShowCandidates(line.line_id)}
+                t={t}
+              />
+            )}
+          </article>
+        ))}
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-detail-confirmations"
+      >
+        <h3>
+          {t('shipyardPrewarehouse.outbound.detail.confirmationsTitle', {
+            count: confirmations.length,
+          })}
+        </h3>
+        {confirmations.length === 0 ? (
+          <div className="prewarehouse-muted" data-testid="prewarehouse-outbound-confirmations-empty">
+            {t('shipyardPrewarehouse.outbound.detail.confirmationsEmpty')}
+          </div>
+        ) : confirmations.map((confirmation, index) => {
+          const allocations = Array.isArray(confirmation?.allocations)
+            ? confirmation.allocations
+            : [];
+          const confirmationPhotos = Array.isArray(confirmation?.photos)
+            ? confirmation.photos
+            : [];
+          const photoNames = confirmationPhotos.map((photo) => textOrDash(photo?.file_name, t));
+          return (
+            <article
+              key={confirmation.record_id || `confirmation:${index}`}
+              className="prewarehouse-outbound-confirmation"
+              data-testid="prewarehouse-outbound-confirmation"
+            >
+              <div className="prewarehouse-outbound-confirmation-head">
+                <strong>
+                  {t('shipyardPrewarehouse.outbound.detail.confirmationHeading', {
+                    index: index + 1,
+                  })}
+                </strong>
+                <span className="mono">{textOrDash(confirmation.record_id, t)}</span>
+              </div>
+              <div className="prewarehouse-detail-grid">
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.detail.confirmationFields.mode')}
+                  value={modeText(confirmation.mode, t)}
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.detail.confirmationFields.createdBy')}
+                  value={textOrDash(confirmation.created_by, t)}
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.detail.confirmationFields.createdAt')}
+                  value={formatDateTime(confirmation.created_at)}
+                />
+              </div>
+              <h4>{t('shipyardPrewarehouse.outbound.detail.allocationsTitle')}</h4>
+              {allocations.length === 0 ? (
+                <div className="prewarehouse-muted">
+                  {t('shipyardPrewarehouse.outbound.detail.allocationsEmpty')}
+                </div>
+              ) : (
+                <div className="data-table-wrapper">
+                  <table
+                    className="data-table prewarehouse-outbound-allocation-table"
+                    data-testid="prewarehouse-outbound-allocations"
+                  >
+                    <thead>
+                      <tr>
+                        <th>{t('shipyardPrewarehouse.outbound.detail.allocationFields.objectType')}</th>
+                        <th>{t('shipyardPrewarehouse.outbound.detail.allocationFields.object')}</th>
+                        <th>{t('shipyardPrewarehouse.outbound.detail.allocationFields.materialSpec')}</th>
+                        <th>{t('shipyardPrewarehouse.outbound.detail.allocationFields.quantity')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {allocations.map((allocation, allocationIndex) => (
+                        <tr key={allocation.allocation_id || `allocation:${allocationIndex}`}>
+                          <td>{objectTypeText(allocation.object_type, t)}</td>
+                          <td>{objectIdentityText(allocation, t)}</td>
+                          <td>{materialSpecText(allocation.material_spec, t)}</td>
+                          <td className="mono prewarehouse-num">
+                            {formatQuantity(allocation.quantity)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <div
+                className="prewarehouse-outbound-confirmation-photos"
+                data-testid="prewarehouse-outbound-confirmation-photos"
+              >
+                {photoNames.length > 0
+                  ? t('shipyardPrewarehouse.outbound.detail.photosLabel', {
+                    names: photoNames.join('、'),
+                  })
+                  : t('shipyardPrewarehouse.outbound.detail.photosEmpty')}
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-detail-photos"
+      >
+        <PrewarehouseLabelPhotoViewer
+          photos={photos}
+          contextKey={`outbound-order:${detail.order_id || ''}`}
+          photoPath={OUTBOUND_PHOTO_PATH}
+          i18nPrefix={OUTBOUND_PHOTO_I18N_PREFIX}
+        />
+      </section>
+    </>
+  );
+}
+
+export default function ShipyardPrewarehouseOutbound() {
+  const { t } = useTranslation();
+  const { warehouseId } = useWarehouse();
+
+  if (!warehouseId) {
+    return (
+      <div
+        className="shipyard-page prewarehouse-page prewarehouse-outbound-page"
+        data-testid="prewarehouse-outbound-page"
+      >
+        <PageHeader title={t('shipyardPrewarehouse.outbound.title')} />
+        <div className="shipyard-notice shipyard-notice-warning" role="status">
+          <span>{t('shipyardPrewarehouse.warehouseRequired')}</span>
+        </div>
+      </div>
+    );
+  }
+
+  return <OutboundContent key={warehouseId} warehouseId={warehouseId} />;
+}
+
+function OutboundContent({ warehouseId }) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const canWrite = OUTBOUND_WRITE_ROLES.includes(user?.role);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [listState, setListState] = useState({
+    orders: [],
+    total: 0,
+    loading: true,
+    error: '',
+  });
+  const [detailState, setDetailState] = useState(null);
+  const [candidateState, setCandidateState] = useState({});
+  const detailGenerationRef = useRef(0);
+  const candidateControllersRef = useRef(new Map());
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createSource, setCreateSource] = useState('');
+  const [createLines, setCreateLines] = useState(() => [blankLine(0)]);
+  const [createError, setCreateError] = useState(null);
+  const [createBusy, setCreateBusy] = useState(false);
+  const lineKeyRef = useRef(0);
+
+  useEffect(() => () => {
+    detailGenerationRef.current += 1;
+    for (const controller of candidateControllersRef.current.values()) {
+      controller.abort();
+    }
+    candidateControllersRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams({
+      warehouse_id: String(warehouseId),
+      limit: String(LIST_PAGE_SIZE),
+      offset: String(offset),
+    });
+    if (statusFilter) params.set('status', statusFilter);
+    Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setListState((previous) => ({ ...previous, loading: true, error: '' }));
+      try {
+        const response = await api.get(
+          `/shipyard/prewarehouse/outbound-orders?${params.toString()}`,
+        );
+        if (cancelled) return;
+        if (!response.ok) {
+          setListState((previous) => ({
+            ...previous,
+            loading: false,
+            error: t('shipyardPrewarehouse.outbound.list.loadError'),
+          }));
+          return;
+        }
+        const data = await response.json();
+        if (cancelled) return;
+        setListState({
+          orders: Array.isArray(data.orders) ? data.orders : [],
+          total: Number.isFinite(Number(data.total)) ? Number(data.total) : 0,
+          loading: false,
+          error: '',
+        });
+      } catch {
+        if (!cancelled) {
+          setListState((previous) => ({
+            ...previous,
+            loading: false,
+            error: t('shipyardPrewarehouse.outbound.list.loadError'),
+          }));
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [offset, reloadTick, statusFilter, t, warehouseId]);
+
+  function clearCandidateRequests() {
+    for (const controller of candidateControllersRef.current.values()) {
+      controller.abort();
+    }
+    candidateControllersRef.current.clear();
+  }
+
+  async function openDetail(orderId) {
+    clearCandidateRequests();
+    setCandidateState({});
+    detailGenerationRef.current += 1;
+    const generation = detailGenerationRef.current;
+    setDetailState({ orderId, loading: true, error: '', data: null });
+    try {
+      const response = await api.get(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(orderId)}`,
+      );
+      if (detailGenerationRef.current !== generation) return;
+      if (!response.ok) {
+        setDetailState({
+          orderId,
+          loading: false,
+          error: t('shipyardPrewarehouse.outbound.detail.loadError'),
+          data: null,
+        });
+        return;
+      }
+      const data = await response.json();
+      if (detailGenerationRef.current !== generation) return;
+      setDetailState({ orderId, loading: false, error: '', data });
+    } catch {
+      if (detailGenerationRef.current !== generation) return;
+      setDetailState({
+        orderId,
+        loading: false,
+        error: t('shipyardPrewarehouse.outbound.detail.loadError'),
+        data: null,
+      });
+    }
+  }
+
+  function closeDetail() {
+    detailGenerationRef.current += 1;
+    clearCandidateRequests();
+    setCandidateState({});
+    setDetailState(null);
+  }
+
+  async function loadCandidates(orderId, lineId) {
+    const generation = detailGenerationRef.current;
+    candidateControllersRef.current.get(lineId)?.abort();
+    const controller = new AbortController();
+    candidateControllersRef.current.set(lineId, controller);
+    setCandidateState((previous) => ({
+      ...previous,
+      [lineId]: { loading: true, error: '', data: null },
+    }));
+    try {
+      const response = await api.get(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(orderId)}`
+        + `/lines/${encodeURIComponent(lineId)}/candidates`,
+        { signal: controller.signal, cache: 'no-store' },
+      );
+      if (
+        detailGenerationRef.current !== generation
+        || candidateControllersRef.current.get(lineId) !== controller
+      ) return;
+      if (!response.ok) {
+        setCandidateState((previous) => ({
+          ...previous,
+          [lineId]: {
+            loading: false,
+            error: t('shipyardPrewarehouse.outbound.detail.candidates.loadError'),
+            data: null,
+          },
+        }));
+        return;
+      }
+      const data = await response.json();
+      if (
+        detailGenerationRef.current !== generation
+        || candidateControllersRef.current.get(lineId) !== controller
+      ) return;
+      setCandidateState((previous) => ({
+        ...previous,
+        [lineId]: { loading: false, error: '', data },
+      }));
+    } catch {
+      if (
+        controller.signal.aborted
+        || detailGenerationRef.current !== generation
+        || candidateControllersRef.current.get(lineId) !== controller
+      ) return;
+      setCandidateState((previous) => ({
+        ...previous,
+        [lineId]: {
+          loading: false,
+          error: t('shipyardPrewarehouse.outbound.detail.candidates.loadError'),
+          data: null,
+        },
+      }));
+    } finally {
+      if (candidateControllersRef.current.get(lineId) === controller) {
+        candidateControllersRef.current.delete(lineId);
+      }
+    }
+  }
+
+  function openCreate() {
+    if (!canWrite) return;
+    lineKeyRef.current = 0;
+    setCreateSource('');
+    setCreateLines([blankLine(0)]);
+    setCreateError(null);
+    setCreateBusy(false);
+    setCreateOpen(true);
+  }
+
+  function closeCreate() {
+    if (createBusy) return;
+    setCreateOpen(false);
+    setCreateError(null);
+  }
+
+  function updateCreateLine(key, field, value) {
+    setCreateLines((previous) => previous.map((line) => (
+      line.key === key ? { ...line, [field]: value } : line
+    )));
+    if (createError) setCreateError(null);
+  }
+
+  function addCreateLine() {
+    lineKeyRef.current += 1;
+    const key = lineKeyRef.current;
+    setCreateLines((previous) => [...previous, blankLine(key)]);
+    if (createError) setCreateError(null);
+  }
+
+  function removeCreateLine(key) {
+    if (createBusy) return;
+    setCreateLines((previous) => (
+      previous.length <= 1 ? previous : previous.filter((line) => line.key !== key)
+    ));
+    if (createError) setCreateError(null);
+  }
+
+  async function submitCreate(event) {
+    event.preventDefault();
+    if (createBusy) return;
+    const validation = validateCreateLines(createLines, t);
+    if (validation) {
+      setCreateError(validation);
+      return;
+    }
+    setCreateBusy(true);
+    setCreateError(null);
+    const payload = {
+      warehouse_id: warehouseId,
+      source_document_no: createSource.trim() || null,
+      lines: createLines.map((line) => ({
+        ship_no: line.ship_no.trim(),
+        pallet_no: line.pallet_no.trim() || null,
+        material_spec: line.material_spec.trim() || null,
+        requested_quantity: line.requested_quantity.trim(),
+      })),
+    };
+    try {
+      const response = await api.post('/shipyard/prewarehouse/outbound-orders', payload);
+      if (!response.ok) {
+        const data = await readResponseData(response);
+        const messages = messagesFromFailure(data);
+        const field = fieldFromFailure(data);
+        setCreateError({
+          message: messages.join('；') || t('shipyardPrewarehouse.outbound.create.errors.submitFailed'),
+          field,
+          lineIndex: lineIndexFromField(field),
+        });
+        return;
+      }
+      const created = await response.json();
+      setCreateOpen(false);
+      setCreateError(null);
+      setReloadTick((value) => value + 1);
+      if (created?.order_id) openDetail(created.order_id);
+    } catch {
+      setCreateError({
+        message: t('shipyardPrewarehouse.outbound.create.errors.submitFailed'),
+        field: '',
+        lineIndex: null,
+      });
+    } finally {
+      setCreateBusy(false);
+    }
+  }
+
+  const columns = [
+    {
+      key: 'order_id',
+      label: t('shipyardPrewarehouse.outbound.list.columns.orderId'),
+      render: (row) => <span className="mono">{textOrDash(row.order_id, t)}</span>,
+    },
+    {
+      key: 'source_document_no',
+      label: t('shipyardPrewarehouse.outbound.list.columns.sourceDocumentNo'),
+      render: (row) => textOrDash(row.source_document_no, t),
+    },
+    {
+      key: 'status',
+      label: t('shipyardPrewarehouse.outbound.list.columns.status'),
+      render: (row) => <StatusBadge status={row.status} t={t} />,
+    },
+    {
+      key: 'requested_quantity_total',
+      label: t('shipyardPrewarehouse.outbound.list.columns.requestedTotal'),
+      mono: true,
+      render: (row) => formatQuantity(row.requested_quantity_total),
+    },
+    {
+      key: 'fulfilled_quantity_total',
+      label: t('shipyardPrewarehouse.outbound.list.columns.fulfilledTotal'),
+      mono: true,
+      render: (row) => formatQuantity(row.fulfilled_quantity_total),
+    },
+    {
+      key: 'remaining_quantity_total',
+      label: t('shipyardPrewarehouse.outbound.list.columns.remainingTotal'),
+      mono: true,
+      render: (row) => formatQuantity(row.remaining_quantity_total),
+    },
+    {
+      key: 'created_by_at',
+      label: t('shipyardPrewarehouse.outbound.list.columns.createdByAt'),
+      render: (row) => (
+        <span className="prewarehouse-outbound-created">
+          <span>{textOrDash(row.created_by, t)}</span>
+          <span>{formatDateTime(row.created_at)}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      label: t('shipyardPrewarehouse.outbound.list.columns.action'),
+      render: (row) => (
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            openDetail(row.order_id);
+          }}
+        >
+          {t('shipyardPrewarehouse.outbound.list.viewDetail')}
+        </button>
+      ),
+    },
+  ];
+
+  const page = Math.floor(offset / LIST_PAGE_SIZE) + 1;
+  const pages = Math.max(1, Math.ceil(listState.total / LIST_PAGE_SIZE));
+  const emptyMessage = listState.loading
+    ? t('shipyardPrewarehouse.outbound.list.loading')
+    : (statusFilter
+      ? t('shipyardPrewarehouse.outbound.list.emptyFiltered')
+      : t('shipyardPrewarehouse.outbound.list.empty'));
+  const visibleDetail = detailState;
+
+  return (
+    <div
+      className="shipyard-page prewarehouse-page prewarehouse-outbound-page"
+      data-testid="prewarehouse-outbound-page"
+    >
+      <PageHeader title={t('shipyardPrewarehouse.outbound.title')}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setReloadTick((value) => value + 1)}
+          disabled={listState.loading}
+        >
+          {listState.loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
+        </button>
+        {canWrite && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid="prewarehouse-outbound-create-button"
+            onClick={openCreate}
+          >
+            {t('shipyardPrewarehouse.outbound.create.button')}
+          </button>
+        )}
+      </PageHeader>
+
+      {listState.error && (
+        <div className="shipyard-notice shipyard-notice-error" role="alert">
+          <span>{listState.error}</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setReloadTick((value) => value + 1)}
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
+
+      <section className="settings-section">
+        <div className="shipyard-section-heading">
+          <div>
+            <h3>{t('shipyardPrewarehouse.outbound.list.title')}</h3>
+            <p className="settings-note">
+              {t('shipyardPrewarehouse.outbound.list.note')}
+            </p>
+          </div>
+        </div>
+
+        <div className="prewarehouse-outbound-filter">
+          <label htmlFor="prewarehouse-outbound-status-filter">
+            <span>{t('shipyardPrewarehouse.outbound.filters.status')}</span>
+            <select
+              id="prewarehouse-outbound-status-filter"
+              className="form-select"
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">{t('shipyardPrewarehouse.outbound.filters.all')}</option>
+              {ORDER_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {orderStatusText(status, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {!listState.error && (
+          <div className="prewarehouse-outbound-list">
+            <DataTable
+              columns={columns}
+              data={listState.orders}
+              rowKey="order_id"
+              onRowClick={(row) => openDetail(row.order_id)}
+              emptyMessage={emptyMessage}
+              pagination={listState.total > 0
+                ? { page, pages, total: listState.total }
+                : null}
+              onPageChange={(nextPage) => setOffset((nextPage - 1) * LIST_PAGE_SIZE)}
+              exportable={false}
+            />
+          </div>
+        )}
+      </section>
+
+      {visibleDetail && (
+        <Modal
+          title={t('shipyardPrewarehouse.outbound.detail.title')}
+          onClose={closeDetail}
+          size="wide"
+          footer={(
+            <button type="button" className="btn" onClick={closeDetail}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <div data-testid="prewarehouse-outbound-detail">
+            {visibleDetail.loading && (
+              <div className="prewarehouse-empty" role="status">
+                {t('shipyardPrewarehouse.outbound.detail.loading')}
+              </div>
+            )}
+            {visibleDetail.error && (
+              <div className="prewarehouse-empty prewarehouse-detail-error" role="alert">
+                <span>{visibleDetail.error}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => openDetail(visibleDetail.orderId)}
+                >
+                  {t('common.retry')}
+                </button>
+              </div>
+            )}
+            {visibleDetail.data && (
+              <OutboundDetailContent
+                detail={visibleDetail.data}
+                candidateState={candidateState}
+                onShowCandidates={(lineId) => {
+                  if (lineId) loadCandidates(visibleDetail.orderId, lineId);
+                }}
+                t={t}
+              />
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {createOpen && (
+        <Modal
+          title={t('shipyardPrewarehouse.outbound.create.title')}
+          onClose={closeCreate}
+          disableClose={createBusy}
+          size="wide"
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={closeCreate}
+                disabled={createBusy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="submit"
+                form="prewarehouse-outbound-create-form"
+                className="btn btn-primary"
+                disabled={createBusy}
+              >
+                {createBusy
+                  ? t('shipyardPrewarehouse.outbound.create.submitting')
+                  : t('shipyardPrewarehouse.outbound.create.submit')}
+              </button>
+            </>
+          )}
+        >
+          <form
+            id="prewarehouse-outbound-create-form"
+            className="prewarehouse-outbound-create-form"
+            onSubmit={submitCreate}
+          >
+            <p className="settings-note">
+              {t('shipyardPrewarehouse.outbound.create.note')}
+            </p>
+            {createError && (
+              <div
+                className="shipyard-notice shipyard-notice-error"
+                role="alert"
+                data-testid="prewarehouse-outbound-create-error"
+              >
+                <span>{createError.message}</span>
+                {createError.field && (
+                  <span className="prewarehouse-outbound-error-field">
+                    {t('shipyardPrewarehouse.outbound.create.errors.field', {
+                      field: createError.field,
+                    })}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="form-group">
+              <label htmlFor="prewarehouse-outbound-source-document">
+                {t('shipyardPrewarehouse.outbound.create.sourceDocumentNo')}
+              </label>
+              <input
+                id="prewarehouse-outbound-source-document"
+                className="form-input"
+                value={createSource}
+                disabled={createBusy}
+                onChange={(event) => {
+                  setCreateSource(event.target.value);
+                  if (createError) setCreateError(null);
+                }}
+              />
+            </div>
+            <div className="prewarehouse-outbound-create-lines">
+              {createLines.map((line, index) => {
+                const invalid = createError?.lineIndex === index;
+                return (
+                  <fieldset
+                    key={line.key}
+                    className={`prewarehouse-outbound-create-line${invalid ? ' is-invalid' : ''}`}
+                    data-testid="prewarehouse-outbound-create-line"
+                    aria-invalid={invalid ? 'true' : undefined}
+                  >
+                    <legend className="prewarehouse-outbound-create-line-head">
+                      <span>
+                        {t('shipyardPrewarehouse.outbound.create.lineTitle', {
+                          index: index + 1,
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={createBusy || createLines.length <= 1}
+                        onClick={() => removeCreateLine(line.key)}
+                      >
+                        {t('shipyardPrewarehouse.outbound.create.removeLine', {
+                          index: index + 1,
+                        })}
+                      </button>
+                    </legend>
+                    <div className="prewarehouse-outbound-create-line-grid">
+                      <label htmlFor={`prewarehouse-outbound-ship-${line.key}`}>
+                        <span>{t('shipyardPrewarehouse.outbound.create.shipNo')}</span>
+                        <input
+                          id={`prewarehouse-outbound-ship-${line.key}`}
+                          className="form-input"
+                          value={line.ship_no}
+                          disabled={createBusy}
+                          aria-invalid={invalid && createError?.field?.endsWith('.ship_no') ? 'true' : undefined}
+                          onChange={(event) => updateCreateLine(line.key, 'ship_no', event.target.value)}
+                        />
+                      </label>
+                      <label htmlFor={`prewarehouse-outbound-pallet-${line.key}`}>
+                        <span>{t('shipyardPrewarehouse.outbound.create.palletNo')}</span>
+                        <input
+                          id={`prewarehouse-outbound-pallet-${line.key}`}
+                          className="form-input"
+                          value={line.pallet_no}
+                          disabled={createBusy}
+                          onChange={(event) => updateCreateLine(line.key, 'pallet_no', event.target.value)}
+                        />
+                      </label>
+                      <label htmlFor={`prewarehouse-outbound-spec-${line.key}`}>
+                        <span>{t('shipyardPrewarehouse.outbound.create.materialSpec')}</span>
+                        <input
+                          id={`prewarehouse-outbound-spec-${line.key}`}
+                          className="form-input"
+                          value={line.material_spec}
+                          disabled={createBusy}
+                          onChange={(event) => updateCreateLine(line.key, 'material_spec', event.target.value)}
+                        />
+                      </label>
+                      <label htmlFor={`prewarehouse-outbound-quantity-${line.key}`}>
+                        <span>{t('shipyardPrewarehouse.outbound.create.requestedQuantity')}</span>
+                        <input
+                          id={`prewarehouse-outbound-quantity-${line.key}`}
+                          className="form-input"
+                          inputMode="decimal"
+                          value={line.requested_quantity}
+                          disabled={createBusy}
+                          aria-invalid={invalid && createError?.field?.endsWith('.requested_quantity') ? 'true' : undefined}
+                          onChange={(event) => updateCreateLine(line.key, 'requested_quantity', event.target.value)}
+                        />
+                        <span className="settings-note">
+                          {t('shipyardPrewarehouse.outbound.create.requestedHint')}
+                        </span>
+                      </label>
+                    </div>
+                  </fieldset>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="btn"
+              data-testid="prewarehouse-outbound-add-line"
+              disabled={createBusy}
+              onClick={addCreateLine}
+            >
+              {t('shipyardPrewarehouse.outbound.create.addLine')}
+            </button>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
