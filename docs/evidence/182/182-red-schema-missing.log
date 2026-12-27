@@ -1,0 +1,100 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+________ test_migration_127_is_repeatable_and_has_expected_constraints _________
+
+    def test_migration_127_is_repeatable_and_has_expected_constraints():
+>       assert MIGRATION_127.is_file()
+E       AssertionError: assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/db/migrations/127_shipyard_prewarehouse_outbound_loading.sql').is_file
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:122: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+______ test_completed_order_load_populates_read_model_and_preserves_stock ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer [REDACTED]'}
+
+    def test_completed_order_load_populates_read_model_and_preserves_stock(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        completed = _completed_order(client, auth_headers)
+        order_id = completed["order_id"]
+>       assert completed["loading_status"] == "NOT_LOADED"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'loading_status'
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:170: KeyError
+_____________ test_load_idempotency_unload_replay_and_reload_cycle _____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer [REDACTED]'}
+
+    def test_load_idempotency_unload_replay_and_reload_cycle(client, auth_headers):
+        outbound._seed_standard_stock(client, auth_headers)
+        first = _completed_order(client, auth_headers, pallet="P-1")
+        second = _completed_order(client, auth_headers, pallet="P-2")
+        order_id = first["order_id"]
+        other_id = second["order_id"]
+        key = f"B182-cycle-{uuid.uuid4()}"
+        notes = "首装"
+        created = _load(
+            client, auth_headers, order_id, {"client_request_id": key, "notes": notes}
+        )
+>       assert created.status_code == 201, created.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:264: AssertionError
+____ test_incomplete_partial_empty_and_inconsistent_orders_are_not_loadable ____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer [REDACTED]'}
+
+    def test_incomplete_partial_empty_and_inconsistent_orders_are_not_loadable(
+        client, auth_headers
+    ):
+        pending = outbound._create_ok(client, auth_headers)
+>       before = _counts()
+                 ^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:374: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_loading.py:98: in _counts
+    return {table: drawing._count(table) for table in LOADING_TABLES}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_outbound_loading.py:98: in <dictcomp>
+    return {table: drawing._count(table) for table in LOADING_TABLES}
+                   ^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_drawing_counting.py:226: in _count
+    return _sql_one(f"SELECT COUNT(*) FROM {table} {where}")[0]  # noqa: S608
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_drawing_counting.py:214: in _sql_one
+    rows = _sql_all(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sql = 'SELECT COUNT(*) FROM shipyard_prewarehouse_outbound_loading_confirmations '
+params = None
+
+    def _sql_all(sql, params=None):
+        connection = get_raw_connection()
+        cursor = connection.cursor()
+>       cursor.execute(sql, params)
+E       psycopg2.errors.UndefinedTable: relation "shipyard_prewarehouse_outbound_loading_confirmations" does not exist
+E       LINE 1: SELECT COUNT(*) FROM shipyard_prewarehouse_outbound_loading_...
+E                                    ^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:207: UndefinedTable
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_migration_127_is_repeatable_and_has_expected_constraints
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_completed_order_load_populates_read_model_and_preserves_stock
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_load_idempotency_unload_replay_and_reload_cycle
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_incomplete_partial_empty_and_inconsistent_orders_are_not_loadable
+4 failed in 6.43s
+
+[exit code: 1]

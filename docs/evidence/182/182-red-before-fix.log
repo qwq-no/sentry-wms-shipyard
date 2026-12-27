@@ -1,0 +1,103 @@
+.FFF                                                                     [100%]
+=================================== FAILURES ===================================
+______ test_completed_order_load_populates_read_model_and_preserves_stock ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer [REDACTED]'}
+
+    def test_completed_order_load_populates_read_model_and_preserves_stock(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        completed = _completed_order(client, auth_headers)
+        order_id = completed["order_id"]
+>       assert completed["loading_status"] == "NOT_LOADED"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'loading_status'
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:170: KeyError
+_____________ test_load_idempotency_unload_replay_and_reload_cycle _____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer [REDACTED]'}
+
+    def test_load_idempotency_unload_replay_and_reload_cycle(client, auth_headers):
+        outbound._seed_standard_stock(client, auth_headers)
+        first = _completed_order(client, auth_headers, pallet="P-1")
+        second = _completed_order(client, auth_headers, pallet="P-2")
+        order_id = first["order_id"]
+        other_id = second["order_id"]
+        key = f"B182-cycle-{uuid.uuid4()}"
+        notes = "首装"
+        created = _load(
+            client, auth_headers, order_id, {"client_request_id": key, "notes": notes}
+        )
+>       assert created.status_code == 201, created.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:264: AssertionError
+____ test_incomplete_partial_empty_and_inconsistent_orders_are_not_loadable ____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer [REDACTED]'}
+
+    def test_incomplete_partial_empty_and_inconsistent_orders_are_not_loadable(
+        client, auth_headers
+    ):
+        pending = outbound._create_ok(client, auth_headers)
+        before = _counts()
+        audits = _audit_count(LOAD_ACTION)
+        for status in ("PENDING", "PARTIAL", "COMPLETED"):
+            if status == "PENDING":
+                order_id = pending["order_id"]
+            elif status == "PARTIAL":
+                outbound._seed_standard_stock(client, auth_headers)
+                order = outbound._create_ok(
+                    client,
+                    auth_headers,
+                    lines=[outbound._line(pallet_no="P-1", requested_quantity="20")],
+                )
+                photo = outbound._upload_ok(client, auth_headers, order["order_id"])
+                partial = outbound._confirm_ok(
+                    client,
+                    auth_headers,
+                    order["order_id"],
+                    order["lines"][0]["line_id"],
+                    photos=[photo["photo_id"]],
+                    mode="PALLET",
+                )
+                assert partial["status"] == "PARTIAL"
+                order_id = order["order_id"]
+                assert partial["remaining_quantity_total"] != "0.0000"
+            else:
+                order_id = str(
+                    drawing._sql_one(
+                        """
+                        INSERT INTO shipyard_prewarehouse_outbound_orders
+                            (warehouse_id, status, created_by)
+                        VALUES (1, 'COMPLETED', 'admin')
+                        RETURNING order_id
+                        """
+                    )[0]
+                )
+            response = _load(
+                client,
+                auth_headers,
+                order_id,
+                {"client_request_id": f"B182-not-ready-{uuid.uuid4()}"},
+            )
+>           assert response.status_code == 409, (status, response.get_json())
+E           AssertionError: ('PENDING', None)
+E           assert 404 == 409
+E            +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:415: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_completed_order_load_populates_read_model_and_preserves_stock
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_load_idempotency_unload_replay_and_reload_cycle
+FAILED tests/shipyard/test_prewarehouse_outbound_loading.py::test_incomplete_partial_empty_and_inconsistent_orders_are_not_loadable
+3 failed, 1 passed in 6.59s
+
+[exit code: 1]

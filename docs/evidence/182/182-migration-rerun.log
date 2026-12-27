@@ -1,0 +1,6 @@
+migration 127 apply #1: exit=0
+migration 127 apply #2: exit=0
+table: shipyard_prewarehouse_outbound_loading_confirmations
+column_count: 11
+
+[exit code: 0]

@@ -1,0 +1,41 @@
+B182 新出库整单装车与撤销装车后端
+
+起点：df80c02（wang；后端全量基线 3439 passed / 59 skipped / 11 warnings）
+代码提交：4402095
+
+实现结论：
+- 新迁移 127：新增 shipyard_prewarehouse_outbound_loading_confirmations（loading_id、warehouse_id、
+  order_id、同仓唯一 client_request_id、规范化请求指纹、可空 notes、loaded_by/at、voided_by/at/reason）。
+  同仓复合外键 + 仓库外键、长度/trim/nonempty/void 绑定等 CHECK 完整；每单仅一条 live 的部分唯一索引；
+  卸车作废行永久保留，同 key 再次装载不能新建。CREATE ... IF NOT EXISTS / COMMENT / 索引可重跑。
+- 新增 POST /api/shipyard/prewarehouse/outbound-orders/<order_id>/loading 与 /unload；沿用
+  SHIPYARD_MANAGER|OUTBOUND（ADMIN 照旧）+ page=shipyard-outbound + 仓库范围校验。
+- 仅订单全部行 COMPLETED 且非空可整单装车；PENDING/PARTIAL、空单、头部 COMPLETED 但行未完成均 409
+  ORDER_NOT_COMPLETED；已有 live 409 ALREADY_LOADED；同仓同 key 换单/换 notes 409 IDEMPOTENCY_KEY_REUSED。
+- 装车在订单 FOR UPDATE 后先按同仓 key 重查：指纹一致即 200 重放当前详情且不新增行/审计；已作废旧 key
+  重放仍不重装，新 key 可再装并追加 history；同 key 并发只一行，跨单并发唯一键冲突转 409。
+- 卸车必须 reason（trim 非空、≤500），仅 live 可卸；置 voided_by/at/reason，不 DELETE；同 key 旧装载
+  无法重放为 live，新 key 追加 history；并发双击仅一次成功，装/卸并发只产生允许顺序。
+- 详情与列表共用同一读模型，新增 loading_status（NOT_LOADED|LOADED）、loading（5字段 live/null）、
+  loading_history（含 voided_by/at/reason，loaded_at ASC + loading_id ASC 稳定序）；原字段/优先级不变。
+- 装/卸只写新确认表与 audit_log：receipts、allocations、confirmations、label_photos、orders.status、
+  行实发/实收、在库数字均不变；审计失败整笔回滚。未改动旧票货表/旧 loading、seeds、依赖与前端。
+
+实际验证：
+- 迁移 127 在 sentry_test 连续执行两次均 exit=0，表存在、11 列（182-migration-rerun.log）。
+- 红测：初始无迁移文件时 4 failed；迁移落地、服务/路由未实现时 3 failed / 1 passed（三个 API 用例均
+  404 NOT FOUND，182-red-before-fix.log），锁定缺失的装车/卸车/状态保护。
+- 新增专项 tests/shipyard/test_prewarehouse_outbound_loading.py：14 passed in 11.01s。
+- 专项 + 既有 test_prewarehouse_outbound.py 同跑：67 passed in 19.06s（其中新专项14）。
+- 船厂套件 tests/shipyard：432 passed in 67.56s（B179 基线 418 + 本批14）。
+- 后端全量 tests/ -q：3439/59/11（353.66s）→ 3453/59/11（360.54s），净增14、skip/warnings 不变。
+- 并发四个用例重复3轮：每轮4 passed / 10 deselected（5.13s / 5.13s / 5.03s）。
+- py_compile（服务、路由、专项、conftest）exit=0；git diff --check exit=0；
+  范围外文件0、冲突标记0；报告数字均来自本轮日志。
+- 独立只读静态复核：无阻塞发现；复核指出的“缺修后全量日志”已由 182-full.log 补齐。
+
+证据文件：
+- 182-full-before.log：修前后端全量基线
+- 182-red-schema-missing.log / 182-red-before-fix.log：修前红测原文
+- 182-targeted.log / 182-targeted-with-outbound.log / 182-shipyard.log / 182-full.log：修后门禁
+- 182-concurrency-repeat.log / 182-migration-rerun.log / 182-compile.log / 182-static-scan.txt
