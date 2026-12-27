@@ -1,9 +1,9 @@
-"""Whole-label photos for drawing-group counting (B154).
+"""Whole-label photos for prewarehouse object/spec receiving.
 
-The bytes stored here are the operator's original upload. OCR is called only
-after that upload has been committed, and its result is a candidate view for
-manual confirmation; it is never written into a drawing-count registration.
-No QR payload is decoded, compared or used as an identity.
+The operator's original bytes are stored unchanged. A draft photo belongs to
+one session; registration binds it once to one event, and every receipt under
+that event shares the photo. OCR remains a candidate view only and is never
+written into a receipt.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from services.shipyard.errors import (
 )
 
 
-_PHOTO_TABLE = "shipyard_prewarehouse_drawing_label_photos"
+_PHOTO_TABLE = "shipyard_prewarehouse_drawing_count_event_label_photos"
 _RECOGNITION_FIELDS = (
     "drawing_no",
     "ship_no",
@@ -53,7 +53,7 @@ def _upload_payload(row: Any) -> dict[str, Any]:
     return {
         "photo_id": str(row.photo_id),
         "session_id": str(row.session_id),
-        "record_id": str(row.record_id) if row.record_id is not None else None,
+        "event_id": str(row.event_id) if row.event_id is not None else None,
         "file_name": row.file_name,
         "content_type": row.content_type,
         "file_size": int(row.file_size),
@@ -83,12 +83,7 @@ def _first_candidate(fields: dict[str, Any], names: tuple[str, ...]) -> str | No
 
 
 def _map_printed_ocr_fields(ocr_result: Any) -> dict[str, str | None]:
-    """Return only the five candidate fields requested by the B154 contract.
-
-    ``installation_pallet_no`` is the OCR field for the physical pallet number
-    printed on the label; ``factory_pallet_no`` is a text-OCR fallback only.
-    No QR decoder or QR payload participates in this mapping.
-    """
+    """Return only the five candidate fields requested by the contract."""
 
     raw_fields = getattr(ocr_result, "fields", None)
     fields = raw_fields if isinstance(raw_fields, dict) else {}
@@ -162,14 +157,14 @@ def upload_prewarehouse_drawing_label_photo(
             text(
                 f"""
                 INSERT INTO {_PHOTO_TABLE}
-                    (warehouse_id, session_id, record_id, file_name,
+                    (warehouse_id, session_id, event_id, file_name,
                      content_type, file_size, file_sha256, file_bytes,
                      uploaded_by)
                 VALUES
                     (:warehouse_id, :session_id, NULL, :file_name,
                      :content_type, :file_size, :file_sha256, :file_bytes,
                      :uploaded_by)
-                RETURNING photo_id, session_id, record_id, file_name,
+                RETURNING photo_id, session_id, event_id, file_name,
                           content_type, file_size, file_sha256, uploaded_by,
                           created_at
                 """  # nosec B608 - fixed table name, all values are bound.
@@ -202,40 +197,71 @@ def upload_prewarehouse_drawing_label_photo(
 def list_prewarehouse_drawing_label_photos_for_session(
     db, *, session_id: str
 ) -> dict[str, list[dict[str, Any]]]:
-    """Group metadata by record id for one already-authorized session."""
+    """Group metadata by event id for one already-authorized session."""
 
     rows = db.execute(
         text(
             f"""
-            SELECT p.record_id::text AS record_id, p.photo_id, p.file_name,
+            SELECT p.event_id::text AS event_id, p.photo_id, p.file_name,
                    p.content_type, p.file_size, p.created_at
               FROM {_PHOTO_TABLE} p
              WHERE p.session_id = :session_id
-               AND p.record_id IS NOT NULL
+               AND p.event_id IS NOT NULL
              ORDER BY p.created_at ASC, p.photo_id ASC
             """  # nosec B608 - fixed table name, value is bound.
         ),
         {"session_id": session_id},
     ).fetchall()
-    by_record: dict[str, list[dict[str, Any]]] = {}
+    by_event: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        by_record.setdefault(str(row.record_id), []).append(_metadata(row))
-    return by_record
+        by_event.setdefault(str(row.event_id), []).append(_metadata(row))
+    return by_event
 
 
-def list_prewarehouse_drawing_label_photos_for_record(
-    db, *, record_id: str
+def list_prewarehouse_drawing_label_photos_for_events(
+    db, *, event_ids: list[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """Return metadata for several events without loading original bytes."""
+
+    if not event_ids:
+        return {}
+    placeholders = []
+    params: dict[str, Any] = {}
+    for index, event_id in enumerate(dict.fromkeys(event_ids)):
+        key = f"event_{index}"
+        params[key] = event_id
+        placeholders.append(f":{key}")
+    rows = db.execute(
+        text(
+            f"""
+            SELECT event_id::text AS event_id, photo_id, file_name,
+                   content_type, file_size, created_at
+              FROM {_PHOTO_TABLE}
+             WHERE event_id IN ({', '.join(placeholders)})
+             ORDER BY created_at ASC, photo_id ASC
+            """  # nosec B608 - fixed table name, placeholders are generated.
+        ),
+        params,
+    ).fetchall()
+    result: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        result.setdefault(str(row.event_id), []).append(_metadata(row))
+    return result
+
+
+def list_prewarehouse_drawing_label_photos_for_event(
+    db, *, event_id: str
 ) -> list[dict[str, Any]]:
     rows = db.execute(
         text(
             f"""
             SELECT photo_id, file_name, content_type, file_size, created_at
               FROM {_PHOTO_TABLE}
-             WHERE record_id = :record_id
+             WHERE event_id = :event_id
              ORDER BY created_at ASC, photo_id ASC
             """  # nosec B608 - fixed table name, value is bound.
         ),
-        {"record_id": record_id},
+        {"event_id": event_id},
     ).fetchall()
     return [_metadata(row) for row in rows]
 
@@ -263,7 +289,7 @@ def lock_prewarehouse_drawing_label_photos_for_registration(
                 f"""
                 SELECT photo_id::text AS photo_id, warehouse_id,
                        session_id::text AS session_id,
-                       record_id::text AS record_id
+                       event_id::text AS event_id
                   FROM {_PHOTO_TABLE}
                  WHERE photo_id = :photo_id
                  FOR UPDATE
@@ -277,7 +303,7 @@ def lock_prewarehouse_drawing_label_photos_for_registration(
             or int(row.warehouse_id) != int(warehouse_id)
         ):
             not_usable.append(photo_id)
-        elif row.record_id is not None:
+        elif row.event_id is not None:
             already_bound.append(photo_id)
         else:
             photos[photo_id] = row
@@ -287,7 +313,7 @@ def lock_prewarehouse_drawing_label_photos_for_registration(
 def bind_prewarehouse_drawing_label_photos(
     db,
     *,
-    record_id: str,
+    event_id: str,
     session_id: str,
     warehouse_id: int,
     photo_ids: list[str],
@@ -299,15 +325,15 @@ def bind_prewarehouse_drawing_label_photos(
             text(
                 f"""
                 UPDATE {_PHOTO_TABLE}
-                   SET record_id = :record_id
+                   SET event_id = :event_id
                  WHERE photo_id = :photo_id
                    AND session_id = :session_id
                    AND warehouse_id = :warehouse_id
-                   AND record_id IS NULL
+                   AND event_id IS NULL
                 """  # nosec B608 - fixed table name, all values are bound.
             ),
             {
-                "record_id": record_id,
+                "event_id": event_id,
                 "photo_id": photo_id,
                 "session_id": session_id,
                 "warehouse_id": warehouse_id,
@@ -333,7 +359,7 @@ def get_prewarehouse_drawing_label_photo(db, *, photo_id: str) -> dict[str, Any]
     row = db.execute(
         text(
             f"""
-            SELECT photo_id, warehouse_id, session_id, record_id, file_name,
+            SELECT photo_id, warehouse_id, session_id, event_id, file_name,
                    content_type, file_size, file_sha256, file_bytes,
                    uploaded_by, created_at
               FROM {_PHOTO_TABLE}
@@ -348,7 +374,7 @@ def get_prewarehouse_drawing_label_photo(db, *, photo_id: str) -> dict[str, Any]
         **_metadata(row),
         "warehouse_id": int(row.warehouse_id),
         "session_id": str(row.session_id),
-        "record_id": str(row.record_id) if row.record_id is not None else None,
+        "event_id": str(row.event_id) if row.event_id is not None else None,
         "file_sha256": row.file_sha256,
         "file_bytes": bytes(row.file_bytes),
         "uploaded_by": row.uploaded_by,

@@ -179,7 +179,7 @@ def test_mixed_group_keeps_each_row_values_without_guessing_a_group_summary(
     assert uniform_body["items"][0]["storage_location"] == "唯一来源位"
 
 
-def test_b152_snapshot_and_in_stock_detail_use_each_row_description(
+def test_b163_receipt_sources_and_in_stock_detail_use_each_row_description(
     client, auth_headers
 ):
     drawing._import_rows(
@@ -209,25 +209,55 @@ def test_b152_snapshot_and_in_stock_detail_use_each_row_description(
     )
     opened = drawing._open_ok(client, auth_headers, "DN-B157-SNAP")
     session_id = opened["session"]["session_id"]
-    group = drawing._group(
-        opened, "DRAWING", "H-B157-SNAP", drawing_no="D-B157-SNAP"
+    target = drawing._target(
+        opened, "PALLET", "H-B157-SNAP", pallet_no="P-SNAP"
     )
-    assert group["pallet_descriptions"] == ["快照描述-B", "快照描述-C"]
+    assert {bucket["material_spec"] for bucket in target["buckets"]} == {
+        "快照描述-B",
+        "快照描述-C",
+    }
     assert {
-        line["item_name"]: line["pallet_description"] for line in group["lines"]
-    } == {"快照物资-B": "快照描述-B", "快照物资-C": "快照描述-C"}
+        bucket["material_spec"]: bucket["item_names"]
+        for bucket in target["buckets"]
+    } == {
+        "快照描述-B": ["快照物资-B"],
+        "快照描述-C": ["快照物资-C"],
+    }
 
     registered = drawing._register(
         client,
         auth_headers,
         session_id,
-        drawing._drawing_payload(
-            ship="H-B157-SNAP", drawing="D-B157-SNAP", quantity="5"
-        ),
+        {
+            "entry_mode": "PALLET",
+            "ship_no": "H-B157-SNAP",
+            "pallet_no": "P-SNAP",
+            "reported_quantity": "5",
+            "allocations": [
+                drawing._allocation(
+                    "PALLET",
+                    "2",
+                    pallet_no="P-SNAP",
+                    material_spec="快照描述-B",
+                    location="LOC-SNAP-B",
+                ),
+                drawing._allocation(
+                    "PALLET",
+                    "3",
+                    pallet_no="P-SNAP",
+                    material_spec="快照描述-C",
+                    location="LOC-SNAP-C",
+                ),
+            ],
+        },
     )
     assert registered.status_code == 201, registered.get_json()
-    record_id = registered.get_json()["registration"]["record_id"]
-    object_id = f"drawing:{record_id}"
+    event_id = registered.get_json()["registration"]["event_id"]
+    listed = client.get(
+        OBJECTS_URL, query_string={"warehouse_id": 1}, headers=auth_headers
+    )
+    assert listed.status_code == 200, listed.get_json()
+    object_id = listed.get_json()["objects"][0]["object_id"]
 
     response = client.get(f"{OBJECTS_URL}/{object_id}", headers=auth_headers)
     assert response.status_code == 200, response.get_json()
@@ -236,10 +266,16 @@ def test_b152_snapshot_and_in_stock_detail_use_each_row_description(
         item["item_name"]: item["pallet_description"] for item in detail["items"]
     } == {"快照物资-B": "快照描述-B", "快照物资-C": "快照描述-C"}
     assert detail["object"]["actual_quantity_total"] == "5.0000"
-    assert detail["registration"]["record_id"] == record_id
+    assert len(detail["specifications"]) == 2
+    assert detail["specifications"] == detail["object"]["specifications"]
+    assert detail["items"][0]["receipt_id"]
+    assert drawing._sql_one(
+        "SELECT COUNT(*) FROM shipyard_prewarehouse_drawing_count_events WHERE event_id = %s",
+        (event_id,),
+    )[0] == 1
 
 
-def test_legacy_row_without_description_can_fall_back_to_its_group_value(
+def test_b163_uses_row_level_description_without_inventing_a_group_spec(
     client, auth_headers
 ):
     imported = drawing._import_rows(
@@ -279,12 +315,35 @@ def test_legacy_row_without_description_can_fall_back_to_its_group_value(
     assert raw == (None, "旧组描述")
 
     opened = drawing._open_ok(client, auth_headers, "DN-B157-LEG")
-    group = drawing._group(
-        opened, "DRAWING", "H-B157-LEG", drawing_no="D-B157-LEG"
+    target = drawing._target(
+        opened, "PALLET", "H-B157-LEG", pallet_no="P-LEG"
     )
-    assert len(group["lines"]) == 1
-    assert group["lines"][0]["pallet_description"] == "旧组描述"
-    assert group["pallet_descriptions"] == ["旧组描述"]
+    assert len(target["buckets"]) == 1
+    assert target["buckets"][0]["material_spec"] is None
+
+    registered = drawing._register(
+        client,
+        auth_headers,
+        opened["session"]["session_id"],
+        drawing._pallet_payload(
+            "P-LEG",
+            "1",
+            ship="H-B157-LEG",
+            material_spec=None,
+            location="LOC-LEG",
+        ),
+    )
+    assert registered.status_code == 201, registered.get_json()
+    objects = client.get(
+        OBJECTS_URL, query_string={"warehouse_id": 1}, headers=auth_headers
+    ).get_json()
+    object_id = objects["objects"][0]["object_id"]
+    detail = client.get(
+        f"{OBJECTS_URL}/{object_id}", headers=auth_headers
+    ).get_json()
+    assert len(detail["items"]) == 1
+    assert detail["items"][0]["pallet_description"] is None
+    assert detail["specifications"][0]["material_spec"] is None
 
 
 def test_bad_row_and_duplicate_file_still_reject_the_whole_import(

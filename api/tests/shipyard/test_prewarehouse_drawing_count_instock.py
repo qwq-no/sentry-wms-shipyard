@@ -1,13 +1,10 @@
-"""B153: drawing-count registrations as the live in-stock read model."""
+"""B163: in-stock reads come exclusively from object×spec receiving receipts."""
 
 from __future__ import annotations
 
-import uuid
 from decimal import Decimal
 
-from tests.shipyard import test_prewarehouse_counting as legacy_counting
 from tests.shipyard import test_prewarehouse_drawing_counting as drawing
-from tests.shipyard.test_prewarehouse_in_stock import _group_id, _receive
 
 
 OBJECTS_URL = "/api/shipyard/prewarehouse/in-stock-objects"
@@ -32,890 +29,757 @@ def _detail(client, headers, object_id):
     return client.get(f"{OBJECTS_URL}/{object_id}", headers=headers)
 
 
-def _by_drawing(objects, drawing_no):
-    matches = [obj for obj in objects if obj["drawing_no"] == drawing_no]
-    assert len(matches) == 1, objects
-    return matches[0]
-
-
-def _by_ship_drawing(objects, ship_no, drawing_no):
+def _object(objects, **field_values):
+    if isinstance(objects, dict):
+        objects = objects["objects"]
     matches = [
         obj
         for obj in objects
-        if obj["ship_no"] == ship_no and obj["drawing_no"] == drawing_no
+        if all(obj.get(key) == value for key, value in field_values.items())
     ]
     assert len(matches) == 1, objects
     return matches[0]
 
 
-def _table_digest(table):
-    row = drawing._sql_one(
-        "SELECT COUNT(*)::int, "
-        "COALESCE(md5(string_agg(row_to_json(t)::text, '|' "
-        "ORDER BY row_to_json(t)::text)), '') "
-        f"FROM {table} t"  # noqa: S608
+def _spec(obj, material_spec):
+    matches = [
+        item
+        for item in obj["specifications"]
+        if item["material_spec"] == material_spec
+    ]
+    assert len(matches) == 1, obj["specifications"]
+    return matches[0]
+
+
+def _receipt_ids(obj, material_spec):
+    return {item["receipt_id"] for item in _spec(obj, material_spec)["receipts"]}
+
+
+def _all_positive_rows():
+    return [
+        drawing._row(
+            送货单号="DN-STK-1",
+            ship_no="H-STK",
+            托盘号="P-STK-1",
+            托盘描述="规格甲",
+            图号="D-ONE",
+            物资名称="Alpha物资",
+            到货数量=5,
+        ),
+        drawing._row(
+            送货单号="DN-STK-1",
+            ship_no="H-STK",
+            托盘号="P-STK-1",
+            托盘描述="规格乙",
+            图号="D-TWO",
+            物资名称="Beta物资",
+            到货数量=3,
+        ),
+        drawing._row(
+            送货单号="DN-STK-1",
+            ship_no="H-STK",
+            托盘号="P-STK-2",
+            托盘描述="规格甲",
+            图号="D-ONE",
+            物资名称="Alpha物资",
+            到货数量=2,
+        ),
+        drawing._row(
+            送货单号="DN-STK-1",
+            ship_no="H-STK",
+            托盘号="/",
+            托盘描述="图规格",
+            图号="D-NOP",
+            物资名称="图物资",
+            到货数量=4,
+        ),
+        drawing._row(
+            送货单号="DN-STK-1",
+            ship_no="H-STK",
+            托盘号="/",
+            托盘描述="人工规格",
+            图号=None,
+            物资名称="人工物",
+            到货数量=1,
+        ),
+        drawing._row(
+            送货单号="DN-STK-2",
+            ship_no="H-STK",
+            托盘号="P-STK-1",
+            托盘描述="规格甲",
+            图号="D-ONE",
+            物资名称="Alpha二",
+            到货数量=4,
+        ),
+    ]
+
+
+def _register_all_for_objects(client, headers):
+    imported = drawing._import_rows(
+        client, headers, _all_positive_rows(), filename="B163-filters-1.xlsx"
     )
-    return int(row[0]), row[1]
+    import2 = drawing._import_rows(
+        client,
+        headers,
+        [
+            drawing._row(
+                送货单号="DN-STK-2",
+                ship_no="H-STK",
+                托盘号="P-STK-3",
+                托盘描述="规格甲",
+                图号="D-THREE",
+                物资名称="Gamma物资",
+                到货数量=6,
+            ),
+        ],
+        filename="B163-filters-2.xlsx",
+    )
+    first_session = drawing._open_ok(client, headers, "DN-STK-1")["session"][
+        "session_id"
+    ]
+    for payload in (
+        drawing._pallet_payload(
+            "P-STK-1", "5", ship="H-STK", material_spec="规格甲", location="LOC-A"
+        ),
+        drawing._pallet_payload(
+            "P-STK-1", "3", ship="H-STK", material_spec="规格乙", location="LOC-B"
+        ),
+        drawing._pallet_payload(
+            "P-STK-2", "2", ship="H-STK", material_spec="规格甲", location="LOC-C"
+        ),
+        drawing._drawing_payload(
+            "D-NOP",
+            "4",
+            ship="H-STK",
+            material_spec="图规格",
+            location="LOC-D",
+        ),
+        drawing._manual_payload(
+            "人工物",
+            "1",
+            ship="H-STK",
+            material_spec="人工规格",
+            location="LOC-E",
+        ),
+    ):
+        response = drawing._register(client, headers, first_session, payload)
+        assert response.status_code == 201, response.get_json()
+    first_close = drawing._close(client, headers, first_session)
+    assert first_close.status_code == 200
+    second_session = drawing._open_ok(client, headers, "DN-STK-2")["session"][
+        "session_id"
+    ]
+    for payload in (
+        drawing._pallet_payload(
+            "P-STK-1", "4", ship="H-STK", material_spec="规格甲", location="LOC-B"
+        ),
+        drawing._pallet_payload(
+            "P-STK-3", "6", ship="H-STK", material_spec="规格甲", location="LOC-F"
+        ),
+    ):
+        response = drawing._register(client, headers, second_session, payload)
+        assert response.status_code == 201, response.get_json()
+    return imported, import2, first_session, second_session
 
 
-def _all_table_digests():
-    return {
-        table: _table_digest(table)
-        for table in (
-            "shipyard_prewarehouse_drawing_count_sessions",
-            "shipyard_prewarehouse_drawing_count_records",
-            "shipyard_prewarehouse_drawing_count_lines",
-            "shipyard_prewarehouse_count_sessions",
-            "shipyard_prewarehouse_count_records",
-            "shipyard_prewarehouse_count_lines",
-            "shipyard_prewarehouse_items",
-            "shipyard_prewarehouse_receipts",
-            "shipyard_prewarehouse_exceptions",
-            "shipyard_prewarehouse_pallet_groups",
-            "shipyard_prewarehouse_pools",
-            "shipyard_prewarehouse_pool_lines",
-            "inventory",
-        )
-    }
-
-
-def test_open_drawing_and_manual_groups_enter_stock_whole_immediately(client, auth_headers):
-    rows = drawing._group_rows("DN-153-A")
-    rows.append(
+def test_positive_events_only_and_pallet_aggregates_across_delivery_notes(
+    client, auth_headers
+):
+    rows = [
         drawing._row(
             送货单号="DN-153-A",
             ship_no="H-A",
-            托盘号="P-ZERO-A3",
-            图号="D-ZERO-153",
-            物资名称="零物资-153",
+            托盘号="P-A",
+            托盘描述="规格甲",
+            图号="D-A1",
+            物资名称="物资甲",
+            到货数量=5,
+        ),
+        drawing._row(
+            送货单号="DN-153-A",
+            ship_no="H-A",
+            托盘号="P-A",
+            托盘描述="规格乙",
+            图号="D-A2",
+            物资名称="物资乙",
+            到货数量=2,
+        ),
+        drawing._row(
+            送货单号="DN-153-A",
+            ship_no="H-A",
+            托盘号="P-A",
+            托盘描述="规格丙",
+            图号="D-A3",
+            物资名称="未登记物资",
             到货数量=1,
-        )
-    )
-    rows.append(
+        ),
+        drawing._row(
+            送货单号="DN-153-A",
+            ship_no="H-A",
+            托盘号="P-ZERO",
+            托盘描述="规格Z",
+            图号="D-Z",
+            物资名称="零物资",
+            到货数量=1,
+        ),
         drawing._row(
             送货单号="DN-153-B",
             ship_no="H-A",
-            托盘号="P-OTHER-153",
-            图号="D-11",
-            物资名称="跨单物资",
-            到货数量=9,
-        )
-    )
+            托盘号="P-A",
+            托盘描述="规格甲",
+            图号="D-B1",
+            物资名称="物资甲二",
+            到货数量=4,
+        ),
+        drawing._row(
+            送货单号="DN-153-B",
+            ship_no="H-A",
+            托盘号="P-B",
+            托盘描述="规格甲",
+            图号="D-B2",
+            物资名称="物资乙二",
+            到货数量=3,
+        ),
+    ]
     imported = drawing._import_rows(
-        client, auth_headers, rows, filename="B153-main.xlsx"
+        client, auth_headers, rows, filename="B163-stock.xlsx"
     )
-    opened = drawing._open_ok(client, auth_headers, "DN-153-A")
-    session_id = opened["session"]["session_id"]
-    drawing_group = drawing._group(opened, "DRAWING", "H-A", drawing_no="D-11")
-    manual_group = drawing._group(opened, "MANUAL", "H-A", item_name="人工物")
-    zero_group = drawing._group(
-        opened, "DRAWING", "H-A", drawing_no="D-ZERO-153"
-    )
-    assert drawing_group["line_count"] == 4
-    assert manual_group["line_count"] == 2
-    assert _objects(client, auth_headers)["total"] == 0
-
-    registered = drawing._register(
+    session_a = drawing._open_ok(client, auth_headers, "DN-153-A")["session"][
+        "session_id"
+    ]
+    first = drawing._register(
         client,
         auth_headers,
-        session_id,
-        drawing._drawing_payload(quantity="12.5", location="LOC-153-A"),
+        session_a,
+        drawing._pallet_payload(
+            "P-A",
+            "5",
+            allocations=[
+                drawing._allocation(
+                    "PALLET",
+                    "3",
+                    pallet_no="P-A",
+                    material_spec="规格甲",
+                    location="LOC-1",
+                ),
+                drawing._allocation(
+                    "PALLET",
+                    "2",
+                    pallet_no="P-A",
+                    material_spec="规格乙",
+                    location="LOC-2",
+                ),
+            ],
+        ),
     )
-    assert registered.status_code == 201, registered.get_json()
-    registration = registered.get_json()["registration"]
-    object_id = f"drawing:{registration['record_id']}"
+    assert first.status_code == 201, first.get_json()
+    zero = drawing._register(
+        client,
+        auth_headers,
+        session_a,
+        drawing._pallet_payload(
+            "P-ZERO",
+            "0",
+            material_spec="规格Z",
+            location="LOC-Z",
+        ),
+    )
+    assert zero.status_code == 201, zero.get_json()
+    zero_receipt = zero.get_json()["registration"]["allocations"][0]["receipt_id"]
+    assert drawing._sql_one(
+        """
+        SELECT actual_quantity::text FROM shipyard_prewarehouse_drawing_count_receipts
+         WHERE receipt_id = %s
+        """,
+        (zero_receipt,),
+    )[0] == "0.0000"
 
     listed = _objects(client, auth_headers)
     assert listed["total"] == 1
     obj = listed["objects"][0]
+    object_id = obj["object_id"]
+    assert obj["object_type"] == "PALLET"
     assert obj["source_kind"] == "DRAWING_COUNT"
-    assert obj["object_type"] == "DRAWING_GROUP"
-    assert obj["object_id"] == object_id
-    assert obj["group_id"] is None and obj["pool_id"] is None
     assert obj["has_pallet"] is True
     assert obj["ship_no"] == "H-A"
-    assert obj["pallet_no"] is None
-    assert obj["pallet_nos"] == ["P-A1", "P-A2"]
-    assert obj["drawing_no"] == "D-11"
-    assert obj["item_name"] is None
-    assert obj["specification"] is None
-    assert obj["actual_storage_location"] == "LOC-153-A"
-    assert obj["item_count"] == 4
-    assert obj["item_names"] == ["物资甲", "物资乙", "物资丙"]
-    assert Decimal(obj["actual_quantity_total"]) == Decimal("12.5")
-    assert obj["received_by"] == "admin"
-    assert obj["received_at"] == registration["recorded_at"]
+    assert obj["pallet_no"] == "P-A" and obj["pallet_nos"] == ["P-A"]
+    assert obj["drawing_no"] is None and obj["item_name"] is None
+    assert obj["actual_quantity_total"] == "5.0000"
+    assert obj["item_count"] == 2
+    assert obj["item_names"] == sorted(["物资甲", "物资乙"])
+    assert obj["drawing_nos"] == sorted(["D-A1", "D-A2"])
+    assert obj["actual_storage_locations"] == ["LOC-1", "LOC-2"]
+    assert obj["actual_storage_location"] is None
+    assert obj["delivery_note_nos"] == ["DN-153-A"]
     assert obj["import_ids"] == [imported["import_id"]]
     assert obj["sources"] == [
         {
             "import_id": imported["import_id"],
-            "source_file_name": "B153-main.xlsx",
+            "source_file_name": "B163-stock.xlsx",
             "source_sheet_name": "交货明细",
         }
     ]
-    assert obj["delivery_note_nos"] == ["DN-153-A"]
-    assert "import_id" not in obj
+    assert obj["received_by"] == "admin" and obj["received_at"] is not None
+    assert [spec["material_spec"] for spec in obj["specifications"]] == [
+        "规格乙",
+        "规格甲",
+    ]
+    spec_a = _spec(obj, "规格甲")
+    assert spec_a["actual_quantity"] == "3.0000"
+    assert spec_a["remaining_quantity"] == spec_a["actual_quantity"]
+    assert spec_a["outbound_quantity"] == "0"
+    assert len(spec_a["receipts"]) == 1
+    receipt = spec_a["receipts"][0]
+    assert receipt["delivery_note_no"] == "DN-153-A"
+    assert receipt["session_id"] == session_a
+    assert receipt["actual_quantity"] == "3.0000"
+    assert receipt["actual_storage_location"] == "LOC-1"
+    assert receipt["recorded_by"] == "admin" and receipt["recorded_at"] is not None
+    assert receipt["label_photos"] == []
+    assert "规格丙" not in {spec["material_spec"] for spec in obj["specifications"]}
 
-    detail_response = _detail(client, auth_headers, object_id)
-    assert detail_response.status_code == 200, detail_response.get_json()
-    detail = detail_response.get_json()
-    assert set(detail) == {
-        "object",
-        "items",
-        "receipt",
-        "registration",
-        "sources",
+    detail = _detail(client, auth_headers, object_id)
+    assert detail.status_code == 200, detail.get_json()
+    detail_body = detail.get_json()
+    assert set(detail_body) == {"object", "specifications", "items", "sources"}
+    assert detail_body["object"] == obj
+    assert detail_body["specifications"] == obj["specifications"]
+    assert detail_body["sources"] == obj["sources"]
+    assert len(detail_body["items"]) == 2
+    assert {item["item_name"] for item in detail_body["items"]} == {
+        "物资甲",
+        "物资乙",
     }
-    assert detail["object"] == obj
-    assert detail["receipt"] is None
-    assert detail["registration"] == registration
-    assert set(detail["registration"]) == {
-        "record_id",
-        "actual_quantity",
-        "actual_storage_location",
-        "recorded_by",
-        "recorded_at",
-        "label_photos",
+    assert all("actual_quantity" not in item for item in detail_body["items"])
+    assert all(not any(key.startswith("inventory") for key in item) for item in detail_body["items"])
+    assert {item["material_spec"] for item in detail_body["items"]} == {
+        "规格甲",
+        "规格乙",
     }
-    assert detail["sources"] == obj["sources"]
-    assert len(detail["items"]) == 4
-    opened_lines = {line["line_id"]: line for line in drawing_group["lines"]}
-    assert {item["line_id"] for item in detail["items"]} == set(opened_lines)
-    assert {item["line_kind"] for item in detail["items"]} == {
-        "PALLET_ITEM",
-        "POOL_LINE",
-    }
-    for item in detail["items"]:
-        source = opened_lines[item["line_id"]]
-        assert item["source_kind"] == "DRAWING_COUNT"
-        assert item["line_kind"] == source["line_kind"]
-        assert item["group_id"] == source["pallet_group_id"]
-        assert item["pallet_group_id"] == source["pallet_group_id"]
-        assert item["pool_id"] == source["pool_id"]
-        assert item["import_id"] == source["import_id"]
-        assert item["source_row_no"] == source["source_row_no"]
-        assert item["pallet_no"] == source["pallet_no"]
-        assert item["pallet_description"] == source["pallet_description"]
-        assert item["drawing_no"] == source["drawing_no"]
-        assert item["item_name"] == source["item_name"]
-        assert item["unit"] == source["unit"]
-        assert item["listed_quantity"] == source["listed_quantity"]
-        assert item["delivery_note_no"] == source["delivery_note_no"]
-        assert item["source_file_name"] == "B153-main.xlsx"
-        assert item["source_sheet_name"] == "交货明细"
-        assert "actual_quantity" not in item
-        assert not any(key.startswith("difference") for key in item)
-        assert not any(key.startswith("inventory") for key in item)
-    mixed = next(
-        item for item in detail["items"] if item["pallet_description"] == "D3"
-    )
-    assert mixed["line_kind"] == "POOL_LINE"
-    assert mixed["pallet_no"] is None and mixed["pallet_group_id"] is None
-    assert mixed["pool_id"] is not None
 
-    # A later import into the same group neither grows the frozen snapshot nor
-    # creates a second in-stock object.
-    drawing._import_rows(
-        client,
-        auth_headers,
-        [
-            drawing._row(
-                送货单号="DN-153-A",
-                ship_no="H-A",
-                托盘号="P-A4",
-                图号="D-11",
-                物资名称="后到物资",
-                到货数量=8,
-            )
-        ],
-        filename="B153-later.xlsx",
-    )
-    unchanged = _objects(client, auth_headers)
-    assert unchanged == listed
-    assert _detail(client, auth_headers, object_id).get_json() == detail
-
-    manual_response = drawing._register(
-        client,
-        auth_headers,
-        session_id,
-        drawing._manual_payload(quantity="10", location="LOC-153-M"),
-    )
-    assert manual_response.status_code == 201, manual_response.get_json()
-    zero_response = drawing._register(
-        client,
-        auth_headers,
-        session_id,
-        drawing._drawing_payload(
-            drawing="D-ZERO-153", quantity="0", location="LOC-153-ZERO"
-        ),
-    )
-    assert zero_response.status_code == 201, zero_response.get_json()
-
-    both = _objects(client, auth_headers)
-    assert both["total"] == 2
-    assert not any(
-        obj["drawing_no"] == "D-ZERO-153" for obj in both["objects"]
-    )
-    manual_obj = next(
-        item for item in both["objects"] if item["object_type"] == "MANUAL_GROUP"
-    )
-    assert manual_obj["source_kind"] == "DRAWING_COUNT"
-    assert manual_obj["object_id"] == (
-        f"drawing:{manual_response.get_json()['registration']['record_id']}"
-    )
-    assert manual_obj["drawing_no"] is None
-    assert manual_obj["item_name"] == "人工物"
-    assert manual_obj["has_pallet"] is True
-    assert manual_obj["pallet_no"] == "P-M1"
-    assert manual_obj["pallet_nos"] == ["P-M1"]
-    assert manual_obj["item_names"] == ["人工物"]
-    assert manual_obj["item_count"] == 2
-    assert Decimal(manual_obj["actual_quantity_total"]) == Decimal("10")
-    assert not any(
-        item["drawing_no"] == "D-ZERO-153" for item in both["objects"]
-    )
-
-    closed = drawing._close(client, auth_headers, session_id)
-    assert closed.status_code == 200, closed.get_json()
-    assert _objects(client, auth_headers) == both
-    assert _detail(client, auth_headers, object_id).get_json() == detail
-    manual_detail = _detail(
-        client, auth_headers, manual_obj["object_id"]
-    ).get_json()
-    assert all("actual_quantity" not in item for item in manual_detail["items"])
-    assert all(
-        item["drawing_no"] in (None, "/", "／")
-        for item in manual_detail["items"]
-    )
-
-
-def test_same_drawing_never_merges_across_ship_or_delivery_note(client, auth_headers):
-    drawing._import_rows(
-        client,
-        auth_headers,
-        [
-            drawing._row(
-                送货单号="DN-153-S1",
-                ship_no="H-S1",
-                托盘号="P-S1",
-                图号="D-SHARED",
-                物资名称="共享一",
-                到货数量=1,
-            ),
-            drawing._row(
-                送货单号="DN-153-S1",
-                ship_no="H-S2",
-                托盘号="P-S2",
-                图号="D-SHARED",
-                物资名称="共享二",
-                到货数量=2,
-            ),
-            drawing._row(
-                送货单号="DN-153-S2",
-                ship_no="H-S1",
-                托盘号="P-S3",
-                图号="D-SHARED",
-                物资名称="共享三",
-                到货数量=3,
-            ),
-        ],
-        filename="B153-separate.xlsx",
-    )
-    s1 = drawing._open_ok(client, auth_headers, "DN-153-S1")
-    s1_id = s1["session"]["session_id"]
-    for ship, quantity, location in (
-        ("H-S1", "11", "LOC-S1"),
-        ("H-S2", "17", "LOC-S2"),
-    ):
-        response = drawing._register(
-            client,
-            auth_headers,
-            s1_id,
-            drawing._drawing_payload(
-                ship=ship,
-                drawing="D-SHARED",
-                quantity=quantity,
-                location=location,
-            ),
-        )
-        assert response.status_code == 201, response.get_json()
-    s2 = drawing._open_ok(client, auth_headers, "DN-153-S2")
-    s2_register = drawing._register(
-        client,
-        auth_headers,
-        s2["session"]["session_id"],
-        drawing._drawing_payload(
-            ship="H-S1",
-            drawing="D-SHARED",
-            quantity="23",
-            location="LOC-S3",
-        ),
-    )
-    assert s2_register.status_code == 201, s2_register.get_json()
-
-    listed = _objects(client, auth_headers)
-    assert listed["total"] == 3
-    by_key = {
-        (obj["ship_no"], obj["delivery_note_nos"][0]): obj
-        for obj in listed["objects"]
-    }
-    assert set(by_key) == {
-        ("H-S1", "DN-153-S1"),
-        ("H-S2", "DN-153-S1"),
-        ("H-S1", "DN-153-S2"),
-    }
-    for key, quantity, pallet in (
-        (("H-S1", "DN-153-S1"), "11", "P-S1"),
-        (("H-S2", "DN-153-S1"), "17", "P-S2"),
-        (("H-S1", "DN-153-S2"), "23", "P-S3"),
-    ):
-        obj = by_key[key]
-        assert obj["drawing_no"] == "D-SHARED"
-        assert obj["pallet_no"] == pallet
-        assert obj["pallet_nos"] == [pallet]
-        assert Decimal(obj["actual_quantity_total"]) == Decimal(quantity)
-        assert obj["item_count"] == 1
-    assert len({obj["object_id"] for obj in listed["objects"]}) == 3
-
-    closed = drawing._close(client, auth_headers, s1_id)
-    assert closed.status_code == 200, closed.get_json()
+    closed = drawing._close(client, auth_headers, session_a)
+    assert closed.status_code == 200
     assert _objects(client, auth_headers) == listed
-    assert _objects(client, auth_headers, delivery_note_no="DN-153-S2")[
-        "total"
-    ] == 1
+    assert _detail(client, auth_headers, object_id).get_json() == detail_body
 
-
-def test_legacy_receipt_keeps_only_uncovered_positive_rows(client, auth_headers):
-    drawing._import_rows(
+    session_b_opened = drawing._open_ok(client, auth_headers, "DN-153-B")
+    session_b = session_b_opened["session"]["session_id"]
+    session_b_target = next(
+        target
+        for target in session_b_opened["targets"]
+        if target["target_kind"] == "PALLET" and target["pallet_no"] == "P-A"
+    )
+    # The second delivery note's default full quantity counts only its own
+    # source rows; it does not include the earlier note's already received 3.
+    assert session_b_target["full_quantity"] == "4.0000"
+    second = drawing._register(
         client,
         auth_headers,
-        [
-            drawing._row(
-                送货单号="DN-153-LEG",
-                ship_no="H-LEG",
-                托盘号="P-LEG",
-                托盘描述="LEG-DESC",
-                图号="D-LEG-A",
-                物资名称="被覆盖甲",
-                到货数量=5,
-            ),
-            drawing._row(
-                送货单号="DN-153-LEG",
-                ship_no="H-LEG",
-                托盘号="P-LEG",
-                托盘描述="LEG-DESC",
-                图号="D-LEG-B",
-                物资名称="保留乙",
-                到货数量=7,
-            ),
-            drawing._row(
-                送货单号="DN-153-LEG",
-                ship_no="H-LEG",
-                托盘号="P-LEG",
-                托盘描述="LEG-DESC",
-                图号="D-LEG-C",
-                物资名称="清零覆盖丙",
-                到货数量=9,
-            ),
-        ],
-        filename="B153-legacy-overlap.xlsx",
+        session_b,
+        drawing._pallet_payload(
+            "P-A", "4", location="LOC-3", material_spec="规格甲"
+        ),
     )
-    group_id = _group_id(client, auth_headers, "P-LEG")
-    _receive(client, auth_headers, group_id, ["7", "7", "7"], location="LOC-LEG")
-    session = drawing._open_ok(client, auth_headers, "DN-153-LEG")
-    session_id = session["session"]["session_id"]
-    before_registration = _all_table_digests()
+    assert second.status_code == 201, second.get_json()
+    third = drawing._register(
+        client,
+        auth_headers,
+        session_b,
+        drawing._pallet_payload(
+            "P-B", "3", location="LOC-4", material_spec="规格甲"
+        ),
+    )
+    assert third.status_code == 201, third.get_json()
+    after = _objects(client, auth_headers)
+    assert after["total"] == 2
+    p_a = _object(after, object_id=object_id)
+    assert p_a["actual_quantity_total"] == "9.0000"
+    assert p_a["actual_storage_locations"] == ["LOC-1", "LOC-2", "LOC-3"]
+    assert p_a["delivery_note_nos"] == ["DN-153-A", "DN-153-B"]
+    assert p_a["item_count"] == 3
+    assert _spec(p_a, "规格甲")["actual_quantity"] == "7.0000"
+    assert _spec(p_a, "规格甲")["remaining_quantity"] == "7.0000"
+    assert _spec(p_a, "规格乙")["actual_quantity"] == "2.0000"
+    receipts = _spec(p_a, "规格甲")["receipts"]
+    assert len(receipts) == 2
+    assert {item["delivery_note_no"] for item in receipts} == {
+        "DN-153-A",
+        "DN-153-B",
+    }
+    assert {item["session_id"] for item in receipts} == {session_a, session_b}
+    assert {
+        item["actual_storage_location"] for item in receipts
+    } == {"LOC-1", "LOC-3"}
+    p_b = _object(after, object_type="PALLET", pallet_no="P-B")
+    assert p_b["actual_quantity_total"] == "3.0000"
+    assert _objects(client, auth_headers, q="P-ZERO")["total"] == 0
 
-    for drawing_no, quantity, location in (
-        ("D-LEG-A", "3.5", "LOC-NEW-A"),
-        ("D-LEG-C", "0", "LOC-NEW-C"),
+
+def test_drawing_and_manual_objects_never_merge_across_notes(client, auth_headers):
+    rows = [
+        drawing._row(
+            送货单号="DN-SCOPE-1",
+            ship_no="H-S",
+            托盘号="/",
+            托盘描述="图规格",
+            图号="D-X",
+            物资名称="图物资",
+            到货数量=5,
+        ),
+        drawing._row(
+            送货单号="DN-SCOPE-1",
+            ship_no="H-S",
+            托盘号="/",
+            托盘描述="人工规格",
+            图号=None,
+            物资名称="人工物",
+            到货数量=4,
+        ),
+        drawing._row(
+            送货单号="DN-SCOPE-2",
+            ship_no="H-S",
+            托盘号="/",
+            托盘描述="图规格",
+            图号="D-X",
+            物资名称="图物资",
+            到货数量=7,
+        ),
+        drawing._row(
+            送货单号="DN-SCOPE-2",
+            ship_no="H-S",
+            托盘号="/",
+            托盘描述="人工规格",
+            图号=None,
+            物资名称="人工物",
+            到货数量=3,
+        ),
+    ]
+    drawing._import_rows(client, auth_headers, rows, filename="B163-scope.xlsx")
+    for note, drawing_qty, manual_qty in (
+        ("DN-SCOPE-1", "5", "4"),
+        ("DN-SCOPE-2", "7", "3"),
     ):
+        session_id = drawing._open_ok(client, auth_headers, note)["session"][
+            "session_id"
+        ]
         response = drawing._register(
             client,
             auth_headers,
             session_id,
             drawing._drawing_payload(
-                ship="H-LEG",
-                drawing=drawing_no,
-                quantity=quantity,
-                location=location,
+                "D-X", drawing_qty, ship="H-S", material_spec="图规格"
+            ),
+        )
+        assert response.status_code == 201, response.get_json()
+        response = drawing._register(
+            client,
+            auth_headers,
+            session_id,
+            drawing._manual_payload(
+                "人工物", manual_qty, ship="H-S", material_spec="人工规格"
             ),
         )
         assert response.status_code == 201, response.get_json()
 
-    listed = _objects(client, auth_headers)
-    assert listed["total"] == 2
-    covered = _by_drawing(listed["objects"], "D-LEG-A")
-    assert covered["source_kind"] == "DRAWING_COUNT"
-    assert Decimal(covered["actual_quantity_total"]) == Decimal("3.5")
-    assert not any(obj["drawing_no"] == "D-LEG-C" for obj in listed["objects"])
-    legacy = next(
-        obj for obj in listed["objects"] if obj["source_kind"] == "LEGACY_RECEIPT"
-    )
-    assert legacy["object_id"] == group_id
-    assert legacy["group_id"] == group_id
-    assert legacy["object_type"] == "PALLET_GROUP"
-    assert legacy["has_pallet"] is True
-    assert legacy["pallet_no"] == "P-LEG"
-    assert legacy["pallet_nos"] == ["P-LEG"]
-    assert legacy["item_count"] == 1
-    assert legacy["item_names"] == ["保留乙"]
-    assert Decimal(legacy["actual_quantity_total"]) == Decimal("7")
-    legacy_detail = _detail(client, auth_headers, group_id).get_json()
-    assert legacy_detail["object"] == legacy
-    assert legacy_detail["receipt"]["receipt_id"]
-    assert legacy_detail["receipt"]["actual_storage_location"] == "LOC-LEG"
-    assert legacy_detail["registration"] is None
-    assert len(legacy_detail["items"]) == 1
-    assert legacy_detail["items"][0]["item_name"] == "保留乙"
-    assert legacy_detail["items"][0]["actual_quantity"] == "7.0000"
-    assert "snapshot_id" not in legacy_detail["items"][0]
-
-    final_registration = drawing._register(
-        client,
-        auth_headers,
-        session_id,
-        drawing._drawing_payload(
-            ship="H-LEG",
-            drawing="D-LEG-B",
-            quantity="4",
-            location="LOC-NEW-B",
-        ),
-    )
-    assert final_registration.status_code == 201, final_registration.get_json()
-    after_all = _objects(client, auth_headers)
-    assert after_all["total"] == 2
-    assert {obj["drawing_no"] for obj in after_all["objects"]} == {
-        "D-LEG-A",
-        "D-LEG-B",
+    objects = _objects(client, auth_headers)
+    assert objects["total"] == 4
+    drawings = [obj for obj in objects["objects"] if obj["object_type"] == "DRAWING"]
+    manuals = [obj for obj in objects["objects"] if obj["object_type"] == "MANUAL"]
+    assert len(drawings) == 2 and len(manuals) == 2
+    assert {obj["actual_quantity_total"] for obj in drawings} == {
+        "5.0000",
+        "7.0000",
     }
-    assert all(obj["source_kind"] == "DRAWING_COUNT" for obj in after_all["objects"])
-    assert _detail(client, auth_headers, group_id).status_code == 404
-    assert _sql_receipt_still_has_all_rows()
-    # Registration wrote only the new B152 domain; original receipt facts remain.
-    assert _table_digest("shipyard_prewarehouse_receipts") == before_registration[
-        "shipyard_prewarehouse_receipts"
-    ]
-    assert _table_digest("shipyard_prewarehouse_items") == before_registration[
-        "shipyard_prewarehouse_items"
-    ]
+    assert {obj["actual_quantity_total"] for obj in manuals} == {
+        "4.0000",
+        "3.0000",
+    }
+    assert {obj["delivery_note_nos"][0] for obj in drawings} == {
+        "DN-SCOPE-1",
+        "DN-SCOPE-2",
+    }
+    assert {obj["delivery_note_nos"][0] for obj in manuals} == {
+        "DN-SCOPE-1",
+        "DN-SCOPE-2",
+    }
+    assert all(obj["has_pallet"] is False for obj in objects["objects"])
+    assert all(obj["pallet_no"] is None for obj in objects["objects"])
+    assert all(obj["pallet_nos"] == [] for obj in objects["objects"])
+    assert {obj["drawing_no"] for obj in drawings} == {"D-X"}
+    assert {obj["item_name"] for obj in manuals} == {"人工物"}
+    assert _objects(client, auth_headers, has_pallet="false")["total"] == 4
+    assert _objects(client, auth_headers, has_pallet="true")["total"] == 0
+    assert _objects(client, auth_headers, q="图物资")["total"] == 2
+    assert _objects(client, auth_headers, q="人工物")["total"] == 2
 
 
-def _sql_receipt_still_has_all_rows():
-    row = drawing._sql_one(
-        """
-        SELECT COUNT(*)::int, COALESCE(SUM(actual_quantity), 0)::text
-          FROM shipyard_prewarehouse_items
-         WHERE actual_quantity > 0
-        """
+def test_filters_search_locations_and_stable_pagination(client, auth_headers):
+    imported, import2, first_session, second_session = _register_all_for_objects(
+        client, auth_headers
     )
-    return int(row[0]) == 3 and Decimal(row[1]) == Decimal("21")
+    objects = _objects(client, auth_headers)
+    assert objects["total"] == 5
+    assert {obj["object_type"] for obj in objects["objects"]} == {
+        "PALLET",
+        "DRAWING",
+        "MANUAL",
+    }
+    p1 = _object(objects, object_type="PALLET", pallet_no="P-STK-1")
+    p2 = _object(objects, object_type="PALLET", pallet_no="P-STK-2")
+    p3 = _object(objects, object_type="PALLET", pallet_no="P-STK-3")
+    d_nop = _object(objects, object_type="DRAWING", drawing_no="D-NOP")
+    manual = _object(objects, object_type="MANUAL", item_name="人工物")
+    assert p1["actual_storage_locations"] == ["LOC-A", "LOC-B"]
+    assert p1["actual_storage_location"] is None
+    assert _spec(p1, "规格甲")["actual_quantity"] == "9.0000"
+    assert _spec(p1, "规格乙")["actual_quantity"] == "3.0000"
+    assert {item["actual_storage_location"] for item in _spec(p1, "规格甲")["receipts"]} == {
+        "LOC-A",
+        "LOC-B",
+    }
+
+    assert {
+        obj["object_id"]
+        for obj in _objects(
+            client, auth_headers, actual_storage_location="LOC-A"
+        )["objects"]
+    } == {p1["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(
+            client, auth_headers, actual_storage_location="LOC-B"
+        )["objects"]
+    } == {p1["object_id"]}
+    assert _objects(client, auth_headers, location_missing="true")["total"] == 0
+    assert _objects(client, auth_headers, has_pallet="true")["total"] == 3
+    assert _objects(client, auth_headers, has_pallet="false")["total"] == 2
+    assert {
+        obj["object_id"]
+        for obj in _objects(
+            client, auth_headers, delivery_note_no="DN-STK-2"
+        )["objects"]
+    } == {p1["object_id"], p3["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(
+            client, auth_headers, delivery_note_no="DN-STK-1"
+        )["objects"]
+    } == {p1["object_id"], p2["object_id"], d_nop["object_id"], manual["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, import_id=import2["import_id"])[
+            "objects"
+        ]
+    } == {p3["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, import_id=imported["import_id"])[
+            "objects"
+        ]
+    } == {
+        p1["object_id"],
+        p2["object_id"],
+        d_nop["object_id"],
+        manual["object_id"],
+    }
+
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="P-STK-2")["objects"]
+    } == {p2["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="alpha")["objects"]
+    } == {p1["object_id"], p2["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="D-TWO")["objects"]
+    } == {p1["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="LOC-B")["objects"]
+    } == {p1["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="规格乙")["objects"]
+    } == {p1["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="人工物")["objects"]
+    } == {manual["object_id"]}
+    assert {
+        obj["object_id"]
+        for obj in _objects(client, auth_headers, q="filters-2")["objects"]
+    } == {p3["object_id"]}
+
+    page1 = _objects(client, auth_headers, limit=2, offset=0)
+    page1_again = _objects(client, auth_headers, limit=2, offset=0)
+    page2 = _objects(client, auth_headers, limit=2, offset=2)
+    page3 = _objects(client, auth_headers, limit=2, offset=4)
+    assert page1 == page1_again
+    assert page1["limit"] == 2 and page1["total"] == 5
+    ids = [
+        obj["object_id"]
+        for page in (page1, page2, page3)
+        for obj in page["objects"]
+    ]
+    assert len(ids) == 5 and len(set(ids)) == 5
+    assert _objects(client, auth_headers, limit=2, offset=5)["objects"] == []
+
+    locations = _locations(client, auth_headers)
+    by_location = {
+        entry["actual_storage_location"]: entry for entry in locations["locations"]
+    }
+    assert locations["total"] == 6
+    assert set(by_location) == {
+        "LOC-A",
+        "LOC-B",
+        "LOC-C",
+        "LOC-D",
+        "LOC-E",
+        "LOC-F",
+    }
+    assert by_location["LOC-A"] == {
+        "actual_storage_location": "LOC-A",
+        "object_count": 1,
+        "item_count": 1,
+        "actual_quantity_total": "5.0000",
+    }
+    assert by_location["LOC-B"] == {
+        "actual_storage_location": "LOC-B",
+        "object_count": 1,
+        "item_count": 2,
+        "actual_quantity_total": "7.0000",
+    }
+    assert by_location["LOC-C"]["actual_quantity_total"] == "2.0000"
+    assert by_location["LOC-F"]["actual_quantity_total"] == "6.0000"
+    assert _locations(client, auth_headers, has_pallet="false")["total"] == 2
+    # The note filter selects objects first, then the location summary keeps
+    # every storage location of those selected objects (including LOC-A where
+    # the same pallet also has a receipt from another delivery note).
+    assert _locations(client, auth_headers, delivery_note_no="DN-STK-2")["total"] == 3
+    assert _locations(client, auth_headers, q="LOC-B")["total"] == 2
+    detail = _detail(client, auth_headers, p1["object_id"]).get_json()
+    assert detail["object"] == p1
+    assert detail["specifications"] == p1["specifications"]
+    assert len(detail["items"]) == 3
+    assert {item["delivery_note_no"] for item in detail["items"]} == {
+        "DN-STK-1",
+        "DN-STK-2",
+    }
+    assert {item["material_spec"] for item in detail["items"]} == {
+        "规格甲",
+        "规格乙",
+    }
 
 
-def test_old_119_count_lines_are_never_an_in_stock_source(client, auth_headers):
+def test_retired_receipt_and_drawing_group_rows_never_enter_stock(client, auth_headers):
     drawing._import_rows(
         client,
         auth_headers,
         [
             drawing._row(
-                送货单号="DN-153-OLD",
+                送货单号="DN-OLD-ONLY",
                 ship_no="H-OLD",
-                托盘号="P-OLD-153",
-                图号="D-OLD-PALLET",
-                物资名称="旧托盘物资",
-                到货数量=5,
-            ),
-            drawing._row(
-                送货单号="DN-153-OLD",
-                ship_no="H-OLD",
-                托盘号="/",
-                托盘描述="旧池描述",
-                图号="D-OLD-POOL",
-                物资名称="旧货池物资",
-                到货数量=3,
-            ),
-        ],
-        filename="B153-old-119.xlsx",
-    )
-    opened = legacy_counting._open_ok(client, auth_headers, "DN-153-OLD")
-    session_id = opened["session"]["session_id"]
-    assert {obj["object_type"] for obj in opened["objects"]} == {
-        "PALLET_GROUP",
-        "POOL",
-    }
-    for obj in opened["objects"]:
-        response = legacy_counting._register(
-            client,
-            auth_headers,
-            session_id,
-            legacy_counting._payload_from_object(
-                obj, ["9"] * len(obj["lines"]), location="LOC-OLD-119"
-            ),
-        )
-        assert response.status_code == 201, response.get_json()
-    assert drawing._count(
-        "shipyard_prewarehouse_count_lines", "WHERE actual_quantity > 0"
-    ) == 2
-    assert _objects(client, auth_headers)["total"] == 0
-    assert _locations(client, auth_headers)["locations"] == []
-
-
-def test_group_filters_search_pallets_locations_and_pagination(client, auth_headers):
-    imported = drawing._import_rows(
-        client,
-        auth_headers,
-        [
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-A",
-                托盘号="P-FLT-A1",
-                托盘描述="FLT-DESC-A1",
-                图号="D-FLT-A",
-                物资名称="Alpha件",
-                到货数量=5,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-A",
-                托盘号="P-FLT-A1",
-                托盘描述="FLT-DESC-A1",
-                图号="D-FLT-A",
-                物资名称="Beta件",
+                托盘号="P-OLD",
+                托盘描述="旧规格",
+                图号="D-OLD",
+                物资名称="旧物资",
                 到货数量=2,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-A",
-                托盘号="P-FLT-A2",
-                托盘描述="FLT-DESC-A2",
-                图号="D-FLT-A",
-                物资名称="Alpha件",
-                到货数量=3,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-A",
-                托盘号="/",
-                托盘描述="FLT-DESC-POOL",
-                图号="D-FLT-A",
-                物资名称="Pool件",
-                到货数量=1,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-M",
-                托盘号="/",
-                托盘描述="FLT-DESC-M1",
-                图号=None,
-                物资名称="Manual-Alpha",
-                到货数量=4,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-M",
-                托盘号="/",
-                托盘描述="FLT-DESC-M2",
-                图号="/",
-                物资名称="Manual-Alpha",
-                到货数量=2,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-C",
-                托盘号="/",
-                托盘描述="FLT-DESC-C",
-                图号="D-FLT-C",
-                物资名称="LocC物资",
-                到货数量=8,
-            ),
-            drawing._row(
-                送货单号="DN-153-FLT-A",
-                ship_no="H-FLT-Z",
-                托盘号="P-FLT-Z",
-                图号="D-FLT-ZERO",
-                物资名称="HiddenZero",
-                到货数量=1,
-            ),
-        ],
-        filename="B153-filter-one.xlsx",
-    )
-    other_import = drawing._import_rows(
-        client,
-        auth_headers,
-        [
-            drawing._row(
-                送货单号="DN-153-FLT-B",
-                ship_no="H-FLT-B",
-                托盘号="P-FLT-B1",
-                托盘描述="FLT-DESC-B1",
-                图号="D-FLT-B",
-                物资名称="LocB物资",
-                到货数量=6,
             )
         ],
-        filename="B153-filter-two.xlsx",
+        filename="B163-old-only.xlsx",
     )
-    session_a = drawing._open_ok(client, auth_headers, "DN-153-FLT-A")
-    session_b = drawing._open_ok(client, auth_headers, "DN-153-FLT-B")
-    regs = {}
-    for session_id, payload, key in (
-        (
-            session_a["session"]["session_id"],
-            drawing._drawing_payload(
-                ship="H-FLT-A", drawing="D-FLT-A", quantity="20.5", location="LOC-FLT-A"
-            ),
-            "A",
-        ),
-        (
-            session_a["session"]["session_id"],
-            drawing._manual_payload(
-                ship="H-FLT-M", item="Manual-Alpha", quantity="9", location="LOC-FLT-B"
-            ),
-            "M",
-        ),
-        (
-            session_a["session"]["session_id"],
-            drawing._drawing_payload(
-                ship="H-FLT-C", drawing="D-FLT-C", quantity="8", location="LOC-FLT-A"
-            ),
-            "C",
-        ),
-        (
-            session_a["session"]["session_id"],
-            drawing._drawing_payload(
-                ship="H-FLT-Z",
-                drawing="D-FLT-ZERO",
-                quantity="0",
-                location="LOC-ZERO",
-            ),
-            "Z",
-        ),
-        (
-            session_b["session"]["session_id"],
-            drawing._drawing_payload(
-                ship="H-FLT-B", drawing="D-FLT-B", quantity="6", location="LOC-FLT-B"
-            ),
-            "B",
-        ),
-    ):
-        response = drawing._register(client, auth_headers, session_id, payload)
-        assert response.status_code == 201, response.get_json()
-        regs[key] = response.get_json()["registration"]
-
-    all_payload = _objects(client, auth_headers, limit=200)
-    assert all_payload["total"] == 4
-    by_key = {
-        regs["A"]["record_id"]: "A",
-        regs["M"]["record_id"]: "M",
-        regs["B"]["record_id"]: "B",
-        regs["C"]["record_id"]: "C",
-    }
-    objects = {
-        by_key[obj["object_id"].removeprefix("drawing:")]: obj
-        for obj in all_payload["objects"]
-    }
-    assert objects["A"]["pallet_nos"] == ["P-FLT-A1", "P-FLT-A2"]
-    assert objects["A"]["has_pallet"] is True
-    assert objects["A"]["item_count"] == 4
-    assert objects["A"]["item_names"] == ["Alpha件", "Beta件", "Pool件"]
-    assert Decimal(objects["A"]["actual_quantity_total"]) == Decimal("20.5")
-    assert objects["M"]["has_pallet"] is False
-    assert objects["M"]["pallet_no"] is None
-    assert objects["M"]["pallet_nos"] == []
-    assert objects["M"]["object_type"] == "MANUAL_GROUP"
-    assert objects["M"]["drawing_no"] is None
-    assert objects["M"]["item_name"] == "Manual-Alpha"
-    assert objects["M"]["item_names"] == ["Manual-Alpha"]
-    assert objects["M"]["item_count"] == 2
-    assert objects["C"]["object_type"] == "DRAWING_GROUP"
-    assert objects["C"]["drawing_no"] == "D-FLT-C"
-    assert objects["C"]["has_pallet"] is False
-    assert objects["C"]["pallet_nos"] == []
-    assert objects["B"]["pallet_no"] == "P-FLT-B1"
-    assert objects["B"]["pallet_nos"] == ["P-FLT-B1"]
-    assert objects["B"]["actual_storage_location"] == "LOC-FLT-B"
-    assert objects["B"]["import_ids"] == [other_import["import_id"]]
-
-    def ids(payload):
-        return {obj["object_id"] for obj in payload["objects"]}
-
-    assert ids(_objects(client, auth_headers, has_pallet="true")) == {
-        objects["A"]["object_id"],
-        objects["B"]["object_id"],
-    }
-    assert ids(_objects(client, auth_headers, has_pallet="false")) == {
-        objects["M"]["object_id"],
-        objects["C"]["object_id"],
-    }
-    assert ids(_objects(client, auth_headers, actual_storage_location="LOC-FLT-A")) == {
-        objects["A"]["object_id"],
-        objects["C"]["object_id"],
-    }
-    assert ids(
-        _objects(
-            client,
-            auth_headers,
-            actual_storage_location=["LOC-FLT-A", "LOC-FLT-B"],
-        )
-    ) == set(ids(all_payload))
-    assert ids(
-        _objects(
-            client,
-            auth_headers,
-            import_id=[imported["import_id"], other_import["import_id"]],
-        )
-    ) == set(ids(all_payload))
-    assert ids(_objects(client, auth_headers, import_id=other_import["import_id"])) == {
-        objects["B"]["object_id"]
-    }
-    assert ids(_objects(client, auth_headers, delivery_note_no="DN-153-FLT-A")) == {
-        objects["A"]["object_id"],
-        objects["M"]["object_id"],
-        objects["C"]["object_id"],
-    }
-    assert ids(
-        _objects(
-            client,
-            auth_headers,
-            import_id=imported["import_id"],
-            has_pallet="true",
-        )
-    ) == {objects["A"]["object_id"]}
-    assert ids(
-        _objects(
-            client,
-            auth_headers,
-            actual_storage_location="LOC-FLT-A",
-            has_pallet="false",
-        )
-    ) == {objects["C"]["object_id"]}
-    for query, expected in (
-        ("alphA件", "A"),
-        ("alpha件", "A"),
-        ("p-flt-a2", "A"),
-        ("d-flt-a", "A"),
-        ("h-flt-m", "M"),
-        ("mAnUaL-alpha", "M"),
-    ):
-        matched = _objects(client, auth_headers, q=query, limit=200)
-        assert matched["total"] == 1, (query, matched)
-        assert matched["objects"][0]["object_id"] == objects[expected]["object_id"]
-    assert _objects(client, auth_headers, q="hiddenzero")["total"] == 0
-    assert _objects(client, auth_headers, q="P-FLT-Z")["total"] == 0
-    assert ids(
-        _objects(client, auth_headers, q="B153-filter-one.xlsx", limit=200)
-    ) == {
-        objects["A"]["object_id"],
-        objects["M"]["object_id"],
-        objects["C"]["object_id"],
-    }
-    assert ids(
-        _objects(client, auth_headers, q="交货明细", limit=200)
-    ) == set(ids(all_payload))
-
-    # Every page is stable and the union equals the unpaginated list.
-    pages = [
-        _objects(client, auth_headers, limit=2, offset=0),
-        _objects(client, auth_headers, limit=2, offset=2),
+    session_id = drawing._open_ok(client, auth_headers, "DN-OLD-ONLY")["session"][
+        "session_id"
     ]
-    assert pages[0]["total"] == pages[1]["total"] == 4
-    assert [obj["object_id"] for page in pages for obj in page["objects"]] == [
-        obj["object_id"] for obj in all_payload["objects"]
-    ]
-    assert len({obj["object_id"] for page in pages for obj in page["objects"]}) == 4
-    assert _objects(client, auth_headers, limit=2, offset=4)["objects"] == []
+    drawing._sql_exec(
+        """
+        UPDATE shipyard_prewarehouse_items
+           SET actual_quantity = 9
+         WHERE delivery_note_no = 'DN-OLD-ONLY'
+        """
+    )
+    drawing._sql_exec(
+        """
+        INSERT INTO shipyard_prewarehouse_receipts
+            (group_id, warehouse_id, received_by, note)
+        SELECT g.group_id, g.warehouse_id, 'legacy-user', 'retired receipt'
+          FROM shipyard_prewarehouse_pallet_groups g
+         WHERE g.ship_no = 'H-OLD' AND g.pallet_no = 'P-OLD'
+        """
+    )
+    drawing._sql_exec(
+        """
+        INSERT INTO shipyard_prewarehouse_drawing_count_records
+            (session_id, group_kind, ship_no, drawing_key, actual_quantity,
+             actual_storage_location, recorded_by)
+        VALUES (%s, 'DRAWING', 'H-OLD', 'D-OLD', 9, 'OLD-LOC', 'legacy-user')
+        """,
+        (session_id,),
+    )
+    assert drawing._count("shipyard_prewarehouse_receipts") == 1
+    assert drawing._count("shipyard_prewarehouse_drawing_count_records") == 1
+    assert _objects(client, auth_headers)["total"] == 0
+    assert _locations(client, auth_headers)["total"] == 0
 
-    location_payload = _locations(client, auth_headers)
-    assert location_payload["total"] == 2
-    buckets = {
-        row["actual_storage_location"]: row
-        for row in location_payload["locations"]
-    }
-    assert set(buckets) == {"LOC-FLT-A", "LOC-FLT-B"}
-    assert buckets["LOC-FLT-A"]["object_count"] == 2
-    assert buckets["LOC-FLT-A"]["item_count"] == 5
-    assert Decimal(buckets["LOC-FLT-A"]["actual_quantity_total"]) == Decimal("28.5")
-    assert buckets["LOC-FLT-B"]["object_count"] == 2
-    assert buckets["LOC-FLT-B"]["item_count"] == 3
-    assert Decimal(buckets["LOC-FLT-B"]["actual_quantity_total"]) == Decimal("15")
-    by_location = {
-        "LOC-FLT-A": {objects["A"]["object_id"], objects["C"]["object_id"]},
-        "LOC-FLT-B": {objects["M"]["object_id"], objects["B"]["object_id"]},
-    }
-    for location, expected_ids in by_location.items():
-        filtered = _objects(
-            client, auth_headers, actual_storage_location=location, limit=200
-        )
-        assert ids(filtered) == expected_ids
-        assert buckets[location]["object_count"] == filtered["total"]
-        assert buckets[location]["item_count"] == sum(
-            obj["item_count"] for obj in filtered["objects"]
-        )
-        assert Decimal(buckets[location]["actual_quantity_total"]) == sum(
-            Decimal(obj["actual_quantity_total"]) for obj in filtered["objects"]
-        )
-    assert _locations(client, auth_headers, has_pallet="false")["total"] == 2
-    false_buckets = _locations(client, auth_headers, has_pallet="false")[
-        "locations"
-    ]
-    assert {
-        row["actual_storage_location"]: row["object_count"] for row in false_buckets
-    } == {"LOC-FLT-A": 1, "LOC-FLT-B": 1}
-    q_locations = _locations(client, auth_headers, q="manual-alpha")
-    assert q_locations["total"] == 1
-    assert q_locations["locations"][0]["actual_storage_location"] == "LOC-FLT-B"
-    assert q_locations["locations"][0]["object_count"] == 1
+    response = drawing._register(
+        client,
+        auth_headers,
+        session_id,
+        drawing._pallet_payload(
+            "P-OLD",
+            "1",
+            ship="H-OLD",
+            material_spec="旧规格",
+            location="NEW-LOC",
+        ),
+    )
+    assert response.status_code == 201, response.get_json()
+    listed = _objects(client, auth_headers)
+    assert listed["total"] == 1
+    obj = listed["objects"][0]
+    assert obj["actual_quantity_total"] == "1.0000"
+    assert obj["actual_storage_locations"] == ["NEW-LOC"]
+    assert obj["item_count"] == 1
+    assert drawing._sql_one(
+        "SELECT actual_quantity::text FROM shipyard_prewarehouse_items "
+        "WHERE delivery_note_no = 'DN-OLD-ONLY'"
+    )[0] == "9.0000"
 
 
-def test_drawing_stock_permissions_unknown_ids_and_read_only(
+def test_in_stock_permissions_scope_unknown_and_query_validation(
     client, auth_headers, app
 ):
     drawing._import_rows(
         client,
         auth_headers,
-        drawing._group_rows("DN-153-PERM"),
-        filename="B153-permissions.xlsx",
+        [
+            drawing._row(
+                送货单号="DN-READ-1",
+                ship_no="H-R",
+                托盘号="P-R",
+                托盘描述="读规格",
+                图号="D-R",
+                物资名称="读物资",
+                到货数量=2,
+            )
+        ],
+        filename="B163-read-perm.xlsx",
     )
-    opened = drawing._open_ok(client, auth_headers, "DN-153-PERM")
-    registered = drawing._register(
+    session_id = drawing._open_ok(client, auth_headers, "DN-READ-1")["session"][
+        "session_id"
+    ]
+    response = drawing._register(
         client,
         auth_headers,
-        opened["session"]["session_id"],
-        drawing._drawing_payload(quantity="5", location="LOC-PERM-153"),
+        session_id,
+        drawing._pallet_payload(
+            "P-R", "1", ship="H-R", material_spec="读规格", location="LOC-R"
+        ),
     )
-    assert registered.status_code == 201, registered.get_json()
-    object_id = f"drawing:{registered.get_json()['registration']['record_id']}"
-
-    before = _all_table_digests()
-    for response in (
-        client.get(OBJECTS_URL, query_string={"warehouse_id": 1}, headers=auth_headers),
-        client.get(
-            OBJECTS_URL,
-            query_string={
-                "warehouse_id": 1,
-                "q": "p-a1",
-                "has_pallet": "true",
-            },
-            headers=auth_headers,
-        ),
-        client.get(
-            LOCATIONS_URL,
-            query_string={"warehouse_id": 1},
-            headers=auth_headers,
-        ),
-        _detail(client, auth_headers, object_id),
-    ):
-        assert response.status_code == 200, response.get_json()
-    assert _all_table_digests() == before
-
-    anonymous = app.test_client()
-    for url, query in (
-        (OBJECTS_URL, {"warehouse_id": 1}),
-        (LOCATIONS_URL, {"warehouse_id": 1}),
-        (f"{OBJECTS_URL}/{object_id}", None),
-    ):
-        assert anonymous.get(url, query_string=query).status_code == 401
-
+    assert response.status_code == 201, response.get_json()
+    object_id = _objects(client, auth_headers)["objects"][0]["object_id"]
     viewer = drawing._create_role_user(
         client,
         auth_headers,
@@ -923,57 +787,153 @@ def test_drawing_stock_permissions_unknown_ids_and_read_only(
         page_keys=["inbound"],
         warehouse_ids=[1],
     )
-    assert _objects(client, viewer)["total"] == 1
-    assert _detail(client, viewer, object_id).status_code == 200
     no_page = drawing._create_role_user(
         client,
         auth_headers,
-        role="RECEIVER",
+        role="VIEWER",
         page_keys=[],
         warehouse_ids=[1],
     )
-    for url, query in (
-        (OBJECTS_URL, {"warehouse_id": 1}),
-        (LOCATIONS_URL, {"warehouse_id": 1}),
-        (f"{OBJECTS_URL}/{object_id}", None),
-    ):
-        denied = client.get(url, query_string=query, headers=no_page)
-        assert denied.status_code == 403, denied.get_json()
-        assert denied.get_json()["error"] == "Permission denied"
-
-    other = drawing._create_role_user(
+    scoped_other = drawing._create_role_user(
         client,
         auth_headers,
-        role="RECEIVER",
+        role="VIEWER",
         page_keys=["inbound"],
         warehouse_ids=[2],
     )
-    denied_body = {"error": "Access denied for this warehouse"}
-    for url, query in (
-        (OBJECTS_URL, {"warehouse_id": 1}),
-        (LOCATIONS_URL, {"warehouse_id": 1}),
+    assert _objects(client, viewer)["total"] == 1
+    assert _detail(client, viewer, object_id).status_code == 200
+    assert _locations(client, viewer)["total"] == 1
+    assert client.get(OBJECTS_URL, query_string={"warehouse_id": 1}, headers=no_page).status_code == 403
+    assert client.get(OBJECTS_URL, query_string={"warehouse_id": 1}, headers=scoped_other).status_code == 403
+    assert _objects(client, scoped_other, warehouse_id=2)["total"] == 0
+    assert _detail(client, scoped_other, object_id).status_code == 403
+    assert _locations(client, scoped_other, warehouse_id=2)["total"] == 0
+    anonymous = app.test_client().get(
+        OBJECTS_URL, query_string={"warehouse_id": 1}
+    )
+    assert anonymous.status_code == 401
+
+    unknown = "pallet:1:" + "0" * 32
+    assert _detail(client, auth_headers, unknown).status_code == 404
+    assert _detail(client, auth_headers, "not-an-object").status_code == 404
+    assert _detail(client, scoped_other, "not-an-object").status_code == 403
+    for query in (
+        {},
+        {"warehouse_id": "abc"},
+        {"warehouse_id": 1, "limit": 0},
+        {"warehouse_id": 1, "limit": 201},
+        {"warehouse_id": 1, "limit": "abc"},
+        {"warehouse_id": 1, "offset": -1},
+        {"warehouse_id": 1, "offset": "abc"},
+        {"warehouse_id": 1, "has_pallet": "maybe"},
     ):
-        denied = client.get(url, query_string=query, headers=other)
-        assert denied.status_code == 403 and denied.get_json() == denied_body
-    foreign_and_unknown = [
-        _detail(client, other, object_id),
-        _detail(client, other, f"drawing:{uuid.uuid4()}"),
-        _detail(client, auth_headers, f"drawing:{uuid.uuid4()}"),
+        response = client.get(OBJECTS_URL, query_string=query, headers=auth_headers)
+        assert response.status_code == 400, (query, response.get_json())
+    bad_locations = client.get(
+        LOCATIONS_URL, query_string={"warehouse_id": "abc"}, headers=auth_headers
+    )
+    assert bad_locations.status_code == 400
+    bad_location_bool = client.get(
+        LOCATIONS_URL,
+        query_string={"warehouse_id": 1, "has_pallet": "maybe"},
+        headers=auth_headers,
+    )
+    assert bad_location_bool.status_code == 400
+
+
+def test_pallet_object_identity_distinguishes_ship_and_warehouse(client, auth_headers):
+    drawing._import_rows(
+        client,
+        auth_headers,
+        [
+            drawing._row(
+                送货单号="DN-ID-1",
+                ship_no="H-ID-1",
+                托盘号="P-SAME",
+                托盘描述="同号规格",
+                图号="D-ID-1",
+                物资名称="同号物资一",
+                到货数量=2,
+            ),
+            drawing._row(
+                送货单号="DN-ID-1",
+                ship_no="H-ID-2",
+                托盘号="P-SAME",
+                托盘描述="同号规格",
+                图号="D-ID-2",
+                物资名称="同号物资二",
+                到货数量=3,
+            ),
+        ],
+        filename="B163-object-wh1.xlsx",
+    )
+    drawing._import_rows(
+        client,
+        auth_headers,
+        [
+            drawing._row(
+                送货单号="DN-ID-W2",
+                ship_no="H-ID-1",
+                托盘号="P-SAME",
+                托盘描述="同号规格",
+                图号="D-ID-W2",
+                物资名称="同号物资三",
+                到货数量=4,
+            )
+        ],
+        filename="B163-object-wh2.xlsx",
+        warehouse_id=2,
+    )
+    session_wh1 = drawing._open_ok(client, auth_headers, "DN-ID-1")["session"][
+        "session_id"
     ]
-    assert foreign_and_unknown[0].status_code == 403
-    assert foreign_and_unknown[1].status_code == 403
-    assert foreign_and_unknown[0].get_json() == foreign_and_unknown[1].get_json()
-    assert foreign_and_unknown[0].get_json() == denied_body
-    admin_unknown = foreign_and_unknown[2]
-    assert admin_unknown.status_code == 404
-    assert admin_unknown.get_json()["error"] == "prewarehouse_pallet_not_found"
-    old_record = registered.get_json()["registration"]["record_id"]
-    for bad_id in (
-        f"count:{old_record}",
-        f"drawing:{old_record}x",
-        "drawing:",
-        "not-an-object",
-    ):
-        response = _detail(client, auth_headers, bad_id)
-        assert response.status_code == 404, (bad_id, response.get_json())
-    assert _all_table_digests() == before
+    for ship, qty in (("H-ID-1", "2"), ("H-ID-2", "3")):
+        response = drawing._register(
+            client,
+            auth_headers,
+            session_wh1,
+            drawing._pallet_payload(
+                "P-SAME",
+                qty,
+                ship=ship,
+                material_spec="同号规格",
+                location="LOC-ID",
+            ),
+        )
+        assert response.status_code == 201, response.get_json()
+    wh2_opened = drawing._open(
+        client, auth_headers, "DN-ID-W2", warehouse_id=2
+    )
+    assert wh2_opened.status_code == 201, wh2_opened.get_json()
+    session_wh2 = wh2_opened.get_json()["session"]["session_id"]
+    response = drawing._register(
+        client,
+        auth_headers,
+        session_wh2,
+        drawing._pallet_payload(
+            "P-SAME",
+            "4",
+            ship="H-ID-1",
+            material_spec="同号规格",
+            location="LOC-WH2",
+        ),
+    )
+    assert response.status_code == 201, response.get_json()
+
+    wh1_objects = _objects(client, auth_headers, warehouse_id=1)
+    assert wh1_objects["total"] == 2
+    by_ship = {obj["ship_no"]: obj for obj in wh1_objects["objects"]}
+    assert set(by_ship) == {"H-ID-1", "H-ID-2"}
+    assert by_ship["H-ID-1"]["object_id"] != by_ship["H-ID-2"]["object_id"]
+    assert by_ship["H-ID-1"]["actual_quantity_total"] == "2.0000"
+    assert by_ship["H-ID-2"]["actual_quantity_total"] == "3.0000"
+    wh2_objects = _objects(client, auth_headers, warehouse_id=2)
+    assert wh2_objects["total"] == 1
+    wh2_obj = wh2_objects["objects"][0]
+    assert wh2_obj["actual_quantity_total"] == "4.0000"
+    assert wh2_obj["object_id"] != by_ship["H-ID-1"]["object_id"]
+    detail = _detail(client, auth_headers, by_ship["H-ID-1"]["object_id"])
+    assert detail.status_code == 200
+    assert detail.get_json()["object"]["actual_storage_locations"] == ["LOC-ID"]
+    assert detail.get_json()["object"]["delivery_note_nos"] == ["DN-ID-1"]

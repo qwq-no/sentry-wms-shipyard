@@ -1,14 +1,10 @@
-"""Drawing-group prewarehouse counting (B152).
+"""Prewarehouse receiving by inventory object × material specification (B163).
 
-This is a separate write domain from the line-level counting service. A
-DRAWING group is all source rows of one delivery note + ship + trimmed
-drawing number across pallets, pools, descriptions and item names. A MANUAL
-group is one delivery note + ship + trimmed item name for rows without a
-usable drawing number. Each group receives one actual total on its header.
-
-The registration child table is an immutable source-line snapshot. It stores
-no per-line actual quantity and never touches the legacy receipt/count tables,
-item actual quantity, inventory or exceptions.
+A registration is an immutable event. Each allocation under the event is a
+receipt for one candidate object/spec bucket; the event's reported total must
+equal the sum of those allocations. Source-line snapshots cover only the
+buckets actually allocated and never copy the actual quantity back to a source
+row. The old B152 records/lines tables are not read or written.
 """
 
 from __future__ import annotations
@@ -51,28 +47,37 @@ _QUANTITY_RE = re.compile(
 )
 _QUANTITY_QUANTUM = Decimal("0.0001")
 _MAX_QUANTITY = Decimal("99999999999999.9999")
-_GROUP_KINDS = ("DRAWING", "MANUAL")
+_ENTRY_MODES = ("PALLET", "DRAWING", "MANUAL")
+_TARGET_KINDS = ("PALLET", "DRAWING", "MANUAL")
+_TARGET_ORDER = {"PALLET": 0, "DRAWING": 1, "MANUAL": 2}
 _REGISTRATION_FIELDS = frozenset(
     {
-        "group_kind",
+        "entry_mode",
         "ship_no",
+        "pallet_no",
         "drawing_no",
         "item_name",
-        "actual_quantity",
-        "actual_storage_location",
+        "reported_quantity",
+        "allocations",
         "label_photo_ids",
     }
 )
-_RECORD_UNIQUE_CONSTRAINTS = {
-    "uq_shipyard_prewarehouse_drawing_count_record_group",
-    "uq_shipyard_prewarehouse_drawing_count_line_item",
-    "uq_shipyard_prewarehouse_drawing_count_line_pool",
-}
+_ALLOCATION_FIELDS = frozenset(
+    {
+        "target_kind",
+        "pallet_no",
+        "material_spec",
+        "actual_quantity",
+        "actual_storage_location",
+    }
+)
+_RECEIPT_UNIQUE_CONSTRAINTS = {"uq_spwdc_receipt_session_bucket"}
 
 
-# Both expected source kinds are normalised into one projection. The group
-# classification is based only on trimmed values: whitespace or a slash (ASCII
-# or full-width) is not a drawing number and goes to the manual ship+item key.
+# Every source row is normalised into one of three target shapes. A valid
+# pallet always wins (even when that pallet has several drawing numbers). A
+# DRAWING bucket exists only where the same note/ship/drawing has no valid
+# pallet row anywhere. Rows with neither valid key are MANUAL by ship+item.
 _EXPECTED_CTE = """
 WITH base_rows AS (
     SELECT
@@ -83,15 +88,15 @@ WITH base_rows AS (
         i.item_id AS line_id,
         i.group_id AS pallet_group_id,
         NULL::uuid AS pool_id,
-        g.ship_no,
-        g.pallet_no,
-        COALESCE(i.pallet_description, g.pallet_description) AS pallet_description,
-        i.drawing_no AS raw_drawing_no,
-        btrim(i.drawing_no) AS drawing_trimmed,
+        btrim(g.ship_no) AS ship_no,
+        g.pallet_no AS pallet_no,
+        i.pallet_description AS pallet_description,
+        i.drawing_no AS drawing_no,
         btrim(i.item_name) AS item_name,
         i.unit,
         i.listed_quantity,
-        i.source_row_no
+        i.source_row_no,
+        NULLIF(btrim(i.pallet_description), '') AS material_spec
       FROM shipyard_prewarehouse_items i
       JOIN shipyard_prewarehouse_pallet_groups g
         ON g.group_id = i.group_id
@@ -106,100 +111,110 @@ WITH base_rows AS (
         l.line_id AS line_id,
         NULL::uuid AS pallet_group_id,
         p.pool_id AS pool_id,
-        p.ship_no,
+        btrim(p.ship_no) AS ship_no,
         NULL::varchar(128) AS pallet_no,
         p.specification AS pallet_description,
-        l.drawing_no AS raw_drawing_no,
-        btrim(l.drawing_no) AS drawing_trimmed,
+        l.drawing_no AS drawing_no,
         btrim(p.item_name) AS item_name,
         l.unit,
         l.listed_quantity,
-        l.source_row_no
+        l.source_row_no,
+        NULLIF(btrim(p.specification), '') AS material_spec
       FROM shipyard_prewarehouse_pool_lines l
       JOIN shipyard_prewarehouse_pools p
         ON p.pool_id = l.pool_id
 ),
-expected AS (
+prepared AS (
     SELECT
         br.*,
-        CASE
-            WHEN br.drawing_trimmed IS NOT NULL
-             AND br.drawing_trimmed <> ''
-             AND br.drawing_trimmed NOT IN ('/', '／')
-                THEN 'DRAWING'
-            ELSE 'MANUAL'
-        END AS group_kind,
-        CASE
-            WHEN br.drawing_trimmed IS NOT NULL
-             AND br.drawing_trimmed <> ''
-             AND br.drawing_trimmed NOT IN ('/', '／')
-                THEN br.drawing_trimmed
-            ELSE br.item_name
-        END AS group_key
+        NULLIF(btrim(br.pallet_no), '') AS pallet_trim,
+        NULLIF(btrim(br.drawing_no), '') AS drawing_trim
       FROM base_rows br
-)
-"""
-
-
-_NOTE_STATS_CTE = (
-    _EXPECTED_CTE
-    + """
-, grouped AS (
+),
+flags AS (
     SELECT
+        p.*,
+        (
+            p.pallet_trim IS NOT NULL
+            AND p.pallet_trim NOT IN ('/', '／')
+        ) AS has_valid_pallet,
+        (
+            p.drawing_trim IS NOT NULL
+            AND p.drawing_trim NOT IN ('/', '／')
+        ) AS has_valid_drawing
+      FROM prepared p
+),
+pallet_drawing_keys AS (
+    SELECT DISTINCT
         warehouse_id,
         delivery_note_no,
-        group_kind,
         ship_no,
-        group_key,
-        COUNT(*)::int AS line_count
-      FROM expected
-     WHERE delivery_note_no IS NOT NULL
-       AND btrim(delivery_note_no) <> ''
-     GROUP BY warehouse_id, delivery_note_no, group_kind, ship_no, group_key
+        drawing_trim
+      FROM flags
+     WHERE has_valid_pallet
+       AND has_valid_drawing
 ),
-note_stats AS (
+classified AS (
     SELECT
-        g.warehouse_id,
-        g.delivery_note_no,
-        ARRAY_AGG(DISTINCT g.ship_no ORDER BY g.ship_no) AS ship_nos,
-        COUNT(*) FILTER (WHERE g.group_kind = 'DRAWING')::int
-            AS drawing_total,
-        COUNT(*) FILTER (
-            WHERE g.group_kind = 'DRAWING' AND r.record_id IS NOT NULL
-        )::int AS drawing_registered,
-        COUNT(*) FILTER (WHERE g.group_kind = 'MANUAL')::int
-            AS manual_total,
-        COUNT(*) FILTER (
-            WHERE g.group_kind = 'MANUAL' AND r.record_id IS NOT NULL
-        )::int AS manual_registered,
-        SUM(g.line_count)::int AS line_total
-      FROM grouped g
-      LEFT JOIN shipyard_prewarehouse_drawing_count_sessions s
-        ON s.warehouse_id = g.warehouse_id
-       AND s.delivery_note_no = g.delivery_note_no
-      LEFT JOIN shipyard_prewarehouse_drawing_count_records r
-        ON r.session_id = s.session_id
-       AND r.group_kind = g.group_kind
-       AND r.ship_no = g.ship_no
-       AND r.drawing_key = g.group_key
-     GROUP BY g.warehouse_id, g.delivery_note_no
+        f.*,
+        (pd.drawing_trim IS NOT NULL) AS drawing_has_pallet
+      FROM flags f
+      LEFT JOIN pallet_drawing_keys pd
+        ON f.has_valid_drawing
+       AND pd.warehouse_id = f.warehouse_id
+       AND pd.delivery_note_no = f.delivery_note_no
+       AND pd.ship_no = f.ship_no
+       AND pd.drawing_trim = f.drawing_trim
+),
+expected AS (
+    SELECT
+        c.*,
+        CASE WHEN c.has_valid_pallet THEN c.pallet_trim END
+            AS pallet_no_key,
+        CASE WHEN c.has_valid_drawing THEN c.drawing_trim END
+            AS drawing_no_key,
+        CASE
+            WHEN c.has_valid_pallet THEN 'PALLET'
+            WHEN c.has_valid_drawing
+             AND NOT COALESCE(c.drawing_has_pallet, FALSE)
+                THEN 'DRAWING'
+            WHEN NOT c.has_valid_drawing THEN 'MANUAL'
+            ELSE NULL
+        END AS target_kind,
+        CASE
+            WHEN c.has_valid_pallet THEN c.pallet_trim
+            WHEN c.has_valid_drawing
+             AND NOT COALESCE(c.drawing_has_pallet, FALSE)
+                THEN c.drawing_trim
+            WHEN NOT c.has_valid_drawing THEN c.item_name
+            ELSE NULL
+        END AS target_key
+      FROM classified c
 )
 """
-)
 
 
-_NOTE_SELECT = """
-SELECT ns.*,
-       s.session_id,
-       s.status,
-       s.opened_by,
-       s.opened_at,
-       s.closed_by,
-       s.closed_at
-  FROM note_stats ns
-  LEFT JOIN shipyard_prewarehouse_drawing_count_sessions s
-    ON s.warehouse_id = ns.warehouse_id
-   AND s.delivery_note_no = ns.delivery_note_no
+_EXPECTED_COLUMNS = """
+    import_id,
+    warehouse_id,
+    delivery_note_no,
+    line_kind,
+    line_id,
+    pallet_group_id,
+    pool_id,
+    ship_no,
+    pallet_no,
+    pallet_description,
+    drawing_no,
+    drawing_no_key,
+    item_name,
+    unit,
+    listed_quantity,
+    source_row_no,
+    material_spec,
+    pallet_no_key,
+    target_kind,
+    target_key
 """
 
 
@@ -224,9 +239,9 @@ def _conflict_constraint(exc: IntegrityError) -> str | None:
     return getattr(diagnostic, "constraint_name", None) if diagnostic else None
 
 
-def _parse_actual_quantity(value: Any) -> Decimal:
+def _parse_quantity(value: Any) -> Decimal:
     message = (
-        "actual_quantity 必须是有限的非负十进制数，最多 4 位小数，"
+        "数量必须是有限的非负十进制数，最多 4 位小数，"
         "且不超过 NUMERIC(18,4) 上限"
     )
     if value is None or isinstance(value, bool):
@@ -249,11 +264,7 @@ def _parse_actual_quantity(value: Any) -> Decimal:
             raise ValueError(message) from exc
     else:
         raise ValueError(message)
-    if (
-        not number.is_finite()
-        or number < 0
-        or number > _MAX_QUANTITY
-    ):
+    if not number.is_finite() or number < 0 or number > _MAX_QUANTITY:
         raise ValueError(message)
     if number == 0:
         number = Decimal("0")
@@ -286,28 +297,255 @@ def _normalize_delivery_note_no(value: Any) -> str:
     return note
 
 
-def _note_payload(row: Any) -> dict[str, Any]:
-    drawing_total = int(row.drawing_total)
-    drawing_registered = int(row.drawing_registered or 0)
-    manual_total = int(row.manual_total)
-    manual_registered = int(row.manual_registered or 0)
+def _fetch_expected_rows(
+    db,
+    *,
+    warehouse_id: int,
+    delivery_note_no: str | None = None,
+) -> list[Any]:
+    where = "WHERE e.warehouse_id = :warehouse_id"
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    if delivery_note_no is not None:
+        where += " AND e.delivery_note_no = :delivery_note_no"
+        params["delivery_note_no"] = delivery_note_no
+    return db.execute(
+        text(
+            _EXPECTED_CTE
+            + f"""
+            SELECT {_EXPECTED_COLUMNS}
+              FROM expected e
+              {where}
+             ORDER BY e.delivery_note_no ASC,
+                      e.ship_no ASC,
+                      e.target_kind ASC NULLS LAST,
+                      e.target_key ASC NULLS LAST,
+                      e.source_row_no ASC,
+                      e.line_kind ASC,
+                      e.line_id ASC
+            """
+        ),
+        params,
+    ).fetchall()
+
+
+def _receipt_key_from_row(row: Any) -> tuple[str, str, str, str | None]:
+    key = {
+        "PALLET": row.pallet_no,
+        "DRAWING": row.drawing_no,
+        "MANUAL": row.item_name,
+    }[row.target_kind]
+    return (row.target_kind, row.ship_no, key, row.material_spec)
+
+
+def _fetch_receipts(db, *, session_id: str) -> list[Any]:
+    return db.execute(
+        text(
+            """
+            SELECT receipt_id, event_id, session_id, target_kind, ship_no,
+                   pallet_no, drawing_no, item_name, material_spec,
+                   actual_quantity, actual_storage_location
+              FROM shipyard_prewarehouse_drawing_count_receipts
+             WHERE session_id = :session_id
+             ORDER BY event_id ASC, target_kind ASC, ship_no ASC,
+                      COALESCE(pallet_no, '') ASC,
+                      COALESCE(drawing_no, '') ASC,
+                      COALESCE(item_name, '') ASC,
+                      COALESCE(material_spec, '') ASC,
+                      receipt_id ASC
+            """
+        ),
+        {"session_id": session_id},
+    ).fetchall()
+
+
+def _fetch_all_receipt_keys_by_note(
+    db, *, warehouse_id: int
+) -> dict[str, set[tuple[str, str, str, str | None]]]:
+    rows = db.execute(
+        text(
+            """
+            SELECT s.delivery_note_no,
+                   r.target_kind, r.ship_no, r.pallet_no, r.drawing_no,
+                   r.item_name, r.material_spec
+              FROM shipyard_prewarehouse_drawing_count_receipts r
+              JOIN shipyard_prewarehouse_drawing_count_sessions s
+                ON s.session_id = r.session_id
+             WHERE s.warehouse_id = :warehouse_id
+            """
+        ),
+        {"warehouse_id": warehouse_id},
+    ).fetchall()
+    result: dict[str, set[tuple[str, str, str, str | None]]] = {}
+    for row in rows:
+        result.setdefault(row.delivery_note_no, set()).add(
+            _receipt_key_from_row(row)
+        )
+    return result
+
+
+def _fetch_all_sessions(db, *, warehouse_id: int) -> dict[str, Any]:
+    rows = db.execute(
+        text(
+            """
+            SELECT session_id, warehouse_id, delivery_note_no, status,
+                   opened_by, opened_at, closed_by, closed_at
+              FROM shipyard_prewarehouse_drawing_count_sessions
+             WHERE warehouse_id = :warehouse_id
+            """
+        ),
+        {"warehouse_id": warehouse_id},
+    ).fetchall()
+    return {row.delivery_note_no: row for row in rows}
+
+
+def _target_bucket_key_from_target(
+    target_kind: str,
+    ship_no: str,
+    key: str,
+    material_spec: str | None,
+) -> tuple[str, str, str, str | None]:
+    return (target_kind, ship_no, key, material_spec)
+
+
+def _bucket_key_for_row(row: Any) -> tuple[str, str, str, str | None]:
+    return (row.target_kind, row.ship_no, row.target_key, row.material_spec)
+
+
+def _build_targets(
+    rows: list[Any],
+    receipts: list[Any],
+) -> list[dict[str, Any]]:
+    receipt_by_bucket = {
+        _receipt_key_from_row(receipt): receipt for receipt in receipts
+    }
+    groups: dict[tuple[str, str, str], dict[str, Any]] = {}
+    bucket_meta: dict[
+        tuple[str, str, str, str | None], dict[str, Any]
+    ] = {}
+    for row in rows:
+        if row.target_kind is None or row.target_kind not in _TARGET_ORDER:
+            continue
+        target_key = (row.target_kind, row.ship_no, row.target_key)
+        target = groups.get(target_key)
+        if target is None:
+            target = {
+                "target_kind": row.target_kind,
+                "ship_no": row.ship_no,
+                "pallet_no": (
+                    row.target_key if row.target_kind == "PALLET" else None
+                ),
+                "drawing_no": (
+                    row.target_key if row.target_kind == "DRAWING" else None
+                ),
+                "item_name": (
+                    row.target_key if row.target_kind == "MANUAL" else None
+                ),
+                "_full_quantity": Decimal("0"),
+                "_buckets": {},
+            }
+            groups[target_key] = target
+        bucket_key = _bucket_key_for_row(row)
+        bucket = bucket_meta.get(bucket_key)
+        if bucket is None:
+            bucket = {
+                "material_spec": row.material_spec,
+                "_listed_quantity": Decimal("0"),
+                "_item_names": set(),
+                "_drawing_nos": set(),
+            }
+            bucket_meta[bucket_key] = bucket
+            target["_buckets"][row.material_spec] = bucket
+        bucket["_listed_quantity"] += row.listed_quantity
+        bucket["_item_names"].add(row.item_name)
+        if row.drawing_no_key is not None:
+            bucket["_drawing_nos"].add(row.drawing_no_key)
+
+    result: list[dict[str, Any]] = []
+    for (target_kind, ship_no, target_key), target in groups.items():
+        buckets: list[dict[str, Any]] = []
+        for spec in sorted(
+            target["_buckets"].keys(),
+            key=lambda value: (value is not None, value or ""),
+        ):
+            bucket = target["_buckets"][spec]
+            listed = bucket["_listed_quantity"]
+            payload = {
+                "material_spec": spec,
+                "listed_quantity": _decimal_text(listed),
+                "item_names": sorted(bucket["_item_names"]),
+                "drawing_nos": sorted(bucket["_drawing_nos"]),
+                "registered": False,
+            }
+            receipt = receipt_by_bucket.get(
+                _target_bucket_key_from_target(
+                    target_kind, ship_no, target_key, spec
+                )
+            )
+            if receipt is not None:
+                payload["registered"] = True
+                payload["receipt_id"] = str(receipt.receipt_id)
+                payload["registered_quantity"] = _decimal_text(
+                    receipt.actual_quantity
+                )
+            buckets.append(payload)
+            target["_full_quantity"] += listed
+        target["buckets"] = buckets
+        target["full_quantity"] = _decimal_text(target["_full_quantity"])
+        del target["_full_quantity"]
+        del target["_buckets"]
+        result.append(target)
+    result.sort(
+        key=lambda target: (
+            _TARGET_ORDER[target["target_kind"]],
+            target["ship_no"],
+            target["pallet_no"]
+            or target["drawing_no"]
+            or target["item_name"]
+            or "",
+        )
+    )
+    return result
+
+
+def _note_stats(
+    rows: list[Any], registered_keys: set[tuple[str, str, str, str | None]]
+) -> dict[str, Any]:
+    bucket_keys = {
+        _bucket_key_for_row(row)
+        for row in rows
+        if row.target_kind is not None
+    }
     return {
-        "session_id": str(row.session_id) if row.session_id is not None else None,
-        "warehouse_id": int(row.warehouse_id),
-        "delivery_note_no": row.delivery_note_no,
-        "status": row.status or "NOT_STARTED",
-        "ship_nos": list(row.ship_nos or []),
-        "drawing_total": drawing_total,
-        "drawing_registered": drawing_registered,
-        "drawing_unregistered": drawing_total - drawing_registered,
-        "manual_total": manual_total,
-        "manual_registered": manual_registered,
-        "manual_unregistered": manual_total - manual_registered,
-        "line_total": int(row.line_total),
-        "opened_by": row.opened_by,
-        "opened_at": _iso(row.opened_at),
-        "closed_by": row.closed_by,
-        "closed_at": _iso(row.closed_at),
+        "ship_nos": sorted({row.ship_no for row in rows}),
+        "bucket_total": len(bucket_keys),
+        "bucket_registered": len(bucket_keys & registered_keys),
+        "line_total": len(rows),
+    }
+
+
+def _note_payload(
+    *,
+    warehouse_id: int,
+    delivery_note_no: str,
+    stats: dict[str, Any],
+    session: Any | None,
+) -> dict[str, Any]:
+    return {
+        "session_id": str(session.session_id) if session is not None else None,
+        "warehouse_id": warehouse_id,
+        "delivery_note_no": delivery_note_no,
+        "status": session.status if session is not None else "NOT_STARTED",
+        "ship_nos": stats["ship_nos"],
+        "bucket_total": stats["bucket_total"],
+        "bucket_registered": stats["bucket_registered"],
+        "bucket_unregistered": (
+            stats["bucket_total"] - stats["bucket_registered"]
+        ),
+        "line_total": stats["line_total"],
+        "opened_by": session.opened_by if session is not None else None,
+        "opened_at": _iso(session.opened_at) if session is not None else None,
+        "closed_by": session.closed_by if session is not None else None,
+        "closed_at": _iso(session.closed_at) if session is not None else None,
     }
 
 
@@ -318,41 +556,35 @@ def list_prewarehouse_drawing_delivery_notes(
     limit: int = 200,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """List delivery notes with drawing/manual group counts and status."""
+    """List delivery notes with object×spec bucket counts and status."""
 
-    total = int(
-        db.execute(
-            text(
-                _NOTE_STATS_CTE
-                + """
-                SELECT COUNT(*)::int
-                  FROM note_stats ns
-                 WHERE ns.warehouse_id = :warehouse_id
-                """
-            ),
-            {"warehouse_id": warehouse_id},
-        ).scalar_one()
+    rows = _fetch_expected_rows(db, warehouse_id=warehouse_id)
+    receipt_keys = _fetch_all_receipt_keys_by_note(
+        db, warehouse_id=warehouse_id
     )
-    rows = db.execute(
-        text(
-            _NOTE_STATS_CTE
-            + _NOTE_SELECT
-            + """
-             WHERE ns.warehouse_id = :warehouse_id
-             ORDER BY ns.delivery_note_no ASC
-             LIMIT :limit OFFSET :offset
-            """
-        ),
-        {
-            "warehouse_id": warehouse_id,
-            "limit": limit,
-            "offset": offset,
-        },
-    ).fetchall()
+    sessions = _fetch_all_sessions(db, warehouse_id=warehouse_id)
+    rows_by_note: dict[str, list[Any]] = {}
+    for row in rows:
+        note = row.delivery_note_no
+        if note is None or not str(note).strip():
+            continue
+        rows_by_note.setdefault(note, []).append(row)
+    notes: list[dict[str, Any]] = []
+    for note in sorted(rows_by_note):
+        note_rows = rows_by_note[note]
+        stats = _note_stats(note_rows, receipt_keys.get(note, set()))
+        notes.append(
+            _note_payload(
+                warehouse_id=warehouse_id,
+                delivery_note_no=note,
+                stats=stats,
+                session=sessions.get(note),
+            )
+        )
     return {
         "warehouse_id": warehouse_id,
-        "delivery_notes": [_note_payload(row) for row in rows],
-        "total": total,
+        "delivery_notes": notes[offset : offset + limit],
+        "total": len(notes),
         "limit": limit,
         "offset": offset,
     }
@@ -374,203 +606,109 @@ def get_prewarehouse_drawing_count_session_warehouse_id(
     return int(row.warehouse_id) if row is not None else None
 
 
-def _get_session_summary(db, *, session_id: str) -> tuple[Any, Any]:
-    identity = db.execute(
+def _fetch_session(db, *, session_id: str) -> Any | None:
+    return db.execute(
         text(
             """
-            SELECT warehouse_id, delivery_note_no
+            SELECT session_id, warehouse_id, delivery_note_no, status,
+                   opened_by, opened_at, closed_by, closed_at
               FROM shipyard_prewarehouse_drawing_count_sessions
              WHERE session_id = :session_id
             """
         ),
         {"session_id": session_id},
     ).fetchone()
-    if identity is None:
-        return None, None
-    summary = db.execute(
+
+
+def _fetch_events(db, *, session_id: str) -> list[Any]:
+    return db.execute(
         text(
-            _NOTE_STATS_CTE
-            + _NOTE_SELECT
-            + """
-             WHERE ns.warehouse_id = :warehouse_id
-               AND ns.delivery_note_no = :delivery_note_no
+            """
+            SELECT event_id, warehouse_id, session_id, entry_mode,
+                   reported_quantity, ship_no, pallet_no, drawing_no,
+                   item_name, recorded_by, recorded_at
+              FROM shipyard_prewarehouse_drawing_count_events
+             WHERE session_id = :session_id
+             ORDER BY recorded_at ASC, event_id ASC
             """
         ),
-        {
-            "warehouse_id": int(identity.warehouse_id),
-            "delivery_note_no": identity.delivery_note_no,
-        },
-    ).fetchone()
-    return identity, summary
+        {"session_id": session_id},
+    ).fetchall()
 
 
-def _add_distinct(values: set[str], value: Any, *, skip_placeholders: bool = False) -> None:
-    if not isinstance(value, str):
-        return
-    text_value = value.strip()
-    if not text_value:
-        return
-    if skip_placeholders and text_value in ("/", "／"):
-        return
-    values.add(text_value)
-
-
-def _read_session_groups(
+def _registration_payloads(
     db,
     *,
     session_id: str,
-    warehouse_id: int,
-    delivery_note_no: str,
+    events: list[Any],
+    receipts: list[Any],
 ) -> list[dict[str, Any]]:
-    rows = db.execute(
-        text(
-            _EXPECTED_CTE
-            + """
-            SELECT
-                e.group_kind,
-                e.group_key,
-                e.ship_no,
-                e.line_kind,
-                e.line_id,
-                e.pallet_group_id,
-                e.pool_id,
-                e.import_id,
-                e.source_row_no,
-                e.pallet_no,
-                e.pallet_description,
-                e.raw_drawing_no,
-                e.item_name,
-                e.unit,
-                e.listed_quantity,
-                e.delivery_note_no,
-                r.record_id,
-                r.actual_quantity AS registration_actual_quantity,
-                r.actual_storage_location,
-                r.recorded_by,
-                r.recorded_at
-              FROM expected e
-              LEFT JOIN shipyard_prewarehouse_drawing_count_sessions s
-                ON s.warehouse_id = e.warehouse_id
-               AND s.delivery_note_no = e.delivery_note_no
-              LEFT JOIN shipyard_prewarehouse_drawing_count_records r
-                ON r.session_id = s.session_id
-               AND r.group_kind = e.group_kind
-               AND r.ship_no = e.ship_no
-               AND r.drawing_key = e.group_key
-             WHERE e.warehouse_id = :warehouse_id
-               AND e.delivery_note_no = :delivery_note_no
-             ORDER BY e.ship_no ASC,
-                      e.group_kind ASC,
-                      e.group_key ASC,
-                      e.source_row_no ASC,
-                      e.line_kind ASC,
-                      e.line_id ASC
-            """
-        ),
-        {
-            "warehouse_id": warehouse_id,
-            "delivery_note_no": delivery_note_no,
-        },
-    ).fetchall()
-
-    groups: dict[tuple[str, str, str], dict[str, Any]] = {}
-    labels: dict[int, dict[str, set[str]]] = {}
-    for row in rows:
-        key = (row.group_kind, row.ship_no, row.group_key)
-        obj = groups.get(key)
-        if obj is None:
-            obj = {
-                "group_kind": row.group_kind,
-                "ship_no": row.ship_no,
-                "drawing_no": row.group_key if row.group_kind == "DRAWING" else None,
-                "item_name": row.group_key if row.group_kind == "MANUAL" else None,
-                "pallet_nos": [],
-                "pallet_descriptions": [],
-                "item_names": [],
-                "line_count": 0,
-                "listed_quantity_total": Decimal("0"),
-                "registered": row.record_id is not None,
-                "lines": [],
-            }
-            if row.record_id is not None:
-                obj["registration"] = {
-                    "record_id": str(row.record_id),
-                    "actual_quantity": _decimal_text(row.registration_actual_quantity),
-                    "actual_storage_location": row.actual_storage_location,
-                    "recorded_by": row.recorded_by,
-                    "recorded_at": _iso(row.recorded_at),
-                }
-            groups[key] = obj
-            labels[id(obj)] = {
-                "pallet_nos": set(),
-                "pallet_descriptions": set(),
-                "item_names": set(),
-            }
-
-        line = {
-            "line_kind": row.line_kind,
-            "line_id": str(row.line_id),
-            "pallet_group_id": (
-                str(row.pallet_group_id) if row.pallet_group_id is not None else None
-            ),
-            "pool_id": str(row.pool_id) if row.pool_id is not None else None,
-            "import_id": str(row.import_id),
-            "source_row_no": int(row.source_row_no),
-            "pallet_no": row.pallet_no,
-            "pallet_description": row.pallet_description,
-            "drawing_no": row.raw_drawing_no,
-            "item_name": row.item_name,
-            "unit": row.unit,
-            "listed_quantity": _decimal_text(row.listed_quantity),
-            "delivery_note_no": row.delivery_note_no,
-        }
-        obj["lines"].append(line)
-        obj["line_count"] += 1
-        obj["listed_quantity_total"] += row.listed_quantity
-        group_labels = labels[id(obj)]
-        _add_distinct(group_labels["pallet_nos"], row.pallet_no, skip_placeholders=True)
-        _add_distinct(group_labels["pallet_descriptions"], row.pallet_description)
-        _add_distinct(group_labels["item_names"], row.item_name)
-
-    result: list[dict[str, Any]] = []
-    for obj in groups.values():
-        group_labels = labels[id(obj)]
-        obj["pallet_nos"] = sorted(group_labels["pallet_nos"])
-        obj["pallet_descriptions"] = sorted(group_labels["pallet_descriptions"])
-        obj["item_names"] = sorted(group_labels["item_names"])
-        obj["listed_quantity_total"] = _decimal_text(obj["listed_quantity_total"])
-        result.append(obj)
-    result.sort(
-        key=lambda group: (
-            1 if group["registered"] else 0,
-            group["group_kind"],
-            group["ship_no"],
-            group["drawing_no"] or group["item_name"] or "",
-        )
-    )
-    photos_by_record = list_prewarehouse_drawing_label_photos_for_session(
+    photos_by_event = list_prewarehouse_drawing_label_photos_for_session(
         db, session_id=session_id
     )
-    for group in result:
-        registration = group.get("registration")
-        if registration is not None:
-            registration["label_photos"] = photos_by_record.get(
-                registration["record_id"], []
-            )
+    receipts_by_event: dict[str, list[Any]] = {}
+    for receipt in receipts:
+        receipts_by_event.setdefault(str(receipt.event_id), []).append(receipt)
+    result: list[dict[str, Any]] = []
+    for event in events:
+        event_id = str(event.event_id)
+        allocations = [
+            {
+                "receipt_id": str(receipt.receipt_id),
+                "target_kind": receipt.target_kind,
+                "pallet_no": receipt.pallet_no,
+                "drawing_no": receipt.drawing_no,
+                "item_name": receipt.item_name,
+                "material_spec": receipt.material_spec,
+                "actual_quantity": _decimal_text(receipt.actual_quantity),
+                "actual_storage_location": receipt.actual_storage_location,
+            }
+            for receipt in receipts_by_event.get(event_id, [])
+        ]
+        result.append(
+            {
+                "event_id": event_id,
+                "entry_mode": event.entry_mode,
+                "reported_quantity": _decimal_text(event.reported_quantity),
+                "ship_no": event.ship_no,
+                "pallet_no": event.pallet_no,
+                "drawing_no": event.drawing_no,
+                "item_name": event.item_name,
+                "recorded_by": event.recorded_by,
+                "recorded_at": _iso(event.recorded_at),
+                "allocations": allocations,
+                "label_photos": photos_by_event.get(event_id, []),
+            }
+        )
     return result
 
 
 def _read_session_detail(db, *, session_id: str) -> dict[str, Any] | None:
-    identity, summary = _get_session_summary(db, session_id=session_id)
-    if identity is None or summary is None:
+    session = _fetch_session(db, session_id=session_id)
+    if session is None:
         return None
+    warehouse_id = int(session.warehouse_id)
+    rows = _fetch_expected_rows(
+        db,
+        warehouse_id=warehouse_id,
+        delivery_note_no=session.delivery_note_no,
+    )
+    receipts = _fetch_receipts(db, session_id=session_id)
+    registered_keys = {
+        _receipt_key_from_row(receipt) for receipt in receipts
+    }
+    stats = _note_stats(rows, registered_keys)
+    events = _fetch_events(db, session_id=session_id)
     return {
-        "session": _note_payload(summary),
-        "groups": _read_session_groups(
-            db,
-            session_id=session_id,
-            warehouse_id=int(identity.warehouse_id),
-            delivery_note_no=identity.delivery_note_no,
+        "session": _note_payload(
+            warehouse_id=warehouse_id,
+            delivery_note_no=session.delivery_note_no,
+            stats=stats,
+            session=session,
+        ),
+        "targets": _build_targets(rows, receipts),
+        "registrations": _registration_payloads(
+            db, session_id=session_id, events=events, receipts=receipts
         ),
     }
 
@@ -722,10 +860,42 @@ def _read_bounded_text(
     return normalized
 
 
+def _read_optional_bounded_text(
+    payload: dict[str, Any],
+    *,
+    field: str,
+    diagnostic_code: str,
+    max_length: int,
+    diagnostics: list[dict[str, Any]],
+) -> str | None:
+    value = payload.get(field)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        diagnostics.append(
+            _diagnostic(diagnostic_code, f"{field} 必须是字符串或 null", field=field)
+        )
+        return None
+    normalized = value.strip()
+    if not normalized:
+        return None
+    if len(normalized) > max_length:
+        diagnostics.append(
+            _diagnostic(diagnostic_code, f"{field} 最多 {max_length} 个字符", field=field)
+        )
+        return None
+    if "\x00" in normalized:
+        diagnostics.append(
+            _diagnostic(diagnostic_code, f"{field} 不能包含 NUL 字符", field=field)
+        )
+        return None
+    return normalized
+
+
 def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise PreWarehouseDrawingCountRegistrationValidationError(
-            "图号清点登记请求体必须是 JSON 对象，整条未写入",
+            "入库登记请求体必须是 JSON 对象，整条未写入",
             {
                 "diagnostics": [
                     _diagnostic(
@@ -740,19 +910,19 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
         diagnostics.append(
             _diagnostic(
                 "UNKNOWN_FIELD",
-                "登记请求只接受 group_kind、ship_no、drawing_no、item_name、"
-                "actual_quantity、actual_storage_location、label_photo_ids",
+                "登记请求只接受 entry_mode、ship_no、pallet_no、drawing_no、"
+                "item_name、reported_quantity、allocations、label_photo_ids",
                 field=field,
             )
         )
 
-    group_kind = payload.get("group_kind")
-    if group_kind not in _GROUP_KINDS:
+    entry_mode = payload.get("entry_mode")
+    if entry_mode not in _ENTRY_MODES:
         diagnostics.append(
             _diagnostic(
-                "INVALID_GROUP_KIND",
-                "group_kind 必须是 DRAWING 或 MANUAL",
-                field="group_kind",
+                "INVALID_ENTRY_MODE",
+                "entry_mode 必须是 PALLET、DRAWING 或 MANUAL",
+                field="entry_mode",
             )
         )
 
@@ -764,24 +934,51 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
         diagnostics=diagnostics,
     )
 
-    group_key: str | None = None
-    if group_kind == "DRAWING":
-        if payload.get("item_name") is not None:
+    selection_key: str | None = None
+    if entry_mode == "PALLET":
+        for other in ("drawing_no", "item_name"):
+            if payload.get(other) is not None:
+                diagnostics.append(
+                    _diagnostic(
+                        "WRONG_KIND_FIELD",
+                        "PALLET 登记不能夹带 drawing_no 或 item_name",
+                        field=other,
+                    )
+                )
+        selection_key = _read_bounded_text(
+            payload,
+            field="pallet_no",
+            diagnostic_code="INVALID_PALLET_NO",
+            max_length=128,
+            diagnostics=diagnostics,
+        )
+        if selection_key in ("/", "／"):
             diagnostics.append(
                 _diagnostic(
-                    "WRONG_KIND_FIELD",
-                    "DRAWING 登记不能夹带 item_name",
-                    field="item_name",
+                    "INVALID_PALLET_NO",
+                    "PALLET 的 pallet_no 不能是斜杠占位符",
+                    field="pallet_no",
                 )
             )
-        group_key = _read_bounded_text(
+            selection_key = None
+    elif entry_mode == "DRAWING":
+        for other in ("pallet_no", "item_name"):
+            if payload.get(other) is not None:
+                diagnostics.append(
+                    _diagnostic(
+                        "WRONG_KIND_FIELD",
+                        "DRAWING 登记不能夹带 pallet_no 或 item_name",
+                        field=other,
+                    )
+                )
+        selection_key = _read_bounded_text(
             payload,
             field="drawing_no",
             diagnostic_code="INVALID_DRAWING_NO",
             max_length=255,
             diagnostics=diagnostics,
         )
-        if group_key is not None and group_key in ("/", "／"):
+        if selection_key in ("/", "／"):
             diagnostics.append(
                 _diagnostic(
                     "INVALID_DRAWING_NO",
@@ -789,17 +986,18 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
                     field="drawing_no",
                 )
             )
-            group_key = None
-    elif group_kind == "MANUAL":
-        if payload.get("drawing_no") is not None:
-            diagnostics.append(
-                _diagnostic(
-                    "WRONG_KIND_FIELD",
-                    "MANUAL 登记不能夹带 drawing_no",
-                    field="drawing_no",
+            selection_key = None
+    elif entry_mode == "MANUAL":
+        for other in ("pallet_no", "drawing_no"):
+            if payload.get(other) is not None:
+                diagnostics.append(
+                    _diagnostic(
+                        "WRONG_KIND_FIELD",
+                        "MANUAL 登记不能夹带 pallet_no 或 drawing_no",
+                        field=other,
+                    )
                 )
-            )
-        group_key = _read_bounded_text(
+        selection_key = _read_bounded_text(
             payload,
             field="item_name",
             diagnostic_code="INVALID_ITEM_NAME",
@@ -807,25 +1005,210 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
             diagnostics=diagnostics,
         )
 
-    actual_quantity: Decimal | None = None
+    reported_quantity: Decimal | None = None
     try:
-        actual_quantity = _parse_actual_quantity(payload.get("actual_quantity"))
+        reported_quantity = _parse_quantity(payload.get("reported_quantity"))
     except ValueError as exc:
         diagnostics.append(
             _diagnostic(
-                "INVALID_ACTUAL_QUANTITY",
-                str(exc),
-                field="actual_quantity",
+                "INVALID_REPORTED_QUANTITY", str(exc), field="reported_quantity"
             )
         )
 
-    actual_storage_location = _read_bounded_text(
-        payload,
-        field="actual_storage_location",
-        diagnostic_code="INVALID_ACTUAL_STORAGE_LOCATION",
-        max_length=255,
-        diagnostics=diagnostics,
-    )
+    raw_allocations = payload.get("allocations")
+    if not isinstance(raw_allocations, list) or not raw_allocations:
+        diagnostics.append(
+            _diagnostic(
+                "INVALID_ALLOCATIONS",
+                "allocations 必须是非空数组，每个对象×规格桶一项",
+                field="allocations",
+            )
+        )
+        raw_allocations = raw_allocations if isinstance(raw_allocations, list) else []
+
+    allocations: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_allocations):
+        prefix = f"allocations[{index}]"
+        if not isinstance(raw, dict):
+            diagnostics.append(
+                _diagnostic(
+                    "INVALID_ALLOCATION",
+                    "allocation 必须是 JSON 对象",
+                    field=prefix,
+                )
+            )
+            continue
+        for field in sorted(set(raw) - _ALLOCATION_FIELDS):
+            diagnostics.append(
+                _diagnostic(
+                    "UNKNOWN_FIELD",
+                    "allocation 只接受 target_kind、pallet_no、material_spec、"
+                    "actual_quantity、actual_storage_location",
+                    field=f"{prefix}.{field}",
+                )
+            )
+        target_kind = raw.get("target_kind")
+        if target_kind not in _TARGET_KINDS:
+            diagnostics.append(
+                _diagnostic(
+                    "INVALID_TARGET_KIND",
+                    "target_kind 必须是 PALLET、DRAWING 或 MANUAL",
+                    field=f"{prefix}.target_kind",
+                )
+            )
+        if entry_mode in ("PALLET", "MANUAL") and target_kind != entry_mode:
+            diagnostics.append(
+                _diagnostic(
+                    "ALLOCATION_KIND_MISMATCH",
+                    "该 entry_mode 下 allocation.target_kind 必须与 entry_mode 一致",
+                    field=f"{prefix}.target_kind",
+                )
+            )
+        elif entry_mode == "DRAWING" and target_kind == "MANUAL":
+            diagnostics.append(
+                _diagnostic(
+                    "ALLOCATION_KIND_MISMATCH",
+                    "DRAWING 登记不能分到 MANUAL 桶",
+                    field=f"{prefix}.target_kind",
+                )
+            )
+
+        raw_pallet_no = raw.get("pallet_no")
+        allocation_pallet_no: str | None = None
+        if target_kind == "PALLET":
+            if raw_pallet_no is None:
+                if entry_mode == "PALLET":
+                    allocation_pallet_no = selection_key
+                else:
+                    diagnostics.append(
+                        _diagnostic(
+                            "INVALID_PALLET_NO",
+                            "PALLET allocation 必须给出 pallet_no",
+                            field=f"{prefix}.pallet_no",
+                        )
+                    )
+            else:
+                allocation_pallet_no = _read_bounded_text(
+                    raw,
+                    field="pallet_no",
+                    diagnostic_code="INVALID_PALLET_NO",
+                    max_length=128,
+                    diagnostics=diagnostics,
+                )
+                if allocation_pallet_no in ("/", "／"):
+                    diagnostics.append(
+                        _diagnostic(
+                            "INVALID_PALLET_NO",
+                            "PALLET allocation 的 pallet_no 不能是斜杠占位符",
+                            field=f"{prefix}.pallet_no",
+                        )
+                    )
+                    allocation_pallet_no = None
+            if (
+                entry_mode == "PALLET"
+                and allocation_pallet_no is not None
+                and selection_key is not None
+                and allocation_pallet_no != selection_key
+            ):
+                diagnostics.append(
+                    _diagnostic(
+                        "PALLET_SELECTION_MISMATCH",
+                        "PALLET 登记只能分到选中托盘",
+                        field=f"{prefix}.pallet_no",
+                    )
+                )
+        elif raw_pallet_no is not None:
+            diagnostics.append(
+                _diagnostic(
+                    "WRONG_KIND_FIELD",
+                    "非 PALLET allocation 不能夹带 pallet_no",
+                    field=f"{prefix}.pallet_no",
+                )
+            )
+
+        if "material_spec" not in raw:
+            diagnostics.append(
+                _diagnostic(
+                    "INVALID_MATERIAL_SPEC",
+                    "allocation 必须包含 material_spec（可为 null）",
+                    field=f"{prefix}.material_spec",
+                )
+            )
+            material_spec = None
+        else:
+            material_spec = _read_optional_bounded_text(
+                raw,
+                field="material_spec",
+                diagnostic_code="INVALID_MATERIAL_SPEC",
+                max_length=500,
+                diagnostics=diagnostics,
+            )
+
+        actual_quantity: Decimal | None = None
+        try:
+            actual_quantity = _parse_quantity(raw.get("actual_quantity"))
+        except ValueError as exc:
+            diagnostics.append(
+                _diagnostic(
+                    "INVALID_ACTUAL_QUANTITY",
+                    str(exc),
+                    field=f"{prefix}.actual_quantity",
+                )
+            )
+
+        location = _read_bounded_text(
+            raw,
+            field="actual_storage_location",
+            diagnostic_code="INVALID_ACTUAL_STORAGE_LOCATION",
+            max_length=255,
+            diagnostics=diagnostics,
+        )
+        allocations.append(
+            {
+                "target_kind": target_kind,
+                "pallet_no": allocation_pallet_no,
+                "material_spec": material_spec,
+                "actual_quantity": actual_quantity,
+                "actual_storage_location": location,
+                "_index": index,
+            }
+        )
+
+    if (
+        reported_quantity is not None
+        and allocations
+        and all(item["actual_quantity"] is not None for item in allocations)
+    ):
+        allocated_total = sum(
+            (item["actual_quantity"] for item in allocations), Decimal("0")
+        )
+        if allocated_total != reported_quantity:
+            diagnostics.append(
+                _diagnostic(
+                    "REPORTED_QUANTITY_MISMATCH",
+                    "allocations 实收数量之和必须等于 reported_quantity",
+                    field="reported_quantity",
+                )
+            )
+
+    seen_buckets: set[tuple[str, str | None, str | None]] = set()
+    for item in allocations:
+        if item["target_kind"] not in _TARGET_KINDS:
+            continue
+        bucket_key = (
+            item["target_kind"],
+            item["pallet_no"] if item["target_kind"] == "PALLET" else None,
+            item["material_spec"],
+        )
+        if bucket_key in seen_buckets:
+            diagnostics.append(
+                _diagnostic(
+                    "DUPLICATE_BUCKET",
+                    "同一对象×规格桶不能在本次登记中重复出现",
+                    field=f"allocations[{item['_index']}]",
+                )
+            )
+        seen_buckets.add(bucket_key)
 
     label_photo_ids: list[str] = []
     raw_label_photo_ids = payload.get("label_photo_ids", [])
@@ -876,20 +1259,22 @@ def _normalize_registration_payload(payload: Any) -> dict[str, Any]:
 
     if diagnostics:
         raise PreWarehouseDrawingCountRegistrationValidationError(
-            "图号清点登记数据校验失败，整条未写入",
+            "入库登记数据校验失败，整条未写入",
             {"diagnostics": diagnostics},
         )
-    assert group_kind in _GROUP_KINDS
+    assert entry_mode in _ENTRY_MODES
     assert ship_no is not None
-    assert group_key is not None
-    assert actual_quantity is not None
-    assert actual_storage_location is not None
+    assert selection_key is not None
+    assert reported_quantity is not None
     return {
-        "group_kind": group_kind,
+        "entry_mode": entry_mode,
         "ship_no": ship_no,
-        "drawing_key": group_key,
-        "actual_quantity": actual_quantity,
-        "actual_storage_location": actual_storage_location,
+        "selection_key": selection_key,
+        "reported_quantity": reported_quantity,
+        "allocations": [
+            {key: value for key, value in item.items() if key != "_index"}
+            for item in allocations
+        ],
         "label_photo_ids": label_photo_ids,
     }
 
@@ -918,22 +1303,73 @@ def _get_session_for_update(db, *, session_id: str):
 def _already_registered_error(
     *,
     session_id: str,
-    group_kind: str,
+    target_kind: str,
     ship_no: str,
-    drawing_key: str,
-    record_id: str | None = None,
+    object_key: str,
+    material_spec: str | None,
+    receipt_id: str | None = None,
 ) -> PreWarehouseDrawingCountAlreadyRegisteredError:
     details: dict[str, Any] = {
         "session_id": session_id,
-        "group_kind": group_kind,
+        "target_kind": target_kind,
         "ship_no": ship_no,
-        "drawing_key": drawing_key,
+        "material_spec": material_spec,
     }
-    if record_id is not None:
-        details["record_id"] = record_id
+    if target_kind == "PALLET":
+        details["pallet_no"] = object_key
+    elif target_kind == "DRAWING":
+        details["drawing_no"] = object_key
+    else:
+        details["item_name"] = object_key
+    if receipt_id is not None:
+        details["receipt_id"] = receipt_id
     return PreWarehouseDrawingCountAlreadyRegisteredError(
-        "该图号组或人工组已经登记，不能再次覆盖",
+        "该会话的对象×规格桶已经登记，不能再次覆盖",
         details,
+    )
+
+
+def _bucket_for_target(
+    target: dict[str, Any], material_spec: str | None
+) -> dict[str, Any] | None:
+    return next(
+        (
+            bucket
+            for bucket in target["buckets"]
+            if bucket["material_spec"] == material_spec
+        ),
+        None,
+    )
+
+
+def _find_target(
+    targets: list[dict[str, Any]],
+    *,
+    target_kind: str,
+    ship_no: str,
+    object_key: str,
+) -> dict[str, Any] | None:
+    field = {
+        "PALLET": "pallet_no",
+        "DRAWING": "drawing_no",
+        "MANUAL": "item_name",
+    }[target_kind]
+    return next(
+        (
+            target
+            for target in targets
+            if target["target_kind"] == target_kind
+            and target["ship_no"] == ship_no
+            and target[field] == object_key
+        ),
+        None,
+    )
+
+
+def _validation_error(diagnostics: list[dict[str, Any]]) -> Exception:
+    return PreWarehouseDrawingCountRegistrationValidationError(
+        "入库登记分桶不在本会话候选中，整条未写入",
+        {"diagnostics": diagnostics},
     )
 
 
@@ -944,7 +1380,7 @@ def record_prewarehouse_drawing_count_registration(
     payload: Any,
     recorded_by: str,
 ) -> dict[str, Any]:
-    """Register one complete group once and snapshot all its source rows."""
+    """Register one event of object×spec allocations atomically."""
 
     session = _get_session_for_update(db, session_id=session_id)
     if session is None:
@@ -961,72 +1397,168 @@ def record_prewarehouse_drawing_count_registration(
 
     try:
         normalized = _normalize_registration_payload(payload)
-        group_kind = normalized["group_kind"]
+        entry_mode = normalized["entry_mode"]
         ship_no = normalized["ship_no"]
-        group_key = normalized["drawing_key"]
-        actual_quantity = normalized["actual_quantity"]
-        location = normalized["actual_storage_location"]
+        selection_key = normalized["selection_key"]
+        reported_quantity = normalized["reported_quantity"]
         label_photo_ids = normalized["label_photo_ids"]
 
-        expected_rows = db.execute(
-            text(
-                _EXPECTED_CTE
-                + """
-                SELECT line_kind, line_id, pallet_group_id, pool_id, import_id,
-                       source_row_no, pallet_no, pallet_description,
-                       raw_drawing_no, item_name, unit, listed_quantity,
-                       delivery_note_no
-                  FROM expected
-                 WHERE warehouse_id = :warehouse_id
-                   AND delivery_note_no = :delivery_note_no
-                   AND group_kind = :group_kind
-                   AND ship_no = :ship_no
-                   AND group_key = :group_key
-                 ORDER BY source_row_no ASC, line_kind ASC, line_id ASC
-                """
-            ),
-            {
-                "warehouse_id": int(session.warehouse_id),
-                "delivery_note_no": session.delivery_note_no,
-                "group_kind": group_kind,
-                "ship_no": ship_no,
-                "group_key": group_key,
-            },
-        ).fetchall()
-        if not expected_rows:
-            raise PreWarehouseDrawingGroupNotFoundError(
-                "登记对象不属于本会话当前送货单的完整图号组或人工组",
-                {
-                    "group_kind": group_kind,
-                    "ship_no": ship_no,
-                },
-            )
+        rows = _fetch_expected_rows(
+            db,
+            warehouse_id=int(session.warehouse_id),
+            delivery_note_no=session.delivery_note_no,
+        )
+        receipts = _fetch_receipts(db, session_id=session_id)
+        targets = _build_targets(rows, receipts)
 
-        existing = db.execute(
-            text(
-                """
-                SELECT record_id
-                  FROM shipyard_prewarehouse_drawing_count_records
-                 WHERE session_id = :session_id
-                   AND group_kind = :group_kind
-                   AND ship_no = :ship_no
-                   AND drawing_key = :drawing_key
-                """
-            ),
-            {
-                "session_id": session_id,
-                "group_kind": group_kind,
-                "ship_no": ship_no,
-                "drawing_key": group_key,
-            },
-        ).fetchone()
-        if existing is not None:
+        if entry_mode == "PALLET":
+            selected = _find_target(
+                targets,
+                target_kind="PALLET",
+                ship_no=ship_no,
+                object_key=selection_key,
+            )
+            if selected is None:
+                raise PreWarehouseDrawingGroupNotFoundError(
+                    "登记对象不属于本会话当前送货单的候选托盘",
+                    {"target_kind": "PALLET", "ship_no": ship_no, "pallet_no": selection_key},
+                )
+            allowed_kind = "PALLET"
+        elif entry_mode == "MANUAL":
+            selected = _find_target(
+                targets,
+                target_kind="MANUAL",
+                ship_no=ship_no,
+                object_key=selection_key,
+            )
+            if selected is None:
+                raise PreWarehouseDrawingGroupNotFoundError(
+                    "登记对象不属于本会话当前送货单的人工候选",
+                    {"target_kind": "MANUAL", "ship_no": ship_no, "item_name": selection_key},
+                )
+            allowed_kind = "MANUAL"
+        else:
+            candidate_pallets = sorted(
+                {
+                    row.pallet_no_key
+                    for row in rows
+                    if row.target_kind == "PALLET"
+                    and row.ship_no == ship_no
+                    and row.drawing_no_key == selection_key
+                }
+            )
+            if candidate_pallets:
+                allowed_kind = "PALLET"
+                selected = None
+            else:
+                selected = _find_target(
+                    targets,
+                    target_kind="DRAWING",
+                    ship_no=ship_no,
+                    object_key=selection_key,
+                )
+                if selected is None:
+                    raise PreWarehouseDrawingGroupNotFoundError(
+                        "该图号在本会话当前送货单没有候选托盘或无托盘 DRAWING 桶",
+                        {"target_kind": "DRAWING", "ship_no": ship_no, "drawing_no": selection_key},
+                    )
+                allowed_kind = "DRAWING"
+
+        resolved: list[dict[str, Any]] = []
+        diagnostics: list[dict[str, Any]] = []
+        for index, allocation in enumerate(normalized["allocations"]):
+            target_kind = allocation["target_kind"]
+            if target_kind != allowed_kind:
+                diagnostics.append(
+                    _diagnostic(
+                        "NOT_A_CANDIDATE",
+                        "该登记只能分到本会话允许的候选桶",
+                        field=f"allocations[{index}].target_kind",
+                        target_kind=target_kind,
+                    )
+                )
+                continue
+            if target_kind == "PALLET":
+                pallet_no = allocation["pallet_no"]
+                if entry_mode == "PALLET":
+                    if pallet_no != selection_key:
+                        diagnostics.append(
+                            _diagnostic(
+                                "NOT_A_CANDIDATE",
+                                "PALLET 登记只能分到选中托盘",
+                                field=f"allocations[{index}].pallet_no",
+                                pallet_no=pallet_no,
+                            )
+                        )
+                        continue
+                    target = selected
+                else:
+                    if pallet_no not in candidate_pallets:
+                        diagnostics.append(
+                            _diagnostic(
+                                "NOT_A_CANDIDATE",
+                                "该托盘不是选中图号的候选托盘",
+                                field=f"allocations[{index}].pallet_no",
+                                pallet_no=pallet_no,
+                            )
+                        )
+                        continue
+                    target = _find_target(
+                        targets,
+                        target_kind="PALLET",
+                        ship_no=ship_no,
+                        object_key=pallet_no,
+                    )
+            else:
+                target = selected
+            if target is None:
+                diagnostics.append(
+                    _diagnostic(
+                        "NOT_A_CANDIDATE",
+                        "该对象不是本会话的候选对象",
+                        field=f"allocations[{index}]",
+                    )
+                )
+                continue
+            bucket = _bucket_for_target(target, allocation["material_spec"])
+            if bucket is None:
+                diagnostics.append(
+                    _diagnostic(
+                        "NOT_A_CANDIDATE",
+                        "该物资规格不是此对象的候选规格桶",
+                        field=f"allocations[{index}].material_spec",
+                        material_spec=allocation["material_spec"],
+                    )
+                )
+                continue
+            object_key = (
+                target["pallet_no"]
+                or target["drawing_no"]
+                or target["item_name"]
+            )
+            resolved.append(
+                {
+                    **allocation,
+                    "object_key": object_key,
+                    "target": target,
+                    "bucket": bucket,
+                    "receipt_id": bucket.get("receipt_id"),
+                }
+            )
+        if diagnostics:
+            raise _validation_error(diagnostics)
+
+        duplicate = next(
+            (item for item in resolved if item["bucket"]["registered"]), None
+        )
+        if duplicate is not None:
             raise _already_registered_error(
                 session_id=session_id,
-                group_kind=group_kind,
+                target_kind=duplicate["target_kind"],
                 ship_no=ship_no,
-                drawing_key=group_key,
-                record_id=str(existing.record_id),
+                object_key=duplicate["object_key"],
+                material_spec=duplicate["material_spec"],
+                receipt_id=duplicate["receipt_id"],
             )
 
         if label_photo_ids:
@@ -1057,88 +1589,194 @@ def record_prewarehouse_drawing_count_registration(
                 for photo_id in already_bound
             )
             if photo_diagnostics:
-                raise PreWarehouseDrawingCountRegistrationValidationError(
-                    "图号组清点登记中的吊牌照片不可用，整条未写入",
-                    {"diagnostics": photo_diagnostics},
-                )
+                raise _validation_error(photo_diagnostics)
 
-        inserted = db.execute(
+        inserted_event = db.execute(
             text(
                 """
-                INSERT INTO shipyard_prewarehouse_drawing_count_records
-                    (session_id, group_kind, ship_no, drawing_key,
-                     actual_quantity, actual_storage_location,
+                INSERT INTO shipyard_prewarehouse_drawing_count_events
+                    (warehouse_id, session_id, entry_mode, reported_quantity,
+                     ship_no, pallet_no, drawing_no, item_name,
                      recorded_by, recorded_at)
                 VALUES
-                    (:session_id, :group_kind, :ship_no, :drawing_key,
-                     :actual_quantity, :actual_storage_location,
+                    (:warehouse_id, :session_id, :entry_mode, :reported_quantity,
+                     :ship_no,
+                     CASE WHEN :entry_mode = 'PALLET' THEN :selection_key END,
+                     CASE WHEN :entry_mode = 'DRAWING' THEN :selection_key END,
+                     CASE WHEN :entry_mode = 'MANUAL' THEN :selection_key END,
                      :recorded_by, clock_timestamp())
-                RETURNING record_id
+                RETURNING event_id
                 """
             ),
             {
+                "warehouse_id": int(session.warehouse_id),
                 "session_id": session_id,
-                "group_kind": group_kind,
+                "entry_mode": entry_mode,
+                "reported_quantity": reported_quantity,
                 "ship_no": ship_no,
-                "drawing_key": group_key,
-                "actual_quantity": actual_quantity,
-                "actual_storage_location": location,
+                "selection_key": selection_key,
                 "recorded_by": recorded_by,
             },
         ).fetchone()
-        if inserted is None:
-            raise RuntimeError("图号组清点登记头插入未返回 record_id")
-        record_id = str(inserted.record_id)
+        if inserted_event is None:
+            raise RuntimeError("入库登记事件插入未返回 event_id")
+        event_id = str(inserted_event.event_id)
 
-        for expected in expected_rows:
-            pallet_item_id = (
-                expected.line_id if expected.line_kind == "PALLET_ITEM" else None
-            )
-            pool_line_id = (
-                expected.line_id if expected.line_kind == "POOL_LINE" else None
-            )
-            db.execute(
+        rows_by_bucket: dict[
+            tuple[str, str, str, str | None], list[Any]
+        ] = {}
+        for row in rows:
+            if row.target_kind is None:
+                continue
+            rows_by_bucket.setdefault(_bucket_key_for_row(row), []).append(row)
+
+        receipt_payloads: list[dict[str, Any]] = []
+        snapshot_details: list[dict[str, Any]] = []
+        source_snapshot_count = 0
+        for allocation in resolved:
+            target_kind = allocation["target_kind"]
+            object_key = allocation["object_key"]
+            inserted_receipt = db.execute(
                 text(
                     """
-                    INSERT INTO shipyard_prewarehouse_drawing_count_lines
-                        (record_id, line_kind, pallet_item_id, pool_line_id,
-                         pallet_group_id, pool_id, import_id, source_row_no,
-                         pallet_no, pallet_description, drawing_no, item_name,
-                         unit, listed_quantity, delivery_note_no)
+                    INSERT INTO shipyard_prewarehouse_drawing_count_receipts
+                        (event_id, session_id, target_kind, ship_no,
+                         pallet_no, drawing_no, item_name, material_spec,
+                         actual_quantity, actual_storage_location)
                     VALUES
-                        (:record_id, :line_kind,
-                         CAST(:pallet_item_id AS uuid),
-                         CAST(:pool_line_id AS uuid),
-                         CAST(:pallet_group_id AS uuid),
-                         CAST(:pool_id AS uuid),
-                         :import_id, :source_row_no,
-                         :pallet_no, :pallet_description, :drawing_no, :item_name,
-                         :unit, :listed_quantity, :delivery_note_no)
+                        (:event_id, :session_id, :target_kind, :ship_no,
+                         CASE WHEN :target_kind = 'PALLET' THEN :object_key END,
+                         CASE WHEN :target_kind = 'DRAWING' THEN :object_key END,
+                         CASE WHEN :target_kind = 'MANUAL' THEN :object_key END,
+                         :material_spec, :actual_quantity,
+                         :actual_storage_location)
+                    RETURNING receipt_id
                     """
                 ),
                 {
-                    "record_id": record_id,
-                    "line_kind": expected.line_kind,
-                    "pallet_item_id": pallet_item_id,
-                    "pool_line_id": pool_line_id,
-                    "pallet_group_id": expected.pallet_group_id,
-                    "pool_id": expected.pool_id,
-                    "import_id": expected.import_id,
-                    "source_row_no": int(expected.source_row_no),
-                    "pallet_no": expected.pallet_no,
-                    "pallet_description": expected.pallet_description,
-                    "drawing_no": expected.raw_drawing_no,
-                    "item_name": expected.item_name,
-                    "unit": expected.unit,
-                    "listed_quantity": expected.listed_quantity,
-                    "delivery_note_no": expected.delivery_note_no,
+                    "event_id": event_id,
+                    "session_id": session_id,
+                    "target_kind": target_kind,
+                    "ship_no": ship_no,
+                    "object_key": object_key,
+                    "material_spec": allocation["material_spec"],
+                    "actual_quantity": allocation["actual_quantity"],
+                    "actual_storage_location": allocation["actual_storage_location"],
                 },
+            ).fetchone()
+            if inserted_receipt is None:
+                raise RuntimeError("入库实收插入未返回 receipt_id")
+            receipt_id = str(inserted_receipt.receipt_id)
+            bucket_rows = sorted(
+                rows_by_bucket[
+                    (
+                        target_kind,
+                        ship_no,
+                        object_key,
+                        allocation["material_spec"],
+                    )
+                ],
+                key=lambda row: (
+                    int(row.source_row_no),
+                    row.line_kind,
+                    str(row.line_id),
+                ),
             )
+            receipt_payloads.append(
+                {
+                    "receipt_id": receipt_id,
+                    "target_kind": target_kind,
+                    "pallet_no": (
+                        object_key if target_kind == "PALLET" else None
+                    ),
+                    "drawing_no": (
+                        object_key if target_kind == "DRAWING" else None
+                    ),
+                    "item_name": (
+                        object_key if target_kind == "MANUAL" else None
+                    ),
+                    "material_spec": allocation["material_spec"],
+                    "actual_quantity": _decimal_text(
+                        allocation["actual_quantity"]
+                    ),
+                    "actual_storage_location": allocation[
+                        "actual_storage_location"
+                    ],
+                    "source_snapshot_count": len(bucket_rows),
+                }
+            )
+            for row in bucket_rows:
+                inserted_snapshot = db.execute(
+                    text(
+                        """
+                        INSERT INTO shipyard_prewarehouse_drawing_count_receipt_sources
+                            (receipt_id, session_id, line_kind,
+                             pallet_item_id, pool_line_id, pallet_group_id,
+                             pool_id, import_id, source_row_no, pallet_no,
+                             pallet_description, drawing_no, item_name, unit,
+                             listed_quantity, delivery_note_no)
+                        VALUES
+                            (:receipt_id, :session_id, :line_kind,
+                             CAST(:pallet_item_id AS uuid),
+                             CAST(:pool_line_id AS uuid),
+                             CAST(:pallet_group_id AS uuid),
+                             CAST(:pool_id AS uuid),
+                             :import_id, :source_row_no, :pallet_no,
+                             :pallet_description, :drawing_no, :item_name,
+                             :unit, :listed_quantity, :delivery_note_no)
+                        RETURNING snapshot_id
+                        """
+                    ),
+                    {
+                        "receipt_id": receipt_id,
+                        "session_id": session_id,
+                        "line_kind": row.line_kind,
+                        "pallet_item_id": (
+                            row.line_id
+                            if row.line_kind == "PALLET_ITEM"
+                            else None
+                        ),
+                        "pool_line_id": (
+                            row.line_id
+                            if row.line_kind == "POOL_LINE"
+                            else None
+                        ),
+                        "pallet_group_id": row.pallet_group_id,
+                        "pool_id": row.pool_id,
+                        "import_id": row.import_id,
+                        "source_row_no": int(row.source_row_no),
+                        "pallet_no": row.pallet_no,
+                        "pallet_description": row.pallet_description,
+                        "drawing_no": row.drawing_no,
+                        "item_name": row.item_name,
+                        "unit": row.unit,
+                        "listed_quantity": row.listed_quantity,
+                        "delivery_note_no": row.delivery_note_no,
+                    },
+                ).fetchone()
+                if inserted_snapshot is None:
+                    raise RuntimeError("实收来源快照插入未返回 snapshot_id")
+                snapshot_details.append(
+                    {
+                        "snapshot_id": str(inserted_snapshot.snapshot_id),
+                        "receipt_id": receipt_id,
+                        "line_kind": row.line_kind,
+                        "line_id": str(row.line_id),
+                        "import_id": str(row.import_id),
+                        "source_row_no": int(row.source_row_no),
+                        "pallet_no": row.pallet_no,
+                        "drawing_no": row.drawing_no,
+                        "item_name": row.item_name,
+                        "listed_quantity": _decimal_text(row.listed_quantity),
+                        "delivery_note_no": row.delivery_note_no,
+                    }
+                )
+                source_snapshot_count += 1
 
         if label_photo_ids:
             bind_prewarehouse_drawing_label_photos(
                 db,
-                record_id=record_id,
+                event_id=event_id,
                 session_id=session_id,
                 warehouse_id=int(session.warehouse_id),
                 photo_ids=label_photo_ids,
@@ -1147,71 +1785,55 @@ def record_prewarehouse_drawing_count_registration(
         write_audit_log(
             db,
             action_type=ACTION_SHIPYARD_PREWAREHOUSE_DRAWING_COUNT_REGISTERED,
-            entity_type="shipyard_prewarehouse_drawing_count_record",
+            entity_type="shipyard_prewarehouse_drawing_count_event",
             entity_id=0,
             user_id=recorded_by,
             warehouse_id=int(session.warehouse_id),
             details={
-                "record_id": record_id,
+                "event_id": event_id,
                 "session_id": session_id,
                 "delivery_note_no": session.delivery_note_no,
-                "group_kind": group_kind,
+                "entry_mode": entry_mode,
+                "reported_quantity": _decimal_text(reported_quantity),
                 "ship_no": ship_no,
-                "group_key": group_key,
-                "line_count": len(expected_rows),
-                "actual_quantity": _decimal_text(actual_quantity),
-                "actual_storage_location": location,
+                "pallet_no": (
+                    selection_key if entry_mode == "PALLET" else None
+                ),
+                "drawing_no": (
+                    selection_key if entry_mode == "DRAWING" else None
+                ),
+                "item_name": (
+                    selection_key if entry_mode == "MANUAL" else None
+                ),
+                "allocations": receipt_payloads,
+                "source_snapshot_count": source_snapshot_count,
+                "source_snapshots": snapshot_details,
                 "label_photo_ids": label_photo_ids,
             },
         )
         detail = _read_session_detail(db, session_id=session_id)
         if detail is None:
-            raise RuntimeError("图号组清点登记后无法读取会话状态")
+            raise RuntimeError("入库登记后无法读取会话状态")
         registration = next(
             (
-                group["registration"]
-                for group in detail["groups"]
-                if group.get("registration", {}).get("record_id") == record_id
+                item
+                for item in detail["registrations"]
+                if item["event_id"] == event_id
             ),
             None,
         )
         if registration is None:
-            raise RuntimeError("图号组清点登记后无法读取登记结果")
+            raise RuntimeError("入库登记后无法读取登记事件")
         detail["registration"] = registration
         db.commit()
         return detail
     except IntegrityError as exc:
         db.rollback()
         constraint = _conflict_constraint(exc)
-        if constraint in _RECORD_UNIQUE_CONSTRAINTS:
-            closed_or_duplicate = db.execute(
-                text(
-                    """
-                    SELECT r.record_id
-                      FROM shipyard_prewarehouse_drawing_count_records r
-                     WHERE r.session_id = :session_id
-                       AND r.group_kind = :group_kind
-                       AND r.ship_no = :ship_no
-                       AND r.drawing_key = :drawing_key
-                    """
-                ),
-                {
-                    "session_id": session_id,
-                    "group_kind": normalized["group_kind"],
-                    "ship_no": normalized["ship_no"],
-                    "drawing_key": normalized["drawing_key"],
-                },
-            ).fetchone()
-            raise _already_registered_error(
-                session_id=session_id,
-                group_kind=normalized["group_kind"],
-                ship_no=normalized["ship_no"],
-                drawing_key=normalized["drawing_key"],
-                record_id=(
-                    str(closed_or_duplicate.record_id)
-                    if closed_or_duplicate is not None
-                    else None
-                ),
+        if constraint in _RECEIPT_UNIQUE_CONSTRAINTS:
+            raise PreWarehouseDrawingCountAlreadyRegisteredError(
+                "该会话的对象×规格桶已经登记，不能再次覆盖",
+                {"session_id": session_id},
             ) from exc
         raise
     except Exception:
