@@ -18,8 +18,13 @@ from PIL import Image
 from sqlalchemy.orm import sessionmaker
 
 from models import database
+from services.shipyard import prewarehouse_outbound_ocr_service as outbound_ocr_service
 from services.shipyard import prewarehouse_outbound_ocr_table as table_ocr
-from services.shipyard.errors import OcrProviderError, OcrUnavailableError
+from services.shipyard.errors import (
+    OcrProviderError,
+    OcrUnavailableError,
+    PreWarehouseOutboundOcrDraftConflictError,
+)
 from services.shipyard.prewarehouse_outbound_ocr_parser import (
     InvalidTableOcrResultError,
     normalize_table_ocr_result,
@@ -27,6 +32,7 @@ from services.shipyard.prewarehouse_outbound_ocr_parser import (
 from services.shipyard.prewarehouse_outbound_ocr_service import (
     confirm_prewarehouse_outbound_ocr_draft,
     create_prewarehouse_outbound_ocr_draft,
+    recognize_prewarehouse_outbound_ocr_draft,
     update_prewarehouse_outbound_ocr_draft,
 )
 from tests.shipyard import test_prewarehouse_drawing_counting as drawing
@@ -727,6 +733,564 @@ def test_failed_ocr_records_attempts_sanitizes_error_and_explicit_retry_succeeds
     assert len(_detail_ok(client, auth_headers, draft_id)["recognition_attempts"]) == 3
     assert _count("shipyard_prewarehouse_outbound_ocr_attempts") == 3
     assert _count("shipyard_prewarehouse_outbound_orders") == 0
+
+
+def test_review_lock_after_unavailable_ocr_preserves_saved_manual_draft_and_confirmation(
+    client, auth_headers, monkeypatch
+):
+    calls = []
+
+    def fake(content):
+        calls.append(bytes(content))
+        if len(calls) == 1:
+            raise OcrUnavailableError(
+                "表格 OCR 未配置",
+                {"reason": "OCR_PROVIDER_NOT_CONFIGURED"},
+            )
+        return _simple_result()
+
+    monkeypatch.setattr(table_ocr, "recognize_table_image", fake)
+    draft = _upload_ok(client, auth_headers)
+    draft_id = draft["draft_id"]
+
+    failed = _recognize(client, auth_headers, draft_id)
+    assert failed.status_code == 503, failed.get_json()
+    assert calls == [OCR_PNG]
+    failed_detail = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+    assert failed_detail["ocr_status"] == "UNAVAILABLE"
+    assert failed_detail["reviewed_at"] is None
+    assert len(failed_detail["recognition_attempts"]) == 1
+
+    manual_row = _row(
+        ship_no="H-MANUAL-179",
+        pallet_no=None,
+        material_spec="人工规格179",
+        requested_quantity="7.5",
+        unit="套",
+        remark="人工保存的校对",
+    )
+    saved = _put_ok(
+        client,
+        auth_headers,
+        draft_id,
+        _valid_update(rows=[manual_row], source_document_no="B179-MANUAL-DOC"),
+    )
+    assert saved["status"] == "DRAFT"
+    assert saved["ocr_status"] == "UNAVAILABLE"
+    assert saved["reviewed_by"] == "admin" and saved["reviewed_at"]
+    assert saved["error_count"] == 0 and saved["can_confirm"] is True
+    assert saved["row_count"] == 1
+    assert saved["rows"][0]["ocr_suggestion"] is None
+
+    before = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+    before_attempts = _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    )
+    before_orders = _count("shipyard_prewarehouse_outbound_orders")
+    before_order_audits = _audit_count(ORDER_AUDIT)
+    before_recognized_audits = _audit_count(RECOGNIZED_AUDIT)
+    before_updated_audits = _audit_count(DRAFT_UPDATED_AUDIT)
+
+    blocked = _recognize(client, auth_headers, draft_id)
+    assert blocked.status_code == 409, blocked.get_json()
+    body = blocked.get_json()
+    assert body["reason"] == "OCR_REVIEW_LOCKED"
+    assert body["draft_id"] == draft_id
+
+    assert calls == [OCR_PNG]
+    after = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+    assert after == before
+    assert after["reviewed_at"] and after["reviewed_by"] == "admin"
+    assert after["rows"][0]["ship_no"] == "H-MANUAL-179"
+    assert after["rows"][0]["requested_quantity"] == "7.5000"
+    assert after["rows"][0]["remark"] == "人工保存的校对"
+    assert _file(client, auth_headers, draft_id, "original").data == ORIGINAL_PNG
+    assert _file(client, auth_headers, draft_id, "ocr-file").data == OCR_PNG
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == before_attempts
+    assert _count("shipyard_prewarehouse_outbound_orders") == before_orders
+    assert _audit_count(ORDER_AUDIT) == before_order_audits
+    assert _audit_count(RECOGNIZED_AUDIT) == before_recognized_audits
+    assert _audit_count(DRAFT_UPDATED_AUDIT) == before_updated_audits
+
+    confirmed = _confirm_ok(client, auth_headers, draft_id)
+    assert confirmed["order"]["status"] == "PENDING"
+    assert confirmed["order"]["source_document_no"] == "B179-MANUAL-DOC"
+    assert confirmed["order"]["lines"][0]["ship_no"] == "H-MANUAL-179"
+    assert confirmed["order"]["lines"][0]["material_spec"] == "人工规格179"
+    assert confirmed["order"]["lines"][0]["requested_quantity"] == "7.5000"
+    assert confirmed["draft"]["status"] == "CONFIRMED"
+    assert calls == [OCR_PNG]
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == before_attempts
+    assert _audit_count(RECOGNIZED_AUDIT) == before_recognized_audits
+
+
+def test_review_lock_after_failed_ocr_preserves_invalid_manual_draft_and_allows_fix(
+    client, auth_headers, monkeypatch
+):
+    calls = []
+
+    def fake(content):
+        calls.append(bytes(content))
+        if len(calls) == 1:
+            raise RuntimeError("provider unavailable for this attempt")
+        return _simple_result()
+
+    monkeypatch.setattr(table_ocr, "recognize_table_image", fake)
+    draft = _upload_ok(client, auth_headers)
+    draft_id = draft["draft_id"]
+
+    failed = _recognize(client, auth_headers, draft_id)
+    assert failed.status_code == 422, failed.get_json()
+    assert failed.get_json()["reason"] == "OCR_PROVIDER_FAILED"
+    assert calls == [OCR_PNG]
+
+    saved = _put_ok(
+        client,
+        auth_headers,
+        draft_id,
+        _valid_update(rows=[_row(ship_no=None, requested_quantity="bad")]),
+    )
+    assert saved["status"] == "DRAFT"
+    assert saved["ocr_status"] == "FAILED"
+    assert saved["reviewed_at"] and saved["reviewed_by"] == "admin"
+    assert saved["error_count"] > 0
+    assert saved["can_confirm"] is False
+    assert saved["rows"][0]["ship_no"] is None
+    assert saved["rows"][0]["requested_quantity"] == "bad"
+
+    before = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+    before_attempts = _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    )
+    before_recognized_audits = _audit_count(RECOGNIZED_AUDIT)
+    before_orders = _count("shipyard_prewarehouse_outbound_orders")
+
+    blocked = _recognize(client, auth_headers, draft_id)
+    assert blocked.status_code == 409, blocked.get_json()
+    assert blocked.get_json()["reason"] == "OCR_REVIEW_LOCKED"
+    assert calls == [OCR_PNG]
+    assert _detail_ok(client, auth_headers, draft_id, include_raw="true") == before
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == before_attempts
+    assert _audit_count(RECOGNIZED_AUDIT) == before_recognized_audits
+    assert _count("shipyard_prewarehouse_outbound_orders") == before_orders
+    assert _confirm(client, auth_headers, draft_id).status_code == 409
+
+    fixed = _put_ok(client, auth_headers, draft_id, _valid_update())
+    assert fixed["error_count"] == 0 and fixed["can_confirm"] is True
+    assert fixed["ocr_status"] == "FAILED"
+    assert fixed["rows"][0]["ocr_suggestion"] is None
+    confirmed = _confirm_ok(client, auth_headers, draft_id)
+    assert confirmed["order"]["status"] == "PENDING"
+    assert confirmed["draft"]["status"] == "CONFIRMED"
+    assert calls == [OCR_PNG]
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == before_attempts
+    assert _audit_count(RECOGNIZED_AUDIT) == before_recognized_audits
+
+
+def test_rejected_put_without_saved_review_does_not_lock_retry(
+    client, auth_headers, monkeypatch
+):
+    calls = []
+
+    def fake(content):
+        calls.append(bytes(content))
+        if len(calls) == 1:
+            raise OcrUnavailableError(
+                "表格 OCR 未配置",
+                {"reason": "OCR_PROVIDER_NOT_CONFIGURED"},
+            )
+        return _simple_result()
+
+    monkeypatch.setattr(table_ocr, "recognize_table_image", fake)
+    draft = _upload_ok(client, auth_headers)
+    draft_id = draft["draft_id"]
+    assert _recognize(client, auth_headers, draft_id).status_code == 503
+    before = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+    assert before["reviewed_at"] is None
+
+    rejected = _put(client, auth_headers, draft_id, {"rows": "not-an-array"})
+    assert rejected.status_code == 422, rejected.get_json()
+    assert _detail_ok(client, auth_headers, draft_id, include_raw="true") == before
+
+    retried = _recognize_ok(client, auth_headers, draft_id)
+    assert retried["ocr_status"] == "OCR_DONE"
+    assert retried["reviewed_at"] is None
+    assert retried["error_count"] == 0 and retried["row_count"] == 2
+    assert calls == [OCR_PNG, OCR_PNG]
+    assert [item["status"] for item in retried["recognition_attempts"]] == [
+        "UNAVAILABLE",
+        "OCR_DONE",
+    ]
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == 2
+
+
+def test_ocr_done_after_manual_review_keeps_existing_conflict_and_values(
+    client, auth_headers, monkeypatch
+):
+    recognized, calls = _ready_draft(client, auth_headers, monkeypatch)
+    draft_id = recognized["draft_id"]
+    saved = _put_ok(
+        client,
+        auth_headers,
+        draft_id,
+        _valid_update(rows=[_row(ship_no="H-DONE-179", remark="已校对成功识别")]),
+    )
+    assert saved["ocr_status"] == "OCR_DONE"
+    assert saved["reviewed_at"] and saved["can_confirm"] is True
+    before = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+
+    blocked = _recognize(client, auth_headers, draft_id)
+    assert blocked.status_code == 409, blocked.get_json()
+    assert blocked.get_json()["reason"] == "OCR_ALREADY_COMPLETED"
+    assert calls == [OCR_PNG]
+    after = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+    assert after == before
+    assert after["rows"][0]["ship_no"] == "H-DONE-179"
+    assert after["rows"][0]["remark"] == "已校对成功识别"
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == 1
+    confirmed = _confirm_ok(client, auth_headers, draft_id)
+    assert confirmed["order"]["lines"][0]["ship_no"] == "H-DONE-179"
+    assert calls == [OCR_PNG]
+
+
+def test_saved_manual_only_review_is_locked_before_missing_file_conflict(
+    client, auth_headers, monkeypatch
+):
+    calls = _fake_ocr(monkeypatch, _simple_result())
+    draft = _upload_ok(client, auth_headers, ocr=None)
+    draft_id = draft["draft_id"]
+    assert _recognize(client, auth_headers, draft_id).get_json()["reason"] == (
+        "OCR_FILE_REQUIRED"
+    )
+    saved = _put_ok(client, auth_headers, draft_id, _valid_update())
+    assert saved["status"] == "DRAFT" and saved["ocr_status"] == "NOT_RUN"
+    assert saved["reviewed_at"] and saved["can_confirm"] is True
+    before = _detail_ok(client, auth_headers, draft_id)
+
+    blocked = _recognize(client, auth_headers, draft_id)
+    assert blocked.status_code == 409, blocked.get_json()
+    assert blocked.get_json()["reason"] == "OCR_REVIEW_LOCKED"
+    assert _detail_ok(client, auth_headers, draft_id) == before
+    assert calls == []
+    assert _count(
+        "shipyard_prewarehouse_outbound_ocr_attempts",
+        f"WHERE draft_id = '{draft_id}'",
+    ) == 0
+
+
+def test_inflight_ocr_keeps_row_lock_so_concurrent_put_runs_after_ocr_and_stays_manual(
+    monkeypatch,
+):
+    token = uuid.uuid4().hex
+    draft_id = None
+    writer = sessionmaker(bind=database.engine, expire_on_commit=False)()
+    entered = threading.Event()
+    release = threading.Event()
+    update_started = threading.Event()
+    update_done = threading.Event()
+    results = {}
+    errors = []
+    ocr_thread = None
+    update_thread = None
+
+    def blocking_ocr(_content):
+        entered.set()
+        assert release.wait(timeout=15)
+        return _simple_result()
+
+    monkeypatch.setattr(table_ocr, "recognize_table_image", blocking_ocr)
+    try:
+        created = create_prewarehouse_outbound_ocr_draft(
+            writer,
+            warehouse_id=1,
+            original_file_name="B179-lock-original.png",
+            original_content_type="image/png",
+            original_content=ORIGINAL_PNG,
+            uploaded_by=f"B179-lock-upload-{token}",
+            ocr_file_name="B179-lock-masked.png",
+            ocr_content_type="image/png",
+            ocr_content=OCR_PNG,
+        )
+        draft_id = created["draft_id"]
+        writer.close()
+        writer = None
+
+        def recognize_worker():
+            session = sessionmaker(
+                bind=database.engine, expire_on_commit=False
+            )()
+            try:
+                results["recognized"] = (
+                    recognize_prewarehouse_outbound_ocr_draft(
+                        session,
+                        draft_id=draft_id,
+                        recognized_by=f"B179-lock-ocr-{token}",
+                    )
+                )
+            except Exception as exc:  # pragma: no cover - asserted below
+                errors.append(exc)
+            finally:
+                session.close()
+
+        def update_worker():
+            session = sessionmaker(
+                bind=database.engine, expire_on_commit=False
+            )()
+            try:
+                assert entered.wait(timeout=10)
+                update_started.set()
+                results["updated"] = update_prewarehouse_outbound_ocr_draft(
+                    session,
+                    draft_id=draft_id,
+                    payload=_valid_update(
+                        rows=[
+                            _row(
+                                ship_no=f"H-LOCK-{token}",
+                                requested_quantity="7",
+                                remark="已保存的人工值",
+                            )
+                        ]
+                    ),
+                    updated_by=f"B179-lock-review-{token}",
+                )
+            except Exception as exc:  # pragma: no cover - asserted below
+                errors.append(exc)
+            finally:
+                update_done.set()
+                session.close()
+
+        ocr_thread = threading.Thread(target=recognize_worker)
+        update_thread = threading.Thread(target=update_worker)
+        ocr_thread.start()
+        assert entered.wait(timeout=10)
+        update_thread.start()
+        assert update_started.wait(timeout=10)
+        assert not update_done.wait(timeout=1.0)
+        release.set()
+        ocr_thread.join(timeout=25)
+        update_thread.join(timeout=25)
+        assert not ocr_thread.is_alive() and not update_thread.is_alive()
+        assert errors == []
+        assert results["recognized"]["ocr_status"] == "OCR_DONE"
+        assert results["recognized"]["reviewed_at"] is None
+        assert results["updated"]["ocr_status"] == "OCR_DONE"
+        assert results["updated"]["reviewed_by"] == f"B179-lock-review-{token}"
+        assert results["updated"]["reviewed_at"]
+        assert results["updated"]["rows"][0]["ship_no"] == f"H-LOCK-{token}"
+        assert results["updated"]["rows"][0]["remark"] == "已保存的人工值"
+        assert results["updated"]["rows"][0]["requested_quantity"] == "7.0000"
+        assert results["updated"]["rows"][0]["ocr_suggestion"] is not None
+        final = drawing._sql_one(
+            "SELECT ocr_status, reviewed_at IS NOT NULL, row_count, error_count "
+            "FROM shipyard_prewarehouse_outbound_ocr_drafts WHERE draft_id = %s",
+            (draft_id,),
+        )
+        assert final == ("OCR_DONE", True, 1, 0)
+    finally:
+        release.set()
+        for thread in (ocr_thread, update_thread):
+            if thread is not None:
+                thread.join(timeout=25)
+        if writer is not None:
+            try:
+                writer.close()
+            except Exception:
+                pass
+        cleanup = psycopg2.connect(os.environ["DATABASE_URL"])
+        cleanup.autocommit = True
+        try:
+            if draft_id is not None:
+                with cleanup.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM shipyard_prewarehouse_outbound_ocr_drafts "
+                        "WHERE draft_id = %s",
+                        (draft_id,),
+                    )
+        finally:
+            cleanup.close()
+
+
+def test_recognize_waiting_on_inflight_manual_put_reads_committed_review_and_skips_provider(
+    monkeypatch,
+):
+    token = uuid.uuid4().hex
+    draft_id = None
+    writer = sessionmaker(bind=database.engine, expire_on_commit=False)()
+    audit_entered = threading.Event()
+    release_update = threading.Event()
+    recognize_started = threading.Event()
+    recognize_done = threading.Event()
+    results = {}
+    errors = {}
+    calls = []
+    update_thread = None
+    recognize_thread = None
+    recognized_audits_before = _audit_count(RECOGNIZED_AUDIT)
+
+    def fake_ocr(content):
+        calls.append(bytes(content))
+        return _simple_result()
+
+    monkeypatch.setattr(table_ocr, "recognize_table_image", fake_ocr)
+    real_write_audit_log = outbound_ocr_service.write_audit_log
+
+    def gated_write_audit_log(db, **kwargs):
+        if (
+            kwargs.get("action_type") == DRAFT_UPDATED_AUDIT
+            and not audit_entered.is_set()
+        ):
+            audit_entered.set()
+            assert release_update.wait(timeout=15)
+        return real_write_audit_log(db, **kwargs)
+
+    try:
+        created = create_prewarehouse_outbound_ocr_draft(
+            writer,
+            warehouse_id=1,
+            original_file_name="B179-put-lock-original.png",
+            original_content_type="image/png",
+            original_content=ORIGINAL_PNG,
+            uploaded_by=f"B179-put-lock-upload-{token}",
+            ocr_file_name="B179-put-lock-masked.png",
+            ocr_content_type="image/png",
+            ocr_content=OCR_PNG,
+        )
+        draft_id = created["draft_id"]
+        writer.close()
+        writer = None
+        monkeypatch.setattr(
+            outbound_ocr_service, "write_audit_log", gated_write_audit_log
+        )
+
+        def update_worker():
+            session = sessionmaker(
+                bind=database.engine, expire_on_commit=False
+            )()
+            try:
+                results["updated"] = update_prewarehouse_outbound_ocr_draft(
+                    session,
+                    draft_id=draft_id,
+                    payload=_valid_update(
+                        rows=[
+                            _row(
+                                ship_no=f"H-PUT-LOCK-{token}",
+                                requested_quantity="8",
+                                remark="PUT 持有行锁时已保存",
+                            )
+                        ]
+                    ),
+                    updated_by=f"B179-put-lock-review-{token}",
+                )
+            except Exception as exc:  # pragma: no cover - asserted below
+                errors["update"] = exc
+            finally:
+                session.close()
+
+        def recognize_worker():
+            session = sessionmaker(
+                bind=database.engine, expire_on_commit=False
+            )()
+            try:
+                recognizer = f"B179-put-lock-ocr-{token}"
+                recognize_started.set()
+                results["recognized"] = (
+                    recognize_prewarehouse_outbound_ocr_draft(
+                        session,
+                        draft_id=draft_id,
+                        recognized_by=recognizer,
+                    )
+                )
+            except PreWarehouseOutboundOcrDraftConflictError as exc:
+                errors["recognized"] = exc
+            except Exception as exc:  # pragma: no cover - asserted below
+                errors["unexpected_recognized"] = exc
+            finally:
+                recognize_done.set()
+                session.close()
+
+        update_thread = threading.Thread(target=update_worker)
+        recognize_thread = threading.Thread(target=recognize_worker)
+        update_thread.start()
+        assert audit_entered.wait(timeout=10)
+        recognize_thread.start()
+        assert recognize_started.wait(timeout=10)
+        assert not recognize_done.wait(timeout=1.0)
+        release_update.set()
+        update_thread.join(timeout=25)
+        recognize_thread.join(timeout=25)
+        assert not update_thread.is_alive() and not recognize_thread.is_alive()
+        assert set(errors) == {"recognized"}, errors
+        conflict = errors["recognized"]
+        assert conflict.details["reason"] == "OCR_REVIEW_LOCKED"
+        assert conflict.details["draft_id"] == draft_id
+        assert conflict.details["reviewed_by"] == f"B179-put-lock-review-{token}"
+        assert conflict.details["reviewed_at"]
+        assert "recognized" not in results
+        assert calls == []
+        assert results["updated"]["ocr_status"] == "NOT_RUN"
+        assert results["updated"]["reviewed_by"] == f"B179-put-lock-review-{token}"
+        assert results["updated"]["reviewed_at"]
+        assert results["updated"]["rows"][0]["ship_no"] == f"H-PUT-LOCK-{token}"
+        assert results["updated"]["rows"][0]["remark"] == "PUT 持有行锁时已保存"
+        assert results["updated"]["rows"][0]["requested_quantity"] == "8.0000"
+        assert results["updated"]["rows"][0]["ocr_suggestion"] is None
+        final = drawing._sql_one(
+            "SELECT ocr_status, reviewed_at IS NOT NULL, row_count, error_count "
+            "FROM shipyard_prewarehouse_outbound_ocr_drafts WHERE draft_id = %s",
+            (draft_id,),
+        )
+        assert final == ("NOT_RUN", True, 1, 0)
+        assert _count(
+            "shipyard_prewarehouse_outbound_ocr_attempts",
+            f"WHERE draft_id = '{draft_id}'",
+        ) == 0
+        assert _count(
+            "shipyard_prewarehouse_outbound_ocr_draft_rows",
+            f"WHERE draft_id = '{draft_id}'",
+        ) == 1
+        assert _audit_count(RECOGNIZED_AUDIT) == recognized_audits_before
+    finally:
+        release_update.set()
+        for thread in (update_thread, recognize_thread):
+            if thread is not None:
+                thread.join(timeout=25)
+        if writer is not None:
+            try:
+                writer.close()
+            except Exception:
+                pass
+        cleanup = psycopg2.connect(os.environ["DATABASE_URL"])
+        cleanup.autocommit = True
+        try:
+            if draft_id is not None:
+                with cleanup.cursor() as cursor:
+                    cursor.execute(
+                        "DELETE FROM shipyard_prewarehouse_outbound_ocr_drafts "
+                        "WHERE draft_id = %s",
+                        (draft_id,),
+                    )
+        finally:
+            cleanup.close()
 
 
 def test_success_normalizes_cells_preserves_raw_json_and_builds_suggestions(

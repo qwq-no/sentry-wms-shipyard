@@ -884,18 +884,26 @@ def recognize_prewarehouse_outbound_ocr_draft(
                 "已确认的 OCR 草稿不能再识别",
                 draft_id=draft_id,
             )
-        if draft.ocr_file_sha256 is None:
-            raise _conflict(
-                "OCR_FILE_REQUIRED",
-                "草稿没有脱敏副本，不能调用表格 OCR；可人工录入",
-                draft_id=draft_id,
-            )
         if draft.ocr_status == "OCR_DONE":
             raise _conflict(
                 "OCR_ALREADY_COMPLETED",
                 "该草稿已经成功识别一次，不会再次调用 OCR",
                 draft_id=draft_id,
                 ocr_status="OCR_DONE",
+            )
+        if draft.reviewed_at is not None:
+            raise _conflict(
+                "OCR_REVIEW_LOCKED",
+                "该草稿已保存人工校对，不能再调用 OCR 覆盖；如需重新识别请新建草稿",
+                draft_id=draft_id,
+                reviewed_by=draft.reviewed_by,
+                reviewed_at=_iso(draft.reviewed_at),
+            )
+        if draft.ocr_file_sha256 is None:
+            raise _conflict(
+                "OCR_FILE_REQUIRED",
+                "草稿没有脱敏副本，不能调用表格 OCR；可人工录入",
+                draft_id=draft_id,
             )
         file_row = db.execute(
             text(
