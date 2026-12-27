@@ -1,0 +1,16 @@
+M180 范围与提交核对
+branch=wang
+base=e4b8142dfcb4d343b5c097c030ea3fcba5a20f1d
+code_commit=f8dfb6a84a83c195b7043d20898f5703d03ed2a8
+code_commit_subject=fix(miniprogram): 保护出库草稿与详情刷新失败状态（M180）
+batch_files:
+M	miniprogram/pages/prewarehouse-outbound/index.js
+M	miniprogram/pages/prewarehouse-outbound/index.wxml
+M	miniprogram/tests/prewarehouse-outbound.test.js
+batch_file_count=3
+staged_names_before_code_commit:
+miniprogram/pages/prewarehouse-outbound/index.js
+miniprogram/pages/prewarehouse-outbound/index.wxml
+miniprogram/tests/prewarehouse-outbound.test.js
+code_diff_check=passed
+parallel_workspace_note=共享工作树中 admin/** 的其他会话改动未由 M180 触碰、暂存或提交。

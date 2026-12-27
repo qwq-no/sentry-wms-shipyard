@@ -1,0 +1,387 @@
+diff --git a/miniprogram/pages/prewarehouse-outbound/index.js b/miniprogram/pages/prewarehouse-outbound/index.js
+index 52e916c..0b89f55 100644
+--- a/miniprogram/pages/prewarehouse-outbound/index.js
++++ b/miniprogram/pages/prewarehouse-outbound/index.js
+@@ -36,0 +37,2 @@ const STATUS_OPTIONS = [
++const PULL_DOWN_DRAFT_BLOCKED_MESSAGE = '当前有出库草稿，请先完成或返回';
++
+@@ -52,0 +55 @@ const EMPTY_DETAIL_STATE = {
++  detailRefreshError: '',
+@@ -84,0 +88,21 @@ function cleanText(value) {
++// A line tap, an unfinished candidate, any local photo evidence or an
++// unresolved request belongs to one outbound interaction. Pull-down must not
++// reload only half of that interaction or clear the draft behind it.
++function hasUnfinishedOutboundInteraction(state) {
++  const draftPhotos = Array.isArray(state?.draftPhotos) ? state.draftPhotos : [];
++  return Boolean(
++    cleanText(state?.selectedLineId)
++    || state?.candidate
++    || state?.candidateLine
++    || draftPhotos.length
++    || cleanText(state?.pendingPhotoPath)
++    || state?.candidateLoading
++    || state?.uploading
++    || state?.submitting
++    || state?.resyncing
++    || state?.submissionLocked
++    || state?.lastSubmittedPayload
++    || cleanText(state?.clientRequestId),
++  );
++}
++
+@@ -484,5 +508,4 @@ Page({
+-      if (this.data.submitting || this.data.uploading || this.data.resyncing) {
+-        return undefined;
+-      }
+-      if (this.data.submissionLocked) {
+-        await this.onReconcileUnknownResult();
++      if (hasUnfinishedOutboundInteraction(this.data)) {
++        if (typeof wx.showToast === 'function') {
++          wx.showToast({ title: PULL_DOWN_DRAFT_BLOCKED_MESSAGE, icon: 'none' });
++        }
+@@ -491 +513,0 @@ Page({
+-      if (this.data.candidateLoading) return undefined;
+@@ -536,0 +559 @@ Page({
++      detailRefreshError: '',
+@@ -555,0 +579 @@ Page({
++      detailRefreshError: '',
+@@ -568,0 +593 @@ Page({
++        detailRefreshError: '',
+@@ -575,0 +601,8 @@ Page({
++      const message = describeOutboundError(error, '出库单详情加载失败，请重试');
++      if (preserveInteraction && this.data.detail) {
++        this.applyPatch({
++          detailLoading: false,
++          detailRefreshError: `刷新详情失败：${message}。已保留当前页面和已有内容。`,
++        });
++        return undefined;
++      }
+@@ -579 +612 @@ Page({
+-        detailError: describeOutboundError(error, '出库单详情加载失败，请重试'),
++        detailError: message,
+@@ -584,0 +618,12 @@ Page({
++  onDetailRefreshRetry() {
++    const orderId = cleanText(this.data.detailOrderId);
++    if (!this.data.canUse || !orderId || this.data.navigationDisabled) return undefined;
++    if (hasUnfinishedOutboundInteraction(this.data)) {
++      if (typeof wx.showToast === 'function') {
++        wx.showToast({ title: PULL_DOWN_DRAFT_BLOCKED_MESSAGE, icon: 'none' });
++      }
++      return undefined;
++    }
++    return this.loadDetail(orderId, { preserveInteraction: true });
++  },
++
+@@ -587,0 +633,3 @@ Page({
++    // A failed non-destructive refresh leaves the displayed detail in place.
++    // Never fall through to clearing its selection/photos/drafts from here.
++    if (this.data.detail) return this.onDetailRefreshRetry();
+@@ -688,0 +737 @@ Page({
++        detailRefreshError: '',
+@@ -1127,0 +1177 @@ Page({
++        detailRefreshError: '',
+@@ -1142,0 +1193 @@ Page({
++        detailRefreshError: '',
+@@ -1157,0 +1209 @@ Page({
++      detailRefreshError: '',
+@@ -1210,0 +1263 @@ Page({
++        detailRefreshError: '',
+@@ -1237,0 +1291 @@ Page({
++      detailRefreshError: '',
+diff --git a/miniprogram/pages/prewarehouse-outbound/index.wxml b/miniprogram/pages/prewarehouse-outbound/index.wxml
+index 88dd852..f74d3f9 100644
+--- a/miniprogram/pages/prewarehouse-outbound/index.wxml
++++ b/miniprogram/pages/prewarehouse-outbound/index.wxml
+@@ -47,0 +48,8 @@
++        <view wx:if="{{detailRefreshError}}" class="notice submit-error">
++          <view class="error-text">{{detailRefreshError}}</view>
++          <button
++            class="button-secondary"
++            disabled="{{navigationDisabled}}"
++            bindtap="onDetailRefreshRetry"
++          >重试刷新详情</button>
++        </view>
+diff --git a/miniprogram/tests/prewarehouse-outbound.test.js b/miniprogram/tests/prewarehouse-outbound.test.js
+index 403ac56..1055259 100644
+--- a/miniprogram/tests/prewarehouse-outbound.test.js
++++ b/miniprogram/tests/prewarehouse-outbound.test.js
+@@ -445,0 +446,18 @@ function confirmPosts(calls) {
++function outboundDraftSnapshot(page) {
++  const data = page.data;
++  return clone({
++    selectedLineId: data.selectedLineId,
++    detail: data.detail,
++    candidate: data.candidate,
++    candidateLine: data.candidateLine,
++    draftPhotos: data.draftPhotos,
++    pendingPhotoPath: data.pendingPhotoPath,
++    clientRequestId: data.clientRequestId,
++    lastSubmittedPayload: data.lastSubmittedPayload,
++    allocationTotalText: data.allocationTotalText,
++    selectedAllocationCount: data.selectedAllocationCount,
++    submitError: data.submitError,
++    photoError: data.photoError,
++  });
++}
++
+@@ -1370,0 +1389,260 @@ test('M172 structural contract: no old outbound APIs/manual editing and no fabri
++
++test('M180 pull-down blocks a SPEC draft with uploaded photo: zero requests and unchanged draft/key/balance', async () => {
++  const backend = createBackend();
++  const context = setupPage(backend);
++  await openSpec(context);
++  const { page } = context;
++  const row = page.data.candidate.candidates[0];
++  choose(page, row.key, true);
++  enterQuantity(page, row.key, '2.5');
++  await page.onChoosePhoto();
++  assert.equal(page.data.draftPhotos.length, 1);
++  assert.equal(page.data.selectedAllocationCount, 1);
++  assert.equal(page.data.candidateLine.remaining_quantity_text, '5');
++  assert.ok(page.data.clientRequestId);
++  const before = outboundDraftSnapshot(page);
++
++  // The server has newer balances, but this pull-down cannot fetch either
++  // detail or candidates: keeping the old draft usable would be unsafe.
++  backend.state.detail.lines.find((line) => line.line_id === L_SPEC).remaining_quantity = '1.0000';
++  backend.state.spec.line.remaining_quantity = '1.0000';
++  backend.state.spec.candidates[0].remaining_quantity = '1.0000';
++  context.calls.length = 0;
++  await page.onPullDownRefresh();
++
++  assert.equal(context.calls.length, 0, 'an active draft sends no detail/candidate GET');
++  assert.equal(context.toasts.length, 1);
++  assert.equal(context.toasts[0].title, '当前有出库草稿，请先完成或返回');
++  assert.equal(context.toasts[0].icon, 'none');
++  assert.equal(context.stopPullDownCount(), 1);
++  assert.deepEqual(outboundDraftSnapshot(page), before);
++  assert.equal(page.data.candidateLine.remaining_quantity_text, '5');
++  assert.equal(page.data.candidate.candidates[0].remaining_quantity, '5.0000');
++  assert.equal(page.data.candidate.candidates[0].quantity, '2.5');
++});
++
++test('M180 pull-down blocks a PALLET candidate alone and a pending failed-photo draft', async () => {
++  const palletContext = setupPage(createBackend());
++  await openPallet(palletContext);
++  const palletBefore = outboundDraftSnapshot(palletContext.page);
++  palletContext.calls.length = 0;
++  await palletContext.page.onPullDownRefresh();
++  assert.equal(palletContext.calls.length, 0);
++  assert.equal(palletContext.toasts[0].title, '当前有出库草稿，请先完成或返回');
++  assert.deepEqual(outboundDraftSnapshot(palletContext.page), palletBefore);
++  assert.equal(palletContext.stopPullDownCount(), 1);
++
++  const pendingContext = setupPage(createBackend(), {
++    uploadHandler: async () => { throw networkError(); },
++  });
++  await openSpec(pendingContext);
++  const { page } = pendingContext;
++  const row = page.data.candidate.candidates[0];
++  choose(page, row.key, true);
++  enterQuantity(page, row.key, '2.5');
++  await page.onChoosePhoto();
++  assert.equal(page.data.draftPhotos.length, 0);
++  assert.ok(page.data.pendingPhotoPath);
++  assert.equal(pendingContext.uploads.length, 1);
++  const pendingBefore = outboundDraftSnapshot(page);
++  pendingContext.calls.length = 0;
++  await page.onPullDownRefresh();
++  assert.equal(pendingContext.calls.length, 0);
++  assert.equal(pendingContext.uploads.length, 1, 'pull-down never retries or replaces the pending upload');
++  assert.equal(pendingContext.toasts[0].title, '当前有出库草稿，请先完成或返回');
++  assert.deepEqual(outboundDraftSnapshot(page), pendingBefore);
++  assert.ok(page.data.pendingPhotoPath);
++  assert.equal(page.data.candidate.candidates[0].quantity, '2.5');
++  assert.equal(pendingContext.stopPullDownCount(), 1);
++});
++
++test('M180 pull-down keeps an unresolved confirmation locked and leaves reconciliation to its explicit action', async () => {
++  const backend = createBackend({
++    onConfirm: async (options, state) => {
++      defaultConfirmResponse(state, options);
++      throw networkError();
++    },
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  await page.onConfirmOutbound();
++  assert.equal(page.data.submissionLocked, true);
++  assert.equal(page.data.editDisabled, true);
++  assert.equal(page.data.navigationDisabled, true);
++  const before = outboundDraftSnapshot(page);
++  const originalKey = page.data.clientRequestId;
++  const originalPosts = confirmPosts(context.calls).length;
++  assert.equal(originalPosts, 1);
++  context.calls.length = 0;
++
++  await page.onPullDownRefresh();
++  assert.equal(context.calls.length, 0, 'pull-down does not call the detail reconcile GET');
++  assert.equal(context.toasts.length, 1);
++  assert.equal(context.toasts[0].title, '当前有出库草稿，请先完成或返回');
++  assert.equal(context.stopPullDownCount(), 1);
++  assert.equal(page.data.submissionLocked, true);
++  assert.equal(page.data.editDisabled, true);
++  assert.equal(page.data.navigationDisabled, true);
++  assert.equal(page.data.clientRequestId, originalKey);
++  assert.deepEqual(outboundDraftSnapshot(page), before);
++  assert.equal(confirmPosts(context.calls).length, 0);
++
++  await page.onReconcileUnknownResult();
++  assert.equal(page.data.submissionLocked, false);
++  assert.equal(page.data.selectedLineId, '');
++  assert.equal(confirmPosts(context.calls).length, 0, 'explicit reconciliation still only GETs detail');
++  assert.match(page.data.successMessage, /出库确认成功/);
++});
++
++test('M180 pull-down without interaction still refreshes both the list and an open detail', async () => {
++  const backend = createBackend();
++  const context = setupPage(backend);
++  await openList(context);
++  const { page } = context;
++  assert.equal(page.data.orders.length, 1);
++  assert.equal(page.data.detailOrderId, '');
++
++  backend.state.detail.source_document_no = 'SRC-180-LIST';
++  context.calls.length = 0;
++  await page.onPullDownRefresh();
++  assert.equal(context.calls.length, 1);
++  assert.equal(urlOf(context.calls[0]).pathname, ORDERS_PATH);
++  assert.equal(page.data.orders[0].source_document_no, 'SRC-180-LIST');
++  assert.equal(context.toasts.length, 0);
++  assert.equal(context.stopPullDownCount(), 1);
++
++  await page.openDetail(ORDER_ID);
++  backend.state.detail.source_document_no = 'SRC-180-DETAIL';
++  context.calls.length = 0;
++  await page.onPullDownRefresh();
++  assert.equal(context.calls.length, 2, 'detail pull-down refreshes the open detail and the list');
++  assert.deepEqual(
++    context.calls.map((options) => urlOf(options).pathname).sort(),
++    [ORDERS_PATH, `${ORDERS_PATH}/${ORDER_ID}`].sort(),
++  );
++  assert.equal(page.data.detail.source_document_no, 'SRC-180-DETAIL');
++  assert.equal(page.data.detailLoading, false);
++  assert.equal(page.data.detailError, '');
++  assert.equal(page.data.detailRefreshError, '');
++  assert.equal(page.data.orders[0].source_document_no, 'SRC-180-DETAIL');
++  assert.equal(context.toasts.length, 0);
++  assert.equal(context.stopPullDownCount(), 2);
++});
++
++test('M180 failed detail refresh keeps the displayed detail and retries without entering destructive clearing', async () => {
++  let failDetail = false;
++  const backend = createBackend({
++    onDetailRead: async (options, state) => {
++      if (failDetail) throw networkError();
++      return clone(state.detail);
++    },
++  });
++  const context = setupPage(backend);
++  await openDetail(context);
++  const { page } = context;
++  const beforeDetail = clone(page.data.detail);
++  failDetail = true;
++  backend.state.detail.source_document_no = 'SRC-180-NEW';
++  context.calls.length = 0;
++
++  await page.onPullDownRefresh();
++  assert.equal(context.calls.length, 2, 'failed detail refresh still asked detail and list, never candidates');
++  assert.deepEqual(page.data.detail, beforeDetail);
++  assert.equal(page.data.detailLoading, false);
++  assert.equal(page.data.detailError, '');
++  assert.equal(
++    page.data.detailRefreshError,
++    '刷新详情失败：网络连接失败。已保留当前页面和已有内容。',
++  );
++  assert.equal(page.data.navigationDisabled, false);
++  assert.equal(page.data.editDisabled, true);
++  assert.equal(context.toasts.length, 0);
++  assert.equal(context.stopPullDownCount(), 1);
++
++  context.calls.length = 0;
++  await page.onDetailRetry();
++  assert.equal(context.calls.length, 1, 'retrying a displayed page only re-reads its detail');
++  assert.equal(urlOf(context.calls[0]).pathname, `${ORDERS_PATH}/${ORDER_ID}`);
++  assert.deepEqual(page.data.detail, beforeDetail);
++  assert.equal(page.data.detailLoading, false);
++  assert.equal(page.data.detailError, '');
++  assert.match(page.data.detailRefreshError, /^刷新详情失败：/);
++  assert.equal(context.toasts.length, 0);
++
++  failDetail = false;
++  context.calls.length = 0;
++  await page.onDetailRefreshRetry();
++  assert.equal(context.calls.length, 1);
++  assert.equal(page.data.detail.source_document_no, 'SRC-180-NEW');
++  assert.equal(page.data.detailRefreshError, '');
++  assert.equal(page.data.detailError, '');
++  assert.equal(page.data.detailLoading, false);
++  assert.equal(context.stopPullDownCount(), 1);
++});
++
++test('M180 a preserved-draft detail refresh failure keeps draft/photo/key; retry cannot update only the detail', async () => {
++  let failDetail = false;
++  const backend = createBackend({
++    onDetailRead: async (options, state) => {
++      if (failDetail) throw networkError();
++      return clone(state.detail);
++    },
++  });
++  const context = setupPage(backend);
++  await openSpec(context);
++  const { page } = context;
++  const row = page.data.candidate.candidates[0];
++  choose(page, row.key, true);
++  enterQuantity(page, row.key, '2.5');
++  await page.onChoosePhoto();
++  failDetail = true;
++  const before = outboundDraftSnapshot(page);
++  assert.equal(page.data.editDisabled, false);
++  assert.equal(page.data.confirmDisabled, false);
++  context.calls.length = 0;
++
++  await page.loadDetail(ORDER_ID, { preserveInteraction: true });
++  assert.equal(context.calls.length, 1);
++  assert.equal(urlOf(context.calls[0]).pathname, `${ORDERS_PATH}/${ORDER_ID}`);
++  assert.deepEqual(outboundDraftSnapshot(page), before);
++  assert.equal(page.data.selectedAllocationCount, 1);
++  assert.equal(page.data.draftPhotos.length, 1);
++  assert.equal(page.data.candidateLine.remaining_quantity_text, '5');
++  assert.equal(page.data.detailLoading, false);
++  assert.equal(page.data.detailError, '');
++  assert.equal(
++    page.data.detailRefreshError,
++    '刷新详情失败：网络连接失败。已保留当前页面和已有内容。',
++  );
++  assert.equal(page.data.editDisabled, false);
++  assert.equal(page.data.confirmDisabled, false);
++
++  context.calls.length = 0;
++  await page.onDetailRetry();
++  assert.equal(context.calls.length, 0, 'a draft blocks a half-refresh, even through the displayed-page retry');
++  assert.equal(context.toasts.length, 1);
++  assert.equal(context.toasts[0].title, '当前有出库草稿，请先完成或返回');
++  assert.deepEqual(outboundDraftSnapshot(page), before);
++  assert.equal(page.data.detailLoading, false);
++  assert.match(page.data.detailRefreshError, /^刷新详情失败：/);
++  assert.equal(page.data.editDisabled, false);
++  assert.equal(page.data.confirmDisabled, false);
++});
++
++test('M180 template wires the non-destructive detail notice to the safe retry handler', () => {
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
++    'utf8',
++  );
++  const page = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.js'),
++    'utf8',
++  );
++  assert.ok(template.includes('wx:if="{{detailRefreshError}}"'));
++  assert.ok(template.includes('{{detailRefreshError}}'));
++  assert.ok(template.includes('bindtap="onDetailRefreshRetry"'));
++  assert.ok(page.includes('当前有出库草稿，请先完成或返回'));
++  assert.ok(page.includes('hasUnfinishedOutboundInteraction(this.data)'));
++});

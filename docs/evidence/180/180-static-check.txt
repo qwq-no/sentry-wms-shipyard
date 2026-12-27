@@ -1,0 +1,8 @@
+js_files=27 failed=0
+json_files=11 failed=0
+OK home: tags=balanced handlers=6
+OK login: tags=balanced handlers=3
+OK prewarehouse-count: tags=balanced handlers=22
+OK prewarehouse-outbound: tags=balanced handlers=19
+OK prewarehouse-stock: tags=balanced handlers=23
+wxml_files=5 handlers=73 failed=0

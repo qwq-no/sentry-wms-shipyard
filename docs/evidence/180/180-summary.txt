@@ -1,0 +1,23 @@
+M180 小程序出库下拉刷新草稿保护 · 证据摘要
+日期：2026-12-27（Asia/Shanghai）
+分支：wang；起点：e4b8142dfcb4d343b5c097c030ea3fcba5a20f1d
+代码提交：f8dfb6a84a83c195b7043d20898f5703d03ed2a8（fix(miniprogram): 保护出库草稿与详情刷新失败状态（M180））
+范围：仅 miniprogram/pages/prewarehouse-outbound/index.js、index.wxml、miniprogram/tests/prewarehouse-outbound.test.js；未改 B169、其它页面、清点在库、后端、管理端、迁移、依赖、STATUS、台账、任务书；未推送。
+
+实现：
+- 下拉刷新先判定出库交互是否未结束：selectedLineId、candidate/candidateLine、已上传或待重试照片、clientRequestId、candidateLoading/uploading/submitting/resyncing、submissionLocked/lastSubmittedPayload 任一成立即阻断。只 toast “当前有出库草稿，请先完成或返回”（icon=none）并停止下拉动画，不发详情/候选/列表/上传/确认请求，不改草稿、照片、key、lastSubmittedPayload 或确认锁，不自动调用核对。
+- 无交互时仍正常下拉：列表页刷新列表；详情页并行刷新当前详情与列表，不请求候选。已上传照片的 SPEC 草稿、仅 PALLET 候选、上传失败保留 pending 本地照片、结果不明锁定四类均验证为零请求且状态逐字段不变。
+- loadDetail(..., preserveInteraction:true) 失败且页面仍显示详情时，不再置空 detail，也不改 detailError；保留 detail 与所有交互字段，仅设 detailRefreshError 非破坏提示：“刷新详情失败：<原因>。已保留当前页面和已有内容。” 原首次打开失败仍按 detail=null + detailError 显示原“重新加载详情”入口。
+- 显示区新增非破坏提示块和“重试刷新详情”按钮。onDetailRefreshRetry 仅走 preserveInteraction GET；有未结束草稿时阻断并 toast，绝不只更新一半。已显示详情时 onDetailRetry 也委托该安全路径，不进入清空 selectedLine/候选/照片/key 的旧清理路径。首次无详情失败后的主动重试仍可清旧交互后重新打开。
+- 返回列表、换单、切仓、卸载及确认成功/409 重同步仍按原规则清理或丢弃迟到响应；422 原 key/草稿保持、网络不明原 payload/key 重试与显式 onReconcileUnknownResult 均沿用 M172 实现。候选成功加载后清除旧的详情刷新提示，避免提示与草稿并存。
+
+最终验证（最终代码提交内容）：
+- cd miniprogram && node --test tests：138/138 通过，0 失败/取消/跳过，exit=0。基线 131，新增 7 条 M180 回归。
+- node --test tests/prewarehouse-outbound.test.js：31/31 通过，0 失败/取消/跳过（M172 24 条 + M180 7 条）。
+- 静态检查 180-static-check.txt：node --check 27 个 JS 全过；JSON.parse 11 个全过；5 个页面 WXML 标签闭平衡，73 个 bind/catch 均命中页面方法，failed=0（出库页 19 个）。
+- 微信开发者工具 MCP 只读编译：出库页 compile_wxml success=true，name=$gwx，codeLength=228959；compile_wxss success=true，files=2，fileList=comm,page，totalCodeLength=12791。
+- git diff --cached --check / git show --check 通过；代码提交仅 3 个本批文件，+347/-7。共享树中 admin/** 属于其他会话，未触碰、暂存或提交。
+- 未运行 E2E、真机、截图或真实 API/OCR，未写共享库，未重启服务。
+
+证据文件（docs/evidence/180/）：
+180-summary.txt、180-unit.log、180-outbound-unit.log、180-static-check.txt、180-devtools.txt、180-scope.txt、180-diff.patch。

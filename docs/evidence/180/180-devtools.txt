@@ -1,0 +1,4 @@
+read-only compile via WeChat DevTools MCP
+project=miniprogram
+compile_wxml pages/prewarehouse-outbound/index.wxml: success=true name=$gwx codeLength=228959
+compile_wxss pages/prewarehouse-outbound/index.wxss: success=true files=2 fileList=comm,page totalCodeLength=12791

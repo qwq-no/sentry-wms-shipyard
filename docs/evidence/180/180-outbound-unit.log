@@ -1,0 +1,165 @@
+TAP version 13
+# Subtest: M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles
+ok 1 - M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles
+  ---
+  duration_ms: 1.8236
+  ...
+# Subtest: M172 paths only target B169 order/candidate/confirmation/upload endpoints
+ok 2 - M172 paths only target B169 order/candidate/confirmation/upload endpoints
+  ---
+  duration_ms: 0.6443
+  ...
+# Subtest: M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts
+ok 3 - M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts
+  ---
+  duration_ms: 2.433
+  ...
+# Subtest: M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals
+ok 4 - M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals
+  ---
+  duration_ms: 1.8964
+  ...
+# Subtest: M172 fixed-point validation accepts multiple partial allocations and rejects bad values
+ok 5 - M172 fixed-point validation accepts multiple partial allocations and rejects bad values
+  ---
+  duration_ms: 1.5535
+  ...
+# Subtest: M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only
+ok 6 - M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only
+  ---
+  duration_ms: 26.3537
+  ...
+# Subtest: M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation
+ok 7 - M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation
+  ---
+  duration_ms: 6.8163
+  ...
+# Subtest: M172 list reads current warehouse, filters/paginates with dedupe and retries errors
+ok 8 - M172 list reads current warehouse, filters/paginates with dedupe and retries errors
+  ---
+  duration_ms: 6.9226
+  ...
+# Subtest: M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action
+ok 9 - M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action
+  ---
+  duration_ms: 5.5265
+  ...
+# Subtest: M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201
+ok 10 - M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201
+  ---
+  duration_ms: 7.9079
+  ...
+# Subtest: M172 PALLET available 0 is explicit and confirmation is disabled without posting
+ok 11 - M172 PALLET available 0 is explicit and confirmation is disabled without posting
+  ---
+  duration_ms: 5.6127
+  ...
+# Subtest: M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations
+ok 12 - M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations
+  ---
+  duration_ms: 7.4685
+  ...
+# Subtest: M172 empty SPEC candidates cannot upload or confirm
+ok 13 - M172 empty SPEC candidates cannot upload or confirm
+  ---
+  duration_ms: 5.9523
+  ...
+# Subtest: M172 candidate loading failure stays retryable in place and does not lock returning to the list
+ok 14 - M172 candidate loading failure stays retryable in place and does not lock returning to the list
+  ---
+  duration_ms: 4.4564
+  ...
+# Subtest: M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts
+ok 15 - M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts
+  ---
+  duration_ms: 7.0273
+  ...
+# Subtest: M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically
+ok 16 - M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically
+  ---
+  duration_ms: 7.869
+  ...
+# Subtest: M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id
+ok 17 - M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id
+  ---
+  duration_ms: 7.3322
+  ...
+# Subtest: M172 refresh without the confirmation record keeps the unknown request locked and does not re-post
+ok 18 - M172 refresh without the confirmation record keeps the unknown request locked and does not re-post
+  ---
+  duration_ms: 7.206
+  ...
+# Subtest: M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode
+ok 19 - M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode
+  ---
+  duration_ms: 5.7124
+  ...
+# Subtest: M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key
+ok 20 - M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key
+  ---
+  duration_ms: 7.4988
+  ...
+# Subtest: M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm
+ok 21 - M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm
+  ---
+  duration_ms: 8.2513
+  ...
+# Subtest: M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm
+ok 22 - M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm
+  ---
+  duration_ms: 5.3358
+  ...
+# Subtest: M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state
+ok 23 - M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state
+  ---
+  duration_ms: 24.4356
+  ...
+# Subtest: M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code
+ok 24 - M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code
+  ---
+  duration_ms: 2.2984
+  ...
+# Subtest: M180 pull-down blocks a SPEC draft with uploaded photo: zero requests and unchanged draft/key/balance
+ok 25 - M180 pull-down blocks a SPEC draft with uploaded photo: zero requests and unchanged draft/key/balance
+  ---
+  duration_ms: 5.8389
+  ...
+# Subtest: M180 pull-down blocks a PALLET candidate alone and a pending failed-photo draft
+ok 26 - M180 pull-down blocks a PALLET candidate alone and a pending failed-photo draft
+  ---
+  duration_ms: 11.6318
+  ...
+# Subtest: M180 pull-down keeps an unresolved confirmation locked and leaves reconciliation to its explicit action
+ok 27 - M180 pull-down keeps an unresolved confirmation locked and leaves reconciliation to its explicit action
+  ---
+  duration_ms: 7.0581
+  ...
+# Subtest: M180 pull-down without interaction still refreshes both the list and an open detail
+ok 28 - M180 pull-down without interaction still refreshes both the list and an open detail
+  ---
+  duration_ms: 5.074
+  ...
+# Subtest: M180 failed detail refresh keeps the displayed detail and retries without entering destructive clearing
+ok 29 - M180 failed detail refresh keeps the displayed detail and retries without entering destructive clearing
+  ---
+  duration_ms: 5.8318
+  ...
+# Subtest: M180 a preserved-draft detail refresh failure keeps draft/photo/key; retry cannot update only the detail
+ok 30 - M180 a preserved-draft detail refresh failure keeps draft/photo/key; retry cannot update only the detail
+  ---
+  duration_ms: 5.9644
+  ...
+# Subtest: M180 template wires the non-destructive detail notice to the safe retry handler
+ok 31 - M180 template wires the non-destructive detail notice to the safe retry handler
+  ---
+  duration_ms: 0.887
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 333.533
