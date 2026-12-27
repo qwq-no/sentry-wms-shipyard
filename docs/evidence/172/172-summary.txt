@@ -1,0 +1,28 @@
+M172 小程序前置仓出库确认 · 证据摘要
+日期：2026-12-27（Asia/Shanghai）
+分支：wang；起点：4b62349fb074adaa4b8b7341349526d2499cfab2
+代码提交：cf18919afa42552bebf76ea9022aa9703448c16e（feat(miniprogram): 新增前置仓出库候选与拍照确认（M172））
+范围：miniprogram/** 的新出库 helper/页面/首页第三卡/app.json/测试；未改后端、管理端、迁移、旧清点在库业务、依赖、STATUS、台账、任务书。未推送。
+
+实现：
+- 新出库列表按仓库读取 B169 GET /shipyard/prewarehouse/outbound-orders，显示单号/来源号/状态/需求/已出/剩余/行摘要；状态筛选、分页去重、刷新、空态、错误重试。详情显示每行原船号/托盘号/规格与数量状态；非写角色及 COMPLETED 行不显示“出库”入口。
+- PALLET/SPEC 候选只消费该行候选响应的最新 mode/available/specifications/candidates/line。整托显示全部规格及各实收/已出/剩余与“剩余/实收”，无数量输入，明示整托全部剩余出完；available=0 明确禁用。SPEC 默认全不勾选、无自动分配；逐项校验本次数量 >0、最多4位小数、<=该候选 remaining、合计<=本行 remaining；允许人工多选/部分出。
+- 出库原照用 wx.chooseMedia（camera/album）经现有 upload（带 token）到本单 label-photos；无 wx.scanCode/OCR；可多张，全部 photo_id 随确认。上传失败保留本地预览/已有照片并可重试；422 保留选择/数量/照片/说明并保持同 key；成功清草稿/照片、应用返回详情并重取列表计数。
+- client_request_id 在进入候选/切换行生成，编辑选择/数量/照片时按新 payload 重新生成；提交只传 B169 字段（PALLET 不带 allocations）。201/200 都按成功；submitting 及加载关键阶段禁用切换/返回。
+- 网络/5xx 结果不明：锁定选择、数量、照片和导航，保留同一 key 与同一 lastSubmittedPayload；只能“重试同一确认请求”或刷新详情核对。刷新按确认记录 client_request_id 匹配成功；未匹配仍锁定不自动换 key。409 重新 GET 详情+候选并映射 LINE_COMPLETED/PALLET_EXHAUSTED/CANDIDATE_MODE_CHANGED/INSUFFICIENT_STOCK/DEMAND_EXCEEDED/PHOTO_UNAVAILABLE/NOT_A_CANDIDATE/IDEMPOTENCY_KEY_REUSED；按最新状态禁用、清过期选择或移除坏照片并重新填。切仓/卸载/关闭/换行后的迟到列表、详情、候选、上传、确认响应按 sequence/scope 丢弃。
+- 首页新增“前置仓出库”第三卡：须有仓库且 allowed_pages 含 shipyard-outbound；缺 allowed_pages 先 /auth/me 再决定，不提前请求出库接口。VIEWER 只读；写仅 ADMIN/SHIPYARD_MANAGER/OUTBOUND 且仓库+页面权限齐全。旧票货入口未恢复。
+
+最终验证（代码提交后未再改业务代码）：
+- cd miniprogram && node --test tests：131/131 通过，0 失败/取消/跳过，exit=0。基线 107，新增 24 条专项（helper/权限/路径/候选/固定点数量/页面状态机/迟到隔离）。
+- node --test tests/prewarehouse-outbound.test.js：24/24 通过，0 失败/取消/跳过。
+- node --check：24 个 JS 全过，failed=0。
+- JSON.parse：11 个小程序 JSON 全过，failed=0。
+- WXML 标签闭平衡：4 个页面全过；home 6 / prewarehouse-count 22 / prewarehouse-stock 23 / prewarehouse-outbound 18，共 69 个 bind/catch 均能解析页面方法，failed=0。
+- 旧接口/旧页面/扫码静态扫描：9 个生产文件、3440 行、11 个标记，hits=0；新出库生产代码唯一 shipyard 路径根为 /shipyard/prewarehouse/outbound-orders。
+- 新增/变更源码凭据样式扫描：12 个文件、5461 行、5 类模式，hits=0。
+- 微信开发者工具只读编译：新页 compile_wxml success=true（$gwx，codeLength=228117）；compile_wxss success=true（files=2，totalCodeLength=12791）；首页 compile_wxml/compile_wxss 亦 success（同上长度）。未运行自动化 E2E、真机、截图。
+- git diff --cached --check 通过（staged 12 个代码/测试文件）。代码提交后工作树只余 docs/evidence/172（随后单独提交证据）。
+
+证据文件（docs/evidence/172/）：
+172-summary.txt、172-unit.log、172-outbound-unit.log、172-node-check.txt、172-json-check.txt、172-wxml-check.txt、172-devtools.txt、172-residual-scan.txt、172-credential-scan.txt、172-scope.txt、172-diff.patch。
+任务书边界：未推送、未重启服务、未请求真实 API、未写共享库、未跑会写共享库的 E2E/真机、未做 OCR/扫码/手工建单/编辑/删除/撤销/装车/旧票货。

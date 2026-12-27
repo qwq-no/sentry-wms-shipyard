@@ -1,0 +1,665 @@
+TAP version 13
+# Subtest: login page has no API address input and never forwards apiBase
+ok 1 - login page has no API address input and never forwards apiBase
+  ---
+  duration_ms: 9.5296
+  ...
+# Subtest: getApiBase uses normalized config address and ignores old session apiBase
+ok 2 - getApiBase uses normalized config address and ignores old session apiBase
+  ---
+  duration_ms: 1.7843
+  ...
+# Subtest: saveSession does not persist apiBase
+ok 3 - saveSession does not persist apiBase
+  ---
+  duration_ms: 2.2678
+  ...
+# Subtest: README points API address configuration at config.js
+ok 4 - README points API address configuration at config.js
+  ---
+  duration_ms: 0.632
+  ...
+# Subtest: legacy allowed_functions cannot open retired entries or create the new work cards
+ok 5 - legacy allowed_functions cannot open retired entries or create the new work cards
+  ---
+  duration_ms: 29.1812
+  ...
+# Subtest: only inbound page access, warehouse and count role reveal the new work cards
+ok 6 - only inbound page access, warehouse and count role reveal the new work cards
+  ---
+  duration_ms: 16.6637
+  ...
+# Subtest: the home has count, stock and outbound work cards and no retired branches or copy
+ok 7 - the home has count, stock and outbound work cards and no retired branches or copy
+  ---
+  duration_ms: 3.8594
+  ...
+# Subtest: the count entry checks loading, role, inbound page grant and warehouse before navigating
+ok 8 - the count entry checks loading, role, inbound page grant and warehouse before navigating
+  ---
+  duration_ms: 9.1745
+  ...
+# Subtest: the stock entry checks inbound page grant and warehouse, with no count-role restriction
+ok 9 - the stock entry checks inbound page grant and warehouse, with no count-role restriction
+  ---
+  duration_ms: 8.2342
+  ...
+# Subtest: home confirms missing allowed_pages before revealing the cards and sends no page request early
+ok 10 - home confirms missing allowed_pages before revealing the cards and sends no page request early
+  ---
+  duration_ms: 29.9076
+  ...
+# Subtest: home hides counting after /auth/me lacks inbound and exposes retry after auth failure or 403
+ok 11 - home hides counting after /auth/me lacks inbound and exposes retry after auth failure or 403
+  ---
+  duration_ms: 15.2998
+  ...
+# Subtest: switching warehouse preserves the two-card permission state and opens the selected warehouse page
+ok 12 - switching warehouse preserves the two-card permission state and opens the selected warehouse page
+  ---
+  duration_ms: 1.5179
+  ...
+# Subtest: registry title and allocation rows are outside the edit-only scope and render for OPEN and CLOSED records
+ok 13 - registry title and allocation rows are outside the edit-only scope and render for OPEN and CLOSED records
+  ---
+  duration_ms: 4.5678
+  ...
+# Subtest: CLOSED renders no editing controls and every editing action stays inside an OPEN-only conditional scope
+ok 14 - CLOSED renders no editing controls and every editing action stays inside an OPEN-only conditional scope
+  ---
+  duration_ms: 7.0279
+  ...
+# Subtest: count access, paths and error classification stay scoped to drawing-counting
+ok 15 - count access, paths and error classification stay scoped to drawing-counting
+  ---
+  duration_ms: 2.7409
+  ...
+# Subtest: delivery notes use object-spec bucket counts and close confirmation uses bucket_unregistered
+ok 16 - delivery notes use object-spec bucket counts and close confirmation uses bucket_unregistered
+  ---
+  duration_ms: 0.8642
+  ...
+# Subtest: session payload decorates targets, excludes registered buckets from editable scope and keeps event registrations
+ok 17 - session payload decorates targets, excludes registered buckets from editable scope and keeps event registrations
+  ---
+  duration_ms: 5.9291
+  ...
+# Subtest: registration decoration covers DRAWING fallback, empty spec and multiple allocations/photos
+ok 18 - registration decoration covers DRAWING fallback, empty spec and multiple allocations/photos
+  ---
+  duration_ms: 0.3693
+  ...
+# Subtest: label photo decoration keeps pallet and drawing candidates separate and only accepts valid quantity prefill
+ok 19 - label photo decoration keeps pallet and drawing candidates separate and only accepts valid quantity prefill
+  ---
+  duration_ms: 0.9993
+  ...
+# Subtest: pallet lookup is trim-exact and pallet-first; drawing lookup only uses bucket drawing candidates before DRAWING fallback
+ok 20 - pallet lookup is trim-exact and pallet-first; drawing lookup only uses bucket drawing candidates before DRAWING fallback
+  ---
+  duration_ms: 3.6714
+  ...
+# Subtest: selection scopes group candidate pallets by ship and never add unrelated pallets or other-ship rows
+ok 21 - selection scopes group candidate pallets by ship and never add unrelated pallets or other-ship rows
+  ---
+  duration_ms: 3.2064
+  ...
+# Subtest: quantity parsing and full-quantity comparison are exact at 14+4 digits and exclude registered buckets
+ok 22 - quantity parsing and full-quantity comparison are exact at 14+4 digits and exclude registered buckets
+  ---
+  duration_ms: 0.7018
+  ...
+# Subtest: registration validation covers totals, per-bucket quantity/location, registered readonly, and photo requirement
+ok 23 - registration validation covers totals, per-bucket quantity/location, registered readonly, and photo requirement
+  ---
+  duration_ms: 2.1241
+  ...
+# Subtest: payload builder emits only B163 fields, makes PALLET allocations carry real pallets only in DRAWING mode, and binds every photo
+ok 24 - payload builder emits only B163 fields, makes PALLET allocations carry real pallets only in DRAWING mode, and binds every photo
+  ---
+  duration_ms: 1.1166
+  ...
+# Subtest: drawing-count diagnostics describe new bucket conflicts and validation details
+ok 25 - drawing-count diagnostics describe new bucket conflicts and validation details
+  ---
+  duration_ms: 0.9507
+  ...
+# Subtest: no warehouse or denied page access sends no business read; permission confirm still gates on inbound
+ok 26 - no warehouse or denied page access sends no business read; permission confirm still gates on inbound
+  ---
+  duration_ms: 19.0541
+  ...
+# Subtest: initial list shows new bucket counts and status metadata without old drawing/manual group fields
+ok 27 - initial list shows new bucket counts and status metadata without old drawing/manual group fields
+  ---
+  duration_ms: 3.8429
+  ...
+# Subtest: NOT_STARTED opens with POST sessions; OPEN and CLOSED use GET detail; closed sessions have no editable entry
+ok 28 - NOT_STARTED opens with POST sessions; OPEN and CLOSED use GET detail; closed sessions have no editable entry
+  ---
+  duration_ms: 8.9605
+  ...
+# Subtest: photo OCR prefers valid pallet_no over drawing_no, opens only that pallet, keeps registered buckets readonly, and default-selects full listed buckets
+ok 29 - photo OCR prefers valid pallet_no over drawing_no, opens only that pallet, keeps registered buckets readonly, and default-selects full listed buckets
+  ---
+  duration_ms: 6.9654
+  ...
+# Subtest: OCR pallet miss falls through to drawing candidates only, never auto-opens a pallet; tapping opens the same-ship candidate set with all candidate-pallet specs
+ok 30 - OCR pallet miss falls through to drawing candidates only, never auto-opens a pallet; tapping opens the same-ship candidate set with all candidate-pallet specs
+  ---
+  duration_ms: 7.9133
+  ...
+# Subtest: drawing with no candidate pallet opens a single DRAWING target; multiple DRAWING targets are offered as candidates
+ok 31 - drawing with no candidate pallet opens a single DRAWING target; multiple DRAWING targets are offered as candidates
+  ---
+  duration_ms: 12.3167
+  ...
+# Subtest: manual input accepts pallet or drawing with exact rules, lists multiple candidates, and never guesses by item name or shows the whole pallet catalogue
+ok 32 - manual input accepts pallet or drawing with exact rules, lists multiple candidates, and never guesses by item name or shows the whole pallet catalogue
+  ---
+  duration_ms: 8.686
+  ...
+# Subtest: same pallet number on two ships yields explicit candidates for OCR; choosing H-B opens only that PALLET target
+ok 33 - same pallet number on two ships yields explicit candidates for OCR; choosing H-B opens only that PALLET target
+  ---
+  duration_ms: 6.3088
+  ...
+# Subtest: MANUAL area contains only MANUAL targets, opens item-name buckets with null spec label, and submits MANUAL entry
+ok 34 - MANUAL area contains only MANUAL targets, opens item-name buckets with null spec label, and submits MANUAL entry
+  ---
+  duration_ms: 9.7125
+  ...
+# Subtest: N equal to all editable listed total auto-selects and pre-fills; changing N before manual edits does not auto-split; manual edits survive N changes until explicit full reset
+ok 35 - N equal to all editable listed total auto-selects and pre-fills; changing N before manual edits does not auto-split; manual edits survive N changes until explicit full reset
+  ---
+  duration_ms: 6.4838
+  ...
+# Subtest: explicit zero is allowed for a manually selected bucket and stays selected when N changes
+ok 36 - explicit zero is allowed for a manually selected bucket and stays selected when N changes
+  ---
+  duration_ms: 9.2387
+  ...
+# Subtest: page validation blocks missing/invalid N, missing bucket quantity/location, decimal/lower/upper violations, sum mismatch and missing photo without any POST
+ok 37 - page validation blocks missing/invalid N, missing bucket quantity/location, decimal/lower/upper violations, sum mismatch and missing photo without any POST
+  ---
+  duration_ms: 6.694
+  ...
+# Subtest: PALLET submit sends all photos and cross-spec/same-pallet allocations, then clears draft, refreshes counts and shows the new event read-only
+ok 38 - PALLET submit sends all photos and cross-spec/same-pallet allocations, then clears draft, refreshes counts and shows the new event read-only
+  ---
+  duration_ms: 7.8842
+  ...
+# Subtest: DRAWING candidate submission spans multiple pallets and specs, each PALLET allocation carries its real pallet_no
+ok 39 - DRAWING candidate submission spans multiple pallets and specs, each PALLET allocation carries its real pallet_no
+  ---
+  duration_ms: 8.9103
+  ...
+# Subtest: 422 validation keeps selected buckets, quantities, locations and photos; the next retry succeeds once
+ok 40 - 422 validation keeps selected buckets, quantities, locations and photos; the next retry succeeds once
+  ---
+  duration_ms: 7.8055
+  ...
+# Subtest: network failure keeps the draft and photos for retry, and a locked duplicate submit sends only one POST
+ok 41 - network failure keeps the draft and photos for retry, and a locked duplicate submit sends only one POST
+  ---
+  duration_ms: 33.6089
+  ...
+# Subtest: 409 already-registered re-fetches the session, drops the newly registered bucket from editable draft, and blocks blind resubmit
+ok 42 - 409 already-registered re-fetches the session, drops the newly registered bucket from editable draft, and blocks blind resubmit
+  ---
+  duration_ms: 12.033
+  ...
+# Subtest: 409 closed resync turns the workbench fully readonly; failed resync keeps stale draft blocked until explicit reload succeeds
+ok 43 - 409 closed resync turns the workbench fully readonly; failed resync keeps stale draft blocked until explicit reload succeeds
+  ---
+  duration_ms: 18.1179
+  ...
+# Subtest: close confirmation uses bucket_unregistered, cancel does not POST, confirm closes once and already-closed is idempotent readonly
+ok 44 - close confirmation uses bucket_unregistered, cancel does not POST, confirm closes once and already-closed is idempotent readonly
+  ---
+  duration_ms: 7.1555
+  ...
+# Subtest: pull-down refresh preserves an editable draft, then reflects an external registration as readonly; warehouse switch resets all state
+ok 45 - pull-down refresh preserves an editable draft, then reflects an external registration as readonly; warehouse switch resets all state
+  ---
+  duration_ms: 10.6904
+  ...
+# Subtest: late list/session/registration/upload results after warehouse change or unload cannot overwrite new data
+ok 46 - late list/session/registration/upload results after warehouse change or unload cannot overwrite new data
+  ---
+  duration_ms: 17.3168
+  ...
+# Subtest: page source exposes object×spec workbench copy and no legacy group fields, scanCode or raw record_id
+ok 47 - page source exposes object×spec workbench copy and no legacy group fields, scanCode or raw record_id
+  ---
+  duration_ms: 3.5734
+  ...
+# Subtest: permission confirmation retries after missing allowed_pages and then loads the B163 workbench
+ok 48 - permission confirmation retries after missing allowed_pages and then loads the B163 workbench
+  ---
+  duration_ms: 3.7395
+  ...
+# Subtest: list loading errors expose retry and a successful reload replaces them; empty list is distinct
+ok 49 - list loading errors expose retry and a successful reload replaces them; empty list is distinct
+  ---
+  duration_ms: 6.2013
+  ...
+# Subtest: opening a NOT_STARTED note that became CLOSED returns 409, reloads the list and retry reads readonly detail
+ok 50 - opening a NOT_STARTED note that became CLOSED returns 409, reloads the list and retry reads readonly detail
+  ---
+  duration_ms: 4.1961
+  ...
+# Subtest: upload failure keeps the pending file and prior draft, retry reuses the same path and appends one photo
+ok 51 - upload failure keeps the pending file and prior draft, retry reuses the same path and appends one photo
+  ---
+  duration_ms: 4.7403
+  ...
+# Subtest: unreadable OCR keeps the full photo, reports no match clearly and still allows manual exact lookup
+ok 52 - unreadable OCR keeps the full photo, reports no match clearly and still allows manual exact lookup
+  ---
+  duration_ms: 5.3204
+  ...
+# Subtest: canceling chooseMedia clears uploading without an upload or error
+ok 53 - canceling chooseMedia clears uploading without an upload or error
+  ---
+  duration_ms: 3.8175
+  ...
+# Subtest: upload while an editable selection is open stays on that selection, appends photos, and only fills a blank N once
+ok 54 - upload while an editable selection is open stays on that selection, appends photos, and only fills a blank N once
+  ---
+  duration_ms: 4.9478
+  ...
+# Subtest: close network failure keeps the session OPEN and retry closes; an already-closed 200 response is applied read-only
+ok 55 - close network failure keeps the session OPEN and retry closes; an already-closed 200 response is applied read-only
+  ---
+  duration_ms: 10.0375
+  ...
+# Subtest: back to list clears the draft and photos and reloads bucket counts
+ok 56 - back to list clears the draft and photos and reloads bucket counts
+  ---
+  duration_ms: 6.6645
+  ...
+# Subtest: late session refresh after warehouse change is discarded even when it resolves later
+ok 57 - late session refresh after warehouse change is discarded even when it resolves later
+  ---
+  duration_ms: 9.7182
+  ...
+# Subtest: a fully registered object opens readonly, has no N/bucket editing, and sends no request
+ok 58 - a fully registered object opens readonly, has no N/bucket editing, and sends no request
+  ---
+  duration_ms: 4.046
+  ...
+# Subtest: page accepts the exact 14+4 decimal upper boundary without float rounding and rejects a value above it
+ok 59 - page accepts the exact 14+4 decimal upper boundary without float rounding and rejects a value above it
+  ---
+  duration_ms: 5.8266
+  ...
+# Subtest: a lost success response followed by 409 resync removes newly bound photos, keeps the remaining bucket draft, and a new photo lets retry succeed
+ok 60 - a lost success response followed by 409 resync removes newly bound photos, keeps the remaining bucket draft, and a new photo lets retry succeed
+  ---
+  duration_ms: 9.8716
+  ...
+# Subtest: 422 LABEL_PHOTO_ALREADY_BOUND removes only the named bad photo, keeps all bucket inputs, and retry submits the remaining photo
+ok 61 - 422 LABEL_PHOTO_ALREADY_BOUND removes only the named bad photo, keeps all bucket inputs, and retry submits the remaining photo
+  ---
+  duration_ms: 6.3409
+  ...
+# Subtest: M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles
+ok 62 - M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles
+  ---
+  duration_ms: 2.4192
+  ...
+# Subtest: M172 paths only target B169 order/candidate/confirmation/upload endpoints
+ok 63 - M172 paths only target B169 order/candidate/confirmation/upload endpoints
+  ---
+  duration_ms: 0.4846
+  ...
+# Subtest: M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts
+ok 64 - M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts
+  ---
+  duration_ms: 2.7294
+  ...
+# Subtest: M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals
+ok 65 - M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals
+  ---
+  duration_ms: 1.5162
+  ...
+# Subtest: M172 fixed-point validation accepts multiple partial allocations and rejects bad values
+ok 66 - M172 fixed-point validation accepts multiple partial allocations and rejects bad values
+  ---
+  duration_ms: 3.8654
+  ...
+# Subtest: M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only
+ok 67 - M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only
+  ---
+  duration_ms: 29.1869
+  ...
+# Subtest: M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation
+ok 68 - M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation
+  ---
+  duration_ms: 7.1803
+  ...
+# Subtest: M172 list reads current warehouse, filters/paginates with dedupe and retries errors
+ok 69 - M172 list reads current warehouse, filters/paginates with dedupe and retries errors
+  ---
+  duration_ms: 6.2635
+  ...
+# Subtest: M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action
+ok 70 - M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action
+  ---
+  duration_ms: 5.7617
+  ...
+# Subtest: M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201
+ok 71 - M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201
+  ---
+  duration_ms: 8.1094
+  ...
+# Subtest: M172 PALLET available 0 is explicit and confirmation is disabled without posting
+ok 72 - M172 PALLET available 0 is explicit and confirmation is disabled without posting
+  ---
+  duration_ms: 6.5035
+  ...
+# Subtest: M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations
+ok 73 - M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations
+  ---
+  duration_ms: 8.5491
+  ...
+# Subtest: M172 empty SPEC candidates cannot upload or confirm
+ok 74 - M172 empty SPEC candidates cannot upload or confirm
+  ---
+  duration_ms: 5.038
+  ...
+# Subtest: M172 candidate loading failure stays retryable in place and does not lock returning to the list
+ok 75 - M172 candidate loading failure stays retryable in place and does not lock returning to the list
+  ---
+  duration_ms: 5.5421
+  ...
+# Subtest: M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts
+ok 76 - M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts
+  ---
+  duration_ms: 7.1985
+  ...
+# Subtest: M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically
+ok 77 - M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically
+  ---
+  duration_ms: 8.4989
+  ...
+# Subtest: M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id
+ok 78 - M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id
+  ---
+  duration_ms: 6.4201
+  ...
+# Subtest: M172 refresh without the confirmation record keeps the unknown request locked and does not re-post
+ok 79 - M172 refresh without the confirmation record keeps the unknown request locked and does not re-post
+  ---
+  duration_ms: 6.5726
+  ...
+# Subtest: M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode
+ok 80 - M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode
+  ---
+  duration_ms: 7.5296
+  ...
+# Subtest: M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key
+ok 81 - M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key
+  ---
+  duration_ms: 6.0503
+  ...
+# Subtest: M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm
+ok 82 - M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm
+  ---
+  duration_ms: 7.8091
+  ...
+# Subtest: M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm
+ok 83 - M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm
+  ---
+  duration_ms: 5.0951
+  ...
+# Subtest: M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state
+ok 84 - M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state
+  ---
+  duration_ms: 24.0951
+  ...
+# Subtest: M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code
+ok 85 - M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code
+  ---
+  duration_ms: 2.7527
+  ...
+# Subtest: stock access requires warehouse, user and confirmed inbound page grant only
+ok 86 - stock access requires warehouse, user and confirmed inbound page grant only
+  ---
+  duration_ms: 1.9907
+  ...
+# Subtest: home shows the stock entry by permission, not role, and keeps existing entries
+ok 87 - home shows the stock entry by permission, not role, and keeps existing entries
+  ---
+  duration_ms: 27.5723
+  ...
+# Subtest: home reveals the stock entry only after /auth/me confirms the inbound grant
+ok 88 - home reveals the stock entry only after /auth/me confirms the inbound grant
+  ---
+  duration_ms: 11.3114
+  ...
+# Subtest: no-warehouse and confirmed-no-permission states send no business reads
+ok 89 - no-warehouse and confirmed-no-permission states send no business reads
+  ---
+  duration_ms: 6.6375
+  ...
+# Subtest: missing allowed_pages asks /auth/me first and loads only after inbound is confirmed
+ok 90 - missing allowed_pages asks /auth/me first and loads only after inbound is confirmed
+  ---
+  duration_ms: 21.2119
+  ...
+# Subtest: permission confirmation handles denial, failure and 403 with an explicit retry path
+ok 91 - permission confirmation handles denial, failure and 403 with an explicit retry path
+  ---
+  duration_ms: 6.0651
+  ...
+# Subtest: query builders trim q, repeat dimensions, encode values and scope parameters by endpoint
+ok 92 - query builders trim q, repeat dimensions, encode values and scope parameters by endpoint
+  ---
+  duration_ms: 1.4739
+  ...
+# Subtest: import facets walk every unfiltered page by total and deduplicate source files
+ok 93 - import facets walk every unfiltered page by total and deduplicate source files
+  ---
+  duration_ms: 2.0588
+  ...
+# Subtest: initial load uses list limit 50 offset 0, read-only requests and independent resources
+ok 94 - initial load uses list limit 50 offset 0, read-only requests and independent resources
+  ---
+  duration_ms: 5.0616
+  ...
+# Subtest: query input commits only after trimmed search confirmation
+ok 95 - query input commits only after trimmed search confirmation
+  ---
+  duration_ms: 5.6157
+  ...
+# Subtest: location chips select multiple valued buckets, direct missing toggle repeats params, and clear/card taps work
+ok 96 - location chips select multiple valued buckets, direct missing toggle repeats params, and clear/card taps work
+  ---
+  duration_ms: 9.3073
+  ...
+# Subtest: delivery-note chips trim exact values, deduplicate, remove and repeat query parameters
+ok 97 - delivery-note chips trim exact values, deduplicate, remove and repeat query parameters
+  ---
+  duration_ms: 5.9189
+  ...
+# Subtest: import options read every unfiltered source page and selections repeat import_id
+ok 98 - import options read every unfiltered source page and selections repeat import_id
+  ---
+  duration_ms: 23.6111
+  ...
+# Subtest: has_pallet picker covers all, true and false; false is a distinct empty state and clears
+ok 99 - has_pallet picker covers all, true and false; false is a distinct empty state and clears
+  ---
+  duration_ms: 4.4612
+  ...
+# Subtest: combined dimensions reach the list and non-location summary, no-match keeps filters, clear resets all
+ok 100 - combined dimensions reach the list and non-location summary, no-match keeps filters, clear resets all
+  ---
+  duration_ms: 5.6867
+  ...
+# Subtest: list, summary, location options and import options fail and retry independently
+ok 101 - list, summary, location options and import options fail and retry independently
+  ---
+  duration_ms: 3.1918
+  ...
+# Subtest: list failure retries independently while summary and options remain available
+ok 102 - list failure retries independently while summary and options remain available
+  ---
+  duration_ms: 2.6855
+  ...
+# Subtest: pagination appends 50-row pages, guards double loads, uses server offsets and stops at total
+ok 103 - pagination appends 50-row pages, guards double loads, uses server offsets and stops at total
+  ---
+  duration_ms: 14.3547
+  ...
+# Subtest: pagination skip duplicates without reordering and trusts server offset and total
+ok 104 - pagination skip duplicates without reordering and trusts server offset and total
+  ---
+  duration_ms: 4.0716
+  ...
+# Subtest: load-more failure preserves the current list and can be retried
+ok 105 - load-more failure preserves the current list and can be retried
+  ---
+  duration_ms: 13.3838
+  ...
+# Subtest: pull-down refresh restarts at offset 0 while retaining every active filter
+ok 106 - pull-down refresh restarts at offset 0 while retaining every active filter
+  ---
+  duration_ms: 34.9284
+  ...
+# Subtest: warehouse switch clears all filters and old responses cannot overwrite the new warehouse
+ok 107 - warehouse switch clears all filters and old responses cannot overwrite the new warehouse
+  ---
+  duration_ms: 7.5066
+  ...
+# Subtest: object detail renders object×spec receipts, photos, source files and source rows without per-row actual
+ok 108 - object detail renders object×spec receipts, photos, source files and source rows without per-row actual
+  ---
+  duration_ms: 6.1185
+  ...
+# Subtest: detail failure can retry and a slow old detail cannot overwrite the current object
+ok 109 - detail failure can retry and a slow old detail cannot overwrite the current object
+  ---
+  duration_ms: 4.1558
+  ...
+# Subtest: unload makes an in-flight list response invisible
+ok 110 - unload makes an in-flight list response invisible
+  ---
+  duration_ms: 2.8025
+  ...
+# Subtest: object decoration maps three B163 object types, identities, all locations and specification/source counts
+ok 111 - object decoration maps three B163 object types, identities, all locations and specification/source counts
+  ---
+  duration_ms: 1.1926
+  ...
+# Subtest: stock template is read-only and exposes B163 object/specification/receipt/source fields
+ok 112 - stock template is read-only and exposes B163 object/specification/receipt/source fields
+  ---
+  duration_ms: 3.0169
+  ...
+# Subtest: formatQuantity drops only meaningless trailing zeros
+ok 113 - formatQuantity drops only meaningless trailing zeros
+  ---
+  duration_ms: 2.2504
+  ...
+# Subtest: keeps API details and turns them into a field-level recovery message
+ok 114 - keeps API details and turns them into a field-level recovery message
+  ---
+  duration_ms: 2.9599
+  ...
+# Subtest: uses config API address even when the session has a stale apiBase
+ok 115 - uses config API address even when the session has a stale apiBase
+  ---
+  duration_ms: 0.6947
+  ...
+# Subtest: marks transport failures as ambiguous writes
+ok 116 - marks transport failures as ambiguous writes
+  ---
+  duration_ms: 0.4225
+  ...
+# Subtest: every declared mini-program page has its four source files
+ok 117 - every declared mini-program page has its four source files
+  ---
+  duration_ms: 5.9852
+  ...
+# Subtest: only login, home, counting, stock and outbound pages and helpers remain
+ok 118 - only login, home, counting, stock and outbound pages and helpers remain
+  ---
+  duration_ms: 1.6212
+  ...
+# Subtest: retired pages, helpers, dedicated tests and old E2E artifacts are removed
+ok 119 - retired pages, helpers, dedicated tests and old E2E artifacts are removed
+  ---
+  duration_ms: 4.0764
+  ...
+# Subtest: active UI code references no retired page, helper or old shipyard endpoint
+ok 120 - active UI code references no retired page, helper or old shipyard endpoint
+  ---
+  duration_ms: 11.7084
+  ...
+# Subtest: home exposes the three prewarehouse work cards
+ok 121 - home exposes the three prewarehouse work cards
+  ---
+  duration_ms: 0.9192
+  ...
+# Subtest: window and visible login/home copy use prewarehouse terminology
+ok 122 - window and visible login/home copy use prewarehouse terminology
+  ---
+  duration_ms: 0.7611
+  ...
+# Subtest: prewarehouse counting uses drawing-counting photo capture with the B163 object-spec contract
+ok 123 - prewarehouse counting uses drawing-counting photo capture with the B163 object-spec contract
+  ---
+  duration_ms: 1.49
+  ...
+# Subtest: read-only stock keeps the in-stock read model helper
+ok 124 - read-only stock keeps the in-stock read model helper
+  ---
+  duration_ms: 0.835
+  ...
+# Subtest: the shared input keeps a fixed height without a line-height override
+ok 125 - the shared input keeps a fixed height without a line-height override
+  ---
+  duration_ms: 0.9956
+  ...
+# Subtest: home logout keeps compact fixed dimensions and the hero uses the shared row markup
+ok 126 - home logout keeps compact fixed dimensions and the hero uses the shared row markup
+  ---
+  duration_ms: 0.9473
+  ...
+# Subtest: a UTC timestamp is shifted to Beijing time
+ok 127 - a UTC timestamp is shifted to Beijing time
+  ---
+  duration_ms: 2.6978
+  ...
+# Subtest: a timestamp that already carries +08:00 is left at the same wall clock
+ok 128 - a timestamp that already carries +08:00 is left at the same wall clock
+  ---
+  duration_ms: 0.5859
+  ...
+# Subtest: a UTC evening timestamp rolls over to the next Beijing day
+ok 129 - a UTC evening timestamp rolls over to the next Beijing day
+  ---
+  duration_ms: 0.3632
+  ...
+# Subtest: month, day, hour and minute are all zero padded
+ok 130 - month, day, hour and minute are all zero padded
+  ---
+  duration_ms: 0.5792
+  ...
+# Subtest: empty and unparsable values are passed through, never shown as now
+ok 131 - empty and unparsable values are passed through, never shown as now
+  ---
+  duration_ms: 0.2219
+  ...
+1..131
+# tests 131
+# suites 0
+# pass 131
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 501.2687

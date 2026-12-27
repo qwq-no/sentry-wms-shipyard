@@ -1,0 +1,4490 @@
+diff --git a/miniprogram/app.json b/miniprogram/app.json
+index bd0afb6..5e8bd32 100644
+--- a/miniprogram/app.json
++++ b/miniprogram/app.json
+@@ -6 +6,2 @@
+-    "pages/prewarehouse-stock/index"
++    "pages/prewarehouse-stock/index",
++    "pages/prewarehouse-outbound/index"
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index 0247174..7228805 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -9,0 +10,3 @@ const {
++const {
++  hasPrewarehouseOutboundAccess,
++} = require('../../utils/prewarehouse-outbound');
+@@ -14,0 +18 @@ function resolveWorkPermissions(session) {
++    canPrewarehouseOutbound: hasPrewarehouseOutboundAccess(session),
+@@ -34,0 +39 @@ Page({
++    canPrewarehouseOutbound: false,
+@@ -233,0 +239,11 @@ Page({
++  openPrewarehouseOutbound() {
++    if (!this.data.canPrewarehouseOutbound) {
++      wx.showToast({
++        title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
++        icon: 'none',
++      });
++      return;
++    }
++    wx.navigateTo({ url: '/pages/prewarehouse-outbound/index' });
++  },
++
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index b4f9b32..a790802 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -30 +30 @@
+-  <view class="work-grid" wx:if="{{canPrewarehouseCount || canPrewarehouseStock || countPermissionLoading || countPermissionError}}">
++  <view class="work-grid" wx:if="{{canPrewarehouseCount || canPrewarehouseStock || canPrewarehouseOutbound || countPermissionLoading || countPermissionError}}">
+@@ -57,0 +58,6 @@
++    <view class="work-card stock-card prewarehouse-outbound-work" wx:if="{{canPrewarehouseOutbound}}" bindtap="openPrewarehouseOutbound">
++      <view class="work-kicker">PREWAREHOUSE · OUTBOUND CONFIRM</view>
++      <view class="work-title">前置仓出库</view>
++      <view class="work-desc">查看出库单与候选，现场拍照确认出库</view>
++      <view class="work-arrow">→</view>
++    </view>
+@@ -59 +65 @@
+-  <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !countPermissionLoading && !countPermissionError}}">
++  <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !canPrewarehouseOutbound && !countPermissionLoading && !countPermissionError}}">
+@@ -66 +72 @@
+-      现场清点与只读在库的仓库、页面权限均由服务端校验。
++      现场清点、在库查看与出库确认的仓库、页面权限及写权限均由服务端校验。
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index 5c26144..d2186d6 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -65,0 +66,4 @@
++.prewarehouse-outbound-work {
++  background: linear-gradient(145deg, #5c4630, #8a6a46);
++}
++
+diff --git a/miniprogram/pages/prewarehouse-outbound/index.js b/miniprogram/pages/prewarehouse-outbound/index.js
+new file mode 100644
+index 0000000..52e916c
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-outbound/index.js
+@@ -0,0 +1,1244 @@
++const { request, upload } = require('../../utils/request');
++const { requireSession, saveSession } = require('../../utils/session');
++const {
++  allocationSelectionSummary,
++  buildConfirmationPayload,
++  buildOutboundCandidatesPath,
++  buildOutboundConfirmationPath,
++  buildOutboundLabelPhotoUploadPath,
++  buildOutboundOrderPath,
++  buildOutboundOrdersPath,
++  canWritePrewarehouseOutbound,
++  decorateOutboundCandidate,
++  decorateOutboundLine,
++  decorateOutboundOrder,
++  decorateOutboundPhoto,
++  describeOutboundConflict,
++  describeOutboundError,
++  errorStatus,
++  generateClientRequestId,
++  hasPrewarehouseOutboundAccess,
++  isAmbiguousOutboundSubmitError,
++  mergeUniqueOutboundOrders,
++  needsPrewarehouseOutboundPermission,
++  normalizeOutboundOrderPage,
++  outboundConflictReason,
++  outboundErrorData,
++  validateSpecAllocations,
++} = require('../../utils/prewarehouse-outbound');
++
++const STATUS_OPTIONS = [
++  { value: '', label: '全部状态' },
++  { value: 'PENDING', label: '待出库' },
++  { value: 'PARTIAL', label: '部分出库' },
++  { value: 'COMPLETED', label: '已出库' },
++];
++
++const EMPTY_LIST_STATE = {
++  orders: [],
++  total: 0,
++  offset: 0,
++  hasMore: false,
++  listLoading: false,
++  listLoadingMore: false,
++  listError: '',
++  listMoreError: '',
++};
++
++const EMPTY_DETAIL_STATE = {
++  detailOrderId: '',
++  detail: null,
++  detailLoading: false,
++  detailError: '',
++};
++
++function emptyInteractionPatch() {
++  return {
++    selectedLineId: '',
++    candidate: null,
++    candidateLine: null,
++    candidateLoading: false,
++    candidateError: '',
++    candidateNotice: '',
++    draftPhotos: [],
++    pendingPhotoPath: '',
++    uploading: false,
++    uploadError: '',
++    photoError: '',
++    submitting: false,
++    submissionLocked: false,
++    resyncing: false,
++    lastSubmittedPayload: null,
++    clientRequestId: '',
++    submitError: '',
++    successMessage: '',
++    allocationTotalText: '—',
++    selectedAllocationCount: 0,
++  };
++}
++
++function cleanText(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function isChooseMediaCancel(error) {
++  const message = cleanText(error?.errMsg || error?.message).toLowerCase();
++  return message.includes('cancel');
++}
++
++function accessErrorText(warehouseId, session) {
++  if (!warehouseId) return '请先选择仓库';
++  if (!session?.user) return '当前账号无可查看权限';
++  return '当前账号无可查看权限';
++}
++
++// Derived WXML flags are always rebuilt from one state object so disabled
++// buttons and handlers agree, including while an upload or confirmation runs.
++function deriveUiFlags(state) {
++  const candidate = state.candidate;
++  const candidateLine = state.candidateLine;
++  const resyncing = Boolean(state.resyncing);
++  const submitting = Boolean(state.submitting);
++  const uploading = Boolean(state.uploading);
++  const candidateLoading = Boolean(state.candidateLoading);
++  const locked = Boolean(state.submissionLocked);
++  const lineOpen = Boolean(
++    candidateLine
++    && (candidateLine.status === 'PENDING' || candidateLine.status === 'PARTIAL'),
++  );
++  const active = Boolean(
++    state.canUse
++    && state.canWrite
++    && candidate
++    && candidate.has_stock
++    && lineOpen
++    && !submitting
++    && !uploading
++    && !candidateLoading
++    && !resyncing
++    && !locked
++    && !state.detailLoading
++    && !state.detailError,
++  );
++  const navigationDisabled = Boolean(
++    submitting || uploading || candidateLoading || locked || resyncing,
++  );
++  const confirmDisabled = locked
++    ? Boolean(submitting || resyncing)
++    : !active;
++  return {
++    editDisabled: !(active && candidate.mode === 'SPEC'),
++    photoButtonDisabled: !active,
++    retryPhotoDisabled: !(active && Boolean(state.pendingPhotoPath)),
++    photoRemoveDisabled: !active,
++    confirmDisabled,
++    reconcileDisabled: !(locked && !submitting && !resyncing),
++    navigationDisabled,
++    candidateRetryDisabled: Boolean(submitting || uploading || resyncing || candidateLoading),
++    filterDisabled: navigationDisabled || Boolean(state.listLoading || state.listLoadingMore),
++    orderTapDisabled: navigationDisabled || Boolean(state.listLoading),
++    refreshDisabled: navigationDisabled || Boolean(state.listLoading || state.detailLoading),
++  };
++}
++
++function detailWithLatestLine(detail, latestLine) {
++  if (!detail || !latestLine) return detail;
++  return {
++    ...detail,
++    lines: detail.lines.map((line) => (
++      line.line_id === latestLine.line_id ? latestLine : line
++    )),
++  };
++}
++
++Page({
++  data: {
++    session: null,
++    warehouseId: '',
++    canUse: false,
++    canWrite: false,
++    permissionLoading: false,
++    permissionRetryable: false,
++    accessError: '',
++    statusOptions: STATUS_OPTIONS,
++    statusIndex: 0,
++    statusFilter: '',
++    statusFilterLabel: '全部状态',
++    ...EMPTY_LIST_STATE,
++    ...EMPTY_DETAIL_STATE,
++    ...emptyInteractionPatch(),
++    editDisabled: true,
++    photoButtonDisabled: true,
++    retryPhotoDisabled: true,
++    photoRemoveDisabled: true,
++    confirmDisabled: true,
++    reconcileDisabled: true,
++    navigationDisabled: false,
++    candidateRetryDisabled: false,
++    filterDisabled: false,
++    orderTapDisabled: false,
++    refreshDisabled: false,
++  },
++
++  onLoad() {
++    this.permissionSeq = 0;
++    this.listSeq = 0;
++    this.detailSeq = 0;
++    this.viewSeq = 0;
++    this.lineSeq = 0;
++    this.candidateSeq = 0;
++    this.uploadSeq = 0;
++    this.confirmSeq = 0;
++    this.reconcileSeq = 0;
++    const session = requireSession();
++    if (!session) return undefined;
++    const warehouseId = cleanText(session.warehouseId);
++    const canUse = hasPrewarehouseOutboundAccess(session);
++    const mustConfirm = needsPrewarehouseOutboundPermission(session);
++    this.applyPatch({
++      session,
++      warehouseId,
++      canUse,
++      canWrite: canUse && canWritePrewarehouseOutbound(session),
++      permissionLoading: mustConfirm,
++      permissionRetryable: false,
++      accessError: canUse || mustConfirm
++        ? ''
++        : accessErrorText(warehouseId, session),
++    });
++    if (mustConfirm) return this.loadPagePermissions();
++    return undefined;
++  },
++
++  async onShow() {
++    const session = requireSession();
++    if (!session) return undefined;
++    const warehouseId = cleanText(session.warehouseId);
++    if (warehouseId !== cleanText(this.data.warehouseId)) {
++      this.invalidateAllRequests();
++      const canUse = hasPrewarehouseOutboundAccess(session);
++      const mustConfirm = needsPrewarehouseOutboundPermission(session);
++      this.setData({
++        ...EMPTY_LIST_STATE,
++        ...EMPTY_DETAIL_STATE,
++        ...emptyInteractionPatch(),
++        statusIndex: 0,
++        statusFilter: '',
++        statusFilterLabel: '全部状态',
++        session,
++        warehouseId,
++        canUse,
++        canWrite: canUse && canWritePrewarehouseOutbound(session),
++        permissionLoading: mustConfirm,
++        permissionRetryable: false,
++        accessError: canUse || mustConfirm
++          ? ''
++          : accessErrorText(warehouseId, session),
++      });
++      this.refreshDerivedFlags();
++      if (mustConfirm) return this.loadPagePermissions();
++      if (canUse) return this.loadOrders({ reset: true });
++      return undefined;
++    }
++    if (!this.data.canUse) {
++      this.applyPatch({
++        session,
++        canWrite: false,
++      });
++      return undefined;
++    }
++    this.applyPatch({
++      session,
++      canUse: true,
++      canWrite: canWritePrewarehouseOutbound(session),
++    });
++    if (!this.data.detailOrderId
++      && !this.data.listLoading
++      && !this.data.orders.length
++      && !this.data.listError) {
++      return this.loadOrders({ reset: true });
++    }
++    return undefined;
++  },
++
++  onUnload() {
++    this.invalidateAllRequests();
++  },
++
++  invalidateAllRequests() {
++    this.permissionSeq = (this.permissionSeq || 0) + 1;
++    this.listSeq = (this.listSeq || 0) + 1;
++    this.detailSeq = (this.detailSeq || 0) + 1;
++    this.viewSeq = (this.viewSeq || 0) + 1;
++    this.lineSeq = (this.lineSeq || 0) + 1;
++    this.candidateSeq = (this.candidateSeq || 0) + 1;
++    this.uploadSeq = (this.uploadSeq || 0) + 1;
++    this.confirmSeq = (this.confirmSeq || 0) + 1;
++    this.reconcileSeq = (this.reconcileSeq || 0) + 1;
++  },
++
++  invalidateViewRequests() {
++    this.detailSeq = (this.detailSeq || 0) + 1;
++    this.viewSeq = (this.viewSeq || 0) + 1;
++    this.lineSeq = (this.lineSeq || 0) + 1;
++    this.candidateSeq = (this.candidateSeq || 0) + 1;
++    this.uploadSeq = (this.uploadSeq || 0) + 1;
++    this.confirmSeq = (this.confirmSeq || 0) + 1;
++    this.reconcileSeq = (this.reconcileSeq || 0) + 1;
++  },
++
++  refreshDerivedFlags() {
++    this.setData(deriveUiFlags(this.data));
++  },
++
++  applyPatch(patch) {
++    const next = { ...this.data, ...patch };
++    this.setData({ ...patch, ...deriveUiFlags(next) });
++  },
++
++  async loadPagePermissions() {
++    if (!this.data.session?.user || !cleanText(this.data.warehouseId)) return undefined;
++    const seq = (this.permissionSeq || 0) + 1;
++    this.permissionSeq = seq;
++    this.applyPatch({
++      permissionLoading: true,
++      permissionRetryable: false,
++      canUse: false,
++      canWrite: false,
++      accessError: '',
++    });
++    try {
++      const data = await request({ path: '/auth/me' });
++      if (seq !== this.permissionSeq) return undefined;
++      if (!Array.isArray(data?.allowed_pages)) {
++        this.applyPatch({
++          permissionLoading: false,
++          permissionRetryable: true,
++          canUse: false,
++          canWrite: false,
++          accessError: '未能确认当前账号的查看权限，请重试',
++        });
++        return undefined;
++      }
++      const current = this.data.session;
++      const next = saveSession({
++        ...current,
++        user: {
++          ...current.user,
++          allowed_pages: data.allowed_pages,
++        },
++      });
++      const warehouseId = cleanText(next.warehouseId);
++      const canUse = hasPrewarehouseOutboundAccess(next);
++      this.applyPatch({
++        session: next,
++        warehouseId,
++        canUse,
++        canWrite: canUse && canWritePrewarehouseOutbound(next),
++        permissionLoading: false,
++        permissionRetryable: false,
++        accessError: canUse ? '' : accessErrorText(warehouseId, next),
++      });
++      if (canUse) return this.loadOrders({ reset: true });
++      return undefined;
++    } catch (error) {
++      if (seq !== this.permissionSeq) return undefined;
++      this.applyPatch({
++        permissionLoading: false,
++        permissionRetryable: true,
++        canUse: false,
++        canWrite: false,
++        accessError: errorStatus(error) === 403
++          ? '当前账号无可查看权限'
++          : '无法确认当前账号的查看权限，请重试',
++      });
++      return undefined;
++    }
++  },
++
++  onRetryPermission() {
++    if (!this.data.permissionRetryable || this.data.canUse) return undefined;
++    return this.loadPagePermissions();
++  },
++
++  async loadOrders({ reset = true } = {}) {
++    if (!this.data.canUse || !cleanText(this.data.warehouseId)) return undefined;
++    if (!reset) return this.loadMoreOrders();
++    const seq = (this.listSeq || 0) + 1;
++    this.listSeq = seq;
++    const warehouseId = this.data.warehouseId;
++    const status = this.data.statusFilter;
++    this.applyPatch({
++      orders: [],
++      total: 0,
++      offset: 0,
++      hasMore: false,
++      listLoading: true,
++      listLoadingMore: false,
++      listError: '',
++      listMoreError: '',
++    });
++    try {
++      const payload = await request({
++        path: buildOutboundOrdersPath({
++          warehouseId,
++          status,
++          limit: 50,
++          offset: 0,
++        }),
++      });
++      if (seq !== this.listSeq
++        || warehouseId !== this.data.warehouseId
++        || !this.data.canUse) return undefined;
++      const page = normalizeOutboundOrderPage(payload, 0);
++      const orders = mergeUniqueOutboundOrders(
++        [],
++        page.orders.map(decorateOutboundOrder),
++      );
++      const nextOffset = page.offset + page.orders.length;
++      this.applyPatch({
++        orders,
++        total: page.total,
++        offset: nextOffset,
++        hasMore: page.orders.length > 0 && nextOffset < page.total,
++        listLoading: false,
++        listError: '',
++      });
++      return undefined;
++    } catch (error) {
++      if (seq !== this.listSeq
++        || warehouseId !== this.data.warehouseId
++        || !this.data.canUse) return undefined;
++      this.applyPatch({
++        orders: [],
++        total: 0,
++        offset: 0,
++        hasMore: false,
++        listLoading: false,
++        listError: describeOutboundError(error, '出库单加载失败，请重试'),
++      });
++      return undefined;
++    }
++  },
++
++  async loadMoreOrders() {
++    if (!this.data.canUse
++      || this.data.listLoading
++      || this.data.listLoadingMore
++      || !this.data.hasMore) return undefined;
++    const seq = this.listSeq || 0;
++    const warehouseId = this.data.warehouseId;
++    const status = this.data.statusFilter;
++    const requestedOffset = this.data.offset;
++    this.applyPatch({ listLoadingMore: true, listMoreError: '' });
++    try {
++      const payload = await request({
++        path: buildOutboundOrdersPath({
++          warehouseId,
++          status,
++          limit: 50,
++          offset: requestedOffset,
++        }),
++      });
++      if (seq !== this.listSeq
++        || warehouseId !== this.data.warehouseId
++        || !this.data.canUse) return undefined;
++      const page = normalizeOutboundOrderPage(payload, requestedOffset);
++      const incoming = page.orders.map(decorateOutboundOrder);
++      const orders = mergeUniqueOutboundOrders(this.data.orders, incoming);
++      const nextOffset = page.offset + page.orders.length;
++      this.applyPatch({
++        orders,
++        total: page.total,
++        offset: nextOffset,
++        hasMore: page.orders.length > 0 && nextOffset < page.total,
++        listLoadingMore: false,
++        listMoreError: '',
++      });
++      return undefined;
++    } catch (error) {
++      if (seq !== this.listSeq
++        || warehouseId !== this.data.warehouseId
++        || !this.data.canUse) return undefined;
++      this.applyPatch({
++        listLoadingMore: false,
++        listMoreError: describeOutboundError(error, '加载更多出库单失败，请重试'),
++      });
++      return undefined;
++    }
++  },
++
++  onLoadMore() {
++    return this.loadMoreOrders();
++  },
++
++  onReachBottom() {
++    if (this.data.detailOrderId) return undefined;
++    return this.loadMoreOrders();
++  },
++
++  async onPullDownRefresh() {
++    try {
++      if (!this.data.canUse) return undefined;
++      if (this.data.submitting || this.data.uploading || this.data.resyncing) {
++        return undefined;
++      }
++      if (this.data.submissionLocked) {
++        await this.onReconcileUnknownResult();
++        return undefined;
++      }
++      if (this.data.candidateLoading) return undefined;
++      if (this.data.detailOrderId) {
++        await Promise.all([
++          this.loadDetail(this.data.detailOrderId, { preserveInteraction: true }),
++          this.loadOrders({ reset: true }),
++        ]);
++        return undefined;
++      }
++      await this.loadOrders({ reset: true });
++      return undefined;
++    } finally {
++      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh();
++    }
++  },
++
++  onRetryOrders() {
++    if (!this.data.canUse) return undefined;
++    return this.loadOrders({ reset: true });
++  },
++
++  onRetryLoadMore() {
++    return this.loadMoreOrders();
++  },
++
++  onStatusChange(event) {
++    if (this.data.filterDisabled) return undefined;
++    const raw = Number(event?.detail?.value);
++    const option = STATUS_OPTIONS[raw];
++    if (!option) return undefined;
++    this.applyPatch({
++      statusIndex: raw,
++      statusFilter: option.value,
++      statusFilterLabel: option.label,
++    });
++    return this.loadOrders({ reset: true });
++  },
++
++  openDetail(orderId) {
++    const normalized = cleanText(orderId);
++    if (!this.data.canUse || this.data.orderTapDisabled || !normalized) return undefined;
++    this.invalidateViewRequests();
++    this.setData({
++      detailOrderId: normalized,
++      detail: null,
++      detailLoading: true,
++      detailError: '',
++      ...emptyInteractionPatch(),
++    });
++    this.refreshDerivedFlags();
++    return this.loadDetail(normalized, { opening: true });
++  },
++
++  onOrderTap(event) {
++    return this.openDetail(event?.currentTarget?.dataset?.id);
++  },
++
++  async loadDetail(orderId, { opening = false, preserveInteraction = false } = {}) {
++    if (!this.data.canUse || !cleanText(orderId)) return undefined;
++    const seq = (this.detailSeq || 0) + 1;
++    this.detailSeq = seq;
++    const viewSeq = this.viewSeq;
++    const warehouseId = this.data.warehouseId;
++    this.applyPatch({
++      detailLoading: true,
++      detailError: '',
++      ...(opening ? { detail: null } : {}),
++    });
++    try {
++      const payload = await request({ path: buildOutboundOrderPath(orderId) });
++      if (seq !== this.detailSeq
++        || viewSeq !== this.viewSeq
++        || warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId) return undefined;
++      const detail = decorateOutboundOrder(payload);
++      this.applyPatch({
++        detail,
++        detailLoading: false,
++        detailError: '',
++      });
++      return undefined;
++    } catch (error) {
++      if (seq !== this.detailSeq
++        || viewSeq !== this.viewSeq
++        || warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId) return undefined;
++      this.applyPatch({
++        detailLoading: false,
++        detail: null,
++        detailError: describeOutboundError(error, '出库单详情加载失败，请重试'),
++      });
++      return undefined;
++    }
++  },
++
++  onDetailRetry() {
++    const orderId = cleanText(this.data.detailOrderId);
++    if (!this.data.canUse || !orderId || this.data.navigationDisabled) return undefined;
++    this.invalidateViewRequests();
++    this.setData({
++      detail: null,
++      detailLoading: true,
++      detailError: '',
++      ...emptyInteractionPatch(),
++    });
++    this.refreshDerivedFlags();
++    return this.loadDetail(orderId, { opening: true });
++  },
++
++  closeDetail() {
++    if (this.data.navigationDisabled) return undefined;
++    this.invalidateViewRequests();
++    this.setData({
++      ...EMPTY_DETAIL_STATE,
++      ...emptyInteractionPatch(),
++    });
++    this.refreshDerivedFlags();
++    return undefined;
++  },
++
++  backToHome() {
++    if (this.data.navigationDisabled) return undefined;
++    wx.reLaunch({ url: '/pages/home/index' });
++    return undefined;
++  },
++
++  onLineOutboundTap(event) {
++    const lineId = cleanText(event?.currentTarget?.dataset?.id);
++    if (!this.data.canUse
++      || !this.data.canWrite
++      || this.data.navigationDisabled
++      || !lineId) return undefined;
++    if (this.data.selectedLineId === lineId
++      && (this.data.candidate || this.data.candidateError)) return undefined;
++    const line = (this.data.detail?.lines || [])
++      .find((item) => item.line_id === lineId);
++    if (!line || line.status === 'COMPLETED') return undefined;
++    this.lineSeq = (this.lineSeq || 0) + 1;
++    this.candidateSeq = (this.candidateSeq || 0) + 1;
++    this.uploadSeq = (this.uploadSeq || 0) + 1;
++    this.confirmSeq = (this.confirmSeq || 0) + 1;
++    this.setData({
++      ...emptyInteractionPatch(),
++      selectedLineId: lineId,
++      candidateLoading: true,
++      clientRequestId: generateClientRequestId(),
++    });
++    this.refreshDerivedFlags();
++    return this.fetchLineCandidate(lineId);
++  },
++
++  async fetchLineCandidate(lineId) {
++    const normalized = cleanText(lineId);
++    const orderId = cleanText(this.data.detailOrderId);
++    if (!this.data.canUse || !this.data.canWrite || !normalized || !orderId) {
++      return undefined;
++    }
++    const seq = (this.candidateSeq || 0) + 1;
++    this.candidateSeq = seq;
++    const viewSeq = this.viewSeq;
++    const lineSeq = this.lineSeq;
++    const warehouseId = this.data.warehouseId;
++    this.applyPatch({
++      candidateLoading: true,
++      candidateError: '',
++      candidate: null,
++      candidateLine: null,
++      allocationTotalText: '—',
++      selectedAllocationCount: 0,
++    });
++    try {
++      const payload = await request({
++        path: buildOutboundCandidatesPath(orderId, normalized),
++      });
++      if (seq !== this.candidateSeq
++        || viewSeq !== this.viewSeq
++        || lineSeq !== this.lineSeq
++        || warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId
++        || this.data.selectedLineId !== normalized) return undefined;
++      const mode = cleanText(payload?.mode).toUpperCase();
++      if (!payload?.line || (mode !== 'PALLET' && mode !== 'SPEC')) {
++        this.applyPatch({
++          candidateLoading: false,
++          candidate: null,
++          candidateLine: null,
++          candidateError: '候选响应不完整，请重试',
++        });
++        return undefined;
++      }
++      const candidate = decorateOutboundCandidate(payload);
++      const candidateLine = decorateOutboundLine(payload.line);
++      this.applyPatch({
++        candidate,
++        candidateLine,
++        candidateLoading: false,
++        candidateError: '',
++        candidateNotice: '',
++        detail: detailWithLatestLine(this.data.detail, candidateLine),
++        allocationTotalText: '—',
++        selectedAllocationCount: 0,
++      });
++      return undefined;
++    } catch (error) {
++      if (seq !== this.candidateSeq
++        || viewSeq !== this.viewSeq
++        || lineSeq !== this.lineSeq
++        || warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId
++        || this.data.selectedLineId !== normalized) return undefined;
++      this.applyPatch({
++        candidateLoading: false,
++        candidate: null,
++        candidateLine: null,
++        candidateError: describeOutboundError(error, '候选加载失败，请重试'),
++      });
++      return undefined;
++    }
++  },
++
++  onRetryCandidate() {
++    if (!this.data.selectedLineId || this.data.candidateRetryDisabled) return undefined;
++    return this.fetchLineCandidate(this.data.selectedLineId);
++  },
++
++  onCandidateSelectionChange(event) {
++    if (this.data.editDisabled || this.data.candidate?.mode !== 'SPEC') return undefined;
++    const key = cleanText(event?.currentTarget?.dataset?.key);
++    const values = Array.isArray(event?.detail?.value) ? event.detail.value : [];
++    const checked = values.includes('selected');
++    let found = false;
++    const rows = this.data.candidate.candidates.map((row) => {
++      if (row.key !== key) return { ...row, quantity_error: '' };
++      found = true;
++      return {
++        ...row,
++        selected: checked,
++        quantity: checked ? row.quantity : '',
++        quantity_error: '',
++      };
++    });
++    if (!found) return undefined;
++    const summary = allocationSelectionSummary(rows);
++    this.applyPatch({
++      candidate: { ...this.data.candidate, candidates: rows },
++      selectedAllocationCount: summary.selectedCount,
++      allocationTotalText: summary.totalText,
++      clientRequestId: generateClientRequestId(),
++      lastSubmittedPayload: null,
++      submitError: '',
++      photoError: '',
++      candidateNotice: '',
++      successMessage: '',
++    });
++    return undefined;
++  },
++
++  onAllocationQuantityInput(event) {
++    if (this.data.editDisabled || this.data.candidate?.mode !== 'SPEC') return undefined;
++    const key = cleanText(event?.currentTarget?.dataset?.key);
++    const value = event?.detail?.value;
++    const quantity = value === null || value === undefined ? '' : String(value);
++    let found = false;
++    const rows = this.data.candidate.candidates.map((row) => {
++      if (row.key !== key) return row;
++      found = true;
++      return { ...row, quantity, quantity_error: '' };
++    });
++    if (!found) return undefined;
++    const summary = allocationSelectionSummary(rows);
++    this.applyPatch({
++      candidate: { ...this.data.candidate, candidates: rows },
++      selectedAllocationCount: summary.selectedCount,
++      allocationTotalText: summary.totalText,
++      clientRequestId: generateClientRequestId(),
++      lastSubmittedPayload: null,
++      submitError: '',
++      photoError: '',
++      candidateNotice: '',
++      successMessage: '',
++    });
++    return undefined;
++  },
++
++  isUploadCurrent(tokens, seq) {
++    return seq === this.uploadSeq
++      && tokens.viewSeq === this.viewSeq
++      && tokens.lineSeq === this.lineSeq
++      && tokens.warehouseId === this.data.warehouseId
++      && tokens.orderId === this.data.detailOrderId
++      && tokens.lineId === this.data.selectedLineId;
++  },
++
++  async onChoosePhoto() {
++    if (this.data.photoButtonDisabled) return undefined;
++    const tokens = {
++      viewSeq: this.viewSeq,
++      lineSeq: this.lineSeq,
++      warehouseId: this.data.warehouseId,
++      orderId: this.data.detailOrderId,
++      lineId: this.data.selectedLineId,
++    };
++    const seq = (this.uploadSeq || 0) + 1;
++    this.uploadSeq = seq;
++    this.applyPatch({
++      uploading: true,
++      uploadError: '',
++      photoError: '',
++      submitError: '',
++      successMessage: '',
++    });
++    let filePath = '';
++    try {
++      const media = await wx.chooseMedia({
++        count: 1,
++        mediaType: ['image'],
++        sourceType: ['camera', 'album'],
++        sizeType: ['original'],
++        camera: 'back',
++      });
++      if (!this.isUploadCurrent(tokens, seq)) return undefined;
++      filePath = cleanText(media?.tempFiles?.[0]?.tempFilePath);
++      if (!filePath) {
++        this.applyPatch({ uploading: false, uploadError: '未选择现场出库照片' });
++        return undefined;
++      }
++      this.applyPatch({ pendingPhotoPath: filePath });
++    } catch (error) {
++      if (!this.isUploadCurrent(tokens, seq)) return undefined;
++      this.applyPatch({
++        uploading: false,
++        ...(isChooseMediaCancel(error)
++          ? {}
++          : { uploadError: '未能取得现场照片，请重试' }),
++      });
++      return undefined;
++    }
++    return this.performPhotoUpload(filePath, tokens, seq);
++  },
++
++  async onRetryUploadPhoto() {
++    if (this.data.retryPhotoDisabled || !cleanText(this.data.pendingPhotoPath)) {
++      return undefined;
++    }
++    const tokens = {
++      viewSeq: this.viewSeq,
++      lineSeq: this.lineSeq,
++      warehouseId: this.data.warehouseId,
++      orderId: this.data.detailOrderId,
++      lineId: this.data.selectedLineId,
++    };
++    const seq = (this.uploadSeq || 0) + 1;
++    this.uploadSeq = seq;
++    this.applyPatch({ uploading: true, uploadError: '', photoError: '', submitError: '' });
++    return this.performPhotoUpload(this.data.pendingPhotoPath, tokens, seq);
++  },
++
++  async performPhotoUpload(filePath, tokens, seq) {
++    try {
++      const payload = await upload({
++        path: buildOutboundLabelPhotoUploadPath(tokens.orderId),
++        filePath,
++        timeout: 45000,
++      });
++      if (!this.isUploadCurrent(tokens, seq)) return undefined;
++      const rawPhoto = payload?.photo || {};
++      const photoId = cleanText(rawPhoto.photo_id);
++      if (!photoId) throw new Error('照片上传结果缺少照片标识');
++      const newPhoto = {
++        ...decorateOutboundPhoto(rawPhoto),
++        photo_id: photoId,
++        preview_path: filePath,
++      };
++      const oldPhotos = Array.isArray(this.data.draftPhotos)
++        ? this.data.draftPhotos
++        : [];
++      const draftPhotos = oldPhotos.some((photo) => photo.photo_id === photoId)
++        ? oldPhotos
++        : [...oldPhotos, newPhoto];
++      this.applyPatch({
++        uploading: false,
++        uploadError: '',
++        pendingPhotoPath: '',
++        draftPhotos,
++        photoError: '',
++        submitError: '',
++        clientRequestId: generateClientRequestId(),
++        lastSubmittedPayload: null,
++      });
++      return undefined;
++    } catch (error) {
++      if (!this.isUploadCurrent(tokens, seq)) return undefined;
++      this.applyPatch({
++        uploading: false,
++        uploadError: describeOutboundError(error, '照片上传失败，请重试'),
++      });
++      return undefined;
++    }
++  },
++
++  onRemoveDraftPhoto(event) {
++    if (this.data.photoRemoveDisabled) return undefined;
++    const photoId = cleanText(event?.currentTarget?.dataset?.id);
++    const oldPhotos = Array.isArray(this.data.draftPhotos)
++      ? this.data.draftPhotos
++      : [];
++    const draftPhotos = oldPhotos.filter((photo) => photo.photo_id !== photoId);
++    if (draftPhotos.length === oldPhotos.length) return undefined;
++    this.applyPatch({
++      draftPhotos,
++      photoError: '',
++      submitError: '',
++      clientRequestId: generateClientRequestId(),
++      lastSubmittedPayload: null,
++    });
++    return undefined;
++  },
++
++  onConfirmOutbound() {
++    if (this.data.submitting || this.data.resyncing) return undefined;
++    if (this.data.submissionLocked) return this.retryUnresolvedConfirmation();
++    if (this.data.confirmDisabled) return undefined;
++    return this.prepareAndSubmitConfirmation();
++  },
++
++  async prepareAndSubmitConfirmation() {
++    const candidate = this.data.candidate;
++    const candidateLine = this.data.candidateLine;
++    if (!this.data.canUse
++      || !this.data.canWrite
++      || !candidate
++      || !candidate.has_stock
++      || !candidateLine
++      || (candidateLine.status !== 'PENDING' && candidateLine.status !== 'PARTIAL')
++      ) return undefined;
++    const photoIds = Array.from(new Set(
++      (Array.isArray(this.data.draftPhotos) ? this.data.draftPhotos : [])
++        .map((photo) => cleanText(photo?.photo_id))
++        .filter(Boolean),
++    ));
++    if (!photoIds.length) {
++      this.applyPatch({
++        photoError: '请至少拍照上传一张本单整张现场出库照片',
++        submitError: '请先拍照上传本单出库原照，再确认出库',
++      });
++      return undefined;
++    }
++    let allocations = [];
++    if (candidate.mode === 'SPEC') {
++      const validation = validateSpecAllocations(
++        candidate.candidates,
++        candidateLine.remaining_quantity,
++      );
++      if (!validation.ok) {
++        const byKey = new Map();
++        for (const error of validation.errors) {
++          if (error.field === 'candidate_quantity' && error.key) {
++            byKey.set(error.key, error.message);
++          }
++        }
++        const rows = candidate.candidates.map((row) => ({
++          ...row,
++          quantity_error: byKey.get(row.key) || '',
++        }));
++        const summary = allocationSelectionSummary(rows);
++        this.applyPatch({
++          candidate: { ...candidate, candidates: rows },
++          selectedAllocationCount: summary.selectedCount,
++          allocationTotalText: summary.totalText,
++          submitError: validation.errors[0]?.message || '请修正本次出库数量',
++        });
++        return undefined;
++      }
++      allocations = validation.allocations;
++    }
++    const key = cleanText(this.data.clientRequestId) || generateClientRequestId();
++    const payload = buildConfirmationPayload({
++      mode: candidate.mode,
++      clientRequestId: key,
++      labelPhotoIds: photoIds,
++      allocations,
++    });
++    return this.sendConfirmationPayload(payload);
++  },
++
++  async sendConfirmationPayload(payload) {
++    const orderId = cleanText(this.data.detailOrderId);
++    const lineId = cleanText(this.data.selectedLineId);
++    if (!orderId || !lineId || !payload?.client_request_id) return undefined;
++    const seq = (this.confirmSeq || 0) + 1;
++    this.confirmSeq = seq;
++    const tokens = {
++      seq,
++      viewSeq: this.viewSeq,
++      lineSeq: this.lineSeq,
++      warehouseId: this.data.warehouseId,
++      orderId,
++      lineId,
++    };
++    this.applyPatch({
++      submitting: true,
++      submitError: '',
++      photoError: '',
++      clientRequestId: payload.client_request_id,
++      lastSubmittedPayload: payload,
++    });
++    try {
++      const data = await request({
++        path: buildOutboundConfirmationPath(orderId, lineId),
++        method: 'POST',
++        data: payload,
++      });
++      if (seq !== this.confirmSeq
++        || tokens.viewSeq !== this.viewSeq
++        || tokens.lineSeq !== this.lineSeq
++        || tokens.warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId
++        || this.data.selectedLineId !== lineId) return undefined;
++      await this.applyConfirmationSuccess(data);
++      return undefined;
++    } catch (error) {
++      if (seq !== this.confirmSeq
++        || tokens.viewSeq !== this.viewSeq
++        || tokens.lineSeq !== this.lineSeq
++        || tokens.warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId
++        || this.data.selectedLineId !== lineId) return undefined;
++      await this.handleConfirmationError(error, payload, tokens);
++      return undefined;
++    }
++  },
++
++  async handleConfirmationError(error, payload, tokens) {
++    const status = errorStatus(error);
++    if (status === 409) {
++      await this.resyncAfterConflict(error, tokens);
++      return;
++    }
++    if (status === 422) {
++      this.applyPatch({
++        submitting: false,
++        submissionLocked: false,
++        resyncing: false,
++        lastSubmittedPayload: null,
++        submitError: describeOutboundError(error, '确认出库失败，请核对本次内容后重试'),
++      });
++      return;
++    }
++    if (isAmbiguousOutboundSubmitError(error)) {
++      this.applyPatch({
++        submitting: false,
++        submissionLocked: true,
++        resyncing: false,
++        clientRequestId: payload.client_request_id,
++        lastSubmittedPayload: payload,
++        submitError: '结果暂不确定：已保留本次请求号和提交内容。请先点击“重试同一确认请求”，或刷新单据确认是否已成功；确认前不能改选、改数量或更换照片。',
++      });
++      return;
++    }
++    this.applyPatch({
++      submitting: false,
++      submissionLocked: false,
++      resyncing: false,
++      lastSubmittedPayload: null,
++      submitError: describeOutboundError(error, '确认出库失败，请稍后重试'),
++    });
++  },
++
++  retryUnresolvedConfirmation() {
++    const payload = this.data.lastSubmittedPayload;
++    if (!this.data.submissionLocked
++      || !payload
++      || cleanText(payload.client_request_id) !== cleanText(this.data.clientRequestId)) {
++      this.applyPatch({
++        submitError: '未找到可重试的原始请求，请刷新单据确认结果后再操作。',
++      });
++      return undefined;
++    }
++    return this.sendConfirmationPayload(payload);
++  },
++
++  async resyncAfterConflict(error, tokens) {
++    const message = describeOutboundConflict(outboundConflictReason(error));
++    const invalidPhotoId = cleanText(outboundErrorData(error).photo_id);
++    const detailSeq = (this.detailSeq || 0) + 1;
++    this.detailSeq = detailSeq;
++    const candidateSeq = (this.candidateSeq || 0) + 1;
++    this.candidateSeq = candidateSeq;
++    this.applyPatch({
++      submitting: false,
++      submissionLocked: false,
++      resyncing: true,
++      candidateLoading: true,
++      candidate: null,
++      candidateLine: null,
++      candidateError: '',
++      candidateNotice: '',
++      submitError: '',
++      uploadError: '',
++      photoError: '',
++      lastSubmittedPayload: null,
++      allocationTotalText: '—',
++      selectedAllocationCount: 0,
++    });
++    const detailResult = await request({
++      path: buildOutboundOrderPath(tokens.orderId),
++    }).then((data) => ({ data })).catch((requestError) => ({ error: requestError }));
++    const candidateResult = await request({
++      path: buildOutboundCandidatesPath(tokens.orderId, tokens.lineId),
++    }).then((data) => ({ data })).catch((requestError) => ({ error: requestError }));
++    if (detailSeq !== this.detailSeq
++      || candidateSeq !== this.candidateSeq
++      || tokens.viewSeq !== this.viewSeq
++      || tokens.lineSeq !== this.lineSeq
++      || tokens.warehouseId !== this.data.warehouseId
++      || this.data.detailOrderId !== tokens.orderId
++      || this.data.selectedLineId !== tokens.lineId) return;
++
++    if (detailResult.error) {
++      this.lineSeq = (this.lineSeq || 0) + 1;
++      this.uploadSeq = (this.uploadSeq || 0) + 1;
++      this.setData({
++        ...emptyInteractionPatch(),
++        detail: null,
++        detailLoading: false,
++        detailError: `${message} 最新单据读取失败，请重试刷新详情。`,
++      });
++      this.refreshDerivedFlags();
++      return;
++    }
++    const detail = decorateOutboundOrder(detailResult.data);
++    const oldPhotos = Array.isArray(this.data.draftPhotos) ? this.data.draftPhotos : [];
++    const remainingPhotos = invalidPhotoId
++      ? oldPhotos.filter((photo) => photo.photo_id !== invalidPhotoId)
++      : oldPhotos;
++    if (candidateResult.error) {
++      this.applyPatch({
++        detail,
++        resyncing: false,
++        candidateLoading: false,
++        candidate: null,
++        candidateLine: null,
++        candidateError: `${message} 最新候选读取失败，请点击“重试候选”。`,
++        draftPhotos: remainingPhotos,
++        clientRequestId: generateClientRequestId(),
++        submitError: message,
++      });
++      return;
++    }
++    const mode = cleanText(candidateResult.data?.mode).toUpperCase();
++    if (!candidateResult.data?.line || (mode !== 'PALLET' && mode !== 'SPEC')) {
++      this.applyPatch({
++        detail,
++        resyncing: false,
++        candidateLoading: false,
++        candidate: null,
++        candidateLine: null,
++        candidateError: `${message} 最新候选响应不完整，请点击“重试候选”。`,
++        draftPhotos: remainingPhotos,
++        clientRequestId: generateClientRequestId(),
++        submitError: message,
++      });
++      return;
++    }
++    const candidate = decorateOutboundCandidate(candidateResult.data);
++    const candidateLine = decorateOutboundLine(candidateResult.data.line);
++    this.applyPatch({
++      detail: detailWithLatestLine(detail, candidateLine),
++      candidate,
++      candidateLine,
++      resyncing: false,
++      candidateLoading: false,
++      candidateError: '',
++      candidateNotice: '',
++      submitError: message,
++      photoError: invalidPhotoId
++        ? '有照片已不可用或已被绑定，已从本次草稿移除，请重新拍照上传。'
++        : '',
++      draftPhotos: remainingPhotos,
++      allocationTotalText: '—',
++      selectedAllocationCount: 0,
++      clientRequestId: generateClientRequestId(),
++      lastSubmittedPayload: null,
++    });
++  },
++
++  async onReconcileUnknownResult() {
++    if (!this.data.submissionLocked
++      || this.data.submitting
++      || this.data.resyncing) return undefined;
++    const orderId = cleanText(this.data.detailOrderId);
++    const lineId = cleanText(this.data.selectedLineId);
++    const key = cleanText(this.data.clientRequestId);
++    if (!orderId || !lineId || !key) return undefined;
++    const seq = (this.reconcileSeq || 0) + 1;
++    this.reconcileSeq = seq;
++    const viewSeq = this.viewSeq;
++    const lineSeq = this.lineSeq;
++    const warehouseId = this.data.warehouseId;
++    this.applyPatch({
++      resyncing: true,
++      submitError: '正在刷新单据，核对本次确认结果…',
++    });
++    try {
++      const payload = await request({ path: buildOutboundOrderPath(orderId) });
++      if (seq !== this.reconcileSeq
++        || viewSeq !== this.viewSeq
++        || lineSeq !== this.lineSeq
++        || warehouseId !== this.data.warehouseId
++        || this.data.detailOrderId !== orderId
++        || this.data.selectedLineId !== lineId) return undefined;
++      const detail = decorateOutboundOrder(payload);
++      const matched = detail.confirmations.some(
++        (confirmation) => cleanText(confirmation.client_request_id) === key,
++      );
++      if (matched) {
++        await this.applyConfirmationSuccess(detail);
++        return undefined;
++      }
++      this.applyPatch({
++        detail,
++        resyncing: false,
++        submitError: '刷新后仍未看到这次确认记录；本次请求号和内容继续保留，请点击“重试同一确认请求”核对结果，确认前不能改选或换照片。',
++      });
++      return undefined;
++    } catch (error) {
++      if (seq !== this.reconcileSeq
++        || viewSeq !== this.viewSeq
++        || lineSeq !== this.lineSeq
++        || warehouseId !== this.data.warehouseId) return undefined;
++      this.applyPatch({
++        resyncing: false,
++        submitError: `刷新结果失败：${describeOutboundError(error, '请稍后重试')}。本次请求号和内容继续保留，请重试同一确认请求。`,
++      });
++      return undefined;
++    }
++  },
++
++  async applyConfirmationSuccess(payload) {
++    const detail = decorateOutboundOrder(payload);
++    this.lineSeq = (this.lineSeq || 0) + 1;
++    this.candidateSeq = (this.candidateSeq || 0) + 1;
++    this.uploadSeq = (this.uploadSeq || 0) + 1;
++    this.confirmSeq = (this.confirmSeq || 0) + 1;
++    this.setData({
++      detail,
++      detailLoading: false,
++      detailError: '',
++      ...emptyInteractionPatch(),
++      successMessage: '出库确认成功，已刷新出库单详情。',
++    });
++    this.refreshDerivedFlags();
++    await this.loadOrders({ reset: true });
++  },
++});
+diff --git a/miniprogram/pages/prewarehouse-outbound/index.json b/miniprogram/pages/prewarehouse-outbound/index.json
+new file mode 100644
+index 0000000..7e9aa8f
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-outbound/index.json
+@@ -0,0 +1,4 @@
++{
++  "navigationBarTitleText": "前置仓出库",
++  "enablePullDownRefresh": true
++}
+diff --git a/miniprogram/pages/prewarehouse-outbound/index.wxml b/miniprogram/pages/prewarehouse-outbound/index.wxml
+new file mode 100644
+index 0000000..88dd852
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-outbound/index.wxml
+@@ -0,0 +1,459 @@
++<view class="page outbound-page">
++  <view class="hero">
++    <view class="chip hero-chip">PREWAREHOUSE · OUTBOUND CONFIRM</view>
++    <view class="hero-title">前置仓出库</view>
++    <view class="hero-meta">按出库单逐行读取候选，现场拍照后确认出库。</view>
++  </view>
++
++  <view wx:if="{{permissionLoading}}" class="empty">
++    正在确认当前账号的查看权限…
++  </view>
++  <view wx:elif="{{accessError}}" class="card no-access">
++    <view class="title">{{accessError}}</view>
++    <view class="subtitle">请从首页“现场作业”进入；仓库、页面权限与写角色以服务端校验为准。</view>
++    <button
++      wx:if="{{permissionRetryable}}"
++      class="button-secondary"
++      bindtap="onRetryPermission"
++    >重新确认权限</button>
++    <button class="button-secondary" bindtap="backToHome">返回首页</button>
++  </view>
++
++  <block wx:elif="{{canUse}}">
++    <block wx:if="{{detailOrderId}}">
++      <view class="detail-toolbar">
++        <button
++          class="button-secondary toolbar-button"
++          disabled="{{navigationDisabled}}"
++          bindtap="closeDetail"
++        >← 返回列表</button>
++      </view>
++
++      <view wx:if="{{detailLoading}}" class="empty">正在读取出库单详情…</view>
++      <view wx:elif="{{detailError}}" class="error-panel">
++        <view class="error-text">{{detailError}}</view>
++        <button
++          class="button-secondary"
++          disabled="{{navigationDisabled}}"
++          bindtap="onDetailRetry"
++        >重新加载详情</button>
++        <button
++          class="button-secondary"
++          disabled="{{navigationDisabled}}"
++          bindtap="closeDetail"
++        >返回列表</button>
++      </view>
++
++      <block wx:elif="{{detail}}">
++        <view wx:if="{{successMessage}}" class="notice success-notice">{{successMessage}}</view>
++
++        <view class="section-title">出库单概况</view>
++        <view class="card summary-card">
++          <view class="detail-row">
++            <view class="label">出库单号</view>
++            <view class="detail-value mono">{{detail.order_id_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">来源单据号</view>
++            <view class="detail-value">{{detail.source_document_no_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">出库状态</view>
++            <view class="detail-value">
++              <text class="status-chip {{detail.status_class}}">{{detail.status_text}}</text>
++            </view>
++          </view>
++          <view class="grid-3 totals-grid">
++            <view class="metric-box">
++              <view class="label">需求合计</view>
++              <view class="metric-value">{{detail.requested_quantity_total_text}}</view>
++            </view>
++            <view class="metric-box">
++              <view class="label">已出合计</view>
++              <view class="metric-value">{{detail.fulfilled_quantity_total_text}}</view>
++            </view>
++            <view class="metric-box">
++              <view class="label">剩余合计</view>
++              <view class="metric-value">{{detail.remaining_quantity_total_text}}</view>
++            </view>
++          </view>
++          <view class="detail-row">
++            <view class="label">创建人</view>
++            <view class="detail-value">{{detail.created_by_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">创建时间</view>
++            <view class="detail-value">{{detail.created_at_text}}</view>
++          </view>
++          <view wx:if="{{!canWrite}}" class="notice read-only-notice">
++            当前账号只读查看，不能上传照片或确认出库。
++          </view>
++        </view>
++
++        <view class="section-title">出库行（{{detail.lines.length}}）</view>
++        <view wx:if="{{!detail.lines.length}}" class="empty">该出库单没有出库行</view>
++        <view
++          wx:for="{{detail.lines}}"
++          wx:key="line_id"
++          class="card line-card {{selectedLineId === item.line_id ? 'line-active' : ''}}"
++        >
++          <view class="row-start">
++            <view class="grow">
++              <view class="line-heading">第 {{item.line_no_text}} 行</view>
++              <view class="line-ship">船号 {{item.ship_no_text}}</view>
++            </view>
++            <text class="status-chip {{item.status_class}}">{{item.status_text}}</text>
++          </view>
++          <view class="line-identity-grid">
++            <view class="identity-box">
++              <view class="label">原托盘号</view>
++              <view class="identity-value">{{item.pallet_no_text}}</view>
++            </view>
++            <view class="identity-box">
++              <view class="label">原物资规格</view>
++              <view class="identity-value">{{item.material_spec_text}}</view>
++            </view>
++          </view>
++          <view class="grid-3 line-metrics">
++            <view class="metric-box">
++              <view class="label">需求</view>
++              <view class="metric-value">{{item.requested_quantity_text}}</view>
++            </view>
++            <view class="metric-box">
++              <view class="label">已出</view>
++              <view class="metric-value">{{item.fulfilled_quantity_text}}</view>
++            </view>
++            <view class="metric-box">
++              <view class="label">剩余</view>
++              <view class="metric-value">{{item.remaining_quantity_text}}</view>
++            </view>
++          </view>
++
++          <button
++            wx:if="{{canWrite && item.status !== 'COMPLETED'}}"
++            class="button-primary line-action"
++            data-id="{{item.line_id}}"
++            disabled="{{navigationDisabled || (selectedLineId === item.line_id && (candidate || candidateError))}}"
++            bindtap="onLineOutboundTap"
++          >{{selectedLineId === item.line_id && candidateLoading ? '正在读取候选…' : '出库'}}</button>
++
++          <block wx:if="{{selectedLineId === item.line_id}}">
++            <view wx:if="{{candidateLoading}}" class="candidate-panel candidate-loading">
++              正在读取最新候选…
++            </view>
++            <view wx:elif="{{candidateError}}" class="candidate-panel candidate-error-panel">
++              <view class="error-text">{{candidateError}}</view>
++              <button
++                class="button-secondary"
++                disabled="{{candidateRetryDisabled}}"
++                bindtap="onRetryCandidate"
++              >重试读取候选</button>
++            </view>
++
++            <view wx:elif="{{candidate}}" class="candidate-panel">
++              <view class="row-start candidate-heading">
++                <view class="grow">
++                  <view class="candidate-title">{{candidate.mode_text}}候选</view>
++                  <view class="subtitle">船号 {{candidateLine.ship_no_text}} · 本行需求剩余 {{candidateLine.remaining_quantity_text}}</view>
++                </view>
++                <text class="chip">{{candidate.mode === 'PALLET' ? '整托出库' : '按规格出库'}}</text>
++              </view>
++
++              <block wx:if="{{candidate.mode === 'PALLET'}}">
++                <view class="notice pallet-note">
++                  确认会把本托所有规格的剩余全部出完，不能只取一部分。
++                </view>
++                <view class="candidate-summary">
++                  <view class="candidate-summary-item">
++                    <view class="label">托盘号</view>
++                    <view class="identity-value">{{candidate.pallet_no_text}}</view>
++                  </view>
++                  <view class="candidate-summary-item">
++                    <view class="label">可出合计</view>
++                    <view class="identity-value emphasize">{{candidate.available_quantity_text}}</view>
++                  </view>
++                </view>
++                <view wx:if="{{!candidate.has_stock}}" class="notice exhausted-note">
++                  该托盘当前已无剩余可出数量，不能确认。
++                </view>
++                <view class="candidate-list-title">全部规格（{{candidate.specifications.length}}）</view>
++                <view
++                  wx:for="{{candidate.specifications}}"
++                  wx:key="key"
++                  class="spec-row"
++                >
++                  <view class="row-start">
++                    <view class="grow spec-name">规格 {{item.material_spec_text}}</view>
++                    <view class="ratio-value">剩余/实收 {{item.ratio_text}}</view>
++                  </view>
++                  <view class="grid-3 spec-numbers">
++                    <view>实收 {{item.actual_quantity_text}}</view>
++                    <view>已出 {{item.outbound_quantity_text}}</view>
++                    <view>剩余 {{item.remaining_quantity_text}}</view>
++                  </view>
++                  <view class="subtitle">库存状态：{{item.stock_status_text}}</view>
++                </view>
++              </block>
++
++              <block wx:elif="{{candidate.mode === 'SPEC'}}">
++                <view class="subtitle spec-note">
++                  只能从以下后端候选中人工勾选并逐项填写本次数量，默认不勾选，可只出部分。合计不能超过本行需求剩余，每项不能超过该候选剩余。
++                </view>
++                <view wx:if="{{!candidate.candidates.length}}" class="empty candidate-empty">
++                  当前没有可用库存候选
++                </view>
++                <block wx:else>
++                  <view class="candidate-list-title">候选对象（{{candidate.candidates.length}}）</view>
++                  <view
++                    wx:for="{{candidate.candidates}}"
++                    wx:key="key"
++                    class="spec-candidate {{item.selected ? 'candidate-selected' : ''}}"
++                  >
++                    <view class="candidate-check-row">
++                      <checkbox-group
++                        class="candidate-check"
++                        data-key="{{item.key}}"
++                        bindchange="onCandidateSelectionChange"
++                      >
++                        <label class="candidate-check-label">
++                          <checkbox
++                            value="selected"
++                            checked="{{item.selected}}"
++                            disabled="{{editDisabled}}"
++                          />
++                          <text class="candidate-check-text">{{item.selected ? '已勾选' : '勾选此项'}}</text>
++                        </label>
++                      </checkbox-group>
++                      <text class="candidate-type">{{item.object_type_text}}</text>
++                    </view>
++                    <view class="candidate-object">
++                      <view class="label">{{item.object_identity_label}}</view>
++                      <view class="identity-value">{{item.object_identity_text}}</view>
++                    </view>
++                    <view class="candidate-spec-line">
++                      <view class="label">物资规格</view>
++                      <view>{{item.material_spec_text}}</view>
++                    </view>
++                    <view class="spec-candidate-metrics">
++                      <view>实收 {{item.actual_quantity_text}}</view>
++                      <view>已出 {{item.outbound_quantity_text}}</view>
++                      <view>剩余 {{item.remaining_quantity_text}}</view>
++                      <view class="ratio-value">剩余/实收 {{item.ratio_text}}</view>
++                    </view>
++                    <view wx:if="{{item.selected}}" class="quantity-field">
++                      <view class="label">本次出库数量</view>
++                      <input
++                        class="input quantity-input"
++                        type="digit"
++                        placeholder="请输入本次数量，最多 4 位小数"
++                        value="{{item.quantity}}"
++                        disabled="{{editDisabled}}"
++                        data-key="{{item.key}}"
++                        bindinput="onAllocationQuantityInput"
++                      />
++                      <view wx:if="{{item.quantity_error}}" class="error-text quantity-error">{{item.quantity_error}}</view>
++                    </view>
++                    <view wx:else class="subtitle candidate-unselected">未勾选，不参与本次出库</view>
++                  </view>
++                  <view class="allocation-summary">
++                    <view>已选 {{selectedAllocationCount}} 项</view>
++                    <view>本次合计 {{allocationTotalText}} / 本行需求剩余 {{candidateLine.remaining_quantity_text}}</view>
++                  </view>
++                </block>
++              </block>
++
++              <view class="photo-section">
++                <view class="candidate-list-title">出库原照（至少 1 张）</view>
++                <view class="subtitle photo-note">
++                  拍摄或选择整张现场原照，无码也可上传；不扫码、不做 OCR 自动判断，照片只显示本次缩略图或文件名。
++                </view>
++                <view class="photo-grid">
++                  <view
++                    wx:for="{{draftPhotos}}"
++                    wx:key="photo_id"
++                    class="photo-item"
++                  >
++                    <image class="photo-preview" src="{{item.preview_path}}" mode="aspectFill" />
++                    <view class="photo-name">{{item.file_name}}</view>
++                    <button
++                      class="photo-remove-button"
++                      size="mini"
++                      disabled="{{photoRemoveDisabled}}"
++                      data-id="{{item.photo_id}}"
++                      bindtap="onRemoveDraftPhoto"
++                    >移除</button>
++                  </view>
++                </view>
++                <view wx:if="{{pendingPhotoPath}}" class="pending-photo">
++                  <image class="photo-preview" src="{{pendingPhotoPath}}" mode="aspectFill" />
++                  <view class="grow">
++                    <view class="label">这张照片尚未上传成功</view>
++                    <view class="subtitle">本地预览已保留，可重试上传，不会自动重复提交。</view>
++                  </view>
++                </view>
++                <view wx:if="{{uploadError}}" class="error-panel upload-error">
++                  <view class="error-text">{{uploadError}}</view>
++                  <button
++                    wx:if="{{pendingPhotoPath}}"
++                    class="button-secondary"
++                    disabled="{{retryPhotoDisabled}}"
++                    bindtap="onRetryUploadPhoto"
++                  >重试上传这张照片</button>
++                </view>
++                <button
++                  class="button-secondary choose-photo-button"
++                  loading="{{uploading}}"
++                  disabled="{{photoButtonDisabled}}"
++                  bindtap="onChoosePhoto"
++                >{{uploading ? '正在上传现场照片…' : '拍照或选择现场原照'}}</button>
++                <view wx:if="{{photoError}}" class="error-text field-error">{{photoError}}</view>
++              </view>
++
++              <view wx:if="{{submitError}}" class="error-panel submit-error">
++                <view class="error-text">{{submitError}}</view>
++              </view>
++
++              <button
++                class="button-primary confirm-button"
++                loading="{{submitting}}"
++                disabled="{{confirmDisabled}}"
++                bindtap="onConfirmOutbound"
++              >{{submissionLocked ? (submitting ? '正在重试同一确认请求…' : '重试同一确认请求') : (submitting ? '正在确认出库…' : '确认出库')}}</button>
++              <button
++                wx:if="{{submissionLocked}}"
++                class="button-secondary reconcile-button"
++                disabled="{{reconcileDisabled}}"
++                bindtap="onReconcileUnknownResult"
++              >{{resyncing ? '正在刷新单据…' : '刷新单据确认结果'}}</button>
++              <view wx:if="{{submissionLocked}}" class="subtitle locked-note">
++                结果未确认前已锁定本次选择、数量和照片；只能重试同一请求或刷新单据，不会自动换请求号重复提交。
++              </view>
++            </view>
++          </block>
++        </view>
++
++        <view class="section-title">确认记录（{{detail.confirmations.length}}）</view>
++        <view wx:if="{{!detail.confirmations.length}}" class="empty">暂无确认记录</view>
++        <view
++          wx:for="{{detail.confirmations}}"
++          wx:key="record_id"
++          class="card confirmation-card"
++        >
++          <view class="row-start">
++            <view class="grow confirmation-id">记录 {{item.record_id}}</view>
++            <text class="chip">{{item.mode_text}}</text>
++          </view>
++          <view class="confirmation-meta">操作人 {{item.created_by_text}} · {{item.created_at_text}}</view>
++          <view class="confirmation-section-title">对象×规格分配</view>
++          <view wx:if="{{!item.allocations.length}}" class="subtitle">该次确认没有分配明细</view>
++          <view
++            wx:for="{{item.allocations}}"
++            wx:for-item="allocation"
++            wx:key="allocation_id"
++            class="allocation-row"
++          >
++            <view class="allocation-object">{{allocation.object_type_text}} · {{allocation.object_identity_label}} {{allocation.object_identity_text}}</view>
++            <view class="allocation-meta">规格 {{allocation.material_spec_text}} · 出库数量 {{allocation.quantity_text}}</view>
++          </view>
++          <view class="confirmation-photo-line">本次照片：{{item.photo_names_text}}</view>
++        </view>
++      </block>
++    </block>
++
++    <block wx:else>
++      <view class="section-title list-heading">
++        <text class="grow">出库单</text>
++        <text class="list-total">共 {{total}} 张</text>
++      </view>
++      <view class="card filter-card">
++        <view class="row">
++          <view class="grow">
++            <view class="label">按出库状态筛选</view>
++            <picker
++              mode="selector"
++              range="{{statusOptions}}"
++              range-key="label"
++              value="{{statusIndex}}"
++              disabled="{{filterDisabled}}"
++              bindchange="onStatusChange"
++            >
++              <view class="picker-value">{{statusFilterLabel}} <text class="muted">›</text></view>
++            </picker>
++          </view>
++          <button
++            class="button-secondary refresh-button"
++            disabled="{{refreshDisabled}}"
++            bindtap="onRetryOrders"
++          >刷新</button>
++        </view>
++      </view>
++
++      <view wx:if="{{listLoading}}" class="empty">正在加载出库单…</view>
++      <view wx:elif="{{listError}}" class="error-panel">
++        <view class="error-text">{{listError}}</view>
++        <button class="button-secondary" bindtap="onRetryOrders">重试</button>
++      </view>
++      <view wx:elif="{{!orders.length}}" class="empty">
++        {{statusFilter ? '当前筛选下没有出库单' : '当前仓库暂无出库单'}}
++      </view>
++      <block wx:else>
++        <view
++          wx:for="{{orders}}"
++          wx:key="order_id"
++          class="card order-card"
++          data-id="{{item.order_id}}"
++          bindtap="onOrderTap"
++        >
++          <view class="row-start">
++            <view class="grow">
++              <view class="label">出库单号</view>
++              <view class="order-id mono">{{item.order_id_text}}</view>
++            </view>
++            <text class="status-chip {{item.status_class}}">{{item.status_text}}</text>
++          </view>
++          <view class="order-source">来源单据号 {{item.source_document_no_text}}</view>
++          <view class="grid-3 totals-grid">
++            <view class="metric-box">
++              <view class="label">需求</view>
++              <view class="metric-value">{{item.requested_quantity_total_text}}</view>
++            </view>
++            <view class="metric-box">
++              <view class="label">已出</view>
++              <view class="metric-value">{{item.fulfilled_quantity_total_text}}</view>
++            </view>
++            <view class="metric-box">
++              <view class="label">剩余</view>
++              <view class="metric-value">{{item.remaining_quantity_total_text}}</view>
++            </view>
++          </view>
++          <view class="order-lines-title">行摘要（{{item.lines.length}}）</view>
++          <view wx:if="{{!item.lines.length}}" class="subtitle">无出库行</view>
++          <view
++            wx:for="{{item.lines}}"
++            wx:for-item="line"
++            wx:key="line_id"
++            class="order-line-summary"
++          >
++            <view class="order-line-head">第 {{line.line_no_text}} 行 · 船号 {{line.ship_no_text}} · {{line.status_text}}</view>
++            <view class="subtitle">托盘 {{line.pallet_no_text}} · 规格 {{line.material_spec_text}}</view>
++            <view class="subtitle">需求 {{line.requested_quantity_text}} / 已出 {{line.fulfilled_quantity_text}} / 剩余 {{line.remaining_quantity_text}}</view>
++          </view>
++          <view class="card-link">查看详情与确认 →</view>
++        </view>
++
++        <view wx:if="{{listLoadingMore}}" class="empty">正在加载更多…</view>
++        <view wx:elif="{{listMoreError}}" class="error-panel">
++          <view class="error-text">{{listMoreError}}</view>
++          <button class="button-secondary" bindtap="onRetryLoadMore">重试加载更多</button>
++        </view>
++        <button
++          wx:elif="{{hasMore}}"
++          class="button-secondary load-more-button"
++          disabled="{{filterDisabled}}"
++          bindtap="onLoadMore"
++        >加载更多</button>
++        <view wx:else class="empty list-end">已显示全部出库单</view>
++      </block>
++    </block>
++  </block>
++</view>
+diff --git a/miniprogram/pages/prewarehouse-outbound/index.wxss b/miniprogram/pages/prewarehouse-outbound/index.wxss
+new file mode 100644
+index 0000000..f5bef5c
+--- /dev/null
++++ b/miniprogram/pages/prewarehouse-outbound/index.wxss
+@@ -0,0 +1,567 @@
++.outbound-page {
++  padding-bottom: 72rpx;
++}
++
++.hero-chip {
++  color: #dcecf7;
++  background: rgba(255, 255, 255, 0.12);
++}
++
++.no-access {
++  margin-top: 24rpx;
++}
++
++.detail-toolbar {
++  margin: 24rpx 0 12rpx;
++}
++
++.toolbar-button {
++  width: auto;
++  min-height: 68rpx;
++  margin: 0;
++  padding: 0 26rpx;
++  font-size: 26rpx;
++  line-height: 68rpx;
++}
++
++.summary-card,
++.line-card,
++.confirmation-card,
++.filter-card,
++.order-card {
++  word-break: break-word;
++}
++
++.detail-row {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 24rpx;
++  padding: 14rpx 0;
++  border-bottom: 1rpx solid #eef2f5;
++}
++
++.detail-row:last-child {
++  border-bottom: 0;
++}
++
++.detail-row .label {
++  flex: 0 0 150rpx;
++}
++
++.detail-value {
++  flex: 1;
++  min-width: 0;
++  text-align: right;
++  line-height: 1.5;
++}
++
++.mono {
++  font-family: Consolas, Menlo, monospace;
++  font-size: 23rpx;
++  letter-spacing: 0;
++}
++
++.status-chip {
++  display: inline-flex;
++  align-items: center;
++  min-height: 42rpx;
++  padding: 4rpx 16rpx;
++  border-radius: 999rpx;
++  font-size: 22rpx;
++  font-weight: 600;
++  white-space: nowrap;
++}
++
++.status-pending {
++  color: #6c4d0d;
++  background: #fff1cc;
++}
++
++.status-partial {
++  color: #165384;
++  background: #e2f0fb;
++}
++
++.status-completed {
++  color: #17613a;
++  background: #e4f4ea;
++}
++
++.totals-grid {
++  margin: 20rpx 0 12rpx;
++}
++
++.metric-box {
++  padding: 16rpx 12rpx;
++  border-radius: 14rpx;
++  background: #f6f9fb;
++}
++
++.metric-value {
++  margin-top: 6rpx;
++  color: #17324d;
++  font-size: 31rpx;
++  font-weight: 700;
++}
++
++.read-only-notice {
++  margin-bottom: 0;
++}
++
++.line-active {
++  border-color: #2f6f9f;
++  box-shadow: 0 8rpx 24rpx rgba(47, 111, 159, 0.12);
++}
++
++.line-heading {
++  font-size: 32rpx;
++  font-weight: 700;
++}
++
++.line-ship {
++  margin-top: 6rpx;
++  color: #3c5368;
++  font-size: 26rpx;
++  font-weight: 600;
++}
++
++.line-identity-grid,
++.candidate-summary {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 14rpx;
++  margin-top: 20rpx;
++}
++
++.identity-box,
++.candidate-summary-item {
++  min-width: 0;
++  padding: 16rpx;
++  border-radius: 14rpx;
++  background: #f6f9fb;
++}
++
++.identity-value {
++  margin-top: 6rpx;
++  font-weight: 600;
++  line-height: 1.5;
++  word-break: break-word;
++}
++
++.emphasize {
++  color: #17324d;
++  font-size: 34rpx;
++}
++
++.line-metrics {
++  margin-top: 14rpx;
++}
++
++.line-action {
++  margin-top: 22rpx;
++}
++
++.candidate-panel {
++  margin-top: 24rpx;
++  padding-top: 24rpx;
++  border-top: 1rpx solid #dbe6ee;
++}
++
++.candidate-loading {
++  color: #60768a;
++  text-align: center;
++  padding-bottom: 12rpx;
++}
++
++.candidate-title {
++  color: #17324d;
++  font-size: 31rpx;
++  font-weight: 700;
++}
++
++.candidate-heading {
++  align-items: flex-start;
++}
++
++.pallet-note,
++.exhausted-note {
++  margin: 18rpx 0;
++}
++
++.exhausted-note {
++  color: #8a2525;
++  background: #fde9e9;
++}
++
++.candidate-list-title {
++  margin-top: 24rpx;
++  color: #294258;
++  font-size: 26rpx;
++  font-weight: 700;
++}
++
++.spec-row {
++  margin-top: 14rpx;
++  padding: 18rpx;
++  border: 1rpx solid #e1e9ef;
++  border-radius: 14rpx;
++  background: #fbfdfe;
++}
++
++.spec-name {
++  font-weight: 600;
++}
++
++.ratio-value {
++  color: #1f5d89;
++  font-size: 24rpx;
++  font-weight: 600;
++  white-space: nowrap;
++}
++
++.spec-numbers {
++  margin: 12rpx 0 8rpx;
++  color: #4e6375;
++  font-size: 24rpx;
++}
++
++.spec-note {
++  margin-top: 14rpx;
++}
++
++.candidate-empty {
++  padding: 38rpx 12rpx 20rpx;
++}
++
++.spec-candidate {
++  margin-top: 16rpx;
++  padding: 20rpx;
++  border: 1rpx solid #dce6ed;
++  border-radius: 16rpx;
++  background: #fbfdfe;
++}
++
++.candidate-selected {
++  border-color: #2f6f9f;
++  background: #f2f8fc;
++}
++
++.candidate-check-row {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 16rpx;
++}
++
++.candidate-check-label {
++  display: flex;
++  align-items: center;
++  gap: 10rpx;
++}
++
++.candidate-check-text {
++  color: #1f5d89;
++  font-size: 25rpx;
++  font-weight: 600;
++}
++
++.candidate-type {
++  color: #61788b;
++  font-size: 23rpx;
++}
++
++.candidate-object,
++.candidate-spec-line {
++  margin-top: 14rpx;
++}
++
++.candidate-spec-line {
++  color: #2d4355;
++  line-height: 1.55;
++}
++
++.spec-candidate-metrics {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8rpx 22rpx;
++  margin-top: 12rpx;
++  color: #4e6375;
++  font-size: 24rpx;
++}
++
++.quantity-field {
++  margin-top: 16rpx;
++}
++
++.quantity-input {
++  margin-top: 8rpx;
++}
++
++.quantity-error,
++.field-error {
++  margin-top: 8rpx;
++}
++
++.candidate-unselected {
++  margin-top: 14rpx;
++}
++
++.allocation-summary {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 14rpx;
++  margin-top: 18rpx;
++  padding: 18rpx;
++  border-radius: 14rpx;
++  color: #17324d;
++  background: #eaf3f8;
++  font-size: 24rpx;
++  font-weight: 600;
++}
++
++.photo-section {
++  margin-top: 28rpx;
++  padding-top: 22rpx;
++  border-top: 1rpx dashed #cfdae3;
++}
++
++.photo-note {
++  margin-top: 10rpx;
++}
++
++.photo-grid {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 16rpx;
++  margin-top: 16rpx;
++}
++
++.photo-item {
++  width: 202rpx;
++  padding: 10rpx;
++  border: 1rpx solid #dce6ed;
++  border-radius: 14rpx;
++  background: #fbfdfe;
++}
++
++.photo-preview {
++  display: block;
++  width: 100%;
++  height: 160rpx;
++  border-radius: 10rpx;
++  background: #e7edf1;
++}
++
++.photo-name {
++  margin-top: 8rpx;
++  overflow: hidden;
++  color: #42596d;
++  font-size: 21rpx;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.photo-remove-button {
++  width: 100%;
++  min-height: 50rpx;
++  margin-top: 8rpx;
++  padding: 0;
++  color: #8a2525;
++  background: #fde9e9;
++  font-size: 22rpx;
++  line-height: 50rpx;
++}
++
++.photo-remove-button::after {
++  border: 0;
++}
++
++.pending-photo {
++  display: flex;
++  align-items: center;
++  gap: 16rpx;
++  margin-top: 16rpx;
++  padding: 14rpx;
++  border: 1rpx dashed #d39a3c;
++  border-radius: 14rpx;
++  background: #fff7e7;
++}
++
++.pending-photo .photo-preview {
++  flex: 0 0 150rpx;
++  width: 150rpx;
++  height: 120rpx;
++}
++
++.upload-error {
++  margin: 16rpx 0 0;
++}
++
++.choose-photo-button {
++  margin-top: 16rpx;
++}
++
++.submit-error {
++  margin: 20rpx 0 0;
++}
++
++.confirm-button {
++  margin-top: 22rpx;
++}
++
++.reconcile-button {
++  margin-top: 14rpx;
++}
++
++.locked-note {
++  margin-top: 12rpx;
++}
++
++.confirmation-card {
++  border-left: 6rpx solid #6e96b4;
++}
++
++.confirmation-id {
++  font-family: Consolas, Menlo, monospace;
++  font-size: 23rpx;
++  word-break: break-all;
++}
++
++.confirmation-meta {
++  margin-top: 12rpx;
++  color: #5e7386;
++  font-size: 24rpx;
++}
++
++.confirmation-section-title {
++  margin-top: 22rpx;
++  color: #294258;
++  font-size: 25rpx;
++  font-weight: 700;
++}
++
++.allocation-row {
++  margin-top: 12rpx;
++  padding: 16rpx;
++  border-radius: 12rpx;
++  background: #f6f9fb;
++}
++
++.allocation-object {
++  font-weight: 600;
++  line-height: 1.5;
++}
++
++.allocation-meta,
++.confirmation-photo-line {
++  margin-top: 8rpx;
++  color: #4e6375;
++  font-size: 24rpx;
++  line-height: 1.55;
++  word-break: break-word;
++}
++
++.confirmation-photo-line {
++  margin-top: 18rpx;
++  padding-top: 14rpx;
++  border-top: 1rpx solid #e8edf1;
++}
++
++.list-heading {
++  display: flex;
++  align-items: baseline;
++  justify-content: space-between;
++}
++
++.list-total {
++  color: #6f8293;
++  font-size: 24rpx;
++  font-weight: 400;
++}
++
++.filter-card {
++  padding-top: 20rpx;
++  padding-bottom: 20rpx;
++}
++
++.picker-value {
++  margin-top: 8rpx;
++  font-size: 28rpx;
++  font-weight: 600;
++}
++
++.refresh-button {
++  width: auto;
++  min-height: 70rpx;
++  margin: 16rpx 0 0;
++  padding: 0 28rpx;
++  font-size: 25rpx;
++  line-height: 70rpx;
++}
++
++.order-card {
++  position: relative;
++  padding-bottom: 22rpx;
++}
++
++.order-id {
++  margin-top: 6rpx;
++  line-height: 1.5;
++}
++
++.order-source {
++  margin-top: 14rpx;
++  color: #53697b;
++  font-size: 25rpx;
++  line-height: 1.55;
++}
++
++.order-lines-title {
++  margin-top: 22rpx;
++  color: #294258;
++  font-size: 25rpx;
++  font-weight: 700;
++}
++
++.order-line-summary {
++  margin-top: 12rpx;
++  padding: 14rpx 16rpx;
++  border-radius: 12rpx;
++  background: #f6f9fb;
++}
++
++.order-line-head {
++  margin-bottom: 6rpx;
++  color: #2d4355;
++  font-size: 25rpx;
++  font-weight: 600;
++}
++
++.card-link {
++  margin-top: 18rpx;
++  color: #1f5d89;
++  font-size: 25rpx;
++  font-weight: 600;
++  text-align: right;
++}
++
++.load-more-button {
++  margin-top: 8rpx;
++}
++
++.list-end {
++  padding-top: 26rpx;
++  padding-bottom: 18rpx;
++  font-size: 23rpx;
++}
++
++.success-notice {
++  color: #17613a;
++  background: #e4f4ea;
++}
++
++button[disabled] {
++  opacity: 0.72;
++}
+diff --git a/miniprogram/tests/home.test.js b/miniprogram/tests/home.test.js
+index c044001..e156548 100644
+--- a/miniprogram/tests/home.test.js
++++ b/miniprogram/tests/home.test.js
+@@ -42 +42 @@ function loadHome(session, requestHandler) {
+-test('legacy allowed_functions cannot open retired entries or create the two new cards', () => {
++test('legacy allowed_functions cannot open retired entries or create the new work cards', () => {
+@@ -53,0 +54 @@ test('legacy allowed_functions cannot open retired entries or create the two new
++    assert.equal(page.data.canPrewarehouseOutbound, false, role);
+@@ -71,0 +73 @@ test('legacy allowed_functions cannot open retired entries or create the two new
++  assert.equal(missingPages.data.canPrewarehouseOutbound, false);
+@@ -111 +113 @@ test('only inbound page access, warehouse and count role reveal the new work car
+-test('the home has only the count and stock work cards and no retired branches or copy', () => {
++test('the home has count, stock and outbound work cards and no retired branches or copy', () => {
+@@ -119 +121,5 @@ test('the home has only the count and stock work cards and no retired branches o
+-  assert.deepEqual(actionCards, ['openPrewarehouseCount', 'openPrewarehouseStock']);
++  assert.deepEqual(actionCards, [
++    'openPrewarehouseCount',
++    'openPrewarehouseStock',
++    'openPrewarehouseOutbound',
++  ]);
+@@ -124,0 +131 @@ test('the home has only the count and stock work cards and no retired branches o
++    'bindtap="openPrewarehouseOutbound"',
+@@ -131,0 +139,3 @@ test('the home has only the count and stock work cards and no retired branches o
++    '前置仓出库',
++    'PREWAREHOUSE · OUTBOUND CONFIRM',
++    'canPrewarehouseOutbound',
+diff --git a/miniprogram/tests/prewarehouse-outbound.test.js b/miniprogram/tests/prewarehouse-outbound.test.js
+new file mode 100644
+index 0000000..403ac56
+--- /dev/null
++++ b/miniprogram/tests/prewarehouse-outbound.test.js
+@@ -0,0 +1,1370 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const {
++  allocationSelectionSummary,
++  buildConfirmationPayload,
++  buildOutboundCandidatesPath,
++  buildOutboundConfirmationPath,
++  buildOutboundLabelPhotoUploadPath,
++  buildOutboundOrderPath,
++  buildOutboundOrdersPath,
++  canWritePrewarehouseOutbound,
++  decorateOutboundCandidate,
++  decorateOutboundOrder,
++  describeOutboundConflict,
++  generateClientRequestId,
++  hasPrewarehouseOutboundAccess,
++  isValidQuantity,
++  quantityToUnits,
++  validateSpecAllocations,
++} = require('../utils/prewarehouse-outbound');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const ORDERS_PATH = '/shipyard/prewarehouse/outbound-orders';
++const ORDER_ID = 'order-outbound-1';
++const L_PALLET = 'line-pallet-1';
++const L_SPEC = 'line-spec-2';
++const L_DONE = 'line-done-3';
++const SESSION_WRITE = {
++  warehouseId: 11,
++  user: {
++    role: 'OUTBOUND',
++    allowed_pages: ['dashboard', 'shipyard-outbound'],
++  },
++};
++const SESSION_VIEWER = {
++  warehouseId: 11,
++  user: {
++    role: 'VIEWER',
++    allowed_pages: ['shipyard-outbound'],
++  },
++};
++
++const clone = (value) => JSON.parse(JSON.stringify(value));
++const urlOf = (options) => new URL(`http://localhost${options.path}`);
++const eventOf = (id) => ({ currentTarget: { dataset: { id } } });
++const keyEvent = (key) => ({ currentTarget: { dataset: { key } } });
++
++function makeLine(lineId, overrides = {}) {
++  return {
++    line_id: lineId,
++    order_id: ORDER_ID,
++    line_no: 1,
++    ship_no: 'H-172',
++    pallet_no: null,
++    material_spec: '规格甲',
++    requested_quantity: '6.0000',
++    fulfilled_quantity: '1.0000',
++    remaining_quantity: '5.0000',
++    status: 'PARTIAL',
++    confirmations: [],
++    allocations: [],
++    ...overrides,
++  };
++}
++
++const LINE_PALLET = makeLine(L_PALLET, {
++  line_no: 1,
++  pallet_no: 'P-172',
++  material_spec: null,
++  requested_quantity: '10.0000',
++  fulfilled_quantity: '2.0000',
++  remaining_quantity: '8.0000',
++});
++const LINE_SPEC = makeLine(L_SPEC, {
++  line_no: 2,
++  ship_no: 'H-SPEC',
++  material_spec: '规格乙',
++});
++const LINE_DONE = makeLine(L_DONE, {
++  line_no: 3,
++  ship_no: 'H-DONE',
++  pallet_no: 'P-DONE',
++  requested_quantity: '5.0000',
++  fulfilled_quantity: '5.0000',
++  remaining_quantity: '0.0000',
++  status: 'COMPLETED',
++});
++
++const HISTORY_CONFIRMATION = {
++  record_id: 'record-old-1',
++  order_id: ORDER_ID,
++  line_id: L_SPEC,
++  mode: 'SPEC',
++  client_request_id: 'old-client-key',
++  created_by: 'outbound-old',
++  created_at: '2026-12-27T03:00:00Z',
++  allocations: [
++    {
++      allocation_id: 'alloc-old-1',
++      record_id: 'record-old-1',
++      object_type: 'DRAWING',
++      object_id: 'obj-old-drawing',
++      ship_no: 'H-SPEC',
++      pallet_no: null,
++      drawing_no: 'DWG-172',
++      item_name: null,
++      delivery_note_no: 'DN-172',
++      material_spec: '规格乙',
++      quantity: '1.0000',
++    },
++  ],
++  photos: [{
++    photo_id: 'photo-old-1',
++    file_name: '旧确认现场.jpg',
++    created_at: '2026-12-27T03:00:00Z',
++    uploaded_by: 'outbound-old',
++  }],
++};
++
++function makeDetail(overrides = {}) {
++  return {
++    order_id: ORDER_ID,
++    warehouse_id: 11,
++    source_document_no: 'SRC-172',
++    status: 'PARTIAL',
++    requested_quantity_total: '21.0000',
++    fulfilled_quantity_total: '8.0000',
++    remaining_quantity_total: '13.0000',
++    created_by: 'manager-172',
++    created_at: '2026-12-27T02:00:00Z',
++    lines: [clone(LINE_PALLET), clone(LINE_SPEC), clone(LINE_DONE)],
++    confirmations: [clone(HISTORY_CONFIRMATION)],
++    allocations: clone(HISTORY_CONFIRMATION.allocations),
++    photos: clone(HISTORY_CONFIRMATION.photos),
++    ...overrides,
++  };
++}
++
++function makePalletCandidate(overrides = {}) {
++  return {
++    order_id: ORDER_ID,
++    line_id: L_PALLET,
++    mode: 'PALLET',
++    object_id: 'object-pallet-1',
++    object_type: 'PALLET',
++    ship_no: 'H-172',
++    pallet_no: 'P-172',
++    specifications: [
++      {
++        material_spec: '规格甲',
++        actual_quantity: '7.0000',
++        outbound_quantity: '2.0000',
++        remaining_quantity: '5.0000',
++        stock_status: 'PARTIAL_OUT',
++      },
++      {
++        material_spec: null,
++        actual_quantity: '3.0000',
++        outbound_quantity: '3.0000',
++        remaining_quantity: '0.0000',
++        stock_status: 'OUTBOUND',
++      },
++      {
++        material_spec: '规格丁',
++        actual_quantity: '4.0000',
++        outbound_quantity: '2.0000',
++        remaining_quantity: '2.0000',
++        stock_status: 'PARTIAL_OUT',
++      },
++    ],
++    // 7 is the whole pallet's remaining total, not one bucket's balance.
++    available_quantity: '7.0000',
++    line: clone(LINE_PALLET),
++    ...overrides,
++  };
++}
++
++function specRawCandidate(objectId, type, identity, actual, outbound, remaining) {
++  return {
++    object_id: objectId,
++    object_type: type,
++    ship_no: 'H-SPEC',
++    pallet_no: type === 'PALLET' ? identity : null,
++    drawing_no: type === 'DRAWING' ? identity : null,
++    item_name: type === 'MANUAL' ? identity : null,
++    material_spec: '规格乙',
++    actual_quantity: actual,
++    outbound_quantity: outbound,
++    remaining_quantity: remaining,
++  };
++}
++
++function makeSpecCandidate(overrides = {}) {
++  return {
++    order_id: ORDER_ID,
++    line_id: L_SPEC,
++    mode: 'SPEC',
++    candidates: [
++      specRawCandidate('obj-pallet-c', 'PALLET', 'P-CAND', '7.0000', '2.0000', '5.0000'),
++      specRawCandidate('obj-drawing-c', 'DRAWING', 'DWG-CAND', '6.0000', '2.0000', '4.0000'),
++      specRawCandidate('obj-manual-c', 'MANUAL', '手工候选', '3.0000', '0.0000', '3.0000'),
++    ],
++    line: clone(LINE_SPEC),
++    ...overrides,
++  };
++}
++
++function httpError(status, data) {
++  const error = new Error(data.message || `HTTP ${status}`);
++  error.statusCode = status;
++  error.code = data.error || '';
++  error.response = { statusCode: status, data };
++  return error;
++}
++
++function networkError() {
++  const error = new Error('网络连接失败');
++  error.statusCode = 0;
++  error.networkError = true;
++  return error;
++}
++
++function defaultConfirmResponse(state, options) {
++  const body = options.data;
++  const lineId = urlOf(options).pathname.split('/lines/')[1].split('/')[0];
++  const detail = clone(state.detail);
++  const line = detail.lines.find((item) => item.line_id === lineId);
++  const allocations = body.mode === 'PALLET'
++    ? state.pallet.specifications
++      .filter((spec) => Number(spec.remaining_quantity) > 0)
++      .map((spec, index) => ({
++        allocation_id: `alloc-new-pallet-${index}`,
++        record_id: 'record-new-1',
++        object_type: 'PALLET',
++        object_id: state.pallet.object_id,
++        ship_no: state.pallet.ship_no,
++        pallet_no: state.pallet.pallet_no,
++        drawing_no: null,
++        item_name: null,
++        delivery_note_no: null,
++        material_spec: spec.material_spec,
++        quantity: spec.remaining_quantity,
++      }))
++    : (body.allocations || []).map((allocation, index) => {
++      const found = state.spec.candidates.find(
++        (item) => item.object_id === allocation.object_id,
++      );
++      return {
++        allocation_id: `alloc-new-spec-${index}`,
++        record_id: 'record-new-1',
++        object_id: allocation.object_id,
++        object_type: found.object_type,
++        ship_no: found.ship_no,
++        pallet_no: found.pallet_no,
++        drawing_no: found.drawing_no,
++        item_name: found.item_name,
++        delivery_note_no: found.delivery_note_no || 'DN-CAND',
++        material_spec: allocation.material_spec,
++        quantity: allocation.quantity,
++      };
++    });
++  const confirmation = {
++    record_id: 'record-new-1',
++    order_id: ORDER_ID,
++    line_id: lineId,
++    mode: body.mode,
++    client_request_id: body.client_request_id,
++    created_by: 'outbound-now',
++    created_at: '2026-12-27T04:00:00Z',
++    allocations,
++    photos: body.label_photo_ids.map((photoId) => ({
++      photo_id: photoId,
++      file_name: `现场-${photoId}.jpg`,
++    })),
++  };
++  if (line) {
++    line.fulfilled_quantity = line.requested_quantity;
++    line.remaining_quantity = '0.0000';
++    line.status = 'COMPLETED';
++  }
++  detail.confirmations.push(confirmation);
++  detail.allocations.push(...allocations);
++  detail.status = detail.lines.every((item) => item.status === 'COMPLETED')
++    ? 'COMPLETED'
++    : 'PARTIAL';
++  state.detail = detail;
++  return { ...clone(detail), confirmation: clone(confirmation) };
++}
++
++function createBackend({
++  detail = makeDetail(),
++  pallet = makePalletCandidate(),
++  spec = makeSpecCandidate(),
++  onConfirm,
++  onDetailRead,
++} = {}) {
++  const state = {
++    detail: clone(detail),
++    pallet: clone(pallet),
++    spec: clone(spec),
++  };
++  async function handler(options) {
++    const url = urlOf(options);
++    if (url.pathname === ORDERS_PATH && (!options.method || options.method === 'GET')) {
++      const all = [clone(state.detail)];
++      const status = url.searchParams.get('status') || '';
++      const matched = status ? all.filter((order) => order.status === status) : all;
++      const offset = Number(url.searchParams.get('offset') || 0);
++      const limit = Number(url.searchParams.get('limit') || 50);
++      return {
++        warehouse_id: Number(url.searchParams.get('warehouse_id')),
++        orders: matched.slice(offset, offset + limit),
++        total: matched.length,
++        limit,
++        offset,
++      };
++    }
++    if (url.pathname.endsWith('/candidates') && (!options.method || options.method === 'GET')) {
++      return clone(url.pathname.includes(`/lines/${L_PALLET}/`)
++        ? state.pallet
++        : state.spec);
++    }
++    if (url.pathname.endsWith('/confirmations') && options.method === 'POST') {
++      if (onConfirm) return onConfirm(options, state);
++      return defaultConfirmResponse(state, options);
++    }
++    if (url.pathname === `${ORDERS_PATH}/${ORDER_ID}`) {
++      if (onDetailRead) return onDetailRead(options, state);
++      return clone(state.detail);
++    }
++    throw new Error(`unexpected request ${options.method || 'GET'} ${options.path}`);
++  }
++  return { state, handler };
++}
++
++function setupPage(backend, {
++  session = SESSION_WRITE,
++  uploadHandler,
++  chooseMediaHandler,
++} = {}) {
++  const calls = [];
++  const uploads = [];
++  const toasts = [];
++  const navigations = [];
++  let currentSession = clone(session);
++  let stopPullDownCount = 0;
++  installMock('utils/session.js', {
++    requireSession: () => currentSession,
++    saveSession: (next) => {
++      currentSession = next;
++      return next;
++    },
++    clearSession: () => {},
++  });
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return backend.handler(options);
++    },
++    upload: async (options) => {
++      uploads.push(options);
++      if (uploadHandler) return uploadHandler(options, uploads.length);
++      return {
++        photo: {
++          photo_id: `photo-new-${uploads.length}`,
++          file_name: `现场-${uploads.length}.jpg`,
++        },
++      };
++    },
++  });
++  global.wx = {
++    showToast: (options) => toasts.push(options),
++    reLaunch: (options) => navigations.push(options),
++    chooseMedia: chooseMediaHandler || (async () => ({
++      tempFiles: [{ tempFilePath: `/tmp/outbound-photo-${uploads.length + 1}.jpg` }],
++    })),
++    stopPullDownRefresh: () => {
++      stopPullDownCount += 1;
++    },
++  };
++  const page = instantiate(loadPage('pages/prewarehouse-outbound/index.js'));
++  const loadResult = page.onLoad();
++  return {
++    page,
++    calls,
++    uploads,
++    toasts,
++    navigations,
++    loadResult,
++    getSession: () => currentSession,
++    setSession: (next) => {
++      currentSession = next;
++    },
++    stopPullDownCount: () => stopPullDownCount,
++  };
++}
++
++async function openList(context) {
++  await context.page.onShow();
++  return context;
++}
++
++async function openDetail(context) {
++  await openList(context);
++  await context.page.openDetail(ORDER_ID);
++  return context;
++}
++
++async function openPallet(context) {
++  await openDetail(context);
++  await context.page.onLineOutboundTap(eventOf(L_PALLET));
++  return context;
++}
++
++async function openSpec(context) {
++  await openDetail(context);
++  await context.page.onLineOutboundTap(eventOf(L_SPEC));
++  return context;
++}
++
++function choose(page, key, selected = true) {
++  page.onCandidateSelectionChange({
++    ...keyEvent(key),
++    detail: { value: selected ? ['selected'] : [] },
++  });
++}
++
++function enterQuantity(page, key, value) {
++  page.onAllocationQuantityInput({
++    ...keyEvent(key),
++    detail: { value },
++  });
++}
++
++function confirmPosts(calls) {
++  return calls.filter((options) => options.method === 'POST'
++    && options.path.endsWith('/confirmations'));
++}
++
++test('M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles', () => {
++  assert.equal(hasPrewarehouseOutboundAccess(SESSION_WRITE), true);
++  for (const role of ['VIEWER', 'RECEIVER', 'OUTBOUND', 'SHIPYARD_MANAGER', 'ADMIN']) {
++    const session = { warehouseId: 11, user: { role, allowed_pages: ['shipyard-outbound'] } };
++    assert.equal(hasPrewarehouseOutboundAccess(session), true, `${role} can read`);
++    assert.equal(
++      canWritePrewarehouseOutbound(session),
++      ['OUTBOUND', 'SHIPYARD_MANAGER', 'ADMIN'].includes(role),
++      `${role} write role`,
++    );
++  }
++  for (const session of [
++    { warehouseId: null, user: { role: 'ADMIN', allowed_pages: ['shipyard-outbound'] } },
++    { warehouseId: '0', user: { role: 'ADMIN', allowed_pages: ['shipyard-outbound'] } },
++    { warehouseId: 11, user: { role: 'ADMIN', allowed_pages: ['inbound'] } },
++    { warehouseId: 11, user: { role: 'ADMIN' } },
++    { warehouseId: 11, user: null },
++  ]) {
++    assert.equal(hasPrewarehouseOutboundAccess(session), false);
++    assert.equal(canWritePrewarehouseOutbound(session), false);
++  }
++});
++
++test('M172 paths only target B169 order/candidate/confirmation/upload endpoints', () => {
++  assert.equal(
++    buildOutboundOrdersPath({ warehouseId: 11, status: 'PARTIAL', limit: 50, offset: 50 }),
++    `${ORDERS_PATH}?warehouse_id=11&status=PARTIAL&limit=50&offset=50`,
++  );
++  assert.equal(
++    buildOutboundOrdersPath({ warehouseId: 11, status: 'BAD' }),
++    `${ORDERS_PATH}?warehouse_id=11&limit=50&offset=0`,
++  );
++  assert.equal(buildOutboundOrderPath('a b'), `${ORDERS_PATH}/a%20b`);
++  assert.equal(buildOutboundCandidatesPath('o/1', 'l/2'), `${ORDERS_PATH}/o%2F1/lines/l%2F2/candidates`);
++  assert.equal(buildOutboundConfirmationPath('o', 'l'), `${ORDERS_PATH}/o/lines/l/confirmations`);
++  assert.equal(buildOutboundLabelPhotoUploadPath('o'), `${ORDERS_PATH}/o/label-photos`);
++});
++
++test('M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts', () => {
++  const pallet = decorateOutboundCandidate(makePalletCandidate());
++  assert.equal(pallet.mode, 'PALLET');
++  assert.equal(pallet.available_quantity_text, '7');
++  assert.equal(pallet.has_stock, true);
++  assert.equal(pallet.specifications.length, 3);
++  assert.deepEqual(
++    pallet.specifications.map((item) => [item.material_spec_text, item.ratio_text]),
++    [['规格甲', '5/7'], ['未填规格', '0/3'], ['规格丁', '2/4']],
++  );
++  assert.equal(pallet.specifications[1].stock_status_text, '已出库');
++
++  const empty = decorateOutboundCandidate(makePalletCandidate({ available_quantity: '0.0000' }));
++  assert.equal(empty.has_stock, false);
++
++  const spec = decorateOutboundCandidate(makeSpecCandidate());
++  assert.equal(spec.mode, 'SPEC');
++  assert.equal(spec.candidates.length, 3);
++  assert.ok(spec.candidates.every((item) => item.selected === false && item.quantity === ''));
++  assert.deepEqual(
++    spec.candidates.map((item) => [item.object_type_text, item.object_identity_text, item.ratio_text]),
++    [
++      ['托盘', 'P-CAND', '5/7'],
++      ['无托盘图号', 'DWG-CAND', '4/6'],
++      ['无图号/无托盘物资', '手工候选', '3/3'],
++    ],
++  );
++});
++
++test('M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals', () => {
++  const detail = decorateOutboundOrder(makeDetail());
++  assert.equal(detail.lines[0].pallet_no_text, 'P-172');
++  assert.equal(detail.lines[0].material_spec_text, '未填规格');
++  assert.equal(detail.lines[1].pallet_no_text, '未填托盘号');
++  assert.equal(detail.lines[2].status_text, '已出库');
++  assert.equal(detail.confirmations.length, 1);
++  assert.equal(detail.confirmations[0].mode_text, '按规格出库');
++  assert.equal(detail.confirmations[0].allocations[0].object_identity_label, '图号');
++  assert.equal(detail.confirmations[0].allocations[0].object_identity_text, 'DWG-172');
++  assert.equal(detail.confirmations[0].photo_names_text, '旧确认现场.jpg');
++  assert.equal(detail.confirmations[0].created_by_text, 'outbound-old');
++});
++
++test('M172 fixed-point validation accepts multiple partial allocations and rejects bad values', () => {
++  const rows = decorateOutboundCandidate(makeSpecCandidate()).candidates;
++  assert.equal(validateSpecAllocations(rows, '5.0000').ok, false);
++  assert.equal(allocationSelectionSummary(rows).selectedCount, 0);
++
++  rows[0].selected = true;
++  rows[0].quantity = '0';
++  assert.match(validateSpecAllocations(rows, '5').errors[0].message, /大于 0/);
++  rows[0].quantity = '1.23456';
++  assert.match(validateSpecAllocations(rows, '5').errors[0].message, /最多 4 位小数/);
++  rows[0].quantity = '5.0001';
++  assert.match(validateSpecAllocations(rows, '5').errors[0].message, /不能超过该候选剩余 5/);
++  assert.equal(isValidQuantity('99999999999999.9999'), true);
++  assert.equal(isValidQuantity('100000000000000'), false);
++  assert.equal(validateSpecAllocations([{
++    ...rows[0],
++    quantity: '99999999999999.9999',
++    remaining_units: quantityToUnits('99999999999999.9999'),
++    remaining_quantity: '99999999999999.9999',
++  }], '99999999999999.9999').ok, true);
++
++  rows[0].quantity = '4';
++  rows[1].selected = true;
++  rows[1].quantity = '2';
++  const overDemand = validateSpecAllocations(rows, '5');
++  assert.equal(overDemand.ok, false);
++  assert.equal(overDemand.errors[0].field, 'demand');
++  assert.match(overDemand.errors[0].message, /合计不能超过本行需求剩余 5/);
++
++  rows[0].quantity = '2.5';
++  rows[1].quantity = '1.5';
++  const partial = validateSpecAllocations(rows, '5.0000');
++  assert.equal(partial.ok, true);
++  assert.deepEqual(partial.allocations, [
++    { object_id: 'obj-pallet-c', material_spec: '规格乙', quantity: '2.5' },
++    { object_id: 'obj-drawing-c', material_spec: '规格乙', quantity: '1.5' },
++  ]);
++  assert.equal(partial.total_text, '4');
++
++  const payload = buildConfirmationPayload({
++    mode: 'SPEC',
++    clientRequestId: 'key-1',
++    labelPhotoIds: ['photo-1', 'photo-1', ' photo-2 '],
++    allocations: partial.allocations,
++  });
++  assert.deepEqual(payload, {
++    client_request_id: 'key-1',
++    mode: 'SPEC',
++    label_photo_ids: ['photo-1', 'photo-2'],
++    allocations: partial.allocations,
++  });
++  const palletPayload = buildConfirmationPayload({
++    mode: 'PALLET',
++    clientRequestId: 'key-2',
++    labelPhotoIds: ['photo-1'],
++    allocations: partial.allocations,
++  });
++  assert.equal(Object.hasOwn(palletPayload, 'allocations'), false);
++  assert.deepEqual(Object.keys(palletPayload).sort(), ['client_request_id', 'label_photo_ids', 'mode']);
++  assert.ok(generateClientRequestId().length <= 255);
++  assert.notEqual(generateClientRequestId(), generateClientRequestId());
++  assert.match(describeOutboundConflict('INSUFFICIENT_STOCK'), /库存不足/);
++});
++
++test('M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only', async () => {
++  async function loadHome(session, requestHandler) {
++    const calls = [];
++    installMock('utils/session.js', {
++      requireSession: () => session,
++      saveSession: (next) => next,
++      clearSession: () => {},
++    });
++    installMock('utils/request.js', {
++      request: async (options) => {
++        calls.push(options.path);
++        if (requestHandler) return requestHandler(options);
++        return { warehouses: [] };
++      },
++    });
++    const navigations = [];
++    const toasts = [];
++    global.wx = {
++      navigateTo: (options) => navigations.push(options),
++      reLaunch: (options) => navigations.push(options),
++      showToast: (options) => toasts.push(options),
++      showModal: () => {},
++    };
++    const page = instantiate(loadPage('pages/home/index.js'));
++    page.onShow();
++    return { page, calls, navigations, toasts };
++  }
++
++  for (const role of ['VIEWER', 'OUTBOUND', 'RECEIVER', 'ADMIN']) {
++    const context = await loadHome({
++      warehouseId: 11,
++      user: { role, allowed_pages: ['shipyard-outbound'] },
++    });
++    assert.equal(context.page.data.canPrewarehouseOutbound, true, role);
++    context.page.openPrewarehouseOutbound();
++    assert.equal(context.navigations[0].url, '/pages/prewarehouse-outbound/index');
++    assert.equal(context.calls.some((item) => item.includes('outbound-orders')), false);
++  }
++
++  const missingWarehouse = await loadHome({
++    warehouseId: null,
++    user: { role: 'ADMIN', allowed_pages: ['shipyard-outbound'] },
++  });
++  assert.equal(missingWarehouse.page.data.canPrewarehouseOutbound, false);
++  missingWarehouse.page.openPrewarehouseOutbound();
++  assert.equal(missingWarehouse.toasts[0].title, '请先选择仓库');
++  assert.equal(missingWarehouse.navigations.length, 0);
++
++  const missingPage = await loadHome({
++    warehouseId: 11,
++    user: { role: 'ADMIN', allowed_pages: ['inbound'] },
++  });
++  assert.equal(missingPage.page.data.canPrewarehouseOutbound, false);
++  missingPage.page.openPrewarehouseOutbound();
++  assert.equal(missingPage.toasts[0].title, '当前账号没有该作业权限');
++  assert.equal(missingPage.navigations.length, 0);
++
++  const missingPages = await loadHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER' },
++  }, async (options) => {
++    if (options.path === '/auth/me') return { allowed_pages: ['dashboard', 'shipyard-outbound'] };
++    return { warehouses: [] };
++  });
++  assert.equal(missingPages.page.data.canPrewarehouseOutbound, false);
++  await new Promise((resolve) => setImmediate(resolve));
++  assert.equal(missingPages.page.data.canPrewarehouseOutbound, true);
++  assert.equal(missingPages.page.data.canPrewarehouseCount, false);
++  missingPages.page.openPrewarehouseOutbound();
++  assert.equal(missingPages.navigations[0].url, '/pages/prewarehouse-outbound/index');
++});
++
++test('M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation', async () => {
++  let resolveAuth;
++  const gate = new Promise((resolve) => { resolveAuth = resolve; });
++  const backend = createBackend();
++  const queued = [];
++  const session = { warehouseId: 11, user: { role: 'VIEWER' } };
++  const context = setupPage({
++    handler: async (options) => {
++      queued.push(options.path);
++      if (options.path === '/auth/me') return gate;
++      return backend.handler(options);
++    },
++  }, { session });
++  assert.equal(context.page.data.permissionLoading, true);
++  assert.equal(context.page.data.canUse, false);
++  assert.deepEqual(queued, ['/auth/me']);
++  resolveAuth({ allowed_pages: ['dashboard', 'shipyard-outbound'] });
++  await context.loadResult;
++  assert.equal(context.page.data.canUse, true);
++  assert.equal(context.page.data.canWrite, false);
++  assert.equal(queued.filter((item) => item.includes('outbound-orders')).length, 1);
++});
++
++test('M172 list reads current warehouse, filters/paginates with dedupe and retries errors', async () => {
++  const orderA = makeDetail({ order_id: 'order-a' });
++  const orderB = makeDetail({ order_id: 'order-b', status: 'PENDING' });
++  const calls = [];
++  let failFirst = true;
++  let failMore = true;
++  const backend = {
++    handler: async (options) => {
++      calls.push(options);
++      if (failFirst) {
++        failFirst = false;
++        throw httpError(500, { message: '出库单暂时不可用' });
++      }
++      const url = urlOf(options);
++      const offset = Number(url.searchParams.get('offset'));
++      if (options.method === 'GET' || !options.method) {
++        if (url.pathname === `${ORDERS_PATH}/${ORDER_ID}`) return clone(orderA);
++        if (offset === 0) {
++          return { orders: [clone(orderA), clone(orderA)], total: 3, limit: 50, offset: 0 };
++        }
++        if (failMore) {
++          failMore = false;
++          throw networkError();
++        }
++        return { orders: [clone(orderA), clone(orderB)], total: 3, limit: 50, offset: 2 };
++      }
++      throw new Error(`unexpected ${options.path}`);
++    },
++  };
++  const context = setupPage(backend);
++  await openList(context);
++  assert.equal(context.page.data.listError, '出库单暂时不可用');
++  await context.page.onRetryOrders();
++  assert.equal(context.page.data.listError, '');
++  assert.deepEqual(context.page.data.orders.map((item) => item.order_id), ['order-a']);
++  assert.equal(context.page.data.hasMore, true);
++  assert.equal(context.page.data.offset, 2);
++  assert.equal(urlOf(calls[1]).searchParams.get('warehouse_id'), '11');
++
++  await context.page.onLoadMore();
++  assert.match(context.page.data.listMoreError, /网络|失败/);
++  assert.deepEqual(context.page.data.orders.map((item) => item.order_id), ['order-a']);
++  await context.page.onRetryLoadMore();
++  assert.equal(context.page.data.listMoreError, '');
++  assert.deepEqual(context.page.data.orders.map((item) => item.order_id), ['order-a', 'order-b']);
++  assert.equal(context.page.data.hasMore, false);
++
++  await context.page.onStatusChange({ detail: { value: 2 } });
++  const last = urlOf(calls[calls.length - 1]);
++  assert.equal(last.searchParams.get('status'), 'PARTIAL');
++  assert.equal(last.searchParams.get('offset'), '0');
++  assert.equal(context.page.data.statusFilter, 'PARTIAL');
++});
++
++test('M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action', async () => {
++  const backend = createBackend();
++  const context = setupPage(backend, { session: SESSION_VIEWER });
++  await openDetail(context);
++  assert.equal(context.page.data.canWrite, false);
++  assert.equal(context.page.data.detail.lines.length, 3);
++  await context.page.onLineOutboundTap(eventOf(L_PALLET));
++  await context.page.onConfirmOutbound();
++  assert.equal(context.calls.some((item) => item.path.includes('/candidates')), false);
++  assert.equal(confirmPosts(context.calls).length, 0);
++  assert.equal(context.uploads.length, 0);
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
++    'utf8',
++  );
++  assert.ok(template.includes("wx:if=\"{{canWrite && item.status !== 'COMPLETED'}}\""));
++  assert.ok(template.includes('当前账号只读查看，不能上传照片或确认出库。'));
++  assert.ok(template.includes('wx:for="{{detail.confirmations}}"'));
++  assert.equal(template.includes('wx.scanCode'), false);
++});
++
++test('M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201', async () => {
++  const backend = createBackend();
++  const context = setupPage(backend);
++  await openPallet(context);
++  const { page } = context;
++  assert.equal(page.data.candidate.mode, 'PALLET');
++  assert.equal(page.data.candidate.mode_text, '整托出库');
++  assert.equal(page.data.candidate.specifications.length, 3);
++  assert.equal(page.data.candidate.available_quantity_text, '7');
++  assert.equal(page.data.selectedAllocationCount, 0);
++  assert.ok(page.data.confirmDisabled === false);
++
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, 0);
++  assert.match(page.data.photoError, /至少拍照上传/);
++
++  await page.onChoosePhoto();
++  assert.equal(context.uploads.length, 1);
++  assert.equal(page.data.draftPhotos.length, 1);
++  assert.equal(page.data.draftPhotos[0].preview_path, '/tmp/outbound-photo-1.jpg');
++  assert.equal(page.data.candidate.candidates.length, 0, 'PALLET exposes no quantity inputs');
++  const keyBefore = page.data.clientRequestId;
++  const callsBefore = context.calls.length;
++  await page.onConfirmOutbound();
++  const posts = confirmPosts(context.calls.slice(callsBefore));
++  assert.equal(posts.length, 1);
++  const body = posts[0].data;
++  assert.equal(body.client_request_id, keyBefore);
++  assert.equal(body.mode, 'PALLET');
++  assert.deepEqual(body.label_photo_ids, ['photo-new-1']);
++  assert.equal(Object.hasOwn(body, 'allocations'), false);
++  assert.equal(page.data.selectedLineId, '');
++  assert.equal(page.data.candidate, null);
++  assert.equal(page.data.draftPhotos.length, 0);
++  assert.equal(page.data.clientRequestId, '');
++  assert.equal(page.data.submissionLocked, false);
++  assert.match(page.data.successMessage, /出库确认成功/);
++  assert.equal(page.data.detail.status, 'PARTIAL');
++  assert.equal(page.data.detail.lines.find((line) => line.line_id === L_PALLET).status, 'COMPLETED');
++  assert.ok(page.data.detail.confirmations.some((item) => item.record_id === 'record-new-1'));
++  assert.ok(context.calls.slice(callsBefore).some((item) => item.path === `${ORDERS_PATH}?warehouse_id=11&limit=50&offset=0`));
++});
++
++test('M172 PALLET available 0 is explicit and confirmation is disabled without posting', async () => {
++  const backend = createBackend({
++    pallet: makePalletCandidate({ available_quantity: '0.0000' }),
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  assert.equal(context.page.data.candidate.has_stock, false);
++  assert.equal(context.page.data.confirmDisabled, true);
++  assert.equal(context.page.data.photoButtonDisabled, true);
++  await context.page.onConfirmOutbound();
++  await context.page.onChoosePhoto();
++  assert.equal(confirmPosts(context.calls).length, 0);
++  assert.equal(context.uploads.length, 0);
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
++    'utf8',
++  );
++  assert.ok(template.includes('确认会把本托所有规格的剩余全部出完，不能只取一部分。'));
++  assert.ok(template.includes('该托盘当前已无剩余可出数量，不能确认。'));
++  assert.ok(template.includes('type="digit"'));
++});
++
++test('M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations', async () => {
++  const backend = createBackend();
++  const context = setupPage(backend);
++  await openSpec(context);
++  const { page } = context;
++  assert.equal(page.data.candidate.mode, 'SPEC');
++  assert.equal(page.data.candidate.candidates.length, 3);
++  assert.ok(page.data.candidate.candidates.every((row) => !row.selected && !row.quantity));
++
++  await page.onChoosePhoto();
++  let postsBefore = confirmPosts(context.calls).length;
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, postsBefore);
++  assert.match(page.data.submitError, /至少勾选/);
++
++  const [palletRow, drawingRow, manualRow] = page.data.candidate.candidates;
++  choose(page, palletRow.key, true);
++  enterQuantity(page, palletRow.key, '0');
++  postsBefore = confirmPosts(context.calls).length;
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, postsBefore);
++  assert.match(page.data.candidate.candidates[0].quantity_error, /大于 0/);
++  enterQuantity(page, palletRow.key, '5.0001');
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, postsBefore);
++  assert.match(page.data.candidate.candidates[0].quantity_error, /不能超过该候选剩余 5/);
++
++  enterQuantity(page, palletRow.key, '4');
++  choose(page, drawingRow.key, true);
++  enterQuantity(page, drawingRow.key, '2');
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, postsBefore);
++  assert.match(page.data.submitError, /合计不能超过本行需求剩余 5/);
++
++  enterQuantity(page, palletRow.key, '2.5');
++  enterQuantity(page, drawingRow.key, '1.5');
++  assert.equal(page.data.selectedAllocationCount, 2);
++  assert.equal(page.data.allocationTotalText, '4');
++  assert.equal(page.data.candidate.candidates[2].selected, false);
++  const keyBefore = page.data.clientRequestId;
++  await page.onConfirmOutbound();
++  const posts = confirmPosts(context.calls);
++  assert.equal(posts.length, 1);
++  assert.deepEqual(posts[0].data, {
++    client_request_id: keyBefore,
++    mode: 'SPEC',
++    label_photo_ids: ['photo-new-1'],
++    allocations: [
++      { object_id: 'obj-pallet-c', material_spec: '规格乙', quantity: '2.5' },
++      { object_id: 'obj-drawing-c', material_spec: '规格乙', quantity: '1.5' },
++    ],
++  });
++  assert.equal(page.data.selectedLineId, '');
++  assert.equal(page.data.draftPhotos.length, 0);
++});
++
++test('M172 empty SPEC candidates cannot upload or confirm', async () => {
++  const backend = createBackend({ spec: makeSpecCandidate({ candidates: [] }) });
++  const context = setupPage(backend);
++  await openSpec(context);
++  assert.equal(context.page.data.candidate.has_stock, false);
++  assert.equal(context.page.data.confirmDisabled, true);
++  assert.equal(context.page.data.photoButtonDisabled, true);
++  await context.page.onConfirmOutbound();
++  await context.page.onChoosePhoto();
++  assert.equal(confirmPosts(context.calls).length, 0);
++  assert.equal(context.uploads.length, 0);
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
++    'utf8',
++  );
++  assert.ok(template.includes('当前没有可用库存候选'));
++});
++
++test('M172 candidate loading failure stays retryable in place and does not lock returning to the list', async () => {
++  const base = createBackend();
++  let failCandidate = true;
++  const backend = {
++    handler: async (options) => {
++      if (options.path.endsWith('/candidates') && failCandidate) {
++        failCandidate = false;
++        throw networkError();
++      }
++      return base.handler(options);
++    },
++  };
++  const context = setupPage(backend);
++  await openDetail(context);
++  const { page } = context;
++  await page.onLineOutboundTap(eventOf(L_PALLET));
++  assert.match(page.data.candidateError, /网络|失败/);
++  assert.equal(page.data.candidate, null);
++  assert.equal(page.data.selectedLineId, L_PALLET);
++  assert.equal(page.data.navigationDisabled, false);
++  assert.equal(page.data.candidateRetryDisabled, false);
++  assert.equal(context.calls.filter((item) => item.path.endsWith('/candidates')).length, 1);
++  await page.onRetryCandidate();
++  assert.equal(page.data.candidateError, '');
++  assert.equal(page.data.candidate.mode, 'PALLET');
++  assert.equal(page.data.candidate.available_quantity_text, '7');
++  assert.equal(context.calls.filter((item) => item.path.endsWith('/candidates')).length, 2);
++  assert.equal(page.data.detailOrderId, ORDER_ID);
++});
++
++test('M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts', async () => {
++  let failUpload = true;
++  let failConfirm = true;
++  const backend = createBackend({
++    onConfirm: async () => {
++      if (failConfirm) {
++        throw httpError(422, { message: '确认内容暂时不合法' });
++      }
++      return { ...makeDetail(), confirmation: {} };
++    },
++  });
++  const context = setupPage(backend, {
++    uploadHandler: async (options, attempt) => {
++      if (attempt === 1 && failUpload) throw networkError();
++      return {
++        photo: {
++          photo_id: `photo-${attempt}`,
++          file_name: `现场-${attempt}.jpg`,
++        },
++      };
++    },
++  });
++  await openSpec(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  assert.equal(page.data.draftPhotos.length, 0);
++  assert.equal(page.data.pendingPhotoPath, '/tmp/outbound-photo-1.jpg');
++  assert.equal(page.data.uploading, false);
++  assert.match(page.data.uploadError, /网络|失败/);
++  assert.equal(page.data.retryPhotoDisabled, false);
++  failUpload = false;
++  await page.onRetryUploadPhoto();
++  assert.equal(page.data.draftPhotos.length, 1);
++  assert.equal(page.data.pendingPhotoPath, '');
++  assert.equal(context.uploads.length, 2);
++  assert.equal(context.uploads[1].filePath, '/tmp/outbound-photo-1.jpg');
++
++  const row = page.data.candidate.candidates[0];
++  choose(page, row.key, true);
++  enterQuantity(page, row.key, '2');
++  const keyBefore = page.data.clientRequestId;
++  const beforePhotos = clone(page.data.draftPhotos);
++  const beforeCandidate = clone(page.data.candidate);
++  await page.onConfirmOutbound();
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.submissionLocked, false);
++  assert.equal(page.data.clientRequestId, keyBefore);
++  assert.equal(page.data.submitError, '确认内容暂时不合法');
++  assert.deepEqual(page.data.draftPhotos, beforePhotos);
++  assert.deepEqual(page.data.candidate, beforeCandidate);
++  assert.equal(page.data.selectedLineId, L_SPEC);
++
++  enterQuantity(page, row.key, '2.5');
++  assert.notEqual(page.data.clientRequestId, keyBefore, 'editing after 422 creates a new pending payload key');
++  failConfirm = false;
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, 2);
++  assert.equal(page.data.draftPhotos.length, 0);
++});
++
++test('M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically', async () => {
++  let attempts = 0;
++  const backend = createBackend({
++    onConfirm: async (options, state) => {
++      attempts += 1;
++      if (attempts === 1) throw networkError();
++      return defaultConfirmResponse(state, options);
++    },
++  });
++  const context = setupPage(backend);
++  await openSpec(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  const row = page.data.candidate.candidates[0];
++  choose(page, row.key, true);
++  enterQuantity(page, row.key, '2');
++  const keyBefore = page.data.clientRequestId;
++  await page.onConfirmOutbound();
++  assert.equal(attempts, 1);
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.submissionLocked, true);
++  assert.equal(page.data.clientRequestId, keyBefore);
++  assert.equal(page.data.lastSubmittedPayload.client_request_id, keyBefore);
++  const firstBody = confirmPosts(context.calls)[0].data;
++  assert.deepEqual(page.data.lastSubmittedPayload, firstBody);
++  assert.equal(page.data.editDisabled, true);
++  assert.equal(page.data.photoButtonDisabled, true);
++  assert.equal(page.data.navigationDisabled, true);
++
++  const frozen = clone(page.data.lastSubmittedPayload);
++  page.onCandidateSelectionChange({
++    ...keyEvent(row.key),
++    detail: { value: [] },
++  });
++  page.onAllocationQuantityInput({ ...keyEvent(row.key), detail: { value: '3' } });
++  await page.onChoosePhoto();
++  page.onLineOutboundTap(eventOf(L_PALLET));
++  page.closeDetail();
++  assert.equal(page.data.selectedLineId, L_SPEC);
++  assert.equal(page.data.selectedAllocationCount, 1);
++  assert.equal(page.data.candidate.candidates[0].quantity, '2');
++  assert.equal(page.data.draftPhotos.length, 1);
++  assert.equal(page.data.detailOrderId, ORDER_ID);
++  assert.equal(context.uploads.length, 1);
++
++  await page.onConfirmOutbound();
++  assert.equal(attempts, 2);
++  const posts = confirmPosts(context.calls);
++  assert.equal(posts.length, 2);
++  assert.deepEqual(posts[1].data, frozen);
++  assert.equal(posts[1].path, posts[0].path);
++  assert.equal(page.data.submissionLocked, false);
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.draftPhotos.length, 0);
++  assert.equal(page.data.clientRequestId, '');
++  assert.match(page.data.successMessage, /出库确认成功/);
++});
++
++test('M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id', async () => {
++  const backend = createBackend({
++    onConfirm: async (options, state) => {
++      defaultConfirmResponse(state, options);
++      throw networkError();
++    },
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  await page.onConfirmOutbound();
++  assert.equal(page.data.submissionLocked, true);
++  const key = page.data.clientRequestId;
++  // The stateful backend committed even though the client saw a network error.
++  await page.onReconcileUnknownResult();
++  assert.equal(page.data.detail.confirmations.some((item) => item.client_request_id === key), true);
++  assert.equal(page.data.submissionLocked, false);
++  assert.equal(page.data.selectedLineId, '');
++  assert.equal(page.data.draftPhotos.length, 0);
++  assert.match(page.data.successMessage, /出库确认成功/);
++  assert.equal(confirmPosts(context.calls).length, 1, 'refresh never repeats the POST');
++});
++
++test('M172 refresh without the confirmation record keeps the unknown request locked and does not re-post', async () => {
++  const backend = createBackend({
++    onConfirm: async () => { throw networkError(); },
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  await page.onConfirmOutbound();
++  const key = page.data.clientRequestId;
++  await page.onReconcileUnknownResult();
++  assert.equal(page.data.submissionLocked, true);
++  assert.equal(page.data.clientRequestId, key);
++  assert.match(page.data.submitError, /仍未看到这次确认记录/);
++  assert.equal(confirmPosts(context.calls).length, 1);
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, 2);
++  assert.equal(confirmPosts(context.calls)[1].data.client_request_id, key);
++});
++
++test('M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode', async () => {
++  const backend = createBackend({
++    onConfirm: async () => {
++      throw httpError(409, {
++        error: 'prewarehouse_outbound_conflict',
++        reason: 'CANDIDATE_MODE_CHANGED',
++        message: '候选模式已变化',
++      });
++    },
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  const oldKey = page.data.clientRequestId;
++  const changedLine = makeLine(L_PALLET, {
++    line_no: 1,
++    pallet_no: 'P-172',
++    material_spec: null,
++    remaining_quantity: '8.0000',
++  });
++  backend.state.pallet = makeSpecCandidate({
++    line_id: L_PALLET,
++    line: changedLine,
++  });
++  const beforeReads = context.calls.length;
++  await page.onConfirmOutbound();
++  assert.equal(confirmPosts(context.calls).length, 1);
++  const reads = context.calls.slice(beforeReads).map((item) => urlOf(item).pathname);
++  assert.ok(reads.includes(`${ORDERS_PATH}/${ORDER_ID}`));
++  assert.ok(reads.includes(`${ORDERS_PATH}/${ORDER_ID}/lines/${L_PALLET}/candidates`));
++  assert.equal(page.data.resyncing, false);
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.submissionLocked, false);
++  assert.equal(page.data.candidate.mode, 'SPEC');
++  assert.equal(page.data.candidate.candidates.length, 3);
++  assert.ok(page.data.candidate.candidates.every((row) => !row.selected && !row.quantity));
++  assert.notEqual(page.data.clientRequestId, oldKey);
++  assert.match(page.data.submitError, /候选模式已变化/);
++  assert.equal(page.data.draftPhotos.length, 1, 'usable uploaded photos remain for the new mode');
++});
++
++test('M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key', async () => {
++  const backend = createBackend({
++    onConfirm: async (options) => {
++      assert.equal(options.data.mode, 'SPEC');
++      throw httpError(409, {
++        error: 'prewarehouse_outbound_conflict',
++        reason: 'INSUFFICIENT_STOCK',
++        message: '库存不足',
++        allocation_index: 0,
++        object_id: 'obj-pallet-c',
++      });
++    },
++  });
++  const context = setupPage(backend);
++  await openSpec(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  const row = page.data.candidate.candidates[0];
++  choose(page, row.key, true);
++  enterQuantity(page, row.key, '4');
++  const oldKey = page.data.clientRequestId;
++  backend.state.spec.candidates[0].actual_quantity = '4.0000';
++  backend.state.spec.candidates[0].outbound_quantity = '3.0000';
++  backend.state.spec.candidates[0].remaining_quantity = '1.0000';
++  await page.onConfirmOutbound();
++  assert.equal(page.data.submitting, false);
++  assert.equal(page.data.submissionLocked, false);
++  assert.equal(page.data.candidate.mode, 'SPEC');
++  assert.equal(page.data.candidate.candidates[0].remaining_quantity_text, '1');
++  assert.equal(page.data.candidate.candidates[0].ratio_text, '1/4');
++  assert.equal(page.data.candidate.candidates[0].selected, false);
++  assert.equal(page.data.candidate.candidates[0].quantity, '');
++  assert.equal(page.data.selectedAllocationCount, 0);
++  assert.notEqual(page.data.clientRequestId, oldKey);
++  assert.match(page.data.submitError, /库存不足/);
++
++  const refreshed = page.data.candidate.candidates[0];
++  choose(page, refreshed.key, true);
++  enterQuantity(page, refreshed.key, '1');
++  assert.notEqual(page.data.clientRequestId, oldKey);
++  assert.equal(page.data.confirmDisabled, false);
++});
++
++test('M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm', async () => {
++  let reason = 'PHOTO_UNAVAILABLE';
++  const backend = createBackend({
++    onConfirm: async (options) => {
++      if (reason === 'PHOTO_UNAVAILABLE') {
++        throw httpError(409, {
++          error: 'prewarehouse_outbound_conflict',
++          reason,
++          message: '照片不可用',
++          photo_id: 'photo-new-1',
++        });
++      }
++      throw httpError(409, {
++        error: 'prewarehouse_outbound_conflict',
++        reason,
++        message: '出库行已完成',
++      });
++    },
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  const { page } = context;
++  await page.onChoosePhoto();
++  // Two uploads are available before confirmation.
++  await page.onChoosePhoto();
++  assert.equal(page.data.draftPhotos.length, 2);
++  await page.onConfirmOutbound();
++  assert.deepEqual(page.data.draftPhotos.map((item) => item.photo_id), ['photo-new-2']);
++  assert.match(page.data.submitError, /照片已不可用/);
++  assert.match(page.data.photoError, /已从本次草稿移除/);
++
++  reason = 'LINE_COMPLETED';
++  const completedPalletLine = makeLine(L_PALLET, {
++    pallet_no: 'P-172',
++    material_spec: null,
++    requested_quantity: '10',
++    fulfilled_quantity: '10',
++    remaining_quantity: '0',
++    status: 'COMPLETED',
++  });
++  backend.state.detail = makeDetail({
++    status: 'COMPLETED',
++    lines: [
++      completedPalletLine,
++      makeLine(L_SPEC),
++      makeLine(L_DONE, { status: 'COMPLETED' }),
++    ],
++    confirmations: [clone(HISTORY_CONFIRMATION)],
++  });
++  backend.state.pallet.line = clone(completedPalletLine);
++  await page.onConfirmOutbound();
++  assert.equal(page.data.candidateLine.status, 'COMPLETED');
++  assert.equal(page.data.detail.lines[0].status, 'COMPLETED');
++  assert.equal(page.data.confirmDisabled, true);
++  assert.equal(page.data.photoButtonDisabled, true);
++  assert.match(page.data.submitError, /该出库行已完成/);
++});
++
++test('M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm', async () => {
++  const backend = createBackend({
++    onConfirm: async () => {
++      backend.state.pallet.available_quantity = '0.0000';
++      backend.state.pallet.specifications.forEach((spec) => {
++        spec.outbound_quantity = spec.actual_quantity;
++        spec.remaining_quantity = '0.0000';
++      });
++      throw httpError(409, { reason: 'PALLET_EXHAUSTED', message: '该托盘已无剩余' });
++    },
++  });
++  const context = setupPage(backend);
++  await openPallet(context);
++  await context.page.onChoosePhoto();
++  await context.page.onConfirmOutbound();
++  assert.equal(context.page.data.candidate.available_quantity_text, '0');
++  assert.equal(context.page.data.candidate.has_stock, false);
++  assert.equal(context.page.data.confirmDisabled, true);
++  assert.equal(context.page.data.photoButtonDisabled, true);
++  assert.match(context.page.data.submitError, /已无剩余/);
++});
++
++test('M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state', async () => {
++  let releaseCandidate;
++  let releaseUpload;
++  let releaseConfirm;
++  const candidateGate = new Promise((resolve) => { releaseCandidate = resolve; });
++  const uploadGate = new Promise((resolve) => { releaseUpload = resolve; });
++  const confirmGate = new Promise((resolve) => { releaseConfirm = resolve; });
++  let stage = 'candidate';
++  const backend = createBackend({
++    onConfirm: async (options, state) => {
++      if (stage === 'confirm-pending') return confirmGate.then(() => defaultConfirmResponse(state, options));
++      return defaultConfirmResponse(state, options);
++    },
++  });
++  const context = setupPage(backend, {
++    uploadHandler: async () => uploadGate.then(() => ({
++      photo: { photo_id: 'late-photo', file_name: '迟到照片.jpg' },
++    })),
++  });
++  await openDetail(context);
++  const { page } = context;
++  stage = 'candidate';
++  const candidateBackendHandler = backend.handler;
++  backend.handler = async (options) => {
++    if (options.path.endsWith('/candidates')) {
++      const payload = await candidateBackendHandler(options);
++      await candidateGate;
++      return payload;
++    }
++    return candidateBackendHandler(options);
++  };
++  const candidateCall = page.onLineOutboundTap(eventOf(L_PALLET));
++  await new Promise((resolve) => setImmediate(resolve));
++  assert.equal(page.data.candidateLoading, true);
++  page.onUnload();
++  releaseCandidate();
++  await candidateCall;
++  assert.equal(page.data.candidate, null, 'late candidate after unload is ignored');
++
++  backend.handler = candidateBackendHandler;
++  const freshContext = setupPage(backend, {
++    uploadHandler: async () => uploadGate.then(() => ({
++      photo: { photo_id: 'late-photo', file_name: '迟到照片.jpg' },
++    })),
++  });
++  await openSpec(freshContext);
++  const uploadCall = freshContext.page.onChoosePhoto();
++  await new Promise((resolve) => setImmediate(resolve));
++  assert.equal(freshContext.page.data.uploading, true);
++  freshContext.setSession({ ...clone(SESSION_WRITE), warehouseId: 22, user: { ...clone(SESSION_WRITE.user) } });
++  await freshContext.page.onShow();
++  releaseUpload();
++  await uploadCall;
++  assert.equal(freshContext.page.data.warehouseId, '22');
++  assert.equal(freshContext.page.data.draftPhotos.length, 0);
++  assert.equal(freshContext.page.data.detailOrderId, '');
++
++  backend.handler = async (options) => {
++    if (options.method === 'POST' && options.path.endsWith('/confirmations')) {
++      return confirmGate.then(() => candidateBackendHandler(options));
++    }
++    return candidateBackendHandler(options);
++  };
++  const confirmContext = setupPage(backend, {
++    uploadHandler: async () => ({ photo: { photo_id: 'photo-new-1', file_name: '现场.jpg' } }),
++  });
++  await openPallet(confirmContext);
++  await confirmContext.page.onChoosePhoto();
++  stage = 'confirm-pending';
++  const confirmCall = confirmContext.page.onConfirmOutbound();
++  await new Promise((resolve) => setImmediate(resolve));
++  assert.equal(confirmContext.page.data.submitting, true);
++  confirmContext.setSession({ ...clone(SESSION_WRITE), warehouseId: 22 });
++  await confirmContext.page.onShow();
++  releaseConfirm();
++  await confirmCall;
++  assert.equal(confirmContext.page.data.warehouseId, '22');
++  assert.equal(confirmContext.page.data.detailOrderId, '');
++  assert.equal(confirmContext.page.data.draftPhotos.length, 0);
++  assert.equal(confirmContext.page.data.submissionLocked, false);
++  assert.equal(confirmContext.page.data.detail, null);
++});
++
++test('M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code', () => {
++  const page = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.js'),
++    'utf8',
++  );
++  const template = fs.readFileSync(
++    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
++    'utf8',
++  );
++  const helper = fs.readFileSync(
++    path.join(__dirname, '..', 'utils', 'prewarehouse-outbound.js'),
++    'utf8',
++  );
++  const source = `${page}\n${template}\n${helper}`;
++  assert.equal(source.includes('wx.scanCode'), false);
++  assert.equal(source.includes('wx.request'), false);
++  assert.equal(source.includes('/shipyard/outbound/'), false);
++  assert.equal(source.includes('prewarehouse/receipts'), false);
++  assert.equal(source.includes('label_photos'), false, 'only label_photo_ids is a request field');
++  for (const forbidden of ['新建出库单', '编辑出库单', '删除出库单', '撤销出库', '装车']) {
++    assert.equal(template.includes(forbidden), false, forbidden);
++  }
++  assert.ok(page.includes('wx.chooseMedia'));
++  assert.ok(page.includes('upload({'));
++  assert.ok(page.includes('buildOutboundLabelPhotoUploadPath'));
++  assert.ok(page.includes('buildOutboundConfirmationPath'));
++  assert.ok(template.includes('sourceType') === false);
++  assert.ok(template.includes('wx:for="{{detail.confirmations}}"'));
++  assert.ok(template.includes('item.photo_names_text'));
++  assert.ok(template.includes('data-key="{{item.key}}"'));
++});
+diff --git a/miniprogram/tests/structure.test.js b/miniprogram/tests/structure.test.js
+index 257380a..e0a3958 100644
+--- a/miniprogram/tests/structure.test.js
++++ b/miniprogram/tests/structure.test.js
+@@ -35 +35 @@ test('every declared mini-program page has its four source files', () => {
+-test('only login, home, drawing counting and read-only stock pages and helpers remain', () => {
++test('only login, home, counting, stock and outbound pages and helpers remain', () => {
+@@ -40,0 +41 @@ test('only login, home, drawing counting and read-only stock pages and helpers r
++    'pages/prewarehouse-outbound/index',
+@@ -44 +45 @@ test('only login, home, drawing counting and read-only stock pages and helpers r
+-    ['home', 'login', 'prewarehouse-count', 'prewarehouse-stock'],
++    ['home', 'login', 'prewarehouse-count', 'prewarehouse-outbound', 'prewarehouse-stock'],
+@@ -49,0 +51 @@ test('only login, home, drawing counting and read-only stock pages and helpers r
++      'prewarehouse-outbound.js',
+@@ -152 +154 @@ test('active UI code references no retired page, helper or old shipyard endpoint
+-test('home only exposes the two prewarehouse work cards', () => {
++test('home exposes the three prewarehouse work cards', () => {
+@@ -161,0 +164 @@ test('home only exposes the two prewarehouse work cards', () => {
++    'openPrewarehouseOutbound',
+@@ -165,0 +169 @@ test('home only exposes the two prewarehouse work cards', () => {
++    '前置仓出库',
+@@ -168,0 +173 @@ test('home only exposes the two prewarehouse work cards', () => {
++    'wx:if="{{canPrewarehouseOutbound}}"',
+diff --git a/miniprogram/utils/prewarehouse-outbound.js b/miniprogram/utils/prewarehouse-outbound.js
+new file mode 100644
+index 0000000..9fed9de
+--- /dev/null
++++ b/miniprogram/utils/prewarehouse-outbound.js
+@@ -0,0 +1,699 @@
++const { formatQuantity } = require('./quantity');
++const { formatBeijing } = require('./time');
++
++const ORDERS_PATH = '/shipyard/prewarehouse/outbound-orders';
++const LIST_LIMIT = 50;
++const OUTBOUND_PAGE = 'shipyard-outbound';
++const WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
++const STATUS_LABELS = {
++  PENDING: '待出库',
++  PARTIAL: '部分出库',
++  COMPLETED: '已出库',
++};
++const MODE_LABELS = {
++  PALLET: '整托出库',
++  SPEC: '按规格出库',
++};
++const OBJECT_TYPE_LABELS = {
++  PALLET: '托盘',
++  DRAWING: '无托盘图号',
++  MANUAL: '无图号/无托盘物资',
++};
++const OBJECT_IDENTITY_LABELS = {
++  PALLET: '托盘号',
++  DRAWING: '图号',
++  MANUAL: '物资名称',
++};
++const STOCK_STATUS_LABELS = {
++  IN_STOCK: '在库',
++  PARTIAL_OUT: '部分已出',
++  OUTBOUND: '已出库',
++};
++const QUANTITY_MAX_TEXT = '99999999999999.9999';
++const QUANTITY_MAX_INTEGER = '99999999999999';
++const QUANTITY_PATTERN = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
++let requestSequence = 0;
++
++function text(value) {
++  if (value === null || value === undefined) return '';
++  return String(value).trim();
++}
++
++function optionalText(value, fallback = '—') {
++  const normalized = text(value);
++  return normalized || fallback;
++}
++
++function hasWarehouseId(value) {
++  const warehouseId = text(value);
++  return Boolean(warehouseId) && warehouseId !== '0';
++}
++
++function hasOutboundPage(session) {
++  const pages = session?.user?.allowed_pages;
++  return Array.isArray(pages) && pages.includes(OUTBOUND_PAGE);
++}
++
++function hasPrewarehouseOutboundAccess(session) {
++  return hasWarehouseId(session?.warehouseId)
++    && Boolean(session?.user)
++    && Array.isArray(session.user.allowed_pages)
++    && session.user.allowed_pages.includes(OUTBOUND_PAGE);
++}
++
++function needsPrewarehouseOutboundPermission(session) {
++  return Boolean(session)
++    && hasWarehouseId(session.warehouseId)
++    && Boolean(session.user)
++    && !Array.isArray(session.user.allowed_pages);
++}
++
++function canWritePrewarehouseOutbound(session) {
++  return hasPrewarehouseOutboundAccess(session)
++    && WRITE_ROLES.includes(text(session?.user?.role).toUpperCase());
++}
++
++function appendParam(parts, key, value) {
++  parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
++}
++
++function normalizeListStatus(status) {
++  const normalized = text(status).toUpperCase();
++  return Object.prototype.hasOwnProperty.call(STATUS_LABELS, normalized)
++    ? normalized
++    : '';
++}
++
++function buildOutboundOrdersPath({
++  warehouseId,
++  status = '',
++  limit = LIST_LIMIT,
++  offset = 0,
++} = {}) {
++  const parts = [];
++  appendParam(parts, 'warehouse_id', text(warehouseId));
++  const normalizedStatus = normalizeListStatus(status);
++  if (normalizedStatus) appendParam(parts, 'status', normalizedStatus);
++  appendParam(parts, 'limit', limit);
++  appendParam(parts, 'offset', offset);
++  return `${ORDERS_PATH}?${parts.join('&')}`;
++}
++
++function buildOutboundOrderPath(orderId) {
++  return `${ORDERS_PATH}/${encodeURIComponent(text(orderId))}`;
++}
++
++function buildOutboundCandidatesPath(orderId, lineId) {
++  return `${buildOutboundOrderPath(orderId)}/lines/${encodeURIComponent(text(lineId))}/candidates`;
++}
++
++function buildOutboundConfirmationPath(orderId, lineId) {
++  return `${buildOutboundOrderPath(orderId)}/lines/${encodeURIComponent(text(lineId))}/confirmations`;
++}
++
++function buildOutboundLabelPhotoUploadPath(orderId) {
++  return `${buildOutboundOrderPath(orderId)}/label-photos`;
++}
++
++function statusClass(status) {
++  if (status === 'PENDING') return 'status-pending';
++  if (status === 'PARTIAL') return 'status-partial';
++  if (status === 'COMPLETED') return 'status-completed';
++  return '';
++}
++
++function statusLabel(status) {
++  const normalized = text(status).toUpperCase();
++  return STATUS_LABELS[normalized] || normalized || '—';
++}
++
++function modeLabel(mode) {
++  const normalized = text(mode).toUpperCase();
++  return MODE_LABELS[normalized] || normalized || '—';
++}
++
++function stockStatusLabel(status) {
++  const normalized = text(status).toUpperCase();
++  return STOCK_STATUS_LABELS[normalized] || normalized || '—';
++}
++
++function quantityUnitsText(value) {
++  return formatQuantity(value, '—');
++}
++
++function ratioText(remaining, actual) {
++  return `${formatQuantity(remaining)}/${formatQuantity(actual)}`;
++}
++
++function emptySpecText(value) {
++  return text(value) || '未填规格';
++}
++
++function objectTypeText(value) {
++  const normalized = text(value).toUpperCase();
++  return OBJECT_TYPE_LABELS[normalized] || normalized || '—';
++}
++
++function objectIdentity(raw) {
++  const type = text(raw?.object_type).toUpperCase();
++  let value = '';
++  if (type === 'PALLET') value = text(raw?.pallet_no);
++  else if (type === 'DRAWING') value = text(raw?.drawing_no);
++  else if (type === 'MANUAL') value = text(raw?.item_name);
++  return {
++    label: OBJECT_IDENTITY_LABELS[type] || '对象标识',
++    text: value || '—',
++  };
++}
++
++function decorateOutboundLine(raw) {
++  const source = raw || {};
++  const status = text(source.status).toUpperCase();
++  return {
++    ...source,
++    line_id: text(source.line_id),
++    line_no_text: optionalText(source.line_no),
++    ship_no_text: optionalText(source.ship_no),
++    pallet_no_text: text(source.pallet_no) || '未填托盘号',
++    material_spec_text: emptySpecText(source.material_spec),
++    requested_quantity_text: formatQuantity(source.requested_quantity),
++    fulfilled_quantity_text: formatQuantity(source.fulfilled_quantity),
++    remaining_quantity_text: formatQuantity(source.remaining_quantity),
++    requested_quantity_units: quantityToUnits(source.requested_quantity),
++    fulfilled_quantity_units: quantityToUnits(source.fulfilled_quantity),
++    remaining_quantity_units: quantityToUnits(source.remaining_quantity),
++    status,
++    status_text: statusLabel(status),
++    status_class: statusClass(status),
++  };
++}
++
++function decorateOutboundPhoto(raw) {
++  const source = raw || {};
++  return {
++    ...source,
++    photo_id: text(source.photo_id),
++    file_name: optionalText(source.file_name, '未命名照片'),
++    uploaded_by_text: optionalText(source.uploaded_by),
++    created_at_text: formatBeijing(source.created_at) || '—',
++  };
++}
++
++function decorateOutboundAllocation(raw) {
++  const source = raw || {};
++  const type = text(source.object_type).toUpperCase();
++  const identity = objectIdentity({ ...source, object_type: type });
++  return {
++    ...source,
++    object_type: type,
++    object_type_text: objectTypeText(type),
++    object_identity_label: identity.label,
++    object_identity_text: identity.text,
++    material_spec_text: emptySpecText(source.material_spec),
++    quantity_text: formatQuantity(source.quantity),
++    delivery_note_no_text: optionalText(source.delivery_note_no),
++    ship_no_text: optionalText(source.ship_no),
++  };
++}
++
++function decorateOutboundConfirmation(raw) {
++  const source = raw || {};
++  const allocations = Array.isArray(source.allocations)
++    ? source.allocations.map(decorateOutboundAllocation)
++    : [];
++  const photos = Array.isArray(source.photos)
++    ? source.photos.map(decorateOutboundPhoto)
++    : [];
++  const photoNames = photos.map((photo) => photo.file_name).filter(Boolean);
++  const mode = text(source.mode).toUpperCase();
++  return {
++    ...source,
++    record_id: text(source.record_id),
++    mode,
++    mode_text: modeLabel(mode),
++    created_by_text: optionalText(source.created_by),
++    created_at_text: formatBeijing(source.created_at) || '—',
++    allocations,
++    photos,
++    photo_names_text: photoNames.length ? photoNames.join('、') : '无照片名',
++  };
++}
++
++function decorateOutboundOrder(raw) {
++  const source = raw || {};
++  const status = text(source.status).toUpperCase();
++  const lines = Array.isArray(source.lines)
++    ? source.lines.map(decorateOutboundLine)
++    : [];
++  const confirmations = Array.isArray(source.confirmations)
++    ? source.confirmations.map(decorateOutboundConfirmation)
++    : [];
++  return {
++    ...source,
++    order_id: text(source.order_id),
++    order_id_text: optionalText(source.order_id),
++    warehouse_id: source.warehouse_id,
++    source_document_no_text: optionalText(source.source_document_no),
++    status,
++    status_text: statusLabel(status),
++    status_class: statusClass(status),
++    requested_quantity_total_text: formatQuantity(source.requested_quantity_total),
++    fulfilled_quantity_total_text: formatQuantity(source.fulfilled_quantity_total),
++    remaining_quantity_total_text: formatQuantity(source.remaining_quantity_total),
++    created_by_text: optionalText(source.created_by),
++    created_at_text: formatBeijing(source.created_at) || '—',
++    lines,
++    confirmations,
++  };
++}
++
++function normalizeOutboundOrderPage(payload, requestedOffset = 0) {
++  const source = payload || {};
++  const rawOrders = Array.isArray(source.orders) ? source.orders : [];
++  const rawOffset = Number(source.offset);
++  const offset = Number.isFinite(rawOffset) && rawOffset >= 0
++    ? rawOffset
++    : requestedOffset;
++  const rawTotal = Number(source.total);
++  const total = Number.isFinite(rawTotal) && rawTotal >= 0
++    ? rawTotal
++    : rawOrders.length;
++  return {
++    orders: rawOrders,
++    total,
++    offset,
++    limit: LIST_LIMIT,
++  };
++}
++
++function mergeUniqueOutboundOrders(existing, incoming) {
++  const seen = new Set();
++  const result = [];
++  for (const value of [
++    ...(Array.isArray(existing) ? existing : []),
++    ...(Array.isArray(incoming) ? incoming : []),
++  ]) {
++    const orderId = text(value?.order_id);
++    if (!orderId || seen.has(orderId)) continue;
++    seen.add(orderId);
++    result.push(value);
++  }
++  return result;
++}
++
++function normalizeUnsignedInteger(value) {
++  return String(value || '0').replace(/^0+(?=\d)/, '') || '0';
++}
++
++function compareUnsignedIntegers(left, right) {
++  const a = normalizeUnsignedInteger(left);
++  const b = normalizeUnsignedInteger(right);
++  if (a.length !== b.length) return a.length < b.length ? -1 : 1;
++  if (a === b) return 0;
++  return a < b ? -1 : 1;
++}
++
++function addUnsignedIntegers(left, right) {
++  let a = normalizeUnsignedInteger(left);
++  let b = normalizeUnsignedInteger(right);
++  let carry = 0;
++  let result = '';
++  while (a.length || b.length || carry) {
++    const digitA = a.length ? Number(a[a.length - 1]) : 0;
++    const digitB = b.length ? Number(b[b.length - 1]) : 0;
++    const total = digitA + digitB + carry;
++    result = String(total % 10) + result;
++    carry = Math.floor(total / 10);
++    a = a.slice(0, -1);
++    b = b.slice(0, -1);
++  }
++  return normalizeUnsignedInteger(result);
++}
++
++function quantityInputText(value) {
++  if (value === null || value === undefined) return '';
++  const raw = String(value);
++  const normalized = typeof raw.normalize === 'function'
++    ? raw.normalize('NFKC')
++    : raw;
++  return normalized.trim().replace(/^\+/, '');
++}
++
++function isValidQuantity(value) {
++  const raw = quantityInputText(value);
++  if (!QUANTITY_PATTERN.test(raw)) return false;
++  const integerPart = normalizeUnsignedInteger(raw.split('.')[0] || '0');
++  if (integerPart.length > QUANTITY_MAX_INTEGER.length) return false;
++  if (integerPart.length === QUANTITY_MAX_INTEGER.length
++    && integerPart > QUANTITY_MAX_INTEGER) return false;
++  return true;
++}
++
++// Fixed-point strings keep all 14+4 digits exact without relying on Number or
++// BigInt support in older mini-program engines.
++function quantityToUnits(value) {
++  if (!isValidQuantity(value)) return null;
++  const raw = quantityInputText(value);
++  const [whole, fraction = ''] = raw.split('.');
++  return normalizeUnsignedInteger(
++    `${normalizeUnsignedInteger(whole || '0')}${`${fraction}0000`.slice(0, 4)}`,
++  );
++}
++
++function positiveQuantityToUnits(value) {
++  const units = quantityToUnits(value);
++  return units === null || units === '0' ? null : units;
++}
++
++function unitsToQuantityText(units) {
++  const padded = normalizeUnsignedInteger(units).padStart(5, '0');
++  const whole = normalizeUnsignedInteger(padded.slice(0, -4));
++  const fraction = padded.slice(-4).replace(/0+$/, '');
++  return fraction ? `${whole}.${fraction}` : whole;
++}
++
++function sumQuantityUnits(values) {
++  let total = '0';
++  for (const value of values) {
++    const units = quantityToUnits(value);
++    if (units === null) return null;
++    total = addUnsignedIntegers(total, units);
++  }
++  return total;
++}
++
++function candidateKey(candidate) {
++  const objectId = text(candidate?.object_id);
++  const spec = candidate?.material_spec === null || candidate?.material_spec === undefined
++    ? '__NULL_SPEC__'
++    : text(candidate.material_spec);
++  return `${objectId}::${spec}`;
++}
++
++function decorateSpecCandidate(raw) {
++  const source = raw || {};
++  const type = text(source.object_type).toUpperCase();
++  const identity = objectIdentity({ ...source, object_type: type });
++  const remainingUnits = quantityToUnits(source.remaining_quantity);
++  return {
++    ...source,
++    key: candidateKey(source),
++    object_id: text(source.object_id),
++    object_type: type,
++    object_type_text: objectTypeText(type),
++    object_identity_label: identity.label,
++    object_identity_text: identity.text,
++    ship_no_text: optionalText(source.ship_no),
++    material_spec: source.material_spec,
++    material_spec_text: emptySpecText(source.material_spec),
++    actual_quantity_text: formatQuantity(source.actual_quantity),
++    outbound_quantity_text: formatQuantity(source.outbound_quantity),
++    remaining_quantity_text: formatQuantity(source.remaining_quantity),
++    ratio_text: ratioText(source.remaining_quantity, source.actual_quantity),
++    remaining_units: remainingUnits,
++    remaining_positive: remainingUnits !== null && remainingUnits !== '0',
++    selected: false,
++    quantity: '',
++    quantity_error: '',
++  };
++}
++
++function decoratePalletSpec(raw) {
++  const source = raw || {};
++  return {
++    ...source,
++    key: source.material_spec === null || source.material_spec === undefined
++      ? '__NULL_SPEC__'
++      : text(source.material_spec),
++    material_spec_text: emptySpecText(source.material_spec),
++    actual_quantity_text: formatQuantity(source.actual_quantity),
++    outbound_quantity_text: formatQuantity(source.outbound_quantity),
++    remaining_quantity_text: formatQuantity(source.remaining_quantity),
++    ratio_text: ratioText(source.remaining_quantity, source.actual_quantity),
++    stock_status_text: stockStatusLabel(source.stock_status),
++  };
++}
++
++function decorateOutboundCandidate(raw) {
++  const source = raw || {};
++  const mode = text(source.mode).toUpperCase();
++  if (mode === 'PALLET') {
++    const availableUnits = quantityToUnits(source.available_quantity);
++    return {
++      ...source,
++      mode,
++      mode_text: modeLabel(mode),
++      ship_no_text: optionalText(source.ship_no),
++      pallet_no_text: optionalText(source.pallet_no),
++      available_quantity_text: formatQuantity(source.available_quantity),
++      available_units: availableUnits,
++      has_stock: availableUnits !== null && availableUnits !== '0',
++      specifications: Array.isArray(source.specifications)
++        ? source.specifications.map(decoratePalletSpec)
++        : [],
++      candidates: [],
++    };
++  }
++  const candidates = Array.isArray(source.candidates)
++    ? source.candidates.map(decorateSpecCandidate)
++    : [];
++  return {
++    ...source,
++    mode,
++    mode_text: modeLabel(mode),
++    available_quantity_text: '—',
++    available_units: null,
++    has_stock: candidates.some((candidate) => candidate.remaining_positive),
++    specifications: [],
++    candidates,
++  };
++}
++
++function allocationSelectionSummary(candidates) {
++  const rows = Array.isArray(candidates) ? candidates : [];
++  let selectedCount = 0;
++  let total = '0';
++  let allValid = true;
++  for (const row of rows) {
++    if (!row?.selected) continue;
++    selectedCount += 1;
++    const units = positiveQuantityToUnits(row.quantity);
++    if (units === null) {
++      allValid = false;
++      continue;
++    }
++    total = addUnsignedIntegers(total, units);
++  }
++  return {
++    selectedCount,
++    totalText: selectedCount > 0 && allValid ? unitsToQuantityText(total) : '—',
++  };
++}
++
++function validateSpecAllocations(candidates, lineRemainingQuantity) {
++  const rows = Array.isArray(candidates) ? candidates : [];
++  const errors = [];
++  const allocations = [];
++  let selectedCount = 0;
++  let total = '0';
++  let allQuantitiesValid = true;
++  for (const row of rows) {
++    if (!row?.selected) continue;
++    selectedCount += 1;
++    const raw = quantityInputText(row.quantity);
++    const units = positiveQuantityToUnits(raw);
++    if (!raw) {
++      allQuantitiesValid = false;
++      errors.push({
++        field: 'candidate_quantity',
++        key: row.key,
++        message: '请填写本次数量',
++      });
++      continue;
++    }
++    if (units === null) {
++      allQuantitiesValid = false;
++      errors.push({
++        field: 'candidate_quantity',
++        key: row.key,
++        message: `本次数量须大于 0，最多 4 位小数，且不超过 ${QUANTITY_MAX_TEXT}`,
++      });
++      continue;
++    }
++    if (row.remaining_units === null || row.remaining_units === undefined) {
++      allQuantitiesValid = false;
++      errors.push({
++        field: 'candidate_quantity',
++        key: row.key,
++        message: '候选剩余数量无效，请重新加载候选',
++      });
++      continue;
++    }
++    if (compareUnsignedIntegers(units, row.remaining_units) > 0) {
++      allQuantitiesValid = false;
++      errors.push({
++        field: 'candidate_quantity',
++        key: row.key,
++        message: `本次数量不能超过该候选剩余 ${formatQuantity(row.remaining_quantity)}`,
++      });
++      continue;
++    }
++    total = addUnsignedIntegers(total, units);
++    allocations.push({
++      object_id: row.object_id,
++      material_spec: row.material_spec,
++      quantity: unitsToQuantityText(units),
++    });
++  }
++  if (selectedCount === 0) {
++    errors.push({
++      field: 'allocations',
++      message: '请至少勾选一项候选并填写本次数量',
++    });
++  }
++  const lineUnits = quantityToUnits(lineRemainingQuantity);
++  if (selectedCount > 0
++    && allQuantitiesValid
++    && lineUnits !== null
++    && compareUnsignedIntegers(total, lineUnits) > 0) {
++    errors.push({
++      field: 'demand',
++      message: `本次数量合计不能超过本行需求剩余 ${formatQuantity(lineRemainingQuantity)}`,
++    });
++  }
++  return {
++    ok: errors.length === 0,
++    errors,
++    allocations,
++    total_units: total,
++    total_text: unitsToQuantityText(total),
++  };
++}
++
++function buildConfirmationPayload({
++  mode,
++  clientRequestId,
++  labelPhotoIds = [],
++  allocations = [],
++} = {}) {
++  const normalizedMode = text(mode).toUpperCase();
++  const photoIds = Array.from(new Set(
++    (Array.isArray(labelPhotoIds) ? labelPhotoIds : [])
++      .map(text)
++      .filter(Boolean),
++  ));
++  const payload = {
++    client_request_id: text(clientRequestId),
++    mode: normalizedMode,
++    label_photo_ids: photoIds,
++  };
++  if (normalizedMode === 'SPEC') {
++    payload.allocations = (Array.isArray(allocations) ? allocations : []).map((item) => ({
++      object_id: text(item.object_id),
++      material_spec: item.material_spec === null || item.material_spec === undefined
++        ? null
++        : text(item.material_spec),
++      quantity: quantityInputText(item.quantity),
++    }));
++  }
++  return payload;
++}
++
++function generateClientRequestId() {
++  requestSequence = (requestSequence + 1) % 1679616;
++  const now = Date.now().toString(36);
++  const sequence = requestSequence.toString(36);
++  const random = Math.random().toString(36).slice(2, 12).padEnd(10, '0');
++  return `mp-out-${now}-${sequence}-${random}`.slice(0, 255);
++}
++
++function errorStatus(error) {
++  const status = Number(error?.statusCode ?? error?.response?.statusCode);
++  return Number.isFinite(status) ? status : 0;
++}
++
++function outboundErrorData(error) {
++  return error?.response?.data || {};
++}
++
++function outboundConflictReason(error) {
++  return text(outboundErrorData(error).reason).toUpperCase();
++}
++
++function describeOutboundError(error, fallback = '操作失败，请稍后重试') {
++  const status = errorStatus(error);
++  const message = text(error?.message) || text(outboundErrorData(error).message);
++  if (status === 403) return '当前账号没有该作业权限';
++  if (status === 404) return message || '出库单或出库行不存在，请刷新后重试';
++  if (message) return message;
++  return fallback;
++}
++
++function describeOutboundConflict(reason) {
++  const messages = {
++    LINE_COMPLETED: '该出库行已完成，不能重复确认；已刷新最新单据和候选。',
++    PALLET_EXHAUSTED: '该托盘当前已无剩余可出数量；已刷新最新候选。',
++    CANDIDATE_MODE_CHANGED: '候选模式已变化，已按最新候选重新展示，请重新核对。',
++    INSUFFICIENT_STOCK: '库存不足：候选剩余数量已减少，已刷新候选，请重新选择并填写数量。',
++    DEMAND_EXCEEDED: '本次分配合计超过该行需求剩余，已刷新最新单据和候选。',
++    PHOTO_UNAVAILABLE: '有照片已不可用或已被绑定，已从本次草稿移除；请重新拍照上传后再确认。',
++    NOT_A_CANDIDATE: '所选候选已不在当前允许范围，已刷新候选，请重新选择。',
++    IDEMPOTENCY_KEY_REUSED: '该确认请求号已被用于不同内容，已刷新最新状态；请核对后重新出库。',
++  };
++  return messages[reason] || '出库状态已变化，已刷新最新单据和候选，请重新核对后再操作。';
++}
++
++function isAmbiguousOutboundSubmitError(error) {
++  const status = errorStatus(error);
++  return status === 0 || status >= 500;
++}
++
++module.exports = {
++  LIST_LIMIT,
++  MODE_LABELS,
++  OBJECT_IDENTITY_LABELS,
++  OBJECT_TYPE_LABELS,
++  ORDERS_PATH,
++  OUTBOUND_PAGE,
++  QUANTITY_MAX_TEXT,
++  STATUS_LABELS,
++  WRITE_ROLES,
++  allocationSelectionSummary,
++  buildConfirmationPayload,
++  buildOutboundCandidatesPath,
++  buildOutboundConfirmationPath,
++  buildOutboundLabelPhotoUploadPath,
++  buildOutboundOrderPath,
++  buildOutboundOrdersPath,
++  canWritePrewarehouseOutbound,
++  decorateOutboundAllocation,
++  decorateOutboundCandidate,
++  decorateOutboundConfirmation,
++  decorateOutboundLine,
++  decorateOutboundOrder,
++  decorateOutboundPhoto,
++  describeOutboundConflict,
++  describeOutboundError,
++  errorStatus,
++  generateClientRequestId,
++  hasOutboundPage,
++  hasPrewarehouseOutboundAccess,
++  hasWarehouseId,
++  isAmbiguousOutboundSubmitError,
++  isValidQuantity,
++  mergeUniqueOutboundOrders,
++  modeLabel,
++  needsPrewarehouseOutboundPermission,
++  normalizeListStatus,
++  normalizeOutboundOrderPage,
++  outboundConflictReason,
++  outboundErrorData,
++  positiveQuantityToUnits,
++  quantityToUnits,
++  quantityUnitsText,
++  statusClass,
++  statusLabel,
++  sumQuantityUnits,
++  unitsToQuantityText,
++  validateSpecAllocations,
++};

@@ -1,0 +1,30 @@
+branch=wang
+base=4b62349fb074adaa4b8b7341349526d2499cfab2
+staged_files:
+miniprogram/app.json
+miniprogram/pages/home/index.js
+miniprogram/pages/home/index.wxml
+miniprogram/pages/home/index.wxss
+miniprogram/pages/prewarehouse-outbound/index.js
+miniprogram/pages/prewarehouse-outbound/index.json
+miniprogram/pages/prewarehouse-outbound/index.wxml
+miniprogram/pages/prewarehouse-outbound/index.wxss
+miniprogram/tests/home.test.js
+miniprogram/tests/prewarehouse-outbound.test.js
+miniprogram/tests/structure.test.js
+miniprogram/utils/prewarehouse-outbound.js
+staged_count=12
+working_tree_status:
+M  miniprogram/app.json
+M  miniprogram/pages/home/index.js
+M  miniprogram/pages/home/index.wxml
+M  miniprogram/pages/home/index.wxss
+A  miniprogram/pages/prewarehouse-outbound/index.js
+A  miniprogram/pages/prewarehouse-outbound/index.json
+A  miniprogram/pages/prewarehouse-outbound/index.wxml
+A  miniprogram/pages/prewarehouse-outbound/index.wxss
+M  miniprogram/tests/home.test.js
+A  miniprogram/tests/prewarehouse-outbound.test.js
+M  miniprogram/tests/structure.test.js
+A  miniprogram/utils/prewarehouse-outbound.js
+?? docs/evidence/172/

@@ -1,0 +1,14 @@
+WeChat DevTools MCP read-only compile checks
+Generated 2026-12-27 (Asia/Shanghai); no simulator E2E, device run, screenshots, real API or OCR.
+
+compile_wxml pages/prewarehouse-outbound/index.wxml
+{"success":true,"name":"$gwx","codeLength":228117}
+
+compile_wxss pages/prewarehouse-outbound/index.wxss
+{"success":true,"files":2,"fileList":["comm","page"],"totalCodeLength":12791}
+
+compile_wxml pages/home/index.wxml
+{"success":true,"name":"$gwx","codeLength":228117}
+
+compile_wxss pages/home/index.wxss
+{"success":true,"files":2,"fileList":["comm","page"],"totalCodeLength":12791}
