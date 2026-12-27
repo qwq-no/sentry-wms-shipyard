@@ -1,0 +1,3 @@
+pattern: drawing_total|manual_total|drawing_registered|manual_registered|record_id|group_kind|data\?\.groups|detailObject\.(registration|receipt|source|actual_storage_location|source_kind|has_pallet)|object\.import_id\b|object\.source_file_name\b
+files: ShipyardPrewarehouseCounting.jsx, ShipyardPrewarehouseLocations.jsx
+result: 0 matches

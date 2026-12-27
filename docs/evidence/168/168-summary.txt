@@ -1,0 +1,11 @@
+F168 管理端清点与在库切对象×规格
+基线：941066c / wang / 单工作区
+
+基线单测：48 files / 326 passed（168-baseline-test.log）
+最终单测：48 files / 328 passed（168-unit.log）
+改动 JS/JSX 的 ESLint：exit 0，0 errors / 0 warnings（168-eslint.txt）
+构建：npm run build exit 0（168-build.log）
+产物：index-835fpTcL.js 605286 B；index-B5PDCqFe.css 39468 B（168-artifacts.txt）
+旧字段扫描：两个生产页面 0 命中（168-static-scan.txt）
+
+未跑 host E2E（本批未授权且会写共享库）；未部署、未重启、未推送。

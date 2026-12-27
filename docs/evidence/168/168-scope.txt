@@ -1,0 +1,7 @@
+admin/src/App.css
+admin/src/i18n/en.json
+admin/src/i18n/zh-CN.json
+admin/src/pages/ShipyardPrewarehouseCounting.jsx
+admin/src/pages/ShipyardPrewarehouseLocations.jsx
+admin/src/test/shipyard-prewarehouse-counting.test.jsx
+admin/src/test/shipyard-prewarehouse-locations.test.jsx

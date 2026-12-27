@@ -1,0 +1,1 @@
+Command: npx eslint src/pages/ShipyardPrewarehouseCounting.jsx src/pages/ShipyardPrewarehouseLocations.jsx src/test/shipyard-prewarehouse-counting.test.jsx src/test/shipyard-prewarehouse-locations.test.jsx Exit: 0
