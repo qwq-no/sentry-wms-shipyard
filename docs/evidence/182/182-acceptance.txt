@@ -1,0 +1,23 @@
+B182 计划独立验收（2026-12-27）
+
+提交：代码 4402095；证据原 b6fabf8 经计划脱敏后 amend 为 0e4fdc0（只红掉两个红测日志中的
+Authorization Bearer 测试令牌片段，无业务内容/计数变更）。
+范围：新出库整单装车/撤销装车后端；迁移 127；0 前端、0 库存扣减规则改动。
+
+独立复跑：
+- 装车专项 + 既有出库核心：67 passed in 19.04s，exit 0。
+- 后端全量：3453 passed / 59 skipped / 11 warnings in 361.37s，exit 0（起点 3439，+14）。
+
+复核：
+- 仅 COMPLETED 且所有行完成、非空出库单可整单装车；装车只 INSERT loading confirmation+审计，
+  不改 receipts/allocations/confirmations/label photos/orders.status/行数量/在库。
+- 卸车只以 reason 将 live 确认 void，保留历史和稳定序；无 live 409；旧 key 重放不重装，新 key 可再装。
+- 同仓 client_request_id 唯一，同单最多一 live；行锁+唯一约束/重试/并发、角色页面仓库隔离有测试。
+- 无阻塞发现。备注：测试模块导入时会直接应用迁移127（仅测试库注入方式）；列表也返回完整 loading_history
+  有轻微性能余量，不影响口径。
+
+迁移与运行态：
+- 127 在 sentry_test 连跑两次 exit0；应用 sentry exit0（1 张新表）；outbound_orders=0、
+  旧票货14条保持；重启 sentry-api 后 Docker healthy。
+
+结论：B182 通过验收。下一步补管理端装车/撤销装车操作并显示装载历史；再议签收交接与退回/红冲。
