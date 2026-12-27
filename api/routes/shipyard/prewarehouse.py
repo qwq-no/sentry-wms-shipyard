@@ -19,6 +19,9 @@ from services.shipyard.errors import (
     PreWarehouseDrawingCountSessionNotFoundError,
     PreWarehouseDrawingLabelPhotoNotFoundError,
     PreWarehouseExceptionNotFoundError,
+    PreWarehouseOutboundLabelPhotoNotFoundError,
+    PreWarehouseOutboundNotFoundError,
+    PreWarehouseOutboundValidationError,
     PreWarehousePalletGroupNotFoundError,
     PreWarehousePoolNotFoundError,
 )
@@ -58,6 +61,17 @@ from services.shipyard.prewarehouse_pool_service import (
     get_prewarehouse_pool_warehouse_id,
     list_prewarehouse_pools,
 )
+from services.shipyard.prewarehouse_outbound_service import (
+    confirm_prewarehouse_outbound_line,
+    create_prewarehouse_outbound_order,
+    get_prewarehouse_outbound_label_photo,
+    get_prewarehouse_outbound_label_photo_warehouse_id,
+    get_prewarehouse_outbound_line_candidates,
+    get_prewarehouse_outbound_order as read_prewarehouse_outbound_order,
+    get_prewarehouse_outbound_order_warehouse_id,
+    list_prewarehouse_outbound_orders,
+    upload_prewarehouse_outbound_label_photo,
+)
 from services.shipyard.prewarehouse_service import (
     PREWAREHOUSE_EXCEPTION_STATUSES,
     PREWAREHOUSE_EXCEPTION_TYPES,
@@ -87,6 +101,8 @@ PREWAREHOUSE_IMPORT_ROLES = ("SHIPYARD_MANAGER",)
 PREWAREHOUSE_RECEIPT_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_COUNT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
+PREWAREHOUSE_OUTBOUND_WRITE_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND")
+PREWAREHOUSE_OUTBOUND_PAGE_KEY = "shipyard-outbound"
 
 
 def _prewarehouse_query_bool(name):
@@ -944,3 +960,209 @@ def post_prewarehouse_drawing_count_session_close(session_id):
     body = dict(detail)
     body["reason"] = reason
     return jsonify(body), 200
+
+
+def _prewarehouse_outbound_request_invalid(message):
+    return jsonify(
+        {"error": "prewarehouse_outbound_request_invalid", "message": message}
+    ), 400
+
+
+def _prewarehouse_outbound_warehouse_for_order(order_id):
+    warehouse_id = get_prewarehouse_outbound_order_warehouse_id(
+        g.db, order_id=order_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        return None, (jsonify({"error": "Access denied for this warehouse"}), 403)
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return None, denied
+    return warehouse_id, None
+
+
+@shipyard_bp.post("/prewarehouse/outbound-orders")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_order():
+    payload = request.get_json(silent=True)
+    warehouse_id = payload.get("warehouse_id") if isinstance(payload, dict) else None
+    if (
+        isinstance(warehouse_id, bool)
+        or not isinstance(warehouse_id, int)
+        or warehouse_id <= 0
+        or warehouse_id > 2147483647
+    ):
+        raise PreWarehouseOutboundValidationError(
+            "warehouse_id 必须是正整数",
+            {"field": "warehouse_id"},
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    detail = create_prewarehouse_outbound_order(
+        g.db,
+        payload=payload,
+        created_by=g.current_user["username"],
+    )
+    return jsonify(detail), 201
+
+
+@shipyard_bp.get("/prewarehouse/outbound-orders")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_orders():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id, limit and offset must be integers"
+        )
+    if warehouse_id <= 0 or limit < 1 or limit > 200 or offset < 0:
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be positive, limit 1..200 and offset >= 0"
+        )
+    status = (request.args.get("status") or "").strip() or None
+    if status is not None and status not in ("PENDING", "PARTIAL", "COMPLETED"):
+        return _prewarehouse_outbound_request_invalid(
+            "status must be PENDING, PARTIAL or COMPLETED"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_outbound_orders(
+            g.db,
+            warehouse_id=warehouse_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/outbound-orders/<uuid:order_id>")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_order_detail(order_id):
+    warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload = read_prewarehouse_outbound_order(g.db, order_id=str(order_id))
+    if payload is None:
+        raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+    return jsonify(payload)
+
+
+@shipyard_bp.get(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/lines/<uuid:line_id>/candidates"
+)
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_line_candidates_route(order_id, line_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload = get_prewarehouse_outbound_line_candidates(
+        g.db,
+        order_id=str(order_id),
+        line_id=str(line_id),
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/lines/<uuid:line_id>/confirmations"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_confirmation(order_id, line_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    detail, created = confirm_prewarehouse_outbound_line(
+        g.db,
+        order_id=str(order_id),
+        line_id=str(line_id),
+        payload=request.get_json(silent=True),
+        created_by=g.current_user["username"],
+    )
+    return jsonify(detail), 201 if created else 200
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/label-photos"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_label_photo(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    if not (request.mimetype or "").startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传出库照片",
+            }
+        ), 415
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "file_required"}), 400
+    try:
+        content = read_upload_bytes(uploaded)
+        content_type = detect_image_content_type(content)
+        ensure_decodable(content, content_type)
+    except UploadTooLargeError as exc:
+        return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+    except UnsupportedImageError as exc:
+        return jsonify({"error": "unsupported_file_type", "message": str(exc)}), 415
+    payload = upload_prewarehouse_outbound_label_photo(
+        g.db,
+        order_id=str(order_id),
+        file_name=safe_upload_name(uploaded.filename, fallback="outbound-label"),
+        content_type=content_type,
+        content=content,
+        uploaded_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201
+
+
+@shipyard_bp.get("/prewarehouse/outbound-label-photos/<uuid:photo_id>")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_label_photo_file(photo_id):
+    photo_id = str(photo_id)
+    warehouse_id = get_prewarehouse_outbound_label_photo_warehouse_id(
+        g.db, photo_id=photo_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseOutboundLabelPhotoNotFoundError("新出库照片不存在")
+        return jsonify({"error": "Access denied for this warehouse"}), 403
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    photo = get_prewarehouse_outbound_label_photo(g.db, photo_id=photo_id)
+    if photo is None:
+        raise PreWarehouseOutboundLabelPhotoNotFoundError("新出库照片不存在")
+    return send_file(
+        BytesIO(photo["file_bytes"]),
+        mimetype=photo["content_type"],
+        as_attachment=True,
+        download_name=photo["file_name"],
+        max_age=0,
+    )

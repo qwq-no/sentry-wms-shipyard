@@ -1,0 +1,1571 @@
+"""B169 prewarehouse outbound orders and object×spec allocations.
+
+This is a new, separate aggregate. It never reads or writes the retired
+``shipyard_outbound_*`` tables, legacy receipts, or receiving actual values.
+Available stock is always derived from B163 receipts minus these new
+allocations.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import unicodedata
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from services.audit_service import write_audit_log
+from services.shipyard.errors import (
+    PreWarehouseOutboundConflictError,
+    PreWarehouseOutboundLineNotFoundError,
+    PreWarehouseOutboundNotFoundError,
+    PreWarehouseOutboundValidationError,
+)
+from services.shipyard.prewarehouse_in_stock_service import (
+    _canonical_object_id,
+    _decimal_text,
+    _iso,
+    _load_objects,
+    _object_id,
+    _valid_key,
+)
+
+
+ACTION_OUTBOUND_ORDER_CREATED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+ACTION_OUTBOUND_CONFIRMED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_CONFIRMED"
+ACTION_OUTBOUND_PHOTO_UPLOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_PHOTO_UPLOADED"
+
+_ORDER_STATUSES = ("PENDING", "PARTIAL", "COMPLETED")
+_OBJECT_TYPES = ("PALLET", "DRAWING", "MANUAL")
+_OBJECT_TYPE_ORDER = {value: index for index, value in enumerate(_OBJECT_TYPES)}
+_MODES = ("PALLET", "SPEC")
+_QUANTITY_RE = re.compile(
+    r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
+)
+_QUANTITY_QUANTUM = Decimal("0.0001")
+_MAX_QUANTITY = Decimal("99999999999999.9999")
+_CREATE_FIELDS = frozenset({"warehouse_id", "source_document_no", "lines"})
+_LINE_FIELDS = frozenset(
+    {"ship_no", "pallet_no", "material_spec", "requested_quantity"}
+)
+_CONFIRM_FIELDS = frozenset(
+    {"client_request_id", "label_photo_ids", "mode", "allocations"}
+)
+_ALLOCATION_INPUT_FIELDS = frozenset({"object_id", "material_spec", "quantity"})
+_OUTBOUND_LOCK_NAMESPACE = 169000001
+_MAX_IDEMPOTENCY_KEY_LENGTH = 255
+
+
+def _field_error(field: str, message: str) -> PreWarehouseOutboundValidationError:
+    return PreWarehouseOutboundValidationError(
+        message,
+        {"field": field},
+    )
+
+
+def _conflict(
+    reason: str,
+    message: str,
+    **details: Any,
+) -> PreWarehouseOutboundConflictError:
+    return PreWarehouseOutboundConflictError(
+        message,
+        {"reason": reason, **details},
+    )
+
+
+def _parse_positive_quantity(value: Any, *, field: str) -> Decimal:
+    message = (
+        f"{field} 必须是有限的十进制数，大于 0、最多 4 位小数，"
+        "且不超过 NUMERIC(18,4) 上限"
+    )
+    if value is None or isinstance(value, bool):
+        raise _field_error(field, message)
+    if isinstance(value, Decimal):
+        number = value
+    elif isinstance(value, int):
+        number = Decimal(value)
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise _field_error(field, message)
+        number = Decimal(str(value))
+    elif isinstance(value, str):
+        normalized_text = unicodedata.normalize("NFKC", value).strip()
+        if not normalized_text or _QUANTITY_RE.fullmatch(normalized_text) is None:
+            raise _field_error(field, message)
+        try:
+            number = Decimal(normalized_text)
+        except InvalidOperation as exc:
+            raise _field_error(field, message) from exc
+    else:
+        raise _field_error(field, message)
+    if (
+        not number.is_finite()
+        or number <= 0
+        or number > _MAX_QUANTITY
+    ):
+        raise _field_error(field, message)
+    if number.normalize().as_tuple().exponent < -4:
+        raise _field_error(field, message)
+    try:
+        return number.quantize(_QUANTITY_QUANTUM)
+    except InvalidOperation as exc:
+        raise _field_error(field, message) from exc
+
+
+def _required_text(value: Any, *, field: str, max_length: int) -> str:
+    if not isinstance(value, str):
+        raise _field_error(field, f"{field} 必须是字符串")
+    cleaned = value.strip()
+    if not cleaned:
+        raise _field_error(field, f"{field} 不能为空或纯空白")
+    if len(cleaned) > max_length:
+        raise _field_error(field, f"{field} 最多 {max_length} 个字符")
+    if "\x00" in cleaned:
+        raise _field_error(field, f"{field} 不能包含 NUL 字符")
+    return cleaned
+
+
+def _optional_text(value: Any, *, field: str, max_length: int) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise _field_error(field, f"{field} 必须是字符串或 null")
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > max_length:
+        raise _field_error(field, f"{field} 最多 {max_length} 个字符")
+    if "\x00" in cleaned:
+        raise _field_error(field, f"{field} 不能包含 NUL 字符")
+    return cleaned
+
+
+def _reject_unknown_fields(
+    payload: dict[str, Any],
+    allowed: frozenset[str],
+    *,
+    prefix: str = "",
+) -> None:
+    unknown = sorted(set(payload) - allowed)
+    if unknown:
+        name = f"{prefix}{unknown[0]}"
+        raise _field_error(name, f"不接受的字段：{name}")
+
+
+def _canonical_decimal(value: Decimal) -> str:
+    normalized = value.normalize()
+    if normalized == normalized.to_integral_value():
+        return str(normalized.quantize(Decimal("1")))
+    return format(normalized, "f")
+
+
+def _canonical_uuid(value: Any, *, field: str) -> str:
+    if not isinstance(value, str):
+        raise _field_error(field, f"{field} 必须是 UUID 字符串")
+    try:
+        return str(UUID(value))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise _field_error(field, f"{field} 必须是 UUID 字符串") from exc
+
+
+def _normalize_create_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _CREATE_FIELDS)
+    warehouse_id = payload.get("warehouse_id")
+    if (
+        isinstance(warehouse_id, bool)
+        or not isinstance(warehouse_id, int)
+        or warehouse_id <= 0
+        or warehouse_id > 2147483647
+    ):
+        raise _field_error("warehouse_id", "warehouse_id 必须是正整数")
+    raw_lines = payload.get("lines")
+    if not isinstance(raw_lines, list) or not raw_lines:
+        raise _field_error("lines", "lines 必须是至少一行的数组")
+
+    normalized_lines: list[dict[str, Any]] = []
+    for index, raw_line in enumerate(raw_lines):
+        prefix = f"lines[{index}]."
+        if not isinstance(raw_line, dict):
+            raise _field_error(f"lines[{index}]", "出库行必须是 JSON 对象")
+        _reject_unknown_fields(raw_line, _LINE_FIELDS, prefix=prefix)
+        normalized_lines.append(
+            {
+                "ship_no": _required_text(
+                    raw_line.get("ship_no"),
+                    field=f"{prefix}ship_no",
+                    max_length=255,
+                ),
+                "pallet_no": _optional_text(
+                    raw_line.get("pallet_no"),
+                    field=f"{prefix}pallet_no",
+                    max_length=128,
+                ),
+                "material_spec": _optional_text(
+                    raw_line.get("material_spec"),
+                    field=f"{prefix}material_spec",
+                    max_length=500,
+                ),
+                "requested_quantity": _parse_positive_quantity(
+                    raw_line.get("requested_quantity"),
+                    field=f"{prefix}requested_quantity",
+                ),
+            }
+        )
+    return {
+        "warehouse_id": warehouse_id,
+        "source_document_no": _optional_text(
+            payload.get("source_document_no"),
+            field="source_document_no",
+            max_length=255,
+        ),
+        "lines": normalized_lines,
+    }
+
+
+def _conflict_constraint(exc: IntegrityError) -> str | None:
+    diagnostic = getattr(getattr(exc, "orig", None), "diag", None)
+    return getattr(diagnostic, "constraint_name", None) if diagnostic else None
+
+
+def _line_payload(row: Any) -> dict[str, Any]:
+    requested = Decimal(row.requested_quantity)
+    # fulfilled_quantity is an unbounded aggregate column. PostgreSQL returns
+    # an unconstrained zero as "0"; expose the same four-decimal text shape
+    # as requested/remaining (including for a freshly created PENDING line).
+    fulfilled = Decimal(row.fulfilled_quantity).quantize(_QUANTITY_QUANTUM)
+    remaining = requested - fulfilled
+    if remaining < 0:
+        remaining = Decimal("0.0000")
+    return {
+        "line_id": str(row.line_id),
+        "order_id": str(row.order_id),
+        "line_no": int(row.line_no),
+        "ship_no": row.ship_no,
+        "pallet_no": row.pallet_no,
+        "material_spec": row.material_spec,
+        "requested_quantity": _decimal_text(requested),
+        "fulfilled_quantity": _decimal_text(fulfilled),
+        "remaining_quantity": _decimal_text(remaining),
+        "status": row.status,
+    }
+
+
+def _allocation_payload(row: Any) -> dict[str, Any]:
+    object_type = row.object_type
+    delivery_note_no = (
+        row.delivery_note_no if object_type != "PALLET" else None
+    )
+    computed_object_id = _object_id(
+        warehouse_id=int(row.warehouse_id),
+        target_kind=object_type,
+        ship_no=row.ship_no,
+        pallet_no=row.pallet_no,
+        drawing_no=row.drawing_no,
+        item_name=row.item_name,
+        delivery_note_no=delivery_note_no,
+    )
+    return {
+        "allocation_id": str(row.allocation_id),
+        "record_id": str(row.record_id),
+        "order_id": str(row.order_id),
+        "line_id": str(row.line_id),
+        "object_id": computed_object_id,
+        "object_type": object_type,
+        "ship_no": row.ship_no,
+        "pallet_no": row.pallet_no if object_type == "PALLET" else None,
+        "drawing_no": row.drawing_no if object_type == "DRAWING" else None,
+        "item_name": row.item_name if object_type == "MANUAL" else None,
+        "delivery_note_no": delivery_note_no,
+        "material_spec": row.material_spec,
+        "quantity": _decimal_text(row.quantity),
+    }
+
+
+def _photo_metadata(row: Any) -> dict[str, Any]:
+    return {
+        "photo_id": str(row.photo_id),
+        "order_id": str(row.order_id),
+        "record_id": (
+            str(row.record_id) if row.record_id is not None else None
+        ),
+        "file_name": row.file_name,
+        "content_type": row.content_type,
+        "file_size": int(row.file_size),
+        "created_at": _iso(row.created_at),
+        "uploaded_by": row.uploaded_by,
+    }
+
+
+def _fetch_order_row(db, *, order_id: str):
+    return db.execute(
+        text(
+            """
+            SELECT order_id, warehouse_id, source_document_no, status,
+                   created_by, created_at
+              FROM shipyard_prewarehouse_outbound_orders
+             WHERE order_id = :order_id
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchone()
+
+
+def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
+    order = _fetch_order_row(db, order_id=order_id)
+    if order is None:
+        return None
+    line_rows = db.execute(
+        text(
+            """
+            SELECT line_id, order_id, warehouse_id, line_no, ship_no,
+                   pallet_no, material_spec, requested_quantity,
+                   fulfilled_quantity, status
+              FROM shipyard_prewarehouse_outbound_order_lines
+             WHERE order_id = :order_id
+             ORDER BY line_no ASC, line_id ASC
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+    confirmation_rows = db.execute(
+        text(
+            """
+            SELECT record_id, order_id, line_id, warehouse_id,
+                   client_request_id, mode, created_by, created_at
+              FROM shipyard_prewarehouse_outbound_confirmations
+             WHERE order_id = :order_id
+             ORDER BY created_at ASC, record_id ASC
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+    allocation_rows = db.execute(
+        text(
+            """
+            SELECT allocation_id, record_id, order_id, line_id, warehouse_id,
+                   object_type, ship_no, pallet_no, drawing_no, item_name,
+                   delivery_note_no, material_spec, quantity
+              FROM shipyard_prewarehouse_outbound_allocations
+             WHERE order_id = :order_id
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+    photo_rows = db.execute(
+        text(
+            """
+            SELECT photo_id, order_id, record_id, file_name, content_type,
+                   file_size, uploaded_by, created_at
+              FROM shipyard_prewarehouse_outbound_label_photos
+             WHERE order_id = :order_id
+             ORDER BY created_at ASC, photo_id ASC
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+
+    allocations_by_confirmation: dict[str, list[dict[str, Any]]] = {}
+    allocation_payloads: list[dict[str, Any]] = []
+    for row in allocation_rows:
+        payload = _allocation_payload(row)
+        allocations_by_confirmation.setdefault(str(row.record_id), []).append(
+            payload
+        )
+        allocation_payloads.append(payload)
+
+    def allocation_sort_key(payload: dict[str, Any]) -> tuple[Any, ...]:
+        return (
+            _OBJECT_TYPE_ORDER[payload["object_type"]],
+            payload["object_type"],
+            payload["ship_no"],
+            payload["pallet_no"] or "",
+            payload["drawing_no"] or "",
+            payload["item_name"] or "",
+            payload["delivery_note_no"] or "",
+            payload["material_spec"] is not None,
+            payload["material_spec"] or "",
+            payload["allocation_id"],
+        )
+
+    for rows in allocations_by_confirmation.values():
+        rows.sort(key=allocation_sort_key)
+    allocation_payloads.sort(key=allocation_sort_key)
+
+    photo_payloads = [_photo_metadata(row) for row in photo_rows]
+    photos_by_confirmation: dict[str, list[dict[str, Any]]] = {}
+    for photo in photo_payloads:
+        if photo["record_id"] is not None:
+            photos_by_confirmation.setdefault(photo["record_id"], []).append(
+                photo
+            )
+
+    confirmations: list[dict[str, Any]] = []
+    confirmations_by_line: dict[str, list[dict[str, Any]]] = {}
+    for row in confirmation_rows:
+        confirmation = {
+            "record_id": str(row.record_id),
+            "order_id": str(row.order_id),
+            "line_id": str(row.line_id),
+            "mode": row.mode,
+            "client_request_id": row.client_request_id,
+            "created_by": row.created_by,
+            "created_at": _iso(row.created_at),
+            "allocations": allocations_by_confirmation.get(
+                str(row.record_id), []
+            ),
+            "photos": photos_by_confirmation.get(str(row.record_id), []),
+        }
+        confirmations.append(confirmation)
+        confirmations_by_line.setdefault(str(row.line_id), []).append(
+            confirmation
+        )
+
+    line_payloads: list[dict[str, Any]] = []
+    requested_total = Decimal("0")
+    fulfilled_total = Decimal("0")
+    remaining_total = Decimal("0")
+    for row in line_rows:
+        payload = _line_payload(row)
+        line_id = str(row.line_id)
+        line_confirmations = confirmations_by_line.get(line_id, [])
+        payload["confirmations"] = line_confirmations
+        payload["allocations"] = [
+            allocation
+            for confirmation in line_confirmations
+            for allocation in confirmation["allocations"]
+        ]
+        line_payloads.append(payload)
+        requested_total += Decimal(payload["requested_quantity"])
+        fulfilled_total += Decimal(payload["fulfilled_quantity"])
+        remaining_total += Decimal(payload["remaining_quantity"])
+
+    return {
+        "order_id": str(order.order_id),
+        "warehouse_id": int(order.warehouse_id),
+        "source_document_no": order.source_document_no,
+        "status": order.status,
+        "requested_quantity_total": _decimal_text(requested_total),
+        "fulfilled_quantity_total": _decimal_text(fulfilled_total),
+        "remaining_quantity_total": _decimal_text(remaining_total),
+        "created_by": order.created_by,
+        "created_at": _iso(order.created_at),
+        "lines": line_payloads,
+        "confirmations": confirmations,
+        "allocations": allocation_payloads,
+        "photos": photo_payloads,
+    }
+
+
+def create_prewarehouse_outbound_order(
+    db,
+    *,
+    payload: Any,
+    created_by: str,
+) -> dict[str, Any]:
+    normalized = _normalize_create_payload(payload)
+    warehouse_id = normalized["warehouse_id"]
+    try:
+        exists = db.execute(
+            text(
+                "SELECT 1 FROM warehouses WHERE warehouse_id = :warehouse_id"
+            ),
+            {"warehouse_id": warehouse_id},
+        ).fetchone()
+        if exists is None:
+            raise PreWarehouseOutboundNotFoundError("仓库不存在")
+        order_row = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_orders
+                    (warehouse_id, source_document_no, status, created_by)
+                VALUES
+                    (:warehouse_id, :source_document_no, 'PENDING', :created_by)
+                RETURNING order_id
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "source_document_no": normalized["source_document_no"],
+                "created_by": created_by,
+            },
+        ).fetchone()
+        if order_row is None:
+            raise RuntimeError("新出库单插入后未返回 order_id")
+        order_id = str(order_row.order_id)
+        line_details = []
+        for line_no, line in enumerate(normalized["lines"], start=1):
+            line_row = db.execute(
+                text(
+                    """
+                    INSERT INTO shipyard_prewarehouse_outbound_order_lines
+                        (order_id, warehouse_id, line_no, ship_no, pallet_no,
+                         material_spec, requested_quantity, fulfilled_quantity,
+                         status)
+                    VALUES
+                        (:order_id, :warehouse_id, :line_no, :ship_no,
+                         :pallet_no, :material_spec, :requested_quantity,
+                         0, 'PENDING')
+                    RETURNING line_id
+                    """
+                ),
+                {
+                    "order_id": order_id,
+                    "warehouse_id": warehouse_id,
+                    "line_no": line_no,
+                    "ship_no": line["ship_no"],
+                    "pallet_no": line["pallet_no"],
+                    "material_spec": line["material_spec"],
+                    "requested_quantity": line["requested_quantity"],
+                },
+            ).fetchone()
+            if line_row is None:
+                raise RuntimeError("新出库行插入后未返回 line_id")
+            line_details.append(
+                {
+                    "line_id": str(line_row.line_id),
+                    "line_no": line_no,
+                    "ship_no": line["ship_no"],
+                    "pallet_no": line["pallet_no"],
+                    "material_spec": line["material_spec"],
+                    "requested_quantity": _decimal_text(
+                        line["requested_quantity"]
+                    ),
+                }
+            )
+        write_audit_log(
+            db,
+            action_type=ACTION_OUTBOUND_ORDER_CREATED,
+            entity_type="shipyard_prewarehouse_outbound_order",
+            entity_id=0,
+            user_id=created_by,
+            warehouse_id=warehouse_id,
+            details={
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "source_document_no": normalized["source_document_no"],
+                "status": "PENDING",
+                "created_by": created_by,
+                "lines": line_details,
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("新出库单创建后无法读取详情")
+        db.commit()
+        return detail
+    except IntegrityError:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def list_prewarehouse_outbound_orders(
+    db,
+    *,
+    warehouse_id: int,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict[str, Any]:
+    if status is not None and status not in _ORDER_STATUSES:
+        raise _field_error("status", "status 必须是 PENDING/PARTIAL/COMPLETED")
+    where = "WHERE warehouse_id = :warehouse_id"
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    if status is not None:
+        where += " AND status = :status"
+        params["status"] = status
+    total_row = db.execute(
+        text(
+            f"SELECT COUNT(*) AS total FROM shipyard_prewarehouse_outbound_orders {where}"
+        ),
+        params,
+    ).fetchone()
+    rows = db.execute(
+        text(
+            f"""
+            SELECT order_id
+              FROM shipyard_prewarehouse_outbound_orders
+              {where}
+             ORDER BY created_at DESC, order_id DESC
+             LIMIT :limit OFFSET :offset
+            """
+        ),
+        {**params, "limit": limit, "offset": offset},
+    ).fetchall()
+    orders: list[dict[str, Any]] = []
+    for row in rows:
+        detail = _build_order_detail(db, order_id=str(row.order_id))
+        if detail is None:
+            raise RuntimeError("出库单分页列表读取详情失败")
+        # Lists carry the header and every line summary. The full
+        # confirmation/photo trail remains available on the detail endpoint.
+        detail.pop("confirmations", None)
+        detail.pop("allocations", None)
+        detail.pop("photos", None)
+        for line in detail["lines"]:
+            line.pop("confirmations", None)
+            line.pop("allocations", None)
+        orders.append(detail)
+    return {
+        "warehouse_id": warehouse_id,
+        "orders": orders,
+        "total": int(total_row.total) if total_row is not None else 0,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+def get_prewarehouse_outbound_order_warehouse_id(
+    db, *, order_id: str
+) -> int | None:
+    row = db.execute(
+        text(
+            """
+            SELECT warehouse_id
+              FROM shipyard_prewarehouse_outbound_orders
+             WHERE order_id = :order_id
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchone()
+    return int(row.warehouse_id) if row is not None else None
+
+
+def get_prewarehouse_outbound_order(
+    db, *, order_id: str
+) -> dict[str, Any] | None:
+    return _build_order_detail(db, order_id=order_id)
+
+
+def _find_pallet_object(
+    objects: list[dict[str, Any]],
+    *,
+    ship_no: str,
+    pallet_no: str | None,
+) -> dict[str, Any] | None:
+    valid_pallet_no = _valid_key(pallet_no)
+    if valid_pallet_no is None:
+        return None
+    for obj in objects:
+        if (
+            obj["object_type"] == "PALLET"
+            and obj["ship_no"] == ship_no
+            and obj["pallet_no"] == valid_pallet_no
+        ):
+            return obj
+    return None
+
+
+def _spec_sort_key(spec: dict[str, Any]) -> tuple[Any, ...]:
+    return (spec["material_spec"] is not None, spec["material_spec"] or "")
+
+
+def _candidate_bucket(
+    *,
+    obj: dict[str, Any],
+    spec: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "object_id": obj["object_id"],
+        "object_type": obj["object_type"],
+        "ship_no": obj["ship_no"],
+        "pallet_no": obj["pallet_no"] if obj["object_type"] == "PALLET" else None,
+        "drawing_no": (
+            obj["drawing_no"] if obj["object_type"] == "DRAWING" else None
+        ),
+        "item_name": (
+            obj["item_name"] if obj["object_type"] == "MANUAL" else None
+        ),
+        "material_spec": spec["material_spec"],
+        "actual_quantity": spec["actual_quantity"],
+        "outbound_quantity": spec["outbound_quantity"],
+        "remaining_quantity": spec["remaining_quantity"],
+    }
+
+
+def _candidate_sort_key(candidate: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        _OBJECT_TYPE_ORDER[candidate["object_type"]],
+        candidate["object_id"],
+        candidate["material_spec"] is not None,
+        candidate["material_spec"] or "",
+    )
+
+
+def get_prewarehouse_outbound_line_candidates(
+    db,
+    *,
+    order_id: str,
+    line_id: str,
+) -> dict[str, Any]:
+    order = _fetch_order_row(db, order_id=order_id)
+    if order is None:
+        raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+    line = db.execute(
+        text(
+            """
+            SELECT line_id, order_id, warehouse_id, line_no, ship_no,
+                   pallet_no, material_spec, requested_quantity,
+                   fulfilled_quantity, status
+              FROM shipyard_prewarehouse_outbound_order_lines
+             WHERE order_id = :order_id AND line_id = :line_id
+            """
+        ),
+        {"order_id": order_id, "line_id": line_id},
+    ).fetchone()
+    if line is None:
+        raise PreWarehouseOutboundLineNotFoundError("新出库行不存在或不属于该单")
+
+    warehouse_id = int(order.warehouse_id)
+    objects = _load_objects(db, warehouse_id=warehouse_id)
+    line_summary = _line_payload(line)
+    pallet = _find_pallet_object(
+        objects,
+        ship_no=line.ship_no,
+        pallet_no=line.pallet_no,
+    )
+    if pallet is not None:
+        specifications = [
+            {
+                "material_spec": spec["material_spec"],
+                "actual_quantity": spec["actual_quantity"],
+                "outbound_quantity": spec["outbound_quantity"],
+                "remaining_quantity": spec["remaining_quantity"],
+                "stock_status": spec["stock_status"],
+            }
+            for spec in sorted(pallet["specifications"], key=_spec_sort_key)
+        ]
+        available = sum(
+            (Decimal(spec["remaining_quantity"]) for spec in specifications),
+            Decimal("0"),
+        )
+        return {
+            "order_id": order_id,
+            "line_id": line_id,
+            "mode": "PALLET",
+            "object_id": pallet["object_id"],
+            "object_type": "PALLET",
+            "ship_no": pallet["ship_no"],
+            "pallet_no": pallet["pallet_no"],
+            "specifications": specifications,
+            "available_quantity": _decimal_text(available),
+            "line": line_summary,
+        }
+
+    candidates: list[dict[str, Any]] = []
+    if line.material_spec is not None:
+        for obj in objects:
+            if obj["ship_no"] != line.ship_no:
+                continue
+            for spec in obj["specifications"]:
+                if spec["material_spec"] != line.material_spec:
+                    continue
+                if Decimal(spec["remaining_quantity"]) <= 0:
+                    continue
+                candidates.append(_candidate_bucket(obj=obj, spec=spec))
+    candidates.sort(key=_candidate_sort_key)
+    return {
+        "order_id": order_id,
+        "line_id": line_id,
+        "mode": "SPEC",
+        "candidates": candidates,
+        "line": line_summary,
+    }
+
+
+def _normalize_confirmation_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _CONFIRM_FIELDS)
+    client_request_id = _required_text(
+        payload.get("client_request_id"),
+        field="client_request_id",
+        max_length=_MAX_IDEMPOTENCY_KEY_LENGTH,
+    )
+    mode = payload.get("mode")
+    if not isinstance(mode, str) or mode not in _MODES:
+        raise _field_error("mode", "mode 必须是 PALLET 或 SPEC")
+    raw_photo_ids = payload.get("label_photo_ids")
+    if not isinstance(raw_photo_ids, list) or not raw_photo_ids:
+        raise _field_error(
+            "label_photo_ids", "label_photo_ids 必须是至少一张照片的数组"
+        )
+    photo_ids: list[str] = []
+    seen_photo_ids: set[str] = set()
+    for index, raw_photo_id in enumerate(raw_photo_ids):
+        photo_id = _canonical_uuid(
+            raw_photo_id, field=f"label_photo_ids[{index}]"
+        )
+        if photo_id in seen_photo_ids:
+            raise _field_error(
+                f"label_photo_ids[{index}]", "label_photo_ids 不得重复"
+            )
+        seen_photo_ids.add(photo_id)
+        photo_ids.append(photo_id)
+
+    allocations: list[dict[str, Any]] = []
+    if mode == "PALLET":
+        if "allocations" in payload:
+            raise _field_error("allocations", "PALLET 确认不得给 allocations")
+    else:
+        raw_allocations = payload.get("allocations")
+        if not isinstance(raw_allocations, list) or not raw_allocations:
+            raise _field_error("allocations", "SPEC 确认必须给出非空 allocations")
+        seen_buckets: set[tuple[str, str | None]] = set()
+        for index, raw_allocation in enumerate(raw_allocations):
+            prefix = f"allocations[{index}]."
+            if not isinstance(raw_allocation, dict):
+                raise _field_error(f"allocations[{index}]", "分配项必须是 JSON 对象")
+            _reject_unknown_fields(
+                raw_allocation, _ALLOCATION_INPUT_FIELDS, prefix=prefix
+            )
+            object_id = _canonical_object_id(raw_allocation.get("object_id"))
+            if object_id is None:
+                raise _field_error(
+                    f"{prefix}object_id", f"{prefix}object_id 格式不合法"
+                )
+            material_spec = _optional_text(
+                raw_allocation.get("material_spec"),
+                field=f"{prefix}material_spec",
+                max_length=500,
+            )
+            quantity = _parse_positive_quantity(
+                raw_allocation.get("quantity"),
+                field=f"{prefix}quantity",
+            )
+            bucket_key = (object_id, material_spec)
+            if bucket_key in seen_buckets:
+                raise _field_error(
+                    f"allocations[{index}]", "同一 object_id×material_spec 不得重复"
+                )
+            seen_buckets.add(bucket_key)
+            allocations.append(
+                {
+                    "object_id": object_id,
+                    "material_spec": material_spec,
+                    "quantity": quantity,
+                }
+            )
+    return {
+        "client_request_id": client_request_id,
+        "mode": mode,
+        "label_photo_ids": photo_ids,
+        "allocations": allocations,
+    }
+
+
+def _confirmation_fingerprint(
+    *,
+    order_id: str,
+    line_id: str,
+    normalized: dict[str, Any],
+) -> str:
+    canonical = {
+        "version": 1,
+        "order_id": order_id,
+        "line_id": line_id,
+        "mode": normalized["mode"],
+        "label_photo_ids": sorted(normalized["label_photo_ids"]),
+        "allocations": sorted(
+            (
+                {
+                    "object_id": item["object_id"],
+                    "material_spec": item["material_spec"],
+                    "quantity": _canonical_decimal(item["quantity"]),
+                }
+                for item in normalized["allocations"]
+            ),
+            key=lambda item: (
+                item["object_id"],
+                item["material_spec"] is not None,
+                item["material_spec"] or "",
+                item["quantity"],
+            ),
+        ),
+    }
+    encoded = json.dumps(
+        canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _delivery_note_for_object(obj: dict[str, Any]) -> str | None:
+    if obj["object_type"] == "PALLET":
+        return None
+    notes = {receipt.delivery_note_no for receipt in obj["_receipts"]}
+    if len(notes) != 1:
+        raise RuntimeError("DRAWING/MANUAL 对象的送货单归属不唯一")
+    return next(iter(notes))
+
+
+def _allocation_from_object(
+    *,
+    obj: dict[str, Any],
+    material_spec: str | None,
+    quantity: Decimal,
+) -> dict[str, Any]:
+    return {
+        "object_id": obj["object_id"],
+        "object_type": obj["object_type"],
+        "ship_no": obj["ship_no"],
+        "pallet_no": obj["pallet_no"] if obj["object_type"] == "PALLET" else None,
+        "drawing_no": obj["drawing_no"] if obj["object_type"] == "DRAWING" else None,
+        "item_name": obj["item_name"] if obj["object_type"] == "MANUAL" else None,
+        "delivery_note_no": _delivery_note_for_object(obj),
+        "material_spec": material_spec,
+        "quantity": quantity,
+    }
+
+
+def _lock_confirmation_photos(
+    db,
+    *,
+    order_id: str,
+    warehouse_id: int,
+    photo_ids: list[str],
+) -> None:
+    for photo_id in sorted(photo_ids):
+        row = db.execute(
+            text(
+                """
+                SELECT photo_id, order_id, warehouse_id, record_id
+                  FROM shipyard_prewarehouse_outbound_label_photos
+                 WHERE photo_id = :photo_id
+                 FOR UPDATE
+                """
+            ),
+            {"photo_id": photo_id},
+        ).fetchone()
+        if (
+            row is None
+            or str(row.order_id) != order_id
+            or int(row.warehouse_id) != int(warehouse_id)
+            or row.record_id is not None
+        ):
+            raise _conflict(
+                "PHOTO_UNAVAILABLE",
+                "照片不存在、不属于本单，或已经绑定",
+                photo_id=photo_id,
+            )
+
+
+def _insert_confirmation_allocations(
+    db,
+    *,
+    record_id: str,
+    order_id: str,
+    line_id: str,
+    warehouse_id: int,
+    allocations: list[dict[str, Any]],
+) -> None:
+    for allocation in allocations:
+        db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_allocations
+                    (record_id, order_id, line_id, warehouse_id, object_type,
+                     ship_no, pallet_no, drawing_no, item_name,
+                     delivery_note_no, material_spec, quantity)
+                VALUES
+                    (:record_id, :order_id, :line_id, :warehouse_id,
+                     :object_type, :ship_no, :pallet_no, :drawing_no,
+                     :item_name, :delivery_note_no, :material_spec, :quantity)
+                """
+            ),
+            {
+                "record_id": record_id,
+                "order_id": order_id,
+                "line_id": line_id,
+                "warehouse_id": warehouse_id,
+                "object_type": allocation["object_type"],
+                "ship_no": allocation["ship_no"],
+                "pallet_no": allocation["pallet_no"],
+                "drawing_no": allocation["drawing_no"],
+                "item_name": allocation["item_name"],
+                "delivery_note_no": allocation["delivery_note_no"],
+                "material_spec": allocation["material_spec"],
+                "quantity": allocation["quantity"],
+            },
+        )
+
+
+def _bind_confirmation_photos(
+    db,
+    *,
+    record_id: str,
+    order_id: str,
+    warehouse_id: int,
+    photo_ids: list[str],
+) -> None:
+    for photo_id in sorted(photo_ids):
+        result = db.execute(
+            text(
+                """
+                UPDATE shipyard_prewarehouse_outbound_label_photos
+                   SET record_id = :record_id
+                 WHERE photo_id = :photo_id
+                   AND order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND record_id IS NULL
+                """
+            ),
+            {
+                "record_id": record_id,
+                "photo_id": photo_id,
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+            },
+        )
+        if result.rowcount != 1:
+            raise RuntimeError("出库照片绑定条件已失效，整条确认未提交")
+
+
+def _line_status_for_total(
+    *, requested: Decimal, fulfilled: Decimal
+) -> str:
+    if fulfilled <= 0:
+        return "PENDING"
+    if fulfilled >= requested:
+        return "COMPLETED"
+    return "PARTIAL"
+
+
+def _refresh_order_statuses(
+    db,
+    *,
+    order_id: str,
+    line_id: str,
+    warehouse_id: int,
+) -> tuple[str, str, Decimal]:
+    total_row = db.execute(
+        text(
+            """
+            SELECT COALESCE(SUM(quantity), 0) AS fulfilled_quantity
+              FROM shipyard_prewarehouse_outbound_allocations
+             WHERE line_id = :line_id
+            """
+        ),
+        {"line_id": line_id},
+    ).fetchone()
+    fulfilled = (
+        Decimal(total_row.fulfilled_quantity) if total_row is not None else Decimal("0")
+    )
+    requested_row = db.execute(
+        text(
+            """
+            SELECT requested_quantity
+              FROM shipyard_prewarehouse_outbound_order_lines
+             WHERE line_id = :line_id
+            """
+        ),
+        {"line_id": line_id},
+    ).fetchone()
+    if requested_row is None:
+        raise RuntimeError("确认后无法读取出库行需求")
+    requested = Decimal(requested_row.requested_quantity)
+    line_status = _line_status_for_total(
+        requested=requested, fulfilled=fulfilled
+    )
+    updated_line = db.execute(
+        text(
+            """
+            UPDATE shipyard_prewarehouse_outbound_order_lines
+               SET fulfilled_quantity = :fulfilled_quantity,
+                   status = :status
+             WHERE line_id = :line_id
+               AND order_id = :order_id
+               AND warehouse_id = :warehouse_id
+            RETURNING line_id
+            """
+        ),
+        {
+            "fulfilled_quantity": fulfilled,
+            "status": line_status,
+            "line_id": line_id,
+            "order_id": order_id,
+            "warehouse_id": warehouse_id,
+        },
+    ).fetchone()
+    if updated_line is None:
+        raise RuntimeError("确认后更新出库行状态失败")
+
+    status_rows = db.execute(
+        text(
+            """
+            SELECT status, fulfilled_quantity
+              FROM shipyard_prewarehouse_outbound_order_lines
+             WHERE order_id = :order_id
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+    if status_rows and all(row.status == "COMPLETED" for row in status_rows):
+        order_status = "COMPLETED"
+    elif any(Decimal(row.fulfilled_quantity) > 0 for row in status_rows):
+        order_status = "PARTIAL"
+    else:
+        order_status = "PENDING"
+    db.execute(
+        text(
+            """
+            UPDATE shipyard_prewarehouse_outbound_orders
+               SET status = :status
+             WHERE order_id = :order_id
+            """
+        ),
+        {"status": order_status, "order_id": order_id},
+    )
+    return line_status, order_status, fulfilled
+
+
+def confirm_prewarehouse_outbound_line(
+    db,
+    *,
+    order_id: str,
+    line_id: str,
+    payload: Any,
+    created_by: str,
+) -> tuple[dict[str, Any], bool]:
+    """Confirm one line or replay the same warehouse-global idempotency key.
+
+    Confirmation writers for one warehouse serialize on a transaction-scoped
+    advisory lock. Balance and mode are re-read only after that lock is held,
+    so two transactions cannot both spend the same remaining quantity.
+    """
+
+    try:
+        order_probe = db.execute(
+            text(
+                """
+                SELECT warehouse_id
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order_probe is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        warehouse_id = int(order_probe.warehouse_id)
+        db.execute(
+            text(
+                "SELECT pg_advisory_xact_lock(:namespace, :warehouse_id)"
+            ),
+            {
+                "namespace": _OUTBOUND_LOCK_NAMESPACE,
+                "warehouse_id": warehouse_id,
+            },
+        )
+        order = db.execute(
+            text(
+                """
+                SELECT order_id, warehouse_id, status
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        line = db.execute(
+            text(
+                """
+                SELECT line_id, order_id, warehouse_id, line_no, ship_no,
+                       pallet_no, material_spec, requested_quantity,
+                       fulfilled_quantity, status
+                  FROM shipyard_prewarehouse_outbound_order_lines
+                 WHERE order_id = :order_id AND line_id = :line_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id, "line_id": line_id},
+        ).fetchone()
+        if line is None:
+            raise PreWarehouseOutboundLineNotFoundError(
+                "新出库行不存在或不属于该单"
+            )
+
+        normalized = _normalize_confirmation_payload(payload)
+        fingerprint = _confirmation_fingerprint(
+            order_id=order_id,
+            line_id=line_id,
+            normalized=normalized,
+        )
+        existing = db.execute(
+            text(
+                """
+                SELECT record_id, order_id, line_id, request_fingerprint
+                  FROM shipyard_prewarehouse_outbound_confirmations
+                 WHERE warehouse_id = :warehouse_id
+                   AND client_request_id = :client_request_id
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+            },
+        ).fetchone()
+        if existing is not None:
+            existing_fingerprint = str(existing.request_fingerprint).strip()
+            if (
+                existing_fingerprint != fingerprint
+                or str(existing.order_id) != order_id
+                or str(existing.line_id) != line_id
+            ):
+                raise _conflict(
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "同一 client_request_id 已用于不同的出库单、行或确认内容",
+                )
+            detail = _build_order_detail(db, order_id=order_id)
+            if detail is None:
+                raise RuntimeError("幂等重试无法读取原出库单")
+            confirmation = next(
+                (
+                    item
+                    for item in detail["confirmations"]
+                    if item["record_id"] == str(existing.record_id)
+                ),
+                None,
+            )
+            if confirmation is None:
+                raise RuntimeError("幂等重试无法读取原确认记录")
+            detail["confirmation"] = confirmation
+            db.commit()
+            return detail, False
+
+        if line.status == "COMPLETED":
+            raise _conflict("LINE_COMPLETED", "该出库行已完成，不能重复确认")
+
+        objects = _load_objects(db, warehouse_id=warehouse_id)
+        pallet = _find_pallet_object(
+            objects,
+            ship_no=line.ship_no,
+            pallet_no=line.pallet_no,
+        )
+        current_mode = "PALLET" if pallet is not None else "SPEC"
+        if normalized["mode"] != current_mode:
+            raise _conflict(
+                "CANDIDATE_MODE_CHANGED",
+                "候选模式已变化，请重新读取候选后再确认",
+                expected_mode=current_mode,
+                requested_mode=normalized["mode"],
+            )
+
+        requested = Decimal(line.requested_quantity)
+        already_fulfilled = Decimal(line.fulfilled_quantity)
+        demand_remaining = requested - already_fulfilled
+        if demand_remaining < 0:
+            demand_remaining = Decimal("0")
+
+        allocations_to_insert: list[dict[str, Any]] = []
+        if current_mode == "PALLET":
+            if pallet is None:
+                raise RuntimeError("PALLET 候选在锁定后消失")
+            for spec in sorted(pallet["specifications"], key=_spec_sort_key):
+                remaining = Decimal(spec["remaining_quantity"])
+                if remaining <= 0:
+                    continue
+                allocations_to_insert.append(
+                    _allocation_from_object(
+                        obj=pallet,
+                        material_spec=spec["material_spec"],
+                        quantity=remaining,
+                    )
+                )
+            if not allocations_to_insert:
+                raise _conflict(
+                    "PALLET_EXHAUSTED",
+                    "该托盘当前已无剩余可出数量",
+                )
+        else:
+            candidate_map: dict[tuple[str, str | None], dict[str, Any]] = {}
+            if line.material_spec is not None:
+                for obj in objects:
+                    if obj["ship_no"] != line.ship_no:
+                        continue
+                    for spec in obj["specifications"]:
+                        if spec["material_spec"] != line.material_spec:
+                            continue
+                        if Decimal(spec["remaining_quantity"]) <= 0:
+                            continue
+                        candidate_map[(obj["object_id"], spec["material_spec"])] = {
+                            "obj": obj,
+                            "spec": spec,
+                        }
+            total_to_allocate = Decimal("0")
+            for index, allocation in enumerate(normalized["allocations"]):
+                key = (allocation["object_id"], allocation["material_spec"])
+                found = candidate_map.get(key)
+                if found is None:
+                    raise _conflict(
+                        "NOT_A_CANDIDATE",
+                        "分配项未命中本行当前 SPEC 候选",
+                        allocation_index=index,
+                        object_id=allocation["object_id"],
+                    )
+                remaining = Decimal(found["spec"]["remaining_quantity"])
+                if allocation["quantity"] > remaining:
+                    raise _conflict(
+                        "INSUFFICIENT_STOCK",
+                        "分配数量超过该候选对象×规格的当前剩余",
+                        allocation_index=index,
+                        object_id=allocation["object_id"],
+                    )
+                total_to_allocate += allocation["quantity"]
+                allocations_to_insert.append(
+                    _allocation_from_object(
+                        obj=found["obj"],
+                        material_spec=allocation["material_spec"],
+                        quantity=allocation["quantity"],
+                    )
+                )
+            if total_to_allocate > demand_remaining:
+                raise _conflict(
+                    "DEMAND_EXCEEDED",
+                    "本次分配合计超过该行需求剩余",
+                )
+
+        _lock_confirmation_photos(
+            db,
+            order_id=order_id,
+            warehouse_id=warehouse_id,
+            photo_ids=normalized["label_photo_ids"],
+        )
+        confirmation_row = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_confirmations
+                    (order_id, line_id, warehouse_id, client_request_id,
+                     request_fingerprint, mode, created_by)
+                VALUES
+                    (:order_id, :line_id, :warehouse_id, :client_request_id,
+                     :request_fingerprint, :mode, :created_by)
+                RETURNING record_id
+                """
+            ),
+            {
+                "order_id": order_id,
+                "line_id": line_id,
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+                "request_fingerprint": fingerprint,
+                "mode": normalized["mode"],
+                "created_by": created_by,
+            },
+        ).fetchone()
+        if confirmation_row is None:
+            raise RuntimeError("出库确认插入后未返回 record_id")
+        record_id = str(confirmation_row.record_id)
+        _insert_confirmation_allocations(
+            db,
+            record_id=record_id,
+            order_id=order_id,
+            line_id=line_id,
+            warehouse_id=warehouse_id,
+            allocations=allocations_to_insert,
+        )
+        _bind_confirmation_photos(
+            db,
+            record_id=record_id,
+            order_id=order_id,
+            warehouse_id=warehouse_id,
+            photo_ids=normalized["label_photo_ids"],
+        )
+        line_status, order_status, fulfilled = _refresh_order_statuses(
+            db,
+            order_id=order_id,
+            line_id=line_id,
+            warehouse_id=warehouse_id,
+        )
+        write_audit_log(
+            db,
+            action_type=ACTION_OUTBOUND_CONFIRMED,
+            entity_type="shipyard_prewarehouse_outbound_confirmation",
+            entity_id=0,
+            user_id=created_by,
+            warehouse_id=warehouse_id,
+            details={
+                "record_id": record_id,
+                "order_id": order_id,
+                "line_id": line_id,
+                "mode": normalized["mode"],
+                "created_by": created_by,
+                "client_request_id": normalized["client_request_id"],
+                "allocations": [
+                    {
+                        "object_id": allocation["object_id"],
+                        "object_type": allocation["object_type"],
+                        "material_spec": allocation["material_spec"],
+                        "quantity": _decimal_text(allocation["quantity"]),
+                        "ship_no": allocation["ship_no"],
+                        "pallet_no": allocation["pallet_no"],
+                        "drawing_no": allocation["drawing_no"],
+                        "item_name": allocation["item_name"],
+                        "delivery_note_no": allocation["delivery_note_no"],
+                    }
+                    for allocation in allocations_to_insert
+                ],
+                "label_photo_ids": sorted(normalized["label_photo_ids"]),
+                "line_fulfilled_quantity": _decimal_text(fulfilled),
+                "line_status": line_status,
+                "order_status": order_status,
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("出库确认后无法读取新单详情")
+        confirmation = next(
+            (
+                item
+                for item in detail["confirmations"]
+                if item["record_id"] == record_id
+            ),
+            None,
+        )
+        if confirmation is None:
+            raise RuntimeError("出库确认后无法读取确认记录")
+        detail["confirmation"] = confirmation
+        db.commit()
+        return detail, True
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = _conflict_constraint(exc)
+        if constraint == "uq_spwout_conf_idempotency":
+            raise _conflict(
+                "IDEMPOTENCY_KEY_REUSED",
+                "该 client_request_id 已被并发确认使用",
+            ) from exc
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def upload_prewarehouse_outbound_label_photo(
+    db,
+    *,
+    order_id: str,
+    file_name: str,
+    content_type: str,
+    content: bytes,
+    uploaded_by: str,
+) -> dict[str, Any]:
+    try:
+        order = db.execute(
+            text(
+                """
+                SELECT warehouse_id
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR SHARE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        row = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_label_photos
+                    (warehouse_id, order_id, record_id, file_name,
+                     content_type, file_size, file_sha256, file_bytes,
+                     uploaded_by)
+                VALUES
+                    (:warehouse_id, :order_id, NULL, :file_name,
+                     :content_type, :file_size, :file_sha256, :file_bytes,
+                     :uploaded_by)
+                RETURNING photo_id, order_id, record_id, file_name,
+                          content_type, file_size, uploaded_by, created_at
+                """
+            ),
+            {
+                "warehouse_id": int(order.warehouse_id),
+                "order_id": order_id,
+                "file_name": file_name,
+                "content_type": content_type,
+                "file_size": len(content),
+                "file_sha256": hashlib.sha256(content).hexdigest(),
+                "file_bytes": content,
+                "uploaded_by": uploaded_by,
+            },
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("出库照片保存后未返回照片编号")
+        photo = _photo_metadata(row)
+        write_audit_log(
+            db,
+            action_type=ACTION_OUTBOUND_PHOTO_UPLOADED,
+            entity_type="shipyard_prewarehouse_outbound_label_photo",
+            entity_id=0,
+            user_id=uploaded_by,
+            warehouse_id=int(order.warehouse_id),
+            details={
+                "photo_id": photo["photo_id"],
+                "order_id": order_id,
+                "record_id": None,
+                "file_name": file_name,
+                "content_type": content_type,
+                "file_size": len(content),
+                "uploaded_by": uploaded_by,
+            },
+        )
+        db.commit()
+        return {"photo": photo}
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_prewarehouse_outbound_label_photo_warehouse_id(
+    db, *, photo_id: str
+) -> int | None:
+    row = db.execute(
+        text(
+            """
+            SELECT warehouse_id
+              FROM shipyard_prewarehouse_outbound_label_photos
+             WHERE photo_id = :photo_id
+            """
+        ),
+        {"photo_id": photo_id},
+    ).fetchone()
+    return int(row.warehouse_id) if row is not None else None
+
+
+def get_prewarehouse_outbound_label_photo(
+    db, *, photo_id: str
+) -> dict[str, Any] | None:
+    row = db.execute(
+        text(
+            """
+            SELECT photo_id, warehouse_id, order_id, record_id, file_name,
+                   content_type, file_size, file_sha256, file_bytes,
+                   uploaded_by, created_at
+              FROM shipyard_prewarehouse_outbound_label_photos
+             WHERE photo_id = :photo_id
+            """
+        ),
+        {"photo_id": photo_id},
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        **_photo_metadata(row),
+        "warehouse_id": int(row.warehouse_id),
+        "file_sha256": row.file_sha256,
+        "file_bytes": bytes(row.file_bytes),
+    }

@@ -32,6 +32,22 @@ def _decimal_text(value: Any) -> str | None:
     return str(value)
 
 
+def _outbound_text(value: Decimal) -> str:
+    # Keep the existing zero representation ("0") while using the same
+    # four-decimal precision as actual/remaining for nonzero allocations.
+    if value == 0:
+        return "0"
+    return format(value, "f")
+
+
+def _stock_status(*, outbound: Decimal, remaining: Decimal) -> str:
+    if remaining == 0:
+        return "OUTBOUND"
+    if outbound > 0:
+        return "PARTIAL_OUT"
+    return "IN_STOCK"
+
+
 def _iso(value: Any) -> str | None:
     if value is None:
         return None
@@ -159,6 +175,24 @@ def _fetch_source_rows(
     ).fetchall()
 
 
+def _fetch_outbound_allocations(
+    db, *, warehouse_id: int
+) -> list[Any]:
+    return db.execute(
+        text(
+            """
+            SELECT a.object_type, a.ship_no, a.pallet_no, a.drawing_no,
+                   a.item_name, a.delivery_note_no, a.material_spec,
+                   a.quantity, a.warehouse_id
+              FROM shipyard_prewarehouse_outbound_allocations a
+             WHERE a.warehouse_id = :warehouse_id
+             ORDER BY a.allocation_id ASC
+            """
+        ),
+        {"warehouse_id": warehouse_id},
+    ).fetchall()
+
+
 def _source_payload(row: Any) -> dict[str, Any]:
     return {
         "source_kind": "DRAWING_COUNT",
@@ -215,6 +249,27 @@ def _receipt_payload(
 def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
     receipts = _fetch_receipt_rows(db, warehouse_id=warehouse_id)
     sources = _fetch_source_rows(db, warehouse_id=warehouse_id)
+    outbound_rows = _fetch_outbound_allocations(db, warehouse_id=warehouse_id)
+    outbound_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
+    for allocation in outbound_rows:
+        target_kind = allocation.object_type
+        delivery_note_no = (
+            allocation.delivery_note_no if target_kind != "PALLET" else None
+        )
+        allocated_object_id = _object_id(
+            warehouse_id=int(allocation.warehouse_id),
+            target_kind=target_kind,
+            ship_no=allocation.ship_no,
+            pallet_no=allocation.pallet_no,
+            drawing_no=allocation.drawing_no,
+            item_name=allocation.item_name,
+            delivery_note_no=delivery_note_no,
+        )
+        key = (allocated_object_id, allocation.material_spec)
+        outbound_by_object_spec[key] = (
+            outbound_by_object_spec.get(key, Decimal("0"))
+            + Decimal(allocation.quantity)
+        )
     source_by_receipt: dict[str, list[Any]] = {}
     for source in sources:
         source_by_receipt.setdefault(str(source.receipt_id), []).append(source)
@@ -313,12 +368,22 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
                 (receipt.actual_quantity for receipt in spec_receipts),
                 Decimal("0"),
             )
+            outbound_total = outbound_by_object_spec.get(
+                (object_id, spec), Decimal("0")
+            )
+            remaining_total = spec_total - outbound_total
+            if remaining_total < 0:
+                remaining_total = Decimal("0")
             specifications.append(
                 {
                     "material_spec": spec,
                     "actual_quantity": _decimal_text(spec_total),
-                    "outbound_quantity": "0",
-                    "remaining_quantity": _decimal_text(spec_total),
+                    "outbound_quantity": _outbound_text(outbound_total),
+                    "remaining_quantity": _decimal_text(remaining_total),
+                    "stock_status": _stock_status(
+                        outbound=outbound_total,
+                        remaining=remaining_total,
+                    ),
                     "receipts": [
                         _receipt_payload(
                             receipt,
@@ -336,6 +401,19 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
 
         total_quantity = sum(
             (receipt.actual_quantity for receipt in receipt_rows),
+            Decimal("0"),
+        )
+        outbound_quantity_total = sum(
+            (
+                outbound_by_object_spec.get(
+                    (object_id, spec["material_spec"]), Decimal("0")
+                )
+                for spec in specifications
+            ),
+            Decimal("0"),
+        )
+        remaining_quantity_total = sum(
+            (Decimal(spec["remaining_quantity"]) for spec in specifications),
             Decimal("0"),
         )
         locations = sorted(
@@ -366,6 +444,12 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             ),
             "actual_storage_locations": locations,
             "actual_quantity_total": _decimal_text(total_quantity),
+            "outbound_quantity_total": _outbound_text(outbound_quantity_total),
+            "remaining_quantity_total": _decimal_text(remaining_quantity_total),
+            "stock_status": _stock_status(
+                outbound=outbound_quantity_total,
+                remaining=remaining_quantity_total,
+            ),
             "item_count": len(source_rows),
             "item_names": item_names,
             "drawing_nos": drawing_nos,
@@ -589,21 +673,51 @@ def list_prewarehouse_in_stock_locations(
             )
             for receipt in obj["_receipts"]
         }
+        # Allocations are object×spec, not receipt/location rows. For the
+        # location summary only, consume the object's spec receipts in FIFO
+        # order so every location's remaining stays nonnegative and the
+        # location totals reconcile exactly with the object detail.
+        outbound_left: dict[str | None, Decimal] = {
+            spec["material_spec"]: Decimal(spec["outbound_quantity"])
+            for spec in obj["specifications"]
+        }
+        receipts_by_spec: dict[str | None, list[Any]] = {}
         for receipt in obj["_receipts"]:
-            location = receipt.actual_storage_location
-            entry = stats.setdefault(
-                location,
-                {
-                    "_object_ids": set(),
-                    "actual_storage_location": location,
-                    "object_count": 0,
-                    "item_count": 0,
-                    "actual_quantity_total": Decimal("0"),
-                },
+            receipts_by_spec.setdefault(receipt.material_spec, []).append(
+                receipt
             )
-            entry["_object_ids"].add(obj["object_id"])
-            entry["item_count"] += receipt_sources[str(receipt.receipt_id)]
-            entry["actual_quantity_total"] += receipt.actual_quantity
+        for spec_receipts in receipts_by_spec.values():
+            spec_receipts.sort(
+                key=lambda receipt: (
+                    receipt.recorded_at,
+                    str(receipt.receipt_id),
+                )
+            )
+        for spec_key, spec_receipts in receipts_by_spec.items():
+            to_deduct = outbound_left.get(spec_key, Decimal("0"))
+            for receipt in spec_receipts:
+                actual_quantity = Decimal(receipt.actual_quantity)
+                deducted = min(actual_quantity, to_deduct)
+                to_deduct -= deducted
+                remaining_quantity = actual_quantity - deducted
+                location = receipt.actual_storage_location
+                entry = stats.setdefault(
+                    location,
+                    {
+                        "_object_ids": set(),
+                        "actual_storage_location": location,
+                        "object_count": 0,
+                        "item_count": 0,
+                        "actual_quantity_total": Decimal("0"),
+                        "outbound_quantity_total": Decimal("0"),
+                        "remaining_quantity_total": Decimal("0"),
+                    },
+                )
+                entry["_object_ids"].add(obj["object_id"])
+                entry["item_count"] += receipt_sources[str(receipt.receipt_id)]
+                entry["actual_quantity_total"] += actual_quantity
+                entry["outbound_quantity_total"] += deducted
+                entry["remaining_quantity_total"] += remaining_quantity
     locations = []
     for location in sorted(stats):
         entry = stats[location]
@@ -614,6 +728,16 @@ def list_prewarehouse_in_stock_locations(
                 "item_count": entry["item_count"],
                 "actual_quantity_total": _decimal_text(
                     entry["actual_quantity_total"]
+                ),
+                "outbound_quantity_total": _outbound_text(
+                    entry["outbound_quantity_total"]
+                ),
+                "remaining_quantity_total": _decimal_text(
+                    entry["remaining_quantity_total"]
+                ),
+                "stock_status": _stock_status(
+                    outbound=entry["outbound_quantity_total"],
+                    remaining=entry["remaining_quantity_total"],
                 ),
             }
         )

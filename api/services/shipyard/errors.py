@@ -122,6 +122,27 @@ class PreWarehouseChecklistNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_checklist_not_found"
 
 
+class PreWarehouseOutboundValidationError(ShipyardServiceError):
+    code = "prewarehouse_outbound_invalid"
+    status_code = 422
+
+
+class PreWarehouseOutboundNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_outbound_not_found"
+
+
+class PreWarehouseOutboundLineNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_outbound_line_not_found"
+
+
+class PreWarehouseOutboundConflictError(ShipyardConflictError):
+    code = "prewarehouse_outbound_conflict"
+
+
+class PreWarehouseOutboundLabelPhotoNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_outbound_label_photo_not_found"
+
+
 class OcrUnavailableError(ShipyardServiceError):
     code = "ocr_unavailable"
     status_code = 503

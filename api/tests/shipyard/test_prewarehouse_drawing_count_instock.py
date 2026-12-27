@@ -647,12 +647,18 @@ def test_filters_search_locations_and_stable_pagination(client, auth_headers):
         "object_count": 1,
         "item_count": 1,
         "actual_quantity_total": "5.0000",
+        "outbound_quantity_total": "0",
+        "remaining_quantity_total": "5.0000",
+        "stock_status": "IN_STOCK",
     }
     assert by_location["LOC-B"] == {
         "actual_storage_location": "LOC-B",
         "object_count": 1,
         "item_count": 2,
         "actual_quantity_total": "7.0000",
+        "outbound_quantity_total": "0",
+        "remaining_quantity_total": "7.0000",
+        "stock_status": "IN_STOCK",
     }
     assert by_location["LOC-C"]["actual_quantity_total"] == "2.0000"
     assert by_location["LOC-F"]["actual_quantity_total"] == "6.0000"
