@@ -1,0 +1,18 @@
+F175/F176 计划独立验收（2026-12-27）
+
+提交：F175 代码 ff045fe + 证据 cdfdee3；F176 修复 c844678 + 证据 21ffcaf。
+范围：管理端 Excel 导入上传、逐行只读预览、确认建单、原件下载及预览防错批修正。
+
+独立复跑（admin，Node 20.19.0）：
+- F176 最终 npm test -- --run：50 files / 366 passed，exit 0。
+- npm run build：exit 0（index--2YRKML6.js 687.90 kB / index-DImtXSML.css 49.03 kB）。
+- 改动 JS/JSX ESLint exit 0。
+
+复核：
+- 上传 multipart 仅 warehouse_id+file，上传成功不自动 confirm/建单；预览逐行错误/can_confirm 门控，
+  201/200 成功刷新打开 created_order_id，409/422/网络保留，鉴权 Blob 下载/revoke，切仓隔离保留。
+- F176 openPreview 开始即清旧预览并记录 activeImportId；失败不留旧批可确认内容，成功校验 import_id；
+  canConfirm/submit 同时绑定 preview/active/target import_id；补 A→B失败重试、快速切换、结构化诊断用例。
+- 诊断补 conflicts/header_rows/candidate_sheets/visible_sheets/row_no/error_count；无阻塞发现。
+
+未跑 host E2E/真实 API。结论：F175 经 F176 修正后通过验收；管理端.xlsx导入→预览→确认→建单主链完成。
