@@ -449,6 +449,82 @@ def test_sheet_missing_or_ambiguous_is_rejected_without_storing_file(
     assert _import_counts() == before
 
 
+def test_multiple_valid_header_rows_are_rejected_without_persisting(
+    client, auth_headers
+):
+    before_imports = _import_counts()
+    before_outbound = _outbound_counts()
+    short_headers = ["工程号", "物资描述", "数量"]
+    full_headers = [
+        "序号",
+        "工程号",
+        "托盘号",
+        "物资规格",
+        "物资描述",
+        "数量",
+        "单位",
+        "保管员",
+        "备注",
+    ]
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "一表前列少后列多"
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-EARLY-TABLE", 物资描述="前表规格")],
+        headers=short_headers,
+        header_row=1,
+    )
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-LATER-TABLE", 物资描述="后表规格")],
+        headers=full_headers,
+        header_row=4,
+    )
+
+    response = _upload(client, auth_headers, _workbook_bytes(workbook))
+    assert response.status_code == 422, response.get_json()
+    error = response.get_json()
+    assert error["error"] == "prewarehouse_outbound_import_invalid"
+    assert error["reason"] == "AMBIGUOUS_HEADERS"
+    assert error["sheet_name"] == "一表前列少后列多"
+    assert error["header_rows"] == [1, 4]
+    assert _import_counts() == before_imports
+    assert _outbound_counts() == before_outbound
+
+
+def test_repeated_page_headers_are_rejected_even_with_the_same_mapping(
+    client, auth_headers
+):
+    before_imports = _import_counts()
+    before_outbound = _outbound_counts()
+    headers = ["序号", "工程号", "物资描述", "数量"]
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "重复页表头"
+    _populate_sheet(
+        worksheet,
+        [_row(序号="1", 工程号="H-PAGE-ONE", 物资描述="第一页规格")],
+        headers=headers,
+        header_row=1,
+    )
+    _populate_sheet(
+        worksheet,
+        [_row(序号="2", 工程号="H-PAGE-TWO", 物资描述="第二页规格")],
+        headers=headers,
+        header_row=4,
+    )
+
+    response = _upload(client, auth_headers, _workbook_bytes(workbook))
+    assert response.status_code == 422, response.get_json()
+    error = response.get_json()
+    assert error["reason"] == "AMBIGUOUS_HEADERS"
+    assert error["header_rows"] == [1, 4]
+    assert _import_counts() == before_imports
+    assert _outbound_counts() == before_outbound
+
+
 def test_material_spec_preferred_over_description_and_conflicts_are_row_errors(
     client, auth_headers
 ):
@@ -499,6 +575,7 @@ def test_material_spec_preferred_over_description_and_conflicts_are_row_errors(
     rejected = _upload(client, auth_headers, missing_spec_header)
     assert rejected.status_code == 422
     assert rejected.get_json()["error"] == "prewarehouse_outbound_import_invalid"
+    assert rejected.get_json()["reason"] == "HEADER_NOT_FOUND"
 
     duplicate_spec_headers = _xlsx(
         [["1", "H-4", "P-4", "规格甲", "规格甲", 5]],
@@ -507,6 +584,7 @@ def test_material_spec_preferred_over_description_and_conflicts_are_row_errors(
     rejected = _upload(client, auth_headers, duplicate_spec_headers)
     assert rejected.status_code == 422
     assert rejected.get_json()["error"] == "prewarehouse_outbound_import_invalid"
+    assert rejected.get_json()["reason"] == "HEADER_CONFLICT"
 
 
 def test_bad_rows_report_every_field_and_never_partially_create_an_order(
@@ -995,6 +1073,117 @@ def test_adjacent_metadata_wins_over_a_wide_merged_banner_below(
     assert fourth["rows"][0]["ship_no"] == "H-RIGHT-MERGED"
 
 
+def test_metadata_right_neighbour_wins_before_far_below_values(
+    client, auth_headers
+):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "同行右侧优先"
+    worksheet["A1"] = "单号"
+    worksheet["B1"] = "OUT-NEAR-174"
+    worksheet["A2"] = "OUT-FAR-BELOW-174"
+    worksheet["D1"] = "发放日期"
+    worksheet["E1"] = date(2026, 12, 27)
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-METADATA-NEAR")],
+        headers=DEFAULT_HEADERS,
+        header_row=4,
+    )
+
+    body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+    assert body["source_document_no"] == "OUT-NEAR-174"
+    assert body["source_date_raw"] == "2026-12-27"
+    assert body["rows"][0]["ship_no"] == "H-METADATA-NEAR"
+
+
+def test_metadata_does_not_cross_a_label_into_the_next_fields_values(
+    client, auth_headers
+):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "标签阻断远端值"
+    worksheet["A1"] = "单号"
+    worksheet["A2"] = "发放日期"
+    worksheet["A3"] = date(2026, 12, 27)
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-METADATA-BARRIER")],
+        headers=DEFAULT_HEADERS,
+        header_row=5,
+    )
+
+    body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+    assert body["source_document_no"] is None
+    assert body["source_date_raw"] == "2026-12-27"
+    assert body["rows"][0]["ship_no"] == "H-METADATA-BARRIER"
+
+
+def test_metadata_right_neighbour_rejects_caption_text_then_uses_below(
+    client, auth_headers
+):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "右侧表头词不是单号"
+    worksheet["A1"] = "单号"
+    worksheet["B1"] = "备注"
+    worksheet["A2"] = "OUT-REAL-BELOW-174"
+    worksheet["D1"] = "发放日期"
+    worksheet["E1"] = "备注"
+    worksheet["D2"] = date(2026, 12, 27)
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-METADATA-CAPTION")],
+        headers=DEFAULT_HEADERS,
+        header_row=4,
+    )
+
+    body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+    assert body["source_document_no"] == "OUT-REAL-BELOW-174"
+    assert body["source_date_raw"] == "2026-12-27"
+    assert body["rows"][0]["ship_no"] == "H-METADATA-CAPTION"
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "右侧未知日期抬头"
+    worksheet["A1"] = "单号"
+    worksheet["B1"] = "发货日期"
+    worksheet["A2"] = "OUT-BELOW-REAL-174"
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-METADATA-DATE-CAPTION")],
+        headers=DEFAULT_HEADERS,
+        header_row=4,
+    )
+
+    second = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+    assert second["source_document_no"] == "OUT-BELOW-REAL-174"
+    assert second["source_date_raw"] is None
+    assert second["rows"][0]["ship_no"] == "H-METADATA-DATE-CAPTION"
+
+
+def test_metadata_blank_row_does_not_scan_down_to_unrelated_text(
+    client, auth_headers
+):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "空行不跨界取值"
+    worksheet["A1"] = "单号"
+    worksheet["A3"] = "合成备注"
+    worksheet["D1"] = "发放日期: 2026/12/27"
+    _populate_sheet(
+        worksheet,
+        [_row(工程号="H-METADATA-BLANK-ROW")],
+        headers=DEFAULT_HEADERS,
+        header_row=5,
+    )
+
+    body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+    assert body["source_document_no"] is None
+    assert body["source_date_raw"] == "2026/12/27"
+    assert body["rows"][0]["ship_no"] == "H-METADATA-BLANK-ROW"
+
+
 def test_wide_merged_signature_blocks_are_not_mistaken_for_business_rows(
     client, auth_headers
 ):
@@ -1065,6 +1254,18 @@ def test_parser_resource_budgets_reject_before_persisting(
     assert too_many_merges.get_json()["reason"] == "SHEET_TOO_LARGE"
     assert _import_counts() == before
 
+    monkeypatch.setattr(parser, "MAX_MERGED_RANGES", 2000)
+    monkeypatch.setattr(parser, "MAX_SCAN_ROWS", 3)
+    too_many_rows = _upload(
+        client,
+        auth_headers,
+        _xlsx([_row(工程号="H-ROW-BUDGET")]),
+    )
+    assert too_many_rows.status_code == 422
+    assert too_many_rows.get_json()["reason"] == "SHEET_TOO_LARGE"
+    assert too_many_rows.get_json()["max_rows"] == 3
+    assert _import_counts() == before
+
 
 def test_many_rows_keep_excel_order_and_all_lines_on_one_confirmation(
     client, auth_headers
@@ -1107,6 +1308,110 @@ def test_many_rows_keep_excel_order_and_all_lines_on_one_confirmation(
     assert _outbound_counts()["shipyard_prewarehouse_outbound_order_lines"] == count
     assert _outbound_counts()["shipyard_prewarehouse_outbound_allocations"] == 0
     assert _outbound_counts()["shipyard_prewarehouse_outbound_confirmations"] == 0
+
+
+@pytest.mark.parametrize(
+    ("count", "spec"),
+    [
+        (20, "合成物资规格甲"),
+        (30, "中文规格"),
+    ],
+)
+def test_medium_confirmations_use_small_audit_details_and_replay_idempotently(
+    client, auth_headers, count, spec
+):
+    rows = [
+        _row(
+            序号=str(index + 1),
+            工程号="H-174",
+            托盘号="P-174",
+            物资描述=spec,
+            数量=str((index % 17) + 1),
+        )
+        for index in range(count)
+    ]
+    content = _xlsx(
+        rows,
+        headers=["序号", "工程号", "托盘号", "物资描述", "数量"],
+        source_document_no="OUT-MID-174",
+    )
+    uploaded = _upload_ok(client, auth_headers, content)
+    assert uploaded["row_count"] == count
+    assert uploaded["error_count"] == 0
+    assert uploaded["can_confirm"] is True
+
+    before_order_audits = _audit_count(
+        "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+    )
+    before_confirm_audits = _audit_count(
+        "SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"
+    )
+    result = _confirm_ok(client, auth_headers, uploaded["import_id"])
+    order = result["order"]
+    lines = order["lines"]
+    assert order["status"] == "PENDING"
+    assert len(lines) == count
+    assert [line["line_no"] for line in lines] == list(range(1, count + 1))
+    assert [line["line_id"] for line in lines] == [
+        row["created_order_line_id"] for row in result["import"]["rows"]
+    ]
+    assert _audit_count(
+        "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+    ) == before_order_audits + 1
+    assert _audit_count(
+        "SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"
+    ) == before_confirm_audits + 1
+
+    audit_row = drawing._sql_one(
+        """
+        SELECT details FROM audit_log
+         WHERE action_type = 'SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED'
+           AND details::jsonb ->> 'order_id' = %s
+        """,
+        (order["order_id"],),
+    )
+    assert audit_row is not None
+    details = audit_row[0]
+    expected_sha256 = hashlib.sha256(
+        "\n".join(line["line_id"] for line in lines).encode("ascii")
+    ).hexdigest()
+    assert set(details) == {
+        "order_id",
+        "warehouse_id",
+        "source_document_no",
+        "status",
+        "created_by",
+        "line_count",
+        "line_ids_sha256",
+        "source",
+        "import_id",
+    }
+    assert "lines" not in details
+    assert details["line_count"] == count
+    assert details["line_ids_sha256"] == expected_sha256
+    assert details["order_id"] == order["order_id"]
+    assert details["import_id"] == uploaded["import_id"]
+    assert details["source_document_no"] == "OUT-MID-174"
+    assert details["created_by"] == "admin"
+    assert details["status"] == "PENDING"
+    assert details["source"] == "outbound_import"
+
+    before_replay = (
+        _import_counts(),
+        _outbound_counts(),
+        _audit_count("SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"),
+        _audit_count("SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"),
+    )
+    replay = _confirm_ok(
+        client, auth_headers, uploaded["import_id"], expected_status=200
+    )
+    assert replay == result
+    assert (
+        _import_counts(),
+        _outbound_counts(),
+        _audit_count("SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"),
+        _audit_count("SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"),
+    ) == before_replay
 
 
 def test_permissions_roles_page_warehouse_and_unknown_import_semantics(

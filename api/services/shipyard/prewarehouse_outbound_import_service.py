@@ -631,17 +631,11 @@ def confirm_prewarehouse_outbound_import(
             "source": "outbound_import",
             "import_id": import_id,
         }
-        # Small confirmations keep the same detailed line trail as B169's
-        # manual order audit. Large batches would exceed the audit row's
-        # indexed JSON size, so they keep the count and a lossless SHA-256 of
-        # the created line-id order instead of risking a 503 at commit.
-        if len(
-            json.dumps(
-                {**order_audit_details, "lines": line_details},
-                ensure_ascii=True,
-            ).encode("utf-8")
-        ) <= 6000:
-            order_audit_details["lines"] = line_details
+        # Import confirmations always keep only bounded scalar audit fields.
+        # ix_audit_log_dashboard includes the full details value in a btree,
+        # so even medium batches must never inline the lines array. The count
+        # and ordered line-id digest preserve the trail without risking an
+        # oversized index row at commit. B169's manual-order audit is separate.
         write_audit_log(
             db,
             action_type=ACTION_OUTBOUND_ORDER_CREATED,

@@ -411,23 +411,33 @@ def _header_candidate(row: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _find_header(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    best = None
+    candidates: list[dict[str, Any]] = []
     for row in rows:
         candidate = _header_candidate(row)
-        if candidate is None:
-            continue
-        if candidate["conflicts"]:
-            continue
-        if best is None or candidate["score"] > best["score"]:
-            best = candidate
-    if best is not None:
-        return best
-    # Surface a duplicate-column header as an explicit ambiguous header rather
-    # than pretending the sheet simply has no header.
-    for row in rows:
-        candidate = _header_candidate(row)
-        if candidate is not None and candidate["conflicts"]:
-            return candidate
+        if candidate is not None:
+            candidates.append(candidate)
+
+    valid = [candidate for candidate in candidates if not candidate["conflicts"]]
+    if len(valid) > 1:
+        ambiguous = dict(valid[0])
+        ambiguous["ambiguous_header_rows"] = [
+            candidate["row_no"] for candidate in valid
+        ]
+        return ambiguous
+    if valid:
+        # A conflicting header elsewhere in the same sheet still means the
+        # table layout cannot be selected confidently. Prefer the explicit
+        # duplicate-column error over silently using only the clean header.
+        conflicting = [
+            candidate for candidate in candidates if candidate["conflicts"]
+        ]
+        if conflicting:
+            return conflicting[0]
+        return valid[0]
+    # Surface duplicate-column headers explicitly rather than pretending the
+    # sheet simply has no header.
+    if candidates:
+        return candidates[0]
     return None
 
 
@@ -467,6 +477,20 @@ def _looks_like_metadata_banner(value: str | None) -> bool:
     return any(marker in value for marker in _METADATA_BANNER_MARKERS)
 
 
+def _looks_like_metadata_caption(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text:
+        return False
+    if _label_at(text) is not None:
+        return True
+    normalized = _normalize_header(text)
+    return normalized in _ALIAS_TO_CANONICAL or normalized.endswith(
+        ("日期", "时间", "备注", "说明")
+    )
+
+
 def _metadata_from_rows(
     rows: list[dict[str, Any]],
     *,
@@ -476,10 +500,10 @@ def _metadata_from_rows(
         "source_document_no": None,
         "source_date_raw": None,
     }
-    # First pass handles inline "label: value". A label without an inline
-    # value looks below its own column before checking a directly adjacent
-    # right-hand cell, so a title to the right of "发放日期" is never mistaken
-    # for the date.
+    # Handle inline "label: value" first, then the same-row cell directly to
+    # the right, and only then the cell directly below the label. A
+    # value in the same column below a *different* label belongs to that
+    # label, not to this one. Captions and blank rows never become metadata.
     for row in rows:
         if row["row_no"] >= header_row_no:
             break
@@ -495,20 +519,12 @@ def _metadata_from_rows(
                 isinstance(candidate, str) and candidate in ERROR_CODES
             )
             if candidate is None:
-                candidate, candidate_is_error = _metadata_below(
-                    rows,
-                    start_row=row["row_no"] + 1,
-                    end_row=header_row_no,
-                    column_index=column_index,
-                    field=key,
-                )
-            if candidate is None:
                 next_index = column_index + 1
                 if next_index < len(row["values"]):
                     adjacent = row["values"][next_index]
                     if (
                         next_index not in row.get("merged_columns", set())
-                        and _label_at(adjacent) is None
+                        and not _looks_like_metadata_caption(adjacent)
                         and not _is_blank(adjacent)
                     ):
                         if _is_nonfinite_numeric(adjacent):
@@ -528,6 +544,14 @@ def _metadata_from_rows(
                         if not _looks_like_metadata_banner(adjacent_text):
                             candidate = adjacent_text
                             candidate_is_error = adjacent_is_error
+            if candidate is None:
+                candidate, candidate_is_error = _metadata_below(
+                    rows,
+                    start_row=row["row_no"] + 1,
+                    end_row=header_row_no,
+                    column_index=column_index,
+                    field=key,
+                )
             if candidate_is_error:
                 raise _invalid(
                     "单号/发放日期原值不能是公式错误值",
@@ -567,18 +591,21 @@ def _metadata_below(
     column_index: int,
     field: str,
 ) -> tuple[str | None, bool]:
+    """Only an immediately adjacent cell below a label can supply its value."""
     for row in rows:
         if row["row_no"] < start_row:
             continue
-        if row["row_no"] >= end_row:
+        if row["row_no"] > start_row or row["row_no"] >= end_row:
             break
         if column_index >= len(row["values"]):
-            continue
+            return None, False
         if column_index in row.get("metadata_blocked_columns", set()):
-            continue
+            return None, False
         value = row["values"][column_index]
-        if _is_blank(value) or _label_at(value) is not None:
-            continue
+        if _is_blank(value):
+            return None, False
+        if _looks_like_metadata_caption(value):
+            return None, False
         if _is_nonfinite_numeric(value):
             raise _invalid(
                 "单号/发放日期原值不能是 NaN 或无穷大",
@@ -588,7 +615,7 @@ def _metadata_below(
         text = _metadata_text(value)
         if text:
             if _looks_like_metadata_banner(text):
-                continue
+                return None, False
             is_error = column_index in row.get("error_columns", set()) or (
                 isinstance(value, str) and value in ERROR_CODES
             )
@@ -1150,6 +1177,14 @@ def parse_prewarehouse_outbound_import_workbook(
         )
     selected = candidates[0]
     header = selected["header"]
+    ambiguous_header_rows = header.get("ambiguous_header_rows")
+    if ambiguous_header_rows:
+        raise _invalid(
+            "工作表存在多个可识别的出库导入表头，无法确定唯一来源",
+            reason="AMBIGUOUS_HEADERS",
+            sheet_name=selected["title"],
+            header_rows=ambiguous_header_rows,
+        )
     if header["conflicts"]:
         details = {
             field: [get_column_letter(column + 1) for column in columns]
