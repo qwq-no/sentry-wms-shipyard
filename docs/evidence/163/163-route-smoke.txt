@@ -1,0 +1,34 @@
+No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+shipyard_route_rules=26
+route GET          /api/shipyard/prewarehouse/counting/checklists
+route GET          /api/shipyard/prewarehouse/counting/checklists/<uuid:import_id>
+route GET          /api/shipyard/prewarehouse/counting/delivery-notes
+route POST         /api/shipyard/prewarehouse/counting/sessions
+route GET          /api/shipyard/prewarehouse/counting/sessions/<uuid:session_id>
+route POST         /api/shipyard/prewarehouse/counting/sessions/<uuid:session_id>/close
+route POST         /api/shipyard/prewarehouse/counting/sessions/<uuid:session_id>/registrations
+route GET          /api/shipyard/prewarehouse/drawing-counting/delivery-notes
+route GET          /api/shipyard/prewarehouse/drawing-counting/label-photos/<uuid:photo_id>
+route POST         /api/shipyard/prewarehouse/drawing-counting/sessions
+route GET          /api/shipyard/prewarehouse/drawing-counting/sessions/<uuid:session_id>
+route POST         /api/shipyard/prewarehouse/drawing-counting/sessions/<uuid:session_id>/close
+route POST         /api/shipyard/prewarehouse/drawing-counting/sessions/<uuid:session_id>/label-photos
+route POST         /api/shipyard/prewarehouse/drawing-counting/sessions/<uuid:session_id>/registrations
+route GET          /api/shipyard/prewarehouse/exceptions
+route GET          /api/shipyard/prewarehouse/exceptions/<uuid:exception_id>
+route POST         /api/shipyard/prewarehouse/imports
+route GET          /api/shipyard/prewarehouse/in-stock-locations
+route GET          /api/shipyard/prewarehouse/in-stock-objects
+route GET          /api/shipyard/prewarehouse/in-stock-objects/<string:object_id>
+route GET          /api/shipyard/prewarehouse/pallet-groups
+route GET          /api/shipyard/prewarehouse/pallet-groups/<uuid:group_id>
+route POST         /api/shipyard/prewarehouse/pallet-groups/<uuid:group_id>/receipts
+route GET          /api/shipyard/prewarehouse/pools
+route GET          /api/shipyard/prewarehouse/pools/<uuid:pool_id>
+route GET          /api/shipyard/prewarehouse/storage-locations
+login=200
+status anon=401 admin=200 /api/shipyard/prewarehouse/drawing-counting/delivery-notes?warehouse_id=1
+status anon=401 admin=200 /api/shipyard/prewarehouse/in-stock-objects?warehouse_id=1
+status anon=401 admin=200 /api/shipyard/prewarehouse/in-stock-locations?warehouse_id=1
+exit=0

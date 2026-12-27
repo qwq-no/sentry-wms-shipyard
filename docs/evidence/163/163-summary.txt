@@ -1,0 +1,61 @@
+B163 入库按对象×物资规格实收 — 证据摘要
+日期：2026-12-27
+分支：wang（单工作区，不切分支）  起点：c0bee1d  范围：api/**、db/migrations/123_*.sql、docs/evidence/163/**
+档位：L2+（新增迁移 123；不改 114–122；不应用 sentry）
+
+一、实现摘要
+- 迁移 123 新增四表：shipyard_prewarehouse_drawing_count_events / _receipts /
+  _receipt_sources / _event_label_photos；可重复执行，未改动或删除旧 B152 records/lines
+  及 B121 旧照片绑定表。复用原 session（仓+送货单唯一、OPEN/CLOSED）与原图字节存储语义。
+- 目标分类：有效托盘优先 -> PALLET（仓+船号+托盘号，跨送货单同一库存对象）；
+  本单同船同图号无有效托盘行 -> DRAWING（仓+送货单+船号+图号）；
+  既无有效托盘也无有效图号 -> MANUAL（仓+送货单+船号+物资名称）。
+- 桶为对象×物资规格；规格取行级 pallet_description / 池 specification 后 trim，空归 NULL，
+  不拿物资名代造。full_quantity 仅算当前单来源；请求逐桶数量之和必须等于 reported_quantity，
+  0/空规格/超清单均按契约处理，不自动分摊。
+- 登记为事件：201 返回 {session,targets[],registrations[],registration}；目标桶保留已登记
+  项（含 receipt_id、registered_quantity）；成功事件写审计，details 含新 event、allocations
+  及 source_snapshots。重复桶/非法形态/非候选 422，已登记 409，无对象 404，关单 409。
+- 来源快照只保存本次实际登记的桶对应来源行，保留真实 line_kind/line_id、导入、行号、
+  托盘/图号/物资名/单位/清单数/送货单；没有 actual_quantity 列，不复制实收到来源行。
+- 照片新表只绑登记事件；同事件的多托盘/多规格实收共用同一图；跨会话/跨仓/二次绑定在
+  原事务回滚，旧 121 照片表不读不写。
+- 三个在库只读入口只读新实收：OPEN/CLOSED 且 actual_quantity > 0 即显示；PALLET 跨单
+  汇总，DRAWING/MANUAL 按各自对象键隔离。对象含 specifications[]（material_spec/
+  actual_quantity/outbound_quantity:"0"/remaining_quantity/ receipts[]）、
+  actual_storage_locations[]（多个库位不丢）、sources、items 等；总数与库位汇总均由
+  新 receipt/source 对账，旧 receipt 与旧图号组记录不再作为在库依据。
+
+二、实测门禁
+- 任务书起点基线：3281 passed / 59 skipped / 11 warnings。
+- py_compile（compileall routes services tests scripts）：exit=0（163-compile.log）。
+- 迁移 123 在已有 122 的 sentry_test 连跑两次：run_1_exit=0、run_2_exit=0，
+  四张新表存在（163-migration-repeat.log）。
+- B163 四份受影响测试文件（core + in-stock + photo/OCR + B157 fidelity）：
+  28 passed in 16.88s（163-targeted.log）。
+- tests/shipyard -q：229 passed in 41.49s（163-shipyard.log）。
+- 后端全量 tests/ -q：3250 passed, 59 skipped, 11 warnings in 344.95s（163-full.log），exit=0。
+- 与任务基线差额：3281 → 3250（-31 项）。原因是旧图号组登记/旧在库断言的参数化用例
+  已按 B163 契约重写替换：删除了已作废的 test_prewarehouse_in_stock.py，旧 B152/B154
+  的旧分组语义用例改为对象×规格用例；未删无关业务覆盖。skip/warning 数未变。
+- 路由冒烟（163-route-smoke.txt）：/api/shipyard 仍 26 条规则；
+  drawing-counting delivery-notes / in-stock-objects / in-stock-locations 三个集合入口
+  匿名 401、admin 200（登录=200）。
+- 静态扫描（163-static-scan.txt）：408 个 API Python 文件 AST 解析通过；
+  services 中旧 records/lines/旧照片绑定表引用均为 0，新四表引用存在。
+
+三、证据文件
+- 163-migration-repeat.log：迁移 123 双跑与四表存在。
+- 163-compile.log：compileall 退出码。
+- 163-targeted.log：B163 专项 28 passed。
+- 163-shipyard.log：船厂套件 229 passed。
+- 163-full.log：后端全量 3250/59/11。
+- 163-route-smoke.txt：路由集与三集合入口匿名/管理员状态。
+- 163-static-scan.txt：Python 解析与旧/新表服务引用计数。
+
+四、边界与未做
+- 未对 sentry 应用迁移 123；只在 sentry_test 双跑、测试与只读路由冒烟使用独立 create_app。
+- 未重启/重建镜像、未推送、未改前端、种子、依赖、STATUS、台账或任务书。
+- 未改旧 120/121 既有表的结构/数据；不迁移历史旧登记，不调用真实 OCR，不新建出库表/
+  不做出库扣减/剩余算法（在库仅预留 outbound_quantity="0"，remaining=actual）。
+- 测试与代码提交按本批路径；报告为忽略目录下的开发报告。
