@@ -34,16 +34,32 @@
         <view class="section-title">对象定位</view>
         <view class="card detail-card">
           <view class="detail-row">
+            <view class="label">对象类型</view>
+            <view class="detail-value detail-emphasis">{{detail.object.object_type_text}}</view>
+          </view>
+          <view class="detail-row">
             <view class="label">船号</view>
             <view class="detail-value detail-emphasis">{{detail.object.ship_no_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">托盘号</view>
-            <view class="detail-value">{{detail.object.pallet_no_text}}</view>
+            <view class="label">{{detail.object.object_identity_label}}</view>
+            <view class="detail-value">{{detail.object.object_identity_text}}</view>
           </view>
           <view class="detail-row">
             <view class="label">当前实际库位</view>
             <view class="detail-value">{{detail.object.actual_storage_location_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">送货单号</view>
+            <view class="detail-value">{{detail.object.delivery_note_nos_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">规格数</view>
+            <view class="detail-value">{{detail.object.specification_count_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">来源单数</view>
+            <view class="detail-value">{{detail.object.source_count_text}}</view>
           </view>
           <view class="detail-row">
             <view class="label">实收数量合计</view>
@@ -57,95 +73,169 @@
             <view class="label">物资摘要</view>
             <view class="detail-value">{{detail.object.item_names_text}}</view>
           </view>
-        </view>
-
-        <view class="section-title">实收信息</view>
-        <view class="card detail-card">
           <view class="detail-row">
-            <view class="label">实收人</view>
-            <view class="detail-value">{{detail.receipt.received_by_text}}</view>
+            <view class="label">最近登记人</view>
+            <view class="detail-value">{{detail.object.received_by_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">实收时间</view>
-            <view class="detail-value">{{detail.receipt.received_at_text}}</view>
-          </view>
-          <view class="detail-row">
-            <view class="label">实际库位</view>
-            <view class="detail-value">{{detail.receipt.actual_storage_location_text}}</view>
-          </view>
-          <view class="detail-row">
-            <view class="label">备注</view>
-            <view class="detail-value">{{detail.receipt.note_text}}</view>
+            <view class="label">最近登记时间</view>
+            <view class="detail-value">{{detail.object.received_at_text}}</view>
           </view>
         </view>
 
-        <view class="section-title">来源信息</view>
-        <view class="card detail-card">
+        <view class="section-title">规格实收（{{detail.specifications.length}} 个）</view>
+        <view wx:if="{{!detail.specifications.length}}" class="empty">该对象暂无规格实收记录</view>
+        <view
+          wx:for="{{detail.specifications}}"
+          wx:key="material_spec"
+          class="card spec-card"
+        >
+          <view class="spec-title">规格 {{item.material_spec_text}}</view>
+          <view class="grid-3 spec-metrics">
+            <view class="spec-metric">
+              <view class="label">实收</view>
+              <view class="value">{{item.actual_quantity_text}}</view>
+            </view>
+            <view class="spec-metric">
+              <view class="label">已出</view>
+              <view class="value">{{item.outbound_quantity_text}}</view>
+            </view>
+            <view class="spec-metric">
+              <view class="label">剩余</view>
+              <view class="value">{{item.remaining_quantity_text}}</view>
+            </view>
+          </view>
+          <view class="spec-receipts-heading">登记收据 {{item.receipt_count_text}}</view>
+          <view wx:if="{{!item.receipts.length}}" class="empty">该规格暂无登记收据</view>
+          <view
+            wx:for="{{item.receipts}}"
+            wx:for-item="receipt"
+            wx:key="receipt_id"
+            class="receipt-card"
+          >
+            <view class="receipt-heading">
+              <view class="receipt-title">{{receipt.entry_mode_text}} · 送货单 {{receipt.delivery_note_no_text}}</view>
+              <view class="receipt-quantity">实收 {{receipt.actual_quantity_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">会话</view>
+              <view class="detail-value">{{receipt.session_id_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">实际库位</view>
+              <view class="detail-value">{{receipt.actual_storage_location_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">登记人</view>
+              <view class="detail-value">{{receipt.recorded_by_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">登记时间</view>
+              <view class="detail-value">{{receipt.recorded_at_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">本次总数 N</view>
+              <view class="detail-value">{{receipt.reported_quantity_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">来源快照</view>
+              <view class="detail-value">{{receipt.source_snapshot_count_text}} 条</view>
+            </view>
+            <view class="receipt-photos">
+              <view class="label">照片 {{receipt.photo_count_text}}</view>
+              <view wx:if="{{receipt.label_photos.length}}" class="photo-name-list">
+                <view
+                  wx:for="{{receipt.label_photos}}"
+                  wx:for-item="photo"
+                  wx:key="photo_id"
+                  class="photo-name"
+                >{{photo.file_name_text}}</view>
+              </view>
+              <view wx:else class="option-tip">暂无照片</view>
+            </view>
+          </view>
+        </view>
+
+        <view class="section-title">来源文件（{{detail.sources.length}} 份）</view>
+        <view wx:if="{{!detail.sources.length}}" class="empty">该对象暂无来源文件</view>
+        <view
+          wx:for="{{detail.sources}}"
+          wx:key="import_id"
+          class="card detail-item source-card"
+        >
           <view class="detail-row">
-            <view class="label">来源文件名</view>
-            <view class="detail-value">{{detail.source.source_file_name_text}}</view>
+            <view class="label">导入编号</view>
+            <view class="detail-value">{{item.import_id_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">来源文件</view>
+            <view class="detail-value">{{item.source_file_name_text}}</view>
           </view>
           <view class="detail-row">
             <view class="label">工作表</view>
-            <view class="detail-value">{{detail.source.source_sheet_name_text}}</view>
-          </view>
-          <view class="detail-row">
-            <view class="label">导入人</view>
-            <view class="detail-value">{{detail.source.imported_by_text}}</view>
-          </view>
-          <view class="detail-row">
-            <view class="label">导入时间</view>
-            <view class="detail-value">{{detail.source.imported_at_text}}</view>
+            <view class="detail-value">{{item.source_sheet_name_text}}</view>
           </view>
         </view>
 
-        <view class="section-title">实收物资（{{detail.items.length}} 条）</view>
-        <view wx:if="{{!detail.items.length}}" class="empty">该对象暂无实收物资</view>
+        <view class="section-title">来源行快照（{{detail.items.length}} 条）</view>
+        <view wx:if="{{!detail.items.length}}" class="empty">该对象暂无来源行快照</view>
         <view
           wx:for="{{detail.items}}"
-          wx:key="item_id"
+          wx:key="snapshot_id"
           class="card detail-item"
         >
-          <view class="item-heading">物资 {{index + 1}}</view>
+          <view class="item-heading">来源行 {{index + 1}} · {{item.line_kind_text}}</view>
+          <view class="detail-row">
+            <view class="label">规格</view>
+            <view class="detail-value">{{item.material_spec_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">物资名称</view>
+            <view class="detail-value">{{item.item_name_text}}</view>
+          </view>
           <view class="detail-row">
             <view class="label">图号</view>
             <view class="detail-value">{{item.drawing_no_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">名称</view>
-            <view class="detail-value">{{item.item_name_text}}</view>
+            <view class="label">托盘号</view>
+            <view class="detail-value">{{item.pallet_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">原始描述</view>
+            <view class="detail-value">{{item.pallet_description_text}}</view>
           </view>
           <view class="detail-row">
             <view class="label">单位</view>
             <view class="detail-value">{{item.unit_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">实收数量</view>
-            <view class="detail-value detail-emphasis">{{item.actual_quantity_text}}</view>
+            <view class="label">清单数</view>
+            <view class="detail-value detail-emphasis">{{item.listed_quantity_text}}</view>
           </view>
           <view class="detail-row">
             <view class="label">送货单号</view>
             <view class="detail-value">{{item.delivery_note_no_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">PO号 / 行号</view>
-            <view class="detail-value">{{item.po_text}}</view>
+            <view class="label">导入编号</view>
+            <view class="detail-value">{{item.import_id_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">改单号</view>
-            <view class="detail-value">{{item.change_order_no_text}}</view>
+            <view class="label">来源文件</view>
+            <view class="detail-value">{{item.source_file_name_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">供应商</view>
-            <view class="detail-value">{{item.supplier_text}}</view>
+            <view class="label">工作表</view>
+            <view class="detail-value">{{item.source_sheet_name_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">收货日期</view>
-            <view class="detail-value">{{item.receipt_date_text}}</view>
+            <view class="label">源行号</view>
+            <view class="detail-value">{{item.source_row_no_text}}</view>
           </view>
           <view class="detail-row">
-            <view class="label">备注</view>
-            <view class="detail-value">{{item.remark_text}}</view>
+            <view class="label">来源快照编号</view>
+            <view class="detail-value">{{item.snapshot_id}}</view>
           </view>
         </view>
 
@@ -333,20 +423,28 @@
           bindtap="onObjectTap"
         >
           <view class="object-field">
+            <view class="label">对象类型</view>
+            <view class="object-type">{{item.object_type_text}}</view>
+          </view>
+          <view class="object-field">
             <view class="label">船号</view>
             <view class="object-main">{{item.ship_no_text}}</view>
           </view>
-          <view class="object-field">
-            <view class="label">托盘号</view>
-            <view class="object-value">{{item.pallet_no_text}}</view>
+          <view class="object-field object-field-wide">
+            <view class="label">{{item.object_identity_label}}</view>
+            <view class="object-value">{{item.object_identity_text}}</view>
           </view>
-          <view class="object-field">
+          <view class="object-field object-field-wide">
             <view class="label">当前实际库位</view>
             <view class="object-value object-location">{{item.actual_storage_location_text}}</view>
           </view>
           <view class="object-field">
-            <view class="label">物资摘要</view>
-            <view class="object-value">{{item.item_names_text}}</view>
+            <view class="label">规格数</view>
+            <view class="object-value">{{item.specification_count_text}}</view>
+          </view>
+          <view class="object-field">
+            <view class="label">来源单数</view>
+            <view class="object-value">{{item.source_count_text}}</view>
           </view>
           <view class="object-field">
             <view class="label">物资条数</view>
@@ -355,6 +453,10 @@
           <view class="object-field">
             <view class="label">实收数量合计</view>
             <view class="object-total">{{item.actual_quantity_total_text}}</view>
+          </view>
+          <view class="object-field object-field-wide">
+            <view class="label">物资摘要</view>
+            <view class="object-value">{{item.item_names_text}}</view>
           </view>
           <view class="object-open">查看详情 ›</view>
         </view>
