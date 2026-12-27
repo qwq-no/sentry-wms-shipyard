@@ -1,0 +1,52 @@
+F183 管理端整单装车、撤销装车与装载历史
+任务书：docs/协作/计划/plans/183-F-admin-outbound-loading.md
+基线：b6c4c3f / wang / 单工作区 / Node v20.19.0
+代码提交：cc0d0eebfefcc5a918131be3e4cf1427372a6788
+
+基线单测：52 files / 393 passed（183-baseline-test.log；取自 F181 完成证据，
+198ee3f..b6c4c3f 之间 admin 源码无变化）
+最终单测：52 files / 407 passed（183-unit.log；出库测试文件 31 个用例：
+17 个原 F171 用例 + 14 个新增 F183 用例，无失败、无减少）
+F183 定向测试：1 file / 31 passed（183-targeted.log）
+改动页面与测试 ESLint：exit 0，0 errors / 0 warnings（183-eslint.txt，仅本批 2 个 JS 文件）
+构建：npm run build exit 0（183-build.log，仅既有 Vite >500 kB chunk 提示）
+产物：index-CWGG_Dec.js 770721 B；index-CM6Re4IG.css 58162 B（183-artifacts.txt）
+相对 F181：JS +15471 B (+2.05%)；CSS +1623 B (+2.87%)；无新增依赖
+静态复核：183-static-scan.txt；范围：183-scope.txt
+
+实现要点：
+- 列表与详情独立展示 loading_status（NOT_LOADED「未装车」/ LOADED「已装车」），
+  不与订单 PENDING/PARTIAL/COMPLETED 混用。详情显示当前装车人、时间、备注
+  （空为“—”）；无历史空态；不修改原订单三量、行状态、确认、照片或候选逻辑。
+- 仅订单 COMPLETED、未装车、非空且全部行 COMPLETED 且写角色见“确认装车”主按钮；
+  已装车写角色见“撤销装车”；只读角色、PARTIAL/PENDING、头部与行状态不一致时
+  均无写按钮，不提供虚构的可装状态。
+- 确认装车复用现有 Modal：说明整单一次装车、不改库存/不拆行；备注可选 <=500。
+  只有点击确认才 POST loading。首次 201 / 重放 200 均按成功，用返回详情更新并
+  刷新列表；状态、当前装车与历史来自服务端详情。双提交用同步 busy ref 锁重。
+- 装车 client_request_id 为本次 payload 新生成（<=255）。网络异常/结果不明时
+  保留同 key 同备注、锁住备注编辑并仅允许原样重试，不自动再次 POST；失败后
+  GET 同一出库单详情，如服务端已装或状态不适配则以服务端为准、不再提供重试。
+- 409/422 显示后端 message/reason 并重取详情；ALREADY_LOADED、INVALID、
+  ORDER_NOT_COMPLETED、IDEMPOTENCY_KEY_REUSED 等按服务端状态与原因处理，
+  不循环提交。撤销装车也以服务端最新状态为准。
+- 撤销装车 Modal 必填作废原因（trim 非空、<=500）；取消/空白/超长不发请求。
+  仅确认才 POST unload，严格 body {reason}。成功后详情显示未装车、可重新装车，
+  当前装车为空，原记录保留并显示作废人/时间/原因；列表刷新。
+- 装载历史按 loaded_at 倒序、loading_id 稳定倒序；当前有效与已作废用独立徽标、
+  边框/底色和数据属性区分。卸后重装追加新 live，不删除旧记录；无编辑/删除历史入口。
+- 写成功、失败重取、重试和迟到响应均绑定当前 order/generation/action token；
+  换单、换仓后的旧响应不覆盖当前详情或新仓列表。
+- 更新列表/详情/历史/弹窗中英文文案与少量复用样式；未改后端、迁移、小程序、
+  旧票货、父页导航、依赖或 B182 契约。
+
+新增用例覆盖：列表/详情独立装车状态、当前确认与空历史；写/只读角色及资格边界；
+装车取消、备注校验/裁剪、201 与 200 重放、严格 payload、数量不变、列表刷新；
+409/422 后端原因与刷新；网络不明同 key 同 notes 原样重试、双提交锁重；
+撤销必填/超长/成功、历史作废、卸后重装多条历史；撤销 409/网络失败后以服务端为真；
+历史倒序与 live/voided 区分；换单/换仓迟到隔离；英文文案。F171 原有用例全部通过，
+全量 52 文件无回归。
+
+边界：未推送、未部署、未重启 API、未应用迁移、未调用真实 OCR/外部 API、
+未跑写共享库 host E2E；验证为 jsdom 单测、定向 ESLint、生产构建与静态复核，
+未做真实浏览器点验/截图。无需后端配合，无功能偏差。

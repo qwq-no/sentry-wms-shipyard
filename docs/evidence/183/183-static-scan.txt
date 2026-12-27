@@ -1,0 +1,15 @@
+F183 静态复核
+
+- git diff --check：exit 0，无输出。
+- 改动文件冲突标记（^<<<<<<< / ^======= / ^>>>>>>>）扫描：0。
+- 本批只改管理端页面、i18n、CSS、对应测试及 evidence。
+- 新增前端调用仅：POST .../<order_id>/loading 与 POST .../<order_id>/unload；
+  失败后只 GET 同一出库单详情并刷新原列表。无新 API 路径域、无新依赖、无存储、无导航改动。
+- 写按钮以原 OUTBOUND_WRITE_ROLES 为权限提示；可装条件还核对
+  order.status === COMPLETED、loading_status === NOT_LOADED、非空且全部行 COMPLETED。
+  最终业务判定仍由 B182 后端返回和重取详情为准。
+- 装车备注可选，trim 后 <=500，正文仅发送 client_request_id 及非空 notes；撤销原因
+  trim 后必填且 <=500，正文仅发送 reason。client_request_id 为单次页面操作新生成，
+  网络不明时不清 key、不开放 notes 编辑，重试保持同 payload。
+- 人工确认/出库/候选/导入/OCR/旧票货/后端/迁移/小程序均未改；无 STATUS、台账、
+  任务书或契约文件改动。

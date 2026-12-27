@@ -1,0 +1,16 @@
+F183 代码提交
+cc0d0eebfefcc5a918131be3e4cf1427372a6788
+feat(admin): 新增整单装车、撤销装车与装载历史（F183）
+
+M admin/src/App.css
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+M admin/src/test/shipyard-prewarehouse-outbound.test.jsx
+
+5 files changed, 1765 insertions(+), 7 deletions(-)
+
+范围核对：任务书起点 b6c4c3f；只改 admin/** 相关页面、i18n、CSS、测试与
+docs/evidence/183/**；未改后端、迁移、小程序、旧票货、依赖、STATUS、台账、
+任务书或契约文件。证据另提交于 docs/evidence/183/**；开发报告位于
+docs/协作/开发/reports/183-F-admin-outbound-loading.md（忽略文件）。
