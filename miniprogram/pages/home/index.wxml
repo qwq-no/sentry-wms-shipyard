@@ -27,7 +27,7 @@
   </view>
 
   <view class="section-title">现场作业</view>
-  <view class="work-grid" wx:if="{{canPrewarehouseCount || canPrewarehouseStock || countPermissionLoading || countPermissionError}}">
+  <view class="work-grid" wx:if="{{canPrewarehouseCount || canPrewarehouseStock || canPrewarehouseOutbound || countPermissionLoading || countPermissionError}}">
     <view class="work-card count-card count-permission-card" wx:if="{{countPermissionLoading}}">
       <view class="work-kicker">PREWAREHOUSE · DRAWING COUNTING</view>
       <view class="work-title">前置仓现场清点</view>
@@ -55,15 +55,21 @@
       <view class="work-desc">只读查看在库对象、库位情况与实收明细</view>
       <view class="work-arrow">→</view>
     </view>
+    <view class="work-card stock-card prewarehouse-outbound-work" wx:if="{{canPrewarehouseOutbound}}" bindtap="openPrewarehouseOutbound">
+      <view class="work-kicker">PREWAREHOUSE · OUTBOUND CONFIRM</view>
+      <view class="work-title">前置仓出库</view>
+      <view class="work-desc">查看出库单与候选，现场拍照确认出库</view>
+      <view class="work-arrow">→</view>
+    </view>
   </view>
-  <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !countPermissionLoading && !countPermissionError}}">
+  <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !canPrewarehouseOutbound && !countPermissionLoading && !countPermissionError}}">
     当前账号暂无现场作业权限，请联系主管分配权限。
   </view>
 
   <view class="card info-card">
     <view class="title">操作边界</view>
     <view class="subtitle">
-      现场清点与只读在库的仓库、页面权限均由服务端校验。
+      现场清点、在库查看与出库确认的仓库、页面权限及写权限均由服务端校验。
     </view>
   </view>
 </view>

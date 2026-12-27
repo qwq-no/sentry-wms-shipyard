@@ -7,11 +7,15 @@ const {
 const {
   hasPrewarehouseStockAccess,
 } = require('../../utils/prewarehouse-stock');
+const {
+  hasPrewarehouseOutboundAccess,
+} = require('../../utils/prewarehouse-outbound');
 
 function resolveWorkPermissions(session) {
   return {
     canPrewarehouseCount: hasPrewarehouseCountAccess(session),
     canPrewarehouseStock: hasPrewarehouseStockAccess(session),
+    canPrewarehouseOutbound: hasPrewarehouseOutboundAccess(session),
   };
 }
 
@@ -32,6 +36,7 @@ Page({
     warehouseName: '',
     canPrewarehouseCount: false,
     canPrewarehouseStock: false,
+    canPrewarehouseOutbound: false,
     countPermissionLoading: false,
     countPermissionRetryable: false,
     countPermissionError: '',
@@ -229,6 +234,17 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/prewarehouse-stock/index' });
+  },
+
+  openPrewarehouseOutbound() {
+    if (!this.data.canPrewarehouseOutbound) {
+      wx.showToast({
+        title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
+        icon: 'none',
+      });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/prewarehouse-outbound/index' });
   },
 
   logout() {

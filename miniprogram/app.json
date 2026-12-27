@@ -3,7 +3,8 @@
     "pages/login/index",
     "pages/home/index",
     "pages/prewarehouse-count/index",
-    "pages/prewarehouse-stock/index"
+    "pages/prewarehouse-stock/index",
+    "pages/prewarehouse-outbound/index"
   ],
   "window": {
     "navigationBarTitleText": "前置仓系统",

@@ -39,7 +39,7 @@ function loadHome(session, requestHandler) {
   return page;
 }
 
-test('legacy allowed_functions cannot open retired entries or create the two new cards', () => {
+test('legacy allowed_functions cannot open retired entries or create the new work cards', () => {
   for (const role of ['RECEIVER', 'OUTBOUND', 'VIEWER', 'SHIPYARD_MANAGER']) {
     const page = loadHome({
       user: {
@@ -51,6 +51,7 @@ test('legacy allowed_functions cannot open retired entries or create the two new
     });
     assert.equal(page.data.canPrewarehouseCount, false, role);
     assert.equal(page.data.canPrewarehouseStock, false, role);
+    assert.equal(page.data.canPrewarehouseOutbound, false, role);
     assert.equal(page.data.canOutbound, undefined, role);
     assert.equal(page.data.canInboundScan, undefined, role);
     assert.equal(page.data.canTicketStatus, undefined, role);
@@ -69,6 +70,7 @@ test('legacy allowed_functions cannot open retired entries or create the two new
   });
   assert.equal(missingPages.data.canPrewarehouseCount, false);
   assert.equal(missingPages.data.canPrewarehouseStock, false);
+  assert.equal(missingPages.data.canPrewarehouseOutbound, false);
   assert.equal(missingPages.data.countPermissionLoading, true);
 });
 
@@ -108,7 +110,7 @@ test('only inbound page access, warehouse and count role reveal the new work car
   }
 });
 
-test('the home has only the count and stock work cards and no retired branches or copy', () => {
+test('the home has count, stock and outbound work cards and no retired branches or copy', () => {
   const root = path.join(__dirname, '..', 'pages', 'home');
   const template = fs.readFileSync(path.join(root, 'index.wxml'), 'utf8');
   const script = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
@@ -116,12 +118,17 @@ test('the home has only the count and stock work cards and no retired branches o
   const actionCards = [...template.matchAll(/class="work-card[^"]*"[^>]*bindtap="([^"]+)"/g)]
     .map((match) => match[1]);
 
-  assert.deepEqual(actionCards, ['openPrewarehouseCount', 'openPrewarehouseStock']);
+  assert.deepEqual(actionCards, [
+    'openPrewarehouseCount',
+    'openPrewarehouseStock',
+    'openPrewarehouseOutbound',
+  ]);
   for (const text of [
     'wx:elif="{{canPrewarehouseCount}}"',
     'wx:if="{{canPrewarehouseStock}}"',
     'bindtap="openPrewarehouseCount"',
     'bindtap="openPrewarehouseStock"',
+    'bindtap="openPrewarehouseOutbound"',
     'countPermissionLoading',
     'countPermissionError',
     'retryPrewarehouseCountPermission',
@@ -129,6 +136,9 @@ test('the home has only the count and stock work cards and no retired branches o
     'PREWAREHOUSE · DRAWING COUNTING',
     '按图号组拍吊牌清点，登记组级实收数量与实际库位',
     '前置仓在库状态',
+    '前置仓出库',
+    'PREWAREHOUSE · OUTBOUND CONFIRM',
+    'canPrewarehouseOutbound',
     '当前账号暂无现场作业权限，请联系主管分配权限。',
   ]) {
     assert.ok(template.includes(text), `home template includes ${text}`);

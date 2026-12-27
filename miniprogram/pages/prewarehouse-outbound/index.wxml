@@ -1,0 +1,459 @@
+<view class="page outbound-page">
+  <view class="hero">
+    <view class="chip hero-chip">PREWAREHOUSE · OUTBOUND CONFIRM</view>
+    <view class="hero-title">前置仓出库</view>
+    <view class="hero-meta">按出库单逐行读取候选，现场拍照后确认出库。</view>
+  </view>
+
+  <view wx:if="{{permissionLoading}}" class="empty">
+    正在确认当前账号的查看权限…
+  </view>
+  <view wx:elif="{{accessError}}" class="card no-access">
+    <view class="title">{{accessError}}</view>
+    <view class="subtitle">请从首页“现场作业”进入；仓库、页面权限与写角色以服务端校验为准。</view>
+    <button
+      wx:if="{{permissionRetryable}}"
+      class="button-secondary"
+      bindtap="onRetryPermission"
+    >重新确认权限</button>
+    <button class="button-secondary" bindtap="backToHome">返回首页</button>
+  </view>
+
+  <block wx:elif="{{canUse}}">
+    <block wx:if="{{detailOrderId}}">
+      <view class="detail-toolbar">
+        <button
+          class="button-secondary toolbar-button"
+          disabled="{{navigationDisabled}}"
+          bindtap="closeDetail"
+        >← 返回列表</button>
+      </view>
+
+      <view wx:if="{{detailLoading}}" class="empty">正在读取出库单详情…</view>
+      <view wx:elif="{{detailError}}" class="error-panel">
+        <view class="error-text">{{detailError}}</view>
+        <button
+          class="button-secondary"
+          disabled="{{navigationDisabled}}"
+          bindtap="onDetailRetry"
+        >重新加载详情</button>
+        <button
+          class="button-secondary"
+          disabled="{{navigationDisabled}}"
+          bindtap="closeDetail"
+        >返回列表</button>
+      </view>
+
+      <block wx:elif="{{detail}}">
+        <view wx:if="{{successMessage}}" class="notice success-notice">{{successMessage}}</view>
+
+        <view class="section-title">出库单概况</view>
+        <view class="card summary-card">
+          <view class="detail-row">
+            <view class="label">出库单号</view>
+            <view class="detail-value mono">{{detail.order_id_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">来源单据号</view>
+            <view class="detail-value">{{detail.source_document_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">出库状态</view>
+            <view class="detail-value">
+              <text class="status-chip {{detail.status_class}}">{{detail.status_text}}</text>
+            </view>
+          </view>
+          <view class="grid-3 totals-grid">
+            <view class="metric-box">
+              <view class="label">需求合计</view>
+              <view class="metric-value">{{detail.requested_quantity_total_text}}</view>
+            </view>
+            <view class="metric-box">
+              <view class="label">已出合计</view>
+              <view class="metric-value">{{detail.fulfilled_quantity_total_text}}</view>
+            </view>
+            <view class="metric-box">
+              <view class="label">剩余合计</view>
+              <view class="metric-value">{{detail.remaining_quantity_total_text}}</view>
+            </view>
+          </view>
+          <view class="detail-row">
+            <view class="label">创建人</view>
+            <view class="detail-value">{{detail.created_by_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">创建时间</view>
+            <view class="detail-value">{{detail.created_at_text}}</view>
+          </view>
+          <view wx:if="{{!canWrite}}" class="notice read-only-notice">
+            当前账号只读查看，不能上传照片或确认出库。
+          </view>
+        </view>
+
+        <view class="section-title">出库行（{{detail.lines.length}}）</view>
+        <view wx:if="{{!detail.lines.length}}" class="empty">该出库单没有出库行</view>
+        <view
+          wx:for="{{detail.lines}}"
+          wx:key="line_id"
+          class="card line-card {{selectedLineId === item.line_id ? 'line-active' : ''}}"
+        >
+          <view class="row-start">
+            <view class="grow">
+              <view class="line-heading">第 {{item.line_no_text}} 行</view>
+              <view class="line-ship">船号 {{item.ship_no_text}}</view>
+            </view>
+            <text class="status-chip {{item.status_class}}">{{item.status_text}}</text>
+          </view>
+          <view class="line-identity-grid">
+            <view class="identity-box">
+              <view class="label">原托盘号</view>
+              <view class="identity-value">{{item.pallet_no_text}}</view>
+            </view>
+            <view class="identity-box">
+              <view class="label">原物资规格</view>
+              <view class="identity-value">{{item.material_spec_text}}</view>
+            </view>
+          </view>
+          <view class="grid-3 line-metrics">
+            <view class="metric-box">
+              <view class="label">需求</view>
+              <view class="metric-value">{{item.requested_quantity_text}}</view>
+            </view>
+            <view class="metric-box">
+              <view class="label">已出</view>
+              <view class="metric-value">{{item.fulfilled_quantity_text}}</view>
+            </view>
+            <view class="metric-box">
+              <view class="label">剩余</view>
+              <view class="metric-value">{{item.remaining_quantity_text}}</view>
+            </view>
+          </view>
+
+          <button
+            wx:if="{{canWrite && item.status !== 'COMPLETED'}}"
+            class="button-primary line-action"
+            data-id="{{item.line_id}}"
+            disabled="{{navigationDisabled || (selectedLineId === item.line_id && (candidate || candidateError))}}"
+            bindtap="onLineOutboundTap"
+          >{{selectedLineId === item.line_id && candidateLoading ? '正在读取候选…' : '出库'}}</button>
+
+          <block wx:if="{{selectedLineId === item.line_id}}">
+            <view wx:if="{{candidateLoading}}" class="candidate-panel candidate-loading">
+              正在读取最新候选…
+            </view>
+            <view wx:elif="{{candidateError}}" class="candidate-panel candidate-error-panel">
+              <view class="error-text">{{candidateError}}</view>
+              <button
+                class="button-secondary"
+                disabled="{{candidateRetryDisabled}}"
+                bindtap="onRetryCandidate"
+              >重试读取候选</button>
+            </view>
+
+            <view wx:elif="{{candidate}}" class="candidate-panel">
+              <view class="row-start candidate-heading">
+                <view class="grow">
+                  <view class="candidate-title">{{candidate.mode_text}}候选</view>
+                  <view class="subtitle">船号 {{candidateLine.ship_no_text}} · 本行需求剩余 {{candidateLine.remaining_quantity_text}}</view>
+                </view>
+                <text class="chip">{{candidate.mode === 'PALLET' ? '整托出库' : '按规格出库'}}</text>
+              </view>
+
+              <block wx:if="{{candidate.mode === 'PALLET'}}">
+                <view class="notice pallet-note">
+                  确认会把本托所有规格的剩余全部出完，不能只取一部分。
+                </view>
+                <view class="candidate-summary">
+                  <view class="candidate-summary-item">
+                    <view class="label">托盘号</view>
+                    <view class="identity-value">{{candidate.pallet_no_text}}</view>
+                  </view>
+                  <view class="candidate-summary-item">
+                    <view class="label">可出合计</view>
+                    <view class="identity-value emphasize">{{candidate.available_quantity_text}}</view>
+                  </view>
+                </view>
+                <view wx:if="{{!candidate.has_stock}}" class="notice exhausted-note">
+                  该托盘当前已无剩余可出数量，不能确认。
+                </view>
+                <view class="candidate-list-title">全部规格（{{candidate.specifications.length}}）</view>
+                <view
+                  wx:for="{{candidate.specifications}}"
+                  wx:key="key"
+                  class="spec-row"
+                >
+                  <view class="row-start">
+                    <view class="grow spec-name">规格 {{item.material_spec_text}}</view>
+                    <view class="ratio-value">剩余/实收 {{item.ratio_text}}</view>
+                  </view>
+                  <view class="grid-3 spec-numbers">
+                    <view>实收 {{item.actual_quantity_text}}</view>
+                    <view>已出 {{item.outbound_quantity_text}}</view>
+                    <view>剩余 {{item.remaining_quantity_text}}</view>
+                  </view>
+                  <view class="subtitle">库存状态：{{item.stock_status_text}}</view>
+                </view>
+              </block>
+
+              <block wx:elif="{{candidate.mode === 'SPEC'}}">
+                <view class="subtitle spec-note">
+                  只能从以下后端候选中人工勾选并逐项填写本次数量，默认不勾选，可只出部分。合计不能超过本行需求剩余，每项不能超过该候选剩余。
+                </view>
+                <view wx:if="{{!candidate.candidates.length}}" class="empty candidate-empty">
+                  当前没有可用库存候选
+                </view>
+                <block wx:else>
+                  <view class="candidate-list-title">候选对象（{{candidate.candidates.length}}）</view>
+                  <view
+                    wx:for="{{candidate.candidates}}"
+                    wx:key="key"
+                    class="spec-candidate {{item.selected ? 'candidate-selected' : ''}}"
+                  >
+                    <view class="candidate-check-row">
+                      <checkbox-group
+                        class="candidate-check"
+                        data-key="{{item.key}}"
+                        bindchange="onCandidateSelectionChange"
+                      >
+                        <label class="candidate-check-label">
+                          <checkbox
+                            value="selected"
+                            checked="{{item.selected}}"
+                            disabled="{{editDisabled}}"
+                          />
+                          <text class="candidate-check-text">{{item.selected ? '已勾选' : '勾选此项'}}</text>
+                        </label>
+                      </checkbox-group>
+                      <text class="candidate-type">{{item.object_type_text}}</text>
+                    </view>
+                    <view class="candidate-object">
+                      <view class="label">{{item.object_identity_label}}</view>
+                      <view class="identity-value">{{item.object_identity_text}}</view>
+                    </view>
+                    <view class="candidate-spec-line">
+                      <view class="label">物资规格</view>
+                      <view>{{item.material_spec_text}}</view>
+                    </view>
+                    <view class="spec-candidate-metrics">
+                      <view>实收 {{item.actual_quantity_text}}</view>
+                      <view>已出 {{item.outbound_quantity_text}}</view>
+                      <view>剩余 {{item.remaining_quantity_text}}</view>
+                      <view class="ratio-value">剩余/实收 {{item.ratio_text}}</view>
+                    </view>
+                    <view wx:if="{{item.selected}}" class="quantity-field">
+                      <view class="label">本次出库数量</view>
+                      <input
+                        class="input quantity-input"
+                        type="digit"
+                        placeholder="请输入本次数量，最多 4 位小数"
+                        value="{{item.quantity}}"
+                        disabled="{{editDisabled}}"
+                        data-key="{{item.key}}"
+                        bindinput="onAllocationQuantityInput"
+                      />
+                      <view wx:if="{{item.quantity_error}}" class="error-text quantity-error">{{item.quantity_error}}</view>
+                    </view>
+                    <view wx:else class="subtitle candidate-unselected">未勾选，不参与本次出库</view>
+                  </view>
+                  <view class="allocation-summary">
+                    <view>已选 {{selectedAllocationCount}} 项</view>
+                    <view>本次合计 {{allocationTotalText}} / 本行需求剩余 {{candidateLine.remaining_quantity_text}}</view>
+                  </view>
+                </block>
+              </block>
+
+              <view class="photo-section">
+                <view class="candidate-list-title">出库原照（至少 1 张）</view>
+                <view class="subtitle photo-note">
+                  拍摄或选择整张现场原照，无码也可上传；不扫码、不做 OCR 自动判断，照片只显示本次缩略图或文件名。
+                </view>
+                <view class="photo-grid">
+                  <view
+                    wx:for="{{draftPhotos}}"
+                    wx:key="photo_id"
+                    class="photo-item"
+                  >
+                    <image class="photo-preview" src="{{item.preview_path}}" mode="aspectFill" />
+                    <view class="photo-name">{{item.file_name}}</view>
+                    <button
+                      class="photo-remove-button"
+                      size="mini"
+                      disabled="{{photoRemoveDisabled}}"
+                      data-id="{{item.photo_id}}"
+                      bindtap="onRemoveDraftPhoto"
+                    >移除</button>
+                  </view>
+                </view>
+                <view wx:if="{{pendingPhotoPath}}" class="pending-photo">
+                  <image class="photo-preview" src="{{pendingPhotoPath}}" mode="aspectFill" />
+                  <view class="grow">
+                    <view class="label">这张照片尚未上传成功</view>
+                    <view class="subtitle">本地预览已保留，可重试上传，不会自动重复提交。</view>
+                  </view>
+                </view>
+                <view wx:if="{{uploadError}}" class="error-panel upload-error">
+                  <view class="error-text">{{uploadError}}</view>
+                  <button
+                    wx:if="{{pendingPhotoPath}}"
+                    class="button-secondary"
+                    disabled="{{retryPhotoDisabled}}"
+                    bindtap="onRetryUploadPhoto"
+                  >重试上传这张照片</button>
+                </view>
+                <button
+                  class="button-secondary choose-photo-button"
+                  loading="{{uploading}}"
+                  disabled="{{photoButtonDisabled}}"
+                  bindtap="onChoosePhoto"
+                >{{uploading ? '正在上传现场照片…' : '拍照或选择现场原照'}}</button>
+                <view wx:if="{{photoError}}" class="error-text field-error">{{photoError}}</view>
+              </view>
+
+              <view wx:if="{{submitError}}" class="error-panel submit-error">
+                <view class="error-text">{{submitError}}</view>
+              </view>
+
+              <button
+                class="button-primary confirm-button"
+                loading="{{submitting}}"
+                disabled="{{confirmDisabled}}"
+                bindtap="onConfirmOutbound"
+              >{{submissionLocked ? (submitting ? '正在重试同一确认请求…' : '重试同一确认请求') : (submitting ? '正在确认出库…' : '确认出库')}}</button>
+              <button
+                wx:if="{{submissionLocked}}"
+                class="button-secondary reconcile-button"
+                disabled="{{reconcileDisabled}}"
+                bindtap="onReconcileUnknownResult"
+              >{{resyncing ? '正在刷新单据…' : '刷新单据确认结果'}}</button>
+              <view wx:if="{{submissionLocked}}" class="subtitle locked-note">
+                结果未确认前已锁定本次选择、数量和照片；只能重试同一请求或刷新单据，不会自动换请求号重复提交。
+              </view>
+            </view>
+          </block>
+        </view>
+
+        <view class="section-title">确认记录（{{detail.confirmations.length}}）</view>
+        <view wx:if="{{!detail.confirmations.length}}" class="empty">暂无确认记录</view>
+        <view
+          wx:for="{{detail.confirmations}}"
+          wx:key="record_id"
+          class="card confirmation-card"
+        >
+          <view class="row-start">
+            <view class="grow confirmation-id">记录 {{item.record_id}}</view>
+            <text class="chip">{{item.mode_text}}</text>
+          </view>
+          <view class="confirmation-meta">操作人 {{item.created_by_text}} · {{item.created_at_text}}</view>
+          <view class="confirmation-section-title">对象×规格分配</view>
+          <view wx:if="{{!item.allocations.length}}" class="subtitle">该次确认没有分配明细</view>
+          <view
+            wx:for="{{item.allocations}}"
+            wx:for-item="allocation"
+            wx:key="allocation_id"
+            class="allocation-row"
+          >
+            <view class="allocation-object">{{allocation.object_type_text}} · {{allocation.object_identity_label}} {{allocation.object_identity_text}}</view>
+            <view class="allocation-meta">规格 {{allocation.material_spec_text}} · 出库数量 {{allocation.quantity_text}}</view>
+          </view>
+          <view class="confirmation-photo-line">本次照片：{{item.photo_names_text}}</view>
+        </view>
+      </block>
+    </block>
+
+    <block wx:else>
+      <view class="section-title list-heading">
+        <text class="grow">出库单</text>
+        <text class="list-total">共 {{total}} 张</text>
+      </view>
+      <view class="card filter-card">
+        <view class="row">
+          <view class="grow">
+            <view class="label">按出库状态筛选</view>
+            <picker
+              mode="selector"
+              range="{{statusOptions}}"
+              range-key="label"
+              value="{{statusIndex}}"
+              disabled="{{filterDisabled}}"
+              bindchange="onStatusChange"
+            >
+              <view class="picker-value">{{statusFilterLabel}} <text class="muted">›</text></view>
+            </picker>
+          </view>
+          <button
+            class="button-secondary refresh-button"
+            disabled="{{refreshDisabled}}"
+            bindtap="onRetryOrders"
+          >刷新</button>
+        </view>
+      </view>
+
+      <view wx:if="{{listLoading}}" class="empty">正在加载出库单…</view>
+      <view wx:elif="{{listError}}" class="error-panel">
+        <view class="error-text">{{listError}}</view>
+        <button class="button-secondary" bindtap="onRetryOrders">重试</button>
+      </view>
+      <view wx:elif="{{!orders.length}}" class="empty">
+        {{statusFilter ? '当前筛选下没有出库单' : '当前仓库暂无出库单'}}
+      </view>
+      <block wx:else>
+        <view
+          wx:for="{{orders}}"
+          wx:key="order_id"
+          class="card order-card"
+          data-id="{{item.order_id}}"
+          bindtap="onOrderTap"
+        >
+          <view class="row-start">
+            <view class="grow">
+              <view class="label">出库单号</view>
+              <view class="order-id mono">{{item.order_id_text}}</view>
+            </view>
+            <text class="status-chip {{item.status_class}}">{{item.status_text}}</text>
+          </view>
+          <view class="order-source">来源单据号 {{item.source_document_no_text}}</view>
+          <view class="grid-3 totals-grid">
+            <view class="metric-box">
+              <view class="label">需求</view>
+              <view class="metric-value">{{item.requested_quantity_total_text}}</view>
+            </view>
+            <view class="metric-box">
+              <view class="label">已出</view>
+              <view class="metric-value">{{item.fulfilled_quantity_total_text}}</view>
+            </view>
+            <view class="metric-box">
+              <view class="label">剩余</view>
+              <view class="metric-value">{{item.remaining_quantity_total_text}}</view>
+            </view>
+          </view>
+          <view class="order-lines-title">行摘要（{{item.lines.length}}）</view>
+          <view wx:if="{{!item.lines.length}}" class="subtitle">无出库行</view>
+          <view
+            wx:for="{{item.lines}}"
+            wx:for-item="line"
+            wx:key="line_id"
+            class="order-line-summary"
+          >
+            <view class="order-line-head">第 {{line.line_no_text}} 行 · 船号 {{line.ship_no_text}} · {{line.status_text}}</view>
+            <view class="subtitle">托盘 {{line.pallet_no_text}} · 规格 {{line.material_spec_text}}</view>
+            <view class="subtitle">需求 {{line.requested_quantity_text}} / 已出 {{line.fulfilled_quantity_text}} / 剩余 {{line.remaining_quantity_text}}</view>
+          </view>
+          <view class="card-link">查看详情与确认 →</view>
+        </view>
+
+        <view wx:if="{{listLoadingMore}}" class="empty">正在加载更多…</view>
+        <view wx:elif="{{listMoreError}}" class="error-panel">
+          <view class="error-text">{{listMoreError}}</view>
+          <button class="button-secondary" bindtap="onRetryLoadMore">重试加载更多</button>
+        </view>
+        <button
+          wx:elif="{{hasMore}}"
+          class="button-secondary load-more-button"
+          disabled="{{filterDisabled}}"
+          bindtap="onLoadMore"
+        >加载更多</button>
+        <view wx:else class="empty list-end">已显示全部出库单</view>
+      </block>
+    </block>
+  </block>
+</view>
