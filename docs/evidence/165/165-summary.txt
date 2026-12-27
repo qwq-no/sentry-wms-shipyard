@@ -1,0 +1,39 @@
+M165 前置仓按对象×规格清点工作台证据摘要
+日期：2026-12-27
+起点：f1eaaf6f40cbca37fbd1243dec846d144792ca22（B163+B164 已验收）
+工位：小程序 M165；只改 miniprogram/** 与 docs/evidence/165/**；报告在 ignored 的 docs/协作/开发/reports/165-M-prewarehouse-object-spec-workbench.md
+
+一、实现结果
+1. 送货单列表、会话头使用 bucket_registered/bucket_total 与 bucket_unregistered，保留 line_total；结束确认使用 bucket_unregistered，保留实时在库/锁定/不可重开口径。
+2. 主入口保留整张拍照上传，不用 wx.scanCode/二维码。先按有效 pallet_no 精确匹配 PALLET；未命中再用 drawing_no：先找 buckets[].drawing_nos 命中的候选托盘，无候选才按 DRAWING 精确兜底。多候选（含同托盘号跨船）只列候选，点选同船候选后按该船该图号的全部候选托盘集合登记，整托全部规格可用。
+3. 手工输入按同一精确规则匹配托盘号或图号；不按物资名猜托盘，不铺 PALLET 全目录。无图号/无托盘区仅列 MANUAL target，按物资名称点选。
+4. 选中范围只显示/提交未登记规格桶；registered 桶只读、不勾选、不计入 N、校验或 allocations。规格空显示“未填规格”，展示清单数、商品名/图号；每条可选桶填实收数量与实际库位。
+5. N 为本次格式总数；仅未人工改动且 N 精确等于全部可选未登记桶 listed 合计时默认全选并按清单数预填。N 不等不按比例/先后分摊；人工改选/数量/库位后改 N 不覆盖；可按满量重填（只填清单数，不提交）。数量比较用十进制字符串定点运算，覆盖 0、四位小数与 14+4 上限。
+6. 校验阻止缺 N、缺桶、缺数量、缺库位、非数字、负、超四位、超上限及合计≠N；不设不得超过清单的拦截。
+7. 提交生成 B163 字段：按选择生成 entry_mode/选择键/reported_quantity/allocations；PALLET allocation 可省 pallet_no，DRAWING 候选跨托每条带真实 pallet_no；DRAWING 无候选与 MANUAL 对应 target_kind。至少一张本会话成功上传照片，提交本次全部未绑定 photo_id。
+8. 成功 201 清草稿/照片并按响应刷新；409 重取会话；422/网络保留草稿；CLOSED 全面只读无入口。已登记区按 registrations 事件展示模式/选择键、N、登记人和时间、各 allocation 的对象/规格/实收/库位、照片；不提供改数/撤销/重开。
+9. 回归修复：提交已成功但响应丢失后，下次提交 409 刷新会把已绑定照片从草稿剔除；422 LABEL_PHOTO_ALREADY_BOUND/LABEL_PHOTO_NOT_USABLE 按 diagnostics.photo_id 移除坏照片，保留 N/桶选/数量和库位；新照片重试可成功。旧 groups/record_id 请求和展示已移除。
+
+二、修改路径
+- miniprogram/utils/prewarehouse-count.js
+- miniprogram/pages/prewarehouse-count/index.js
+- miniprogram/pages/prewarehouse-count/index.wxml
+- miniprogram/pages/prewarehouse-count/index.wxss
+- miniprogram/tests/prewarehouse-count.test.js
+- miniprogram/tests/structure.test.js
+- docs/evidence/165/**（本批证据）
+未改在库页、首页、登录页、后端、迁移、管理端、种子、依赖、STATUS、台账、任务书。
+
+三、实测结果（本批最终工作树）
+- 在 miniprogram/ 执行 node --test tests：104/104 通过，0 失败，0 取消，0 跳过，退出码 0；其中清点专项 47/47。完整日志见 165-unit.log。
+- node --check：23 个 miniprogram JS 全部通过，failed=0，见 165-node-check.txt。
+- JSON parse：10 个通过，failed=0，见 165-json-check.txt。
+- WXML 标签闭平衡 4 个文件通过；清点页事件 bind/catch 22 个均能解析到页面方法，failed=0，见 165-wxml-check.txt。
+- 残留静态扫描：pages/utils/e2e 共 22 个文本文件，16 个旧契约/旧入口/scanCode 标记 hits=0；清点页旧文案标记 5 项 hits=0，见 165-residual-scan.txt。
+- 新增代码行敏感标记扫描：3493 行，hits=0，见 165-credential-scan.txt。
+- 范围与差异：见 165-scope.txt、165-diff.patch（六文件，纯 miniprogram 范围）。
+
+四、未执行/边界
+- 9420 不可用；按任务书与 STATUS 不运行 E2E/真机/微信开发者工具，不生成截图，不宣称 E2E 通过。
+- 未请求真实 API、未写业务库、未重启服务、未跑会写共享库的测试。
+- 不改后端契约；后端 B163/B164 由计划验收，前端按其已生效接口实现。

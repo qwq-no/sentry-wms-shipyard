@@ -1,0 +1,25 @@
+M165 scope evidence
+head=f1eaaf6f40cbca37fbd1243dec846d144792ca22
+branch=wang
+expected paths:
+  miniprogram/pages/prewarehouse-count/**
+  miniprogram/utils/prewarehouse-count.js
+  miniprogram/tests/prewarehouse-count.test.js
+  miniprogram/tests/structure.test.js
+  docs/evidence/165/**
+  docs/协作/开发/reports/165-M-prewarehouse-object-spec-workbench.md (ignored report)
+changed tracked files:
+miniprogram/pages/prewarehouse-count/index.js
+miniprogram/pages/prewarehouse-count/index.wxml
+miniprogram/pages/prewarehouse-count/index.wxss
+miniprogram/tests/prewarehouse-count.test.js
+miniprogram/tests/structure.test.js
+miniprogram/utils/prewarehouse-count.js
+status:
+ M miniprogram/pages/prewarehouse-count/index.js
+ M miniprogram/pages/prewarehouse-count/index.wxml
+ M miniprogram/pages/prewarehouse-count/index.wxss
+ M miniprogram/tests/prewarehouse-count.test.js
+ M miniprogram/tests/structure.test.js
+ M miniprogram/utils/prewarehouse-count.js
+?? docs/evidence/165/

@@ -1,0 +1,25 @@
+[node --check]
+PASS miniprogram/app.js
+PASS miniprogram/config.js
+PASS miniprogram/e2e/lib/api.js
+PASS miniprogram/e2e/lib/harness.js
+PASS miniprogram/pages/home/index.js
+PASS miniprogram/pages/login/index.js
+PASS miniprogram/pages/prewarehouse-count/index.js
+PASS miniprogram/pages/prewarehouse-stock/index.js
+PASS miniprogram/tests/api-base-config.test.js
+PASS miniprogram/tests/home.test.js
+PASS miniprogram/tests/page-harness.js
+PASS miniprogram/tests/prewarehouse-count.test.js
+PASS miniprogram/tests/prewarehouse-stock.test.js
+PASS miniprogram/tests/quantity.test.js
+PASS miniprogram/tests/request.test.js
+PASS miniprogram/tests/structure.test.js
+PASS miniprogram/tests/time.test.js
+PASS miniprogram/utils/prewarehouse-count.js
+PASS miniprogram/utils/prewarehouse-stock.js
+PASS miniprogram/utils/quantity.js
+PASS miniprogram/utils/request.js
+PASS miniprogram/utils/session.js
+PASS miniprogram/utils/time.js
+JS checked=23 failed=0

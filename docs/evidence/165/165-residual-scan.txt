@@ -1,0 +1,3 @@
+[legacy contract / scanCode residual scan]
+active files scanned=22 terms=16 hits=0
+count page old-copy terms=5 hits=0

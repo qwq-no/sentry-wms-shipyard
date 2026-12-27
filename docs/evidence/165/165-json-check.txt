@@ -1,0 +1,12 @@
+[JSON parse]
+PASS miniprogram/app.json
+PASS miniprogram/package-lock.json
+PASS miniprogram/package.json
+PASS miniprogram/pages/home/index.json
+PASS miniprogram/pages/login/index.json
+PASS miniprogram/pages/prewarehouse-count/index.json
+PASS miniprogram/pages/prewarehouse-stock/index.json
+PASS miniprogram/project.config.json
+PASS miniprogram/project.private.config.json
+PASS miniprogram/sitemap.json
+JSON parsed=10 failed=0
