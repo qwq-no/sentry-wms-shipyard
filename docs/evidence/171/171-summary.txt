@@ -1,0 +1,27 @@
+F171 管理端前置仓出库与在库数量状态
+基线：0142c36 / wang / 单工作区 / Node v20.19.0
+
+基线单测：48 files / 328 passed（171-baseline-test.log，取自 F168 完成证据）
+最终单测：49 files / 347 passed（171-unit.log；新增出库页 17 个 + 在库 2 个 = +19）
+改动 JS/JSX 的 ESLint：exit 0，0 errors / 0 warnings（171-eslint.txt）
+构建：npm run build exit 0（171-build.log）
+产物：index-0AkMEAc-.js 647766 B；index-FDQYRWBY.css 44447 B（171-artifacts.txt）
+相对 F168：JS +42480 B (+7.02%)；CSS +4979 B (+12.62%)
+静态边界扫描：171-static-scan.txt
+
+覆盖要点：
+- 在库列表/详情每个规格与对象显示剩余/实收及各自数量/状态（在库、部分物资已出、已出库）；
+  库位汇总仍只有实际库位实收，未显示或推算库位级剩余/状态。
+- 新出库页只读列表（状态筛选/分页/刷新/重试）、详情（行原值/三量/状态、确认记录、
+  逐 allocation、照片名）；新建 Modal 多行/增减/空行坏数本地校验/只含约定字段 POST/
+  成功关窗刷新并打开新单/失败保留输入与后端 422 定位。
+- 候选只在点击行按钮后加载：PALLET（可出合计、各规格三量/分数/状态）、SPEC
+  （三类真实对象、规格、三量/分数、须现场小程序确认、不勾选不提交）、空候选、失败区重试。
+- 共用鉴权 Blob 查看器：出库路径 outbound-label-photos；仅在点击后请求、关闭 revoke、
+  不落公开 URL/localStorage；默认入库 drawing-counting 路径保持，单独测试双路径互不串。
+- 角色只读/写入、切仓、迟到隔离、导航可直达权限与中英文案同步均有覆盖。
+
+边界：未改后端/迁移/小程序/旧票货/依赖；未跑会写共享库的 host E2E，未调真实 API/OCR，
+未推送、未部署、未重启 API。验证为单测、ESLint、静态扫描和构建级。
+偏差：B169 实际 422 响应为单数 message + field；任务书写作 messages。前端兼容单数
+message/field 与 messages[{field,message}] 两种形状，均按字段定位到具体行，待计划知悉。

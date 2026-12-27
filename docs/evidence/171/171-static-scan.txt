@@ -1,0 +1,34 @@
+F171 管理端静态边界扫描
+
+扫描生产文件：
+  admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+  admin/src/pages/ShipyardPrewarehouseLocations.jsx
+  admin/src/components/PrewarehouseLabelPhotoViewer.jsx
+  admin/src/navigation.js
+  admin/src/App.jsx
+
+1. 新出库页网络调用（api.*）
+  ShipyardPrewarehouseOutbound.jsx:691  api.get   列表
+  ShipyardPrewarehouseOutbound.jsx:740  api.get   详情
+  ShipyardPrewarehouseOutbound.jsx:784  api.get   行候选
+  ShipyardPrewarehouseOutbound.jsx:893  api.post  '/shipyard/prewarehouse/outbound-orders'（仅手工新建）
+  其余 put/patch/delete/postForm：0
+  confirmations 写接口/上传照片/确认出库调用：0
+  localStorage/sessionStorage、checkbox、radio：0 命中
+
+2. 原图路径
+  ShipyardPrewarehouseOutbound.jsx:14  '/shipyard/prewarehouse/outbound-label-photos'
+  PrewarehouseLabelPhotoViewer.jsx:6  '/shipyard/prewarehouse/drawing-counting/label-photos'
+  新出库页把 outbound-label-photos 与 outbound photos 文案显式传给共用查看器；
+  入库调用仍使用组件默认路径。
+
+3. 导航与路由
+  App.jsx:68 新路由 /shipyard-prewarehouse/outbound + ErrorBoundary
+  navigation.js:77-78 导航 labelKey='nav.shipyard-prewarehouse-outbound'，pageKey='shipyard-outbound'
+  navigation.js:44 旧 /shipyard-outbound 仍在 HIDDEN_PATHS（未恢复旧入口）
+  权限：新页面只有导航项的 pageKey='shipyard-outbound' 可直达；inbound 不授予该页。
+
+4. 在库库位汇总
+  ShipyardPrewarehouseLocations.jsx:1404-1405 库位卡片仍只格式化 actual_quantity_total；
+  汇总接口字段读取未新增 outbound/remaining/stock_status。
+  新数量/状态字段只用于对象列表与详情。

@@ -1,0 +1,18 @@
+F171 生产构建产物（admin，npm run build exit 0）
+
+上一版 F168：
+  index-835fpTcL.js    605286 B
+  index-B5PDCqFe.css    39468 B
+
+F171：
+  index-0AkMEAc-.js    647766 B  SHA-256 4E13AC15C730F2F0286FC3BC09D89780962FB83BA6AE9A275A8DA2900B007564
+  index-FDQYRWBY.css    44447 B  SHA-256 BA6D05A9F1BD125D16CA3A1DA9FA40849B7300B64C93006D6310508A96011C3E
+
+相对 F168：
+  JS  +42480 B (+7.02%)
+  CSS  +4979 B (+12.62%)
+
+增长原因：新增前置仓出库页（列表、详情、新建浮窗、只读候选、确认记录与照片）、
+F171 中英文文案、在库列表/详情的规格与对象剩余/实收分数和状态展示。
+
+构建日志 171-build.log 仅有既有的 Vite >500 kB chunk 提示；无依赖变化。

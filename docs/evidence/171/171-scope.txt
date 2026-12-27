@@ -1,0 +1,21 @@
+F171 代码提交
+034a65605e6904ced0335908651d3c4de1ebe7ee
+feat(admin): 新出库单与在库数量状态（F171）
+
+M admin/src/App.css
+M admin/src/App.jsx
+M admin/src/components/PrewarehouseLabelPhotoViewer.jsx
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/navigation.js
+M admin/src/pages/ShipyardPrewarehouseLocations.jsx
+A admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+M admin/src/test/admin-navigation.test.jsx
+M admin/src/test/i18n-keys.test.js
+M admin/src/test/login-hydration.test.jsx
+M admin/src/test/shipyard-prewarehouse-locations.test.jsx
+A admin/src/test/shipyard-prewarehouse-outbound.test.jsx
+M admin/src/test/sidebar-permissions.test.jsx
+
+范围核对：仅在 admin/** 与其 tests 内；无后端、迁移、小程序、依赖、旧票货、
+STATUS、台账、任务书改动。证据另提交于 docs/evidence/171/**。
