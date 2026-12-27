@@ -402,47 +402,6 @@
           </view>
         </block>
 
-        <view class="section-title registry-section-title">已登记记录（只读）</view>
-        <view wx:if="{{!registrations.length}}" class="empty">暂无已登记记录</view>
-        <view
-          wx:for="{{registrations}}"
-          wx:key="event_id"
-          class="card registry-card"
-        >
-          <view class="row-start">
-            <view class="grow">
-              <view class="title registry-title">{{item.entry_mode_label}} · {{item.selection_text}}</view>
-              <view class="subtitle">船号 {{item.ship_no_text}}</view>
-            </view>
-            <view class="chip chip-success">{{item.allocation_summary_text}}</view>
-          </view>
-          <view class="registry-summary">
-            本次总数 N {{item.reported_quantity_text}} · 登记人 {{item.recorded_by_text}} · 登记时间 {{item.recorded_at_text}}
-          </view>
-          <view
-            wx:for="{{item.allocations}}"
-            wx:key="receipt_id"
-            wx:for-item="allocation"
-            class="allocation-row"
-          >
-            <view class="allocation-title">
-              {{allocation.target_kind_label}} · {{allocation.object_text}} · 规格 {{allocation.material_spec_text}}
-            </view>
-            <view class="object-meta">
-              实收 {{allocation.actual_quantity_text}} · 实际库位 {{allocation.actual_storage_location_text}}
-            </view>
-          </view>
-          <view class="object-meta registry-photo-line">已绑定照片 {{item.photo_summary_text}}</view>
-          <view wx:if="{{item.label_photos.length}}" class="photo-names">
-            <view
-              wx:for="{{item.label_photos}}"
-              wx:key="photo_id"
-              wx:for-item="photo"
-              class="photo-name"
-            >{{photo.file_name}}</view>
-          </view>
-        </view>
-
         <block wx:if="{{countSession.is_open && !selectedScope}}">
           <view class="section-title">无图号/无托盘物资（手工登记）</view>
           <view class="subtitle section-hint">
@@ -472,6 +431,47 @@
           </view>
         </block>
       </block>
+
+      <view class="section-title registry-section-title">已登记记录（只读）</view>
+      <view wx:if="{{!registrations.length}}" class="empty">暂无已登记记录</view>
+      <view
+        wx:for="{{registrations}}"
+        wx:key="event_id"
+        class="card registry-card"
+      >
+        <view class="row-start">
+          <view class="grow">
+            <view class="title registry-title">{{item.entry_mode_label}} · {{item.selection_text}}</view>
+            <view class="subtitle">船号 {{item.ship_no_text}}</view>
+          </view>
+          <view class="chip chip-success">{{item.allocation_summary_text}}</view>
+        </view>
+        <view class="registry-summary">
+          本次总数 N {{item.reported_quantity_text}} · 登记人 {{item.recorded_by_text}} · 登记时间 {{item.recorded_at_text}}
+        </view>
+        <view
+          wx:for="{{item.allocations}}"
+          wx:key="receipt_id"
+          wx:for-item="allocation"
+          class="allocation-row"
+        >
+          <view class="allocation-title">
+            {{allocation.target_kind_label}} · {{allocation.object_text}} · 规格 {{allocation.material_spec_text}}
+          </view>
+          <view class="object-meta">
+            实收 {{allocation.actual_quantity_text}} · 实际库位 {{allocation.actual_storage_location_text}}
+          </view>
+        </view>
+        <view class="object-meta registry-photo-line">已绑定照片 {{item.photo_summary_text}}</view>
+        <view wx:if="{{item.label_photos.length}}" class="photo-names">
+          <view
+            wx:for="{{item.label_photos}}"
+            wx:key="photo_id"
+            wx:for-item="photo"
+            class="photo-name"
+          >{{photo.file_name}}</view>
+        </view>
+      </view>
 
       <button
         class="button-secondary home-button"
