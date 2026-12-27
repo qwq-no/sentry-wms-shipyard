@@ -1,0 +1,376 @@
+FFFFFFFFF                                                                [100%]
+=================================== FAILURES ===================================
+_ test_upload_preview_trims_preserves_raw_bytes_and_touches_no_outbound_domain _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_upload_preview_trims_preserves_raw_bytes_and_touches_no_outbound_domain(
+        client, auth_headers
+    ):
+        rows = [
+            {
+                "序号": 1,
+                "工程号": "  H-173  ",
+                "托盘号": " P040-7001 ",
+                "物资描述": " 规格甲 ",
+                "数量": "2.5",
+                "单位": " 件 ",
+                "保管员": " 合成保管员 ",
+                "备注": " 合成备注 ",
+            },
+            {
+                "序号": "二",
+                "工程号": "H-174",
+                "托盘号": " / ",
+                "物资描述": "   ",
+                "数量": 3.125,
+                "单位": None,
+                "保管员": None,
+                "备注": None,
+            },
+        ]
+        content = _xlsx(
+            rows,
+            source_document_no="  OUT-173-001  ",
+            source_date=date(2026, 12, 23),
+        )
+>       before_imports = _import_counts()
+                         ^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_import.py:211: in _import_counts
+    "imports": _count("shipyard_prewarehouse_outbound_imports"),
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_outbound_import.py:206: in _count
+    return drawing._sql_one(f"SELECT COUNT(*) FROM {table} {where}")[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_drawing_counting.py:214: in _sql_one
+    rows = _sql_all(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sql = 'SELECT COUNT(*) FROM shipyard_prewarehouse_outbound_imports '
+params = None
+
+    def _sql_all(sql, params=None):
+        connection = get_raw_connection()
+        cursor = connection.cursor()
+>       cursor.execute(sql, params)
+E       psycopg2.errors.UndefinedTable: relation "shipyard_prewarehouse_outbound_imports" does not exist
+E       LINE 1: SELECT COUNT(*) FROM shipyard_prewarehouse_outbound_imports 
+E                                    ^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:207: UndefinedTable
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+_ test_header_metadata_are_located_by_label_with_merged_title_and_blank_columns _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_header_metadata_are_located_by_label_with_merged_title_and_blank_columns(
+        client, auth_headers
+    ):
+        content = _xlsx(
+            [_row(工程号=" H-MOVED ", 数量="7.2500")],
+            start_col=2,
+            header_row=5,
+            source_document_no="OUT-MOVED-01",
+            source_date="2026/12/24",
+            merge_title=True,
+        )
+>       body = _upload_ok(client, auth_headers, content)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:388: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '[REDACTED]'}
+content = b'PK\x03\x04\x14\x00\x00\x00\x08\x00\xa2T\x9b]F\xc7MH\x95\x00\x00\x00\xcd\x00\x00\x00\x10\x00\x00\x00docProps/app.xmlM...\x80\x01\x83\x10\x00\x00[Content_Types].xmlPK\x05\x06\x00\x00\x00\x00\t\x00\t\x00>\x02\x00\x00\xcf\x11\x00\x00\x00\x00'
+kwargs = {}, response = <WrapperTestResponse streamed [404 NOT FOUND]>
+@py_assert1 = 404, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+
+    def _upload_ok(client, headers, content=None, **kwargs):
+        if content is None:
+            content = _xlsx([_row()])
+        response = _upload(client, headers, content, **kwargs)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:183: AssertionError
+_______ test_sheet_missing_or_ambiguous_is_rejected_without_storing_file _______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_sheet_missing_or_ambiguous_is_rejected_without_storing_file(
+        client, auth_headers
+    ):
+>       before = _import_counts()
+                 ^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:401: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_import.py:211: in _import_counts
+    "imports": _count("shipyard_prewarehouse_outbound_imports"),
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_outbound_import.py:206: in _count
+    return drawing._sql_one(f"SELECT COUNT(*) FROM {table} {where}")[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/shipyard/test_prewarehouse_drawing_counting.py:214: in _sql_one
+    rows = _sql_all(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sql = 'SELECT COUNT(*) FROM shipyard_prewarehouse_outbound_imports '
+params = None
+
+    def _sql_all(sql, params=None):
+        connection = get_raw_connection()
+        cursor = connection.cursor()
+>       cursor.execute(sql, params)
+E       psycopg2.errors.UndefinedTable: relation "shipyard_prewarehouse_outbound_imports" does not exist
+E       LINE 1: SELECT COUNT(*) FROM shipyard_prewarehouse_outbound_imports 
+E                                    ^
+
+tests/shipyard/test_prewarehouse_drawing_counting.py:207: UndefinedTable
+__ test_material_spec_preferred_over_description_and_conflicts_are_row_errors __
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_material_spec_preferred_over_description_and_conflicts_are_row_errors(
+        client, auth_headers
+    ):
+        headers = ["序号", "工程号", "托盘号", "物资规格", "物资描述", "数量"]
+        rows = [
+            ["1", "H-1", "P-1", "规格甲", "规格甲", 1],
+            ["2", "H-1", "P-1", "规格甲", "规格乙", 2],
+            ["3", "H-1", "P-1", "规格丙", None, 3],
+            ["4", "H-1", "P-1", None, "描述丁", 4],
+        ]
+>       body = _upload_ok(
+            client,
+            auth_headers,
+            _xlsx(rows, headers=headers, source_document_no=""),
+        )
+
+tests/shipyard/test_prewarehouse_outbound_import.py:442: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '[REDACTED]'}
+content = b'PK\x03\x04\x14\x00\x00\x00\x08\x00\xa2T\x9b]F\xc7MH\x95\x00\x00\x00\xcd\x00\x00\x00\x10\x00\x00\x00docProps/app.xmlM...\x80\x01\xc0\x10\x00\x00[Content_Types].xmlPK\x05\x06\x00\x00\x00\x00\t\x00\t\x00>\x02\x00\x00\x0c\x12\x00\x00\x00\x00'
+kwargs = {}, response = <WrapperTestResponse streamed [404 NOT FOUND]>
+@py_assert1 = 404, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+
+    def _upload_ok(client, headers, content=None, **kwargs):
+        if content is None:
+            content = _xlsx([_row()])
+        response = _upload(client, headers, content, **kwargs)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:183: AssertionError
+_____ test_bad_rows_report_every_field_and_never_partially_create_an_order _____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_bad_rows_report_every_field_and_never_partially_create_an_order(
+        client, auth_headers
+    ):
+        rows = [
+            _row(序号=1, 工程号=None, 数量=1),
+            _row(序号=2, 工程号="H-2", 数量=None),
+            _row(序号=3, 工程号="H-3", 数量="not-a-number"),
+            _row(序号=4, 工程号="H-4", 数量=True),
+            _row(序号=5, 工程号="H-5", 数量=float("nan")),
+            _row(序号=6, 工程号="H-6", 数量=0),
+            _row(序号=7, 工程号="H-7", 数量=-1),
+            _row(序号=8, 工程号="H-8", 数量="1.23456"),
+            _row(序号=9, 工程号="H-9", 数量="100000000000000"),
+            _row(序号=10, 工程号="H-10", 数量=float("inf")),
+            _row(序号=11, 工程号="H-11", 数量="1", 托盘号="P" * 129),
+            _row(序号=12, 工程号="H-12", 数量="1", 物资描述="规" * 501),
+            _row(序号=13, 工程号="H-13", 数量="1", 单位="件" * 65),
+            _row(序号=14, 工程号="H\n14", 数量="1"),
+            _row(序号=15, 工程号="H-15", 数量="1"),
+        ]
+        rows[1]["物资描述"] = "规格有效"
+        rows[-1]["工程号"] = "H-15-OK"
+        oops_length = "H" * 256
+        rows[10]["工程号"] = "H-11"
+        rows.append(_row(序号=16, 工程号=oops_length, 数量="1"))
+    
+>       body = _upload_ok(client, auth_headers, _xlsx(rows))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:518: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '[REDACTED]'}
+content = b'PK\x03\x04\x14\x00\x00\x00\x08\x00\xa2T\x9b]F\xc7MH\x95\x00\x00\x00\xcd\x00\x00\x00\x10\x00\x00\x00docProps/app.xmlM...00\x00\x80\x01.\x13\x00\x00[Content_Types].xmlPK\x05\x06\x00\x00\x00\x00\t\x00\t\x00>\x02\x00\x00z\x14\x00\x00\x00\x00'
+kwargs = {}, response = <WrapperTestResponse streamed [404 NOT FOUND]>
+@py_assert1 = 404, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+
+    def _upload_ok(client, headers, content=None, **kwargs):
+        if content is None:
+            content = _xlsx([_row()])
+        response = _upload(client, headers, content, **kwargs)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:183: AssertionError
+________________ test_numeric_boundaries_and_footer_only_sheet _________________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_numeric_boundaries_and_footer_only_sheet(client, auth_headers):
+        rows = [
+            ["1", "H-1", "P-1", "规一", "99999999999999.9999"],
+            ["2", "H-2", "P-2", "规二", 1.2300],
+            ["3", "H-3", "P-3", "规三", "1.23000"],
+            ["4", "H-4", "P-4", "规四", "0.0001"],
+            ["5", "H-5", "P-5", "规五", 7],
+        ]
+        headers = ["序号", "工程号", "托盘号", "物资描述", "数量"]
+>       body = _upload_ok(client, auth_headers, _xlsx(rows, headers=headers))
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:579: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '[REDACTED]'}
+content = b'PK\x03\x04\x14\x00\x00\x00\x08\x00\xa2T\x9b]F\xc7MH\x95\x00\x00\x00\xcd\x00\x00\x00\x10\x00\x00\x00docProps/app.xmlM...x00\x80\x01\xea\x10\x00\x00[Content_Types].xmlPK\x05\x06\x00\x00\x00\x00\t\x00\t\x00>\x02\x00\x006\x12\x00\x00\x00\x00'
+kwargs = {}, response = <WrapperTestResponse streamed [404 NOT FOUND]>
+@py_assert1 = 404, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+
+    def _upload_ok(client, headers, content=None, **kwargs):
+        if content is None:
+            content = _xlsx([_row()])
+        response = _upload(client, headers, content, **kwargs)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:183: AssertionError
+_ test_confirm_creates_one_pending_order_in_order_and_replays_without_new_writes _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_confirm_creates_one_pending_order_in_order_and_replays_without_new_writes(
+        client, auth_headers
+    ):
+        first = _row(序号="20", 工程号=" H-FIRST ", 托盘号=" P-FIRST ", 物资描述=" 规格甲 ", 数量="2.5")
+        second = _row(序号="10", 工程号="H-SECOND", 托盘号="/", 物资描述="", 数量="4")
+        content = _xlsx(
+            [first, second],
+            headers=["序号", "工程号", "托盘号", "物资规格", "数量", "单位", "保管员", "备注"],
+            source_document_no=" OUT-CONFIRM-173 ",
+        )
+>       uploaded = _upload_ok(client, auth_headers, content)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:629: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '[REDACTED]'}
+content = b'PK\x03\x04\x14\x00\x00\x00\x08\x00\xa2T\x9b]F\xc7MH\x95\x00\x00\x00\xcd\x00\x00\x00\x10\x00\x00\x00docProps/app.xmlM...\x80\x01\xcc\x10\x00\x00[Content_Types].xmlPK\x05\x06\x00\x00\x00\x00\t\x00\t\x00>\x02\x00\x00\x18\x12\x00\x00\x00\x00'
+kwargs = {}, response = <WrapperTestResponse streamed [404 NOT FOUND]>
+@py_assert1 = 404, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+
+    def _upload_ok(client, headers, content=None, **kwargs):
+        if content is None:
+            content = _xlsx([_row()])
+        response = _upload(client, headers, content, **kwargs)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:183: AssertionError
+____ test_same_file_is_idempotent_while_parsed_and_different_bytes_are_new _____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_same_file_is_idempotent_while_parsed_and_different_bytes_are_new(
+        client, auth_headers
+    ):
+        first_content = _xlsx([_row()])
+>       first = _upload_ok(client, auth_headers, first_content, name="first.xlsx")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_import.py:715: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <FlaskClient <Flask 'app'>>
+headers = {'Authorization': '[REDACTED]'}
+content = b'PK\x03\x04\x14\x00\x00\x00\x08\x00\xa2T\x9b]F\xc7MH\x95\x00\x00\x00\xcd\x00\x00\x00\x10\x00\x00\x00docProps/app.xmlM...\x80\x01\x94\x10\x00\x00[Content_Types].xmlPK\x05\x06\x00\x00\x00\x00\t\x00\t\x00>\x02\x00\x00\xe0\x11\x00\x00\x00\x00'
+kwargs = {'name': 'first.xlsx'}
+response = <WrapperTestResponse streamed [404 NOT FOUND]>, @py_assert1 = 404
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+@py_format8 = 'None\n>assert 404\n{404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code\n} == 201'
+
+    def _upload_ok(client, headers, content=None, **kwargs):
+        if content is None:
+            content = _xlsx([_row()])
+        response = _upload(client, headers, content, **kwargs)
+>       assert response.status_code == 201, response.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:183: AssertionError
+_ test_confirmation_failure_rolls_back_order_lines_links_audits_and_keeps_parsed _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7c539915a410>
+
+    def test_confirmation_failure_rolls_back_order_lines_links_audits_and_keeps_parsed(
+        client, auth_headers, monkeypatch
+    ):
+>       import services.shipyard.prewarehouse_outbound_import_service as service
+E       ModuleNotFoundError: No module named 'services.shipyard.prewarehouse_outbound_import_service'
+
+tests/shipyard/test_prewarehouse_outbound_import.py:736: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_upload_preview_trims_preserves_raw_bytes_and_touches_no_outbound_domain
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_header_metadata_are_located_by_label_with_merged_title_and_blank_columns
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_sheet_missing_or_ambiguous_is_rejected_without_storing_file
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_material_spec_preferred_over_description_and_conflicts_are_row_errors
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_bad_rows_report_every_field_and_never_partially_create_an_order
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_numeric_boundaries_and_footer_only_sheet
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_confirm_creates_one_pending_order_in_order_and_replays_without_new_writes
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_same_file_is_idempotent_while_parsed_and_different_bytes_are_new
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_confirmation_failure_rolls_back_order_lines_links_audits_and_keeps_parsed
+9 failed in 8.86s

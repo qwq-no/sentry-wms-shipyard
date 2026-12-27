@@ -1,0 +1,20 @@
+B173 static/scope scan
+evidence_files=
+7
+actual_jwt_like_patterns=
+0
+actual_bearer_values=
+0
+actual_authorization_values=
+0
+redacted_placeholders=
+15
+binary_evidence_files=
+0
+scope_outside_paths=
+0
+unmerged_paths=
+0
+new_file_trailing_whitespace_lines=
+0
+scope=api/**, db/migrations/125_shipyard_prewarehouse_outbound_imports.sql, docs/evidence/173/**

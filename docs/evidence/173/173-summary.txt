@@ -1,0 +1,29 @@
+B173 新出库 Excel 导入预览与确认建单 — 验证摘要
+日期：2026-12-27
+分支：wang（单工作区，不切分支）
+代码提交：b17fad7 feat(shipyard): 新增新出库 Excel 导入预览与确认建单（B173）
+证据提交：本目录提交（docs(evidence): B173 验证证据）
+
+实现范围
+- 迁移 125 新建导入批/导入行两表；原字节、SHA-256、解析摘要、原行号、原始行 JSON、错误 JSON、关联单行。
+- 新增 POST/GET 列表/GET 详情/GET 原文件/确认五个 HTTP 入口，沿用 shipyard-outbound 权限与仓范围。
+- 按表头文字定位（不按固定行列），唯一 sheet，元数据按标签找原值；宽合并标题/签名页脚不误当值，竖向合并可继承。
+- 任一行错误整批 can_confirm=false；确认锁导入行并在单事务建 B169 PENDING 单/行、回写关联、写审计；重复/并发返回同一单。
+- 上传只保存并预览，不建单、不确认、不分配、不改在库/旧票货/旧 receipt；无前端/依赖/OCR 改动。
+
+最终门禁（均在 api 容器对 sentry_test 实跑）
+- py_compile：exit 0（173-compile.log）
+- 新专项：18 passed in 10.31s（173-targeted.log）
+- 船厂套件：375 passed in 59.29s（173-shipyard.log）
+- 后端全量：3396 passed, 59 skipped, 11 warnings in 370.77s, exit 0（173-full.log）
+  起点 3378/59/11：+18 passed，skip/warning 未增
+- 迁移 125：在 sentry_test 上连跑两次 exit 0（173-migration-smoke.log）
+  注：开发中仅重建 125 自己新建的两表以应用最终约束；未改 124–，未应用 sentry
+- 修前红态：新增专项首轮 9 failed, exit 1（173-before-red.log；认证值已脱敏）
+- 静态/范围：diff --check exit 0；实际 JWT/Bearer/Authorization 0；二进制证据 0；范围外路径 0；冲突 0（173-static-scan.txt）
+- 真实样表脱敏冒烟：row_count=1, error_count=0, can_confirm=true；确认后 import=CONFIRMED, order=PENDING, line=1 且 PENDING，行关联完整（173-sample-smoke.txt；不含姓名、电话或原表字节）
+
+提交与收尾
+- 只提交本批：api/**、db/migrations/125_shipyard_prewarehouse_outbound_imports.sql、docs/evidence/173/**。
+- 未改前端/小程序/管理端/旧票货/旧 receipt/确认扣减规则/种子/依赖/STATUS/台账/任务书。
+- 未推送、未重启服务、未应用 sentry、未调用真实 OCR。

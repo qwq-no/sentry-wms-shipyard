@@ -1,0 +1,17 @@
+sample_import_created True
+sheet_name Sheet1
+row_count 1
+error_count 0
+can_confirm True
+row_count_exactly_one True
+metadata_document_present True
+metadata_date_present True
+business_fields_equal_source True
+sha256_matches_original True
+outbound_orders_before_confirm 0
+confirm_created True
+import_status CONFIRMED
+order_status PENDING
+order_line_count 1
+order_line_is_pending True
+all_import_rows_linked True
