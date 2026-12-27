@@ -9,6 +9,7 @@ import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoVi
 import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
 import { useWarehouse } from '../warehouse.jsx';
 import ShipyardPrewarehouseOutboundImports from './ShipyardPrewarehouseOutboundImports.jsx';
+import ShipyardPrewarehouseOutboundOcrWorkbench from './ShipyardPrewarehouseOutboundOcrWorkbench.jsx';
 
 const LIST_PAGE_SIZE = 50;
 const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
@@ -660,6 +661,7 @@ function OutboundContent({ warehouseId }) {
   const [createBusy, setCreateBusy] = useState(false);
   const lineKeyRef = useRef(0);
   const [importOpen, setImportOpen] = useState(false);
+  const [ocrOpen, setOcrOpen] = useState(false);
 
   useEffect(() => () => {
     detailGenerationRef.current += 1;
@@ -1005,6 +1007,15 @@ function OutboundContent({ warehouseId }) {
         >
           {t('shipyardPrewarehouse.outboundImport.open')}
         </button>
+        <button
+          type="button"
+          className="btn"
+          data-testid="prewarehouse-outbound-ocr-toggle"
+          aria-expanded={ocrOpen}
+          onClick={() => setOcrOpen((value) => !value)}
+        >
+          {t('shipyardPrewarehouse.outboundOcr.open')}
+        </button>
         {canWrite && (
           <button
             type="button"
@@ -1027,6 +1038,19 @@ function OutboundContent({ warehouseId }) {
             setReloadTick((value) => value + 1);
             if (orderId) openDetail(orderId);
           }}
+        />
+      )}
+
+      {ocrOpen && (
+        <ShipyardPrewarehouseOutboundOcrWorkbench
+          warehouseId={warehouseId}
+          canWrite={canWrite}
+          onClose={() => setOcrOpen(false)}
+          onConfirmed={(orderId) => {
+            setReloadTick((value) => value + 1);
+            if (orderId) openDetail(orderId);
+          }}
+          onOpenOrder={openDetail}
         />
       )}
 

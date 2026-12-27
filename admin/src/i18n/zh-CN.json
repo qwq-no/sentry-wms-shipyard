@@ -3205,6 +3205,214 @@
         "successNoOrder": "导入已确认。"
       }
     },
+    "outboundOcr": {
+      "title": "纸质派工单 OCR 校对",
+      "open": "拍照 OCR 录入",
+      "close": "收起 OCR 工作台",
+      "note": "原图仅留作留证，不会送入 OCR；只有本地生成的脱敏副本可识别。OCR 结果仅为可编辑草稿，须保存至零错误并由管理员确认才生成待出库单。",
+      "readOnly": "当前角色可查看已有 OCR 草稿，但不能新建、上传、编辑、识别或确认。",
+      "newButton": "新建 OCR 草稿",
+      "emptyValue": "—",
+      "statuses": {
+        "DRAFT": "待校对",
+        "CONFIRMED": "已确认"
+      },
+      "ocrStatuses": {
+        "NOT_RUN": "未识别",
+        "UNAVAILABLE": "OCR 不可用",
+        "FAILED": "识别失败",
+        "OCR_DONE": "已识别，需逐行校对"
+      },
+      "filters": {
+        "status": "按草稿状态筛选",
+        "all": "全部状态"
+      },
+      "failure": {
+        "field": "字段：{{field}}"
+      },
+      "history": {
+        "title": "OCR 草稿历史",
+        "refresh": "刷新 OCR 草稿",
+        "loading": "正在加载 OCR 草稿…",
+        "empty": "当前仓库暂无 OCR 草稿。",
+        "emptyFiltered": "当前筛选下没有 OCR 草稿。",
+        "loadError": "OCR 草稿加载失败 → 请点击「重试」再试。",
+        "counts": "{{rows}} 行 / {{errors}} 个错误",
+        "openDraft": "查看草稿",
+        "openOrder": "查看出库单",
+        "columns": {
+          "status": "草稿状态",
+          "ocrStatus": "OCR 状态",
+          "draftId": "草稿号",
+          "sourceDocumentNo": "单号",
+          "counts": "行数 / 错误数",
+          "uploadedByAt": "上传人 / 时间",
+          "createdOrderId": "已生成出库单",
+          "actions": "操作"
+        }
+      },
+      "detail": {
+        "title": "OCR 草稿详情",
+        "loading": "正在加载 OCR 草稿详情…",
+        "loadError": "OCR 草稿详情加载失败 → 请点击「重试」再试。",
+        "invalidResponse": "OCR 草稿响应无法读取 → 请刷新后重试。",
+        "counts": "{{rows}} 行 / {{errors}} 个错误",
+        "yes": "是",
+        "no": "否",
+        "viewOriginal": "查看原图（仅留证）",
+        "viewOcrFile": "查看脱敏副本",
+        "openOrder": "查看出库单",
+        "readOnly": "已确认的草稿只读，不能编辑、识别或再次确认。",
+        "dirty": "有未保存的修改，保存前不能确认。",
+        "confirmEligible": "后端已允许确认。",
+        "confirmBlocked": "后端尚未允许确认；请修正所有错误并保存至零错误、至少一行。",
+        "save": "保存校对",
+        "saving": "正在保存…",
+        "saved": "草稿已保存；错误数与能否确认以后端返回为准。",
+        "saveFailed": "草稿保存失败 → 请核对输入后重试。",
+        "networkSaveFailed": "网络异常，无法确定保存结果 → 请重试保存。",
+        "recognized": "识别完成，请逐行校对；OCR 原值仅供参考。",
+        "recognizeFailed": "OCR 识别失败 → 请稍后重试或继续人工录入；草稿仍保留。",
+        "networkRecognizeFailed": "网络异常，无法确定识别结果 → 可人工录入或稍后重试识别。",
+        "confirm": "确认并生成待出库单",
+        "headers": {
+          "title": "单号与日期原值",
+          "note": "每次保存都会全量提交当前单号、日期原值和所有行；留空会按清空提交。"
+        },
+        "fields": {
+          "sourceDocumentNo": "单号",
+          "sourceDateRaw": "日期原值",
+          "canConfirm": "后端允许确认",
+          "ship_no": "船号",
+          "pallet_no": "托盘号",
+          "material_spec": "物资规格",
+          "requested_quantity": "数量",
+          "unit": "单位",
+          "remark": "备注"
+        },
+        "errors": {
+          "draftTitle": "草稿级错误（{{count}} 项）",
+          "rowTitle": "本行错误（{{count}} 项）",
+          "stale": "错误来自最近一次后端保存结果；修改后请重新保存以后端结果为准。",
+          "unknown": "后端未提供错误说明"
+        },
+        "rows": {
+          "listTitle": "校对表（{{count}} 行）",
+          "title": "第 {{rowNo}} 行",
+          "ocrOriginal": "OCR 原值",
+          "remove": "移除第 {{rowNo}} 行",
+          "add": "添加草稿行",
+          "empty": "草稿没有行，可点击「添加草稿行」人工录入。"
+        },
+        "state": {
+          "notRunWithCopy": "脱敏副本已保存，尚未识别。只有点击「识别脱敏图」才会调用 OCR。",
+          "notRunManual": "未保存脱敏副本，不能调用 OCR；可直接人工录入并保存。",
+          "unavailable": "OCR 暂时不可用；原图留证、草稿校对和人工录入仍可使用，可稍后明确重试。",
+          "failed": "本次识别失败；原图留证、草稿校对和人工录入仍可使用，可稍后明确重试。",
+          "ocrDone": "已识别，需逐行校对；OCR 原值仅供对照，不会直接成为订单。",
+          "recognize": "识别脱敏图",
+          "retry": "重试识别",
+          "recognizing": "正在识别…",
+          "retryHint": "可确认草稿内容后继续人工录入并保存，或稍后点击「重试识别」。",
+          "dirtyBlocked": "有未保存修改，请先保存后再识别（识别会替换当前草稿行）。",
+          "willReplace": "识别成功后会按 OCR 结果重建草稿行；请先保存需要保留的修改。"
+        },
+        "raw": {
+          "summary": "原始 OCR 表格（只读）",
+          "note": "原始识别表格仅供核对，不可直接当订单。",
+          "tableTitle": "原始识别表 {{index}}"
+        },
+        "images": {
+          "originalTitle": "草稿原图（仅留证）",
+          "ocrFileTitle": "脱敏副本（用于 OCR）",
+          "originalNote": "原图只用于留证，不会作为 OCR 入参。",
+          "ocrFileNote": "这是本地处理的脱敏副本；识别请求只使用此图。",
+          "loading": "正在加载图片…",
+          "originalAlt": "OCR 草稿原图（仅留证）",
+          "ocrFileAlt": "OCR 草稿脱敏副本",
+          "errors": {
+            "forbidden": "当前账号无权查看这张图片 → 请联系管理员。",
+            "notFound": "图片不存在或已删除 → 请刷新后重试。",
+            "loadError": "图片加载失败 → 请点击「重试」再试。"
+          }
+        }
+      },
+      "upload": {
+        "title": "新建纸质派工单 OCR 草稿",
+        "note": "先选择原图（jpeg/png/webp，≤10 MB）。原图仅作为 original_file 留证；识别只能使用本地处理后的脱敏图。",
+        "chooseLabel": "选择原图（jpeg/png/webp，≤10 MB）",
+        "selected": "已选原图：{{name}}（{{size}}）",
+        "noFile": "尚未选择原图",
+        "errors": {
+          "type": "仅支持 jpeg、png、webp 图片 → 请重新选择。",
+          "empty": "图片文件为空 → 请重新选择。",
+          "tooLarge": "图片超过 10 MB → 请压缩或重新拍摄。",
+          "loadFailed": "原图无法在本地读取 → 请重新选择；不会上传半成品。"
+        },
+        "loading": "正在读取原图…",
+        "sourceLabel": "原图预览（仅留证，不作为 OCR 入参）",
+        "editorTitle": "本地转正、裁边与涂黑遮盖",
+        "editorNote": "这里只在浏览器本地处理。原图不会被改写；请先转正、裁掉无关区域，并用黑色矩形遮挡姓名、电话、签认等敏感信息。",
+        "rotate": "向右旋转 90°",
+        "rotated": "当前旋转 {{rotation}}°",
+        "editorPreview": "脱敏处理预览",
+        "cropTitle": "裁切（像素，相对转正后画面）",
+        "cropClearsMasks": "修改裁切范围会清空已有遮盖，请先确定裁切再遮盖。",
+        "cropFields": {
+          "x": "裁切起点 X",
+          "y": "裁切起点 Y",
+          "width": "裁切宽度",
+          "height": "裁切高度"
+        },
+        "cropInvalid": "裁切范围无效：起点不能为负，宽高必须大于 0，且不能超出转正后的图片。",
+        "maskTitle": "矩形涂黑遮盖（像素，相对裁切后的画面）",
+        "maskFields": {
+          "x": "遮盖 X",
+          "y": "遮盖 Y",
+          "width": "遮盖宽度",
+          "height": "遮盖高度"
+        },
+        "addMask": "添加黑色遮盖",
+        "removeMask": "移除遮盖 {{index}}",
+        "removeMaskShort": "移除",
+        "maskList": "已添加 {{count}} 个遮盖",
+        "maskEmpty": "尚未添加遮盖。",
+        "maskInvalid": "遮盖范围无效：X/Y 不能为负，宽高必须大于 0，且不能超出裁切后的画面。",
+        "privacyAck": "我已人工确认：当前脱敏副本已转正、裁边，并遮盖姓名、电话、签认等信息。",
+        "generate": "生成脱敏副本",
+        "generating": "正在生成脱敏副本…",
+        "regenerate": "重新生成脱敏副本",
+        "generated": "脱敏副本已生成（{{size}}，{{width}}×{{height}}），仅保存在当前页面内存中，可上传用于识别。",
+        "generateFailed": "脱敏副本生成失败 → 请检查图片和遮盖设置后重试；原图和选择仍保留。",
+        "outputTooLarge": "脱敏副本超过 10 MB → 请减小裁切范围后重试；不会上传半成品。",
+        "sanitizedLabel": "脱敏副本预览（用于 OCR）",
+        "originalOnly": "仅保存原图，人工录入",
+        "originalOnlyHint": "不上传脱敏副本，也不调用 OCR；保存后可逐行人工录入。",
+        "uploadSanitized": "上传原图与脱敏副本",
+        "uploadSanitizedHint": "原图作为 original_file、脱敏副本作为 ocr_file 分别提交；上传后不会自动识别或确认。",
+        "uploading": "正在上传…",
+        "uploadingOriginalOnly": "正在保存原图…",
+        "uploadFailed": "OCR 草稿上传失败 → 请检查图片和网络后重试；选择的图片会保留。",
+        "invalidUploadResponse": "上传响应无法读取为 OCR 草稿 → 请重试。",
+        "success": "OCR 草稿已保存；尚未识别，更未生成出库单。"
+      },
+      "confirm": {
+        "title": "确认 OCR 草稿",
+        "message": "确认后将按当前已保存、零错误的草稿生成一张待出库单（PENDING），不会直接扣库存。",
+        "sourceDocumentNo": "单号",
+        "rowCount": "将生成出库行数",
+        "target": "将生成",
+        "targetValue": "待出库单（PENDING）",
+        "submit": "确认生成",
+        "submitting": "正在确认…",
+        "kept": "当前草稿和错误仍保留。",
+        "failed": "OCR 草稿确认失败 → 请核对原因后重试。",
+        "networkFailed": "网络异常，无法确定确认结果 → 请重试同一草稿确认；不会改用手工建单。",
+        "invalidResponse": "确认响应无法读取 → 请刷新草稿核对状态后重试。",
+        "successCreated": "OCR 草稿已确认，已生成待出库单 {{orderId}}。",
+        "successExisting": "该 OCR 草稿此前已确认，已打开对应待出库单 {{orderId}}。"
+      }
+    },
     "labelPhotos": {
       "title": "吊牌原图（{{count}}）",
       "empty": "无吊牌照片",

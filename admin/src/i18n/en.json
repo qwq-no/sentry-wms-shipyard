@@ -3205,6 +3205,214 @@
         "successNoOrder": "Import confirmed."
       }
     },
+    "outboundOcr": {
+      "title": "Paper dispatch-slip OCR review",
+      "open": "Photo OCR entry",
+      "close": "Collapse OCR workbench",
+      "note": "The original image is evidence only and is never sent to OCR; only the locally generated sanitized copy may be recognized. OCR produces an editable draft only. It must be saved with zero errors and explicitly confirmed by an administrator before a pending outbound order is created.",
+      "readOnly": "This role can view existing OCR drafts but cannot create, upload, edit, recognize, or confirm them.",
+      "newButton": "New OCR draft",
+      "emptyValue": "—",
+      "statuses": {
+        "DRAFT": "Draft",
+        "CONFIRMED": "Confirmed"
+      },
+      "ocrStatuses": {
+        "NOT_RUN": "Not recognized",
+        "UNAVAILABLE": "OCR unavailable",
+        "FAILED": "Recognition failed",
+        "OCR_DONE": "Recognized; review rows"
+      },
+      "filters": {
+        "status": "Filter by draft status",
+        "all": "All statuses"
+      },
+      "failure": {
+        "field": "Field: {{field}}"
+      },
+      "history": {
+        "title": "OCR draft history",
+        "refresh": "Refresh OCR drafts",
+        "loading": "Loading OCR drafts…",
+        "empty": "No OCR drafts in this warehouse.",
+        "emptyFiltered": "No OCR drafts match the current filter.",
+        "loadError": "Could not load OCR drafts → click Retry to try again.",
+        "counts": "{{rows}} rows / {{errors}} errors",
+        "openDraft": "View draft",
+        "openOrder": "View outbound order",
+        "columns": {
+          "status": "Draft status",
+          "ocrStatus": "OCR status",
+          "draftId": "Draft ID",
+          "sourceDocumentNo": "Document no.",
+          "counts": "Rows / errors",
+          "uploadedByAt": "Uploaded by / at",
+          "createdOrderId": "Created outbound order",
+          "actions": "Actions"
+        }
+      },
+      "detail": {
+        "title": "OCR draft details",
+        "loading": "Loading OCR draft details…",
+        "loadError": "Could not load OCR draft details → click Retry to try again.",
+        "invalidResponse": "The OCR draft response could not be read → refresh and try again.",
+        "counts": "{{rows}} rows / {{errors}} errors",
+        "yes": "Yes",
+        "no": "No",
+        "viewOriginal": "View original (evidence only)",
+        "viewOcrFile": "View sanitized copy",
+        "openOrder": "View outbound order",
+        "readOnly": "This confirmed draft is read-only and cannot be edited, recognized, or confirmed again.",
+        "dirty": "There are unsaved changes. Save before confirming.",
+        "confirmEligible": "The backend allows confirmation.",
+        "confirmBlocked": "The backend has not allowed confirmation yet. Fix every error and save with zero errors and at least one row.",
+        "save": "Save review",
+        "saving": "Saving…",
+        "saved": "Draft saved. Error counts and whether it can be confirmed are authoritative from the backend.",
+        "saveFailed": "Could not save the draft → check the input and try again.",
+        "networkSaveFailed": "Network error: the save result is unknown → try saving again.",
+        "recognized": "Recognition finished. Review each row; OCR originals are for comparison only.",
+        "recognizeFailed": "OCR recognition failed → retry later or continue manual entry; the draft is still available.",
+        "networkRecognizeFailed": "Network error: the recognition result is unknown → enter rows manually or retry recognition later.",
+        "confirm": "Confirm and create pending order",
+        "headers": {
+          "title": "Document no. and raw date",
+          "note": "Each save submits the current document number, raw date, and all rows in full; leaving a field empty clears it."
+        },
+        "fields": {
+          "sourceDocumentNo": "Document no.",
+          "sourceDateRaw": "Raw date",
+          "canConfirm": "Backend allows confirmation",
+          "ship_no": "Ship no.",
+          "pallet_no": "Pallet no.",
+          "material_spec": "Material specification",
+          "requested_quantity": "Quantity",
+          "unit": "Unit",
+          "remark": "Remark"
+        },
+        "errors": {
+          "draftTitle": "Draft-level errors ({{count}})",
+          "rowTitle": "Errors in this row ({{count}})",
+          "stale": "Errors come from the most recent backend save. After editing, save again; backend results are authoritative.",
+          "unknown": "The backend did not provide an error description."
+        },
+        "rows": {
+          "listTitle": "Review table ({{count}} rows)",
+          "title": "Row {{rowNo}}",
+          "ocrOriginal": "OCR original",
+          "remove": "Remove row {{rowNo}}",
+          "add": "Add draft row",
+          "empty": "This draft has no rows. Click Add draft row to enter data manually."
+        },
+        "state": {
+          "notRunWithCopy": "The sanitized copy is stored and has not been recognized. OCR runs only when you click Recognize sanitized copy.",
+          "notRunManual": "No sanitized copy is stored, so OCR cannot run. Enter and save rows manually.",
+          "unavailable": "OCR is temporarily unavailable. The original evidence, draft review, and manual entry remain usable; you can explicitly retry later.",
+          "failed": "This recognition attempt failed. The original evidence, draft review, and manual entry remain usable; you can explicitly retry later.",
+          "ocrDone": "Recognized; review rows one by one. OCR originals are for comparison and never become an order directly.",
+          "recognize": "Recognize sanitized copy",
+          "retry": "Retry recognition",
+          "recognizing": "Recognizing…",
+          "retryHint": "Review the draft and continue manual entry and save, or click Retry recognition later.",
+          "dirtyBlocked": "There are unsaved changes. Save before recognizing; recognition replaces the current draft rows.",
+          "willReplace": "Successful recognition rebuilds the draft rows from OCR. Save any changes you need to keep first."
+        },
+        "raw": {
+          "summary": "Raw OCR table (read-only)",
+          "note": "The raw recognition table is for verification only and cannot be used as an order directly.",
+          "tableTitle": "Raw recognition table {{index}}"
+        },
+        "images": {
+          "originalTitle": "Draft original (evidence only)",
+          "ocrFileTitle": "Sanitized copy (for OCR)",
+          "originalNote": "The original is evidence only and is never used as OCR input.",
+          "ocrFileNote": "This is the locally processed sanitized copy. Recognition requests use this image only.",
+          "loading": "Loading image…",
+          "originalAlt": "OCR draft original (evidence only)",
+          "ocrFileAlt": "OCR draft sanitized copy",
+          "errors": {
+            "forbidden": "This account cannot view this image → contact an administrator.",
+            "notFound": "The image does not exist or was removed → refresh and try again.",
+            "loadError": "Could not load the image → click Retry to try again."
+          }
+        }
+      },
+      "upload": {
+        "title": "New paper dispatch-slip OCR draft",
+        "note": "Choose the original image first (jpeg/png/webp, ≤10 MB). The original is stored only as original_file for evidence. Only a locally sanitized copy may be used for recognition.",
+        "chooseLabel": "Choose original image (jpeg/png/webp, ≤10 MB)",
+        "selected": "Selected original: {{name}} ({{size}})",
+        "noFile": "No original image selected",
+        "errors": {
+          "type": "Only jpeg, png, and webp images are supported → choose another file.",
+          "empty": "The image file is empty → choose another file.",
+          "tooLarge": "The image is larger than 10 MB → compress it or take another photo.",
+          "loadFailed": "The original could not be read locally → choose another file; no partial image is uploaded."
+        },
+        "loading": "Reading the original…",
+        "sourceLabel": "Original preview (evidence only; never OCR input)",
+        "editorTitle": "Local rotation, crop, and blackout masking",
+        "editorNote": "Everything here stays in the browser. The original is never modified. Rotate and crop away unrelated areas first, then cover names, phone numbers, signatures, and other sensitive information with black rectangles.",
+        "rotate": "Rotate right 90°",
+        "rotated": "Current rotation: {{rotation}}°",
+        "editorPreview": "Sanitization preview",
+        "cropTitle": "Crop (pixels relative to the rotated image)",
+        "cropClearsMasks": "Changing the crop clears existing masks. Finalize the crop before adding masks.",
+        "cropFields": {
+          "x": "Crop start X",
+          "y": "Crop start Y",
+          "width": "Crop width",
+          "height": "Crop height"
+        },
+        "cropInvalid": "Invalid crop: the start cannot be negative, width and height must be positive, and the crop must stay within the rotated image.",
+        "maskTitle": "Solid black masks (pixels relative to the cropped image)",
+        "maskFields": {
+          "x": "Mask X",
+          "y": "Mask Y",
+          "width": "Mask width",
+          "height": "Mask height"
+        },
+        "addMask": "Add black mask",
+        "removeMask": "Remove mask {{index}}",
+        "removeMaskShort": "Remove",
+        "maskList": "{{count}} masks added",
+        "maskEmpty": "No masks added yet.",
+        "maskInvalid": "Invalid mask: X/Y cannot be negative, width and height must be positive, and the mask must stay within the cropped image.",
+        "privacyAck": "I have manually verified that this sanitized copy is rotated and cropped, and that names, phone numbers, signatures, and similar information are covered.",
+        "generate": "Generate sanitized copy",
+        "generating": "Generating sanitized copy…",
+        "regenerate": "Regenerate sanitized copy",
+        "generated": "Sanitized copy generated ({{size}}, {{width}}×{{height}}). It exists only in page memory and can be uploaded for recognition.",
+        "generateFailed": "Could not generate the sanitized copy → check the image and masks and retry; the original and selection are preserved.",
+        "outputTooLarge": "The sanitized copy exceeds 10 MB → reduce the crop area and retry; no partial image is uploaded.",
+        "sanitizedLabel": "Sanitized copy preview (for OCR)",
+        "originalOnly": "Save original only for manual entry",
+        "originalOnlyHint": "No sanitized copy is uploaded and OCR is not called. Enter rows manually after saving.",
+        "uploadSanitized": "Upload original and sanitized copy",
+        "uploadSanitizedHint": "The original is submitted as original_file and the sanitized copy as ocr_file. Uploading never starts recognition or confirmation automatically.",
+        "uploading": "Uploading…",
+        "uploadingOriginalOnly": "Saving original…",
+        "uploadFailed": "OCR draft upload failed → check the image and network and retry; the selected image is preserved.",
+        "invalidUploadResponse": "The upload response could not be read as an OCR draft → try again.",
+        "success": "OCR draft saved. It has not been recognized and no outbound order has been created."
+      },
+      "confirm": {
+        "title": "Confirm OCR draft",
+        "message": "Confirmation creates one pending outbound order (PENDING) from the currently saved, error-free draft. It does not deduct stock directly.",
+        "sourceDocumentNo": "Document no.",
+        "rowCount": "Outbound rows to create",
+        "target": "Will create",
+        "targetValue": "Pending outbound order (PENDING)",
+        "submit": "Confirm and create",
+        "submitting": "Confirming…",
+        "kept": "The current draft and errors are preserved.",
+        "failed": "OCR draft confirmation failed → check the reason and try again.",
+        "networkFailed": "Network error: the confirmation result is unknown → retry confirmation for the same draft; do not switch to manual order creation.",
+        "invalidResponse": "The confirmation response could not be read → refresh the draft to check its state and try again.",
+        "successCreated": "OCR draft confirmed. Pending outbound order {{orderId}} was created.",
+        "successExisting": "This OCR draft was already confirmed. Opened its outbound order {{orderId}}."
+      }
+    },
     "labelPhotos": {
       "title": "Label originals ({{count}})",
       "empty": "No label photos",
