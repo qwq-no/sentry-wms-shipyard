@@ -416,11 +416,15 @@ def _object_matches(
     if has_pallet is False and obj["has_pallet"]:
         return False
     locations = obj["actual_storage_locations"]
-    if location_missing and locations:
-        return False
-    if location_missing is False and actual_storage_locations:
-        if not any(value in locations for value in actual_storage_locations):
+    if actual_storage_locations:
+        selected_location_matches = any(
+            value in locations for value in actual_storage_locations
+        )
+        missing_location_matches = location_missing and not locations
+        if not (selected_location_matches or missing_location_matches):
             return False
+    elif location_missing and locations:
+        return False
     if delivery_note_nos and not any(
         note in obj["delivery_note_nos"] for note in delivery_note_nos
     ):

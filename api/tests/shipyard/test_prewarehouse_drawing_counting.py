@@ -1799,3 +1799,459 @@ def test_concurrent_open_and_duplicate_bucket_allow_one_result():
         finally:
             cleanup_cursor.close()
             cleanup.close()
+
+
+def _invalid_registration_rows():
+    return [
+        _row(
+            送货单号="DN-INV-B164",
+            ship_no="H-INV",
+            托盘号="P-INV",
+            托盘描述="规格甲",
+            图号="D-INV",
+            物资名称="物资甲",
+            到货数量=5,
+        ),
+        _row(
+            送货单号="DN-INV-B164",
+            ship_no="H-INV",
+            托盘号="P-INV",
+            托盘描述="规格乙",
+            图号="D-INV",
+            物资名称="物资乙",
+            到货数量=2,
+        ),
+        _row(
+            送货单号="DN-INV-B164",
+            ship_no="H-INV",
+            托盘号="P-OTHER",
+            托盘描述="规格丙",
+            图号="D-OTHER",
+            物资名称="物资丙",
+            到货数量=4,
+        ),
+    ]
+
+
+def _duplicate_invalid_bucket(payload):
+    payload["allocations"].append(
+        {
+            **payload["allocations"][0],
+            "actual_storage_location": "LOC-INV-2",
+        }
+    )
+    payload["reported_quantity"] = "10"
+
+
+def _select_drawing_then_non_candidate_pallet(payload):
+    payload.pop("pallet_no")
+    payload.update(entry_mode="DRAWING", drawing_no="D-INV")
+    payload["allocations"][0]["pallet_no"] = "P-OTHER"
+
+
+@pytest.mark.parametrize(
+    ("mutate", "diagnostic", "field"),
+    [
+        pytest.param(
+            lambda p: p.pop("entry_mode"),
+            "INVALID_ENTRY_MODE",
+            "entry_mode",
+            id="entry_mode_missing",
+        ),
+        pytest.param(
+            lambda p: p.update(entry_mode="BOX"),
+            "INVALID_ENTRY_MODE",
+            "entry_mode",
+            id="entry_mode_non_string",
+        ),
+        pytest.param(
+            lambda p: p.pop("ship_no"),
+            "INVALID_SHIP_NO",
+            "ship_no",
+            id="ship_no_missing",
+        ),
+        pytest.param(
+            lambda p: p.update(ship_no="   "),
+            "INVALID_SHIP_NO",
+            "ship_no",
+            id="ship_no_blank",
+        ),
+        pytest.param(
+            lambda p: p.update(ship_no=["H-INV"]),
+            "INVALID_SHIP_NO",
+            "ship_no",
+            id="ship_no_wrong_shape_list",
+        ),
+        pytest.param(
+            lambda p: p.pop("pallet_no"),
+            "INVALID_PALLET_NO",
+            "pallet_no",
+            id="pallet_no_missing",
+        ),
+        pytest.param(
+            lambda p: p.update(pallet_no="/"),
+            "INVALID_PALLET_NO",
+            "pallet_no",
+            id="pallet_no_ascii_slash",
+        ),
+        pytest.param(
+            lambda p: p.update(pallet_no="／"),
+            "INVALID_PALLET_NO",
+            "pallet_no",
+            id="pallet_no_fullwidth_slash",
+        ),
+        pytest.param(
+            lambda p: p.update(pallet_no=123),
+            "INVALID_PALLET_NO",
+            "pallet_no",
+            id="pallet_no_wrong_shape_number",
+        ),
+        pytest.param(
+            lambda p: p.update(drawing_no="D-INV"),
+            "WRONG_KIND_FIELD",
+            "drawing_no",
+            id="pallet_with_drawing_no",
+        ),
+        pytest.param(
+            lambda p: p.update(lines=[]),
+            "UNKNOWN_FIELD",
+            "lines",
+            id="unknown_top_level_field",
+        ),
+        pytest.param(
+            lambda p: p.pop("reported_quantity"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_missing",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="abc"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_not_numeric",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity=True),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_bool",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity=None),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_null",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity=[]),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_array",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity={}),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_object",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="NaN"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_nan",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="Infinity"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_infinity",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="-1"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_negative",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="1.23456"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_too_many_decimals",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="100000000000000"),
+            "INVALID_REPORTED_QUANTITY",
+            "reported_quantity",
+            id="reported_quantity_over_numeric_upper_bound",
+        ),
+        pytest.param(
+            lambda p: p.update(allocations=[]),
+            "INVALID_ALLOCATIONS",
+            "allocations",
+            id="allocations_empty",
+        ),
+        pytest.param(
+            lambda p: p.update(allocations=None),
+            "INVALID_ALLOCATIONS",
+            "allocations",
+            id="allocations_null",
+        ),
+        pytest.param(
+            lambda p: p.update(allocations={"target_kind": "PALLET"}),
+            "INVALID_ALLOCATIONS",
+            "allocations",
+            id="allocations_wrong_shape_object",
+        ),
+        pytest.param(
+            lambda p: p.update(allocations=["not-an-object"]),
+            "INVALID_ALLOCATION",
+            "allocations[0]",
+            id="allocation_wrong_shape_string",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(unexpected="x"),
+            "UNKNOWN_FIELD",
+            "allocations[0].unexpected",
+            id="unknown_allocation_field",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].pop("target_kind"),
+            "INVALID_TARGET_KIND",
+            "allocations[0].target_kind",
+            id="target_kind_missing",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(target_kind="BOX"),
+            "INVALID_TARGET_KIND",
+            "allocations[0].target_kind",
+            id="target_kind_unknown",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(target_kind="MANUAL"),
+            "ALLOCATION_KIND_MISMATCH",
+            "allocations[0].target_kind",
+            id="allocation_kind_mismatch",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].pop("material_spec"),
+            "INVALID_MATERIAL_SPEC",
+            "allocations[0].material_spec",
+            id="material_spec_key_missing",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(material_spec=["规格甲"]),
+            "INVALID_MATERIAL_SPEC",
+            "material_spec",
+            id="material_spec_wrong_shape_array",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(material_spec="不存在规格"),
+            "NOT_A_CANDIDATE",
+            "allocations[0].material_spec",
+            id="non_candidate_spec",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].pop("actual_quantity"),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_key_missing",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity="abc"),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_not_numeric",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity=True),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_bool",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity=None),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_null",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity=[]),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_array",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity={}),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_object",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity="NaN"),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_nan",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity="Infinity"),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_infinity",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity="-1"),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_negative",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(actual_quantity="1.00001"),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_too_many_decimals",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(
+                actual_quantity="100000000000000"
+            ),
+            "INVALID_ACTUAL_QUANTITY",
+            "allocations[0].actual_quantity",
+            id="actual_quantity_over_numeric_upper_bound",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].pop("actual_storage_location"),
+            "INVALID_ACTUAL_STORAGE_LOCATION",
+            "actual_storage_location",
+            id="storage_location_key_missing",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(
+                actual_storage_location="   "
+            ),
+            "INVALID_ACTUAL_STORAGE_LOCATION",
+            "actual_storage_location",
+            id="storage_location_blank",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(
+                actual_storage_location="x" * 256
+            ),
+            "INVALID_ACTUAL_STORAGE_LOCATION",
+            "actual_storage_location",
+            id="storage_location_too_long",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(
+                actual_storage_location="A\x00B"
+            ),
+            "INVALID_ACTUAL_STORAGE_LOCATION",
+            "actual_storage_location",
+            id="storage_location_nul",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(
+                actual_storage_location=["LOC-INV"]
+            ),
+            "INVALID_ACTUAL_STORAGE_LOCATION",
+            "actual_storage_location",
+            id="storage_location_wrong_shape_array",
+        ),
+        pytest.param(
+            lambda p: p.update(label_photo_ids="not-a-list"),
+            "INVALID_LABEL_PHOTO_IDS",
+            "label_photo_ids",
+            id="label_photo_ids_wrong_shape",
+        ),
+        pytest.param(
+            lambda p: p.update(label_photo_ids=["not-a-uuid"]),
+            "INVALID_LABEL_PHOTO_ID",
+            "label_photo_ids[0]",
+            id="label_photo_id_not_uuid",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(pallet_no="/"),
+            "INVALID_PALLET_NO",
+            "allocations[0].pallet_no",
+            id="allocation_pallet_no_slash",
+        ),
+        pytest.param(
+            lambda p: p["allocations"][0].update(pallet_no="P-OTHER"),
+            "PALLET_SELECTION_MISMATCH",
+            "allocations[0].pallet_no",
+            id="pallet_allocation_not_selected_pallet",
+        ),
+        pytest.param(
+            _select_drawing_then_non_candidate_pallet,
+            "NOT_A_CANDIDATE",
+            "allocations[0].pallet_no",
+            id="non_candidate_pallet_for_selected_drawing",
+        ),
+        pytest.param(
+            _duplicate_invalid_bucket,
+            "DUPLICATE_BUCKET",
+            "allocations[1]",
+            id="duplicate_bucket",
+        ),
+        pytest.param(
+            lambda p: p.update(reported_quantity="6"),
+            "REPORTED_QUANTITY_MISMATCH",
+            "reported_quantity",
+            id="reported_quantity_not_equal_allocation_sum",
+        ),
+    ],
+)
+def test_registration_invalid_matrix_is_422_and_writes_nothing(
+    client, auth_headers, mutate, diagnostic, field
+):
+    _import_rows(
+        client,
+        auth_headers,
+        _invalid_registration_rows(),
+        filename="B164-invalid-matrix.xlsx",
+    )
+    session_id = _open_ok(client, auth_headers, "DN-INV-B164")["session"][
+        "session_id"
+    ]
+    payload = _pallet_payload(
+        "P-INV",
+        "5",
+        ship="H-INV",
+        material_spec="规格甲",
+        location="LOC-INV",
+    )
+    mutate(payload)
+
+    write_counts = (
+        _count("shipyard_prewarehouse_drawing_count_events"),
+        _count("shipyard_prewarehouse_drawing_count_receipts"),
+        _count("shipyard_prewarehouse_drawing_count_receipt_sources"),
+        _count(
+            "audit_log",
+            "WHERE action_type = "
+            "'SHIPYARD_PREWAREHOUSE_DRAWING_COUNT_REGISTERED'",
+        ),
+    )
+
+    response = _register(client, auth_headers, session_id, payload)
+    assert response.status_code == 422, (
+        diagnostic,
+        field,
+        response.get_json(),
+    )
+    body = response.get_json()
+    assert body["error"] == "prewarehouse_drawing_count_registration_invalid"
+    assert any(
+        item.get("code") == diagnostic and item.get("field") == field
+        for item in body.get("diagnostics", [])
+    ), (diagnostic, field, body.get("diagnostics"))
+
+    assert (
+        _count("shipyard_prewarehouse_drawing_count_events"),
+        _count("shipyard_prewarehouse_drawing_count_receipts"),
+        _count("shipyard_prewarehouse_drawing_count_receipt_sources"),
+        _count(
+            "audit_log",
+            "WHERE action_type = "
+            "'SHIPYARD_PREWAREHOUSE_DRAWING_COUNT_REGISTERED'",
+        ),
+    ) == write_counts

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
+from services.shipyard.prewarehouse_in_stock_service import _object_matches
 from tests.shipyard import test_prewarehouse_drawing_counting as drawing
 
 
@@ -937,3 +940,456 @@ def test_pallet_object_identity_distinguishes_ship_and_warehouse(client, auth_he
     assert detail.status_code == 200
     assert detail.get_json()["object"]["actual_storage_locations"] == ["LOC-ID"]
     assert detail.get_json()["object"]["delivery_note_nos"] == ["DN-ID-1"]
+
+
+def _filter_object(locations, **overrides):
+    obj = {
+        "has_pallet": True,
+        "actual_storage_location": locations[0] if len(locations) == 1 else None,
+        "actual_storage_locations": list(locations),
+        "ship_no": "H-UNIT",
+        "pallet_no": "P-UNIT",
+        "drawing_no": "D-UNIT",
+        "item_name": None,
+        "item_names": ["物资-UNIT"],
+        "drawing_nos": ["D-UNIT"],
+        "delivery_note_nos": ["DN-UNIT"],
+        "import_ids": ["import-unit"],
+        "specifications": [
+            {
+                "material_spec": "规格-UNIT",
+                "receipts": [
+                    {
+                        "actual_storage_location": location
+                    }
+                    for location in locations
+                ],
+            }
+        ],
+        "_sources": [],
+    }
+    obj.update(overrides)
+    return obj
+
+
+@pytest.mark.parametrize(
+    ("locations", "location_missing", "selected", "expected"),
+    [
+        # Constructed objects cover the no-location branch even though all new
+        # receiving receipts require an actual storage location.
+        ([], True, (), True),
+        ([], True, ("L1",), True),
+        ([], False, ("L1",), False),
+        ([], False, (), True),
+        (["L1"], True, (), False),
+        (["L1"], True, ("L1",), True),
+        (["L1"], True, ("L2",), False),
+        (["L1"], False, ("L1",), True),
+        (["L1"], False, ("L2",), False),
+        (["L1", "L2"], True, (), False),
+        (["L1", "L2"], True, ("L2",), True),
+        (["L1", "L2"], True, ("L3",), False),
+        (["L1", "L2"], False, ("L1",), True),
+        (["L1", "L2"], False, ("L1", "L3"), True),
+        (["L1", "L2"], True, ("L3", "L2"), True),
+    ],
+)
+def test_object_matches_true_missing_is_or_with_selected_locations(
+    locations, location_missing, selected, expected
+):
+    obj = _filter_object(locations)
+    assert (
+        _object_matches(
+            obj,
+            q=None,
+            has_pallet=None,
+            location_missing=location_missing,
+            actual_storage_locations=selected,
+            delivery_note_nos=(),
+            import_ids=(),
+        )
+        is expected
+    )
+
+
+def test_selected_location_is_not_swallowed_by_location_missing(client, auth_headers):
+    _register_all_for_objects(client, auth_headers)
+    objects = _objects(client, auth_headers, limit=200)
+    p1 = _object(objects, object_type="PALLET", pallet_no="P-STK-1")
+    p2 = _object(objects, object_type="PALLET", pallet_no="P-STK-2")
+    p3 = _object(objects, object_type="PALLET", pallet_no="P-STK-3")
+    drawing_nop = _object(objects, object_type="DRAWING", drawing_no="D-NOP")
+    manual = _object(objects, object_type="MANUAL", item_name="人工物")
+
+    # The single-value field is null for p1, but its actual_storage_locations
+    # list is non-empty: it is a located multi-location object, not "missing".
+    assert p1["actual_storage_location"] is None
+    assert p1["actual_storage_locations"] == ["LOC-A", "LOC-B"]
+    assert _objects(
+        client, auth_headers, location_missing="true", limit=200
+    )["total"] == 0
+
+    for location in ("LOC-A", "LOC-B"):
+        selected = _objects(
+            client,
+            auth_headers,
+            actual_storage_location=location,
+            location_missing="true",
+            limit=200,
+        )
+        assert selected["total"] == 1
+        assert selected["objects"][0]["object_id"] == p1["object_id"]
+        selected_without_missing = _objects(
+            client,
+            auth_headers,
+            actual_storage_location=location,
+            location_missing="false",
+            limit=200,
+        )
+        assert {
+            obj["object_id"] for obj in selected_without_missing["objects"]
+        } == {p1["object_id"]}
+
+    combined = _objects(
+        client,
+        auth_headers,
+        actual_storage_location=["LOC-A", "LOC-F"],
+        location_missing="true",
+        limit=200,
+    )
+    assert combined["total"] == 2
+    assert {obj["object_id"] for obj in combined["objects"]} == {
+        p1["object_id"],
+        p3["object_id"],
+    }
+
+    # No missing objects were invented by the location_missing flag, and the
+    # default and location_missing=false without selections stay unfiltered.
+    assert _objects(client, auth_headers, limit=200)["total"] == 5
+    assert _objects(
+        client, auth_headers, location_missing="false", limit=200
+    )["total"] == 5
+    assert {obj["object_id"] for obj in objects["objects"]} == {
+        p1["object_id"],
+        p2["object_id"],
+        p3["object_id"],
+        drawing_nop["object_id"],
+        manual["object_id"],
+    }
+
+
+def test_search_percent_and_underscore_are_literals(client, auth_headers):
+    rows = [
+        drawing._row(
+            送货单号="DN-LIT-B164",
+            ship_no="H-LIT",
+            托盘号="P-LITERAL-PCT",
+            托盘描述="含%规格",
+            图号="D-LIT-1",
+            物资名称="百分号物资",
+            到货数量=1,
+        ),
+        drawing._row(
+            送货单号="DN-LIT-B164",
+            ship_no="H-LIT",
+            托盘号="P-LITERAL-UNDER",
+            托盘描述="含_规格",
+            图号="D-LIT-2",
+            物资名称="下划线物资",
+            到货数量=1,
+        ),
+        drawing._row(
+            送货单号="DN-LIT-B164",
+            ship_no="H-LIT",
+            托盘号="P-LITERAL-PLAIN",
+            托盘描述="含X规格",
+            图号="D-LIT-3",
+            物资名称="普通物资",
+            到货数量=1,
+        ),
+    ]
+    drawing._import_rows(
+        client, auth_headers, rows, filename="B164-literals.xlsx"
+    )
+    session_id = drawing._open_ok(
+        client, auth_headers, "DN-LIT-B164"
+    )["session"]["session_id"]
+    for pallet_no, spec in (
+        ("P-LITERAL-PCT", "含%规格"),
+        ("P-LITERAL-UNDER", "含_规格"),
+        ("P-LITERAL-PLAIN", "含X规格"),
+    ):
+        response = drawing._register(
+            client,
+            auth_headers,
+            session_id,
+            drawing._pallet_payload(
+                pallet_no,
+                "1",
+                ship="H-LIT",
+                material_spec=spec,
+                location="LOC-LIT-1",
+            ),
+        )
+        assert response.status_code == 201, response.get_json()
+
+    all_objects = _objects(
+        client, auth_headers, q="h-lit", limit=200
+    )
+    by_pallet = {obj["pallet_no"]: obj for obj in all_objects["objects"]}
+    assert set(by_pallet) == {
+        "P-LITERAL-PCT",
+        "P-LITERAL-UNDER",
+        "P-LITERAL-PLAIN",
+    }
+    for query, pallet_no in (
+        ("%", "P-LITERAL-PCT"),
+        ("%%", None),
+        ("_", "P-LITERAL-UNDER"),
+        ("__", None),
+        ("x规格", "P-LITERAL-PLAIN"),
+    ):
+        found = _objects(client, auth_headers, q=query, limit=200)
+        assert found["total"] == (0 if pallet_no is None else 1), query
+        if pallet_no is not None:
+            assert found["objects"][0]["pallet_no"] == pallet_no, query
+
+
+def _assert_list_and_location_totals_reconcile(
+    client, headers, *, base_query
+):
+    listed = _objects(
+        client, headers, limit=200, **base_query
+    )
+    located = _locations(client, headers, **base_query)
+    objects = listed["objects"]
+    buckets = located["locations"]
+    assert listed["total"] == len(objects)
+    assert located["total"] == len(buckets)
+    assert sum(
+        (Decimal(obj["actual_quantity_total"]) for obj in objects), Decimal("0")
+    ) == sum(
+        (Decimal(bucket["actual_quantity_total"]) for bucket in buckets),
+        Decimal("0"),
+    )
+    assert sum(obj["item_count"] for obj in objects) == sum(
+        bucket["item_count"] for bucket in buckets
+    )
+    bucket_by_location = {
+        bucket["actual_storage_location"]: bucket for bucket in buckets
+    }
+    assert set(bucket_by_location) == {
+        location
+        for obj in objects
+        for location in obj["actual_storage_locations"]
+    }
+    for location, bucket in bucket_by_location.items():
+        matched = _objects(
+            client,
+            headers,
+            actual_storage_location=[location],
+            limit=200,
+            **base_query,
+        )
+        assert matched["total"] == bucket["object_count"] == len(matched["objects"])
+
+
+def test_multi_value_or_cross_dimension_and_and_totals_reconcile(
+    client, auth_headers
+):
+    imported, import2, _first_session, _second_session = (
+        _register_all_for_objects(client, auth_headers)
+    )
+    every = _objects(client, auth_headers, limit=200)
+    p1 = _object(every, object_type="PALLET", pallet_no="P-STK-1")
+    p2 = _object(every, object_type="PALLET", pallet_no="P-STK-2")
+    p3 = _object(every, object_type="PALLET", pallet_no="P-STK-3")
+    d_nop = _object(every, object_type="DRAWING", drawing_no="D-NOP")
+    manual = _object(every, object_type="MANUAL", item_name="人工物")
+    all_ids = {
+        p1["object_id"],
+        p2["object_id"],
+        p3["object_id"],
+        d_nop["object_id"],
+        manual["object_id"],
+    }
+    assert every["total"] == len(every["objects"]) == len(all_ids) == 5
+
+    # Same-dimension OR, including two locations of the same object: it
+    # appears once, never once per matching location.
+    both_locations = _objects(
+        client,
+        auth_headers,
+        actual_storage_location=["LOC-A", "LOC-B"],
+        limit=200,
+    )
+    assert both_locations["total"] == len(both_locations["objects"]) == 1
+    assert both_locations["objects"][0]["object_id"] == p1["object_id"]
+    two_location_or = _objects(
+        client,
+        auth_headers,
+        actual_storage_location=["LOC-A", "LOC-F"],
+        limit=200,
+    )
+    assert two_location_or["total"] == len(two_location_or["objects"]) == 2
+    assert {obj["object_id"] for obj in two_location_or["objects"]} == {
+        p1["object_id"],
+        p3["object_id"],
+    }
+    assert _objects(
+        client,
+        auth_headers,
+        delivery_note_no=["DN-STK-1", "DN-STK-2"],
+        limit=200,
+    )["total"] == 5
+    assert {
+        obj["object_id"]
+        for obj in _objects(
+            client,
+            auth_headers,
+            import_id=[imported["import_id"], import2["import_id"]],
+            limit=200,
+        )["objects"]
+    } == all_ids
+
+    # Cross-dimension AND: selected locations OR among themselves, then
+    # intersected with pallet flag, note, import and q.
+    assert {
+        obj["object_id"]
+        for obj in _objects(
+            client,
+            auth_headers,
+            actual_storage_location=["LOC-A", "LOC-F"],
+            has_pallet="true",
+            limit=200,
+        )["objects"]
+    } == {p1["object_id"], p3["object_id"]}
+    exact = _objects(
+        client,
+        auth_headers,
+        actual_storage_location=["LOC-A", "LOC-B"],
+        has_pallet="true",
+        delivery_note_no=["DN-STK-2"],
+        import_id=[imported["import_id"]],
+        q="P-STK-1",
+        limit=200,
+    )
+    assert exact["total"] == len(exact["objects"]) == 1
+    assert exact["objects"][0]["object_id"] == p1["object_id"]
+    empty = _objects(
+        client,
+        auth_headers,
+        actual_storage_location=["LOC-C"],
+        delivery_note_no=["DN-STK-2"],
+        limit=200,
+    )
+    assert empty["total"] == 0 and empty["objects"] == []
+
+    for base_query in (
+        {},
+        {"q": "规格甲"},
+        {"has_pallet": "true"},
+        {"has_pallet": "false"},
+        {"delivery_note_no": ["DN-STK-1", "DN-STK-2"]},
+        {
+            "import_id": [
+                imported["import_id"],
+                import2["import_id"],
+            ]
+        },
+    ):
+        _assert_list_and_location_totals_reconcile(
+            client, auth_headers, base_query=base_query
+        )
+
+
+def test_same_ship_pallet_location_in_two_warehouses_do_not_mix(
+    client, auth_headers
+):
+    for warehouse_id, note, quantity in (
+        (1, "DN-XW-HOME", 2),
+        (2, "DN-XW-FOREIGN", 7),
+    ):
+        drawing._import_rows(
+            client,
+            auth_headers,
+            [
+                drawing._row(
+                    送货单号=note,
+                    ship_no="H-XW-SAME",
+                    托盘号="P-XW-SAME",
+                    托盘描述="同号规格",
+                    图号="D-XW-SAME",
+                    物资名称="同号物资",
+                    到货数量=quantity,
+                )
+            ],
+            filename=f"B164-cross-warehouse-{warehouse_id}.xlsx",
+            warehouse_id=warehouse_id,
+        )
+    session_wh1 = drawing._open_ok(
+        client, auth_headers, "DN-XW-HOME"
+    )["session"]["session_id"]
+    assert drawing._register(
+        client,
+        auth_headers,
+        session_wh1,
+        drawing._pallet_payload(
+            "P-XW-SAME",
+            "2",
+            ship="H-XW-SAME",
+            material_spec="同号规格",
+            location="LOC-XW-SAME",
+        ),
+    ).status_code == 201
+    opened_wh2 = drawing._open(
+        client, auth_headers, "DN-XW-FOREIGN", warehouse_id=2
+    )
+    assert opened_wh2.status_code == 201, opened_wh2.get_json()
+    session_wh2 = opened_wh2.get_json()["session"]["session_id"]
+    assert drawing._register(
+        client,
+        auth_headers,
+        session_wh2,
+        drawing._pallet_payload(
+            "P-XW-SAME",
+            "7",
+            ship="H-XW-SAME",
+            material_spec="同号规格",
+            location="LOC-XW-SAME",
+        ),
+    ).status_code == 201
+
+    results = {}
+    for warehouse_id, quantity in ((1, "2.0000"), (2, "7.0000")):
+        query = {
+            "warehouse_id": warehouse_id,
+            "actual_storage_location": "LOC-XW-SAME",
+            "q": "LOC-XW-SAME",
+            "limit": 200,
+        }
+        found = _objects(client, auth_headers, **query)
+        assert found["warehouse_id"] == warehouse_id
+        assert found["total"] == len(found["objects"]) == 1
+        obj = found["objects"][0]
+        assert obj["ship_no"] == "H-XW-SAME"
+        assert obj["pallet_no"] == "P-XW-SAME"
+        assert obj["actual_storage_locations"] == ["LOC-XW-SAME"]
+        assert obj["actual_storage_location"] == "LOC-XW-SAME"
+        assert obj["actual_quantity_total"] == quantity
+        locations = _locations(
+            client,
+            auth_headers,
+            warehouse_id=warehouse_id,
+            q="LOC-XW-SAME",
+        )
+        assert locations["warehouse_id"] == warehouse_id
+        assert locations["total"] == 1
+        assert locations["locations"][0]["object_count"] == 1
+        assert locations["locations"][0]["actual_storage_location"] == "LOC-XW-SAME"
+        assert locations["locations"][0]["actual_quantity_total"] == quantity
+        results[warehouse_id] = obj
+
+    assert results[1]["object_id"] != results[2]["object_id"]
+    # Each warehouse sees one row; the same business keys in the other
+    # warehouse are not added to totals or location summaries.
