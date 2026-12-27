@@ -1,0 +1,24 @@
+F168 计划独立验收（2026-12-27）
+
+提交：代码 e720215 + 证据 3f60fe2（起点 941066c；本地未推送）。
+范围：管理端清点进度、在库列表/详情、i18n、样式、测试；0 后端/迁移/小程序。
+
+独立复跑（admin，Node 20.19.0）：
+- npm test -- --run：48 files / 328 passed，exit 0。
+- npm run build：exit 0，产物 index-835fpTcL.js 605.28 kB / index-B5PDCqFe.css 39.46 kB。
+- npx eslint 改动的两个页面与两个测试文件：exit 0，0 errors / 0 warnings。
+
+静态复核：
+- 清点页已换 bucket_total/bucket_registered/bucket_unregistered、targets/buckets、events/
+  allocations；不再读旧 groups/registration/record_id；事件照片仍按 photo_id 走鉴权 Blob 查看器。
+- 在库页只读 object_type PALLET/DRAWING/MANUAL、actual_storage_locations[]、specifications[]、
+  receipts[]、items[]/sources[]；规格实收/已出/剩余与收据/照片逐项映射，来源行无逐行 actual。
+- import facets 合并 sources[] 与 import_ids[] 全分页；空规格、多库位、无图/无托身份、筛选分页与
+  迟到响应隔离保留。未发现阻塞缺陷；无编辑/出库入口。
+
+纠正与备注：
+- 任务书列出的 list.specification_count 实际 B163 不返回；开发按 specifications.length 回退正确。
+  该回退分支的现成夹具多数带 specification_count，缺专门测试，属非阻塞覆盖点。
+- 未跑 host E2E/真实浏览器（测试窗口未授权），不宣称 E2E 通过。
+
+结论：F168 通过验收。入库后端、小程序、管理端均已切到对象×规格；下一步开始出库方案与任务。
