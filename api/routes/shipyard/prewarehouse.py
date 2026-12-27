@@ -23,6 +23,8 @@ from services.shipyard.errors import (
     PreWarehouseOutboundImportValidationError,
     PreWarehouseOutboundLabelPhotoNotFoundError,
     PreWarehouseOutboundNotFoundError,
+    PreWarehouseOutboundOcrDraftNotFoundError,
+    PreWarehouseOutboundOcrDraftValidationError,
     PreWarehouseOutboundValidationError,
     PreWarehousePalletGroupNotFoundError,
     PreWarehousePoolNotFoundError,
@@ -81,6 +83,16 @@ from services.shipyard.prewarehouse_outbound_import_service import (
     get_prewarehouse_outbound_import_file,
     get_prewarehouse_outbound_import_warehouse_id,
     list_prewarehouse_outbound_imports,
+)
+from services.shipyard.prewarehouse_outbound_ocr_service import (
+    confirm_prewarehouse_outbound_ocr_draft,
+    create_prewarehouse_outbound_ocr_draft,
+    get_prewarehouse_outbound_ocr_draft as read_prewarehouse_outbound_ocr_draft,
+    get_prewarehouse_outbound_ocr_draft_warehouse_id,
+    get_prewarehouse_outbound_ocr_file,
+    list_prewarehouse_outbound_ocr_drafts,
+    recognize_prewarehouse_outbound_ocr_draft,
+    update_prewarehouse_outbound_ocr_draft,
 )
 from services.shipyard.prewarehouse_service import (
     PREWAREHOUSE_EXCEPTION_STATUSES,
@@ -1338,6 +1350,304 @@ def post_prewarehouse_outbound_import_confirm(import_id):
     payload, created = confirm_prewarehouse_outbound_import(
         g.db,
         import_id=str(import_id),
+        confirmed_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
+
+
+def _prewarehouse_outbound_ocr_draft_warehouse_for(draft_id):
+    warehouse_id = get_prewarehouse_outbound_ocr_draft_warehouse_id(
+        g.db, draft_id=draft_id
+    )
+    if warehouse_id is None:
+        if g.current_user.get("role") == "ADMIN":
+            raise PreWarehouseOutboundOcrDraftNotFoundError("OCR 草稿不存在")
+        return None, (jsonify({"error": "Access denied for this warehouse"}), 403)
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return None, denied
+    return warehouse_id, None
+
+
+def _prewarehouse_outbound_ocr_read_picture(uploaded, *, field):
+    try:
+        content = read_upload_bytes(uploaded)
+        content_type = detect_image_content_type(content)
+        ensure_decodable(content, content_type)
+    except UploadTooLargeError as exc:
+        return None, None, (
+            jsonify(
+                {
+                    "error": "file_too_large",
+                    "message": str(exc),
+                    "field": field,
+                }
+            ),
+            413,
+        )
+    except UnsupportedImageError as exc:
+        return None, None, (
+            jsonify(
+                {
+                    "error": "unsupported_file_type",
+                    "message": str(exc),
+                    "field": field,
+                }
+            ),
+            415,
+        )
+    return content, content_type, None
+
+
+@shipyard_bp.post("/prewarehouse/outbound-ocr-drafts")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_ocr_draft():
+    if not (request.mimetype or "").startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传原图和可选脱敏副本",
+            }
+        ), 415
+    # Two independently-limited 10 MiB images plus multipart framing need a
+    # slightly wider request cap. Each file is still bounded to 10 MiB below.
+    request.max_content_length = 21 * 1024 * 1024
+    try:
+        warehouse_id = int(request.form.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be a positive integer"
+        )
+    if warehouse_id <= 0 or warehouse_id > 2147483647:
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be a positive integer"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    original_uploaded = request.files.get("original_file")
+    if original_uploaded is None or not original_uploaded.filename:
+        return jsonify({"error": "file_required", "field": "original_file"}), 400
+    ocr_uploaded = request.files.get("ocr_file")
+    if ocr_uploaded is not None and not ocr_uploaded.filename:
+        ocr_uploaded = None
+
+    original_content, original_content_type, error = (
+        _prewarehouse_outbound_ocr_read_picture(
+            original_uploaded, field="original_file"
+        )
+    )
+    if error is not None:
+        return error
+    ocr_content = None
+    ocr_content_type = None
+    ocr_file_name = None
+    if ocr_uploaded is not None:
+        ocr_content, ocr_content_type, error = (
+            _prewarehouse_outbound_ocr_read_picture(
+                ocr_uploaded, field="ocr_file"
+            )
+        )
+        if error is not None:
+            return error
+        ocr_file_name = safe_upload_name(
+            ocr_uploaded.filename,
+            fallback="outbound-dispatch-ocr",
+        )
+    original_file_name = safe_upload_name(
+        original_uploaded.filename,
+        fallback="outbound-dispatch-original",
+    )
+    payload = create_prewarehouse_outbound_ocr_draft(
+        g.db,
+        warehouse_id=warehouse_id,
+        original_file_name=original_file_name,
+        original_content_type=original_content_type,
+        original_content=original_content,
+        uploaded_by=g.current_user["username"],
+        ocr_file_name=ocr_file_name,
+        ocr_content_type=ocr_content_type,
+        ocr_content=ocr_content,
+    )
+    return jsonify(payload), 201
+
+
+@shipyard_bp.get("/prewarehouse/outbound-ocr-drafts")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_ocr_drafts():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id, limit and offset must be integers"
+        )
+    if warehouse_id <= 0 or limit < 1 or limit > 200 or offset < 0:
+        return _prewarehouse_outbound_request_invalid(
+            "warehouse_id must be positive, limit 1..200 and offset >= 0"
+        )
+    status = (request.args.get("status") or "").strip() or None
+    if status is not None and status not in ("DRAFT", "CONFIRMED"):
+        return _prewarehouse_outbound_request_invalid(
+            "status must be DRAFT or CONFIRMED"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        list_prewarehouse_outbound_ocr_drafts(
+            g.db,
+            warehouse_id=warehouse_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/outbound-ocr-drafts/<uuid:draft_id>")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_ocr_draft_route(draft_id):
+    _warehouse_id, denied = _prewarehouse_outbound_ocr_draft_warehouse_for(
+        str(draft_id)
+    )
+    if denied is not None:
+        return denied
+    include_raw = (request.args.get("include_raw") or "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    payload = read_prewarehouse_outbound_ocr_draft(
+        g.db,
+        draft_id=str(draft_id),
+        include_raw=include_raw,
+    )
+    if payload is None:
+        raise PreWarehouseOutboundOcrDraftNotFoundError("OCR 草稿不存在")
+    return jsonify(payload)
+
+
+def _prewarehouse_outbound_ocr_file_route(draft_id, *, kind):
+    _warehouse_id, denied = _prewarehouse_outbound_ocr_draft_warehouse_for(
+        str(draft_id)
+    )
+    if denied is not None:
+        return denied
+    stored = get_prewarehouse_outbound_ocr_file(
+        g.db,
+        draft_id=str(draft_id),
+        kind=kind,
+    )
+    if stored is None:
+        if kind == "ocr":
+            raise PreWarehouseOutboundOcrDraftNotFoundError("OCR 脱敏副本不存在")
+        raise PreWarehouseOutboundOcrDraftNotFoundError("OCR 原始图片不存在")
+    return send_file(
+        BytesIO(stored["file_bytes"]),
+        mimetype=stored["content_type"],
+        as_attachment=True,
+        download_name=stored["file_name"],
+        max_age=0,
+    )
+
+
+@shipyard_bp.get(
+    "/prewarehouse/outbound-ocr-drafts/<uuid:draft_id>/original"
+)
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_ocr_original(draft_id):
+    return _prewarehouse_outbound_ocr_file_route(draft_id, kind="original")
+
+
+@shipyard_bp.get(
+    "/prewarehouse/outbound-ocr-drafts/<uuid:draft_id>/ocr-file"
+)
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_ocr_copy(draft_id):
+    return _prewarehouse_outbound_ocr_file_route(draft_id, kind="ocr")
+
+
+@shipyard_bp.put("/prewarehouse/outbound-ocr-drafts/<uuid:draft_id>")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def put_prewarehouse_outbound_ocr_draft(draft_id):
+    _warehouse_id, denied = _prewarehouse_outbound_ocr_draft_warehouse_for(
+        str(draft_id)
+    )
+    if denied is not None:
+        return denied
+    payload = update_prewarehouse_outbound_ocr_draft(
+        g.db,
+        draft_id=str(draft_id),
+        payload=request.get_json(silent=True),
+        updated_by=g.current_user["username"],
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-ocr-drafts/<uuid:draft_id>/recognize"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_ocr_recognize(draft_id):
+    _warehouse_id, denied = _prewarehouse_outbound_ocr_draft_warehouse_for(
+        str(draft_id)
+    )
+    if denied is not None:
+        return denied
+    raw_body = request.get_data(cache=True).strip()
+    if raw_body and raw_body != b"null":
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or body:
+            raise PreWarehouseOutboundOcrDraftValidationError(
+                "识别请求不能携带图片、URL、内联内容或凭据",
+                {
+                    "reason": "UNEXPECTED_RECOGNIZE_INPUT",
+                    "field": "body",
+                },
+            )
+    payload = recognize_prewarehouse_outbound_ocr_draft(
+        g.db,
+        draft_id=str(draft_id),
+        recognized_by=g.current_user["username"],
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-ocr-drafts/<uuid:draft_id>/confirm"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_ocr_confirm(draft_id):
+    _warehouse_id, denied = _prewarehouse_outbound_ocr_draft_warehouse_for(
+        str(draft_id)
+    )
+    if denied is not None:
+        return denied
+    payload, created = confirm_prewarehouse_outbound_ocr_draft(
+        g.db,
+        draft_id=str(draft_id),
         confirmed_by=g.current_user["username"],
     )
     return jsonify(payload), 201 if created else 200

@@ -164,3 +164,26 @@ class OcrUnavailableError(ShipyardServiceError):
 class OcrProviderError(ShipyardServiceError):
     code = "ocr_provider_error"
     status_code = 502
+
+
+class PreWarehouseOutboundOcrDraftValidationError(ShipyardServiceError):
+    code = "prewarehouse_outbound_ocr_draft_invalid"
+    status_code = 422
+
+
+class PreWarehouseOutboundOcrDraftNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_outbound_ocr_draft_not_found"
+
+
+class PreWarehouseOutboundOcrDraftConflictError(ShipyardConflictError):
+    code = "prewarehouse_outbound_ocr_draft_conflict"
+
+
+class PreWarehouseOutboundOcrUnavailableError(ShipyardServiceError):
+    code = "prewarehouse_outbound_ocr_unavailable"
+    status_code = 503
+
+
+class PreWarehouseOutboundOcrFailedError(ShipyardServiceError):
+    code = "prewarehouse_outbound_ocr_failed"
+    status_code = 422
