@@ -1,0 +1,26 @@
+B164 计划独立验收（2026-12-27）
+
+提交：起点 4054018（B163 代码 f126128 + 证据 4054018）→ 修复 0565874 → 证据 7aa2167（本地，未推送）。
+范围：只改在库库位筛选和回归测试；无迁移、无前端、无出库。
+
+独立复跑（sentry-api 容器，TEST_DATABASE_URL 指向 sentry_test）：
+- 两文件定向 91 passed in 15.15s（exit 0）。
+- 后端全量 3325 passed / 59 skipped / 11 warnings in 351.62s（exit 0）；pass 比起点 +75。
+- 直接调用 _object_matches 核对：L1 对象“所选 L1 + missing=true”=True，missing 单独=False，
+  多库位 L1/L2 的 missing 单独=False，选 L1 + missing=True，无库位且 missing=True。
+  确认恢复所选库位 OR 真未登记库位，且多库位单值 null 不被当作未登记。
+
+复核改动与覆盖：
+- _object_matches 先判所选库位任一命中，或 missing=true 且库位列表为空；missing=false 不带空值，
+  未传 missing 时不改选择结果。返回字段和存储未变。
+- 新增 19 项在库测试（含组合 OR、多库位、字面量 %/_、跨仓隔离、筛选与库位汇总对账）和
+  56 例非法登记参数化矩阵；原 B163 断言保留，旧证据未改，报告已如实说明 B163 覆盖缺口。
+
+迁移与运行态：
+- 123 在 sentry_test 连跑两次 exit 0；检查有 7 张 drawing_count 相关表（含 4 张新表）。
+- 123 应用到本地 sentry exit 0；前后 sessions/records/旧 receipt 均 0，旧票货表仍 14 条。
+- 重启 sentry-api 加载 B163+B164，等待后 Docker health=healthy、GET /api/health=200、
+  未登录 in-stock-objects=401。未推送，未重建镜像。
+
+结论：B163 入库对象×规格后端（含 B164 修正）通过验收。下一步切小程序/管理端录入与查看，
+在库前端切换后再开始新出库。
