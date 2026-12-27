@@ -2567,7 +2567,7 @@
       },
       "list": {
         "title": "In-stock objects",
-        "note": "Returns only drawing groups, no-drawing item groups, and legacy received objects not covered by counting, with registered actual quantity above 0, in this warehouse and under the current filters.",
+    "note": "Read-only object × specification stock records with received quantity above 0 in this warehouse, showing object type, actual locations, specifications and receipts.",
         "loading": "Loading in-stock objects…",
         "loadError": "Could not load in-stock objects → click Retry to try again.",
         "empty": "No in-stock objects in this warehouse → go to Pre-warehouse Arrivals to complete receiving.",
@@ -2575,12 +2575,15 @@
         "emptyFiltered": "No in-stock objects match the current filters.",
         "columns": {
           "shipNo": "Project / ship no.",
-          "palletNo": "Pallet numbers (all shown)",
-          "actualLocation": "Current actual location",
-          "itemNames": "Item summary",
-          "itemCount": "Source lines",
-          "actualTotal": "Received quantity total",
-          "identity": "Drawing / item"
+      "actualLocation": "Current actual location",
+      "itemNames": "Item summary",
+      "itemCount": "Source lines",
+      "actualTotal": "Received quantity total",
+      "identity": "Object identifier",
+      "objectType": "Object type",
+      "specifications": "Specifications (count / summary)",
+      "deliveryNotes": "Delivery notes",
+      "receivedByAt": "Received by / at"
         }
       },
       "detail": {
@@ -2588,59 +2591,64 @@
         "loading": "Loading in-stock object details…",
         "loadError": "Could not load in-stock object details → try again.",
         "objectTitle": "Object identification",
-        "receiptTitle": "Receipt information",
-        "receiptEmpty": "No receipt information recorded.",
-        "sourceTitle": "Source information",
-        "sourceEmpty": "No source information recorded.",
-        "itemsTitle": "Received items",
-        "itemsEmpty": "This in-stock object has no source details to show.",
-        "fields": {
-          "shipNo": "Project / ship no.",
-          "palletNo": "Pallet no.",
-          "actualLocation": "Current actual location",
-          "itemCount": "Source lines",
-          "actualTotal": "Received quantity total",
-          "receivedBy": "Received by",
-          "receivedAt": "Received at",
-          "note": "Note",
-          "sourceFileName": "Source file",
-          "sourceSheet": "Worksheet",
-          "importedBy": "Imported by",
-          "importedAt": "Imported at",
-          "objectType": "Object type",
-          "drawingNo": "Drawing no.",
-          "itemName": "Item name",
-          "hasPallet": "Has pallet",
-          "deliveryNotes": "Delivery notes",
-          "itemNames": "Item summary",
-          "actualQuantity": "Actual total",
-          "recordedBy": "Recorded by",
-          "recordedAt": "Recorded at"
-        },
-        "columns": {
-          "drawingNo": "Drawing no.",
-          "itemName": "Item name",
-          "unit": "Unit",
-          "actualQuantity": "Received quantity",
-          "deliveryNote": "Delivery note no.",
-          "po": "PO no. / PO line",
-          "changeOrder": "Change order no.",
-          "supplier": "Supplier",
-          "receiptDate": "Receipt date",
-          "remark": "Remark",
-          "palletNo": "Pallet no.",
-          "palletDescription": "Pallet description",
-          "listedQuantity": "Listed quantity",
-          "source": "Source"
-        },
-        "objectTypes": {
-          "DRAWING_GROUP": "Drawing group",
-          "MANUAL_GROUP": "No-drawing item group",
-          "PALLET_GROUP": "Pallet group"
-        },
-        "registrationTitle": "Counting registration",
-        "registrationEmpty": "No counting registration is recorded.",
-        "sourceRow": "Row {{row}}"
+    "sourceTitle": "Source information",
+    "sourceEmpty": "No source information recorded.",
+    "itemsTitle": "Received items",
+    "itemsEmpty": "This in-stock object has no source details to show.",
+    "specificationsTitle": "Specification receipts ({{count}})",
+    "specificationsEmpty": "No specification receipts.",
+    "specificationLabel": "Specification",
+    "specificationCount": "{{count}} specifications",
+    "noSpecification": "0 specifications",
+    "emptySpec": "Specification not filled",
+    "receiptHeading": "Receipt {{index}}",
+    "receiptsEmpty": "No receipts for this specification.",
+    "fields": {
+      "shipNo": "Project / ship no.",
+      "palletNo": "Pallet no.",
+      "actualLocation": "Current actual location",
+      "itemCount": "Source lines",
+      "actualTotal": "Received quantity total",
+      "receivedBy": "Received by",
+      "receivedAt": "Received at",
+      "objectType": "Object type",
+      "drawingNo": "Drawing no.",
+      "itemName": "Item name",
+      "identity": "Object identifier",
+      "deliveryNotes": "Delivery notes",
+      "itemNames": "Item summary",
+      "actualQuantity": "Received quantity",
+      "outboundQuantity": "Outbound quantity",
+      "remainingQuantity": "Remaining quantity",
+      "eventId": "Event ID",
+      "entryMode": "Entry mode",
+      "deliveryNoteNo": "Delivery note no.",
+      "reportedQuantity": "Reported received quantity",
+      "sourceSnapshotCount": "Source snapshots",
+      "recordedBy": "Recorded by",
+      "recordedAt": "Recorded at"
+    },
+    "columns": {
+      "itemName": "Item name",
+      "drawingNo": "Drawing no.",
+      "materialSpec": "Material specification",
+      "originalDescription": "Original description",
+      "unit": "Unit",
+      "deliveryNote": "Delivery note no.",
+      "listedQuantity": "Listed quantity",
+      "source": "Source"
+    },
+    "objectTypes": {
+      "PALLET": "Pallet",
+      "DRAWING": "Drawing",
+      "MANUAL": "Item"
+    },
+    "entryModes": {
+      "PALLET": "Pallet registration",
+      "DRAWING": "Drawing registration",
+      "MANUAL": "Item registration"
+    },
+    "sourceRow": "Row {{row}}"
       },
       "noPalletNo": "No pallet number"
     },
@@ -2749,7 +2757,7 @@
       "loading": "Loading…",
       "progress": {
         "sectionTitle": "Delivery note progress",
-        "sectionNote": "Registered and unregistered counts come directly from the drawing-group counting session.",
+  "sectionNote": "Registered and unregistered counts come directly from the object × specification counting session.",
         "autoRefreshing": "Auto-refreshing every {{seconds}} seconds",
         "autoPaused": "Page hidden — auto-refresh paused",
         "autoStopped": "All delivery notes are complete; automatic refresh stopped",
@@ -2766,8 +2774,7 @@
           "pool": "No-pallet pools (registered / unregistered / total)",
           "lines": "Lines (registered / unregistered / total)",
           "action": "Action",
-          "drawingGroups": "Drawing groups (registered / unregistered / total)",
-          "manualGroups": "No-drawing items (registered / unregistered / total)",
+    "objectSpecs": "Object specifications (registered / unregistered / total)",
           "lineTotal": "Source lines"
         },
         "status": {
@@ -2797,57 +2804,56 @@
             "openedAt": "Opened at",
             "closedBy": "Closed by",
             "closedAt": "Closed at",
-            "drawingGroups": "Drawing groups (registered / unregistered / total)",
-            "manualGroups": "No-drawing items (registered / unregistered / total)",
+      "objectSpecs": "Object specifications (registered / unregistered / total)",
             "lineTotal": "Source lines"
           },
-          "unregisteredTitle": "Unregistered groups ({{count}})",
-          "registeredTitle": "Registered groups ({{count}})",
-          "unregisteredEmpty": "No unregistered groups.",
-          "registeredEmpty": "No registered groups.",
-          "objectTypes": {
-            "PALLET_GROUP": "Pallet group",
-            "POOL": "No-pallet pool",
-            "OTHER": "Other object"
-          },
-          "objectFields": {
-            "palletNo": "Pallet no.",
-            "itemName": "Item name",
-            "specification": "Specification",
-            "palletDescription": "Pallet description",
-            "shipNo": "Ship no.",
-            "lineCount": "Source lines",
-            "listedTotal": "Listed total",
-            "palletNos": "Pallet numbers",
-            "itemNames": "Item names"
-          },
-          "palletObjectTitle": "Pallet no.: {{palletNo}}",
-          "poolObjectTitle": "{{itemName}} · {{specification}}",
-          "expectedLinesTitle": "Expected lines",
-          "linesEmpty": "No expected lines.",
-          "registrationTitle": "Registration",
-          "registrationFields": {
-            "actualLocation": "Actual location",
-            "recordedBy": "Recorded by",
-            "recordedAt": "Recorded at",
-            "actualQuantity": "Actual total"
-          },
-          "columns": {
-            "drawingNo": "Drawing no.",
-            "itemName": "Item name",
-            "unit": "Unit",
-            "listedQuantity": "Listed quantity",
-            "actualQuantity": "Actual quantity",
-            "palletNo": "Pallet no.",
-            "palletDescription": "Pallet description"
-          },
-          "openError": "Could not open counting details → check permissions or network, then retry.",
-          "groupKinds": {
-            "DRAWING": "Drawing group",
-            "MANUAL": "No-drawing item group"
-          },
-          "noPalletNo": "No pallet number",
-          "registered": "Registered",
+    "unregisteredTitle": "Object specifications awaiting registration ({{count}} buckets)",
+    "registeredTitle": "Registered object specifications ({{count}} buckets)",
+    "unregisteredEmpty": "No object specifications awaiting registration.",
+    "registeredEmpty": "No registered object specifications.",
+    "targetKinds": {
+      "PALLET": "Pallet",
+      "DRAWING": "Drawing",
+      "MANUAL": "Item"
+    },
+    "entryModes": {
+      "PALLET": "Pallet registration",
+      "DRAWING": "Drawing registration",
+      "MANUAL": "Item registration"
+    },
+    "targetFields": {
+      "shipNo": "Ship no.",
+      "selectionKey": "Object identifier",
+      "bucketCount": "Buckets in this section"
+    },
+    "fullQuantity": "Listed total {{quantity}}",
+    "emptySpec": "Specification not filled",
+    "eventFields": {
+      "eventId": "Event ID",
+      "entryMode": "Entry mode",
+      "shipNo": "Ship no.",
+      "selectionKey": "Selection key",
+      "reportedQuantity": "Reported received quantity",
+      "recordedBy": "Recorded by",
+      "recordedAt": "Recorded at"
+    },
+    "eventsTitle": "Registration events ({{count}})",
+    "eventsEmpty": "No registration events.",
+    "allocationsEmpty": "This event has no specification bucket allocations.",
+    "columns": {
+      "materialSpec": "Material specification",
+      "listedQuantity": "Listed quantity",
+      "itemNames": "Item names",
+      "drawingNos": "Drawing numbers",
+      "registrationState": "Registration status",
+      "registeredQuantity": "Registered received",
+      "object": "Object",
+      "actualQuantity": "Actual quantity",
+      "actualLocation": "Actual location",
+      "receiptId": "Receipt ID"
+    },
+    "openError": "Could not open counting details → check permissions or network, then retry.",
+    "registered": "Registered",
           "unregistered": "Unregistered"
         },
         "startCounting": "Start counting"

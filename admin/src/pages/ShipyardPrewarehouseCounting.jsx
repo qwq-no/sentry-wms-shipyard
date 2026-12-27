@@ -67,14 +67,6 @@ function textList(value) {
   return entries.length > 0 ? entries.join('、') : '—';
 }
 
-function palletNosText(group, t) {
-  const palletNos = Array.isArray(group?.pallet_nos) ? group.pallet_nos : [];
-  if (palletNos.length === 0) {
-    return t('shipyardPrewarehouse.counting.progress.detail.noPalletNo');
-  }
-  return palletNos.map((value) => textOrDash(value)).join('、');
-}
-
 function statusLabel(status, t) {
   if (!status) return '—';
   return t(`shipyardPrewarehouse.counting.progress.status.${status}`, {
@@ -82,20 +74,47 @@ function statusLabel(status, t) {
   });
 }
 
-function groupKindLabel(kind, t) {
+function targetKindLabel(kind, t) {
   if (!kind) return '—';
-  return t(`shipyardPrewarehouse.counting.progress.detail.groupKinds.${kind}`, {
+  return t(`shipyardPrewarehouse.counting.progress.detail.targetKinds.${kind}`, {
     defaultValue: String(kind),
   });
 }
 
-function groupKey(group) {
+function entryModeLabel(mode, t) {
+  if (!mode) return '—';
+  return t(`shipyardPrewarehouse.counting.progress.detail.entryModes.${mode}`, {
+    defaultValue: String(mode),
+  });
+}
+
+function targetKey(target, index = 0) {
   return [
-    group?.group_kind || 'group',
-    group?.ship_no || '',
-    group?.drawing_no || '',
-    group?.item_name || '',
+    target?.target_kind || 'target',
+    target?.ship_no || '',
+    target?.pallet_no || '',
+    target?.drawing_no || '',
+    target?.item_name || '',
+    index,
   ].join('|');
+}
+
+function targetIdentity(target) {
+  if (target?.target_kind === 'PALLET') return textOrDash(target?.pallet_no);
+  if (target?.target_kind === 'DRAWING') return textOrDash(target?.drawing_no);
+  if (target?.target_kind === 'MANUAL') return textOrDash(target?.item_name);
+  return '—';
+}
+
+function bucketSpecText(value, t) {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    return t('shipyardPrewarehouse.counting.progress.detail.emptySpec');
+  }
+  return String(value);
+}
+
+function targetBuckets(target) {
+  return Array.isArray(target?.buckets) ? target.buckets : [];
 }
 
 function StatusBadge({ status, t }) {
@@ -134,20 +153,11 @@ function SessionSummary({ session, t }) {
           value={shipNosText(session?.ship_nos)}
         />
         <DetailField
-          label={t('shipyardPrewarehouse.counting.progress.detail.fields.drawingGroups')}
+          label={t('shipyardPrewarehouse.counting.progress.detail.fields.objectSpecs')}
           value={countSummary(
-            session?.drawing_registered,
-            session?.drawing_unregistered,
-            session?.drawing_total,
-          )}
-          mono
-        />
-        <DetailField
-          label={t('shipyardPrewarehouse.counting.progress.detail.fields.manualGroups')}
-          value={countSummary(
-            session?.manual_registered,
-            session?.manual_unregistered,
-            session?.manual_total,
+            session?.bucket_registered,
+            session?.bucket_unregistered,
+            session?.bucket_total,
           )}
           mono
         />
@@ -177,157 +187,247 @@ function SessionSummary({ session, t }) {
   );
 }
 
-function GroupCard({ group, sessionId, t }) {
-  const registration = group?.registration || null;
-  const registered = Boolean(group?.registered);
-  const lines = Array.isArray(group?.lines) ? group.lines : [];
-  const primary = group?.group_kind === 'DRAWING' ? group?.drawing_no : group?.item_name;
+function BucketTable({ buckets, t }) {
+  if (buckets.length === 0) return null;
+  return (
+    <div className="shipyard-table-wrap">
+      <table
+        className="prewarehouse-counting-lines-table prewarehouse-counting-buckets-table"
+        data-testid="prewarehouse-counting-bucket-table"
+      >
+        <thead>
+          <tr>
+            <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.materialSpec')}</th>
+            <th className="prewarehouse-num">
+              {t('shipyardPrewarehouse.counting.progress.detail.columns.listedQuantity')}
+            </th>
+            <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.itemNames')}</th>
+            <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.drawingNos')}</th>
+            <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.registrationState')}</th>
+            <th className="prewarehouse-num">
+              {t('shipyardPrewarehouse.counting.progress.detail.columns.registeredQuantity')}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {buckets.map((bucket, index) => {
+            const registered = bucket?.registered === true;
+            return (
+              <tr
+                key={`bucket:${bucket?.material_spec ?? '__empty__'}:${index}`}
+                data-testid="prewarehouse-counting-bucket"
+                data-registered={registered ? 'true' : 'false'}
+              >
+                <td>{bucketSpecText(bucket?.material_spec, t)}</td>
+                <td className="mono prewarehouse-num">
+                  {formatQuantity(bucket?.listed_quantity)}
+                </td>
+                <td>{textList(bucket?.item_names)}</td>
+                <td className="mono">{textList(bucket?.drawing_nos)}</td>
+                <td>
+                  <span
+                    className={`prewarehouse-counting-registration-state${registered ? ' is-registered' : ''}`}
+                    data-testid="prewarehouse-counting-registration-state"
+                  >
+                    {registered
+                      ? t('shipyardPrewarehouse.counting.progress.detail.registered')
+                      : t('shipyardPrewarehouse.counting.progress.detail.unregistered')}
+                  </span>
+                </td>
+                <td className="mono prewarehouse-num">
+                  {registered ? formatQuantity(bucket?.registered_quantity) : '—'}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TargetCard({ target, buckets, variant, t }) {
   return (
     <article
-      className="prewarehouse-counting-object prewarehouse-counting-group"
-      data-testid="prewarehouse-counting-group"
-      data-group-kind={group?.group_kind || ''}
-      data-registered={registered ? 'true' : 'false'}
-      data-group-key={groupKey(group)}
+      className="prewarehouse-counting-object prewarehouse-counting-target"
+      data-testid="prewarehouse-counting-target"
+      data-target-kind={target?.target_kind || ''}
+      data-registered={variant}
+      data-target-key={targetKey(target)}
     >
       <div className="prewarehouse-counting-object-head">
         <div className="prewarehouse-counting-object-title">
           <span className="prewarehouse-counting-object-kind">
-            {groupKindLabel(group?.group_kind, t)}
+            {targetKindLabel(target?.target_kind, t)}
           </span>
-          <strong className={group?.group_kind === 'DRAWING' ? 'mono' : ''}>
-            {textOrDash(primary)}
+          <strong className="mono">
+            {targetIdentity(target)}
           </strong>
         </div>
-        <span
-          className={`prewarehouse-counting-registration-state${registered ? ' is-registered' : ''}`}
-          data-testid="prewarehouse-counting-registration-state"
-        >
-          {registered
-            ? t('shipyardPrewarehouse.counting.progress.detail.registered')
-            : t('shipyardPrewarehouse.counting.progress.detail.unregistered')}
+        <span className="prewarehouse-counting-object-total">
+          {t('shipyardPrewarehouse.counting.progress.detail.fullQuantity', {
+            quantity: formatQuantity(target?.full_quantity),
+          })}
         </span>
       </div>
 
       <div className="prewarehouse-counting-object-meta">
         <span>
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.shipNo')}
+          {t('shipyardPrewarehouse.counting.progress.detail.targetFields.shipNo')}
           {'：'}
-          {textOrDash(group?.ship_no)}
+          {textOrDash(target?.ship_no)}
         </span>
         <span>
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.palletNos')}
+          {t('shipyardPrewarehouse.counting.progress.detail.targetFields.selectionKey')}
           {'：'}
-          {palletNosText(group, t)}
+          {targetIdentity(target)}
         </span>
         <span>
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.itemNames')}
+          {t('shipyardPrewarehouse.counting.progress.detail.targetFields.bucketCount')}
           {'：'}
-          {textList(group?.item_names)}
-        </span>
-        <span>
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.lineCount')}
-          {'：'}
-          {countOrDash(group?.line_count)}
-        </span>
-        <span>
-          {t('shipyardPrewarehouse.counting.progress.detail.objectFields.listedTotal')}
-          {'：'}
-          {formatQuantity(group?.listed_quantity_total)}
+          {buckets.length}
         </span>
       </div>
 
-      {registration && (
-        <div
-          className="prewarehouse-counting-registration"
-          data-testid="prewarehouse-counting-registration"
-        >
-          <h4>{t('shipyardPrewarehouse.counting.progress.detail.registrationTitle')}</h4>
-          <div className="prewarehouse-counting-registration-grid">
-            <DetailField
-              label={t('shipyardPrewarehouse.counting.progress.detail.registrationFields.actualQuantity')}
-              value={formatQuantity(registration.actual_quantity)}
-              mono
-            />
-            <DetailField
-              label={t('shipyardPrewarehouse.counting.progress.detail.registrationFields.actualLocation')}
-              value={textOrDash(registration.actual_storage_location)}
-            />
-            <DetailField
-              label={t('shipyardPrewarehouse.counting.progress.detail.registrationFields.recordedBy')}
-              value={textOrDash(registration.recorded_by)}
-            />
-            <DetailField
-              label={t('shipyardPrewarehouse.counting.progress.detail.registrationFields.recordedAt')}
-              value={formatDateTime(registration.recorded_at, true)}
-            />
-          </div>
-        </div>
-      )}
-
-      <PrewarehouseLabelPhotoViewer
-        key={`counting-photos:${sessionId || ''}:${groupKey(group)}:${registration?.record_id || 'unregistered'}`}
-        photos={registration?.label_photos}
-        contextKey={`counting:${sessionId || ''}:${groupKey(group)}:${registration?.record_id || 'unregistered'}`}
-      />
-
-      <div className="prewarehouse-counting-object-lines">
-        <h4>{t('shipyardPrewarehouse.counting.progress.detail.expectedLinesTitle')}</h4>
-        {lines.length === 0 ? (
-          <div className="prewarehouse-muted">
-            {t('shipyardPrewarehouse.counting.progress.detail.linesEmpty')}
-          </div>
-        ) : (
-          <div className="shipyard-table-wrap">
-            <table
-              className="prewarehouse-counting-lines-table"
-              data-testid="prewarehouse-counting-group-lines"
-            >
-              <thead>
-                <tr>
-                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.drawingNo')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.itemName')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.palletNo')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.palletDescription')}</th>
-                  <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.unit')}</th>
-                  <th className="prewarehouse-num">
-                    {t('shipyardPrewarehouse.counting.progress.detail.columns.listedQuantity')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line) => (
-                  <tr key={`${line.line_kind || 'line'}:${line.line_id}`}>
-                    <td className="mono">{textOrDash(line.drawing_no)}</td>
-                    <td>{textOrDash(line.item_name)}</td>
-                    <td className="mono">{textOrDash(line.pallet_no)}</td>
-                    <td>{textOrDash(line.pallet_description)}</td>
-                    <td>{textOrDash(line.unit)}</td>
-                    <td className="mono prewarehouse-num">
-                      {formatQuantity(line.listed_quantity)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <BucketTable buckets={buckets} t={t} />
     </article>
   );
 }
 
-function GroupSection({ title, emptyText, groups, sessionId, testId, t }) {
+function eventSelection(registration) {
+  const mode = registration?.entry_mode;
+  if (mode === 'PALLET') return textOrDash(registration?.pallet_no);
+  if (mode === 'DRAWING') return textOrDash(registration?.drawing_no);
+  if (mode === 'MANUAL') return textOrDash(registration?.item_name);
+  return '—';
+}
+
+function allocationIdentity(allocation, t) {
+  const kind = allocation?.target_kind;
+  let value = '—';
+  if (kind === 'PALLET') value = textOrDash(allocation?.pallet_no);
+  if (kind === 'DRAWING') value = textOrDash(allocation?.drawing_no);
+  if (kind === 'MANUAL') value = textOrDash(allocation?.item_name);
+  return `${targetKindLabel(kind, t)} · ${value}`;
+}
+
+function RegistrationEventCard({ registration, sessionId, index, t }) {
+  const eventId = registration?.event_id || '';
+  const allocations = Array.isArray(registration?.allocations) ? registration.allocations : [];
+  const photoKey = `counting-event-photos:${sessionId || ''}:${eventId || index}`;
+  return (
+    <article
+      className="prewarehouse-counting-object prewarehouse-counting-event"
+      data-testid="prewarehouse-counting-registration-event"
+      data-event-id={eventId}
+    >
+      <div className="prewarehouse-counting-object-head">
+        <div className="prewarehouse-counting-object-title">
+          <span className="prewarehouse-counting-object-kind">
+            {entryModeLabel(registration?.entry_mode, t)}
+          </span>
+          <strong className="mono">{eventSelection(registration)}</strong>
+        </div>
+        <span className="prewarehouse-counting-object-total mono">
+          {textOrDash(eventId)}
+        </span>
+      </div>
+      <div className="prewarehouse-detail-grid prewarehouse-counting-event-grid">
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.eventId')}
+          value={textOrDash(eventId)}
+          mono
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.entryMode')}
+          value={entryModeLabel(registration?.entry_mode, t)}
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.shipNo')}
+          value={textOrDash(registration?.ship_no)}
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.selectionKey')}
+          value={eventSelection(registration)}
+          mono
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.reportedQuantity')}
+          value={formatQuantity(registration?.reported_quantity)}
+          mono
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.recordedBy')}
+          value={textOrDash(registration?.recorded_by)}
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.counting.progress.detail.eventFields.recordedAt')}
+          value={formatDateTime(registration?.recorded_at, true)}
+        />
+      </div>
+
+      {allocations.length === 0 ? (
+        <div className="prewarehouse-muted">
+          {t('shipyardPrewarehouse.counting.progress.detail.allocationsEmpty')}
+        </div>
+      ) : (
+        <div className="shipyard-table-wrap">
+          <table
+            className="prewarehouse-counting-lines-table prewarehouse-counting-allocations-table"
+            data-testid="prewarehouse-counting-allocation-table"
+          >
+            <thead>
+              <tr>
+                <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.object')}</th>
+                <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.materialSpec')}</th>
+                <th className="prewarehouse-num">
+                  {t('shipyardPrewarehouse.counting.progress.detail.columns.actualQuantity')}
+                </th>
+                <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.actualLocation')}</th>
+                <th>{t('shipyardPrewarehouse.counting.progress.detail.columns.receiptId')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allocations.map((allocation, allocationIndex) => (
+                <tr
+                  key={allocation?.receipt_id || `allocation:${allocationIndex}`}
+                  data-testid="prewarehouse-counting-allocation"
+                >
+                  <td>{allocationIdentity(allocation, t)}</td>
+                  <td>{bucketSpecText(allocation?.material_spec, t)}</td>
+                  <td className="mono prewarehouse-num">
+                    {formatQuantity(allocation?.actual_quantity)}
+                  </td>
+                  <td>{textOrDash(allocation?.actual_storage_location)}</td>
+                  <td className="mono">{textOrDash(allocation?.receipt_id)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <PrewarehouseLabelPhotoViewer
+        key={photoKey}
+        photos={registration?.label_photos}
+        contextKey={photoKey}
+      />
+    </article>
+  );
+}
+
+function TargetSection({ title, emptyText, targets, bucketsOf, testId, variant, t }) {
   return (
     <section className="prewarehouse-detail-section" data-testid={testId}>
       <h3>{title}</h3>
-      {groups.length === 0 ? (
+      {targets.length === 0 ? (
         <div className="prewarehouse-muted">{emptyText}</div>
-      ) : groups.map((group) => (
-        <GroupCard
-          key={groupKey(group)}
-          group={group}
-          sessionId={sessionId}
+      ) : targets.map((target, index) => (
+        <TargetCard
+          key={`${targetKey(target, index)}:${variant}`}
+          target={target}
+          buckets={bucketsOf(target)}
+          variant={variant}
           t={t}
         />
       ))}
@@ -337,32 +437,65 @@ function GroupSection({ title, emptyText, groups, sessionId, testId, t }) {
 
 function SessionDetailContent({ data, t }) {
   const session = data?.session || {};
-  const groups = Array.isArray(data?.groups) ? data.groups : [];
-  const unregistered = groups.filter((group) => !group?.registered);
-  const registered = groups.filter((group) => group?.registered);
+  const targets = Array.isArray(data?.targets) ? data.targets : [];
+  const registrations = Array.isArray(data?.registrations) ? data.registrations : [];
+  const pendingBuckets = (target) => targetBuckets(target).filter((bucket) => bucket?.registered !== true);
+  const registeredBuckets = (target) => targetBuckets(target).filter((bucket) => bucket?.registered === true);
+  const pendingTargets = targets.filter((target) => pendingBuckets(target).length > 0);
+  const registeredTargets = targets.filter((target) => registeredBuckets(target).length > 0);
+  const pendingCount = pendingTargets.reduce((count, target) => count + pendingBuckets(target).length, 0);
+  const registeredBucketCount = registeredTargets.reduce(
+    (count, target) => count + registeredBuckets(target).length,
+    0,
+  );
   return (
     <div data-testid="prewarehouse-counting-session-detail">
       <SessionSummary session={session} t={t} />
-      <GroupSection
+      <TargetSection
         title={t('shipyardPrewarehouse.counting.progress.detail.unregisteredTitle', {
-          count: unregistered.length,
+          count: pendingCount,
         })}
         emptyText={t('shipyardPrewarehouse.counting.progress.detail.unregisteredEmpty')}
-        groups={unregistered}
-        sessionId={session.session_id}
-        testId="prewarehouse-counting-unregistered-groups"
+        targets={pendingTargets}
+        bucketsOf={pendingBuckets}
+        testId="prewarehouse-counting-unregistered-targets"
+        variant="false"
         t={t}
       />
-      <GroupSection
+      <TargetSection
         title={t('shipyardPrewarehouse.counting.progress.detail.registeredTitle', {
-          count: registered.length,
+          count: registeredBucketCount,
         })}
         emptyText={t('shipyardPrewarehouse.counting.progress.detail.registeredEmpty')}
-        groups={registered}
-        sessionId={session.session_id}
-        testId="prewarehouse-counting-registered-groups"
+        targets={registeredTargets}
+        bucketsOf={registeredBuckets}
+        testId="prewarehouse-counting-registered-targets"
+        variant="true"
         t={t}
       />
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-counting-registered-events"
+      >
+        <h3>
+          {t('shipyardPrewarehouse.counting.progress.detail.eventsTitle', {
+            count: registrations.length,
+          })}
+        </h3>
+        {registrations.length === 0 ? (
+          <div className="prewarehouse-muted">
+            {t('shipyardPrewarehouse.counting.progress.detail.eventsEmpty')}
+          </div>
+        ) : registrations.map((registration, index) => (
+          <RegistrationEventCard
+            key={registration?.event_id || `event:${index}`}
+            registration={registration}
+            sessionId={session.session_id}
+            index={index}
+            t={t}
+          />
+        ))}
+      </section>
     </div>
   );
 }
@@ -771,23 +904,13 @@ function ProgressPanel({ warehouseId }) {
       render: (row) => <StatusBadge status={row.status} t={t} />,
     },
     {
-      key: 'drawing_groups',
-      label: t('shipyardPrewarehouse.counting.progress.columns.drawingGroups'),
+      key: 'object_specs',
+      label: t('shipyardPrewarehouse.counting.progress.columns.objectSpecs'),
       mono: true,
       render: (row) => countSummary(
-        row.drawing_registered,
-        row.drawing_unregistered,
-        row.drawing_total,
-      ),
-    },
-    {
-      key: 'manual_groups',
-      label: t('shipyardPrewarehouse.counting.progress.columns.manualGroups'),
-      mono: true,
-      render: (row) => countSummary(
-        row.manual_registered,
-        row.manual_unregistered,
-        row.manual_total,
+        row.bucket_registered,
+        row.bucket_unregistered,
+        row.bucket_total,
       ),
     },
     {

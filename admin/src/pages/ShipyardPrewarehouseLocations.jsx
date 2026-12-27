@@ -131,30 +131,37 @@ function itemNamesText(value) {
   return names.length > 0 ? names.join('、') : '—';
 }
 
-function palletNosText(object, t) {
-  const values = Array.isArray(object?.pallet_nos)
-    ? object.pallet_nos.filter((value) => value !== null
-      && value !== undefined
-      && String(value).trim() !== '')
-    : [];
-  if (values.length > 0) {
-    return Array.from(new Set(values.map(String))).join('、');
-  }
-  if (object?.pallet_no !== null
-    && object?.pallet_no !== undefined
-    && String(object.pallet_no).trim() !== '') {
-    return String(object.pallet_no);
-  }
-  return t('shipyardPrewarehouse.locations.noPalletNo');
+function objectLocations(object) {
+  return uniqueStrings(
+    (Array.isArray(object?.actual_storage_locations) ? object.actual_storage_locations : [])
+      .filter((value) => value !== null && value !== undefined && String(value).trim() !== ''),
+  );
+}
+
+function objectLocationsText(object, t) {
+  const locations = objectLocations(object);
+  return locations.length > 0
+    ? locations.join('、')
+    : t('shipyardPrewarehouse.locations.unrecordedLocation');
 }
 
 function objectIdentityText(object) {
-  const parts = [];
-  if (object?.drawing_no) parts.push(String(object.drawing_no));
-  if (object?.item_name && !parts.includes(String(object.item_name))) {
-    parts.push(String(object.item_name));
-  }
-  return parts.length > 0 ? parts.join(' / ') : '—';
+  const kinds = {
+    PALLET: [object?.pallet_no, object?.pallet_nos],
+    DRAWING: [object?.drawing_no, object?.drawing_nos],
+    MANUAL: [object?.item_name, object?.item_names],
+  };
+  const [primary, many] = kinds[String(object?.object_type || '').toUpperCase()] || [];
+  const manyValues = Array.isArray(many)
+    ? many.filter((value) => value !== null && value !== undefined && String(value).trim() !== '')
+    : [];
+  const values = uniqueStrings([
+    ...(primary === null || primary === undefined || String(primary).trim() === ''
+      ? []
+      : [primary]),
+    ...manyValues,
+  ]);
+  return values.length > 0 ? values.join('、') : '—';
 }
 
 function objectTypeText(object, t) {
@@ -168,14 +175,33 @@ function deliveryNotesText(object) {
   if (!Array.isArray(object?.delivery_note_nos) || object.delivery_note_nos.length === 0) {
     return '—';
   }
-  return object.delivery_note_nos.map(String).join('、');
+  return uniqueStrings(object.delivery_note_nos).join('、') || '—';
 }
 
-function purchaseOrderText(item) {
-  const poNo = textOrDash(item.po_no);
-  const poLine = textOrDash(item.po_line_no);
-  if (poNo === '—' && poLine === '—') return '—';
-  return `${poNo} / ${poLine}`;
+function materialSpecText(value, t) {
+  if (value === null || value === undefined || String(value).trim() === '') {
+    return t('shipyardPrewarehouse.locations.detail.emptySpec');
+  }
+  return String(value);
+}
+
+function specificationInfo(object, t) {
+  const specs = Array.isArray(object?.specifications)
+    ? object.specifications.filter((spec) => spec && typeof spec === 'object')
+    : [];
+  const declared = Number(object?.specification_count);
+  const count = Number.isSafeInteger(declared) && declared >= 0 ? declared : specs.length;
+  const names = uniqueStrings(specs.map((spec) => materialSpecText(spec?.material_spec, t)));
+  if (count === 0) return t('shipyardPrewarehouse.locations.detail.noSpecification');
+  const countText = t('shipyardPrewarehouse.locations.detail.specificationCount', { count });
+  return names.length > 0 ? `${countText} · ${names.join('、')}` : countText;
+}
+
+function entryModeText(mode, t) {
+  if (!mode) return '—';
+  return t(`shipyardPrewarehouse.locations.detail.entryModes.${mode}`, {
+    defaultValue: String(mode),
+  });
 }
 
 function DetailField({ label, value, mono = false }) {
@@ -190,12 +216,10 @@ function DetailField({ label, value, mono = false }) {
 function InStockDetailContent({ detail, t }) {
   const detailObject = detail?.object || null;
   if (!detailObject) return null;
-  const detailReceipt = detail?.receipt || null;
-  const detailSource = detail?.source || null;
   const detailSources = Array.isArray(detail?.sources) ? detail.sources : [];
   const detailItems = Array.isArray(detail?.items) ? detail.items : [];
-  const registration = detail?.registration || null;
-  const isDrawingCount = detailObject.source_kind === 'DRAWING_COUNT';
+  const specifications = Array.isArray(detail?.specifications) ? detail.specifications : [];
+  const objectType = String(detailObject.object_type || '').toUpperCase();
   const sourceRowLabel = (item) => [
     textOrDash(item.source_file_name),
     textOrDash(item.source_sheet_name),
@@ -216,34 +240,36 @@ function InStockDetailContent({ detail, t }) {
             label={t('shipyardPrewarehouse.locations.detail.fields.objectType')}
             value={objectTypeText(detailObject, t)}
           />
-          {detailObject.drawing_no && (
+          {objectType === 'PALLET' && (
             <DetailField
-              label={t('shipyardPrewarehouse.locations.detail.fields.drawingNo')}
-              value={textOrDash(detailObject.drawing_no)}
+              label={t('shipyardPrewarehouse.locations.detail.fields.palletNo')}
+              value={objectIdentityText(detailObject)}
               mono
             />
           )}
-          {detailObject.item_name && (
+          {objectType === 'DRAWING' && (
+            <DetailField
+              label={t('shipyardPrewarehouse.locations.detail.fields.drawingNo')}
+              value={objectIdentityText(detailObject)}
+              mono
+            />
+          )}
+          {objectType === 'MANUAL' && (
             <DetailField
               label={t('shipyardPrewarehouse.locations.detail.fields.itemName')}
-              value={textOrDash(detailObject.item_name)}
+              value={objectIdentityText(detailObject)}
+            />
+          )}
+          {!['PALLET', 'DRAWING', 'MANUAL'].includes(objectType) && (
+            <DetailField
+              label={t('shipyardPrewarehouse.locations.detail.fields.identity')}
+              value={objectIdentityText(detailObject)}
+              mono
             />
           )}
           <DetailField
-            label={t('shipyardPrewarehouse.locations.detail.fields.palletNo')}
-            value={palletNosText(detailObject, t)}
-            mono
-          />
-          <DetailField
-            label={t('shipyardPrewarehouse.locations.detail.fields.hasPallet')}
-            value={detailObject.has_pallet
-              ? t('shipyardPrewarehouse.locations.filters.hasPalletTrue')
-              : t('shipyardPrewarehouse.locations.filters.hasPalletFalse')}
-          />
-          <DetailField
             label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
-            value={detailObject.actual_storage_location
-              || t('shipyardPrewarehouse.locations.unrecordedLocation')}
+            value={objectLocationsText(detailObject, t)}
           />
           <DetailField
             label={t('shipyardPrewarehouse.locations.detail.fields.deliveryNotes')}
@@ -263,97 +289,146 @@ function InStockDetailContent({ detail, t }) {
             value={formatQuantity(detailObject.actual_quantity_total)}
             mono
           />
+          <DetailField
+            label={t('shipyardPrewarehouse.locations.detail.fields.receivedBy')}
+            value={textOrDash(detailObject.received_by)}
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.locations.detail.fields.receivedAt')}
+            value={formatDateTime(detailObject.received_at)}
+          />
         </div>
       </section>
 
-      {isDrawingCount ? (
-        <section className="prewarehouse-detail-section">
-          <h3>{t('shipyardPrewarehouse.locations.detail.registrationTitle')}</h3>
-          {registration ? (
-            <div className="prewarehouse-detail-grid">
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.actualQuantity')}
-                value={formatQuantity(registration.actual_quantity)}
-                mono
-              />
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
-                value={registration.actual_storage_location
-                  || t('shipyardPrewarehouse.locations.unrecordedLocation')}
-              />
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.recordedBy')}
-                value={textOrDash(registration.recorded_by)}
-              />
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.recordedAt')}
-                value={formatDateTime(registration.recorded_at)}
-              />
-            </div>
-          ) : (
-            <div className="prewarehouse-muted">
-              {t('shipyardPrewarehouse.locations.detail.registrationEmpty')}
-            </div>
-          )}
-          <PrewarehouseLabelPhotoViewer
-            key={`instock-photos:${detailObject.object_id}:${registration?.record_id || ''}`}
-            photos={registration?.label_photos}
-            contextKey={`instock:${detailObject.object_id}:${registration?.record_id || ''}`}
-          />
-        </section>
-      ) : (
-        <section className="prewarehouse-detail-section">
-          <h3>{t('shipyardPrewarehouse.locations.detail.receiptTitle')}</h3>
-          {detailReceipt ? (
-            <div className="prewarehouse-detail-grid">
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.receivedBy')}
-                value={textOrDash(detailReceipt.received_by)}
-              />
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.receivedAt')}
-                value={formatDateTime(detailReceipt.received_at)}
-              />
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
-                value={detailReceipt.actual_storage_location
-                  || t('shipyardPrewarehouse.locations.unrecordedLocation')}
-              />
-              <DetailField
-                label={t('shipyardPrewarehouse.locations.detail.fields.note')}
-                value={textOrDash(detailReceipt.note)}
-              />
-            </div>
-          ) : (
-            <div className="prewarehouse-muted">
-              {t('shipyardPrewarehouse.locations.detail.receiptEmpty')}
-            </div>
-          )}
-        </section>
-      )}
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-instock-specifications"
+      >
+        <h3>
+          {t('shipyardPrewarehouse.locations.detail.specificationsTitle', {
+            count: specifications.length,
+          })}
+        </h3>
+        {specifications.length === 0 ? (
+          <div className="prewarehouse-muted">
+            {t('shipyardPrewarehouse.locations.detail.specificationsEmpty')}
+          </div>
+        ) : specifications.map((specification, index) => {
+          const receipts = Array.isArray(specification?.receipts)
+            ? specification.receipts
+            : [];
+          const specKey = `${detailObject.object_id}:${specification?.material_spec ?? '__empty__'}:${index}`;
+          return (
+            <article
+              key={specKey}
+              className="prewarehouse-counting-object prewarehouse-instock-spec"
+              data-testid="prewarehouse-instock-specification"
+            >
+              <div className="prewarehouse-counting-object-head">
+                <div className="prewarehouse-counting-object-title">
+                  <span className="prewarehouse-counting-object-kind">
+                    {t('shipyardPrewarehouse.locations.detail.specificationLabel')}
+                  </span>
+                  <strong>{materialSpecText(specification?.material_spec, t)}</strong>
+                </div>
+              </div>
+              <div className="prewarehouse-detail-grid prewarehouse-instock-spec-summary">
+                <DetailField
+                  label={t('shipyardPrewarehouse.locations.detail.fields.actualQuantity')}
+                  value={formatQuantity(specification?.actual_quantity)}
+                  mono
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.locations.detail.fields.outboundQuantity')}
+                  value={formatQuantity(specification?.outbound_quantity)}
+                  mono
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.locations.detail.fields.remainingQuantity')}
+                  value={formatQuantity(specification?.remaining_quantity)}
+                  mono
+                />
+              </div>
+              {receipts.length === 0 ? (
+                <div className="prewarehouse-muted">
+                  {t('shipyardPrewarehouse.locations.detail.receiptsEmpty')}
+                </div>
+              ) : receipts.map((receipt, receiptIndex) => {
+                const receiptId = receipt?.receipt_id || '';
+                const photoKey = `instock-receipt-photos:${specKey}:${receiptId || receiptIndex}`;
+                return (
+                  <div
+                    key={receiptId || `receipt:${receiptIndex}`}
+                    className="prewarehouse-instock-receipt"
+                    data-testid="prewarehouse-instock-receipt"
+                  >
+                    <div className="prewarehouse-instock-receipt-head">
+                      <strong>
+                        {t('shipyardPrewarehouse.locations.detail.receiptHeading', {
+                          index: receiptIndex + 1,
+                        })}
+                      </strong>
+                      <span className="mono">{textOrDash(receiptId)}</span>
+                    </div>
+                    <div className="prewarehouse-detail-grid prewarehouse-instock-receipt-grid">
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.eventId')}
+                        value={textOrDash(receipt?.event_id)}
+                        mono
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.entryMode')}
+                        value={entryModeText(receipt?.entry_mode, t)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.deliveryNoteNo')}
+                        value={textOrDash(receipt?.delivery_note_no)}
+                        mono
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
+                        value={textOrDash(receipt?.actual_storage_location)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.actualQuantity')}
+                        value={formatQuantity(receipt?.actual_quantity)}
+                        mono
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.reportedQuantity')}
+                        value={formatQuantity(receipt?.reported_quantity)}
+                        mono
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.recordedBy')}
+                        value={textOrDash(receipt?.recorded_by)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.recordedAt')}
+                        value={formatDateTime(receipt?.recorded_at)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.locations.detail.fields.sourceSnapshotCount')}
+                        value={textOrDash(receipt?.source_snapshot_count)}
+                        mono
+                      />
+                    </div>
+                    <PrewarehouseLabelPhotoViewer
+                      key={photoKey}
+                      photos={receipt?.label_photos}
+                      contextKey={photoKey}
+                    />
+                  </div>
+                );
+              })}
+            </article>
+          );
+        })}
+      </section>
 
       <section className="prewarehouse-detail-section">
         <h3>{t('shipyardPrewarehouse.locations.detail.sourceTitle')}</h3>
-        {detailSource ? (
-          <div className="prewarehouse-detail-grid">
-            <DetailField
-              label={t('shipyardPrewarehouse.locations.detail.fields.sourceFileName')}
-              value={textOrDash(detailSource.source_file_name)}
-            />
-            <DetailField
-              label={t('shipyardPrewarehouse.locations.detail.fields.sourceSheet')}
-              value={textOrDash(detailSource.source_sheet_name)}
-            />
-            <DetailField
-              label={t('shipyardPrewarehouse.locations.detail.fields.importedBy')}
-              value={textOrDash(detailSource.imported_by)}
-            />
-            <DetailField
-              label={t('shipyardPrewarehouse.locations.detail.fields.importedAt')}
-              value={formatDateTime(detailSource.imported_at)}
-            />
-          </div>
-        ) : detailSources.length > 0 ? (
+        {detailSources.length > 0 ? (
           <div
             className="prewarehouse-instock-source-list"
             data-testid="prewarehouse-instock-source-list"
@@ -366,6 +441,9 @@ function InStockDetailContent({ detail, t }) {
                 <span>{textOrDash(source?.source_file_name)}</span>
                 <span className="prewarehouse-instock-source-sheet">
                   {textOrDash(source?.source_sheet_name)}
+                </span>
+                <span className="prewarehouse-instock-source-sheet mono">
+                  {textOrDash(source?.import_id)}
                 </span>
               </div>
             ))}
@@ -383,18 +461,18 @@ function InStockDetailContent({ detail, t }) {
           <div className="prewarehouse-muted">
             {t('shipyardPrewarehouse.locations.detail.itemsEmpty')}
           </div>
-        ) : isDrawingCount ? (
+        ) : (
           <div className="shipyard-table-wrap">
             <table
-              className="prewarehouse-instock-items-table prewarehouse-instock-count-items-table"
+              className="prewarehouse-instock-items-table prewarehouse-instock-source-table"
               data-testid="prewarehouse-instock-count-items-table"
             >
               <thead>
                 <tr>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.drawingNo')}</th>
                   <th>{t('shipyardPrewarehouse.locations.detail.columns.itemName')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.palletNo')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.palletDescription')}</th>
+                  <th>{t('shipyardPrewarehouse.locations.detail.columns.drawingNo')}</th>
+                  <th>{t('shipyardPrewarehouse.locations.detail.columns.materialSpec')}</th>
+                  <th>{t('shipyardPrewarehouse.locations.detail.columns.originalDescription')}</th>
                   <th>{t('shipyardPrewarehouse.locations.detail.columns.unit')}</th>
                   <th className="prewarehouse-num">
                     {t('shipyardPrewarehouse.locations.detail.columns.listedQuantity')}
@@ -404,11 +482,14 @@ function InStockDetailContent({ detail, t }) {
                 </tr>
               </thead>
               <tbody>
-                {detailItems.map((item) => (
-                  <tr key={`${item.line_kind || 'line'}:${item.line_id || item.snapshot_id}`}>
-                    <td className="mono">{textOrDash(item.drawing_no)}</td>
+                {detailItems.map((item, index) => (
+                  <tr
+                    key={`${item.line_kind || 'line'}:${item.line_id || item.snapshot_id || index}`}
+                    data-testid="prewarehouse-instock-source-row"
+                  >
                     <td>{textOrDash(item.item_name)}</td>
-                    <td className="mono">{textOrDash(item.pallet_no)}</td>
+                    <td className="mono">{textOrDash(item.drawing_no)}</td>
+                    <td>{materialSpecText(item.material_spec, t)}</td>
                     <td>{textOrDash(item.pallet_description)}</td>
                     <td>{textOrDash(item.unit)}</td>
                     <td className="mono prewarehouse-num">
@@ -416,48 +497,6 @@ function InStockDetailContent({ detail, t }) {
                     </td>
                     <td className="mono">{textOrDash(item.delivery_note_no)}</td>
                     <td>{sourceRowLabel(item)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="shipyard-table-wrap">
-            <table
-              className="prewarehouse-instock-items-table"
-              data-testid="prewarehouse-instock-items-table"
-            >
-              <thead>
-                <tr>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.drawingNo')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.itemName')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.unit')}</th>
-                  <th className="prewarehouse-num">
-                    {t('shipyardPrewarehouse.locations.detail.columns.actualQuantity')}
-                  </th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.deliveryNote')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.po')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.changeOrder')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.supplier')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.receiptDate')}</th>
-                  <th>{t('shipyardPrewarehouse.locations.detail.columns.remark')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detailItems.map((item) => (
-                  <tr key={item.item_id || item.line_id}>
-                    <td className="mono">{textOrDash(item.drawing_no)}</td>
-                    <td>{textOrDash(item.item_name)}</td>
-                    <td>{textOrDash(item.unit)}</td>
-                    <td className="mono prewarehouse-num">
-                      {formatQuantity(item.actual_quantity)}
-                    </td>
-                    <td>{textOrDash(item.delivery_note_no)}</td>
-                    <td>{purchaseOrderText(item)}</td>
-                    <td>{textOrDash(item.change_order_no)}</td>
-                    <td>{textOrDash(item.supplier)}</td>
-                    <td>{textOrDash(item.receipt_date)}</td>
-                    <td className="prewarehouse-instock-remark">{textOrDash(item.remark)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -650,17 +689,13 @@ function InStockContent({ warehouseId }) {
             for (const importId of Array.isArray(object.import_ids) ? object.import_ids : []) {
               if (importId) objectImportIds.add(String(importId));
             }
-            if (object.import_id) objectImportIds.add(String(object.import_id));
             for (const importId of sourceById.keys()) objectImportIds.add(importId);
             for (const importId of objectImportIds) {
               if (byImportId.has(importId)) continue;
               const source = sourceById.get(importId);
-              const fallbackName = object.import_id === importId
-                ? object.source_file_name
-                : null;
               byImportId.set(importId, {
                 importId,
-                sourceFileName: source?.source_file_name || fallbackName || importId,
+                sourceFileName: source?.source_file_name || importId,
               });
             }
           }
@@ -833,6 +868,11 @@ function InStockContent({ warehouseId }) {
 
   const columns = [
     {
+      key: 'object_type',
+      label: t('shipyardPrewarehouse.locations.list.columns.objectType'),
+      render: (row) => objectTypeText(row, t),
+    },
+    {
       key: 'ship_no',
       label: t('shipyardPrewarehouse.locations.list.columns.shipNo'),
       render: (row) => (
@@ -859,20 +899,22 @@ function InStockContent({ warehouseId }) {
       ),
     },
     {
-      key: 'pallet_nos',
-      label: t('shipyardPrewarehouse.locations.list.columns.palletNo'),
-      mono: true,
-      render: (row) => (
-        <span className="prewarehouse-instock-pallet-nos">{palletNosText(row, t)}</span>
-      ),
-    },
-    {
       key: 'actual_storage_location',
       label: t('shipyardPrewarehouse.locations.list.columns.actualLocation'),
+      render: (row) => {
+        const missing = objectLocations(row).length === 0;
+        return (
+          <span className={missing ? 'prewarehouse-muted' : ''}>
+            {objectLocationsText(row, t)}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'specifications',
+      label: t('shipyardPrewarehouse.locations.list.columns.specifications'),
       render: (row) => (
-        <span className={row.actual_storage_location ? '' : 'prewarehouse-muted'}>
-          {row.actual_storage_location || t('shipyardPrewarehouse.locations.unrecordedLocation')}
-        </span>
+        <span className="prewarehouse-instock-item-names">{specificationInfo(row, t)}</span>
       ),
     },
     {
@@ -892,6 +934,24 @@ function InStockContent({ warehouseId }) {
       label: t('shipyardPrewarehouse.locations.list.columns.actualTotal'),
       mono: true,
       render: (row) => formatQuantity(row.actual_quantity_total),
+    },
+    {
+      key: 'delivery_note_nos',
+      label: t('shipyardPrewarehouse.locations.list.columns.deliveryNotes'),
+      mono: true,
+      render: (row) => deliveryNotesText(row),
+    },
+    {
+      key: 'received_by_at',
+      label: t('shipyardPrewarehouse.locations.list.columns.receivedByAt'),
+      render: (row) => (
+        <span className="prewarehouse-instock-received">
+          <span>{textOrDash(row.received_by)}</span>
+          <span className="prewarehouse-instock-source-sheet">
+            {formatDateTime(row.received_at)}
+          </span>
+        </span>
+      ),
     },
   ];
 
