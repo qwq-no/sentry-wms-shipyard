@@ -1,0 +1,28 @@
+[WXML tag balance + event bindings]
+PASS miniprogram/pages/home/index.wxml
+PASS miniprogram/pages/login/index.wxml
+PASS miniprogram/pages/prewarehouse-count/index.wxml
+PASS miniprogram/pages/prewarehouse-stock/index.wxml
+PASS binding onRetryPermission
+PASS binding backToHome
+PASS binding onRetryOpen
+PASS binding onRefreshFromOpenError
+PASS binding onRetryList
+PASS binding onDeliveryNoteTap
+PASS binding onBackToList
+PASS binding onCloseSession
+PASS binding onRetrySession
+PASS binding onTakeLabelPhoto
+PASS binding onRetryUploadPhoto
+PASS binding onCandidateTap
+PASS binding onManualLookupInput
+PASS binding onManualLookupConfirm
+PASS binding onReportedQuantityInput
+PASS binding onResetFullAllocation
+PASS binding onBucketToggle
+PASS binding onBucketQuantityInput
+PASS binding onBucketLocationInput
+PASS binding submitRegistration
+PASS binding onCancelSelection
+PASS binding onManualTargetTap
+WXML files=4 bindings=22 failed=0

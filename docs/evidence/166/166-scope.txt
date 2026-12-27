@@ -1,0 +1,15 @@
+M166 scope evidence
+head=f1234e8a2b1470eac72e42ff894603251adf2810
+branch=wang
+expected paths:
+  miniprogram/pages/prewarehouse-count/index.wxml
+  miniprogram/tests/prewarehouse-count-template.test.js
+  docs/evidence/166/**
+  docs/协作/开发/reports/166-M-closed-workbench-readonly-history.md (ignored report)
+changed tracked files:
+miniprogram/pages/prewarehouse-count/index.wxml
+miniprogram/tests/prewarehouse-count-template.test.js
+status:
+M  miniprogram/pages/prewarehouse-count/index.wxml
+A  miniprogram/tests/prewarehouse-count-template.test.js
+?? docs/evidence/166/

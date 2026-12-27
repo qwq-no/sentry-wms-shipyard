@@ -1,0 +1,5 @@
+M166 WeChat DevTools observation
+date=2026-12-27
+mcp automation_runtime_info: success=true, currentPage.path=pages/login/index
+mcp compile_wxml pages/prewarehouse-count/index.wxml: success=true, name=$gwx, codeLength=154270
+scope: read-only connection/compile observation only; no E2E, no real device, no business request

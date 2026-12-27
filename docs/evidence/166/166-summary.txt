@@ -1,0 +1,27 @@
+M166 小程序关闭后仍显示已登记记录证据摘要
+日期：2026-12-27
+起点：f1234e8a2b1470eac72e42ff894603251adf2810（M165 代码 0af4f64 + 证据 f1234e8）
+工位：小程序 M166；只改 miniprogram/pages/prewarehouse-count/index.wxml、相关小程序测试、docs/evidence/166/**；报告在 ignored 的 docs/协作/开发/reports/166-M-closed-workbench-readonly-history.md
+
+一、修复
+1. 将“已登记记录（只读）”、空态、registrations 事件卡、每条 allocation 的对象/规格/实收/实际库位与照片名整块移出 countSession.is_open 编辑块，仍在详情外层 else 内。
+2. 未改 JS、registrations 数据、关单清草稿、权限、请求或任何后端口径；没有新增改数/撤销/重开入口。
+3. 编辑入口（关单、拍照、识别候选、手工人目录/查找、桶勾选/数量/库位、提交、取消、照片重试）仍留在 OPEN-only 条件内。
+
+二、新增模板结构回归测试（tests/prewarehouse-count-template.test.js）
+1. 测试自行解析 WXML 元素树，不靠字符串范围或 data 字段单查；逐节点按 wx:if/wx:elif/wx:else 和 wx:for 作用域求值渲染结果。
+2. OPEN 与 CLOSED 各使用两条 registrations（2+1 条 allocations）的数据：两种状态都能渲染“已登记记录（只读）”、事件卡和 3 条 allocation 行；并断言标题/allocation 行不是 countSession.is_open 编辑块的节点。
+3. CLOSED 下可见事件动作只有两个只读 onBackToList；OPEN 下可见关单、拍照和手工入口；模板 14 个编辑事件动作全部被断言处于仅为 OPEN 的条件范围。
+4. 旧模板咬合验证：把 HEAD 的旧 WXML 交给同一测试临时运行，测试失败于“CLOSED with records renders the registry title”（expected 1, actual 0）；修复后通过。见 166-old-template-bite.log。
+
+三、最终验证（工作树）
+- node --test tests：106/106 通过，0 失败，0 取消，0 跳过，退出码 0；基线 104，新增 2 条模板结构测试；见 166-unit.log。
+- node --check：24 个 miniprogram JS 全部通过，failed=0；见 166-node-check.txt。
+- JSON.parse：10 个通过，failed=0；见 166-json-check.txt。
+- WXML 标签闭平衡：4 个页面通过；清点页 22 个 bind/catch 均能解析页面方法，failed=0；见 166-wxml-check.txt。
+- 微信开发者工具 MCP 可达：currentPage 为 pages/login/index；compile_wxml 对清点页返回 success=true、name=$gwx；仅只读观察/编译，不跑 E2E 或真机。见 166-devtools.txt。
+
+四、范围与边界
+- 代码只改清点页 index.wxml，并新增模板测试；未改页面 JS、样式、后端、迁移、在库页、首页、登录页、管理端、种子、依赖、STATUS、台账、任务书。
+- 未请求真实 API、未写业务库、未重启服务、未推送。
+- 按任务书不运行 E2E/真机、不生成截图，不宣称 E2E 通过。
