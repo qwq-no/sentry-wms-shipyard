@@ -13,6 +13,7 @@ from pathlib import Path
 
 import psycopg2
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
 from models import database
@@ -22,6 +23,10 @@ from services.shipyard.errors import (
 )
 from services.shipyard.prewarehouse_outbound_service import (
     confirm_prewarehouse_outbound_line,
+)
+from services.shipyard.prewarehouse_in_stock_service import (
+    _load_objects,
+    _object_id,
 )
 from tests.shipyard import test_prewarehouse_drawing_counting as drawing
 from tests.shipyard.helpers import BROKEN_PNG_BYTES, PNG_BYTES
@@ -1752,15 +1757,22 @@ def test_three_in_stock_reads_actual_out_remaining_status_reconcile(client, auth
             assert spec["outbound_quantity"] == "0"
             assert spec["remaining_quantity"] == spec["actual_quantity"]
             assert spec["stock_status"] == "IN_STOCK"
-    baseline_locations = client.get(
+    baseline_locations_response = client.get(
         IN_STOCK_LOCATIONS_URL,
         query_string={"warehouse_id": 1},
         headers=auth_headers,
-    ).get_json()
+    )
+    assert baseline_locations_response.status_code == 200
+    baseline_locations = baseline_locations_response.get_json()
+    location_keys = {
+        "actual_storage_location",
+        "object_count",
+        "item_count",
+        "actual_quantity_total",
+    }
+    assert baseline_locations["locations"]
     for location in baseline_locations["locations"]:
-        assert location["outbound_quantity_total"] == "0"
-        assert location["remaining_quantity_total"] == location["actual_quantity_total"]
-        assert location["stock_status"] == "IN_STOCK"
+        assert set(location) == location_keys
 
     p1 = _object_by_type(baseline, "PALLET", pallet_no="P-1")
     spec_order = _create_ok(
@@ -1791,18 +1803,15 @@ def test_three_in_stock_reads_actual_out_remaining_status_reconcile(client, auth
     assert _spec(mid_p1, "规格乙")["outbound_quantity"] == "0"
     assert mid_p1["remaining_quantity_total"] == "8.0000"
     assert mid_p1["stock_status"] == "PARTIAL_OUT"
-    mid_locations = client.get(
+    mid_locations_response = client.get(
         IN_STOCK_LOCATIONS_URL,
         query_string={"warehouse_id": 1},
         headers=auth_headers,
-    ).get_json()["locations"]
-    mid_by_location = {item["actual_storage_location"]: item for item in mid_locations}
-    assert mid_by_location["LOC-A"]["actual_quantity_total"] == "5.0000"
-    assert mid_by_location["LOC-A"]["outbound_quantity_total"] == "3.0000"
-    assert mid_by_location["LOC-A"]["remaining_quantity_total"] == "2.0000"
-    assert mid_by_location["LOC-A"]["stock_status"] == "PARTIAL_OUT"
-    assert mid_by_location["LOC-D"]["outbound_quantity_total"] == "0"
-    assert mid_by_location["LOC-D"]["remaining_quantity_total"] == "3.0000"
+    )
+    assert mid_locations_response.status_code == 200
+    # Outbound allocations are object×spec only. They cannot change or
+    # fabricate a location's received summary, and never add location balances.
+    assert mid_locations_response.get_json() == baseline_locations
 
     photo2 = _upload_ok(client, auth_headers, soid, name="finish-spec.png")
     complete_spec = _confirm_ok(
@@ -1906,43 +1915,17 @@ def test_three_in_stock_reads_actual_out_remaining_status_reconcile(client, auth
         headers=auth_headers,
     )
     assert locations_response.status_code == 200
-    locations = locations_response.get_json()["locations"]
-    by_location = {item["actual_storage_location"]: item for item in locations}
-    assert total_actual == sum(
-        (Decimal(item["actual_quantity_total"]) for item in locations), Decimal("0")
-    )
-    assert total_outbound == sum(
-        (Decimal(item["outbound_quantity_total"]) for item in locations), Decimal("0")
-    )
-    assert total_remaining == sum(
-        (Decimal(item["remaining_quantity_total"]) for item in locations), Decimal("0")
-    )
+    location_payload = locations_response.get_json()
+    assert location_payload == baseline_locations
+    locations = location_payload["locations"]
     assert (total_actual, total_outbound, total_remaining) == (
         Decimal("24.0000"),
         Decimal("11.0000"),
         Decimal("13.0000"),
     )
-    assert by_location["LOC-A"]["outbound_quantity_total"] == "5.0000"
-    assert by_location["LOC-A"]["remaining_quantity_total"] == "0.0000"
-    assert by_location["LOC-A"]["stock_status"] == "OUTBOUND"
-    assert by_location["LOC-D"]["outbound_quantity_total"] == "3.0000"
-    assert by_location["LOC-D"]["remaining_quantity_total"] == "0.0000"
-    assert by_location["LOC-B"]["outbound_quantity_total"] == "3.0000"
-    assert by_location["LOC-B"]["remaining_quantity_total"] == "0.0000"
-    assert by_location["LOC-C"]["outbound_quantity_total"] == "0"
-    assert by_location["LOC-C"]["remaining_quantity_total"] == "7.0000"
-    assert by_location["LOC-E"]["remaining_quantity_total"] == "4.0000"
-    assert by_location["LOC-F"]["remaining_quantity_total"] == "2.0000"
     for entry in locations:
-        assert Decimal(entry["actual_quantity_total"]) == (
-            Decimal(entry["outbound_quantity_total"])
-            + Decimal(entry["remaining_quantity_total"])
-        )
-        assert entry["stock_status"] == (
-            "OUTBOUND"
-            if Decimal(entry["remaining_quantity_total"]) == 0
-            else ("PARTIAL_OUT" if Decimal(entry["outbound_quantity_total"]) > 0 else "IN_STOCK")
-        )
+        assert set(entry) == location_keys
+        assert Decimal(entry["actual_quantity_total"]) >= 0
 
     assert drawing._sql_one(
         "SELECT COALESCE(SUM(actual_quantity), 0) FROM shipyard_prewarehouse_drawing_count_receipts"
@@ -2456,3 +2439,336 @@ def test_whole_pallet_aggregates_above_numeric_18_4_do_not_overflow(client, auth
     assert {
         spec["outbound_quantity"] for spec in big_b["specifications"]
     } == {"60000000000000.0000"}
+
+
+def test_in_stock_out_above_actual_is_explicit_error_on_all_three_reads(
+    client, auth_headers
+):
+    _seed_standard_stock(client, auth_headers)
+    p1 = _object_by_type(_objects(client, auth_headers), "PALLET", pallet_no="P-1")
+    order = _create_ok(
+        client,
+        auth_headers,
+        lines=[_line(pallet_no=None, material_spec="规格甲", requested_quantity="3")],
+    )
+    photo = _upload_ok(client, auth_headers, order["order_id"])
+    _confirm_ok(
+        client,
+        auth_headers,
+        order["order_id"],
+        order["lines"][0]["line_id"],
+        photos=[photo["photo_id"]],
+        mode="SPEC",
+        allocations=[
+            {"object_id": p1["object_id"], "material_spec": "规格甲", "quantity": "3"}
+        ],
+    )
+    drawing._sql_exec(
+        """
+        UPDATE shipyard_prewarehouse_outbound_allocations
+           SET quantity = 9
+         WHERE order_id = %s::uuid
+        """,
+        (order["order_id"],),
+    )
+    responses = {
+        "list": client.get(
+            IN_STOCK_URL,
+            query_string={"warehouse_id": 1, "q": "P-1"},
+            headers=auth_headers,
+        ),
+        "detail": client.get(
+            f"{IN_STOCK_URL}/{p1['object_id']}", headers=auth_headers
+        ),
+        "locations": client.get(
+            IN_STOCK_LOCATIONS_URL,
+            query_string={"warehouse_id": 1},
+            headers=auth_headers,
+        ),
+    }
+    for entry, response in responses.items():
+        assert response.status_code == 500, (entry, response.get_json())
+        body = response.get_json()
+        assert body["error"] == "prewarehouse_in_stock_inconsistent"
+        assert body["message"].startswith("前置仓在库数据不一致")
+        assert "规格甲" in body["message"]
+        assert "实收 8" in body["message"]
+        assert "已出 9" in body["message"]
+
+
+def test_in_stock_allocation_without_receipt_spec_is_not_ignored(
+    client, auth_headers
+):
+    _seed_standard_stock(client, auth_headers)
+    p1 = _object_by_type(_objects(client, auth_headers), "PALLET", pallet_no="P-1")
+    order = _create_ok(
+        client,
+        auth_headers,
+        lines=[_line(pallet_no=None, material_spec="规格甲", requested_quantity="1")],
+    )
+    photo = _upload_ok(client, auth_headers, order["order_id"])
+    _confirm_ok(
+        client,
+        auth_headers,
+        order["order_id"],
+        order["lines"][0]["line_id"],
+        photos=[photo["photo_id"]],
+        mode="SPEC",
+        allocations=[
+            {"object_id": p1["object_id"], "material_spec": "规格甲", "quantity": "1"}
+        ],
+    )
+    drawing._sql_exec(
+        """
+        UPDATE shipyard_prewarehouse_outbound_allocations
+           SET material_spec = '并不存在的规格'
+         WHERE order_id = %s::uuid
+        """,
+        (order["order_id"],),
+    )
+    for response in (
+        client.get(
+            IN_STOCK_URL,
+            query_string={"warehouse_id": 1, "q": "P-1"},
+            headers=auth_headers,
+        ),
+        client.get(f"{IN_STOCK_URL}/{p1['object_id']}", headers=auth_headers),
+        client.get(
+            IN_STOCK_LOCATIONS_URL,
+            query_string={"warehouse_id": 1},
+            headers=auth_headers,
+        ),
+    ):
+        assert response.status_code == 500, response.get_json()
+        body = response.get_json()
+        assert body["error"] == "prewarehouse_in_stock_inconsistent"
+        assert "并不存在的规格" in body["message"]
+
+
+def test_receipt_and_allocation_are_read_from_one_snapshot():
+    token = uuid.uuid4().hex[:8]
+    ship = f"H-SNAP-{token}"
+    pallet = f"P-SNAP-{token}"
+    spec = f"快照规格-{token}"
+    note = f"DN-B170-SNAP-{token}"
+    ids: dict[str, str | None] = {
+        "session_id": None,
+        "event_id": None,
+        "receipt_id": None,
+        "order_id": None,
+        "line_id": None,
+        "record_id": None,
+        "allocation_id": None,
+    }
+    connection = psycopg2.connect(os.environ["DATABASE_URL"])
+    connection.autocommit = True
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_drawing_count_sessions
+                (warehouse_id, delivery_note_no, status, opened_by)
+            VALUES (1, %s, 'OPEN', 'admin')
+            RETURNING session_id
+            """,
+            (note,),
+        )
+        ids["session_id"] = str(cursor.fetchone()[0])
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_drawing_count_events
+                (warehouse_id, session_id, entry_mode, reported_quantity,
+                 ship_no, pallet_no, recorded_by)
+            VALUES (1, %s::uuid, 'PALLET', 20, %s, %s, 'admin')
+            RETURNING event_id
+            """,
+            (ids["session_id"], ship, pallet),
+        )
+        ids["event_id"] = str(cursor.fetchone()[0])
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_drawing_count_receipts
+                (event_id, session_id, target_kind, ship_no, pallet_no,
+                 material_spec, actual_quantity, actual_storage_location)
+            VALUES (%s::uuid, %s::uuid, 'PALLET', %s, %s, %s, 10, 'LOC-SNAPSHOT')
+            RETURNING receipt_id
+            """,
+            (
+                ids["event_id"],
+                ids["session_id"],
+                ship,
+                pallet,
+                spec,
+            ),
+        )
+        ids["receipt_id"] = str(cursor.fetchone()[0])
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_outbound_orders
+                (warehouse_id, status, created_by)
+            VALUES (1, 'PARTIAL', 'admin')
+            RETURNING order_id
+            """
+        )
+        ids["order_id"] = str(cursor.fetchone()[0])
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_outbound_order_lines
+                (order_id, warehouse_id, line_no, ship_no, pallet_no,
+                 material_spec, requested_quantity, fulfilled_quantity, status)
+            VALUES (%s::uuid, 1, 1, %s, NULL, %s, 20, 6, 'PARTIAL')
+            RETURNING line_id
+            """,
+            (ids["order_id"], ship, spec),
+        )
+        ids["line_id"] = str(cursor.fetchone()[0])
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_outbound_confirmations
+                (order_id, line_id, warehouse_id, client_request_id,
+                 request_fingerprint, mode, created_by)
+            VALUES (%s::uuid, %s::uuid, 1, %s, %s, 'SPEC', 'admin')
+            RETURNING record_id
+            """,
+            (
+                ids["order_id"],
+                ids["line_id"],
+                f"B170-snapshot-{token}",
+                "b" * 64,
+            ),
+        )
+        ids["record_id"] = str(cursor.fetchone()[0])
+        cursor.execute(
+            """
+            INSERT INTO shipyard_prewarehouse_outbound_allocations
+                (record_id, order_id, line_id, warehouse_id, object_type,
+                 ship_no, pallet_no, material_spec, quantity)
+            VALUES (%s::uuid, %s::uuid, %s::uuid, 1, 'PALLET',
+                    %s, %s, %s, 6)
+            RETURNING allocation_id
+            """,
+            (
+                ids["record_id"],
+                ids["order_id"],
+                ids["line_id"],
+                ship,
+                pallet,
+                spec,
+            ),
+        )
+        ids["allocation_id"] = str(cursor.fetchone()[0])
+    finally:
+        cursor.close()
+        connection.close()
+
+    object_id = _object_id(
+        warehouse_id=1,
+        target_kind="PALLET",
+        ship_no=ship,
+        pallet_no=pallet,
+        drawing_no=None,
+        item_name=None,
+        delivery_note_no=None,
+    )
+
+    def _read_bucket():
+        db = sessionmaker(bind=database.engine, expire_on_commit=False)()
+        try:
+            objects = _load_objects(db, warehouse_id=1)
+        finally:
+            db.close()
+        obj = next(item for item in objects if item["object_id"] == object_id)
+        bucket = next(item for item in obj["specifications"] if item["material_spec"] == spec)
+        return tuple(
+            Decimal(bucket[key])
+            for key in ("actual_quantity", "outbound_quantity", "remaining_quantity")
+        )
+
+    def _commit_next_receipt_and_allocation():
+        writer = psycopg2.connect(os.environ["DATABASE_URL"])
+        try:
+            with writer.cursor() as writer_cursor:
+                writer_cursor.execute(
+                    "UPDATE shipyard_prewarehouse_drawing_count_receipts SET actual_quantity = 15 WHERE receipt_id = %s::uuid",
+                    (ids["receipt_id"],),
+                )
+                writer_cursor.execute(
+                    "UPDATE shipyard_prewarehouse_outbound_allocations SET quantity = 11 WHERE allocation_id = %s::uuid",
+                    (ids["allocation_id"],),
+                )
+            writer.commit()
+        except Exception:
+            writer.rollback()
+            raise
+        finally:
+            writer.close()
+
+    injected_between_reads: list[str] = []
+
+    def _inject_between_legacy_receipt_and_allocation_selects(
+        _conn, _cursor, statement, _parameters, _context, _executemany
+    ):
+        # The old reader did two SELECTs. Pause after the first and commit a
+        # new receipt plus its matching allocation from another connection.
+        # The fixed reader has one statement that includes both tables, so
+        # there is no window to inject a commit into its snapshot.
+        if (
+            "SELECT r.receipt_id, r.event_id" in statement
+            and "shipyard_prewarehouse_outbound_allocations" not in statement
+        ):
+            injected_between_reads.append(statement)
+            _commit_next_receipt_and_allocation()
+
+    try:
+        event.listen(
+            database.engine,
+            "after_cursor_execute",
+            _inject_between_legacy_receipt_and_allocation_selects,
+        )
+        try:
+            first = _read_bucket()
+        finally:
+            event.remove(
+                database.engine,
+                "after_cursor_execute",
+                _inject_between_legacy_receipt_and_allocation_selects,
+            )
+        assert injected_between_reads == []
+        assert first == (Decimal("10"), Decimal("6"), Decimal("4"))
+        _commit_next_receipt_and_allocation()
+        assert _read_bucket() == (Decimal("15"), Decimal("11"), Decimal("4"))
+    finally:
+        cleanup = psycopg2.connect(os.environ["DATABASE_URL"])
+        cleanup.autocommit = True
+        try:
+            with cleanup.cursor() as cleanup_cursor:
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_outbound_allocations WHERE allocation_id = %s::uuid",
+                    (ids["allocation_id"],),
+                )
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_outbound_confirmations WHERE record_id = %s::uuid",
+                    (ids["record_id"],),
+                )
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_outbound_order_lines WHERE line_id = %s::uuid",
+                    (ids["line_id"],),
+                )
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_outbound_orders WHERE order_id = %s::uuid",
+                    (ids["order_id"],),
+                )
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_drawing_count_receipts WHERE receipt_id = %s::uuid",
+                    (ids["receipt_id"],),
+                )
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_drawing_count_events WHERE event_id = %s::uuid",
+                    (ids["event_id"],),
+                )
+                cleanup_cursor.execute(
+                    "DELETE FROM shipyard_prewarehouse_drawing_count_sessions WHERE session_id = %s::uuid",
+                    (ids["session_id"],),
+                )
+        finally:
+            cleanup.close()

@@ -19,9 +19,17 @@ from sqlalchemy import text
 from services.shipyard.prewarehouse_drawing_label_photo_service import (
     list_prewarehouse_drawing_label_photos_for_events,
 )
+from services.shipyard.errors import ShipyardServiceError
 
 
 _OBJECT_ID_RE = re.compile(r"^(pallet|drawing|manual):(\d+):([0-9a-f]{32})$")
+
+
+class PreWarehouseInStockInconsistentError(ShipyardServiceError):
+    """Stored outbound allocations exceed the received object×spec stock."""
+
+    code = "prewarehouse_in_stock_inconsistent"
+    status_code = 500
 
 
 def _decimal_text(value: Any) -> str | None:
@@ -46,6 +54,23 @@ def _stock_status(*, outbound: Decimal, remaining: Decimal) -> str:
     if outbound > 0:
         return "PARTIAL_OUT"
     return "IN_STOCK"
+
+
+def _ensure_stock_reconciles(
+    *,
+    object_id: str,
+    material_spec: str | None,
+    actual: Decimal,
+    outbound: Decimal,
+) -> None:
+    if outbound <= actual:
+        return
+    raise PreWarehouseInStockInconsistentError(
+        "前置仓在库数据不一致："
+        f"对象 {object_id} 规格 {material_spec!r} "
+        f"实收 {_decimal_text(actual)}，已出 {_decimal_text(outbound)}，"
+        "已出超过实收"
+    )
 
 
 def _iso(value: Any) -> str | None:
@@ -110,33 +135,59 @@ def parse_prewarehouse_in_stock_object_id(object_id: str) -> tuple[str, int] | N
     return match.group(1), int(match.group(2))
 
 
-def _fetch_receipt_rows(
-    db, *, warehouse_id: int | None = None
+def _fetch_receipt_and_outbound_rows(
+    db, *, warehouse_id: int
 ) -> list[Any]:
-    where = "WHERE r.actual_quantity > 0"
-    params: dict[str, Any] = {}
-    if warehouse_id is not None:
-        where += " AND s.warehouse_id = :warehouse_id"
-        params["warehouse_id"] = warehouse_id
+    """Read receipts and allocations in one statement's consistent snapshot.
+
+    The object id is derived in Python from the returned identity fields, so
+    the two row sets share one statement snapshot without duplicating the
+    hash in SQL. With READ COMMITTED, a separate SELECT per table could pair
+    an old receipt total with a newly committed allocation.
+    """
     return db.execute(
         text(
-            f"""
-            SELECT r.receipt_id, r.event_id, r.session_id, s.warehouse_id,
+            """
+            SELECT 'RECEIPT'::text AS row_kind,
+                   r.receipt_id, r.event_id, r.session_id, s.warehouse_id,
                    s.delivery_note_no, e.entry_mode, e.reported_quantity,
                    e.recorded_by, e.recorded_at, r.target_kind, r.ship_no,
                    r.pallet_no, r.drawing_no, r.item_name, r.material_spec,
-                   r.actual_quantity, r.actual_storage_location
+                   r.actual_quantity, r.actual_storage_location,
+                   NULL::numeric AS allocation_quantity,
+                   NULL::varchar AS object_type,
+                   NULL::varchar AS allocation_ship_no,
+                   NULL::varchar AS allocation_pallet_no,
+                   NULL::varchar AS allocation_drawing_no,
+                   NULL::varchar AS allocation_item_name,
+                   NULL::varchar AS allocation_delivery_note_no,
+                   NULL::uuid AS allocation_id
               FROM shipyard_prewarehouse_drawing_count_receipts r
               JOIN shipyard_prewarehouse_drawing_count_events e
                 ON e.event_id = r.event_id
                AND e.session_id = r.session_id
               JOIN shipyard_prewarehouse_drawing_count_sessions s
                 ON s.session_id = r.session_id
-              {where}
-             ORDER BY e.recorded_at ASC, r.receipt_id ASC
+             WHERE r.actual_quantity > 0
+               AND s.warehouse_id = :warehouse_id
+            UNION ALL
+            SELECT 'OUTBOUND'::text,
+                   NULL::uuid, NULL::uuid, NULL::uuid, a.warehouse_id,
+                   NULL::varchar, NULL::varchar, NULL::numeric,
+                   NULL::varchar, NULL::timestamptz, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::varchar,
+                   NULL::varchar, a.material_spec,
+                   NULL::numeric, NULL::varchar,
+                   a.quantity, a.object_type, a.ship_no, a.pallet_no,
+                   a.drawing_no, a.item_name, a.delivery_note_no,
+                   a.allocation_id
+              FROM shipyard_prewarehouse_outbound_allocations a
+             WHERE a.warehouse_id = :warehouse_id
+             ORDER BY row_kind, recorded_at ASC NULLS LAST,
+                      receipt_id ASC NULLS LAST, allocation_id ASC NULLS LAST
             """
         ),
-        params,
+        {"warehouse_id": warehouse_id},
     ).fetchall()
 
 
@@ -172,24 +223,6 @@ def _fetch_source_rows(
             """
         ),
         params,
-    ).fetchall()
-
-
-def _fetch_outbound_allocations(
-    db, *, warehouse_id: int
-) -> list[Any]:
-    return db.execute(
-        text(
-            """
-            SELECT a.object_type, a.ship_no, a.pallet_no, a.drawing_no,
-                   a.item_name, a.delivery_note_no, a.material_spec,
-                   a.quantity, a.warehouse_id
-              FROM shipyard_prewarehouse_outbound_allocations a
-             WHERE a.warehouse_id = :warehouse_id
-             ORDER BY a.allocation_id ASC
-            """
-        ),
-        {"warehouse_id": warehouse_id},
     ).fetchall()
 
 
@@ -247,28 +280,31 @@ def _receipt_payload(
 
 
 def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
-    receipts = _fetch_receipt_rows(db, warehouse_id=warehouse_id)
+    stock_rows = _fetch_receipt_and_outbound_rows(db, warehouse_id=warehouse_id)
+    receipts = [row for row in stock_rows if row.row_kind == "RECEIPT"]
+    outbound_rows = [row for row in stock_rows if row.row_kind == "OUTBOUND"]
     sources = _fetch_source_rows(db, warehouse_id=warehouse_id)
-    outbound_rows = _fetch_outbound_allocations(db, warehouse_id=warehouse_id)
     outbound_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
     for allocation in outbound_rows:
         target_kind = allocation.object_type
         delivery_note_no = (
-            allocation.delivery_note_no if target_kind != "PALLET" else None
+            allocation.allocation_delivery_note_no
+            if target_kind != "PALLET"
+            else None
         )
         allocated_object_id = _object_id(
             warehouse_id=int(allocation.warehouse_id),
             target_kind=target_kind,
-            ship_no=allocation.ship_no,
-            pallet_no=allocation.pallet_no,
-            drawing_no=allocation.drawing_no,
-            item_name=allocation.item_name,
+            ship_no=allocation.allocation_ship_no,
+            pallet_no=allocation.allocation_pallet_no,
+            drawing_no=allocation.allocation_drawing_no,
+            item_name=allocation.allocation_item_name,
             delivery_note_no=delivery_note_no,
         )
         key = (allocated_object_id, allocation.material_spec)
         outbound_by_object_spec[key] = (
             outbound_by_object_spec.get(key, Decimal("0"))
-            + Decimal(allocation.quantity)
+            + Decimal(allocation.allocation_quantity)
         )
     source_by_receipt: dict[str, list[Any]] = {}
     for source in sources:
@@ -308,6 +344,7 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             obj["_latest_key"] = (receipt.recorded_at, str(receipt.receipt_id))
 
     result: list[dict[str, Any]] = []
+    actual_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
     for object_id, obj in objects.items():
         receipt_rows = obj["_receipts"]
         source_rows = obj["_sources"]
@@ -371,9 +408,14 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             outbound_total = outbound_by_object_spec.get(
                 (object_id, spec), Decimal("0")
             )
+            actual_by_object_spec[(object_id, spec)] = spec_total
+            _ensure_stock_reconciles(
+                object_id=object_id,
+                material_spec=spec,
+                actual=spec_total,
+                outbound=outbound_total,
+            )
             remaining_total = spec_total - outbound_total
-            if remaining_total < 0:
-                remaining_total = Decimal("0")
             specifications.append(
                 {
                     "material_spec": spec,
@@ -469,6 +511,15 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
                 "_sources": source_rows,
                 "_updated_at": latest_receipt.recorded_at,
             }
+        )
+    for key, outbound_total in outbound_by_object_spec.items():
+        allocated_object_id, spec = key
+        actual_total = actual_by_object_spec.get(key, Decimal("0"))
+        _ensure_stock_reconciles(
+            object_id=allocated_object_id,
+            material_spec=spec,
+            actual=actual_total,
+            outbound=outbound_total,
         )
     result.sort(
         key=lambda item: (
@@ -673,51 +724,21 @@ def list_prewarehouse_in_stock_locations(
             )
             for receipt in obj["_receipts"]
         }
-        # Allocations are object×spec, not receipt/location rows. For the
-        # location summary only, consume the object's spec receipts in FIFO
-        # order so every location's remaining stays nonnegative and the
-        # location totals reconcile exactly with the object detail.
-        outbound_left: dict[str | None, Decimal] = {
-            spec["material_spec"]: Decimal(spec["outbound_quantity"])
-            for spec in obj["specifications"]
-        }
-        receipts_by_spec: dict[str | None, list[Any]] = {}
         for receipt in obj["_receipts"]:
-            receipts_by_spec.setdefault(receipt.material_spec, []).append(
-                receipt
+            location = receipt.actual_storage_location
+            entry = stats.setdefault(
+                location,
+                {
+                    "_object_ids": set(),
+                    "actual_storage_location": location,
+                    "object_count": 0,
+                    "item_count": 0,
+                    "actual_quantity_total": Decimal("0"),
+                },
             )
-        for spec_receipts in receipts_by_spec.values():
-            spec_receipts.sort(
-                key=lambda receipt: (
-                    receipt.recorded_at,
-                    str(receipt.receipt_id),
-                )
-            )
-        for spec_key, spec_receipts in receipts_by_spec.items():
-            to_deduct = outbound_left.get(spec_key, Decimal("0"))
-            for receipt in spec_receipts:
-                actual_quantity = Decimal(receipt.actual_quantity)
-                deducted = min(actual_quantity, to_deduct)
-                to_deduct -= deducted
-                remaining_quantity = actual_quantity - deducted
-                location = receipt.actual_storage_location
-                entry = stats.setdefault(
-                    location,
-                    {
-                        "_object_ids": set(),
-                        "actual_storage_location": location,
-                        "object_count": 0,
-                        "item_count": 0,
-                        "actual_quantity_total": Decimal("0"),
-                        "outbound_quantity_total": Decimal("0"),
-                        "remaining_quantity_total": Decimal("0"),
-                    },
-                )
-                entry["_object_ids"].add(obj["object_id"])
-                entry["item_count"] += receipt_sources[str(receipt.receipt_id)]
-                entry["actual_quantity_total"] += actual_quantity
-                entry["outbound_quantity_total"] += deducted
-                entry["remaining_quantity_total"] += remaining_quantity
+            entry["_object_ids"].add(obj["object_id"])
+            entry["item_count"] += receipt_sources[str(receipt.receipt_id)]
+            entry["actual_quantity_total"] += Decimal(receipt.actual_quantity)
     locations = []
     for location in sorted(stats):
         entry = stats[location]
@@ -728,16 +749,6 @@ def list_prewarehouse_in_stock_locations(
                 "item_count": entry["item_count"],
                 "actual_quantity_total": _decimal_text(
                     entry["actual_quantity_total"]
-                ),
-                "outbound_quantity_total": _outbound_text(
-                    entry["outbound_quantity_total"]
-                ),
-                "remaining_quantity_total": _decimal_text(
-                    entry["remaining_quantity_total"]
-                ),
-                "stock_status": _stock_status(
-                    outbound=entry["outbound_quantity_total"],
-                    remaining=entry["remaining_quantity_total"],
                 ),
             }
         )
