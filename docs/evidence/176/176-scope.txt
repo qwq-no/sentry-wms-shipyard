@@ -1,0 +1,8 @@
+F176 代码提交
+c844678009bc891a1d49ca9347151011123847c1
+fix(admin): 防止导入预览失败残留旧批并补全诊断（F176）
+
+M admin/src/pages/ShipyardPrewarehouseOutboundImports.jsx
+M admin/src/test/shipyard-prewarehouse-outbound-import.test.jsx
+
+范围核对：只在任务书指定的导入页面与其相关测试内；无后端、迁移、小程序、依赖、i18n、样式、其它页、旧票货、STATUS、台账、任务书改动。证据另行提交于 docs/evidence/176/**；开发报告位于 docs/协作/开发/reports/176-F-admin-import-preview-safety.md（忽略文件）。

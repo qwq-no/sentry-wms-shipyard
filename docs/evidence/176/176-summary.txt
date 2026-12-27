@@ -1,0 +1,35 @@
+F176 管理端导入预览失败时不得保留可确认旧批
+基线：cdfdee3 / wang / 单工作区 / Node v20.19.0
+代码提交：c844678
+
+基线单测：50 files / 362 passed（176-baseline-test.log，取自 F175 完成证据）
+最终单测：50 files / 366 passed（176-unit.log；新增 4 个 F176 测试，无减少）
+改动 JS/JSX 的 ESLint：exit 0，0 errors / 0 warnings（176-eslint.txt，仅本批两个文件）
+构建：npm run build exit 0（176-build.log）
+产物：index--2YRKML6.js 687899 B；index-DImtXSML.css 49032 B（176-artifacts.txt）
+相对 F175：JS +3330 B (+0.49%)；CSS +0 B（hash 不变）
+静态边界扫描：176-static-scan.txt；本次范围：176-scope.txt
+
+覆盖要点：
+- openPreview 一开始即以请求 import_id 为当前批：中止旧请求、清空旧 preview 与确认框，
+  显示加载中占位；失败只显示该 import_id 的错误 + 重试，旧预览内容/确认按钮不再出现。
+- 详情 GET 成功还需响应 import_id===请求 import_id 才能展示；迟到响应仍由 alive 与
+  controller 身份隔离；同仓快速切 A/B 的迟到 A 响应不覆盖已展示的 B。
+- 确认（打开确认框与提交两处）统一守卫：写角色、detail/preview 的 can_confirm===true、
+  activeImportId===detail.import_id===preview.import_id；旧确认框随切换预览一起清掉。
+  确认成功仅接受同 target.import_id 的更新预览；原先 201/200 幂等、重试、刷新与打开
+  现有出库单详情流程保持不变。
+- describeFailure 保留 message/field 与原 errors/row_errors 明细，新增顶层
+  row_no/error_count、conflicts(field→列字母，兼容对象与数组)、header_rows、
+  candidate_sheets/visible_sheets 的可读诊断；未知字段与非原始类型值安全忽略，
+  不向用户输出原始对象 JSON。上传 422 与确认 409 均复用该校验。
+- 新增 4 个 F176 用例：A 已加载并打开确认框→切 B 失败清旧批/重试成功后确认 B；
+  同仓快速切 A/B 迟到响应隔离；上传 422 冲突列/多表头行/候选与可见表/未知字段忽略；
+  确认 409 顶层 row_no/error_count 且保留当前预览。既有 15 个 F175 用例全部保持通过。
+- 复用现有 DiagnosticList/FailureNotice/Modal 等组件与样式；为遵守仅页面/测试/证据
+  范围未改 i18n，新增诊断标签在页面内按中/英文显示，未引入新 i18n key。
+
+边界：仅修改任务书指定的管理端导入页面与其相关测试、docs/evidence/176/**；未改后端/
+迁移/小程序/其它页/i18n/样式/依赖。未推送、未部署、未重启 API，未跑会写共享库的
+host E2E，未调真实 API/OCR、未应用迁移；验证为单测、ESLint、静态扫描与构建级。
+偏差：无。无需后端新增字段或配合改动。

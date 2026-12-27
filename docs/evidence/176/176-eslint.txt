@@ -1,0 +1,2 @@
+command: npx eslint src/pages/ShipyardPrewarehouseOutboundImports.jsx src/test/shipyard-prewarehouse-outbound-import.test.jsx
+exit code: 0

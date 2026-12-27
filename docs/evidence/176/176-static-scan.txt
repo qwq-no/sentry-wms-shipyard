@@ -1,0 +1,44 @@
+F176 管理端导入预览安全修正静态边界扫描
+
+扫描对象：admin/src/pages/ShipyardPrewarehouseOutboundImports.jsx（唯一改动的生产文件）
+相关回归：admin/src/test/shipyard-prewarehouse-outbound-import.test.jsx
+
+1. 预览只绑定当前选中的 import_id
+   - openPreview() 开始即 abort 旧请求、setActiveImportId(importId)、setPreview(null)，
+     并清除旧 confirmTarget/confirmError；此时只显示加载中占位与错误，不展示旧批。
+   - GET 详情在 await 后均校验 aliveRef 与 previewControllerRef===controller；
+     切到 B 或卸载后，A 的迟到响应被忽略。
+   - 成功响应还必须 data.import_id===importId 才 setPreview；不匹配按无效预览错误处理。
+   - 失败保存 { importId, failure } 并在错误区显示“导入批次号 + importId”和重试按钮；
+     preview 仍为 null，因此没有旧确认按钮，也不会显示旧行的内容。
+   - cancelPreviewRequest() 同时清 activeImportId、preview、previewError、confirmTarget、
+     confirmError；上传成功才以返回详情的 import_id 设置当前批。
+
+2. 确认只允许当前可确认批和写角色
+   - isCurrentConfirmable(detail) 同时要求：
+     canWrite；detail.can_confirm===true；activeImportId 存在；
+     detail.import_id===activeImportId；preview.import_id===activeImportId；
+     preview.can_confirm===true。
+   - openConfirm(detail) 与 submitConfirm() 都调用该守卫；未通过即 return，不发 POST。
+   - 确认成功仅以同 target.import_id 的 updatedImport 更新预览，不改用其它批内容。
+   - 确认仍只 POST /shipyard/prewarehouse/outbound-imports/<import_id>/confirm，无业务 body；
+     保留原锁重、409/422 重试同一批、绝不回退手工建单。
+
+3. 失败诊断不丢字段、不输出原始对象
+   - describeFailure 保留 message 与既有 errors/row_errors 明细。
+   - 顶层 row_no、error_count 经 normalizeInteger 转为可读条目。
+   - conflicts 支持对象 field→列字母数组及数组项；header_rows、candidate_sheets、
+     visible_sheets 经类型校验后转为可读文本项。
+   - 只取白名单键和 string/number 值；未知顶层键、冲突值内对象均忽略，不 JSON.stringify
+     到页面。内部 JSON.stringify 仅用于 details 去重签名，不显示给用户。
+   - DiagnosticList 继续复用既有样式与 t(row/field/column)；新增标签按当前中/英文语言显示，
+     未修改 i18n 资源。
+   - 预览 GET 失败的 importId 上下文复用了既有预览字段文案；未新增接口或公开链接。
+
+4. 范围
+   - 仅修改一个生产 JSX 文件与一个相关测试文件；未改后端/迁移/小程序/其它页/i18n/样式/依赖。
+   - 未引入 localStorage/sessionStorage/Authorization/Bearer/?token/window.open/location.href；
+     未增加 API 类型、上传字段或确认入口。
+
+5. 新增 F176 回归测试
+   - 详见测试文件 :1201、:1301、:1338、:1391，共 4 个；既有 15 个 F175 测试保持不变。
