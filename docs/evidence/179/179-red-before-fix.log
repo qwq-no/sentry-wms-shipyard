@@ -1,0 +1,161 @@
+.....FF..F........................                                       [100%]
+=================================== FAILURES ===================================
+_ test_review_lock_after_unavailable_ocr_preserves_saved_manual_draft_and_confirmation _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...0ZTJlMWU5YS0yYjFjLTRhODktOTA0Yy0yZTJlYzgwNjg4MDMiLCJleHAiOjE3OTg0MDkxOTl9.g81_S8fYfTsnV-9--8faaZHAJdEo7jjTl8kRcH0lZj4'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7c7f87677550>
+
+    def test_review_lock_after_unavailable_ocr_preserves_saved_manual_draft_and_confirmation(
+        client, auth_headers, monkeypatch
+    ):
+        calls = []
+    
+        def fake(content):
+            calls.append(bytes(content))
+            if len(calls) == 1:
+                raise OcrUnavailableError(
+                    "表格 OCR 未配置",
+                    {"reason": "OCR_PROVIDER_NOT_CONFIGURED"},
+                )
+            return _simple_result()
+    
+        monkeypatch.setattr(table_ocr, "recognize_table_image", fake)
+        draft = _upload_ok(client, auth_headers)
+        draft_id = draft["draft_id"]
+    
+        failed = _recognize(client, auth_headers, draft_id)
+        assert failed.status_code == 503, failed.get_json()
+        assert calls == [OCR_PNG]
+        failed_detail = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+        assert failed_detail["ocr_status"] == "UNAVAILABLE"
+        assert failed_detail["reviewed_at"] is None
+        assert len(failed_detail["recognition_attempts"]) == 1
+    
+        manual_row = _row(
+            ship_no="H-MANUAL-179",
+            pallet_no=None,
+            material_spec="人工规格179",
+            requested_quantity="7.5",
+            unit="套",
+            remark="人工保存的校对",
+        )
+        saved = _put_ok(
+            client,
+            auth_headers,
+            draft_id,
+            _valid_update(rows=[manual_row], source_document_no="B179-MANUAL-DOC"),
+        )
+        assert saved["status"] == "DRAFT"
+        assert saved["ocr_status"] == "UNAVAILABLE"
+        assert saved["reviewed_by"] == "admin" and saved["reviewed_at"]
+        assert saved["error_count"] == 0 and saved["can_confirm"] is True
+        assert saved["row_count"] == 1
+        assert saved["rows"][0]["ocr_suggestion"] is None
+    
+        before = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+        before_attempts = _count(
+            "shipyard_prewarehouse_outbound_ocr_attempts",
+            f"WHERE draft_id = '{draft_id}'",
+        )
+        before_orders = _count("shipyard_prewarehouse_outbound_orders")
+        before_order_audits = _audit_count(ORDER_AUDIT)
+        before_recognized_audits = _audit_count(RECOGNIZED_AUDIT)
+        before_updated_audits = _audit_count(DRAFT_UPDATED_AUDIT)
+    
+        blocked = _recognize(client, auth_headers, draft_id)
+>       assert blocked.status_code == 409, blocked.get_json()
+E       AssertionError: {'can_confirm': False, 'confirmed_at': None, 'confirmed_by': None, 'created_order_id': None, ...}
+E       assert 200 == 409
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_ocr_draft.py:791: AssertionError
+_ test_review_lock_after_failed_ocr_preserves_invalid_manual_draft_and_allows_fix _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...0ZTJlMWU5YS0yYjFjLTRhODktOTA0Yy0yZTJlYzgwNjg4MDMiLCJleHAiOjE3OTg0MDkxOTl9.g81_S8fYfTsnV-9--8faaZHAJdEo7jjTl8kRcH0lZj4'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7c7f87660310>
+
+    def test_review_lock_after_failed_ocr_preserves_invalid_manual_draft_and_allows_fix(
+        client, auth_headers, monkeypatch
+    ):
+        calls = []
+    
+        def fake(content):
+            calls.append(bytes(content))
+            if len(calls) == 1:
+                raise RuntimeError("provider unavailable for this attempt")
+            return _simple_result()
+    
+        monkeypatch.setattr(table_ocr, "recognize_table_image", fake)
+        draft = _upload_ok(client, auth_headers)
+        draft_id = draft["draft_id"]
+    
+        failed = _recognize(client, auth_headers, draft_id)
+        assert failed.status_code == 422, failed.get_json()
+        assert failed.get_json()["reason"] == "OCR_PROVIDER_FAILED"
+        assert calls == [OCR_PNG]
+    
+        saved = _put_ok(
+            client,
+            auth_headers,
+            draft_id,
+            _valid_update(rows=[_row(ship_no=None, requested_quantity="bad")]),
+        )
+        assert saved["status"] == "DRAFT"
+        assert saved["ocr_status"] == "FAILED"
+        assert saved["reviewed_at"] and saved["reviewed_by"] == "admin"
+        assert saved["error_count"] > 0
+        assert saved["can_confirm"] is False
+        assert saved["rows"][0]["ship_no"] is None
+        assert saved["rows"][0]["requested_quantity"] == "bad"
+    
+        before = _detail_ok(client, auth_headers, draft_id, include_raw="true")
+        before_attempts = _count(
+            "shipyard_prewarehouse_outbound_ocr_attempts",
+            f"WHERE draft_id = '{draft_id}'",
+        )
+        before_recognized_audits = _audit_count(RECOGNIZED_AUDIT)
+        before_orders = _count("shipyard_prewarehouse_outbound_orders")
+    
+        blocked = _recognize(client, auth_headers, draft_id)
+>       assert blocked.status_code == 409, blocked.get_json()
+E       AssertionError: {'can_confirm': False, 'confirmed_at': None, 'confirmed_by': None, 'created_order_id': None, ...}
+E       assert 200 == 409
+E        +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_ocr_draft.py:872: AssertionError
+_____ test_saved_manual_only_review_is_locked_before_missing_file_conflict _____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...0ZTJlMWU5YS0yYjFjLTRhODktOTA0Yy0yZTJlYzgwNjg4MDMiLCJleHAiOjE3OTg0MDkxOTl9.g81_S8fYfTsnV-9--8faaZHAJdEo7jjTl8kRcH0lZj4'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7c7f87403410>
+
+    def test_saved_manual_only_review_is_locked_before_missing_file_conflict(
+        client, auth_headers, monkeypatch
+    ):
+        calls = _fake_ocr(monkeypatch, _simple_result())
+        draft = _upload_ok(client, auth_headers, ocr=None)
+        draft_id = draft["draft_id"]
+        assert _recognize(client, auth_headers, draft_id).get_json()["reason"] == (
+            "OCR_FILE_REQUIRED"
+        )
+        saved = _put_ok(client, auth_headers, draft_id, _valid_update())
+        assert saved["status"] == "DRAFT" and saved["ocr_status"] == "NOT_RUN"
+        assert saved["reviewed_at"] and saved["can_confirm"] is True
+        before = _detail_ok(client, auth_headers, draft_id)
+    
+        blocked = _recognize(client, auth_headers, draft_id)
+        assert blocked.status_code == 409, blocked.get_json()
+>       assert blocked.get_json()["reason"] == "OCR_REVIEW_LOCKED"
+E       AssertionError: assert 'OCR_FILE_REQUIRED' == 'OCR_REVIEW_LOCKED'
+E         
+E         - OCR_REVIEW_LOCKED
+E         + OCR_FILE_REQUIRED
+
+tests/shipyard/test_prewarehouse_outbound_ocr_draft.py:987: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_ocr_draft.py::test_review_lock_after_unavailable_ocr_preserves_saved_manual_draft_and_confirmation
+FAILED tests/shipyard/test_prewarehouse_outbound_ocr_draft.py::test_review_lock_after_failed_ocr_preserves_invalid_manual_draft_and_allows_fix
+FAILED tests/shipyard/test_prewarehouse_outbound_ocr_draft.py::test_saved_manual_only_review_is_locked_before_missing_file_conflict
+3 failed, 31 passed in 12.60s

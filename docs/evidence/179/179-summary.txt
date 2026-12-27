@@ -1,0 +1,33 @@
+B179 已保存人工校对后禁止 OCR 重试覆盖
+
+起点：7e3dca2（wang；全量基线 3432 passed / 59 skipped / 11 warnings）
+代码提交：b95ce68
+
+实现结论：
+- recognize 取得草稿行 FOR UPDATE 后，保持既有 DRAFT_CONFIRMED / OCR_ALREADY_COMPLETED 优先级；
+  reviewed_at 非空时在读取 OCR 字节、调用 provider、写 attempt、删除/重建行之前返回
+  409 OCR_REVIEW_LOCKED（沿用 OCR 草稿领域冲突类）。
+- 已人工保存的失败草稿（零错误、有行错误、无脱敏副本）均不再调用 OCR；原图/脱敏副本、行值、
+  OCR 快照、reviewed_at/by、attempt 和审计均不变。零错误草稿仍可确认，有错草稿仍可人工修正后确认。
+- 未保存（reviewed_at 为空）的首次 FAILED/UNAVAILABLE 仍可显式重试成功；OCR_DONE 后原 409
+  OCR_ALREADY_COMPLETED 保持不变；确认/幂等/权限/库存边界未改。
+- 新增 7 个回归用例（原 28 增至 35），含两个方向的行锁串行化：OCR 在途时 PUT 等待并保存人工值；
+  PUT 持锁在途时 recognize 等待，提交后读到 reviewed_at 并 409，假 provider 调用 0 次。
+
+实际验证（修前 -> 修后）：
+- py_compile：exit 0（服务与专项测试）
+- 专项 tests/shipyard/test_prewarehouse_outbound_ocr_draft.py：28 -> 35 passed（9.28s -> 12.26s）
+- 红测（未改实现前运行新增 6 例）：3 failed, 31 passed；3 个预期失败锁定可重试覆盖问题
+- 船厂套件 tests/shipyard：411 -> 418 passed（60.79s -> 61.09s）
+- 后端全量 tests/：3432/59/11 -> 3439/59/11（344.02s -> 348.79s）
+- 两个并发锁用例额外重复 3 轮：每轮 2 passed（7.31s / 6.80s / 6.78s）
+- git diff --check：exit 0；工作区仅 2 个范围文件改动；范围外 0、冲突标记 0、二进制 0；
+  无迁移、无前端、无新接口。
+
+证据文件：
+- 179-targeted-before.log / 179-full-before.log：基线
+- 179-red-before-fix.log：修前红测
+- 179-targeted.log / 179-shipyard.log / 179-full.log：修后门禁
+- 179-compile.log：编译
+- 179-concurrency-repeat.log：并发用例 3 轮
+- 179-static-scan.txt：范围与 diff 检查

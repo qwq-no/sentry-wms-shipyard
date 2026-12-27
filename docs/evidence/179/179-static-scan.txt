@@ -1,0 +1,15 @@
+B179 static scan
+start_head=7e3dca29bad581a16551973044327e8d647013b0
+code_commit=b95ce68
+branch=wang
+changed_files=api/services/shipyard/prewarehouse_outbound_ocr_service.py,api/tests/shipyard/test_prewarehouse_outbound_ocr_draft.py
+out_of_scope_count=0
+conflict_marker_count=0
+binary_diff_count=0
+diff_numstat:
+14	6	api/services/shipyard/prewarehouse_outbound_ocr_service.py
+565	1	api/tests/shipyard/test_prewarehouse_outbound_ocr_draft.py
+git_diff_check_exit=0
+migration_changes=0
+frontend_changes=0
+new_api_routes=0
