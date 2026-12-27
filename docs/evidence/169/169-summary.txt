@@ -1,0 +1,39 @@
+B169 新出库后端核心：对象×规格扣减 — 验证证据摘要
+起点：a22fcb6；分支：wang（单工作区，未切分支、未推送）
+迁移：124 仅在 sentry_test 验证；未应用 sentry，未重启服务
+
+1. 迁移幂等
+   已有 123 的 sentry_test 上连续执行 124 两次，两次 exit=0。
+   聚合列 allocations.quantity / order_lines.fulfilled_quantity 为无固定精度
+   NUMERIC，容纳整托跨收据/多规格累计超 NUMERIC(18,4) 的合法库存。
+   原文见 169-migration.log（重复执行由 IF NOT EXISTS 跳过，已存在对象提示）。
+
+2. 编译
+   变更的 Python 模块与新增测试 py_compile 全部通过，py_compile_exit=0。
+   原文见 169-compile.log。
+
+3. 新专项
+   tests/shipyard/test_prewarehouse_outbound.py：50 passed in 14.27s。
+   覆盖创建/列表/详情/筛选分页/权限隔离、PALLET（含剩 0/整托/短量/超量）、
+   SPEC（精确候选/跨对象/部分再出/null 不匹配/占位号）、需求与库存上限、
+   状态汇总、幂等重试与换内容、并发抢剩余、照片原字节/校验/跨单/重复绑定/
+   回滚、三在库入口对账、整托累计超 NUMERIC(18,4) 边界及旧表与 123 收据不变。
+   原文见 169-targeted.log。
+
+4. 船厂套件
+   tests/shipyard -q：354 passed in 51.33s（B164 基线 304；本批 +50）。
+   原文见 169-shipyard.log。
+
+5. 后端全量
+   tests/ -q：3375 passed, 59 skipped, 11 warnings in 368.88s（0:06:08），exit=0。
+   基线 3325/59/11；通过 +50，skip 与 warning 未增加。
+   原文见 169-full.log。
+
+6. 静态与范围
+   git diff --check exit=0；冲突标记 0；范围外路径 0；
+   证据文件 JWT / Bearer 敏感形态 0。
+   原文见 169-static-scan.txt。
+
+说明：库位汇总按收据记录顺序 FIFO 抵扣出库量，使 actual=out+remaining
+且按库位合计与对象总账一致；这是一项读取展示规则，未改 receipts，也未新增
+逐库位扣减表。

@@ -1,0 +1,20 @@
+database=sentry_test; migration=124_shipyard_prewarehouse_outbound_core.sql; aggregate columns widened to unbounded NUMERIC
+=== run 1 begin ===
+run=1 exit=0
+=== run 2 begin ===
+psql:<stdin>:34: NOTICE:  relation "shipyard_prewarehouse_outbound_orders" already exists, skipping
+psql:<stdin>:38: NOTICE:  relation "ix_spwout_order_warehouse_page" already exists, skipping
+psql:<stdin>:42: NOTICE:  relation "ix_spwout_order_warehouse_status" already exists, skipping
+psql:<stdin>:107: NOTICE:  relation "shipyard_prewarehouse_outbound_order_lines" already exists, skipping
+psql:<stdin>:111: NOTICE:  relation "ix_spwout_line_order" already exists, skipping
+psql:<stdin>:145: NOTICE:  relation "shipyard_prewarehouse_outbound_confirmations" already exists, skipping
+psql:<stdin>:149: NOTICE:  relation "ix_spwout_conf_line" already exists, skipping
+psql:<stdin>:153: NOTICE:  relation "ix_spwout_conf_order" already exists, skipping
+psql:<stdin>:232: NOTICE:  relation "shipyard_prewarehouse_outbound_allocations" already exists, skipping
+psql:<stdin>:248: NOTICE:  relation "uq_spwout_alloc_confirmation_bucket" already exists, skipping
+psql:<stdin>:252: NOTICE:  relation "ix_spwout_alloc_line" already exists, skipping
+psql:<stdin>:265: NOTICE:  relation "ix_spwout_alloc_warehouse_bucket" already exists, skipping
+psql:<stdin>:300: NOTICE:  relation "shipyard_prewarehouse_outbound_label_photos" already exists, skipping
+psql:<stdin>:304: NOTICE:  relation "ix_spwout_photo_order" already exists, skipping
+psql:<stdin>:309: NOTICE:  relation "ix_spwout_photo_confirmation" already exists, skipping
+run=2 exit=0
