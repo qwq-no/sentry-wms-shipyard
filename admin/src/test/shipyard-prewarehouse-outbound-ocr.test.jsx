@@ -1815,3 +1815,262 @@ test('F178 确认网络异常保留草稿/错误；对同一草稿重试成功�
   expect(postFormCalls).toHaveLength(0);
   expect(api.post).toHaveBeenCalledTimes(2);
 });
+
+const F181_REVIEW_LOCK_HINT = '已保存人工校对，不能再重跑 OCR 覆盖；如需重新识别请新建草稿';
+
+test('F181 DRAFT 已保存人工校对后，四种 OCR 状态均隐藏识别/重试并显示锁态提示', async () => {
+  const reviewed = {
+    reviewed_by: 'manager1',
+    reviewed_at: '2026-12-27T14:00:00',
+  };
+  const reviewedDrafts = [
+    draftDetail(NOT_RUN_ID, {
+      ...reviewed,
+      source_document_no: 'DOC-OCR-F181-NOT-RUN',
+      ocr_file: fileMeta('f181-not-run-ocr.jpg', '1'),
+      has_ocr_file: true,
+      rows: [ocrRow(ROW_A_ID, NOT_RUN_ID, 1, { remark: '人工保存的校对' })],
+      row_count: 1,
+      can_confirm: true,
+    }),
+    {
+      ...UNAVAILABLE_DETAIL,
+      ...reviewed,
+      source_document_no: 'DOC-OCR-F181-UNAVAILABLE',
+      rows: [ocrRow(ROW_A_ID, UNAVAILABLE_ID, 1, { remark: '人工保存的校对' })],
+      row_count: 1,
+      can_confirm: true,
+    },
+    {
+      ...FAILED_DETAIL,
+      ...reviewed,
+      source_document_no: 'DOC-OCR-F181-FAILED',
+    },
+    {
+      ...READY_DETAIL,
+      ...reviewed,
+      source_document_no: 'DOC-OCR-F181-OCR-DONE',
+    },
+  ];
+
+  for (const detail of reviewedDrafts) {
+    cleanup();
+    resetServer();
+    server.drafts = [summaryOf(detail)];
+    server.details[detail.draft_id] = detail;
+    await renderPageAndWait();
+    const panel = await openWorkbench(detail.source_document_no);
+    await openDraftFromHistory(panel, detail.source_document_no, detail.draft_id);
+
+    const state = within(panel).getByTestId('prewarehouse-outbound-ocr-state');
+    expect(state).toHaveAttribute('data-ocr-review-locked', 'true');
+    expect(within(state).getByTestId('prewarehouse-outbound-ocr-review-lock'))
+      .toHaveTextContent(F181_REVIEW_LOCK_HINT);
+    expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+    expect(within(state).queryByText(/可稍后明确重试/)).toBeNull();
+    expect(within(state).queryByText(/只有点击「识别脱敏图」/)).toBeNull();
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-view-original')).toBeEnabled();
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-view-ocr')).toBeEnabled();
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-save')).toBeEnabled();
+    expect(within(panel).getAllByTestId('prewarehouse-outbound-ocr-row').length).toBeGreaterThan(0);
+
+    if (detail.ocr_status === 'UNAVAILABLE' || detail.ocr_status === 'FAILED') {
+      expect(within(state).getByTestId('prewarehouse-outbound-ocr-recognize-error'))
+        .toHaveTextContent(detail.ocr_error.message);
+    }
+    if (detail.ocr_status === 'OCR_DONE') {
+      expect(state).toHaveTextContent('已识别，需逐行校对');
+      expect(within(state).queryByTestId('prewarehouse-outbound-ocr-recognize-error')).toBeNull();
+      expect(within(panel).getAllByTestId('prewarehouse-outbound-ocr-suggestion').length)
+        .toBeGreaterThan(0);
+      expect(within(panel).getByTestId('prewarehouse-outbound-ocr-raw')).toBeInTheDocument();
+    }
+    expect(postCalls).toHaveLength(0);
+    expect(putCalls).toHaveLength(0);
+  }
+});
+
+test('F181 FAILED 草稿保存人工校对后隐藏重试并显示锁态，仍可编辑且确认只走 B177 confirm', async () => {
+  server.drafts = [summaryOf(FAILED_DETAIL)];
+  server.details[FAILED_ID] = FAILED_DETAIL;
+  await renderPageAndWait();
+  const panel = await openWorkbench('DOC-OCR-FAILED');
+  await openDraftFromHistory(panel, 'DOC-OCR-FAILED', FAILED_ID);
+  const state = within(panel).getByTestId('prewarehouse-outbound-ocr-state');
+  expect(state).toHaveAttribute('data-ocr-review-locked', 'false');
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-recognize'))
+    .toHaveTextContent('重试识别');
+
+  let remark = within(within(panel).getByTestId('prewarehouse-outbound-ocr-row'))
+    .getByLabelText('备注');
+  fireEvent.change(remark, { target: { value: '人工校对后保存' } });
+  const savedFailed = {
+    ...FAILED_DETAIL,
+    rows: [{ ...FAILED_DETAIL.rows[0], remark: '人工校对后保存' }],
+    can_confirm: true,
+    reviewed_by: 'manager1',
+    reviewed_at: '2026-12-27T14:10:00',
+  };
+  server.saveHandler = (draftId, payload) => {
+    expect(draftId).toBe(FAILED_ID);
+    expect(payload.rows[0].remark).toBe('人工校对后保存');
+    server.details[FAILED_ID] = savedFailed;
+    server.drafts = [summaryOf(savedFailed)];
+    return okJson(savedFailed);
+  };
+  fireEvent.click(within(panel).getByTestId('prewarehouse-outbound-ocr-save'));
+  await waitFor(() => {
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-notice'))
+      .toHaveTextContent('草稿已保存');
+  });
+
+  expect(state).toHaveAttribute('data-ocr-review-locked', 'true');
+  expect(within(state).getByTestId('prewarehouse-outbound-ocr-review-lock'))
+    .toHaveTextContent(F181_REVIEW_LOCK_HINT);
+  expect(within(state).queryByText(/可稍后明确重试/)).toBeNull();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-save')).toBeEnabled();
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-confirm-button')).toBeEnabled();
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-view-original')).toBeEnabled();
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-view-ocr')).toBeEnabled();
+  remark = within(panel).getByLabelText('备注');
+  expect(remark).toBeEnabled();
+  expect(remark).toHaveValue('人工校对后保存');
+  expect(putCalls).toHaveLength(1);
+  expect(postCalls).toHaveLength(0);
+
+  fireEvent.click(within(panel).getByTestId('prewarehouse-outbound-ocr-confirm-button'));
+  const dialog = await screen.findByRole('dialog', { name: '确认 OCR 草稿' });
+  const confirmedFailed = {
+    ...savedFailed,
+    status: 'CONFIRMED',
+    can_confirm: false,
+    created_order_id: ORDER_ID,
+    confirmed_by: 'manager1',
+    confirmed_at: '2026-12-27T14:20:00',
+  };
+  server.details[FAILED_ID] = confirmedFailed;
+  server.drafts = [summaryOf(confirmedFailed)];
+  server.orderDetails[ORDER_ID] = ORDER_DETAIL;
+  server.orders = [ORDER_DETAIL];
+  server.confirmHandler = () => okJson({
+    draft: confirmedFailed,
+    order: { order_id: ORDER_ID, status: 'PENDING' },
+  }, 201);
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-ocr-confirm-submit'));
+  await waitFor(() => expect(orderDetailCalls(ORDER_ID)).toHaveLength(1));
+  await waitFor(() => {
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-readonly-detail'))
+      .toBeInTheDocument();
+  });
+  expect(postCalls).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${OCR_PATH}/${FAILED_ID}/confirm`);
+  expect(postCalls[0].payload).toBeNull();
+  expect(putCalls).toHaveLength(1);
+  expect(api.post).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+});
+
+test('F181 重试回 409 OCR_REVIEW_LOCKED 后刷新同草稿、显示后端原因并锁态，不循环且保留人工保存内容', async () => {
+  server.drafts = [summaryOf(FAILED_DETAIL)];
+  server.details[FAILED_ID] = FAILED_DETAIL;
+  await renderPageAndWait();
+  const panel = await openWorkbench('DOC-OCR-FAILED');
+  await openDraftFromHistory(panel, 'DOC-OCR-FAILED', FAILED_ID);
+  const detailCallsBefore = detailCalls(FAILED_ID).length;
+  const racedSaved = {
+    ...FAILED_DETAIL,
+    rows: [{ ...FAILED_DETAIL.rows[0], remark: '另一会话已保存的人工校对' }],
+    can_confirm: true,
+    reviewed_by: 'manager1',
+    reviewed_at: '2026-12-27T14:30:00',
+  };
+  const backendReason = '该草稿已保存人工校对，不能再调用 OCR 覆盖；如需重新识别请新建草稿';
+  server.recognizeHandler = () => {
+    server.details[FAILED_ID] = racedSaved;
+    server.drafts = [summaryOf(racedSaved)];
+    return errorJson({
+      message: backendReason,
+      reason: 'OCR_REVIEW_LOCKED',
+      draft_id: FAILED_ID,
+      reviewed_by: 'manager1',
+      reviewed_at: racedSaved.reviewed_at,
+    }, 409);
+  };
+  fireEvent.click(within(panel).getByTestId('prewarehouse-outbound-ocr-recognize'));
+
+  await waitFor(() => {
+    expect(detailCalls(FAILED_ID).length).toBeGreaterThan(detailCallsBefore);
+  });
+  const state = within(panel).getByTestId('prewarehouse-outbound-ocr-state');
+  await waitFor(() => {
+    expect(state).toHaveAttribute('data-ocr-review-locked', 'true');
+  });
+  expect(within(state).getByTestId('prewarehouse-outbound-ocr-review-lock'))
+    .toHaveTextContent(F181_REVIEW_LOCK_HINT);
+  expect(within(state).getByTestId('prewarehouse-outbound-ocr-recognize-error'))
+    .toHaveTextContent(backendReason);
+  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+  const remark = within(panel).getByLabelText('备注');
+  await waitFor(() => expect(remark).toBeEnabled());
+  expect(remark).toHaveValue('另一会话已保存的人工校对');
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-confirm-button')).toBeEnabled();
+  expect(putCalls).toHaveLength(0);
+  expect(postCalls).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${OCR_PATH}/${FAILED_ID}/recognize`);
+  expect(postCalls[0].payload).toBeNull();
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(postCalls).toHaveLength(1);
+  expect(api.post).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(remark, { target: { value: '409 后继续人工编辑' } });
+  expect(remark).toHaveValue('409 后继续人工编辑');
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-save')).toBeEnabled();
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-confirm-button')).toBeDisabled();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F181 重试接口失败后 GET 刷新到 OCR_DONE 或最新 attempt 成功，清旧错误且不自动重试', async () => {
+  const latestAttemptSuccess = {
+    ...RECOGNIZED_DETAIL,
+    ocr_status: 'FAILED',
+    ocr_error: null,
+  };
+  for (const latestDetail of [RECOGNIZED_DETAIL, latestAttemptSuccess]) {
+    cleanup();
+    resetServer();
+    server.drafts = [summaryOf(NOT_RUN_DETAIL)];
+    server.details[NOT_RUN_ID] = NOT_RUN_DETAIL;
+    await renderPageAndWait();
+    const panel = await openWorkbench('DOC-OCR-NOT-RUN');
+    await openDraftFromHistory(panel, 'DOC-OCR-NOT-RUN', NOT_RUN_ID);
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-recognize')).toBeEnabled();
+    const staleFailure = '本次识别请求失败，但最新结果已成功';
+    server.recognizeHandler = () => {
+      server.details[NOT_RUN_ID] = latestDetail;
+      server.drafts = [summaryOf(latestDetail)];
+      return errorJson({ message: staleFailure }, 503);
+    };
+    fireEvent.click(within(panel).getByTestId('prewarehouse-outbound-ocr-recognize'));
+    const state = within(panel).getByTestId('prewarehouse-outbound-ocr-state');
+    await waitFor(() => {
+      expect(state).toHaveAttribute('data-ocr-status', 'OCR_DONE');
+    });
+    expect(state).toHaveAttribute('data-ocr-review-locked', 'false');
+    expect(state).toHaveTextContent('已识别，需逐行校对');
+    expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize-error')).toBeNull();
+    expect(within(state).queryByText(staleFailure)).toBeNull();
+    expect(within(panel).getByTestId('prewarehouse-outbound-ocr-notice'))
+      .toHaveTextContent('识别完成，请逐行校对');
+    expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+    expect(within(panel).getAllByTestId('prewarehouse-outbound-ocr-row')).toHaveLength(2);
+    expect(within(panel).getAllByTestId('prewarehouse-outbound-ocr-suggestion')).toHaveLength(2);
+    expect(postCalls).toHaveLength(1);
+    expect(postCalls[0].path).toBe(`${OCR_PATH}/${NOT_RUN_ID}/recognize`);
+    expect(postCalls[0].payload).toBeNull();
+    expect(putCalls).toHaveLength(0);
+  }
+});

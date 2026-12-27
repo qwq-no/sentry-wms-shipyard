@@ -89,6 +89,8 @@ async function readFailure(response, fallback) {
     message: errorReason(data, fallback),
     field: typeof data?.field === 'string' ? data.field : '',
     status: response.status,
+    reason: [data?.reason, data?.code, data?.error?.reason, data?.details?.reason]
+      .find((value) => typeof value === 'string' && value.trim()) || '',
   };
 }
 
@@ -106,6 +108,32 @@ function isValidDraftDetail(data, expectedDraftId = '') {
 
 function hasOcrCopy(detail) {
   return Boolean(detail && (detail.has_ocr_file === true || detail.ocr_file));
+}
+
+function hasSavedManualReview(detail) {
+  return Boolean(detail?.reviewed_at && String(detail.reviewed_at).trim());
+}
+
+function isRecognizedDetail(detail) {
+  return Boolean(
+    detail?.ocr_status === 'OCR_DONE'
+    || detail?.latest_attempt?.status === 'OCR_DONE',
+  );
+}
+
+function isReviewLockedError(error) {
+  return error?.reason === 'OCR_REVIEW_LOCKED';
+}
+
+const REVIEW_LOCKED_HINTS = {
+  zh: '已保存人工校对，不能再重跑 OCR 覆盖；如需重新识别请新建草稿',
+  en: 'Manual review has been saved, so OCR cannot be rerun to overwrite it. Create a new draft to recognize again.',
+};
+
+function reviewLockedHint(language) {
+  return String(language || '').toLowerCase().startsWith('en')
+    ? REVIEW_LOCKED_HINTS.en
+    : REVIEW_LOCKED_HINTS.zh;
 }
 
 function formRowFromServer(row, index) {
@@ -1073,7 +1101,7 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
   onConfirmed,
   onOpenOrder,
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const aliveRef = useRef(true);
   const historyControllerRef = useRef(null);
   const detailControllerRef = useRef(null);
@@ -1408,7 +1436,9 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
       !editable
       || !server?.draft_id
       || !hasOcrCopy(server)
-      || server.ocr_status === 'OCR_DONE'
+      || isRecognizedDetail(server)
+      || hasSavedManualReview(server)
+      || isReviewLockedError(recognizeError)
       || dirty
     ) return;
     if (!beginBusy('recognize')) return;
@@ -1459,7 +1489,11 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
               || actionControllerRef.current !== controller
             ) return;
             if (isValidDraftDetail(latestData, targetId)) {
-              applyServerDetail(latestData, { keepRecognizeError: true });
+              const latestRecognized = isRecognizedDetail(latestData);
+              applyServerDetail(latestData, { keepRecognizeError: !latestRecognized });
+              if (latestRecognized) {
+                setNotice(t('shipyardPrewarehouse.outboundOcr.detail.recognized'));
+              }
               setHistoryTick((value) => value + 1);
             }
           }
@@ -1750,13 +1784,20 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
 
   const draftErrors = Array.isArray(server?.draft_errors) ? server.draft_errors : [];
   const hasResolvedCopy = hasOcrCopy(server);
-  const recognizeFailure = ocrFailureMessage(server, recognizeError);
+  const recognized = isRecognizedDetail(server);
+  const displayOcrStatus = recognized ? 'OCR_DONE' : (server?.ocr_status || '');
+  const reviewLocked = Boolean(
+    isDraft && (hasSavedManualReview(server) || isReviewLockedError(recognizeError)),
+  );
+  const recognizeFailure = recognized ? '' : ocrFailureMessage(server, recognizeError);
   const showRecognizeButton = Boolean(
     editable
     && server
     && hasResolvedCopy
-    && server.ocr_status !== 'OCR_DONE',
+    && !recognized
+    && !reviewLocked,
   );
+  const reviewLockedMessage = reviewLockedHint(i18n?.resolvedLanguage || i18n?.language);
   const canConfirm = Boolean(
     editable
     && server
@@ -1865,10 +1906,10 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
                   {draftStatusText(server.status, t)}
                 </span>
                 <span
-                  className={`prewarehouse-ocr-badge is-${String(server.ocr_status || 'unknown').toLowerCase()}`}
+                  className={`prewarehouse-ocr-badge is-${String(displayOcrStatus || 'unknown').toLowerCase()}`}
                   data-testid="prewarehouse-outbound-ocr-status-badge"
                 >
-                  {ocrStatusText(server.ocr_status, t)}
+                  {ocrStatusText(displayOcrStatus, t)}
                 </span>
                 <span>{t('shipyardPrewarehouse.outboundOcr.detail.counts', {
                   rows: textOrDash(server.row_count, t),
@@ -1917,25 +1958,22 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
               <div
                 className="prewarehouse-ocr-status-box"
                 data-testid="prewarehouse-outbound-ocr-state"
-                data-ocr-status={server.ocr_status || ''}
+                data-ocr-status={displayOcrStatus}
+                data-ocr-review-locked={reviewLocked ? 'true' : 'false'}
               >
-                {server.ocr_status === 'OCR_DONE' ? (
+                {recognized ? (
                   <p>{t('shipyardPrewarehouse.outboundOcr.detail.state.ocrDone')}</p>
+                ) : reviewLocked ? (
+                  <p
+                    className="prewarehouse-ocr-inline-note"
+                    data-testid="prewarehouse-outbound-ocr-review-lock"
+                  >
+                    {reviewLockedMessage}
+                  </p>
                 ) : server.ocr_status === 'UNAVAILABLE' || server.ocr_status === 'FAILED' ? (
-                  <>
-                    <p>
-                      {t(`shipyardPrewarehouse.outboundOcr.detail.state.${server.ocr_status === 'UNAVAILABLE' ? 'unavailable' : 'failed'}`)}
-                    </p>
-                    {recognizeFailure && (
-                      <p
-                        className="prewarehouse-ocr-backend-reason"
-                        role="alert"
-                        data-testid="prewarehouse-outbound-ocr-recognize-error"
-                      >
-                        {recognizeFailure}
-                      </p>
-                    )}
-                  </>
+                  <p>
+                    {t(`shipyardPrewarehouse.outboundOcr.detail.state.${server.ocr_status === 'UNAVAILABLE' ? 'unavailable' : 'failed'}`)}
+                  </p>
                 ) : hasResolvedCopy ? (
                   <p>{t('shipyardPrewarehouse.outboundOcr.detail.state.notRunWithCopy')}</p>
                 ) : (
@@ -1943,7 +1981,25 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
                     {t('shipyardPrewarehouse.outboundOcr.detail.state.notRunManual')}
                   </p>
                 )}
-                {server.ocr_status !== 'OCR_DONE'
+                {reviewLocked && recognized && (
+                  <p
+                    className="prewarehouse-ocr-inline-note"
+                    data-testid="prewarehouse-outbound-ocr-review-lock"
+                  >
+                    {reviewLockedMessage}
+                  </p>
+                )}
+                {!recognized && recognizeFailure && (
+                  <p
+                    className="prewarehouse-ocr-backend-reason"
+                    role="alert"
+                    data-testid="prewarehouse-outbound-ocr-recognize-error"
+                  >
+                    {recognizeFailure}
+                  </p>
+                )}
+                {!recognized
+                  && !reviewLocked
                   && (server.ocr_status === 'UNAVAILABLE' || server.ocr_status === 'FAILED')
                   && recognizeFailure && (
                     <p className="prewarehouse-ocr-retry-note">
@@ -1972,21 +2028,12 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
                       {busyKind === 'recognize'
                         ? t('shipyardPrewarehouse.outboundOcr.detail.state.recognizing')
                         : t(
-                          server.ocr_status === 'UNAVAILABLE' || server.ocr_status === 'FAILED'
-                            ? 'shipyardPrewarehouse.outboundOcr.detail.state.retry'
-                            : 'shipyardPrewarehouse.outboundOcr.detail.state.recognize',
+                            server.ocr_status === 'UNAVAILABLE' || server.ocr_status === 'FAILED'
+                              ? 'shipyardPrewarehouse.outboundOcr.detail.state.retry'
+                              : 'shipyardPrewarehouse.outboundOcr.detail.state.recognize',
                         )}
                     </button>
                   </div>
-                )}
-                {recognizeError && server.ocr_status !== 'UNAVAILABLE' && server.ocr_status !== 'FAILED' && (
-                  <p
-                    className="prewarehouse-ocr-backend-reason"
-                    role="alert"
-                    data-testid="prewarehouse-outbound-ocr-recognize-error"
-                  >
-                    {recognizeError.message}
-                  </p>
                 )}
               </div>
 
@@ -2199,7 +2246,7 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
                     )}
                   </div>
 
-                  {server.ocr_status === 'OCR_DONE' && (
+                  {recognized && (
                     <OcrRawTables tables={server.ocr_tables} t={t} />
                   )}
 
