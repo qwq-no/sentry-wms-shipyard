@@ -1,0 +1,318 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_____ test_in_stock_out_above_actual_is_explicit_error_on_all_three_reads ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_in_stock_out_above_actual_is_explicit_error_on_all_three_reads(
+        client, auth_headers
+    ):
+        _seed_standard_stock(client, auth_headers)
+        p1 = _object_by_type(_objects(client, auth_headers), "PALLET", pallet_no="P-1")
+        order = _create_ok(
+            client,
+            auth_headers,
+            lines=[_line(pallet_no=None, material_spec="规格甲", requested_quantity="3")],
+        )
+        photo = _upload_ok(client, auth_headers, order["order_id"])
+        _confirm_ok(
+            client,
+            auth_headers,
+            order["order_id"],
+            order["lines"][0]["line_id"],
+            photos=[photo["photo_id"]],
+            mode="SPEC",
+            allocations=[
+                {"object_id": p1["object_id"], "material_spec": "规格甲", "quantity": "3"}
+            ],
+        )
+        drawing._sql_exec(
+            """
+            UPDATE shipyard_prewarehouse_outbound_allocations
+               SET quantity = 9
+             WHERE order_id = %s::uuid
+            """,
+            (order["order_id"],),
+        )
+        responses = {
+            "list": client.get(
+                IN_STOCK_URL,
+                query_string={"warehouse_id": 1, "q": "P-1"},
+                headers=auth_headers,
+            ),
+            "detail": client.get(
+                f"{IN_STOCK_URL}/{p1['object_id']}", headers=auth_headers
+            ),
+            "locations": client.get(
+                IN_STOCK_LOCATIONS_URL,
+                query_string={"warehouse_id": 1},
+                headers=auth_headers,
+            ),
+        }
+        for entry, response in responses.items():
+>           assert response.status_code == 500, (entry, response.get_json())
+E           AssertionError: ('list', {'limit': 50, 'objects': [{'actual_quantity_total': '11.0000', 'actual_storage_location': None, 'actual_stora...C-A', 'LOC-B', 'LOC-D'], 'delivery_note_nos': ['DN-B169-STD-A', 'DN-B169-STD-B'], ...}], 'offset': 0, 'total': 1, ...})
+E           assert 200 == 500
+E            +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound.py:2490: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+_________ test_in_stock_allocation_without_receipt_spec_is_not_ignored _________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '[REDACTED]'}
+
+    def test_in_stock_allocation_without_receipt_spec_is_not_ignored(
+        client, auth_headers
+    ):
+        _seed_standard_stock(client, auth_headers)
+        p1 = _object_by_type(_objects(client, auth_headers), "PALLET", pallet_no="P-1")
+        order = _create_ok(
+            client,
+            auth_headers,
+            lines=[_line(pallet_no=None, material_spec="规格甲", requested_quantity="1")],
+        )
+        photo = _upload_ok(client, auth_headers, order["order_id"])
+        _confirm_ok(
+            client,
+            auth_headers,
+            order["order_id"],
+            order["lines"][0]["line_id"],
+            photos=[photo["photo_id"]],
+            mode="SPEC",
+            allocations=[
+                {"object_id": p1["object_id"], "material_spec": "规格甲", "quantity": "1"}
+            ],
+        )
+        drawing._sql_exec(
+            """
+            UPDATE shipyard_prewarehouse_outbound_allocations
+               SET material_spec = '并不存在的规格'
+             WHERE order_id = %s::uuid
+            """,
+            (order["order_id"],),
+        )
+        for response in (
+            client.get(
+                IN_STOCK_URL,
+                query_string={"warehouse_id": 1, "q": "P-1"},
+                headers=auth_headers,
+            ),
+            client.get(f"{IN_STOCK_URL}/{p1['object_id']}", headers=auth_headers),
+            client.get(
+                IN_STOCK_LOCATIONS_URL,
+                query_string={"warehouse_id": 1},
+                headers=auth_headers,
+            ),
+        ):
+>           assert response.status_code == 500, response.get_json()
+E           AssertionError: {'limit': 50, 'objects': [{'actual_quantity_total': '11.0000', 'actual_storage_location': None, 'actual_storage_locati...OC-A', 'LOC-B', 'LOC-D'], 'delivery_note_nos': ['DN-B169-STD-A', 'DN-B169-STD-B'], ...}], 'offset': 0, 'total': 1, ...}
+E           assert 200 == 500
+E            +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound.py:2542: AssertionError
+____________ test_receipt_and_allocation_are_read_from_one_snapshot ____________
+
+    def test_receipt_and_allocation_are_read_from_one_snapshot():
+        token = uuid.uuid4().hex[:8]
+        ship = f"H-SNAP-{token}"
+        pallet = f"P-SNAP-{token}"
+        spec = f"快照规格-{token}"
+        note = f"DN-B170-SNAP-{token}"
+        ids: dict[str, str | None] = {
+            "session_id": None,
+            "event_id": None,
+            "receipt_id": None,
+            "order_id": None,
+            "line_id": None,
+            "record_id": None,
+            "allocation_id": None,
+        }
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_drawing_count_sessions
+                    (warehouse_id, delivery_note_no, status, opened_by)
+                VALUES (1, %s, 'OPEN', 'admin')
+                RETURNING session_id
+                """,
+                (note,),
+            )
+            ids["session_id"] = str(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_drawing_count_events
+                    (warehouse_id, session_id, entry_mode, reported_quantity,
+                     ship_no, pallet_no, recorded_by)
+                VALUES (1, %s::uuid, 'PALLET', 20, %s, %s, 'admin')
+                RETURNING event_id
+                """,
+                (ids["session_id"], ship, pallet),
+            )
+            ids["event_id"] = str(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_drawing_count_receipts
+                    (event_id, session_id, target_kind, ship_no, pallet_no,
+                     material_spec, actual_quantity, actual_storage_location)
+                VALUES (%s::uuid, %s::uuid, 'PALLET', %s, %s, %s, 10, 'LOC-SNAPSHOT')
+                RETURNING receipt_id
+                """,
+                (
+                    ids["event_id"],
+                    ids["session_id"],
+                    ship,
+                    pallet,
+                    spec,
+                ),
+            )
+            ids["receipt_id"] = str(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_orders
+                    (warehouse_id, status, created_by)
+                VALUES (1, 'PARTIAL', 'admin')
+                RETURNING order_id
+                """
+            )
+            ids["order_id"] = str(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_order_lines
+                    (order_id, warehouse_id, line_no, ship_no, pallet_no,
+                     material_spec, requested_quantity, fulfilled_quantity, status)
+                VALUES (%s::uuid, 1, 1, %s, NULL, %s, 20, 6, 'PARTIAL')
+                RETURNING line_id
+                """,
+                (ids["order_id"], ship, spec),
+            )
+            ids["line_id"] = str(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_confirmations
+                    (order_id, line_id, warehouse_id, client_request_id,
+                     request_fingerprint, mode, created_by)
+                VALUES (%s::uuid, %s::uuid, 1, %s, %s, 'SPEC', 'admin')
+                RETURNING record_id
+                """,
+                (
+                    ids["order_id"],
+                    ids["line_id"],
+                    f"B170-snapshot-{token}",
+                    "b" * 64,
+                ),
+            )
+            ids["record_id"] = str(cursor.fetchone()[0])
+            cursor.execute(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_allocations
+                    (record_id, order_id, line_id, warehouse_id, object_type,
+                     ship_no, pallet_no, material_spec, quantity)
+                VALUES (%s::uuid, %s::uuid, %s::uuid, 1, 'PALLET',
+                        %s, %s, %s, 6)
+                RETURNING allocation_id
+                """,
+                (
+                    ids["record_id"],
+                    ids["order_id"],
+                    ids["line_id"],
+                    ship,
+                    pallet,
+                    spec,
+                ),
+            )
+            ids["allocation_id"] = str(cursor.fetchone()[0])
+        finally:
+            cursor.close()
+            connection.close()
+    
+        object_id = _object_id(
+            warehouse_id=1,
+            target_kind="PALLET",
+            ship_no=ship,
+            pallet_no=pallet,
+            drawing_no=None,
+            item_name=None,
+            delivery_note_no=None,
+        )
+    
+        def _read_bucket():
+            db = sessionmaker(bind=database.engine, expire_on_commit=False)()
+            try:
+                objects = _load_objects(db, warehouse_id=1)
+            finally:
+                db.close()
+            obj = next(item for item in objects if item["object_id"] == object_id)
+            bucket = next(item for item in obj["specifications"] if item["material_spec"] == spec)
+            return tuple(
+                Decimal(bucket[key])
+                for key in ("actual_quantity", "outbound_quantity", "remaining_quantity")
+            )
+    
+        def _commit_next_receipt_and_allocation():
+            writer = psycopg2.connect(os.environ["DATABASE_URL"])
+            try:
+                with writer.cursor() as writer_cursor:
+                    writer_cursor.execute(
+                        "UPDATE shipyard_prewarehouse_drawing_count_receipts SET actual_quantity = 15 WHERE receipt_id = %s::uuid",
+                        (ids["receipt_id"],),
+                    )
+                    writer_cursor.execute(
+                        "UPDATE shipyard_prewarehouse_outbound_allocations SET quantity = 11 WHERE allocation_id = %s::uuid",
+                        (ids["allocation_id"],),
+                    )
+                writer.commit()
+            except Exception:
+                writer.rollback()
+                raise
+            finally:
+                writer.close()
+    
+        injected_between_reads: list[str] = []
+    
+        def _inject_between_legacy_receipt_and_allocation_selects(
+            _conn, _cursor, statement, _parameters, _context, _executemany
+        ):
+            # The old reader did two SELECTs. Pause after the first and commit a
+            # new receipt plus its matching allocation from another connection.
+            # The fixed reader has one statement that includes both tables, so
+            # there is no window to inject a commit into its snapshot.
+            if (
+                "SELECT r.receipt_id, r.event_id" in statement
+                and "shipyard_prewarehouse_outbound_allocations" not in statement
+            ):
+                injected_between_reads.append(statement)
+                _commit_next_receipt_and_allocation()
+    
+        try:
+            event.listen(
+                database.engine,
+                "after_cursor_execute",
+                _inject_between_legacy_receipt_and_allocation_selects,
+            )
+            try:
+                first = _read_bucket()
+            finally:
+                event.remove(
+                    database.engine,
+                    "after_cursor_execute",
+                    _inject_between_legacy_receipt_and_allocation_selects,
+                )
+>           assert injected_between_reads == []
+E           AssertionError: assert ['\n         ...            '] == []
+E             
+E             Left contains one more item: '\n            SELECT r.receipt_id, r.event_id, r.session_id, s.warehouse_id,\n                   s.delivery_note_no, ...ity > 0 AND s.warehouse_id = %(warehouse_id)s\n             ORDER BY e.recorded_at ASC, r.receipt_id ASC\n            '
+E             Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound.py:2736: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound.py::test_in_stock_out_above_actual_is_explicit_error_on_all_three_reads
+FAILED tests/shipyard/test_prewarehouse_outbound.py::test_in_stock_allocation_without_receipt_spec_is_not_ignored
+FAILED tests/shipyard/test_prewarehouse_outbound.py::test_receipt_and_allocation_are_read_from_one_snapshot
+3 failed, 50 deselected in 6.24s

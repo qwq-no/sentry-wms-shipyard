@@ -1,0 +1,14 @@
+B170 static / scope scan
+branch=wang
+head=8e966dc
+committed_code_paths:
+  api/services/shipyard/prewarehouse_in_stock_service.py
+  api/tests/shipyard/test_prewarehouse_drawing_count_instock.py
+  api/tests/shipyard/test_prewarehouse_outbound.py
+git status --short (before evidence commit):
+  ?? docs/evidence/170/
+git_diff_check_exit=0
+conflict_marker_hits=0
+evidence_jwt_or_bearer_token_files=0
+evidence_scan_read_errors=0
+scope_violations=0

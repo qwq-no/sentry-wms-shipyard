@@ -1,0 +1,50 @@
+B170 出库后库位汇总与在库读一致性修正 — 验证证据摘要
+起点：7081263（实际 HEAD 363f362 含计划方 D-63 文档提交）；分支：wang
+档位：L1；0 迁移 / 0 新接口；未改前端、出库确认规则或旧票货
+
+1. 修前红测
+   修复前运行 3 条新增/收紧的回归，结果 3 failed：
+   - out>actual 时列表仍返回 200，未报错；
+   - 无 receipt 规格的 allocation 被忽略、仍返回 200；
+   - 快照注入在旧实现两条 SELECT 之间被触发。
+   原文见 170-before-red.log（已脱敏 Authorization）。
+
+2. 修正内容
+   - /in-stock-locations 不再按 receipt FIFO 分摊出库量，也不再输出
+     outbound_quantity_total / remaining_quantity_total / stock_status；
+     仍返回 actual_storage_location / object_count / item_count /
+     actual_quantity_total，出库前后库位实收响应与基线完全相等。
+   - receipts 与 outbound allocations 改为一条 UNION ALL SQL 同语句读取，
+     两集合处于同一 PostgreSQL 语句快照；不再用两条 READ COMMITTED SELECT。
+   - 对象×规格和对象合计保持 actual = outbound + remaining 且非负；
+     删除 remaining<0 静默 clamp。out>actual（含没有对应 receipt 规格的
+     allocation）抛 PreWarehouseInStockInconsistentError；列表、详情、库位
+     三入口统一返回 500 / prewarehouse_in_stock_inconsistent，消息含对象、
+     规格、实收、已出。
+
+3. 编译
+   变更的 Python 模块与测试 py_compile 全部通过，py_compile_exit=0。
+   原文见 170-compile.log。
+
+4. 相关专项
+   tests/shipyard/test_prewarehouse_outbound.py
+   + tests/shipyard/test_prewarehouse_drawing_count_instock.py：
+   78 passed in 17.51s（B169 任务书基线 75；本批 +3）。
+   原文见 170-targeted.log。
+
+5. 船厂套件
+   tests/shipyard -q：357 passed in 49.99s（B169 基线 354；本批 +3）。
+   原文见 170-shipyard.log。
+
+6. 后端全量
+   tests/ -q：3378 passed, 59 skipped, 11 warnings in 349.31s（0:05:49），
+   exit=0。基线 3375/59/11；通过 +3，skip 与 warning 未增加。
+   原文见 170-full.log。
+
+7. 静态与范围
+   git diff --check exit=0；冲突标记 0；范围外路径 0；
+   证据文件 JWT / Bearer 敏感形态 0。
+   原文见 170-static-scan.txt。
+
+限制与未做：未应用 sentry、未重启服务、未推送、未改 STATUS/台账/任务书/
+seeds/依赖；未新增库位级扣减或其它出库规则。
