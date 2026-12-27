@@ -1,0 +1,53 @@
+[WXML tag balance + event bindings]
+PASS miniprogram/pages/home/index.wxml
+PASS miniprogram/pages/login/index.wxml
+PASS miniprogram/pages/prewarehouse-count/index.wxml
+PASS miniprogram/pages/prewarehouse-stock/index.wxml
+PASS binding onRetryPermission
+PASS binding backToHome
+PASS binding onRetryOpen
+PASS binding onRefreshFromOpenError
+PASS binding onRetryList
+PASS binding onDeliveryNoteTap
+PASS binding onBackToList
+PASS binding onCloseSession
+PASS binding onRetrySession
+PASS binding onTakeLabelPhoto
+PASS binding onRetryUploadPhoto
+PASS binding onCandidateTap
+PASS binding onManualLookupInput
+PASS binding onManualLookupConfirm
+PASS binding onReportedQuantityInput
+PASS binding onResetFullAllocation
+PASS binding onBucketToggle
+PASS binding onBucketQuantityInput
+PASS binding onBucketLocationInput
+PASS binding submitRegistration
+PASS binding onCancelSelection
+PASS binding onManualTargetTap
+WXML files=4 bindings=22 failed=0
+[stock page event bindings]
+PASS binding onRetryPermission
+PASS binding backToHome
+PASS binding closeDetail
+PASS binding onDetailRetry
+PASS binding toggleFilters
+PASS binding onQueryInput
+PASS binding onConfirmSearch
+PASS binding onHasPalletChange
+PASS binding clearLocations
+PASS binding onRetryLocationOptions
+PASS binding onLocationOptionTap
+PASS binding onDeliveryNoteInput
+PASS binding onAddDeliveryNote
+PASS binding onRemoveDeliveryNote
+PASS binding onRetryImportOptions
+PASS binding onImportOptionTap
+PASS binding clearFilters
+PASS binding onRetrySummary
+PASS binding onLocationCardTap
+PASS binding onRetryObjects
+PASS binding onObjectTap
+PASS binding onRetryLoadMore
+PASS binding onLoadMore
+stock bindings=23 failed=0

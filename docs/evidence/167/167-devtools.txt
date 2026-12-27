@@ -1,0 +1,5 @@
+M167 WeChat DevTools compile observation
+date=2026-12-27
+mcp compile_wxml pages/prewarehouse-stock/index.wxml: success=true, name=$gwx, codeLength=169201
+mcp compile_wxss pages/prewarehouse-stock/index.wxss: success=true, files=2, totalCodeLength=12791
+scope: read-only template/style compile only; no E2E, no real device, no screenshot, no business request

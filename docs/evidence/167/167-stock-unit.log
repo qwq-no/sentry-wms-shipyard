@@ -1,0 +1,145 @@
+TAP version 13
+# Subtest: stock access requires warehouse, user and confirmed inbound page grant only
+ok 1 - stock access requires warehouse, user and confirmed inbound page grant only
+  ---
+  duration_ms: 1.869
+  ...
+# Subtest: home shows the stock entry by permission, not role, and keeps existing entries
+ok 2 - home shows the stock entry by permission, not role, and keeps existing entries
+  ---
+  duration_ms: 17.4579
+  ...
+# Subtest: home reveals the stock entry only after /auth/me confirms the inbound grant
+ok 3 - home reveals the stock entry only after /auth/me confirms the inbound grant
+  ---
+  duration_ms: 10.808
+  ...
+# Subtest: no-warehouse and confirmed-no-permission states send no business reads
+ok 4 - no-warehouse and confirmed-no-permission states send no business reads
+  ---
+  duration_ms: 4.6947
+  ...
+# Subtest: missing allowed_pages asks /auth/me first and loads only after inbound is confirmed
+ok 5 - missing allowed_pages asks /auth/me first and loads only after inbound is confirmed
+  ---
+  duration_ms: 17.1848
+  ...
+# Subtest: permission confirmation handles denial, failure and 403 with an explicit retry path
+ok 6 - permission confirmation handles denial, failure and 403 with an explicit retry path
+  ---
+  duration_ms: 5.7671
+  ...
+# Subtest: query builders trim q, repeat dimensions, encode values and scope parameters by endpoint
+ok 7 - query builders trim q, repeat dimensions, encode values and scope parameters by endpoint
+  ---
+  duration_ms: 0.907
+  ...
+# Subtest: import facets walk every unfiltered page by total and deduplicate source files
+ok 8 - import facets walk every unfiltered page by total and deduplicate source files
+  ---
+  duration_ms: 1.6849
+  ...
+# Subtest: initial load uses list limit 50 offset 0, read-only requests and independent resources
+ok 9 - initial load uses list limit 50 offset 0, read-only requests and independent resources
+  ---
+  duration_ms: 4.2866
+  ...
+# Subtest: query input commits only after trimmed search confirmation
+ok 10 - query input commits only after trimmed search confirmation
+  ---
+  duration_ms: 4.2876
+  ...
+# Subtest: location chips select multiple valued buckets, direct missing toggle repeats params, and clear/card taps work
+ok 11 - location chips select multiple valued buckets, direct missing toggle repeats params, and clear/card taps work
+  ---
+  duration_ms: 9.2816
+  ...
+# Subtest: delivery-note chips trim exact values, deduplicate, remove and repeat query parameters
+ok 12 - delivery-note chips trim exact values, deduplicate, remove and repeat query parameters
+  ---
+  duration_ms: 4.8619
+  ...
+# Subtest: import options read every unfiltered source page and selections repeat import_id
+ok 13 - import options read every unfiltered source page and selections repeat import_id
+  ---
+  duration_ms: 21.9073
+  ...
+# Subtest: has_pallet picker covers all, true and false; false is a distinct empty state and clears
+ok 14 - has_pallet picker covers all, true and false; false is a distinct empty state and clears
+  ---
+  duration_ms: 4.8002
+  ...
+# Subtest: combined dimensions reach the list and non-location summary, no-match keeps filters, clear resets all
+ok 15 - combined dimensions reach the list and non-location summary, no-match keeps filters, clear resets all
+  ---
+  duration_ms: 5.4735
+  ...
+# Subtest: list, summary, location options and import options fail and retry independently
+ok 16 - list, summary, location options and import options fail and retry independently
+  ---
+  duration_ms: 2.7797
+  ...
+# Subtest: list failure retries independently while summary and options remain available
+ok 17 - list failure retries independently while summary and options remain available
+  ---
+  duration_ms: 2.6386
+  ...
+# Subtest: pagination appends 50-row pages, guards double loads, uses server offsets and stops at total
+ok 18 - pagination appends 50-row pages, guards double loads, uses server offsets and stops at total
+  ---
+  duration_ms: 11.0512
+  ...
+# Subtest: pagination skip duplicates without reordering and trusts server offset and total
+ok 19 - pagination skip duplicates without reordering and trusts server offset and total
+  ---
+  duration_ms: 2.9651
+  ...
+# Subtest: load-more failure preserves the current list and can be retried
+ok 20 - load-more failure preserves the current list and can be retried
+  ---
+  duration_ms: 11.3492
+  ...
+# Subtest: pull-down refresh restarts at offset 0 while retaining every active filter
+ok 21 - pull-down refresh restarts at offset 0 while retaining every active filter
+  ---
+  duration_ms: 34.8123
+  ...
+# Subtest: warehouse switch clears all filters and old responses cannot overwrite the new warehouse
+ok 22 - warehouse switch clears all filters and old responses cannot overwrite the new warehouse
+  ---
+  duration_ms: 7.8366
+  ...
+# Subtest: object detail renders object×spec receipts, photos, source files and source rows without per-row actual
+ok 23 - object detail renders object×spec receipts, photos, source files and source rows without per-row actual
+  ---
+  duration_ms: 6.2364
+  ...
+# Subtest: detail failure can retry and a slow old detail cannot overwrite the current object
+ok 24 - detail failure can retry and a slow old detail cannot overwrite the current object
+  ---
+  duration_ms: 3.4993
+  ...
+# Subtest: unload makes an in-flight list response invisible
+ok 25 - unload makes an in-flight list response invisible
+  ---
+  duration_ms: 2.4799
+  ...
+# Subtest: object decoration maps three B163 object types, identities, all locations and specification/source counts
+ok 26 - object decoration maps three B163 object types, identities, all locations and specification/source counts
+  ---
+  duration_ms: 0.7949
+  ...
+# Subtest: stock template is read-only and exposes B163 object/specification/receipt/source fields
+ok 27 - stock template is read-only and exposes B163 object/specification/receipt/source fields
+  ---
+  duration_ms: 2.4605
+  ...
+1..27
+# tests 27
+# suites 0
+# pass 27
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 331.6179

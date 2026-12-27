@@ -1,0 +1,4 @@
+M167 legacy stock contract marker scan
+files=4
+markers=PALLET_GROUP|DRAWING_GROUP|MANUAL_GROUP|group_id|payload?.receipt|payload?.source.|/receipts|/prewarehouse/counting|/shipyard/outbound|po_no|supplier_text|change_order_no|receipt_date|remark_text|inventory_quantity|difference_quantity
+hits=0

@@ -1,0 +1,2002 @@
+diff --git a/miniprogram/pages/prewarehouse-stock/index.wxml b/miniprogram/pages/prewarehouse-stock/index.wxml
+index bd93baf..1bfc32c 100644
+--- a/miniprogram/pages/prewarehouse-stock/index.wxml
++++ b/miniprogram/pages/prewarehouse-stock/index.wxml
+@@ -33,18 +33,34 @@
+       <block wx:elif="{{detail}}">
+         <view class="section-title">对象定位</view>
+         <view class="card detail-card">
++          <view class="detail-row">
++            <view class="label">对象类型</view>
++            <view class="detail-value detail-emphasis">{{detail.object.object_type_text}}</view>
++          </view>
+           <view class="detail-row">
+             <view class="label">船号</view>
+             <view class="detail-value detail-emphasis">{{detail.object.ship_no_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">托盘号</view>
+-            <view class="detail-value">{{detail.object.pallet_no_text}}</view>
++            <view class="label">{{detail.object.object_identity_label}}</view>
++            <view class="detail-value">{{detail.object.object_identity_text}}</view>
+           </view>
+           <view class="detail-row">
+             <view class="label">当前实际库位</view>
+             <view class="detail-value">{{detail.object.actual_storage_location_text}}</view>
+           </view>
++          <view class="detail-row">
++            <view class="label">送货单号</view>
++            <view class="detail-value">{{detail.object.delivery_note_nos_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">规格数</view>
++            <view class="detail-value">{{detail.object.specification_count_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">来源单数</view>
++            <view class="detail-value">{{detail.object.source_count_text}}</view>
++          </view>
+           <view class="detail-row">
+             <view class="label">实收数量合计</view>
+             <view class="detail-value detail-emphasis">{{detail.object.actual_quantity_total_text}}</view>
+@@ -57,95 +73,169 @@
+             <view class="label">物资摘要</view>
+             <view class="detail-value">{{detail.object.item_names_text}}</view>
+           </view>
+-        </view>
+-
+-        <view class="section-title">实收信息</view>
+-        <view class="card detail-card">
+           <view class="detail-row">
+-            <view class="label">实收人</view>
+-            <view class="detail-value">{{detail.receipt.received_by_text}}</view>
++            <view class="label">最近登记人</view>
++            <view class="detail-value">{{detail.object.received_by_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">实收时间</view>
+-            <view class="detail-value">{{detail.receipt.received_at_text}}</view>
++            <view class="label">最近登记时间</view>
++            <view class="detail-value">{{detail.object.received_at_text}}</view>
+           </view>
+-          <view class="detail-row">
+-            <view class="label">实际库位</view>
+-            <view class="detail-value">{{detail.receipt.actual_storage_location_text}}</view>
++        </view>
++
++        <view class="section-title">规格实收（{{detail.specifications.length}} 个）</view>
++        <view wx:if="{{!detail.specifications.length}}" class="empty">该对象暂无规格实收记录</view>
++        <view
++          wx:for="{{detail.specifications}}"
++          wx:key="material_spec"
++          class="card spec-card"
++        >
++          <view class="spec-title">规格 {{item.material_spec_text}}</view>
++          <view class="grid-3 spec-metrics">
++            <view class="spec-metric">
++              <view class="label">实收</view>
++              <view class="value">{{item.actual_quantity_text}}</view>
++            </view>
++            <view class="spec-metric">
++              <view class="label">已出</view>
++              <view class="value">{{item.outbound_quantity_text}}</view>
++            </view>
++            <view class="spec-metric">
++              <view class="label">剩余</view>
++              <view class="value">{{item.remaining_quantity_text}}</view>
++            </view>
+           </view>
+-          <view class="detail-row">
+-            <view class="label">备注</view>
+-            <view class="detail-value">{{detail.receipt.note_text}}</view>
++          <view class="spec-receipts-heading">登记收据 {{item.receipt_count_text}}</view>
++          <view wx:if="{{!item.receipts.length}}" class="empty">该规格暂无登记收据</view>
++          <view
++            wx:for="{{item.receipts}}"
++            wx:for-item="receipt"
++            wx:key="receipt_id"
++            class="receipt-card"
++          >
++            <view class="receipt-heading">
++              <view class="receipt-title">{{receipt.entry_mode_text}} · 送货单 {{receipt.delivery_note_no_text}}</view>
++              <view class="receipt-quantity">实收 {{receipt.actual_quantity_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">会话</view>
++              <view class="detail-value">{{receipt.session_id_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">实际库位</view>
++              <view class="detail-value">{{receipt.actual_storage_location_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">登记人</view>
++              <view class="detail-value">{{receipt.recorded_by_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">登记时间</view>
++              <view class="detail-value">{{receipt.recorded_at_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">本次总数 N</view>
++              <view class="detail-value">{{receipt.reported_quantity_text}}</view>
++            </view>
++            <view class="detail-row">
++              <view class="label">来源快照</view>
++              <view class="detail-value">{{receipt.source_snapshot_count_text}} 条</view>
++            </view>
++            <view class="receipt-photos">
++              <view class="label">照片 {{receipt.photo_count_text}}</view>
++              <view wx:if="{{receipt.label_photos.length}}" class="photo-name-list">
++                <view
++                  wx:for="{{receipt.label_photos}}"
++                  wx:for-item="photo"
++                  wx:key="photo_id"
++                  class="photo-name"
++                >{{photo.file_name_text}}</view>
++              </view>
++              <view wx:else class="option-tip">暂无照片</view>
++            </view>
+           </view>
+         </view>
+ 
+-        <view class="section-title">来源信息</view>
+-        <view class="card detail-card">
+-          <view class="detail-row">
+-            <view class="label">来源文件名</view>
+-            <view class="detail-value">{{detail.source.source_file_name_text}}</view>
+-          </view>
++        <view class="section-title">来源文件（{{detail.sources.length}} 份）</view>
++        <view wx:if="{{!detail.sources.length}}" class="empty">该对象暂无来源文件</view>
++        <view
++          wx:for="{{detail.sources}}"
++          wx:key="import_id"
++          class="card detail-item source-card"
++        >
+           <view class="detail-row">
+-            <view class="label">工作表</view>
+-            <view class="detail-value">{{detail.source.source_sheet_name_text}}</view>
++            <view class="label">导入编号</view>
++            <view class="detail-value">{{item.import_id_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">导入人</view>
+-            <view class="detail-value">{{detail.source.imported_by_text}}</view>
++            <view class="label">来源文件</view>
++            <view class="detail-value">{{item.source_file_name_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">导入时间</view>
+-            <view class="detail-value">{{detail.source.imported_at_text}}</view>
++            <view class="label">工作表</view>
++            <view class="detail-value">{{item.source_sheet_name_text}}</view>
+           </view>
+         </view>
+ 
+-        <view class="section-title">实收物资（{{detail.items.length}} 条）</view>
+-        <view wx:if="{{!detail.items.length}}" class="empty">该对象暂无实收物资</view>
++        <view class="section-title">来源行快照（{{detail.items.length}} 条）</view>
++        <view wx:if="{{!detail.items.length}}" class="empty">该对象暂无来源行快照</view>
+         <view
+           wx:for="{{detail.items}}"
+-          wx:key="item_id"
++          wx:key="snapshot_id"
+           class="card detail-item"
+         >
+-          <view class="item-heading">物资 {{index + 1}}</view>
++          <view class="item-heading">来源行 {{index + 1}} · {{item.line_kind_text}}</view>
++          <view class="detail-row">
++            <view class="label">规格</view>
++            <view class="detail-value">{{item.material_spec_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">物资名称</view>
++            <view class="detail-value">{{item.item_name_text}}</view>
++          </view>
+           <view class="detail-row">
+             <view class="label">图号</view>
+             <view class="detail-value">{{item.drawing_no_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">名称</view>
+-            <view class="detail-value">{{item.item_name_text}}</view>
++            <view class="label">托盘号</view>
++            <view class="detail-value">{{item.pallet_no_text}}</view>
++          </view>
++          <view class="detail-row">
++            <view class="label">原始描述</view>
++            <view class="detail-value">{{item.pallet_description_text}}</view>
+           </view>
+           <view class="detail-row">
+             <view class="label">单位</view>
+             <view class="detail-value">{{item.unit_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">实收数量</view>
+-            <view class="detail-value detail-emphasis">{{item.actual_quantity_text}}</view>
++            <view class="label">清单数</view>
++            <view class="detail-value detail-emphasis">{{item.listed_quantity_text}}</view>
+           </view>
+           <view class="detail-row">
+             <view class="label">送货单号</view>
+             <view class="detail-value">{{item.delivery_note_no_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">PO号 / 行号</view>
+-            <view class="detail-value">{{item.po_text}}</view>
++            <view class="label">导入编号</view>
++            <view class="detail-value">{{item.import_id_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">改单号</view>
+-            <view class="detail-value">{{item.change_order_no_text}}</view>
++            <view class="label">来源文件</view>
++            <view class="detail-value">{{item.source_file_name_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">供应商</view>
+-            <view class="detail-value">{{item.supplier_text}}</view>
++            <view class="label">工作表</view>
++            <view class="detail-value">{{item.source_sheet_name_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">收货日期</view>
+-            <view class="detail-value">{{item.receipt_date_text}}</view>
++            <view class="label">源行号</view>
++            <view class="detail-value">{{item.source_row_no_text}}</view>
+           </view>
+           <view class="detail-row">
+-            <view class="label">备注</view>
+-            <view class="detail-value">{{item.remark_text}}</view>
++            <view class="label">来源快照编号</view>
++            <view class="detail-value">{{item.snapshot_id}}</view>
+           </view>
+         </view>
+ 
+@@ -332,21 +422,29 @@
+           data-id="{{item.object_id}}"
+           bindtap="onObjectTap"
+         >
++          <view class="object-field">
++            <view class="label">对象类型</view>
++            <view class="object-type">{{item.object_type_text}}</view>
++          </view>
+           <view class="object-field">
+             <view class="label">船号</view>
+             <view class="object-main">{{item.ship_no_text}}</view>
+           </view>
+-          <view class="object-field">
+-            <view class="label">托盘号</view>
+-            <view class="object-value">{{item.pallet_no_text}}</view>
++          <view class="object-field object-field-wide">
++            <view class="label">{{item.object_identity_label}}</view>
++            <view class="object-value">{{item.object_identity_text}}</view>
+           </view>
+-          <view class="object-field">
++          <view class="object-field object-field-wide">
+             <view class="label">当前实际库位</view>
+             <view class="object-value object-location">{{item.actual_storage_location_text}}</view>
+           </view>
+           <view class="object-field">
+-            <view class="label">物资摘要</view>
+-            <view class="object-value">{{item.item_names_text}}</view>
++            <view class="label">规格数</view>
++            <view class="object-value">{{item.specification_count_text}}</view>
++          </view>
++          <view class="object-field">
++            <view class="label">来源单数</view>
++            <view class="object-value">{{item.source_count_text}}</view>
+           </view>
+           <view class="object-field">
+             <view class="label">物资条数</view>
+@@ -356,6 +454,10 @@
+             <view class="label">实收数量合计</view>
+             <view class="object-total">{{item.actual_quantity_total_text}}</view>
+           </view>
++          <view class="object-field object-field-wide">
++            <view class="label">物资摘要</view>
++            <view class="object-value">{{item.item_names_text}}</view>
++          </view>
+           <view class="object-open">查看详情 ›</view>
+         </view>
+ 
+diff --git a/miniprogram/pages/prewarehouse-stock/index.wxss b/miniprogram/pages/prewarehouse-stock/index.wxss
+index 187c456..d772144 100644
+--- a/miniprogram/pages/prewarehouse-stock/index.wxss
++++ b/miniprogram/pages/prewarehouse-stock/index.wxss
+@@ -276,8 +276,7 @@
+   min-width: 0;
+ }
+ 
+-.object-field:nth-child(3),
+-.object-field:nth-child(4) {
++.object-field-wide {
+   grid-column: 1 / -1;
+ }
+ 
+@@ -289,6 +288,15 @@
+   overflow-wrap: anywhere;
+ }
+ 
++.object-type {
++  margin-top: 6rpx;
++  color: #1f5d89;
++  font-size: 28rpx;
++  font-weight: 700;
++  line-height: 1.45;
++  overflow-wrap: anywhere;
++}
++
+ .object-value {
+   margin-top: 6rpx;
+   color: #263b4d;
+@@ -403,6 +411,114 @@
+   font-weight: 700;
+ }
+ 
++.spec-card {
++  margin-bottom: 18rpx;
++  padding-top: 22rpx;
++  padding-bottom: 18rpx;
++}
++
++.spec-title {
++  color: #17324d;
++  font-size: 30rpx;
++  font-weight: 700;
++  line-height: 1.45;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.spec-metrics {
++  margin-top: 18rpx;
++  padding: 18rpx 16rpx;
++  border-radius: 14rpx;
++  background: #f5f9fb;
++}
++
++.spec-metric .value {
++  color: #17324d;
++  font-size: 30rpx;
++  font-weight: 700;
++  overflow-wrap: anywhere;
++}
++
++.spec-receipts-heading {
++  margin-top: 20rpx;
++  padding-bottom: 8rpx;
++  color: #365266;
++  font-size: 26rpx;
++  font-weight: 700;
++}
++
++.receipt-card {
++  margin-top: 14rpx;
++  padding: 20rpx;
++  border: 1rpx solid #dde4ea;
++  border-radius: 16rpx;
++  background: #fbfcfd;
++}
++
++.receipt-heading {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 16rpx;
++}
++
++.receipt-title {
++  flex: 1;
++  min-width: 0;
++  color: #17324d;
++  font-size: 27rpx;
++  font-weight: 700;
++  line-height: 1.5;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.receipt-quantity {
++  flex: 0 1 auto;
++  max-width: 46%;
++  color: #1f5d89;
++  font-size: 27rpx;
++  font-weight: 700;
++  line-height: 1.5;
++  text-align: right;
++  overflow-wrap: anywhere;
++  word-break: break-word;
++}
++
++.receipt-card .detail-row {
++  padding: 12rpx 0;
++}
++
++.receipt-card .detail-row + .detail-row {
++  border-top: 1rpx solid #e8edf1;
++}
++
++.receipt-photos {
++  margin-top: 12rpx;
++  padding-top: 12rpx;
++  border-top: 1rpx solid #e8edf1;
++}
++
++.photo-name-list {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 10rpx;
++  margin-top: 10rpx;
++}
++
++.photo-name {
++  max-width: 100%;
++  padding: 8rpx 14rpx;
++  border-radius: 10rpx;
++  color: #365266;
++  background: #eaf0f4;
++  font-size: 24rpx;
++  line-height: 1.5;
++  overflow-wrap: anywhere;
++  word-break: break-all;
++}
++
+ .detail-item {
+   padding-top: 22rpx;
+   padding-bottom: 12rpx;
+diff --git a/miniprogram/tests/prewarehouse-stock.test.js b/miniprogram/tests/prewarehouse-stock.test.js
+index 0b1925c..73d9b07 100644
+--- a/miniprogram/tests/prewarehouse-stock.test.js
++++ b/miniprogram/tests/prewarehouse-stock.test.js
+@@ -9,6 +9,7 @@ const {
+   buildInStockObjectsPath,
+   buildUnfilteredLocationsPath,
+   decorateStockDetail,
++  decorateStockObject,
+   fetchImportOptions,
+   hasPrewarehouseStockAccess,
+   normalizeStockFilters,
+@@ -81,26 +82,94 @@ function detailCalls(calls) {
+   ));
+ }
+ 
+-function makeObject(id, overrides = {}) {
++function makeReceipt(objectId, suffix, overrides = {}) {
+   return {
+-    object_type: 'PALLET_GROUP',
++    receipt_id: `${objectId}-receipt-${suffix}`,
++    event_id: `${objectId}-event-${suffix}`,
++    session_id: `${objectId}-session-${suffix}`,
++    entry_mode: 'PALLET',
++    reported_quantity: '10.5000',
++    delivery_note_no: 'DN-01',
++    actual_quantity: '7.5000',
++    actual_storage_location: 'A-01',
++    recorded_by: '收货员甲',
++    recorded_at: '2026-12-24T08:30:00+08:00',
++    source_snapshot_count: 1,
++    label_photos: [{
++      photo_id: `${objectId}-photo-${suffix}`,
++      file_name: `吊牌-${suffix}.jpg`,
++    }],
++    ...overrides,
++  };
++}
++
++function makeObject(id, overrides = {}) {
++  const object = {
++    object_type: 'PALLET',
+     object_id: id,
+-    group_id: id,
+     has_pallet: true,
+     ship_no: 'H-145-甲',
+     pallet_no: `P-${id}`,
++    pallet_nos: [`P-${id}`],
++    drawing_no: null,
++    item_name: null,
+     actual_storage_location: 'A-01',
++    actual_storage_locations: ['A-01'],
+     item_count: 2,
+     item_names: ['甲法兰', '乙垫片'],
++    drawing_nos: ['DWG-A'],
+     actual_quantity_total: '10.5000',
+     received_at: '2026-12-24T02:00:00+08:00',
+     received_by: '收货员甲',
+-    import_id: 'imp-1',
+-    source_file_name: '首份清单.xlsx',
++    import_ids: ['imp-1'],
++    sources: [{
++      import_id: 'imp-1',
++      source_file_name: '首份清单.xlsx',
++      source_sheet_name: '交货明细',
++    }],
+     delivery_note_nos: ['DN-01'],
+-    drawing_nos: ['DWG-A'],
++    specifications: [
++      {
++        material_spec: '规格甲',
++        actual_quantity: '7.5000',
++        outbound_quantity: '0',
++        remaining_quantity: '7.5000',
++        receipts: [makeReceipt(id, '1', {
++          actual_quantity: '7.5000',
++          label_photos: [{
++            photo_id: `${id}-photo-1`,
++            file_name: '吊牌-甲.jpg',
++          }],
++        })],
++      },
++      {
++        material_spec: '规格乙',
++        actual_quantity: '3.0000',
++        outbound_quantity: '0',
++        remaining_quantity: '3.0000',
++        receipts: [makeReceipt(id, '2', {
++          actual_quantity: '3.0000',
++          label_photos: [{
++            photo_id: `${id}-photo-2`,
++            file_name: '吊牌-乙.jpg',
++          }],
++        })],
++      },
++    ],
+     ...overrides,
+   };
++  if (!Object.hasOwn(overrides, 'pallet_nos')) {
++    object.pallet_nos = object.pallet_no ? [object.pallet_no] : [];
++  }
++  if (
++    Object.hasOwn(overrides, 'actual_storage_locations')
++    && !Object.hasOwn(overrides, 'actual_storage_location')
++  ) {
++    object.actual_storage_location = object.actual_storage_locations.length === 1
++      ? object.actual_storage_locations[0]
++      : null;
++  }
++  return object;
+ }
+ 
+ function defaultObjects() {
+@@ -117,34 +186,38 @@ function defaultObjects() {
+     makeObject('obj-b', {
+       ship_no: 'H-146-乙',
+       pallet_no: 'P-146-B',
+-      actual_storage_location: 'B-02',
++      actual_storage_locations: ['B-02'],
+       actual_quantity_total: '4.2500',
+       item_count: 1,
+       item_names: ['丙螺栓'],
+-      import_id: 'imp-2',
+-      source_file_name: '第二份清单.xlsx',
++      import_ids: ['imp-2'],
++      sources: [{
++        import_id: 'imp-2',
++        source_file_name: '第二份清单.xlsx',
++        source_sheet_name: '第二页',
++      }],
+       delivery_note_nos: ['DN-02'],
+       drawing_nos: ['DWG-B'],
+     }),
+     makeObject('obj-null', {
+       ship_no: 'H-147-丙',
+       pallet_no: 'P-147-C',
+-      actual_storage_location: null,
++      actual_storage_locations: [],
+       actual_quantity_total: '2.0000',
+       item_count: 1,
+       item_names: ['戊螺母'],
+-      import_id: 'imp-3',
+-      source_file_name: null,
++      import_ids: ['imp-3'],
++      sources: [{
++        import_id: 'imp-3',
++        source_file_name: null,
++        source_sheet_name: null,
++      }],
+       delivery_note_nos: [],
+       drawing_nos: ['DWG-C'],
+     }),
+   ];
+ }
+ 
+-function isMissingLocation(value) {
+-  return value === null || value === undefined || String(value).trim() === '';
+-}
+-
+ function filterObjects(objects, params, { includeLocation = true } = {}) {
+   const locations = params.getAll('actual_storage_location');
+   const locationMissing = params.get('location_missing') === 'true';
+@@ -156,13 +229,17 @@ function filterObjects(objects, params, { includeLocation = true } = {}) {
+     if (hasPallet === 'true' && object.has_pallet !== true) return false;
+     if (hasPallet === 'false' && object.has_pallet !== false) return false;
+     if (includeLocation && (locations.length || locationMissing)) {
+-      const matchesNamed = locations.includes(object.actual_storage_location);
+-      const matchesMissing = locationMissing && isMissingLocation(
+-        object.actual_storage_location,
+-      );
++      const objectLocations = Array.isArray(object.actual_storage_locations)
++        ? object.actual_storage_locations
++        : [];
++      const matchesNamed = locations.some((location) => objectLocations.includes(location));
++      const matchesMissing = locationMissing && objectLocations.length === 0;
+       if (!matchesNamed && !matchesMissing) return false;
+     }
+-    if (importIds.length && !importIds.includes(object.import_id)) return false;
++    if (importIds.length) {
++      const objectImportIds = Array.isArray(object.import_ids) ? object.import_ids : [];
++      if (!importIds.some((importId) => objectImportIds.includes(importId))) return false;
++    }
+     if (deliveryNotes.length) {
+       const notes = object.delivery_note_nos || [];
+       if (!deliveryNotes.some((note) => notes.includes(note))) return false;
+@@ -171,6 +248,8 @@ function filterObjects(objects, params, { includeLocation = true } = {}) {
+       const haystack = [
+         object.ship_no,
+         object.pallet_no,
++        object.drawing_no,
++        object.item_name,
+         ...(object.item_names || []),
+         ...(object.drawing_nos || []),
+       ].map((value) => String(value || '').toLowerCase()).join(' ');
+@@ -183,88 +262,75 @@ function filterObjects(objects, params, { includeLocation = true } = {}) {
+ function summarizeLocations(objects) {
+   const groups = new Map();
+   for (const object of objects) {
+-    const missing = isMissingLocation(object.actual_storage_location);
+-    const key = missing ? '__missing__' : `location:${object.actual_storage_location}`;
+-    if (!groups.has(key)) {
+-      groups.set(key, {
+-        actual_storage_location: missing ? null : object.actual_storage_location,
+-        object_count: 0,
+-        item_count: 0,
+-        actual_quantity_total: 0,
+-      });
++    const locations = Array.isArray(object.actual_storage_locations)
++      ? object.actual_storage_locations
++      : [];
++    for (const location of locations) {
++      if (!groups.has(location)) {
++        groups.set(location, {
++          actual_storage_location: location,
++          object_count: 0,
++          item_count: 0,
++          actual_quantity_total: 0,
++        });
++      }
++      const entry = groups.get(location);
++      entry.object_count += 1;
++      entry.item_count += Number(object.item_count || 0);
++      entry.actual_quantity_total += Number(object.actual_quantity_total || 0);
+     }
+-    const entry = groups.get(key);
+-    entry.object_count += 1;
+-    entry.item_count += Number(object.item_count || 0);
+-    entry.actual_quantity_total += Number(object.actual_quantity_total || 0);
+   }
+   return Array.from(groups.values())
+-    .sort((left, right) => {
+-      if (left.actual_storage_location === null) return 1;
+-      if (right.actual_storage_location === null) return -1;
+-      return String(left.actual_storage_location).localeCompare(
+-        String(right.actual_storage_location),
+-      );
+-    })
++    .sort((left, right) => String(left.actual_storage_location).localeCompare(
++      String(right.actual_storage_location),
++    ))
+     .map((entry) => ({
+       ...entry,
+       actual_quantity_total: entry.actual_quantity_total.toFixed(4),
+     }));
+ }
+ 
+-function makeDetailPayload(object) {
++function makeSourceItem(object, suffix, overrides = {}) {
++  const source = (object.sources || [])[0] || {};
++  return {
++    source_kind: 'DRAWING_COUNT',
++    snapshot_id: `${object.object_id}-snapshot-${suffix}`,
++    receipt_id: `${object.object_id}-receipt-${suffix}`,
++    line_id: `${object.object_id}-line-${suffix}`,
++    line_kind: 'PALLET_ITEM',
++    pallet_no: object.pallet_no ?? null,
++    pallet_description: `${object.item_names?.[0] || '物资'}原始描述`,
++    drawing_no: 'DWG-145-甲',
++    item_name: '甲法兰',
++    unit: '件',
++    listed_quantity: '10.0000',
++    delivery_note_no: 'DN-145-甲',
++    import_id: (object.import_ids || [])[0] || 'imp-1',
++    source_file_name: source.source_file_name ?? null,
++    source_sheet_name: source.source_sheet_name ?? null,
++    source_row_no: 1,
++    material_spec: '规格甲',
++    ...overrides,
++  };
++}
++
++function makeDetailPayload(object, overrides = {}) {
+   return {
+     object,
+-    items: [
+-      {
+-        item_id: `${object.object_id}-item-1`,
+-        group_id: object.object_id,
+-        source_row_no: 1,
+-        drawing_no: 'DWG-145-甲',
+-        item_name: '甲法兰',
+-        unit: '件',
+-        actual_quantity: '7.5000',
+-        delivery_note_no: 'DN-145-甲',
+-        po_no: 'PO-145',
+-        po_line_no: '20',
+-        change_order_no: 'CO-145',
+-        supplier: '供应商甲',
+-        receipt_date: '2026-12-24',
+-        remark: '轻放\n防潮',
+-      },
+-      {
+-        item_id: `${object.object_id}-item-2`,
+-        group_id: object.object_id,
+-        source_row_no: 2,
++    specifications: overrides.specifications ?? object.specifications ?? [],
++    items: overrides.items ?? [
++      makeSourceItem(object, '1'),
++      makeSourceItem(object, '2', {
+         drawing_no: null,
+         item_name: '乙垫片',
+         unit: null,
+-        actual_quantity: '3.0000',
+-        delivery_note_no: null,
+-        po_no: null,
+-        po_line_no: null,
+-        change_order_no: null,
+-        supplier: null,
+-        receipt_date: null,
+-        remark: null,
+-      },
++        listed_quantity: '3.0000',
++        delivery_note_no: 'DN-01',
++        source_row_no: 2,
++        material_spec: '规格乙',
++      }),
+     ],
+-    receipt: {
+-      receipt_id: `${object.object_id}-receipt`,
+-      group_id: object.object_id,
+-      warehouse_id: 11,
+-      received_by: '收货员甲',
+-      received_at: '2026-12-24T08:30:00+08:00',
+-      note: null,
+-      actual_storage_location: object.actual_storage_location,
+-    },
+-    source: {
+-      import_id: object.import_id,
+-      source_file_name: '首份清单.xlsx',
+-      source_sheet_name: '交货明细',
+-      imported_by: '导入员甲',
+-      imported_at: '2026-12-23T16:05:00+08:00',
+-    },
++    sources: overrides.sources ?? object.sources ?? [],
+   };
+ }
+ 
+@@ -726,10 +792,45 @@ test('query builders trim q, repeat dimensions, encode values and scope paramete
+ });
+ 
+ test('import facets walk every unfiltered page by total and deduplicate source files', async () => {
+-  const all = Array.from({ length: 401 }, (_, index) => ({
+-    import_id: index < 150 ? 'imp-0' : index < 300 ? 'imp-1' : 'imp-2',
+-    source_file_name: index < 300 ? `来源-${index < 150 ? 0 : 1}.xlsx` : null,
+-  }));
++  const all = Array.from({ length: 401 }, (_, index) => {
++    const importId = index < 150 ? 'imp-0' : index < 300 ? 'imp-1' : 'imp-2';
++    return {
++      import_ids: [importId],
++      sources: [{
++        import_id: importId,
++        source_file_name: `来源-${importId.slice(-1)}.xlsx`,
++        source_sheet_name: '数据页',
++      }],
++    };
++  });
++  all[0].import_ids = ['imp-0', 'imp-extra-a'];
++  all[0].sources.push(
++    {
++      import_id: 'imp-extra-a',
++      source_file_name: '附加A.xlsx',
++      source_sheet_name: '数据页',
++    },
++    {
++      import_id: 'imp-extra-b',
++      source_file_name: '附加B.xlsx',
++      source_sheet_name: '数据页',
++    },
++  );
++  all[0].import_id = 'legacy-ignore';
++  all[0].source_file_name = '旧顶层文件.xlsx';
++  all[10].import_ids.push('imp-late-name');
++  all[10].sources.push({
++    import_id: 'imp-late-name',
++    source_file_name: null,
++    source_sheet_name: '数据页',
++  });
++  all[200].import_ids.push('imp-only-id');
++  all[210].import_ids.push('imp-late-name');
++  all[210].sources.push({
++    import_id: 'imp-late-name',
++    source_file_name: '后来补充.xlsx',
++    source_sheet_name: '数据页',
++  });
+   const calls = [];
+   const options = await fetchImportOptions(async ({ limit, offset }) => {
+     calls.push({ limit, offset });
+@@ -743,12 +844,25 @@ test('import facets walk every unfiltered page by total and deduplicate source f
+     { limit: 200, offset: 200 },
+     { limit: 200, offset: 400 },
+   ]);
+-  assert.deepEqual(options.map((option) => option.import_id), ['imp-0', 'imp-1', 'imp-2']);
++  assert.deepEqual(options.map((option) => option.import_id), [
++    'imp-0',
++    'imp-extra-a',
++    'imp-extra-b',
++    'imp-late-name',
++    'imp-1',
++    'imp-only-id',
++    'imp-2',
++  ]);
+   assert.deepEqual(options.map((option) => option.label), [
+     '来源-0.xlsx',
++    '附加A.xlsx',
++    '附加B.xlsx',
++    '后来补充.xlsx',
+     '来源-1.xlsx',
+-    'imp-2',
++    'imp-only-id',
++    '来源-2.xlsx',
+   ]);
++  assert.equal(options.some((option) => option.import_id === 'legacy-ignore'), false);
+ });
+ 
+ test('initial load uses list limit 50 offset 0, read-only requests and independent resources', async () => {
+@@ -788,17 +902,27 @@ test('initial load uses list limit 50 offset 0, read-only requests and independe
+   assert.equal(page.data.offset, 4);
+   assert.equal(page.data.hasMore, false);
+   assert.equal(page.data.hasActiveFilters, false);
++  assert.equal(page.data.objects[0].object_type_text, '托盘');
+   assert.equal(page.data.objects[0].ship_no_text, 'H-145-甲');
+   assert.equal(page.data.objects[0].pallet_no_text, 'P-obj-a1');
++  assert.equal(page.data.objects[0].object_identity_label, '托盘号');
++  assert.equal(page.data.objects[0].object_identity_text, 'P-obj-a1');
+   assert.equal(page.data.objects[0].actual_storage_location_text, 'A-01');
++  assert.deepEqual(page.data.objects[0].actual_storage_locations, ['A-01']);
+   assert.equal(page.data.objects[0].item_names_text, '甲法兰、乙垫片');
+   assert.equal(page.data.objects[0].item_count_text, '2 条');
++  assert.equal(page.data.objects[0].specification_count, 2);
++  assert.equal(page.data.objects[0].specification_count_text, '2 个');
++  assert.equal(page.data.objects[0].source_count, 1);
++  assert.equal(page.data.objects[0].source_count_text, '1 份');
+   assert.equal(page.data.objects[0].actual_quantity_total_text, '10.5');
+   assert.equal(page.data.objects[2].actual_quantity_total_text, '4.25');
+   const missingLocation = page.data.objects[3];
+   assert.equal(missingLocation.actual_storage_location_text, '未记录库位');
++  assert.deepEqual(missingLocation.actual_storage_locations, []);
++  assert.equal(missingLocation.location_missing, true);
+   assert.equal(missingLocation.actual_quantity_total_text, '2');
+-  assert.equal(page.data.locationsSummary.length, 3);
++  assert.equal(page.data.locationsSummary.length, 2);
+   const summaryA = page.data.locationsSummary[0];
+   assert.equal(summaryA.location_text, 'A-01');
+   assert.equal(summaryA.object_count, 2);
+@@ -806,17 +930,24 @@ test('initial load uses list limit 50 offset 0, read-only requests and independe
+   assert.equal(summaryA.actual_quantity_total_text, '14');
+   assert.equal(summaryA.selected, false);
+   assert.equal(summaryA.hasObjects, true);
+-  const summaryNull = page.data.locationsSummary[2];
+-  assert.equal(summaryNull.actual_storage_location, null);
+-  assert.equal(summaryNull.location_text, '未记录库位');
+-  assert.equal(summaryNull.actual_quantity_total_text, '2');
++  const summaryB = page.data.locationsSummary[1];
++  assert.equal(summaryB.location_text, 'B-02');
++  assert.equal(summaryB.object_count, 1);
++  assert.equal(summaryB.item_count, 1);
++  assert.equal(summaryB.actual_quantity_total_text, '4.25');
++  assert.equal(page.data.locationsSummary.some((item) => item.actual_storage_location === null), false);
+   assert.equal(
+     page.data.locationsSummary.reduce((sum, item) => sum + item.object_count, 0),
+-    page.data.total,
++    3,
+   );
+   assert.deepEqual(
+     page.data.locationOptions.map((item) => item.location_text),
+-    ['A-01', 'B-02', '未记录库位'],
++    ['A-01', 'B-02'],
++  );
++  assert.equal(
++    page.data.locationOptions.some((item) => item.location_text === '未记录库位'),
++    false,
++    'the backend only returns valued location buckets; do not invent a missing option',
+   );
+   assert.deepEqual(
+     page.data.importOptions.map((item) => item.label),
+@@ -853,7 +984,7 @@ test('query input commits only after trimmed search confirmation', async () => {
+   assert.equal(context.page.data.objects.length, 4);
+ });
+ 
+-test('location chips select multiple named buckets and NULL with repeated params; clear and card taps work', async () => {
++test('location chips select multiple valued buckets, direct missing toggle repeats params, and clear/card taps work', async () => {
+   const context = setupPage(makeBackend());
+   await context.page.onShow();
+   const initialLocations = locationCalls(context.calls).length;
+@@ -891,7 +1022,13 @@ test('location chips select multiple named buckets and NULL with repeated params
+       .reduce((sum, item) => sum + item.object_count, 0),
+   );
+ 
+-  await context.page.onLocationOptionTap({ currentTarget: { dataset: { index: 2 } } });
++  assert.equal(context.page.data.locationOptions.length, 2);
++  assert.equal(
++    context.page.data.locationOptions.some((item) => item.location_text === '未记录库位'),
++    false,
++    'do not fabricate a missing-location chip outside the returned buckets',
++  );
++  await context.page.toggleLocation(null);
+   assert.equal(context.page.data.locationMissing, true);
+   listUrl = urlOf(listCalls(context.calls).at(-1));
+   assert.deepEqual(
+@@ -904,7 +1041,8 @@ test('location chips select multiple named buckets and NULL with repeated params
+       .some((value) => value.trim() === ''),
+     false,
+   );
+-  assert.equal(context.page.data.locationsSummary[2].selected, true);
++  assert.equal(context.page.data.locationsSummary.length, 2);
++  assert.equal(context.page.data.locationsSummary.some((item) => item.selected), true);
+   assert.equal(context.page.data.total, 4);
+ 
+   await context.page.onLocationOptionTap({ currentTarget: { dataset: { index: 0 } } });
+@@ -979,17 +1117,24 @@ test('delivery-note chips trim exact values, deduplicate, remove and repeat quer
+ });
+ 
+ test('import options read every unfiltered source page and selections repeat import_id', async () => {
+-  const objects = Array.from({ length: 205 }, (_, index) => makeObject(`big-${index}`, {
+-    ship_no: `SHIP-${Math.floor(index / 25)}`,
+-    pallet_no: `P-${index}`,
+-    actual_storage_location: index < 100 ? 'L-A' : 'L-B',
+-    actual_quantity_total: '1.0000',
+-    item_count: 1,
+-    item_names: [`物资-${index}`],
+-    import_id: `imp-${Math.floor(index / 60)}`,
+-    source_file_name: index === 180 ? null : `来源-${Math.floor(index / 60)}.xlsx`,
+-    delivery_note_nos: [`DN-${index}`],
+-  }));
++  const objects = Array.from({ length: 205 }, (_, index) => {
++    const importId = `imp-${Math.floor(index / 60)}`;
++    return makeObject(`big-${index}`, {
++      ship_no: `SHIP-${Math.floor(index / 25)}`,
++      pallet_no: `P-${index}`,
++      actual_storage_locations: [index < 100 ? 'L-A' : 'L-B'],
++      actual_quantity_total: '1.0000',
++      item_count: 1,
++      item_names: [`物资-${index}`],
++      import_ids: [importId],
++      sources: [{
++        import_id: importId,
++        source_file_name: index === 180 ? null : `来源-${Math.floor(index / 60)}.xlsx`,
++        source_sheet_name: '来源页',
++      }],
++      delivery_note_nos: [`DN-${index}`],
++    });
++  });
+   const context = setupPage(makeBackend({ objects }));
+   await context.page.onShow();
+   const facets = importCalls(context.calls);
+@@ -1011,7 +1156,7 @@ test('import options read every unfiltered source page and selections repeat imp
+   );
+   assert.equal(
+     context.page.data.importOptions.find((item) => item.import_id === 'imp-3').label,
+-    'imp-3',
++    '来源-3.xlsx',
+   );
+   assert.equal(context.page.data.objects.length, 50);
+   assert.equal(context.page.data.total, 205);
+@@ -1120,7 +1265,7 @@ test('combined dimensions reach the list and non-location summary, no-match keep
+ 
+   await context.page.onConfirmSearch({ detail: { value: ' H-145 ' } });
+   await context.page.onLocationOptionTap({ currentTarget: { dataset: { index: 0 } } });
+-  await context.page.onLocationOptionTap({ currentTarget: { dataset: { index: 2 } } });
++  await context.page.toggleLocation(null);
+   context.page.onDeliveryNoteInput({ detail: { value: 'DN-01' } });
+   await context.page.onAddDeliveryNote();
+   await context.page.onImportOptionTap({ currentTarget: { dataset: { index: 1 } } });
+@@ -1212,7 +1357,7 @@ test('list, summary, location options and import options fail and retry independ
+   flags.summary = false;
+   await context.page.onRetrySummary();
+   assert.equal(context.page.data.summaryError, '');
+-  assert.equal(context.page.data.locationsSummary.length, 3);
++  assert.equal(context.page.data.locationsSummary.length, 2);
+   assert.equal(context.page.data.objects.length, 4);
+   assert.equal(context.page.data.locationOptions.length, 0);
+   assert.equal(context.page.data.importOptions.length, 0);
+@@ -1220,7 +1365,7 @@ test('list, summary, location options and import options fail and retry independ
+   flags.locations = false;
+   await context.page.onRetryLocationOptions();
+   assert.equal(context.page.data.locationOptionsError, '');
+-  assert.equal(context.page.data.locationOptions.length, 3);
++  assert.equal(context.page.data.locationOptions.length, 2);
+   assert.equal(context.page.data.importOptions.length, 0);
+ 
+   flags.imports = false;
+@@ -1250,8 +1395,8 @@ test('list failure retries independently while summary and options remain availa
+   assert.equal(context.page.data.objects.length, 0);
+   assert.equal(context.page.data.total, 0);
+   assert.equal(context.page.data.summaryError, '');
+-  assert.equal(context.page.data.locationsSummary.length, 3);
+-  assert.equal(context.page.data.locationOptions.length, 3);
++  assert.equal(context.page.data.locationsSummary.length, 2);
++  assert.equal(context.page.data.locationOptions.length, 2);
+   assert.equal(context.page.data.importOptions.length, 3);
+ 
+   await context.page.onRetryObjects();
+@@ -1265,10 +1410,9 @@ test('pagination appends 50-row pages, guards double loads, uses server offsets
+   const objects = Array.from({ length: 120 }, (_, index) => makeObject(`page-${index}`, {
+     ship_no: `SHIP-${index}`,
+     pallet_no: `P-${index}`,
+-    actual_storage_location: 'L-A',
++    actual_storage_locations: ['L-A'],
+     actual_quantity_total: '1.0000',
+     item_count: 1,
+-    import_id: 'imp-1',
+     delivery_note_nos: [`DN-${index}`],
+   }));
+   const context = setupPage(makeBackend({ objects }));
+@@ -1349,7 +1493,7 @@ test('pagination skip duplicates without reordering and trusts server offset and
+ 
+ test('load-more failure preserves the current list and can be retried', async () => {
+   const objects = Array.from({ length: 120 }, (_, index) => makeObject(`retry-${index}`, {
+-    actual_storage_location: 'L-A',
++    actual_storage_locations: ['L-A'],
+     actual_quantity_total: '1.0000',
+     item_count: 1,
+   }));
+@@ -1389,10 +1533,9 @@ test('pull-down refresh restarts at offset 0 while retaining every active filter
+   const objects = Array.from({ length: 120 }, (_, index) => makeObject(`refresh-${index}`, {
+     ship_no: 'H-REFRESH',
+     pallet_no: `P-${index}`,
+-    actual_storage_location: 'L-A',
++    actual_storage_locations: ['L-A'],
+     actual_quantity_total: '1.0000',
+     item_count: 1,
+-    import_id: 'imp-1',
+     delivery_note_nos: ['DN-R'],
+   }));
+   const context = setupPage(makeBackend({ objects }));
+@@ -1447,17 +1590,25 @@ test('warehouse switch clears all filters and old responses cannot overwrite the
+     makeObject('new-1', {
+       ship_no: 'H-NEW',
+       pallet_no: 'P-NEW',
+-      actual_storage_location: 'NEW-LOC',
+-      import_id: 'imp-new',
+-      source_file_name: '新仓清单.xlsx',
++      actual_storage_locations: ['NEW-LOC'],
++      import_ids: ['imp-new'],
++      sources: [{
++        import_id: 'imp-new',
++        source_file_name: '新仓清单.xlsx',
++        source_sheet_name: '新仓页',
++      }],
+       delivery_note_nos: ['NEW-DN'],
+     }),
+     makeObject('new-2', {
+       ship_no: 'H-NEW-2',
+       pallet_no: 'P-NEW-2',
+-      actual_storage_location: null,
+-      import_id: 'imp-new',
+-      source_file_name: '新仓清单.xlsx',
++      actual_storage_locations: [],
++      import_ids: ['imp-new'],
++      sources: [{
++        import_id: 'imp-new',
++        source_file_name: '新仓清单.xlsx',
++        source_sheet_name: '新仓页',
++      }],
+       delivery_note_nos: ['NEW-DN-2'],
+     }),
+   ];
+@@ -1517,11 +1668,11 @@ test('warehouse switch clears all filters and old responses cannot overwrite the
+   );
+   assert.deepEqual(
+     context.page.data.locationsSummary.map((item) => item.location_text),
+-    ['NEW-LOC', '未记录库位'],
++    ['NEW-LOC'],
+   );
+   assert.deepEqual(
+     context.page.data.locationOptions.map((item) => item.location_text),
+-    ['NEW-LOC', '未记录库位'],
++    ['NEW-LOC'],
+   );
+   assert.deepEqual(
+     context.page.data.importOptions.map((item) => item.label),
+@@ -1556,11 +1707,11 @@ test('warehouse switch clears all filters and old responses cannot overwrite the
+   );
+   assert.deepEqual(
+     context.page.data.locationsSummary.map((item) => item.location_text),
+-    ['NEW-LOC', '未记录库位'],
++    ['NEW-LOC'],
+   );
+   assert.deepEqual(
+     context.page.data.locationOptions.map((item) => item.location_text),
+-    ['NEW-LOC', '未记录库位'],
++    ['NEW-LOC'],
+   );
+   assert.deepEqual(
+     context.page.data.importOptions.map((item) => item.label),
+@@ -1568,23 +1719,133 @@ test('warehouse switch clears all filters and old responses cannot overwrite the
+   );
+ });
+ 
+-test('object detail renders all four sections and item source fields with NULL labels', async () => {
+-  const subject = makeObject('detail/甲 01', {
++test('object detail renders object×spec receipts, photos, source files and source rows without per-row actual', async () => {
++  const subjectId = 'detail/甲 01';
++  const subject = makeObject(subjectId, {
+     ship_no: 'H-DETAIL',
+     pallet_no: 'P-DETAIL',
+-    actual_storage_location: null,
++    actual_storage_locations: ['L-01', 'L-02'],
+     actual_quantity_total: '10.5000',
+     item_count: 2,
+     item_names: ['甲法兰', '乙垫片'],
++    delivery_note_nos: ['DN-DETAIL-1', 'DN-DETAIL-2'],
++    import_ids: ['imp-detail-a', 'imp-detail-b'],
++    sources: [
++      {
++        import_id: 'imp-detail-a',
++        source_file_name: '首份清单.xlsx',
++        source_sheet_name: '图纸明细',
++      },
++      {
++        import_id: 'imp-detail-b',
++        source_file_name: null,
++        source_sheet_name: null,
++      },
++    ],
++    specifications: [
++      {
++        material_spec: null,
++        actual_quantity: '7.5000',
++        outbound_quantity: '0.0000',
++        remaining_quantity: '7.5000',
++        receipts: [
++          makeReceipt(subjectId, 'd1', {
++            entry_mode: 'PALLET',
++            reported_quantity: '5.0000',
++            delivery_note_no: 'DN-DETAIL-1',
++            actual_quantity: '4.5000',
++            actual_storage_location: 'L-01',
++            recorded_by: '收货员甲',
++            recorded_at: '2026-12-24T08:30:00+08:00',
++            source_snapshot_count: 1,
++            label_photos: [
++              { photo_id: 'photo-d1', file_name: '吊牌正面.jpg' },
++              { photo_id: 'photo-d2', file_name: '吊牌背面.jpg' },
++            ],
++          }),
++          makeReceipt(subjectId, 'd2', {
++            entry_mode: 'DRAWING',
++            reported_quantity: '4.0000',
++            delivery_note_no: 'DN-DETAIL-2',
++            actual_quantity: '3.0000',
++            actual_storage_location: 'L-02',
++            recorded_by: '收货员乙',
++            recorded_at: '2026-12-25T09:45:00+08:00',
++            source_snapshot_count: 1,
++            label_photos: [],
++          }),
++        ],
++      },
++      {
++        material_spec: '规格甲',
++        actual_quantity: '3.0000',
++        outbound_quantity: '0',
++        remaining_quantity: '3.0000',
++        receipts: [
++          makeReceipt(subjectId, 'd3', {
++            entry_mode: 'MANUAL',
++            reported_quantity: '3.0000',
++            delivery_note_no: 'DN-DETAIL-2',
++            actual_quantity: '3.0000',
++            actual_storage_location: 'L-01',
++            recorded_by: '收货员丙',
++            recorded_at: '2026-12-26T10:15:00+08:00',
++            source_snapshot_count: 1,
++            label_photos: [{ photo_id: 'photo-d3', file_name: '规格甲.jpg' }],
++          }),
++        ],
++      },
++    ],
+   });
+-  const payload = makeDetailPayload(subject);
++  const items = [
++    {
++      source_kind: 'DRAWING_COUNT',
++      snapshot_id: 'snapshot-d1',
++      receipt_id: `${subjectId}-receipt-d1`,
++      line_id: 'line-d1',
++      line_kind: 'PALLET_ITEM',
++      source_row_no: 1,
++      pallet_no: 'P-DETAIL',
++      pallet_description: '甲法兰\n轻放防潮',
++      drawing_no: 'DWG-D-1',
++      item_name: '甲法兰',
++      unit: '件',
++      listed_quantity: '9.0000',
++      delivery_note_no: 'DN-DETAIL-1',
++      import_id: 'imp-detail-a',
++      source_file_name: '首份清单.xlsx',
++      source_sheet_name: '图纸明细',
++      material_spec: null,
++    },
++    {
++      source_kind: 'DRAWING_COUNT',
++      snapshot_id: 'snapshot-d2',
++      receipt_id: `${subjectId}-receipt-d2`,
++      line_id: 'line-d2',
++      line_kind: 'POOL_LINE',
++      source_row_no: 2,
++      pallet_no: null,
++      pallet_description: null,
++      drawing_no: null,
++      item_name: '乙垫片',
++      unit: null,
++      listed_quantity: '3.0000',
++      delivery_note_no: 'DN-DETAIL-2',
++      import_id: 'imp-detail-b',
++      source_file_name: null,
++      source_sheet_name: null,
++      material_spec: '规格甲',
++      actual_quantity: '99.0000',
++    },
++  ];
++  const payload = makeDetailPayload(subject, { items });
+   const context = setupPage(makeBackend({
+     objects: [subject],
+     details: { [subject.object_id]: payload },
+   }));
+   await context.page.onShow();
+   await context.page.onConfirmSearch({ detail: { value: ' H-DETAIL ' } });
+-  await context.page.toggleLocation(null);
++  await context.page.toggleLocation('L-01');
+   assert.equal(context.page.data.objects.length, 1);
+   const listSnapshot = JSON.stringify(context.page.data.objects);
+ 
+@@ -1603,42 +1864,106 @@ test('object detail renders all four sections and item source fields with NULL l
+   assert.equal(context.page.data.detailLoading, false);
+   assert.equal(context.page.data.detailError, '');
+   const detail = context.page.data.detail;
++  assert.equal(Object.hasOwn(detail, 'receipt'), false);
++  assert.equal(Object.hasOwn(detail, 'source'), false);
++  assert.equal(detail.object.object_type_text, '托盘');
+   assert.equal(detail.object.ship_no_text, 'H-DETAIL');
+-  assert.equal(detail.object.pallet_no_text, 'P-DETAIL');
+-  assert.equal(detail.object.actual_storage_location_text, '未记录库位');
++  assert.equal(detail.object.object_identity_label, '托盘号');
++  assert.equal(detail.object.object_identity_text, 'P-DETAIL');
++  assert.equal(detail.object.actual_storage_location_text, 'L-01、L-02');
++  assert.deepEqual(detail.object.actual_storage_locations, ['L-01', 'L-02']);
++  assert.equal(detail.object.location_missing, false);
++  assert.equal(detail.object.delivery_note_nos_text, 'DN-DETAIL-1、DN-DETAIL-2');
+   assert.equal(detail.object.actual_quantity_total_text, '10.5');
+   assert.equal(detail.object.item_count_text, '2 条');
+-  assert.equal(detail.receipt.received_by_text, '收货员甲');
+-  assert.equal(detail.receipt.received_at_text, '12-24 08:30');
+-  assert.equal(detail.receipt.actual_storage_location_text, '未记录库位');
+-  assert.equal(detail.receipt.note_text, '—');
+-  assert.equal(detail.source.source_file_name_text, '首份清单.xlsx');
+-  assert.equal(detail.source.source_sheet_name_text, '交货明细');
+-  assert.equal(detail.source.imported_by_text, '导入员甲');
+-  assert.equal(detail.source.imported_at_text, '12-23 16:05');
++  assert.equal(detail.object.specification_count_text, '2 个');
++  assert.equal(detail.object.source_count_text, '2 份');
++  assert.equal(detail.object.received_by_text, '收货员甲');
++
++  assert.equal(detail.specifications.length, 2);
++  const blankSpec = detail.specifications[0];
++  assert.equal(blankSpec.material_spec, null);
++  assert.equal(blankSpec.material_spec_text, '未填规格');
++  assert.equal(blankSpec.actual_quantity_text, '7.5');
++  assert.equal(blankSpec.outbound_quantity_text, '0');
++  assert.equal(blankSpec.remaining_quantity_text, '7.5');
++  assert.equal(blankSpec.receipt_count, 2);
++  assert.equal(blankSpec.receipt_count_text, '2 次');
++  const firstReceipt = blankSpec.receipts[0];
++  assert.equal(firstReceipt.entry_mode_text, '托盘整托');
++  assert.equal(firstReceipt.delivery_note_no_text, 'DN-DETAIL-1');
++  assert.equal(firstReceipt.session_id_text, `${subjectId}-session-d1`);
++  assert.equal(firstReceipt.reported_quantity_text, '5');
++  assert.equal(firstReceipt.actual_quantity_text, '4.5');
++  assert.equal(firstReceipt.actual_storage_location_text, 'L-01');
++  assert.equal(firstReceipt.recorded_by_text, '收货员甲');
++  assert.equal(firstReceipt.recorded_at_text, '12-24 08:30');
++  assert.equal(firstReceipt.source_snapshot_count_text, '1');
++  assert.equal(firstReceipt.photo_count_text, '2 张');
++  assert.deepEqual(
++    firstReceipt.label_photos.map((photo) => photo.file_name_text),
++    ['吊牌正面.jpg', '吊牌背面.jpg'],
++  );
++  const secondReceipt = blankSpec.receipts[1];
++  assert.equal(secondReceipt.entry_mode_text, '图号登记');
++  assert.equal(secondReceipt.delivery_note_no_text, 'DN-DETAIL-2');
++  assert.equal(secondReceipt.actual_quantity_text, '3');
++  assert.equal(secondReceipt.actual_storage_location_text, 'L-02');
++  assert.equal(secondReceipt.recorded_by_text, '收货员乙');
++  assert.equal(secondReceipt.recorded_at_text, '12-25 09:45');
++  assert.equal(secondReceipt.photo_count_text, '0 张');
++  assert.deepEqual(secondReceipt.label_photos, []);
++  const namedSpec = detail.specifications[1];
++  assert.equal(namedSpec.material_spec_text, '规格甲');
++  assert.equal(namedSpec.actual_quantity_text, '3');
++  assert.equal(namedSpec.outbound_quantity_text, '0');
++  assert.equal(namedSpec.remaining_quantity_text, '3');
++  assert.equal(namedSpec.receipts[0].entry_mode_text, '无图号/无托盘物资');
++  assert.equal(namedSpec.receipts[0].recorded_at_text, '12-26 10:15');
++  assert.equal(namedSpec.receipts[0].label_photos[0].file_name_text, '规格甲.jpg');
++
++  assert.equal(detail.sources.length, 2);
++  assert.equal(detail.sources[0].import_id_text, 'imp-detail-a');
++  assert.equal(detail.sources[0].source_file_name_text, '首份清单.xlsx');
++  assert.equal(detail.sources[0].source_sheet_name_text, '图纸明细');
++  assert.equal(detail.sources[1].import_id_text, 'imp-detail-b');
++  assert.equal(detail.sources[1].source_file_name_text, '—');
++  assert.equal(detail.sources[1].source_sheet_name_text, '—');
++
+   assert.equal(detail.items.length, 2);
+   const first = detail.items[0];
+-  assert.equal(first.drawing_no_text, 'DWG-145-甲');
++  assert.equal(first.line_kind_text, '托盘来源行');
++  assert.equal(first.material_spec_text, '未填规格');
+   assert.equal(first.item_name_text, '甲法兰');
++  assert.equal(first.drawing_no_text, 'DWG-D-1');
++  assert.equal(first.pallet_no_text, 'P-DETAIL');
++  assert.equal(first.pallet_description_text, '甲法兰\n轻放防潮');
+   assert.equal(first.unit_text, '件');
+-  assert.equal(first.actual_quantity_text, '7.5');
+-  assert.equal(first.delivery_note_no_text, 'DN-145-甲');
+-  assert.equal(first.po_text, 'PO-145 / 20');
+-  assert.equal(first.change_order_no_text, 'CO-145');
+-  assert.equal(first.supplier_text, '供应商甲');
+-  assert.equal(first.receipt_date_text, '2026-12-24');
+-  assert.equal(first.remark_text, '轻放\n防潮');
++  assert.equal(first.listed_quantity_text, '9');
++  assert.equal(first.delivery_note_no_text, 'DN-DETAIL-1');
++  assert.equal(first.import_id_text, 'imp-detail-a');
++  assert.equal(first.source_file_name_text, '首份清单.xlsx');
++  assert.equal(first.source_sheet_name_text, '图纸明细');
++  assert.equal(first.source_row_no_text, '1');
++  assert.equal(Object.hasOwn(first, 'actual_quantity'), false);
++  assert.equal(Object.hasOwn(first, 'actual_quantity_text'), false);
+   const second = detail.items[1];
+-  assert.equal(second.drawing_no_text, '—');
++  assert.equal(second.line_kind_text, '同名货池来源行');
++  assert.equal(second.material_spec_text, '规格甲');
+   assert.equal(second.item_name_text, '乙垫片');
++  assert.equal(second.drawing_no_text, '—');
++  assert.equal(second.pallet_no_text, '—');
++  assert.equal(second.pallet_description_text, '—');
+   assert.equal(second.unit_text, '—');
+-  assert.equal(second.actual_quantity_text, '3');
+-  assert.equal(second.delivery_note_no_text, '—');
+-  assert.equal(second.po_text, '—');
+-  assert.equal(second.change_order_no_text, '—');
+-  assert.equal(second.supplier_text, '—');
+-  assert.equal(second.receipt_date_text, '—');
+-  assert.equal(second.remark_text, '—');
++  assert.equal(second.listed_quantity_text, '3');
++  assert.equal(second.delivery_note_no_text, 'DN-DETAIL-2');
++  assert.equal(second.import_id_text, 'imp-detail-b');
++  assert.equal(second.source_file_name_text, '—');
++  assert.equal(second.source_sheet_name_text, '—');
++  assert.equal(second.source_row_no_text, '2');
++  assert.equal(Object.hasOwn(second, 'actual_quantity'), false);
++  assert.equal(Object.hasOwn(second, 'actual_quantity_text'), false);
++  assert.equal(detail.items.some((item) => Object.hasOwn(item, 'actual_quantity_text')), false);
+ 
+   const callsBeforeClose = context.calls.length;
+   context.page.closeDetail();
+@@ -1649,7 +1974,8 @@ test('object detail renders all four sections and item source fields with NULL l
+   assert.equal(context.page.data.detailError, '');
+   assert.equal(context.page.data.q, 'H-DETAIL');
+   assert.equal(context.page.data.queryInput, 'H-DETAIL');
+-  assert.equal(context.page.data.locationMissing, true);
++  assert.deepEqual(context.page.data.locations, ['L-01']);
++  assert.equal(context.page.data.locationMissing, false);
+   assert.equal(context.page.data.objects.length, 1);
+   assert.equal(JSON.stringify(context.page.data.objects), listSnapshot);
+ });
+@@ -1722,7 +2048,78 @@ test('unload makes an in-flight list response invisible', async () => {
+   assert.equal(context.page.data.total, 0);
+ });
+ 
+-test('stock template is read-only, has six object points, NULL text and no legacy quantity words', () => {
++test('object decoration maps three B163 object types, identities, all locations and specification/source counts', () => {
++  const pallet = decorateStockObject(makeObject('multi', {
++    actual_storage_locations: ['L-02', 'L-01', 'L-02', '  '],
++    import_ids: ['imp-a', 'imp-b'],
++    sources: [
++      { import_id: 'imp-a', source_file_name: '甲清单.xlsx', source_sheet_name: '页甲' },
++      { import_id: 'imp-b', source_file_name: '乙清单.xlsx', source_sheet_name: '页乙' },
++    ],
++  }));
++  assert.equal(pallet.object_type_text, '托盘');
++  assert.equal(pallet.object_identity_label, '托盘号');
++  assert.equal(pallet.object_identity_text, 'P-multi');
++  assert.equal(pallet.pallet_no_text, 'P-multi');
++  assert.equal(pallet.actual_storage_location, null, 'multi-location scalar is null in B163');
++  assert.deepEqual(pallet.actual_storage_locations, ['L-02', 'L-01']);
++  assert.equal(pallet.actual_storage_location_text, 'L-02、L-01');
++  assert.equal(pallet.location_missing, false);
++  assert.equal(pallet.specification_count, 2);
++  assert.equal(pallet.specification_count_text, '2 个');
++  assert.equal(pallet.source_count, 2);
++  assert.equal(pallet.source_count_text, '2 份');
++
++  const drawing = decorateStockObject(makeObject('drawing', {
++    object_type: 'DRAWING',
++    has_pallet: false,
++    pallet_no: null,
++    pallet_nos: [],
++    drawing_no: 'DWG-167',
++    drawing_nos: ['DWG-167'],
++    item_name: null,
++    actual_storage_locations: ['D-01'],
++    specifications: [],
++  }));
++  assert.equal(drawing.object_type_text, '无托盘图号');
++  assert.equal(drawing.object_identity_label, '图号');
++  assert.equal(drawing.object_identity_text, 'DWG-167');
++  assert.equal(drawing.pallet_no_text, '—');
++  assert.equal(drawing.has_pallet, false);
++  assert.equal(drawing.specification_count_text, '0 个');
++  assert.equal(drawing.actual_storage_location_text, 'D-01');
++
++  const manual = decorateStockObject(makeObject('manual', {
++    object_type: 'MANUAL',
++    has_pallet: false,
++    pallet_no: null,
++    pallet_nos: [],
++    drawing_no: null,
++    drawing_nos: [],
++    item_name: '无图号法兰',
++    item_names: ['无图号法兰'],
++    actual_storage_locations: [],
++    specifications: [],
++  }));
++  assert.equal(manual.object_type_text, '无图号/无托盘物资');
++  assert.equal(manual.object_identity_label, '物资名称');
++  assert.equal(manual.object_identity_text, '无图号法兰');
++  assert.equal(manual.pallet_no_text, '—');
++  assert.equal(manual.item_name_text, '无图号法兰');
++  assert.equal(manual.actual_storage_location_text, '未记录库位');
++  assert.equal(manual.location_missing, true);
++
++  const palletWithoutNumber = decorateStockObject(makeObject('pallet-no-number', {
++    pallet_no: null,
++    pallet_nos: [],
++  }));
++  assert.equal(palletWithoutNumber.object_identity_label, '托盘号');
++  assert.equal(palletWithoutNumber.object_identity_text, '—');
++  assert.equal(palletWithoutNumber.pallet_no_text, '—');
++  assert.equal(palletWithoutNumber.pallet_no_text.includes('pallet-no-number'), false);
++});
++
++test('stock template is read-only and exposes B163 object/specification/receipt/source fields', () => {
+   const root = path.resolve(__dirname, '..');
+   const template = fs.readFileSync(
+     path.join(root, 'pages/prewarehouse-stock/index.wxml'),
+@@ -1744,30 +2141,66 @@ test('stock template is read-only, has six object points, NULL text and no legac
+   assert.equal(config.enablePullDownRefresh, true);
+ 
+   for (const label of [
++    '对象类型',
+     '船号',
+-    '托盘号',
+     '当前实际库位',
+     '物资摘要',
+     '物资条数',
++    '规格数',
++    '来源单数',
+     '实收数量合计',
+     '对象定位',
+-    '实收信息',
+-    '来源信息',
+-    '实收物资',
++    '规格实收',
++    '实收',
++    '已出',
++    '剩余',
++    '登记收据',
++    '会话',
++    '实际库位',
++    '登记人',
++    '登记时间',
++    '照片',
++    '来源文件',
++    '来源行快照',
+     '图号',
+-    '名称',
++    '物资名称',
++    '托盘号',
++    '原始描述',
++    '清单数',
+     '单位',
+-    '实收数量',
+     '送货单号',
+-    'PO号 / 行号',
+-    '改单号',
+-    '供应商',
+-    '收货日期',
+-    '备注',
++    '导入编号',
++    '工作表',
+   ]) {
+     assert.ok(template.includes(label), `template includes ${label}`);
+   }
+-  assert.equal((template.match(/class="object-field"/g) || []).length, 6);
++  assert.equal((template.match(/class="object-field/g) || []).length, 9);
++  for (const binding of [
++    'item.object_type_text',
++    'item.object_identity_label',
++    'item.object_identity_text',
++    'item.actual_storage_location_text',
++    'item.specification_count_text',
++    'item.source_count_text',
++    'detail.specifications',
++    'receipt.entry_mode_text',
++    'receipt.delivery_note_no_text',
++    'receipt.session_id_text',
++    'receipt.actual_quantity_text',
++    'receipt.actual_storage_location_text',
++    'receipt.recorded_by_text',
++    'receipt.recorded_at_text',
++    'receipt.label_photos',
++    'photo.file_name_text',
++    'detail.sources',
++    'detail.items',
++    'item.material_spec_text',
++    'item.outbound_quantity_text',
++    'item.remaining_quantity_text',
++    'item.listed_quantity_text',
++  ]) {
++    assert.ok(template.includes(binding), `template binds ${binding}`);
++  }
+   for (const forbidden of [
+     '库存',
+     '应收',
+@@ -1781,19 +2214,68 @@ test('stock template is read-only, has six object points, NULL text and no legac
+     '编辑',
+     '移库',
+     '出库',
++    '撤销',
++    '扣减',
+   ]) {
+     assert.equal(template.includes(forbidden), false, `template excludes ${forbidden}`);
+   }
+   for (const source of [template, pageJs, util]) {
+     for (const forbidden of [
+-      'listed_quantity',
+       'inventory_quantity',
+       'difference_quantity',
+-      'outbound_quantity',
+     ]) {
+       assert.equal(source.includes(forbidden), false, `excludes ${forbidden}`);
+     }
+   }
++  for (const forbidden of ['PALLET_GROUP', 'DRAWING_GROUP', 'MANUAL_GROUP']) {
++    assert.equal(`${pageJs}\n${util}`.includes(forbidden), false, `no old object type ${forbidden}`);
++  }
++  for (const forbidden of ['listed_quantity', 'outbound_quantity']) {
++    assert.equal(pageJs.includes(forbidden), false, `page leaves ${forbidden} to helper decoration`);
++  }
++  assert.equal(util.includes('payload?.receipt'), false);
++  assert.equal(/payload\?\.source(?!s)/.test(util), false);
++  assert.equal(template.includes('detail.receipt'), false);
++  assert.equal(template.includes('detail.source.'), false);
++  for (const forbidden of [
++    '实收信息',
++    '来源信息',
++    '实收物资',
++    'PO号 / 行号',
++    '改单号',
++    '供应商',
++    '收货日期',
++    'remark_text',
++  ]) {
++    assert.equal(template.includes(forbidden), false, `template excludes old detail copy ${forbidden}`);
++  }
++  const sourceStart = template.indexOf('来源行快照（');
++  const sourceEnd = template.indexOf('返回首页', sourceStart);
++  assert.ok(sourceStart >= 0 && sourceEnd > sourceStart, 'source-row section is present');
++  const sourceRows = template.slice(sourceStart, sourceEnd);
++  for (const forbidden of [
++    'actual_quantity',
++    '实收数量',
++    'po_text',
++    'supplier_text',
++    'change_order_no_text',
++    'receipt_date_text',
++    'remark_text',
++  ]) {
++    assert.equal(sourceRows.includes(forbidden), false, `source row excludes ${forbidden}`);
++  }
++  assert.equal(sourceRows.includes('listed_quantity_text'), true);
++  for (const contractField of [
++    'actual_storage_locations',
++    'specifications',
++    'receipts',
++    'outbound_quantity',
++    'remaining_quantity',
++    'import_ids',
++    'source_file_name',
++  ]) {
++    assert.ok(util.includes(contractField), `helper maps ${contractField}`);
++  }
+   assert.equal(/method\s*:\s*['"](POST|PUT|PATCH|DELETE)/i.test(pageJs), false);
+   assert.equal(pageJs.includes('upload('), false);
+   assert.equal(pageJs.includes('/receipts'), false);
+diff --git a/miniprogram/utils/prewarehouse-stock.js b/miniprogram/utils/prewarehouse-stock.js
+index f08b097..a908f9e 100644
+--- a/miniprogram/utils/prewarehouse-stock.js
++++ b/miniprogram/utils/prewarehouse-stock.js
+@@ -5,6 +5,25 @@ const LIST_PAGE_SIZE = 50;
+ const IMPORT_PAGE_SIZE = 200;
+ const OBJECTS_PATH = '/shipyard/prewarehouse/in-stock-objects';
+ const LOCATIONS_PATH = '/shipyard/prewarehouse/in-stock-locations';
++const OBJECT_TYPE_LABELS = {
++  PALLET: '托盘',
++  DRAWING: '无托盘图号',
++  MANUAL: '无图号/无托盘物资',
++};
++const OBJECT_IDENTITY_LABELS = {
++  PALLET: '托盘号',
++  DRAWING: '图号',
++  MANUAL: '物资名称',
++};
++const ENTRY_MODE_LABELS = {
++  PALLET: '托盘整托',
++  DRAWING: '图号登记',
++  MANUAL: '无图号/无托盘物资',
++};
++const LINE_KIND_LABELS = {
++  PALLET_ITEM: '托盘来源行',
++  POOL_LINE: '同名货池来源行',
++};
+ 
+ function text(value) {
+   if (value === null || value === undefined) return '';
+@@ -148,17 +167,104 @@ function itemNamesText(names) {
+   return readable.length ? readable.join('、') : '—';
+ }
+ 
++function joinedUniqueText(values) {
++  const readable = uniqueTexts(values);
++  return readable.length ? readable.join('、') : '—';
++}
++
++function decorateStockSources(values) {
++  return (Array.isArray(values) ? values : [])
++    .filter((source) => source && typeof source === 'object')
++    .map((source) => {
++      const importId = text(source.import_id);
++      return {
++        ...source,
++        import_id: importId,
++        import_id_text: optionalText(importId),
++        source_file_name_text: optionalText(source.source_file_name),
++        source_sheet_name_text: optionalText(source.source_sheet_name),
++      };
++    })
++    .filter((source) => source.import_id);
++}
++
++function stockObjectIdentity(source, objectType) {
++  if (objectType === 'PALLET') {
++    return {
++      label: OBJECT_IDENTITY_LABELS.PALLET,
++      text: joinedUniqueText([
++        text(source.pallet_no),
++        ...(Array.isArray(source.pallet_nos) ? source.pallet_nos : []),
++      ]),
++    };
++  }
++  if (objectType === 'DRAWING') {
++    return {
++      label: OBJECT_IDENTITY_LABELS.DRAWING,
++      text: joinedUniqueText([
++        text(source.drawing_no),
++        ...(Array.isArray(source.drawing_nos) ? source.drawing_nos : []),
++      ]),
++    };
++  }
++  if (objectType === 'MANUAL') {
++    return {
++      label: OBJECT_IDENTITY_LABELS.MANUAL,
++      text: joinedUniqueText([
++        text(source.item_name),
++        ...(Array.isArray(source.item_names) ? source.item_names : []),
++      ]),
++    };
++  }
++  return { label: '对象标识', text: '—' };
++}
++
+ function decorateStockObject(object) {
+   const source = object || {};
++  const objectType = text(source.object_type).toUpperCase();
++  const identity = stockObjectIdentity(source, objectType);
++  const storageLocations = uniqueTexts(source.actual_storage_locations);
++  const itemNames = Array.isArray(source.item_names)
++    ? uniqueTexts(source.item_names)
++    : [];
++  const specificationCount = Array.isArray(source.specifications)
++    ? source.specifications.filter((spec) => spec && typeof spec === 'object').length
++    : 0;
++  const sources = decorateStockSources(source.sources);
++  const importIds = uniqueTexts([
++    ...(Array.isArray(source.import_ids) ? source.import_ids : []),
++    ...sources.map((item) => item.import_id),
++  ]);
++  const sourceCount = importIds.length;
+   const countText = optionalText(source.item_count);
+   return {
+     ...source,
++    object_type_text: OBJECT_TYPE_LABELS[objectType] || '未知对象',
++    object_identity_label: identity.label,
++    object_identity_text: identity.text,
+     ship_no_text: optionalText(source.ship_no),
+-    pallet_no_text: optionalText(source.pallet_no),
+-    actual_storage_location_text: locationLabel(source.actual_storage_location),
+-    item_names_text: itemNamesText(source.item_names),
++    pallet_no_text: objectType === 'PALLET' ? identity.text : '—',
++    drawing_no_text: objectType === 'DRAWING' ? identity.text : '—',
++    item_name_text: objectType === 'MANUAL' ? identity.text : '—',
++    actual_storage_locations: storageLocations,
++    actual_storage_location_text: storageLocations.length
++      ? storageLocations.join('、')
++      : '未记录库位',
++    location_missing: storageLocations.length === 0,
++    item_names: itemNames,
++    item_names_text: itemNamesText(itemNames),
+     item_count_text: countText === '—' ? '—' : `${countText} 条`,
++    specification_count: specificationCount,
++    specification_count_text: `${specificationCount} 个`,
++    sources,
++    import_ids: importIds,
++    source_count: sourceCount,
++    source_count_text: `${sourceCount} 份`,
++    delivery_note_nos: uniqueTexts(source.delivery_note_nos),
++    delivery_note_nos_text: joinedUniqueText(source.delivery_note_nos),
+     actual_quantity_total_text: formatQuantity(source.actual_quantity_total),
++    received_by_text: optionalText(source.received_by),
++    received_at_text: optionalText(formatBeijing(source.received_at)),
+   };
+ }
+ 
+@@ -217,7 +323,7 @@ function mergeUniqueStockObjects(existing, incoming) {
+   const seen = new Set();
+   const result = [];
+   for (const object of [...(existing || []), ...(incoming || [])]) {
+-    const key = text(object?.object_id || object?.group_id);
++    const key = text(object?.object_id);
+     if (key) {
+       if (seen.has(key)) continue;
+       seen.add(key);
+@@ -227,8 +333,22 @@ function mergeUniqueStockObjects(existing, incoming) {
+   return result;
+ }
+ 
++function mergeImportOption(options, importId, sourceFileName) {
++  const id = text(importId);
++  if (!id) return;
++  const fileName = text(sourceFileName);
++  const existing = options.get(id);
++  if (!existing) {
++    options.set(id, { import_id: id, source_file_name: fileName });
++    return;
++  }
++  if (!existing.source_file_name && fileName) {
++    existing.source_file_name = fileName;
++  }
++}
++
+ async function fetchImportOptions(loadPage, { pageSize = IMPORT_PAGE_SIZE } = {}) {
+-  const options = new Map();
++  const collected = new Map();
+   let offset = 0;
+   let total = null;
+   while (total === null || offset < total) {
+@@ -240,26 +360,104 @@ async function fetchImportOptions(loadPage, { pageSize = IMPORT_PAGE_SIZE } = {}
+     }
+     total = parsedTotal;
+     for (const object of objects) {
+-      const importId = text(object?.import_id);
+-      if (!importId || options.has(importId)) continue;
+-      const sourceFileName = text(object?.source_file_name) || importId;
+-      options.set(importId, {
+-        import_id: importId,
+-        source_file_name: sourceFileName,
+-        label: sourceFileName,
+-      });
++      if (!object || typeof object !== 'object') continue;
++      const sources = (Array.isArray(object.sources) ? object.sources : [])
++        .filter((source) => source && typeof source === 'object');
++      const sourceNames = new Map();
++      for (const source of sources) {
++        const importId = text(source.import_id);
++        const fileName = text(source.source_file_name);
++        if (importId && fileName) sourceNames.set(importId, fileName);
++      }
++      for (const importId of Array.isArray(object.import_ids) ? object.import_ids : []) {
++        const id = text(importId);
++        mergeImportOption(collected, id, sourceNames.get(id));
++      }
++      for (const source of sources) {
++        mergeImportOption(collected, source.import_id, source.source_file_name);
++      }
+     }
+     if (!objects.length) break;
+-    offset += pageSize;
++    offset += objects.length;
+   }
+-  return Array.from(options.values());
++  return Array.from(collected.values()).map((option) => {
++    const label = option.source_file_name || option.import_id;
++    return {
++      import_id: option.import_id,
++      source_file_name: label,
++      label,
++    };
++  });
+ }
+ 
+-function purchaseOrderText(poNo, poLineNo) {
+-  const po = optionalText(poNo);
+-  const line = optionalText(poLineNo);
+-  if (po === '—' && line === '—') return '—';
+-  return `${po} / ${line}`;
++function materialSpecText(value) {
++  return text(value) || '未填规格';
++}
++
++function decorateStockReceipt(receipt) {
++  const source = receipt || {};
++  const photos = (Array.isArray(source.label_photos) ? source.label_photos : [])
++    .filter((photo) => photo && typeof photo === 'object')
++    .map((photo) => ({
++      ...photo,
++      file_name_text: optionalText(photo.file_name),
++    }));
++  const mode = text(source.entry_mode);
++  return {
++    ...source,
++    entry_mode_text: ENTRY_MODE_LABELS[mode] || optionalText(mode),
++    delivery_note_no_text: optionalText(source.delivery_note_no),
++    session_id_text: optionalText(source.session_id),
++    reported_quantity_text: formatQuantity(source.reported_quantity),
++    actual_quantity_text: formatQuantity(source.actual_quantity),
++    actual_storage_location_text: locationLabel(source.actual_storage_location),
++    recorded_by_text: optionalText(source.recorded_by),
++    recorded_at_text: optionalText(formatBeijing(source.recorded_at)),
++    source_snapshot_count_text: optionalText(source.source_snapshot_count),
++    label_photos: photos,
++    photo_count: photos.length,
++    photo_count_text: `${photos.length} 张`,
++  };
++}
++
++function decorateStockSpecification(specification) {
++  const source = specification || {};
++  const receipts = (Array.isArray(source.receipts) ? source.receipts : [])
++    .filter((receipt) => receipt && typeof receipt === 'object')
++    .map(decorateStockReceipt);
++  return {
++    ...source,
++    material_spec_text: materialSpecText(source.material_spec),
++    actual_quantity_text: formatQuantity(source.actual_quantity),
++    outbound_quantity_text: formatQuantity(source.outbound_quantity),
++    remaining_quantity_text: formatQuantity(source.remaining_quantity),
++    receipt_count: receipts.length,
++    receipt_count_text: `${receipts.length} 次`,
++    receipts,
++  };
++}
++
++function decorateStockSourceItem(item) {
++  const source = item || {};
++  const decorated = {
++    ...source,
++    material_spec_text: materialSpecText(source.material_spec),
++    line_kind_text: LINE_KIND_LABELS[text(source.line_kind)] || optionalText(source.line_kind),
++    source_row_no_text: optionalText(source.source_row_no),
++    pallet_no_text: optionalText(source.pallet_no),
++    drawing_no_text: optionalText(source.drawing_no),
++    item_name_text: optionalText(source.item_name),
++    pallet_description_text: optionalText(source.pallet_description),
++    unit_text: optionalText(source.unit),
++    listed_quantity_text: formatQuantity(source.listed_quantity),
++    delivery_note_no_text: optionalText(source.delivery_note_no),
++    import_id_text: optionalText(source.import_id),
++    source_file_name_text: optionalText(source.source_file_name),
++    source_sheet_name_text: optionalText(source.source_sheet_name),
++  };
++  delete decorated.actual_quantity;
++  delete decorated.actual_quantity_text;
++  return decorated;
+ }
+ 
+ function decorateStockDetail(payload) {
+@@ -267,56 +465,21 @@ function decorateStockDetail(payload) {
+   if (!object || typeof object !== 'object') return null;
+   const items = (Array.isArray(payload?.items) ? payload.items : [])
+     .filter((item) => item && typeof item === 'object');
+-  const receipt = payload?.receipt && typeof payload.receipt === 'object'
+-    ? payload.receipt
+-    : null;
+-  const source = payload?.source && typeof payload.source === 'object'
+-    ? payload.source
+-    : null;
++  const specifications = (Array.isArray(payload?.specifications)
++    ? payload.specifications
++    : (Array.isArray(object.specifications) ? object.specifications : []))
++    .filter((specification) => specification && typeof specification === 'object');
++  const sources = Array.isArray(payload?.sources)
++    ? payload.sources
++    : (Array.isArray(object.sources) ? object.sources : []);
+   const names = Array.isArray(object.item_names)
+     ? object.item_names
+     : items.map((item) => item.item_name);
+   return {
+     object: decorateStockObject({ ...object, item_names: names }),
+-    receipt: receipt ? {
+-      ...receipt,
+-      received_by_text: optionalText(receipt.received_by),
+-      received_at_text: optionalText(formatBeijing(receipt.received_at)),
+-      actual_storage_location_text: locationLabel(receipt.actual_storage_location),
+-      note_text: optionalText(receipt.note),
+-    } : {
+-      received_by_text: '—',
+-      received_at_text: '—',
+-      actual_storage_location_text: '—',
+-      note_text: '—',
+-    },
+-    source: source ? {
+-      ...source,
+-      source_file_name_text: optionalText(source.source_file_name),
+-      source_sheet_name_text: optionalText(source.source_sheet_name),
+-      imported_by_text: optionalText(source.imported_by),
+-      imported_at_text: optionalText(formatBeijing(source.imported_at)),
+-    } : {
+-      source_file_name_text: '—',
+-      source_sheet_name_text: '—',
+-      imported_by_text: '—',
+-      imported_at_text: '—',
+-    },
+-    items: items.map((item) => ({
+-      ...item,
+-      drawing_no_text: optionalText(item.drawing_no),
+-      item_name_text: optionalText(item.item_name),
+-      unit_text: optionalText(item.unit),
+-      actual_quantity_text: formatQuantity(item.actual_quantity),
+-      delivery_note_no_text: optionalText(item.delivery_note_no),
+-      po_no_text: optionalText(item.po_no),
+-      po_line_no_text: optionalText(item.po_line_no),
+-      po_text: purchaseOrderText(item.po_no, item.po_line_no),
+-      change_order_no_text: optionalText(item.change_order_no),
+-      supplier_text: optionalText(item.supplier),
+-      receipt_date_text: optionalText(item.receipt_date),
+-      remark_text: optionalText(item.remark),
+-    })),
++    specifications: specifications.map(decorateStockSpecification),
++    items: items.map(decorateStockSourceItem),
++    sources: decorateStockSources(sources),
+   };
+ }
+ 

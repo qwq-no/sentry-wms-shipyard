@@ -1,0 +1,20 @@
+M167 scope evidence
+head=4bc25c8ac7e76f0685a658d5206f6f1e35fe0d68
+branch=wang
+expected paths:
+  miniprogram/pages/prewarehouse-stock/**
+  miniprogram/utils/prewarehouse-stock.js
+  miniprogram/tests/prewarehouse-stock.test.js
+  docs/evidence/167/**
+  docs/协作/开发/reports/167-M-prewarehouse-object-spec-stock.md (ignored report)
+changed tracked files:
+miniprogram/pages/prewarehouse-stock/index.wxml
+miniprogram/pages/prewarehouse-stock/index.wxss
+miniprogram/tests/prewarehouse-stock.test.js
+miniprogram/utils/prewarehouse-stock.js
+status:
+M  miniprogram/pages/prewarehouse-stock/index.wxml
+M  miniprogram/pages/prewarehouse-stock/index.wxss
+M  miniprogram/tests/prewarehouse-stock.test.js
+M  miniprogram/utils/prewarehouse-stock.js
+?? docs/evidence/167/

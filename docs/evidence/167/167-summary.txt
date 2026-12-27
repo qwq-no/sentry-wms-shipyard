@@ -1,0 +1,40 @@
+M167 小程序在库页切 B163 对象×规格与登记事件读模型证据摘要
+日期：2026-12-27
+起点：4bc25c8ac7e76f0685a658d5206f6f1e35fe0d68（M165+M166 已验收）
+工位：小程序 M167；只改 miniprogram/pages/prewarehouse-stock/**、miniprogram/utils/prewarehouse-stock.js、相关测试、docs/evidence/167/**；报告在 ignored 的 docs/协作/开发/reports/167-M-prewarehouse-object-spec-stock.md
+
+一、实现结果
+1. 在库列表按 B163 新对象字段展示：对象类型中文标签（PALLET=托盘、DRAWING=无托盘图号、MANUAL=无图号/无托盘物资）；按类型显示真实托盘号/图号/物资名称，DRAWING/MANUAL 不冒充托盘，PALLET 无 pallet_no 时显示实际 pallet_nos 或“—”；展示船号、规格数、来源单数、来源单号、物资摘要/条数、实收数量合计。
+2. 多库位改为只读 actual_storage_locations[]：按原顺序去重显示全部有效值；actual_storage_location=null 不再当缺失；只有库位数组为空显示“未记录库位”。/in-stock-locations 只消费返回值，不造“未记录库位”选项；库位筛选 selected locations 与 location_missing 仍按原方式发重复参数。
+3. 详情以 specifications[] 为主体：每规格显示规格文本（空规格文案“未填规格”）、实收、已出、剩余；按该规格 receipts[] 显示登记方式、送货单号、会话、实际库位、实收数、登记人/时间、本次总数、来源快照数及 label_photos[].file_name（多张逐一显示，无则暂无照片）。
+4. 来源文件摘要按 sources[] 显示导入编号/来源文件/工作表；来源行快照按 items[] 只读显示来源行类型、规格、物资名称、图号、托盘号、原始描述、单位、清单数、送货单、导入编号、来源文件/工作表、源行号与快照编号；不显示/不生成逐行 actual，不把 receipt 总数分摊到来源行。详情无旧顶层 receipt/source，无编辑/出库/撤销入口。
+5. fetchImportOptions 遍历全部未筛选对象分页，用每个对象的 import_ids[] 与 sources[] 聚合去重；一对象多来源逐一收集；页面文件缺名时可由后续同 import_id 的来源文件补齐，否则回退 import_id；旧顶层 import_id/source_file_name 即使出现也不读取。筛选仍发送重复 import_id，不因筛选重扫来源选项。
+6. 保留权限确认与重试、空态、分页去重、独立错误重试、卸载/切仓迟到响应隔离；未改请求端点、参数、后端、迁移、清点页、首页或管理端。
+
+二、改动路径
+- miniprogram/utils/prewarehouse-stock.js
+- miniprogram/pages/prewarehouse-stock/index.wxml
+- miniprogram/pages/prewarehouse-stock/index.wxss
+- miniprogram/tests/prewarehouse-stock.test.js
+- docs/evidence/167/**（本批证据）
+未改页面 JS、后端、迁移、清点页、首页、管理端、种子、依赖、STATUS、台账、任务书。
+
+三、测试与证据（最终工作树）
+- cd miniprogram && node --test tests：107/107 通过，0 失败、0 取消、0 跳过，退出码 0；基线 106，新增 1 条对象类型/多库位映射测试，重写在库详情/模板/旧 B153 夹具断言。见 167-unit.log。
+- 在库专项：27/27 通过。见 167-stock-unit.log。
+- node --check：24 个 JS 通过，failed=0；见 167-node-check.txt。
+- JSON.parse：10 个通过，failed=0；见 167-json-check.txt。
+- WXML 标签闭平衡 4 个文件通过；清点页 22 个、在库页 23 个事件绑定均能解析到页面方法，failed=0；见 167-wxml-check.txt。
+- 旧在库契约标记静态扫描：pages/prewarehouse-stock 与 helper 4 文件，16 个旧对象组/旧顶层 receipt/source/旧接口/旧字段标记 hits=0；见 167-residual-scan.txt。
+- 微信开发者工具只读编译：清点页同工具连接的 compile_wxml 对在库页 success（$gwx，codeLength=169201）；compile_wxss success（files=2，totalCodeLength=12791）；未跑 E2E/真机/截图。见 167-devtools.txt。
+
+四、重点测试覆盖
+- 新三类标签、对象身份、无假托盘号、多库位稳定顺序、scalar null 不等于缺失、空数组才是未记录、规格数/来源单数、去重聚合。
+- 规格为 null 显示“未填规格”；实收/已出/剩余；同一规格多次收据、送货单/会话/实收/库位/登记人/登记时间/多照片/无照片；来源摘要与来源行快照（含换行描述、NULL 标签）；来源行逐行 actual 被移除。
+- 全分页来源聚合：跨三页、同对象多来源、仅 import_ids、仅 sources、先缺文件名后补齐、顶层旧字段诱饵；列表与筛选参数和 B163 字段对账。
+- 多库位对象命中其中一个选中库位、location_missing 与已选库位 OR、清除和卡片切换；不再期望后端生成缺失库位桶。
+- 原权限、独立重试、分页、去重、迟到响应、切仓清理回归均保留通过。
+
+五、未执行 / 边界
+- 按任务书不跑 E2E/真机、不生成截图；未调真实 API、未写共享库、未重启服务、未推送。
+- 只做只读在库；不做出库/扣减/部分出库状态、改数、历史迁移或管理端。
