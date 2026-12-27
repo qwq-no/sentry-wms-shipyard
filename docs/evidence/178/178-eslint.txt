@@ -1,0 +1,3 @@
+command: npx eslint src/utils/ocrDispatchImage.js src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx src/pages/ShipyardPrewarehouseOutbound.jsx src/test/shipyard-prewarehouse-outbound-ocr.test.jsx src/test/ocr-dispatch-image.test.js
+exit code: 0
+output: (empty; 0 errors, 0 warnings)

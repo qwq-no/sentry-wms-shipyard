@@ -1,0 +1,67 @@
+F178 管理端纸质派工单脱敏与 OCR 草稿工作台静态边界扫描
+
+扫描对象（仅本批生产文件）：
+- admin/src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx（新增工作台，2403 行）
+- admin/src/utils/ocrDispatchImage.js（新增 canvas 图像处理工具，152 行）
+- admin/src/pages/ShipyardPrewarehouseOutbound.jsx（仅增加 OCR 入口开关与面板挂载）
+- admin/src/i18n/zh-CN.json、admin/src/i18n/en.json（同构新增 outboundOcr）
+- admin/src/App.css（仅追加 prewarehouse-ocr-* 样式）
+
+1. 原图与脱敏副本分离
+   - 选择原图严格校验 image/jpeg、image/png、image/webp 且 >0、<=10 MiB；
+     原始 File 仅保存在选择状态，本地预览使用 ObjectURL，未改写原始文件字节。
+   - 旋转/裁切/黑色矩形遮盖在浏览器 canvas 中完成；exportSanitizedOcrBlob 用新的
+     canvas.toBlob('image/jpeg', 0.9) 产出独立 Blob，并再次校验非空且 <=10 MiB。
+   - 上传 FormData 仅先 append warehouse_id、original_file；只有“上传原图与脱敏副本”
+     路径才 append ocr_file=sanitized.blob。没有脱敏图/未勾选人工脱敏确认时不能走该路径；
+     “仅保存原图，人工录入”路径不含 ocr_file。
+   - 未在源文件中发现 localStorage/sessionStorage/console.log/Authorization/Bearer；
+     未把原图/脱敏图/OCR结果写入日志、存储或证据。
+   - 本地预览、脱敏预览、服务端原图/脱敏图预览均在替换或关闭时 revoke ObjectURL；
+     服务端图片只经鉴权 api.get Blob 后 createObjectURL，不把接口路径塞进 img.src。
+
+2. OCR 状态与人工录入
+   - 仅在用户明确点击时 POST .../<draft_id>/recognize，payload 为 null（无图片/URL/凭据）；
+     锁重由 busyRef 与禁用按钮双重保证；请求有 AbortSignal。
+   - NOT_RUN 且有脱敏图：显示识别按钮；无脱敏图：只显示人工录入提示，无识别按钮；
+     UNAVAILABLE/FAILED：显示 ocr_error/失败响应原因，保持可编辑与保存，并显示“重试识别”；
+     OCR_DONE：不显示识别/重试按钮，保留只读原始 OCR 表格和 OCR 原值对照。
+   - 识别非 2xx 后保留 action error 并用 GET 刷新同草稿状态；识别 409 也会回读真实状态，
+     不自动再次 POST；OCR_DONE 成功后不再调用。
+
+3. 草稿校对、保存与确认
+   - 校对表可改单号、日期原值及六项行字段，可增/删行；新行空白 key 独立，不覆盖已有行；
+     原 OCR 行错误、draft_errors、OCR 原值原样保留展示。
+   - 每次 PUT 全量提交当前头和全部行，仅含 source_document_no/source_date_raw/rows 及每行
+     六个可编辑字段；空字符串选项转 null，不发送 row_id/row_no/ocr_suggestion/errors。
+   - 编辑/增删置 dirty；只有保存响应（同 draft_id）才清除 dirty、重置错误并更新
+     can_confirm/error_count/后端行号与顺序，不自行计算业务允许或错误数。
+   - 打开确认框与提交确认都要求写角色、真实同一草稿、DRAFT、can_confirm===true、
+     error_count===0、有行、非 dirty、非忙碌。确认仅 POST 同草稿 B177 /confirm（null body）；
+     201/200 都校验响应 {draft(CONFIRMED, 同 id), order.order_id===created_order_id} 后
+     更新只读草稿、刷新历史并调用既有出库详情 openDetail；无手工 POST /outbound-orders。
+
+4. 角色、历史与迟到隔离
+   - 父页 OUTBOUND_WRITE_ROLES 决定 canWrite：写角色可新建；VIEWER/RECEIVER/USER 可看历史/
+     详情/图片，但不渲染新建/上传入口及保存/确认/识别/增删行按钮，输入均为只读文本；
+     后端仍返回最终权限判定。
+   - 历史 GET 固定当前 warehouse_id，limit=50/offset 分页，可选 status=DRAFT|CONFIRMED，
+     状态/OCR 状态/单号/行错误数/人时/生成订单号与“查看草稿/查看出库单”均可读。
+   - 同仓快速打开 A/B 用递增 generation + AbortController 隔离；切仓由父级 key 重新挂载，
+     历史/详情/预览/上传状态全部清除，迟到响应不落旧内容。
+   - OcrBlobPreviewModal 的 GET 只发生在用户点击后，使用 cache:'no-store' 与 AbortSignal；
+     cleanup 会 abort 并 revoke 已创建 blob URL。
+
+5. i18n/组件复用/范围
+   - 复用 api、DataTable、Modal、formatDateTime、formatFileSize 约定及既有
+     prewarehouse 样式基础；新增独立工作台组件与 canvas 工具（既有组件无图像编辑能力）。
+   - zh-CN/en 同步新增 outboundOcr 文案，叶子 key 2667/2667 一致（由 i18n-keys.test 验证）。
+   - 仅 admin/** 与 docs/evidence/178/** 改动；无后端/迁移/小程序/依赖/STATUS/台账/任务书。
+
+6. 新增 F178 回归测试
+   - admin/src/test/shipyard-prewarehouse-outbound-ocr.test.jsx：18 个组件/流程用例，
+     覆盖行号 :754、:800、:844、:869、:905、:940、:1074、:1125、:1170、:1227、:1299、
+     :1358、:1541、:1604、:1678、:1706、:1741、:1772。
+   - admin/src/test/ocr-dispatch-image.test.js：5 个 canvas/校验用例，覆盖行号
+     :44、:60、:83、:128、:153。
+   - 既有 F171/F175/F176 等 50 文件 366 用例全部保留通过；最终 52 文件 389 用例。

@@ -1,0 +1,41 @@
+F178 管理端纸质派工单脱敏、OCR 草稿校对与确认
+基线：512ba82 / wang / 单工作区 / Node v20.19.0
+代码提交：82ac886
+
+基线单测：50 files / 366 passed（178-baseline-test.log，取自 F176 完成证据）
+最终单测：52 files / 389 passed（178-unit.log；新增 18 个组件/流程用例与 5 个 canvas/校验用例，无减少）
+改动 JS/JSX 的 ESLint：exit 0，0 errors / 0 warnings（178-eslint.txt，仅本批 3 个生产文件与 2 个测试文件）
+构建：npm run build exit 0（178-build.log）
+产物：index-BqXrU0Y6.js 754486 B；index-CVfrtvys.css 56539 B（178-artifacts.txt）
+相对 F176：JS +66587 B (+9.68%)；CSS +7507 B (+15.31%)；无新增依赖
+静态边界扫描：178-static-scan.txt；本次范围：178-scope.txt
+
+覆盖要点：
+- 前置仓出库页新增“拍照 OCR 录入”入口与 OCR 草稿历史：当前仓草稿状态/OCR状态/单号/
+  行数与错误数/人时/生成订单号可打开，支持 DRAFT|CONFIRMED 筛选、50 条分页、刷新、空错重试。
+- 新建草稿仅允许写角色与当前仓库：选择原图先本地 ObjectURL 预览并校验类型/10 MB，可旋转 90°、
+  数值裁切、添加/移除黑色矩形遮盖、勾选人工脱敏确认；canvas 导出新的 JPEG Blob 作为脱敏副本，
+  原 File 与脱敏 Blob 分离、分别作为 original_file/ocr_file，未生成脱敏副本不能走 OCR 上传。
+  “仅保存原图，人工录入”只提交 original_file，不调用 OCR；上传失败保留原图选择与脱敏副本可重试，
+  本地处理失败不换掉原文件、不上传半成品；上传成功不自动识别/确认。
+- 服务端原图/脱敏副本只在用户点击后通过鉴权 GET 取 Blob 并 createObjectURL，明确区分两类图；
+  关闭/替换/卸载时 revoke，不公开持久 URL、不写 localStorage/sessionStorage、不打印日志。
+- OCR 状态清晰：NOT_RUN(有脱敏图)仅用户点“识别脱敏图”才 POST recognize(null)；
+  NOT_RUN(无脱敏图)显示人工录入路；UNAVAILABLE/FAILED 显示后端原因、保留编辑/保存并提供
+  “重试识别”；OCR_DONE 不重调，仅作为可编辑草稿并展示 OCR 原值与只读原始 OCR 表格。
+- 校对表支持改单号/日期原值及行内 ship_no、pallet_no、material_spec、requested_quantity、unit、
+  remark，支持增/删行且新行独立 key 不覆盖已有行；保留 OCR 原值对照及原行/draft 错误展示；
+  dirty 即禁止确认；PUT 全量发送头字段与当前全部行（仅六个可编辑字段，不夹带 id/suggestion/errors），
+  保存后以后端 rows 顺序、row_no、error_count、can_confirm 为准。
+- 确认守卫：写角色、同一当前草稿、DRAFT、can_confirm===true、error_count===0、有行、非 dirty、非忙碌；
+  Modal 显示单号/行数/将生成 PENDING。仅 POST B177 /confirm(null)，锁重；201/200 均校验
+  draft(CONFIRMED,同 id)与 order.order_id===created_order_id 后更新只读草稿、刷新历史并打开
+  既有出库详情；409/422/网络保留当前草稿/错误并可重试，不调用手工 POST /outbound-orders、不确认出库。
+- VIEWER/RECEIVER/USER 可看已有草稿与历史/图片，但不能新建/上传/编辑/识别/确认；写角色按
+  OUTBOUND_WRITE_ROLES。同仓快速切 A/B 用进度代次+AbortController 隔离；切仓清状态并中止旧详情。
+- 复用 Modal、DataTable、api、既有出库详情与 formatDateTime；新增工作台与 canvas 工具是必要的
+  图像编辑能力，既有组件无此能力；新增小范围样式与中英文同构文案（leaf key 2667/2667）。
+
+偏差：无；不需要后端新增字段或配合改动。范围仅 admin/** 与 docs/evidence/178/**。
+边界：未推送、未部署、未重启 API、未应用迁移、未调真实 API/OCR、未跑写共享库的 host E2E；
+验证为管理端单测（jsdom）、ESLint、静态扫描与生产构建级，未做真实浏览器/真实云端 OCR 验收。

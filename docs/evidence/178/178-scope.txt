@@ -1,0 +1,14 @@
+F178 代码提交
+82ac886422b1c8e5cff4d1fdecd6dd8f1c47fab1
+feat(admin): 新增纸质派工单脱敏与 OCR 草稿工作台（F178）
+
+M admin/src/App.css
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+A admin/src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx
+A admin/src/test/ocr-dispatch-image.test.js
+A admin/src/test/shipyard-prewarehouse-outbound-ocr.test.jsx
+A admin/src/utils/ocrDispatchImage.js
+
+范围核对：只在任务书允许的 admin/src/pages/ShipyardPrewarehouseOutbound*.jsx、相关 utils/组件/i18n/CSS/路由入口（如需）、admin/src/test/** 与 docs/evidence/178/** 内。未改后端、迁移、小程序、旧票货、依赖、STATUS、台账、任务书；无新增路由或导航，只在既有前置仓出库页挂载入口/工作台。证据另行提交于 docs/evidence/178/**；开发报告位于 docs/协作/开发/reports/178-F-admin-dispatch-ocr-workbench.md（忽略文件）。
