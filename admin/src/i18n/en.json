@@ -3078,6 +3078,133 @@
         }
       }
     },
+    "outboundImport": {
+      "title": "Outbound spreadsheet import",
+      "open": "Import list",
+      "note": "Uploading an .xlsx only creates a row-by-row preview; it does not create an order or deduct stock. An administrator must review the full preview and confirm it.",
+      "close": "Collapse import list",
+      "readOnly": "This role can view, download, and check import previews, but cannot upload or confirm an import.",
+      "emptyValue": "—",
+      "onlyXlsx": "Only .xlsx files are supported → choose another file.",
+      "statuses": {
+        "PARSED": "Pending confirmation",
+        "CONFIRMED": "Confirmed"
+      },
+      "filters": {
+        "status": "Filter by import status",
+        "all": "All statuses"
+      },
+      "upload": {
+        "title": "Upload outbound demand spreadsheet",
+        "note": "Only .xlsx files up to 10 MB are accepted. After selecting a file, click “Upload and preview”.",
+        "chooseFile": "Choose outbound .xlsx file",
+        "dropHint": "You can also drop an .xlsx file here",
+        "selectedFile": "Selected file: {{name}} ({{size}})",
+        "noFile": "No file selected",
+        "cancelSelection": "Clear selection",
+        "submit": "Upload and preview",
+        "uploading": "Uploading…",
+        "success": "Uploaded successfully. The full preview is shown below; review it before confirming the import.",
+        "failed": "Upload failed → check the file and network, then try again.",
+        "invalidPreview": "The upload response could not be read as an import preview → upload again to retry."
+      },
+      "failure": {
+        "row": "Row {{row}}",
+        "field": "Field: {{field}}",
+        "column": "Column {{column}}"
+      },
+      "preview": {
+        "title": "Import preview",
+        "loadingShort": "Loading preview…",
+        "loadError": "Could not load the import preview → click Retry to try again.",
+        "placeholder": "Upload an outbound spreadsheet or choose an existing batch below to see its full row-by-row preview here.",
+        "note": "The backend parses and decides the content below. This page is read-only and does not change raw values or recalculate quantities.",
+        "readOnly": "Read-only preview: fields, mappings, and rows cannot be edited here. Fix the source file and upload it again.",
+        "yes": "Yes",
+        "no": "No",
+        "confirm": "Confirm import",
+        "confirming": "Confirming…",
+        "confirmedNote": "This import is confirmed and cannot be confirmed again.",
+        "zeroRows": "The import has no valid data rows and cannot create an order.",
+        "errorRows": "The import contains error rows. Fix the source file using the error details and upload it again.",
+        "backendDenied": "The backend has not allowed confirmation for this batch.",
+        "rowErrorsTitle": "Error details ({{count}})",
+        "rowsTitle": "Row-by-row preview ({{count}} rows)",
+        "rowsEmpty": "No data rows.",
+        "fields": {
+          "importId": "Import batch ID",
+          "status": "Import status",
+          "fileName": "Original file name",
+          "fileSize": "File size",
+          "fileSha256": "File SHA-256",
+          "sheetName": "Worksheet",
+          "sourceDocumentNo": "Source document no.",
+          "sourceDateRaw": "Issue date (raw value)",
+          "rowCount": "Data rows",
+          "errorCount": "Errors",
+          "canConfirm": "Backend allows confirmation",
+          "uploadedBy": "Uploaded by",
+          "uploadedAt": "Uploaded at",
+          "confirmedBy": "Confirmed by",
+          "confirmedAt": "Confirmed at",
+          "createdOrderId": "Created outbound order"
+        },
+        "columns": {
+          "sourceRowNo": "Excel row",
+          "sequenceNo": "Seq.",
+          "shipNo": "Project/ship no.",
+          "palletNo": "Pallet no.",
+          "materialSpec": "Material specification",
+          "requestedQuantity": "Quantity",
+          "unit": "Unit",
+          "keeper": "Keeper",
+          "remark": "Remark",
+          "errors": "Row errors"
+        }
+      },
+      "history": {
+        "title": "Imported batches",
+        "refresh": "Refresh import list",
+        "loading": "Loading import batches…",
+        "empty": "No import batches in this warehouse.",
+        "emptyFiltered": "No import batches match the current filter.",
+        "loadError": "Could not load import batches → click Retry to try again.",
+        "counts": "{{rows}} rows / {{errors}} errors",
+        "viewPreview": "View preview",
+        "downloading": "Downloading…",
+        "downloadOriginal": "Download original",
+        "openOrder": "View outbound order",
+        "columns": {
+          "status": "Import status",
+          "fileName": "File name",
+          "sourceDocumentNo": "Source document no.",
+          "counts": "Rows / errors",
+          "uploadedByAt": "Uploaded by / at",
+          "confirmedByAt": "Confirmed by / at",
+          "createdOrderId": "Created outbound order",
+          "actions": "Actions"
+        }
+      },
+      "download": {
+        "failed": "Could not download the original → try again. No public link is used."
+      },
+      "confirm": {
+        "title": "Confirm import",
+        "message": "Review the details below. Confirming creates one pending outbound order from this batch and cannot be undone.",
+        "sourceDocumentNo": "Source document no.",
+        "rowCount": "Outbound lines to create",
+        "target": "Will create",
+        "targetValue": "Pending outbound order (PENDING)",
+        "submit": "Confirm import",
+        "submitting": "Confirming…",
+        "failed": "Import confirmation failed → review the reason and try again. The manual order form is not used instead.",
+        "networkFailed": "Network error: the confirmation result is unknown → retry confirmation for the same batch. The manual order form is not used instead.",
+        "invalidResponse": "The confirmation response could not be read → refresh the import list to check the state, then retry.",
+        "successCreated": "Import confirmed. Pending outbound order {{orderId}} was created.",
+        "successExisting": "This import was already confirmed. The corresponding pending outbound order {{orderId}} is open.",
+        "successNoOrder": "Import confirmed."
+      }
+    },
     "labelPhotos": {
       "title": "Label originals ({{count}})",
       "empty": "No label photos",

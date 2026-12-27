@@ -14,6 +14,15 @@ export function formatQuantity(value, empty = '—') {
   return negative && body !== '0' ? `-${body}` : body;
 }
 
+export function formatDateTime(value) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
+    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 // Ticket status labels come from the shipyard inventory status dictionary.
 // Unknown codes fall back to the raw code, never hidden.
 export function ticketStatusLabel(t, code) {

@@ -6,8 +6,9 @@ import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
-import { formatQuantity } from '../utils/shipyardDisplay.js';
+import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
 import { useWarehouse } from '../warehouse.jsx';
+import ShipyardPrewarehouseOutboundImports from './ShipyardPrewarehouseOutboundImports.jsx';
 
 const LIST_PAGE_SIZE = 50;
 const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
@@ -15,15 +16,6 @@ const OUTBOUND_PHOTO_PATH = '/shipyard/prewarehouse/outbound-label-photos';
 const OUTBOUND_PHOTO_I18N_PREFIX = 'shipyardPrewarehouse.outbound.photos';
 const ORDER_STATUSES = ['PENDING', 'PARTIAL', 'COMPLETED'];
 const QUANTITY_RE = /^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
-
-function formatDateTime(value) {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const pad = (number) => String(number).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} `
-    + `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-}
 
 function textOrDash(value, t) {
   if (value === null || value === undefined || value === '') {
@@ -667,6 +659,7 @@ function OutboundContent({ warehouseId }) {
   const [createError, setCreateError] = useState(null);
   const [createBusy, setCreateBusy] = useState(false);
   const lineKeyRef = useRef(0);
+  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => () => {
     detailGenerationRef.current += 1;
@@ -1003,6 +996,15 @@ function OutboundContent({ warehouseId }) {
         >
           {listState.loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
         </button>
+        <button
+          type="button"
+          className="btn"
+          data-testid="prewarehouse-outbound-imports-toggle"
+          aria-expanded={importOpen}
+          onClick={() => setImportOpen((value) => !value)}
+        >
+          {t('shipyardPrewarehouse.outboundImport.open')}
+        </button>
         {canWrite && (
           <button
             type="button"
@@ -1014,6 +1016,19 @@ function OutboundContent({ warehouseId }) {
           </button>
         )}
       </PageHeader>
+
+      {importOpen && (
+        <ShipyardPrewarehouseOutboundImports
+          warehouseId={warehouseId}
+          canWrite={canWrite}
+          onClose={() => setImportOpen(false)}
+          onOpenOrder={openDetail}
+          onConfirmed={(orderId) => {
+            setReloadTick((value) => value + 1);
+            if (orderId) openDetail(orderId);
+          }}
+        />
+      )}
 
       {listState.error && (
         <div className="shipyard-notice shipyard-notice-error" role="alert">
