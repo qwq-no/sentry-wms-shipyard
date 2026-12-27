@@ -1,0 +1,35 @@
+B174 导入表头歧义、审计体积与元数据错配 — 验证摘要
+日期：2026-12-27
+分支：wang（单工作区，不切分支）
+起点：2c2b56e（B173 未验收）
+代码提交：de924fc fix(shipyard): 收紧出库导入表头、审计与元数据解析（B174）
+证据提交：本目录提交（docs(evidence): B174 验证证据）
+档位：L1（0 新表 / 0 迁移 / 0 前端 / 0 OCR）
+
+修复与回归
+- 表头：每张表收集全部“必需列可映射且无冲突”的候选表头；多于 1 个（含前列少/后列多、重复页表头）一律 422 AMBIGUOUS_HEADERS，不落批、不建 PENDING 单。保留重复映射列 HEADER_CONFLICT、缺必需列 HEADER_NOT_FOUND；冲突候选不再被较完整表头静默覆盖。
+- 审计：导入确认的 ORDER_CREATED details 始终只留 order_id/warehouse_id/source_document_no/status/created_by/line_count/line_ids_sha256/source/import_id，不再 inline lines；B169 手工单审计未改。新增 20、30 条（含中文规格）确认 201、完整订单行、审计小字段及 SHA-256 可核、重复确认幂等且不再新增审计的测试。
+- 元数据：同行标签右侧值优先，右格先排除已知表头别名和“日期/时间/备注/说明”类抬头；之后只读紧邻下方一格，遇空行/标签/标题/捕获词即留空，不跨行扫整列。保留内联原值、宽标题/合并、签名页脚、真日期格式与正常样例单号/日期。
+- 资源预算回归补充：MAX_SCAN_ROWS 超限返回 422 SHEET_TOO_LARGE 且不落批。
+
+修前红态（合成表与合成元数据）
+- 首轮：6 failed, 18 passed in 12.15s，exit 1（174-before-red.log；认证值已脱敏）。
+  覆盖一表两表头、重复页表头、右邻优先、标签阻断、20/30 条审计无 lines；旧实现返回 201 或 details 含 lines。
+- 按只读审查建议再收紧元数据前：2 failed, 24 passed in 11.46s，exit 1（174-review-red.log；认证值已脱敏）。
+  覆盖右邻“备注/发货日期”捕获词误取、空行后远文本误取。
+
+最终门禁（api 容器对 sentry_test 实跑）
+- py_compile：exit 0（174-compile.log）。
+- 导入专项：26 passed in 10.35s，exit 0（174-targeted.log）；起点 18，新增 8 项。
+- 船厂套件：383 passed in 53.72s，exit 0（174-shipyard.log）；起点 375，新增 8 项。
+- 后端全量：3404 passed, 59 skipped, 11 warnings in 353.80s，exit 0（174-full.log）。
+  起点 3396/59/11：+8 passed，skip/warning 未增。
+- diff --check：exit 0；静态/范围扫描见 174-static-scan.txt。
+- 独立只读复核：两条元数据收紧建议均已关闭，未发现新阻塞。
+
+改动范围与收尾
+- 只改 api/services/shipyard/prewarehouse_outbound_import_parser.py、
+  api/services/shipyard/prewarehouse_outbound_import_service.py、
+  api/tests/shipyard/test_prewarehouse_outbound_import.py、docs/evidence/174/**。
+- 未改 125/迁移、前端/小程序/管理端、旧票货/旧 receipt、扣减规则、seeds、依赖、STATUS、台账、任务书。
+- 未推送、未重启、未应用 sentry/125、未调真实 OCR；原 B173 证据未修改。

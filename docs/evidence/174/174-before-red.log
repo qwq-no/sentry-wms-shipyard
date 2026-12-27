@@ -1,0 +1,325 @@
+...FF.........FF...FF...                                                 [100%]
+=================================== FAILURES ===================================
+_______ test_multiple_valid_header_rows_are_rejected_without_persisting ________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+
+    def test_multiple_valid_header_rows_are_rejected_without_persisting(
+        client, auth_headers
+    ):
+        before_imports = _import_counts()
+        before_outbound = _outbound_counts()
+        short_headers = ["工程号", "物资描述", "数量"]
+        full_headers = [
+            "序号",
+            "工程号",
+            "托盘号",
+            "物资规格",
+            "物资描述",
+            "数量",
+            "单位",
+            "保管员",
+            "备注",
+        ]
+
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "一表前列少后列多"
+        _populate_sheet(
+            worksheet,
+            [_row(工程号="H-EARLY-TABLE", 物资描述="前表规格")],
+            headers=short_headers,
+            header_row=1,
+        )
+        _populate_sheet(
+            worksheet,
+            [_row(工程号="H-LATER-TABLE", 物资描述="后表规格")],
+            headers=full_headers,
+            header_row=4,
+        )
+
+        response = _upload(client, auth_headers, _workbook_bytes(workbook))
+>       assert response.status_code == 422, response.get_json()
+E       AssertionError: {'can_confirm': True, 'confirmed_at': None, 'confirmed_by': None, 'created_order_id': None, ...}
+E       assert 201 == 422
+E        +  where 201 = <WrapperTestResponse streamed [201 CREATED]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:487: AssertionError
+______ test_repeated_page_headers_are_rejected_even_with_the_same_mapping ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+
+    def test_repeated_page_headers_are_rejected_even_with_the_same_mapping(
+        client, auth_headers
+    ):
+        before_imports = _import_counts()
+        before_outbound = _outbound_counts()
+        headers = ["序号", "工程号", "物资描述", "数量"]
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "重复页表头"
+        _populate_sheet(
+            worksheet,
+            [_row(序号="1", 工程号="H-PAGE-ONE", 物资描述="第一页规格")],
+            headers=headers,
+            header_row=1,
+        )
+        _populate_sheet(
+            worksheet,
+            [_row(序号="2", 工程号="H-PAGE-TWO", 物资描述="第二页规格")],
+            headers=headers,
+            header_row=4,
+        )
+
+        response = _upload(client, auth_headers, _workbook_bytes(workbook))
+>       assert response.status_code == 422, response.get_json()
+E       AssertionError: {'can_confirm': False, 'confirmed_at': None, 'confirmed_by': None, 'created_order_id': None, ...}
+E       assert 201 == 422
+E        +  where 201 = <WrapperTestResponse streamed [201 CREATED]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_import.py:520: AssertionError
+__________ test_metadata_right_neighbour_wins_before_far_below_values __________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+
+    def test_metadata_right_neighbour_wins_before_far_below_values(
+        client, auth_headers
+    ):
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "同行右侧优先"
+        worksheet["A1"] = "单号"
+        worksheet["B1"] = "OUT-NEAR-174"
+        worksheet["A2"] = "OUT-FAR-BELOW-174"
+        worksheet["D1"] = "发放日期"
+        worksheet["E1"] = date(2026, 12, 27)
+        _populate_sheet(
+            worksheet,
+            [_row(工程号="H-METADATA-NEAR")],
+            headers=DEFAULT_HEADERS,
+            header_row=4,
+        )
+
+        body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+>       assert body["source_document_no"] == "OUT-NEAR-174"
+E       AssertionError: assert 'OUT-FAR-BELOW-174' == 'OUT-NEAR-174'
+E
+E         - OUT-NEAR-174
+E         + OUT-FAR-BELOW-174
+
+tests/shipyard/test_prewarehouse_outbound_import.py:1095: AssertionError
+_______ test_metadata_does_not_cross_a_label_into_the_next_fields_values _______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+
+    def test_metadata_does_not_cross_a_label_into_the_next_fields_values(
+        client, auth_headers
+    ):
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "标签阻断远端值"
+        worksheet["A1"] = "单号"
+        worksheet["A2"] = "发放日期"
+        worksheet["A3"] = date(2026, 12, 27)
+        _populate_sheet(
+            worksheet,
+            [_row(工程号="H-METADATA-BARRIER")],
+            headers=DEFAULT_HEADERS,
+            header_row=5,
+        )
+
+        body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+>       assert body["source_document_no"] is None
+E       AssertionError: assert '2026-12-27' is None
+
+tests/shipyard/test_prewarehouse_outbound_import.py:1117: AssertionError
+_ test_medium_confirmations_use_small_audit_details_and_replay_idempotently[20-\u5408\u6210\u7269\u8d44\u89c4\u683c\u7532] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+count = 20, spec = '合成物资规格甲'
+
+    @pytest.mark.parametrize(
+        ("count", "spec"),
+        [
+            (20, "合成物资规格甲"),
+            (30, "中文规格"),
+        ],
+    )
+    def test_medium_confirmations_use_small_audit_details_and_replay_idempotently(
+        client, auth_headers, count, spec
+    ):
+        rows = [
+            _row(
+                序号=str(index + 1),
+                工程号="H-174",
+                托盘号="P-174",
+                物资描述=spec,
+                数量=str((index % 17) + 1),
+            )
+            for index in range(count)
+        ]
+        content = _xlsx(
+            rows,
+            headers=["序号", "工程号", "托盘号", "物资描述", "数量"],
+            source_document_no="OUT-MID-174",
+        )
+        uploaded = _upload_ok(client, auth_headers, content)
+        assert uploaded["row_count"] == count
+        assert uploaded["error_count"] == 0
+        assert uploaded["can_confirm"] is True
+
+        before_order_audits = _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+        )
+        before_confirm_audits = _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"
+        )
+        result = _confirm_ok(client, auth_headers, uploaded["import_id"])
+        order = result["order"]
+        lines = order["lines"]
+        assert order["status"] == "PENDING"
+        assert len(lines) == count
+        assert [line["line_no"] for line in lines] == list(range(1, count + 1))
+        assert [line["line_id"] for line in lines] == [
+            row["created_order_line_id"] for row in result["import"]["rows"]
+        ]
+        assert _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+        ) == before_order_audits + 1
+        assert _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"
+        ) == before_confirm_audits + 1
+
+        audit_row = drawing._sql_one(
+            """
+            SELECT details FROM audit_log
+             WHERE action_type = 'SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED'
+               AND details::jsonb ->> 'order_id' = %s
+            """,
+            (order["order_id"],),
+        )
+        assert audit_row is not None
+        details = audit_row[0]
+        expected_sha256 = hashlib.sha256(
+            "\n".join(line["line_id"] for line in lines).encode("ascii")
+        ).hexdigest()
+>       assert set(details) == {
+            "order_id",
+            "warehouse_id",
+            "source_document_no",
+            "status",
+            "created_by",
+            "line_count",
+            "line_ids_sha256",
+            "source",
+            "import_id",
+        }
+E       AssertionError: assert {'created_by'...rder_id', ...} == {'created_by'...'source', ...}
+E
+E         Extra items in the left set:
+E         'lines'
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_import.py:1313: AssertionError
+_ test_medium_confirmations_use_small_audit_details_and_replay_idempotently[30-\u4e2d\u6587\u89c4\u683c] _
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+count = 30, spec = '中文规格'
+
+    @pytest.mark.parametrize(
+        ("count", "spec"),
+        [
+            (20, "合成物资规格甲"),
+            (30, "中文规格"),
+        ],
+    )
+    def test_medium_confirmations_use_small_audit_details_and_replay_idempotently(
+        client, auth_headers, count, spec
+    ):
+        rows = [
+            _row(
+                序号=str(index + 1),
+                工程号="H-174",
+                托盘号="P-174",
+                物资描述=spec,
+                数量=str((index % 17) + 1),
+            )
+            for index in range(count)
+        ]
+        content = _xlsx(
+            rows,
+            headers=["序号", "工程号", "托盘号", "物资描述", "数量"],
+            source_document_no="OUT-MID-174",
+        )
+        uploaded = _upload_ok(client, auth_headers, content)
+        assert uploaded["row_count"] == count
+        assert uploaded["error_count"] == 0
+        assert uploaded["can_confirm"] is True
+
+        before_order_audits = _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+        )
+        before_confirm_audits = _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"
+        )
+        result = _confirm_ok(client, auth_headers, uploaded["import_id"])
+        order = result["order"]
+        lines = order["lines"]
+        assert order["status"] == "PENDING"
+        assert len(lines) == count
+        assert [line["line_no"] for line in lines] == list(range(1, count + 1))
+        assert [line["line_id"] for line in lines] == [
+            row["created_order_line_id"] for row in result["import"]["rows"]
+        ]
+        assert _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
+        ) == before_order_audits + 1
+        assert _audit_count(
+            "SHIPYARD_PREWAREHOUSE_OUTBOUND_IMPORT_CONFIRMED"
+        ) == before_confirm_audits + 1
+
+        audit_row = drawing._sql_one(
+            """
+            SELECT details FROM audit_log
+             WHERE action_type = 'SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED'
+               AND details::jsonb ->> 'order_id' = %s
+            """,
+            (order["order_id"],),
+        )
+        assert audit_row is not None
+        details = audit_row[0]
+        expected_sha256 = hashlib.sha256(
+            "\n".join(line["line_id"] for line in lines).encode("ascii")
+        ).hexdigest()
+>       assert set(details) == {
+            "order_id",
+            "warehouse_id",
+            "source_document_no",
+            "status",
+            "created_by",
+            "line_count",
+            "line_ids_sha256",
+            "source",
+            "import_id",
+        }
+E       AssertionError: assert {'created_by'...rder_id', ...} == {'created_by'...'source', ...}
+E
+E         Extra items in the left set:
+E         'lines'
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_import.py:1313: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_multiple_valid_header_rows_are_rejected_without_persisting
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_repeated_page_headers_are_rejected_even_with_the_same_mapping
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_metadata_right_neighbour_wins_before_far_below_values
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_metadata_does_not_cross_a_label_into_the_next_fields_values
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_medium_confirmations_use_small_audit_details_and_replay_idempotently[20-\u5408\u6210\u7269\u8d44\u89c4\u683c\u7532]
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_medium_confirmations_use_small_audit_details_and_replay_idempotently[30-\u4e2d\u6587\u89c4\u683c]
+6 failed, 18 passed in 12.15s

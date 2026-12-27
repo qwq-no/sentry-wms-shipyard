@@ -1,0 +1,64 @@
+................FF........                                               [100%]
+=================================== FAILURES ===================================
+______ test_metadata_right_neighbour_rejects_caption_text_then_uses_below ______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+
+    def test_metadata_right_neighbour_rejects_caption_text_then_uses_below(
+        client, auth_headers
+    ):
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "右侧表头词不是单号"
+        worksheet["A1"] = "单号"
+        worksheet["B1"] = "备注"
+        worksheet["A2"] = "OUT-REAL-BELOW-174"
+        worksheet["D1"] = "发放日期"
+        worksheet["E1"] = "备注"
+        worksheet["D2"] = date(2026, 12, 27)
+        _populate_sheet(
+            worksheet,
+            [_row(工程号="H-METADATA-CAPTION")],
+            headers=DEFAULT_HEADERS,
+            header_row=4,
+        )
+
+        body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+>       assert body["source_document_no"] == "OUT-REAL-BELOW-174"
+E       AssertionError: assert '备注' == 'OUT-REAL-BELOW-174'
+E
+E         - OUT-REAL-BELOW-174
+E         + 备注
+
+tests/shipyard/test_prewarehouse_outbound_import.py:1142: AssertionError
+_________ test_metadata_blank_row_does_not_scan_down_to_unrelated_text _________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': '<REDACTED>'}
+
+    def test_metadata_blank_row_does_not_scan_down_to_unrelated_text(
+        client, auth_headers
+    ):
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.title = "空行不跨界取值"
+        worksheet["A1"] = "单号"
+        worksheet["A3"] = "合成备注"
+        worksheet["D1"] = "发放日期: 2026/12/27"
+        _populate_sheet(
+            worksheet,
+            [_row(工程号="H-METADATA-BLANK-ROW")],
+            headers=DEFAULT_HEADERS,
+            header_row=5,
+        )
+
+        body = _upload_ok(client, auth_headers, _workbook_bytes(workbook))
+>       assert body["source_document_no"] is None
+E       AssertionError: assert '合成备注' is None
+
+tests/shipyard/test_prewarehouse_outbound_import.py:1182: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_metadata_right_neighbour_rejects_caption_text_then_uses_below
+FAILED tests/shipyard/test_prewarehouse_outbound_import.py::test_metadata_blank_row_does_not_scan_down_to_unrelated_text
+2 failed, 24 passed in 11.46s

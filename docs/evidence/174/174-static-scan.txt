@@ -1,0 +1,12 @@
+B174 static/scope scan
+evidence_files=8
+actual_jwt_like_patterns=0
+actual_bearer_values=0
+actual_authorization_values=0
+redacted_placeholders=8
+binary_evidence_files=0
+scope_outside_paths=0
+unmerged_paths=0
+evidence_trailing_whitespace_lines=0
+conflict_marker_lines=0
+scope=api/services/shipyard/prewarehouse_outbound_import_parser.py, api/services/shipyard/prewarehouse_outbound_import_service.py, api/tests/shipyard/test_prewarehouse_outbound_import.py, docs/evidence/174/**
