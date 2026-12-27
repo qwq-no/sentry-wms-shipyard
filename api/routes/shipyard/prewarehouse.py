@@ -74,6 +74,8 @@ from services.shipyard.prewarehouse_outbound_service import (
     get_prewarehouse_outbound_order as read_prewarehouse_outbound_order,
     get_prewarehouse_outbound_order_warehouse_id,
     list_prewarehouse_outbound_orders,
+    load_prewarehouse_outbound_order,
+    unload_prewarehouse_outbound_order,
     upload_prewarehouse_outbound_label_photo,
 )
 from services.shipyard.prewarehouse_outbound_import_service import (
@@ -1080,6 +1082,50 @@ def get_prewarehouse_outbound_order_detail(order_id):
     payload = read_prewarehouse_outbound_order(g.db, order_id=str(order_id))
     if payload is None:
         raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/loading"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_loading(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(
+        str(order_id)
+    )
+    if denied is not None:
+        return denied
+    payload, created = load_prewarehouse_outbound_order(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        loaded_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/unload"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_unload(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(
+        str(order_id)
+    )
+    if denied is not None:
+        return denied
+    payload = unload_prewarehouse_outbound_order(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        voided_by=g.current_user["username"],
+    )
     return jsonify(payload)
 
 

@@ -40,6 +40,8 @@ from services.shipyard.prewarehouse_in_stock_service import (
 ACTION_OUTBOUND_ORDER_CREATED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED"
 ACTION_OUTBOUND_CONFIRMED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_CONFIRMED"
 ACTION_OUTBOUND_PHOTO_UPLOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_PHOTO_UPLOADED"
+ACTION_OUTBOUND_LOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_LOADED"
+ACTION_OUTBOUND_UNLOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_UNLOADED"
 
 _ORDER_STATUSES = ("PENDING", "PARTIAL", "COMPLETED")
 _OBJECT_TYPES = ("PALLET", "DRAWING", "MANUAL")
@@ -58,6 +60,8 @@ _CONFIRM_FIELDS = frozenset(
     {"client_request_id", "label_photo_ids", "mode", "allocations"}
 )
 _ALLOCATION_INPUT_FIELDS = frozenset({"object_id", "material_spec", "quantity"})
+_LOADING_FIELDS = frozenset({"client_request_id", "notes"})
+_UNLOAD_FIELDS = frozenset({"reason"})
 _OUTBOUND_LOCK_NAMESPACE = 169000001
 _MAX_IDEMPOTENCY_KEY_LENGTH = 255
 
@@ -305,6 +309,41 @@ def _photo_metadata(row: Any) -> dict[str, Any]:
     }
 
 
+def _loading_payload(row: Any) -> dict[str, Any]:
+    return {
+        "loading_id": str(row.loading_id),
+        "client_request_id": row.client_request_id,
+        "notes": row.notes,
+        "loaded_by": row.loaded_by,
+        "loaded_at": _iso(row.loaded_at),
+    }
+
+
+def _loading_history_payload(row: Any) -> dict[str, Any]:
+    return {
+        **_loading_payload(row),
+        "voided_by": row.voided_by,
+        "voided_at": _iso(row.voided_at),
+        "void_reason": row.void_reason,
+    }
+
+
+def _fetch_loading_rows(db, *, order_id: str):
+    return db.execute(
+        text(
+            """
+            SELECT loading_id, order_id, warehouse_id, client_request_id,
+                   notes, loaded_by, loaded_at, voided_by, voided_at,
+                   void_reason
+              FROM shipyard_prewarehouse_outbound_loading_confirmations
+             WHERE order_id = :order_id
+             ORDER BY loaded_at ASC, loading_id ASC
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+
+
 def _fetch_order_row(db, *, order_id: str):
     return db.execute(
         text(
@@ -372,6 +411,14 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
         ),
         {"order_id": order_id},
     ).fetchall()
+    loading_rows = _fetch_loading_rows(db, order_id=order_id)
+    loading_history = [
+        _loading_history_payload(row) for row in loading_rows
+    ]
+    live_loading = next(
+        (row for row in loading_rows if row.voided_at is None),
+        None,
+    )
 
     allocations_by_confirmation: dict[str, list[dict[str, Any]]] = {}
     allocation_payloads: list[dict[str, Any]] = []
@@ -453,6 +500,11 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
         "warehouse_id": int(order.warehouse_id),
         "source_document_no": order.source_document_no,
         "status": order.status,
+        "loading_status": "LOADED" if live_loading is not None else "NOT_LOADED",
+        "loading": (
+            _loading_payload(live_loading) if live_loading is not None else None
+        ),
+        "loading_history": loading_history,
         "requested_quantity_total": _decimal_text(requested_total),
         "fulfilled_quantity_total": _decimal_text(fulfilled_total),
         "remaining_quantity_total": _decimal_text(remaining_total),
@@ -893,6 +945,53 @@ def _confirmation_fingerprint(
                 item["quantity"],
             ),
         ),
+    }
+    encoded = json.dumps(
+        canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _normalize_loading_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _LOADING_FIELDS)
+    return {
+        "client_request_id": _required_text(
+            payload.get("client_request_id"),
+            field="client_request_id",
+            max_length=_MAX_IDEMPOTENCY_KEY_LENGTH,
+        ),
+        "notes": _optional_text(
+            payload.get("notes"),
+            field="notes",
+            max_length=500,
+        ),
+    }
+
+
+def _normalize_unload_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _UNLOAD_FIELDS)
+    return {
+        "reason": _required_text(
+            payload.get("reason"),
+            field="reason",
+            max_length=500,
+        ),
+    }
+
+
+def _loading_fingerprint(
+    *,
+    order_id: str,
+    normalized: dict[str, Any],
+) -> str:
+    canonical = {
+        "version": 1,
+        "order_id": order_id,
+        "notes": normalized["notes"],
     }
     encoded = json.dumps(
         canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
@@ -1449,6 +1548,289 @@ def confirm_prewarehouse_outbound_line(
                 "该 client_request_id 已被并发确认使用",
             ) from exc
         raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def load_prewarehouse_outbound_order(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    loaded_by: str,
+) -> tuple[dict[str, Any], bool]:
+    """Load one whole COMPLETED order, or replay an earlier loading key.
+
+    The order row lock serializes loading/unloading and every other loading
+    writer for this order. The warehouse-global idempotency key is checked
+    only after that lock, so a key for another order is always rejected and a
+    voided confirmation is never silently recreated. This function never
+    reads or writes stock, receipts, allocations, confirmations or photos.
+    """
+
+    normalized = _normalize_loading_payload(payload)
+    try:
+        order = db.execute(
+            text(
+                """
+                SELECT order_id, warehouse_id, status
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        warehouse_id = int(order.warehouse_id)
+        fingerprint = _loading_fingerprint(
+            order_id=str(order.order_id),
+            normalized=normalized,
+        )
+        existing = db.execute(
+            text(
+                """
+                SELECT loading_id, order_id, request_fingerprint
+                  FROM shipyard_prewarehouse_outbound_loading_confirmations
+                 WHERE warehouse_id = :warehouse_id
+                   AND client_request_id = :client_request_id
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+            },
+        ).fetchone()
+        if existing is not None:
+            if (
+                str(existing.order_id) != str(order.order_id)
+                or str(existing.request_fingerprint).strip() != fingerprint
+            ):
+                raise _conflict(
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "同一 client_request_id 已用于不同的出库单或装车备注",
+                )
+            detail = _build_order_detail(db, order_id=order_id)
+            if detail is None:
+                raise RuntimeError("装车幂等重试无法读取原出库单")
+            db.commit()
+            return detail, False
+
+        live = db.execute(
+            text(
+                """
+                SELECT loading_id, client_request_id
+                  FROM shipyard_prewarehouse_outbound_loading_confirmations
+                 WHERE order_id = :order_id
+                   AND voided_at IS NULL
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if live is not None:
+            raise _conflict(
+                "ALREADY_LOADED",
+                "该出库单已有有效的装车确认",
+                loading_id=str(live.loading_id),
+                client_request_id=live.client_request_id,
+            )
+
+        line_stats = db.execute(
+            text(
+                """
+                SELECT COUNT(*) AS line_count,
+                       COUNT(*) FILTER (WHERE status <> 'COMPLETED')
+                           AS incomplete_line_count
+                  FROM shipyard_prewarehouse_outbound_order_lines
+                 WHERE order_id = :order_id
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        line_count = int(line_stats.line_count) if line_stats is not None else 0
+        incomplete_line_count = (
+            int(line_stats.incomplete_line_count)
+            if line_stats is not None
+            else 0
+        )
+        if (
+            order.status != "COMPLETED"
+            or line_count < 1
+            or incomplete_line_count != 0
+        ):
+            raise _conflict(
+                "ORDER_NOT_COMPLETED",
+                "仅全部行已完成的非空出库单可以装车",
+                order_status=order.status,
+                line_count=line_count,
+                incomplete_line_count=incomplete_line_count,
+            )
+
+        row = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_loading_confirmations
+                    (warehouse_id, order_id, client_request_id,
+                     request_fingerprint, notes, loaded_by)
+                VALUES
+                    (:warehouse_id, :order_id, :client_request_id,
+                     :request_fingerprint, :notes, :loaded_by)
+                RETURNING loading_id, order_id, warehouse_id,
+                          client_request_id, notes, loaded_by, loaded_at,
+                          voided_by, voided_at, void_reason
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "order_id": order_id,
+                "client_request_id": normalized["client_request_id"],
+                "request_fingerprint": fingerprint,
+                "notes": normalized["notes"],
+                "loaded_by": loaded_by,
+            },
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("装车确认插入后未返回 loading_id")
+        loading = _loading_payload(row)
+        write_audit_log(
+            db,
+            action_type=ACTION_OUTBOUND_LOADED,
+            entity_type="shipyard_prewarehouse_outbound_loading",
+            entity_id=0,
+            user_id=loaded_by,
+            warehouse_id=warehouse_id,
+            details={
+                "loading_id": loading["loading_id"],
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+                "notes": normalized["notes"],
+                "loaded_by": loaded_by,
+                "loaded_at": loading["loaded_at"],
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("装车成功后无法读取新出库单详情")
+        db.commit()
+        return detail, True
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = _conflict_constraint(exc)
+        if constraint == "uq_spwload_warehouse_request":
+            raise _conflict(
+                "IDEMPOTENCY_KEY_REUSED",
+                "同一 client_request_id 已被同仓并发装车请求使用",
+            ) from exc
+        if constraint == "uq_spwload_live_order":
+            raise _conflict(
+                "ALREADY_LOADED",
+                "该出库单已有有效的装车确认",
+            ) from exc
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def unload_prewarehouse_outbound_order(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    voided_by: str,
+) -> dict[str, Any]:
+    """Void the current live loading confirmation and retain its history."""
+
+    normalized = _normalize_unload_payload(payload)
+    try:
+        order = db.execute(
+            text(
+                """
+                SELECT order_id, warehouse_id
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        warehouse_id = int(order.warehouse_id)
+        live = db.execute(
+            text(
+                """
+                SELECT loading_id
+                  FROM shipyard_prewarehouse_outbound_loading_confirmations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND voided_at IS NULL
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        ).fetchone()
+        if live is None:
+            raise _conflict(
+                "NOT_LOADED",
+                "该出库单当前没有可撤销的装车确认",
+            )
+        row = db.execute(
+            text(
+                """
+                UPDATE shipyard_prewarehouse_outbound_loading_confirmations
+                   SET voided_by = :voided_by,
+                       voided_at = clock_timestamp(),
+                       void_reason = :void_reason
+                 WHERE loading_id = :loading_id
+                   AND order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND voided_at IS NULL
+                RETURNING loading_id, order_id, warehouse_id,
+                          client_request_id, notes, loaded_by, loaded_at,
+                          voided_by, voided_at, void_reason
+                """
+            ),
+            {
+                "loading_id": str(live.loading_id),
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "voided_by": voided_by,
+                "void_reason": normalized["reason"],
+            },
+        ).fetchone()
+        if row is None:
+            raise _conflict(
+                "NOT_LOADED",
+                "该出库单当前没有可撤销的装车确认",
+            )
+        history = _loading_history_payload(row)
+        write_audit_log(
+            db,
+            action_type=ACTION_OUTBOUND_UNLOADED,
+            entity_type="shipyard_prewarehouse_outbound_loading",
+            entity_id=0,
+            user_id=voided_by,
+            warehouse_id=warehouse_id,
+            details={
+                "loading_id": history["loading_id"],
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "client_request_id": history["client_request_id"],
+                "voided_by": voided_by,
+                "voided_at": history["voided_at"],
+                "void_reason": normalized["reason"],
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("卸车成功后无法读取新出库单详情")
+        db.commit()
+        return detail
     except Exception:
         db.rollback()
         raise
