@@ -1,0 +1,22 @@
+M167 计划独立验收（2026-12-27）
+
+提交：代码 a96be23 + 证据 b854846（起点 4bc25c8，本地未推送）。
+范围：只读在库页/helper/模板/测试；0 后端、0 迁移、0 管理端、0 写入口。
+
+独立复跑（Node v20.19.0，miniprogram 下 node --test tests）：
+- 全量 107/107 passed，0 failed / 0 skipped，544.85ms，exit 0。
+- node --check 页面与 helper exit 0。
+
+静态复核：
+- 列表映射 B163 的 object_type PALLET/DRAWING/MANUAL、真实托盘/图号/物资身份、规格数、
+  delivery_note_nos、import_ids、sources；多库位只用 actual_storage_locations，空数组才缺失。
+- 详情只读 specifications[].{actual,outbound,remaining,receipts}，收据含送货单/会话/数量/
+  库位/人时/照片；来源行不含逐行 actual，receipt 数量不分摊。
+- import facets 全分页读取 import_ids[] 与 sources[]，合并多来源、去重；未用已消失的顶层字段。
+- 筛选/分页/错误重试/切仓卸载时序沿用；模板无旧顶层 receipt/source 或编辑/撤销入口。
+- 无阻塞发现；身份摘要数组重复显示、空页容错等属非阻塞文案/容差，另批可整理。
+
+说明：未跑 E2E/真机/真实 API，不宣称这些验证通过。
+
+结论：M167 通过验收。小程序清点与在库都已接上新对象×规格读模型；下一步切管理端清点/在库，
+再进入新出库。
