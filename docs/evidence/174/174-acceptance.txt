@@ -1,0 +1,23 @@
+B173/B174 计划独立验收（2026-12-27）
+
+提交：B173 代码 b17fad7 + 证据 2c2b56e；B174 修复 de924fc + 证据 4f75004。
+范围：新前置仓 xlsx 出库导入预览/确认建单及安全修正；0 前端/0 OCR/0 扣减规则改动。
+
+独立复跑：
+- B174 导入专项 26 passed in 11.15s，exit 0。
+- 后端全量 3404 passed / 59 skipped / 11 warnings in 353.70s，exit 0（B173 起点 3396 +8）。
+
+复核修正：
+- _find_header 收集所有合法表头，多候选统一 AMBIGUOUS_HEADERS 422，不落批；重复列/缺列
+  仍有明确错误。补“一表两合法表头”“重复页表头”回归。
+- 导入确认审计不再 inline lines，只留 line_count/line_ids_sha256 等小字段；20/30 行含中文
+  确认201且审计可查、重复确认幂等；不再触 audit_log details btree 索引上限。
+- 元数据取邻近值（同行右格优先、紧邻下方），不跨整列；右邻备注/远期文本不误取。
+- 原字节/SHA/下载、坏行不可确认、同文件/并发确认防重、确认才建 PENDING 单、权限与
+  库存/旧表隔离保留。
+
+迁移与运行态：
+- 125 在 sentry_test 连跑两次 exit0（2 张新表）；应用到 sentry exit0；应用前 outbound_orders=0、
+  旧票货14条，应用后同；重启 sentry-api 后 Docker healthy、health=200、未登录 imports=401。
+
+结论：B173 经 B174 修正后通过验收。下一步管理端导入上传/预览/确认 UI，再做纸质派工单 OCR。
