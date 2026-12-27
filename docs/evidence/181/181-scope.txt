@@ -1,0 +1,14 @@
+F181 代码提交
+198ee3fcb13a08da92984b08fa65d51c92bd69e1
+fix(admin): 隐藏人工校对后的 OCR 重试并清理过期错误（F181）
+
+M admin/src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx
+M admin/src/test/shipyard-prewarehouse-outbound-ocr.test.jsx
+
+2 files changed, 343 insertions(+), 37 deletions(-)
+
+范围核对：只修改任务书允许的 admin/src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx
+与相关 admin/src/test/**；未改 i18n/CSS/父页/后端/迁移/小程序/依赖/STATUS/台账/任务书。
+任务书起点 e4b8142；单工作区并行期间 M180 已提交，代码提交基于其后的当前 wang 分支 HEAD，
+未包含或改动 M180 路径。证据另提交于 docs/evidence/181/**；开发报告位于
+docs/协作/开发/reports/181-F-ocr-review-lock-ui-cleanup.md（忽略文件）。

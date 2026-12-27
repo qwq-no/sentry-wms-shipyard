@@ -1,0 +1,59 @@
+F181 管理端 OCR 已校对后隐藏重试并清过期识别错误静态复核
+
+任务书：docs/协作/计划/plans/181-F-ocr-review-lock-ui-cleanup.md
+代码范围（仅两个 admin/src 文件；无新组件、路由或依赖）：
+- admin/src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx
+- admin/src/test/shipyard-prewarehouse-outbound-ocr.test.jsx
+
+1. 已人工保存的锁态
+   - hasSavedManualReview(detail) 以 reviewed_at 非空（非 null/空白）为准；isDraft 来自
+     server.status === 'DRAFT'。只有 DRAFT 且 reviewed_at 非空（或收到 409 OCR_REVIEW_LOCKED）
+     才进入 reviewLocked。
+   - reviewLocked 时 showRecognizeButton 为 false（不再渲染“识别脱敏图/重试识别”），
+     recognizeDraft 的事件前守卫也检查 reviewed_at 与 OCR_REVIEW_LOCKED reason。
+   - NOT_RUN/UNAVAILABLE/FAILED 的 reviewed_at 草稿在状态区显示页内锁态提示：
+     “已保存人工校对，不能再重跑 OCR 覆盖；如需重新识别请新建草稿”；不再显示“可稍后明确
+     重试”或“只有点击「识别脱敏图」”这类引导。OCR_DONE + reviewed_at 仍显示已识别/待校对
+     状态，并追加同一锁态提示。FAILED/UNAVAILABLE 的原有后端原因（ocr_error 等）仍展示。
+   - 编辑、保存、确认守卫未收紧为只读；人工草稿仍按原有 editable/can_confirm/error_count/
+     dirty/busy 规则可继续编辑保存/确认。OCR 原值对照与只读原始 OCR 表仍由 recognized 展示。
+   - 未人工保存（reviewed_at 空）的第一次识别和 FAILED/UNAVAILABLE 重试保持原行为。
+   - readFailure 记录后端响应顶层或嵌套的 reason/code；isReviewLockedError 仅识别
+     OCR_REVIEW_LOCKED，其他 409（如 OCR_ALREADY_COMPLETED/OCR_DRAFT_CONFIRMED）不进入锁态。
+
+2. 409 OCR_REVIEW_LOCKED 与旧错误
+   - recognize 非 2xx 仍先保留 action failure，再用同一 targetId GET 详情（原 AbortSignal、
+     generation、controller、busy 锁重与 catch 分支均未改）；没有自动再次 POST。
+   - 409 OCR_REVIEW_LOCKED 即使 GET 尚未完成/失败也由 reason 隐藏主动作并显示后端原因与
+     锁态提示；GET 成功后应用同 id 的有效详情（含人工保存内容/reviewed_at）。用户可继续
+     编辑保存；没有新增或更换 API。
+   - 统一 stale 规则：isRecognizedDetail(detail) 在 ocr_status === 'OCR_DONE' 或
+     latest_attempt.status === 'OCR_DONE' 时为真。POST 非 2xx 后 GET 刷新到该状态时，
+     applyServerDetail 传 keepRecognizeError:false 清 recognizeError，并显示原“识别完成”提示；
+     OCR 状态徽标/状态数据与只读原始表按 recognized 显示成功态。旧失败消息不挂在成功状态旁。
+   - GET 仍 FAILED/UNAVAILABLE 时继续保留该次失败原因（优先 action failure，其次 ocr_error/
+     latest attempt）与人工编辑；retryHint 保持。网络异常 catch 不自动刷新/重试，保留锁重。
+
+3. 范围与文案
+   - 仅修改 workbench JSX 与同名测试；无 i18n JSON、CSS、父页、后端、迁移、小程序改动。
+   - 锁态文案为页内中英文映射（按 i18n.resolvedLanguage/language 的 en 前缀选择），
+     不修改文案表；其余文案继续使用既有 key。
+   - 无新增网络请求/存储/公开图片链接；未改 POST recognize/confirm 的路径、null payload 或
+     任何业务权限判定；无 console 日志。
+   - 未发现 localStorage/sessionStorage/Authorization/Bearer 等新增用法。
+
+4. 回归用例（同一测试文件，22 个 OCR 用例，新增 4 个 F181 用例）
+   :1821 DRAFT reviewed_at 非空 × NOT_RUN/UNAVAILABLE/FAILED/OCR_DONE 均无主动作、显示锁态，
+         原图/副本可查看/保存可用，FAILED/UNAVAILABLE 原因仍显示，OCR_DONE 原值与原始表仍在。
+   :1893 FAILED 人工编辑保存后 reviewed_at 生效、无重试、显示锁态；仍可编辑并仅以 B177
+         /confirm(null) 确认，201 后只读草稿/订单正常。
+   :1974 重试返回 409 OCR_REVIEW_LOCKED（另一会话已人工保存）→ 刷新同草稿、显示后端原因与
+         锁态、无自动重试、保留已保存人工值；409 后仍可人工编辑且无循环。
+   :2036 重试非 2xx 后 GET 为 OCR_DONE 或 latest_attempt 成功 → 清旧错误并显示成功/待校对，
+         无主动作、只 POST 一次。
+   - 原 F178 18 个用例全部保留通过；仍 FAILED/UNAVAILABLE 且 reviewed_at 空的重试、原因保留
+     与人工编辑由原用例覆盖。
+
+5. 验证方式与边界
+   - jsdom 单测、ESLint、生产构建、静态复核；无真实浏览器/真实 OCR/真实 API 验收。
+   - 未推送、未部署、未重启 API、未应用迁移、未跑共享库 host E2E。

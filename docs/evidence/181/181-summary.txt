@@ -1,0 +1,38 @@
+F181 管理端 OCR 已校对后隐藏重试并清过期识别错误
+任务书：docs/协作/计划/plans/181-F-ocr-review-lock-ui-cleanup.md
+基线：e4b8142 / wang / 单工作区 / Node v20.19.0
+代码提交：198ee3fcb13a08da92984b08fa65d51c92bd69e1
+（并行期间 M180 已提交；本批仅改两个 admin 文件，未触碰 M180 路径）
+
+基线单测：52 files / 389 passed（181-baseline-test.log，取自 F178 完成证据 178-unit.log）
+最终单测：52 files / 393 passed（181-unit.log；同文件 OCR 用例 22 个，新增 4 个 F181 用例，无减少）
+改动 JS/JSX 的 ESLint：exit 0，0 errors / 0 warnings（181-eslint.txt，仅本批 2 个文件）
+构建：npm run build exit 0（181-build.log）
+产物：index-vbKZEpG9.js 755250 B；index-CVfrtvys.css 56539 B（181-artifacts.txt）
+相对 F178：JS +764 B (+0.10%)；CSS +0 B (0.00%)；无新增依赖
+静态复核：181-static-scan.txt；本次范围：181-scope.txt
+
+覆盖要点：
+- DRAFT 且 reviewed_at 非空时，无论 NOT_RUN/UNAVAILABLE/FAILED/OCR_DONE 都不渲染
+  “识别脱敏图/重试识别”主动作；状态区显示“已保存人工校对，不能再重跑 OCR 覆盖；如需
+  重新识别请新建草稿”。不再显示“可稍后明确重试/只有点击识别”的旧引导；OCR_DONE 仍显示
+  已识别待校对，FAILED/UNAVAILABLE 保留后端原因。
+- 人工仍可继续编辑/保存；确认仍按既有 can_confirm/error_count/dirty/忙碌守卫，只调用
+  B177 /confirm(null)，不新增重新识别接口或绕过保留人工修改的保护。原值对照、只读原始
+  OCR 表、原图/脱敏副本查看均保持。
+- reviewed_at 为空的故障重试和第一次识别保持原行为。409 OCR_REVIEW_LOCKED 时刷新同一草稿、
+  显示后端原因并进入锁态；即使 GET 未返回也不提供可点重试，不自动再次 POST。其他 409
+  不当作 review lock，按原错误处理（若 GET 已成功仍按统一 stale 规则）。
+- 识别 request 非 2xx 后 GET 刷新到 OCR_DONE，或 latest_attempt.status === OCR_DONE 时，
+  清除该次 recognizeError 并显示成功/待校对提示、成功徽标与只读原始表；旧失败消息不再
+  挂在成功草稿旁。仍 FAILED/UNAVAILABLE 则保留后端原因及人工编辑；网络不明不自动刷新或重试，
+  原请求锁重、代次/Abort 保护不变。
+- 仅改 workbench JSX 与同名测试；无 i18n/CSS/父页/后端/迁移/小程序/依赖变更。锁态提示为
+  页内中英文映射（不改文案表），无新增 API/存储/公开链接。
+- 新增用例覆盖：四种 reviewed_at 状态锁态；FAILED 人工保存后隐藏重试并仍可编辑/确认；
+  409 竞态刷新与后端原因、无循环；失败后 GET 成功/最新 attempt 成功清旧错误。
+
+偏差：无；不需要后端配合。范围仅 admin/src/pages/ShipyardPrewarehouseOutboundOcrWorkbench.jsx、
+admin/src/test/shipyard-prewarehouse-outbound-ocr.test.jsx 与 docs/evidence/181/**。
+边界：未推送、未部署、未重启 API、未应用迁移、未调真实 API/OCR、未跑写共享库 host E2E；
+验证为 jsdom 单测、ESLint、生产构建与静态复核，未做真实浏览器/真实 OCR 验收。
