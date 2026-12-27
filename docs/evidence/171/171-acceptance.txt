@@ -1,0 +1,20 @@
+F171 计划独立验收（2026-12-27）
+
+提交：代码 034a656 + 证据 10387b9（起点 0142c36，本地未推送）。
+范围：管理端在库数量/状态显示，新增只读出库单页、手工新建、候选和出库原图；0 后端/迁移/小程序。
+
+独立复跑（admin，Node 20.19.0）：
+- npm test -- --run：49 files / 347 passed，exit 0。
+- npm run build：exit 0，index-0AkMEAc-.js 647.76 kB / index-FDQYRWBY.css 44.44 kB。
+- 仅对 F171 改动的 11 个 JS/JSX 执行 ESLint：exit 0（0 errors / 0 warnings）。
+
+静态复核：
+- 在库页每个规格/对象直接显示后端 remaining/actual 分数与状态，实收/已出/剩余均取后端值；
+  库位汇总仍只显示 actual_quantity_total，没有库位级剩余/FIFO。
+- 出库页导航 pageKey=shipyard-outbound；列表/详情/候选/创建载荷与 B169/B170 契约一致；
+  PALLET/SPEC 候选只读，无确认按钮或 POST confirmations；写按钮仅可写角色；VIEWER 只读。
+- 新建 Modal 多行、失败保留输入、成功刷新并打开详情；候选失败单区重试。
+- 出库原图路径 outbound-label-photos，点击后鉴权 Blob、关闭 revoke；入库默认路径无回归。
+- 无阻塞发现；真实 422 形状 {message,field} 与切仓详情/候选迟到回归尚有测试建议，非阻塞。
+
+未跑 host E2E/真实 API；不宣称通过。结论：F171 通过验收。下一步小程序出库确认页。
