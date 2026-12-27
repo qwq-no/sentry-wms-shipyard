@@ -34,6 +34,8 @@ const STATUS_OPTIONS = [
   { value: 'COMPLETED', label: '已出库' },
 ];
 
+const PULL_DOWN_DRAFT_BLOCKED_MESSAGE = '当前有出库草稿，请先完成或返回';
+
 const EMPTY_LIST_STATE = {
   orders: [],
   total: 0,
@@ -50,6 +52,7 @@ const EMPTY_DETAIL_STATE = {
   detail: null,
   detailLoading: false,
   detailError: '',
+  detailRefreshError: '',
 };
 
 function emptyInteractionPatch() {
@@ -80,6 +83,27 @@ function emptyInteractionPatch() {
 function cleanText(value) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
+}
+
+// A line tap, an unfinished candidate, any local photo evidence or an
+// unresolved request belongs to one outbound interaction. Pull-down must not
+// reload only half of that interaction or clear the draft behind it.
+function hasUnfinishedOutboundInteraction(state) {
+  const draftPhotos = Array.isArray(state?.draftPhotos) ? state.draftPhotos : [];
+  return Boolean(
+    cleanText(state?.selectedLineId)
+    || state?.candidate
+    || state?.candidateLine
+    || draftPhotos.length
+    || cleanText(state?.pendingPhotoPath)
+    || state?.candidateLoading
+    || state?.uploading
+    || state?.submitting
+    || state?.resyncing
+    || state?.submissionLocked
+    || state?.lastSubmittedPayload
+    || cleanText(state?.clientRequestId),
+  );
 }
 
 function isChooseMediaCancel(error) {
@@ -481,14 +505,12 @@ Page({
   async onPullDownRefresh() {
     try {
       if (!this.data.canUse) return undefined;
-      if (this.data.submitting || this.data.uploading || this.data.resyncing) {
+      if (hasUnfinishedOutboundInteraction(this.data)) {
+        if (typeof wx.showToast === 'function') {
+          wx.showToast({ title: PULL_DOWN_DRAFT_BLOCKED_MESSAGE, icon: 'none' });
+        }
         return undefined;
       }
-      if (this.data.submissionLocked) {
-        await this.onReconcileUnknownResult();
-        return undefined;
-      }
-      if (this.data.candidateLoading) return undefined;
       if (this.data.detailOrderId) {
         await Promise.all([
           this.loadDetail(this.data.detailOrderId, { preserveInteraction: true }),
@@ -534,6 +556,7 @@ Page({
       detail: null,
       detailLoading: true,
       detailError: '',
+      detailRefreshError: '',
       ...emptyInteractionPatch(),
     });
     this.refreshDerivedFlags();
@@ -553,6 +576,7 @@ Page({
     this.applyPatch({
       detailLoading: true,
       detailError: '',
+      detailRefreshError: '',
       ...(opening ? { detail: null } : {}),
     });
     try {
@@ -566,6 +590,7 @@ Page({
         detail,
         detailLoading: false,
         detailError: '',
+        detailRefreshError: '',
       });
       return undefined;
     } catch (error) {
@@ -573,18 +598,41 @@ Page({
         || viewSeq !== this.viewSeq
         || warehouseId !== this.data.warehouseId
         || this.data.detailOrderId !== orderId) return undefined;
+      const message = describeOutboundError(error, '出库单详情加载失败，请重试');
+      if (preserveInteraction && this.data.detail) {
+        this.applyPatch({
+          detailLoading: false,
+          detailRefreshError: `刷新详情失败：${message}。已保留当前页面和已有内容。`,
+        });
+        return undefined;
+      }
       this.applyPatch({
         detailLoading: false,
         detail: null,
-        detailError: describeOutboundError(error, '出库单详情加载失败，请重试'),
+        detailError: message,
       });
       return undefined;
     }
   },
 
+  onDetailRefreshRetry() {
+    const orderId = cleanText(this.data.detailOrderId);
+    if (!this.data.canUse || !orderId || this.data.navigationDisabled) return undefined;
+    if (hasUnfinishedOutboundInteraction(this.data)) {
+      if (typeof wx.showToast === 'function') {
+        wx.showToast({ title: PULL_DOWN_DRAFT_BLOCKED_MESSAGE, icon: 'none' });
+      }
+      return undefined;
+    }
+    return this.loadDetail(orderId, { preserveInteraction: true });
+  },
+
   onDetailRetry() {
     const orderId = cleanText(this.data.detailOrderId);
     if (!this.data.canUse || !orderId || this.data.navigationDisabled) return undefined;
+    // A failed non-destructive refresh leaves the displayed detail in place.
+    // Never fall through to clearing its selection/photos/drafts from here.
+    if (this.data.detail) return this.onDetailRefreshRetry();
     this.invalidateViewRequests();
     this.setData({
       detail: null,
@@ -686,6 +734,7 @@ Page({
         candidateError: '',
         candidateNotice: '',
         detail: detailWithLatestLine(this.data.detail, candidateLine),
+        detailRefreshError: '',
         allocationTotalText: '—',
         selectedAllocationCount: 0,
       });
@@ -1125,6 +1174,7 @@ Page({
     if (candidateResult.error) {
       this.applyPatch({
         detail,
+        detailRefreshError: '',
         resyncing: false,
         candidateLoading: false,
         candidate: null,
@@ -1140,6 +1190,7 @@ Page({
     if (!candidateResult.data?.line || (mode !== 'PALLET' && mode !== 'SPEC')) {
       this.applyPatch({
         detail,
+        detailRefreshError: '',
         resyncing: false,
         candidateLoading: false,
         candidate: null,
@@ -1155,6 +1206,7 @@ Page({
     const candidateLine = decorateOutboundLine(candidateResult.data.line);
     this.applyPatch({
       detail: detailWithLatestLine(detail, candidateLine),
+      detailRefreshError: '',
       candidate,
       candidateLine,
       resyncing: false,
@@ -1208,6 +1260,7 @@ Page({
       }
       this.applyPatch({
         detail,
+        detailRefreshError: '',
         resyncing: false,
         submitError: '刷新后仍未看到这次确认记录；本次请求号和内容继续保留，请点击“重试同一确认请求”核对结果，确认前不能改选或换照片。',
       });
@@ -1235,6 +1288,7 @@ Page({
       detail,
       detailLoading: false,
       detailError: '',
+      detailRefreshError: '',
       ...emptyInteractionPatch(),
       successMessage: '出库确认成功，已刷新出库单详情。',
     });

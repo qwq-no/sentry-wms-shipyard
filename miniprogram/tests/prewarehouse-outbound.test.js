@@ -443,6 +443,24 @@ function confirmPosts(calls) {
     && options.path.endsWith('/confirmations'));
 }
 
+function outboundDraftSnapshot(page) {
+  const data = page.data;
+  return clone({
+    selectedLineId: data.selectedLineId,
+    detail: data.detail,
+    candidate: data.candidate,
+    candidateLine: data.candidateLine,
+    draftPhotos: data.draftPhotos,
+    pendingPhotoPath: data.pendingPhotoPath,
+    clientRequestId: data.clientRequestId,
+    lastSubmittedPayload: data.lastSubmittedPayload,
+    allocationTotalText: data.allocationTotalText,
+    selectedAllocationCount: data.selectedAllocationCount,
+    submitError: data.submitError,
+    photoError: data.photoError,
+  });
+}
+
 test('M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles', () => {
   assert.equal(hasPrewarehouseOutboundAccess(SESSION_WRITE), true);
   for (const role of ['VIEWER', 'RECEIVER', 'OUTBOUND', 'SHIPYARD_MANAGER', 'ADMIN']) {
@@ -1367,4 +1385,264 @@ test('M172 structural contract: no old outbound APIs/manual editing and no fabri
   assert.ok(template.includes('wx:for="{{detail.confirmations}}"'));
   assert.ok(template.includes('item.photo_names_text'));
   assert.ok(template.includes('data-key="{{item.key}}"'));
+});
+
+test('M180 pull-down blocks a SPEC draft with uploaded photo: zero requests and unchanged draft/key/balance', async () => {
+  const backend = createBackend();
+  const context = setupPage(backend);
+  await openSpec(context);
+  const { page } = context;
+  const row = page.data.candidate.candidates[0];
+  choose(page, row.key, true);
+  enterQuantity(page, row.key, '2.5');
+  await page.onChoosePhoto();
+  assert.equal(page.data.draftPhotos.length, 1);
+  assert.equal(page.data.selectedAllocationCount, 1);
+  assert.equal(page.data.candidateLine.remaining_quantity_text, '5');
+  assert.ok(page.data.clientRequestId);
+  const before = outboundDraftSnapshot(page);
+
+  // The server has newer balances, but this pull-down cannot fetch either
+  // detail or candidates: keeping the old draft usable would be unsafe.
+  backend.state.detail.lines.find((line) => line.line_id === L_SPEC).remaining_quantity = '1.0000';
+  backend.state.spec.line.remaining_quantity = '1.0000';
+  backend.state.spec.candidates[0].remaining_quantity = '1.0000';
+  context.calls.length = 0;
+  await page.onPullDownRefresh();
+
+  assert.equal(context.calls.length, 0, 'an active draft sends no detail/candidate GET');
+  assert.equal(context.toasts.length, 1);
+  assert.equal(context.toasts[0].title, '当前有出库草稿，请先完成或返回');
+  assert.equal(context.toasts[0].icon, 'none');
+  assert.equal(context.stopPullDownCount(), 1);
+  assert.deepEqual(outboundDraftSnapshot(page), before);
+  assert.equal(page.data.candidateLine.remaining_quantity_text, '5');
+  assert.equal(page.data.candidate.candidates[0].remaining_quantity, '5.0000');
+  assert.equal(page.data.candidate.candidates[0].quantity, '2.5');
+});
+
+test('M180 pull-down blocks a PALLET candidate alone and a pending failed-photo draft', async () => {
+  const palletContext = setupPage(createBackend());
+  await openPallet(palletContext);
+  const palletBefore = outboundDraftSnapshot(palletContext.page);
+  palletContext.calls.length = 0;
+  await palletContext.page.onPullDownRefresh();
+  assert.equal(palletContext.calls.length, 0);
+  assert.equal(palletContext.toasts[0].title, '当前有出库草稿，请先完成或返回');
+  assert.deepEqual(outboundDraftSnapshot(palletContext.page), palletBefore);
+  assert.equal(palletContext.stopPullDownCount(), 1);
+
+  const pendingContext = setupPage(createBackend(), {
+    uploadHandler: async () => { throw networkError(); },
+  });
+  await openSpec(pendingContext);
+  const { page } = pendingContext;
+  const row = page.data.candidate.candidates[0];
+  choose(page, row.key, true);
+  enterQuantity(page, row.key, '2.5');
+  await page.onChoosePhoto();
+  assert.equal(page.data.draftPhotos.length, 0);
+  assert.ok(page.data.pendingPhotoPath);
+  assert.equal(pendingContext.uploads.length, 1);
+  const pendingBefore = outboundDraftSnapshot(page);
+  pendingContext.calls.length = 0;
+  await page.onPullDownRefresh();
+  assert.equal(pendingContext.calls.length, 0);
+  assert.equal(pendingContext.uploads.length, 1, 'pull-down never retries or replaces the pending upload');
+  assert.equal(pendingContext.toasts[0].title, '当前有出库草稿，请先完成或返回');
+  assert.deepEqual(outboundDraftSnapshot(page), pendingBefore);
+  assert.ok(page.data.pendingPhotoPath);
+  assert.equal(page.data.candidate.candidates[0].quantity, '2.5');
+  assert.equal(pendingContext.stopPullDownCount(), 1);
+});
+
+test('M180 pull-down keeps an unresolved confirmation locked and leaves reconciliation to its explicit action', async () => {
+  const backend = createBackend({
+    onConfirm: async (options, state) => {
+      defaultConfirmResponse(state, options);
+      throw networkError();
+    },
+  });
+  const context = setupPage(backend);
+  await openPallet(context);
+  const { page } = context;
+  await page.onChoosePhoto();
+  await page.onConfirmOutbound();
+  assert.equal(page.data.submissionLocked, true);
+  assert.equal(page.data.editDisabled, true);
+  assert.equal(page.data.navigationDisabled, true);
+  const before = outboundDraftSnapshot(page);
+  const originalKey = page.data.clientRequestId;
+  const originalPosts = confirmPosts(context.calls).length;
+  assert.equal(originalPosts, 1);
+  context.calls.length = 0;
+
+  await page.onPullDownRefresh();
+  assert.equal(context.calls.length, 0, 'pull-down does not call the detail reconcile GET');
+  assert.equal(context.toasts.length, 1);
+  assert.equal(context.toasts[0].title, '当前有出库草稿，请先完成或返回');
+  assert.equal(context.stopPullDownCount(), 1);
+  assert.equal(page.data.submissionLocked, true);
+  assert.equal(page.data.editDisabled, true);
+  assert.equal(page.data.navigationDisabled, true);
+  assert.equal(page.data.clientRequestId, originalKey);
+  assert.deepEqual(outboundDraftSnapshot(page), before);
+  assert.equal(confirmPosts(context.calls).length, 0);
+
+  await page.onReconcileUnknownResult();
+  assert.equal(page.data.submissionLocked, false);
+  assert.equal(page.data.selectedLineId, '');
+  assert.equal(confirmPosts(context.calls).length, 0, 'explicit reconciliation still only GETs detail');
+  assert.match(page.data.successMessage, /出库确认成功/);
+});
+
+test('M180 pull-down without interaction still refreshes both the list and an open detail', async () => {
+  const backend = createBackend();
+  const context = setupPage(backend);
+  await openList(context);
+  const { page } = context;
+  assert.equal(page.data.orders.length, 1);
+  assert.equal(page.data.detailOrderId, '');
+
+  backend.state.detail.source_document_no = 'SRC-180-LIST';
+  context.calls.length = 0;
+  await page.onPullDownRefresh();
+  assert.equal(context.calls.length, 1);
+  assert.equal(urlOf(context.calls[0]).pathname, ORDERS_PATH);
+  assert.equal(page.data.orders[0].source_document_no, 'SRC-180-LIST');
+  assert.equal(context.toasts.length, 0);
+  assert.equal(context.stopPullDownCount(), 1);
+
+  await page.openDetail(ORDER_ID);
+  backend.state.detail.source_document_no = 'SRC-180-DETAIL';
+  context.calls.length = 0;
+  await page.onPullDownRefresh();
+  assert.equal(context.calls.length, 2, 'detail pull-down refreshes the open detail and the list');
+  assert.deepEqual(
+    context.calls.map((options) => urlOf(options).pathname).sort(),
+    [ORDERS_PATH, `${ORDERS_PATH}/${ORDER_ID}`].sort(),
+  );
+  assert.equal(page.data.detail.source_document_no, 'SRC-180-DETAIL');
+  assert.equal(page.data.detailLoading, false);
+  assert.equal(page.data.detailError, '');
+  assert.equal(page.data.detailRefreshError, '');
+  assert.equal(page.data.orders[0].source_document_no, 'SRC-180-DETAIL');
+  assert.equal(context.toasts.length, 0);
+  assert.equal(context.stopPullDownCount(), 2);
+});
+
+test('M180 failed detail refresh keeps the displayed detail and retries without entering destructive clearing', async () => {
+  let failDetail = false;
+  const backend = createBackend({
+    onDetailRead: async (options, state) => {
+      if (failDetail) throw networkError();
+      return clone(state.detail);
+    },
+  });
+  const context = setupPage(backend);
+  await openDetail(context);
+  const { page } = context;
+  const beforeDetail = clone(page.data.detail);
+  failDetail = true;
+  backend.state.detail.source_document_no = 'SRC-180-NEW';
+  context.calls.length = 0;
+
+  await page.onPullDownRefresh();
+  assert.equal(context.calls.length, 2, 'failed detail refresh still asked detail and list, never candidates');
+  assert.deepEqual(page.data.detail, beforeDetail);
+  assert.equal(page.data.detailLoading, false);
+  assert.equal(page.data.detailError, '');
+  assert.equal(
+    page.data.detailRefreshError,
+    '刷新详情失败：网络连接失败。已保留当前页面和已有内容。',
+  );
+  assert.equal(page.data.navigationDisabled, false);
+  assert.equal(page.data.editDisabled, true);
+  assert.equal(context.toasts.length, 0);
+  assert.equal(context.stopPullDownCount(), 1);
+
+  context.calls.length = 0;
+  await page.onDetailRetry();
+  assert.equal(context.calls.length, 1, 'retrying a displayed page only re-reads its detail');
+  assert.equal(urlOf(context.calls[0]).pathname, `${ORDERS_PATH}/${ORDER_ID}`);
+  assert.deepEqual(page.data.detail, beforeDetail);
+  assert.equal(page.data.detailLoading, false);
+  assert.equal(page.data.detailError, '');
+  assert.match(page.data.detailRefreshError, /^刷新详情失败：/);
+  assert.equal(context.toasts.length, 0);
+
+  failDetail = false;
+  context.calls.length = 0;
+  await page.onDetailRefreshRetry();
+  assert.equal(context.calls.length, 1);
+  assert.equal(page.data.detail.source_document_no, 'SRC-180-NEW');
+  assert.equal(page.data.detailRefreshError, '');
+  assert.equal(page.data.detailError, '');
+  assert.equal(page.data.detailLoading, false);
+  assert.equal(context.stopPullDownCount(), 1);
+});
+
+test('M180 a preserved-draft detail refresh failure keeps draft/photo/key; retry cannot update only the detail', async () => {
+  let failDetail = false;
+  const backend = createBackend({
+    onDetailRead: async (options, state) => {
+      if (failDetail) throw networkError();
+      return clone(state.detail);
+    },
+  });
+  const context = setupPage(backend);
+  await openSpec(context);
+  const { page } = context;
+  const row = page.data.candidate.candidates[0];
+  choose(page, row.key, true);
+  enterQuantity(page, row.key, '2.5');
+  await page.onChoosePhoto();
+  failDetail = true;
+  const before = outboundDraftSnapshot(page);
+  assert.equal(page.data.editDisabled, false);
+  assert.equal(page.data.confirmDisabled, false);
+  context.calls.length = 0;
+
+  await page.loadDetail(ORDER_ID, { preserveInteraction: true });
+  assert.equal(context.calls.length, 1);
+  assert.equal(urlOf(context.calls[0]).pathname, `${ORDERS_PATH}/${ORDER_ID}`);
+  assert.deepEqual(outboundDraftSnapshot(page), before);
+  assert.equal(page.data.selectedAllocationCount, 1);
+  assert.equal(page.data.draftPhotos.length, 1);
+  assert.equal(page.data.candidateLine.remaining_quantity_text, '5');
+  assert.equal(page.data.detailLoading, false);
+  assert.equal(page.data.detailError, '');
+  assert.equal(
+    page.data.detailRefreshError,
+    '刷新详情失败：网络连接失败。已保留当前页面和已有内容。',
+  );
+  assert.equal(page.data.editDisabled, false);
+  assert.equal(page.data.confirmDisabled, false);
+
+  context.calls.length = 0;
+  await page.onDetailRetry();
+  assert.equal(context.calls.length, 0, 'a draft blocks a half-refresh, even through the displayed-page retry');
+  assert.equal(context.toasts.length, 1);
+  assert.equal(context.toasts[0].title, '当前有出库草稿，请先完成或返回');
+  assert.deepEqual(outboundDraftSnapshot(page), before);
+  assert.equal(page.data.detailLoading, false);
+  assert.match(page.data.detailRefreshError, /^刷新详情失败：/);
+  assert.equal(page.data.editDisabled, false);
+  assert.equal(page.data.confirmDisabled, false);
+});
+
+test('M180 template wires the non-destructive detail notice to the safe retry handler', () => {
+  const template = fs.readFileSync(
+    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
+    'utf8',
+  );
+  const page = fs.readFileSync(
+    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.js'),
+    'utf8',
+  );
+  assert.ok(template.includes('wx:if="{{detailRefreshError}}"'));
+  assert.ok(template.includes('{{detailRefreshError}}'));
+  assert.ok(template.includes('bindtap="onDetailRefreshRetry"'));
+  assert.ok(page.includes('当前有出库草稿，请先完成或返回'));
+  assert.ok(page.includes('hasUnfinishedOutboundInteraction(this.data)'));
 });

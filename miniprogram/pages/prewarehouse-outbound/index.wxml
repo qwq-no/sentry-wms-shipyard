@@ -45,6 +45,14 @@
       </view>
 
       <block wx:elif="{{detail}}">
+        <view wx:if="{{detailRefreshError}}" class="notice submit-error">
+          <view class="error-text">{{detailRefreshError}}</view>
+          <button
+            class="button-secondary"
+            disabled="{{navigationDisabled}}"
+            bindtap="onDetailRefreshRetry"
+          >重试刷新详情</button>
+        </view>
         <view wx:if="{{successMessage}}" class="notice success-notice">{{successMessage}}</view>
 
         <view class="section-title">出库单概况</view>
