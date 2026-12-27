@@ -9,22 +9,29 @@ const {
   buildLabelPhotoPath,
   buildRegistrationPath,
   buildRegistrationPayload,
+  buildSelectionScope,
   buildSessionPath,
   closeConfirmText,
   decorateDeliveryNote,
-  decorateGroup,
   decorateLabelPhotoUpload,
+  decorateRegistration,
   decorateSessionPayload,
   describeCountError,
   hasPrewarehouseCountAccess,
   isAlreadyRegisteredError,
   isCountConflictError,
+  isFullListedQuantity,
   isSessionClosedError,
   isValidActualQuantity,
-  matchDrawingGroups,
   needsPrewarehouseCountPermission,
   normalizeQuantity,
   prewarehouseCountAccessError,
+  quantityToUnits,
+  resolutionHint,
+  resolveDrawingLookup,
+  resolvePalletLookup,
+  resolveTargetCandidates,
+  unregisteredListedTotalText,
   validateRegistrationForm,
 } = require('../utils/prewarehouse-count');
 const {
@@ -36,10 +43,9 @@ const {
 const BASE = '/shipyard/prewarehouse/drawing-counting';
 const NOTES_PATH = `${BASE}/delivery-notes`;
 const SESSIONS_PATH = `${BASE}/sessions`;
-const OPEN_ID = '00000000-0000-4000-8000-000000000155';
-const CLOSED_ID = '00000000-0000-4000-8000-000000000156';
-const NEW_ID = '00000000-0000-4000-8000-000000000157';
-const STALE_ID = '00000000-0000-4000-8000-000000000158';
+const OPEN_ID = '00000000-0000-4000-8000-000000000165';
+const CLOSED_ID = '00000000-0000-4000-8000-000000000166';
+const NEW_ID = '00000000-0000-4000-8000-000000000167';
 const ACCESS = {
   warehouseId: 11,
   user: {
@@ -47,6 +53,10 @@ const ACCESS = {
     allowed_pages: ['dashboard', 'inbound'],
   },
 };
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
 
 function deferred() {
   let resolve;
@@ -60,10 +70,6 @@ function deferred() {
 
 function tick() {
   return new Promise((resolve) => setImmediate(resolve));
-}
-
-function clone(value) {
-  return JSON.parse(JSON.stringify(value));
 }
 
 function urlOf(options) {
@@ -96,323 +102,283 @@ function networkError() {
   return error;
 }
 
-function registrationFor(id, {
-  quantity = '4.0000',
-  location = 'C-03',
-  photos = [{ photo_id: 'opaque-old-photo', file_name: '已绑定吊牌.jpg' }],
+function rawBucket(spec, listed, {
+  items = [spec || '无规格物资'],
+  drawings = [],
+  registered = false,
+  receiptId = '',
+  registeredQuantity = null,
 } = {}) {
-  return {
-    record_id: `record-${id}`,
-    actual_quantity: quantity,
-    actual_storage_location: location,
-    recorded_by: 'receiver-a',
-    recorded_at: '2026-12-25T06:00:00Z',
-    label_photos: photos,
-  };
-}
-
-function drawingGroup({
-  id,
-  drawing,
-  ship = 'H-OPEN',
-  pallets = ['P-100'],
-  descriptions = ['托描述'],
-  names = ['物资甲'],
-  quantity = '1.0000',
-  registered = false,
-  registration = null,
-}) {
-  const group = {
-    group_kind: 'DRAWING',
-    ship_no: ship,
-    drawing_no: drawing,
-    item_name: null,
-    pallet_nos: pallets,
-    pallet_descriptions: descriptions,
-    item_names: names,
-    line_count: names.length,
-    listed_quantity_total: quantity,
+  const bucket = {
+    material_spec: spec,
+    listed_quantity: String(listed),
+    item_names: items,
+    drawing_nos: drawings,
     registered,
-    lines: names.map((name, index) => ({
-      line_kind: pallets[index] ? 'PALLET_ITEM' : 'POOL_LINE',
-      line_id: `line-${id}-${index + 1}`,
-      pallet_group_id: pallets[index] ? `pg-${id}-${index + 1}` : null,
-      pool_id: null,
-      import_id: `import-${id}`,
-      source_row_no: index + 1,
-      pallet_no: pallets[index] || null,
-      pallet_description: descriptions[index % descriptions.length] || null,
-      drawing_no: drawing,
-      item_name: name,
-      unit: '件',
-      listed_quantity: index === 0 ? quantity : '1.0000',
-      delivery_note_no: 'DN-OPEN',
-    })),
   };
-  if (registered) group.registration = registration || registrationFor(id);
-  return group;
-}
-
-function manualGroup({
-  id,
-  itemName,
-  ship = 'H-OPEN',
-  pallets = [],
-  descriptions = ['手工描述'],
-  quantity = '1.0000',
-  registered = false,
-  registration = null,
-}) {
-  const group = {
-    group_kind: 'MANUAL',
-    ship_no: ship,
-    drawing_no: null,
-    item_name: itemName,
-    pallet_nos: pallets,
-    pallet_descriptions: descriptions,
-    item_names: [itemName],
-    line_count: 1,
-    listed_quantity_total: quantity,
-    registered,
-    lines: [{
-      line_kind: pallets[0] ? 'PALLET_ITEM' : 'POOL_LINE',
-      line_id: `line-${id}-1`,
-      pallet_group_id: pallets[0] ? `pg-${id}-1` : null,
-      pool_id: pallets[0] ? null : `pool-${id}`,
-      import_id: `import-${id}`,
-      source_row_no: 1,
-      pallet_no: pallets[0] || null,
-      pallet_description: descriptions[0] || null,
-      drawing_no: null,
-      item_name: itemName,
-      unit: '件',
-      listed_quantity: quantity,
-      delivery_note_no: 'DN-OPEN',
-    }],
-  };
-  if (registered) group.registration = registration || registrationFor(id);
-  return group;
-}
-
-function makeOpenGroups() {
-  return [
-    drawingGroup({
-      id: 'b2',
-      drawing: 'DWG-B2',
-      pallets: ['P-200', 'P-201'],
-      descriptions: ['乙法兰描述', '乙垫片描述'],
-      names: ['乙法兰', '乙垫片'],
-      quantity: '6.0000',
-    }),
-    drawingGroup({
-      id: 'a1',
-      drawing: 'DWG-A1',
-      pallets: ['P-100'],
-      descriptions: ['甲托描述'],
-      names: ['甲法兰'],
-      quantity: '4.0000',
-    }),
-    drawingGroup({
-      id: 'a1b',
-      drawing: 'DWG-A1',
-      ship: 'H-OPEN-SECOND',
-      pallets: ['P-101', 'P-102'],
-      descriptions: ['甲托二'],
-      names: ['甲法兰二'],
-      quantity: '2.0000',
-    }),
-    drawingGroup({
-      id: 'lower',
-      drawing: 'dwg-b2',
-      pallets: ['P-CASE'],
-      descriptions: ['小写描述'],
-      names: ['大小写区分组'],
-      quantity: '1.0000',
-    }),
-    drawingGroup({
-      id: 'reg',
-      drawing: 'DWG-C3',
-      pallets: ['P-REG'],
-      descriptions: ['已登记描述'],
-      names: ['已登记物资'],
-      quantity: '4.0000',
-      registered: true,
-      registration: registrationFor('reg', { quantity: '4.0000', location: 'C-03' }),
-    }),
-    drawingGroup({
-      id: 'other',
-      drawing: 'DWG-X',
-      pallets: ['P-X'],
-      descriptions: ['其他描述'],
-      names: ['DWG-A1', 'DWG-B2'],
-      quantity: '1.0000',
-    }),
-    manualGroup({
-      id: 'man-a',
-      itemName: '无图号法兰',
-      pallets: ['P-M00'],
-      descriptions: ['手工法兰描述'],
-      quantity: '3.5000',
-    }),
-    manualGroup({
-      id: 'man-named',
-      itemName: 'DWG-A1',
-      descriptions: ['名字像图号的手工件'],
-      quantity: '0.5000',
-    }),
-    manualGroup({
-      id: 'man-reg',
-      itemName: '已登记手工件',
-      pallets: ['P-M01'],
-      quantity: '2.0000',
-      registered: true,
-      registration: registrationFor('man-reg', { quantity: '2.0000', location: 'M-01' }),
-    }),
-  ];
-}
-
-function makeNewGroups() {
-  return [
-    drawingGroup({
-      id: 'new-d',
-      drawing: 'DWG-NEW',
-      ship: 'H-NEW',
-      pallets: ['NP-1'],
-      descriptions: ['新单图号组'],
-      names: ['新单图号物资'],
-      quantity: '1.0000',
-    }),
-    manualGroup({
-      id: 'new-m',
-      itemName: '新单无图号物资',
-      ship: 'H-NEW',
-      descriptions: ['新单手工组'],
-      quantity: '2.0000',
-    }),
-  ];
-}
-
-function summarize(note, groups) {
-  const drawings = groups.filter((group) => group.group_kind === 'DRAWING');
-  const manuals = groups.filter((group) => group.group_kind === 'MANUAL');
-  const drawingRegistered = drawings.filter((group) => group.registered).length;
-  const manualRegistered = manuals.filter((group) => group.registered).length;
-  const shipNos = [];
-  for (const group of groups) {
-    if (group.ship_no && !shipNos.includes(group.ship_no)) shipNos.push(group.ship_no);
+  if (registered) {
+    bucket.receipt_id = receiptId || `R-REG-${spec || 'EMPTY'}`;
+    bucket.registered_quantity = String(
+      registeredQuantity === null ? listed : registeredQuantity,
+    );
   }
+  return bucket;
+}
+
+function rawTarget(kind, identity, { ship = 'H-A', buckets = [] } = {}) {
   return {
-    ...note,
-    ship_nos: shipNos,
-    drawing_total: drawings.length,
-    drawing_registered: drawingRegistered,
-    drawing_unregistered: drawings.length - drawingRegistered,
-    manual_total: manuals.length,
-    manual_registered: manualRegistered,
-    manual_unregistered: manuals.length - manualRegistered,
-    line_total: groups.reduce((sum, group) => sum + Number(group.line_count || 0), 0),
+    target_kind: kind,
+    ship_no: ship,
+    pallet_no: kind === 'PALLET' ? identity : null,
+    drawing_no: kind === 'DRAWING' ? identity : null,
+    item_name: kind === 'MANUAL' ? identity : null,
+    full_quantity: String(
+      buckets.reduce((sum, bucket) => sum + Number(bucket.listed_quantity || 0), 0),
+    ),
+    buckets,
   };
 }
 
-function syncItem(state, item) {
-  item.session = summarize(item.session, item.groups);
-  const index = state.notes.findIndex((note) => (
-    note.delivery_note_no === item.session.delivery_note_no
-  ));
-  if (index >= 0) state.notes[index] = clone(item.session);
+function makeOpenTargets() {
+  return [
+    rawTarget('PALLET', 'P-A1', {
+      buckets: [
+        rawBucket('已登记规格', '9', {
+          drawings: ['D-A'],
+          items: ['已登记甲'],
+          registered: true,
+          receiptId: 'R-OLD-1',
+          registeredQuantity: '8.5',
+        }),
+        rawBucket('规格甲', '2', { drawings: ['D-A'], items: ['甲法兰'] }),
+        rawBucket('规格乙', '3', { drawings: ['D-B'], items: ['乙垫片'] }),
+        rawBucket(null, '1', { drawings: ['D-B'], items: ['无规格件'] }),
+      ],
+    }),
+    rawTarget('PALLET', 'P-A2', {
+      buckets: [
+        rawBucket('规格甲', '4', { drawings: ['D-A'], items: ['甲法兰二'] }),
+        rawBucket('规格丙', '5', { drawings: ['D-C'], items: ['丙件'] }),
+        rawBucket('规格丁', '8', {
+          drawings: ['D-A'],
+          items: ['已登记丁'],
+          registered: true,
+          receiptId: 'R-OLD-2',
+          registeredQuantity: '7',
+        }),
+      ],
+    }),
+    rawTarget('PALLET', 'P-B1', {
+      ship: 'H-B',
+      buckets: [
+        rawBucket('规格甲', '6', { drawings: ['D-A'], items: ['乙船甲物资'] }),
+        rawBucket('规格乙', '7', { drawings: ['D-B'], items: ['乙船乙物资'] }),
+      ],
+    }),
+    rawTarget('PALLET', 'P-COMMON', {
+      ship: 'H-A',
+      buckets: [rawBucket('统配', '1', { drawings: ['D-COMMON'], items: ['统配甲'] })],
+    }),
+    rawTarget('PALLET', 'P-COMMON', {
+      ship: 'H-B',
+      buckets: [rawBucket('统配乙', '2', { drawings: ['D-COMMON'], items: ['统配乙'] })],
+    }),
+    rawTarget('DRAWING', 'D-NOPAL', {
+      buckets: [rawBucket('规格N', '4', { drawings: ['D-NOPAL'], items: ['无托盘图号物资甲'] })],
+    }),
+    rawTarget('DRAWING', 'D-NOPAL', {
+      ship: 'H-B',
+      buckets: [rawBucket('规格N乙', '4', { drawings: ['D-NOPAL'], items: ['无托盘图号物资乙'] })],
+    }),
+    rawTarget('DRAWING', 'D-SOLO', {
+      buckets: [rawBucket('规格S', '4', { drawings: ['D-SOLO'], items: ['独立图物资'] })],
+    }),
+    rawTarget('MANUAL', '无图号法兰', {
+      buckets: [
+        rawBucket(null, '2', { items: ['无图号法兰'] }),
+        rawBucket('规格M', '1.5', { items: ['无图号法兰'] }),
+      ],
+    }),
+    rawTarget('MANUAL', '已登记手工物资', {
+      buckets: [
+        rawBucket('规格M', '3', {
+          items: ['已登记手工物资'],
+          registered: true,
+          receiptId: 'R-OLD-3',
+          registeredQuantity: '3',
+        }),
+      ],
+    }),
+    rawTarget('MANUAL', '乙船手工物资', {
+      ship: 'H-B',
+      buckets: [rawBucket('规格MB', '2', { items: ['乙船手工物资'] })],
+    }),
+  ];
 }
 
-function registerGroupDirect(state, sessionId, matcher, registration = {}) {
-  const item = state.sessions.get(sessionId);
-  const group = item.groups.find(matcher);
-  assert.ok(group, 'direct registration fixture exists');
-  group.registered = true;
-  group.registration = {
-    ...registrationFor(`direct-${group.line_id || group.ship_no}`),
-    ...registration,
-  };
-  syncItem(state, item);
-  return group;
+function makeNewTargets() {
+  return [
+    rawTarget('PALLET', 'P-NEW', {
+      ship: 'H-N',
+      buckets: [rawBucket('规格新', '4', { drawings: ['D-NEW'], items: ['新单物资'] })],
+    }),
+    rawTarget('MANUAL', '新单手工物资', {
+      ship: 'H-N',
+      buckets: [rawBucket(null, '2', { items: ['新单手工物资'] })],
+    }),
+  ];
 }
 
-function closeDirect(state, sessionId) {
-  const item = state.sessions.get(sessionId);
-  item.session.status = 'CLOSED';
-  item.session.closed_by = 'closer-a';
-  item.session.closed_at = '2026-12-25T09:00:00Z';
-  syncItem(state, item);
-}
-
-function nextPhotoId(state) {
-  state.photoCounter += 1;
-  return `10000000-0000-4000-8000-${String(state.photoCounter).padStart(12, '0')}`;
-}
-
-function nextRecordId(state) {
-  state.recordCounter += 1;
-  return `90000000-0000-4000-8000-${String(state.recordCounter).padStart(12, '0')}`;
-}
-
-function defaultRecognition() {
-  return {
-    status: 'OK',
-    fields: {
-      drawing_no: 'DWG-B2',
-      ship_no: 'H-OPEN',
-      pallet_no: 'P-200',
-      pallet_description: '乙法兰描述',
-      label_quantity: '5',
+function initialRegistrations() {
+  return [
+    {
+      event_id: 'EVT-OLD-1',
+      entry_mode: 'DRAWING',
+      reported_quantity: '15.5000',
+      ship_no: 'H-A',
+      pallet_no: null,
+      drawing_no: 'D-A',
+      item_name: null,
+      recorded_by: 'receiver-old',
+      recorded_at: '2026-12-26T01:00:00Z',
+      allocations: [
+        {
+          receipt_id: 'R-OLD-1',
+          target_kind: 'PALLET',
+          pallet_no: 'P-A1',
+          drawing_no: null,
+          item_name: null,
+          material_spec: '已登记规格',
+          actual_quantity: '8.5000',
+          actual_storage_location: '旧库位一号',
+        },
+        {
+          receipt_id: 'R-OLD-2',
+          target_kind: 'PALLET',
+          pallet_no: 'P-A2',
+          drawing_no: null,
+          item_name: null,
+          material_spec: '规格丁',
+          actual_quantity: '7.0000',
+          actual_storage_location: '旧库位二号',
+        },
+      ],
+      label_photos: [
+        { photo_id: 'old-photo-1', file_name: '旧照片A.jpg' },
+        { photo_id: 'old-photo-2', file_name: '旧照片B.jpg' },
+      ],
     },
+    {
+      event_id: 'EVT-OLD-2',
+      entry_mode: 'MANUAL',
+      reported_quantity: '3.0000',
+      ship_no: 'H-A',
+      pallet_no: null,
+      drawing_no: null,
+      item_name: '已登记手工物资',
+      recorded_by: 'receiver-old',
+      recorded_at: '2026-12-26T02:00:00Z',
+      allocations: [
+        {
+          receipt_id: 'R-OLD-3',
+          target_kind: 'MANUAL',
+          pallet_no: null,
+          drawing_no: null,
+          item_name: '已登记手工物资',
+          material_spec: '规格M',
+          actual_quantity: '3.0000',
+          actual_storage_location: '人工库位',
+        },
+      ],
+      label_photos: [{ photo_id: 'old-photo-3', file_name: '旧照片C.jpg' }],
+    },
+  ];
+}
+
+function targetsSummary(targets) {
+  const buckets = targets.flatMap((target) => target.buckets || []);
+  const ships = [];
+  for (const target of targets) {
+    if (target.ship_no && !ships.includes(target.ship_no)) ships.push(target.ship_no);
+  }
+  const registered = buckets.filter((bucket) => bucket.registered).length;
+  return {
+    ship_nos: ships,
+    bucket_total: buckets.length,
+    bucket_registered: registered,
+    bucket_unregistered: buckets.length - registered,
   };
 }
 
-function makeDefaultState() {
-  const newGroups = makeNewGroups();
-  const openGroups = makeOpenGroups();
-  const closedGroups = makeOpenGroups();
-  const newNote = summarize({
-    warehouse_id: 11,
-    delivery_note_no: 'DN-NEW',
-    session_id: null,
-    status: 'NOT_STARTED',
-    opened_by: null,
-    opened_at: null,
-    closed_by: null,
-    closed_at: null,
-  }, newGroups);
-  const openNote = summarize({
-    warehouse_id: 11,
-    delivery_note_no: 'DN-OPEN',
-    session_id: OPEN_ID,
-    status: 'OPEN',
-    opened_by: 'opener-a',
-    opened_at: '2026-12-25T01:00:00Z',
-    closed_by: null,
-    closed_at: null,
-  }, openGroups);
-  const closedNote = summarize({
-    warehouse_id: 11,
-    delivery_note_no: 'DN-CLOSED',
-    session_id: CLOSED_ID,
-    status: 'CLOSED',
-    opened_by: 'opener-a',
-    opened_at: '2026-12-24T23:00:00Z',
-    closed_by: 'closer-b',
-    closed_at: '2026-12-25T03:00:00Z',
-  }, closedGroups);
+function makeSession({
+  noteNo,
+  id = null,
+  status = 'NOT_STARTED',
+  targets,
+  lineTotal = 0,
+}) {
+  const stats = targetsSummary(targets);
   return {
-    notes: [clone(newNote), clone(openNote), clone(closedNote)],
+    session_id: id,
+    warehouse_id: 11,
+    delivery_note_no: noteNo,
+    status,
+    ...stats,
+    line_total: lineTotal,
+    opened_by: status === 'NOT_STARTED' ? null : 'opener',
+    opened_at: status === 'NOT_STARTED' ? null : '2026-12-26T00:00:00Z',
+    closed_by: status === 'CLOSED' ? 'closer' : null,
+    closed_at: status === 'CLOSED' ? '2026-12-26T03:00:00Z' : null,
+  };
+}
+
+function makeInitialState() {
+  const openTargets = makeOpenTargets();
+  const closedTargets = makeOpenTargets();
+  const newTargets = makeNewTargets();
+  const openSession = {
+    session: makeSession({
+      noteNo: 'DN-OPEN',
+      id: OPEN_ID,
+      status: 'OPEN',
+      targets: openTargets,
+      lineTotal: 19,
+    }),
+    targets: openTargets,
+    registrations: initialRegistrations(),
+  };
+  const closedSession = {
+    session: makeSession({
+      noteNo: 'DN-CLOSED',
+      id: CLOSED_ID,
+      status: 'CLOSED',
+      targets: closedTargets,
+      lineTotal: 19,
+    }),
+    targets: closedTargets,
+    registrations: initialRegistrations(),
+  };
+  const newNote = makeSession({
+    noteNo: 'DN-NEW',
+    status: 'NOT_STARTED',
+    targets: newTargets,
+    lineTotal: 5,
+  });
+  return {
+    notes: [clone(newNote), clone(openSession.session), clone(closedSession.session)],
     sessions: new Map([
-      [OPEN_ID, { session: clone(openNote), groups: clone(openGroups) }],
-      [CLOSED_ID, { session: clone(closedNote), groups: clone(closedGroups) }],
+      [OPEN_ID, openSession],
+      [CLOSED_ID, closedSession],
     ]),
-    noteGroups: {
-      'DN-NEW': clone(newGroups),
-      'DN-OPEN': clone(openGroups),
+    noteTargets: {
+      'DN-NEW': clone(newTargets),
+      'DN-OPEN': clone(openTargets),
+      'DN-CLOSED': clone(closedTargets),
     },
     photos: new Map(),
     photoCounter: 0,
-    recordCounter: 0,
+    eventCounter: 0,
+    receiptCounter: 0,
     uploadOutcomes: [],
     registrationOutcomes: [],
     closeOutcomes: [],
@@ -420,7 +386,166 @@ function makeDefaultState() {
   };
 }
 
-function makeBackend(state = makeDefaultState()) {
+function syncItem(state, item) {
+  const stats = targetsSummary(item.targets);
+  item.session.bucket_total = stats.bucket_total;
+  item.session.bucket_registered = stats.bucket_registered;
+  item.session.bucket_unregistered = stats.bucket_unregistered;
+  item.session.ship_nos = stats.ship_nos;
+  const index = state.notes.findIndex(
+    (note) => note.delivery_note_no === item.session.delivery_note_no,
+  );
+  if (index >= 0) state.notes[index] = clone(item.session);
+}
+
+function nextPhotoId(state) {
+  state.photoCounter += 1;
+  return `10000000-0000-4000-8000-${String(state.photoCounter).padStart(12, '0')}`;
+}
+
+function nextEventId(state) {
+  state.eventCounter += 1;
+  return `EVT-${state.eventCounter}`;
+}
+
+function nextReceiptId(state) {
+  state.receiptCounter += 1;
+  return `R-NEW-${state.receiptCounter}`;
+}
+
+function findTarget(item, kind, ship, key) {
+  return item.targets.find((target) => {
+    if (target.target_kind !== kind || target.ship_no !== ship) return false;
+    if (kind === 'PALLET') return target.pallet_no === key;
+    if (kind === 'DRAWING') return target.drawing_no === key;
+    return target.item_name === key;
+  });
+}
+
+function registerOnState(state, sessionId, payload) {
+  const item = state.sessions.get(sessionId);
+  if (!item) {
+    throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '会话不存在');
+  }
+  if (item.session.status === 'CLOSED') {
+    throw requestError(409, 'prewarehouse_drawing_count_session_closed', '已关闭');
+  }
+  const allocations = Array.isArray(payload?.allocations) ? payload.allocations : [];
+  if (!allocations.length) {
+    throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '无分配');
+  }
+  const resolved = [];
+  for (const allocation of allocations) {
+    let target = null;
+    if (payload.entry_mode === 'PALLET') {
+      if (allocation.target_kind !== 'PALLET') {
+        throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '类型不匹配');
+      }
+      if (allocation.pallet_no !== undefined && allocation.pallet_no !== payload.pallet_no) {
+        throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '跨托');
+      }
+      target = findTarget(item, 'PALLET', payload.ship_no, payload.pallet_no);
+    } else if (payload.entry_mode === 'DRAWING') {
+      if (allocation.target_kind === 'PALLET') {
+        const candidate = item.targets.some((candidateTarget) => (
+          candidateTarget.target_kind === 'PALLET'
+          && candidateTarget.ship_no === payload.ship_no
+          && candidateTarget.pallet_no === allocation.pallet_no
+          && candidateTarget.buckets.some((bucket) => (
+            bucket.drawing_nos.includes(payload.drawing_no)
+          ))
+        ));
+        if (!candidate) {
+          throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '非候选托盘');
+        }
+        target = findTarget(item, 'PALLET', payload.ship_no, allocation.pallet_no);
+      } else if (allocation.target_kind === 'DRAWING') {
+        target = findTarget(item, 'DRAWING', payload.ship_no, payload.drawing_no);
+      }
+    } else if (payload.entry_mode === 'MANUAL') {
+      if (allocation.target_kind !== 'MANUAL') {
+        throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '类型不匹配');
+      }
+      target = findTarget(item, 'MANUAL', payload.ship_no, payload.item_name);
+    }
+    if (!target) {
+      throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '对象不存在');
+    }
+    const bucket = target.buckets.find(
+      (candidateBucket) => candidateBucket.material_spec === allocation.material_spec,
+    );
+    if (!bucket) {
+      throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '规格不存在');
+    }
+    if (bucket.registered) {
+      throw requestError(409, 'prewarehouse_drawing_count_already_registered', '规格桶已登记');
+    }
+    resolved.push({ allocation, target, bucket });
+  }
+
+  const eventId = nextEventId(state);
+  const eventAllocations = resolved.map(({ allocation, target, bucket }) => {
+    const receiptId = nextReceiptId(state);
+    bucket.registered = true;
+    bucket.receipt_id = receiptId;
+    bucket.registered_quantity = String(allocation.actual_quantity);
+    return {
+      receipt_id: receiptId,
+      target_kind: allocation.target_kind,
+      pallet_no: allocation.target_kind === 'PALLET'
+        ? (allocation.pallet_no || (payload.entry_mode === 'PALLET' ? payload.pallet_no : null))
+        : null,
+      drawing_no: allocation.target_kind === 'DRAWING' ? payload.drawing_no : null,
+      item_name: allocation.target_kind === 'MANUAL' ? payload.item_name : null,
+      material_spec: allocation.material_spec,
+      actual_quantity: String(allocation.actual_quantity),
+      actual_storage_location: String(allocation.actual_storage_location),
+    };
+  });
+  const photoIds = Array.isArray(payload.label_photo_ids) ? payload.label_photo_ids : [];
+  for (const photoId of photoIds) {
+    const photo = state.photos.get(photoId);
+    if (!photo || photo.event_id) {
+      throw requestError(422, 'prewarehouse_drawing_count_registration_invalid', '照片不可用', {
+        diagnostics: [{ code: 'LABEL_PHOTO_NOT_USABLE', field: 'label_photo_ids' }],
+      });
+    }
+  }
+  for (const photoId of photoIds) {
+    state.photos.get(photoId).event_id = eventId;
+  }
+  const event = {
+    event_id: eventId,
+    entry_mode: payload.entry_mode,
+    reported_quantity: String(payload.reported_quantity),
+    ship_no: payload.ship_no,
+    pallet_no: payload.entry_mode === 'PALLET' ? payload.pallet_no : null,
+    drawing_no: payload.entry_mode === 'DRAWING' ? payload.drawing_no : null,
+    item_name: payload.entry_mode === 'MANUAL' ? payload.item_name : null,
+    recorded_by: 'tester',
+    recorded_at: '2026-12-27T06:00:00Z',
+    allocations: eventAllocations,
+    label_photos: photoIds.map((photoId) => {
+      const photo = state.photos.get(photoId);
+      return {
+        photo_id: photoId,
+        file_name: photo.file_name,
+        content_type: photo.content_type,
+        created_at: photo.created_at,
+      };
+    }),
+  };
+  item.registrations.push(event);
+  syncItem(state, item);
+  return {
+    session: clone(item.session),
+    targets: clone(item.targets),
+    registrations: clone(item.registrations),
+    registration: clone(event),
+  };
+}
+
+function makeBackend(state) {
   const handler = async (options) => {
     const url = urlOf(options);
     const method = methodOf(options);
@@ -441,24 +566,27 @@ function makeBackend(state = makeDefaultState()) {
       }
       const note = state.notes[noteIndex];
       if (note.status === 'CLOSED') {
-        throw requestError(409, 'prewarehouse_drawing_count_session_closed', '该送货单清点已结束');
+        throw requestError(409, 'prewarehouse_drawing_count_session_closed', '已关闭');
       }
       if (note.status === 'OPEN' && note.session_id && state.sessions.has(note.session_id)) {
         return { ...clone(state.sessions.get(note.session_id)), reason: 'already_open' };
       }
-      const created = summarize({
-        ...clone(note),
-        session_id: NEW_ID,
-        status: 'OPEN',
-        opened_by: 'tester',
-        opened_at: '2026-12-25T05:00:00Z',
-        closed_by: null,
-        closed_at: null,
-      }, state.noteGroups[noteNo] || []);
-      const item = { session: created, groups: clone(state.noteGroups[noteNo] || []) };
-      state.sessions.set(NEW_ID, item);
-      state.notes[noteIndex] = clone(created);
-      return { ...clone(item), reason: 'created' };
+      const created = {
+        session: {
+          ...clone(note),
+          session_id: NEW_ID,
+          status: 'OPEN',
+          opened_by: 'tester',
+          opened_at: '2026-12-27T05:00:00Z',
+          closed_by: null,
+          closed_at: null,
+        },
+        targets: clone(state.noteTargets[noteNo] || []),
+        registrations: [],
+      };
+      state.sessions.set(NEW_ID, created);
+      syncItem(state, created);
+      return { ...clone(created), reason: 'created' };
     }
 
     let match = url.pathname.match(
@@ -466,74 +594,11 @@ function makeBackend(state = makeDefaultState()) {
     );
     if (match && method === 'POST') {
       const sessionId = decodeURIComponent(match[1]);
-      const item = state.sessions.get(sessionId);
-      if (!item) {
-        throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '清点会话不存在');
-      }
-      if (item.session.status === 'CLOSED') {
-        throw requestError(409, 'prewarehouse_drawing_count_session_closed', '该送货单清点已结束');
-      }
       if (state.registrationOutcomes.length) {
         const outcome = state.registrationOutcomes.shift();
         if (outcome instanceof Error) throw outcome;
       }
-      const payload = options.data || {};
-      const identity = payload.group_kind === 'MANUAL' ? payload.item_name : payload.drawing_no;
-      const group = item.groups.find((candidate) => (
-        candidate.group_kind === payload.group_kind
-        && candidate.ship_no === payload.ship_no
-        && (candidate.group_kind === 'MANUAL'
-          ? candidate.item_name
-          : candidate.drawing_no) === identity
-      ));
-      if (!group) {
-        throw requestError(404, 'prewarehouse_drawing_group_not_found', '该图号组不存在');
-      }
-      if (group.registered) {
-        throw requestError(409, 'prewarehouse_drawing_count_already_registered', '该图号组已登记');
-      }
-      const photoIds = Array.isArray(payload.label_photo_ids) ? payload.label_photo_ids : [];
-      for (const photoId of photoIds) {
-        const photo = state.photos.get(photoId);
-        if (!photo || photo.session_id !== sessionId || photo.record_id) {
-          const code = photo?.record_id ? 'LABEL_PHOTO_ALREADY_BOUND' : 'LABEL_PHOTO_NOT_USABLE';
-          throw requestError(
-            422,
-            'prewarehouse_drawing_count_registration_invalid',
-            '照片不可用',
-            { diagnostics: [{ code, field: 'label_photo_ids', photo_id: photoId }] },
-          );
-        }
-      }
-      const recordId = nextRecordId(state);
-      for (const photoId of photoIds) {
-        const photo = state.photos.get(photoId);
-        photo.record_id = recordId;
-      }
-      group.registered = true;
-      group.registration = {
-        record_id: recordId,
-        actual_quantity: String(payload.actual_quantity),
-        actual_storage_location: String(payload.actual_storage_location),
-        recorded_by: 'tester',
-        recorded_at: '2026-12-25T06:00:00Z',
-        label_photos: photoIds.map((photoId) => {
-          const photo = state.photos.get(photoId);
-          return {
-            photo_id: photoId,
-            file_name: photo.file_name,
-            content_type: photo.content_type,
-            file_size: photo.file_size,
-            created_at: photo.created_at,
-          };
-        }),
-      };
-      syncItem(state, item);
-      return {
-        ...clone(item),
-        registration: clone(group.registration),
-        reason: 'registered',
-      };
+      return registerOnState(state, sessionId, options.data || {});
     }
     match = url.pathname.match(
       /^\/shipyard\/prewarehouse\/drawing-counting\/sessions\/([^/]+)\/close$/,
@@ -542,7 +607,7 @@ function makeBackend(state = makeDefaultState()) {
       const sessionId = decodeURIComponent(match[1]);
       const item = state.sessions.get(sessionId);
       if (!item) {
-        throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '清点会话不存在');
+        throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '会话不存在');
       }
       if (state.closeOutcomes.length) {
         const outcome = state.closeOutcomes.shift();
@@ -553,7 +618,7 @@ function makeBackend(state = makeDefaultState()) {
       }
       item.session.status = 'CLOSED';
       item.session.closed_by = 'tester';
-      item.session.closed_at = '2026-12-25T07:00:00Z';
+      item.session.closed_at = '2026-12-27T07:00:00Z';
       syncItem(state, item);
       return { ...clone(item), reason: 'closed' };
     }
@@ -569,7 +634,7 @@ function makeBackend(state = makeDefaultState()) {
       }
       const item = state.sessions.get(sessionId);
       if (!item) {
-        throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '清点会话不存在');
+        throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '会话不存在');
       }
       return clone(item);
     }
@@ -585,25 +650,21 @@ function makeBackend(state = makeDefaultState()) {
     const sessionId = decodeURIComponent(match[1]);
     const item = state.sessions.get(sessionId);
     if (!item) {
-      throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '清点会话不存在');
+      throw requestError(404, 'prewarehouse_drawing_count_session_not_found', '会话不存在');
     }
     if (item.session.status === 'CLOSED') {
-      throw requestError(409, 'prewarehouse_drawing_count_session_closed', '该送货单清点已结束');
+      throw requestError(409, 'prewarehouse_drawing_count_session_closed', '已关闭');
     }
     const outcome = state.uploadOutcomes.length ? state.uploadOutcomes.shift() : {};
     if (outcome.error) throw outcome.error;
     const photoId = outcome.photo_id || nextPhotoId(state);
-    const recognition = outcome.recognition !== undefined
-      ? outcome.recognition
-      : defaultRecognition();
+    const recognition = outcome.recognition || recognitionFields();
     const photo = {
       photo_id: photoId,
       session_id: sessionId,
-      record_id: null,
       file_name: `吊牌-${photoId.slice(-4)}.jpg`,
       content_type: 'image/jpeg',
-      file_size: 123456,
-      created_at: '2026-12-25T05:30:00Z',
+      created_at: '2026-12-27T05:30:00Z',
     };
     state.photos.set(photoId, photo);
     return {
@@ -611,7 +672,22 @@ function makeBackend(state = makeDefaultState()) {
       recognition: clone(recognition),
     };
   };
+  handler.registerDirect = (sessionId, payload) => registerOnState(state, sessionId, payload);
   return handler;
+}
+
+function recognitionFields(overrides = {}) {
+  return {
+    status: 'OK',
+    fields: {
+      drawing_no: '',
+      ship_no: '',
+      pallet_no: '',
+      pallet_description: '',
+      label_quantity: '',
+      ...overrides,
+    },
+  };
 }
 
 function setupPage(handler, { session = ACCESS, chooseMedia } = {}) {
@@ -710,12 +786,24 @@ async function loadList(handler, options = {}) {
   return context;
 }
 
-function eventFor(dataset, detail = {}) {
+function eventFor(dataset = {}, detail = {}) {
   return { currentTarget: { dataset }, detail };
 }
 
 async function openNote(context, noteNo = 'DN-OPEN') {
   await context.page.onDeliveryNoteTap(eventFor({ note: noteNo }));
+}
+
+async function takePhoto(context, fields = {}, {
+  filePath = '/tmp/label-camera.jpg',
+  status = 'OK',
+} = {}) {
+  const base = recognitionFields();
+  context.state.uploadOutcomes.push({
+    recognition: { status, fields: { ...base.fields, ...fields } },
+  });
+  context.setChooseMedia(async () => ({ tempFiles: [{ tempFilePath: filePath }] }));
+  await context.page.onTakeLabelPhoto();
 }
 
 function isRegistrationCall(options) {
@@ -737,1683 +825,1780 @@ function isListGet(options) {
   return methodOf(options) === 'GET' && urlOf(options).pathname === NOTES_PATH;
 }
 
-function isUpload(options) {
-  return /\/drawing-counting\/sessions\/[^/]+\/label-photos$/.test(urlOf(options).pathname);
+function registrationPosts(context) {
+  return context.calls.filter(isRegistrationCall);
 }
 
-async function takePhoto(context, filePath = '/tmp/label-camera.jpg') {
-  context.setChooseMedia(async () => ({ tempFiles: [{ tempFilePath: filePath }] }));
-  await context.page.onTakeLabelPhoto();
+function selectedRows(context) {
+  return context.page.data.bucketRows.filter((row) => row.selected);
 }
 
-async function openEditableB2(context, { prefill = true } = {}) {
-  await openNote(context, 'DN-OPEN');
-  if (prefill) {
-    context.setChooseMedia(async () => ({ tempFiles: [{ tempFilePath: '/tmp/b2-label.jpg' }] }));
-    await context.page.onTakeLabelPhoto();
-    assert.equal(context.page.data.selectedGroup?.group_kind, 'DRAWING');
-    assert.equal(context.page.data.selectedGroup?.drawing_no_text, 'DWG-B2');
+function editableRows(context) {
+  return context.page.data.bucketRows.filter((row) => !row.registered);
+}
+
+function rowBySpec(context, spec, palletNo = '') {
+  const row = context.page.data.bucketRows.find((candidate) => (
+    candidate.material_spec === spec && (!palletNo || candidate.pallet_no === palletNo)
+  ));
+  assert.ok(row, `bucket row exists for ${spec}`);
+  return row;
+}
+
+function setReported(context, value) {
+  context.page.onReportedQuantityInput(eventFor({}, { value }));
+}
+
+function toggleBucket(context, key) {
+  context.page.onBucketToggle(eventFor({ key }));
+}
+
+function setBucketQuantity(context, key, value) {
+  context.page.onBucketQuantityInput(eventFor({ key }, { value }));
+}
+
+function setBucketLocation(context, key, value) {
+  context.page.onBucketLocationInput(eventFor({ key }, { value }));
+}
+
+function fillSelectedLocations(context, location = ' A-01 ') {
+  for (const row of selectedRows(context)) {
+    setBucketLocation(context, row.key, location);
   }
 }
 
-function fillDraft(context, { quantity = '3.5000', location = ' A-01 ' } = {}) {
-  context.page.onFormQuantityInput(eventFor({}, { value: quantity }));
-  context.page.onFormLocationInput(eventFor({}, { value: location }));
+async function openFromPhoto(handler, state, fields, options = {}) {
+  const context = await loadList(handler);
+  context.state = state;
+  context.handler = handler;
+  await openNote(context);
+  await takePhoto(context, fields, options);
+  return context;
 }
 
 // Pure helper coverage.
 
-test('count access requires warehouse, user, eligible write role and confirmed inbound page grant', () => {
+test('count access, paths and error classification stay scoped to drawing-counting', () => {
   for (const role of ['ADMIN', 'SHIPYARD_MANAGER', 'RECEIVER']) {
     assert.equal(hasPrewarehouseCountAccess({
       warehouseId: 11,
       user: { role, allowed_pages: ['inbound'] },
-    }), true, role);
+    }), true);
   }
-  for (const role of ['USER', 'OUTBOUND', 'VIEWER', '']) {
-    assert.equal(hasPrewarehouseCountAccess({
-      warehouseId: 11,
-      user: { role, allowed_pages: ['inbound'] },
-    }), false, role);
-  }
-  assert.equal(hasPrewarehouseCountAccess({
-    warehouseId: 0,
-    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
-  }), false);
-  assert.equal(hasPrewarehouseCountAccess({
-    warehouseId: 11,
-    user: { role: 'RECEIVER', allowed_pages: ['dashboard'] },
-  }), false);
-  assert.equal(needsPrewarehouseCountPermission({
-    warehouseId: 11,
-    user: { role: 'RECEIVER' },
-  }), true);
-  assert.equal(needsPrewarehouseCountPermission({
-    warehouseId: null,
-    user: { role: 'RECEIVER' },
-  }), false);
-  assert.equal(prewarehouseCountAccessError({ warehouseId: null }), '请先选择仓库');
-  assert.equal(prewarehouseCountAccessError({
-    warehouseId: 11,
-    user: { role: 'VIEWER', allowed_pages: ['inbound'] },
-  }), '当前账号没有该作业权限');
-  assert.equal(prewarehouseCountAccessError({
-    warehouseId: 11,
-    user: { role: 'RECEIVER', allowed_pages: ['inbound'] },
-  }), '');
-});
-
-test('all count paths are scoped to drawing-counting and encode session ids', () => {
-  assert.equal(
-    buildDeliveryNotesPath(' 11 '),
-    '/shipyard/prewarehouse/drawing-counting/delivery-notes?warehouse_id=11',
-  );
-  assert.equal(
-    buildDeliveryNotesPath('仓/12'),
-    '/shipyard/prewarehouse/drawing-counting/delivery-notes?warehouse_id=%E4%BB%93%2F12',
-  );
-  assert.equal(buildCreateSessionPath(), '/shipyard/prewarehouse/drawing-counting/sessions');
-  assert.equal(buildSessionPath(' id/a '), '/shipyard/prewarehouse/drawing-counting/sessions/id%2Fa');
-  assert.equal(
-    buildLabelPhotoPath('id/a'),
-    '/shipyard/prewarehouse/drawing-counting/sessions/id%2Fa/label-photos',
-  );
-  assert.equal(
-    buildRegistrationPath('id/a'),
-    '/shipyard/prewarehouse/drawing-counting/sessions/id%2Fa/registrations',
-  );
-  assert.equal(
-    buildCloseSessionPath('id/a'),
-    '/shipyard/prewarehouse/drawing-counting/sessions/id%2Fa/close',
-  );
-  for (const value of [
-    buildDeliveryNotesPath(11),
-    buildCreateSessionPath(),
-    buildSessionPath('id/a'),
-    buildLabelPhotoPath('id/a'),
-    buildRegistrationPath('id/a'),
-    buildCloseSessionPath('id/a'),
+  for (const session of [
+    { warehouseId: 0, user: { role: 'ADMIN', allowed_pages: ['inbound'] } },
+    { warehouseId: 11, user: { role: 'VIEWER', allowed_pages: ['inbound'] } },
+    { warehouseId: 11, user: { role: 'RECEIVER', allowed_pages: ['dashboard'] } },
   ]) {
-    assert.ok(value.startsWith('/shipyard/prewarehouse/drawing-counting'));
-    assert.equal(value.includes('/prewarehouse/counting/'), false);
+    assert.equal(hasPrewarehouseCountAccess(session), false);
   }
-});
-
-test('delivery notes and sessions show drawing/manual group progress and closed metadata', () => {
-  const note = decorateDeliveryNote({
-    warehouse_id: 11,
-    delivery_note_no: 'DN-1',
-    session_id: null,
-    status: 'NOT_STARTED',
-    ship_nos: ['H-1', 'H-2'],
-    drawing_total: '5',
-    drawing_registered: 2,
-    drawing_unregistered: '3',
-    manual_total: 4,
-    manual_registered: 1,
-    manual_unregistered: 3,
-    line_total: 12,
-    closed_by: null,
-    closed_at: null,
-  });
-  assert.equal(note.status, 'NOT_STARTED');
-  assert.equal(note.status_label, '未开始');
-  assert.equal(note.status_class, 'status-not-started');
-  assert.equal(note.ship_nos_text, 'H-1、H-2');
-  assert.equal(note.drawing_total, 5);
-  assert.equal(note.drawing_unregistered, 3);
-  assert.equal(note.manual_registered, 1);
-  assert.equal(note.manual_unregistered, 3);
-  assert.equal(note.line_total, 12);
-  assert.equal(note.closed_by_text, '—');
-  assert.equal(note.closed_at_text, '—');
-
-  const closed = decorateSessionPayload({
-    session: {
-      ...note,
-      status: 'CLOSED',
-      closed_by: 'closer',
-      closed_at: '2026-12-25T03:00:00Z',
-    },
-    groups: [],
-  }).session;
-  assert.equal(closed.status_label, '已清点完毕');
-  assert.equal(closed.is_open, false);
-  assert.equal(closed.is_closed, true);
-  assert.equal(closed.closed_by_text, 'closer');
-  assert.notEqual(closed.closed_at_text, '—');
-  assert.equal(decorateSessionPayload({ session: { ...note, status: 'OPEN' } }).session.is_open, true);
-});
-
-test('group decoration keeps one group-level total, pallet labels and readonly registration identity', () => {
-  const raw = drawingGroup({
-    id: 'decor',
-    drawing: 'DWG-B2',
-    pallets: ['P-200', 'P-201'],
-    descriptions: ['乙法兰描述', '乙垫片描述'],
-    names: ['乙法兰', '乙垫片'],
-    quantity: '6.0000',
-    registered: true,
-    registration: registrationFor('decor', { quantity: '4.5000', location: 'C-03' }),
-  });
-  const group = decorateGroup(raw);
-  assert.equal(group.group_kind, 'DRAWING');
-  assert.equal(group.group_kind_label, '图号组');
-  assert.equal(group.drawing_no_text, 'DWG-B2');
-  assert.equal(group.pallet_nos_text, 'P-200、P-201');
-  assert.equal(group.pallet_descriptions_text, '乙法兰描述、乙垫片描述');
-  assert.equal(group.item_names_text, '乙法兰、乙垫片');
-  assert.equal(group.listed_quantity_total_text, '6');
-  assert.equal(group.line_count, 2);
-  assert.equal(group.registered, true);
-  assert.equal(group.registration.actual_quantity_text, '4.5');
-  assert.equal(group.registration.actual_storage_location_text, 'C-03');
-  assert.equal(group.registration.photo_count, 1);
-  assert.equal(group.registration.label_photos[0].file_name, '已绑定吊牌.jpg');
-  for (const line of group.lines) {
-    assert.equal(Object.hasOwn(line, 'actual_quantity'), false);
-    assert.ok(line.listed_quantity_text);
-  }
-
-  const manual = decorateGroup(manualGroup({
-    id: 'manual-decor',
-    itemName: '无图号法兰',
-    pallets: [],
-    quantity: '3.5000',
-  }));
-  assert.equal(manual.group_kind_label, '无图号物资');
-  assert.equal(manual.title_text, '无图号法兰');
-  assert.equal(manual.drawing_no_text, '—');
-  assert.equal(manual.pallet_nos_text, '无托盘号');
-  assert.equal(manual.listed_quantity_total_text, '3.5');
-  assert.equal(manual.registered, false);
-  assert.equal(manual.registration, null);
-  assert.notEqual(group.key, manual.key);
-
-  const payload = decorateSessionPayload({
-    session: { status: 'OPEN', delivery_note_no: 'DN-OPEN' },
-    groups: [raw, manualGroup({ id: 'm1', itemName: '手工1' }), { group_kind: 'UNKNOWN' }],
-  });
-  assert.equal(payload.groups.length, 2);
-  assert.equal(payload.manualGroups.length, 1);
-  assert.equal(payload.manualGroups[0].item_name_text, '手工1');
-});
-
-test('label upload decoration reads only the five candidates and keeps usable photos on failed OCR', () => {
-  const good = decorateLabelPhotoUpload({
-    photo: { photo_id: 'photo-ok', file_name: '标签.jpg', created_at: '2026-12-25T05:30:00Z' },
-    recognition: {
-      status: 'OK',
-      fields: {
-        drawing_no: ' DWG-B2 ',
-        ship_no: 'H-OPEN',
-        pallet_no: 'P-200',
-        pallet_description: '描述',
-        label_quantity: 0,
-        qr_content: 'must-be-ignored',
-      },
-      extra: 'ignored',
-    },
-  });
-  assert.equal(good.photo_id, 'photo-ok');
-  assert.deepEqual(Object.keys(good.fields).sort(), [
-    'drawing_no',
-    'label_quantity',
-    'pallet_description',
-    'pallet_no',
-    'ship_no',
-  ]);
-  assert.equal(good.fields.drawing_no, 'DWG-B2');
-  assert.equal(good.drawing_no_candidate, 'DWG-B2');
-  assert.equal(good.quantity_prefill, '0');
-  assert.equal(good.recognition_status, 'OK');
-  assert.equal(Object.hasOwn(good.fields, 'qr_content'), false);
-
-  const unreadable = decorateLabelPhotoUpload({
-    photo: { photo_id: 'photo-unreadable' },
-    recognition: { status: 'UNREADABLE', fields: {} },
-  });
-  assert.equal(unreadable.photo_id, 'photo-unreadable');
-  assert.equal(unreadable.drawing_no_candidate, '');
-  assert.equal(unreadable.quantity_prefill, '');
-  assert.equal(unreadable.recognition_label, '未识别清楚，可手工输入图号');
-
-  const failed = decorateLabelPhotoUpload({
-    photo: { photo_id: 'photo-failed' },
-    recognition: { status: 'FAILED', fields: null },
-  });
-  assert.equal(failed.photo_id, 'photo-failed');
-  assert.equal(failed.recognition_label, '识别暂不可用，可手工输入图号');
-  assert.equal(failed.drawing_no_candidate, '');
-
-  const unknown = decorateLabelPhotoUpload({
-    photo: { photo_id: 'photo-unknown' },
-    recognition: {
-      status: 'SOMETHING_NEW',
-      fields: { drawing_no: { malicious: true }, label_quantity: '5 件', unknown: 'x' },
-    },
-  });
-  assert.equal(unknown.photo_id, 'photo-unknown');
-  assert.equal(unknown.drawing_no_candidate, '');
-  assert.equal(unknown.quantity_prefill, '');
-  assert.equal(unknown.recognition_status, 'SOMETHING_NEW');
-  assert.match(unknown.recognition_label, /照片已上传/);
-
-  const noRecognition = decorateLabelPhotoUpload({ photo: { photo_id: 'photo-only' } });
-  assert.equal(noRecognition.photo_id, 'photo-only');
-  assert.equal(noRecognition.recognition_status, 'UNKNOWN');
-});
-
-test('group-level quantity accepts zero and the numeric boundary, and rejects bad values', () => {
-  for (const valid of [
-    '0', '0.0000', '3.5', '3.5000', '.5', '+4.25', '99999999999999.9999', '０.５',
-  ]) {
-    assert.equal(isValidActualQuantity(valid), true, valid);
-  }
-  for (const invalid of [
-    '', ' ', '-1', '1.23456', '99999999999999.99999', '100000000000000',
-    'abc', '1e2', 'NaN', 'Infinity', '1,000', '.', '+',
-  ]) {
-    assert.equal(isValidActualQuantity(invalid), false, invalid);
-  }
-  assert.equal(normalizeQuantity(' +3.5000 '), '3.5000');
-  assert.equal(normalizeQuantity('０.５'), '0.5');
-  assert.equal(isValidActualQuantity('0'), true);
-});
-
-test('registration validation requires group quantity, actual location and at least one photo', () => {
-  const empty = validateRegistrationForm({
-    actualQuantity: ' ', actualStorageLocation: ' ', labelPhotoIds: [],
-  });
-  assert.equal(empty.ok, false);
-  assert.deepEqual(empty.errors.map((item) => item.field), [
-    'actual_quantity', 'actual_storage_location', 'label_photo_ids',
-  ]);
-  assert.match(empty.errors[2].message, /至少上传一张/);
-
-  for (const actualQuantity of ['-1', '1.23456', '99999999999999.99999', 'abc']) {
-    const result = validateRegistrationForm({
-      actualQuantity,
-      actualStorageLocation: 'A-01',
-      labelPhotoIds: ['photo-1'],
-    });
-    assert.equal(result.ok, false, actualQuantity);
-    assert.equal(result.errors[0].field, 'actual_quantity');
-  }
-  const tooLong = validateRegistrationForm({
-    actualQuantity: '0',
-    actualStorageLocation: '库'.repeat(256),
-    labelPhotoIds: ['photo-1'],
-  });
-  assert.equal(tooLong.ok, false);
-  assert.equal(tooLong.errors[0].field, 'actual_storage_location');
-  assert.match(tooLong.errors[0].message, /最多 255/);
-  for (const actualQuantity of ['0', '0.0000', '.5', '99999999999999.9999']) {
-    assert.equal(validateRegistrationForm({
-      actualQuantity,
-      actualStorageLocation: 'A-01',
-      labelPhotoIds: ['photo-1'],
-    }).ok, true, actualQuantity);
-  }
-  assert.equal(validateRegistrationForm({
-    actualQuantity: '0',
-    actualStorageLocation: '库'.repeat(255),
-    labelPhotoIds: ['photo-1'],
-  }).ok, true);
-});
-
-test('registration payload uses only the current group identity and all uniquely supplied photo ids', () => {
-  const drawing = drawingGroup({ id: 'payload-d', drawing: 'DWG-B2', ship: 'H-OPEN' });
-  const drawingPayload = buildRegistrationPayload(drawing, {
-    actualQuantity: ' +3.5000 ',
-    actualStorageLocation: ' A-01 ',
-    labelPhotoIds: ['photo-1', 'photo-2', 'photo-1', ' ', null],
-  });
-  assert.deepEqual(drawingPayload, {
-    group_kind: 'DRAWING',
-    ship_no: 'H-OPEN',
-    drawing_no: 'DWG-B2',
-    actual_quantity: '3.5000',
-    actual_storage_location: 'A-01',
-    label_photo_ids: ['photo-1', 'photo-2'],
-  });
-  assert.equal(Object.hasOwn(drawingPayload, 'item_name'), false);
-  assert.equal(Object.hasOwn(drawingPayload, 'object_type'), false);
-  assert.equal(Object.hasOwn(drawingPayload, 'lines'), false);
-
-  const manual = manualGroup({ id: 'payload-m', itemName: '无图号法兰' });
-  const manualPayload = buildRegistrationPayload(manual, {
-    actualQuantity: '0',
-    actualStorageLocation: 'M-01',
-    labelPhotoIds: ['photo-m'],
-  });
-  assert.deepEqual(manualPayload, {
-    group_kind: 'MANUAL',
-    ship_no: 'H-OPEN',
-    item_name: '无图号法兰',
-    actual_quantity: '0',
-    actual_storage_location: 'M-01',
-    label_photo_ids: ['photo-m'],
-  });
-  assert.equal(Object.hasOwn(manualPayload, 'drawing_no'), false);
-});
-
-test('drawing matching is trim-exact, case-sensitive, within current session groups, and never by item name or pallet', () => {
-  const groups = makeOpenGroups();
-  assert.deepEqual(
-    matchDrawingGroups(groups, '  DWG-A1  ').map((group) => group.ship_no),
-    ['H-OPEN', 'H-OPEN-SECOND'],
-  );
-  assert.deepEqual(matchDrawingGroups(groups, 'DWG-B2').map((group) => group.drawing_no), ['DWG-B2']);
-  assert.deepEqual(matchDrawingGroups(groups, 'dwg-b2').map((group) => group.drawing_no), ['dwg-b2']);
-  assert.deepEqual(matchDrawingGroups(groups, 'DWG-B'), []);
-  assert.deepEqual(matchDrawingGroups(groups, 'DWG-A'), []);
-  assert.deepEqual(matchDrawingGroups(groups, '无图号法兰'), []);
-  assert.deepEqual(matchDrawingGroups(groups, 'P-200'), []);
-  assert.deepEqual(matchDrawingGroups(groups, ''), []);
-  assert.deepEqual(matchDrawingGroups(groups, '   '), []);
-  const onlyCurrent = groups.filter((group) => group.ship_no === 'H-OPEN');
-  assert.deepEqual(matchDrawingGroups(onlyCurrent, 'DWG-A1').map((group) => group.ship_no), ['H-OPEN']);
-});
-
-test('close confirmation states real-time in-stock, irreversible lock and backend remaining group counts', () => {
-  const text = closeConfirmText({
-    drawing_unregistered: 3,
-    manual_unregistered: 2,
-  });
-  assert.match(text, /已登记数据已经实时在库/);
-  assert.match(text, /标记清点完毕/);
-  assert.match(text, /不能重开/);
-  assert.match(text, /齐套结算/);
-  assert.match(text, /图号组 3 组/);
-  assert.match(text, /无图号物资 2 组/);
-});
-
-test('drawing-count errors stay local, summarize diagnostics and classify narrow conflicts', () => {
-  assert.equal(
-    describeCountError(requestError(409, 'prewarehouse_drawing_count_already_registered')),
-    '该图号组已登记，不能重复登记或修改',
-  );
-  assert.equal(
-    describeCountError(requestError(409, 'prewarehouse_drawing_count_session_closed')),
-    '该送货单已标记清点完毕，只能查看不能继续操作',
-  );
-  assert.equal(
-    describeCountError(requestError(404, 'prewarehouse_drawing_count_session_not_found')),
-    '清点会话不存在，请返回清单刷新后重试',
-  );
-  const invalid = describeCountError(requestError(
-    422,
-    'prewarehouse_drawing_count_registration_invalid',
-    'invalid',
-    {
-      diagnostics: [
-        { code: 'INVALID_ACTUAL_QUANTITY' },
-        { code: 'INVALID_ACTUAL_QUANTITY' },
-        { code: 'INVALID_ACTUAL_STORAGE_LOCATION' },
-        { code: 'LABEL_PHOTO_NOT_USABLE' },
-        { code: 'UNKNOWN' },
-      ],
-    },
-  ));
-  assert.match(invalid, /登记数据未通过校验/);
-  assert.match(invalid, /最多 4 位小数/);
-  assert.match(invalid, /实际库位不能为空/);
-  assert.match(invalid, /重新拍摄上传/);
-  assert.equal(invalid.split('；').length, 3);
-  assert.equal(
-    describeCountError(requestError(422, 'prewarehouse_drawing_count_registration_invalid')),
-    '登记数据未通过校验，请核对实收数量、实际库位和照片后重新提交',
-  );
-  assert.match(describeCountError(requestError(413, 'file_too_large')), /照片过大/);
-  assert.match(describeCountError(requestError(415, 'unsupported_file_type')), /格式不受支持/);
-  assert.equal(describeCountError(networkError()), '网络连接失败，请检查网络后重试');
-  assert.equal(describeCountError(requestError(403, 'forbidden')), '当前账号没有该仓库的清点权限');
-  assert.equal(describeCountError(requestError(500, 'x')), '服务暂时不可用，请稍后重试');
-  assert.equal(describeCountError(requestError(409, 'other')), '会话状态已变化，请重新加载当前送货单后重试');
-
+  const needs = { warehouseId: 11, user: { role: 'RECEIVER' } };
+  assert.equal(needsPrewarehouseCountPermission(needs), true);
+  assert.equal(prewarehouseCountAccessError(needs), '当前账号没有该作业权限');
+  assert.equal(buildDeliveryNotesPath('仓 11'), `${NOTES_PATH}?warehouse_id=%E4%BB%93%2011`);
+  assert.equal(buildCreateSessionPath(), SESSIONS_PATH);
+  assert.equal(buildSessionPath('a/b'), `${SESSIONS_PATH}/a%2Fb`);
+  assert.equal(buildLabelPhotoPath('a/b'), `${SESSIONS_PATH}/a%2Fb/label-photos`);
+  assert.equal(buildRegistrationPath('a/b'), `${SESSIONS_PATH}/a%2Fb/registrations`);
+  assert.equal(buildCloseSessionPath('a/b'), `${SESSIONS_PATH}/a%2Fb/close`);
   const already = requestError(409, 'prewarehouse_drawing_count_already_registered');
   const closed = requestError(409, 'prewarehouse_drawing_count_session_closed');
   assert.equal(isAlreadyRegisteredError(already), true);
   assert.equal(isSessionClosedError(closed), true);
   assert.equal(isCountConflictError(already), true);
-  assert.equal(isCountConflictError(closed), true);
-  assert.equal(isCountConflictError(requestError(409, 'other')), true);
-  assert.equal(isCountConflictError(requestError(422, 'x')), false);
-  assert.equal(isAlreadyRegisteredError(closed), false);
+  assert.equal(isCountConflictError(requestError(422, 'prewarehouse_drawing_count_registration_invalid')), false);
 });
 
-// Permission and list states.
-
-test('no warehouse and confirmed-no-permission page states send no business reads', async () => {
-  const backend = makeBackend();
-  const noWarehouse = setupPage(backend, {
-    session: { warehouseId: null, user: { role: 'RECEIVER', allowed_pages: ['inbound'] } },
+test('delivery notes use object-spec bucket counts and close confirmation uses bucket_unregistered', () => {
+  const note = decorateDeliveryNote({
+    delivery_note_no: 'DN',
+    status: 'OPEN',
+    ship_nos: ['H-A', 'H-B'],
+    bucket_total: '7',
+    bucket_registered: '2',
+    bucket_unregistered: '5',
+    line_total: '13',
   });
-  assert.equal(noWarehouse.page.data.canUse, false);
-  assert.equal(noWarehouse.page.data.accessError, '请先选择仓库');
-  await noWarehouse.page.onShow();
-  assert.equal(noWarehouse.calls.length, 0);
-
-  for (const user of [
-    { role: 'VIEWER', allowed_pages: ['inbound'] },
-    { role: 'OUTBOUND', allowed_pages: ['inbound'] },
-    { role: 'RECEIVER', allowed_pages: ['dashboard'] },
-    null,
-  ]) {
-    const context = setupPage(backend, { session: { warehouseId: 11, user } });
-    assert.equal(context.page.data.canUse, false);
-    await context.page.onShow();
-    assert.equal(context.page.data.accessError, '当前账号没有该作业权限');
-    assert.equal(context.calls.length, 0);
-  }
+  assert.equal(note.bucket_total, 7);
+  assert.equal(note.bucket_registered, 2);
+  assert.equal(note.bucket_unregistered, 5);
+  assert.equal(note.line_total, 13);
+  assert.equal(note.ship_nos_text, 'H-A、H-B');
+  assert.match(closeConfirmText({ ...note, bucket_unregistered: '4' }), /未登记对象规格桶 4 个/);
+  assert.match(closeConfirmText(note), /实时在库/);
+  assert.match(closeConfirmText(note), /不能重开/);
+  assert.doesNotMatch(closeConfirmText(note), /图号组|无图号物资 \d+ 组/);
 });
 
-test('missing allowed_pages asks /auth/me and sends no drawing read before confirmation', async () => {
-  const auth = deferred();
-  const backend = makeBackend();
-  const context = setupPage((options) => (
-    options.path === '/auth/me' ? auth.promise : backend(options)
-  ), {
-    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
+test('session payload decorates targets, excludes registered buckets from editable scope and keeps event registrations', () => {
+  const rawTargets = makeOpenTargets();
+  const payload = decorateSessionPayload({
+    session: makeSession({ noteNo: 'DN-OPEN', id: OPEN_ID, status: 'OPEN', targets: rawTargets }),
+    targets: rawTargets,
+    registrations: initialRegistrations(),
   });
-  assert.equal(context.page.data.permissionLoading, true);
-  assert.deepEqual(context.calls.map((options) => options.path), ['/auth/me']);
-  await context.page.onShow();
-  assert.deepEqual(context.calls.map((options) => options.path), ['/auth/me']);
-  assert.equal(context.page.data.canUse, false);
-  assert.equal(context.page.data.deliveryNotes.length, 0);
-
-  auth.resolve({ allowed_pages: ['dashboard', 'inbound'] });
-  await context.onLoadResult;
-  assert.equal(context.savedSessions.length, 1);
-  assert.deepEqual(context.savedSessions[0].user.allowed_pages, ['dashboard', 'inbound']);
-  assert.equal(context.page.data.canUse, true);
-  assert.equal(context.page.data.permissionLoading, false);
-  assert.equal(context.page.data.deliveryNotes.length, 3);
-  assert.equal(context.calls.every((options) => (
-    options.path === '/auth/me' || options.path.startsWith('/shipyard/prewarehouse/drawing-counting/')
-  )), true);
+  assert.equal(payload.groups, undefined);
+  assert.equal(payload.manualGroups, undefined);
+  assert.equal(payload.targets.length, rawTargets.length);
+  assert.equal(payload.manualTargets.length, 3);
+  assert.ok(payload.targets.every((target) => target.group_kind === undefined));
+  const pallet = payload.targets.find((target) => target.pallet_no === 'P-A1');
+  assert.equal(pallet.bucket_total, 4);
+  assert.equal(pallet.bucket_registered, 1);
+  assert.equal(pallet.bucket_unregistered, 3);
+  assert.equal(pallet.buckets.find((bucket) => bucket.material_spec === null).material_spec_text, '未填规格');
+  assert.equal(pallet.buckets.find((bucket) => bucket.registered).registered_quantity_text, '8.5');
+  assert.equal(payload.registrations.length, 2);
+  const event = payload.registrations[0];
+  assert.equal(event.record_id, undefined);
+  assert.equal(event.event_id, 'EVT-OLD-1');
+  assert.equal(event.entry_mode_label, '图号登记');
+  assert.equal(event.selection_text, '图号 D-A');
+  assert.equal(event.reported_quantity_text, '15.5');
+  assert.equal(event.allocations.length, 2);
+  assert.equal(event.allocations[0].object_text, '托盘 P-A1');
+  assert.equal(event.allocations[0].actual_quantity_text, '8.5');
+  assert.equal(event.allocations[0].actual_storage_location_text, '旧库位一号');
+  assert.equal(event.label_photos.length, 2);
+  assert.equal(event.photo_summary_text, '2 张');
+  const manualEvent = payload.registrations[1];
+  assert.equal(manualEvent.entry_mode_label, '无图号/无托盘物资');
+  assert.equal(manualEvent.selection_text, '物资名称 已登记手工物资');
+  assert.equal(manualEvent.allocations[0].object_text, '物资 已登记手工物资');
 });
 
-test('permission denial and failure expose explicit retry without business reads', async () => {
-  const backend = makeBackend();
-  const denied = setupPage((options) => (
-    options.path === '/auth/me' ? { allowed_pages: ['dashboard'] } : backend(options)
-  ), {
-    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
+test('registration decoration covers DRAWING fallback, empty spec and multiple allocations/photos', () => {
+  const event = decorateRegistration({
+    event_id: 'E1',
+    entry_mode: 'DRAWING',
+    reported_quantity: '2.5',
+    ship_no: 'H-A',
+    drawing_no: 'D-NOPAL',
+    recorded_by: 'u1',
+    recorded_at: '2026-12-27T01:00:00Z',
+    allocations: [
+      { receipt_id: 'R1', target_kind: 'DRAWING', drawing_no: 'D-NOPAL', material_spec: null, actual_quantity: '0', actual_storage_location: 'A-01' },
+      { receipt_id: 'R2', target_kind: 'DRAWING', drawing_no: 'D-NOPAL', material_spec: '规格N', actual_quantity: '2.5', actual_storage_location: 'A-02' },
+    ],
+    label_photos: [{ photo_id: 'p1', file_name: 'a.jpg' }, { photo_id: 'p2', file_name: 'b.jpg' }],
   });
-  await denied.onLoadResult;
-  assert.equal(denied.page.data.canUse, false);
-  assert.equal(denied.page.data.accessError, '当前账号没有该作业权限');
-  assert.equal(denied.page.data.permissionRetryable, false);
-  assert.equal(denied.calls.every((options) => options.path === '/auth/me'), true);
-
-  let phase = 'network';
-  const retrying = setupPage((options) => {
-    if (options.path !== '/auth/me') return backend(options);
-    if (phase === 'network') throw networkError();
-    if (phase === '403') throw requestError(403, 'forbidden');
-    return { allowed_pages: ['dashboard', 'inbound'] };
-  }, {
-    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
-  });
-  await retrying.onLoadResult;
-  assert.equal(retrying.page.data.accessError, '无法确认当前账号的作业权限，请重试');
-  assert.equal(retrying.page.data.permissionRetryable, true);
-  assert.equal(retrying.page.data.deliveryNotes.length, 0);
-  assert.equal(retrying.calls.every((options) => options.path === '/auth/me'), true);
-
-  phase = '403';
-  await retrying.page.onRetryPermission();
-  assert.equal(retrying.page.data.accessError, '当前账号没有该作业权限');
-  assert.equal(retrying.page.data.permissionRetryable, true);
-  assert.equal(retrying.page.data.canUse, false);
-
-  phase = 'ok';
-  await retrying.page.onRetryPermission();
-  assert.equal(retrying.page.data.canUse, true);
-  assert.equal(retrying.page.data.accessError, '');
-  assert.equal(retrying.page.data.permissionLoading, false);
-  assert.equal(retrying.page.data.deliveryNotes.length, 3);
-  assert.equal(retrying.calls.some(isListGet), true);
+  assert.equal(event.allocation_count, 2);
+  assert.equal(event.allocations[0].target_kind_label, '无候选托盘图号');
+  assert.equal(event.allocations[0].object_text, '无托盘图号 D-NOPAL');
+  assert.equal(event.allocations[0].material_spec_text, '未填规格');
+  assert.equal(event.allocations[0].actual_quantity_text, '0');
+  assert.equal(event.label_photos.length, 2);
+  assert.equal(event.photo_count, 2);
+  assert.equal(event.record_id, undefined);
+  assert.equal(event.group_kind, undefined);
 });
 
-test('list loading, empty and error states are distinct and the error can retry', async () => {
-  const first = deferred();
-  let attempt = 0;
-  const handler = (options) => {
-    if (!isListGet(options)) throw new Error('unexpected call');
-    attempt += 1;
-    if (attempt === 1) return first.promise;
-    if (attempt === 2) throw networkError();
-    return { warehouse_id: 11, delivery_notes: [], total: 0 };
-  };
-  const context = setupPage(handler);
-  const pending = context.page.onShow();
-  assert.equal(context.page.data.listLoading, true);
-  assert.equal(context.page.data.deliveryNotes.length, 0);
-  first.resolve({ warehouse_id: 11, delivery_notes: [], total: 0 });
-  await pending;
-  assert.equal(context.page.data.listLoading, false);
-  assert.deepEqual(context.page.data.deliveryNotes, []);
-
-  const failed = setupPage(handler);
-  await failed.page.onShow();
-  assert.equal(failed.page.data.listLoading, false);
-  assert.equal(failed.page.data.deliveryNotes.length, 0);
-  assert.equal(failed.page.data.listError, '网络连接失败，请检查网络后重试');
-  await failed.page.onRetryList();
-  assert.equal(failed.page.data.listError, '');
-  assert.equal(failed.page.data.listTotal, 0);
-  assert.equal(attempt, 3);
-});
-
-test('initial list uses only delivery-notes and shows group progress and closed metadata', async () => {
-  const backend = makeBackend();
-  const context = await loadList(backend);
-  assert.equal(context.calls.length, 1);
-  assert.equal(isListGet(context.calls[0]), true);
-  assert.equal(context.calls[0].path, `${NOTES_PATH}?warehouse_id=11`);
-  assert.equal(context.page.data.listTotal, 3);
-  const byNo = new Map(context.page.data.deliveryNotes.map((note) => [note.delivery_note_no, note]));
-  assert.equal(byNo.get('DN-NEW').status_label, '未开始');
-  assert.equal(byNo.get('DN-NEW').drawing_total, 1);
-  assert.equal(byNo.get('DN-NEW').drawing_unregistered, 1);
-  assert.equal(byNo.get('DN-NEW').manual_total, 1);
-  assert.equal(byNo.get('DN-OPEN').status_label, '登记中');
-  assert.equal(byNo.get('DN-OPEN').drawing_total, 6);
-  assert.equal(byNo.get('DN-OPEN').drawing_registered, 1);
-  assert.equal(byNo.get('DN-OPEN').drawing_unregistered, 5);
-  assert.equal(byNo.get('DN-OPEN').manual_total, 3);
-  assert.equal(byNo.get('DN-OPEN').manual_registered, 1);
-  assert.equal(byNo.get('DN-CLOSED').status_label, '已清点完毕');
-  assert.equal(byNo.get('DN-CLOSED').closed_by_text, 'closer-b');
-  assert.notEqual(byNo.get('DN-CLOSED').closed_at_text, '—');
-  for (const oldField of ['pallet_registered', 'pool_registered', 'line_registered']) {
-    assert.equal(Object.hasOwn(byNo.get('DN-OPEN'), oldField), false, oldField);
-  }
-  assert.equal(context.calls.some((options) => options.path.includes('/prewarehouse/counting/')), false);
-});
-
-test('NOT_STARTED opens with POST sessions, locks a duplicate tap, and uses backend groups', async () => {
-  const backend = makeBackend();
-  const gate = deferred();
-  let postCount = 0;
-  const handler = (options) => {
-    if (options.path === SESSIONS_PATH && methodOf(options) === 'POST') {
-      postCount += 1;
-      const result = backend(options);
-      return gate.promise.then(() => result);
-    }
-    return backend(options);
-  };
-  const context = await loadList(handler);
-  const first = context.page.onDeliveryNoteTap(eventFor({ note: 'DN-NEW' }));
-  assert.equal(context.page.data.opening, true);
-  await context.page.onDeliveryNoteTap(eventFor({ note: 'DN-NEW' }));
-  assert.equal(postCount, 1);
-  gate.resolve();
-  await first;
-  assert.equal(context.page.data.opening, false);
-  assert.equal(context.page.data.activeSessionId, NEW_ID);
-  assert.equal(context.page.data.activeDeliveryNoteNo, 'DN-NEW');
-  assert.equal(context.page.data.countSession.is_open, true);
-  assert.equal(context.page.data.groups.length, 2);
-  assert.equal(context.page.data.manualGroups.length, 1);
-  const note = context.page.data.deliveryNotes.find((item) => item.delivery_note_no === 'DN-NEW');
-  assert.equal(note.status, 'OPEN');
-  assert.equal(note.session_id, NEW_ID);
-  assert.equal(context.calls.find((options) => options.path === SESSIONS_PATH).data.warehouse_id, 11);
-  assert.equal(context.calls.find((options) => options.path === SESSIONS_PATH).data.delivery_note_no, 'DN-NEW');
-});
-
-test('OPEN and CLOSED cards load GET session details and CLOSED is readonly', async () => {
-  const backend = makeBackend();
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  assert.equal(context.page.data.activeSessionId, OPEN_ID);
-  assert.equal(context.page.data.countSession.is_open, true);
-  assert.equal(context.page.data.groups.length, 9);
-  assert.equal(context.page.data.manualGroups.length, 3);
-  assert.equal(context.calls.some((options) => options.path === SESSIONS_PATH && methodOf(options) === 'POST'), false);
-  assert.equal(isSessionGet(context.calls[context.calls.length - 1]), true);
-
-  const closed = await loadList(backend);
-  await openNote(closed, 'DN-CLOSED');
-  assert.equal(closed.page.data.activeSessionId, CLOSED_ID);
-  assert.equal(closed.page.data.countSession.is_closed, true);
-  assert.equal(closed.page.data.countSession.status_label, '已清点完毕');
-  assert.equal(closed.page.data.countSession.closed_by_text, 'closer-b');
-  assert.equal(closed.page.data.selectedGroup, null);
-  assert.deepEqual(closed.page.data.draftPhotos, []);
-});
-
-test('opening a NOT_STARTED note that became CLOSED returns 409, reloads the list and retry reads readonly detail', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  let staleOnce = true;
-  const handler = (options) => {
-    if (
-      staleOnce
-      && options.path === SESSIONS_PATH
-      && methodOf(options) === 'POST'
-      && options.data?.delivery_note_no === 'DN-NEW'
-    ) {
-      staleOnce = false;
-      const note = state.notes.find((item) => item.delivery_note_no === 'DN-NEW');
-      note.status = 'OPEN';
-      note.session_id = STALE_ID;
-      note.opened_by = 'someone-else';
-      note.opened_at = '2026-12-25T04:00:00Z';
-      const groups = state.noteGroups['DN-NEW'];
-      state.sessions.set(STALE_ID, {
-        session: summarize({ ...clone(note) }, groups),
-        groups: clone(groups),
-      });
-      state.notes[state.notes.findIndex((item) => item.delivery_note_no === 'DN-NEW')] = {
-        ...clone(state.sessions.get(STALE_ID).session),
-        status: 'CLOSED',
-        closed_by: 'other',
-        closed_at: '2026-12-25T04:30:00Z',
-      };
-      state.sessions.get(STALE_ID).session.status = 'CLOSED';
-      state.sessions.get(STALE_ID).session.closed_by = 'other';
-      state.sessions.get(STALE_ID).session.closed_at = '2026-12-25T04:30:00Z';
-      throw requestError(409, 'prewarehouse_drawing_count_session_closed', '已关闭');
-    }
-    return backend(options);
-  };
-  const context = await loadList(handler);
-  await openNote(context, 'DN-NEW');
-  assert.match(context.page.data.openError, /只能查看不能继续操作/);
-  assert.equal(context.page.data.activeSessionId, '');
-  assert.equal(context.page.data.openRetryNoteNo, 'DN-NEW');
-  const corrected = context.page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-NEW');
-  assert.equal(corrected.status, 'CLOSED');
-  assert.equal(corrected.session_id, STALE_ID);
-  assert.equal(context.calls.some((options) => (
-    isListGet(options) && options.path.includes('warehouse_id=11')
-  )), true);
-
-  await context.page.onRetryOpen();
-  assert.equal(context.page.data.activeSessionId, STALE_ID);
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.selectedGroup, null);
-});
-
-test('open failures show local errors and can retry network and 403 cases', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  let mode = 'network';
-  const handler = async (options) => {
-    if (options.path === SESSIONS_PATH && methodOf(options) === 'POST') {
-      if (mode === 'network') {
-        mode = 'forbidden';
-        throw networkError();
-      }
-      if (mode === 'forbidden') {
-        mode = 'ok';
-        throw requestError(403, 'forbidden');
-      }
-    }
-    return backend(options);
-  };
-  const context = await loadList(handler);
-  await openNote(context, 'DN-NEW');
-  assert.equal(context.page.data.openError, '网络连接失败，请检查网络后重试');
-  assert.equal(context.page.data.activeSessionId, '');
-  assert.equal(context.page.data.openRetryNoteNo, 'DN-NEW');
-  await context.page.onRetryOpen();
-  assert.equal(context.page.data.openError, '当前账号没有该仓库的清点权限');
-  assert.equal(context.page.data.activeSessionId, '');
-  await context.page.onRetryOpen();
-  assert.equal(context.page.data.activeSessionId, NEW_ID);
-  assert.equal(context.page.data.openError, '');
-  assert.equal(context.page.data.countSession.is_open, true);
-});
-
-// Automatic label photo entry.
-
-test('photo capture uploads the full original to B154, opens the exact unique drawing group and prefills OCR quantity', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  context.setChooseMedia(async () => ({ tempFiles: [{ tempFilePath: '/tmp/original-label.jpg' }] }));
-  await context.page.onTakeLabelPhoto();
-  assert.equal(context.chooseCalls.length, 1);
-  assert.equal(context.chooseCalls[0].count, 1);
-  assert.deepEqual(context.chooseCalls[0].mediaType, ['image']);
-  assert.deepEqual(context.chooseCalls[0].sourceType, ['camera']);
-  assert.deepEqual(context.chooseCalls[0].sizeType, ['original']);
-  assert.equal(context.uploads.length, 1);
-  assert.equal(urlOf(context.uploads[0]).pathname, `${SESSIONS_PATH}/${OPEN_ID}/label-photos`);
-  assert.equal(context.uploads[0].filePath, '/tmp/original-label.jpg');
-  assert.equal(context.calls.some((options) => options.path.includes('label-photos')), false);
-  assert.equal(context.page.data.uploading, false);
-  assert.equal(context.page.data.uploadError, '');
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  assert.equal(context.page.data.draftPhotos[0].preview_path, '/tmp/original-label.jpg');
-  assert.equal(context.page.data.draftPhotos[0].photo_id, state.photos.keys().next().value);
-  assert.equal(context.page.data.selectedGroup.group_kind, 'DRAWING');
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(context.page.data.selectedGroup.registered, false);
-  assert.equal(context.page.data.formQuantity, '5');
-  assert.equal(context.page.data.formLocation, '');
-  assert.equal(context.page.data.ocrCandidates.length, 0);
-  assert.equal(context.page.data.manualDrawingNo, '');
-  assert.match(context.page.data.scanMessage, /已打开当前单的图号组 DWG-B2/);
-  assert.equal(context.calls.some(isRegistrationCall), false);
-});
-
-test('waiting for media or upload locks repeated capture, submit, close and retry', async () => {
-  const backend = makeBackend();
-  const gate = deferred();
-  const originalUpload = backend.handleUpload;
-  let uploadCount = 0;
-  backend.handleUpload = async (options) => {
-    uploadCount += 1;
-    const result = await originalUpload(options);
-    await gate.promise;
-    return result;
-  };
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  const pending = context.page.onTakeLabelPhoto();
-  await tick();
-  await tick();
-  assert.equal(uploadCount, 1);
-  assert.equal(context.page.data.uploading, true);
-  await context.page.onTakeLabelPhoto();
-  await context.page.onRetryUploadPhoto();
-  await context.page.onCloseSession();
-  await context.page.submitRegistration();
-  assert.equal(context.chooseCalls.length, 1);
-  assert.equal(uploadCount, 1);
-  assert.equal(context.modalCalls.length, 0);
-  assert.equal(context.calls.some(isRegistrationCall), false);
-  assert.equal(context.calls.some(isCloseCall), false);
-  gate.resolve();
-  await pending;
-  assert.equal(context.page.data.uploading, false);
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-});
-
-test('upload failure keeps earlier photo ids and preview, retry reuses the failed path and appends all photos', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  await takePhoto(context, '/tmp/first-label.jpg');
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  const firstId = context.page.data.draftPhotos[0].photo_id;
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-
-  state.uploadOutcomes.push({ error: networkError() });
-  await takePhoto(context, '/tmp/second-label.jpg');
-  assert.equal(context.page.data.uploading, false);
-  assert.equal(context.page.data.uploadError, '网络连接失败，请检查网络后重试');
-  assert.equal(context.page.data.pendingPhotoPath, '/tmp/second-label.jpg');
-  assert.equal(context.page.data.pendingPhotoPreview, '/tmp/second-label.jpg');
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  assert.equal(context.page.data.draftPhotos[0].photo_id, firstId);
-  assert.equal(context.page.data.draftPhotoPreview, '/tmp/first-label.jpg');
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(context.page.data.formQuantity, '5');
-  const chooseCount = context.chooseCalls.length;
-  assert.equal(chooseCount, 2);
-
-  await context.page.onRetryUploadPhoto();
-  assert.equal(context.chooseCalls.length, chooseCount);
-  assert.equal(context.uploads.length, 3);
-  assert.equal(context.uploads[2].filePath, '/tmp/second-label.jpg');
-  assert.equal(context.page.data.uploading, false);
-  assert.equal(context.page.data.uploadError, '');
-  assert.equal(context.page.data.pendingPhotoPath, '');
-  assert.equal(context.page.data.draftPhotos.length, 2);
-  assert.equal(context.page.data.draftPhotos[0].photo_id, firstId);
-  assert.notEqual(context.page.data.draftPhotos[1].photo_id, firstId);
-  assert.equal(context.page.data.draftPhotoPreview, '/tmp/second-label.jpg');
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-});
-
-test('OCR failure, UNREADABLE, unknown status and unknown fields do not block or lose the uploaded photo', async () => {
-  const outcomes = [
-    { recognition: { status: 'FAILED', fields: null } },
-    { recognition: { status: 'UNREADABLE', fields: {} } },
-    { recognition: { status: 'NEW_STATUS', fields: { drawing_no: { bad: true }, extra: 'ignored' } } },
-    { recognition: null },
-  ];
-  for (const outcome of outcomes) {
-    const state = makeDefaultState();
-    const backend = makeBackend(state);
-    state.uploadOutcomes.push(outcome);
-    const context = await loadList(backend);
-    await openNote(context, 'DN-OPEN');
-    await takePhoto(context, '/tmp/unreadable.jpg');
-    assert.equal(context.page.data.uploading, false);
-    assert.equal(context.page.data.uploadError, '');
-    assert.equal(context.page.data.draftPhotos.length, 1);
-    assert.equal(context.page.data.draftPhotos[0].preview_path, '/tmp/unreadable.jpg');
-    assert.equal(state.photos.size, 1);
-    assert.equal(context.page.data.selectedGroup, null);
-    assert.equal(context.page.data.ocrCandidates.length, 0);
-    assert.match(context.page.data.scanMessage, /手工输入图号|无图号物资/);
-    assert.equal(context.calls.some(isRegistrationCall), false);
-  }
-});
-
-test('page matching never falls back to case-insensitive, partial, pallet or item-name matching', async () => {
-  for (const drawingNo of ['dwg-c3', 'DWG-B', 'P-200', '乙法兰', 'DWG-A']) {
-    const state = makeDefaultState();
-    const backend = makeBackend(state);
-    state.uploadOutcomes.push({
-      recognition: {
-        status: 'OK',
-        fields: {
-          drawing_no: drawingNo,
-          item_name: 'DWG-B2',
-          pallet_no: 'P-200',
-          label_quantity: '7',
-        },
-      },
-    });
-    const context = await loadList(backend);
-    await openNote(context, 'DN-OPEN');
-    await takePhoto(context);
-    assert.equal(context.page.data.draftPhotos.length, 1, drawingNo);
-    assert.equal(context.page.data.selectedGroup, null, drawingNo);
-    assert.equal(context.page.data.ocrCandidates.length, 0, drawingNo);
-    assert.match(context.page.data.scanMessage, /没找到该图号|未识别到有效图号/, drawingNo);
-  }
-});
-
-test('multiple exact drawing matches list only same-drawing current groups; tapping a candidate opens its form with quantity', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  state.uploadOutcomes.push({
+test('label photo decoration keeps pallet and drawing candidates separate and only accepts valid quantity prefill', () => {
+  const uploaded = decorateLabelPhotoUpload({
+    photo: { photo_id: 'p1', file_name: 'label.jpg' },
     recognition: {
       status: 'OK',
-      fields: { drawing_no: '  DWG-A1 ', label_quantity: '7', pallet_no: 'P-100' },
+      fields: { pallet_no: ' P-A1 ', drawing_no: ' D-A ', label_quantity: ' +6.5000 ', ship_no: 'H-A' },
     },
   });
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  await takePhoto(context);
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.equal(context.page.data.ocrCandidates.length, 2);
+  assert.equal(uploaded.fields.pallet_no, 'P-A1');
+  assert.equal(uploaded.fields.drawing_no, 'D-A');
+  assert.equal(uploaded.quantity_prefill, '6.5000');
+  assert.equal(uploaded.recognition_label, '已识别候选，请核对');
+  const bad = decorateLabelPhotoUpload({
+    photo: { photo_id: 'p2' },
+    recognition: { status: 'UNREADABLE', fields: { label_quantity: '-1', pallet_no: 'P-A1' } },
+  });
+  assert.equal(bad.quantity_prefill, '');
+  assert.match(bad.recognition_label, /可手工输入托盘号或图号/);
+  assert.match(decorateLabelPhotoUpload({}).recognition_label, /照片已上传/);
+});
+
+test('pallet lookup is trim-exact and pallet-first; drawing lookup only uses bucket drawing candidates before DRAWING fallback', () => {
+  const payload = decorateSessionPayload({
+    session: makeSession({ noteNo: 'DN-OPEN', id: OPEN_ID, status: 'OPEN', targets: makeOpenTargets() }),
+    targets: makeOpenTargets(),
+    registrations: [],
+  });
+  const targets = payload.targets;
+  assert.deepEqual(resolvePalletLookup(targets, ' P-A1 ').candidates.map((t) => t.pallet_no), ['P-A1']);
+  assert.deepEqual(resolvePalletLookup(targets, 'p-a1').candidates, []);
+  assert.deepEqual(resolvePalletLookup(targets, 'P-A').candidates, []);
+  assert.deepEqual(resolvePalletLookup(targets, 'D-A').candidates, []);
+  assert.deepEqual(resolvePalletLookup(targets, '/').candidates, []);
+  assert.deepEqual(resolvePalletLookup(targets, '／').candidates, []);
+
+  const byDrawing = resolveDrawingLookup(targets, 'D-A');
+  assert.equal(byDrawing.kind, 'PALLET_BY_DRAWING');
   assert.deepEqual(
-    context.page.data.ocrCandidates.map((group) => group.ship_no),
-    ['H-OPEN', 'H-OPEN-SECOND'],
+    byDrawing.candidates.map((t) => `${t.ship_no}/${t.pallet_no}`).sort(),
+    ['H-A/P-A1', 'H-A/P-A2', 'H-B/P-B1'],
   );
-  assert.equal(context.page.data.ocrCandidates.every((group) => group.drawing_no === 'DWG-A1'), true);
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  assert.match(context.page.data.scanMessage, /2 个同图号组/);
+  assert.equal(byDrawing.candidates.some((t) => t.target_kind !== 'PALLET'), false);
+  assert.deepEqual(resolveDrawingLookup(targets, 'd-a').candidates, []);
+  assert.deepEqual(resolveDrawingLookup(targets, 'D-').candidates, []);
+  assert.deepEqual(resolveDrawingLookup(targets, '无图号法兰').candidates, []);
+  assert.deepEqual(resolveDrawingLookup(targets, 'P-A1').candidates, []);
 
-  const target = context.page.data.ocrCandidates[1];
-  context.page.onCandidateTap(eventFor({ key: target.key }));
-  assert.equal(context.page.data.selectedGroupKey, target.key);
-  assert.equal(context.page.data.selectedGroup.ship_no, 'H-OPEN-SECOND');
-  assert.equal(context.page.data.formQuantity, '7');
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  assert.equal(context.page.data.ocrCandidates.length, 0);
-  assert.equal(context.page.data.candidateDrawingNo, '');
+  const fallback = resolveDrawingLookup(targets, 'D-NOPAL');
+  assert.equal(fallback.kind, 'DRAWING_TARGET');
+  assert.deepEqual(fallback.candidates.map((t) => `${t.target_kind}/${t.ship_no}`), ['DRAWING/H-A', 'DRAWING/H-B']);
+  const solo = resolveDrawingLookup(targets, 'D-SOLO');
+  assert.equal(solo.kind, 'DRAWING_TARGET');
+  assert.equal(solo.candidates.length, 1);
+
+  const manual = resolveTargetCandidates(targets, 'P-COMMON');
+  assert.equal(manual.kind, 'PALLET_DIRECT');
+  assert.equal(manual.candidates.length, 2);
+  assert.equal(resolveTargetCandidates(targets, 'D-A').kind, 'PALLET_BY_DRAWING');
+  assert.equal(resolveTargetCandidates(targets, 'D-SOLO').candidates[0].target_kind, 'DRAWING');
+  assert.equal(resolveTargetCandidates(targets, '无图号法兰').candidates.length, 0);
+  assert.match(resolutionHint(byDrawing), /命中 3 个候选托盘/);
 });
 
-test('zero match keeps the photo and manual drawing fallback opens exact unique or multiple current groups', async () => {
-  const state2 = makeDefaultState();
-  const backend2 = makeBackend(state2);
-  state2.uploadOutcomes.push({
-    recognition: { status: 'OK', fields: { drawing_no: 'NOT-IN-NOTE', label_quantity: '8' } },
+test('selection scopes group candidate pallets by ship and never add unrelated pallets or other-ship rows', () => {
+  const targets = decorateSessionPayload({
+    session: makeSession({ noteNo: 'DN-OPEN', id: OPEN_ID, status: 'OPEN', targets: makeOpenTargets() }),
+    targets: makeOpenTargets(),
+    registrations: [],
+  }).targets;
+  const direct = buildSelectionScope(targets, {
+    entry_mode: 'PALLET', target_kind: 'PALLET', ship_no: 'H-A', selection_key: 'P-A1',
   });
-  const second = await loadList(backend2);
-  await openNote(second, 'DN-OPEN');
-  await takePhoto(second, '/tmp/missing.jpg');
-  assert.equal(second.page.data.selectedGroup, null);
-  assert.equal(second.page.data.draftPhotos.length, 1);
-  assert.match(second.page.data.scanMessage, /本单没找到该图号“NOT-IN-NOTE”/);
-  second.page.onManualDrawingInput(eventFor({}, { value: ' NOT-IN-NOTE ' }));
-  second.page.onManualDrawingConfirm();
-  assert.equal(second.page.data.manualDrawingError, '本单没找到该图号');
-  assert.equal(second.page.data.selectedGroup, null);
-  assert.equal(second.page.data.draftPhotos.length, 1);
+  assert.equal(direct.scope.entry_mode, 'PALLET');
+  assert.equal(direct.scope.target_kind, 'PALLET');
+  assert.equal(direct.scope.bucket_total, 4);
+  assert.equal(direct.editableBucketCount, 3);
+  assert.equal(direct.unregisteredTotalText, '6');
+  assert.ok(direct.bucketRows.every((row) => row.pallet_no === 'P-A1'));
 
-  second.page.onManualDrawingInput(eventFor({}, { value: '  DWG-B2  ' }));
-  second.page.onManualDrawingConfirm();
-  assert.equal(second.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(second.page.data.formQuantity, '8');
-  assert.equal(second.page.data.draftPhotos.length, 1);
-  assert.equal(second.page.data.manualDrawingNo, '');
-  assert.equal(second.page.data.manualDrawingError, '');
-
-  const state3 = makeDefaultState();
-  const backend3 = makeBackend(state3);
-  state3.uploadOutcomes.push({
-    recognition: { status: 'UNREADABLE', fields: { label_quantity: '2' } },
+  const candidate = buildSelectionScope(targets, {
+    entry_mode: 'DRAWING', target_kind: 'PALLET', ship_no: 'H-A', selection_key: 'D-A',
   });
-  const third = await loadList(backend3);
-  await openNote(third, 'DN-OPEN');
-  await takePhoto(third, '/tmp/unclear.jpg');
-  third.page.onManualDrawingInput(eventFor({}, { value: 'DWG-A1' }));
-  third.page.onManualDrawingConfirm();
-  assert.equal(third.page.data.selectedGroup, null);
-  assert.equal(third.page.data.ocrCandidates.length, 2);
-  assert.equal(third.page.data.ocrCandidates.every((group) => group.drawing_no === 'DWG-A1'), true);
-  assert.equal(third.page.data.draftPhotos.length, 1);
-  assert.match(third.page.data.scanMessage, /2 个同图号组/);
+  assert.deepEqual(candidate.scope.pallet_nos, ['P-A1', 'P-A2']);
+  assert.equal(candidate.scope.bucket_total, 7);
+  assert.equal(candidate.scope.bucket_registered, 2);
+  assert.equal(candidate.editableBucketCount, 5);
+  assert.equal(candidate.unregisteredTotalText, '15');
+  assert.deepEqual(
+    Array.from(new Set(editableRowsFrom(candidate).map((row) => row.pallet_no))).sort(),
+    ['P-A1', 'P-A2'],
+  );
+  assert.equal(editableRowsFrom(candidate).some((row) => row.pallet_no === 'P-B1'), false);
+  assert.equal(editableRowsFrom(candidate).some((row) => row.pallet_no === 'P-COMMON'), false);
+  assert.equal(editableRowsFrom(candidate).some((row) => row.material_spec === '规格丙'), true);
+
+  const otherShipCandidate = buildSelectionScope(targets, {
+    entry_mode: 'DRAWING', target_kind: 'PALLET', ship_no: 'H-B', selection_key: 'D-A',
+  });
+  assert.deepEqual(otherShipCandidate.scope.pallet_nos, ['P-B1']);
+  assert.deepEqual(otherShipCandidate.bucketRows.map((row) => row.material_spec), ['规格甲', '规格乙']);
+
+  const fallback = buildSelectionScope(targets, {
+    entry_mode: 'DRAWING', target_kind: 'DRAWING', ship_no: 'H-A', selection_key: 'D-SOLO',
+  });
+  assert.equal(fallback.scope.target_kind, 'DRAWING');
+  assert.equal(fallback.bucketRows.length, 1);
+
+  const manual = buildSelectionScope(targets, {
+    entry_mode: 'MANUAL', target_kind: 'MANUAL', ship_no: 'H-B', selection_key: '乙船手工物资',
+  });
+  assert.equal(manual.scope.target_kind, 'MANUAL');
+  assert.deepEqual(manual.bucketRows.map((row) => row.material_spec), ['规格MB']);
+  assert.equal(buildSelectionScope(targets, {
+    entry_mode: 'DRAWING', target_kind: 'PALLET', ship_no: 'H-A', selection_key: 'D-SOLO',
+  }), null);
 });
 
-test('uploading while an editable group is open stays on that group, appends photos and only prefills blank quantity', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  assert.equal(context.page.data.formQuantity, '5');
-  context.page.onFormQuantityInput(eventFor({}, { value: '9' }));
-  state.uploadOutcomes.push({
-    recognition: { status: 'OK', fields: { drawing_no: 'DWG-A1', label_quantity: '3' } },
-  });
-  await takePhoto(context, '/tmp/extra-for-current.jpg');
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(context.page.data.formQuantity, '9');
-  assert.equal(context.page.data.draftPhotos.length, 2);
-  assert.equal(context.page.data.draftPhotos[1].preview_path, '/tmp/extra-for-current.jpg');
-  assert.match(context.page.data.scanMessage, /照片已加入当前登记/);
-  assert.equal(context.page.data.ocrCandidates.length, 0);
+function editableRowsFrom(view) {
+  return view.bucketRows.filter((row) => !row.registered);
+}
 
-  context.page.onFormQuantityInput(eventFor({}, { value: '' }));
-  state.uploadOutcomes.push({
-    recognition: { status: 'OK', fields: { drawing_no: 'DWG-A1', label_quantity: '4.25' } },
-  });
-  await takePhoto(context, '/tmp/extra-blank.jpg');
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(context.page.data.formQuantity, '4.25');
-  assert.equal(context.page.data.draftPhotos.length, 3);
-});
-
-// Registration and conflict handling.
-
-test('missing or invalid group form fields are marked locally and send no POST', async () => {
-  const backend = makeBackend();
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  const manual = context.page.data.manualGroups.find((group) => !group.registered);
-  context.page.onManualGroupTap(eventFor({ key: manual.key }));
-  assert.equal(context.page.data.selectedGroup.group_kind, 'MANUAL');
-  context.page.onFormQuantityInput(eventFor({}, { value: '' }));
-  context.page.onFormLocationInput(eventFor({}, { value: '   ' }));
-  await context.page.submitRegistration();
-  assert.equal(context.page.data.quantityError, '请填写实收数量');
-  assert.equal(context.page.data.locationError, '请填写实际库位');
-  assert.equal(context.page.data.photoError, '请至少上传一张本组整张吊牌照片');
-  assert.match(context.page.data.formError, /请修正/);
-  assert.equal(context.calls.some(isRegistrationCall), false);
-
-  const drawing = context.page.data.groups.find((group) => group.drawing_no === 'DWG-B2');
-  context.page.onCancelSelection();
-  context.page.onManualGroupTap(eventFor({ key: manual.key }));
-  await context.page.submitRegistration();
-  assert.equal(context.page.data.photoError, '请至少上传一张本组整张吊牌照片');
-  assert.equal(context.calls.some(isRegistrationCall), false);
-
-  await openNote(context, 'DN-OPEN');
-  await openEditableB2(context);
-  context.page.onFormLocationInput(eventFor({}, { value: 'A-01' }));
-  for (const invalid of ['-1', '1.23456', '99999999999999.99999', 'abc']) {
-    context.page.onFormQuantityInput(eventFor({}, { value: invalid }));
-    await context.page.submitRegistration();
-    assert.match(context.page.data.quantityError, /实收数量须为不超过/, invalid);
+test('quantity parsing and full-quantity comparison are exact at 14+4 digits and exclude registered buckets', () => {
+  for (const value of ['0', '0.0000', '.5', '+3.5', '99999999999999.9999']) {
+    assert.equal(isValidActualQuantity(value), true, value);
   }
-  assert.equal(context.calls.some(isRegistrationCall), false);
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  assert.equal(drawing.registered, false);
+  for (const value of ['', ' ', '-1', '1.23456', '99999999999999.99995', '100000000000000', 'abc', 'Infinity', 'NaN']) {
+    assert.equal(isValidActualQuantity(value), false, value);
+  }
+  assert.equal(quantityToUnits('99999999999999.9999'), '999999999999999999');
+  assert.equal(quantityToUnits('0.0001'), '1');
+  const huge = [
+    { listed_quantity: '99999999999999.9999', registered: false },
+    { listed_quantity: '9', registered: true },
+  ];
+  assert.equal(isFullListedQuantity('99999999999999.9999', huge), true);
+  assert.equal(isFullListedQuantity('99999999999999.9998', huge), false);
+  assert.equal(isFullListedQuantity('0.0001', [{ listed_quantity: '0.0000', registered: false }]), false);
+  assert.equal(isFullListedQuantity('0', [{ listed_quantity: '0', registered: false }]), true);
+  assert.equal(isFullListedQuantity('0', [{ listed_quantity: '0', registered: true }]), false);
+  assert.equal(unregisteredListedTotalText([
+    { listed_quantity: '2.0000', registered: false },
+    { listed_quantity: '3', registered: false },
+    { listed_quantity: '1', registered: false },
+    { listed_quantity: '9', registered: true },
+  ]), '6');
+  assert.equal(normalizeQuantity(' +3.5000 '), '3.5000');
 });
 
-test('DRAWING submit sends one group total and all photo ids, locks duplicate submits and resets to scan', async () => {
-  const state = makeDefaultState();
-  const backendBase = makeBackend(state);
-  const gate = deferred();
-  let regCount = 0;
-  const handler = async (options) => {
-    if (isRegistrationCall(options)) {
-      regCount += 1;
-      const result = backendBase(options);
-      await gate.promise;
-      return result;
-    }
-    return backendBase(options);
+test('registration validation covers totals, per-bucket quantity/location, registered readonly, and photo requirement', () => {
+  const baseRows = [
+    { key: 'a', material_spec: 'A', registered: false, selected: true, actualQuantity: '2', actualLocation: 'L1' },
+    { key: 'b', material_spec: 'B', registered: false, selected: true, actualQuantity: '3', actualLocation: 'L2' },
+  ];
+  const base = { reportedQuantity: '5', labelPhotoIds: ['p1'] };
+  assert.equal(validateRegistrationForm({ ...base, buckets: baseRows }).ok, true);
+  assert.equal(validateRegistrationForm({ ...base, buckets: baseRows }).errors.length, 0);
+
+  const noN = validateRegistrationForm({ ...base, reportedQuantity: ' ', buckets: baseRows });
+  assert.ok(noN.errors.some((e) => e.field === 'reported_quantity'));
+  const badN = validateRegistrationForm({ ...base, reportedQuantity: '-1', buckets: baseRows });
+  assert.ok(badN.errors.some((e) => e.field === 'reported_quantity'));
+  const noBuckets = validateRegistrationForm({ ...base, buckets: [] });
+  assert.ok(noBuckets.errors.some((e) => e.field === 'allocations'));
+  const noneSelected = validateRegistrationForm({
+    ...base, buckets: baseRows.map((row) => ({ ...row, selected: false })),
+  });
+  assert.ok(noneSelected.errors.some((e) => e.field === 'allocations'));
+  const registered = validateRegistrationForm({
+    ...base, buckets: [{ ...baseRows[0], registered: true }],
+  });
+  assert.ok(registered.errors.some((e) => e.field === 'allocations' && /只读/.test(e.message)));
+
+  for (const actualQuantity of ['', '-1', '1.23456', '99999999999999.99995', 'abc']) {
+    const result = validateRegistrationForm({
+      ...base,
+      buckets: [{ ...baseRows[0], actualQuantity }, baseRows[1]],
+    });
+    assert.equal(result.ok, false, actualQuantity);
+    assert.ok(result.errors.some((e) => e.field === 'bucket_quantity' && e.key === 'a'), actualQuantity);
+  }
+  const missingLocation = validateRegistrationForm({
+    ...base,
+    buckets: [{ ...baseRows[0], actualLocation: ' ' }, baseRows[1]],
+  });
+  assert.ok(missingLocation.errors.some((e) => e.field === 'bucket_location' && e.key === 'a'));
+  const longLocation = validateRegistrationForm({
+    ...base,
+    buckets: [{ ...baseRows[0], actualLocation: '库'.repeat(256) }, baseRows[1]],
+  });
+  assert.ok(longLocation.errors.some((e) => e.key === 'a' && /255/.test(e.message)));
+  const mismatch = validateRegistrationForm({ ...base, reportedQuantity: '4.9999', buckets: baseRows });
+  assert.ok(mismatch.errors.some((e) => e.field === 'reported_quantity' && /合计/.test(e.message)));
+  const noPhoto = validateRegistrationForm({ ...base, buckets: baseRows, labelPhotoIds: [] });
+  assert.ok(noPhoto.errors.some((e) => e.field === 'label_photo_ids'));
+
+  const zero = validateRegistrationForm({
+    reportedQuantity: '0',
+    labelPhotoIds: ['p1'],
+    buckets: [{ ...baseRows[0], actualQuantity: '0.0000' }],
+  });
+  assert.equal(zero.ok, true);
+  const overListed = validateRegistrationForm({
+    ...base,
+    reportedQuantity: '100',
+    buckets: [
+      { ...baseRows[0], actualQuantity: '99.9999', actualLocation: ' A-01 ' },
+      { ...baseRows[1], actualQuantity: '0.0001', actualLocation: 'B-02' },
+    ],
+  });
+  assert.equal(overListed.ok, true, 'no listed-quantity ceiling');
+});
+
+test('payload builder emits only B163 fields, makes PALLET allocations carry real pallets only in DRAWING mode, and binds every photo', () => {
+  const rows = [
+    {
+      key: 'a', target_kind: 'PALLET', pallet_no: 'P-A1', material_spec: '规格甲',
+      registered: false, selected: true, actualQuantity: ' +2.5000 ', actualLocation: ' A-01 ',
+    },
+    {
+      key: 'b', target_kind: 'PALLET', pallet_no: 'P-A2', material_spec: null,
+      registered: false, selected: true, actualQuantity: '0', actualLocation: ' A-02 ',
+    },
+    {
+      key: 'c', target_kind: 'PALLET', pallet_no: 'P-A2', material_spec: '未选规格',
+      registered: false, selected: false, actualQuantity: '9', actualLocation: 'A-03',
+    },
+    {
+      key: 'd', target_kind: 'PALLET', pallet_no: 'P-A2', material_spec: '旧桶',
+      registered: true, selected: true, actualQuantity: '9', actualLocation: 'A-04',
+    },
+  ];
+  const form = {
+    reportedQuantity: ' +2.5000 ',
+    buckets: rows,
+    labelPhotoIds: ['p1', 'p2', 'p1', ' ', 'p3'],
   };
-  handler.handleUpload = backendBase.handleUpload;
+  const pallet = buildRegistrationPayload({
+    entry_mode: 'PALLET', ship_no: 'H-A', selection_key: 'P-A1',
+  }, form);
+  assert.deepEqual(Object.keys(pallet).sort(), [
+    'allocations', 'entry_mode', 'label_photo_ids', 'pallet_no', 'reported_quantity', 'ship_no',
+  ]);
+  assert.equal(pallet.entry_mode, 'PALLET');
+  assert.equal(pallet.pallet_no, 'P-A1');
+  assert.equal(pallet.reported_quantity, '2.5000');
+  assert.deepEqual(pallet.label_photo_ids, ['p1', 'p2', 'p3']);
+  assert.deepEqual(pallet.allocations, [
+    { target_kind: 'PALLET', material_spec: '规格甲', actual_quantity: '2.5000', actual_storage_location: 'A-01' },
+    { target_kind: 'PALLET', material_spec: null, actual_quantity: '0', actual_storage_location: 'A-02' },
+  ]);
+  assert.equal(pallet.allocations.some((a) => a.pallet_no !== undefined), false, 'PALLET entry may omit pallet_no');
+  assert.equal(pallet.group_kind, undefined);
+  assert.equal(pallet.actual_quantity, undefined);
+  assert.equal(pallet.record_id, undefined);
+
+  const drawing = buildRegistrationPayload({
+    entry_mode: 'DRAWING', ship_no: 'H-A', selection_key: 'D-A',
+  }, form);
+  assert.equal(drawing.drawing_no, 'D-A');
+  assert.equal(drawing.pallet_no, undefined);
+  assert.equal(drawing.allocations[0].pallet_no, 'P-A1');
+  assert.equal(drawing.allocations[1].pallet_no, 'P-A2');
+  assert.equal(drawing.allocations[1].material_spec, null);
+
+  const fallback = buildRegistrationPayload({
+    entry_mode: 'DRAWING', ship_no: 'H-A', selection_key: 'D-SOLO',
+  }, {
+    reportedQuantity: '4',
+    buckets: [{ target_kind: 'DRAWING', pallet_no: '', material_spec: '规格S', registered: false, selected: true, actualQuantity: '4', actualLocation: 'S-01' }],
+    labelPhotoIds: ['p1'],
+  });
+  assert.equal(fallback.allocations[0].target_kind, 'DRAWING');
+  assert.equal(fallback.allocations[0].pallet_no, undefined);
+
+  const manual = buildRegistrationPayload({
+    entry_mode: 'MANUAL', ship_no: 'H-A', selection_key: '无图号法兰',
+  }, {
+    reportedQuantity: '0',
+    buckets: [{ target_kind: 'MANUAL', pallet_no: '', material_spec: null, registered: false, selected: true, actualQuantity: '0', actualLocation: 'M-01' }],
+    labelPhotoIds: ['p1'],
+  });
+  assert.equal(manual.item_name, '无图号法兰');
+  assert.equal(manual.allocations[0].target_kind, 'MANUAL');
+  assert.equal(manual.allocations[0].material_spec, null);
+});
+
+test('drawing-count diagnostics describe new bucket conflicts and validation details', () => {
+  assert.equal(
+    describeCountError(requestError(409, 'prewarehouse_drawing_count_already_registered')),
+    '该对象规格桶已登记，不能重复登记或修改',
+  );
+  assert.match(describeCountError(requestError(409, 'prewarehouse_drawing_count_session_closed')), /只能查看/);
+  const invalid = requestError(422, 'prewarehouse_drawing_count_registration_invalid', '', {
+    diagnostics: [
+      { code: 'REPORTED_QUANTITY_MISMATCH' },
+      { code: 'INVALID_ACTUAL_STORAGE_LOCATION' },
+      { code: 'LABEL_PHOTO_ALREADY_BOUND' },
+    ],
+  });
+  const text = describeCountError(invalid);
+  assert.match(text, /各桶实收数量合计必须等于本次实收总数 N/);
+  assert.match(text, /实际库位不能为空/);
+  assert.match(text, /已经绑定/);
+  assert.match(describeCountError(requestError(404, 'prewarehouse_drawing_group_not_found')), /候选范围/);
+  assert.match(describeCountError(networkError()), /网络连接失败/);
+});
+
+// Page coverage.
+
+async function makeContext() {
+  const state = makeInitialState();
+  const handler = makeBackend(state);
   const context = await loadList(handler);
-  await openEditableB2(context);
-  state.uploadOutcomes.push({
-    recognition: { status: 'OK', fields: { drawing_no: 'DWG-B2', label_quantity: '99' } },
+  context.state = state;
+  context.handler = handler;
+  return context;
+}
+
+test('no warehouse or denied page access sends no business read; permission confirm still gates on inbound', async () => {
+  const noWarehouseState = makeInitialState();
+  const noWarehouse = await loadList(makeBackend(noWarehouseState), {
+    session: { warehouseId: '', user: { role: 'RECEIVER', allowed_pages: ['inbound'] } },
   });
-  await takePhoto(context, '/tmp/b2-second.jpg');
-  assert.equal(context.page.data.draftPhotos.length, 2);
-  const photoIds = context.page.data.draftPhotos.map((photo) => photo.photo_id);
-  fillDraft(context, { quantity: ' 3.5000 ', location: ' A-01 ' });
-  const pending = context.page.submitRegistration();
-  assert.equal(context.page.data.submitting, true);
+  await noWarehouse.page.onShow();
+  assert.equal(noWarehouse.calls.some(isListGet), false);
+  assert.match(noWarehouse.page.data.accessError, /请先选择仓库/);
+
+  const deniedState = makeInitialState();
+  const denied = await loadList(makeBackend(deniedState), {
+    session: { warehouseId: 11, user: { role: 'VIEWER', allowed_pages: ['dashboard'] } },
+  });
+  assert.equal(denied.calls.some(isListGet), false);
+  assert.match(denied.page.data.accessError, /没有该作业权限/);
+
+  const confirmState = makeInitialState();
+  const confirmHandler = makeBackend(confirmState);
+  const confirmBackend = async (options) => {
+    if (options.path === '/auth/me') {
+      return { allowed_pages: ['dashboard', 'inbound'] };
+    }
+    return confirmHandler(options);
+  };
+  confirmBackend.handleUpload = confirmHandler.handleUpload;
+  const confirm = await loadList(confirmBackend, {
+    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
+  });
+  await confirm.onLoadResult;
+  assert.equal(confirm.calls[0].path, '/auth/me');
+  assert.equal(confirm.calls.filter(isListGet).length, 1);
+  assert.equal(confirm.page.data.canUse, true);
+});
+
+test('initial list shows new bucket counts and status metadata without old drawing/manual group fields', async () => {
+  const context = await makeContext();
+  assert.equal(context.page.data.deliveryNotes.length, 3);
+  const byNo = new Map(context.page.data.deliveryNotes.map((note) => [note.delivery_note_no, note]));
+  assert.equal(byNo.get('DN-OPEN').bucket_total, 18);
+  assert.equal(byNo.get('DN-OPEN').bucket_registered, 3);
+  assert.equal(byNo.get('DN-OPEN').bucket_unregistered, 15);
+  assert.equal(byNo.get('DN-OPEN').line_total, 19);
+  assert.equal(byNo.get('DN-OPEN').drawing_total, undefined);
+  assert.equal(byNo.get('DN-OPEN').manual_total, undefined);
+  assert.equal(byNo.get('DN-NEW').bucket_registered, 0);
+  assert.equal(byNo.get('DN-CLOSED').status_label, '已清点完毕');
+  assert.equal(context.calls.filter(isListGet).length, 1);
+});
+
+test('NOT_STARTED opens with POST sessions; OPEN and CLOSED use GET detail; closed sessions have no editable entry', async () => {
+  const context = await makeContext();
+  await openNote(context, 'DN-NEW');
+  assert.equal(context.calls.some((call) => methodOf(call) === 'POST' && urlOf(call).pathname === SESSIONS_PATH), true);
+  assert.equal(context.page.data.countSession.status, 'OPEN');
+  assert.equal(context.page.data.targets.length, 2);
+  assert.equal(context.page.data.manualTargets.length, 1);
+  assert.equal(context.page.data.groups, undefined);
+  assert.equal(context.page.data.editableBucketCount, 0);
+
+  await context.page.onBackToList();
+  await openNote(context, 'DN-CLOSED');
+  assert.equal(context.page.data.countSession.status, 'CLOSED');
+  assert.equal(context.page.data.countSession.is_closed, true);
+  assert.equal(context.page.data.targets.length, 11);
+  assert.equal(context.page.data.manualTargets.length, 3);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.bucketRows.length, 0);
+  assert.equal(context.page.data.registrations.length, 2);
+  const before = context.calls.length;
+  setReported(context, '1');
+  context.page.onManualLookupConfirm();
   await context.page.submitRegistration();
-  await context.page.onCloseSession();
-  await context.page.onTakeLabelPhoto();
-  assert.equal(regCount, 1);
-  assert.equal(context.modalCalls.length, 0);
-  gate.resolve();
-  await pending;
-  assert.equal(context.page.data.submitting, false);
-  const regCall = context.calls.find(isRegistrationCall);
-  assert.equal(urlOf(regCall).pathname, `${SESSIONS_PATH}/${OPEN_ID}/registrations`);
-  assert.deepEqual(regCall.data, {
-    group_kind: 'DRAWING',
-    ship_no: 'H-OPEN',
-    drawing_no: 'DWG-B2',
-    actual_quantity: '3.5000',
-    actual_storage_location: 'A-01',
-    label_photo_ids: photoIds,
+  assert.equal(context.calls.length, before);
+  assert.equal(context.page.data.selectedScope, null);
+});
+
+test('photo OCR prefers valid pallet_no over drawing_no, opens only that pallet, keeps registered buckets readonly, and default-selects full listed buckets', async () => {
+  const state = makeInitialState();
+  const handler = makeBackend(state);
+  const context = await openFromPhoto(handler, state, {
+    pallet_no: 'P-A1', drawing_no: 'D-C', label_quantity: '6',
   });
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.equal(context.page.data.formQuantity, '');
-  assert.equal(context.page.data.formLocation, '');
-  assert.deepEqual(context.page.data.draftPhotos, []);
+  assert.equal(context.uploads.length, 1);
+  assert.equal(context.uploads[0].path, buildLabelPhotoPath(OPEN_ID));
+  assert.equal(context.uploads[0].filePath, '/tmp/label-camera.jpg');
+  assert.equal(context.chooseCalls[0].sourceType[0], 'camera');
+  assert.equal(context.chooseCalls[0].sizeType[0], 'original');
+  assert.equal(context.page.data.selectedScope.entry_mode, 'PALLET');
+  assert.equal(context.page.data.selectedScope.target_kind, 'PALLET');
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.targets.find((t) => t.pallet_no === 'P-A2')?.registered, undefined);
+  assert.equal(context.page.data.bucketRows.length, 4);
+  assert.equal(context.page.data.editableBucketCount, 3);
+  assert.equal(context.page.data.reportedQuantity, '6');
+  const registered = context.page.data.bucketRows.filter((row) => row.registered);
+  assert.equal(registered.length, 1);
+  assert.equal(registered[0].material_spec, '已登记规格');
+  assert.equal(registered[0].selected, false);
+  assert.equal(registered[0].actualQuantity, '');
+  const selected = selectedRows(context);
+  assert.equal(selected.length, 3);
+  assert.deepEqual(
+    selected.map((row) => `${row.material_spec === null ? '<null>' : row.material_spec}:${row.actualQuantity}`).sort(),
+    ['<null>:1', '规格乙:3', '规格甲:2'].sort(),
+  );
+});
+
+test('OCR pallet miss falls through to drawing candidates only, never auto-opens a pallet; tapping opens the same-ship candidate set with all candidate-pallet specs', async () => {
+  const state = makeInitialState();
+  const handler = makeBackend(state);
+  const context = await openFromPhoto(handler, state, {
+    pallet_no: 'P-NOPE', drawing_no: 'D-A', label_quantity: '14',
+  });
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.candidateKind, 'PALLET_BY_DRAWING');
+  assert.equal(context.page.data.candidateDrawingNo, 'D-A');
+  assert.deepEqual(
+    context.page.data.ocrCandidates.map((candidate) => `${candidate.ship_no}/${candidate.pallet_no}`).sort(),
+    ['H-A/P-A1', 'H-A/P-A2', 'H-B/P-B1'],
+  );
+  assert.match(context.page.data.scanMessage, /命中 3 个候选托盘/);
+  assert.equal(context.page.data.bucketRows.length, 0);
+
+  const chosen = context.page.data.ocrCandidates.find((candidate) => (
+    candidate.ship_no === 'H-A' && candidate.pallet_no === 'P-A2'
+  ));
+  context.page.onCandidateTap(eventFor({ key: chosen.key }));
+  const scope = context.page.data.selectedScope;
+  assert.equal(scope.entry_mode, 'DRAWING');
+  assert.equal(scope.target_kind, 'PALLET');
+  assert.equal(scope.ship_no, 'H-A');
+  assert.equal(scope.selection_key, 'D-A');
+  assert.deepEqual(scope.pallet_nos, ['P-A1', 'P-A2']);
+  assert.equal(context.page.data.bucketRows.length, 7);
+  assert.equal(context.page.data.editableBucketCount, 5);
+  assert.equal(context.page.data.unregisteredTotalText, '15');
+  const editable = editableRows(context);
+  assert.equal(editable.some((row) => row.pallet_no === 'P-B1'), false);
+  assert.equal(editable.some((row) => row.material_spec === '规格丙'), true, 'whole candidate pallet includes other-drawing spec');
+  assert.equal(context.page.data.reportedQuantity, '14');
+  assert.equal(selectedRows(context).length, 0, 'N differs from all editable listed total: no automatic allocation');
+  assert.equal(context.page.data.bucketRows.some((row) => row.registered && row.selected), false);
+});
+
+test('drawing with no candidate pallet opens a single DRAWING target; multiple DRAWING targets are offered as candidates', async () => {
+  const state = makeInitialState();
+  const handler = makeBackend(state);
+  const solo = await openFromPhoto(handler, state, { drawing_no: 'D-SOLO', label_quantity: '4' });
+  assert.equal(solo.page.data.selectedScope.entry_mode, 'DRAWING');
+  assert.equal(solo.page.data.selectedScope.target_kind, 'DRAWING');
+  assert.equal(solo.page.data.selectedScope.selection_key, 'D-SOLO');
+  assert.equal(solo.page.data.bucketRows.length, 1);
+  assert.equal(selectedRows(solo)[0].selected, true);
+  assert.equal(selectedRows(solo)[0].actualQuantity, '4');
+
+  const state2 = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state2), state2, { drawing_no: 'D-NOPAL', label_quantity: '4' });
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.candidateKind, 'DRAWING_TARGET');
+  assert.equal(context.page.data.ocrCandidates.length, 2);
+  assert.ok(context.page.data.ocrCandidates.every((target) => target.target_kind === 'DRAWING'));
+  const hA = context.page.data.ocrCandidates.find((target) => target.ship_no === 'H-A');
+  context.page.onCandidateTap(eventFor({ key: hA.key }));
+  assert.equal(context.page.data.selectedScope.target_kind, 'DRAWING');
+  assert.equal(context.page.data.selectedScope.ship_no, 'H-A');
+  assert.equal(context.page.data.bucketRows.length, 1);
+});
+
+test('manual input accepts pallet or drawing with exact rules, lists multiple candidates, and never guesses by item name or shows the whole pallet catalogue', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  const enter = (value) => {
+    context.page.onManualLookupInput(eventFor({}, { value }));
+    context.page.onManualLookupConfirm();
+  };
+  enter(' P-A1 ');
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.selectedScope.entry_mode, 'PALLET');
+  context.page.onCancelSelection();
+
+  enter('D-A');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.candidateKind, 'PALLET_BY_DRAWING');
+  assert.equal(context.page.data.ocrCandidates.length, 3);
+  assert.equal(context.page.data.bucketRows.length, 0);
+  context.page.onCancelSelection();
+
+  enter('D-SOLO');
+  assert.equal(context.page.data.selectedScope.target_kind, 'DRAWING');
+  assert.equal(context.page.data.selectedScope.selection_key, 'D-SOLO');
+  context.page.onCancelSelection();
+
+  enter('P-COMMON');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.ocrCandidates.length, 2);
+  assert.deepEqual(context.page.data.ocrCandidates.map((t) => t.ship_no).sort(), ['H-A', 'H-B']);
+  context.page.onCancelSelection();
+
+  enter('D-A');
+  context.page.onCancelSelection();
+  enter('p-a1');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.match(context.page.data.manualLookupError, /未找到托盘号或图号/);
+  enter('无图号法兰');
+  assert.equal(context.page.data.selectedScope, null);
   assert.equal(context.page.data.ocrCandidates.length, 0);
-  assert.match(context.page.data.registrationSuccess, /已实时计入在库/);
-  assert.equal(context.page.data.countSession.drawing_registered, 2);
-  assert.equal(context.page.data.groups.find((group) => group.drawing_no === 'DWG-B2').registered, true);
-  const updatedNote = context.page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-OPEN');
-  assert.equal(updatedNote.drawing_registered, 2);
-  const photos = [...state.photos.values()];
-  assert.equal(photos.every((photo) => Boolean(photo.record_id)), true);
-  assert.equal(photos.length, 2);
+  assert.match(context.page.data.manualLookupError, /未找到托盘号或图号/);
+  context.page.onCancelSelection();
+  assert.equal(context.page.data.bucketRows.length, 0);
+  assert.equal(context.page.data.ocrCandidates.length, 0);
 });
 
-test('MANUAL submit uses item_name only, accepts zero, keeps a selected editable group during photo upload and shows readonly afterwards', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  const manual = context.page.data.manualGroups.find((group) => group.item_name === '无图号法兰');
-  context.page.onManualGroupTap(eventFor({ key: manual.key }));
-  assert.equal(context.page.data.selectedGroup.group_kind, 'MANUAL');
-  context.page.onFormQuantityInput(eventFor({}, { value: '0' }));
-  context.page.onFormLocationInput(eventFor({}, { value: ' MAN-01 ' }));
-  await context.page.submitRegistration();
-  assert.equal(context.page.data.photoError, '请至少上传一张本组整张吊牌照片');
-  assert.equal(context.calls.some(isRegistrationCall), false);
+test('same pallet number on two ships yields explicit candidates for OCR; choosing H-B opens only that PALLET target', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-COMMON', drawing_no: 'D-NOPE', label_quantity: '1',
+  });
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.candidateKind, 'PALLET_DIRECT');
+  assert.equal(context.page.data.ocrCandidates.length, 2);
+  assert.deepEqual(context.page.data.ocrCandidates.map((t) => t.ship_no).sort(), ['H-A', 'H-B']);
+  const hB = context.page.data.ocrCandidates.find((target) => target.ship_no === 'H-B');
+  context.page.onCandidateTap(eventFor({ key: hB.key }));
+  assert.equal(context.page.data.selectedScope.entry_mode, 'PALLET');
+  assert.equal(context.page.data.selectedScope.target_kind, 'PALLET');
+  assert.equal(context.page.data.selectedScope.ship_no, 'H-B');
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-COMMON');
+  assert.equal(context.page.data.bucketRows.length, 1);
+  assert.equal(context.page.data.bucketRows[0].material_spec, '统配乙');
+  assert.equal(context.page.data.bucketRows[0].selected, false);
+});
 
-  await takePhoto(context, '/tmp/manual-label.jpg');
-  assert.equal(context.page.data.selectedGroup.group_kind, 'MANUAL');
-  assert.equal(context.page.data.selectedGroup.item_name_text, '无图号法兰');
-  assert.equal(context.page.data.formQuantity, '0');
-  assert.equal(context.page.data.draftPhotos.length, 1);
-  const photoId = context.page.data.draftPhotos[0].photo_id;
+test('MANUAL area contains only MANUAL targets, opens item-name buckets with null spec label, and submits MANUAL entry', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  assert.ok(context.page.data.manualTargets.length > 0);
+  assert.ok(context.page.data.manualTargets.every((target) => target.target_kind === 'MANUAL'));
+  assert.equal(context.page.data.manualTargets.some((target) => target.pallet_no || target.drawing_no), false);
+  const manual = context.page.data.manualTargets.find((target) => target.item_name === '无图号法兰');
+  context.page.onManualTargetTap(eventFor({ key: manual.key }));
+  assert.equal(context.page.data.selectedScope.entry_mode, 'MANUAL');
+  assert.equal(context.page.data.selectedScope.target_kind, 'MANUAL');
+  assert.equal(context.page.data.selectedScope.selection_key, '无图号法兰');
+  assert.equal(context.page.data.bucketRows.length, 2);
+  assert.equal(context.page.data.bucketRows.some((row) => row.material_spec_text === '未填规格'), true);
+  assert.equal(context.page.data.bucketRows.some((row) => row.material_spec === null), true);
+  assert.equal(context.page.data.reportedQuantity, '', 'no prefill means no automatic full selection');
+
+  await takePhoto(context, { label_quantity: '' }, { filePath: '/tmp/manual.jpg' });
+  const nullRow = rowBySpec(context, null);
+  toggleBucket(context, nullRow.key);
+  setBucketQuantity(context, nullRow.key, '0');
+  setBucketLocation(context, nullRow.key, ' M-01 ');
+  setReported(context, '0');
+  const row = rowBySpec(context, null);
+  assert.equal(row.selected, true);
+  assert.equal(row.actualQuantity, '0');
   await context.page.submitRegistration();
-  const regCall = context.calls.find(isRegistrationCall);
-  assert.deepEqual(regCall.data, {
-    group_kind: 'MANUAL',
-    ship_no: 'H-OPEN',
+  const post = registrationPosts(context).at(-1);
+  assert.deepEqual(post.data, {
+    entry_mode: 'MANUAL',
+    ship_no: 'H-A',
     item_name: '无图号法兰',
-    actual_quantity: '0',
-    actual_storage_location: 'MAN-01',
-    label_photo_ids: [photoId],
+    reported_quantity: '0',
+    allocations: [{
+      target_kind: 'MANUAL',
+      material_spec: null,
+      actual_quantity: '0',
+      actual_storage_location: 'M-01',
+    }],
+    label_photo_ids: ['10000000-0000-4000-8000-000000000001'],
   });
-  assert.equal(Object.hasOwn(regCall.data, 'drawing_no'), false);
-  assert.equal(context.page.data.selectedGroup, null);
+  assert.equal(context.page.data.selectedScope, null);
   assert.equal(context.page.data.draftPhotos.length, 0);
-  assert.equal(context.page.data.registrationSuccess, '登记成功。本次实收已实时计入在库。');
-  const registeredManual = context.page.data.manualGroups.find((group) => group.item_name === '无图号法兰');
-  assert.equal(registeredManual.registered, true);
-  assert.equal(registeredManual.registration.actual_quantity_text, '0');
-  assert.equal(registeredManual.registration.actual_storage_location_text, 'MAN-01');
-  const registeredDrawing = context.page.data.groups.find((group) => group.drawing_no === 'DWG-C3');
-  context.page.onManualGroupTap(eventFor({ key: registeredDrawing.key }));
-  assert.equal(context.page.data.selectedGroup, null);
-  context.page.onManualGroupTap(eventFor({ key: registeredManual.key }));
-  assert.equal(context.page.data.selectedGroup.registered, true);
-  assert.equal(context.page.data.selectedGroup.registration.photo_count, 1);
-  assert.equal(context.page.data.selectedGroup.registration.actual_quantity_text, '0');
-  const before = context.calls.filter(isRegistrationCall).length;
-  await context.page.submitRegistration();
-  assert.equal(context.calls.filter(isRegistrationCall).length, before);
+  assert.equal(context.page.data.registrationSuccess.includes('登记成功'), true);
 });
 
-test('422 validation failure keeps the selected draft and every uploaded photo without resync', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  state.uploadOutcomes.push({
-    recognition: { status: 'OK', fields: { drawing_no: 'DWG-B2', label_quantity: '5' } },
+test('N equal to all editable listed total auto-selects and pre-fills; changing N before manual edits does not auto-split; manual edits survive N changes until explicit full reset', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
   });
-  await takePhoto(context, '/tmp/b2-keep-2.jpg');
-  const ids = context.page.data.draftPhotos.map((photo) => photo.photo_id);
-  fillDraft(context, { quantity: '2.5', location: ' A-02 ' });
+  assert.equal(selectedRows(context).length, 3);
+  assert.deepEqual(
+    selectedRows(context).map((row) => `${row.material_spec === null ? '<null>' : row.material_spec}:${row.actualQuantity}`).sort(),
+    ['<null>:1', '规格乙:3', '规格甲:2'].sort(),
+  );
+  assert.equal(context.page.data.fullResetAvailable, true);
+
+  setReported(context, '5');
+  assert.equal(context.page.data.allocationTouched, false);
+  assert.equal(selectedRows(context).length, 0, 'N differs: no proportional/order-based auto allocation');
+  assert.equal(context.page.data.fullResetAvailable, false);
+  setReported(context, '6');
+  assert.equal(selectedRows(context).length, 3, 'default full returns when N equals listed total before manual edits');
+  setReported(context, '5');
+  assert.equal(selectedRows(context).length, 0);
+
+  const first = rowBySpec(context, '规格甲');
+  toggleBucket(context, first.key);
+  assert.equal(context.page.data.allocationTouched, true);
+  setBucketQuantity(context, first.key, '5');
+  setBucketLocation(context, first.key, ' A-01 ');
+  setReported(context, '4');
+  assert.equal(rowBySpec(context, '规格甲').selected, true);
+  assert.equal(rowBySpec(context, '规格甲').actualQuantity, '5');
+  assert.equal(rowBySpec(context, '规格甲').actualLocation, ' A-01 ');
+  assert.equal(selectedRows(context).length, 1, 'manual allocation is not overwritten');
+  setReported(context, '6');
+  assert.equal(selectedRows(context).length, 1, 'returning to full N does not silently overwrite manual allocation');
+  assert.equal(rowBySpec(context, '规格甲').actualQuantity, '5');
+  assert.equal(context.page.data.fullResetAvailable, true);
+  context.page.onResetFullAllocation();
+  assert.equal(selectedRows(context).length, 3);
+  assert.equal(rowBySpec(context, '规格甲').actualQuantity, '2');
+  assert.equal(rowBySpec(context, '规格乙').actualQuantity, '3');
+  assert.equal(rowBySpec(context, null).actualQuantity, '1');
+  assert.equal(rowBySpec(context, '规格甲').actualLocation, ' A-01 ', 'reset fills listed quantities only, preserves location');
+  assert.equal(context.page.data.allocationTouched, false);
+  assert.equal(registrationPosts(context).length, 0, 'reset never submits');
+});
+
+test('explicit zero is allowed for a manually selected bucket and stays selected when N changes', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, { pallet_no: 'P-A1' });
+  assert.equal(context.page.data.reportedQuantity, '');
+  const row = rowBySpec(context, '规格乙');
+  toggleBucket(context, row.key);
+  setBucketQuantity(context, row.key, '0');
+  setBucketLocation(context, row.key, 'B-02');
+  setReported(context, '0');
+  assert.equal(rowBySpec(context, '规格乙').selected, true);
+  assert.equal(rowBySpec(context, '规格乙').actualQuantity, '0');
+  assert.equal(context.page.data.reportedQuantity, '0');
+  await takePhoto(context, {});
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 1);
+  const allocation = registrationPosts(context)[0].data.allocations[0];
+  assert.equal(allocation.material_spec, '规格乙');
+  assert.equal(allocation.actual_quantity, '0');
+  assert.equal(allocation.actual_storage_location, 'B-02');
+});
+
+test('page validation blocks missing/invalid N, missing bucket quantity/location, decimal/lower/upper violations, sum mismatch and missing photo without any POST', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  const row = rowBySpec(context, '规格甲');
+  // Delete one location to trigger per-bucket error; other selected buckets are also missing.
+  const withoutPhoto = context.page.data.draftPhotos;
+  context.page.data.draftPhotos = [];
+  context.page.setData({ draftPhotos: [] });
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 0);
+  assert.ok(context.page.data.photoError);
+  assert.ok(rowBySpec(context, '规格甲').locationError, 'missing location attached to row');
+  assert.ok(context.page.data.formError);
+
+  context.page.setData({ draftPhotos: withoutPhoto });
+  fillSelectedLocations(context);
+  setReported(context, '0');
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 0);
+  assert.match(context.page.data.reportedQuantityError, /合计必须等于/);
+
+  for (const bad of ['-1', '1.23456', '100000000000000', 'abc']) {
+    setReported(context, '6');
+    // Manual edits make the selected rows stable while we exercise the per-bucket numeric check.
+    setBucketQuantity(context, rowBySpec(context, '规格甲').key, bad);
+    await context.page.submitRegistration();
+    assert.equal(registrationPosts(context).length, 0, bad);
+    assert.ok(rowBySpec(context, '规格甲').quantityError, bad);
+  }
+  setReported(context, '6');
+  setBucketQuantity(context, row.key, '2');
+  setBucketLocation(context, row.key, '');
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 0);
+  assert.match(rowBySpec(context, '规格甲').locationError, /实际库位/);
+});
+
+test('PALLET submit sends all photos and cross-spec/same-pallet allocations, then clears draft, refreshes counts and shows the new event read-only', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  await takePhoto(context, { label_quantity: '' }, { filePath: '/tmp/second-label.jpg' });
+  assert.equal(context.page.data.draftPhotos.length, 2);
+  for (const row of selectedRows(context)) {
+    setBucketLocation(context, row.key, ` ${row.material_spec || '无规格'}-库位 `);
+  }
+  const photoIds = context.page.data.draftPhotos.map((photo) => photo.photo_id);
+  await context.page.submitRegistration();
+  const posts = registrationPosts(context);
+  assert.equal(posts.length, 1);
+  const payload = posts[0].data;
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'allocations', 'entry_mode', 'label_photo_ids', 'pallet_no', 'reported_quantity', 'ship_no',
+  ]);
+  assert.equal(payload.entry_mode, 'PALLET');
+  assert.equal(payload.pallet_no, 'P-A1');
+  assert.equal(payload.ship_no, 'H-A');
+  assert.equal(payload.reported_quantity, '6');
+  assert.deepEqual(payload.label_photo_ids, photoIds);
+  assert.equal(payload.allocations.length, 3);
+  assert.ok(payload.allocations.every((a) => a.target_kind === 'PALLET'));
+  assert.equal(payload.allocations.some((a) => Object.hasOwn(a, 'pallet_no')), false);
+  assert.deepEqual(payload.allocations.map((a) => a.material_spec).sort(), ['规格乙', '规格甲', null].sort());
+  assert.equal(payload.allocations.reduce((sum, a) => sum + Number(a.actual_quantity), 0), 6);
+  assert.ok(payload.allocations.every((a) => a.actual_storage_location.endsWith('-库位')));
+
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.bucketRows.length, 0);
+  assert.equal(context.page.data.draftPhotos.length, 0);
+  assert.equal(context.page.data.registrations.length, 3);
+  const event = context.page.data.registrations.at(-1);
+  assert.equal(event.entry_mode, 'PALLET');
+  assert.equal(event.selection_text, '托盘号 P-A1');
+  assert.equal(event.reported_quantity_text, '6');
+  assert.equal(event.allocations.length, 3);
+  assert.equal(event.label_photos.length, 2);
+  assert.equal(event.recorded_by_text, 'tester');
+  assert.equal(context.page.data.countSession.bucket_registered, 6);
+  assert.equal(context.page.data.countSession.bucket_unregistered, 12);
+  const updatedNote = context.page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-OPEN');
+  assert.equal(updatedNote.bucket_registered, 6);
+  const pallet = context.page.data.targets.find((target) => target.pallet_no === 'P-A1' && target.ship_no === 'H-A');
+  assert.equal(pallet.bucket_unregistered, 0);
+  assert.equal(pallet.buckets.filter((bucket) => bucket.registered).length, 4);
+});
+
+test('DRAWING candidate submission spans multiple pallets and specs, each PALLET allocation carries its real pallet_no', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    drawing_no: 'D-A', label_quantity: '14',
+  });
+  // OCR only offers candidates. Choose either H-A pallet to open the same H-A candidate set (5 editable buckets, total 15).
+  const hA = context.page.data.ocrCandidates.find((candidate) => candidate.ship_no === 'H-A');
+  context.page.onCandidateTap(eventFor({ key: hA.key }));
+  assert.equal(selectedRows(context).length, 0);
+  // Set N to the all-unregistered candidate bucket total (15), including P-A1's other specs.
+  setReported(context, '15');
+  assert.equal(selectedRows(context).length, 5);
+  for (const row of selectedRows(context)) {
+    setBucketLocation(context, row.key, `${row.pallet_no}-${row.material_spec || '无规格'}-LOC`);
+  }
+  await context.page.submitRegistration();
+  const payload = registrationPosts(context)[0].data;
+  assert.equal(payload.entry_mode, 'DRAWING');
+  assert.equal(payload.drawing_no, 'D-A');
+  assert.equal(Object.hasOwn(payload, 'pallet_no'), false);
+  assert.equal(payload.reported_quantity, '15');
+  assert.equal(payload.allocations.length, 5);
+  assert.ok(payload.allocations.every((allocation) => allocation.target_kind === 'PALLET'));
+  assert.deepEqual(
+    Array.from(new Set(payload.allocations.map((allocation) => allocation.pallet_no))).sort(),
+    ['P-A1', 'P-A2'],
+  );
+  for (const allocation of payload.allocations) {
+    assert.ok(allocation.pallet_no, 'DRAWING candidate allocations carry real pallet_no');
+    assert.equal(allocation.actual_storage_location.includes(allocation.pallet_no), true);
+  }
+  assert.deepEqual(
+    payload.allocations.map((allocation) => `${allocation.pallet_no}:${allocation.material_spec}`).sort(),
+    [
+      'P-A1:规格乙', 'P-A1:规格甲', 'P-A1:null', 'P-A2:规格丙', 'P-A2:规格甲',
+    ].sort(),
+  );
+  const event = context.page.data.registrations.at(-1);
+  assert.equal(event.entry_mode, 'DRAWING');
+  assert.equal(event.selection_text, '图号 D-A');
+  assert.equal(event.allocations.length, 5);
+  assert.deepEqual(
+    Array.from(new Set(event.allocations.map((a) => a.object_text))).sort(),
+    ['托盘 P-A1', '托盘 P-A2'],
+  );
+  assert.equal(event.recorded_at_text, '12-27 14:00');
+});
+
+test('422 validation keeps selected buckets, quantities, locations and photos; the next retry succeeds once', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  fillSelectedLocations(context);
+  const beforeScope = context.page.data.selectedScope.key;
+  const beforeRows = clone(context.page.data.bucketRows);
   state.registrationOutcomes.push(requestError(
     422,
     'prewarehouse_drawing_count_registration_invalid',
-    'invalid',
-    { diagnostics: [{ code: 'INVALID_ACTUAL_STORAGE_LOCATION' }] },
+    '校验失败',
+    { diagnostics: [{ code: 'REPORTED_QUANTITY_MISMATCH' }] },
   ));
-  const sessionGetsBefore = context.calls.filter(isSessionGet).length;
   await context.page.submitRegistration();
-  assert.match(context.page.data.submitError, /实际库位不能为空/);
-  assert.equal(context.page.data.submitting, false);
+  assert.equal(context.page.data.selectedScope.key, beforeScope);
+  assert.deepEqual(context.page.data.bucketRows, beforeRows);
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  assert.match(context.page.data.submitError, /各桶实收数量合计必须等于本次实收总数 N/);
   assert.equal(context.page.data.sessionStale, false);
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(context.page.data.formQuantity, '2.5');
-  assert.equal(context.page.data.formLocation, ' A-02 ');
-  assert.deepEqual(context.page.data.draftPhotos.map((photo) => photo.photo_id), ids);
-  assert.equal(context.calls.filter(isSessionGet).length, sessionGetsBefore);
+  assert.equal(context.page.data.submitting, false);
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 2);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.registrationSuccess.includes('登记成功'), true);
 });
 
-test('network failure on registration preserves input and photos, then retry succeeds once', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  const ids = context.page.data.draftPhotos.map((photo) => photo.photo_id);
-  fillDraft(context, { quantity: '6', location: ' A-03 ' });
+test('network failure keeps the draft and photos for retry, and a locked duplicate submit sends only one POST', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  fillSelectedLocations(context);
+  const beforeRows = clone(context.page.data.bucketRows);
   state.registrationOutcomes.push(networkError());
   await context.page.submitRegistration();
-  assert.equal(context.page.data.submitError, '网络连接失败，请检查网络后重试');
+  assert.equal(context.page.data.selectedScope.key?.includes('PALLET'), true);
+  assert.deepEqual(context.page.data.bucketRows, beforeRows);
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  assert.match(context.page.data.submitError, /网络连接失败/);
+  assert.equal(context.page.data.sessionStale, false);
+
+  const gate = deferred();
+  let gated = 0;
+  const original = context.page.data;
+  context.setHandler(async (options) => {
+    if (isRegistrationCall(options)) {
+      gated += 1;
+      await gate.promise;
+    }
+    return context.handler(options);
+  });
+  const first = context.page.submitRegistration();
+  await tick();
+  assert.equal(context.page.data.submitting, true);
+  const duplicate = context.page.submitRegistration();
+  await tick();
+  assert.equal(gated, 1);
+  gate.resolve();
+  await Promise.all([first, duplicate]);
   assert.equal(context.page.data.submitting, false);
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-  assert.equal(context.page.data.formQuantity, '6');
-  assert.equal(context.page.data.formLocation, ' A-03 ');
-  assert.deepEqual(context.page.data.draftPhotos.map((photo) => photo.photo_id), ids);
-  assert.equal(context.page.data.sessionStale, false);
-  await context.page.submitRegistration();
-  assert.equal(context.page.data.submitError, '');
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.equal(context.page.data.countSession.drawing_registered, 2);
-  assert.equal(context.page.data.registrationSuccess, '登记成功。本次实收已实时计入在库。');
-  assert.equal(context.calls.filter(isRegistrationCall).length, 2);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.registrationSuccess.includes('登记成功'), true);
+  assert.ok(original.bucketRows.length > 0);
 });
 
-test('409 already registered resyncs to readonly registration and blocks blind resubmit', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  fillDraft(context, { quantity: '6', location: 'A-04' });
-  registerGroupDirect(state, OPEN_ID, (group) => (
-    group.group_kind === 'DRAWING' && group.drawing_no === 'DWG-B2'
-  ), { actual_quantity: '4.2500', actual_storage_location: 'C-04' });
+test('409 already-registered re-fetches the session, drops the newly registered bucket from editable draft, and blocks blind resubmit', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  fillSelectedLocations(context);
+  // Another operator registers one selected bucket after this page loaded.
+  context.handler.registerDirect(OPEN_ID, {
+    entry_mode: 'PALLET',
+    ship_no: 'H-A',
+    pallet_no: 'P-A1',
+    reported_quantity: '2',
+    allocations: [{
+      target_kind: 'PALLET', material_spec: '规格甲', actual_quantity: '2', actual_storage_location: '别处',
+    }],
+    label_photo_ids: [],
+  });
   await context.page.submitRegistration();
+  const sessionGets = context.calls.filter(isSessionGet).length;
+  assert.equal(sessionGets, 2, 'open + conflict resync');
   assert.equal(context.page.data.sessionStale, false);
-  assert.equal(context.page.data.selectedGroup.registered, true);
-  assert.equal(context.page.data.selectedGroup.registration.actual_quantity_text, '4.25');
-  assert.equal(context.page.data.selectedGroup.registration.actual_storage_location_text, 'C-04');
-  assert.equal(context.page.data.formQuantity, '');
-  assert.equal(context.page.data.formLocation, '');
-  assert.deepEqual(context.page.data.draftPhotos, []);
-  assert.equal(context.page.data.submitError, '');
-  assert.equal(context.calls.filter(isRegistrationCall).length, 1);
-  const gets = context.calls.filter(isSessionGet).length;
-  await context.page.submitRegistration();
-  await context.page.submitRegistration();
-  assert.equal(context.calls.filter(isRegistrationCall).length, 1);
-  assert.equal(context.calls.filter(isSessionGet).length, gets);
-  assert.equal(context.page.data.selectedGroup.registered, true);
-});
-
-test('409 session closed with failed resync keeps stale draft blocked, then explicit reload turns it readonly', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  const ids = context.page.data.draftPhotos.map((photo) => photo.photo_id);
-  fillDraft(context, { quantity: '5', location: 'A-05' });
-  closeDirect(state, OPEN_ID);
-  state.failNextSessionGet = networkError();
-  await context.page.submitRegistration();
   assert.equal(context.page.data.submitting, false);
-  assert.equal(context.page.data.sessionStale, true);
-  assert.equal(context.page.data.sessionError, '网络连接失败，请检查网络后重试');
-  assert.equal(context.page.data.selectedGroup.registered, false);
-  assert.equal(context.page.data.formQuantity, '5');
-  assert.equal(context.page.data.formLocation, 'A-05');
-  assert.deepEqual(context.page.data.draftPhotos.map((photo) => photo.photo_id), ids);
-  assert.match(context.page.data.submitError, /清点完毕/);
-  const regCalls = context.calls.filter(isRegistrationCall).length;
+  assert.match(context.page.data.submitError, /已登记，不能重复登记或修改/);
+  assert.equal(rowBySpec(context, '规格甲').registered, true);
+  assert.equal(rowBySpec(context, '规格甲').selected, false);
+  assert.equal(rowBySpec(context, '规格甲').actualQuantity, '');
+  assert.equal(rowBySpec(context, '规格乙').selected, true);
+  assert.equal(rowBySpec(context, '规格乙').actualQuantity, '3');
+  assert.equal(rowBySpec(context, '规格乙').actualLocation, ' A-01 ');
+  assert.equal(context.page.data.reportedQuantity, '6');
+  assert.equal(registrationPosts(context).length, 1, 'only the conflicted POST; no blind resubmit');
+  // Revise N to the remaining listed total; only the two remaining buckets are sent.
+  setReported(context, '4');
+  assert.equal(selectedRows(context).length, 2);
+  assert.equal(selectedRows(context).some((row) => row.material_spec === '规格甲'), false);
+  for (const row of selectedRows(context)) setBucketLocation(context, row.key, 'A-02');
   await context.page.submitRegistration();
-  await context.page.onTakeLabelPhoto();
-  await context.page.onCloseSession();
-  assert.equal(context.calls.filter(isRegistrationCall).length, regCalls);
-  assert.equal(context.uploads.length, 1);
-  assert.equal(context.modalCalls.length, 0);
-
-  await context.page.onRetrySession();
-  assert.equal(context.page.data.sessionStale, false);
-  assert.equal(context.page.data.sessionError, '');
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.selectedGroup.registered, false);
-  assert.equal(context.page.data.formQuantity, '');
-  assert.equal(context.page.data.formLocation, '');
-  assert.deepEqual(context.page.data.draftPhotos, []);
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
+  assert.equal(registrationPosts(context).length, 2);
+  const retry = registrationPosts(context).at(-1).data;
+  assert.equal(retry.reported_quantity, '4');
+  assert.deepEqual(retry.allocations.map((a) => a.material_spec).sort(), ['规格乙', null].sort());
+  assert.equal(retry.allocations.some((a) => a.material_spec === '规格甲'), false);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.registrations.length, 4);
 });
 
-test('409 session closed with successful resync returns readonly immediately and disables further operations', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  fillDraft(context, { quantity: '5', location: 'A-06' });
-  closeDirect(state, OPEN_ID);
+test('409 closed resync turns the workbench fully readonly; failed resync keeps stale draft blocked until explicit reload succeeds', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  fillSelectedLocations(context);
+  const item = state.sessions.get(OPEN_ID);
+  item.session.status = 'CLOSED';
+  syncItem(state, item);
   await context.page.submitRegistration();
+  assert.equal(context.page.data.countSession.status, 'CLOSED');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.bucketRows.length, 0);
+  assert.equal(context.page.data.draftPhotos.length, 0);
   assert.equal(context.page.data.sessionStale, false);
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.countSession.closed_by_text, 'closer-a');
-  assert.equal(context.page.data.selectedGroup.registered, false);
-  assert.equal(context.page.data.formQuantity, '');
-  assert.equal(context.page.data.formLocation, '');
-  assert.deepEqual(context.page.data.draftPhotos, []);
-  assert.equal(context.page.data.submitError, '');
-  const before = context.calls.filter(isRegistrationCall).length;
+  const before = context.calls.length;
   await context.page.submitRegistration();
-  await context.page.onCloseSession();
-  assert.equal(context.calls.filter(isRegistrationCall).length, before);
-  assert.equal(context.modalCalls.length, 0);
+  assert.equal(context.calls.length, before);
+
+  const state2 = makeInitialState();
+  const second = await openFromPhoto(makeBackend(state2), state2, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  fillSelectedLocations(second);
+  const item2 = state2.sessions.get(OPEN_ID);
+  item2.session.status = 'CLOSED';
+  syncItem(state2, item2);
+  state2.failNextSessionGet = networkError();
+  await second.page.submitRegistration();
+  assert.equal(second.page.data.sessionStale, true);
+  assert.equal(second.page.data.countSession.status, 'OPEN');
+  assert.equal(selectedRows(second).length, 3, 'stale draft kept but blocked');
+  assert.match(second.page.data.submitError, /已标记清点完毕/);
+  setReported(second, '1');
+  await second.page.submitRegistration();
+  assert.equal(registrationPosts(second).length, 1, 'stale session blocks further POST');
+  await second.page.onRetrySession();
+  assert.equal(second.page.data.countSession.status, 'CLOSED');
+  assert.equal(second.page.data.sessionStale, false);
+  assert.equal(second.page.data.selectedScope, null);
 });
 
-// Refresh, close and race isolation.
-
-test('pull-down refresh preserves an editable draft, then reflects external registration and external close as readonly', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openEditableB2(context);
-  fillDraft(context, { quantity: '8', location: ' LOC-8 ' });
-  const ids = context.page.data.draftPhotos.map((photo) => photo.photo_id);
-  await context.page.onPullDownRefresh();
-  assert.equal(context.stopPullDownCount(), 1);
-  assert.equal(context.page.data.sessionRefreshing, false);
-  assert.equal(context.page.data.formQuantity, '8');
-  assert.equal(context.page.data.formLocation, ' LOC-8 ');
-  assert.deepEqual(context.page.data.draftPhotos.map((photo) => photo.photo_id), ids);
-  assert.equal(context.page.data.selectedGroup.drawing_no_text, 'DWG-B2');
-
-  registerGroupDirect(state, OPEN_ID, (group) => (
-    group.group_kind === 'DRAWING' && group.drawing_no === 'DWG-B2'
-  ), { actual_quantity: '8.0000', actual_storage_location: 'LOC-8' });
-  await context.page.onPullDownRefresh();
-  assert.equal(context.stopPullDownCount(), 2);
-  assert.equal(context.page.data.sessionStale, false);
-  assert.equal(context.page.data.selectedGroup.registered, true);
-  assert.equal(context.page.data.selectedGroup.registration.actual_quantity_text, '8');
-  assert.equal(context.page.data.formQuantity, '');
-  assert.deepEqual(context.page.data.draftPhotos, []);
-
-  context.page.onCancelSelection();
-  closeDirect(state, OPEN_ID);
-  await context.page.onPullDownRefresh();
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.equal(context.page.data.manualGroups.length, 3);
-});
-
-test('close confirmation carries live-in-stock and lock wording; cancel sends no POST, confirm closes readonly once', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  context.setModalResponder({ confirm: false, cancel: true });
+test('close confirmation uses bucket_unregistered, cancel does not POST, confirm closes once and already-closed is idempotent readonly', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  context.setModalResponder({ confirm: false });
   await context.page.onCloseSession();
   assert.equal(context.modalCalls.length, 1);
-  assert.equal(context.modalCalls[0].title, '标记清点完毕');
-  assert.match(context.modalCalls[0].content, /已登记数据已经实时在库/);
-  assert.match(context.modalCalls[0].content, /不能重开/);
-  assert.match(context.modalCalls[0].content, /齐套结算/);
-  assert.match(context.modalCalls[0].content, /未登记图号组 5 组/);
-  assert.match(context.modalCalls[0].content, /无图号物资 2 组/);
-  assert.equal(context.page.data.closePromptOpen, false);
+  assert.match(context.modalCalls[0].content, /未登记对象规格桶 15 个/);
+  assert.doesNotMatch(context.modalCalls[0].content, /图号组|无图号物资 \d+ 组/);
   assert.equal(context.calls.some(isCloseCall), false);
-  assert.equal(context.page.data.countSession.is_open, true);
+  assert.equal(context.page.data.countSession.status, 'OPEN');
 
   context.setModalResponder({ confirm: true });
   await context.page.onCloseSession();
   assert.equal(context.calls.filter(isCloseCall).length, 1);
-  assert.equal(context.page.data.closing, false);
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.countSession.closed_by_text, 'tester');
-  assert.notEqual(context.page.data.countSession.closed_at_text, '—');
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.deepEqual(context.page.data.draftPhotos, []);
-  assert.equal(context.page.data.ocrCandidates.length, 0);
-  const updated = context.page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-OPEN');
-  assert.equal(updated.status, 'CLOSED');
-  const closeRequests = context.calls.filter(isCloseCall).length;
+  assert.equal(context.page.data.countSession.status, 'CLOSED');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.bucketRows.length, 0);
+  assert.equal(context.page.data.registrations.length, 2);
+  assert.equal(context.page.data.countSession.bucket_unregistered, 15);
+
+  const before = context.calls.length;
   await context.page.onCloseSession();
-  assert.equal(context.calls.filter(isCloseCall).length, closeRequests);
+  assert.equal(context.calls.length, before, 'closed has no close entry');
 });
 
-test('already_closed close response is applied idempotently without reopening', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  closeDirect(state, OPEN_ID);
-  await context.page.onCloseSession();
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.countSession.closed_by_text, 'closer-a');
-  assert.equal(context.page.data.activeSessionId, OPEN_ID);
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.equal(context.page.data.submitError, '');
+test('pull-down refresh preserves an editable draft, then reflects an external registration as readonly; warehouse switch resets all state', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  const one = rowBySpec(context, '规格甲');
+  setBucketLocation(context, one.key, 'A-X');
+  await context.page.onPullDownRefresh();
+  assert.equal(rowBySpec(context, '规格甲').actualLocation, 'A-X');
+  assert.equal(rowBySpec(context, '规格甲').selected, true);
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  assert.equal(context.stopPullDownCount(), 1);
+
+  const external = state.sessions.get(OPEN_ID);
+  for (const bucket of external.targets.find((t) => t.target_kind === 'PALLET' && t.pallet_no === 'P-A1').buckets) {
+    if (!bucket.registered) {
+      bucket.registered = true;
+      bucket.receipt_id = `EXT-${bucket.material_spec}`;
+      bucket.registered_quantity = bucket.listed_quantity;
+    }
+  }
+  syncItem(state, external);
+  await context.page.onPullDownRefresh();
+  assert.equal(context.page.data.selectedScope.all_registered, true);
+  assert.equal(context.page.data.editableBucketCount, 0);
+  assert.equal(context.page.data.bucketRows.every((row) => row.registered), true);
+  assert.equal(context.page.data.draftPhotos.length, 0);
+  assert.equal(context.page.data.reportedQuantity, '');
+
+  context.setSession({
+    warehouseId: 22,
+    user: { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] },
+  });
+  state.notes.push({
+    ...clone(state.notes[0]),
+    warehouse_id: 22,
+    delivery_note_no: 'DN-W22',
+  });
+  await context.page.onShow();
+  assert.equal(context.page.data.warehouseId, '22');
+  assert.equal(context.page.data.activeSessionId, '');
+  assert.equal(context.page.data.targets.length, 0);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.draftPhotos.length, 0);
+  assert.equal(context.page.data.deliveryNotes.some((note) => note.delivery_note_no === 'DN-W22'), true);
+});
+
+test('late list/session/registration/upload results after warehouse change or unload cannot overwrite new data', async () => {
+  const state = makeInitialState();
+  const handler = makeBackend(state);
+  const gate = deferred();
+  const gatedHandler = async (options) => {
+    if (isRegistrationCall(options)) await gate.promise;
+    return handler(options);
+  };
+  gatedHandler.handleUpload = handler.handleUpload;
+  const context = setupPage(gatedHandler);
+  context.state = state;
+  context.handler = handler;
+  await context.page.onShow();
+  await openNote(context);
+  await takePhoto(context, { pallet_no: 'P-A1', label_quantity: '6' });
+  fillSelectedLocations(context);
+  const pendingSubmit = context.page.submitRegistration();
+  await tick();
+  assert.equal(context.page.data.submitting, true);
+  context.setSession({
+    warehouseId: 22,
+    user: { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] },
+  });
+  await context.page.onShow();
+  assert.equal(context.page.data.warehouseId, '22');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.activeSessionId, '');
+  gate.resolve();
+  await pendingSubmit;
+  assert.equal(context.page.data.warehouseId, '22');
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.countSession, null);
   assert.equal(context.page.data.registrationSuccess, '');
+
+  // A late session/list result after onUnload is ignored too.
+  const state2 = makeInitialState();
+  const handler2 = makeBackend(state2);
+  const listGate = deferred();
+  let gated = 0;
+  const context2 = setupPage(async (options) => {
+    if (isListGet(options) && !gated) {
+      gated += 1;
+      await listGate.promise;
+    }
+    return handler2(options);
+  });
+  context2.state = state2;
+  context2.handler = handler2;
+  const loadPromise = context2.page.onShow();
+  await tick();
+  context2.page.onUnload();
+  listGate.resolve();
+  await loadPromise;
+  assert.equal(context2.page.data.deliveryNotes.length, 0);
+  assert.equal(context2.page.data.listError, '');
+
+  // Late chooseMedia/upload after warehouse switch is ignored.
+  const state3 = makeInitialState();
+  const handler3 = makeBackend(state3);
+  const mediaGate = deferred();
+  const context3 = setupPage(handler3);
+  context3.state = state3;
+  context3.handler = handler3;
+  await context3.page.onShow();
+  await openNote(context3);
+  context3.setChooseMedia(async () => mediaGate.promise);
+  const photoPromise = context3.page.onTakeLabelPhoto();
+  await tick();
+  context3.setSession({
+    warehouseId: 22,
+    user: { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] },
+  });
+  await context3.page.onShow();
+  mediaGate.resolve({ tempFiles: [{ tempFilePath: '/tmp/late.jpg' }] });
+  await photoPromise;
+  assert.equal(context3.uploads.length, 0);
+  assert.equal(context3.page.data.uploading, false);
+  assert.equal(context3.page.data.draftPhotos.length, 0);
 });
 
-test('close network failure keeps OPEN and retry closes; close 409 resyncs after failed refresh stays stale', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-  state.closeOutcomes.push(networkError());
-  await context.page.onCloseSession();
-  assert.equal(context.page.data.closing, false);
-  assert.equal(context.page.data.closeError, '网络连接失败，请检查网络后重试');
-  assert.equal(context.page.data.countSession.is_open, true);
-  assert.equal(context.page.data.sessionStale, false);
+test('page source exposes object×spec workbench copy and no legacy group fields, scanCode or raw record_id', () => {
+  const root = path.join(__dirname, '..');
+  const page = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.js'), 'utf8');
+  const template = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.wxml'), 'utf8');
+  const helper = fs.readFileSync(path.join(root, 'utils/prewarehouse-count.js'), 'utf8');
+  const sources = `${page}\n${template}\n${helper}`;
+  for (const expected of [
+    'wx.chooseMedia',
+    'upload({',
+    '拍照识别吊牌（托盘号优先）',
+    '本次实收总数 N（必填，可填 0）',
+    '按满量重填（只填清单数，不提交）',
+    '已登记记录（只读）',
+    '标记清点完毕',
+  ]) {
+    assert.ok(`${page}\n${template}`.includes(expected), expected);
+  }
+  assert.ok(helper.includes('/shipyard/prewarehouse/drawing-counting'));
+  assert.ok(helper.includes('buildSelectionScope'));
+  assert.ok(page.includes('validateRegistrationForm'));
+  for (const retired of [
+    'wx.scanCode',
+    'group_kind',
+    'selectedGroup',
+    'drawing_registered',
+    'drawing_unregistered',
+    'manual_registered',
+    'manual_unregistered',
+    'record_id',
+    '/prewarehouse/counting',
+  ]) {
+    assert.equal(sources.includes(retired), false, retired);
+  }
+  assert.equal(template.includes('改数量'), false);
+  assert.equal(template.includes('撤销'), false);
+  assert.equal(template.includes('重开按钮'), false);
+});
 
-  state.registrationOutcomes.length = 0;
-  state.closeOutcomes.length = 0;
-  state.failNextSessionGet = networkError();
-  state.sessions.get(OPEN_ID).session.status = 'CLOSED';
-  // The page still believes the session is OPEN, so its confirm POST reaches
-  // the backend and receives a 409 if the backend reports the changed state.
-  const originalHandler = backend;
-  const conflictBackend = async (options) => {
-    if (isCloseCall(options)) {
+test('permission confirmation retries after missing allowed_pages and then loads the B163 workbench', async () => {
+  const state = makeInitialState();
+  const base = makeBackend(state);
+  let authState = 'missing';
+  const handler = async (options) => {
+    if (options.path === '/auth/me') {
+      if (authState === 'missing') return {};
+      if (authState === 'error') throw networkError();
+      return { allowed_pages: ['dashboard', 'inbound'] };
+    }
+    return base(options);
+  };
+  handler.handleUpload = base.handleUpload;
+  const context = setupPage(handler, {
+    session: { warehouseId: 11, user: { role: 'RECEIVER' } },
+  });
+  await context.onLoadResult;
+  assert.equal(context.page.data.canUse, false);
+  assert.equal(context.page.data.permissionRetryable, true);
+  assert.match(context.page.data.accessError, /未能确认当前账号的作业权限/);
+  assert.equal(context.calls.some(isListGet), false);
+
+  authState = 'error';
+  await context.page.onRetryPermission();
+  assert.equal(context.page.data.canUse, false);
+  assert.equal(context.page.data.permissionRetryable, true);
+  assert.match(context.page.data.accessError, /无法确认/);
+  assert.equal(context.calls.some(isListGet), false);
+
+  authState = 'ok';
+  await context.page.onRetryPermission();
+  assert.equal(context.page.data.canUse, true);
+  assert.equal(context.page.data.permissionRetryable, false);
+  assert.equal(context.calls.filter(isListGet).length, 1);
+  assert.equal(context.savedSessions.at(-1).user.allowed_pages.includes('inbound'), true);
+});
+
+test('list loading errors expose retry and a successful reload replaces them; empty list is distinct', async () => {
+  const state = makeInitialState();
+  const base = makeBackend(state);
+  let fail = true;
+  const handler = async (options) => {
+    if (isListGet(options) && fail) {
+      fail = false;
+      throw networkError();
+    }
+    return base(options);
+  };
+  handler.handleUpload = base.handleUpload;
+  const context = setupPage(handler);
+  context.state = state;
+  context.handler = handler;
+  await context.page.onShow();
+  assert.match(context.page.data.listError, /网络连接失败/);
+  assert.equal(context.page.data.listLoading, false);
+  assert.equal(context.page.data.deliveryNotes.length, 0);
+  await context.page.onRetryList();
+  assert.equal(context.page.data.listError, '');
+  assert.equal(context.page.data.deliveryNotes.length, 3);
+
+  const emptyState = makeInitialState();
+  emptyState.notes = [];
+  const empty = await loadList(makeBackend(emptyState));
+  assert.equal(empty.page.data.listError, '');
+  assert.equal(empty.page.data.listLoading, false);
+  assert.equal(empty.page.data.deliveryNotes.length, 0);
+  assert.equal(empty.page.data.listTotal, 0);
+});
+
+test('opening a NOT_STARTED note that became CLOSED returns 409, reloads the list and retry reads readonly detail', async () => {
+  const state = makeInitialState();
+  const base = makeBackend(state);
+  let intercept = true;
+  const handler = async (options) => {
+    if (intercept && methodOf(options) === 'POST'
+      && urlOf(options).pathname === SESSIONS_PATH) {
+      intercept = false;
+      const index = state.notes.findIndex((note) => note.delivery_note_no === 'DN-NEW');
+      const note = state.notes[index];
+      const closed = {
+        session: {
+          ...clone(note),
+          session_id: NEW_ID,
+          status: 'CLOSED',
+          closed_by: 'another-user',
+          closed_at: '2026-12-27T04:00:00Z',
+        },
+        targets: clone(state.noteTargets['DN-NEW']),
+        registrations: [],
+      };
+      state.sessions.set(NEW_ID, closed);
+      state.notes[index] = clone(closed.session);
       throw requestError(409, 'prewarehouse_drawing_count_session_closed', '已关闭');
     }
-    return originalHandler(options);
+    return base(options);
   };
-  conflictBackend.handleUpload = backend.handleUpload;
-  context.setHandler(conflictBackend);
-  await context.page.onCloseSession();
-  assert.equal(context.page.data.closing, false);
-  assert.equal(context.page.data.sessionStale, true);
-  assert.equal(context.page.data.sessionError, '网络连接失败，请检查网络后重试');
-  assert.equal(context.page.data.countSession.is_open, true);
-  await context.page.onCloseSession();
-  assert.equal(context.calls.filter(isCloseCall).length, 2);
-  await context.page.onRetrySession();
-  assert.equal(context.page.data.sessionStale, false);
-  assert.equal(context.page.data.countSession.is_closed, true);
-  assert.equal(context.page.data.selectedGroup, null);
-});
-
-test('late list and late session GET responses cannot overwrite a newly selected warehouse', async () => {
-  const warehouse11 = deferred();
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  let call11 = 0;
-  let call12 = 0;
-  const handler = async (options) => {
-    if (isListGet(options)) {
-      const warehouseId = Number(urlOf(options).searchParams.get('warehouse_id'));
-      if (warehouseId === 11) {
-        call11 += 1;
-        if (call11 === 1) return warehouse11.promise;
-      } else {
-        call12 += 1;
-        return {
-          warehouse_id: 12,
-          delivery_notes: [{
-            warehouse_id: 12,
-            delivery_note_no: 'DN-W12',
-            session_id: null,
-            status: 'NOT_STARTED',
-            ship_nos: ['H-W12'],
-            drawing_total: 0,
-            drawing_registered: 0,
-            drawing_unregistered: 0,
-            manual_total: 0,
-            manual_registered: 0,
-            manual_unregistered: 0,
-            line_total: 0,
-          }],
-          total: 1,
-        };
-      }
-    }
-    return backend(options);
-  };
-  const context = setupPage(handler);
-  const staleLoad = context.page.onShow();
-  assert.equal(context.page.data.listLoading, true);
-  context.setSession({ ...ACCESS, warehouseId: 12 });
-  await context.page.onShow();
-  assert.equal(context.page.data.warehouseId, '12');
-  assert.equal(context.page.data.deliveryNotes.length, 1);
-  assert.equal(context.page.data.deliveryNotes[0].delivery_note_no, 'DN-W12');
-  warehouse11.resolve({ warehouse_id: 11, delivery_notes: state.notes, total: 3 });
-  await staleLoad;
-  assert.equal(context.page.data.warehouseId, '12');
-  assert.equal(context.page.data.deliveryNotes.length, 1);
-  assert.equal(context.page.data.deliveryNotes[0].delivery_note_no, 'DN-W12');
-  assert.equal(call12, 1);
-
-  const context2 = await loadList(backend);
-  await openNote(context2, 'DN-OPEN');
-  const staleRefresh = deferred();
-  context2.setHandler((options) => {
-    if (isSessionGet(options)) return staleRefresh.promise;
-    return backend(options);
-  });
-  const pendingRefresh = context2.page.onPullDownRefresh();
-  assert.equal(context2.page.data.sessionRefreshing, true);
-  context2.setSession({ ...ACCESS, warehouseId: 12 });
-  await context2.page.onShow();
-  assert.equal(context2.page.data.warehouseId, '12');
-  assert.equal(context2.page.data.activeSessionId, '');
-  assert.equal(context2.page.data.groups.length, 0);
-  staleRefresh.resolve({ session: state.sessions.get(OPEN_ID).session, groups: state.sessions.get(OPEN_ID).groups });
-  await pendingRefresh;
-  assert.equal(context2.page.data.warehouseId, '12');
-  assert.equal(context2.page.data.activeSessionId, '');
-  assert.equal(context2.page.data.groups.length, 0);
-});
-
-test('late chooseMedia, upload/OCR and retry results after a warehouse change are ignored', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const context = await loadList(backend);
-  await openNote(context, 'DN-OPEN');
-
-  const chooseGate = deferred();
-  context.setChooseMedia(() => chooseGate.promise);
-  const pendingChoose = context.page.onTakeLabelPhoto();
-  assert.equal(context.page.data.uploading, true);
-  context.setSession({ ...ACCESS, warehouseId: 12 });
-  await context.page.onShow();
-  assert.equal(context.page.data.warehouseId, '12');
+  handler.handleUpload = base.handleUpload;
+  const context = await loadList(handler);
+  context.state = state;
+  context.handler = handler;
+  await openNote(context, 'DN-NEW');
+  assert.match(context.page.data.openError, /已标记清点完毕/);
+  assert.equal(context.page.data.openRetryNoteNo, 'DN-NEW');
   assert.equal(context.page.data.activeSessionId, '');
-  chooseGate.resolve({ tempFiles: [{ tempFilePath: '/tmp/late-choose.jpg' }] });
-  await pendingChoose;
+  const reloaded = context.page.data.deliveryNotes.find((note) => note.delivery_note_no === 'DN-NEW');
+  assert.equal(reloaded.status, 'CLOSED');
+  assert.equal(reloaded.session_id, NEW_ID);
+
+  await context.page.onRetryOpen();
+  assert.equal(context.page.data.countSession.status, 'CLOSED');
+  assert.equal(context.page.data.activeSessionId, NEW_ID);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.registrationSuccess, '');
+});
+
+test('upload failure keeps the pending file and prior draft, retry reuses the same path and appends one photo', async () => {
+  const state = makeInitialState();
+  const handler = makeBackend(state);
+  const context = await loadList(handler);
+  context.state = state;
+  context.handler = handler;
+  await openNote(context);
+  state.uploadOutcomes.push({ error: networkError() });
+  context.setChooseMedia(async () => ({ tempFiles: [{ tempFilePath: '/tmp/retry-label.jpg' }] }));
+  await context.page.onTakeLabelPhoto();
+  assert.equal(context.uploads.length, 1);
+  assert.equal(context.uploads[0].filePath, '/tmp/retry-label.jpg');
+  assert.match(context.page.data.uploadError, /照片上传失败|网络连接失败/);
+  assert.equal(context.page.data.pendingPhotoPath, '/tmp/retry-label.jpg');
+  assert.equal(context.page.data.uploading, false);
+  assert.equal(context.page.data.draftPhotos.length, 0);
+
+  state.uploadOutcomes.push({
+    recognition: recognitionFields({ pallet_no: 'P-A1', label_quantity: '6' }),
+  });
+  await context.page.onRetryUploadPhoto();
+  assert.equal(context.uploads.length, 2);
+  assert.equal(context.uploads[1].filePath, '/tmp/retry-label.jpg');
+  assert.equal(context.page.data.pendingPhotoPath, '');
+  assert.equal(context.page.data.uploadError, '');
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  assert.equal(context.page.data.draftPhotos[0].preview_path, '/tmp/retry-label.jpg');
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.selectedScope.entry_mode, 'PALLET');
+});
+
+test('unreadable OCR keeps the full photo, reports no match clearly and still allows manual exact lookup', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {}, { status: 'UNREADABLE' });
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  assert.match(context.page.data.draftPhotos[0].recognition_label, /未识别清楚/);
+  assert.equal(context.page.data.uploadError, '');
+  assert.match(context.page.data.scanMessage, /未识别到有效托盘号或图号/);
+  assert.equal(context.page.data.manualLookup, '');
+
+  context.page.onManualLookupInput(eventFor({}, { value: 'P-A1' }));
+  context.page.onManualLookupConfirm();
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.selectedScope.ship_no, 'H-A');
+  assert.equal(context.page.data.draftPhotos.length, 1, 'manual lookup after unreadable OCR keeps the photo');
+  assert.equal(context.page.data.reportedQuantity, '');
+});
+
+test('canceling chooseMedia clears uploading without an upload or error', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  context.setChooseMedia(async () => {
+    const error = new Error('chooseMedia:fail cancel');
+    error.errMsg = 'chooseMedia:fail cancel';
+    throw error;
+  });
+  await context.page.onTakeLabelPhoto();
   assert.equal(context.uploads.length, 0);
   assert.equal(context.page.data.uploading, false);
+  assert.equal(context.page.data.uploadError, '');
   assert.equal(context.page.data.draftPhotos.length, 0);
-  assert.equal(context.page.data.groups.length, 0);
-
-  state.uploadOutcomes.length = 0;
-  const uploadGate = deferred();
-  const originalUpload = backend.handleUpload;
-  let gated = false;
-  backend.handleUpload = async (options) => {
-    const result = await originalUpload(options);
-    if (!gated) {
-      gated = true;
-      await uploadGate.promise;
-    }
-    return result;
-  };
-  context.setSession(ACCESS);
-  await context.page.onShow();
-  await openNote(context, 'DN-OPEN');
-  context.setChooseMedia(async () => ({ tempFiles: [{ tempFilePath: '/tmp/late-upload.jpg' }] }));
-  const pendingUpload = context.page.onTakeLabelPhoto();
-  await tick();
-  await tick();
-  assert.equal(context.page.data.uploading, true);
-  context.setSession({ ...ACCESS, warehouseId: 13 });
-  await context.page.onShow();
-  assert.equal(context.page.data.warehouseId, '13');
-  assert.equal(context.page.data.activeSessionId, '');
-  uploadGate.resolve();
-  await pendingUpload;
-  assert.equal(context.page.data.warehouseId, '13');
-  assert.equal(context.page.data.activeSessionId, '');
-  assert.equal(context.page.data.draftPhotos.length, 0);
-  assert.equal(context.page.data.selectedGroup, null);
-  assert.equal(context.page.data.groups.length, 0);
-  assert.equal(context.page.data.uploading, false);
 });
 
-test('late registration and close responses cannot overwrite a newer warehouse list', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
+test('upload while an editable selection is open stays on that selection, appends photos, and only fills a blank N once', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  context.page.onManualLookupInput(eventFor({}, { value: 'P-A1' }));
+  context.page.onManualLookupConfirm();
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.reportedQuantity, '');
+  assert.equal(context.page.data.bucketRows.some((row) => row.selected), false);
 
-  const regGate = deferred();
-  let mutateResult;
-  let gateArmed = false;
-  const original = backend.handleUpload;
-  const handler = async (options) => {
-    if (isRegistrationCall(options) && !gateArmed) {
-      gateArmed = true;
-      mutateResult = backend(options);
-      await regGate.promise;
-      return mutateResult;
-    }
-    return backend(options);
-  };
-  handler.handleUpload = original;
-  const context = await loadList(handler);
-  await openEditableB2(context);
-  fillDraft(context, { quantity: '3', location: 'LOC-3' });
-  const pendingReg = context.page.submitRegistration();
-  await tick();
-  await tick();
-  assert.equal(gateArmed, true);
-  assert.equal(context.page.data.submitting, true);
-  context.setSession({ ...ACCESS, warehouseId: 12 });
-  await context.page.onShow();
-  assert.equal(context.page.data.warehouseId, '12');
-  assert.equal(context.page.data.activeSessionId, '');
-  regGate.resolve();
-  await pendingReg;
-  assert.equal(context.page.data.warehouseId, '12');
-  assert.equal(context.page.data.activeSessionId, '');
-  assert.equal(context.page.data.groups.length, 0);
-  assert.equal(context.page.data.draftPhotos.length, 0);
-  assert.equal(context.page.data.registrationSuccess, '');
+  await takePhoto(context, {
+    pallet_no: 'P-A2', drawing_no: 'D-A', label_quantity: '6',
+  }, { filePath: '/tmp/stay-1.jpg' });
+  assert.equal(context.page.data.selectedScope.entry_mode, 'PALLET');
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.reportedQuantity, '6');
+  assert.equal(selectedRows(context).length, 3);
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  assert.match(context.page.data.scanMessage, /照片已加入当前登记/);
+  const before = selectedRows(context).map((row) => [row.key, row.actualQuantity]);
 
-  const closeGate = deferred();
-  let closeArmed = false;
-  const closeState = makeDefaultState();
-  const closeBackend = makeBackend(closeState);
-  const closeHandler = async (options) => {
-    if (isCloseCall(options) && !closeArmed) {
-      closeArmed = true;
-      const result = await closeBackend(options);
-      await closeGate.promise;
-      return result;
-    }
-    return closeBackend(options);
-  };
-  closeHandler.handleUpload = closeBackend.handleUpload;
-  const closeRace = await loadList(closeHandler);
-  await openNote(closeRace, 'DN-OPEN');
-  const pendingClose = closeRace.page.onCloseSession();
-  await tick();
-  await tick();
-  assert.equal(closeArmed, true);
-  assert.equal(closeRace.page.data.closing, true);
-  closeRace.setSession({ ...ACCESS, warehouseId: 12 });
-  await closeRace.page.onShow();
-  assert.equal(closeRace.page.data.warehouseId, '12');
-  assert.equal(closeRace.page.data.activeSessionId, '');
-  closeGate.resolve();
-  await pendingClose;
-  assert.equal(closeRace.page.data.warehouseId, '12');
-  assert.equal(closeRace.page.data.activeSessionId, '');
-  assert.equal(closeRace.page.data.groups.length, 0);
-  assert.equal(closeRace.page.data.countSession, null);
+  await takePhoto(context, {
+    pallet_no: 'P-A2', drawing_no: 'D-A', label_quantity: '9',
+  }, { filePath: '/tmp/stay-2.jpg' });
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.reportedQuantity, '6', 'non-blank N is never overwritten by a later photo');
+  assert.deepEqual(selectedRows(context).map((row) => [row.key, row.actualQuantity]), before);
+  assert.equal(context.page.data.draftPhotos.length, 2);
+  assert.equal(context.uploads.length, 2);
 });
 
-test('onUnload makes an in-flight list response invisible and onShow refreshes an active session', async () => {
-  const state = makeDefaultState();
-  const backend = makeBackend(state);
-  const listGate = deferred();
-  let first = true;
-  const handler = (options) => {
-    if (isListGet(options) && first) {
-      first = false;
-      return listGate.promise;
-    }
-    return backend(options);
-  };
-  const context = setupPage(handler);
-  const pending = context.page.onShow();
-  assert.equal(context.page.data.listLoading, true);
-  context.page.onUnload();
-  listGate.resolve({ warehouse_id: 11, delivery_notes: state.notes, total: 3 });
-  await pending;
-  assert.equal(context.page.data.deliveryNotes.length, 0);
+test('close network failure keeps the session OPEN and retry closes; an already-closed 200 response is applied read-only', async () => {
+  const context = await makeContext();
+  const state = context.state;
+  await openNote(context);
+  state.closeOutcomes.push(networkError());
+  await context.page.onCloseSession();
+  assert.match(context.page.data.closeError, /网络连接失败/);
+  assert.equal(context.page.data.countSession.status, 'OPEN');
+  assert.equal(context.page.data.closing, false);
+  await context.page.onCloseSession();
+  assert.equal(context.calls.filter(isCloseCall).length, 2);
+  assert.equal(context.page.data.countSession.status, 'CLOSED');
+  assert.equal(context.page.data.closeError, '');
 
-  const live = await loadList(backend);
-  await openNote(live, 'DN-OPEN');
-  registerGroupDirect(state, OPEN_ID, (group) => (
-    group.group_kind === 'DRAWING' && group.drawing_no === 'DWG-X'
+  const state2 = makeInitialState();
+  const context2 = await loadList(makeBackend(state2));
+  await openNote(context2);
+  const item = state2.sessions.get(OPEN_ID);
+  item.session.status = 'CLOSED';
+  item.session.closed_by = 'another-user';
+  item.session.closed_at = '2026-12-27T08:00:00Z';
+  syncItem(state2, item);
+  await context2.page.onCloseSession();
+  assert.equal(context2.calls.filter(isCloseCall).length, 1);
+  assert.equal(context2.page.data.countSession.status, 'CLOSED');
+  assert.equal(context2.page.data.countSession.closed_by_text, 'another-user');
+  assert.equal(context2.page.data.selectedScope, null);
+  assert.equal(context2.page.data.registrations.length, 2);
+});
+
+test('back to list clears the draft and photos and reloads bucket counts', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  fillSelectedLocations(context);
+  await context.page.onBackToList();
+  assert.equal(context.page.data.activeSessionId, '');
+  assert.equal(context.page.data.countSession, null);
+  assert.equal(context.page.data.targets.length, 0);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.bucketRows.length, 0);
+  assert.equal(context.page.data.draftPhotos.length, 0);
+  assert.equal(context.page.data.reportedQuantity, '');
+  assert.equal(context.calls.filter(isListGet).length, 2);
+  assert.equal(context.page.data.deliveryNotes.length, 3);
+});
+
+test('late session refresh after warehouse change is discarded even when it resolves later', async () => {
+  const state = makeInitialState();
+  const base = makeBackend(state);
+  const context = await loadList(base);
+  context.state = state;
+  context.handler = base;
+  await openNote(context);
+  const gate = deferred();
+  let gateOnce = false;
+  context.setHandler(async (options) => {
+    if (isSessionGet(options) && !gateOnce) {
+      gateOnce = true;
+      await gate.promise;
+    }
+    return base(options);
+  });
+  const refresh = context.page.onPullDownRefresh();
+  await tick();
+  assert.equal(context.page.data.sessionRefreshing, true);
+  context.setSession({
+    warehouseId: 22,
+    user: { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] },
+  });
+  state.notes.push({
+    ...clone(state.notes[0]),
+    warehouse_id: 22,
+    delivery_note_no: 'DN-W22',
+  });
+  await context.page.onShow();
+  assert.equal(context.page.data.warehouseId, '22');
+  assert.equal(context.page.data.activeSessionId, '');
+  gate.resolve();
+  await refresh;
+  assert.equal(context.page.data.warehouseId, '22');
+  assert.equal(context.page.data.activeSessionId, '');
+  assert.equal(context.page.data.countSession, null);
+  assert.equal(context.page.data.deliveryNotes.some((note) => note.delivery_note_no === 'DN-W22'), true);
+});
+
+test('a fully registered object opens readonly, has no N/bucket editing, and sends no request', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  const target = context.page.data.manualTargets.find((item) => item.item_name === '已登记手工物资');
+  context.page.onManualTargetTap(eventFor({ key: target.key }));
+  assert.equal(context.page.data.selectedScope.all_registered, true);
+  assert.equal(context.page.data.editableBucketCount, 0);
+  assert.equal(context.page.data.bucketRows.length, 1);
+  assert.equal(context.page.data.bucketRows[0].registered, true);
+  assert.equal(context.page.data.bucketRows[0].selected, false);
+  assert.equal(context.page.data.bucketRows[0].actualQuantity, '');
+  assert.equal(context.page.data.fullResetAvailable, false);
+  setReported(context, '5');
+  assert.equal(context.page.data.reportedQuantity, '');
+  toggleBucket(context, context.page.data.bucketRows[0].key);
+  assert.equal(context.page.data.bucketRows[0].selected, false);
+  await context.page.submitRegistration();
+  context.page.onResetFullAllocation();
+  assert.equal(registrationPosts(context).length, 0);
+  assert.equal(context.page.data.bucketRows[0].actualQuantity, '');
+});
+
+test('page accepts the exact 14+4 decimal upper boundary without float rounding and rejects a value above it', async () => {
+  const context = await makeContext();
+  await openNote(context);
+  context.page.onManualLookupInput(eventFor({}, { value: 'P-A1' }));
+  context.page.onManualLookupConfirm();
+  await takePhoto(context, {}, { filePath: '/tmp/max-boundary.jpg' });
+  const row = rowBySpec(context, '规格甲');
+  toggleBucket(context, row.key);
+  setBucketQuantity(context, row.key, '99999999999999.9999');
+  setBucketLocation(context, row.key, 'MAX-LOC');
+  setReported(context, '99999999999999.99995');
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 0);
+  assert.ok(context.page.data.reportedQuantityError);
+
+  setReported(context, '99999999999999.9999');
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 1);
+  const payload = registrationPosts(context)[0].data;
+  assert.equal(payload.reported_quantity, '99999999999999.9999');
+  assert.equal(payload.allocations.length, 1);
+  assert.equal(payload.allocations[0].actual_quantity, '99999999999999.9999');
+  assert.equal(payload.allocations[0].actual_storage_location, 'MAX-LOC');
+  assert.equal(context.page.data.selectedScope, null);
+});
+
+test('a lost success response followed by 409 resync removes newly bound photos, keeps the remaining bucket draft, and a new photo lets retry succeed', async () => {
+  const state = makeInitialState();
+  const base = makeBackend(state);
+  let loseNextResponse = true;
+  const wrapped = async (options) => {
+    if (isRegistrationCall(options) && loseNextResponse) {
+      loseNextResponse = false;
+      await base(options);
+      throw networkError();
+    }
+    return base(options);
+  };
+  wrapped.handleUpload = base.handleUpload;
+  const context = await loadList(wrapped);
+  context.state = state;
+  context.handler = base;
+  await openNote(context);
+  context.page.onManualLookupInput(eventFor({}, { value: 'P-A1' }));
+  context.page.onManualLookupConfirm();
+  await takePhoto(context, {}, { filePath: '/tmp/lost-response-first.jpg' });
+
+  const firstBucket = rowBySpec(context, '规格甲');
+  toggleBucket(context, firstBucket.key);
+  setBucketQuantity(context, firstBucket.key, '2');
+  setBucketLocation(context, firstBucket.key, 'FIRST-LOC');
+  setReported(context, '2');
+  await context.page.submitRegistration();
+  assert.match(context.page.data.submitError, /网络连接失败/);
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  const boundPhotoId = context.page.data.draftPhotos[0].photo_id;
+  assert.equal(
+    state.sessions.get(OPEN_ID).targets.find((t) => t.target_kind === 'PALLET' && t.pallet_no === 'P-A1')
+      .buckets.find((bucket) => bucket.material_spec === '规格甲').registered,
+    true,
+    'server committed the first POST even though its response was lost',
+  );
+  assert.equal(state.sessions.get(OPEN_ID).registrations.at(-1).label_photos[0].photo_id, boundPhotoId);
+
+  // Retry gets 409 because the first request actually committed. Resync must
+  // remove the now-bound photo but keep the remaining editable selection draft.
+  await context.page.submitRegistration();
+  assert.equal(context.page.data.sessionStale, false);
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.editableBucketCount, 2);
+  assert.equal(rowBySpec(context, '规格甲').registered, true);
+  assert.equal(rowBySpec(context, '规格甲').selected, false);
+  assert.equal(context.page.data.draftPhotos.length, 0);
+  assert.match(context.page.data.photoError, /绑定.*重新拍摄/);
+  assert.match(context.page.data.scanMessage, /已从草稿移除/);
+  assert.equal(context.page.data.reportedQuantity, '2');
+  assert.equal(rowBySpec(context, '规格乙').selected, false);
+  assert.equal(rowBySpec(context, '规格乙').actualLocation, '');
+
+  await takePhoto(context, {}, { filePath: '/tmp/lost-response-second.jpg' });
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.equal(context.page.data.draftPhotos.length, 1);
+  const newPhotoId = context.page.data.draftPhotos[0].photo_id;
+  assert.notEqual(newPhotoId, boundPhotoId);
+  assert.equal(context.page.data.photoError, '');
+  assert.equal(context.page.data.submitError, '');
+
+  setReported(context, '4');
+  assert.equal(selectedRows(context).length, 0, 'manual draft remains untouched by N');
+  assert.equal(context.page.data.fullResetAvailable, true);
+  context.page.onResetFullAllocation();
+  assert.deepEqual(
+    selectedRows(context).map((row) => `${row.material_spec === null ? '<null>' : row.material_spec}:${row.actualQuantity}`).sort(),
+    ['<null>:1', '规格乙:3'].sort(),
+  );
+  for (const row of selectedRows(context)) setBucketLocation(context, row.key, 'SECOND-LOC');
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 3);
+  const finalPayload = registrationPosts(context).at(-1).data;
+  assert.equal(finalPayload.reported_quantity, '4');
+  assert.deepEqual(finalPayload.label_photo_ids, [newPhotoId]);
+  assert.deepEqual(finalPayload.allocations.map((a) => a.material_spec).sort(), ['规格乙', null].sort());
+  assert.equal(finalPayload.allocations.some((a) => a.actual_storage_location === 'FIRST-LOC'), false);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.registrations.length, 4);
+});
+
+test('422 LABEL_PHOTO_ALREADY_BOUND removes only the named bad photo, keeps all bucket inputs, and retry submits the remaining photo', async () => {
+  const state = makeInitialState();
+  const context = await openFromPhoto(makeBackend(state), state, {
+    pallet_no: 'P-A1', label_quantity: '6',
+  });
+  await takePhoto(context, {}, { filePath: '/tmp/second-usable.jpg' });
+  fillSelectedLocations(context);
+  const photos = clone(context.page.data.draftPhotos);
+  assert.equal(photos.length, 2);
+  const badPhotoId = photos[0].photo_id;
+  const goodPhotoId = photos[1].photo_id;
+  const beforeRows = clone(context.page.data.bucketRows);
+  state.registrationOutcomes.push(requestError(
+    422,
+    'prewarehouse_drawing_count_registration_invalid',
+    '照片已绑定',
+    {
+      diagnostics: [{
+        code: 'LABEL_PHOTO_ALREADY_BOUND',
+        field: 'label_photo_ids',
+        photo_id: badPhotoId,
+      }],
+    },
   ));
-  await live.page.onShow();
-  assert.equal(live.calls.filter(isSessionGet).length, 2);
-  assert.equal(live.page.data.groups.find((group) => group.drawing_no === 'DWG-X').registered, true);
-});
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 1);
+  assert.equal(context.page.data.selectedScope.selection_key, 'P-A1');
+  assert.deepEqual(context.page.data.bucketRows, beforeRows);
+  assert.equal(context.page.data.reportedQuantity, '6');
+  assert.deepEqual(context.page.data.draftPhotos.map((photo) => photo.photo_id), [goodPhotoId]);
+  assert.match(context.page.data.submitError, /已经绑定.*重新拍摄/);
+  assert.match(context.page.data.photoError, /已从本次草稿移除/);
+  assert.equal(context.page.data.sessionStale, false);
 
-test('page config and source expose the new drawing-group workbench only', () => {
-  const root = path.resolve(__dirname, '..');
-  const template = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.wxml'), 'utf8');
-  const source = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.js'), 'utf8');
-  const helper = fs.readFileSync(path.join(root, 'utils/prewarehouse-count.js'), 'utf8');
-  const config = JSON.parse(fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.json'), 'utf8'));
-  assert.equal(config.navigationBarTitleText, '前置仓现场清点');
-  assert.equal(config.enablePullDownRefresh, true);
-
-  const visible = `${template}\n${source}\n${helper}`;
-  assert.ok(template.includes('拍照识图号/扫吊牌'));
-  assert.ok(template.includes('标记清点完毕'));
-  assert.ok(template.includes('无图号物资（手工登记）'));
-  assert.ok(template.includes('手工输入图号'));
-  assert.ok(template.includes('已登记详情（只读）'));
-  assert.ok(template.includes('整张吊牌照片'));
-  assert.ok(template.includes('实收数量（组级必填，可填 0）'));
-  assert.ok(template.includes('当前单有多个同图号组'));
-  assert.ok(template.includes('本次已上传照片'));
-  assert.ok(template.includes('重试上传这张照片'));
-  assert.ok(template.includes('wx:if="{{countSession.is_open}}"'));
-  assert.ok(template.includes('关闭人 {{countSession.closed_by_text}}'));
-  assert.ok(source.includes('wx.chooseMedia'));
-  assert.ok(source.includes('sizeType: [\'original\']'));
-  assert.ok(source.includes('upload({'));
-  assert.equal(visible.includes('wx.scanCode'), false);
-  assert.equal(visible.includes('二维码'), false);
-  assert.equal(visible.includes('/prewarehouse/counting'), false);
-  assert.equal(visible.includes('object_type'), false);
-  assert.equal(visible.includes('exactPalletMatches'), false);
-  assert.equal(visible.includes('filterObjectsByKeyword'), false);
-  assert.equal(visible.includes('visibleObjectsForTab'), false);
-  assert.equal(visible.includes('托盘号直达'), false);
-  assert.equal(visible.includes('当前单搜索'), false);
-  for (const forbidden of [
-    'pallet-registered', 'pool-registered', 'line-registered', 'prewarehouse_count_already_registered',
-  ]) {
-    assert.equal(visible.includes(forbidden), false, forbidden);
-  }
-  assert.equal(template.includes('<input\n                wx:for="{{selectedGroup.lines}}"'), false);
-  assert.equal(template.includes('bindinput="onLineQuantityInput"'), false);
-  assert.equal(template.includes('bindinput="onKeywordInput"'), false);
-  assert.equal(template.includes('search-card'), false);
+  await context.page.submitRegistration();
+  assert.equal(registrationPosts(context).length, 2);
+  const retryPayload = registrationPosts(context).at(-1).data;
+  assert.deepEqual(retryPayload.label_photo_ids, [goodPhotoId]);
+  assert.equal(retryPayload.allocations.length, 3);
+  assert.equal(context.page.data.selectedScope, null);
+  assert.equal(context.page.data.registrationSuccess.includes('登记成功'), true);
 });

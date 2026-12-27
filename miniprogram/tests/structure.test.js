@@ -206,21 +206,26 @@ test('window and visible login/home copy use prewarehouse terminology', () => {
   }
 });
 
-test('prewarehouse counting uses drawing-counting B154 photo capture without old-domain entry points', () => {
+test('prewarehouse counting uses drawing-counting photo capture with the B163 object-spec contract', () => {
   const page = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.js'), 'utf8');
   const template = fs.readFileSync(path.join(root, 'pages/prewarehouse-count/index.wxml'), 'utf8');
   const helper = fs.readFileSync(path.join(root, 'utils/prewarehouse-count.js'), 'utf8');
   const sources = `${page}\n${template}\n${helper}`;
   assert.ok(page.includes('wx.chooseMedia'));
   assert.ok(page.includes('upload({'));
-  assert.ok(template.includes('拍照识图号/扫吊牌'));
-  assert.ok(template.includes('实收数量（组级必填，可填 0）'));
+  assert.ok(template.includes('拍照识别吊牌（托盘号优先）'));
+  assert.ok(template.includes('本次实收总数 N（必填，可填 0）'));
+  assert.ok(template.includes('已登记记录（只读）'));
   assert.ok(template.includes('标记清点完毕'));
   assert.ok(helper.includes('/shipyard/prewarehouse/drawing-counting'));
-  assert.ok(helper.includes('matchDrawingGroups'));
+  assert.ok(helper.includes('buildSelectionScope'));
+  assert.ok(helper.includes('allocations'));
+  assert.ok(helper.includes('label_photo_ids'));
   assert.equal(sources.includes('wx.scanCode'), false);
   assert.equal(sources.includes('/prewarehouse/counting'), false);
   assert.equal(sources.includes('object_type'), false);
+  assert.equal(sources.includes('group_kind'), false);
+  assert.equal(sources.includes('record_id'), false);
 });
 
 test('read-only stock keeps the in-stock read model helper', () => {

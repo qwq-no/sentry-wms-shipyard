@@ -7,6 +7,7 @@ const {
   buildLabelPhotoPath,
   buildRegistrationPath,
   buildRegistrationPayload,
+  buildSelectionScope,
   buildSessionPath,
   closeConfirmText,
   decorateDeliveryNote,
@@ -15,9 +16,16 @@ const {
   describeCountError,
   hasPrewarehouseCountAccess,
   isCountConflictError,
-  matchDrawingGroups,
+  isFullListedQuantity,
+  isValidActualQuantity,
   needsPrewarehouseCountPermission,
+  normalizeQuantity,
   prewarehouseCountAccessError,
+  resolutionHint,
+  resolveDrawingLookup,
+  resolvePalletLookup,
+  resolveTargetCandidates,
+  validLookupValue,
   validateRegistrationForm,
 } = require('../../utils/prewarehouse-count');
 
@@ -32,21 +40,37 @@ const EMPTY_LIST = {
   openRetryNoteNo: '',
 };
 
+const EMPTY_CANDIDATES = {
+  ocrCandidates: [],
+  candidateKind: '',
+  candidateDrawingNo: '',
+  candidateQuery: '',
+  candidateHint: '',
+};
+
+const EMPTY_SELECTION = {
+  selectedScope: null,
+  bucketRows: [],
+  editableBucketCount: 0,
+  unregisteredTotalText: '0',
+  fullResetAvailable: false,
+  allocationTouched: false,
+  reportedQuantity: '',
+  reportedQuantityError: '',
+  photoError: '',
+  formError: '',
+  submitError: '',
+  ...EMPTY_CANDIDATES,
+};
+
 const EMPTY_WORKBENCH = {
   activeSessionId: '',
   activeDeliveryNoteNo: '',
   countSession: null,
-  groups: [],
-  manualGroups: [],
-  selectedGroupKey: '',
-  selectedGroup: null,
-  formQuantity: '',
-  formLocation: '',
-  quantityError: '',
-  locationError: '',
-  photoError: '',
-  formError: '',
-  submitError: '',
+  targets: [],
+  manualTargets: [],
+  registrations: [],
+  ...EMPTY_SELECTION,
   submitting: false,
   closing: false,
   closePromptOpen: false,
@@ -60,11 +84,9 @@ const EMPTY_WORKBENCH = {
   pendingPhotoPreview: '',
   draftPhotos: [],
   draftPhotoPreview: '',
-  ocrCandidates: [],
-  candidateDrawingNo: '',
   candidateQuantityPrefill: '',
-  manualDrawingNo: '',
-  manualDrawingError: '',
+  manualLookup: '',
+  manualLookupError: '',
   scanMessage: '',
   registrationSuccess: '',
 };
@@ -98,6 +120,119 @@ function draftPhotoFromUpload(uploaded, filePath) {
     recognition_label: uploaded.recognition_label,
     fields: uploaded.fields,
   };
+}
+
+function rowKeyFromEvent(event) {
+  return cleanText(event?.currentTarget?.dataset?.key);
+}
+
+function filterBoundDraftPhotos(photos, registrations) {
+  const boundIds = new Set();
+  for (const event of Array.isArray(registrations) ? registrations : []) {
+    for (const photo of Array.isArray(event?.label_photos) ? event.label_photos : []) {
+      const photoId = cleanText(photo?.photo_id);
+      if (photoId) boundIds.add(photoId);
+    }
+  }
+  const source = Array.isArray(photos) ? photos : [];
+  const kept = source.filter((photo) => !boundIds.has(cleanText(photo?.photo_id)));
+  return { photos: kept, removed: source.length - kept.length };
+}
+
+function invalidPhotoIdsFromError(error) {
+  const ids = [];
+  const diagnostics = Array.isArray(error?.response?.data?.diagnostics)
+    ? error.response.data.diagnostics
+    : [];
+  for (const diagnostic of diagnostics) {
+    const code = cleanText(diagnostic?.code).toUpperCase();
+    const photoId = cleanText(diagnostic?.photo_id);
+    if (photoId
+      && (code === 'LABEL_PHOTO_ALREADY_BOUND' || code === 'LABEL_PHOTO_NOT_USABLE')
+      && !ids.includes(photoId)) {
+      ids.push(photoId);
+    }
+  }
+  return ids;
+}
+
+function fillFullListedBuckets(rows) {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    if (row.registered) return row;
+    return {
+      ...row,
+      selected: true,
+      actualQuantity: normalizeQuantity(row.listed_quantity),
+      quantityError: '',
+      locationError: '',
+    };
+  });
+}
+
+function clearAutoBuckets(rows) {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    if (row.registered) return row;
+    return {
+      ...row,
+      selected: false,
+      actualQuantity: '',
+      quantityError: '',
+      locationError: '',
+    };
+  });
+}
+
+function mergeDraftBuckets(freshRows, oldRows) {
+  const oldByKey = new Map(
+    (Array.isArray(oldRows) ? oldRows : []).map((row) => [row.key, row]),
+  );
+  return (Array.isArray(freshRows) ? freshRows : []).map((row) => {
+    if (row.registered) return row;
+    const previous = oldByKey.get(row.key);
+    if (!previous || previous.registered) return row;
+    return {
+      ...row,
+      selected: previous.selected === true,
+      actualQuantity: previous.actualQuantity === null
+        || previous.actualQuantity === undefined
+        ? ''
+        : String(previous.actualQuantity),
+      actualLocation: previous.actualLocation === null
+        || previous.actualLocation === undefined
+        ? ''
+        : String(previous.actualLocation),
+      quantityError: previous.quantityError || '',
+      locationError: previous.locationError || '',
+    };
+  });
+}
+
+function selectorForCandidate(candidate, kind, drawingNo) {
+  if (kind === 'PALLET_DIRECT') {
+    return {
+      entry_mode: 'PALLET',
+      target_kind: 'PALLET',
+      ship_no: candidate.ship_no,
+      selection_key: candidate.pallet_no,
+    };
+  }
+  if (kind === 'PALLET_BY_DRAWING') {
+    return {
+      entry_mode: 'DRAWING',
+      target_kind: 'PALLET',
+      ship_no: candidate.ship_no,
+      selection_key: drawingNo,
+    };
+  }
+  if (kind === 'DRAWING_TARGET') {
+    return {
+      entry_mode: 'DRAWING',
+      target_kind: 'DRAWING',
+      ship_no: candidate.ship_no,
+      selection_key: candidate.drawing_no,
+    };
+  }
+  return null;
 }
 
 Page({
@@ -480,8 +615,9 @@ Page({
       activeSessionId: decorated.session.session_id || '',
       activeDeliveryNoteNo: decorated.session.delivery_note_no || '',
       countSession: decorated.session,
-      groups: decorated.groups,
-      manualGroups: decorated.manualGroups,
+      targets: decorated.targets,
+      manualTargets: decorated.manualTargets,
+      registrations: decorated.registrations,
       opening: false,
       openingDeliveryNoteNo: '',
       openError: '',
@@ -539,133 +675,161 @@ Page({
   applyRefreshedPayload(payload, { preserveDraft = true } = {}) {
     const fresh = decorateSessionPayload(payload);
     const old = this.data;
-    const freshSelected = old.selectedGroupKey
-      ? fresh.groups.find((group) => group.key === old.selectedGroupKey)
-      : undefined;
-    const keepEditable = Boolean(
-      fresh.session.is_open
-      && freshSelected
-      && !freshSelected.registered
-      && preserveDraft,
-    );
-
-    let selectedGroupKey = '';
-    let selectedGroup = null;
-    let formQuantity = old.formQuantity || '';
-    let formLocation = old.formLocation || '';
-    let quantityError = old.quantityError || '';
-    let locationError = old.locationError || '';
-    let photoError = old.photoError || '';
-    let formError = old.formError || '';
-    let submitError = old.submitError || '';
-    let draftPhotos = Array.isArray(old.draftPhotos) ? old.draftPhotos : [];
-    let draftPhotoPreview = old.draftPhotoPreview || '';
-    let pendingPhotoPath = old.pendingPhotoPath || '';
-    let pendingPhotoPreview = old.pendingPhotoPreview || '';
-    let uploadError = old.uploadError || '';
-    let manualDrawingNo = old.manualDrawingNo || '';
-    let manualDrawingError = old.manualDrawingError || '';
-    let scanMessage = old.scanMessage || '';
-    let ocrCandidates = [];
-    let candidateDrawingNo = old.candidateDrawingNo || '';
-    const candidateQuantityPrefill = old.candidateQuantityPrefill || '';
-
-    if (keepEditable) {
-      selectedGroupKey = freshSelected.key;
-      selectedGroup = freshSelected;
-    } else if (freshSelected) {
-      selectedGroupKey = freshSelected.key;
-      selectedGroup = freshSelected;
-      formQuantity = '';
-      formLocation = '';
-      quantityError = '';
-      locationError = '';
-      photoError = '';
-      formError = '';
-      submitError = '';
-      draftPhotos = [];
-      draftPhotoPreview = '';
-      pendingPhotoPath = '';
-      pendingPhotoPreview = '';
-      uploadError = '';
-      manualDrawingNo = '';
-      manualDrawingError = '';
-      candidateDrawingNo = '';
-      scanMessage = freshSelected.registered
-        ? '该图号组已登记，仅可查看登记信息。'
-        : '';
-    } else {
-      selectedGroupKey = '';
-      selectedGroup = null;
-      formQuantity = '';
-      formLocation = '';
-      quantityError = '';
-      locationError = '';
-      photoError = '';
-      formError = '';
-      submitError = '';
-      if (!fresh.session.is_open) {
-        draftPhotos = [];
-        draftPhotoPreview = '';
-        pendingPhotoPath = '';
-        pendingPhotoPreview = '';
-        uploadError = '';
-      }
-    }
-
-    if (
-      fresh.session.is_open
-      && !selectedGroup
-      && candidateDrawingNo
-      && Array.isArray(old.ocrCandidates)
-      && old.ocrCandidates.length
-    ) {
-      ocrCandidates = matchDrawingGroups(fresh.groups, candidateDrawingNo);
-      if (ocrCandidates.length) {
-        scanMessage = old.scanMessage || '当前单有多个同图号组，请现场点选。';
-      } else {
-        candidateDrawingNo = '';
-        scanMessage = '候选图号在当前单已不存在，请重新拍摄或手工输入图号。';
-      }
-    }
-
-    if (!fresh.session.is_open) {
-      ocrCandidates = [];
-      candidateDrawingNo = '';
-      manualDrawingNo = '';
-      manualDrawingError = '';
-      scanMessage = '';
-    }
-
-    this.setData({
+    const common = {
       countSession: fresh.session,
-      groups: fresh.groups,
-      manualGroups: fresh.manualGroups,
+      targets: fresh.targets,
+      manualTargets: fresh.manualTargets,
+      registrations: fresh.registrations,
       deliveryNotes: this.mergeSessionIntoNotes(fresh.session),
-      selectedGroupKey,
-      selectedGroup,
-      formQuantity,
-      formLocation,
-      quantityError,
-      locationError,
-      photoError,
-      formError,
-      submitError,
-      draftPhotos,
-      draftPhotoPreview,
-      pendingPhotoPath,
-      pendingPhotoPreview,
-      uploadError,
-      manualDrawingNo,
-      manualDrawingError,
-      scanMessage,
-      ocrCandidates,
-      candidateDrawingNo,
-      candidateQuantityPrefill,
       sessionRefreshing: false,
       sessionError: '',
       sessionStale: false,
-    });
+      uploading: false,
+      opening: false,
+      openingDeliveryNoteNo: '',
+    };
+
+    if (!fresh.session.is_open) {
+      this.setData({
+        ...EMPTY_WORKBENCH,
+        ...common,
+        activeSessionId: fresh.session.session_id || old.activeSessionId,
+        activeDeliveryNoteNo: fresh.session.delivery_note_no
+          || old.activeDeliveryNoteNo,
+      });
+      return;
+    }
+
+    if (!preserveDraft) {
+      this.setData({
+        ...common,
+        ...EMPTY_SELECTION,
+        ...EMPTY_CANDIDATES,
+        draftPhotos: [],
+        draftPhotoPreview: '',
+        pendingPhotoPath: '',
+        pendingPhotoPreview: '',
+        uploadError: '',
+        manualLookup: '',
+        manualLookupError: '',
+        scanMessage: '',
+        registrationSuccess: '',
+      });
+      return;
+    }
+
+    if (old.selectedScope) {
+      const view = buildSelectionScope(fresh.targets, old.selectedScope);
+      if (view) {
+        if (view.editableBucketCount === 0) {
+          this.setData({
+            ...common,
+            ...EMPTY_SELECTION,
+            selectedScope: view.scope,
+            bucketRows: view.bucketRows,
+            editableBucketCount: 0,
+            unregisteredTotalText: view.unregisteredTotalText,
+            draftPhotos: [],
+            draftPhotoPreview: '',
+            pendingPhotoPath: '',
+            pendingPhotoPreview: '',
+            uploadError: '',
+            manualLookupError: old.manualLookupError || '',
+            scanMessage: '该对象的规格桶已全部登记，仅可查看。',
+            registrationSuccess: old.registrationSuccess || '',
+          });
+          return;
+        }
+        const bucketRows = mergeDraftBuckets(view.bucketRows, old.bucketRows);
+        const reportedQuantity = old.reportedQuantity || '';
+        const filteredDraft = filterBoundDraftPhotos(old.draftPhotos, fresh.registrations);
+        const removedBoundPhotos = filteredDraft.removed > 0;
+        this.setData({
+          ...common,
+          selectedScope: view.scope,
+          bucketRows,
+          editableBucketCount: view.editableBucketCount,
+          unregisteredTotalText: view.unregisteredTotalText,
+          fullResetAvailable: isFullListedQuantity(reportedQuantity, bucketRows),
+          allocationTouched: old.allocationTouched === true,
+          reportedQuantity,
+          reportedQuantityError: old.reportedQuantityError || '',
+          photoError: removedBoundPhotos
+            ? '有照片已随已登记记录绑定，已从本次草稿移除，请重新拍摄上传。'
+            : (old.photoError || ''),
+          formError: old.formError || '',
+          submitError: old.submitError || '',
+          ...EMPTY_CANDIDATES,
+          draftPhotos: filteredDraft.photos,
+          draftPhotoPreview: filteredDraft.photos.length ? (old.draftPhotoPreview || '') : '',
+          pendingPhotoPath: old.pendingPhotoPath || '',
+          pendingPhotoPreview: old.pendingPhotoPreview || '',
+          uploadError: old.uploadError || '',
+          manualLookup: old.manualLookup || '',
+          manualLookupError: old.manualLookupError || '',
+          scanMessage: removedBoundPhotos
+            ? '有照片已随上次登记绑定，已从草稿移除；请重新拍摄照片后继续登记。'
+            : (old.scanMessage || ''),
+          registrationSuccess: old.registrationSuccess || '',
+        });
+        return;
+      }
+    }
+
+    const filteredDraft = filterBoundDraftPhotos(old.draftPhotos, fresh.registrations);
+    const removedBoundPhotos = filteredDraft.removed > 0;
+    const patch = {
+      ...common,
+      ...EMPTY_SELECTION,
+      ...EMPTY_CANDIDATES,
+      draftPhotos: filteredDraft.photos,
+      draftPhotoPreview: filteredDraft.photos.length ? (old.draftPhotoPreview || '') : '',
+      pendingPhotoPath: old.pendingPhotoPath || '',
+      pendingPhotoPreview: old.pendingPhotoPreview || '',
+      uploadError: old.uploadError || '',
+      candidateQuantityPrefill: old.candidateQuantityPrefill || '',
+      manualLookup: old.manualLookup || '',
+      manualLookupError: old.manualLookupError || '',
+      scanMessage: removedBoundPhotos
+        ? '有照片已随已登记记录绑定，已从草稿移除；请重新拍摄照片后继续登记。'
+        : (old.scanMessage || ''),
+      registrationSuccess: old.registrationSuccess || '',
+    };
+    if (removedBoundPhotos) {
+      patch.photoError = '有照片已随已登记记录绑定，已从本次草稿移除，请重新拍摄上传。';
+    }
+
+    if (old.candidateKind
+      && Array.isArray(old.ocrCandidates)
+      && old.ocrCandidates.length) {
+      let resolution = null;
+      if (old.candidateKind === 'PALLET_BY_DRAWING') {
+        resolution = resolveDrawingLookup(
+          fresh.targets,
+          old.candidateDrawingNo || old.candidateQuery || '',
+        );
+      } else if (old.candidateKind === 'PALLET_DIRECT') {
+        resolution = resolvePalletLookup(fresh.targets, old.candidateQuery || '');
+      } else if (old.candidateKind === 'DRAWING_TARGET') {
+        resolution = resolveDrawingLookup(fresh.targets, old.candidateQuery || '');
+      }
+      if (resolution && resolution.candidates.length
+        && resolution.kind === old.candidateKind) {
+        Object.assign(patch, {
+          ocrCandidates: resolution.candidates,
+          candidateKind: resolution.kind,
+          candidateDrawingNo: resolution.drawing_no || '',
+          candidateQuery: resolution.query || '',
+          candidateHint: resolutionHint(resolution),
+        });
+      } else {
+        Object.assign(patch, {
+          ...EMPTY_CANDIDATES,
+          scanMessage: '候选对象在当前单已不存在，请重新拍照或手工输入。',
+        });
+      }
+    }
+    this.setData(patch);
   },
 
   onRetrySession() {
@@ -673,127 +837,165 @@ Page({
     return this.refreshActiveSession({ preserveDraft: true });
   },
 
-  selectGroup(group, { prefillQuantity = '' } = {}) {
-    if (!group) return;
-    const editable = Boolean(this.data.countSession?.is_open) && !group.registered;
-    if (editable) {
+  selectScope(selector, { prefillQuantity = '', message = '' } = {}) {
+    const view = buildSelectionScope(this.data.targets, selector);
+    if (!view) return false;
+    const initialReported = isValidActualQuantity(prefillQuantity)
+      ? normalizeQuantity(prefillQuantity)
+      : '';
+    const bucketRows = isFullListedQuantity(initialReported, view.bucketRows)
+      ? fillFullListedBuckets(view.bucketRows)
+      : view.bucketRows;
+    this.setData({
+      selectedScope: view.scope,
+      bucketRows,
+      editableBucketCount: view.editableBucketCount,
+      unregisteredTotalText: view.unregisteredTotalText,
+      fullResetAvailable: isFullListedQuantity(initialReported, bucketRows),
+      allocationTouched: false,
+      reportedQuantity: initialReported,
+      reportedQuantityError: '',
+      photoError: '',
+      formError: '',
+      submitError: '',
+      ...EMPTY_CANDIDATES,
+      manualLookupError: '',
+      scanMessage: message || '',
+      registrationSuccess: '',
+    });
+    return true;
+  },
+
+  presentResolution(resolution, { prefillQuantity = '', message = '' } = {}) {
+    if (!resolution || !Array.isArray(resolution.candidates)
+      || !resolution.candidates.length) return false;
+    if (resolution.kind === 'PALLET_BY_DRAWING'
+      || resolution.candidates.length > 1) {
       this.setData({
-        selectedGroupKey: group.key,
-        selectedGroup: group,
-        formQuantity: prefillQuantity || '',
-        formLocation: '',
-        quantityError: '',
-        locationError: '',
-        photoError: '',
-        formError: '',
-        submitError: '',
-        ocrCandidates: [],
-        candidateDrawingNo: '',
-        candidateQuantityPrefill: '',
-        manualDrawingNo: '',
-        manualDrawingError: '',
+        ...EMPTY_SELECTION,
+        ...EMPTY_CANDIDATES,
+        ocrCandidates: resolution.candidates,
+        candidateKind: resolution.kind,
+        candidateDrawingNo: resolution.drawing_no || '',
+        candidateQuery: resolution.query || '',
+        candidateHint: resolutionHint(resolution),
+        scanMessage: resolutionHint(resolution),
+        manualLookupError: '',
+        registrationSuccess: '',
+      });
+      return true;
+    }
+    const candidate = resolution.candidates[0];
+    const selector = selectorForCandidate(
+      candidate,
+      resolution.kind,
+      resolution.drawing_no || '',
+    );
+    if (!selector) return false;
+    return this.selectScope(selector, { prefillQuantity, message });
+  },
+
+  onCandidateTap(event) {
+    if (this.isWriteBusy() || this.data.sessionStale) return;
+    const key = cleanText(event?.currentTarget?.dataset?.key);
+    const candidate = this.data.ocrCandidates.find((item) => item.key === key);
+    if (!candidate) return;
+    const kind = this.data.candidateKind;
+    const drawingNo = this.data.candidateDrawingNo || '';
+    const selector = selectorForCandidate(candidate, kind, drawingNo);
+    if (!selector) return;
+    let message = '';
+    if (kind === 'PALLET_BY_DRAWING') {
+      message = `已打开图号 ${drawingNo} 的候选托盘集合，本次只可落这些候选托盘。`;
+    } else if (kind === 'PALLET_DIRECT') {
+      message = `已打开托盘 ${candidate.pallet_no}。`;
+    } else if (kind === 'DRAWING_TARGET') {
+      message = `图号 ${candidate.drawing_no} 无候选托盘，已打开无托盘图号。`;
+    }
+    const opened = this.selectScope(selector, {
+      prefillQuantity: this.data.candidateQuantityPrefill || '',
+      message,
+    });
+    if (!opened) {
+      this.setData({ scanMessage: '候选对象已不在当前单，请重新拍照或手工输入。' });
+    }
+  },
+
+  onManualTargetTap(event) {
+    if (this.isWriteBusy() || this.data.sessionStale || !this.data.countSession?.is_open) {
+      return;
+    }
+    const key = cleanText(event?.currentTarget?.dataset?.key);
+    const target = this.data.manualTargets.find((item) => item.key === key);
+    if (!target) return;
+    this.selectScope({
+      entry_mode: 'MANUAL',
+      target_kind: 'MANUAL',
+      ship_no: target.ship_no,
+      selection_key: target.item_name,
+    }, { prefillQuantity: this.data.candidateQuantityPrefill || '' });
+  },
+
+  onManualLookupInput(event) {
+    if (this.isWriteBusy() || this.data.sessionStale) return;
+    const value = event?.detail?.value;
+    this.setData({
+      manualLookup: value === null || value === undefined ? '' : String(value),
+      manualLookupError: '',
+    });
+  },
+
+  onManualLookupConfirm() {
+    if (!this.data.countSession?.is_open || this.data.sessionStale
+      || this.isWriteBusy() || this.data.selectedScope) return;
+    const query = cleanText(this.data.manualLookup);
+    this.setData({
+      manualLookup: query,
+      manualLookupError: '',
+      scanMessage: '',
+      registrationSuccess: '',
+    });
+    if (!query) {
+      this.setData({ manualLookupError: '请输入托盘号或图号' });
+      return;
+    }
+    const resolution = resolveTargetCandidates(this.data.targets, query);
+    if (!resolution.candidates.length) {
+      this.setData({
+        ...EMPTY_SELECTION,
+        ...EMPTY_CANDIDATES,
+        manualLookup: query,
+        manualLookupError: `本单未找到托盘号或图号“${query}”，请核对后重试。`,
         scanMessage: '',
         registrationSuccess: '',
       });
       return;
     }
-    if (!group.registered) return;
-    this.setData({
-      selectedGroupKey: group.key,
-      selectedGroup: group,
-      formQuantity: '',
-      formLocation: '',
-      quantityError: '',
-      locationError: '',
-      photoError: '',
-      formError: '',
-      submitError: '',
-      ocrCandidates: [],
-      candidateDrawingNo: '',
-      candidateQuantityPrefill: '',
-      manualDrawingNo: '',
-      manualDrawingError: '',
-      scanMessage: '',
-      registrationSuccess: '',
-      draftPhotos: [],
-      draftPhotoPreview: '',
-      pendingPhotoPath: '',
-      pendingPhotoPreview: '',
-      uploadError: '',
-      uploading: false,
-    });
-  },
-
-  onManualGroupTap(event) {
-    if (this.isWriteBusy() || this.data.sessionStale || !this.data.countSession?.is_open) {
-      return;
-    }
-    const key = event?.currentTarget?.dataset?.key;
-    const group = this.data.manualGroups.find((item) => item.key === key);
-    if (!group) return;
-    this.selectGroup(group);
-  },
-
-  onCandidateTap(event) {
-    if (this.isWriteBusy() || this.data.sessionStale) return;
-    const key = event?.currentTarget?.dataset?.key;
-    const group = this.data.ocrCandidates.find((item) => item.key === key);
-    if (!group) return;
-    this.selectGroup(group, {
-      prefillQuantity: this.data.candidateQuantityPrefill || '',
-    });
-  },
-
-  onManualDrawingInput(event) {
-    if (this.isWriteBusy() || this.data.sessionStale) return;
-    const value = event?.detail?.value;
-    this.setData({
-      manualDrawingNo: value === null || value === undefined ? '' : String(value),
-      manualDrawingError: '',
-    });
-  },
-
-  onManualDrawingConfirm() {
-    if (!this.data.countSession?.is_open || this.data.sessionStale
-      || this.isWriteBusy() || this.data.selectedGroup) return;
-    const query = cleanText(this.data.manualDrawingNo);
-    this.setData({
-      manualDrawingNo: query,
-      manualDrawingError: '',
-      registrationSuccess: '',
-    });
-    if (!query) {
-      this.setData({ manualDrawingError: '请输入图号' });
-      return;
-    }
-    const matches = matchDrawingGroups(this.data.groups, query);
-    if (!matches.length) {
+    if (resolution.kind === 'PALLET_BY_DRAWING'
+      || resolution.candidates.length > 1) {
       this.setData({
-        ocrCandidates: [],
-        candidateDrawingNo: '',
-        manualDrawingError: '本单没找到该图号',
+        ...EMPTY_SELECTION,
+        ...EMPTY_CANDIDATES,
+        ocrCandidates: resolution.candidates,
+        candidateKind: resolution.kind,
+        candidateDrawingNo: resolution.drawing_no || '',
+        candidateQuery: resolution.query || '',
+        candidateHint: resolutionHint(resolution),
+        manualLookup: query,
+        manualLookupError: '',
+        scanMessage: resolutionHint(resolution),
+        registrationSuccess: '',
       });
       return;
     }
-    if (matches.length > 1) {
-      this.setData({
-        selectedGroupKey: '',
-        selectedGroup: null,
-        formQuantity: '',
-        formLocation: '',
-        quantityError: '',
-        locationError: '',
-        photoError: '',
-        formError: '',
-        submitError: '',
-        ocrCandidates: matches,
-        candidateDrawingNo: query,
-        scanMessage: `当前单有 ${matches.length} 个同图号组，请现场点选。`,
-      });
-      return;
-    }
-    this.selectGroup(matches[0], {
+    const candidate = resolution.candidates[0];
+    const selector = selectorForCandidate(candidate, resolution.kind, query);
+    if (!selector) return;
+    this.selectScope(selector, {
       prefillQuantity: this.data.candidateQuantityPrefill || '',
+      message: resolution.kind === 'PALLET_DIRECT'
+        ? `已按托盘号 ${query} 打开托盘。`
+        : `图号 ${query} 无候选托盘，已打开无托盘图号。`,
     });
   },
 
@@ -808,7 +1010,7 @@ Page({
       uploading: true,
       uploadError: '',
       scanMessage: '',
-      manualDrawingError: '',
+      manualLookupError: '',
       registrationSuccess: '',
     });
     let filePath = '';
@@ -858,7 +1060,7 @@ Page({
       uploading: true,
       uploadError: '',
       scanMessage: '',
-      manualDrawingError: '',
+      manualLookupError: '',
       registrationSuccess: '',
     });
     await this.uploadLabelPhoto(filePath, { scope, seq, sessionId });
@@ -884,7 +1086,7 @@ Page({
       const draftPhotos = oldPhotos.some((photo) => photo.photo_id === uploaded.photo_id)
         ? oldPhotos
         : [...oldPhotos, newPhoto];
-      const patch = {
+      this.setData({
         uploading: false,
         uploadError: '',
         pendingPhotoPath: '',
@@ -893,64 +1095,103 @@ Page({
         draftPhotoPreview: cleanText(filePath),
         candidateQuantityPrefill: uploaded.quantity_prefill,
         registrationSuccess: '',
-      };
-      const selectedEditable = Boolean(
-        this.data.countSession?.is_open
-        && this.data.selectedGroup
-        && !this.data.selectedGroup.registered,
+      });
+
+      const editable = Boolean(
+        this.data.selectedScope && this.data.editableBucketCount > 0,
       );
-      if (selectedEditable) {
-        if (uploaded.quantity_prefill && !cleanText(this.data.formQuantity)) {
-          patch.formQuantity = uploaded.quantity_prefill;
+      if (editable) {
+        const patch = {};
+        if (uploaded.quantity_prefill && !cleanText(this.data.reportedQuantity)) {
+          const reportedQuantity = uploaded.quantity_prefill;
+          let bucketRows = this.data.bucketRows;
+          if (!this.data.allocationTouched) {
+            bucketRows = isFullListedQuantity(reportedQuantity, bucketRows)
+              ? fillFullListedBuckets(bucketRows)
+              : bucketRows;
+          }
+          patch.reportedQuantity = reportedQuantity;
+          patch.bucketRows = bucketRows;
+          patch.reportedQuantityError = '';
+          patch.fullResetAvailable = isFullListedQuantity(reportedQuantity, bucketRows);
         }
-        patch.quantityError = '';
+        patch.photoError = '';
+        patch.submitError = '';
         patch.scanMessage = uploaded.recognition_status === 'OK'
           ? '照片已加入当前登记，识别候选请以现场吊牌为准。'
           : `照片已加入当前登记。${uploaded.recognition_label}。`;
-      } else {
-        Object.assign(patch, {
-          selectedGroupKey: '',
-          selectedGroup: null,
-          formQuantity: '',
-          formLocation: '',
-          quantityError: '',
-          locationError: '',
-          photoError: '',
-          formError: '',
-          submitError: '',
-          ocrCandidates: [],
-          candidateDrawingNo: '',
-          manualDrawingNo: '',
-          manualDrawingError: '',
-          scanMessage: '',
-        });
-        const matches = matchDrawingGroups(
-          this.data.groups,
-          uploaded.drawing_no_candidate,
-        );
-        if (matches.length === 1) {
-          const group = matches[0];
-          patch.selectedGroupKey = group.key;
-          patch.selectedGroup = group;
-          if (group.registered) {
-            patch.draftPhotos = [];
-            patch.draftPhotoPreview = '';
-            patch.scanMessage = '该图号组已登记，仅可查看登记信息。';
-          } else {
-            patch.formQuantity = uploaded.quantity_prefill || '';
-            patch.scanMessage = `已打开当前单的图号组 ${group.drawing_no_text}。`;
-          }
-        } else if (matches.length > 1) {
-          patch.candidateDrawingNo = uploaded.drawing_no_candidate;
-          patch.ocrCandidates = matches;
-          patch.scanMessage = `当前单有 ${matches.length} 个同图号组，请现场点选。`;
-        } else if (uploaded.drawing_no_candidate) {
-          patch.scanMessage = `本单没找到该图号“${uploaded.drawing_no_candidate}”，请手工输入图号。`;
-        } else {
-          patch.scanMessage = '未识别到有效图号，请手工输入图号或选择无图号物资。';
-        }
+        this.setData(patch);
+        return undefined;
       }
-      this.setData(patch);
+
+      this.setData({
+        ...EMPTY_SELECTION,
+        ...EMPTY_CANDIDATES,
+        manualLookup: '',
+        manualLookupError: '',
+        scanMessage: '',
+      });
+      let resolution = resolvePalletLookup(
+        this.data.targets,
+        uploaded.fields.pallet_no,
+      );
+      if (!resolution.candidates.length) {
+        resolution = resolveDrawingLookup(
+          this.data.targets,
+          uploaded.fields.drawing_no,
+        );
+      }
+      if (resolution.candidates.length) {
+        let message = '';
+        if (resolution.kind === 'PALLET_DIRECT'
+          && resolution.candidates.length === 1) {
+          message = `已按托盘号 ${resolution.query} 打开托盘。`;
+        } else if (resolution.kind === 'DRAWING_TARGET'
+          && resolution.candidates.length === 1) {
+          message = `图号 ${resolution.query} 无候选托盘，已打开无托盘图号。`;
+        }
+        if (resolution.kind === 'PALLET_BY_DRAWING'
+          || resolution.candidates.length > 1) {
+          this.setData({
+            ocrCandidates: resolution.candidates,
+            candidateKind: resolution.kind,
+            candidateDrawingNo: resolution.drawing_no || '',
+            candidateQuery: resolution.query || '',
+            candidateHint: resolutionHint(resolution),
+            scanMessage: resolutionHint(resolution),
+          });
+        } else {
+          const candidate = resolution.candidates[0];
+          const selector = selectorForCandidate(
+            candidate,
+            resolution.kind,
+            resolution.drawing_no || '',
+          );
+          if (selector) {
+            this.selectScope(selector, {
+              prefillQuantity: uploaded.quantity_prefill,
+              message,
+            });
+          }
+        }
+      } else {
+        const palletNo = cleanText(uploaded.fields.pallet_no);
+        const drawingNo = cleanText(uploaded.fields.drawing_no);
+        let scanMessage = '';
+        if (!validLookupValue(palletNo) && !validLookupValue(drawingNo)) {
+          scanMessage = '未识别到有效托盘号或图号，请手工输入托盘号或图号，或从无图号/无托盘物资区选择。';
+        } else {
+          const parts = [];
+          if (validLookupValue(palletNo)) parts.push(`托盘号“${palletNo}”`);
+          if (validLookupValue(drawingNo)) parts.push(`图号“${drawingNo}”`);
+          scanMessage = `本单未找到${parts.join('或')}的可登记对象，请手工输入托盘号或图号。`;
+        }
+        this.setData({
+          ...EMPTY_CANDIDATES,
+          manualLookupError: '',
+          scanMessage,
+        });
+      }
       return undefined;
     } catch (error) {
       if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
@@ -972,99 +1213,189 @@ Page({
   onCancelSelection() {
     if (this.isWriteBusy()) return;
     this.setData({
-      selectedGroupKey: '',
-      selectedGroup: null,
-      formQuantity: '',
-      formLocation: '',
-      quantityError: '',
-      locationError: '',
-      photoError: '',
-      formError: '',
-      submitError: '',
+      ...EMPTY_SELECTION,
       uploading: false,
       uploadError: '',
       pendingPhotoPath: '',
       pendingPhotoPreview: '',
       draftPhotos: [],
       draftPhotoPreview: '',
-      ocrCandidates: [],
-      candidateDrawingNo: '',
       candidateQuantityPrefill: '',
-      manualDrawingNo: '',
-      manualDrawingError: '',
+      manualLookup: '',
+      manualLookupError: '',
       scanMessage: '',
       registrationSuccess: '',
     });
   },
 
-  onFormQuantityInput(event) {
+  onBucketToggle(event) {
     if (this.isWriteBusy() || this.data.sessionStale) return;
-    if (!this.data.countSession?.is_open || !this.data.selectedGroup
-      || this.data.selectedGroup.registered) return;
-    const value = event?.detail?.value;
+    if (!this.data.countSession?.is_open || !this.data.selectedScope
+      || !(this.data.editableBucketCount > 0)) return;
+    const key = rowKeyFromEvent(event);
+    const target = this.data.bucketRows.find((row) => row.key === key);
+    if (!target || target.registered) return;
+    const bucketRows = this.data.bucketRows.map((row) => (
+      row.key === key
+        ? { ...row, selected: !row.selected, quantityError: '', locationError: '' }
+        : row
+    ));
     this.setData({
-      formQuantity: value === null || value === undefined ? '' : String(value),
-      quantityError: '',
+      bucketRows,
+      allocationTouched: true,
+      reportedQuantityError: '',
       formError: '',
       submitError: '',
     });
   },
 
-  onFormLocationInput(event) {
+  onBucketQuantityInput(event) {
     if (this.isWriteBusy() || this.data.sessionStale) return;
-    if (!this.data.countSession?.is_open || !this.data.selectedGroup
-      || this.data.selectedGroup.registered) return;
+    if (!this.data.countSession?.is_open || !this.data.selectedScope
+      || !(this.data.editableBucketCount > 0)) return;
+    const key = rowKeyFromEvent(event);
     const value = event?.detail?.value;
+    const nextValue = value === null || value === undefined ? '' : String(value);
+    let found = false;
+    const bucketRows = this.data.bucketRows.map((row) => {
+      if (row.key !== key || row.registered) return row;
+      found = true;
+      return { ...row, actualQuantity: nextValue, quantityError: '' };
+    });
+    if (!found) return;
     this.setData({
-      formLocation: value === null || value === undefined ? '' : String(value),
-      locationError: '',
+      bucketRows,
+      allocationTouched: true,
+      reportedQuantityError: '',
       formError: '',
       submitError: '',
+    });
+  },
+
+  onBucketLocationInput(event) {
+    if (this.isWriteBusy() || this.data.sessionStale) return;
+    if (!this.data.countSession?.is_open || !this.data.selectedScope
+      || !(this.data.editableBucketCount > 0)) return;
+    const key = rowKeyFromEvent(event);
+    const value = event?.detail?.value;
+    const nextValue = value === null || value === undefined ? '' : String(value);
+    let found = false;
+    const bucketRows = this.data.bucketRows.map((row) => {
+      if (row.key !== key || row.registered) return row;
+      found = true;
+      return { ...row, actualLocation: nextValue, locationError: '' };
+    });
+    if (!found) return;
+    this.setData({
+      bucketRows,
+      allocationTouched: true,
+      formError: '',
+      submitError: '',
+    });
+  },
+
+  onReportedQuantityInput(event) {
+    if (this.isWriteBusy() || this.data.sessionStale) return;
+    const value = event?.detail?.value;
+    const reportedQuantity = value === null || value === undefined ? '' : String(value);
+    if (!this.data.countSession?.is_open || !this.data.selectedScope
+      || !(this.data.editableBucketCount > 0)) return;
+    let bucketRows = this.data.bucketRows;
+    if (!this.data.allocationTouched) {
+      bucketRows = isFullListedQuantity(reportedQuantity, bucketRows)
+        ? fillFullListedBuckets(bucketRows)
+        : clearAutoBuckets(bucketRows);
+    }
+    this.setData({
+      reportedQuantity,
+      bucketRows,
+      reportedQuantityError: '',
+      formError: '',
+      submitError: '',
+      fullResetAvailable: isFullListedQuantity(reportedQuantity, bucketRows),
+    });
+  },
+
+  onResetFullAllocation() {
+    if (this.isWriteBusy() || this.data.sessionStale) return;
+    if (!this.data.countSession?.is_open || !this.data.selectedScope
+      || !this.data.editableBucketCount) return;
+    if (!isFullListedQuantity(this.data.reportedQuantity, this.data.bucketRows)) return;
+    const bucketRows = fillFullListedBuckets(this.data.bucketRows);
+    this.setData({
+      bucketRows,
+      allocationTouched: false,
+      reportedQuantityError: '',
+      formError: '',
+      submitError: '',
+      fullResetAvailable: true,
     });
   },
 
   async submitRegistration() {
     if (this.isWriteBusy() || this.data.sessionStale) return undefined;
     const countSession = this.data.countSession;
-    const selected = this.data.selectedGroup;
-    if (!countSession?.is_open || !selected || selected.registered) return undefined;
+    const selectedScope = this.data.selectedScope;
+    if (!countSession?.is_open || !selectedScope
+      || !(this.data.editableBucketCount > 0)) return undefined;
 
     const form = {
-      actualQuantity: this.data.formQuantity,
-      actualStorageLocation: this.data.formLocation,
+      reportedQuantity: this.data.reportedQuantity,
+      buckets: this.data.bucketRows,
       labelPhotoIds: (Array.isArray(this.data.draftPhotos) ? this.data.draftPhotos : [])
         .map((photo) => photo.photo_id),
     };
     const validation = validateRegistrationForm(form);
     if (!validation.ok) {
-      let quantityError = '';
-      let locationError = '';
+      let reportedQuantityError = '';
       let photoError = '';
+      let formError = '';
+      const bucketRows = this.data.bucketRows.map((row) => ({
+        ...row,
+        quantityError: '',
+        locationError: '',
+      }));
+      const byKey = new Map(bucketRows.map((row, index) => [row.key, index]));
       for (const error of validation.errors) {
-        if (error.field === 'actual_quantity') quantityError = error.message;
-        else if (error.field === 'actual_storage_location') {
-          locationError = error.message;
-        } else if (error.field === 'label_photo_ids') photoError = error.message;
+        if (error.field === 'reported_quantity') {
+          reportedQuantityError = error.message;
+          formError = error.message;
+        } else if (error.field === 'label_photo_ids') {
+          photoError = error.message;
+          formError = formError || error.message;
+        } else if (error.field === 'allocations') {
+          formError = error.message;
+          if (error.key && byKey.has(error.key)) {
+            const index = byKey.get(error.key);
+            bucketRows[index].locationError = error.message;
+          }
+        } else if (error.field === 'bucket_quantity' && byKey.has(error.key)) {
+          bucketRows[byKey.get(error.key)].quantityError = error.message;
+        } else if (error.field === 'bucket_location' && byKey.has(error.key)) {
+          bucketRows[byKey.get(error.key)].locationError = error.message;
+        }
+      }
+      if (!formError && validation.errors.length) {
+        formError = '请修正表单中标出的问题';
       }
       this.setData({
-        quantityError,
-        locationError,
+        bucketRows,
+        reportedQuantityError,
         photoError,
-        formError: '请修正表单中标出的问题',
+        formError: formError || '请修正表单中标出的问题',
         submitError: '',
       });
       return undefined;
     }
 
-    const payload = buildRegistrationPayload(selected, form);
+    const payload = buildRegistrationPayload(selectedScope, form);
     const scope = this.scopeSeq;
     const sessionId = this.data.activeSessionId;
     const seq = (this.registrationSeq || 0) + 1;
     this.registrationSeq = seq;
     this.setData({
       submitting: true,
-      quantityError: '',
-      locationError: '',
+      reportedQuantityError: '',
       photoError: '',
       formError: '',
       submitError: '',
@@ -1090,10 +1421,27 @@ Page({
         || seq !== this.registrationSeq
         || this.data.activeSessionId !== sessionId
       ) return undefined;
-      this.setData({
+      const submitPatch = {
         submitting: false,
         submitError: describeCountError(error, '登记失败，请稍后重试'),
-      });
+      };
+      const invalidPhotoIds = invalidPhotoIdsFromError(error);
+      if (invalidPhotoIds.length) {
+        const oldPhotos = Array.isArray(this.data.draftPhotos)
+          ? this.data.draftPhotos
+          : [];
+        const draftPhotos = oldPhotos.filter((photo) => (
+          !invalidPhotoIds.includes(cleanText(photo?.photo_id))
+        ));
+        if (draftPhotos.length !== oldPhotos.length) {
+          submitPatch.draftPhotos = draftPhotos;
+          submitPatch.draftPhotoPreview = draftPhotos.length
+            ? (this.data.draftPhotoPreview || '')
+            : '';
+          submitPatch.photoError = '有照片不可用或已绑定到其他登记，已从本次草稿移除，请重新拍摄上传后再提交。';
+        }
+      }
+      this.setData(submitPatch);
       if (isCountConflictError(error)) {
         this.setData({ sessionStale: true });
         await this.refreshActiveSession({
@@ -1115,8 +1463,9 @@ Page({
       activeDeliveryNoteNo: decorated.session.delivery_note_no
         || this.data.activeDeliveryNoteNo,
       countSession: decorated.session,
-      groups: decorated.groups,
-      manualGroups: decorated.manualGroups,
+      targets: decorated.targets,
+      manualTargets: decorated.manualTargets,
+      registrations: decorated.registrations,
       deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
       registrationSuccess: '登记成功。本次实收已实时计入在库。',
       sessionError: '',
@@ -1218,8 +1567,9 @@ Page({
       activeDeliveryNoteNo: decorated.session.delivery_note_no
         || this.data.activeDeliveryNoteNo,
       countSession: decorated.session,
-      groups: decorated.groups,
-      manualGroups: decorated.manualGroups,
+      targets: decorated.targets,
+      manualTargets: decorated.manualTargets,
+      registrations: decorated.registrations,
       deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
       sessionError: '',
       sessionRefreshing: false,

@@ -1,8 +1,8 @@
 <view class="page">
   <view class="hero">
-    <view class="chip hero-chip">PREWAREHOUSE · DRAWING COUNTING</view>
+    <view class="chip hero-chip">PREWAREHOUSE · OBJECT × SPEC</view>
     <view class="hero-title">前置仓现场清点</view>
-    <view class="hero-meta">按当前送货单的图号组登记一个实收总数；无图号物资从手工区进入。</view>
+    <view class="hero-meta">按托盘、图号候选托盘或无托盘物资，逐规格桶登记本次实收；系统不会自动分摊。</view>
   </view>
 
   <view wx:if="{{permissionLoading}}" class="empty">
@@ -68,20 +68,16 @@
           </view>
           <view class="grid-2 note-counts">
             <view>
-              <view class="label">图号组（已登记 / 未登记）</view>
-              <view class="value">{{item.drawing_registered}} / {{item.drawing_unregistered}}</view>
+              <view class="label">对象规格已登记</view>
+              <view class="value">{{item.bucket_registered}} / {{item.bucket_total}}</view>
             </view>
             <view>
-              <view class="label">无图号物资（已登记 / 未登记）</view>
-              <view class="value">{{item.manual_registered}} / {{item.manual_unregistered}}</view>
+              <view class="label">未登记规格桶</view>
+              <view class="value">{{item.bucket_unregistered}} 个</view>
             </view>
             <view>
-              <view class="label">图号组总数</view>
-              <view class="value">{{item.drawing_total}} 组</view>
-            </view>
-            <view>
-              <view class="label">无图号物资总数 / 物资行</view>
-              <view class="value">{{item.manual_total}} 组 / {{item.line_total}} 行</view>
+              <view class="label">物资行</view>
+              <view class="value">{{item.line_total}} 行</view>
             </view>
           </view>
           <view wx:if="{{item.status === 'CLOSED'}}" class="closed-line note-closed">
@@ -119,28 +115,16 @@
         </view>
         <view class="grid-2 count-grid">
           <view>
-            <view class="label">图号组已登记</view>
-            <view class="value">{{countSession.drawing_registered}} 组</view>
+            <view class="label">对象规格已登记</view>
+            <view class="value">{{countSession.bucket_registered}} / {{countSession.bucket_total}}</view>
           </view>
           <view>
-            <view class="label">图号组未登记</view>
-            <view class="value">{{countSession.drawing_unregistered}} 组</view>
+            <view class="label">未登记规格桶</view>
+            <view class="value">{{countSession.bucket_unregistered}} 个</view>
           </view>
           <view>
-            <view class="label">无图号物资已登记</view>
-            <view class="value">{{countSession.manual_registered}} 组</view>
-          </view>
-          <view>
-            <view class="label">无图号物资未登记</view>
-            <view class="value">{{countSession.manual_unregistered}} 组</view>
-          </view>
-          <view>
-            <view class="label">图号组总数</view>
-            <view class="value">{{countSession.drawing_total}} 组</view>
-          </view>
-          <view>
-            <view class="label">无图号物资总数 / 物资行</view>
-            <view class="value">{{countSession.manual_total}} 组 / {{countSession.line_total}} 行</view>
+            <view class="label">物资行</view>
+            <view class="value">{{countSession.line_total}} 行</view>
           </view>
         </view>
 
@@ -177,22 +161,22 @@
         {{registrationSuccess}}
       </view>
       <view
-        wx:if="{{countSession.is_open && countSession.drawing_unregistered === 0 && countSession.manual_unregistered === 0}}"
+        wx:if="{{countSession.is_open && countSession.bucket_unregistered === 0}}"
         class="notice done-notice"
-      >本单已全部登记</view>
+      >本单对象规格已全部登记</view>
 
       <block wx:if="{{countSession.is_open}}">
         <view class="card scan-card">
-          <view class="label">图号自动入口</view>
-          <view class="scan-title">整张吊牌原照留证，按印刷图号匹配当前单</view>
+          <view class="label">整张吊牌拍照入口</view>
+          <view class="scan-title">先认托盘号；只有图号时找候选托盘，无候选才落无托盘图号</view>
           <button
             class="button-primary scan-button"
             loading="{{uploading}}"
             disabled="{{uploading || submitting || closing || opening || closePromptOpen || sessionStale}}"
             bindtap="onTakeLabelPhoto"
-          >{{uploading ? '正在上传吊牌照片…' : '拍照识图号/扫吊牌'}}</button>
+          >{{uploading ? '正在上传吊牌照片…' : '拍照识别吊牌（托盘号优先）'}}</button>
           <view class="subtitle scan-hint">
-            只读识别候选并留在本页；识别不自动登记，仅按印刷图号匹配。{{selectedGroup && !selectedGroup.registered ? '当前已打开登记组，新照片只追加到本组。' : ''}}
+            整张原照留证，只读识别候选，不自动登记，不解二维码、不走扫码入口。{{selectedScope && editableBucketCount > 0 ? '当前已有登记草稿，新照片只追加到本次登记。' : ''}}
           </view>
 
           <view wx:if="{{uploadError}}" class="error-panel upload-error">
@@ -206,8 +190,8 @@
           </view>
           <view wx:if="{{scanMessage}}" class="notice scan-message">{{scanMessage}}</view>
 
-          <view wx:if="{{!selectedGroup && draftPhotos.length}}" class="photo-section">
-            <view class="label">本次已上传照片 {{draftPhotos.length}} 张（成功登记时全部绑定）</view>
+          <view wx:if="{{!selectedScope && draftPhotos.length}}" class="photo-section">
+            <view class="label">本次已上传照片 {{draftPhotos.length}} 张（登记成功时全部绑定）</view>
             <view class="photo-grid">
               <view
                 wx:for="{{draftPhotos}}"
@@ -221,7 +205,7 @@
           </view>
 
           <view wx:if="{{ocrCandidates.length}}" class="candidate-panel">
-            <view class="label">当前单有多个同图号组，请现场点选</view>
+            <view class="label">候选对象（请点选，不会自动登记）</view>
             <view
               wx:for="{{ocrCandidates}}"
               wx:key="key"
@@ -231,176 +215,154 @@
             >
               <view class="row-start">
                 <view class="grow">
-                  <view class="candidate-title">图号 {{item.drawing_no_text}}</view>
-                  <view class="subtitle">船号 {{item.ship_no_text}}</view>
+                  <view class="candidate-title">{{item.title_text}}</view>
+                  <view class="subtitle">船号 {{item.ship_no_text}} · {{item.target_kind_label}}</view>
                 </view>
-                <view class="chip {{item.registered ? 'chip-success' : ''}}">
-                  {{item.registered ? '已登记' : '待登记'}}
+                <view class="chip {{item.all_registered ? 'chip-success' : ''}}">
+                  {{item.all_registered ? '已全部登记' : '可登记'}}
                 </view>
               </view>
-              <view class="object-meta">托盘号 {{item.pallet_nos_text}}</view>
-              <view class="object-meta">物资 {{item.item_names_text}} · 清单合计 {{item.listed_quantity_total_text}} · {{item.line_count}} 行</view>
+              <view class="object-meta">{{item.summary_text}}</view>
+              <view wx:if="{{candidateKind === 'PALLET_BY_DRAWING'}}" class="object-meta">
+                点选任一候选托盘，打开本船该图号的候选托盘集合；每条分配带真实托盘号。
+              </view>
             </view>
           </view>
 
-          <view wx:if="{{!selectedGroup}}" class="manual-drawing">
-            <view class="field-label">没识别到图号？手工输入图号</view>
+          <view wx:if="{{!selectedScope}}" class="manual-drawing">
+            <view class="field-label">没识别到？手工输入托盘号或图号</view>
             <view class="input-row">
               <input
                 class="input lookup-input"
-                value="{{manualDrawingNo}}"
+                value="{{manualLookup}}"
                 maxlength="255"
-                placeholder="输入当前单的图号"
+                placeholder="输入托盘号或图号"
                 confirm-type="done"
                 disabled="{{uploading || submitting || closing || opening || closePromptOpen || sessionStale}}"
-                bindinput="onManualDrawingInput"
-                bindconfirm="onManualDrawingConfirm"
+                bindinput="onManualLookupInput"
+                bindconfirm="onManualLookupConfirm"
               />
               <button
                 class="small-button"
                 disabled="{{uploading || submitting || closing || opening || closePromptOpen || sessionStale}}"
-                bindtap="onManualDrawingConfirm"
-              >打开</button>
+                bindtap="onManualLookupConfirm"
+              >查找</button>
             </view>
-            <view class="subtitle">仅按输入图号在当前送货单的图号组中精确匹配。</view>
-            <view wx:if="{{manualDrawingError}}" class="error-text field-error">{{manualDrawingError}}</view>
+            <view class="subtitle">仅按当前单精确匹配（区分大小写、去首尾空格）。有效托盘号优先；未命中再按图号找候选托盘或无候选托盘图号。</view>
+            <view wx:if="{{manualLookupError}}" class="error-text field-error">{{manualLookupError}}</view>
           </view>
         </view>
 
-        <block wx:if="{{selectedGroup}}">
+        <block wx:if="{{selectedScope}}">
           <view class="section-title">
-            {{selectedGroup.registered ? '已登记详情（只读）' : '图号组登记表单'}}
+            {{editableBucketCount > 0 ? '对象规格清点登记' : '规格桶详情（只读）'}}
           </view>
-          <view class="card detail-card">
+          <view class="card detail-card scope-card">
             <view class="row-start">
               <view class="grow">
-                <view class="title detail-title">{{selectedGroup.title_text}}</view>
-                <view class="subtitle">船号 {{selectedGroup.ship_no_text}}</view>
+                <view class="title detail-title">{{selectedScope.title_text}}</view>
+                <view class="subtitle">{{selectedScope.subtitle_text}} · {{selectedScope.kind_label}}</view>
               </view>
-              <view class="chip {{selectedGroup.registered ? 'chip-success' : ''}}">
-                {{selectedGroup.registered ? '已登记' : '待登记'}}
+              <view class="chip {{editableBucketCount === 0 ? 'chip-success' : ''}}">
+                {{editableBucketCount === 0 ? '全部已登记' : '待登记'}}
               </view>
-            </view>
-
-            <view class="detail-row">
-              <view class="label">组类型</view>
-              <view class="detail-value">{{selectedGroup.group_kind_label}}</view>
             </view>
             <view class="detail-row">
-              <view class="label">船号</view>
-              <view class="detail-value">{{selectedGroup.ship_no_text}}</view>
-            </view>
-            <view wx:if="{{selectedGroup.group_kind === 'DRAWING'}}" class="detail-row">
-              <view class="label">图号</view>
-              <view class="detail-value">{{selectedGroup.drawing_no_text}}</view>
-            </view>
-            <view wx:if="{{selectedGroup.group_kind === 'MANUAL'}}" class="detail-row">
-              <view class="label">物资名称</view>
-              <view class="detail-value">{{selectedGroup.item_name_text}}</view>
+              <view class="label">对象规格已登记</view>
+              <view class="detail-value">{{selectedScope.bucket_registered}} / {{selectedScope.bucket_total}}</view>
             </view>
             <view class="detail-row">
-              <view class="label">托盘号</view>
-              <view class="detail-value">{{selectedGroup.pallet_nos_text}}</view>
+              <view class="label">选择范围</view>
+              <view class="detail-value">{{selectedScope.meta_text}}</view>
             </view>
-            <view class="detail-row">
-              <view class="label">托盘描述</view>
-              <view class="detail-value">{{selectedGroup.pallet_descriptions_text}}</view>
-            </view>
-            <view class="detail-row">
-              <view class="label">物资名称（组内全部）</view>
-              <view class="detail-value">{{selectedGroup.item_names_text}}</view>
-            </view>
-            <view class="detail-row">
-              <view class="label">物资行 / 清单合计</view>
-              <view class="detail-value">{{selectedGroup.line_count}} 行 · {{selectedGroup.listed_quantity_total_text}}</view>
-            </view>
+            <view class="notice scope-notice">{{selectedScope.notice_text}}</view>
 
-            <view class="readonly-lines">
-              <view class="label">组内清单行（只读，不分摊实收）</view>
-              <view
-                wx:for="{{selectedGroup.lines}}"
-                wx:key="line_id"
-                wx:for-item="line"
-                class="readonly-line"
-              >
-                <view>托盘号 {{line.pallet_no_text}} · 图号 {{line.drawing_no_text}}</view>
-                <view>{{line.item_name_text}} · 清单 {{line.listed_quantity_text}} {{line.unit_text}} · 描述 {{line.pallet_description_text}}</view>
-              </view>
-            </view>
-
-            <block wx:if="{{selectedGroup.registered}}">
-              <view class="detail-row">
-                <view class="label">实收数量（组级）</view>
-                <view class="detail-value read-only-value">{{selectedGroup.registration.actual_quantity_text}}</view>
-              </view>
-              <view class="detail-row">
-                <view class="label">实际库位</view>
-                <view class="detail-value">{{selectedGroup.registration.actual_storage_location_text}}</view>
-              </view>
-              <view class="detail-row">
-                <view class="label">登记人</view>
-                <view class="detail-value">{{selectedGroup.registration.recorded_by_text}}</view>
-              </view>
-              <view class="detail-row">
-                <view class="label">登记时间</view>
-                <view class="detail-value">{{selectedGroup.registration.recorded_at_text}}</view>
-              </view>
-              <view class="detail-row">
-                <view class="label">已绑定吊牌照片</view>
-                <view class="detail-value">{{selectedGroup.registration.photo_summary_text}}</view>
-              </view>
-              <view wx:if="{{selectedGroup.registration.label_photos.length}}" class="photo-names">
-                <view
-                  wx:for="{{selectedGroup.registration.label_photos}}"
-                  wx:key="photo_id"
-                  wx:for-item="photo"
-                  class="photo-name"
-                >{{photo.file_name}}</view>
-              </view>
-              <button
-                class="button-secondary"
-                disabled="{{submitting || closing || uploading}}"
-                bindtap="onCancelSelection"
-              >返回待扫描</button>
-            </block>
-
-            <block wx:elif="{{sessionStale}}">
-              <view class="notice">会话状态已变化，请重新加载后再操作。</view>
-            </block>
-
-            <block wx:else>
-              <view wx:if="{{submitError}}" class="notice submit-error">{{submitError}}</view>
-
+            <block wx:if="{{editableBucketCount > 0}}">
               <view class="field">
-                <view class="label">实收数量（组级必填，可填 0）</view>
+                <view class="label">本次实收总数 N（必填，可填 0）</view>
                 <input
                   class="input quantity-input"
                   type="digit"
                   maxlength="30"
-                  value="{{formQuantity}}"
-                  placeholder="填写本组实收合计，最多 4 位小数"
+                  value="{{reportedQuantity}}"
+                  placeholder="吊牌数量或现场清点总数"
                   disabled="{{submitting || closing || uploading || sessionStale}}"
-                  bindinput="onFormQuantityInput"
+                  bindinput="onReportedQuantityInput"
                 />
-                <view wx:if="{{quantityError}}" class="error-text field-error">{{quantityError}}</view>
-                <view class="subtitle">一个图号组只填一个总数，不逐物资行分摊；OCR 数量候选可修改，请核对整组合计。</view>
+                <view wx:if="{{reportedQuantityError}}" class="error-text field-error">{{reportedQuantityError}}</view>
+                <view class="subtitle">N 是本次勾选桶的实收数量合计。只有 N 等于全部未登记桶清单合计时，才默认全选并按清单数预填；否则请人工勾选并逐桶填写，系统不按比例或先后分摊。</view>
+                <view class="scope-total-line">全部未登记桶清单合计：{{unregisteredTotalText}}</view>
+                <button
+                  wx:if="{{fullResetAvailable}}"
+                  class="button-secondary full-reset-button"
+                  disabled="{{submitting || closing || uploading || sessionStale}}"
+                  bindtap="onResetFullAllocation"
+                >按满量重填（只填清单数，不提交）</button>
               </view>
 
-              <view class="field">
-                <view class="label">实际库位（必填）</view>
-                <input
-                  class="input location-input"
-                  maxlength="255"
-                  value="{{formLocation}}"
-                  placeholder="手工填写实际库位"
-                  disabled="{{submitting || closing || uploading || sessionStale}}"
-                  bindinput="onFormLocationInput"
-                />
-                <view wx:if="{{locationError}}" class="error-text field-error">{{locationError}}</view>
+              <view class="section-title bucket-section-title">规格桶（可跨规格/图号勾选，已登记桶只读）</view>
+              <view
+                wx:for="{{bucketRows}}"
+                wx:key="key"
+                class="bucket-card {{item.registered ? 'bucket-card-registered' : ''}} {{item.selected ? 'bucket-card-selected' : ''}}"
+              >
+                <view class="row-start bucket-head">
+                  <view
+                    wx:if="{{!item.registered}}"
+                    class="bucket-check {{item.selected ? 'bucket-check-on' : ''}}"
+                    data-key="{{item.key}}"
+                    bindtap="onBucketToggle"
+                  >{{item.selected ? '✓' : ''}}</view>
+                  <view class="grow">
+                    <view class="bucket-title">{{item.material_spec_text}}</view>
+                    <view class="object-meta">{{item.target_label_text}} · 船号 {{item.ship_no}}</view>
+                  </view>
+                  <view class="chip {{item.registered ? 'chip-success' : ''}}">
+                    {{item.registered ? '已登记' : '待登记'}}
+                  </view>
+                </view>
+                <view class="object-meta">
+                  清单数 {{item.listed_quantity_text}} · 商品名 {{item.item_names_text}} · 图号 {{item.drawing_nos_text}}
+                </view>
+                <view wx:if="{{item.registered}}" class="registry-summary">
+                  已登记实收 {{item.registered_quantity_text}}（只读，不勾选，不计入本次 N/allocations）
+                </view>
+                <block wx:else>
+                  <view wx:if="{{item.selected}}" class="bucket-inputs">
+                    <view class="field">
+                      <view class="label">该桶实收数量（必填，可填 0）</view>
+                      <input
+                        class="input bucket-quantity-input"
+                        type="digit"
+                        maxlength="30"
+                        value="{{item.actualQuantity}}"
+                        placeholder="最多 4 位小数，不设不得超过清单的拦截"
+                        data-key="{{item.key}}"
+                        disabled="{{submitting || closing || uploading || sessionStale}}"
+                        bindinput="onBucketQuantityInput"
+                      />
+                      <view wx:if="{{item.quantityError}}" class="error-text field-error">{{item.quantityError}}</view>
+                    </view>
+                    <view class="field">
+                      <view class="label">该桶实际库位（必填）</view>
+                      <input
+                        class="input bucket-location-input"
+                        maxlength="255"
+                        value="{{item.actualLocation}}"
+                        placeholder="现场填写实际库位"
+                        data-key="{{item.key}}"
+                        disabled="{{submitting || closing || uploading || sessionStale}}"
+                        bindinput="onBucketLocationInput"
+                      />
+                      <view wx:if="{{item.locationError}}" class="error-text field-error">{{item.locationError}}</view>
+                    </view>
+                  </view>
+                  <view wx:else class="object-open">勾选该桶后填写实收数量和实际库位</view>
+                </block>
               </view>
 
               <view class="photo-field">
-                <view class="field-label">本组整张吊牌照片（至少 1 张）</view>
+                <view class="field-label">本次整张吊牌照片（至少 1 张，登记成功时全部绑定）</view>
                 <view wx:if="{{draftPhotos.length}}" class="photo-grid field-photos">
                   <view
                     wx:for="{{draftPhotos}}"
@@ -408,61 +370,107 @@
                     class="photo-item"
                   >
                     <image class="photo-preview" src="{{item.preview_path}}" mode="aspectFill" />
-                    <view class="photo-status">成功上传，待绑定</view>
+                    <view class="photo-status">成功上传，待绑定；本次登记共用</view>
                   </view>
                 </view>
-                <view wx:else class="read-only-value">尚未上传本组照片，请使用上方“拍照识图号/扫吊牌”。</view>
+                <view wx:else class="read-only-value">尚未上传本单照片，请使用上方“拍照识别吊牌（托盘号优先）”。</view>
                 <view wx:if="{{photoError}}" class="error-text field-error">{{photoError}}</view>
               </view>
 
-              <view wx:if="{{formError}}" class="notice">{{formError}}</view>
+              <view wx:if="{{formError}}" class="notice submit-error">{{formError}}</view>
               <button
                 class="button-primary submit-button"
                 loading="{{submitting}}"
                 disabled="{{submitting || closing || uploading || sessionStale}}"
                 bindtap="submitRegistration"
-              >{{submitting ? '正在提交登记…' : '提交图号组登记'}}</button>
+              >{{submitting ? '正在提交登记…' : '提交规格桶登记'}}</button>
               <button
                 class="button-secondary"
                 disabled="{{submitting || closing || uploading}}"
                 bindtap="onCancelSelection"
               >取消并清空本次照片</button>
             </block>
+
+            <block wx:else>
+              <view class="read-only-value">该对象的规格桶已全部登记，仅可查看。没有可继续登记的入口。</view>
+              <button
+                class="button-secondary"
+                disabled="{{submitting || closing || uploading}}"
+                bindtap="onCancelSelection"
+              >返回选择</button>
+            </block>
           </view>
         </block>
 
-        <view wx:if="{{!selectedGroup}}" class="section-title">无图号物资（手工登记）</view>
-        <view wx:if="{{!selectedGroup && manualGroups.length}}" class="subtitle section-hint">
-          没有图号的行按船号＋物资名称成组，点卡片进入；不参与图号自动匹配。
-        </view>
-        <block wx:if="{{countSession.is_open && !selectedGroup}}">
+        <view class="section-title registry-section-title">已登记记录（只读）</view>
+        <view wx:if="{{!registrations.length}}" class="empty">暂无已登记记录</view>
+        <view
+          wx:for="{{registrations}}"
+          wx:key="event_id"
+          class="card registry-card"
+        >
+          <view class="row-start">
+            <view class="grow">
+              <view class="title registry-title">{{item.entry_mode_label}} · {{item.selection_text}}</view>
+              <view class="subtitle">船号 {{item.ship_no_text}}</view>
+            </view>
+            <view class="chip chip-success">{{item.allocation_summary_text}}</view>
+          </view>
+          <view class="registry-summary">
+            本次总数 N {{item.reported_quantity_text}} · 登记人 {{item.recorded_by_text}} · 登记时间 {{item.recorded_at_text}}
+          </view>
           <view
-            wx:for="{{manualGroups}}"
+            wx:for="{{item.allocations}}"
+            wx:key="receipt_id"
+            wx:for-item="allocation"
+            class="allocation-row"
+          >
+            <view class="allocation-title">
+              {{allocation.target_kind_label}} · {{allocation.object_text}} · 规格 {{allocation.material_spec_text}}
+            </view>
+            <view class="object-meta">
+              实收 {{allocation.actual_quantity_text}} · 实际库位 {{allocation.actual_storage_location_text}}
+            </view>
+          </view>
+          <view class="object-meta registry-photo-line">已绑定照片 {{item.photo_summary_text}}</view>
+          <view wx:if="{{item.label_photos.length}}" class="photo-names">
+            <view
+              wx:for="{{item.label_photos}}"
+              wx:key="photo_id"
+              wx:for-item="photo"
+              class="photo-name"
+            >{{photo.file_name}}</view>
+          </view>
+        </view>
+
+        <block wx:if="{{countSession.is_open && !selectedScope}}">
+          <view class="section-title">无图号/无托盘物资（手工登记）</view>
+          <view class="subtitle section-hint">
+            只从本单人工对象按物资名称点选，不混入托盘目录；无候选托盘的图号和无图号物资只是兜底。
+          </view>
+          <view
+            wx:for="{{manualTargets}}"
             wx:key="key"
-            class="card object-card {{selectedGroupKey === item.key ? 'object-card-active' : ''}} {{item.registered ? 'object-card-registered' : ''}}"
+            class="card object-card"
             data-key="{{item.key}}"
-            bindtap="onManualGroupTap"
+            bindtap="onManualTargetTap"
           >
             <view class="row-start">
               <view class="grow">
-                <view class="title">{{item.item_name_text}}</view>
+                <view class="title">{{item.item_name}}</view>
                 <view class="subtitle">船号 {{item.ship_no_text}}</view>
               </view>
-              <view class="chip {{item.registered ? 'chip-success' : ''}}">
-                {{item.registered ? '已登记' : '待登记'}}
+              <view class="chip {{item.all_registered ? 'chip-success' : ''}}">
+                {{item.all_registered ? '已全部登记' : '待登记'}}
               </view>
             </view>
-            <view class="object-meta">托盘号 {{item.pallet_nos_text}} · 物资 {{item.line_count}} 行 · 清单合计 {{item.listed_quantity_total_text}}</view>
-            <view wx:if="{{item.registered}}" class="registry-summary">
-              实收 {{item.registration.actual_quantity_text}} · 库位 {{item.registration.actual_storage_location_text}} · 登记人 {{item.registration.recorded_by_text}}
-            </view>
-            <view class="object-open">{{item.registered ? '查看已登记详情 →' : '点击手工登记 →'}}</view>
+            <view class="object-meta">{{item.summary_text}}</view>
+            <view class="object-open">{{item.all_registered ? '查看已登记详情 →' : '点击手工登记 →'}}</view>
+          </view>
+          <view wx:if="{{!manualTargets.length}}" class="empty">
+            本单没有无图号/无托盘物资，请通过托盘号或图号登记。
           </view>
         </block>
-        <view
-          wx:if="{{!selectedGroup && countSession.is_open && !manualGroups.length}}"
-          class="empty"
-        >本单没有无图号物资，请按图号自动入口登记。</view>
       </block>
 
       <button
