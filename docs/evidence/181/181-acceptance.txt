@@ -1,0 +1,19 @@
+M180/F181 计划独立验收（2026-12-27）
+
+提交：M180 代码 f8dfb6a + 证据 2ddf305；F181 代码 198ee3f + 证据 d585481（本地，未推送）。
+范围：小程序出库下拉刷新草稿保护；管理端 OCR 校对锁态与过期错误清理。
+
+独立复跑：
+- M180：miniprogram node --test tests → 138/138 passed（719.37ms），出库页 node --check exit0。
+- F181：admin npm test -- --run → 52 files / 393 passed（32.42s），构建 exit0，改动两个文件 ESLint exit0。
+
+复核：
+- M180：存在未结束选择/候选/草稿/照片/key/submissionLocked 等时下拉被阻断并 toast，不发详情/列表
+  请求、不丢任何输入；无交互仍可刷新列表/详情；保留交互详情刷新失败只给提示不清当前 detail/
+  candidate/照片；重试不再调用 emptyInteractionPatch；409/网络不明显式核对路径保持。
+- F181：reviewed_at 非空后不显示识别/重试且 handler 再次守卫；OCR_REVIEW_LOCKED 保留后端原因/
+  人工数据，不循环；刷新到 OCR_DONE 时清旧 recognizeError；未保存的 FAIL/UNAVAILABLE 重试保留。
+- 无阻塞发现。轻微非阻塞 UX：失败刷新提示在随后打开草稿时可能仍留到候选成功/流程关闭。
+
+未跑 E2E/真机/真实 OCR/真实浏览器；不宣称通过。结论：M180、F181 通过验收。
+先前记下的 B177 后端三项非阻塞改进（OCR 外部调用持锁、合并数据格、原值快照位置）仍未排。
