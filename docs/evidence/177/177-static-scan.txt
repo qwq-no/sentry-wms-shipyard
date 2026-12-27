@@ -1,0 +1,30 @@
+B177 static and scope scan
+base=e2829fc code_head=2d5c82b
+changed_files=14
+allowed_api_or_migration126_or_evidence177_files=14
+out_of_scope_changed_files=0
+migrations_114_125_touched=0
+binary_changed_files=0
+diff_conflict_markers=0
+trailing_whitespace_changed_files=0
+git_diff_check_exit=0
+production_changed_JWT_like_hits=0
+production_changed_Bearer_literal_hits=0
+production_changed_Authorization_literal_hits=0
+test_only_synthetic_Bearer_negative_sentinel_hits=1
+test_only_synthetic_fake_config_value_hits=12
+changed_paths:
+  api/routes/shipyard/prewarehouse.py
+  api/services/shipyard/errors.py
+  api/services/shipyard/prewarehouse_outbound_ocr_parser.py
+  api/services/shipyard/prewarehouse_outbound_ocr_service.py
+  api/services/shipyard/prewarehouse_outbound_ocr_table.py
+  api/tests/shipyard/test_prewarehouse_outbound_ocr_draft.py
+  db/migrations/126_shipyard_prewarehouse_outbound_ocr_drafts.sql
+  docs/evidence/177/177-compile.log
+  docs/evidence/177/177-full.log
+  docs/evidence/177/177-migrate126.log
+  docs/evidence/177/177-shipyard.log
+  docs/evidence/177/177-static-scan.txt
+  docs/evidence/177/177-summary.txt
+  docs/evidence/177/177-targeted.log

@@ -1,0 +1,4 @@
+migration126_run1=exit0_on_sentry_test
+migration126_run2=exit0_on_sentry_test
+tables=shipyard_prewarehouse_outbound_ocr_attempts,shipyard_prewarehouse_outbound_ocr_draft_rows,shipyard_prewarehouse_outbound_ocr_drafts
+EXIT_CODE=0

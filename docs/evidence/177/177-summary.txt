@@ -1,0 +1,40 @@
+B177 纸质派工单 OCR 可校对草稿后端 — 验证摘要
+起点：e2829fc；分支：wang；代码提交：2d5c82b
+
+范围与边界
+- 仅提交 api/**、db/migrations/126_shipyard_prewarehouse_outbound_ocr_drafts.sql、docs/evidence/177/**。
+- 未改迁移 114–125、旧票货、旧 receipt、前端、扣减规则、依赖、种子、STATUS、台账、任务书。
+- 未推送、未重启、未应用 sentry、未调用真实 OCR/外网；所有识别测试使用注入假实现。
+
+实现要点
+- 迁移 126 新增三张 shipyard_prewarehouse_outbound_ocr_* 表：草稿主记录、草稿行、识别尝试历史；
+  原图与脱敏副本独立存字节/哈希/大小/类型，各有 JPEG/PNG/WebP 与 <=10MB 约束；主记录唯一确认单。
+- POST /api/shipyard/prewarehouse/outbound-ocr-drafts 仅存原图 + 可选脱敏副本，201 DRAFT/NOT_RUN，
+  不建单、不扣库存；GET 列表/详情与 /original、/ocr-file 均按仓库鉴权；include_raw=true 可读原始 OCR JSON。
+- POST .../recognize 只读已存 ocr_file_bytes，单次显式调用 Baidu 表格文字识别 V2 适配（SHIPYARD_TABLE_OCR_*）；
+  规范化 table/cell（row_start/end、col_start/end、text）；成功写入 OCR_DONE、原始结果与当前候选行；
+  未配置 503/UNAVAILABLE，失败 422/FAILED，均留图、留草稿、留尝试记录；成功后重复识别 409 不再调用。
+- 表头沿用 B173 规则；多表/多表头/缺列/冲突不猜，留空行和错误供人工录入；只跳过全空白行，
+  含有任何辅助列文本的坏行保留并报错；OCR 原值快照与当前人工值分列保存。
+- PUT 全量替换当前头与行并按 B173 规则逐行报 row_no/field/code/message（含空行、坏数值、布尔、
+  NaN/无穷、超四位、超上限、缺工程号、超长不截断）；有错可存但不可确认；已确认 409。
+- 确认前必须至少一次人工保存且 error_count=0、有效行 >=1（未 OCR 也可）；事务内按顺序建 B169
+  PENDING 出库单/行并绑定每行、draft.created_order_id 与两部分审计；仅小字段 + 行 ID 摘要，不写原始表；
+  确认失败全回滚；重复/并发确认同一订单（首个 201，其后 200）。不调用 B169 confirm、不写库存/分配/照片。
+
+实际验证数字
+- py_compile：exit 0（177-compile.log）
+- 迁移 126：在已有 125 的 sentry_test 连跑两次 exit 0；生成三张 OCR 表（177-migrate126.log）
+- 本批专项：28 passed in 10.89s，exit 0（177-targeted.log）
+- 船厂套件：411 passed in 59.56s，exit 0（177-shipyard.log；起点 383，+28）
+- 后端全量：3432 passed, 59 skipped, 11 warnings in 354.47s，exit 0（177-full.log；
+  起点 3404/59/11，+28 passed，skip/warnings 不变）
+- 静态/范围扫描（177-static-scan.txt）：范围外 0、114–125 改动 0、二进制 0、冲突标记 0、
+  尾随空白 0、git diff --check exit 0、生产改动 JWT/Bearer/Authorization 字面值命中 0；
+  测试内仅明确假配置值 12 与脱敏负例哨兵 1（非真实凭据）。
+
+复核
+- 独立只读静态复核结论：未发现阻塞。采纳其“仅含辅助列文本的行不应静默跳过”建议，
+  收紧为仅跳过全空白行并补回归，重新通过专项/船厂/全量。
+- 说明：识别时对草稿行持 FOR UPDATE 以串行化并发并保证同一草稿只有一次成功 OCR；
+  外部调用最长受 SHIPYARD_TABLE_OCR_* 超时配置约束，同步请求期间会阻塞同一草稿的写操作。
