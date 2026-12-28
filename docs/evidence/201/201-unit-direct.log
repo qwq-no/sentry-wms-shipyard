@@ -1,0 +1,25 @@
+M201 小程序单测（Node v20.19.0）
+执行方式：逐个 `node <tests/*.test.js>`；沙箱内 `node --test tests` 的默认子进程 spawn EPERM，见报告偏差。
+
+api-base-config.test.js: pass=4 fail=0 exit=0
+home-outbound-counts.test.js: pass=14 fail=0 exit=0
+home.test.js: pass=9 fail=0 exit=0
+prewarehouse-count-template.test.js: pass=3 fail=0 exit=0
+prewarehouse-count.test.js: pass=47 fail=0 exit=0
+prewarehouse-daily-needs.test.js: pass=33 fail=0 exit=0
+prewarehouse-outbound-logistics.test.js: pass=23 fail=0 exit=0
+prewarehouse-outbound.test.js: pass=31 fail=0 exit=0
+prewarehouse-stock.test.js: pass=27 fail=0 exit=0
+prewarehouse-unexpected-registration.test.js: pass=18 fail=0 exit=0
+quantity.test.js: pass=1 fail=0 exit=0
+request.test.js: pass=3 fail=0 exit=0
+structure.test.js: pass=10 fail=0 exit=0
+time.test.js: pass=5 fail=0 exit=0
+files=14 passed=228 failed=0
+
+M201 新增 5 项（prewarehouse-daily-needs.test.js）：
+ok - M201 helper keeps missing/unlinked outbound fields null and manual completion distinct
+ok - M201 helper maps linked outbound states and never fabricates a signoff time
+ok - M201 helper keeps all applications in API order with old reasons and snapshots separate from current assignments
+ok - M201 helper tolerates missing application fields and leaves text for WXML escaping
+ok - M201 page loads applications with detail, retries detail, and keeps history separate

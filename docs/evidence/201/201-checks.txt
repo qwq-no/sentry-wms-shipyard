@@ -1,0 +1,14 @@
+M201 静态检查
+node=v20.19.0
+node --check miniprogram/utils/prewarehouse-daily-needs.js: exit=0
+node --check miniprogram/tests/prewarehouse-daily-needs.test.js: exit=0
+JSON parse miniprogram/app.json: OK
+JSON parse miniprogram/pages/prewarehouse-daily-needs/index.json: OK
+git diff --check -- miniprogram: exit=0
+
+WXML/事件绑定与写边界由 prewarehouse-daily-needs.test.js 最后一个静态用例覆盖并通过：
+- 新只读区块位于 assignmentEditable 编辑区之前；
+- 未关联空态、未签收、手工完成时间、申请记录/旧快照/0 组文案与全部绑定存在；
+- 无 rich-text、无 {{{ 原始插值；
+- WXML 事件处理函数均在页面定义，原有写流程事件与路径仍在；
+- 无新增写端点、审批调用、轮询或存储。
