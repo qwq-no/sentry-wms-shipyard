@@ -104,6 +104,7 @@ ALL_TABLES = [
     # items, so they must be wiped before those base tables below.
     "shipyard_prewarehouse_outbound_import_rows",
     "shipyard_prewarehouse_outbound_imports",
+    "shipyard_prewarehouse_outbound_logistics_confirmations",
     "shipyard_prewarehouse_outbound_loading_confirmations",
     "shipyard_prewarehouse_outbound_label_photos",
     "shipyard_prewarehouse_outbound_allocations",

@@ -66,6 +66,9 @@ from services.shipyard.prewarehouse_pool_service import (
     list_prewarehouse_pools,
 )
 from services.shipyard.prewarehouse_outbound_service import (
+    confirm_prewarehouse_outbound_handover,
+    confirm_prewarehouse_outbound_shipment,
+    confirm_prewarehouse_outbound_signoff,
     confirm_prewarehouse_outbound_line,
     create_prewarehouse_outbound_order,
     get_prewarehouse_outbound_label_photo,
@@ -77,6 +80,9 @@ from services.shipyard.prewarehouse_outbound_service import (
     load_prewarehouse_outbound_order,
     unload_prewarehouse_outbound_order,
     upload_prewarehouse_outbound_label_photo,
+    void_prewarehouse_outbound_handover,
+    void_prewarehouse_outbound_shipment,
+    void_prewarehouse_outbound_signoff,
 )
 from services.shipyard.prewarehouse_outbound_import_service import (
     confirm_prewarehouse_outbound_import,
@@ -1121,6 +1127,120 @@ def post_prewarehouse_outbound_unload(order_id):
     if denied is not None:
         return denied
     payload = unload_prewarehouse_outbound_order(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        voided_by=g.current_user["username"],
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post("/prewarehouse/outbound-orders/<uuid:order_id>/shipment")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_shipment(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload, created = confirm_prewarehouse_outbound_shipment(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        confirmed_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
+
+
+@shipyard_bp.post("/prewarehouse/outbound-orders/<uuid:order_id>/handover")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_handover(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload, created = confirm_prewarehouse_outbound_handover(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        confirmed_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
+
+
+@shipyard_bp.post("/prewarehouse/outbound-orders/<uuid:order_id>/signoff")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_signoff(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload, created = confirm_prewarehouse_outbound_signoff(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        confirmed_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/shipment/void"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_shipment_void(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload = void_prewarehouse_outbound_shipment(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        voided_by=g.current_user["username"],
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/handover/void"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_handover_void(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload = void_prewarehouse_outbound_handover(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        voided_by=g.current_user["username"],
+    )
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/signoff/void"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_signoff_void(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(str(order_id))
+    if denied is not None:
+        return denied
+    payload = void_prewarehouse_outbound_signoff(
         g.db,
         order_id=str(order_id),
         payload=request.get_json(silent=True),

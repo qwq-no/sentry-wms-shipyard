@@ -42,11 +42,22 @@ ACTION_OUTBOUND_CONFIRMED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_CONFIRMED"
 ACTION_OUTBOUND_PHOTO_UPLOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_PHOTO_UPLOADED"
 ACTION_OUTBOUND_LOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_LOADED"
 ACTION_OUTBOUND_UNLOADED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_UNLOADED"
+ACTION_OUTBOUND_SHIPPED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_SHIPPED"
+ACTION_OUTBOUND_HANDED_OVER = "SHIPYARD_PREWAREHOUSE_OUTBOUND_HANDED_OVER"
+ACTION_OUTBOUND_SIGNED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_SIGNED"
+ACTION_OUTBOUND_SHIPMENT_VOIDED = (
+    "SHIPYARD_PREWAREHOUSE_OUTBOUND_SHIPMENT_VOIDED"
+)
+ACTION_OUTBOUND_HANDOVER_VOIDED = (
+    "SHIPYARD_PREWAREHOUSE_OUTBOUND_HANDOVER_VOIDED"
+)
+ACTION_OUTBOUND_SIGNOFF_VOIDED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_SIGNOFF_VOIDED"
 
 _ORDER_STATUSES = ("PENDING", "PARTIAL", "COMPLETED")
 _OBJECT_TYPES = ("PALLET", "DRAWING", "MANUAL")
 _OBJECT_TYPE_ORDER = {value: index for index, value in enumerate(_OBJECT_TYPES)}
 _MODES = ("PALLET", "SPEC")
+_LOGISTICS_STAGES = ("SHIPPED", "HANDED_OVER", "SIGNED")
 _QUANTITY_RE = re.compile(
     r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 )
@@ -62,6 +73,34 @@ _CONFIRM_FIELDS = frozenset(
 _ALLOCATION_INPUT_FIELDS = frozenset({"object_id", "material_spec", "quantity"})
 _LOADING_FIELDS = frozenset({"client_request_id", "notes"})
 _UNLOAD_FIELDS = frozenset({"reason"})
+_LOGISTICS_FIELDS = {
+    "SHIPPED": frozenset({"client_request_id", "notes"}),
+    "HANDED_OVER": frozenset({"client_request_id", "counterparty", "notes"}),
+    "SIGNED": frozenset({"client_request_id", "counterparty", "notes"}),
+}
+_LOGISTICS_CONFIG = {
+    "SHIPPED": {
+        "already": "ALREADY_SHIPPED",
+        "requires": "SHIPMENT_REQUIRES_LOADING",
+        "not_live": "NOT_SHIPPED",
+        "action": ACTION_OUTBOUND_SHIPPED,
+        "void_action": ACTION_OUTBOUND_SHIPMENT_VOIDED,
+    },
+    "HANDED_OVER": {
+        "already": "ALREADY_HANDED_OVER",
+        "requires": "HANDOVER_REQUIRES_SHIPMENT",
+        "not_live": "NOT_HANDED_OVER",
+        "action": ACTION_OUTBOUND_HANDED_OVER,
+        "void_action": ACTION_OUTBOUND_HANDOVER_VOIDED,
+    },
+    "SIGNED": {
+        "already": "ALREADY_SIGNED",
+        "requires": "SIGNOFF_REQUIRES_HANDOVER",
+        "not_live": "NOT_SIGNED",
+        "action": ACTION_OUTBOUND_SIGNED,
+        "void_action": ACTION_OUTBOUND_SIGNOFF_VOIDED,
+    },
+}
 _OUTBOUND_LOCK_NAMESPACE = 169000001
 _MAX_IDEMPOTENCY_KEY_LENGTH = 255
 
@@ -344,6 +383,37 @@ def _fetch_loading_rows(db, *, order_id: str):
     ).fetchall()
 
 
+def _logistics_payload(row: Any) -> dict[str, Any]:
+    return {
+        "logistics_id": str(row.logistics_id),
+        "stage": row.stage,
+        "client_request_id": row.client_request_id,
+        "counterparty": row.counterparty,
+        "notes": row.notes,
+        "confirmed_by": row.confirmed_by,
+        "confirmed_at": _iso(row.confirmed_at),
+        "voided_by": row.voided_by,
+        "voided_at": _iso(row.voided_at),
+        "void_reason": row.void_reason,
+    }
+
+
+def _fetch_logistics_rows(db, *, order_id: str):
+    return db.execute(
+        text(
+            """
+            SELECT logistics_id, stage, client_request_id, counterparty,
+                   notes, confirmed_by, confirmed_at, voided_by, voided_at,
+                   void_reason
+              FROM shipyard_prewarehouse_outbound_logistics_confirmations
+             WHERE order_id = :order_id
+             ORDER BY confirmed_at ASC, logistics_id ASC
+            """
+        ),
+        {"order_id": order_id},
+    ).fetchall()
+
+
 def _fetch_order_row(db, *, order_id: str):
     return db.execute(
         text(
@@ -419,6 +489,21 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
         (row for row in loading_rows if row.voided_at is None),
         None,
     )
+    logistics_rows = _fetch_logistics_rows(db, order_id=order_id)
+    logistics_history: dict[str, list[dict[str, Any]]] = {
+        stage: [] for stage in _LOGISTICS_STAGES
+    }
+    live_logistics: dict[str, dict[str, Any]] = {}
+    for row in logistics_rows:
+        item = _logistics_payload(row)
+        logistics_history[row.stage].append(item)
+        if row.voided_at is None:
+            live_logistics[row.stage] = item
+    logistics_status = "LOADED" if live_loading is not None else "NOT_LOADED"
+    for stage in reversed(_LOGISTICS_STAGES):
+        if stage in live_logistics:
+            logistics_status = stage
+            break
 
     allocations_by_confirmation: dict[str, list[dict[str, Any]]] = {}
     allocation_payloads: list[dict[str, Any]] = []
@@ -505,6 +590,24 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
             _loading_payload(live_loading) if live_loading is not None else None
         ),
         "loading_history": loading_history,
+        "logistics_status": logistics_status,
+        "shipment_status": (
+            "SHIPPED" if "SHIPPED" in live_logistics else "NOT_SHIPPED"
+        ),
+        "shipment": live_logistics.get("SHIPPED"),
+        "shipment_history": logistics_history["SHIPPED"],
+        "handover_status": (
+            "HANDED_OVER"
+            if "HANDED_OVER" in live_logistics
+            else "NOT_HANDED_OVER"
+        ),
+        "handover": live_logistics.get("HANDED_OVER"),
+        "handover_history": logistics_history["HANDED_OVER"],
+        "signoff_status": (
+            "SIGNED" if "SIGNED" in live_logistics else "NOT_SIGNED"
+        ),
+        "signoff": live_logistics.get("SIGNED"),
+        "signoff_history": logistics_history["SIGNED"],
         "requested_quantity_total": _decimal_text(requested_total),
         "fulfilled_quantity_total": _decimal_text(fulfilled_total),
         "remaining_quantity_total": _decimal_text(remaining_total),
@@ -991,6 +1094,64 @@ def _loading_fingerprint(
     canonical = {
         "version": 1,
         "order_id": order_id,
+        "notes": normalized["notes"],
+    }
+    encoded = json.dumps(
+        canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _normalize_logistics_payload(stage: str, payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _LOGISTICS_FIELDS[stage])
+    normalized = {
+        "client_request_id": _required_text(
+            payload.get("client_request_id"),
+            field="client_request_id",
+            max_length=_MAX_IDEMPOTENCY_KEY_LENGTH,
+        ),
+        "counterparty": None,
+        "notes": _optional_text(
+            payload.get("notes"),
+            field="notes",
+            max_length=500,
+        ),
+    }
+    if stage != "SHIPPED":
+        normalized["counterparty"] = _required_text(
+            payload.get("counterparty"),
+            field="counterparty",
+            max_length=100,
+        )
+    return normalized
+
+
+def _normalize_logistics_void_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _UNLOAD_FIELDS)
+    return {
+        "reason": _required_text(
+            payload.get("reason"),
+            field="reason",
+            max_length=500,
+        ),
+    }
+
+
+def _logistics_fingerprint(
+    *,
+    order_id: str,
+    stage: str,
+    normalized: dict[str, Any],
+) -> str:
+    canonical = {
+        "version": 1,
+        "order_id": order_id,
+        "stage": stage,
+        "counterparty": normalized["counterparty"],
         "notes": normalized["notes"],
     }
     encoded = json.dumps(
@@ -1761,6 +1922,30 @@ def unload_prewarehouse_outbound_order(
         if order is None:
             raise PreWarehouseOutboundNotFoundError("新出库单不存在")
         warehouse_id = int(order.warehouse_id)
+        blocking_later_stage = db.execute(
+            text(
+                """
+                SELECT stage
+                  FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND voided_at IS NULL
+                 ORDER BY CASE stage
+                     WHEN 'SHIPPED' THEN 1
+                     WHEN 'HANDED_OVER' THEN 2
+                     ELSE 3
+                 END
+                 LIMIT 1
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        ).fetchone()
+        if blocking_later_stage is not None:
+            raise _conflict(
+                "ORDER_ALREADY_SHIPPED",
+                "该出库单已有有效的后续物流阶段，不能直接卸车",
+                blocking_stage=str(blocking_later_stage.stage),
+            )
         live = db.execute(
             text(
                 """
@@ -1834,6 +2019,456 @@ def unload_prewarehouse_outbound_order(
     except Exception:
         db.rollback()
         raise
+
+
+def _confirm_prewarehouse_outbound_logistics(
+    db,
+    *,
+    order_id: str,
+    stage: str,
+    payload: Any,
+    confirmed_by: str,
+) -> tuple[dict[str, Any], bool]:
+    """Append one whole-order logistics fact, or replay its request key.
+
+    The order row lock serializes every loading/unloading and logistics writer
+    for one order. Idempotency is checked before state; an existing key is
+    always replayed as the current detail, even after its row was voided.
+    Only the new logistics row and its audit are written; stock, allocations,
+    line confirmations and photos are untouched.
+    """
+
+    cfg = _LOGISTICS_CONFIG[stage]
+    normalized = _normalize_logistics_payload(stage, payload)
+    try:
+        order = db.execute(
+            text(
+                """
+                SELECT order_id, warehouse_id
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        warehouse_id = int(order.warehouse_id)
+        fingerprint = _logistics_fingerprint(
+            order_id=str(order.order_id),
+            stage=stage,
+            normalized=normalized,
+        )
+        existing = db.execute(
+            text(
+                """
+                SELECT logistics_id, order_id, stage, request_fingerprint
+                  FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                 WHERE warehouse_id = :warehouse_id
+                   AND client_request_id = :client_request_id
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+            },
+        ).fetchone()
+        if existing is not None:
+            if (
+                str(existing.order_id) != str(order.order_id)
+                or existing.stage != stage
+                or str(existing.request_fingerprint).strip() != fingerprint
+            ):
+                raise _conflict(
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "同一 client_request_id 已用于不同的出库单、物流阶段或内容",
+                )
+            detail = _build_order_detail(db, order_id=order_id)
+            if detail is None:
+                raise RuntimeError("物流幂等重试无法读取原出库单")
+            db.commit()
+            return detail, False
+
+        live = db.execute(
+            text(
+                """
+                SELECT logistics_id, client_request_id
+                  FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND stage = :stage
+                   AND voided_at IS NULL
+                 FOR UPDATE
+                """
+            ),
+            {
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "stage": stage,
+            },
+        ).fetchone()
+        if live is not None:
+            raise _conflict(
+                cfg["already"],
+                "该出库单当前阶段已有有效确认",
+                logistics_id=str(live.logistics_id),
+                client_request_id=live.client_request_id,
+                stage=stage,
+            )
+
+        if stage == "SHIPPED":
+            predecessor = db.execute(
+                text(
+                    """
+                    SELECT loading_id
+                      FROM shipyard_prewarehouse_outbound_loading_confirmations
+                     WHERE order_id = :order_id
+                       AND warehouse_id = :warehouse_id
+                       AND voided_at IS NULL
+                    """
+                ),
+                {"order_id": order_id, "warehouse_id": warehouse_id},
+            ).fetchone()
+            predecessor_stage = "LOADED"
+        else:
+            predecessor_stage = (
+                "HANDED_OVER" if stage == "SIGNED" else "SHIPPED"
+            )
+            predecessor = db.execute(
+                text(
+                    """
+                    SELECT logistics_id
+                      FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                     WHERE order_id = :order_id
+                       AND warehouse_id = :warehouse_id
+                       AND stage = :stage
+                       AND voided_at IS NULL
+                    """
+                ),
+                {
+                    "order_id": order_id,
+                    "warehouse_id": warehouse_id,
+                    "stage": predecessor_stage,
+                },
+            ).fetchone()
+        if predecessor is None:
+            raise _conflict(
+                cfg["requires"],
+                "该出库单缺少当前阶段所需的前置有效确认",
+                required_stage=predecessor_stage,
+            )
+
+        row = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_logistics_confirmations
+                    (warehouse_id, order_id, stage, client_request_id,
+                     request_fingerprint, counterparty, notes, confirmed_by)
+                VALUES
+                    (:warehouse_id, :order_id, :stage, :client_request_id,
+                     :request_fingerprint, :counterparty, :notes, :confirmed_by)
+                RETURNING logistics_id, stage, client_request_id, counterparty,
+                          notes, confirmed_by, confirmed_at, voided_by,
+                          voided_at, void_reason
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "order_id": order_id,
+                "stage": stage,
+                "client_request_id": normalized["client_request_id"],
+                "request_fingerprint": fingerprint,
+                "counterparty": normalized["counterparty"],
+                "notes": normalized["notes"],
+                "confirmed_by": confirmed_by,
+            },
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("物流确认插入后未返回 logistics_id")
+        logistics = _logistics_payload(row)
+        write_audit_log(
+            db,
+            action_type=cfg["action"],
+            entity_type="shipyard_prewarehouse_outbound_logistics",
+            entity_id=0,
+            user_id=confirmed_by,
+            warehouse_id=warehouse_id,
+            details={
+                "logistics_id": logistics["logistics_id"],
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "stage": stage,
+                "client_request_id": normalized["client_request_id"],
+                "counterparty": normalized["counterparty"],
+                "notes": normalized["notes"],
+                "confirmed_by": confirmed_by,
+                "confirmed_at": logistics["confirmed_at"],
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("物流确认成功后无法读取新出库单详情")
+        db.commit()
+        return detail, True
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = _conflict_constraint(exc)
+        if constraint == "uq_spwlog_warehouse_request":
+            raise _conflict(
+                "IDEMPOTENCY_KEY_REUSED",
+                "同一 client_request_id 已被同仓并发物流请求使用",
+            ) from exc
+        if constraint == "uq_spwlog_live_order_stage":
+            raise _conflict(
+                cfg["already"],
+                "该出库单当前阶段已有有效确认",
+                stage=stage,
+            ) from exc
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def confirm_prewarehouse_outbound_shipment(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    confirmed_by: str,
+) -> tuple[dict[str, Any], bool]:
+    return _confirm_prewarehouse_outbound_logistics(
+        db,
+        order_id=order_id,
+        stage="SHIPPED",
+        payload=payload,
+        confirmed_by=confirmed_by,
+    )
+
+
+def confirm_prewarehouse_outbound_handover(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    confirmed_by: str,
+) -> tuple[dict[str, Any], bool]:
+    return _confirm_prewarehouse_outbound_logistics(
+        db,
+        order_id=order_id,
+        stage="HANDED_OVER",
+        payload=payload,
+        confirmed_by=confirmed_by,
+    )
+
+
+def confirm_prewarehouse_outbound_signoff(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    confirmed_by: str,
+) -> tuple[dict[str, Any], bool]:
+    return _confirm_prewarehouse_outbound_logistics(
+        db,
+        order_id=order_id,
+        stage="SIGNED",
+        payload=payload,
+        confirmed_by=confirmed_by,
+    )
+
+
+def _void_prewarehouse_outbound_logistics(
+    db,
+    *,
+    order_id: str,
+    stage: str,
+    payload: Any,
+    voided_by: str,
+) -> dict[str, Any]:
+    """Void only the current last live stage and retain its history row."""
+
+    cfg = _LOGISTICS_CONFIG[stage]
+    normalized = _normalize_logistics_void_payload(payload)
+    try:
+        order = db.execute(
+            text(
+                """
+                SELECT order_id, warehouse_id
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        warehouse_id = int(order.warehouse_id)
+        live = db.execute(
+            text(
+                """
+                SELECT logistics_id, client_request_id
+                  FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND stage = :stage
+                   AND voided_at IS NULL
+                 FOR UPDATE
+                """
+            ),
+            {
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "stage": stage,
+            },
+        ).fetchone()
+        if live is None:
+            raise _conflict(
+                cfg["not_live"],
+                "该出库单当前没有可撤销的此物流阶段确认",
+            )
+        later_live_rows = db.execute(
+            text(
+                """
+                SELECT stage
+                  FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND stage <> :stage
+                   AND voided_at IS NULL
+                """
+            ),
+            {
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "stage": stage,
+            },
+        ).fetchall()
+        later_stages = {str(row.stage) for row in later_live_rows}
+        stage_index = _LOGISTICS_STAGES.index(stage)
+        blocking_stage = next(
+            (
+                candidate
+                for candidate in _LOGISTICS_STAGES[stage_index + 1 :]
+                if candidate in later_stages
+            ),
+            None,
+        )
+        if blocking_stage is not None:
+            raise _conflict(
+                "LATER_LOGISTICS_STAGE_EXISTS",
+                "后续物流阶段仍有效，必须先撤销最后一步",
+                stage=stage,
+                blocking_stage=blocking_stage,
+            )
+        row = db.execute(
+            text(
+                """
+                UPDATE shipyard_prewarehouse_outbound_logistics_confirmations
+                   SET voided_by = :voided_by,
+                       voided_at = clock_timestamp(),
+                       void_reason = :void_reason
+                 WHERE logistics_id = :logistics_id
+                   AND order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND stage = :stage
+                   AND voided_at IS NULL
+                RETURNING logistics_id, stage, client_request_id, counterparty,
+                          notes, confirmed_by, confirmed_at, voided_by,
+                          voided_at, void_reason
+                """
+            ),
+            {
+                "logistics_id": str(live.logistics_id),
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "stage": stage,
+                "voided_by": voided_by,
+                "void_reason": normalized["reason"],
+            },
+        ).fetchone()
+        if row is None:
+            raise _conflict(
+                cfg["not_live"],
+                "该出库单当前没有可撤销的此物流阶段确认",
+            )
+        history = _logistics_payload(row)
+        write_audit_log(
+            db,
+            action_type=cfg["void_action"],
+            entity_type="shipyard_prewarehouse_outbound_logistics",
+            entity_id=0,
+            user_id=voided_by,
+            warehouse_id=warehouse_id,
+            details={
+                "logistics_id": history["logistics_id"],
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "stage": stage,
+                "client_request_id": history["client_request_id"],
+                "voided_by": voided_by,
+                "voided_at": history["voided_at"],
+                "void_reason": normalized["reason"],
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("物流作废成功后无法读取新出库单详情")
+        db.commit()
+        return detail
+    except Exception:
+        db.rollback()
+        raise
+
+
+def void_prewarehouse_outbound_shipment(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    voided_by: str,
+) -> dict[str, Any]:
+    return _void_prewarehouse_outbound_logistics(
+        db,
+        order_id=order_id,
+        stage="SHIPPED",
+        payload=payload,
+        voided_by=voided_by,
+    )
+
+
+def void_prewarehouse_outbound_handover(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    voided_by: str,
+) -> dict[str, Any]:
+    return _void_prewarehouse_outbound_logistics(
+        db,
+        order_id=order_id,
+        stage="HANDED_OVER",
+        payload=payload,
+        voided_by=voided_by,
+    )
+
+
+def void_prewarehouse_outbound_signoff(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    voided_by: str,
+) -> dict[str, Any]:
+    return _void_prewarehouse_outbound_logistics(
+        db,
+        order_id=order_id,
+        stage="SIGNED",
+        payload=payload,
+        voided_by=voided_by,
+    )
 
 
 def upload_prewarehouse_outbound_label_photo(
