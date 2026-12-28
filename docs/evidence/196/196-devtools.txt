@@ -1,0 +1,17 @@
+M196 微信开发者工具只读编译证据
+================================
+
+项目：C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
+方式：微信开发者工具 MCP compile_wxml / compile_wxss（只读编译；未打开模拟器、未点击、未截图）
+
+pages/prewarehouse-daily-needs/index.wxml
+  success=true, name=$gwx, codeLength=379316
+pages/prewarehouse-daily-needs/index.wxss
+  success=true, files=2, fileList=[comm,page], totalCodeLength=12791
+pages/home/index.wxml
+  success=true, name=$gwx, codeLength=379316
+pages/home/index.wxss
+  success=true, files=2, fileList=[comm,page], totalCodeLength=12791
+
+说明：以上为 compile_wxml/compile_wxss 工具返回值；两组 WXML/WXSS 返回相同项目级编译长度。
+本批未运行模拟器点击/截图、真机、E2E、真实 API 或数据库写入，不宣称端到端验收。

@@ -1,0 +1,5 @@
+JS node --check: 36 passed
+JSON parse: 13 passed
+App pages: 7, missing four-piece files: 0
+WXML balance: 7 checked, 0 unbalanced
+Event bindings: 168 occurrences, unique per page login=3, home=9, prewarehouse-count=29, prewarehouse-stock=23, prewarehouse-outbound=20, prewarehouse-outbound-logistics=17, prewarehouse-daily-needs=25, missing handlers 0

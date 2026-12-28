@@ -1,0 +1,150 @@
+TAP version 13
+# Subtest: M196 helper gates access, serializes filters, encodes paths and builds the strict site payload
+ok 1 - M196 helper gates access, serializes filters, encodes paths and builds the strict site payload
+  ---
+  duration_ms: 4.5903
+  ...
+# Subtest: M196 missing allowed_pages waits for auth, retries a failed confirmation, and only then reads
+ok 2 - M196 missing allowed_pages waits for auth, retries a failed confirmation, and only then reads
+  ---
+  duration_ms: 20.8936
+  ...
+# Subtest: M196 no warehouse, denied page grant, and denied auth confirmation send zero business requests
+ok 3 - M196 no warehouse, denied page grant, and denied auth confirmation send zero business requests
+  ---
+  duration_ms: 47.5561
+  ...
+# Subtest: M196 read access covers VIEWER and RECEIVER while only ADMIN, manager and OUTBOUND may edit
+ok 4 - M196 read access covers VIEWER and RECEIVER while only ADMIN, manager and OUTBOUND may edit
+  ---
+  duration_ms: 79.9833
+  ...
+# Subtest: M196 filters change drafts without requests, apply all four statuses plus ship/pallet/q, and clear
+ok 5 - M196 filters change drafts without requests, apply all four statuses plus ship/pallet/q, and clear
+  ---
+  duration_ms: 7.0549
+  ...
+# Subtest: M196 list follows backend total with limit 20, loads more without repeats, and guards double clicks
+ok 6 - M196 list follows backend total with limit 20, loads more without repeats, and guards double clicks
+  ---
+  duration_ms: 7.7459
+  ...
+# Subtest: M196 load-more failure keeps existing rows and retries the same offset
+ok 7 - M196 load-more failure keeps existing rows and retries the same offset
+  ---
+  duration_ms: 16.417
+  ...
+# Subtest: M196 old filter responses and old load-more responses cannot overwrite newer applied filters
+ok 8 - M196 old filter responses and old load-more responses cannot overwrite newer applied filters
+  ---
+  duration_ms: 14.1244
+  ...
+# Subtest: M196 empty, first error, refresh error and retry use honest states; pull-down finally stops
+ok 9 - M196 empty, first error, refresh error and retry use honest states; pull-down finally stops
+  ---
+  duration_ms: 15.5462
+  ...
+# Subtest: M196 401 and 403 clear old list, detail and history, show a readable error and can recover
+ok 10 - M196 401 and 403 clear old list, detail and history, show a readable error and can recover
+  ---
+  duration_ms: 33.3697
+  ...
+# Subtest: M196 warehouse switch clears old rows immediately and ignores the old warehouse late response
+ok 11 - M196 warehouse switch clears old rows immediately and ignores the old warehouse late response
+  ---
+  duration_ms: 12.9438
+  ...
+# Subtest: M196 page unmount ignores a late list response
+ok 12 - M196 page unmount ignores a late list response
+  ---
+  duration_ms: 3.3484
+  ...
+# Subtest: M196 detail shows every B194 field, Chinese application state, all assignments and zero-group text
+ok 13 - M196 detail shows every B194 field, Chinese application state, all assignments and zero-group text
+  ---
+  duration_ms: 14.145
+  ...
+# Subtest: M196 detail 404 and cross-warehouse reject without echoing server text, then retry can recover
+ok 14 - M196 detail 404 and cross-warehouse reject without echoing server text, then retry can recover
+  ---
+  duration_ms: 15.4581
+  ...
+# Subtest: M196 history sorts ascending by time despite server order, renders old to new summary, and retries after error
+ok 15 - M196 history sorts ascending by time despite server order, renders old to new summary, and retries after error
+  ---
+  duration_ms: 7.0841
+  ...
+# Subtest: M196 detail loading ignores old need responses and detail close/unmount drops pending detail
+ok 16 - M196 detail loading ignores old need responses and detail close/unmount drops pending detail
+  ---
+  duration_ms: 53.3593
+  ...
+# Subtest: M196 save sends exactly the five current site fields on PATCH only, guards double click, then re-fetches detail and history
+ok 17 - M196 save sends exactly the five current site fields on PATCH only, guards double click, then re-fetches detail and history
+  ---
+  duration_ms: 45.7725
+  ...
+# Subtest: M196 save failure keeps all input for retry; a later success replaces it with server truth
+ok 18 - M196 save failure keeps all input for retry; a later success replaces it with server truth
+  ---
+  duration_ms: 5.8887
+  ...
+# Subtest: M196 409 keeps input and permits retry; 403 stops editing without echoing server text or sending further writes
+ok 19 - M196 409 keeps input and permits retry; 403 stops editing without echoing server text or sending further writes
+  ---
+  duration_ms: 7.9257
+  ...
+# Subtest: M196 detail/history refresh failure keeps latest success for retry; pull-down refreshes both and always stops
+ok 20 - M196 detail/history refresh failure keeps latest success for retry; pull-down refreshes both and always stops
+  ---
+  duration_ms: 6.0537
+  ...
+# Subtest: M196 assignment helpers keep every group in order, require full pairs and only expose enabled masters
+ok 21 - M196 assignment helpers keep every group in order, require full pairs and only expose enabled masters
+  ---
+  duration_ms: 1.3668
+  ...
+# Subtest: M196 active master options load only for editable DRAFT/REJECTED writers, never for viewers or locked states
+ok 22 - M196 active master options load only for editable DRAFT/REJECTED writers, never for viewers or locked states
+  ---
+  duration_ms: 105.2019
+  ...
+# Subtest: M196 assignment editor adds and removes arbitrary groups above three, preserves selection on failure and saves all groups in order
+ok 23 - M196 assignment editor adds and removes arbitrary groups above three, preserves selection on failure and saves all groups in order
+  ---
+  duration_ms: 8.5994
+  ...
+# Subtest: M196 submit sends one POST, double-click is guarded, success re-fetches detail/history/list and locks assignment entry
+ok 24 - M196 submit sends one POST, double-click is guarded, success re-fetches detail/history/list and locks assignment entry
+  ---
+  duration_ms: 37.8749
+  ...
+# Subtest: M196 submit 409 refreshes latest PENDING state without auto-resubmit; 422 refreshes and keeps the saved arrangement editable
+ok 25 - M196 submit 409 refreshes latest PENDING state without auto-resubmit; 422 refreshes and keeps the saved arrangement editable
+  ---
+  duration_ms: 32.8642
+  ...
+# Subtest: M196 REJECTED can change a saved assignment, save it and resubmit; PENDING locks the entry and no approval endpoint is called
+ok 26 - M196 REJECTED can change a saved assignment, save it and resubmit; PENDING locks the entry and no approval endpoint is called
+  ---
+  duration_ms: 17.5712
+  ...
+# Subtest: M196 master option failure is readable, preserves the detail, and retry recovers only enabled options
+ok 27 - M196 master option failure is readable, preserves the detail, and retry recovers only enabled options
+  ---
+  duration_ms: 7.5562
+  ...
+# Subtest: M196 static write boundary, registration, WXML fields and event bindings are complete
+ok 28 - M196 static write boundary, registration, WXML fields and event bindings are complete
+  ---
+  duration_ms: 5.2318
+  ...
+1..28
+# tests 28
+# suites 0
+# pass 28
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 771.1702

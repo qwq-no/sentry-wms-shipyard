@@ -1,0 +1,12 @@
+M	miniprogram/app.json
+M	miniprogram/pages/home/index.js
+M	miniprogram/pages/home/index.wxml
+M	miniprogram/pages/home/index.wxss
+A	miniprogram/pages/prewarehouse-daily-needs/index.js
+A	miniprogram/pages/prewarehouse-daily-needs/index.json
+A	miniprogram/pages/prewarehouse-daily-needs/index.wxml
+A	miniprogram/pages/prewarehouse-daily-needs/index.wxss
+M	miniprogram/tests/home.test.js
+A	miniprogram/tests/prewarehouse-daily-needs.test.js
+M	miniprogram/tests/structure.test.js
+A	miniprogram/utils/prewarehouse-daily-needs.js

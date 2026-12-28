@@ -1,0 +1,445 @@
+TAP version 13
+# Subtest: M193 requests counts only with a valid warehouse and a confirmed shipyard-outbound grant
+ok 1 - M193 requests counts only with a valid warehouse and a confirmed shipyard-outbound grant
+  ---
+  duration_ms: 42.5656
+  ...
+# Subtest: M193 retrying a failed permission confirmation fetches counts only after the grant is confirmed
+ok 2 - M193 retrying a failed permission confirmation fetches counts only after the grant is confirmed
+  ---
+  duration_ms: 5.6664
+  ...
+# Subtest: M193 traverses every COMPLETED page with limit 200 and sums only the four pending logistics statuses
+ok 3 - M193 traverses every COMPLETED page with limit 200 and sums only the four pending logistics statuses
+  ---
+  duration_ms: 12.1773
+  ...
+# Subtest: M193 PENDING, PARTIAL, SIGNED and unknown statuses never enter the four pending counts
+ok 4 - M193 PENDING, PARTIAL, SIGNED and unknown statuses never enter the four pending counts
+  ---
+  duration_ms: 3.1695
+  ...
+# Subtest: M193 an empty COMPLETED result is a successful zero state, not an error or stale value
+ok 5 - M193 an empty COMPLETED result is a successful zero state, not an error or stale value
+  ---
+  duration_ms: 2.3897
+  ...
+# Subtest: M193 an initial load failure exposes retry without ready counts, then retry succeeds
+ok 6 - M193 an initial load failure exposes retry without ready counts, then retry succeeds
+  ---
+  duration_ms: 4.0427
+  ...
+# Subtest: M193 a refresh failure keeps the last successful counts, marks them stale, and retry updates them
+ok 7 - M193 a refresh failure keeps the last successful counts, marks them stale, and retry updates them
+  ---
+  duration_ms: 4.4525
+  ...
+# Subtest: M193 incomplete pages, duplicate orders and another warehouse fail instead of undercounting
+ok 8 - M193 incomplete pages, duplicate orders and another warehouse fail instead of undercounting
+  ---
+  duration_ms: 15.7353
+  ...
+# Subtest: M193 a 403 list response hides old counts as a permission error and retry can recover
+ok 9 - M193 a 403 list response hides old counts as a permission error and retry can recover
+  ---
+  duration_ms: 2.4431
+  ...
+# Subtest: M193 onShow and pull-down refresh reload counts and always stop the pull-down indicator
+ok 10 - M193 onShow and pull-down refresh reload counts and always stop the pull-down indicator
+  ---
+  duration_ms: 3.5248
+  ...
+# Subtest: M193 warehouse switching clears old counts, retries the new warehouse, and ignores the late old response
+ok 11 - M193 warehouse switching clears old counts, retries the new warehouse, and ignores the late old response
+  ---
+  duration_ms: 11.0584
+  ...
+# Subtest: M193 an older overlapping onShow result cannot overwrite the newest reload
+ok 12 - M193 an older overlapping onShow result cannot overwrite the newest reload
+  ---
+  duration_ms: 4.3669
+  ...
+# Subtest: M193 unloading ignores a late count response
+ok 13 - M193 unloading ignores a late count response
+  ---
+  duration_ms: 2.3696
+  ...
+# Subtest: M193 entry stays permission-gated and navigates to M187; template has four count cells, retry and no write or polling path
+ok 14 - M193 entry stays permission-gated and navigates to M187; template has four count cells, retry and no write or polling path
+  ---
+  duration_ms: 6.6376
+  ...
+# Subtest: legacy allowed_functions cannot open retired entries or create the new work cards
+ok 15 - legacy allowed_functions cannot open retired entries or create the new work cards
+  ---
+  duration_ms: 31.0535
+  ...
+# Subtest: only inbound page access, warehouse and count role reveal the new work cards
+ok 16 - only inbound page access, warehouse and count role reveal the new work cards
+  ---
+  duration_ms: 17.0307
+  ...
+# Subtest: the home has count, stock, outbound, logistics and daily-needs cards and no retired branches or copy
+ok 17 - the home has count, stock, outbound, logistics and daily-needs cards and no retired branches or copy
+  ---
+  duration_ms: 3.4067
+  ...
+# Subtest: the count entry checks loading, role, inbound page grant and warehouse before navigating
+ok 18 - the count entry checks loading, role, inbound page grant and warehouse before navigating
+  ---
+  duration_ms: 14.5071
+  ...
+# Subtest: the stock entry checks inbound page grant and warehouse, with no count-role restriction
+ok 19 - the stock entry checks inbound page grant and warehouse, with no count-role restriction
+  ---
+  duration_ms: 7.878
+  ...
+# Subtest: home confirms missing allowed_pages before revealing the cards and sends no page request early
+ok 20 - home confirms missing allowed_pages before revealing the cards and sends no page request early
+  ---
+  duration_ms: 14.9609
+  ...
+# Subtest: home hides counting after /auth/me lacks inbound and exposes retry after auth failure or 403
+ok 21 - home hides counting after /auth/me lacks inbound and exposes retry after auth failure or 403
+  ---
+  duration_ms: 10.7202
+  ...
+# Subtest: switching warehouse preserves the two-card permission state and opens the selected warehouse page
+ok 22 - switching warehouse preserves the two-card permission state and opens the selected warehouse page
+  ---
+  duration_ms: 2.0717
+  ...
+# Subtest: the daily-needs entry reuses the confirmed outbound grant and warehouse guard
+ok 23 - the daily-needs entry reuses the confirmed outbound grant and warehouse guard
+  ---
+  duration_ms: 13.8967
+  ...
+# Subtest: M187 permissions: warehouse and confirmed shipyard-outbound grant gate all business reads
+ok 24 - M187 permissions: warehouse and confirmed shipyard-outbound grant gate all business reads
+  ---
+  duration_ms: 29.0209
+  ...
+# Subtest: M187 missing allowed_pages confirms /auth/me only, then loads if granted and never loads if denied
+ok 25 - M187 missing allowed_pages confirms /auth/me only, then loads if granted and never loads if denied
+  ---
+  duration_ms: 18.9432
+  ...
+# Subtest: M187 list traverses every COMPLETED page with limit 200, then filters locally over all 205 rows
+ok 26 - M187 list traverses every COMPLETED page with limit 200, then filters locally over all 205 rows
+  ---
+  duration_ms: 74.5001
+  ...
+# Subtest: M187 list empty state and labels cover all five total logistics statuses without recomputation
+ok 27 - M187 list empty state and labels cover all five total logistics statuses without recomputation
+  ---
+  duration_ms: 9.0167
+  ...
+# Subtest: M187 detail decorates read-only lines, current loading attribution, live records and descending history
+ok 28 - M187 detail decorates read-only lines, current loading attribution, live records and descending history
+  ---
+  duration_ms: 6.0683
+  ...
+# Subtest: M187 detail has independent empty current/history states and preserves null values as dash
+ok 29 - M187 detail has independent empty current/history states and preserves null values as dash
+  ---
+  duration_ms: 1.4825
+  ...
+# Subtest: M187 action gates cover every status; loading_status=LOADED never permits unload outside total LOADED
+ok 30 - M187 action gates cover every status; loading_status=LOADED never permits unload outside total LOADED
+  ---
+  duration_ms: 1.0189
+  ...
+# Subtest: M187 action payloads enforce strict keys, trim, optional notes, limits and fresh request ids
+ok 31 - M187 action payloads enforce strict keys, trim, optional notes, limits and fresh request ids
+  ---
+  duration_ms: 1.3303
+  ...
+# Subtest: M187 cancel and local validation send zero POSTs; invalid fields stay on the form with readable errors
+ok 32 - M187 cancel and local validation send zero POSTs; invalid fields stay on the form with readable errors
+  ---
+  duration_ms: 5.8341
+  ...
+# Subtest: M187 full chain: load, ship, handover, sign; only last step voids; prior rounds stay and new keys re-sign
+ok 33 - M187 full chain: load, ship, handover, sign; only last step voids; prior rounds stay and new keys re-sign
+  ---
+  duration_ms: 23.0247
+  ...
+# Subtest: M187 ambiguous network keeps exact key/payload; zero auto resend; manual replay is same request and 200 is success
+ok 34 - M187 ambiguous network keeps exact key/payload; zero auto resend; manual replay is same request and 200 is success
+  ---
+  duration_ms: 9.5991
+  ...
+# Subtest: M187 ambiguous 5xx after server success stays manual; refreshing by key accepts server truth with no resend
+ok 35 - M187 ambiguous 5xx after server success stays manual; refreshing by key accepts server truth with no resend
+  ---
+  duration_ms: 8.0722
+  ...
+# Subtest: M187 re-fetch that finds a different latest state clears pending instead of resubmitting stale work
+ok 36 - M187 re-fetch that finds a different latest state clears pending instead of resubmitting stale work
+  ---
+  duration_ms: 7.8896
+  ...
+# Subtest: M187 void ambiguity preserves the exact reason, locks leaving, and a re-fetch seeing the original record voided is success
+ok 37 - M187 void ambiguity preserves the exact reason, locks leaving, and a re-fetch seeing the original record voided is success
+  ---
+  duration_ms: 9.222
+  ...
+# Subtest: M187 same-warehouse revocation on onShow hides data, clears detail and sends no business request
+ok 38 - M187 same-warehouse revocation on onShow hides data, clears detail and sends no business request
+  ---
+  duration_ms: 4.8901
+  ...
+# Subtest: M187 409 conflict shows readable reason, refreshes detail/list and never submits again from old state
+ok 39 - M187 409 conflict shows readable reason, refreshes detail/list and never submits again from old state
+  ---
+  duration_ms: 11.5168
+  ...
+# Subtest: M187 server 422 shows readable reason, closes form and refreshes before another action may be opened
+ok 40 - M187 server 422 shows readable reason, closes form and refreshes before another action may be opened
+  ---
+  duration_ms: 10.4617
+  ...
+# Subtest: M187 list refresh failure preserves last success and retry recovers; warehouse switch never shows old rows as new
+ok 41 - M187 list refresh failure preserves last success and retry recovers; warehouse switch never shows old rows as new
+  ---
+  duration_ms: 6.8161
+  ...
+# Subtest: M187 onShow and pull-down refetch both list/detail; refresh failure keeps detail and retry restores actions
+ok 42 - M187 onShow and pull-down refetch both list/detail; refresh failure keeps detail and retry restores actions
+  ---
+  duration_ms: 8.0956
+  ...
+# Subtest: M187 close/change order ignores a late old-order detail response
+ok 43 - M187 close/change order ignores a late old-order detail response
+  ---
+  duration_ms: 6.1212
+  ...
+# Subtest: M187 warehouse switch during in-flight action ignores its late response in the new context
+ok 44 - M187 warehouse switch during in-flight action ignores its late response in the new context
+  ---
+  duration_ms: 6.9456
+  ...
+# Subtest: M187 page structure: no polling, registered page, all action gates and manual pending controls exist
+ok 45 - M187 page structure: no polling, registered page, all action gates and manual pending controls exist
+  ---
+  duration_ms: 2.0019
+  ...
+# Subtest: M187 home and original outbound page expose the logistics entry only with the confirmed access
+ok 46 - M187 home and original outbound page expose the logistics entry only with the confirmed access
+  ---
+  duration_ms: 22.4859
+  ...
+# Subtest: M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles
+ok 47 - M172 permissions: read needs warehouse plus shipyard-outbound; write needs one of three roles
+  ---
+  duration_ms: 3.2508
+  ...
+# Subtest: M172 paths only target B169 order/candidate/confirmation/upload endpoints
+ok 48 - M172 paths only target B169 order/candidate/confirmation/upload endpoints
+  ---
+  duration_ms: 0.532
+  ...
+# Subtest: M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts
+ok 49 - M172 candidate decoration keeps B169 quantities, real object identity and zero-remaining facts
+  ---
+  duration_ms: 3.8684
+  ...
+# Subtest: M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals
+ok 50 - M172 detail decoration is read-only and uses confirmation allocations/photos, not line totals
+  ---
+  duration_ms: 2.0355
+  ...
+# Subtest: M172 fixed-point validation accepts multiple partial allocations and rejects bad values
+ok 51 - M172 fixed-point validation accepts multiple partial allocations and rejects bad values
+  ---
+  duration_ms: 2.5925
+  ...
+# Subtest: M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only
+ok 52 - M172 home shows outbound only with warehouse and confirmed page grant; VIEWER is read-only
+  ---
+  duration_ms: 42.7955
+  ...
+# Subtest: M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation
+ok 53 - M172 page permissions load /auth/me for missing allowed_pages and never fetch orders before confirmation
+  ---
+  duration_ms: 8.1686
+  ...
+# Subtest: M172 list reads current warehouse, filters/paginates with dedupe and retries errors
+ok 54 - M172 list reads current warehouse, filters/paginates with dedupe and retries errors
+  ---
+  duration_ms: 9.6245
+  ...
+# Subtest: M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action
+ok 55 - M172 detail is read-only for VIEWER: no candidate/upload/confirm requests and no confirm action
+  ---
+  duration_ms: 6.9731
+  ...
+# Subtest: M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201
+ok 56 - M172 PALLET reads full specs, requires evidence, sends exactly B169 fields and clears drafts on 201
+  ---
+  duration_ms: 11.9399
+  ...
+# Subtest: M172 PALLET available 0 is explicit and confirmation is disabled without posting
+ok 57 - M172 PALLET available 0 is explicit and confirmation is disabled without posting
+  ---
+  duration_ms: 6.6965
+  ...
+# Subtest: M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations
+ok 58 - M172 SPEC starts unchecked, requires human choice/quantity, enforces limits and sends partial allocations
+  ---
+  duration_ms: 11.6916
+  ...
+# Subtest: M172 empty SPEC candidates cannot upload or confirm
+ok 59 - M172 empty SPEC candidates cannot upload or confirm
+  ---
+  duration_ms: 5.6916
+  ...
+# Subtest: M172 candidate loading failure stays retryable in place and does not lock returning to the list
+ok 60 - M172 candidate loading failure stays retryable in place and does not lock returning to the list
+  ---
+  duration_ms: 5.2485
+  ...
+# Subtest: M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts
+ok 61 - M172 upload failure keeps local preview and existing photos; retry uses same file; 422 preserves drafts
+  ---
+  duration_ms: 11.4592
+  ...
+# Subtest: M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically
+ok 62 - M172 network-unknown confirmation keeps key and exact payload, locks edits, and retries identically
+  ---
+  duration_ms: 9.0089
+  ...
+# Subtest: M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id
+ok 63 - M172 unknown confirmation can be reconciled by detail refresh and matched by client_request_id
+  ---
+  duration_ms: 11.5235
+  ...
+# Subtest: M172 refresh without the confirmation record keeps the unknown request locked and does not re-post
+ok 64 - M172 refresh without the confirmation record keeps the unknown request locked and does not re-post
+  ---
+  duration_ms: 8.3969
+  ...
+# Subtest: M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode
+ok 65 - M172 409 CANDIDATE_MODE_CHANGED re-reads detail and candidate, drops stale selections and shows latest mode
+  ---
+  duration_ms: 9.9074
+  ...
+# Subtest: M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key
+ok 66 - M172 409 INSUFFICIENT_STOCK refreshes lower remaining, clears stale allocation, and allows refill with new key
+  ---
+  duration_ms: 10.3444
+  ...
+# Subtest: M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm
+ok 67 - M172 409 PHOTO_UNAVAILABLE removes only unusable draft photo and 409 LINE_COMPLETED disables confirm
+  ---
+  duration_ms: 10.2551
+  ...
+# Subtest: M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm
+ok 68 - M172 409 PALLET_EXHAUSTED refreshes empty candidate and disables confirm
+  ---
+  duration_ms: 6.1409
+  ...
+# Subtest: M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state
+ok 69 - M172 late candidate/upload/confirm responses after switching warehouse or unload cannot overwrite current state
+  ---
+  duration_ms: 33.2619
+  ...
+# Subtest: M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code
+ok 70 - M172 structural contract: no old outbound APIs/manual editing and no fabricated allocation code
+  ---
+  duration_ms: 2.068
+  ...
+# Subtest: M180 pull-down blocks a SPEC draft with uploaded photo: zero requests and unchanged draft/key/balance
+ok 71 - M180 pull-down blocks a SPEC draft with uploaded photo: zero requests and unchanged draft/key/balance
+  ---
+  duration_ms: 8.6731
+  ...
+# Subtest: M180 pull-down blocks a PALLET candidate alone and a pending failed-photo draft
+ok 72 - M180 pull-down blocks a PALLET candidate alone and a pending failed-photo draft
+  ---
+  duration_ms: 12.9349
+  ...
+# Subtest: M180 pull-down keeps an unresolved confirmation locked and leaves reconciliation to its explicit action
+ok 73 - M180 pull-down keeps an unresolved confirmation locked and leaves reconciliation to its explicit action
+  ---
+  duration_ms: 10.5619
+  ...
+# Subtest: M180 pull-down without interaction still refreshes both the list and an open detail
+ok 74 - M180 pull-down without interaction still refreshes both the list and an open detail
+  ---
+  duration_ms: 6.9249
+  ...
+# Subtest: M180 failed detail refresh keeps the displayed detail and retries without entering destructive clearing
+ok 75 - M180 failed detail refresh keeps the displayed detail and retries without entering destructive clearing
+  ---
+  duration_ms: 8.2376
+  ...
+# Subtest: M180 a preserved-draft detail refresh failure keeps draft/photo/key; retry cannot update only the detail
+ok 76 - M180 a preserved-draft detail refresh failure keeps draft/photo/key; retry cannot update only the detail
+  ---
+  duration_ms: 9.1716
+  ...
+# Subtest: M180 template wires the non-destructive detail notice to the safe retry handler
+ok 77 - M180 template wires the non-destructive detail notice to the safe retry handler
+  ---
+  duration_ms: 1.2308
+  ...
+# Subtest: every declared mini-program page has its four source files
+ok 78 - every declared mini-program page has its four source files
+  ---
+  duration_ms: 9.9446
+  ...
+# Subtest: only login, home, counting, stock and outbound pages and helpers remain
+ok 79 - only login, home, counting, stock and outbound pages and helpers remain
+  ---
+  duration_ms: 2.601
+  ...
+# Subtest: retired pages, helpers, dedicated tests and old E2E artifacts are removed
+ok 80 - retired pages, helpers, dedicated tests and old E2E artifacts are removed
+  ---
+  duration_ms: 3.8863
+  ...
+# Subtest: active UI code references no retired page, helper or old shipyard endpoint
+ok 81 - active UI code references no retired page, helper or old shipyard endpoint
+  ---
+  duration_ms: 19.5816
+  ...
+# Subtest: home exposes the prewarehouse work cards including whole-order logistics
+ok 82 - home exposes the prewarehouse work cards including whole-order logistics
+  ---
+  duration_ms: 0.9149
+  ...
+# Subtest: window and visible login/home copy use prewarehouse terminology
+ok 83 - window and visible login/home copy use prewarehouse terminology
+  ---
+  duration_ms: 0.7421
+  ...
+# Subtest: prewarehouse counting uses drawing-counting photo capture with the B163 object-spec contract
+ok 84 - prewarehouse counting uses drawing-counting photo capture with the B163 object-spec contract
+  ---
+  duration_ms: 1.719
+  ...
+# Subtest: read-only stock keeps the in-stock read model helper
+ok 85 - read-only stock keeps the in-stock read model helper
+  ---
+  duration_ms: 1.0458
+  ...
+# Subtest: the shared input keeps a fixed height without a line-height override
+ok 86 - the shared input keeps a fixed height without a line-height override
+  ---
+  duration_ms: 0.9258
+  ...
+# Subtest: home logout keeps compact fixed dimensions and the hero uses the shared row markup
+ok 87 - home logout keeps compact fixed dimensions and the hero uses the shared row markup
+  ---
+  duration_ms: 1.4168
+  ...
+1..87
+# tests 87
+# suites 0
+# pass 87
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 497.0122

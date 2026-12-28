@@ -1,0 +1,80 @@
+M196 小程序日需表现场查看、状态手改与资源申请 — 交付摘要
+========================================================
+
+结论
+----
+M196 已实现并提交，未推送。新增小程序“日需表”列表/详情/历史、现场状态手改、
+资源安排选择保存与提交申请；未新建日需、未编辑内容、未做经理审批。
+按 B194 契约使用 request mock 开发/验证，未连接真实写入、未写共享库。
+
+基线 / 提交
+-----------
+任务书起点：e4865b2（工位 M，L2；D-84 后纳入资源安排与提交申请）
+提交时父提交：0e06b791d56006371d40fa7ce2564fa266911cac（B194 已提交）
+代码提交：84e6fa00b9af2ee353bd89b25a14cd54bdfc1b2b
+代码提交标题：feat(miniprogram): 新增日需表现场状态与资源申请（M196）
+代码范围：12 个 miniprogram/** 文件，+5186/-2（新增页面四件套、helper、专项测试）
+
+实现
+----
+1. 入口与权限
+   - 新页面 pages/prewarehouse-daily-needs/index（四件套、app.json 注册，标题“日需表”，不改为默认页）。
+   - 首页沿用已确认 allowed_pages 含 shipyard-outbound 且仓有效的 canPrewarehouseOutbound 判断；
+     VIEWER 可读，ADMIN/SHIPYARD_MANAGER/OUTBOUND 可写，其余角色/无仓/无权限不显示写入口且不发写请求。
+   - 缺 allowed_pages 时先 /auth/me，确认成功后再读业务；确认失败可重试；页面无轮询、无新增持久存储。
+
+2. 列表
+   - GET /shipyard/prewarehouse/daily-needs：warehouse_id + application_status/ship_no/pallet_no/q。
+   - application_status 四状态 DRAFT/PENDING/APPROVED/REJECTED 与三筛选修改草稿时不请求；
+     点“应用筛选”才发请求，“清除筛选”恢复第一页；筛选条件编码后提交。
+   - limit=20、offset 分页；首屏以 total 决定 listHasMore，点“加载更多”/触底追加；
+     追加 ID 去重、校验仓与 total 变化，按钮加载态防重，加载更多失败保留已有行并按原 offset 重试。
+   - 首次加载/空态/错误重试/下拉刷新/刷新失败保留旧数据提示；切仓立即清列表/详情/筛选草稿、
+     旧仓迟到响应/旧筛选/重叠加载更多/卸载迟到响应均不覆盖；401/403 清业务旧数据并提示，可重试恢复。
+   - 列表项展示船号、托盘号、申请人、需求时间原文、申请状态中文、工单/到货/确认状态与确认人、
+     完成时间、更新时间、驳回原因。
+
+3. 详情与现场状态手改
+   - GET /daily-needs/<uuid> 校验 id/当前仓，跨仓或 404 用固定可读文案，不回显原服务端文案。
+   - 只读展示 B194 全部内容字段、申请/审批/决定字段、version；assignments 保持顺序显示
+     resource_name/worker_name（>2 组；0 组显示“未选择”），不把名称当输入。
+   - 有写权限才显示独立五字段编辑区（work_order_status/arrival_status/confirmation_status/
+     confirmed_by/completed_at）；任意文本/空串保留，不枚举限制、不自动联算或带出完成时间。
+   - 点保存才 PATCH /site-status，body 严格仅上述五字段完整当前值；保存中禁用并防双击；
+     成功后重取详情+历史（PATCH 返回详情仅作临时显示），失败保留 siteForm 可重试；409 保留输入并提示，
+     403/401 收起写入口并提示；历史不本地伪造。
+
+4. 资源安排与提交申请
+   - DRAFT/REJECTED 且有写权限时，从 GET /delivery-resources 与 /delivery-workers（warehouse_id=当前仓）
+     只读加载启用项；客户端再排除 is_active=false/跨仓项；基础资料只读，无增删改接口调用。
+   - 固定槽不设上限：资源×配送员配对行可添加/删除任意多组（测试覆盖 5 组），不截断；已保存安排
+     初始回填；编辑未保存时隐藏提交入口。
+   - 保存 PUT /daily-needs/<uuid>/assignments，body 仅 {assignments:[{resource_id,worker_id}]}，按行顺序
+     全部提交；空/未选齐由前端拦下且不发 PUT；失败保留行选择可重试，成功后重取详情+历史。
+   - 仅 DRAFT/REJECTED、写权限、服务端已保存有效安排且无未保存改动时显示“提交申请”；
+     POST /application/submit 空对象 body；保存/提交互相禁用并防双击。
+   - 提交成功重取详情+列表+历史并显示 PENDING，隐藏安排/提交入口；REJECTED 展示旧驳回原因，
+     可调整安排保存后再提交；PENDING/APPROVED 不读取基础资料、不显示选择/提交入口。
+   - 提交 409/422 不自动重发、重取详情+历史+列表并显示可读错误；409 锁定后收起入口；
+     不调用 approve/reject、PATCH 内容、基础资料或其它写端点。
+
+5. 历史
+   - GET /daily-needs/<uuid>/history 按 at 升序（服务端倒序也归一）只读展示 type、操作人、时间、
+     from/to、changes 摘要；SITE_STATUS_UPDATED 等 {from,to} 逐字段显示“旧 → 新”，空值显示“空”。
+   - 历史空态/加载中/错误重试/刷新保留旧值；所有文本走 WXML 插值，不用 rich-text、不拼 HTML。
+
+测试与验证
+----------
+- 新增专项：miniprogram/tests/prewarehouse-daily-needs.test.js，28 passed / 0 failed。
+- 全量：cd miniprogram && node --test tests → 223 passed / 0 failed（基线 194，净增 29：
+  专项 28 + home 新增入口用例 1）。
+- 回归子集：home、structure、home-outbound-counts、prewarehouse-outbound-logistics、
+  prewarehouse-outbound → 87 passed / 0 failed。
+- 静态：36 个 JS node --check 通过；13 个 JSON parse 通过；app 7 页四件套缺件 0；
+  7 个 WXML 平衡检查 0 失衡；事件绑定 168 次、逐页去重 login=3/home=9/count=29/stock=23/
+  outbound=20/logistics=17/daily-needs=25，缺 handler 0。
+- 微信开发者工具 MCP 只读编译首页与新页面 WXML/WXSS：success=true（详见 196-devtools.txt）。
+- 证据文件：196-new-unit.log、196-all-unit.log、196-regression-unit.log、196-static-check.txt、
+  196-devtools.txt、196-scope.txt。
+未执行/未宣称：E2E、模拟器点击/截图、真机、真实 API 联调、数据库写入、迁移、服务重启、OCR。
+本批只提交 miniprogram/**，未触碰 api/admin/迁移/任务书/STATUS/台账。
