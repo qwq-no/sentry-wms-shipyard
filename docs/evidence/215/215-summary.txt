@@ -1,0 +1,74 @@
+F215 管理端在库/实物账明细全列筛选与导出
+任务书：docs/协作/计划/plans/215-F-admin-instock-filters-export.md
+分支：wang / 单工作区 / Node v20.19.0 / L1+ / 无迁移 / 0 后端 / 0 小程序
+任务书起点：bcd453f；开工时 HEAD：bcd453f；实际父提交：040aff0
+  （并行会话在 F215 工作期间提交 B214：3cf0fda 代码、040aff0 证据；本批仅暂存 admin/** 路径）
+范围：只改 admin/src/** 6 个文件（ShipyardPrewarehouseLocations.jsx、App.css、api.js、
+  i18n/zh-CN.json、i18n/en.json，新增 test/shipyard-prewarehouse-instock-filters-export.test.jsx）；
+  未改 api/、miniprogram/、迁移、契约或依赖。
+基线：58 files / 585 passed
+最终全测：59 files / 600 passed（215-unit.log，exit 0；新增 1 文件 / 15 项 F215 测试）
+定向回归：6 files / 161 passed（215-targeted.log：F215 15、在库 F168/F171 27、
+  移库 F208 34、出库 F171/F183/F185/F190/F213 72、i18n-keys 8、i18n 5）
+ESLint：改动 3 个 JS/JSX（在库页、api.js、新测试）exit 0，0 errors / 0 warnings
+  （215-eslint.log 0 B）
+构建：npm run build exit 0（215-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（215-artifacts.txt）：
+  JS  index-DogUgmg5.js  1004433 B  sha256=e6bb406f7837fada2eee07f64083da6f3e344ccd204c48528e94919d0b3519fd
+  CSS index-DSna0lzg.css   82111 B  sha256=4fc1dcc88ab8990e61a8a8d9613a0fe506ba8a4fed68c81424f9b8b2eef8a9e5
+  index.html                    774 B  sha256=ab71fb3c72b7e35a54cec43383e4e90ca10d322e6a57c69bb46192927a040880
+相对 F213（JS 994185 B / CSS 81180 B）：JS +10248 B（+1.03%）；CSS +931 B（+1.15%）；
+  无新增依赖。范围清单：215-scope.txt
+
+实现要点：
+- 筛选：在现有筛选区新增「按列筛选」表单（可自适应换行，不挤压移动端）：船号、托盘号、图号、
+  物资名称、物资规格五个文本输入（Enter 或「应用列筛选」按钮提交，trim，空白不提交），
+  对象类型（全部/PALLET/DRAWING/MANUAL）与库存状态（全部/IN_STOCK/PARTIAL_OUT/OUTBOUND）
+  两个下拉（沿用既有状态翻译，选择即提交）。既有 q/当前库位/库位缺失/送货单/导入ID/has_pallet
+  原控件与语义不变，全部条件 AND。
+- 查询：新参数逐字使用 B214 契约名（ship_no/pallet_no/drawing_no/item_name/material_spec/
+  object_type/stock_status），单值发送；列表与 in-stock-locations 汇总都带同一套新筛选
+  （汇总沿用 F168「不带 actual_storage_location/location_missing」的既有口径）。筛选变化
+  offset 归零后再请求；URL 同步新字段，刷新/前进后退恢复，切仓重建归零并清空未应用草稿，
+  清空筛选沿用原按钮。
+- 本地校验：五个文本按 B214 字段上限 255/128/255/500/500 校验，超长时本地文案提示且不发请求；
+  URL 中非法枚举/超长值解析时丢弃、不发送。列表/汇总 422 显示本地「筛选条件无效或超出长度限制
+  → 请调整筛选后重试。」并可手动重试，不回显服务端原文。
+- 导出：PageHeader 在 inbound 读权限下显示「导出 CSV」（所有可读角色可用；无权限页面不显示且
+  不请求）。按点击时已应用的 filters 生成 GET /shipyard/prewarehouse/in-stock-objects/export
+  （带 warehouse_id，不带 limit/offset、不含未应用输入）；现有 api.get 带 credentials/cookie
+  鉴权、AbortSignal、Cache-Control no-store，另给 api.js 增加默认关闭的 skipAuthRedirect 选项
+  （与 silentPermissionDenied 类似），导出用它拿到 401 响应并显示本地权限文案，不触发全局跳转。
+  响应 blob 经临时 object URL + a[download] 下载后立即 revoke；文件名优先 Content-Disposition
+  （filename* 优先并解码，其次 filename，清洗路径/控制字符并要求 .csv），缺失/非法回退稳定名
+  prewarehouse-in-stock.csv；仅表头（空结果）同样下载并提示成功。CSV 内容不进入 DOM/日志。
+- 导出状态：loading 时按钮禁用 + busyRef 同步防双击；独立状态记录进行中/成功/本地错误，不影响
+  列表/汇总；成功提示「已开始下载导出文件：<filename>」。401/403 本地权限文案；409/422 本地
+  可读错误；5xx「稍后手动重试」；网络异常本地文案；全部不自动重发、不下载错误体。卸载时递增
+  序号并 abort 当前请求，切仓经 InStockContent key={warehouseId} 卸载重建，迟到响应不写状态、
+  不触发下载。
+- 测试：新增 test/shipyard-prewarehouse-instock-filters-export.test.jsx（独立最小 mock 服务），
+  15 项覆盖五文本/两枚举 trim 与 AND、与既有筛选并存、blank/超长/非法 URL、offset 归零、
+  URL/刷新/前进后退、切仓复位、汇总同 filters、角色门控、导出 query 仅已应用筛选且无
+  limit/offset、filename*/plain/回退/清洗、空表头、loading 防双击、401/403/409/422/500/503/网络
+  本地文案与手动重试、不自动重发、列表/汇总与导出独立、切仓/卸载取消与迟到隔离、不渲染 CSV、
+  中英文文案。既有在库 27、移库 34、出库 72、i18n 13 项回归全部通过。
+
+导出表头说明（与 B214 契约 docs/shipyard/prewarehouse-in-stock.md 一致，前端不改表头）：
+  仓库ID,对象ID,对象类型,船号,托盘号,图号,物资名称,物资规格,实收数量,已出数量,撤回数量,
+  剩余数量,库存状态,当前库位,原始实收库位,送货单号,导入ID
+  一行 = 一个库存对象 × 一个物资规格；UTF-8 BOM、RFC 4180、CRLF；文件名
+  prewarehouse-in-stock-YYYYMMDD-HHmmss.csv（UTC）。
+
+偏差/说明：
+- 新增测试选择新文件而非扩展现有在库测试；为导出 401 本地提示在 admin/src/api.js 增加默认关闭的
+  skipAuthRedirect 选项（默认行为不变，auth-flow 回归通过）。
+- 枚举下拉按既有 has_pallet 模式选择即提交，文本列需 Enter/「应用列筛选」；两者并存时保留
+  未应用的文本草稿，不清空用户输入。
+- 409 为防御性本地映射（已提交的 B214 导出端点当前只产生 200/400/401/403/422），保留以满足
+  任务书要求的本地可读错误提示。
+- 任务书要求的「关闭」在本页无导出弹窗，对应页面卸载/切仓路径。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff 与 B214 代码/契约核对；未调用真实
+  B214 API、未跑真实浏览器/E2E、未写共享库、未重启/迁移/部署/推送；不宣称真实联调或视觉验收通过。
