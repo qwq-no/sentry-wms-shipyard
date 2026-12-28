@@ -1,0 +1,5 @@
+command: npx eslint src/pages/ShipyardPrewarehouseDailyNeeds.jsx src/components/ShipyardDailyNeedDetail.jsx src/utils/shipyardDailyNeeds.js src/pages/ShipyardPrewarehouseHome.jsx src/navigation.js src/App.jsx src/test/shipyard-prewarehouse-daily-needs.test.jsx src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx src/test/shipyard-prewarehouse-home.test.jsx
+files: 10
+exit_code: 0
+output:
+(no output: 0 errors, 0 warnings)

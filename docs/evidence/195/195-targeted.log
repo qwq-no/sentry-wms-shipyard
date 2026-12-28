@@ -1,0 +1,25 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-daily-needs.test.jsx src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx src/test/shipyard-prewarehouse-home.test.jsx src/test/i18n-keys.test.js
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (9 tests) 24ms
+ ✓ src/test/i18n-keys.test.js (6 tests) 411ms
+     ✓ has no empty or whitespace-only values  315ms
+ ✓ src/test/sidebar-permissions.test.jsx (8 tests) 1359ms
+     ✓ ADMIN 可见前置仓首页与六页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见  577ms
+ ✓ src/test/shipyard-prewarehouse-home.test.jsx (13 tests) 1983ms
+     ✓ ADMIN 全量汇总：库存跨页精确十进制、清点、四类异常、出库五状态与快捷入口  616ms
+     ✓ 英文界面：标题、四组、类型/物流状态、快捷入口与空能力说明均同步  305ms
+ ✓ src/test/shipyard-prewarehouse-daily-needs.test.jsx (21 tests) 5081ms
+     ✓ 配送员面板对称；基础资料 401/403/404/409/422/网络错误均本地提示并可重试  436ms
+     ✓ 内容编辑只 PATCH 内容字段；PENDING/APPROVED 禁编辑且 ADMIN 不出现审批按钮  420ms
+     ✓ 经理驳回校验必填/500；REJECTED 可改再提交，空备注同意，历史保留并转义  498ms
+     ✓ 资源安排可动态添加 5 组、删组保留顺序；重复/不完整防提交；PUT 完整载荷后重取  582ms
+
+ Test Files  5 passed (5)
+      Tests  57 passed (57)
+   Start at  16:47:17
+   Duration  8.84s (transform 2.33s, setup 2.90s, import 2.59s, tests 8.86s, environment 9.85s)

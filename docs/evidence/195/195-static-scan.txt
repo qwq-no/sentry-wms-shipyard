@@ -1,0 +1,42 @@
+F195 静态复核
+
+- 代码提交 5c6c274a1da50e16fbdc1667eccff10f6b9faeb4，父提交
+  84e6fa00b9af2ee353bd89b25a14cd54bdfc1b2b；任务书起点 e4865b2 至实际父提交的
+  admin diff 为空（并行 B194/M196 未改 admin）。
+- 代码提交仅包含 13 个 admin/src 路径。提交前 git diff --cached --name-only
+  只列出这 13 个路径，git diff --cached --check exit 0；
+  git diff-tree --check 5c6c274^ 5c6c274 exit 0。
+- 13 个改动文件的冲突标记（^<<<<<<< / ^======= / ^>>>>>>>）扫描：0。
+  改动统计：13 files changed, 5234 insertions(+), 23 deletions(-)。
+  未改 admin/package.json、lockfile 或依赖。
+- 新增路由 /shipyard-prewarehouse/daily-needs（label「日需表」/ EN Daily Needs）；
+  NAV 位于 shipyard-outbound 出库项之后，只给 ADMIN 或有 shipyard-outbound 页面权
+  的用户；首页快捷入口在 canOutbound 分支追加同一路径，不读取或显示日需待办数字。
+  LANDING_ORDER 仍在首页之后，原默认落地/页面行为不变。
+- 只读请求使用 api.get；写操作仅 POST/PATCH/PUT 任务书列出的基础资料、日需内容、
+  assignments、site-status、application submit/approve/reject。无 delete 调用、
+  无真实写请求、没有新 page key、没有修改旧票货或出库页面。
+- 基础资料 GET/POST/PATCH 对称支持 delivery-resources / delivery-workers；
+  include_inactive=1 只在切换后请求；列表不按 200 截断（后端返回全量 items）；
+  保存成功后重取，启停只 PATCH is_active，不乐观造服务端数据。
+- 日需列表以 warehouse_id/limit=20/offset 和后端筛选参数请求，按 total 分页；
+  只有提交筛选表单后更新 applied filters。详情/历史分别请求、独立状态与重试；
+  卸载或计时器清理时 abort，并在 response/json 落状态前检查 active 与 signal.aborted。
+- 内容 GET 通过详情读取；新建/编辑载荷仅含 15 个内容字段（POST 另加 warehouse_id）；
+  PENDING/APPROVED 隐藏内容编辑、提交与安排编辑，仅保留只读展示及现场手改。
+- 资源安排只使用启用资料；加载中禁用控件，停用/不可用当前值只以禁用项展示且禁止保存，
+  不自动删除。动态行数无 3 组或固定槽上限；本地重复/不完整/不可用校验不发 PUT；
+  PUT 仅含 assignments，成功后重取详情与列表，422 保留编辑值并按原样 payload 重试，
+  409 重取服务端状态，未保存安排时禁用提交并提示先保存。
+- 提交/同意/驳回只调用指定 POST，body 仅 {}、{note} 或 {reason}；同意/驳回入口只在
+  role === 'SHIPYARD_MANAGER' 且 PENDING 时渲染，ADMIN 无审批按钮；点击前 ref 锁，
+  成功后重取详情、历史与列表；409 重取，403/422/网络错误只显示本地文案。
+- 现场表单固定五字段，保存 PATCH 只含 work_order_status/arrival_status/
+  confirmation_status/confirmed_by/completed_at，不清空未知文本、不推导其他字段、
+  不改申请状态与安排；成功后重取详情、历史、列表。
+- 历史只读展示 type/actor_name/时间/变更摘要，不提供改删入口；全部值由 React 转义，
+  未使用 dangerouslySetInnerHTML。中文与英文语言包叶子键集合一致且无空值。
+- 复用 PageHeader、Modal、btn、shipyard-notice、shipyard-page、form-input/form-select
+  与既有 CSS 变量；新样式只在 admin/src/App.css 的 daily-needs-* / daily-need-* 类。
+- 未进行真实 API、真实浏览器、E2E、共享库写入、部署或推送；验证为 jsdom mock 单测、
+  定向 ESLint、生产构建与静态复核。

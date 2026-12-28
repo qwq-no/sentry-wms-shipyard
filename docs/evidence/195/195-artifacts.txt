@@ -1,0 +1,18 @@
+F195 管理端日需表与配送基础资料构建产物（admin，npm run build exit 0）
+
+对比基线 F192：
+  index-B9hv2_Ro.js   866333 B
+  index-q7sJgGQt.css   68350 B
+
+F195：
+  index-ZWWc4z-z.js   931862 B  SHA-256 69C78A494162D953E629A6432D751A25D058724331973452146BC3EE2A029C98
+  index-CyVLbe9L.css   76224 B  SHA-256 21F55EBD22D87A73C444BAF8FA47C57FC6E1574286476EA707F96B5BEAB7F9E5
+
+相对 F192：
+  JS  +65529 B (+7.56%)
+  CSS  +7874 B (+11.52%)
+
+增长原因：新增日需表页、配送资源/配送员基础资料面板、日需详情与申请审批、
+动态多组资源安排、现场五字段独立表单、只读历史摘要、中英文文案和响应式样式。
+测试不进入构建产物；admin/package.json 与 lockfile 无变更，无新增依赖。
+195-build.log 仅既有 Vite >500 kB chunk 提示。

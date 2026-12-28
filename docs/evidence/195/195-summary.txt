@@ -1,0 +1,68 @@
+F195 管理端日需表、配送基础资料与申请审批
+任务书：docs/协作/计划/plans/195-F-admin-daily-needs-workbench.md
+分支：wang / 单工作区 / Node v20.19.0 / L2 / 无迁移
+任务书起点：e4865b2
+实际父提交：84e6fa00b9af2ee353bd89b25a14cd54bdfc1b2b（并行 B194/M196 已提交，均未改 admin）
+代码提交：5c6c274a1da50e16fbdc1667eccff10f6b9faeb4
+  feat(admin): 新增日需表与资源申请审批工作台（F195）
+范围：仅 admin/src/** 13 个文件；未改 api/、迁移、小程序、契约或依赖。
+
+基线单测：54 files / 469 passed（195-baseline-test.log，复制自 F192 最终全量日志）
+最终全测：55 files / 492 passed（195-unit.log，无失败、无减少）
+  新增 F195 套件 21 项；原 admin-navigation +1 项、sidebar-permissions +1 项。
+专项回归：5 files / 57 passed（195-targeted.log：F195 21、导航 9、侧栏 8、
+  首页 13、i18n 6；含英文入口/语言包叶子键一致性）。
+ESLint：10 个改动 JS/JSX（含测试）exit 0，0 errors / 0 warnings（195-eslint.txt）
+构建：npm run build exit 0（195-build.log，仅既有 Vite >500 kB chunk 提示）
+产物：JS index-ZWWc4z-z.js 931862 B；CSS index-CyVLbe9L.css 76224 B（195-artifacts.txt）
+相对 F192：JS +65529 B (+7.56%)；CSS +7874 B (+11.52%)；无新增依赖
+静态复核：195-static-scan.txt；范围：195-scope.txt
+
+实现要点：
+- 新增 /shipyard-prewarehouse/daily-needs「日需表」页面（EN Daily Needs）：置于前置仓
+  导航组出库项后，沿用 shipyard-outbound 页面授权（ADMIN 或 allowed_pages 包含它）；
+  首页快捷入口在 outbound 权限下追加同路径，只挂链接、不显示日需待办数字；原首页
+  默认落地和既有页面路由/权限不变。
+- 页面含日需表、配送资源、配送员三个 Tab。无页面权或无可用仓显示空态且不发业务请求；
+  当前仓库变化时面板按仓重建，旧列表/旧详情不闪现，旧请求 abort 且迟到响应不落 UI。
+- 配送资源/配送员对称：GET 默认启用，show include-inactive 切换 include_inactive=1；
+  全量渲染服务端 items（测试 205 条）不截断；新建/编辑用 Modal，名称 trim 必填≤100、
+  备注≤500；启停/恢复只 PATCH is_active，无 delete；成功后重取列表，不乐观造数据；
+  401/403/404/409/422/网络错误显示本地中文并可重试，保存中 ref 防双击，失败保留输入。
+- 日需列表：按 warehouse_id、limit=20、offset 和后端 total 分页；筛选表单提交时才
+  应用状态/船号/托盘号/关键字（trim）；展示四状态中文、船/托盘号、申请人、需求时间窗、
+  现场三状态、更新时间与驳回原因（有则显，安全转义）；加载/空/错重试/刷新/切仓清旧
+  与迟到响应隔离；错误忽略服务端原文。
+- 新建/编辑内容：POST/PATCH 只发 15 个内容字段（POST 另加 warehouse_id），不混申请
+  状态、审批或分配字段；本地校验 ship_no/pallet_no 必填、各字段上限、带时区 ISO-8601
+  completed_at（或空）、NUL；time window 原文不拆、不编数量。成功新建后打开新详情
+  并刷新列表；内容 PATCH 成功后重取详情/列表；PENDING/APPROVED 显示只读锁定。
+- 资源安排：详情读取 assignments，草稿/驳回且有写权时按启用资料编辑，加载中禁用；
+  停用/删除或跨仓值只以禁用项保留且本地阻止保存，绝不静默丢弃；可动态添加/删除任意
+  多组（测试 5 组、删组后顺序与未删值保留），本地不完整/重复/不可用不发 PUT；
+  PUT 只发 assignments 原始顺序，成功后按服务端返回重取详情/列表；422 保留行与选择可
+  重试；409 取回服务端状态并按锁定显示；本地有未保存安排修改时提交按钮禁用并提示。
+- 提交/审批：仅草稿/驳回且服务端已保存≥1组时显示提交；POST submit body {}，成功进入
+  PENDING 并重取详情/历史/列表；仅 SHIPYARD_MANAGER 在 PENDING 显示同意/驳回，ADMIN
+  不显示；同意备注可空（空发 {}、非空 trim 后 {note}）；驳回 Modal 必填 trim≤500，
+  取消不发请求；提交/审批/分配均用 ref 防重复点击；403/409/422/网络只显示本地可读
+  文案，409 后重取详情/历史/列表；REJECTED 显示原因，可改内容/安排后再次提交，旧
+  历史保留；APPROVED 展示生效安排且只余现场手改。
+- 现场手改：所有申请状态且写角色均显示独立五字段表单；只 PATCH work_order_status、
+  arrival_status、confirmation_status、confirmed_by、completed_at（空→null，completed_at
+  本地校验带时区 ISO）；不发送申请状态/分配/其他字段，不自动推导；成功后重取详情、
+  历史、列表；不改申请状态/安排。
+- 历史：GET history 时间升序原序渲染 type 中文、actor_name、时间、变更摘要，覆盖
+  CREATED/UPDATED/SITE_STATUS_UPDATED/ASSIGNMENTS_UPDATED/SUBMITTED/APPROVED/REJECTED
+  及普通字段 {from,to}、安排 from/to 数组；只读、无改删按钮；空历史/加载/失败可读可
+  重试；所有业务文本经 React 转义，无 dangerouslySetInnerHTML，测试恶意 HTML 不生成节点。
+- 文案中英文同步（叶子键一致）；复用 PageHeader/Modal/btn/shipyard-notice/页面基础
+  样式；新增响应式 CSS 仅在 App.css。已对照提交后的 B194 契约
+  docs/shipyard/prewarehouse-daily-needs.md 的端点、载荷、字段限制、响应与错误码；
+  未发现需修改契约的冲突。
+
+验证边界：
+- 仅 jsdom + mock API 单测、定向 ESLint、生产构建、静态复核；未调用真实 B194 API，
+  未跑真实浏览器/E2E/共享库写入，未部署、未推送，不宣称真实联调通过。
+- B194/M196 已由并行会话单独提交，本批未包含它们的代码或证据；代码提交的前置依赖
+  以任务书契约与已提交契约文档为准。

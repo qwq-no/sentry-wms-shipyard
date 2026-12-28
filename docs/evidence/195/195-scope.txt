@@ -1,0 +1,27 @@
+F195 代码提交
+5c6c274a1da50e16fbdc1667eccff10f6b9faeb4
+feat(admin): 新增日需表与资源申请审批工作台（F195）
+
+M admin/src/App.css
+M admin/src/App.jsx
+A admin/src/components/ShipyardDailyNeedDetail.jsx
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/navigation.js
+A admin/src/pages/ShipyardPrewarehouseDailyNeeds.jsx
+M admin/src/pages/ShipyardPrewarehouseHome.jsx
+M admin/src/test/admin-navigation.test.jsx
+A admin/src/test/shipyard-prewarehouse-daily-needs.test.jsx
+M admin/src/test/shipyard-prewarehouse-home.test.jsx
+M admin/src/test/sidebar-permissions.test.jsx
+A admin/src/utils/shipyardDailyNeeds.js
+
+13 files changed, 5234 insertions(+), 23 deletions(-)
+
+范围核对：任务书起点 e4865b2；实际父提交 84e6fa00b9af2ee353bd89b25a14cd54bdfc1b2b。
+任务书起点之后、实际父提交之前的并行 B194/M196 提交均未改 admin，
+git diff --name-only e4865b2..84e6fa0 -- admin 输出为空。
+代码提交只包含 admin/src/** 的 13 个路径；未改 api/、迁移、小程序、依赖、
+STATUS、台账、任务书或契约文件，也未把并行批次的改动纳入本批提交。
+证据另提交于 docs/evidence/195/**；开发报告位于忽略目录
+docs/协作/开发/reports/195-F-admin-daily-needs-workbench.md。
