@@ -92,6 +92,9 @@ from services.shipyard.prewarehouse_outbound_service import (
     void_prewarehouse_outbound_shipment,
     void_prewarehouse_outbound_signoff,
 )
+from services.shipyard.prewarehouse_outbound_dispatch_note import (
+    get_prewarehouse_outbound_dispatch_note,
+)
 from services.shipyard.prewarehouse_outbound_import_service import (
     confirm_prewarehouse_outbound_import,
     create_prewarehouse_outbound_import,
@@ -1250,6 +1253,28 @@ def get_prewarehouse_outbound_order_detail(order_id):
     if payload is None:
         raise PreWarehouseOutboundNotFoundError("新出库单不存在")
     return jsonify(payload)
+
+
+@shipyard_bp.get("/prewarehouse/outbound-orders/<uuid:order_id>/dispatch-note")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def get_prewarehouse_outbound_order_dispatch_note(order_id):
+    _warehouse_id, denied = _prewarehouse_outbound_warehouse_for_order(
+        str(order_id)
+    )
+    if denied is not None:
+        return denied
+    note = get_prewarehouse_outbound_dispatch_note(
+        g.db, order_id=str(order_id)
+    )
+    return send_file(
+        BytesIO(note["content"]),
+        mimetype=XLSX_CONTENT_TYPE,
+        as_attachment=True,
+        download_name=note["file_name"],
+        max_age=0,
+    )
 
 
 @shipyard_bp.post(
