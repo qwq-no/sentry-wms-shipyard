@@ -108,6 +108,7 @@ describe('文件名与错误分类', () => {
   it('HTTP 状态/错误类型映射到本地文案 key', () => {
     expect(csvExportErrorKindFromStatus(401)).toBe('unauthorized');
     expect(csvExportErrorKindFromStatus(403)).toBe('forbidden');
+    expect(csvExportErrorKindFromStatus(404)).toBe('notFound');
     expect(csvExportErrorKindFromStatus(409)).toBe('conflict');
     expect(csvExportErrorKindFromStatus(422)).toBe('invalid');
     expect(csvExportErrorKindFromStatus(500)).toBe('server');

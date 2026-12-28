@@ -2538,6 +2538,7 @@
       "errors": {
         "unauthorized": "Sign-in expired or this account cannot export → sign in again and retry.",
         "forbidden": "This account cannot export this list → contact an administrator.",
+        "notFound": "The export target no longer exists or was deleted → refresh the list and retry.",
         "conflict": "The current state cannot be exported → refresh and retry.",
         "invalid": "The current filters cannot be exported → adjust the filters and retry.",
         "server": "The export service is temporarily unavailable → retry manually later.",
@@ -2561,6 +2562,44 @@
         "uploadedAt": "Uploaded at",
         "confirmedBy": "Confirmed by",
         "confirmedAt": "Confirmed at"
+      }
+    },
+    "inboundImports": {
+      "title": "Inbound import history",
+      "note": "Completed inbound import batches for the current warehouse; 50 per page.",
+      "searchLabel": "Search import history",
+      "searchPlaceholder": "Search by file name, worksheet or importer",
+      "search": "Search",
+      "clear": "Clear search",
+      "loading": "Loading inbound import history…",
+      "empty": "No inbound import history in this warehouse yet.",
+      "emptyFiltered": "No inbound import history matches this keyword.",
+      "loadError": "Could not load the inbound import history → click \"Retry loading import history\" to try again.",
+      "retry": "Retry loading import history",
+      "download": "Download original",
+      "downloading": "Downloading…",
+      "columns": {
+        "fileName": "File name",
+        "sheetName": "Worksheet",
+        "fileSize": "File size",
+        "acceptedRowCount": "Accepted rows",
+        "palletGroupCount": "Pallet groups",
+        "itemCount": "Items",
+        "skippedNoPalletCount": "Rows without pallet",
+        "poolCount": "Pools",
+        "poolLineCount": "Pool rows",
+        "importedBy": "Imported by",
+        "importedAt": "Imported at",
+        "importId": "Import ID",
+        "actions": "Actions"
+      },
+      "downloadErrors": {
+        "unauthorized": "Sign-in expired or this account cannot download → sign in again and retry.",
+        "forbidden": "This account cannot download this original file → contact an administrator.",
+        "notFound": "This import record no longer exists or its original file was deleted; the list has been refreshed.",
+        "server": "The download service is temporarily unavailable → retry manually later.",
+        "failed": "Download failed → retry manually later.",
+        "network": "Network error, the original file was not downloaded → check the connection and retry manually later."
       }
     },
     "actions": {

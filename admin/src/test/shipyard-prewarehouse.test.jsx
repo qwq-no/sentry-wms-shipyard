@@ -208,6 +208,9 @@ beforeEach(async () => {
       if (detailById[id]) return okJson(detailById[id]);
       return errorJson({ error: 'prewarehouse_pallet_not_found' }, 404);
     }
+    if (path.startsWith('/shipyard/prewarehouse/imports?')) {
+      return okJson({ items: [], total: 0, limit: 50, offset: 0 });
+    }
     return okJson({});
   });
   api.postForm.mockResolvedValue(okJson({
@@ -253,6 +256,9 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重�
         offset,
       });
     }
+    if (path.startsWith('/shipyard/prewarehouse/imports?')) {
+      return okJson({ items: [], total: 0, limit: 50, offset: 0 });
+    }
     return okJson({});
   });
 
@@ -276,6 +282,9 @@ test('列表带当前仓库和固定分页参数，翻页与切换仓库后重�
   api.get.mockImplementation((path) => {
     if (path.startsWith('/shipyard/prewarehouse/pallet-groups?')) {
       return okJson({ pallet_groups: [], total: 0, limit: 50, offset: 0 });
+    }
+    if (path.startsWith('/shipyard/prewarehouse/imports?')) {
+      return okJson({ items: [], total: 0, limit: 50, offset: 0 });
     }
     return okJson({});
   });
@@ -372,7 +381,9 @@ test('列表仅显示应收/实收，null 显示为 —、0 显示为 0，且不
   listRows = [GROUP_UNRECEIVED, GROUP_RECEIVED, GROUP_ZERO];
   await renderWithRows();
 
-  const listHeaders = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+  const listHeaders = within(screen.getByTestId('prewarehouse-pallet-groups-section'))
+    .getAllByRole('columnheader')
+    .map((cell) => cell.textContent);
   expect(listHeaders).toEqual([
     '工程号（船号）',
     '托盘号',
@@ -712,18 +723,28 @@ test('未选择仓库时提示先选仓且不请求列表', () => {
 });
 
 test('列表加载失败显示可理解提示，重试后恢复', async () => {
-  api.get.mockResolvedValueOnce(errorJson({ error: 'temporary_failure' }, 500));
+  let groupsAttempt = 0;
+  api.get.mockImplementation((path) => {
+    if (path.startsWith('/shipyard/prewarehouse/pallet-groups?')) {
+      groupsAttempt += 1;
+      if (groupsAttempt === 1) return errorJson({ error: 'temporary_failure' }, 500);
+      return okJson({
+        pallet_groups: [GROUP_RECEIVED],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      });
+    }
+    if (path.startsWith('/shipyard/prewarehouse/imports?')) {
+      return okJson({ items: [], total: 0, limit: 50, offset: 0 });
+    }
+    return okJson({});
+  });
   render(pageTree());
   expect(await screen.findByText(
     '前置仓到货加载失败 → 请点击「重试」再试。',
   )).toBeInTheDocument();
 
-  api.get.mockResolvedValueOnce(okJson({
-    pallet_groups: [GROUP_RECEIVED],
-    total: 1,
-    limit: 50,
-    offset: 0,
-  }));
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
   expect(await screen.findByText('P-RECEIVED')).toBeInTheDocument();
   expect(screen.queryByText('前置仓到货加载失败 → 请点击「重试」再试。')).toBeNull();

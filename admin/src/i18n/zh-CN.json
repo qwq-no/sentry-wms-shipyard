@@ -2538,6 +2538,7 @@
       "errors": {
         "unauthorized": "登录状态已失效或当前账号无权导出 → 请重新登录后再试。",
         "forbidden": "当前账号无权导出该列表 → 请联系管理员。",
+        "notFound": "导出目标不存在或已被删除 → 请刷新列表后重试。",
         "conflict": "当前状态无法导出 → 请刷新后重试。",
         "invalid": "当前筛选条件无法导出 → 请检查筛选条件后重试。",
         "server": "导出服务暂时不可用 → 请稍后手动重试。",
@@ -2561,6 +2562,44 @@
         "uploadedAt": "上传时间",
         "confirmedBy": "确认人",
         "confirmedAt": "确认时间"
+      }
+    },
+    "inboundImports": {
+      "title": "入库导入记录",
+      "note": "按当前仓库显示已完成的入库导入批次，默认每页 50 条。",
+      "searchLabel": "搜索导入记录",
+      "searchPlaceholder": "按文件名、工作表或导入人搜索",
+      "search": "查询",
+      "clear": "清空搜索",
+      "loading": "正在加载入库导入记录…",
+      "empty": "当前仓库暂无入库导入记录。",
+      "emptyFiltered": "当前关键词下没有匹配的入库导入记录。",
+      "loadError": "入库导入记录加载失败 → 请点击「重试加载导入记录」再试。",
+      "retry": "重试加载导入记录",
+      "download": "下载原件",
+      "downloading": "正在下载…",
+      "columns": {
+        "fileName": "文件名",
+        "sheetName": "工作表",
+        "fileSize": "文件大小",
+        "acceptedRowCount": "接收行数",
+        "palletGroupCount": "托盘组数",
+        "itemCount": "物资条数",
+        "skippedNoPalletCount": "未录入托盘行数",
+        "poolCount": "货池数",
+        "poolLineCount": "货池行数",
+        "importedBy": "导入人",
+        "importedAt": "导入时间",
+        "importId": "导入记录 ID",
+        "actions": "操作"
+      },
+      "downloadErrors": {
+        "unauthorized": "登录状态已失效或当前账号无权下载 → 请重新登录后再试。",
+        "forbidden": "当前账号无权下载该原件 → 请联系管理员。",
+        "notFound": "该导入记录已不存在或原件已被删除，列表已刷新。",
+        "server": "下载服务暂时不可用 → 请稍后手动重试。",
+        "failed": "下载失败 → 请稍后手动重试。",
+        "network": "网络异常，原件未下载 → 请检查网络后稍后手动重试。"
       }
     },
     "actions": {

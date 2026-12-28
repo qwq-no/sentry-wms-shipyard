@@ -10,6 +10,7 @@ import {
   PrewarehouseCsvExportButton,
   PrewarehouseCsvExportFeedback,
 } from '../components/PrewarehouseCsvExportControls.jsx';
+import PrewarehouseInboundImportsSection from '../components/PrewarehouseInboundImportsSection.jsx';
 import { canAccessPath } from '../navigation.js';
 import {
   runPagedCsvExport,
@@ -552,7 +553,7 @@ function PrewarehouseContent({ warehouseId }) {
         </div>
       )}
 
-      <section className="settings-section">
+      <section className="settings-section" data-testid="prewarehouse-pallet-groups-section">
         <div className="shipyard-section-heading">
           <div>
             <h3>{t('shipyardPrewarehouse.list.title')}</h3>
@@ -603,6 +604,8 @@ function PrewarehouseContent({ warehouseId }) {
           exportable={false}
         />
       </section>
+
+      <PrewarehouseInboundImportsSection warehouseId={warehouseId} canRead={canExport} />
 
       {detailState && (
         <Modal

@@ -32,6 +32,7 @@ function newAbortError() {
 export function csvExportErrorKindFromStatus(status) {
   if (status === 401) return 'unauthorized';
   if (status === 403) return 'forbidden';
+  if (status === 404) return 'notFound';
   if (status === 409) return 'conflict';
   if (status === 422) return 'invalid';
   if (Number.isFinite(status) && status >= 500) return 'server';
@@ -40,8 +41,8 @@ export function csvExportErrorKindFromStatus(status) {
 
 export function csvExportErrorMessageKey(error) {
   const kind = error && typeof error.kind === 'string' ? error.kind : '';
-  return ['unauthorized', 'forbidden', 'conflict', 'invalid', 'server', 'failed', 'network',
-    'changed', 'tooManyPages', 'invalidResponse'].includes(kind)
+  return ['unauthorized', 'forbidden', 'notFound', 'conflict', 'invalid', 'server', 'failed',
+    'network', 'changed', 'tooManyPages', 'invalidResponse'].includes(kind)
     ? kind
     : 'failed';
 }
