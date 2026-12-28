@@ -3087,7 +3087,8 @@
           "reasonRequired": "Enter a void reason; it cannot be empty or only whitespace.",
           "reasonTooLong": "The void reason may contain at most 500 characters.",
           "failed": "The action failed. Please try again later.",
-          "networkUnknown": "Network error: the result is unknown. Details were fetched again; review them before retrying."
+          "networkUnknown": "Network error: the result is unknown. Details were fetched again; review them before retrying.",
+          "signedFinal": "This outbound order has been signed off and sealed. Its sign-off cannot be voided; the latest state has been refreshed."
         },
         "shipmentCreate": {
           "title": "Confirm shipment",
@@ -3130,13 +3131,6 @@
           "note": "Voiding only voids the current handover confirmation and keeps history, returning the order to Shipped.",
           "submitting": "Voiding handover…",
           "failed": "Could not void handover. Please try again later."
-        },
-        "signoffVoid": {
-          "title": "Void sign-off",
-          "action": "Void sign-off",
-          "note": "Voiding only voids the current sign-off confirmation and keeps history, returning the order to Handed over.",
-          "submitting": "Voiding sign-off…",
-          "failed": "Could not void sign-off. Please try again later."
         }
       },
       "modes": {

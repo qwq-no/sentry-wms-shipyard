@@ -41,15 +41,13 @@ const LOGISTICS_STAGE_DEFS = [
   {
     key: 'signoff',
     createKind: 'signoffCreate',
-    voidKind: 'signoffVoid',
     createStatus: 'HANDED_OVER',
-    voidStatus: 'SIGNED',
     needsCounterparty: true,
   },
 ];
 const LOGISTICS_ACTION_DEFS = Object.fromEntries(
-  LOGISTICS_STAGE_DEFS.flatMap((stageDef) => [
-    [
+  LOGISTICS_STAGE_DEFS.flatMap((stageDef) => {
+    const entries = [[
       stageDef.createKind,
       {
         ...stageDef,
@@ -57,17 +55,21 @@ const LOGISTICS_ACTION_DEFS = Object.fromEntries(
         expectedStatus: stageDef.createStatus,
         path: stageDef.key,
       },
-    ],
-    [
-      stageDef.voidKind,
-      {
-        ...stageDef,
-        mode: 'void',
-        expectedStatus: stageDef.voidStatus,
-        path: `${stageDef.key}/void`,
-      },
-    ],
-  ]),
+    ]];
+    // Sign-off is final: never expose or dispatch a signoffVoid action.
+    if (stageDef.voidKind && stageDef.voidStatus) {
+      entries.push([
+        stageDef.voidKind,
+        {
+          ...stageDef,
+          mode: 'void',
+          expectedStatus: stageDef.voidStatus,
+          path: `${stageDef.key}/void`,
+        },
+      ]);
+    }
+    return entries;
+  }),
 );
 
 function textOrDash(value, t) {
@@ -325,6 +327,16 @@ function outboundFailureMessage(data, fallback) {
   return extras.length > 0 ? `${headline}（${extras.join(' / ')}）` : headline;
 }
 
+function outboundFailureReason(data) {
+  const details = data?.details && typeof data.details === 'object' ? data.details : null;
+  const errorObject = data?.error && typeof data.error === 'object' ? data.error : null;
+  const candidates = [data?.reason, details?.reason, errorObject?.reason];
+  const reason = candidates.find(
+    (part) => typeof part === 'string' && part.trim(),
+  );
+  return reason ? reason.trim() : '';
+}
+
 function modeText(value, t) {
   if (!value) return t('shipyardPrewarehouse.outbound.emptyValue');
   return t(`shipyardPrewarehouse.outbound.modes.${value}`, {
@@ -504,7 +516,7 @@ function LogisticsStageSection({
   const live = detail?.[stageDef.key] || null;
   const history = newestLogisticsHistory(detail?.[`${stageDef.key}_history`]);
   const canCreate = canWrite && status === stageDef.createStatus;
-  const canVoid = canWrite && status === stageDef.voidStatus;
+  const canVoid = canWrite && Boolean(stageDef.voidKind) && status === stageDef.voidStatus;
   const stageName = t(`shipyardPrewarehouse.outbound.logisticsInfo.stageNames.${stageDef.key}`);
   const counterpartyLabel = stageDef.needsCounterparty
     ? t(`shipyardPrewarehouse.outbound.logisticsInfo.fields.counterparty.${stageDef.key}`)
@@ -2087,10 +2099,13 @@ function OutboundContent({ warehouseId }) {
       }
       const failureData = await readResponseData(response);
       if (!isCurrentLogisticsAction(action)) return;
-      const message = outboundFailureMessage(
-        failureData,
-        t(`shipyardPrewarehouse.outbound.logisticsDialog.${action.kind}.failed`),
-      );
+      const message = response.status === 409
+        && outboundFailureReason(failureData) === 'SIGNED_IS_FINAL'
+        ? t('shipyardPrewarehouse.outbound.logisticsDialog.errors.signedFinal')
+        : outboundFailureMessage(
+          failureData,
+          t(`shipyardPrewarehouse.outbound.logisticsDialog.${action.kind}.failed`),
+        );
       patchLogisticsAction(action, { busy: true, error: message, ...clearFailedKey });
       setReloadTick((value) => value + 1);
       await refreshDetailAfterAction(action.orderId, action.generation);
