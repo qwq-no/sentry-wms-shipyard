@@ -54,6 +54,7 @@ ACTION_OUTBOUND_HANDOVER_VOIDED = (
 ACTION_OUTBOUND_SIGNOFF_VOIDED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_SIGNOFF_VOIDED"
 
 _ORDER_STATUSES = ("PENDING", "PARTIAL", "COMPLETED")
+_ORIGIN_TYPES = ("PICKUP", "DAILY_DELIVERY")
 _OBJECT_TYPES = ("PALLET", "DRAWING", "MANUAL")
 _OBJECT_TYPE_ORDER = {value: index for index, value in enumerate(_OBJECT_TYPES)}
 _MODES = ("PALLET", "SPEC")
@@ -63,7 +64,9 @@ _QUANTITY_RE = re.compile(
 )
 _QUANTITY_QUANTUM = Decimal("0.0001")
 _MAX_QUANTITY = Decimal("99999999999999.9999")
-_CREATE_FIELDS = frozenset({"warehouse_id", "source_document_no", "lines"})
+_CREATE_FIELDS = frozenset(
+    {"warehouse_id", "source_document_no", "lines", "daily_need_ids"}
+)
 _LINE_FIELDS = frozenset(
     {"ship_no", "pallet_no", "material_spec", "requested_quantity"}
 )
@@ -271,7 +274,25 @@ def _normalize_create_payload(payload: Any) -> dict[str, Any]:
             max_length=255,
         ),
         "lines": normalized_lines,
+        "daily_need_ids": _normalize_daily_need_ids(payload.get("daily_need_ids")),
     }
+
+
+def _normalize_daily_need_ids(value: Any) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise _field_error("daily_need_ids", "daily_need_ids 必须是 UUID 数组")
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for index, raw in enumerate(value):
+        field = f"daily_need_ids[{index}]"
+        canonical = _canonical_uuid(raw, field=field)
+        if canonical in seen:
+            raise _field_error(field, "daily_need_ids 不能包含重复 UUID")
+        seen.add(canonical)
+        normalized.append(canonical)
+    return normalized
 
 
 def _conflict_constraint(exc: IntegrityError) -> str | None:
@@ -414,12 +435,73 @@ def _fetch_logistics_rows(db, *, order_id: str):
     ).fetchall()
 
 
+def derive_prewarehouse_outbound_logistics_status(
+    *,
+    has_live_loading: bool,
+    live_stages: Any,
+) -> str:
+    """Single source of the outbound detail ``logistics_status`` value.
+
+    Daily-need read models call this helper with the same live facts instead
+    of deriving their own status from loading state.
+    """
+
+    stage_set = set(live_stages)
+    status = "LOADED" if has_live_loading else "NOT_LOADED"
+    for stage in reversed(_LOGISTICS_STAGES):
+        if stage in stage_set:
+            status = stage
+            break
+    return status
+
+
+def _daily_need_summary(row: Any) -> dict[str, Any]:
+    return {
+        "id": str(row.need_id),
+        "ship_no": row.ship_no,
+        "pallet_no": row.pallet_no,
+        "application_status": row.application_status,
+    }
+
+
+def _fetch_daily_needs_for_orders(
+    db, *, order_ids: list[str]
+) -> dict[str, list[dict[str, Any]]]:
+    if not order_ids:
+        return {}
+    params: dict[str, Any] = {}
+    placeholders: list[str] = []
+    for index, order_id in enumerate(order_ids):
+        name = f"order_id_{index}"
+        placeholders.append(f":{name}")
+        params[name] = order_id
+    rows = db.execute(
+        text(
+            f"""
+            SELECT l.order_id, n.need_id, n.ship_no, n.pallet_no,
+                   n.application_status
+              FROM shipyard_prewarehouse_daily_need_outbound_links l
+              JOIN shipyard_prewarehouse_daily_needs n
+                ON n.need_id = l.need_id
+               AND n.warehouse_id = l.warehouse_id
+             WHERE l.order_id IN ({", ".join(placeholders)})
+             ORDER BY l.order_id ASC, n.created_at ASC, n.need_id ASC
+            """  # noqa: S608 - placeholders only, values are bound
+        ),
+        params,
+    ).mappings().all()
+    result: dict[str, list[dict[str, Any]]] = {order_id: [] for order_id in order_ids}
+    for row in rows:
+        result[str(row["order_id"])].append(_daily_need_summary(row))
+    return result
+
+
 def _fetch_order_row(db, *, order_id: str):
     return db.execute(
         text(
             """
             SELECT order_id, warehouse_id, source_document_no, status,
-                   created_by, created_at
+                   origin_type, created_by, created_at
               FROM shipyard_prewarehouse_outbound_orders
              WHERE order_id = :order_id
             """
@@ -428,10 +510,19 @@ def _fetch_order_row(db, *, order_id: str):
     ).fetchone()
 
 
-def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
+def _build_order_detail(
+    db,
+    *,
+    order_id: str,
+    daily_needs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     order = _fetch_order_row(db, order_id=order_id)
     if order is None:
         return None
+    if daily_needs is None:
+        daily_needs = _fetch_daily_needs_for_orders(db, order_ids=[order_id]).get(
+            order_id, []
+        )
     line_rows = db.execute(
         text(
             """
@@ -499,11 +590,10 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
         logistics_history[row.stage].append(item)
         if row.voided_at is None:
             live_logistics[row.stage] = item
-    logistics_status = "LOADED" if live_loading is not None else "NOT_LOADED"
-    for stage in reversed(_LOGISTICS_STAGES):
-        if stage in live_logistics:
-            logistics_status = stage
-            break
+    logistics_status = derive_prewarehouse_outbound_logistics_status(
+        has_live_loading=live_loading is not None,
+        live_stages=live_logistics.keys(),
+    )
 
     allocations_by_confirmation: dict[str, list[dict[str, Any]]] = {}
     allocation_payloads: list[dict[str, Any]] = []
@@ -584,6 +674,7 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
         "order_id": str(order.order_id),
         "warehouse_id": int(order.warehouse_id),
         "source_document_no": order.source_document_no,
+        "origin_type": order.origin_type,
         "status": order.status,
         "loading_status": "LOADED" if live_loading is not None else "NOT_LOADED",
         "loading": (
@@ -617,7 +708,82 @@ def _build_order_detail(db, *, order_id: str) -> dict[str, Any] | None:
         "confirmations": confirmations,
         "allocations": allocation_payloads,
         "photos": photo_payloads,
+        "daily_needs": daily_needs,
+        "daily_need_count": len(daily_needs),
     }
+
+
+def _load_linkable_daily_needs(
+    db,
+    *,
+    warehouse_id: int,
+    need_ids: list[str],
+    lines: list[dict[str, Any]],
+):
+    """Lock and validate every requested daily need before any order write.
+
+    Missing, cross-warehouse and otherwise unusable needs intentionally share
+    one conflict shape, so callers cannot probe other warehouses' UUIDs.
+    """
+
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    placeholders: list[str] = []
+    for index, need_id in enumerate(need_ids):
+        name = f"need_id_{index}"
+        placeholders.append(f":{name}")
+        params[name] = need_id
+    in_clause = ", ".join(placeholders)
+    rows = db.execute(
+        text(
+            f"""
+            SELECT need_id, warehouse_id, ship_no, pallet_no, application_status
+              FROM shipyard_prewarehouse_daily_needs
+             WHERE need_id IN ({in_clause})
+               AND warehouse_id = :warehouse_id
+             ORDER BY need_id ASC
+               FOR UPDATE
+            """  # noqa: S608 - placeholders only, values are bound
+        ),
+        params,
+    ).mappings().all()
+    if len(rows) != len(need_ids):
+        raise _conflict(
+            "DAILY_NEED_UNAVAILABLE",
+            "所选日需不存在、不属于当前仓库或不可用",
+        )
+    for row in rows:
+        if row["application_status"] != "APPROVED":
+            raise _conflict(
+                "DAILY_NEED_NOT_APPROVED",
+                "只能关联已审批通过的日需",
+                need_id=str(row["need_id"]),
+            )
+    linked = db.execute(
+        text(
+            f"""
+            SELECT need_id
+              FROM shipyard_prewarehouse_daily_need_outbound_links
+             WHERE need_id IN ({in_clause})
+             ORDER BY need_id ASC
+            """  # noqa: S608 - placeholders only, values are bound
+        ),
+        {f"need_id_{index}": need_id for index, need_id in enumerate(need_ids)},
+    ).fetchall()
+    if linked:
+        raise _conflict(
+            "DAILY_NEED_ALREADY_LINKED",
+            "日需已关联其他出库单，不能重复关联",
+            need_id=str(linked[0].need_id),
+        )
+    need_pairs = {(row["ship_no"], row["pallet_no"]) for row in rows}
+    line_pairs = {(line["ship_no"], line["pallet_no"]) for line in lines}
+    if line_pairs != need_pairs:
+        raise _field_error(
+            "lines",
+            "lines 的船号/托盘号必须与所链接日需一致：每条日需至少一行，且不得夹带其他托盘或货物",
+        )
+    by_id = {str(row["need_id"]): row for row in rows}
+    return [by_id[need_id] for need_id in need_ids]
 
 
 def create_prewarehouse_outbound_order(
@@ -628,6 +794,8 @@ def create_prewarehouse_outbound_order(
 ) -> dict[str, Any]:
     normalized = _normalize_create_payload(payload)
     warehouse_id = normalized["warehouse_id"]
+    daily_need_ids = normalized["daily_need_ids"]
+    origin_type = "DAILY_DELIVERY" if daily_need_ids else "PICKUP"
     try:
         exists = db.execute(
             text(
@@ -637,19 +805,32 @@ def create_prewarehouse_outbound_order(
         ).fetchone()
         if exists is None:
             raise PreWarehouseOutboundNotFoundError("仓库不存在")
+        linked_needs = (
+            _load_linkable_daily_needs(
+                db,
+                warehouse_id=warehouse_id,
+                need_ids=daily_need_ids,
+                lines=normalized["lines"],
+            )
+            if daily_need_ids
+            else []
+        )
         order_row = db.execute(
             text(
                 """
                 INSERT INTO shipyard_prewarehouse_outbound_orders
-                    (warehouse_id, source_document_no, status, created_by)
+                    (warehouse_id, source_document_no, status, origin_type,
+                     created_by)
                 VALUES
-                    (:warehouse_id, :source_document_no, 'PENDING', :created_by)
+                    (:warehouse_id, :source_document_no, 'PENDING',
+                     :origin_type, :created_by)
                 RETURNING order_id
                 """
             ),
             {
                 "warehouse_id": warehouse_id,
                 "source_document_no": normalized["source_document_no"],
+                "origin_type": origin_type,
                 "created_by": created_by,
             },
         ).fetchone()
@@ -696,6 +877,23 @@ def create_prewarehouse_outbound_order(
                     ),
                 }
             )
+        for need in linked_needs:
+            db.execute(
+                text(
+                    """
+                    INSERT INTO shipyard_prewarehouse_daily_need_outbound_links
+                        (need_id, order_id, warehouse_id, created_by)
+                    VALUES
+                        (:need_id, :order_id, :warehouse_id, :created_by)
+                    """
+                ),
+                {
+                    "need_id": str(need["need_id"]),
+                    "order_id": order_id,
+                    "warehouse_id": warehouse_id,
+                    "created_by": created_by,
+                },
+            )
         write_audit_log(
             db,
             action_type=ACTION_OUTBOUND_ORDER_CREATED,
@@ -707,6 +905,8 @@ def create_prewarehouse_outbound_order(
                 "order_id": order_id,
                 "warehouse_id": warehouse_id,
                 "source_document_no": normalized["source_document_no"],
+                "origin_type": origin_type,
+                "daily_need_ids": daily_need_ids,
                 "status": "PENDING",
                 "created_by": created_by,
                 "lines": line_details,
@@ -730,16 +930,24 @@ def list_prewarehouse_outbound_orders(
     *,
     warehouse_id: int,
     status: str | None = None,
+    origin_type: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
     if status is not None and status not in _ORDER_STATUSES:
         raise _field_error("status", "status 必须是 PENDING/PARTIAL/COMPLETED")
+    if origin_type is not None and origin_type not in _ORIGIN_TYPES:
+        raise _field_error(
+            "origin_type", "origin_type 必须是 PICKUP 或 DAILY_DELIVERY"
+        )
     where = "WHERE warehouse_id = :warehouse_id"
     params: dict[str, Any] = {"warehouse_id": warehouse_id}
     if status is not None:
         where += " AND status = :status"
         params["status"] = status
+    if origin_type is not None:
+        where += " AND origin_type = :origin_type"
+        params["origin_type"] = origin_type
     total_row = db.execute(
         text(
             f"SELECT COUNT(*) AS total FROM shipyard_prewarehouse_outbound_orders {where}"
@@ -758,9 +966,16 @@ def list_prewarehouse_outbound_orders(
         ),
         {**params, "limit": limit, "offset": offset},
     ).fetchall()
+    order_ids = [str(row.order_id) for row in rows]
+    daily_needs_by_order = _fetch_daily_needs_for_orders(db, order_ids=order_ids)
     orders: list[dict[str, Any]] = []
     for row in rows:
-        detail = _build_order_detail(db, order_id=str(row.order_id))
+        order_id = str(row.order_id)
+        detail = _build_order_detail(
+            db,
+            order_id=order_id,
+            daily_needs=daily_needs_by_order.get(order_id, []),
+        )
         if detail is None:
             raise RuntimeError("出库单分页列表读取详情失败")
         # Lists carry the header and every line summary. The full

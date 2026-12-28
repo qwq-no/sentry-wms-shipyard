@@ -1227,6 +1227,15 @@ def get_prewarehouse_outbound_orders():
         return _prewarehouse_outbound_request_invalid(
             "status must be PENDING, PARTIAL or COMPLETED"
         )
+    origin_type = (request.args.get("origin_type") or "").strip() or None
+    if origin_type is not None and origin_type not in (
+        "PICKUP",
+        "DAILY_DELIVERY",
+    ):
+        raise PreWarehouseOutboundValidationError(
+            "origin_type 必须是 PICKUP 或 DAILY_DELIVERY",
+            {"field": "origin_type"},
+        )
     ok, denied = check_warehouse_access(warehouse_id)
     if not ok:
         return denied
@@ -1235,6 +1244,7 @@ def get_prewarehouse_outbound_orders():
             g.db,
             warehouse_id=warehouse_id,
             status=status,
+            origin_type=origin_type,
             limit=limit,
             offset=offset,
         )

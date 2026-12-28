@@ -1,9 +1,10 @@
-# 前置仓日需表首期接口契约（B194）
+# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动）
 
-> 状态：B194 后端实现已提交，待计划验收。
+> 状态：B194/B197 后端实现已提交，待计划验收。
 >
-> 范围：配送资源/配送员基础资料、日需记录与现场状态留痕、资源安排申请与审批。
-> 本批不做：出库单绑定/状态联动、完成时间自动带入、提货单来源区分、xlsx 导入下载、撤回/多行合并、前端页面。
+> 范围：配送资源/配送员基础资料、日需记录与现场状态留痕、资源安排申请与审批；
+> B197 增补出库来源区分、创建时关联日需、日需只读派生关联状态/签收时间（见第 9 节）。
+> 首期不做：xlsx 导入下载、撤回、多行合并、前端页面；B197 不做解绑/改绑/存量补链、自动生成出库行/数量。
 
 ## 1. 通用约定
 
@@ -307,8 +308,105 @@
 
 本迁移不修改现有出库订单/行/分配/确认、旧票货、库存、库存流水等表，也不写这些域的状态。
 
-## 8. 首期明确未做
+## 8. B194 首期明确未做（历史）
 
 - 不出库单来源/关联字段、不把完成时间自动带入日需、不改现有出库表/状态/接口。
 - 不区分日需送货/提货单来源，不做出库执行/库存扣减。
 - 不做前端/小程序、首页日需待办、xlsx 导入下载、撤回、多行合并申请、审批后改派、按状态自动推导完成、旧票货/质量/无票异常。
+
+## 9. B197 出库来源、日需关联与只读联动（迁移 131）
+
+### 9.1 出库来源 `origin_type`
+
+- `shipyard_prewarehouse_outbound_orders` 新增 `origin_type`：`NOT NULL`、默认 `PICKUP`、取值仅
+  `PICKUP`/`DAILY_DELIVERY`。迁移时全部既有行回填 `PICKUP`（不冒充日需）；未传
+  `daily_need_ids` 的新建（手工、导入、OCR、旧接口）也一律 `PICKUP`。
+- 出库读模型（`GET /outbound-orders` 列表项与 `GET /outbound-orders/<uuid>` 详情）始终返回
+  `origin_type`（新老单都不缺）。列表的 `GET /outbound-orders` 新增可选等值筛选
+  `origin_type=PICKUP|DAILY_DELIVERY`：不带或空字符串 = 全部；只接受这两个值，非法（包括大小写不符）
+  返回 `422 prewarehouse_outbound_invalid`、`field:"origin_type"`。与 `status`、`limit`/`offset`、
+  仓库权限及 `total` 口径兼容（`total` 按同一筛选条件计数）。原有 `status` 非法仍为既有 400。
+
+### 9.2 `POST /outbound-orders` 新增可选 `daily_need_ids`
+
+- 请求体仍为 `warehouse_id`、`source_document_no?`、`lines`，新增可选 `daily_need_ids`（UUID 数组）。
+  - 省略、`null` 或 `[]`：`origin_type=PICKUP`，不关联日需，校验/行为与现接口完全一致（不要求
+    `lines` 匹配任何日需）。
+  - 非空：`origin_type=DAILY_DELIVERY`，在**新建时**关联列出的日需。仅创建时关联；不新增解绑/改绑/
+    补链/反链接口，已有 PICKUP 单及导入/OCR/旧单不可改来源或补链，`origin_type` 不接受请求体直接指定。
+- 请求校验（422 `prewarehouse_outbound_invalid`，带 `field`）：
+  - `daily_need_ids` 不是数组、元素不是 UUID 字符串、含非法 UUID/重复 UUID；
+    非法项字段名为 `daily_need_ids[i]`（重复项报后出现的那一项）。
+  - `lines` 仍按既有规则校验且不得为空。每条 line 的 `(ship_no, pallet_no)`（trim 后）必须精确对应
+    至少一条所连日需（同船同托盘）；每条日需也至少要有一条匹配 line；`lines` 不得夹带不属于这些
+    日需的船/托（集合必须完全相等），否则 `422`、`field:"lines"`。日需没有 `material_spec` 对应
+    关系，不按日需猜/改规格或数量，`material_spec`、`requested_quantity` 保持原样校验。
+- 业务冲突（409 `prewarehouse_outbound_conflict`，带 `reason`，不部分成功）：
+
+| `reason` | 触发 |
+| --- | --- |
+| `DAILY_NEED_UNAVAILABLE` | 所列 id 不存在、不属于请求 `warehouse_id` 的仓库或其日需不可用；未知与跨仓同一响应，不泄露其他仓是否存在 |
+| `DAILY_NEED_NOT_APPROVED` | 所列日需 `application_status` 不是 `APPROVED`（DRAFT/PENDING/REJECTED），带 `need_id` |
+| `DAILY_NEED_ALREADY_LINKED` | 所列日需已关联任何出库单（一需至多一单），带 `need_id` |
+
+- 一个出库单可关联多条日需；一条日需至多关联一张出库单（链接表 `need_id` 唯一）。
+- 订单、全部 lines、全部链接与创建审计在同一事务：先锁定并校验全部所连日需再写，任一失败整体
+  回滚，不留空单/半行/半链接。并发请求同一日需只有一个成功；重复提交同一已关联日需返回 409，
+  不重复建单。
+- 创建审计仍为 `SHIPYARD_PREWAREHOUSE_OUTBOUND_ORDER_CREATED`，`details` 增补 `origin_type` 与
+  `daily_need_ids`（规范化后的 UUID 列表）；其余既有明细/数量/状态字段不变。
+- 这**不**自动生成出库行/数量/规格，不自动确认出库或装车，不改库存；装车/发运/交接/签收仍只记物流。
+
+### 9.3 出库读模型链接摘要
+
+- 出库列表项和详情都返回 `daily_needs`：已关联日需最小摘要数组，元素为
+  `{id, ship_no, pallet_no, application_status}`，无关联为 `[]`；排序按日需 `created_at,id` 升序。
+- 两者也返回 `daily_need_count`（整数，无关联为 0）。
+- 其他原字段、顺序、数量、状态与首页所用 `total` 口径不因本批改变。
+
+### 9.4 日需读模型新增只读联动字段
+
+`GET /daily-needs` 列表项和 `GET /daily-needs/<uuid>` 详情都新增以下字段；未关联时均为 `null`：
+
+| 字段 | 语义 |
+| --- | --- |
+| `outbound_order_id` | 所关联出库单 UUID；可直接用于既有出库详情/物流接口 |
+| `outbound_order_status` | 关联出库单当前 `status`（`PENDING/PARTIAL/COMPLETED`），与出库详情同源 |
+| `outbound_logistics_status` | 关联出库单当前整单物流状态，与出库详情 `logistics_status` **同源**（调用同一派生函数）：有效装车→`LOADED`，否则 `NOT_LOADED`；再有有效 `SHIPPED/HANDED_OVER/SIGNED` 依次覆盖为同名状态；仅取未作废记录 |
+| `outbound_signed_at` | 仅当关联单存在当前有效（`voided_at IS NULL`）`SIGNED` 确认时，等于该确认的 `confirmed_at`（不是创建时间），输出为 `Asia/Shanghai` 带 `+08:00` 偏移的 ISO-8601；未签收或签收已作废为 `null` |
+
+- 签收后自动出现、签收作废后自动消失/回退（如回到 `HANDED_OVER`）；之后重新签收取新的有效确认。
+  不取已作废的历史签收，不把 `PENDING/PARTIAL` 或未确认 `COMPLETED` 的订单算已签收。
+- **绝不覆盖/清空操作员手改的 `completed_at`**：`completed_at` 原值原样保留、不改成自动值；两种
+  时间并存（`completed_at` 与只读派生 `outbound_signed_at`）。
+- 不写任何新时间/状态列到 DB（纯派生读）；不改日需 `application_status`、assignments、applications、
+  审批、history；不改库存、旧票货或既有出库状态。
+- 列表派生使用单次查询 JOIN/LATERAL（不按项 N+1），严格按日需所属仓库隔离；原列表筛选
+  （`application_status/ship_no/pallet_no/q`）、分页、排序及既有响应字段不回归。
+
+### 9.5 数据表与迁移 131
+
+迁移文件 `db/migrations/131_shipyard_prewarehouse_daily_need_outbound_links.sql`，可重复执行（对象
+缺才建、双跑 exit=0）：
+
+- `shipyard_prewarehouse_outbound_orders.origin_type` + CHECK `ck_spwout_order_origin_type`；新增索引
+  `ix_spwout_order_warehouse_origin_page`；既有行默认回填 `PICKUP`，不改旧内容。
+- 新表 `shipyard_prewarehouse_daily_need_outbound_links`（`need_id/order_id/warehouse_id/created_by/created_at`）：
+  `PRIMARY KEY (need_id)`（一需至多一单，一单多需）；
+  `warehouse_id` FK 到 `warehouses`；`(need_id, warehouse_id)` 复合 FK 到日需、
+  `(order_id, warehouse_id)` 复合 FK 到出库单（两端同仓，`ON DELETE RESTRICT`）；`created_by` 非空
+  CHECK。所有表/索引/约束名互相独立。
+- 日需表新增 `uq_spwdn_need_scope UNIQUE (need_id, warehouse_id)` 以承载复合 FK；不改日需数据。
+- 链接索引 `ix_spwdn_outbound_link_order (order_id,warehouse_id)`、
+  `ix_spwdn_outbound_link_warehouse_created (warehouse_id,created_at DESC,need_id DESC)`。
+- 不修改其他现有出库行/分配/确认、旧票货、库存/流水。
+
+### 9.6 校验与回滚实测口径
+
+- 新专项：迁移 131 双跑与 CHECK/复合 FK/唯一键；旧行与省略/空/`null` → `PICKUP` 且原流程不变；
+  单日需/多日需一单、摘要/`count`/origin 筛选/分页/status/total；DRAFT/PENDING/REJECTED/已关联/跨仓/
+  未知/重复 ids 拒绝；额外/缺失/错船错托/空/pallet null 的 lines 拒绝且订单/行/链接/审计零残留；
+  审计失败整体回滚后可重试成功；匿名 401、无页面 403、VIEWER/RECEIVER 写 403、OUTBOUND/ADMIN 可写、
+  仓库隔离；日需四字段未关联 null/关联正确、列表详情与筛选分页不回归；装车/发运/交接各阶段为 null、
+  有效签收 `confirmed_at` 带入（+08:00）、作废后消失并回退、重签取新值；手改 `completed_at` 不变；
+  库存/既有出库状态/旧票货/新出库受保护数据不变。

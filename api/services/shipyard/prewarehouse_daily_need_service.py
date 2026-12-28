@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import json
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import bindparam, text
 
@@ -27,6 +28,9 @@ from constants import (
     ACTION_SHIPYARD_PREWAREHOUSE_DELIVERY_WORKER_UPDATED,
 )
 from services.audit_service import write_audit_log
+from services.shipyard.prewarehouse_outbound_service import (
+    derive_prewarehouse_outbound_logistics_status,
+)
 from services.shipyard.errors import (
     PreWarehouseDailyNeedConflictError,
     PreWarehouseDailyNeedNotFoundError,
@@ -88,6 +92,46 @@ _DAILY_SEARCH_FIELDS = tuple(_DAILY_CONTENT_MAX_LENGTHS) + (
     "updated_by",
 )
 _DAILY_NEED_ENTITY_TYPE = "shipyard_prewarehouse_daily_need"
+_SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+# B197 read-only link fields. The link table is keyed by need_id, so the LEFT
+# JOINs keep every daily-need row and never duplicate or change its fields.
+_OUTBOUND_READ_JOIN = """
+    LEFT JOIN shipyard_prewarehouse_daily_need_outbound_links AS l
+           ON l.need_id = n.need_id
+          AND l.warehouse_id = n.warehouse_id
+    LEFT JOIN shipyard_prewarehouse_outbound_orders AS o
+           ON o.order_id = l.order_id
+          AND o.warehouse_id = n.warehouse_id
+    LEFT JOIN LATERAL (
+        SELECT bool_or(lc.stage = 'SHIPPED') AS has_shipped,
+               bool_or(lc.stage = 'HANDED_OVER') AS has_handed_over,
+               bool_or(lc.stage = 'SIGNED') AS has_signed,
+               max(lc.confirmed_at) FILTER (WHERE lc.stage = 'SIGNED') AS signed_at
+          FROM shipyard_prewarehouse_outbound_logistics_confirmations AS lc
+         WHERE lc.order_id = l.order_id
+           AND lc.warehouse_id = l.warehouse_id
+           AND lc.voided_at IS NULL
+    ) AS lg ON l.order_id IS NOT NULL
+    LEFT JOIN LATERAL (
+        SELECT EXISTS (
+            SELECT 1
+              FROM shipyard_prewarehouse_outbound_loading_confirmations AS ld
+             WHERE ld.order_id = l.order_id
+               AND ld.warehouse_id = l.warehouse_id
+               AND ld.voided_at IS NULL
+        ) AS has_loading
+    ) AS ld ON l.order_id IS NOT NULL
+"""
+_OUTBOUND_READ_COLUMNS = """
+    l.order_id AS outbound_order_id,
+    o.status AS outbound_order_status,
+    lg.has_shipped AS outbound_has_shipped,
+    lg.has_handed_over AS outbound_has_handed_over,
+    lg.has_signed AS outbound_has_signed,
+    lg.signed_at AS outbound_signed_at_raw,
+    ld.has_loading AS outbound_has_loading
+"""
 
 
 def _invalid(field: str, message: str) -> PreWarehouseDailyNeedValidationError:
@@ -106,6 +150,56 @@ def _iso(value: Any) -> str | None:
     if isinstance(value, datetime):
         return value.isoformat()
     return str(value)
+
+
+def _shanghai_iso(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            return value
+    if not isinstance(value, datetime):
+        return str(value)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_SHANGHAI).isoformat()
+
+
+def _outbound_read_payload(row: Any) -> dict[str, Any]:
+    """Derived, read-only link fields for a daily-need list/detail row."""
+
+    order_id = row["outbound_order_id"]
+    if order_id is None:
+        return {
+            "outbound_order_id": None,
+            "outbound_order_status": None,
+            "outbound_logistics_status": None,
+            "outbound_signed_at": None,
+        }
+    stages: set[str] = set()
+    if bool(row["outbound_has_shipped"]):
+        stages.add("SHIPPED")
+    if bool(row["outbound_has_handed_over"]):
+        stages.add("HANDED_OVER")
+    if bool(row["outbound_has_signed"]):
+        stages.add("SIGNED")
+    logistics_status = derive_prewarehouse_outbound_logistics_status(
+        has_live_loading=bool(row["outbound_has_loading"]),
+        live_stages=stages,
+    )
+    signed_at = (
+        _shanghai_iso(row["outbound_signed_at_raw"])
+        if bool(row["outbound_has_signed"])
+        else None
+    )
+    return {
+        "outbound_order_id": str(order_id),
+        "outbound_order_status": row["outbound_order_status"],
+        "outbound_logistics_status": logistics_status,
+        "outbound_signed_at": signed_at,
+    }
 
 
 def _required_text(value: Any, *, field: str, max_length: int) -> str:
@@ -648,8 +742,11 @@ def get_daily_need_warehouse_id(db, *, need_id: str) -> int | None:
 def get_daily_need(db, *, need_id: str) -> dict[str, Any] | None:
     row = db.execute(
         text(
-            "SELECT * FROM shipyard_prewarehouse_daily_needs "
-            "WHERE need_id = :need_id"
+            "SELECT n.*, "
+            + _OUTBOUND_READ_COLUMNS
+            + " FROM shipyard_prewarehouse_daily_needs AS n "
+            + _OUTBOUND_READ_JOIN
+            + " WHERE n.need_id = :need_id"
         ),
         {"need_id": need_id},
     ).mappings().one_or_none()
@@ -673,6 +770,7 @@ def get_daily_need(db, *, need_id: str) -> dict[str, Any] | None:
     else:
         assignments = _draft_assignments(db, need_id=need_id)
     payload = _daily_base_payload(row)
+    payload.update(_outbound_read_payload(row))
     payload["assignments"] = assignments
     payload["applications"] = _all_applications(db, need_id=need_id)
     return payload
@@ -689,37 +787,49 @@ def list_daily_needs(
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
-    conditions = ["warehouse_id = :warehouse_id"]
+    conditions = ["n.warehouse_id = :warehouse_id"]
     params: dict[str, Any] = {"warehouse_id": warehouse_id}
     if application_status is not None:
-        conditions.append("application_status = :application_status")
+        conditions.append("n.application_status = :application_status")
         params["application_status"] = application_status
     if ship_no is not None:
-        conditions.append("ship_no = :ship_no")
+        conditions.append("n.ship_no = :ship_no")
         params["ship_no"] = ship_no
     if pallet_no is not None:
-        conditions.append("pallet_no = :pallet_no")
+        conditions.append("n.pallet_no = :pallet_no")
         params["pallet_no"] = pallet_no
     if q is not None:
         searchable = "concat_ws(chr(10), " + ", ".join(
-            _DAILY_SEARCH_FIELDS
+            f"n.{field}" for field in _DAILY_SEARCH_FIELDS
         ) + ")"
         conditions.append("strpos(lower(" + searchable + "), lower(:q)) > 0")
         params["q"] = q
     where_sql = " AND ".join(conditions)
     total = db.execute(
-        text(f"SELECT COUNT(*) FROM shipyard_prewarehouse_daily_needs WHERE {where_sql}"),  # noqa: S608
+        text(
+            f"SELECT COUNT(*) FROM shipyard_prewarehouse_daily_needs AS n WHERE {where_sql}"  # noqa: S608
+        ),
         params,
     ).scalar_one()
     rows = db.execute(
         text(
-            f"SELECT * FROM shipyard_prewarehouse_daily_needs WHERE {where_sql} "  # noqa: S608
-            "ORDER BY created_at DESC, need_id DESC LIMIT :limit OFFSET :offset"
+            "SELECT n.*, "
+            + _OUTBOUND_READ_COLUMNS
+            + " FROM shipyard_prewarehouse_daily_needs AS n "
+            + _OUTBOUND_READ_JOIN
+            + f" WHERE {where_sql} "  # noqa: S608
+            + "ORDER BY n.created_at DESC, n.need_id DESC "
+            + "LIMIT :limit OFFSET :offset"
         ),
         {**params, "limit": limit, "offset": offset},
     ).mappings().all()
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        payload = _daily_base_payload(row)
+        payload.update(_outbound_read_payload(row))
+        items.append(payload)
     return {
-        "items": [_daily_base_payload(row) for row in rows],
+        "items": items,
         "total": int(total),
     }
 
