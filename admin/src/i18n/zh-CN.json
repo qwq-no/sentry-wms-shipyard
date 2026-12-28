@@ -2546,7 +2546,7 @@
       },
       "filters": {
         "title": "筛选",
-        "note": "关键词、送货单号、来源清单与是否有托盘共同筛选在库对象；实际库位可在下方卡片或候选项多选。",
+        "note": "关键词、送货单号、来源清单、是否有托盘与按列筛选共同筛选在库对象；实际库位可在下方卡片或候选项多选。",
         "q": "关键词",
         "qPlaceholder": "工程号（船号）/ 托盘号 / 图号 / 物资名称",
         "apply": "筛选",
@@ -2568,13 +2568,42 @@
         "addDeliveryNote": "添加送货单",
         "selectedDeliveryNotes": "已选送货单",
         "noDeliveryNotes": "尚未添加送货单",
-        "removeDeliveryNote": "移除送货单 {{value}}"
+        "removeDeliveryNote": "移除送货单 {{value}}",
+        "columns": {
+          "title": "按列筛选",
+          "hint": "文本列按不区分大小写的包含匹配，多个条件须同时满足；对象类型与库存状态选择后立即生效。",
+          "shipNo": "船号",
+          "palletNo": "托盘号",
+          "drawingNo": "图号",
+          "itemName": "物资名称",
+          "materialSpec": "物资规格",
+          "objectType": "对象类型",
+          "stockStatus": "库存状态",
+          "all": "全部",
+          "apply": "应用列筛选",
+          "tooLong": "{{label}}最多 {{max}} 个字符，未应用。"
+        },
+        "export": {
+          "action": "导出 CSV",
+          "busy": "正在导出 CSV…",
+          "success": "已开始下载导出文件：{{filename}}",
+          "errors": {
+            "unauthorized": "登录状态已失效或当前账号无权导出在库 CSV → 请重新登录后再试。",
+            "forbidden": "当前账号无权导出在库 CSV → 请联系管理员。",
+            "conflict": "当前状态无法导出在库 CSV → 请刷新后重试。",
+            "invalid": "当前筛选条件无法导出在库 CSV → 请检查筛选条件后重试。",
+            "server": "导出服务暂时不可用 → 请稍后手动重试。",
+            "failed": "导出失败 → 请稍后手动重试。",
+            "network": "网络异常，CSV 未导出 → 请检查网络后稍后手动重试。"
+          }
+        }
       },
       "summary": {
         "title": "库位情况",
         "note": "在当前非库位筛选下，按实际库位汇总在库对象及其物资；点击卡片可多选或取消实际库位。",
         "loading": "正在加载库位情况…",
         "loadError": "库位情况加载失败 → 请点击「重试」再试。",
+        "invalidFilter": "筛选条件无效或超出长度限制 → 请调整筛选后重试。",
         "empty": "当前仓库暂无在库库位情况。",
         "emptyFiltered": "当前筛选下没有库位情况。",
         "inStock": "有货",
@@ -2587,6 +2616,7 @@
         "note": "按在库对象×规格展示当前库位、规格与收据；有移库权限的账号可将整个库存对象移库并查看移库记录。",
         "loading": "正在加载在库对象…",
         "loadError": "在库对象加载失败 → 请点击「重试」再试。",
+        "invalidFilter": "筛选条件无效或超出长度限制 → 请调整筛选后重试。",
         "empty": "当前仓库暂无在库对象 → 请前往前置仓到货完成实收。",
         "emptyAction": "前往前置仓到货",
         "emptyFiltered": "没有符合条件的在库对象。",

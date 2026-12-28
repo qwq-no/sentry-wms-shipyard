@@ -15,6 +15,16 @@ import { useWarehouse } from '../warehouse.jsx';
 const LIST_PAGE_SIZE = 50;
 const IMPORT_FACET_PAGE_SIZE = 200;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COLUMN_TEXT_FIELDS = [
+  { key: 'shipNo', param: 'ship_no', max: 255 },
+  { key: 'palletNo', param: 'pallet_no', max: 128 },
+  { key: 'drawingNo', param: 'drawing_no', max: 255 },
+  { key: 'itemName', param: 'item_name', max: 500 },
+  { key: 'materialSpec', param: 'material_spec', max: 500 },
+];
+const OBJECT_TYPE_VALUES = ['PALLET', 'DRAWING', 'MANUAL'];
+const STOCK_STATUS_VALUES = ['IN_STOCK', 'PARTIAL_OUT', 'OUTBOUND'];
+const DEFAULT_EXPORT_FILENAME = 'prewarehouse-in-stock.csv';
 
 function uniqueStrings(values, transform = (value) => value) {
   const seen = new Set();
@@ -30,6 +40,13 @@ function uniqueStrings(values, transform = (value) => value) {
 
 function parseInStockSearch(searchParams) {
   const rawHasPallet = searchParams.get('has_pallet');
+  const textValues = {};
+  for (const field of COLUMN_TEXT_FIELDS) {
+    const value = (searchParams.get(field.param) || '').trim();
+    textValues[field.key] = value && value.length <= field.max ? value : '';
+  }
+  const rawObjectType = (searchParams.get('object_type') || '').trim();
+  const rawStockStatus = (searchParams.get('stock_status') || '').trim();
   return {
     filters: {
       q: (searchParams.get('q') || '').trim(),
@@ -43,8 +60,27 @@ function parseInStockSearch(searchParams) {
       hasPallet: rawHasPallet === 'true'
         ? true
         : rawHasPallet === 'false' ? false : null,
+      ...textValues,
+      objectType: OBJECT_TYPE_VALUES.includes(rawObjectType) ? rawObjectType : '',
+      stockStatus: STOCK_STATUS_VALUES.includes(rawStockStatus) ? rawStockStatus : '',
     },
   };
+}
+
+function columnDraftsFromFilters(filters) {
+  const drafts = {};
+  for (const field of COLUMN_TEXT_FIELDS) {
+    drafts[field.key] = filters[field.key] || '';
+  }
+  return drafts;
+}
+
+function appendColumnFilterParams(params, filters) {
+  for (const field of COLUMN_TEXT_FIELDS) {
+    if (filters[field.key]) params.set(field.param, filters[field.key]);
+  }
+  if (filters.objectType) params.set('object_type', filters.objectType);
+  if (filters.stockStatus) params.set('stock_status', filters.stockStatus);
 }
 
 function filtersToSearchParams(filters) {
@@ -63,6 +99,7 @@ function filtersToSearchParams(filters) {
   if (filters.hasPallet !== null) {
     params.set('has_pallet', String(filters.hasPallet));
   }
+  appendColumnFilterParams(params, filters);
   return params;
 }
 
@@ -73,7 +110,10 @@ function hasActiveFilters(filters) {
     || filters.locationMissing
     || filters.deliveryNotes.length > 0
     || filters.importIds.length > 0
-    || filters.hasPallet !== null,
+    || filters.hasPallet !== null
+    || COLUMN_TEXT_FIELDS.some((field) => Boolean(filters[field.key]))
+    || Boolean(filters.objectType)
+    || Boolean(filters.stockStatus),
   );
 }
 
@@ -100,7 +140,76 @@ function locationSummaryQuery(warehouseId, filters) {
   if (filters.hasPallet !== null) {
     params.set('has_pallet', String(filters.hasPallet));
   }
+  appendColumnFilterParams(params, filters);
   return `/shipyard/prewarehouse/in-stock-locations?${params.toString()}`;
+}
+
+function exportQuery(warehouseId, filters) {
+  const params = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  for (const [key, value] of filtersToSearchParams(filters).entries()) {
+    params.append(key, value);
+  }
+  return `/shipyard/prewarehouse/in-stock-objects/export?${params.toString()}`;
+}
+
+function safeCsvFilename(raw) {
+  let name = String(raw || '').split(/[\\/]/).pop() || '';
+  name = Array.from(name)
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('');
+  name = name.replace(/[<>:"|?*]/g, '').trim();
+  if (!name || name === '.' || name === '..' || !/\.csv$/i.test(name)) return '';
+  return name;
+}
+
+function exportFilename(response) {
+  const header = typeof response?.headers?.get === 'function'
+    ? response.headers.get('Content-Disposition')
+    : '';
+  if (!header) return DEFAULT_EXPORT_FILENAME;
+
+  const extended = /(?:^|;)\s*filename\*\s*=\s*(?:"([^"]*)"|([^;]*))/i.exec(header);
+  if (extended) {
+    const raw = String(extended[1] ?? extended[2] ?? '').trim().replace(/^[^']*'[^']*'/, '');
+    let decoded = '';
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      decoded = '';
+    }
+    const safe = safeCsvFilename(decoded);
+    if (safe) return safe;
+  }
+
+  const plain = /(?:^|;)\s*filename\s*=\s*(?:"((?:\\.|[^"])*)"|([^;]*))/i.exec(header);
+  if (plain) {
+    const raw = plain[1] !== undefined
+      ? plain[1].replace(/\\(.)/g, '$1')
+      : plain[2].trim();
+    const safe = safeCsvFilename(raw);
+    if (safe) return safe;
+  }
+  return DEFAULT_EXPORT_FILENAME;
+}
+
+function triggerCsvDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  let link = null;
+  try {
+    link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    if (link) link.remove();
+    URL.revokeObjectURL(url);
+  }
 }
 
 function unfilteredLocationQuery(warehouseId) {
@@ -703,9 +812,37 @@ function InStockContent({ warehouseId }) {
   const [moveTarget, setMoveTarget] = useState(null);
   const [moveBlocked, setMoveBlocked] = useState(false);
   const [moveNotice, setMoveNotice] = useState(null);
+  const [columnDraftState, setColumnDraftState] = useState(() => ({
+    signature: filterSignature,
+    values: columnDraftsFromFilters(filters),
+    error: '',
+  }));
+  const [exportState, setExportState] = useState({ kind: 'idle', message: '' });
   const detailRequestRef = useRef(0);
   const queryInputRef = useRef(null);
+  const exportSeqRef = useRef(0);
+  const exportControllerRef = useRef(null);
+  const exportBusyRef = useRef(false);
+  const mountedRef = useRef(true);
   const canMove = canMoveInStock(user) && !moveBlocked;
+  const readable = canReadInStock(user);
+  const columnDrafts = columnDraftState.signature === filterSignature
+    ? columnDraftState.values
+    : columnDraftsFromFilters(filters);
+  const columnError = columnDraftState.signature === filterSignature
+    ? columnDraftState.error
+    : '';
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      exportSeqRef.current += 1;
+      if (exportControllerRef.current) exportControllerRef.current.abort();
+      exportControllerRef.current = null;
+      exportBusyRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -719,7 +856,9 @@ function InStockContent({ warehouseId }) {
         if (!response.ok || !data) {
           setListState({
             loading: false,
-            error: t('shipyardPrewarehouse.locations.list.loadError'),
+            error: t(response.status === 422
+              ? 'shipyardPrewarehouse.locations.list.invalidFilter'
+              : 'shipyardPrewarehouse.locations.list.loadError'),
             objects: [],
             total: 0,
           });
@@ -760,7 +899,9 @@ function InStockContent({ warehouseId }) {
         if (!response.ok || !data) {
           setSummaryState({
             loading: false,
-            error: t('shipyardPrewarehouse.locations.summary.loadError'),
+            error: t(response.status === 422
+              ? 'shipyardPrewarehouse.locations.summary.invalidFilter'
+              : 'shipyardPrewarehouse.locations.summary.loadError'),
             locations: [],
           });
           return;
@@ -914,14 +1055,33 @@ function InStockContent({ warehouseId }) {
     };
   }, [listEndpoint]);
 
-  function commitFilters(nextFilters) {
+  function commitFilters(nextFilters, columnDraftValues = columnDrafts) {
     const params = filtersToSearchParams(nextFilters);
-    setPaging({ filterSignature: params.toString(), offset: 0 });
+    const nextSignature = params.toString();
+    if (nextSignature !== filterSignature) {
+      setPaging({ filterSignature: nextSignature, offset: 0 });
+    }
+    setColumnDraftState({
+      signature: nextSignature,
+      values: columnDraftValues,
+      error: '',
+    });
     setSearchParams(params);
   }
 
   function clearAllFilters() {
     setNoteDraft('');
+    setColumnDraftState({
+      signature: '',
+      values: columnDraftsFromFilters({
+        shipNo: '',
+        palletNo: '',
+        drawingNo: '',
+        itemName: '',
+        materialSpec: '',
+      }),
+      error: '',
+    });
     setPaging({ filterSignature: '', offset: 0 });
     setSearchParams(new URLSearchParams());
   }
@@ -956,6 +1116,129 @@ function InStockContent({ warehouseId }) {
       ...filters,
       hasPallet: value === 'true' ? true : value === 'false' ? false : null,
     });
+  }
+
+  function changeColumnDraft(fieldKey, value) {
+    setColumnDraftState((previous) => {
+      const base = previous.signature === filterSignature
+        ? previous
+        : {
+          signature: filterSignature,
+          values: columnDraftsFromFilters(filters),
+          error: '',
+        };
+      return {
+        ...base,
+        values: { ...base.values, [fieldKey]: value },
+        error: '',
+      };
+    });
+  }
+
+  function applyColumnFilters(event) {
+    event.preventDefault();
+    const next = {};
+    for (const field of COLUMN_TEXT_FIELDS) {
+      const raw = String(columnDrafts[field.key] ?? '').trim();
+      if (raw.length > field.max) {
+        setColumnDraftState({
+          signature: filterSignature,
+          values: columnDrafts,
+          error: t('shipyardPrewarehouse.locations.filters.columns.tooLong', {
+            label: t(`shipyardPrewarehouse.locations.filters.columns.${field.key}`),
+            max: field.max,
+          }),
+        });
+        return;
+      }
+      next[field.key] = raw;
+    }
+    commitFilters({ ...filters, ...next }, { ...columnDrafts, ...next });
+  }
+
+  function changeObjectType(event) {
+    const value = event.target.value;
+    commitFilters({
+      ...filters,
+      objectType: OBJECT_TYPE_VALUES.includes(value) ? value : '',
+    });
+  }
+
+  function changeStockStatus(event) {
+    const value = event.target.value;
+    commitFilters({
+      ...filters,
+      stockStatus: STOCK_STATUS_VALUES.includes(value) ? value : '',
+    });
+  }
+
+  async function downloadInStockCsv() {
+    if (exportBusyRef.current) return;
+    const seq = exportSeqRef.current + 1;
+    const controller = new AbortController();
+    exportSeqRef.current = seq;
+    exportControllerRef.current = controller;
+    exportBusyRef.current = true;
+    const isCurrent = () => (
+      exportSeqRef.current === seq
+      && exportControllerRef.current === controller
+      && mountedRef.current
+    );
+    setExportState({
+      kind: 'loading',
+      message: t('shipyardPrewarehouse.locations.filters.export.busy'),
+    });
+    try {
+      const response = await api.get(exportQuery(warehouseId, filters), {
+        signal: controller.signal,
+        cache: 'no-store',
+        silentPermissionDenied: true,
+        skipAuthRedirect: true,
+      });
+      if (!isCurrent()) return;
+      if (!response) {
+        setExportState({
+          kind: 'error',
+          message: t('shipyardPrewarehouse.locations.filters.export.errors.unauthorized'),
+        });
+        return;
+      }
+      if (!response.ok) {
+        const errorKey = response.status === 401
+          ? 'unauthorized'
+          : response.status === 403
+            ? 'forbidden'
+            : response.status === 409
+              ? 'conflict'
+              : response.status === 422
+                ? 'invalid'
+                : response.status >= 500 ? 'server' : 'failed';
+        setExportState({
+          kind: 'error',
+          message: t(`shipyardPrewarehouse.locations.filters.export.errors.${errorKey}`),
+        });
+        return;
+      }
+      const blob = await response.blob();
+      if (!isCurrent()) return;
+      const filename = exportFilename(response);
+      triggerCsvDownload(blob, filename);
+      setExportState({
+        kind: 'success',
+        message: t('shipyardPrewarehouse.locations.filters.export.success', { filename }),
+      });
+    } catch {
+      if (!isCurrent()) return;
+      setExportState({
+        kind: 'error',
+        message: t('shipyardPrewarehouse.locations.filters.export.errors.network'),
+      });
+    } finally {
+      if (exportSeqRef.current === seq && exportControllerRef.current === controller) {
+        exportBusyRef.current = false;
+        exportControllerRef.current = null;
+      }
+    }
   }
 
   function addDeliveryNote(event) {
@@ -1258,6 +1541,19 @@ function InStockContent({ warehouseId }) {
       data-testid="prewarehouse-locations-page"
     >
       <PageHeader title={t('shipyardPrewarehouse.locations.title')}>
+        {readable && (
+          <button
+            type="button"
+            className="btn"
+            data-testid="prewarehouse-instock-export"
+            onClick={downloadInStockCsv}
+            disabled={exportState.kind === 'loading'}
+          >
+            {exportState.kind === 'loading'
+              ? t('shipyardPrewarehouse.locations.filters.export.busy')
+              : t('shipyardPrewarehouse.locations.filters.export.action')}
+          </button>
+        )}
         <button
           type="button"
           className="btn"
@@ -1267,6 +1563,26 @@ function InStockContent({ warehouseId }) {
           {listState.loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
         </button>
       </PageHeader>
+
+      {exportState.kind !== 'idle' && (
+        exportState.kind === 'error' ? (
+          <div
+            className="shipyard-notice shipyard-notice-error"
+            role="alert"
+            data-testid="prewarehouse-instock-export-feedback"
+          >
+            <span>{exportState.message}</span>
+          </div>
+        ) : (
+          <div
+            className="shipyard-notice"
+            role="status"
+            data-testid="prewarehouse-instock-export-feedback"
+          >
+            <span>{exportState.message}</span>
+          </div>
+        )
+      )}
 
       {moveNotice?.kind === 'success' && (
         <div
@@ -1324,6 +1640,91 @@ function InStockContent({ warehouseId }) {
           >
             {t('shipyardPrewarehouse.locations.filters.clearAll')}
           </button>
+        </form>
+
+        <form
+          className="prewarehouse-instock-column-filters"
+          role="search"
+          aria-label={t('shipyardPrewarehouse.locations.filters.columns.title')}
+          onSubmit={applyColumnFilters}
+        >
+          <div className="prewarehouse-instock-column-heading">
+            <strong>{t('shipyardPrewarehouse.locations.filters.columns.title')}</strong>
+            <span className="settings-note">
+              {t('shipyardPrewarehouse.locations.filters.columns.hint')}
+            </span>
+          </div>
+          {COLUMN_TEXT_FIELDS.map((field) => (
+            <label
+              key={field.key}
+              className="prewarehouse-instock-column-field"
+              htmlFor={`prewarehouse-instock-column-${field.param}`}
+            >
+              <span>{t(`shipyardPrewarehouse.locations.filters.columns.${field.key}`)}</span>
+              <input
+                id={`prewarehouse-instock-column-${field.param}`}
+                className="form-input"
+                value={columnDrafts[field.key] ?? ''}
+                onChange={(event) => changeColumnDraft(field.key, event.target.value)}
+              />
+            </label>
+          ))}
+          <label
+            className="prewarehouse-instock-column-field"
+            htmlFor="prewarehouse-instock-column-object-type"
+          >
+            <span>{t('shipyardPrewarehouse.locations.filters.columns.objectType')}</span>
+            <select
+              id="prewarehouse-instock-column-object-type"
+              className="form-select"
+              value={filters.objectType}
+              onChange={changeObjectType}
+            >
+              <option value="">{t('shipyardPrewarehouse.locations.filters.columns.all')}</option>
+              {OBJECT_TYPE_VALUES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`shipyardPrewarehouse.locations.detail.objectTypes.${type}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label
+            className="prewarehouse-instock-column-field"
+            htmlFor="prewarehouse-instock-column-stock-status"
+          >
+            <span>{t('shipyardPrewarehouse.locations.filters.columns.stockStatus')}</span>
+            <select
+              id="prewarehouse-instock-column-stock-status"
+              className="form-select"
+              value={filters.stockStatus}
+              onChange={changeStockStatus}
+            >
+              <option value="">{t('shipyardPrewarehouse.locations.filters.columns.all')}</option>
+              {STOCK_STATUS_VALUES.map((status) => (
+                <option key={status} value={status}>
+                  {t(`shipyardPrewarehouse.locations.stockStatuses.${status}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="prewarehouse-instock-column-actions">
+            <button
+              type="submit"
+              className="btn"
+              data-testid="prewarehouse-instock-column-apply"
+            >
+              {t('shipyardPrewarehouse.locations.filters.columns.apply')}
+            </button>
+          </div>
+          {columnError && (
+            <p
+              className="prewarehouse-instock-column-error"
+              role="alert"
+              data-testid="prewarehouse-instock-column-error"
+            >
+              {columnError}
+            </p>
+          )}
         </form>
 
         <div className="prewarehouse-instock-filter-grid">

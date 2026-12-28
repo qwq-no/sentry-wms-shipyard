@@ -15,7 +15,11 @@ async function apiFetch(path, options = {}) {
   // fetches (sidebar badges, navshell settings probes). Without it
   // every USER landing on Dashboard would see the modal fire on
   // page mount before they did anything explicit.
-  const { silentPermissionDenied = false, ...fetchOptions } = options;
+  const {
+    silentPermissionDenied = false,
+    skipAuthRedirect = false,
+    ...fetchOptions
+  } = options;
   const headers = {
     ...(!isFormData && { 'Content-Type': 'application/json' }),
     ...(csrfToken && { 'X-CSRF-Token': csrfToken }),
@@ -26,7 +30,12 @@ async function apiFetch(path, options = {}) {
     headers,
     credentials: 'include',
   });
-  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/me')) {
+  if (
+    res.status === 401
+    && !skipAuthRedirect
+    && !path.startsWith('/auth/login')
+    && !path.startsWith('/auth/me')
+  ) {
     window.location.href = '/login';
     return;
   }

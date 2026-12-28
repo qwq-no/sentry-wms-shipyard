@@ -2546,7 +2546,7 @@
       },
       "filters": {
         "title": "Filters",
-        "note": "Keyword, delivery note, source import and has-pallet filter the in-stock objects; actual locations can be multi-selected on the cards or candidate buttons below.",
+        "note": "Keyword, delivery note, source import, has-pallet and column filters apply together to the in-stock objects; actual locations can be multi-selected on the cards or candidate buttons below.",
         "q": "Keyword",
         "qPlaceholder": "Project / ship no. / pallet no. / drawing no. / item name",
         "apply": "Filter",
@@ -2568,13 +2568,42 @@
         "addDeliveryNote": "Add delivery note",
         "selectedDeliveryNotes": "Selected delivery notes",
         "noDeliveryNotes": "No delivery notes added",
-        "removeDeliveryNote": "Remove delivery note {{value}}"
+        "removeDeliveryNote": "Remove delivery note {{value}}",
+        "columns": {
+          "title": "Filter by columns",
+          "hint": "Text columns match by case-insensitive substring and all conditions must match; object type and stock status apply immediately when selected.",
+          "shipNo": "Ship no.",
+          "palletNo": "Pallet no.",
+          "drawingNo": "Drawing no.",
+          "itemName": "Item name",
+          "materialSpec": "Material specification",
+          "objectType": "Object type",
+          "stockStatus": "Stock status",
+          "all": "All",
+          "apply": "Apply column filters",
+          "tooLong": "{{label}} must be at most {{max}} characters; not applied."
+        },
+        "export": {
+          "action": "Export CSV",
+          "busy": "Exporting CSV…",
+          "success": "Export download started: {{filename}}",
+          "errors": {
+            "unauthorized": "Your session has expired or this account cannot export in-stock CSV → sign in again and retry.",
+            "forbidden": "This account cannot export in-stock CSV → contact an administrator.",
+            "conflict": "In-stock CSV cannot be exported in the current state → refresh and try again.",
+            "invalid": "The current filters cannot be used to export in-stock CSV → check the filters and try again.",
+            "server": "The export service is temporarily unavailable → retry manually later.",
+            "failed": "The export failed → retry manually later.",
+            "network": "Network error: the CSV was not exported → check your connection and retry manually later."
+          }
+        }
       },
       "summary": {
         "title": "Locations",
         "note": "In-stock objects and their items grouped by current actual location under the non-location filters; click cards to include or exclude locations.",
         "loading": "Loading location summary…",
         "loadError": "Could not load the location summary → click Retry to try again.",
+        "invalidFilter": "The filters are invalid or too long → adjust the filters and try again.",
         "empty": "No in-stock location buckets in this warehouse.",
         "emptyFiltered": "No in-stock location buckets match the current filters.",
         "inStock": "In stock",
@@ -2587,6 +2616,7 @@
         "note": "In-stock object × specification stock showing current locations, specifications and receipts; accounts with move permission can move a whole stock object and view its move history.",
         "loading": "Loading in-stock objects…",
         "loadError": "Could not load in-stock objects → click Retry to try again.",
+        "invalidFilter": "The filters are invalid or too long → adjust the filters and try again.",
         "empty": "No in-stock objects in this warehouse → go to Pre-warehouse Arrivals to complete receiving.",
         "emptyAction": "Go to Pre-warehouse Arrivals",
         "emptyFiltered": "No in-stock objects match the current filters.",
