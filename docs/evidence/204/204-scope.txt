@@ -1,0 +1,11 @@
+F204 scope: admin/src/** only (plus docs/evidence/204/**)
+
+Modified:
+  admin/src/App.css
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/navigation.js
+  admin/src/test/admin-navigation.test.jsx
+  admin/src/test/i18n-keys.test.js
+  admin/src/test/sidebar-permissions.test.jsx
+Added:

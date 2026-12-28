@@ -1,0 +1,20 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx src/test/i18n-keys.test.js src/test/i18n-pages.test.jsx src/test/i18n.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (13 tests) 24ms
+ ✓ src/test/i18n-keys.test.js (8 tests) 288ms
+ ✓ src/test/i18n.test.jsx (5 tests) 638ms
+     ✓ switches the shell to English and persists the choice  313ms
+ ✓ src/test/sidebar-permissions.test.jsx (12 tests) 1541ms
+     ✓ ADMIN 可见前置仓首页与六页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见  437ms
+ ✓ src/test/i18n-pages.test.jsx (13 tests) 909ms
+
+ Test Files  5 passed (5)
+      Tests  51 passed (51)
+   Start at  18:31:39
+   Duration  4.55s (transform 1.81s, setup 2.29s, import 2.38s, tests 3.40s, environment 8.16s)
+

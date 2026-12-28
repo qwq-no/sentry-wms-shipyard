@@ -1,0 +1,57 @@
+F204 管理端导航栏分组整理
+任务书：docs/协作/计划/plans/204-F-admin-navigation-grouping.md
+分支：wang / 单工作区 / Node v20.19.0 / L1 / 无迁移 / 0 后端 / 0 小程序
+任务书起点：652b4b7；开工时 HEAD：652b4b7
+范围：只改 admin/src/** 7 个文件（navigation.js、App.css、zh-CN/en i18n、3 个测试）；
+     未改路由、页面权限规则、pageKey/pageKeys、LANDING_ORDER、页面内容、api/、miniprogram/。
+     工作树中的 api/scripts/seed_prewarehouse_demo.py、docs/evidence/203/** 属并行 B203，本批未触碰、未提交。
+
+基线单测：57 files / 504 passed（F200 收尾后的全量基线）
+最终全测：57 files / 514 passed（204-unit.log，exit 0；新增 10 项，无减少）
+定向回归：5 files / 51 passed（204-targeted.log：admin-navigation 13、sidebar-permissions 12、
+  i18n-keys 8、i18n 5、i18n-pages 13）
+ESLint：改动 4 个 JS/JSX（navigation.js + 3 个测试）exit 0，0 errors / 0 warnings（204-eslint.log）
+构建：npm run build exit 0（204-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（204-artifacts.txt）：
+  JS  index-ClNnuNai.js  948836 B  sha256=399d5b96eba8fa094a2bfed60f929f2db5cf2991c262990292a1c66f0176c9c3
+  CSS index-2Y2dbsoc.css  77895 B  sha256=2b04ba4243d79bdc5db7d21196128e4f070cf20b66a9aed683a5d11cd18774f8
+  index.html                 774 B
+相对 F200（JS 948543 B / CSS 77795 B）：JS +293 B（+0.03%）；CSS +100 B（+0.13%）；无新增依赖
+范围清单：204-scope.txt
+
+实现要点：
+- navigation.js 的 NAV 由三组改为按作业流程的六组（顺序固定）：
+  1. 概览 nav.group.overview：前置仓首页。
+  2. 入库 nav.group.inbound：前置仓到货、前置仓清点、入库异常。
+  3. 库存 nav.group.inventory：在库状态（原在入库组，仅移动分组，pageKey 仍为 inbound）。
+  4. 出库与配送 nav.group.outboundDelivery：前置仓出库、日需表。
+  5. 基础数据 nav.group.masterData：/data。
+  6. 系统 nav.group.system：用户、审计日志（未搬动）。
+- 所有条目 URL、labelKey、end、pageKey/pageKeys 原样保留；未增删入口。canSeeItem、canAccessPath、
+  visibleNavGroups 返回契约不变；LANDING_ORDER 与 getLandingPath 优先级/默认落地完全不变。
+- 组名 key 在 zh-CN/en 同步：概览/入库/库存/出库与配送/基础数据/系统 与
+  Overview/Inbound/Inventory/Outbound & Delivery/Master Data/System；删除已不用的旧
+  nav.group.warehouse key，无孤立/缺配 key。
+- Sidebar.jsx 未改（沿用现有按 labelKey 折叠与 localStorage 'sidebar.collapsed' 持久化）；
+  仅 App.css 小范围调整：组卡片间距 6px→8px、末组无下边距、组内相邻链接细分隔线，
+  保持激活高亮、caret、键盘 Enter/Space 折叠。
+
+测试补充（+10 项）：
+- admin-navigation.test.jsx（+4）：ADMIN 六组 labelKey/组内路径/顺序、全部条目 URL/labelKey/权限键
+  不变；LANDING_ORDER 精确不变与默认落地；仅 inbound / 仅 shipyard-outbound / VIEWER / MANAGER /
+  仅 bins/warehouses+zones/users/audit-log/无权限 的可见组与空组隐藏；每个 URL 的 canAccessPath 与
+  可见条目一致、角色 landing 不回归。原首屏精确分组预期由三组更新为六组（未删任何原路径/权限断言）。
+- sidebar-permissions.test.jsx（+4）：ADMIN 六组顺序与组内链接顺序、无空组；受限角色只显示
+  有权限的组（inbound / shipyard-outbound / bins / users / 无权限）；当前路由激活高亮仍在；
+  折叠点击与 Enter/Space 键盘切换、localStorage 持久化重挂载仍折叠、旧 warehouse 折叠键不影响新组。
+- i18n-keys.test.js（+2）：中英文六组标题精确匹配且旧 warehouse 键已移除。
+- 全量其余 57 个测试文件、504 项旧用例全部通过。
+
+视觉验收说明：
+- 未做真实浏览器/真实 API 截图验收。核查本地 8090 仍返回 F200 构建（index-BtOoNL_u.js），
+  API 5000 当前不可用，且 F204 任务书禁止重启服务/部署，因此按任务书允许的替代方式用 jsdom
+  DOM 顺序/侧栏渲染/折叠/权限测试完成验证。未谎称真实截图。
+
+验证边界：
+- 仅 mock/jsdom 单测、定向 ESLint、生产构建、静态 diff 核对；未调用真实 API、未跑 E2E、未写库、
+  未重启/迁移/部署/推送；不宣称真实浏览器视觉验收通过。
