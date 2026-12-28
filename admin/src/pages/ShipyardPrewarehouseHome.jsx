@@ -19,6 +19,7 @@ const LOCATIONS_PATH = '/shipyard-prewarehouse/locations';
 const COUNTING_PATH = '/shipyard-prewarehouse/counting';
 const EXCEPTIONS_PATH = '/shipyard-prewarehouse/inbound-exceptions';
 const OUTBOUND_PATH = '/shipyard-prewarehouse/outbound';
+const DAILY_NEEDS_PATH = '/shipyard-prewarehouse/daily-needs';
 
 const EMPTY_RESOURCE = {
   status: 'idle',
@@ -202,9 +203,14 @@ function QuickLinks({ t, canInbound, canOutbound }) {
           </>
         )}
         {canOutbound && (
-          <Link className="prewarehouse-home-quick-link" to={OUTBOUND_PATH}>
-            {t('shipyardPrewarehouse.home.quick.outbound')}
-          </Link>
+          <>
+            <Link className="prewarehouse-home-quick-link" to={OUTBOUND_PATH}>
+              {t('shipyardPrewarehouse.home.quick.outbound')}
+            </Link>
+            <Link className="prewarehouse-home-quick-link" to={DAILY_NEEDS_PATH}>
+              {t('shipyardPrewarehouse.home.quick.dailyNeeds')}
+            </Link>
+          </>
         )}
       </div>
     </section>

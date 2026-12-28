@@ -71,7 +71,8 @@
     "shipyard-prewarehouse-locations": "In-stock status",
     "shipyard-prewarehouse-counting": "Pre-warehouse counting",
     "shipyard-prewarehouse-inbound-exceptions": "Inbound exceptions",
-    "shipyard-prewarehouse-outbound": "Pre-warehouse outbound"
+    "shipyard-prewarehouse-outbound": "Pre-warehouse outbound",
+    "shipyard-prewarehouse-daily-needs": "Daily Needs"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -134,7 +135,8 @@
     "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page.",
     "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page.",
     "shipyardPrewarehouseInboundExceptions": "Could not load inbound exceptions → reload the page.",
-    "shipyardPrewarehouseOutbound": "Could not load pre-warehouse outbound → reload the page."
+    "shipyardPrewarehouseOutbound": "Could not load pre-warehouse outbound → reload the page.",
+    "shipyardPrewarehouseDailyNeeds": "Could not load Daily Needs → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -3660,11 +3662,244 @@
         "locations": "In-stock / Locations",
         "counting": "Counting progress",
         "inboundExceptions": "Inbound exceptions",
-        "outbound": "Whole-order outbound"
+        "outbound": "Whole-order outbound",
+        "dailyNeeds": "Daily Needs"
       },
       "future": {
         "title": "Coming later",
         "description": "Daily-needs to-do counts and recent activity are not connected yet. They will appear here once the backend supports them."
+      }
+    },
+    "dailyNeeds": {
+      "title": "Daily Needs",
+      "tabsLabel": "Daily Needs and master data",
+      "tabs": {
+        "needs": "Daily Needs",
+        "resources": "Delivery resources",
+        "workers": "Delivery workers"
+      },
+      "currentWarehouse": "Current warehouse: {{name}}",
+      "noAccess": "This account does not have access to Daily Needs → contact an administrator.",
+      "noWarehouse": "Select a warehouse at the top before viewing Daily Needs.",
+      "refresh": "Refresh",
+      "retry": "Retry",
+      "saving": "Saving…",
+      "actions": "Actions",
+      "emptyValue": "—",
+      "listSeparator": "; ",
+      "statuses": {
+        "DRAFT": "Draft",
+        "PENDING": "Pending approval",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected"
+      },
+      "fields": {
+        "ship_no": "Ship no.",
+        "pallet_no": "Pallet no.",
+        "section_no": "Section no.",
+        "pallet_name": "Pallet name",
+        "work_order_status": "Work order status",
+        "applicant_name": "Applicant",
+        "department": "Department",
+        "delivery_address": "Delivery address",
+        "contact_name": "Contact",
+        "contact_phone": "Contact phone",
+        "demand_window_text": "Requested time window",
+        "arrival_status": "Arrival status",
+        "confirmation_status": "Confirmation status",
+        "confirmed_by": "Confirmed by",
+        "completed_at": "Completed at",
+        "name": "Name",
+        "remark": "Remark",
+        "reason": "Rejection reason"
+      },
+      "validation": {
+        "required": "{{field}} is required.",
+        "tooLong": "{{field}} must not exceed {{max}} characters.",
+        "completedAtInvalid": "Completed at must be an ISO-8601 date-time with a timezone offset (for example, 2026-12-28T10:00:00+08:00), or left blank.",
+        "invalidCharacter": "{{field}} must not contain null characters."
+      },
+      "errors": {
+        "unauthorized": "Your session has expired. Sign in again and retry.",
+        "forbidden": "This account does not have permission for this action. Contact an administrator.",
+        "notFound": "The record does not exist or was removed. Refresh and try again.",
+        "conflict": "The data state changed. The latest state was refreshed; review it and try again.",
+        "invalid": "Some input did not pass validation. Check it and try again.",
+        "network": "Network connection failed. Check your connection and try again.",
+        "unknown": "The action failed. Try again later.",
+        "aborted": "The action was cancelled.",
+        "tooLong": "The input exceeds {{max}} characters. Shorten it and try again."
+      },
+      "list": {
+        "title": "Daily-needs records",
+        "subtitle": "Review requests, site status and application progress for the current warehouse.",
+        "new": "New daily need",
+        "loading": "Loading daily-needs records…",
+        "empty": "No daily-needs records match the current filters.",
+        "view": "View details",
+        "columns": {
+          "status": "Application status",
+          "shipAndPallet": "Ship / Pallet no.",
+          "applicant": "Applicant",
+          "demandAndSite": "Requested time / Site status",
+          "updatedAt": "Updated at",
+          "rejectionReason": "Rejection reason"
+        }
+      },
+      "filters": {
+        "status": "Application status",
+        "allStatuses": "All statuses",
+        "keyword": "Keyword",
+        "apply": "Apply filters",
+        "clear": "Clear filters"
+      },
+      "pagination": {
+        "summary": "Page {{page}} of {{pages}} · {{total}} total",
+        "prev": "Previous",
+        "next": "Next"
+      },
+      "content": {
+        "createTitle": "New daily need",
+        "editTitle": "Edit daily-need content",
+        "edit": "Edit content",
+        "createHint": "Saving creates a draft. Open the details to assign delivery resources and workers, then submit the application."
+      },
+      "detail": {
+        "title": "Daily-need details",
+        "loading": "Loading daily-need details…",
+        "applicationStatus": "Application status",
+        "version": "Version {{version}}",
+        "updatedAt": "Updated at",
+        "rejectionReason": "Rejection reason:",
+        "readonly": "This account is read-only. You can review the daily need and its history.",
+        "lockedPending": "Pending approval: content and assignments are locked. Only site status can be changed manually.",
+        "lockedApproved": "Approved: content and assignments are locked. Only site status can be changed manually.",
+        "contentTitle": "Daily-need content"
+      },
+      "assignments": {
+        "title": "Resource assignments",
+        "loadingOptions": "Loading available delivery resources and workers…",
+        "noActiveOptions": "No active delivery resources and workers are available. Add or reactivate them in master data first.",
+        "none": "No delivery resources or workers assigned.",
+        "selectResource": "Select a delivery resource",
+        "selectWorker": "Select a delivery worker",
+        "resourceLabel": "Delivery resource",
+        "workerLabel": "Delivery worker",
+        "add": "Add assignment",
+        "remove": "Remove",
+        "removeLabel": "Remove assignment {{index}}",
+        "save": "Save assignments",
+        "unavailable": "inactive or unavailable"
+      },
+      "assignmentsErrors": {
+        "atLeastOnePair": "Keep at least one delivery resource and worker pair.",
+        "incompletePair": "Select both a delivery resource and a worker for every row.",
+        "unavailablePair": "Some selected resources or workers are inactive, removed or unavailable. Replace or remove them before saving.",
+        "duplicatePair": "The same delivery resource and worker pair appears more than once. Remove or adjust a duplicate."
+      },
+      "application": {
+        "title": "Application and approval",
+        "submit": "Submit application",
+        "needAssignments": "Save at least one resource assignment before submitting the application.",
+        "saveAssignmentsFirst": "Resource assignments have unsaved changes. Save them before submitting the application.",
+        "noteLabel": "Approval note (optional when approving)",
+        "approve": "Approve",
+        "reject": "Reject",
+        "approvedHint": "The application is approved and its resource assignments are in effect.",
+        "pendingHint": "Awaiting manager approval. Content and resource assignments are locked.",
+        "unavailable": "No submit or approval action is available in the current status."
+      },
+      "reject": {
+        "title": "Reject application",
+        "reasonLabel": "Rejection reason",
+        "confirm": "Confirm rejection"
+      },
+      "site": {
+        "title": "Manual site-status update",
+        "hint": "Only these five fields are saved; approval status and resource assignments are not changed.",
+        "save": "Save site status",
+        "readonly": "This account is read-only and cannot change site status."
+      },
+      "history": {
+        "title": "History",
+        "loading": "Loading history…",
+        "empty": "No history yet.",
+        "noChanges": "No field changes",
+        "emptyList": "none selected",
+        "fieldChanged": "{{field}}: {{from}} → {{to}}",
+        "fieldValue": "{{field}}: {{value}}",
+        "assignmentsChanged": "Resource assignments: {{from}} → {{to}}",
+        "types": {
+          "CREATED": "Daily need created",
+          "UPDATED": "Daily-need content updated",
+          "SITE_STATUS_UPDATED": "Site status updated",
+          "ASSIGNMENTS_UPDATED": "Resource assignments updated",
+          "SUBMITTED": "Application submitted",
+          "APPROVED": "Application approved",
+          "REJECTED": "Application rejected"
+        },
+        "keys": {
+          "ship_no": "Ship no.",
+          "pallet_no": "Pallet no.",
+          "section_no": "Section no.",
+          "pallet_name": "Pallet name",
+          "work_order_status": "Work order status",
+          "applicant_name": "Applicant",
+          "department": "Department",
+          "delivery_address": "Delivery address",
+          "contact_name": "Contact",
+          "contact_phone": "Contact phone",
+          "demand_window_text": "Requested time window",
+          "arrival_status": "Arrival status",
+          "confirmation_status": "Confirmation status",
+          "confirmed_by": "Confirmed by",
+          "completed_at": "Completed at",
+          "application_status": "Application status",
+          "attempt_no": "Application attempt",
+          "submitted_by": "Submitted by",
+          "submitted_at": "Submitted at",
+          "assignments": "Resource assignments",
+          "decided_by": "Decided by",
+          "decided_at": "Decided at",
+          "note": "Approval note",
+          "reason": "Rejection reason",
+          "decision_note": "Approval note"
+        }
+      },
+      "notices": {
+        "submitted": "Application submitted and awaiting manager approval.",
+        "approved": "The application was approved and the resource assignments are now in effect.",
+        "rejected": "The application was rejected and the reason was recorded.",
+        "created": "Daily need created.",
+        "createdRefresh": "Daily need created; the list was refreshed.",
+        "contentSaved": "Daily-need content saved.",
+        "assignmentsSaved": "Resource assignments saved and refreshed from the server response.",
+        "siteSaved": "Site status saved; details and history were refreshed."
+      },
+      "masters": {
+        "subtitle": "Maintain delivery master data. Inactive records are retained and can be restored.",
+        "new": "New",
+        "createTitle": "New {{kind}}",
+        "editTitle": "Edit {{kind}}",
+        "includeInactive": "Include inactive records",
+        "total": "{{total}} total",
+        "loading": "Loading {{kind}} records…",
+        "emptyAll": "No {{kind}} records yet.",
+        "emptyActive": "No active {{kind}} records.",
+        "statusColumn": "Status",
+        "updatedAt": "Updated at",
+        "active": "Active",
+        "inactive": "Inactive",
+        "deactivate": "Deactivate",
+        "activate": "Activate",
+        "kinds": {
+          "resources": "delivery resource",
+          "workers": "delivery worker"
+        },
+        "notices": {
+          "saved": "Master data saved; the list was refreshed.",
+          "statusSaved": "Active status updated; the list was refreshed."
+        }
       }
     },
     "inboundExceptions": {

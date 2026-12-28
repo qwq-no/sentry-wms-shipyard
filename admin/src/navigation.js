@@ -90,6 +90,12 @@ export const NAV = [
         pageKey: 'shipyard-outbound',
         end: true,
       },
+      {
+        to: '/shipyard-prewarehouse/daily-needs',
+        labelKey: 'nav.shipyard-prewarehouse-daily-needs',
+        pageKey: 'shipyard-outbound',
+        end: true,
+      },
     ],
   },
   {
@@ -115,6 +121,7 @@ export const LANDING_ORDER = [
   '/shipyard-prewarehouse/counting',
   '/shipyard-prewarehouse/inbound-exceptions',
   '/shipyard-prewarehouse/outbound',
+  '/shipyard-prewarehouse/daily-needs',
   '/data',
   '/users',
   '/audit-log',

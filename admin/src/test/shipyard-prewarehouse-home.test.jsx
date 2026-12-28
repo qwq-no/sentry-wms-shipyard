@@ -373,8 +373,9 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
       ['清点进度', '/shipyard-prewarehouse/counting'],
       ['入库异常', '/shipyard-prewarehouse/inbound-exceptions'],
       ['整单出库', '/shipyard-prewarehouse/outbound'],
+      ['日需表', '/shipyard-prewarehouse/daily-needs'],
     ]);
-    expect(within(quick).queryByText(/日需/)).toBeNull();
+    expect(within(quick).getByRole('link', { name: '日需表' })).toHaveTextContent(/^日需表$/);
     const future = screen.getByTestId('home-future-note');
     expect(future).toHaveTextContent('日需待办数与最近操作暂未接入');
     expect(within(future).queryByRole('link')).toBeNull();
@@ -425,6 +426,8 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     expect(screen.getByTestId('home-outbound-logistics-NOT_LOADED-value')).toHaveTextContent('31');
     expect(screen.getByRole('link', { name: '整单出库' }))
       .toHaveAttribute('href', '/shipyard-prewarehouse/outbound');
+    expect(screen.getByRole('link', { name: '日需表' }))
+      .toHaveAttribute('href', '/shipyard-prewarehouse/daily-needs');
     expect(screen.queryByRole('link', { name: '到货' })).toBeNull();
   });
 
@@ -719,6 +722,8 @@ describe('F192 前置仓首页：空态与中英文', () => {
     expect(screen.getByTestId('home-outbound-logistics-SIGNED')).toHaveTextContent('Signed');
     expect(screen.getByRole('link', { name: 'Whole-order outbound' }))
       .toHaveAttribute('href', '/shipyard-prewarehouse/outbound');
+    expect(screen.getByRole('link', { name: 'Daily Needs' }))
+      .toHaveAttribute('href', '/shipyard-prewarehouse/daily-needs');
     expect(screen.getByRole('link', { name: 'In-stock / Locations' }))
       .toHaveAttribute('href', '/shipyard-prewarehouse/locations');
     expect(screen.getByTestId('home-future-note'))

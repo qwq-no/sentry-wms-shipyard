@@ -71,7 +71,8 @@
     "shipyard-prewarehouse-locations": "在库状态",
     "shipyard-prewarehouse-counting": "前置仓清点",
     "shipyard-prewarehouse-inbound-exceptions": "入库异常",
-    "shipyard-prewarehouse-outbound": "前置仓出库"
+    "shipyard-prewarehouse-outbound": "前置仓出库",
+    "shipyard-prewarehouse-daily-needs": "日需表"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -134,7 +135,8 @@
     "shipyardPrewarehouseLocations": "无法加载在库状态 → 刷新页面重试。",
     "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。",
     "shipyardPrewarehouseInboundExceptions": "无法加载入库异常 → 刷新页面重试。",
-    "shipyardPrewarehouseOutbound": "无法加载前置仓出库 → 刷新页面重试。"
+    "shipyardPrewarehouseOutbound": "无法加载前置仓出库 → 刷新页面重试。",
+    "shipyardPrewarehouseDailyNeeds": "无法加载日需表 → 刷新页面重试。"
   },
   "inventory": {
     "title": "库存",
@@ -3660,11 +3662,244 @@
         "locations": "在库 / 库位",
         "counting": "清点进度",
         "inboundExceptions": "入库异常",
-        "outbound": "整单出库"
+        "outbound": "整单出库",
+        "dailyNeeds": "日需表"
       },
       "future": {
         "title": "待接入",
         "description": "日需待办数与最近操作暂未接入，待后端能力提供后在此显示。"
+      }
+    },
+    "dailyNeeds": {
+      "title": "日需表",
+      "tabsLabel": "日需表与基础资料",
+      "tabs": {
+        "needs": "日需表",
+        "resources": "配送资源",
+        "workers": "配送员"
+      },
+      "currentWarehouse": "当前仓库：{{name}}",
+      "noAccess": "当前账号没有日需表权限 → 请联系管理员。",
+      "noWarehouse": "请先在顶部选择仓库后再查看日需表。",
+      "refresh": "刷新",
+      "retry": "重试",
+      "saving": "保存中…",
+      "actions": "操作",
+      "emptyValue": "—",
+      "listSeparator": "；",
+      "statuses": {
+        "DRAFT": "草稿",
+        "PENDING": "待审批",
+        "APPROVED": "已同意",
+        "REJECTED": "已驳回"
+      },
+      "fields": {
+        "ship_no": "船号",
+        "pallet_no": "托盘号",
+        "section_no": "分段号",
+        "pallet_name": "托盘名称",
+        "work_order_status": "工单状态",
+        "applicant_name": "申请人",
+        "department": "部门",
+        "delivery_address": "送货地址",
+        "contact_name": "联系人",
+        "contact_phone": "联系电话",
+        "demand_window_text": "需求时间窗",
+        "arrival_status": "到货状态",
+        "confirmation_status": "确认状态",
+        "confirmed_by": "确认人",
+        "completed_at": "完成时间",
+        "name": "名称",
+        "remark": "备注",
+        "reason": "驳回原因"
+      },
+      "validation": {
+        "required": "{{field}}为必填项，请填写。",
+        "tooLong": "{{field}}不能超过 {{max}} 个字符。",
+        "completedAtInvalid": "完成时间必须是带时区的 ISO-8601 时间（例如 2026-12-28T10:00:00+08:00），或留空。",
+        "invalidCharacter": "{{field}}不能包含空字符。"
+      },
+      "errors": {
+        "unauthorized": "登录已失效，请重新登录后重试。",
+        "forbidden": "当前账号没有此操作的权限，请联系管理员。",
+        "notFound": "记录不存在或已被删除，请刷新后重试。",
+        "conflict": "数据状态已变化，已刷新最新状态，请确认后重试。",
+        "invalid": "填写内容未通过校验，请检查后重试。",
+        "network": "网络连接失败，请检查网络后重试。",
+        "unknown": "操作失败，请稍后重试。",
+        "aborted": "操作已取消。",
+        "tooLong": "输入内容超过 {{max}} 个字符，请缩短后重试。"
+      },
+      "list": {
+        "title": "日需记录",
+        "subtitle": "按当前仓库查看日需、现场状态与申请进度。",
+        "new": "新建日需",
+        "loading": "正在加载日需列表…",
+        "empty": "当前没有符合条件的日需记录。",
+        "view": "查看详情",
+        "columns": {
+          "status": "申请状态",
+          "shipAndPallet": "船号 / 托盘号",
+          "applicant": "申请人",
+          "demandAndSite": "需求时间 / 现场状态",
+          "updatedAt": "更新时间",
+          "rejectionReason": "驳回原因"
+        }
+      },
+      "filters": {
+        "status": "申请状态",
+        "allStatuses": "全部状态",
+        "keyword": "关键字",
+        "apply": "筛选",
+        "clear": "清除筛选"
+      },
+      "pagination": {
+        "summary": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条",
+        "prev": "上一页",
+        "next": "下一页"
+      },
+      "content": {
+        "createTitle": "新建日需",
+        "editTitle": "编辑日需内容",
+        "edit": "编辑内容",
+        "createHint": "保存后为草稿，可在详情中安排配送资源与配送员后提交申请。"
+      },
+      "detail": {
+        "title": "日需详情",
+        "loading": "正在加载日需详情…",
+        "applicationStatus": "申请状态",
+        "version": "版本 {{version}}",
+        "updatedAt": "更新时间",
+        "rejectionReason": "驳回原因：",
+        "readonly": "当前账号只读，可查看日需详情与操作历史。",
+        "lockedPending": "待审批：内容与资源安排已锁定，仅可手改现场状态。",
+        "lockedApproved": "已同意：内容与资源安排已锁定，仅可手改现场状态。",
+        "contentTitle": "日需内容"
+      },
+      "assignments": {
+        "title": "资源安排",
+        "loadingOptions": "正在加载可选的配送资源与配送员…",
+        "noActiveOptions": "没有可选的启用配送资源和配送员，请先到基础资料新增或恢复。",
+        "none": "暂未安排配送资源与配送员。",
+        "selectResource": "请选择配送资源",
+        "selectWorker": "请选择配送员",
+        "resourceLabel": "配送资源",
+        "workerLabel": "配送员",
+        "add": "添加一组安排",
+        "remove": "删除",
+        "removeLabel": "删除第 {{index}} 组安排",
+        "save": "保存安排",
+        "unavailable": "已停用或不可用"
+      },
+      "assignmentsErrors": {
+        "atLeastOnePair": "至少保留一组配送资源与配送员安排。",
+        "incompletePair": "请为每一组选择配送资源和配送员。",
+        "unavailablePair": "部分已选资源或配送员已停用、已删除或不可用，请替换或删除后再保存。",
+        "duplicatePair": "存在重复的配送资源与配送员组合，请删除或调整其中一组。"
+      },
+      "application": {
+        "title": "申请与审批",
+        "submit": "提交申请",
+        "needAssignments": "请先保存至少一组资源安排，再提交申请。",
+        "saveAssignmentsFirst": "资源安排有未保存的修改，请先保存安排后再提交申请。",
+        "noteLabel": "审批备注（同意时可选）",
+        "approve": "同意",
+        "reject": "驳回",
+        "approvedHint": "申请已同意，资源安排已生效。",
+        "pendingHint": "申请待经理审批，内容与资源安排已锁定。",
+        "unavailable": "当前状态没有可提交或审批的操作。"
+      },
+      "reject": {
+        "title": "驳回申请",
+        "reasonLabel": "驳回原因",
+        "confirm": "确认驳回"
+      },
+      "site": {
+        "title": "现场状态手改",
+        "hint": "仅保存以下五项，不改申请状态与资源安排。",
+        "save": "保存现场状态",
+        "readonly": "当前账号只读，不能修改现场状态。"
+      },
+      "history": {
+        "title": "操作历史",
+        "loading": "正在加载操作历史…",
+        "empty": "暂无操作历史。",
+        "noChanges": "无字段变更",
+        "emptyList": "未选择",
+        "fieldChanged": "{{field}}：{{from}} → {{to}}",
+        "fieldValue": "{{field}}：{{value}}",
+        "assignmentsChanged": "资源安排：{{from}} → {{to}}",
+        "types": {
+          "CREATED": "创建日需",
+          "UPDATED": "修改日需内容",
+          "SITE_STATUS_UPDATED": "修改现场状态",
+          "ASSIGNMENTS_UPDATED": "修改资源安排",
+          "SUBMITTED": "提交申请",
+          "APPROVED": "同意申请",
+          "REJECTED": "驳回申请"
+        },
+        "keys": {
+          "ship_no": "船号",
+          "pallet_no": "托盘号",
+          "section_no": "分段号",
+          "pallet_name": "托盘名称",
+          "work_order_status": "工单状态",
+          "applicant_name": "申请人",
+          "department": "部门",
+          "delivery_address": "送货地址",
+          "contact_name": "联系人",
+          "contact_phone": "联系电话",
+          "demand_window_text": "需求时间窗",
+          "arrival_status": "到货状态",
+          "confirmation_status": "确认状态",
+          "confirmed_by": "确认人",
+          "completed_at": "完成时间",
+          "application_status": "申请状态",
+          "attempt_no": "申请轮次",
+          "submitted_by": "提交人",
+          "submitted_at": "提交时间",
+          "assignments": "资源安排",
+          "decided_by": "审批人",
+          "decided_at": "审批时间",
+          "note": "审批备注",
+          "reason": "驳回原因",
+          "decision_note": "审批备注"
+        }
+      },
+      "notices": {
+        "submitted": "申请已提交，待经理审批。",
+        "approved": "已同意申请，资源安排已生效。",
+        "rejected": "已驳回申请并记录原因。",
+        "created": "日需已创建。",
+        "createdRefresh": "日需已创建，已刷新列表。",
+        "contentSaved": "日需内容已保存。",
+        "assignmentsSaved": "资源安排已保存，已按服务端结果刷新。",
+        "siteSaved": "现场状态已保存，已刷新详情与历史。"
+      },
+      "masters": {
+        "subtitle": "维护配送基础资料；停用后仍留档，可随时恢复。",
+        "new": "新增",
+        "createTitle": "新增{{kind}}",
+        "editTitle": "编辑{{kind}}",
+        "includeInactive": "显示含停用项",
+        "total": "共 {{total}} 条",
+        "loading": "正在加载{{kind}}…",
+        "emptyAll": "当前没有{{kind}}记录。",
+        "emptyActive": "当前没有启用的{{kind}}。",
+        "statusColumn": "状态",
+        "updatedAt": "更新时间",
+        "active": "启用",
+        "inactive": "已停用",
+        "deactivate": "停用",
+        "activate": "恢复",
+        "kinds": {
+          "resources": "配送资源",
+          "workers": "配送员"
+        },
+        "notices": {
+          "saved": "基础资料已保存，已刷新列表。",
+          "statusSaved": "启停状态已更新，已刷新列表。"
+        }
       }
     },
     "inboundExceptions": {

@@ -2297,6 +2297,544 @@ a {
   }
 }
 
+/* ── F195 日需表与配送基础资料 ───────────────────── */
+
+.daily-needs-page {
+  min-width: 0;
+}
+
+.daily-needs-empty-state {
+  max-width: 760px;
+}
+
+.daily-needs-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.daily-needs-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.daily-needs-tab {
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.daily-needs-tab:hover {
+  color: var(--text);
+}
+
+.daily-needs-tab.is-active {
+  background: var(--white);
+  color: var(--accent);
+  box-shadow: 0 1px 4px rgba(80, 55, 25, 0.1);
+}
+
+.daily-needs-warehouse {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.daily-needs-panel {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--white);
+}
+
+.daily-need-panel-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.daily-need-panel-toolbar h2 {
+  margin: 0 0 5px;
+  font-size: 18px;
+}
+
+.daily-need-panel-subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.daily-need-toolbar-actions,
+.daily-need-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.daily-needs-filters {
+  display: grid;
+  grid-template-columns: minmax(135px, 170px) repeat(3, minmax(130px, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.daily-needs-filters .form-group {
+  margin-bottom: 0;
+}
+
+.daily-needs-filter-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 1px;
+}
+
+.daily-needs-filter-actions .btn,
+.daily-needs-filters .form-input,
+.daily-needs-filters .form-select {
+  min-height: 34px;
+}
+
+.daily-need-masters-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.daily-need-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.daily-need-count {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.daily-need-loading {
+  margin: 0;
+  padding: 18px 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.daily-need-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.daily-need-status,
+.daily-need-active-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.daily-need-status-draft {
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.daily-need-status-pending {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.daily-need-status-approved,
+.daily-need-active-tag.is-active {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.daily-need-status-rejected,
+.daily-need-active-tag.is-inactive {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.daily-need-active-tag.is-inactive {
+  background: var(--surface);
+  color: var(--text-tertiary);
+}
+
+.daily-needs-page table.daily-needs-table {
+  min-width: 1180px;
+}
+
+.daily-needs-page table.daily-needs-masters-table {
+  min-width: 760px;
+}
+
+.daily-need-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 130px;
+}
+
+.daily-need-cell-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.daily-need-rejection-cell {
+  max-width: 220px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.daily-needs-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.daily-need-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+
+.daily-need-field-wide {
+  grid-column: 1 / -1;
+}
+
+.daily-need-textarea {
+  resize: vertical;
+  min-height: 64px;
+}
+
+.daily-need-form-hint,
+.daily-need-inline-hint {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.daily-need-required {
+  color: var(--danger);
+}
+
+.daily-need-char-count {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  text-align: right;
+}
+
+.daily-need-master-form .form-group:last-child {
+  margin-bottom: 0;
+}
+
+.daily-need-reject-form label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.daily-need-detail-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.daily-need-detail-eyebrow {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.daily-need-detail-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.daily-need-rejection-reason {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.daily-need-detail-section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.daily-need-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.daily-need-section-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.daily-need-section-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.daily-need-content-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.daily-need-content-item {
+  min-width: 0;
+}
+
+.daily-need-content-item dt {
+  margin-bottom: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.daily-need-content-item dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.daily-need-assignment-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.daily-need-assignment-row {
+  display: grid;
+  grid-template-columns: 26px minmax(150px, 1fr) 16px minmax(150px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-need-assignment-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.daily-need-assignment-times {
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.daily-need-assignment-actions,
+.daily-need-application-actions,
+.daily-need-site-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.daily-need-assignment-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.daily-need-approval-box {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.daily-need-approval-box .form-group:last-of-type {
+  margin-bottom: 0;
+}
+
+.daily-need-site-actions .daily-need-inline-hint {
+  margin: 0 auto 0 0;
+}
+
+.daily-need-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-need-history li {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.daily-need-history-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.daily-need-history-head strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.daily-need-history-head time {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+.daily-need-history p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1100px) {
+  .daily-needs-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .daily-needs-filter-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .daily-needs-panel {
+    padding: 14px;
+  }
+
+  .daily-needs-tabbar,
+  .daily-need-panel-toolbar,
+  .daily-need-detail-hero {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .daily-need-detail-meta {
+    align-items: flex-start;
+    white-space: normal;
+  }
+
+  .daily-needs-filters,
+  .daily-need-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .daily-need-field-wide {
+    grid-column: auto;
+  }
+
+  .daily-need-assignment-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .daily-need-assignment-index,
+  .daily-need-assignment-times {
+    display: none;
+  }
+
+  .daily-need-site-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .daily-need-site-actions .daily-need-inline-hint {
+    margin: 0;
+  }
+
+  .daily-need-history-head time {
+    margin-left: 0;
+  }
+}
+
 /* ── Pre-warehouse counting progress & checklist reconciliation (F150) ─────── */
 
 .prewarehouse-counting-disclaimer,

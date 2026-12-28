@@ -18,6 +18,7 @@ import ShipyardPrewarehouseLocations from './pages/ShipyardPrewarehouseLocations
 import ShipyardPrewarehouseCounting from './pages/ShipyardPrewarehouseCounting.jsx';
 import ShipyardPrewarehouseOutbound from './pages/ShipyardPrewarehouseOutbound.jsx';
 import ShipyardPrewarehouseInboundExceptions from './pages/ShipyardPrewarehouseInboundExceptions.jsx';
+import ShipyardPrewarehouseDailyNeeds from './pages/ShipyardPrewarehouseDailyNeeds.jsx';
 
 function DefaultLanding() {
   const { user } = useAuth();
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="/shipyard-prewarehouse/counting" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseCounting')}><ShipyardPrewarehouseCounting /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/inbound-exceptions" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseInboundExceptions')}><ShipyardPrewarehouseInboundExceptions /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseOutbound')}><ShipyardPrewarehouseOutbound /></ErrorBoundary>} />
+        <Route path="/shipyard-prewarehouse/daily-needs" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseDailyNeeds')}><ShipyardPrewarehouseDailyNeeds /></ErrorBoundary>} />
         {/* Warehouse layout stays under /data with only the three tabs used
             by the shipyard workflow. Preferred Bins is hidden like the other
             legacy WMS pages. */}

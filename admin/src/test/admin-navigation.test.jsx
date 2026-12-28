@@ -15,7 +15,8 @@ const INBOUND_PATHS = [
 ];
 const HOME_PATH = '/shipyard-prewarehouse/home';
 const OUTBOUND_PATH = '/shipyard-prewarehouse/outbound';
-const PREWAREHOUSE_PATHS = [HOME_PATH, ...INBOUND_PATHS, OUTBOUND_PATH];
+const DAILY_NEEDS_PATH = '/shipyard-prewarehouse/daily-needs';
+const PREWAREHOUSE_PATHS = [HOME_PATH, ...INBOUND_PATHS, OUTBOUND_PATH, DAILY_NEEDS_PATH];
 const RETIRED_PATHS = [
   '/shipyard-inventory',
   '/shipyard-inbound',
@@ -46,7 +47,7 @@ const MANAGER = {
 };
 
 describe('F171 管理端导航与新默认落点', () => {
-  it('NAV 只保留前置仓首页与五页、仓库数据、用户与审计', () => {
+  it('NAV 只保留前置仓首页与六页、仓库数据、用户与审计', () => {
     expect(NAV.map((group) => group.labelKey)).toEqual([
       'nav.group.inbound',
       'nav.group.warehouse',
@@ -97,17 +98,18 @@ describe('F171 管理端导航与新默认落点', () => {
     expect(allPaths(viewer)).not.toContain('/data');
   });
 
-  it('OUTBOUND 只凭 shipyard-outbound 进入前置仓出库，不被带进入库四页', () => {
+  it('OUTBOUND 只凭 shipyard-outbound 进入前置仓出库与日需表，不被带进入库四页', () => {
     const outbound = {
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
     };
     expect(getLandingPath(outbound)).toBe(HOME_PATH);
-    expect(allPaths(outbound)).toEqual([HOME_PATH, OUTBOUND_PATH]);
+    expect(allPaths(outbound)).toEqual([HOME_PATH, OUTBOUND_PATH, DAILY_NEEDS_PATH]);
     for (const path of INBOUND_PATHS) {
       expect(canAccessPath(outbound, path)).toBe(false);
     }
     expect(canAccessPath(outbound, OUTBOUND_PATH)).toBe(true);
+    expect(canAccessPath(outbound, DAILY_NEEDS_PATH)).toBe(true);
 
     // Retired keys alone (or with unrelated hidden-WMS keys) no longer select
     // a blank deleted route. DefaultLanding renders the explicit no-pages copy.
@@ -122,7 +124,7 @@ describe('F171 管理端导航与新默认落点', () => {
       .toBe(HOME_PATH);
   });
 
-  it('按新任务书顺序：前置仓首页、到货、在库、清点、入库异常、出库、仓库、用户、审计', () => {
+  it('按新任务书顺序：前置仓首页、到货、在库、清点、入库异常、出库、日需表、仓库、用户、审计', () => {
     const base = { role: 'USER' };
     expect(getLandingPath({
       ...base,
@@ -160,6 +162,20 @@ describe('F171 管理端导航与新默认落点', () => {
     // Existing arrivals page remains directly reachable with the home entry present.
     expect(canAccessPath({ role: 'USER', allowed_pages: ['inbound'] }, '/shipyard-prewarehouse')).toBe(true);
     expect(canAccessPath({ role: 'USER', allowed_pages: ['shipyard-outbound'] }, '/shipyard-prewarehouse')).toBe(false);
+  });
+
+  it('F195 日需表沿用 shipyard-outbound 页面权限，不靠 inbound 或旧键放行，默认落地不变', () => {
+    expect(canAccessPath({ role: 'ADMIN' }, DAILY_NEEDS_PATH)).toBe(true);
+    expect(canAccessPath({ role: 'SHIPYARD_MANAGER', allowed_pages: ['shipyard-outbound'] }, DAILY_NEEDS_PATH)).toBe(true);
+    expect(canAccessPath({ role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] }, DAILY_NEEDS_PATH)).toBe(true);
+    expect(canAccessPath({ role: 'VIEWER', allowed_pages: ['shipyard-outbound'] }, DAILY_NEEDS_PATH)).toBe(true);
+    expect(canAccessPath({ role: 'RECEIVER', allowed_pages: ['inbound'] }, DAILY_NEEDS_PATH)).toBe(false);
+    expect(canAccessPath({ role: 'USER', allowed_pages: ['inventory', 'dashboard'] }, DAILY_NEEDS_PATH))
+      .toBe(false);
+    expect(canAccessPath({ role: 'USER', allowed_pages: ['shipyard-outbound'] }, DAILY_NEEDS_PATH)).toBe(true);
+    expect(getLandingPath({ role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] })).toBe(HOME_PATH);
+    expect(allPaths({ role: 'ADMIN' })).toContain(DAILY_NEEDS_PATH);
+    expect(allPaths({ role: 'RECEIVER', allowed_pages: ['inbound'] })).not.toContain(DAILY_NEEDS_PATH);
   });
 
   it('其他既有隐藏路径与基础数据直达权限保持原口径', () => {
