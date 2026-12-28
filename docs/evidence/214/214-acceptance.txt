@@ -1,0 +1,12 @@
+B214 在库/实物账明细全列筛选与 CSV 导出后端 — 计划验收（2026-12-28）
+结论：通过（代码 3cf0fda，证据 040aff0；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 新专项 tests/shipyard/test_prewarehouse_in_stock_export.py：6 passed in 9.17s（exit 0）。开发报告船厂套件 549 passed（基线543+6）；按负责人要求计划未重跑后端全量/船厂全套。
+- 提交范围仅 api 服务/路由/错误、测试与在库契约；0 迁移、0 写操作、无 admin/miniprogram 改动。
+- 核对：新筛选文本（ship_no/pallet_no/drawing_no/item_name/material_spec）大小写不敏感子串、同参数多值 OR/跨参数 AND，枚举 object_type/stock_status 校验 422；列表与 in-stock-locations 共用同一套新筛选并在分页/汇总前过滤；原 q/库位/库位缺失/送货单/导入/has_pallet 语义不变；material_spec 按对象任一规格命中且不裁剪 specs。
+- 导出路由注册在 <object_id> 之前，权限/仓隔离同列表，接受全部筛选并忽略 limit/offset，不分页；CSV 每对象×规格一行、固定17列、精确十进制文本、当前库位与原始实收库位列分开（含移库/撤回后最新）；BOM/RFC4180 引号逗号换行转义，空结果仅表头，只读不写审计/数据。
+- 计划重启 sentry-api 加载 B214：health 200 status ok、容器 healthy；匿名 GET export?warehouse_id=3 返回 401。
+- 真实导出冒烟（demo_shipyard_manager 登录，warehouse_id=3&stock_status=IN_STOCK）：HTTP 200，Content-Type text/csv; charset=utf-8，Content-Disposition attachment; filename="prewarehouse-in-stock-20261228-143518.csv"，文件 1271 B、前3字节 EF BB BF（UTF-8 BOM）、表头为契约17列、数据行示例含 DRAWING 对象×规格 实收5.0000/已出0/撤回0/剩余5.0000/IN_STOCK/当前库位与原始库位均 DEMO-QD-POOL-01；无效 stock_status=BOGUS 列表返回 422 prewarehouse_in_stock_invalid field=stock_status。导出未改数据（只读）。
+
+边界：未做其他页面导出/报表/主数据/写操作；未用真实浏览器点击页面；B214 已加载到本地 API。

@@ -1,0 +1,16 @@
+F215 管理端在库/实物账明细全列筛选与导出 — 计划验收（2026-12-28）
+结论：通过（代码 a7d2afa，证据 0a0e2ff；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：59 files / 600 passed，exit 0（基线 58/585，新增1文件15项 F215 用例）。
+- 改动 3 个 JS/JSX（在库页、api.js、新测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-DogUgmg5.js 1004433 B sha256 E6BB406F7837FADA2EEE07F64083DA6F3E344CCD204C48528E94919D0B3519FD、index-DSna0lzg.css 82111 B sha256 4FC1DCC88AB8990E61A8A8D9613A0FE506BA8A4FED68C81424F9B8B2EEF8A9E5；JS/CSS 大小与报告一致。
+- 已 docker cp 部署 8090；首页 200，index-DogUgmg5.js 200/1004433 B、index-DSna0lzg.css 200/82111 B。
+
+核对：
+- 提交范围仅 admin/src 6 个文件（在库页、api.js、App.css、zh/en i18n、新测试）；无 api/miniprogram/迁移/契约改动。
+- 新筛选：船号/托盘号/图号/物资名称/物资规格文本 + 对象类型/库存状态枚举，参数名与 B214 契约一致，每列单值；既有 q/当前库位/库位缺失/送货单号/导入ID/是否托盘保留且 AND；空白不提交、超长本地拦截；列表与 in-stock-locations 用同一套新筛选（汇总沿用不带库位维度）；筛选签名变化 offset 归零，URL 同步/恢复/前进后退，非法 URL 枚举/超长丢弃；切仓重建/清空草稿。
+- 导出按钮仅 inbound 读权限显示（ADMIN 放行），所有可读角色可用；按点击时已应用 filters 请求 export，不带 limit/offset、不含未应用草稿；响应 blob 经临时 a[download]，文件名优先 Content-Disposition（filename* 优先/清洗/要求 .csv，缺失回退 prewarehouse-in-stock.csv），不把 CSV 渲染/写日志；空表头也下载；busyRef 防双击；401/403/409/422/5xx/网络本地文案、不自动重试；卸载/切仓 abort + 序号隔离迟到响应；api.js 新增 skipAuthRedirect 默认关闭（auth-flow 回归通过）。
+- 测试覆盖筛选查询/URL/切仓、导出请求与文件名、权限、loading、错误、迟到隔离、中英文；既有在库/移库/出库/撤回用例回归通过。计划用真实 demo 账号验证了 B214 导出端点（200 CSV、BOM、17 列表头、非法筛选422）。
+
+边界：管理端仍只有 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击筛选/下载，不宣称端到端通过；未做其他页面导出/写操作/库位主数据/报表。
