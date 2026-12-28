@@ -1,0 +1,126 @@
+TAP version 13
+# Subtest: M187 permissions: warehouse and confirmed shipyard-outbound grant gate all business reads
+ok 1 - M187 permissions: warehouse and confirmed shipyard-outbound grant gate all business reads
+  ---
+  duration_ms: 21.4524
+  ...
+# Subtest: M187 missing allowed_pages confirms /auth/me only, then loads if granted and never loads if denied
+ok 2 - M187 missing allowed_pages confirms /auth/me only, then loads if granted and never loads if denied
+  ---
+  duration_ms: 17.5986
+  ...
+# Subtest: M187 list traverses every COMPLETED page with limit 200, then filters locally over all 205 rows
+ok 3 - M187 list traverses every COMPLETED page with limit 200, then filters locally over all 205 rows
+  ---
+  duration_ms: 60.5175
+  ...
+# Subtest: M187 list empty state and labels cover all five total logistics statuses without recomputation
+ok 4 - M187 list empty state and labels cover all five total logistics statuses without recomputation
+  ---
+  duration_ms: 6.1837
+  ...
+# Subtest: M187 detail decorates read-only lines, current loading attribution, live records and descending history
+ok 5 - M187 detail decorates read-only lines, current loading attribution, live records and descending history
+  ---
+  duration_ms: 4.6705
+  ...
+# Subtest: M187 detail has independent empty current/history states and preserves null values as dash
+ok 6 - M187 detail has independent empty current/history states and preserves null values as dash
+  ---
+  duration_ms: 1.3604
+  ...
+# Subtest: M187 action gates cover every status; loading_status=LOADED never permits unload outside total LOADED
+ok 7 - M187 action gates cover every status; loading_status=LOADED never permits unload outside total LOADED
+  ---
+  duration_ms: 0.9382
+  ...
+# Subtest: M187 action payloads enforce strict keys, trim, optional notes, limits and fresh request ids
+ok 8 - M187 action payloads enforce strict keys, trim, optional notes, limits and fresh request ids
+  ---
+  duration_ms: 1.1707
+  ...
+# Subtest: M187 cancel and local validation send zero POSTs; invalid fields stay on the form with readable errors
+ok 9 - M187 cancel and local validation send zero POSTs; invalid fields stay on the form with readable errors
+  ---
+  duration_ms: 4.5694
+  ...
+# Subtest: M187 full chain: load, ship, handover, sign; only last step voids; prior rounds stay and new keys re-sign
+ok 10 - M187 full chain: load, ship, handover, sign; only last step voids; prior rounds stay and new keys re-sign
+  ---
+  duration_ms: 19.9808
+  ...
+# Subtest: M187 ambiguous network keeps exact key/payload; zero auto resend; manual replay is same request and 200 is success
+ok 11 - M187 ambiguous network keeps exact key/payload; zero auto resend; manual replay is same request and 200 is success
+  ---
+  duration_ms: 10.6176
+  ...
+# Subtest: M187 ambiguous 5xx after server success stays manual; refreshing by key accepts server truth with no resend
+ok 12 - M187 ambiguous 5xx after server success stays manual; refreshing by key accepts server truth with no resend
+  ---
+  duration_ms: 6.127
+  ...
+# Subtest: M187 re-fetch that finds a different latest state clears pending instead of resubmitting stale work
+ok 13 - M187 re-fetch that finds a different latest state clears pending instead of resubmitting stale work
+  ---
+  duration_ms: 7.5679
+  ...
+# Subtest: M187 void ambiguity preserves the exact reason, locks leaving, and a re-fetch seeing the original record voided is success
+ok 14 - M187 void ambiguity preserves the exact reason, locks leaving, and a re-fetch seeing the original record voided is success
+  ---
+  duration_ms: 8.8956
+  ...
+# Subtest: M187 same-warehouse revocation on onShow hides data, clears detail and sends no business request
+ok 15 - M187 same-warehouse revocation on onShow hides data, clears detail and sends no business request
+  ---
+  duration_ms: 4.3923
+  ...
+# Subtest: M187 409 conflict shows readable reason, refreshes detail/list and never submits again from old state
+ok 16 - M187 409 conflict shows readable reason, refreshes detail/list and never submits again from old state
+  ---
+  duration_ms: 6.4403
+  ...
+# Subtest: M187 server 422 shows readable reason, closes form and refreshes before another action may be opened
+ok 17 - M187 server 422 shows readable reason, closes form and refreshes before another action may be opened
+  ---
+  duration_ms: 5.9524
+  ...
+# Subtest: M187 list refresh failure preserves last success and retry recovers; warehouse switch never shows old rows as new
+ok 18 - M187 list refresh failure preserves last success and retry recovers; warehouse switch never shows old rows as new
+  ---
+  duration_ms: 5.9731
+  ...
+# Subtest: M187 onShow and pull-down refetch both list/detail; refresh failure keeps detail and retry restores actions
+ok 19 - M187 onShow and pull-down refetch both list/detail; refresh failure keeps detail and retry restores actions
+  ---
+  duration_ms: 7.0527
+  ...
+# Subtest: M187 close/change order ignores a late old-order detail response
+ok 20 - M187 close/change order ignores a late old-order detail response
+  ---
+  duration_ms: 4.7373
+  ...
+# Subtest: M187 warehouse switch during in-flight action ignores its late response in the new context
+ok 21 - M187 warehouse switch during in-flight action ignores its late response in the new context
+  ---
+  duration_ms: 6.1118
+  ...
+# Subtest: M187 page structure: no polling, registered page, all action gates and manual pending controls exist
+ok 22 - M187 page structure: no polling, registered page, all action gates and manual pending controls exist
+  ---
+  duration_ms: 1.5209
+  ...
+# Subtest: M187 home and original outbound page expose the logistics entry only with the confirmed access
+ok 23 - M187 home and original outbound page expose the logistics entry only with the confirmed access
+  ---
+  duration_ms: 17.8632
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 368.5236
+# exit_code=0

@@ -1,0 +1,69 @@
+M187 小程序整单出库物流状态与现场办理
+
+分支：wang（不切分支、不推送）
+任务起点：fc7d3c1851c212dec147b5d359a00c7472584e45（fc7d3c1）
+代码提交：b5b2faa6db871b1d368b044c99832dd3bfad887f
+代码提交信息：feat(miniprogram): 新增整单出库物流现场办理（M187）
+代码范围：16 个文件，全部在 miniprogram/**；+3840 / -5
+
+实现结论：
+- 新增 pages/prewarehouse-outbound-logistics/index.{js,json,wxml,wxss} 和
+  utils/prewarehouse-outbound-logistics.js；app.json 注册；首页与原行级出库页提供
+  “整单出库物流”入口。可见性沿用当前仓 + shipyard-outbound 页面权限；缺 allowed_pages
+  仅先查 /auth/me，确认后才发业务 GET；无仓/无页面权限零业务请求。
+- 列表只取 status=COMPLETED，limit=200，按 total 逐页遍历完整集合（不把第一页当全部）；
+  本地全部/待装车/待发运/待交接/待签收/已签收筛选和各计数始终基于完整集合。
+  不重算总状态；PENDING/PARTIAL 不进本页。卡片显示整单/来源/创建时间、总物流状态、
+  当前确认人/对方/时间；NOT_LOADED 当前字段为“—”。
+- 读详情逐行只读摘要；装车整单归属、当前有效记录、loading_history 与
+  shipment/handover/signoff 的 live 与 history 全部展示；作废记录只进历史，
+  不当当前。历史按时间 DESC、不可变 id DESC 的现有稳定倒序排序副本，不丢旧轮次；
+  各历史独立空态，空备注/对方/时间等显示“—”。
+- 动作门控以物流总状态为准，写角色还须有当前仓权限且整单 COMPLETED：
+  NOT_LOADED 仅确认装车；LOADED 仅确认发运/撤销装车；SHIPPED 仅登记交接/撤销发运；
+  HANDED_OVER 仅登记签收/撤销交接；SIGNED 仅撤销签收。loading_status=LOADED 但总状态更后
+  时绝不显示撤销装车。只读角色无写按钮。
+- 装车/发运备注可选；交接/签收对方 trim1–100、备注可选；所有作废/撤销 reason
+  trim1–500；备注同时按后端契约限制≤500。取消不发请求；本地校验失败不发 POST。
+  创建每次使用新 client_request_id（≤255）；严格 body 只含契约字段，201/200 成功均用
+  返回详情刷新并重拉完整列表。422/409 可读原因、关闭旧表单并刷新详情+列表；刷新失败
+  时旧动作继续锁住，避免按旧状态再提交。
+- 网络不明（status 0 或 5xx）保留原请求对象及同 key/同 payload，不自动重发；
+  仅手动“重试原请求”或“刷新结果”。重取发现原 key 已入历史/原装车或物流记录已作废/
+  服务端总状态已变，则以服务端返回为真解除 pending，不再重发；pending 中锁定新动作与
+  离开详情，避免换 key 或丢失原请求。提交中锁双击；关闭/换单/切仓以序列和仓号隔离迟到响应。
+- 进入/回到页面、下拉刷新、动作成功后重取（成功后详情用返回数据，列表重取完整集合）；
+  不引轮询。切仓立即清列表/筛选/详情并重建；列表或详情刷新失败保留上次成功数据、
+  显示可读错误并可重试，旧仓旧单不会显示为新仓结果。原行级确认与 M180 草稿保护未改写。
+
+修改文件：
+- 新增：整单出库物流页四件套、utils/prewarehouse-outbound-logistics.js、
+  tests/prewarehouse-outbound-logistics.test.js。
+- 调整：app.json；home/index.{js,wxml,wxss}；prewarehouse-outbound/index.{js,wxml,wxss}。
+- 旧测试适配：home.test.js/structure.test.js 纳入新页面与入口；prewarehouse-outbound.test.js
+  仍禁止原行级页的旧新建/编辑/删除/撤销出口，仅允许 M187 的跳转入口（“装车”不再作为
+  整页禁用词；物流写操作只在新页）。未改任务书、STATUS、台账、后端或管理端。
+
+实际验证（本轮真实运行）：
+- cd miniprogram && node --test tests：161 passed / 0 failed / 0 cancelled / 0 skipped，
+  exit=0（M180/M187 起点基线 138，净增 23 条 M187）；证据 187-unit.log。
+- node --test tests/prewarehouse-outbound-logistics.test.js：23 passed，exit=0；
+  覆盖权限/无仓/无页、缺 allowed_pages 确认与拒绝、205 条跨 200 分页全取、
+  五状态筛选与完整计数/空态、详情历史倒序与作废/空值、五状态门控、四种创建及作废
+  body/trim/边界/取消、逐级创建-作废至 NOT_LOADED-重新创建-重发-重交接-重签、
+  201/200、网络/5xx 同 key 同 payload 手动重试、重取成功/状态改变、409/422 刷新、
+  失败保留/重试、切仓清空、换单迟到、提交中切仓迟到、只读无写、无轮询/入口回归。
+  证据 187-logistics-unit.log。
+- 回归专项 prewarehouse-outbound.test.js + home.test.js + structure.test.js：
+  49 passed，exit=0；证据 187-regression-unit.log。
+- 静态：30 个非 node_modules JS 的 node --check 全过；12 个 JSON parse 全过；
+  6 个 app.json 页面四件套齐全；6 个 WXML 标签平衡（新页 17/出库页 20 等），
+  92 个事件绑定全部找到 handler，missing=0；git diff --check exit=0。
+  证据 187-static-check.txt、187-scope.txt、187-diff.patch。
+- 微信开发者工具 MCP 只读编译：新物流页 WXML success=true（$gwx，codeLength=293457），
+  WXSS success=true（files=2 comm/page，totalCodeLength=12791）；同时编译修改后的
+  home 与原 prewarehouse-outbound 的 WXML/WXSS 均 success。证据 187-devtools.txt。
+
+未执行/边界：
+- 未运行 E2E、真机、截图、真实 API/数据库写入，未重启服务，未改迁移/后端/管理端/依赖；
+  未把编译成功或单测通过表述为真实设备验收。

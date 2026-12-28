@@ -1,0 +1,15 @@
+root=C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
+JS checked=30 failures=0
+JSON parsed=12 failures=0
+app.json pages=6 all four files present=true
+WXML checked=6 balanced=true
+pages/home/index.wxml handlers=7 balanced=true
+pages/login/index.wxml handlers=3 balanced=true
+pages/prewarehouse-count/index.wxml handlers=22 balanced=true
+pages/prewarehouse-outbound/index.wxml handlers=20 balanced=true
+pages/prewarehouse-outbound-logistics/index.wxml handlers=17 balanced=true
+pages/prewarehouse-stock/index.wxml handlers=23 balanced=true
+event bindings checked=92 missing=0
+STATIC CHECK PASS
+# node_version=v20.19.0
+# exit_code=0

@@ -1,0 +1,23 @@
+M187 微信开发者工具只读编译检查
+项目：miniprogram
+日期：2026-12-28
+
+检查入口（仅读编译，不打开/刷新模拟器、不运行 E2E、不调用真实 API）：
+
+pages/prewarehouse-outbound-logistics/index.wxml
+  success=true name=$gwx codeLength=293457
+pages/prewarehouse-outbound-logistics/index.wxss
+  success=true files=2 fileList=[comm,page] totalCodeLength=12791
+
+pages/prewarehouse-outbound/index.wxml
+  success=true name=$gwx codeLength=293457
+pages/prewarehouse-outbound/index.wxss
+  success=true files=2 fileList=[comm,page] totalCodeLength=12791
+
+pages/home/index.wxml
+  success=true name=$gwx codeLength=293457
+pages/home/index.wxss
+  success=true files=2 fileList=[comm,page] totalCodeLength=12791
+
+说明：MCP compile_wxml 返回的是编译后 $gwx 产物长度；三页在同一项目下均成功，
+没有语法/模板编译错误。compile_wxss 均成功。未据编译成功推断运行期交互或真机排版已验证。

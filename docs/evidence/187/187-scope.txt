@@ -1,0 +1,28 @@
+M187 小程序整单出库物流 — 范围与提交
+branch=wang
+start=fc7d3c1851c212dec147b5d359a00c7472584e45 (fc7d3c1, task baseline)
+code_commit=b5b2faa6db871b1d368b044c99832dd3bfad887f
+subject=feat(miniprogram): 新增整单出库物流现场办理（M187）
+code_files=16 outside_miniprogram=0
+
+Code commit name-status:
+M	miniprogram/app.json
+M	miniprogram/pages/home/index.js
+M	miniprogram/pages/home/index.wxml
+M	miniprogram/pages/home/index.wxss
+A	miniprogram/pages/prewarehouse-outbound-logistics/index.js
+A	miniprogram/pages/prewarehouse-outbound-logistics/index.json
+A	miniprogram/pages/prewarehouse-outbound-logistics/index.wxml
+A	miniprogram/pages/prewarehouse-outbound-logistics/index.wxss
+M	miniprogram/pages/prewarehouse-outbound/index.js
+M	miniprogram/pages/prewarehouse-outbound/index.wxml
+M	miniprogram/pages/prewarehouse-outbound/index.wxss
+M	miniprogram/tests/home.test.js
+A	miniprogram/tests/prewarehouse-outbound-logistics.test.js
+M	miniprogram/tests/prewarehouse-outbound.test.js
+M	miniprogram/tests/structure.test.js
+A	miniprogram/utils/prewarehouse-outbound-logistics.js
+
+Working tree for batch paths after code commit (evidence files not yet committed):
+miniprogram: clean
+Only source/test files under miniprogram were changed; no api/, db/migrations/, admin/, or task-book edits.
