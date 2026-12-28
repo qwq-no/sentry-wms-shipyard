@@ -1,0 +1,18 @@
+F213 管理端签收前整单撤回入库入口与历史 — 计划验收（2026-12-28）
+结论：通过（代码 a20ffa3，证据 4d9ec4c；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：58 files / 585 passed，exit 0（基线 58/570，新增 15 项 F213 用例）。
+- 改动 2 个 JS/JSX（出库页/出库测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-B8e9rf9X.js 994185 B sha256 FB3034296CBE3301A30CFC902AA9027DF7D3E532F7247F4A9C010F3F7ECA3E5C、index-DvnesFMv.css 81180 B sha256 5F007DDBA6C9BBC5A9E2E2FB4B039129D0BA6E45CCA5E65870CF47F5C4848CC7，与报告一致。
+- 已 docker cp 部署 8090；首页 200，index-B8e9rf9X.js 200/994185 B；/api/health 200（API 仍加载 B212）。
+
+核对：
+- 提交范围仅 admin/src 5 个文件（出库页、App.css、zh/en i18n、出库测试），无 api/miniprogram/迁移/契约/依赖改动。
+- 入口门控：沿用 OUTBOUND_WRITE_ROLES，详情需 !withdrawn、总物流状态非 SIGNED、allocations 非空；已撤回/PENDING/已签收/只读角色不显示；已撤回单列表有“已撤回入库”标识，详情 writable = canWrite && !withdrawn，隐藏确认/装车/发运/交接/签收/作废/再次撤回，历史与照片只读保留。
+- 撤回浮窗按 object_id 分组全部 allocations，展示整单摘要与来源库位快照合并；唯一快照预填可改，空/多值留空并要求显式目标；请求仅 client_request_id、reason、targets（每项两字段）；本地 trim/长度/NUL 校验；提交中防双击/禁用；同 payload 网络或 500 重试沿用 key，修改后重新生成。
+- 200/201 均按成功：校验订单号后重取列表与 GET 详情再关闭浮窗；详情显示只读撤回区（时间/操作人/原因/明细来源→目标/释放日需/对象ID）；不本地伪造撤回。
+- 错误：WITHDRAWAL_LOCATION_REQUIRED 按 object_ids 标对象行必填、保留输入、刷新详情；SIGNED_IS_FINAL/ALREADY_WITHDRAWN/NOTHING_TO_WITHDRAW/ORDER_WITHDRAWN 本地文案并刷新；IDEMPOTENCY_KEY_REUSED 清 key 重试；422 按 field；401/403 禁用写入口；404/500/网络处理与同 key 重试已核对；不自动重发、不回显服务端原文。
+- 测试覆盖三种写角色/三类只读、可撤回/终态、多对象多规格、唯一/多/空快照、payload 校验、201/200 重取、双击一次、各错误、取消/换单迟到隔离、英文文案，以及 F185/F190/F210/F208 等回归；仅更新原 F171 断言以允许新入口，其余覆盖未削弱。
+
+边界：仅 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击，未做真实 B212 API 成功撤回/E2E，不宣称端到端通过（成功路径由 B212 专项与 F213 mock 覆盖）。
