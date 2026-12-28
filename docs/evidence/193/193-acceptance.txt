@@ -1,0 +1,18 @@
+M193 小程序首页出库物流待办数 — 计划验收（2026-12-28）
+结论：通过（代码 127132f，证据 ebc8b1b；本地 wang，未推送）。
+
+计划独立复跑：
+- 小程序全量 `node --test tests`：194 passed / 0 failed / 0 cancelled / 0 skipped，exit 0（基线 180，净增 14）。
+- 改动 5 个 JS `node --check` 全部通过；改动 1 个 JSON parse 通过。
+- `git show --check 127132f` exit 0；代码提交仅 8 个 miniprogram 路径（页面/工具/测试/结构白名单），无 api/admin/迁移改动。
+
+静态核对：
+- 首页只在有效当前仓且 `allowed_pages` 确认包含 shipyard-outbound 后请求；缺少 allowed_pages 先确认，无权限/无仓隐藏且不请求。
+- 只读 `status=COMPLETED&limit=200`，按 total 用 offset 翻完所有页；只读后端 logistics_status，四格 NOT_LOADED/LOADED/SHIPPED/HANDED_OVER 计数，SIGNED 不作为待办；总待物流为四项之和。
+- 首次失败不显示假 0；刷新失败保留上次成功数并标记 stale；401/403 清旧数；切仓/卸载/重叠请求用序号与仓校验屏蔽迟到响应；下拉 finally 停止刷新。
+- 审核首页接入：保留原入口/权限/仓库切换，后确认权限成功后接续加载计数；没有新增轮询、存储或写入口。
+- 旧测试只把首页对 outbound-orders 的零请求断言改为仅 COMPLETED 计数请求，structure 白名单新增 helper；没有减少原页面断言。
+
+边界：
+- 计划未跑真机、模拟器交互或写库 E2E；报告中的微信开发者工具只读编译结果未作为本次计划复跑项。以上为单测、静态检查与代码核对。
+- 未改后端/管理端/迁移/依赖。

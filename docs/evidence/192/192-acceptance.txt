@@ -1,0 +1,19 @@
+F192 管理端前置仓首页/看板 — 计划验收（2026-12-28）
+结论：通过（代码 0ba7977，证据 ed8134d；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 `npm test -- --run`：54 files / 469 passed，exit 0（基线 53 files / 455，净增 1 文件/14 用例）。
+- 改动 7 个 JS/JSX 定向 ESLint：exit 0。
+- `npm run build`：exit 0；产物 index-B9hv2_Ro.js 866333 B / SHA-256 39DE6CA098B2BABE0108EC595AB053B2D07B4F9F435A1C5339ED654E89E5408E；index-q7sJgGQt.css 68350 B / SHA-256 3923CDD54ABE49A94A2F30BD9176A23D17F59E9906FAA5BA2A0C59C36B7ACD28；与开发报告一致。
+- 代码提交仅 10 个 admin/src 路径，无 api/miniprogram/迁移/依赖改动。
+
+静态核对：
+- `/shipyard-prewarehouse/home` 挂载并位于导航/落地首位；仅 ADMIN 或 allowed_pages 含 inbound/shipyard-outbound 可进；无权限/无仓空态，不请求业务数据。
+- 库存、清点、四类异常、出库各自按页面权限启用；现有只读接口按 total 分页拉全（limit 200），异常四型分别 status=OPEN 取 total；出库严格按 logistics_status 分五态，不读 loading_status 推导。
+- 库存十进制字符串用 BigInt 精确累加，不转浮点；失败只显示对应区“—/重试”，不清空其他已成功模块；refresh/切仓/卸载有 AbortController 与 active 校验。
+- 仅 api.get；日需待办/最近操作只显示待接入说明，不造 0、无空日需链接；无旧票货指标。
+- 权限落地/导航变更同步更新旧导航与侧栏测试，原页面功能未改。
+
+边界：
+- 未跑真实浏览器/写库 E2E，未将 8090 的旧静态构建当成 F192；本次仅验证生产构建产物，不宣称已部署。
+- 未改后端或新增后端汇总接口；日需待办数、最近操作后续接入。

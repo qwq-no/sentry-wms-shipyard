@@ -1,0 +1,19 @@
+B189 发货单套模板导出 Excel 后端 — 计划验收（2026-12-28）
+结论：通过（代码 e677b3d，证据 fb1a809；本地 wang，未推送）。
+
+计划独立复跑：
+- 新专项：12 passed in 12.83s（含导入→出库确认多行单、页脚下移、精确数量、公式注入、只读/权限）。
+- 全量 tests/：3510 passed / 59 skipped / 11 warnings in 436.83s；相对 B186 基线 3498 净增 12，无少测。
+- py_compile：prewarehouse.py、prewarehouse_outbound_dispatch_note.py、新测试文件 exit 0。
+- git show --check e677b3d / 127132f：均 exit 0；无冲突标记。
+- 独立读取模板：仅 1 张可见 sheet「发货单」，10 行×9 列；公式单元 0、批注 0、隐藏表 0；无样例行值/姓名/电话，属性为通用 Sentry WMS；SHA-256 aa549e612bf1e9e822c2530d711d8426db91c6406a0b8e160528d1743b6d2e4d，与报告一致。
+- 审路由/服务：沿用鉴权、shipyard-outbound 页面权限和当前仓隔离；只允许 COMPLETED 且非空/逐行完成且 fulfilled>0；数量取 fulfilled_quantity，来源文本强制字符串，页脚按行数整体下移；GET 不写业务表。
+- 计划重启 sentry-api 加载 B189，/api/health HTTP 200（status ok），容器状态 healthy；未带凭证访问新路由返回 HTTP 401（不是 404）。
+
+范围与边界：
+- 代码提交仅 4 个 api 路径（路由/新服务/干净模板/新测试），另有 8 个 docs/evidence/189 证据文件；未改前端、小程序、迁移、依赖、seeds、旧票货。
+- 未做 PDF/打印/未完成单导出，未改出库状态/数量/库存。
+- 未在真实浏览器下载或对真实业务账号做人工点验；以上为计划独立单测、静态/模板复核和服务重启冒烟。
+
+非阻塞提醒：
+- 单位/保管员/备注仅取 B173 xlsx 关联导入行；手工单/OCR 来源留空是任务书口径，不是缺失真实值。
