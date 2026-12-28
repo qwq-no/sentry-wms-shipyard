@@ -1,0 +1,17 @@
+B194 日需基础资料、记录与资源申请审批后端 — 计划验收（2026-12-28）
+结论：通过（代码 0e06b79，证据 a827d71；本地 wang，未推送）。
+
+计划独立复跑：
+- 日需专项：11 passed in 17.11s。
+- 后端全量 tests/：3521 passed / 59 skipped / 11 warnings in 422.71s（B186 后基线 3510，净增 11）。
+- py_compile 路由/服务/专项测试：exit 0；git show --check 0e06b79/84e6fa0/5c6c274 exit 0。
+- 迁移 130 在 sentry 连续执行两次：均 exit 0，7 张日需表存在（资源、配送员、日需、草稿选择、申请、提交快照、历史）；未改旧出库/票货/库存表。
+- 计划重启 sentry-api 加载 B194；/api/health HTTP 200（status ok），容器 healthy；匿名 GET /api/shipyard/prewarehouse/daily-needs?warehouse_id=1 返回 401（不是 404）。
+
+代码/契约核对：
+- 冻结契约 docs/shipyard/prewarehouse-daily-needs.md：按仓基础资料/日需，读含 VIEWER，写 SHIPYARD_MANAGER/OUTBOUND/ADMIN；审批额外仅 SHIPYARD_MANAGER（ADMIN 403）。
+- DRAFT/REJECTED 可改内容/选择；PENDING/APPROVED 先判 409 锁；现场五字段任意状态可手改，只记给定字段不推导；分配 ≥1 组且无 3 组上限、顺序保留、重复 422。
+- 提交固化当时 id+名称快照，驳回保留旧 attempt/原因/历史，重提 attempt 递增；审批锁行且并发只一个成功；历史/审计与业务写同事务。
+- 测试覆盖迁移双跑、权限/跨仓、回滚、快照、重复/并发及既有出库/库存表不变。
+
+未做/边界：未做前端、出库单绑定/完成时间自动带入、导入下载、撤回/多行合并/审批后改派；未做真实浏览器/真机/写库 E2E。迁移 130 此次验收时已应用到 sentry；下一步是前端真实 API 联调。

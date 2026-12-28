@@ -1,0 +1,16 @@
+M196 小程序日需表现场状态与资源申请 — 计划验收（2026-12-28）
+结论：通过（代码 84e6fa0，证据 51ccad4；本地 wang，未推送）。包含 D-84 扩入的“资源安排保存/提交申请”，不含经理审批。
+
+计划独立复跑：
+- 小程序全量 node --test tests：223 passed / 0 failed / 0 cancelled / 0 skipped，exit 0（起点 194，净增 29）。
+- 改动 6 个 JS node --check 通过；2 个 JSON parse 通过；git show --check 84e6fa0 -- miniprogram exit 0。
+- 代码提交仅 12 个 miniprogram 路径（新页面四件套/首页入口/helper/测试），无 api/admin/迁移/依赖改动。
+
+静态核对：
+- 新页面 pages/prewarehouse-daily-needs/index 注册 app.json；首页仅在已确认 shipyard-outbound 页面权且仓有效时出现入口；VIEWER/RECEIVER 可读，写权 ADMIN/SHIPYARD_MANAGER/OUTBOUND。
+- 列表 limit 20、按 total 加载更多；四状态与船号/托盘/关键字筛选提交生效；切仓/卸载/旧筛选/迟到响应隔离；401/403 清旧数并提示。
+- 详情显示全部内容/审批/分配/版本；现场五字段独立 PATCH，成功重取详情/历史，失败保留输入；不自动推导。
+- DRAFT/REJECTED 可读启用基础资料、多组（测试 5 组）选择并可 PUT assignments 保存；保存有效安排后才可 POST submit，成功后 PENDING 锁定；REJECTED 可修改重提；没有 approve/reject 调用。
+- 历史按时间升序，转义文本，无轮询/定时器/新增持久存储。
+
+边界：计划未重跑微信开发者工具编译、模拟器点击、真机或真实 API 联调/写库 E2E；仅单测、静态检查与代码核对。B194 已验收并加载到本地 API，下一步可真实联调。
