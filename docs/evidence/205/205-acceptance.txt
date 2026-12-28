@@ -1,0 +1,17 @@
+F205 管理端首页接入日需待办/进度汇总 — 计划验收（2026-12-28）
+结论：通过（代码 11b16c5，证据 72433ed；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：57 files / 536 passed，exit 0（起点 57 files/514，净增22）。
+- 改动3个JS/JSX定向 ESLint：exit 0。
+- npm run build：exit 0；dist index-Cg_3f5nj.js 953573 B、index-CebDTOkF.css 78599 B，SHA-256 与报告一致。
+- 代码提交仅 admin/src 6 路径（home helper/page/i18n/CSS/test），无 api/miniprogram/迁移/权限规则改动。
+
+核对：
+- loadDailyNeedsSummary 只 GET B202 summary，严格校验当前仓/非负整数/四态和 total/八桶和 APPROVED，缺字段/错仓/和不符按失败。
+- 首页新增日需面板仅 requestsEnabled && canOutbound 启用；复用 useHomeResource，纳入刷新/独立失败重试/abort/切仓清旧，不影响其他模块。
+- 显示四申请状态与 APPROVED 八配送桶，全部独立、不合并、不造待办总数；有两处 PENDING 不同标签（待审批/出库待确认）；total 原值；不拉全量。
+- 零值成功显示真实0与空态，失败显示—可重试；只链接既有日需页、不造 URL 筛选；future-note 已改为最近操作/卡住提醒待后续。
+- 原库存/清点/异常/出库/快捷入口/导航测试回归；旧断言修改符合任务书。
+
+边界：仅 mock/jsdom 单测、ESLint、构建；计划未跑真实浏览器/真实API联调。F205 构建已部署本地8090，可实看；此验收不外推真实点击通过。

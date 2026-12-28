@@ -1,0 +1,15 @@
+M206 小程序首页接入日需待办/进度汇总 — 计划验收（2026-12-28）
+结论：通过（代码 6b596c8，证据 3880669；本地 wang，未推送）。
+
+计划独立复跑：
+- 小程序全量 node --test tests：242 passed / 0 failed / 0 cancelled / 0 skipped，exit 0（起点 228，净增14）。
+- 改动4个JS node --check 通过；改动的JSON文件=0（无需parse）；git 工作树干净。
+- 代码提交范围仅 miniprogram 文件；无 api/admin/迁移/依赖改动。
+
+核对：
+- helper 只 GET /daily-needs/summary?warehouse_id=当前仓，严格校验四态/八桶/和；不从列表或出库单推数。
+- 首页仅在有效仓+allowed_pages确认含shipyard-outbound后请求；缺 allowed_pages 先auth再拉；无权限/无仓无请求不显示数字；M193出库待办旧状态保留。
+- 原日需卡内显示「日需待办」四申请状态与八桶进度，两处 PENDING 标签分开；总数/0空态/加载中/首次错误不造0/刷新失败保留旧数stale/401,403清旧/重试catchtap不导航。
+- onShow/下拉刷新/切仓/卸载/重叠序号隔离；无轮询/新存储/新写入口；原 M193/M196 等回归通过。
+
+边界：仅单测/静态检查；报告中的微信开发者工具模板/样式只读编译未由计划独立重跑。未做模拟器真实交互、真实API、真机；不宣称端到端。
