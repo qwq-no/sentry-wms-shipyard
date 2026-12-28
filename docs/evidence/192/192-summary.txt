@@ -1,0 +1,65 @@
+F192 管理端前置仓首页 / 看板
+任务书：docs/协作/计划/plans/192-F-admin-home-workbench.md
+分支：wang / 单工作区 / Node v20.19.0 / L2 / 无迁移
+任务书起点：3492c601c60d3581b2d69e62a307e95e84c9b0fe
+实际父提交：ebc8b1b02533650997046ccdfe5bfc5d70c4de38
+  起点后为并行 B189/M193 提交，均未改 admin；F190 证据提交 1def1b6 至实际父提交的
+  admin diff 为空。
+代码提交：0ba7977e3b55eadd4d3f6f0fc124d493a18959c1
+  feat(admin): 新增前置仓首页只读工作台（F192）
+
+基线单测：53 files / 455 passed（192-baseline-test.log，复制自 F190 最终全量日志）
+最终全测：54 files / 469 passed（192-unit.log，无失败、无减少）
+  新增 shipyard-prewarehouse-home.test.jsx 13 项；原 admin-navigation +1 项。
+专项/导航：3 files / 28 passed（192-targeted.log：首页 13、导航 8、侧栏 7）
+改动 JS/JSX 定向 ESLint：exit 0，0 errors / 0 warnings（192-eslint.txt，7 个文件）
+构建：npm run build exit 0（192-build.log，仅既有 Vite >500 kB chunk 提示）
+产物：index-B9hv2_Ro.js 866333 B；index-q7sJgGQt.css 68350 B（192-artifacts.txt）
+相对 F190：JS +19853 B (+2.35%)；CSS +6617 B (+10.72%)；无新增依赖
+静态复核：192-static-scan.txt；范围：192-scope.txt
+
+实现要点：
+- 新增独立只读页 /shipyard-prewarehouse/home（label“前置仓首页”），NAV 首个分组首项，
+  LANDING_ORDER 首位，作为 ADMIN 与有任一前置仓页面（inbound / shipyard-outbound）
+  用户的默认落地；无权限/无可用仓显示空态且不请求。原 /shipyard-prewarehouse 到货页
+  及在库、清点、异常、出库页与旧默认落地无权限空态保留。
+- 按现有 pageKey 分模块：库存/待清点/异常只在 inbound 权限下请求；出库只在
+  shipyard-outbound 下请求；不用 inventory 替代其它页面权限。顶部显示当前仓库名、
+  刷新按钮与最后更新时间（成功完成的本地请求时间）；无页面权时无刷新按钮。
+- 库存：/in-stock-objects 以 limit=200 按 total 翻完所有页；在库对象数取 total，规格桶数
+  逐对象取 specifications 数量（若只有 specification_count 则用该后端汇总）；实收合计与
+  剩余合计只汇总后端对象级十进制字符串，以 BigInt 做精确十进制字符串相加，经
+  formatQuantity 展示；不使用 Number/浮点四则运算，不重算对象规格数量。
+- 入库待办：/drawing-counting/delivery-notes 按 total 全量遍历，按返回 status 统计
+  NOT_STARTED 与 OPEN，待清点=两者之和，并显示“未开始 x · 登记中 y”；不读取 checklists，
+  不把未登记等同缺件。
+- 异常待办：仅 inbound 下分别对 NOT_ARRIVED/SHORT/OVER/UNEXPECTED 请求
+  ?warehouse_id=&status=OPEN&type=X&limit=1，四个 total 独立展示；不合并为超收。
+- 出库待办：PENDING/PARTIAL 读取 total；COMPLETED 以 limit=200 按 total 翻完所有页后
+  只按 logistics_status 分为 NOT_LOADED/LOADED/SHIPPED/HANDED_OVER/SIGNED，展示待装车、
+  待发运、待交接、待签收、已签收；不按 loading_status 推导，不向页面伪造筛选 query。
+- 四个数据组为独立资源：可并发加载，库存与清点页内串行翻页，出库三状态并行；
+  每资源独立失败态（“—”+本地文案+重试），其他模块数字保留，各重试只重取本资源。
+  手动刷新递增 refreshTick 并重取当前权限、当前仓库的所有模块数据，保持角色/仓。
+  每资源独立 AbortController，切仓/卸载 abort 旧请求并忽略迟到 response/json；切仓
+  首帧即清旧数字为加载占位，旧数据不会在新仓闪现。错误不显示服务端原文，不自动重试。
+- 顶部仓库名/更新时间/刷新，四组标题与成功后的模块链接，空数据在成功加载后显示真实 0
+  与对应空提示；快捷入口为到货、在库/库位、清点进度、入库异常（inbound）、整单出库
+  （shipyard-outbound），均指向现有页面，无伪造筛选、无日需空链接。日需待办数与
+  最近操作以“待接入”说明留空，不造 0、不显示旧票货/旧报表。所有文案中英文同步。
+- 首页只读：无写 API、确认或处理按钮；原到货/在库/清点/异常/出库页面源码和功能未改。
+  复用 PageHeader、btn、shipyard-notice、shipyard-page；首页样式只新增于 App.css。
+  未改 api/、迁移、小程序、旧票货、依赖、STATUS、台账、任务书或契约。
+
+新增 13 个首页用例覆盖：
+默认落地/导航首项与权限边界；ADMIN 全量汇总（库存 201 对象跨页、规格桶、超大十进制
+精确合计、清点未开始/登记中、四类异常分别 total、出库 PENDING/PARTIAL 与五物流状态、
+NOT_LOADED 不按 loading_status 误算）；仅 inbound 只请求入库侧；仅 shipyard-outbound
+只请求出库；无页面权与无仓空态不发请求；部分模块失败只本区“—”/可重试且独立重试只重取
+本模块；刷新更新数据保持角色/仓；切仓清旧数据重取并忽略旧仓迟到；卸载 abort 且迟到
+响应无更新/异常；全空真实 0 与空提示；英文标题/四组/类型/物流/快捷入口/空能力说明；
+英文本地错误与重试、不回显服务端原文。原 admin-navigation 与 sidebar-permissions
+同步加入首页首项/默认落地断言，原 53 files/455 passed 全部保持通过。
+
+边界：未推送、未部署、未重启 API、未应用迁移、未调用真实 API、未跑写共享库 host
+E2E、未做真实浏览器点验/截图。验证为 jsdom 单测、定向 ESLint、生产构建和静态复核。

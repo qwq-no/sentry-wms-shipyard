@@ -1,0 +1,2 @@
+Command: npx eslint src/App.jsx src/navigation.js src/pages/ShipyardPrewarehouseHome.jsx src/utils/shipyardHome.js src/test/shipyard-prewarehouse-home.test.jsx src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx
+Exit code: 0

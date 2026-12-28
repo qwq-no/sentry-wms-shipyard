@@ -1,0 +1,13 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (8 tests) 14ms
+ ✓ src/test/sidebar-permissions.test.jsx (7 tests) 752ms
+     ✓ ADMIN 可见前置仓首页与五页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见  358ms
+ ✓ src/test/shipyard-prewarehouse-home.test.jsx (13 tests) 1280ms
+     ✓ ADMIN 全量汇总：库存跨页精确十进制、清点、四类异常、出库五状态与快捷入口  394ms
+
+ Test Files  3 passed (3)
+      Tests  28 passed (28)
+   Start at  13:35:27
+   Duration  3.50s (transform 673ms, setup 1.07s, import 787ms, tests 2.05s, environment 3.63s)

@@ -1,0 +1,18 @@
+F192 管理端前置仓首页/看板构建产物（admin，npm run build exit 0）
+
+对比基线 F190（53 files/455 passed；F190 证据提交至实际父提交之间 admin 无变化）：
+  index-s0a1AEsB.js   846480 B  SHA-256 C92F21BBD3AB46CD35F61DBAFD3F8E64DF502886EC9351287862548537304B84
+  index-CSOfahBQ.css   61733 B  SHA-256 36E5E665D025573F4F3BC184A855A75AF383EC688BBB697B8AE1A1E3BA1080BC
+
+F192：
+  index-B9hv2_Ro.js   866333 B  SHA-256 39DE6CA098B2BABE0108EC595AB053B2D07B4F9F435A1C5339ED654E89E5408E
+  index-q7sJgGQt.css   68350 B  SHA-256 3923CDD54ABE49A94A2F30BD9176A23D17F59E9906FAA5BA2A0C59C36B7ACD28
+
+相对 F190：
+  JS  +19853 B (+2.35%)
+  CSS +6617 B (+10.72%)
+
+增长原因：新增独立只读首页、四组数据汇总、跨页读取与精确十进制字符串合计、
+独立失败/重试与迟到响应隔离、导航/默认落地、中英文文案和响应式页面样式；
+测试不进入构建产物；admin/package.json 与 lockfile 无变更，无新增依赖。
+192-build.log 仅既有 Vite >500 kB chunk 提示。

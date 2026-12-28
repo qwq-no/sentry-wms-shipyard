@@ -1,0 +1,27 @@
+F192 代码提交
+0ba7977e3b55eadd4d3f6f0fc124d493a18959c1
+feat(admin): 新增前置仓首页只读工作台（F192）
+
+M admin/src/App.css
+M admin/src/App.jsx
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/navigation.js
+A admin/src/pages/ShipyardPrewarehouseHome.jsx
+A admin/src/utils/shipyardHome.js
+M admin/src/test/admin-navigation.test.jsx
+M admin/src/test/sidebar-permissions.test.jsx
+A admin/src/test/shipyard-prewarehouse-home.test.jsx
+
+10 files changed, 2169 insertions(+), 24 deletions(-)
+
+范围核对：任务书起点 3492c601c60d3581b2d69e62a307e95e84c9b0fe；
+实际父提交 ebc8b1b02533650997046ccdfe5bfc5d70c4de38。
+任务书起点之后、实际父提交之前是并行的 B189/M193 提交，均未改 admin；
+git diff --name-only 1def1b6..ebc8b1b -- admin 输出为空，F190 的 53 files/455 passed
+即本批 admin 基线。
+
+本批只改 admin/src/** 与 docs/evidence/192/**；未改 api/、迁移、小程序、旧票货、
+依赖、STATUS、台账、任务书或契约文件。并行 B189/M193 的已提交改动未纳入本批提交。
+证据另提交于 docs/evidence/192/**；开发报告位于
+docs/协作/开发/reports/192-F-admin-home-workbench.md（忽略文件）。

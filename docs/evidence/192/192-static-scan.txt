@@ -1,0 +1,34 @@
+F192 静态复核
+
+- 代码提交 0ba7977e3b55eadd4d3f6f0fc124d493a18959c1，父提交
+  ebc8b1b02533650997046ccdfe5bfc5d70c4de38；任务书起点 3492c60 到父提交之间的
+  B189/M193 提交未改 admin。F190 证据提交 1def1b6 到父提交的 admin diff 为空。
+- 代码提交仅包含 10 个 admin/src 路径；提交前 git diff --cached --name-only
+  只列出这 10 个路径，git diff --cached --check exit 0。
+- 10 个上述 admin/src 文件冲突标记（^<<<<<<< / ^======= / ^>>>>>>>）扫描：0。
+  改动统计：10 files changed, 2169 insertions(+), 24 deletions(-)。
+  未改 admin/package.json、lockfile 或依赖。
+- 导航：新增 /shipyard-prewarehouse/home，位于 NAV 首个分组首项，pageKeys 为
+  inbound / shipyard-outbound（ADMIN 由既有 canSeeItem 绕过）；LANDING_ORDER 首位为
+  该路径。原 /shipyard-prewarehouse 到货页及在库/清点/异常/出库页仍保留可达。
+- 首页只有 api.get 读取：库存概览 /shipyard/prewarehouse/in-stock-objects（limit=200
+  按 total 翻页）；待清点 /drawing-counting/delivery-notes（按 total 翻页后统计
+  NOT_STARTED、OPEN，不读取 checklists）；异常 /inbound-exceptions（仅 inbound 权限，
+  四个明确 type 各一次 status=OPEN&limit=1，读取各自 total，不合并）；出库
+  /outbound-orders（仅 shipyard-outbound 权限；PENDING/PARTIAL 读取 total；
+  COMPLETED 按 limit=200 翻页后只按 logistics_status 分五类，不读取 loading_status
+  代替）。无写 API、确认/处理按钮、新后端接口或导航 query 伪造。
+- 库存数量只用后端对象级十进制字符串：在 JS 内用 BigInt 做精确十进制字符串相加，
+  再经既有 formatQuantity 展示；没有把数量转 Number 或做浮点四则运算。
+- 库存/待清点/每类异常/出库各资源独立 AbortController 与 retry；不共享失败状态。
+  失败仅本地文案与“—”、重试按钮；不同时让其他模块数字消失；无自动重试/重复写。
+  切仓或卸载 cleanup abort；过期 response/json 在再次状态更新前检查 active 与
+  signal.aborted。手动刷新递增 refreshTick 重取当前权限与当前仓库的数据。
+- 页面顶部显示当前仓库名、刷新按钮与本地成功时间；无页面权/无仓空态不请求业务数据。
+  快捷入口只包含到货、在库/库位、清点进度、入库异常（inbound）、整单出库
+  （shipyard-outbound）；日需不挂链接。日需待办数与最近操作在“待接入”说明中留空，
+  不造 0、不显示旧字段/旧票货/旧报表。
+- 所有可见文案走中英文 i18n；复用 PageHeader、btn、shipyard-notice、shipyard-page
+  及既有 CSS 变量，首页样式新增于 App.css。未改 miniprogram/、api/、迁移或旧页面源码。
+- 未做真实浏览器点验、真实 API、E2E 或共享库写入；验证为 jsdom 单测、定向 ESLint、
+  生产构建与静态复核。
