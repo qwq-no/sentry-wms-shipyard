@@ -167,13 +167,6 @@
               data-action="void-handover"
               bindtap="openActionForm"
             >撤销交接</button>
-            <button
-              wx:if="{{canVoidSignoff}}"
-              class="button-secondary"
-              disabled="{{actionButtonsDisabled}}"
-              data-action="void-signoff"
-              bindtap="openActionForm"
-            >撤销签收</button>
           </view>
         </block>
 

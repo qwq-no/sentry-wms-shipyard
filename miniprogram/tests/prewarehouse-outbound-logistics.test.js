@@ -4,12 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   ACTION_DEFINITIONS,
+  ACTION_FLAGS,
   buildLogisticsActionPath,
   buildLogisticsActionPayload,
   decorateLogisticsDetail,
   deriveLogisticsActions,
+  describeLogisticsError,
   filterLogisticsOrders,
   generateClientRequestId,
+  isLogisticsActionAvailable,
   newestHistory,
   reconcilePendingAction,
 } = require('../utils/prewarehouse-outbound-logistics');
@@ -199,7 +202,6 @@ const ACTION_BY_SUFFIX = {
   '/unload': 'unload',
   '/shipment/void': 'void-shipment',
   '/handover/void': 'void-handover',
-  '/signoff/void': 'void-signoff',
   '/shipment': 'shipment',
   '/handover': 'handover',
   '/signoff': 'signoff',
@@ -278,7 +280,6 @@ function applyServerAction(state, action, payload) {
     unload: ['loading', 'loading_history'],
     'void-shipment': ['shipment', 'shipment_history'],
     'void-handover': ['handover', 'handover_history'],
-    'void-signoff': ['signoff', 'signoff_history'],
   };
   const [field, historyKey] = mapping[action];
   const live = detail[field];
@@ -436,7 +437,7 @@ function expectedFlags(status) {
     canVoidShipment: status === 'SHIPPED',
     canRegisterSignoff: status === 'HANDED_OVER',
     canVoidHandover: status === 'HANDED_OVER',
-    canVoidSignoff: status === 'SIGNED',
+    canVoidSignoff: false,
   };
 }
 
@@ -857,7 +858,7 @@ test('M187 action payloads enforce strict keys, trim, optional notes, limits and
       error: '',
     },
   );
-  for (const action of ['unload', 'void-shipment', 'void-handover', 'void-signoff']) {
+  for (const action of ['unload', 'void-shipment', 'void-handover']) {
     assert.deepEqual(
       buildLogisticsActionPayload(action, {
         reason: '  撤销原因  ', counterparty: '忽略', notes: '忽略',
@@ -887,6 +888,8 @@ test('M187 action payloads enforce strict keys, trim, optional notes, limits and
   }
   assert.ok(buildLogisticsActionPayload('no-such-action', {}, key).error);
   assert.equal(buildLogisticsActionPath(ORDER_ID, 'void-shipment'), `${ORDERS_PATH}/${ORDER_ID}/shipment/void`);
+  assert.equal(buildLogisticsActionPath(ORDER_ID, 'void-signoff'), '');
+  assert.match(buildLogisticsActionPayload('void-signoff', { reason: '签收有误' }, key).error, /不支持/);
 });
 
 test('M187 cancel and local validation send zero POSTs; invalid fields stay on the form with readable errors', async () => {
@@ -915,7 +918,7 @@ test('M187 cancel and local validation send zero POSTs; invalid fields stay on t
   assert.equal(postCalls(context.calls).length, 0);
 });
 
-test('M187 full chain: load, ship, handover, sign; only last step voids; prior rounds stay and new keys re-sign', async () => {
+test('M187 full chain: load, ship, handover and sign; pre-sign voids keep prior rounds and SIGNED stays final', async () => {
   const backend = createStateBackend(makeDetail('NOT_LOADED'));
   const context = setupPage(backend.handler);
   const { page } = context;
@@ -923,14 +926,12 @@ test('M187 full chain: load, ship, handover, sign; only last step voids; prior r
   const steps = [
     ['loading', { notes: '  已装车  ' }, 'LOADED'],
     ['shipment', { notes: '' }, 'SHIPPED'],
-    ['handover', { counterparty: '  承运方  ', notes: '  现场交接  ' }, 'HANDED_OVER'],
-    ['signoff', { counterparty: '收货方', notes: '' }, 'SIGNED'],
-    ['void-signoff', { reason: '  签收有误  ' }, 'HANDED_OVER'],
-    ['void-handover', { reason: '交接有误' }, 'SHIPPED'],
     ['void-shipment', { reason: '发运有误' }, 'LOADED'],
     ['unload', { reason: '装车有误' }, 'NOT_LOADED'],
     ['loading', { notes: '重新装车' }, 'LOADED'],
     ['shipment', { notes: '重新发运' }, 'SHIPPED'],
+    ['handover', { counterparty: '  承运方  ', notes: '  现场交接  ' }, 'HANDED_OVER'],
+    ['void-handover', { reason: '交接有误' }, 'SHIPPED'],
     ['handover', { counterparty: '新承运方' }, 'HANDED_OVER'],
     ['signoff', { counterparty: '新收货方' }, 'SIGNED'],
   ];
@@ -950,9 +951,9 @@ test('M187 full chain: load, ship, handover, sign; only last step voids; prior r
   const posts = postCalls(context.calls);
   assert.equal(posts.length, steps.length);
   assert.deepEqual(backend.state.statuses, [
-    201, 201, 201, 201, 200, 200, 200, 200, 201, 201, 201, 201,
+    201, 201, 200, 200, 201, 201, 201, 200, 201, 201,
   ]);
-  assert.equal(backend.state.seq, 12);
+  assert.equal(backend.state.seq, 10);
   const shapes = posts.map((options) => {
     const payload = clone(options.data);
     if (payload.client_request_id) payload.client_request_id = '<key>';
@@ -961,32 +962,28 @@ test('M187 full chain: load, ship, handover, sign; only last step voids; prior r
   assert.deepEqual(shapes, [
     { client_request_id: '<key>', notes: '已装车' },
     { client_request_id: '<key>' },
-    { client_request_id: '<key>', counterparty: '承运方', notes: '现场交接' },
-    { client_request_id: '<key>', counterparty: '收货方' },
-    { reason: '签收有误' },
-    { reason: '交接有误' },
     { reason: '发运有误' },
     { reason: '装车有误' },
     { client_request_id: '<key>', notes: '重新装车' },
     { client_request_id: '<key>', notes: '重新发运' },
+    { client_request_id: '<key>', counterparty: '承运方', notes: '现场交接' },
+    { reason: '交接有误' },
     { client_request_id: '<key>', counterparty: '新承运方' },
     { client_request_id: '<key>', counterparty: '新收货方' },
   ]);
   const keys = posts.map((options) => options.data.client_request_id).filter(Boolean);
-  assert.equal(keys.length, 8);
-  assert.equal(new Set(keys).size, 8);
+  assert.equal(keys.length, 7);
+  assert.equal(new Set(keys).size, 7);
   assert.ok(keys.every((key) => key.length > 0 && key.length <= 255));
   assert.deepEqual(posts.map((options) => options.path), [
     `${ORDERS_PATH}/${ORDER_ID}/loading`,
     `${ORDERS_PATH}/${ORDER_ID}/shipment`,
-    `${ORDERS_PATH}/${ORDER_ID}/handover`,
-    `${ORDERS_PATH}/${ORDER_ID}/signoff`,
-    `${ORDERS_PATH}/${ORDER_ID}/signoff/void`,
-    `${ORDERS_PATH}/${ORDER_ID}/handover/void`,
     `${ORDERS_PATH}/${ORDER_ID}/shipment/void`,
     `${ORDERS_PATH}/${ORDER_ID}/unload`,
     `${ORDERS_PATH}/${ORDER_ID}/loading`,
     `${ORDERS_PATH}/${ORDER_ID}/shipment`,
+    `${ORDERS_PATH}/${ORDER_ID}/handover`,
+    `${ORDERS_PATH}/${ORDER_ID}/handover/void`,
     `${ORDERS_PATH}/${ORDER_ID}/handover`,
     `${ORDERS_PATH}/${ORDER_ID}/signoff`,
   ]);
@@ -997,7 +994,6 @@ test('M187 full chain: load, ship, handover, sign; only last step voids; prior r
     ['loading', 'loading_history', '装车有误'],
     ['shipment', 'shipment_history', '发运有误'],
     ['handover', 'handover_history', '交接有误'],
-    ['signoff', 'signoff_history', '签收有误'],
   ]) {
     const history = final[historyKey];
     assert.equal(history.length, 2, historyKey);
@@ -1012,11 +1008,195 @@ test('M187 full chain: load, ship, handover, sign; only last step voids; prior r
     );
   }
   assert.equal(final.signoff.counterparty_text, '新收货方');
+  assert.equal(final.signoff_history.length, 1);
+  assert.equal(final.signoff_history[0].is_voided, false);
   assert.equal(final.handover.counterparty_text, '新承运方');
   assert.equal(final.shipment.notes_text, '重新发运');
   assert.equal(final.loading.notes_text, '重新装车');
   assert.equal(final.loading_history[1].loaded_by_text, '现场员');
   assert.equal(final.loading_history[1].is_voided, true);
+});
+
+test('M211 void-signoff is retired for every status and role; SIGNED_IS_FINAL maps locally', () => {
+  assert.equal(Object.prototype.hasOwnProperty.call(ACTION_DEFINITIONS, 'void-signoff'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(ACTION_FLAGS, 'void-signoff'), false);
+  assert.equal(buildLogisticsActionPath(ORDER_ID, 'void-signoff'), '');
+  assert.match(buildLogisticsActionPayload('void-signoff', { reason: '签收有误' }, 'key-1').error, /不支持/);
+  for (const status of STATUSES) {
+    for (const canWrite of [true, false]) {
+      const detail = makeDetail(status);
+      assert.equal(deriveLogisticsActions(detail, canWrite, false).canVoidSignoff, false, `${status}/${canWrite}`);
+      assert.equal(isLogisticsActionAvailable('void-signoff', detail, canWrite, false), false, `${status}/${canWrite}`);
+    }
+  }
+
+  const sealed = httpError(409, '已签收的出库单已封口，不能撤销签收', {
+    error: 'prewarehouse_outbound_conflict',
+    reason: 'SIGNED_IS_FINAL',
+  });
+  assert.equal(
+    describeLogisticsError(sealed),
+    '该出库单已签收封口，不能撤销签收；已刷新最新状态。',
+  );
+  assert.equal(describeLogisticsError(sealed).includes('已签收的出库单已封口'), false);
+  assert.match(describeLogisticsError(httpError(409, '服务端原文', { reason: 'signed_is_final' })), /不能撤销签收/);
+  assert.equal(
+    describeLogisticsError(httpError(409, 'x', { reason: 'ALREADY_SIGNED' })),
+    '该出库单已签收，已刷新最新状态。',
+  );
+  assert.equal(
+    describeLogisticsError(httpError(409, 'x', { reason: 'LATER_LOGISTICS_STAGE_EXISTS' })),
+    '只能撤销当前最后一步，请先撤销后续物流环节；已刷新最新状态。',
+  );
+  assert.equal(describeLogisticsError(httpError(403, '服务端原文')), '当前账号没有该作业权限');
+  assert.equal(describeLogisticsError(httpError(422, '字段校验失败')), '字段校验失败');
+});
+
+test('M211 SIGNED offers no void-signoff action to writable or read-only roles and no WXML button', async () => {
+  const roleSessions = [
+    ...['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'].map((role) => ({
+      warehouseId: WAREHOUSE_ID,
+      user: {
+        role,
+        username: `role-${role}`,
+        allowed_pages: ['dashboard', 'shipyard-outbound'],
+      },
+    })),
+    SESSION_READ,
+  ];
+  for (const session of roleSessions) {
+    const backend = createStateBackend(makeDetail('SIGNED'));
+    const context = setupPage(backend.handler, { session });
+    await openOrder(context);
+    const { page } = context;
+    assert.equal(page.data.canUse, true, session.user.role);
+    assert.equal(page.data.canWrite, session.user.role !== 'VIEWER', session.user.role);
+    assert.equal(page.data.canWriteActions, session.user.role !== 'VIEWER', session.user.role);
+    assert.deepEqual(actionFlags(page.data), expectedFlags('SIGNED'), session.user.role);
+    assert.equal(page.data.canVoidSignoff, false, session.user.role);
+    page.openActionForm(eventOf({ action: 'void-signoff' }));
+    assert.equal(page.data.formAction, '', session.user.role);
+    page.applyPatch({
+      formAction: 'void-signoff',
+      formTitle: '撤销签收',
+      formSubmitLabel: '确认撤销签收',
+      formIsVoid: true,
+      formReason: '旧页面撤销签收',
+    });
+    await page.submitAction();
+    assert.equal(postCalls(context.calls).length, 0, session.user.role);
+    assert.equal(page.data.submitting, false, session.user.role);
+  }
+  const template = fs.readFileSync(path.join(
+    __dirname, '..', 'pages', 'prewarehouse-outbound-logistics', 'index.wxml',
+  ), 'utf8');
+  assert.equal(template.includes('撤销签收'), false);
+  assert.equal(template.includes('void-signoff'), false);
+  assert.equal(template.includes('canVoidSignoff'), false);
+  assert.ok(template.includes('data-action="signoff"'));
+  assert.ok(template.includes('登记签收'));
+});
+
+test('M211 SIGNED_IS_FINAL shows the local sealed message, refreshes once and never resends', async () => {
+  const backend = createStateBackend(makeDetail('HANDED_OVER'));
+  let intercepted = false;
+  backend.state.beforePost = async ({ action, state }) => {
+    if (action === 'signoff' && !intercepted) {
+      intercepted = true;
+      state.detail = makeDetail('SIGNED');
+      throw httpError(409, '已签收的出库单已封口，不能撤销签收', {
+        error: 'prewarehouse_outbound_conflict',
+        reason: 'SIGNED_IS_FINAL',
+      });
+    }
+  };
+  const context = setupPage(backend.handler);
+  const { page } = context;
+  await openOrder(context);
+  const beforeLists = listCalls(context.calls).length;
+  const beforeDetails = detailCalls(context.calls).length;
+  await submitThroughPage(page, 'signoff', { counterparty: '收货方' });
+  assert.equal(postCalls(context.calls).length, 1);
+  assert.equal(page.data.pendingRequest, null);
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.formAction, '');
+  assert.equal(page.data.submitError, '该出库单已签收封口，不能撤销签收；已刷新最新状态。');
+  assert.equal(page.data.submitError.includes('已签收的出库单已封口'), false);
+  assert.equal(page.data.detail.logistics_status, 'SIGNED');
+  assert.equal(listCalls(context.calls).length, beforeLists + 1);
+  assert.equal(detailCalls(context.calls).length, beforeDetails + 1);
+  assert.deepEqual(actionFlags(page.data), expectedFlags('SIGNED'));
+  page.openActionForm(eventOf({ action: 'void-signoff' }));
+  assert.equal(page.data.formAction, '');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(postCalls(context.calls).length, 1, 'sealing conflict is never auto resent');
+});
+
+test('M211 historical voided SIGNED records stay readable while no reverse action is offered', async () => {
+  const raw = makeDetail('SIGNED');
+  const oldSignoff = logisticsRecord('SIGNED', 'signoff-old', {
+    counterparty: '旧收货方',
+    confirmed_at: '2026-12-28T03:00:00Z',
+    voided_by: '组长',
+    voided_at: '2026-12-28T03:30:00Z',
+    void_reason: '旧签收作废',
+  });
+  raw.signoff_history = [clone(oldSignoff), clone(raw.signoff)];
+  refreshStatuses(raw);
+  const backend = createStateBackend(raw);
+  const context = setupPage(backend.handler);
+  await openOrder(context);
+  const { detail } = context.page.data;
+  assert.equal(detail.logistics_status, 'SIGNED');
+  assert.equal(detail.signoff.logistics_id, 'signoff-live');
+  assert.equal(detail.signoff_history.length, 2);
+  assert.equal(detail.signoff_history[0].logistics_id, 'signoff-live');
+  assert.equal(detail.signoff_history[0].is_voided, false);
+  assert.equal(detail.signoff_history[1].is_voided, true);
+  assert.equal(detail.signoff_history[1].void_reason_text, '旧签收作废');
+  assert.equal(detail.signoff_history[1].state_text, '已作废');
+  const section = detail.logistics_sections.find((entry) => entry.key === 'signoff');
+  assert.equal(section.history.length, 2);
+  assert.equal(context.page.data.canVoidSignoff, false);
+  assert.equal(context.page.data.canRegisterSignoff, false);
+  assert.equal(postCalls(context.calls).length, 0);
+});
+
+test('M211 a retired void-signoff pending request never replays and clears after latest refresh', async () => {
+  const backend = createStateBackend(makeDetail('SIGNED'));
+  const context = setupPage(backend.handler);
+  const { page } = context;
+  await openOrder(context);
+  const legacy = {
+    action: 'void-signoff',
+    kind: 'void',
+    title: '撤销签收',
+    orderId: ORDER_ID,
+    warehouseId: String(WAREHOUSE_ID),
+    beforeStatus: 'SIGNED',
+    beforeRecordId: 'signoff-live',
+    payload: { reason: '旧页面撤销签收' },
+    path: `${ORDERS_PATH}/${ORDER_ID}/signoff/void`,
+  };
+  page.applyPatch({ pendingRequest: clone(legacy) });
+  assert.equal(page.data.navigationDisabled, true);
+  const beforeDetails = detailCalls(context.calls).length;
+  const beforeLists = listCalls(context.calls).length;
+  await page.onRetryPending();
+  assert.equal(postCalls(context.calls).length, 0);
+  assert.equal(page.data.pendingRequest, null);
+  assert.match(page.data.submitError, /不会重发/);
+  assert.equal(page.data.navigationDisabled, false);
+  assert.equal(detailCalls(context.calls).length, beforeDetails + 1);
+  assert.equal(listCalls(context.calls).length, beforeLists + 1);
+  assert.equal(page.data.detail.logistics_status, 'SIGNED');
+
+  page.applyPatch({ pendingRequest: clone(legacy), submitError: '' });
+  await page.onRefreshPendingResult();
+  assert.equal(postCalls(context.calls).length, 0);
+  assert.equal(page.data.pendingRequest, null);
+  assert.match(page.data.submitError, /不会重发/);
+  assert.equal(page.data.detail.logistics_status, 'SIGNED');
 });
 
 test('M187 ambiguous network keeps exact key/payload; zero auto resend; manual replay is same request and 200 is success', async () => {
@@ -1160,7 +1340,7 @@ test('M187 void ambiguity preserves the exact reason, locks leaving, and a re-fe
   assert.equal(context.toasts.length, toastsBefore + 1);
   page.backToHome();
   assert.equal(context.navigations.length, 0);
-  page.openActionForm(eventOf({ action: 'void-signoff' }));
+  page.openActionForm(eventOf({ action: 'handover' }));
   assert.equal(page.data.formAction, '');
   assert.equal(backend.state.detail.logistics_status, 'LOADED');
   assert.equal(backend.state.detail.shipment_history[0].voided_at !== null, true);
@@ -1519,10 +1699,15 @@ test('M187 page structure: no polling, registered page, all action gates and man
   for (const flag of [
     'canConfirmLoading', 'canConfirmShipment', 'canVoidLoading',
     'canRegisterHandover', 'canVoidShipment', 'canRegisterSignoff',
-    'canVoidHandover', 'canVoidSignoff',
+    'canVoidHandover',
   ]) {
     assert.ok(template.includes(`wx:if="{{${flag}}}"`), flag);
   }
+  for (const retired of ['void-signoff', 'canVoidSignoff', '撤销签收']) {
+    assert.equal(template.includes(retired), false, retired);
+  }
+  assert.equal(Object.prototype.hasOwnProperty.call(ACTION_DEFINITIONS, 'void-signoff'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(ACTION_FLAGS, 'void-signoff'), false);
   for (const text of [
     '整单出库物流',
     '逐行只读摘要',

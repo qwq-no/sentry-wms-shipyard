@@ -83,13 +83,6 @@ const ACTION_DEFINITIONS = Object.freeze({
     submitLabel: '确认撤销交接',
     successMessage: '交接已撤销，已刷新当前详情和完整列表。',
   },
-  'void-signoff': {
-    kind: 'void',
-    path: 'signoff/void',
-    title: '撤销签收',
-    submitLabel: '确认撤销签收',
-    successMessage: '签收已撤销，已刷新当前详情和完整列表。',
-  },
 });
 
 const ACTION_FLAGS = Object.freeze({
@@ -100,7 +93,6 @@ const ACTION_FLAGS = Object.freeze({
   'void-shipment': 'canVoidShipment',
   signoff: 'canRegisterSignoff',
   'void-handover': 'canVoidHandover',
-  'void-signoff': 'canVoidSignoff',
 });
 
 function cleanText(value) {
@@ -332,7 +324,8 @@ function deriveLogisticsActions(detail, canWrite, blocked = false) {
     canVoidShipment: available && status === 'SHIPPED',
     canRegisterSignoff: available && status === 'HANDED_OVER',
     canVoidHandover: available && status === 'HANDED_OVER',
-    canVoidSignoff: available && status === 'SIGNED',
+    // SIGNED is final: signoff can never be voided or rolled back.
+    canVoidSignoff: false,
   };
 }
 
@@ -399,6 +392,7 @@ function describeLogisticsError(error, fallback = '操作失败，请刷新后�
     SIGNOFF_REQUIRES_HANDOVER: '需先登记交接，才能登记签收；已刷新最新状态。',
     LATER_LOGISTICS_STAGE_EXISTS: '只能撤销当前最后一步，请先撤销后续物流环节；已刷新最新状态。',
     IDEMPOTENCY_KEY_REUSED: '该请求号已被用于不同内容，已刷新最新状态；请核对后重新操作。',
+    SIGNED_IS_FINAL: '该出库单已签收封口，不能撤销签收；已刷新最新状态。',
   };
   if (status === 409 && messages[reason]) return messages[reason];
   if (status === 403) return '当前账号没有该作业权限';
@@ -423,7 +417,6 @@ function liveRecordForAction(action, detail) {
   if (action === 'unload') return detail?.loading || null;
   if (action === 'void-shipment') return detail?.shipment || null;
   if (action === 'void-handover') return detail?.handover || null;
-  if (action === 'void-signoff') return detail?.signoff || null;
   return null;
 }
 
@@ -431,7 +424,6 @@ function historyForVoidAction(action, detail) {
   if (action === 'unload') return detail?.loading_history || [];
   if (action === 'void-shipment') return detail?.shipment_history || [];
   if (action === 'void-handover') return detail?.handover_history || [];
-  if (action === 'void-signoff') return detail?.signoff_history || [];
   return [];
 }
 

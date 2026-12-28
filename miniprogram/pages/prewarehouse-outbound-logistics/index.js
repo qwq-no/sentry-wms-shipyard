@@ -694,7 +694,9 @@ Page({
   },
 
   async dispatchLogisticsRequest(attempt, isRetry) {
-    if (this.data.submitting || !attempt) return undefined;
+    if (this.data.submitting
+      || !attempt
+      || !ACTION_DEFINITIONS[attempt.action]) return undefined;
     const seq = (this.submitSeq || 0) + 1;
     this.submitSeq = seq;
     const isCurrent = () => seq === this.submitSeq
@@ -776,6 +778,16 @@ Page({
       || !this.data.canWrite) return undefined;
     if (pending.orderId !== cleanText(this.data.detailOrderId)
       || pending.warehouseId !== cleanText(this.data.warehouseId)) return undefined;
+    if (!ACTION_DEFINITIONS[pending.action]) {
+      this.applyPatch({
+        pendingRequest: null,
+        submitError: '该操作已停用，不会重发；请按最新状态办理。',
+      });
+      return Promise.all([
+        this.loadDetail(pending.orderId, { preserve: true }),
+        this.loadOrders(),
+      ]);
+    }
     return this.dispatchLogisticsRequest(pending, true);
   },
 
@@ -786,6 +798,14 @@ Page({
       || this.data.detailLoading
       || !this.data.canUse) return undefined;
     const verdict = await this.loadDetail(pending.orderId, { preserve: true });
+    if (!ACTION_DEFINITIONS[pending.action] && this.data.pendingRequest) {
+      this.applyPatch({
+        pendingRequest: null,
+        submitError: '该操作已停用，不会重发；请按最新状态办理。',
+      });
+      await this.loadOrders();
+      return undefined;
+    }
     if ((verdict === 'success' || verdict === 'changed')
       && !this.data.pendingRequest) {
       await this.loadOrders();
