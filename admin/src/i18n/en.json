@@ -75,7 +75,8 @@
     "shipyard-prewarehouse-counting": "Pre-warehouse counting",
     "shipyard-prewarehouse-inbound-exceptions": "Inbound exceptions",
     "shipyard-prewarehouse-outbound": "Pre-warehouse outbound",
-    "shipyard-prewarehouse-daily-needs": "Daily Needs"
+    "shipyard-prewarehouse-daily-needs": "Daily Needs",
+    "shipyard-prewarehouse-manufacturers": "Manufacturers"
   },
   "topbar": {
     "searchPlaceholder": "Search items, bins, orders...",
@@ -139,7 +140,8 @@
     "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page.",
     "shipyardPrewarehouseInboundExceptions": "Could not load inbound exceptions → reload the page.",
     "shipyardPrewarehouseOutbound": "Could not load pre-warehouse outbound → reload the page.",
-    "shipyardPrewarehouseDailyNeeds": "Could not load Daily Needs → reload the page."
+    "shipyardPrewarehouseDailyNeeds": "Could not load Daily Needs → reload the page.",
+    "shipyardPrewarehouseManufacturers": "Could not load manufacturers → reload the page."
   },
   "inventory": {
     "title": "Inventory",
@@ -2531,6 +2533,70 @@
     "title": "Pre-warehouse Arrivals",
     "warehouseRequired": "No warehouse selected → choose a warehouse at the top first.",
     "refresh": "Refresh",
+    "manufacturers": {
+      "title": "Manufacturers",
+      "description": "Company-wide manufacturer master data (not per warehouse): names are unique, deactivation never deletes a record, and records can be reactivated at any time. Imported supplier text is never filled in automatically.",
+      "searchLabel": "Search manufacturers",
+      "searchPlaceholder": "Name / contact / phone / address",
+      "search": "Search",
+      "clear": "Clear",
+      "includeInactive": "Show inactive manufacturers",
+      "refresh": "Refresh",
+      "create": "New manufacturer",
+      "loading": "Loading manufacturers…",
+      "loadError": "Could not load manufacturers. Click Retry to try again.",
+      "authError": "Your sign-in has expired. Sign in again and retry.",
+      "permissionError": "This account cannot view manufacturers.",
+      "noAccess": "This account cannot open the manufacturers page. Contact an administrator.",
+      "retry": "Retry",
+      "empty": "No manufacturers yet.",
+      "emptySearch": "No manufacturers match the search.",
+      "total": "{{total}} manufacturer record(s)",
+      "noValue": "—",
+      "edit": "Edit",
+      "notFound": "That manufacturer no longer exists. The list has been refreshed.",
+      "fields": {
+        "name": "Manufacturer name",
+        "contact_name": "Contact",
+        "phone": "Phone",
+        "address": "Address",
+        "is_active": "Active"
+      },
+      "columns": {
+        "name": "Manufacturer",
+        "contact": "Contact",
+        "phone": "Phone",
+        "address": "Address",
+        "status": "Status",
+        "updatedAt": "Updated at",
+        "actions": "Actions"
+      },
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive"
+      },
+      "form": {
+        "createTitle": "New manufacturer",
+        "editTitle": "Edit manufacturer",
+        "required": "Required",
+        "save": "Save",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "activeHint": "Inactive manufacturers leave the default list and can be edited and reactivated at any time.",
+        "nameRequired": "Manufacturer name is required (it cannot be only spaces).",
+        "tooLong": "{{field}} must be at most {{max}} characters.",
+        "nul": "{{field}} cannot contain a NUL character.",
+        "nameExists": "A manufacturer with this name already exists.",
+        "fieldInvalid": "{{field}} is invalid. Check it and try again.",
+        "saveError": "Save failed. Click Save to try again.",
+        "forbidden": "This account cannot maintain manufacturers.",
+        "authError": "Your sign-in has expired. Sign in again and retry."
+      },
+      "notices": {
+        "created": "Manufacturer created.",
+        "updated": "Manufacturer updated."
+      }
+    },
     "csvExport": {
       "action": "Export CSV",
       "busy": "Exporting CSV…",

@@ -118,6 +118,11 @@ export const NAV = [
     labelKey: 'nav.group.masterData',
     items: [
       { to: '/data', labelKey: 'nav.data', pageKeys: ['warehouses', 'bins', 'zones'] },
+      {
+        to: '/shipyard-prewarehouse/manufacturers',
+        labelKey: 'nav.shipyard-prewarehouse-manufacturers',
+        pageKey: 'shipyard-settings',
+      },
     ],
   },
   {
@@ -138,6 +143,7 @@ export const LANDING_ORDER = [
   '/shipyard-prewarehouse/inbound-exceptions',
   '/shipyard-prewarehouse/outbound',
   '/shipyard-prewarehouse/daily-needs',
+  '/shipyard-prewarehouse/manufacturers',
   '/data',
   '/users',
   '/audit-log',

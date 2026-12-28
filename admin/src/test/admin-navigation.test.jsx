@@ -17,6 +17,7 @@ const INBOUND_PATHS = [
 const HOME_PATH = '/shipyard-prewarehouse/home';
 const OUTBOUND_PATH = '/shipyard-prewarehouse/outbound';
 const DAILY_NEEDS_PATH = '/shipyard-prewarehouse/daily-needs';
+const MANUFACTURERS_PATH = '/shipyard-prewarehouse/manufacturers';
 const PREWAREHOUSE_PATHS = [HOME_PATH, ...INBOUND_PATHS, OUTBOUND_PATH, DAILY_NEEDS_PATH];
 const RETIRED_PATHS = [
   '/shipyard-inventory',
@@ -39,6 +40,7 @@ const ALL_NAV_PATHS = [
   OUTBOUND_PATH,
   DAILY_NEEDS_PATH,
   '/data',
+  MANUFACTURERS_PATH,
   '/users',
   '/audit-log',
 ];
@@ -57,7 +59,7 @@ const GROUP_LAYOUT = [
     labelKey: 'nav.group.outboundDelivery',
     paths: [OUTBOUND_PATH, DAILY_NEEDS_PATH],
   },
-  { labelKey: 'nav.group.masterData', paths: ['/data'] },
+  { labelKey: 'nav.group.masterData', paths: ['/data', MANUFACTURERS_PATH] },
   { labelKey: 'nav.group.system', paths: ['/users', '/audit-log'] },
 ];
 const INBOUND_ONLY_GROUPS = GROUP_LAYOUT.slice(0, 3);
@@ -115,6 +117,10 @@ describe('F171 管理端导航与新默认落点', () => {
       { to: OUTBOUND_PATH, labelKey: 'nav.shipyard-prewarehouse-outbound' },
       { to: DAILY_NEEDS_PATH, labelKey: 'nav.shipyard-prewarehouse-daily-needs' },
       { to: '/data', labelKey: 'nav.data' },
+      {
+        to: MANUFACTURERS_PATH,
+        labelKey: 'nav.shipyard-prewarehouse-manufacturers',
+      },
       { to: '/users', labelKey: 'nav.users' },
       { to: '/audit-log', labelKey: 'nav.audit-log' },
     ]);
@@ -132,6 +138,7 @@ describe('F171 管理端导航与新默认落点', () => {
       { to: OUTBOUND_PATH, pageKey: 'shipyard-outbound', pageKeys: null },
       { to: DAILY_NEEDS_PATH, pageKey: 'shipyard-outbound', pageKeys: null },
       { to: '/data', pageKey: null, pageKeys: ['warehouses', 'bins', 'zones'] },
+      { to: MANUFACTURERS_PATH, pageKey: 'shipyard-settings', pageKeys: null },
       { to: '/users', pageKey: 'users', pageKeys: null },
       { to: '/audit-log', pageKey: 'audit-log', pageKeys: null },
     ]);
@@ -146,6 +153,7 @@ describe('F171 管理端导航与新默认落点', () => {
       '/shipyard-prewarehouse/inbound-exceptions',
       OUTBOUND_PATH,
       DAILY_NEEDS_PATH,
+      MANUFACTURERS_PATH,
       '/data',
       '/users',
       '/audit-log',
@@ -182,7 +190,11 @@ describe('F171 管理端导航与新默认落点', () => {
       { labelKey: 'nav.group.system', paths: ['/audit-log'] },
     ];
     expect(groupLayout(viewer)).toEqual(viewerGroups);
-    expect(groupLayout(MANAGER)).toEqual(viewerGroups);
+    expect(groupLayout(MANAGER)).toEqual([
+      ...viewerGroups.slice(0, -1),
+      { labelKey: 'nav.group.masterData', paths: [MANUFACTURERS_PATH] },
+      viewerGroups[viewerGroups.length - 1],
+    ]);
 
     expect(groupLayout({ role: 'USER', allowed_pages: ['dashboard', 'inventory'] })).toEqual([]);
     expect(visibleNavGroups({ role: 'USER', allowed_pages: ['dashboard', 'inventory'] }))
@@ -319,14 +331,15 @@ describe('F171 管理端导航与新默认落点', () => {
     expect(canAccessPath(outbound, OUTBOUND_PATH)).toBe(true);
     expect(canAccessPath(outbound, DAILY_NEEDS_PATH)).toBe(true);
 
-    // Retired keys alone (or with unrelated hidden-WMS keys) no longer select
-    // a blank deleted route. DefaultLanding renders the explicit no-pages copy.
+    // F222: shipyard-settings alone now selects the manufacturer page (the
+    // only live route under that page key). Keys with no live route still
+    // select nothing and DefaultLanding renders the explicit no-pages copy.
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['dashboard', 'inventory'] })).toBeNull();
     for (const allowed_pages of [
-      ['dashboard', 'inventory'],
       ['shipyard-settings'],
       ['shipyard-settings', 'inventory', 'dashboard'],
     ]) {
-      expect(getLandingPath({ role: 'USER', allowed_pages })).toBeNull();
+      expect(getLandingPath({ role: 'USER', allowed_pages })).toBe(MANUFACTURERS_PATH);
     }
     expect(getLandingPath({ role: 'USER', allowed_pages: ['inbound'] }))
       .toBe(HOME_PATH);
@@ -401,5 +414,29 @@ describe('F171 管理端导航与新默认落点', () => {
     expect(canAccessPath(binUser, '/data/bins')).toBe(true);
     expect(canAccessPath(binUser, '/data/warehouses')).toBe(false);
     expect(canAccessPath({ role: 'ADMIN' }, '/data/warehouses')).toBe(true);
+  });
+
+  it('F222 厂家档案按 shipyard-settings 进入基础数据组；写角色门控不改变导航可见性', () => {
+    expect(visibleNavGroups({ role: 'ADMIN' })
+      .find((group) => group.labelKey === 'nav.group.masterData')
+      .items.map((item) => item.to)).toEqual(['/data', MANUFACTURERS_PATH]);
+    const manager = { role: 'SHIPYARD_MANAGER', allowed_pages: ['shipyard-settings'] };
+    expect(groupLayout(manager)).toEqual([
+      { labelKey: 'nav.group.masterData', paths: [MANUFACTURERS_PATH] },
+    ]);
+    expect(canAccessPath(manager, MANUFACTURERS_PATH)).toBe(true);
+    expect(getLandingPath(manager)).toBe(MANUFACTURERS_PATH);
+
+    for (const role of ['VIEWER', 'RECEIVER', 'OUTBOUND', 'USER']) {
+      const reader = { role, allowed_pages: ['shipyard-settings'] };
+      expect(visibleNavGroups(reader)
+        .flatMap((group) => group.items.map((item) => item.to))).toEqual([MANUFACTURERS_PATH]);
+      expect(canAccessPath(reader, MANUFACTURERS_PATH)).toBe(true);
+    }
+    for (const role of ['VIEWER', 'RECEIVER', 'OUTBOUND', 'USER']) {
+      const other = { role, allowed_pages: ['inbound', 'shipyard-outbound'] };
+      expect(canAccessPath(other, MANUFACTURERS_PATH)).toBe(false);
+      expect(allPaths(other)).not.toContain(MANUFACTURERS_PATH);
+    }
   });
 });

@@ -37,6 +37,7 @@ const PREWAREHOUSE_LINKS = [HOME_LINK, ...INBOUND_LINKS, OUTBOUND_LINK, DAILY_NE
 const WHITELIST_LINKS = [
   ...PREWAREHOUSE_LINKS,
   '基础数据',
+  '厂家档案',
   '用户',
   '审计日志',
 ];
@@ -134,7 +135,7 @@ describe('侧栏页面权限过滤（F158 白名单，F192 首页在首项，F19
     expectHidden(HIDDEN_LINKS);
   });
 
-  it('manager 凭 inbound 与 shipyard-outbound 见前置仓首页与六页及审计，不见用户/基础数据或旧票货', async () => {
+  it('manager 凭 inbound、shipyard-outbound 与 shipyard-settings 见前置仓首页与六页、厂家档案及审计，不见用户/基础数据或旧票货', async () => {
     renderSidebar({
       role: 'SHIPYARD_MANAGER',
       allowed_pages: [
@@ -148,7 +149,7 @@ describe('侧栏页面权限过滤（F158 白名单，F192 首页在首项，F19
     });
     await waitForSidebar();
 
-    expectVisible([...PREWAREHOUSE_LINKS, '审计日志']);
+    expectVisible([...PREWAREHOUSE_LINKS, '审计日志', '厂家档案']);
     expectHidden(['用户', '基础数据', ...HIDDEN_LINKS]);
   });
 
@@ -194,7 +195,7 @@ describe('侧栏页面权限过滤（F158 白名单，F192 首页在首项，F19
     await waitForSidebar();
 
     expectVisible([...PREWAREHOUSE_LINKS, '审计日志']);
-    expectHidden(['用户', '基础数据', ...HIDDEN_LINKS]);
+    expectHidden(['用户', '基础数据', '厂家档案', ...HIDDEN_LINKS]);
   });
 
   it('pageKeys 按任一可见：只有 bins 时基础数据可见且无其它船厂页', async () => {
@@ -240,7 +241,7 @@ describe('侧栏页面权限过滤（F158 白名单，F192 首页在首项，F19
     });
     await waitForSidebar();
 
-    expectVisible([...PREWAREHOUSE_LINKS, '审计日志', '基础数据']);
+    expectVisible([...PREWAREHOUSE_LINKS, '审计日志', '基础数据', '厂家档案']);
     expectHidden(['用户', ...HIDDEN_LINKS]);
   });
 });
@@ -271,7 +272,7 @@ describe('F204 侧栏按作业流程六组呈现（概览/入库/库存/出库�
       ['前置仓到货', '前置仓清点', '入库异常'],
       ['在库状态'],
       ['前置仓出库', '日需表'],
-      ['基础数据'],
+      ['基础数据', '厂家档案'],
       ['用户', '审计日志'],
     ]);
     expectVisible(WHITELIST_LINKS);

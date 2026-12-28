@@ -5552,3 +5552,109 @@ a.prewarehouse-home-metric:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.shipyard-manufacturers-description {
+  margin: 0 0 16px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.shipyard-manufacturers-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.shipyard-manufacturers-search {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shipyard-manufacturers-search .form-input {
+  flex: 1 1 200px;
+  min-width: 180px;
+}
+
+.shipyard-manufacturers-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shipyard-manufacturers-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.shipyard-manufacturers-total {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.shipyard-manufacturers-loading {
+  margin: 0;
+  padding: 18px 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.shipyard-manufacturers-empty {
+  color: var(--text-secondary);
+}
+
+.shipyard-manufacturers-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.shipyard-manufacturers-status.is-active {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.shipyard-manufacturers-status.is-inactive {
+  background: var(--surface);
+  color: var(--text-tertiary);
+}
+
+.shipyard-manufacturers-form .form-group {
+  margin-bottom: 14px;
+}
+
+.shipyard-manufacturers-textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+.shipyard-manufacturers-hint {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.shipyard-manufacturers-field-error {
+  margin: 5px 0 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.shipyard-manufacturers-required {
+  color: var(--danger);
+}

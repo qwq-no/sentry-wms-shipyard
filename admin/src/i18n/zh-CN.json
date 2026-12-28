@@ -75,7 +75,8 @@
     "shipyard-prewarehouse-counting": "前置仓清点",
     "shipyard-prewarehouse-inbound-exceptions": "入库异常",
     "shipyard-prewarehouse-outbound": "前置仓出库",
-    "shipyard-prewarehouse-daily-needs": "日需表"
+    "shipyard-prewarehouse-daily-needs": "日需表",
+    "shipyard-prewarehouse-manufacturers": "厂家档案"
   },
   "topbar": {
     "searchPlaceholder": "搜索商品、库位、订单…",
@@ -139,7 +140,8 @@
     "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。",
     "shipyardPrewarehouseInboundExceptions": "无法加载入库异常 → 刷新页面重试。",
     "shipyardPrewarehouseOutbound": "无法加载前置仓出库 → 刷新页面重试。",
-    "shipyardPrewarehouseDailyNeeds": "无法加载日需表 → 刷新页面重试。"
+    "shipyardPrewarehouseDailyNeeds": "无法加载日需表 → 刷新页面重试。",
+    "shipyardPrewarehouseManufacturers": "无法加载厂家档案 → 刷新页面重试。"
   },
   "inventory": {
     "title": "库存",
@@ -2531,6 +2533,70 @@
     "title": "前置仓到货",
     "warehouseRequired": "未选择仓库 → 请先在顶部选择仓库。",
     "refresh": "刷新",
+    "manufacturers": {
+      "title": "厂家档案",
+      "description": "公司级厂家主数据（不分仓）：厂家名称唯一；停用不删除，可随时重新启用。不自动带入导入供应商文本。",
+      "searchLabel": "搜索厂家",
+      "searchPlaceholder": "名称 / 联系人 / 电话 / 地址",
+      "search": "搜索",
+      "clear": "清除",
+      "includeInactive": "显示停用厂家",
+      "refresh": "刷新",
+      "create": "新增厂家",
+      "loading": "正在加载厂家档案…",
+      "loadError": "厂家档案加载失败，请点击「重试」再试。",
+      "authError": "登录状态已失效，请重新登录后再试。",
+      "permissionError": "当前账号没有查看厂家档案的权限。",
+      "noAccess": "当前账号没有厂家档案页面权限，请联系管理员。",
+      "retry": "重试",
+      "empty": "暂无厂家档案。",
+      "emptySearch": "没有符合条件的厂家。",
+      "total": "共 {{total}} 个厂家",
+      "noValue": "—",
+      "edit": "编辑",
+      "notFound": "该厂家记录已不存在，已刷新列表。",
+      "fields": {
+        "name": "厂家名称",
+        "contact_name": "联系人",
+        "phone": "电话",
+        "address": "地址",
+        "is_active": "启用状态"
+      },
+      "columns": {
+        "name": "厂家名称",
+        "contact": "联系人",
+        "phone": "电话",
+        "address": "地址",
+        "status": "状态",
+        "updatedAt": "更新时间",
+        "actions": "操作"
+      },
+      "status": {
+        "active": "启用",
+        "inactive": "停用"
+      },
+      "form": {
+        "createTitle": "新增厂家",
+        "editTitle": "编辑厂家",
+        "required": "必填",
+        "save": "保存",
+        "saving": "保存中…",
+        "cancel": "取消",
+        "activeHint": "停用后不再出现在默认列表，可随时编辑并重新启用。",
+        "nameRequired": "厂家名称不能为空（不能只输入空格）。",
+        "tooLong": "{{field}}不能超过 {{max}} 个字符。",
+        "nul": "{{field}}不能包含空字符（NUL）。",
+        "nameExists": "厂家名称已存在。",
+        "fieldInvalid": "{{field}}填写不合法，请检查后重试。",
+        "saveError": "保存失败，请点击「保存」重试。",
+        "forbidden": "当前账号没有维护厂家档案的权限。",
+        "authError": "登录状态已失效，请重新登录后再试。"
+      },
+      "notices": {
+        "created": "厂家已新增。",
+        "updated": "厂家已更新。"
+      }
+    },
     "csvExport": {
       "action": "导出 CSV",
       "busy": "正在导出 CSV…",
