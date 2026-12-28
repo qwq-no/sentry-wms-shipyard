@@ -1,0 +1,31 @@
+F185 管理端整单发运、交接、签收与逐级作废 — 计划独立验收
+日期：2026-12-28
+结论：通过
+
+一、报告与提交
+- 已读报告 docs/协作/开发/reports/185-F-admin-outbound-logistics.md。
+- 代码提交 f1c9bde（仅管理员端页面、测试、i18n、CSS，共5个文件）；证据提交 8226318。
+- 范围核对：无后端、迁移、小程序、旧票货改动；起点 a4f16cd。
+
+二、计划独立复跑
+- 管理员端 Node v20.19.0 `npm test -- --run`：
+  52 files / 422 passed（28.88s），基线407，净增15；既有F171/F183用例通过。
+- 定向 ESLint（改动页面与测试文件）：exit 0，0 error / 0 warning。
+- `npm run build`：exit 0，仅既有 >500kB chunk 提示。
+  index-BLdluhji.js 791109 B，SHA-256 9A1E753B...F960；
+  index-Ccyao086.css 58614 B，SHA-256 B508083E...F0EFAE；
+  两项大小和哈希与报告一致。
+- `git diff --check a4f16cd..8226318` exit0；工作树干净，构建产物未污染提交范围。
+
+三、独立静态核对
+- 总物流状态只读后端 logistics_status，不从 order.status/loading_status 推导；
+  五状态与中英文文案齐全。
+- 发运/交接/签收只按当前总状态和写角色显示；交接/签收对方必填、备注可选，
+  创建走201/200、同 key 不明重试、409/422刷新服务端状态。
+- 仅当前最后一步有撤销入口；收 reason、成功后保留历史；重签/重发追加新 live。
+- 特别核对：canUnload 使用 logisticsStatus==='LOADED'，不是 loadingStatus；
+  SHIPPED 及以后即使 loading_status=LOADED 也不显示撤销装车。
+- 历史倒序稳定、作废标识与 live 清楚；迟到响应按单/仓/动作 token 隔离。
+- 测试stderr有原有local-pickup等无关用例的React act警告，无失败，不属本批改动。
+
+未跑：真实浏览器点验、写共享库E2E、真实OCR、小程序。下一步是异常方案设计/任务书。
