@@ -1,0 +1,66 @@
+M191 小程序清点工作台计划外到货独立登记区
+
+分支：wang（不切分支、不推送）
+任务起点：0931b51dbd9424a92c2ded1d0f0da12ded0004b6（0931b51）
+代码提交：36fd24d297ffe222641fd6cb0ff2d4be6f773030
+代码提交信息：feat(miniprogram): 新增清点工作台计划外到货独立登记（M191）
+代码范围：6 个文件，全部在 miniprogram/**；+2116 / -1
+
+实现结论：
+- 在既有 pages/prewarehouse-count 工作台内新增独立的“计划外到货登记区”，与正常候选表、
+  对象规格清点表单、正常计数和“已登记记录”分开。OPEN 才显示登记入口和表单，CLOSED
+  不提供任何写入口，只读显示服务端 unexpected_receipts 独立历史（类型、船号、托盘/图号/品名、
+  规格、实收数量、实际库位、登记人、时间）；不提供编辑/删除。
+- 入口可直接点击“计划外到货登记”，文案明确说明“本单预期/交货明细找不到它也先按实际收货登记，
+  清点完毕会自动生成计划外异常”，无需先在正常候选里硬选。
+- PALLET/DRAWING/MANUAL 三型互斥；表单只显示当前类型字段，切换清空托盘号、图号、品名及
+  对应错误，保留船号、规格、数量、库位和照片草稿。payload 只含 target_kind、ship_no、
+  当前类型键和公共字段，不携带其他类型的键。
+- 前端校验：船号必填 trim≤255；PALLET 托盘号必填 trim≤128、DRAWING 图号必填 trim≤255、
+  MANUAL 品名必填 trim≤500，三者均拒绝 /、／ 和 NUL；规格可选≤500、空值不发送；
+  实收数量沿用现有十进制校验（>0，最多 4 位小数，≤99999999999999.9999，不用浮点）；
+  实际库位必填 trim≤255；照片 UUID 数组可空、去重且只提交已上传照片。错误按字段定位，
+  本地校验失败或取消均零 POST，提交中锁双击。
+- 复用现有 /label-photos 上传能力和照片不可用/已绑定诊断；取消选择照片不发请求；
+  上传失败保留待重试路径，手动重试同文件，成功后才加入计划外草稿。
+- 201 使用返回的完整详情更新当前会话：unexpectedReceipts 只进独立区；正常 registrations、
+  targets、已登记/未登记计数不变；只清计划外草稿和照片，不覆盖正常登记草稿。后端的
+  unexpected_receipt 与详情中的 unexpected_receipts 均按契约处理，不重算正常状态。
+- 404/409/422 显示后端可读原因并重取当前会话一次；409 覆盖 USE_NORMAL_REGISTRATION、
+  UNEXPECTED_RECEIPT_ALREADY_EXISTS、CLOSED，422 覆盖字段错误和照片 diagnostics（仅剔除
+  不可用照片、保留其他输入）；不把失败当成功、不自动改走正常登记、不自动重发或循环。
+  刷新失败时置 sessionStale 并锁住草稿，待手动重试当前会话成功后再开放。
+- 网络失败/5xx 保留整份输入、照片和字段，显示可读错误，不自动重试；手动重试仍无
+  client_request_id（B186 无该字段，按桶幂等由后端判断），同输入重新 POST 才可由 409+
+  刷新收敛到服务端结果。刷新或回到当前会话成功时保留计划外草稿并更新独立历史。
+- 提交、上传与正常登记/关闭共用写忙锁；切仓、换会话、关闭、卸载及页面请求序列变化后，
+  迟到 success/error 均不得覆盖当前页。原正常计数/候选/登记/关闭逻辑和 M187 出库入口未改口径。
+
+修改文件：
+- docs 外的代码只改 miniprogram/**：
+  pages/prewarehouse-count/index.{js,wxml,wxss}、
+  utils/prewarehouse-count.js、
+  tests/prewarehouse-unexpected-registration.test.js（新增）、
+  tests/prewarehouse-count-template.test.js（旧模板夹具补新状态与事件分类、新增独立区只读断言）。
+- 未改 app.json、后端、迁移、管理端、依赖、STATUS、台账、任务书。
+
+验证（最终一轮实际输出）：
+- cd miniprogram && node --test tests：180 passed / 0 failed / 0 cancelled / 0 skipped，
+  exit=0（M191 起点基线 161，净增 19：新专项 18 + 旧模板结构补强 1）。证据 191-all-unit.log。
+- 新专项 node --test tests/prewarehouse-unexpected-registration.test.js：18 passed，exit=0；
+  覆盖校验/payload 严格性、权限无仓/CLOSED 只读、三型切换、照片可空/取消/失败重试、
+  201 更新且正常计数/草稿不变、刷新保留草稿、网络失败不自动重试、双击锁、409 三类冲突、
+  404 缺失、422 字段/照片诊断、刷新失败锁、卸载/切仓/换会话/关闭迟到隔离。证据 191-new-unit.log。
+- 回归子集：prewarehouse-count、count-template、prewarehouse-outbound、
+  prewarehouse-outbound-logistics、home、structure：122 passed，exit=0。
+  证据 191-regression-unit.log。
+- 静态：31 个非 node_modules JS node --check 全过；12 个 JSON parse 全过；app.json 6 页四件套
+  齐全；6 个 WXML 平衡；99 个去重事件绑定全部命中页面方法，missing=0；git diff --check exit=0。
+  证据 191-static-check.txt、191-scope.txt、191-diff.patch。
+- 微信开发者工具 MCP 只读编译：修改的 prewarehouse-count WXML success=true（$gwx，
+  codeLength=315511），WXSS success=true（files=2 comm/page，totalCodeLength=12791）。
+  证据 191-devtools.txt。
+
+未执行/边界：
+- 未运行 E2E、模拟器交互、真机、截图、真实 API/数据库写入，未重启服务、未调真实 OCR，
+  未把单测或只读编译表述为真机/动态端到端验收。

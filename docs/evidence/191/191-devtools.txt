@@ -1,0 +1,9 @@
+M191 微信开发者工具只读编译
+
+project=C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
+pages/prewarehouse-count/index.wxml success=true name=$gwx codeLength=315511
+pages/prewarehouse-count/index.wxss success=true files=2 fileList=comm,page totalCodeLength=12791
+
+说明：
+- 使用 wechat-devtools MCP 的 compile_wxml / compile_wxss 只读编译接口，未输出登录取证。
+- 仅验证修改的 WXML/WXSS 能编译；未运行模拟器交互、真机、截图、E2E、真实 API 或真实 OCR。

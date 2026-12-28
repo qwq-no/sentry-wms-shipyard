@@ -1,0 +1,33 @@
+M191 小程序计划外到货独立登记区 — 范围检查
+
+分支：wang（未切分支、未推送）
+任务起点：0931b51dbd9424a92c2ded1d0f0da12ded0004b6（0931b51）
+代码提交：36fd24d297ffe222641fd6cb0ff2d4be6f773030
+代码提交信息：feat(miniprogram): 新增清点工作台计划外到货独立登记（M191）
+代码范围：6 个文件，全部在 miniprogram/**；+2116 / -1
+
+提交文件（A/M）：
+A miniprogram/tests/prewarehouse-unexpected-registration.test.js
+M miniprogram/tests/prewarehouse-count-template.test.js
+M miniprogram/pages/prewarehouse-count/index.js
+M miniprogram/pages/prewarehouse-count/index.wxml
+M miniprogram/pages/prewarehouse-count/index.wxss
+M miniprogram/utils/prewarehouse-count.js
+
+numstat：
+416	1	miniprogram/pages/prewarehouse-count/index.js
+203	0	miniprogram/pages/prewarehouse-count/index.wxml
+68	0	miniprogram/pages/prewarehouse-count/index.wxss
+48	0	miniprogram/tests/prewarehouse-count-template.test.js
+1128	0	miniprogram/tests/prewarehouse-unexpected-registration.test.js
+253	0	miniprogram/utils/prewarehouse-count.js
+
+校验：
+- 提交前 git diff --cached --name-only 仅含上述 6 个 miniprogram 文件。
+- git diff --cached --check exit=0。
+- git show --check HEAD -- miniprogram exit=0。
+- git status --short -- miniprogram 为空，本批 miniprogram 路径无未提交改动。
+
+共享工作树边界：
+- 提交时共享工作树中另有 api/** 的未提交改动，属于其他会话；未暂存、未提交、未触碰。
+- M191 未改 api/**、admin/**、迁移、依赖、STATUS、台账、任务书或 docs/shipyard/**。

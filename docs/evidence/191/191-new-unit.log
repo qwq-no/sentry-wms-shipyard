@@ -1,0 +1,100 @@
+TAP version 13
+# Subtest: unexpected form validation enforces required trims slashes lengths decimal bounds and photo shape
+ok 1 - unexpected form validation enforces required trims slashes lengths decimal bounds and photo shape
+  ---
+  duration_ms: 3.4667
+  ...
+# Subtest: unexpected payload is trimmed and only sends the current type plus non-empty optional fields
+ok 2 - unexpected payload is trimmed and only sends the current type plus non-empty optional fields
+  ---
+  duration_ms: 1.2895
+  ...
+# Subtest: unexpected receipts decorate independently and expose backend conflict and photo diagnostics
+ok 3 - unexpected receipts decorate independently and expose backend conflict and photo diagnostics
+  ---
+  duration_ms: 2.5346
+  ...
+# Subtest: CLOSED workbench only shows existing unexpected history and exposes no unexpected write action
+ok 4 - CLOSED workbench only shows existing unexpected history and exposes no unexpected write action
+  ---
+  duration_ms: 9.0444
+  ...
+# Subtest: no warehouse or no inbound permission has no unexpected write entry
+ok 5 - no warehouse or no inbound permission has no unexpected write entry
+  ---
+  duration_ms: 7.4936
+  ...
+# Subtest: type switching clears other type values, keeps common draft and photos, and submits only the current type
+ok 6 - type switching clears other type values, keeps common draft and photos, and submits only the current type
+  ---
+  duration_ms: 4.7328
+  ...
+# Subtest: frontend validation locates every invalid field and sends zero POST; cancel clears local draft only
+ok 7 - frontend validation locates every invalid field and sends zero POST; cancel clears local draft only
+  ---
+  duration_ms: 3.7849
+  ...
+# Subtest: optional photo upload handles cancel and network failure, retries the same file, and binds uploaded photo id
+ok 8 - optional photo upload handles cancel and network failure, retries the same file, and binds uploaded photo id
+  ---
+  duration_ms: 6.67
+  ...
+# Subtest: 201 refreshes the workbench, adds only the unexpected row, clears its draft, and keeps normal counts and draft
+ok 9 - 201 refreshes the workbench, adds only the unexpected row, clears its draft, and keeps normal counts and draft
+  ---
+  duration_ms: 7.8245
+  ...
+# Subtest: returning to an active session refreshes unexpected history while preserving form values and photos
+ok 10 - returning to an active session refreshes unexpected history while preserving form values and photos
+  ---
+  duration_ms: 6.9613
+  ...
+# Subtest: network failure keeps the full form and photo, does not auto retry, and a manual retry sends the same strict body
+ok 11 - network failure keeps the full form and photo, does not auto retry, and a manual retry sends the same strict body
+  ---
+  duration_ms: 19.1108
+  ...
+# Subtest: unexpected submit locks double tap while the first request is pending
+ok 12 - unexpected submit locks double tap while the first request is pending
+  ---
+  duration_ms: 4.1917
+  ...
+# Subtest: 409 expected-bucket and duplicate conflicts show readable reasons and refresh once without success or normal-registration fallback
+ok 13 - 409 expected-bucket and duplicate conflicts show readable reasons and refresh once without success or normal-registration fallback
+  ---
+  duration_ms: 4.9824
+  ...
+# Subtest: CLOSED conflict refreshes to read-only history and keeps the backend reason visible
+ok 14 - CLOSED conflict refreshes to read-only history and keeps the backend reason visible
+  ---
+  duration_ms: 3.9437
+  ...
+# Subtest: missing session reason triggers one current-session refresh and is never treated as success
+ok 15 - missing session reason triggers one current-session refresh and is never treated as success
+  ---
+  duration_ms: 4.0347
+  ...
+# Subtest: 422 photo diagnostics removes only the unusable photo, preserves other draft fields, refreshes once, and never retries automatically
+ok 16 - 422 photo diagnostics removes only the unusable photo, preserves other draft fields, refreshes once, and never retries automatically
+  ---
+  duration_ms: 7.4491
+  ...
+# Subtest: 409 and 422 refresh failure leaves the draft locked as stale until the current session refresh succeeds
+ok 17 - 409 and 422 refresh failure leaves the draft locked as stale until the current session refresh succeeds
+  ---
+  duration_ms: 6.2162
+  ...
+# Subtest: late unexpected submit responses after unload, warehouse switch, session switch, or close cannot overwrite the page
+ok 18 - late unexpected submit responses after unload, warehouse switch, session switch, or close cannot overwrite the page
+  ---
+  duration_ms: 15.2711
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 224.7114

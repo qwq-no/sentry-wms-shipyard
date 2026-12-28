@@ -1,0 +1,2185 @@
+diff --git a/miniprogram/pages/prewarehouse-count/index.js b/miniprogram/pages/prewarehouse-count/index.js
+index 6267194..2e0aa78 100644
+--- a/miniprogram/pages/prewarehouse-count/index.js
++++ b/miniprogram/pages/prewarehouse-count/index.js
+@@ -3,0 +4 @@ const {
++  UNEXPECTED_KIND_OPTIONS,
+@@ -11,0 +13,2 @@ const {
++  buildUnexpectedReceiptPayload,
++  buildUnexpectedReceiptsPath,
+@@ -16,0 +20 @@ const {
++  describeUnexpectedReceiptError,
+@@ -27,0 +32,2 @@ const {
++  shouldRefreshUnexpectedSession,
++  unexpectedFieldFromError,
+@@ -29,0 +36 @@ const {
++  validateUnexpectedReceiptForm,
+@@ -65,0 +73,27 @@ const EMPTY_SELECTION = {
++const EMPTY_UNEXPECTED_FORM = {
++  target_kind: 'PALLET',
++  ship_no: '',
++  pallet_no: '',
++  drawing_no: '',
++  item_name: '',
++  material_spec: '',
++  actual_quantity: '',
++  actual_storage_location: '',
++};
++
++const EMPTY_UNEXPECTED = {
++  unexpectedReceipts: [],
++  unexpectedFormOpen: false,
++  unexpectedForm: EMPTY_UNEXPECTED_FORM,
++  unexpectedErrors: {},
++  unexpectedFormError: '',
++  unexpectedSubmitError: '',
++  unexpectedSuccess: '',
++  unexpectedSubmitting: false,
++  unexpectedUploading: false,
++  unexpectedUploadError: '',
++  unexpectedPendingPhotoPath: '',
++  unexpectedPendingPhotoPreview: '',
++  unexpectedPhotos: [],
++};
++
+@@ -91,0 +126 @@ const EMPTY_WORKBENCH = {
++  ...EMPTY_UNEXPECTED,
+@@ -108,0 +144,28 @@ function isCurrentScope(page, scope) {
++function resetUnexpectedPatch(receipts = []) {
++  return {
++    ...EMPTY_UNEXPECTED,
++    unexpectedReceipts: receipts,
++    unexpectedForm: { ...EMPTY_UNEXPECTED_FORM },
++    unexpectedErrors: {},
++    unexpectedPhotos: [],
++  };
++}
++
++function unexpectedDraftFromData(data) {
++  return {
++    unexpectedReceipts: data.unexpectedReceipts,
++    unexpectedFormOpen: data.unexpectedFormOpen,
++    unexpectedForm: data.unexpectedForm,
++    unexpectedErrors: data.unexpectedErrors,
++    unexpectedFormError: data.unexpectedFormError,
++    unexpectedSubmitError: data.unexpectedSubmitError,
++    unexpectedSuccess: data.unexpectedSuccess,
++    unexpectedSubmitting: data.unexpectedSubmitting,
++    unexpectedUploading: data.unexpectedUploading,
++    unexpectedUploadError: data.unexpectedUploadError,
++    unexpectedPendingPhotoPath: data.unexpectedPendingPhotoPath,
++    unexpectedPendingPhotoPreview: data.unexpectedPendingPhotoPreview,
++    unexpectedPhotos: data.unexpectedPhotos,
++  };
++}
++
+@@ -245,0 +309 @@ Page({
++    unexpectedKindOptions: UNEXPECTED_KIND_OPTIONS,
+@@ -256,0 +321 @@ Page({
++    this.unexpectedSeq = 0;
+@@ -381,0 +447 @@ Page({
++    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
+@@ -392 +458,3 @@ Page({
+-      || this.data.uploading,
++      || this.data.uploading
++      || this.data.unexpectedSubmitting
++      || this.data.unexpectedUploading,
+@@ -610,0 +679 @@ Page({
++    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
+@@ -620,0 +690 @@ Page({
++      unexpectedReceipts: decorated.unexpectedReceipts,
+@@ -682,0 +753 @@ Page({
++      unexpectedReceipts: fresh.unexpectedReceipts,
+@@ -705,0 +777 @@ Page({
++        ...resetUnexpectedPatch(fresh.unexpectedReceipts),
+@@ -1212,0 +1285,337 @@ Page({
++  openUnexpectedForm() {
++    if (
++      !this.data.canUse
++      || !this.data.countSession?.is_open
++      || this.data.sessionStale
++      || this.isWriteBusy()
++    ) return undefined;
++    this.setData({
++      ...resetUnexpectedPatch(this.data.unexpectedReceipts),
++      unexpectedFormOpen: true,
++    });
++    return undefined;
++  },
++
++  onCancelUnexpectedForm() {
++    if (this.isWriteBusy()) return undefined;
++    this.setData(resetUnexpectedPatch(this.data.unexpectedReceipts));
++    return undefined;
++  },
++
++  onUnexpectedKindTap(event) {
++    if (
++      !this.data.unexpectedFormOpen
++      || !this.data.countSession?.is_open
++      || this.data.sessionStale
++      || this.isWriteBusy()
++    ) return undefined;
++    const kind = cleanText(event?.currentTarget?.dataset?.kind);
++    if (!UNEXPECTED_KIND_OPTIONS.some((option) => option.value === kind)) return undefined;
++    if (this.data.unexpectedForm.target_kind === kind) return undefined;
++    const errors = { ...(this.data.unexpectedErrors || {}) };
++    delete errors.target_kind;
++    delete errors.pallet_no;
++    delete errors.drawing_no;
++    delete errors.item_name;
++    this.setData({
++      unexpectedForm: {
++        ...this.data.unexpectedForm,
++        target_kind: kind,
++        pallet_no: '',
++        drawing_no: '',
++        item_name: '',
++      },
++      unexpectedErrors: errors,
++      unexpectedFormError: '',
++      unexpectedSubmitError: '',
++    });
++    return undefined;
++  },
++
++  onUnexpectedFieldInput(event) {
++    if (
++      !this.data.unexpectedFormOpen
++      || !this.data.countSession?.is_open
++      || this.data.sessionStale
++      || this.isWriteBusy()
++    ) return undefined;
++    const field = cleanText(event?.currentTarget?.dataset?.field);
++    if (![
++      'ship_no',
++      'pallet_no',
++      'drawing_no',
++      'item_name',
++      'material_spec',
++      'actual_quantity',
++      'actual_storage_location',
++    ].includes(field)) return undefined;
++    const value = event?.detail?.value;
++    const nextValue = value === null || value === undefined ? '' : String(value);
++    const errors = { ...(this.data.unexpectedErrors || {}) };
++    delete errors[field];
++    this.setData({
++      unexpectedForm: { ...this.data.unexpectedForm, [field]: nextValue },
++      unexpectedErrors: errors,
++      unexpectedFormError: '',
++      unexpectedSubmitError: '',
++    });
++    return undefined;
++  },
++
++  async onTakeUnexpectedPhoto() {
++    if (
++      !this.data.unexpectedFormOpen
++      || !this.data.countSession?.is_open
++      || this.data.sessionStale
++      || this.isWriteBusy()
++    ) return undefined;
++    const scope = this.scopeSeq;
++    const sessionId = this.data.activeSessionId;
++    const seq = (this.uploadSeq || 0) + 1;
++    this.uploadSeq = seq;
++    const errors = { ...(this.data.unexpectedErrors || {}) };
++    delete errors.label_photo_ids;
++    this.setData({
++      unexpectedUploading: true,
++      unexpectedUploadError: '',
++      unexpectedErrors: errors,
++      unexpectedFormError: '',
++      unexpectedSubmitError: '',
++    });
++    let filePath = '';
++    try {
++      const media = await wx.chooseMedia({
++        count: 1,
++        mediaType: ['image'],
++        sourceType: ['camera'],
++        sizeType: ['original'],
++        camera: 'back',
++      });
++      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
++      filePath = cleanText(media?.tempFiles?.[0]?.tempFilePath);
++      if (!filePath) {
++        this.setData({ unexpectedUploading: false, unexpectedUploadError: '未选择照片' });
++        return undefined;
++      }
++    } catch (error) {
++      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
++      if (isChooseMediaCancel(error)) {
++        this.setData({ unexpectedUploading: false });
++      } else {
++        this.setData({
++          unexpectedUploading: false,
++          unexpectedUploadError: '未能取得计划外到货照片，请重试',
++        });
++      }
++      return undefined;
++    }
++    await this.uploadUnexpectedPhoto(filePath, { scope, seq, sessionId });
++    return undefined;
++  },
++
++  async onRetryUnexpectedPhoto() {
++    if (
++      !this.data.unexpectedFormOpen
++      || !this.data.countSession?.is_open
++      || this.data.sessionStale
++      || this.isWriteBusy()
++    ) return undefined;
++    const filePath = cleanText(this.data.unexpectedPendingPhotoPath);
++    if (!filePath) {
++      this.setData({ unexpectedUploadError: '没有可重试的照片，请重新拍摄' });
++      return undefined;
++    }
++    const scope = this.scopeSeq;
++    const sessionId = this.data.activeSessionId;
++    const seq = (this.uploadSeq || 0) + 1;
++    this.uploadSeq = seq;
++    this.setData({
++      unexpectedUploading: true,
++      unexpectedUploadError: '',
++      unexpectedFormError: '',
++      unexpectedSubmitError: '',
++    });
++    await this.uploadUnexpectedPhoto(filePath, { scope, seq, sessionId });
++    return undefined;
++  },
++
++  async uploadUnexpectedPhoto(filePath, { scope, seq, sessionId }) {
++    this.setData({
++      unexpectedPendingPhotoPath: filePath,
++      unexpectedPendingPhotoPreview: filePath,
++    });
++    try {
++      const data = await upload({
++        path: buildLabelPhotoPath(sessionId),
++        filePath,
++        timeout: 45000,
++      });
++      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
++      const uploaded = decorateLabelPhotoUpload(data);
++      if (!uploaded.photo_id) throw new Error('照片上传结果缺少照片标识');
++      const newPhoto = draftPhotoFromUpload(uploaded, filePath);
++      const oldPhotos = Array.isArray(this.data.unexpectedPhotos)
++        ? this.data.unexpectedPhotos
++        : [];
++      const unexpectedPhotos = oldPhotos.some((photo) => photo.photo_id === uploaded.photo_id)
++        ? oldPhotos
++        : [...oldPhotos, newPhoto];
++      const errors = { ...(this.data.unexpectedErrors || {}) };
++      delete errors.label_photo_ids;
++      this.setData({
++        unexpectedUploading: false,
++        unexpectedUploadError: '',
++        unexpectedPendingPhotoPath: '',
++        unexpectedPendingPhotoPreview: '',
++        unexpectedPhotos,
++        unexpectedErrors: errors,
++        unexpectedSubmitError: '',
++      });
++      return undefined;
++    } catch (error) {
++      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
++      this.setData({
++        unexpectedUploading: false,
++        unexpectedUploadError: describeUnexpectedReceiptError(
++          error,
++          '计划外到货照片上传失败，请稍后重试',
++        ),
++      });
++      if (isCountConflictError(error)) {
++        this.setData({ sessionStale: true });
++        await this.refreshActiveSession({
++          preserveDraft: true,
++          markStaleOnFailure: true,
++        });
++      }
++      return undefined;
++    }
++  },
++
++  async submitUnexpectedReceipt() {
++    if (
++      this.isWriteBusy()
++      || this.data.sessionStale
++      || !this.data.unexpectedFormOpen
++    ) return undefined;
++    if (!this.data.canUse || !this.data.countSession?.is_open) return undefined;
++    const form = {
++      ...this.data.unexpectedForm,
++      label_photo_ids: (Array.isArray(this.data.unexpectedPhotos)
++        ? this.data.unexpectedPhotos
++        : []).map((photo) => photo.photo_id),
++    };
++    const validation = validateUnexpectedReceiptForm(form);
++    if (!validation.ok) {
++      const errors = {};
++      for (const error of validation.errors) {
++        if (!errors[error.field]) errors[error.field] = error.message;
++      }
++      this.setData({
++        unexpectedErrors: errors,
++        unexpectedFormError: '请修正计划外到货表单中标出的问题',
++        unexpectedSubmitError: '',
++      });
++      return undefined;
++    }
++
++    const payload = buildUnexpectedReceiptPayload(form);
++    const scope = this.scopeSeq;
++    const sessionId = this.data.activeSessionId;
++    const seq = (this.unexpectedSeq || 0) + 1;
++    this.unexpectedSeq = seq;
++    this.setData({
++      unexpectedSubmitting: true,
++      unexpectedErrors: {},
++      unexpectedFormError: '',
++      unexpectedSubmitError: '',
++      unexpectedSuccess: '',
++    });
++    try {
++      const data = await request({
++        path: buildUnexpectedReceiptsPath(sessionId),
++        method: 'POST',
++        data: payload,
++      });
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.unexpectedSeq
++        || this.data.activeSessionId !== sessionId
++      ) return undefined;
++      this.setData({ unexpectedSubmitting: false });
++      this.applyUnexpectedSuccess(data);
++      return undefined;
++    } catch (error) {
++      if (
++        !isCurrentScope(this, scope)
++        || seq !== this.unexpectedSeq
++        || this.data.activeSessionId !== sessionId
++      ) return undefined;
++      const message = describeUnexpectedReceiptError(
++        error,
++        '计划外到货登记失败，请稍后重试',
++      );
++      const field = unexpectedFieldFromError(error);
++      let errors = field ? { [field]: message } : {};
++      const invalidPhotoIds = invalidPhotoIdsFromError(error);
++      if (invalidPhotoIds.length) {
++        const oldPhotos = Array.isArray(this.data.unexpectedPhotos)
++          ? this.data.unexpectedPhotos
++          : [];
++        const unexpectedPhotos = oldPhotos.filter((photo) => (
++          !invalidPhotoIds.includes(cleanText(photo?.photo_id))
++        ));
++        errors = {
++          ...errors,
++          label_photo_ids: '有照片不可用或已绑定到其他登记，已从计划外草稿移除，请重新拍摄上传。',
++        };
++        this.setData({ unexpectedPhotos });
++      }
++      const patch = {
++        unexpectedSubmitting: false,
++        unexpectedErrors: errors,
++        unexpectedSubmitError: message,
++      };
++      if (shouldRefreshUnexpectedSession(error)) {
++        patch.sessionStale = true;
++        this.setData(patch);
++        await this.refreshActiveSession({
++          preserveDraft: true,
++          markStaleOnFailure: true,
++        });
++        if (
++          isCurrentScope(this, scope)
++          && seq === this.unexpectedSeq
++          && this.data.activeSessionId === sessionId
++        ) {
++          this.setData({ unexpectedSubmitError: message });
++        }
++        return undefined;
++      }
++      this.setData(patch);
++      return undefined;
++    }
++  },
++
++  applyUnexpectedSuccess(payload) {
++    const decorated = decorateSessionPayload(payload);
++    this.sessionSeq = (this.sessionSeq || 0) + 1;
++    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
++    this.uploadSeq = (this.uploadSeq || 0) + 1;
++    this.setData({
++      ...resetUnexpectedPatch(decorated.unexpectedReceipts),
++      unexpectedSuccess: '计划外到货登记成功，已计入计划外到货记录；正常清点计数不变。',
++      activeSessionId: decorated.session.session_id || this.data.activeSessionId,
++      activeDeliveryNoteNo: decorated.session.delivery_note_no
++        || this.data.activeDeliveryNoteNo,
++      countSession: decorated.session,
++      targets: decorated.targets,
++      manualTargets: decorated.manualTargets,
++      registrations: decorated.registrations,
++      deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
++      sessionRefreshing: false,
++      sessionError: '',
++      sessionStale: false,
++    });
++  },
++
+@@ -1457,0 +1867 @@ Page({
++    const preservedUnexpected = unexpectedDraftFromData(this.data);
+@@ -1458,0 +1869 @@ Page({
++    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
+@@ -1461,0 +1873,2 @@ Page({
++      ...preservedUnexpected,
++      unexpectedReceipts: decorated.unexpectedReceipts,
+@@ -1562,0 +1976 @@ Page({
++    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
+@@ -1572,0 +1987 @@ Page({
++      unexpectedReceipts: decorated.unexpectedReceipts,
+diff --git a/miniprogram/pages/prewarehouse-count/index.wxml b/miniprogram/pages/prewarehouse-count/index.wxml
+index e486183..327694a 100644
+--- a/miniprogram/pages/prewarehouse-count/index.wxml
++++ b/miniprogram/pages/prewarehouse-count/index.wxml
+@@ -167,0 +168,203 @@
++      <view class="section-title unexpected-section-title">计划外到货（独立登记区）</view>
++      <view class="card unexpected-card">
++        <view class="row-start">
++          <view class="grow">
++            <view class="title">计划外到货登记区</view>
++            <view class="subtitle">与正常预期、候选对象和“已登记记录”分开登记、分开展示。</view>
++          </view>
++          <view class="chip {{countSession.is_open ? 'status-open' : 'status-closed'}}">
++            {{countSession.is_open ? '可登记' : '只读'}}
++          </view>
++        </view>
++        <view class="notice unexpected-hint">
++          本单预期/交货明细找不到它也先按实际收货登记，清点完毕会自动生成计划外异常。
++        </view>
++        <view wx:if="{{unexpectedSuccess}}" class="notice done-notice">{{unexpectedSuccess}}</view>
++        <view wx:if="{{unexpectedSubmitError}}" class="error-panel unexpected-submit-error">
++          <view class="error-text">{{unexpectedSubmitError}}</view>
++        </view>
++
++        <block wx:if="{{countSession.is_open}}">
++          <button
++            wx:if="{{!unexpectedFormOpen}}"
++            class="button-primary unexpected-open-button"
++            disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++            bindtap="openUnexpectedForm"
++          >计划外到货登记</button>
++
++          <view wx:if="{{unexpectedFormOpen}}" class="unexpected-form">
++            <view class="field-label">到货对象类型（三型互斥，切换会清空其他类型字段）</view>
++            <view class="unexpected-kind-row">
++              <view
++                wx:for="{{unexpectedKindOptions}}"
++                wx:key="value"
++                class="unexpected-kind-tab {{unexpectedForm.target_kind === item.value ? 'unexpected-kind-tab-active' : ''}}"
++                data-kind="{{item.value}}"
++                bindtap="onUnexpectedKindTap"
++              >{{item.label}}</view>
++            </view>
++            <view wx:if="{{unexpectedErrors.target_kind}}" class="error-text field-error">{{unexpectedErrors.target_kind}}</view>
++
++            <view class="field">
++              <view class="label">船号（必填）</view>
++              <input
++                class="input"
++                maxlength="255"
++                value="{{unexpectedForm.ship_no}}"
++                placeholder="填写实际到货船号"
++                data-field="ship_no"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.ship_no}}" class="error-text field-error">{{unexpectedErrors.ship_no}}</view>
++            </view>
++
++            <view wx:if="{{unexpectedForm.target_kind === 'PALLET'}}" class="field">
++              <view class="label">托盘号（必填）</view>
++              <input
++                class="input"
++                maxlength="128"
++                value="{{unexpectedForm.pallet_no}}"
++                placeholder="填写现场托盘号"
++                data-field="pallet_no"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.pallet_no}}" class="error-text field-error">{{unexpectedErrors.pallet_no}}</view>
++            </view>
++            <view wx:elif="{{unexpectedForm.target_kind === 'DRAWING'}}" class="field">
++              <view class="label">图号（必填）</view>
++              <input
++                class="input"
++                maxlength="255"
++                value="{{unexpectedForm.drawing_no}}"
++                placeholder="填写现场图号"
++                data-field="drawing_no"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.drawing_no}}" class="error-text field-error">{{unexpectedErrors.drawing_no}}</view>
++            </view>
++            <view wx:elif="{{unexpectedForm.target_kind === 'MANUAL'}}" class="field">
++              <view class="label">品名（必填）</view>
++              <input
++                class="input"
++                maxlength="500"
++                value="{{unexpectedForm.item_name}}"
++                placeholder="填写现场确认的物资品名"
++                data-field="item_name"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.item_name}}" class="error-text field-error">{{unexpectedErrors.item_name}}</view>
++            </view>
++
++            <view class="field">
++              <view class="label">规格（可选，最多 500 个字符）</view>
++              <input
++                class="input"
++                maxlength="500"
++                value="{{unexpectedForm.material_spec}}"
++                placeholder="没有规格可留空"
++                data-field="material_spec"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.material_spec}}" class="error-text field-error">{{unexpectedErrors.material_spec}}</view>
++            </view>
++
++            <view class="field">
++              <view class="label">实收数量（必填，须大于 0，最多 4 位小数）</view>
++              <input
++                class="input quantity-input"
++                type="digit"
++                maxlength="30"
++                value="{{unexpectedForm.actual_quantity}}"
++                placeholder="按现场实际收货数量填写"
++                data-field="actual_quantity"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.actual_quantity}}" class="error-text field-error">{{unexpectedErrors.actual_quantity}}</view>
++            </view>
++
++            <view class="field">
++              <view class="label">实际库位（必填，最多 255 个字符）</view>
++              <input
++                class="input location-input"
++                maxlength="255"
++                value="{{unexpectedForm.actual_storage_location}}"
++                placeholder="填写实际收货库位"
++                data-field="actual_storage_location"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindinput="onUnexpectedFieldInput"
++              />
++              <view wx:if="{{unexpectedErrors.actual_storage_location}}" class="error-text field-error">{{unexpectedErrors.actual_storage_location}}</view>
++            </view>
++
++            <view class="photo-field">
++              <view class="field-label">照片附件（可空，上传后随本次计划外登记绑定）</view>
++              <view wx:if="{{unexpectedPhotos.length}}" class="photo-grid field-photos">
++                <view
++                  wx:for="{{unexpectedPhotos}}"
++                  wx:key="photo_id"
++                  class="photo-item"
++                >
++                  <image class="photo-preview" src="{{item.preview_path}}" mode="aspectFill" />
++                  <view class="photo-status">已上传，提交时绑定到本次计划外登记</view>
++                </view>
++              </view>
++              <view wx:else class="read-only-value">尚未上传照片，可不附照片提交。</view>
++              <button
++                class="button-secondary"
++                loading="{{unexpectedUploading}}"
++                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                bindtap="onTakeUnexpectedPhoto"
++              >{{unexpectedUploading ? '正在上传照片…' : '拍照添加照片（可空）'}}</button>
++              <view wx:if="{{unexpectedUploadError}}" class="error-panel upload-error">
++                <view class="error-text">{{unexpectedUploadError}}</view>
++                <button
++                  wx:if="{{unexpectedPendingPhotoPath}}"
++                  class="button-secondary"
++                  disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++                  bindtap="onRetryUnexpectedPhoto"
++                >重试上传这张照片</button>
++              </view>
++              <view wx:if="{{unexpectedErrors.label_photo_ids}}" class="error-text field-error">{{unexpectedErrors.label_photo_ids}}</view>
++            </view>
++
++            <view wx:if="{{unexpectedFormError}}" class="notice submit-error">{{unexpectedFormError}}</view>
++            <button
++              class="button-primary submit-button"
++              loading="{{unexpectedSubmitting}}"
++              disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++              bindtap="submitUnexpectedReceipt"
++            >{{unexpectedSubmitting ? '正在提交计划外到货…' : '提交计划外到货登记'}}</button>
++            <button
++              class="button-secondary unexpected-cancel-button"
++              disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
++              bindtap="onCancelUnexpectedForm"
++            >取消并清空计划外草稿</button>
++          </view>
++        </block>
++      </view>
++
++      <view class="section-title unexpected-history-title">计划外到货记录（只读）</view>
++      <view wx:if="{{!unexpectedReceipts.length}}" class="empty">暂无计划外到货记录</view>
++      <view
++        wx:for="{{unexpectedReceipts}}"
++        wx:key="receipt_id"
++        class="card unexpected-record-card"
++      >
++        <view class="row-start">
++          <view class="grow">
++            <view class="title registry-title">{{item.target_kind_label}} · {{item.object_text}}</view>
++            <view class="subtitle">船号 {{item.ship_no_text}}</view>
++          </view>
++          <view class="chip chip-success">计划外</view>
++        </view>
++        <view class="object-meta">规格 {{item.material_spec_text}}</view>
++        <view class="object-meta">实收 {{item.actual_quantity_text}} · 实际库位 {{item.actual_storage_location_text}}</view>
++        <view class="object-meta">登记人 {{item.recorded_by_text}} · 登记时间 {{item.recorded_at_text}}</view>
++      </view>
++
+diff --git a/miniprogram/pages/prewarehouse-count/index.wxss b/miniprogram/pages/prewarehouse-count/index.wxss
+index d1eb863..1a78ca6 100644
+--- a/miniprogram/pages/prewarehouse-count/index.wxss
++++ b/miniprogram/pages/prewarehouse-count/index.wxss
+@@ -555,0 +556,68 @@
++
++.unexpected-section-title {
++  margin-top: 34rpx;
++}
++
++.unexpected-card {
++  border-left: 8rpx solid #d09a3c;
++}
++
++.unexpected-hint {
++  margin-top: 18rpx;
++}
++
++.unexpected-submit-error {
++  margin-top: 18rpx;
++}
++
++.unexpected-open-button {
++  width: 100%;
++  margin-top: 20rpx;
++}
++
++.unexpected-form {
++  margin-top: 22rpx;
++  padding-top: 20rpx;
++  border-top: 1rpx solid #edf1f4;
++}
++
++.unexpected-kind-row {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 12rpx;
++  margin-top: 12rpx;
++}
++
++.unexpected-kind-tab {
++  flex: 1;
++  min-width: 150rpx;
++  padding: 18rpx 14rpx;
++  border: 1rpx solid #c7d6e2;
++  border-radius: 14rpx;
++  color: #36546c;
++  background: #f6fafc;
++  font-size: 26rpx;
++  font-weight: 700;
++  line-height: 1.4;
++  text-align: center;
++}
++
++.unexpected-kind-tab-active {
++  border-color: #1f5d89;
++  color: #ffffff;
++  background: #1f5d89;
++}
++
++.unexpected-cancel-button {
++  width: 100%;
++  margin-top: 16rpx;
++}
++
++.unexpected-history-title {
++  margin-top: 34rpx;
++}
++
++.unexpected-record-card {
++  margin-top: 18rpx;
++  border-left: 8rpx solid #d09a3c;
++}
+diff --git a/miniprogram/tests/prewarehouse-count-template.test.js b/miniprogram/tests/prewarehouse-count-template.test.js
+index a2d7e98..5746d46 100644
+--- a/miniprogram/tests/prewarehouse-count-template.test.js
++++ b/miniprogram/tests/prewarehouse-count-template.test.js
+@@ -283,0 +284,4 @@ function renderData({ open, selectedScope = null }) {
++    unexpectedReceipts: [],
++    unexpectedFormOpen: false,
++    unexpectedForm: { target_kind: 'PALLET' },
++    unexpectedKindOptions: [],
+@@ -290,0 +295,7 @@ const allocationRows = elements.filter((node) => hasClass(node, 'allocation-row'
++const unexpectedCard = elements.find((node) => hasClass(node, 'unexpected-card'));
++const unexpectedHistoryTitle = elements.find(
++  (node) => hasClass(node, 'unexpected-history-title'),
++);
++const unexpectedRecordCard = elements.find(
++  (node) => hasClass(node, 'unexpected-record-card'),
++);
+@@ -293,0 +305,3 @@ const allocationRow = allocationRows[0];
++assert.ok(unexpectedCard, 'unexpected registration area exists');
++assert.ok(unexpectedHistoryTitle, 'unexpected history title exists');
++assert.ok(unexpectedRecordCard, 'unexpected history card exists');
+@@ -319,0 +334,7 @@ const EDIT_ACTIONS = new Set([
++  'openUnexpectedForm',
++  'onUnexpectedKindTap',
++  'onUnexpectedFieldInput',
++  'onTakeUnexpectedPhoto',
++  'onRetryUnexpectedPhoto',
++  'submitUnexpectedReceipt',
++  'onCancelUnexpectedForm',
+@@ -368,0 +390,27 @@ test('registry title and allocation rows are outside the edit-only scope and ren
++test('unexpected area and read-only history render for OPEN and CLOSED without editing affordances on history cards', () => {
++  const openData = renderData({ open: true });
++  const closedData = renderData({ open: false });
++  assert.equal(visibleScopes(unexpectedCard, openData).length, 1);
++  assert.equal(visibleScopes(unexpectedCard, closedData).length, 1);
++  assert.equal(visibleScopes(unexpectedHistoryTitle, openData).length, 1);
++  assert.equal(visibleScopes(unexpectedHistoryTitle, closedData).length, 1);
++  assert.ok(textContent(unexpectedHistoryTitle).includes('计划外到货记录（只读）'));
++  assert.equal(visibleScopes(unexpectedRecordCard, {
++    ...closedData,
++    unexpectedReceipts: [{
++      receipt_id: 'receipt-unexpected-191',
++      target_kind_label: '托盘',
++      object_text: '托盘 P-191',
++      ship_no_text: 'H-A',
++      material_spec_text: '规格U',
++      actual_quantity_text: '1',
++      actual_storage_location_text: 'U-01',
++      recorded_by_text: '验收员',
++      recorded_at_text: '2026-12-28 10:00',
++    }],
++  }).length, 1, 'CLOSED renders an existing unexpected record in the separate read-only area');
++  assert.deepEqual(eventAttributes(unexpectedRecordCard), [], 'unexpected history cards expose no edit/delete actions');
++  assert.ok(textContent(unexpectedCard).includes('本单预期/交货明细找不到它也先按实际收货登记'));
++  assert.ok(textContent(unexpectedCard).includes('清点完毕会自动生成计划外异常'));
++});
++
+diff --git a/miniprogram/tests/prewarehouse-unexpected-registration.test.js b/miniprogram/tests/prewarehouse-unexpected-registration.test.js
+new file mode 100644
+index 0000000..552ae66
+--- /dev/null
++++ b/miniprogram/tests/prewarehouse-unexpected-registration.test.js
+@@ -0,0 +1,1128 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const {
++  buildUnexpectedReceiptPayload,
++  buildUnexpectedReceiptsPath,
++  decorateSessionPayload,
++  describeUnexpectedReceiptError,
++  shouldRefreshUnexpectedSession,
++  unexpectedFieldFromError,
++  validateUnexpectedReceiptForm,
++} = require('../utils/prewarehouse-count');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const BASE = '/shipyard/prewarehouse/drawing-counting';
++const NOTES_PATH = `${BASE}/delivery-notes`;
++const SESSION_ID = '00000000-0000-4000-8000-000000000191';
++const OTHER_SESSION_ID = '00000000-0000-4000-8000-000000000192';
++const UNEXPECTED_SUFFIX = '/unexpected-receipts';
++const ACCESS = {
++  warehouseId: 11,
++  user: {
++    role: 'RECEIVER',
++    allowed_pages: ['dashboard', 'inbound'],
++  },
++};
++
++function clone(value) {
++  return JSON.parse(JSON.stringify(value));
++}
++
++function deferred() {
++  let resolve;
++  let reject;
++  const promise = new Promise((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  return { promise, resolve, reject };
++}
++
++function tick() {
++  return new Promise((resolve) => setImmediate(resolve));
++}
++
++function requestError(statusCode, code, message = '', extra = {}) {
++  const error = new Error(message || code);
++  error.statusCode = statusCode;
++  error.code = code;
++  error.response = {
++    statusCode,
++    data: { error: code, message, ...extra },
++  };
++  return error;
++}
++
++function networkError() {
++  const error = new Error('socket hang up');
++  error.statusCode = 0;
++  error.networkError = true;
++  return error;
++}
++
++function urlOf(options) {
++  return new URL(`http://localhost${options.path}`);
++}
++
++function methodOf(options) {
++  return String(options.method || 'GET').toUpperCase();
++}
++
++function rawReceipt(overrides = {}) {
++  return {
++    receipt_id: '00000000-0000-4000-8000-000000000291',
++    event_id: 'EVT-U-OLD',
++    target_kind: 'MANUAL',
++    ship_no: 'H-A',
++    pallet_no: null,
++    drawing_no: null,
++    item_name: '历史计划外物资',
++    material_spec: '规格旧',
++    actual_quantity: '1.25',
++    actual_storage_location: 'Z-01',
++    recorded_by: 'tester',
++    recorded_at: '2026-12-28T01:00:00Z',
++    ...overrides,
++  };
++}
++
++function makeSession(open = true) {
++  return {
++    session_id: SESSION_ID,
++    warehouse_id: 11,
++    delivery_note_no: 'DN-U-191',
++    status: open ? 'OPEN' : 'CLOSED',
++    ship_nos: ['H-A'],
++    bucket_total: 1,
++    bucket_registered: 0,
++    bucket_unregistered: 1,
++    line_total: 1,
++    opened_by: 'opener',
++    opened_at: '2026-12-28T00:00:00Z',
++    closed_by: open ? null : 'closer',
++    closed_at: open ? null : '2026-12-28T03:00:00Z',
++  };
++}
++
++function makeState({ open = true, receipts = [] } = {}) {
++  return {
++    detail: {
++      session: makeSession(open),
++      targets: [{
++        target_kind: 'PALLET',
++        ship_no: 'H-A',
++        pallet_no: 'P-NORMAL',
++        drawing_no: null,
++        item_name: null,
++        full_quantity: '1',
++        buckets: [{
++          material_spec: '正常规格',
++          listed_quantity: '1',
++          item_names: ['正常件'],
++          drawing_nos: ['D-NORMAL'],
++          registered: false,
++        }],
++      }],
++      registrations: [],
++      unexpected_receipts: clone(receipts),
++    },
++    photoSeq: 0,
++    receiptSeq: 0,
++    unexpectedHandler: null,
++    getSessionHandler: null,
++    uploadHandler: null,
++  };
++}
++
++function recordUnexpected(state, payload) {
++  state.receiptSeq += 1;
++  const receipt = {
++    receipt_id: `00000000-0000-4000-8000-${String(1900 + state.receiptSeq).padStart(12, '0')}`,
++    event_id: `EVT-U-${state.receiptSeq}`,
++    target_kind: payload.target_kind,
++    ship_no: payload.ship_no,
++    pallet_no: payload.target_kind === 'PALLET' ? payload.pallet_no : null,
++    drawing_no: payload.target_kind === 'DRAWING' ? payload.drawing_no : null,
++    item_name: payload.target_kind === 'MANUAL' ? payload.item_name : null,
++    material_spec: Object.hasOwn(payload, 'material_spec') ? payload.material_spec : null,
++    actual_quantity: payload.actual_quantity,
++    actual_storage_location: payload.actual_storage_location,
++    recorded_by: 'tester',
++    recorded_at: '2026-12-28T05:30:00Z',
++  };
++  state.detail.unexpected_receipts.push(clone(receipt));
++  return {
++    ...clone(state.detail),
++    unexpected_receipt: clone(receipt),
++    reason: 'unexpected_registered',
++  };
++}
++
++function uploadPhoto(state) {
++  state.photoSeq += 1;
++  const photo = {
++    photo_id: `00000000-0000-4000-8000-${String(2900 + state.photoSeq).padStart(12, '0')}`,
++    session_id: SESSION_ID,
++    file_name: `计划外-${state.photoSeq}.jpg`,
++    content_type: 'image/jpeg',
++    created_at: '2026-12-28T05:00:00Z',
++  };
++  return {
++    photo: clone(photo),
++    recognition: {
++      status: 'UNREADABLE',
++      fields: {
++        drawing_no: '',
++        ship_no: '',
++        pallet_no: '',
++        pallet_description: '',
++        label_quantity: '',
++      },
++    },
++  };
++}
++
++function makeBackend(state) {
++  const handler = async (options) => {
++    const url = urlOf(options);
++    const method = methodOf(options);
++    if (url.pathname === NOTES_PATH && method === 'GET') {
++      const warehouseId = Number(url.searchParams.get('warehouse_id'));
++      if (warehouseId === Number(state.detail.session.warehouse_id)) {
++        return {
++          warehouse_id: warehouseId,
++          delivery_notes: [clone(state.detail.session)],
++          total: 1,
++        };
++      }
++      return { warehouse_id: warehouseId, delivery_notes: [], total: 0 };
++    }
++    if (url.pathname === `${BASE}/sessions/${SESSION_ID}` && method === 'GET') {
++      if (state.getSessionHandler) {
++        const custom = await state.getSessionHandler(options, state);
++        if (custom !== undefined) return custom;
++      }
++      return clone(state.detail);
++    }
++    if (url.pathname === `${BASE}/sessions/${SESSION_ID}${UNEXPECTED_SUFFIX}`
++      && method === 'POST') {
++      if (state.unexpectedHandler) {
++        return state.unexpectedHandler(options, state);
++      }
++      return recordUnexpected(state, options.data || {});
++    }
++    throw new Error(`unexpected request ${method} ${options.path}`);
++  };
++  handler.handleUpload = async (options) => {
++    const url = urlOf(options);
++    if (url.pathname !== `${BASE}/sessions/${SESSION_ID}/label-photos`) {
++      throw new Error(`unexpected upload ${options.path}`);
++    }
++    if (state.uploadHandler) return state.uploadHandler(options, state);
++    return uploadPhoto(state);
++  };
++  return handler;
++}
++
++function setupPage(state, { session = ACCESS, chooseMedia } = {}) {
++  const calls = [];
++  const uploads = [];
++  const savedSessions = [];
++  let currentSession = session;
++  let activeChooseMedia = chooseMedia || (async () => ({
++    tempFiles: [{ tempFilePath: '/tmp/plan-outside-1.jpg' }],
++  }));
++  const handler = makeBackend(state);
++  installMock('utils/session.js', {
++    requireSession: () => currentSession,
++    saveSession: (next) => {
++      savedSessions.push(next);
++      currentSession = next;
++      return next;
++    },
++    clearSession: () => {},
++  });
++  installMock('utils/request.js', {
++    request: async (options) => {
++      calls.push(options);
++      return handler(options);
++    },
++    upload: async (options) => {
++      uploads.push(options);
++      return handler.handleUpload(options);
++    },
++  });
++  let stopPullDownCount = 0;
++  global.wx = {
++    navigateTo: () => {},
++    reLaunch: () => {},
++    showToast: () => {},
++    stopPullDownRefresh: () => {
++      stopPullDownCount += 1;
++    },
++    nextTick: (callback) => callback(),
++    chooseMedia: async (options) => activeChooseMedia(options),
++  };
++  const page = instantiate(loadPage('pages/prewarehouse-count/index.js'));
++  page.onLoad();
++  return {
++    page,
++    state,
++    calls,
++    uploads,
++    savedSessions,
++    stopPullDownCount: () => stopPullDownCount,
++    setSession: (next) => {
++      currentSession = next;
++    },
++    setHandler: (_next) => {},
++    setChooseMedia: (next) => {
++      activeChooseMedia = next;
++    },
++  };
++}
++
++async function openWorkbench(context) {
++  await context.page.onShow();
++  await context.page.onDeliveryNoteTap({
++    currentTarget: { dataset: { note: context.state.detail.session.delivery_note_no } },
++  });
++  return context;
++}
++
++function input(page, field, value) {
++  page.onUnexpectedFieldInput({
++    currentTarget: { dataset: { field } },
++    detail: { value },
++  });
++}
++
++function kind(page, value) {
++  page.onUnexpectedKindTap({ currentTarget: { dataset: { kind: value } } });
++}
++
++function fillValidPallet(page, overrides = {}) {
++  const values = {
++    ship_no: ' H-A ',
++    pallet_no: ' P-UNEXP-1 ',
++    material_spec: ' 计划外规格 ',
++    actual_quantity: ' +2.5000 ',
++    actual_storage_location: ' X-191 ',
++    ...overrides,
++  };
++  for (const [field, value] of Object.entries(values)) input(page, field, value);
++}
++
++function unexpectedPosts(calls) {
++  return calls.filter((call) => (
++    methodOf(call) === 'POST' && String(call.path).endsWith(UNEXPECTED_SUFFIX)
++  ));
++}
++
++function sessionGets(calls) {
++  return calls.filter((call) => (
++    methodOf(call) === 'GET'
++    && String(call.path) === buildSessionPaths(SESSION_ID)
++  ));
++}
++
++function buildSessionPaths(sessionId) {
++  return `${BASE}/sessions/${sessionId}`;
++}
++
++test('unexpected form validation enforces required trims slashes lengths decimal bounds and photo shape', () => {
++  const base = {
++    target_kind: 'PALLET',
++    ship_no: ' H-A ',
++    pallet_no: ' P-1 ',
++    drawing_no: ' D-STALE ',
++    item_name: ' STALE ITEM ',
++    material_spec: ' 规格甲 ',
++    actual_quantity: ' +2.5000 ',
++    actual_storage_location: ' A-01 ',
++    label_photo_ids: [],
++  };
++  assert.equal(validateUnexpectedReceiptForm(base).ok, true);
++  const fields = (form) => validateUnexpectedReceiptForm(form).errors.map((item) => item.field);
++
++  assert.ok(fields({ ...base, target_kind: 'OTHER' }).includes('target_kind'));
++  assert.ok(fields({ ...base, ship_no: '   ' }).includes('ship_no'));
++  assert.ok(fields({ ...base, pallet_no: '  ' }).includes('pallet_no'));
++  assert.ok(fields({ ...base, pallet_no: '/' }).includes('pallet_no'));
++  assert.ok(fields({ ...base, target_kind: 'DRAWING', pallet_no: '', drawing_no: '／' }).includes('drawing_no'));
++  assert.ok(fields({ ...base, target_kind: 'MANUAL', pallet_no: '', drawing_no: '', item_name: '/' }).includes('item_name'));
++  assert.ok(fields({ ...base, ship_no: 'H\u0000A' }).includes('ship_no'));
++
++  assert.equal(validateUnexpectedReceiptForm({ ...base, ship_no: '船'.repeat(255) }).ok, true);
++  assert.ok(fields({ ...base, ship_no: '船'.repeat(256) }).includes('ship_no'));
++  assert.equal(validateUnexpectedReceiptForm({ ...base, pallet_no: 'P'.repeat(128) }).ok, true);
++  assert.ok(fields({ ...base, pallet_no: 'P'.repeat(129) }).includes('pallet_no'));
++  assert.equal(validateUnexpectedReceiptForm({ ...base, target_kind: 'DRAWING', pallet_no: '', drawing_no: 'D'.repeat(255) }).ok, true);
++  assert.ok(fields({ ...base, target_kind: 'DRAWING', pallet_no: '', drawing_no: 'D'.repeat(256) }).includes('drawing_no'));
++  assert.equal(validateUnexpectedReceiptForm({ ...base, target_kind: 'MANUAL', pallet_no: '', drawing_no: '', item_name: '品'.repeat(500) }).ok, true);
++  assert.ok(fields({ ...base, target_kind: 'MANUAL', pallet_no: '', drawing_no: '', item_name: '品'.repeat(501) }).includes('item_name'));
++  assert.equal(validateUnexpectedReceiptForm({ ...base, material_spec: '规'.repeat(500) }).ok, true);
++  assert.ok(fields({ ...base, material_spec: '规'.repeat(501) }).includes('material_spec'));
++  assert.equal(validateUnexpectedReceiptForm({ ...base, actual_storage_location: '库'.repeat(255) }).ok, true);
++  assert.ok(fields({ ...base, actual_storage_location: '库'.repeat(256) }).includes('actual_storage_location'));
++
++  for (const invalid of ['', '0', '0.0000', '-1', '-0.1', '1.00001', 'abc', '999999999999999']) {
++    assert.ok(fields({ ...base, actual_quantity: invalid }).includes('actual_quantity'), invalid);
++  }
++  for (const valid of ['0.0001', '+0.1', '.5', '99999999999999.9999']) {
++    assert.equal(validateUnexpectedReceiptForm({ ...base, actual_quantity: valid }).ok, true, valid);
++  }
++  assert.equal(validateUnexpectedReceiptForm({ ...base, material_spec: '' }).ok, true);
++  assert.ok(fields({ ...base, label_photo_ids: 'p1' }).includes('label_photo_ids'));
++  assert.ok(fields({ ...base, label_photo_ids: ['p1', ' p1 '] }).includes('label_photo_ids'));
++  assert.ok(fields({ ...base, label_photo_ids: ['p1', ' '] }).includes('label_photo_ids'));
++});
++
++test('unexpected payload is trimmed and only sends the current type plus non-empty optional fields', () => {
++  const base = {
++    target_kind: 'PALLET',
++    ship_no: ' H-A ',
++    pallet_no: ' P-1 ',
++    drawing_no: ' D-STALE ',
++    item_name: ' STALE ITEM ',
++    material_spec: ' 规格甲 ',
++    actual_quantity: ' +2.5000 ',
++    actual_storage_location: ' A-01 ',
++    label_photo_ids: [' p1 ', 'p1', 'p2', ' '],
++  };
++  assert.deepEqual(buildUnexpectedReceiptPayload(base), {
++    target_kind: 'PALLET',
++    ship_no: 'H-A',
++    pallet_no: 'P-1',
++    material_spec: '规格甲',
++    actual_quantity: '2.5000',
++    actual_storage_location: 'A-01',
++    label_photo_ids: ['p1', 'p2'],
++  });
++  const pallet = buildUnexpectedReceiptPayload({ ...base, material_spec: '   ', label_photo_ids: [] });
++  assert.equal(Object.hasOwn(pallet, 'material_spec'), false);
++  assert.equal(Object.hasOwn(pallet, 'drawing_no'), false);
++  assert.equal(Object.hasOwn(pallet, 'item_name'), false);
++  assert.deepEqual(pallet.label_photo_ids, []);
++  assert.equal(Object.hasOwn(pallet, 'client_request_id'), false);
++
++  const drawing = buildUnexpectedReceiptPayload({
++    ...base,
++    target_kind: 'DRAWING',
++    pallet_no: ' P-STALE ',
++    item_name: ' STALE ',
++    drawing_no: ' D-OK ',
++  });
++  assert.deepEqual(drawing, {
++    target_kind: 'DRAWING',
++    ship_no: 'H-A',
++    drawing_no: 'D-OK',
++    material_spec: '规格甲',
++    actual_quantity: '2.5000',
++    actual_storage_location: 'A-01',
++    label_photo_ids: ['p1', 'p2'],
++  });
++  const manual = buildUnexpectedReceiptPayload({
++    ...base,
++    target_kind: 'MANUAL',
++    pallet_no: ' P-STALE ',
++    drawing_no: ' D-STALE ',
++    item_name: ' 现场物资 ',
++  });
++  assert.deepEqual(manual, {
++    target_kind: 'MANUAL',
++    ship_no: 'H-A',
++    item_name: '现场物资',
++    material_spec: '规格甲',
++    actual_quantity: '2.5000',
++    actual_storage_location: 'A-01',
++    label_photo_ids: ['p1', 'p2'],
++  });
++  assert.equal(
++    buildUnexpectedReceiptsPath(' id/with space '),
++    `${BASE}/sessions/id%2Fwith%20space${UNEXPECTED_SUFFIX}`,
++  );
++});
++
++test('unexpected receipts decorate independently and expose backend conflict and photo diagnostics', () => {
++  const payload = decorateSessionPayload({
++    session: makeSession(true),
++    targets: [],
++    registrations: [],
++    unexpected_receipts: [rawReceipt()],
++  });
++  assert.equal(payload.registrations.length, 0);
++  assert.equal(payload.unexpectedReceipts.length, 1);
++  const receipt = payload.unexpectedReceipts[0];
++  assert.equal(receipt.target_kind_label, '无图号/无托盘物资');
++  assert.equal(receipt.object_text, '物资 历史计划外物资');
++  assert.equal(receipt.ship_no_text, 'H-A');
++  assert.equal(receipt.material_spec_text, '规格旧');
++  assert.equal(receipt.actual_quantity_text, '1.25');
++  assert.equal(receipt.actual_storage_location_text, 'Z-01');
++  assert.equal(receipt.recorded_by_text, 'tester');
++  assert.notEqual(receipt.recorded_at_text, '—');
++  const empty = decorateSessionPayload({ unexpected_receipts: [{ ...rawReceipt(), material_spec: null }] });
++  assert.equal(empty.unexpectedReceipts[0].material_spec_text, '未填规格');
++
++  const normalConflict = requestError(
++    409,
++    'prewarehouse_inbound_exception_conflict',
++    '该桶已有预期记录',
++    { reason: 'USE_NORMAL_REGISTRATION' },
++  );
++  const normalText = describeUnexpectedReceiptError(normalConflict);
++  assert.match(normalText, /已有预期/);
++  assert.match(normalText, /该桶已有预期记录/);
++  assert.equal(shouldRefreshUnexpectedSession(normalConflict), true);
++  const duplicate = requestError(
++    409,
++    'prewarehouse_inbound_exception_conflict',
++    '',
++    { reason: 'UNEXPECTED_RECEIPT_ALREADY_EXISTS' },
++  );
++  assert.match(describeUnexpectedReceiptError(duplicate), /已经登记实收/);
++
++  const photoError = requestError(
++    422,
++    'prewarehouse_inbound_exception_invalid',
++    '计划外到货照片校验失败，整条未写入',
++    {
++      field: 'label_photo_ids[0]',
++      diagnostics: [{
++        code: 'LABEL_PHOTO_ALREADY_BOUND',
++        message: '照片已经绑定到另一条登记，不能挪走',
++        photo_id: 'p1',
++      }],
++    },
++  );
++  const photoText = describeUnexpectedReceiptError(photoError);
++  assert.match(photoText, /计划外到货照片校验失败/);
++  assert.match(photoText, /照片已经绑定到另一条登记/);
++  assert.equal(unexpectedFieldFromError(photoError), 'label_photo_ids');
++  assert.equal(shouldRefreshUnexpectedSession(photoError), true);
++  const fieldError = requestError(
++    422,
++    'prewarehouse_inbound_exception_invalid',
++    'actual_quantity 必须大于 0',
++    { field: 'actual_quantity' },
++  );
++  assert.equal(unexpectedFieldFromError(fieldError), 'actual_quantity');
++  assert.match(describeUnexpectedReceiptError(networkError()), /网络连接失败/);
++  assert.equal(shouldRefreshUnexpectedSession(networkError()), false);
++  const missing = requestError(
++    404,
++    'prewarehouse_drawing_count_session_not_found',
++    '前置仓图号清点会话不存在',
++  );
++  assert.equal(shouldRefreshUnexpectedSession(missing), true);
++  assert.match(describeUnexpectedReceiptError(missing), /清点会话不存在/);
++});
++
++test('CLOSED workbench only shows existing unexpected history and exposes no unexpected write action', async () => {
++  const state = makeState({ open: false, receipts: [rawReceipt()] });
++  const context = setupPage(state);
++  await openWorkbench(context);
++  assert.equal(context.page.data.countSession.is_closed, true);
++  assert.equal(context.page.data.unexpectedReceipts.length, 1);
++  assert.equal(context.page.data.unexpectedReceipts[0].object_text, '物资 历史计划外物资');
++  assert.equal(context.page.data.unexpectedReceipts[0].actual_storage_location_text, 'Z-01');
++  const before = context.calls.length;
++  context.page.openUnexpectedForm();
++  context.page.onUnexpectedKindTap({ currentTarget: { dataset: { kind: 'DRAWING' } } });
++  await context.page.submitUnexpectedReceipt();
++  assert.equal(context.page.data.unexpectedFormOpen, false);
++  assert.equal(context.calls.length, before);
++  assert.equal(unexpectedPosts(context.calls).length, 0);
++});
++
++test('no warehouse or no inbound permission has no unexpected write entry', async () => {
++  for (const session of [
++    { ...ACCESS, warehouseId: '' },
++    { ...ACCESS, user: { role: 'VIEWER', allowed_pages: ['inbound'] } },
++    { ...ACCESS, user: { role: 'RECEIVER', allowed_pages: ['dashboard'] } },
++  ]) {
++    const context = setupPage(makeState(), { session });
++    await context.page.onShow();
++    assert.equal(context.page.data.canUse, false);
++    assert.equal(context.page.data.unexpectedFormOpen, false);
++    context.page.openUnexpectedForm();
++    assert.equal(context.page.data.unexpectedFormOpen, false);
++    assert.equal(context.calls.length, 0);
++  }
++});
++
++test('type switching clears other type values, keeps common draft and photos, and submits only the current type', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  context.page.openUnexpectedForm();
++  input(context.page, 'ship_no', ' H-A ');
++  input(context.page, 'pallet_no', ' P-OLD ');
++  input(context.page, 'item_name', ' OLD ITEM ');
++  input(context.page, 'material_spec', ' 规格新 ');
++  input(context.page, 'actual_quantity', ' 3.2500 ');
++  input(context.page, 'actual_storage_location', ' B-02 ');
++  await context.page.onTakeUnexpectedPhoto();
++  assert.equal(context.page.data.unexpectedPhotos.length, 1);
++
++  kind(context.page, 'DRAWING');
++  assert.equal(context.page.data.unexpectedForm.target_kind, 'DRAWING');
++  assert.equal(context.page.data.unexpectedForm.pallet_no, '');
++  assert.equal(context.page.data.unexpectedForm.drawing_no, '');
++  assert.equal(context.page.data.unexpectedForm.item_name, '');
++  assert.equal(context.page.data.unexpectedForm.ship_no, ' H-A ');
++  assert.equal(context.page.data.unexpectedForm.material_spec, ' 规格新 ');
++  assert.equal(context.page.data.unexpectedForm.actual_quantity, ' 3.2500 ');
++  assert.equal(context.page.data.unexpectedForm.actual_storage_location, ' B-02 ');
++  assert.equal(context.page.data.unexpectedPhotos.length, 1);
++
++  kind(context.page, 'MANUAL');
++  input(context.page, 'item_name', ' STALE ITEM ');
++  kind(context.page, 'DRAWING');
++  assert.equal(context.page.data.unexpectedForm.item_name, '');
++  input(context.page, 'drawing_no', ' D-UNEXP-9 ');
++  await context.page.submitUnexpectedReceipt();
++
++  const posts = unexpectedPosts(context.calls);
++  assert.equal(posts.length, 1);
++  assert.equal(posts[0].path, `${BASE}/sessions/${SESSION_ID}${UNEXPECTED_SUFFIX}`);
++  assert.equal(context.page.data.unexpectedReceipts.length, 1);
++  assert.deepEqual(posts[0].data, {
++    target_kind: 'DRAWING',
++    ship_no: 'H-A',
++    drawing_no: 'D-UNEXP-9',
++    material_spec: '规格新',
++    actual_quantity: '3.2500',
++    actual_storage_location: 'B-02',
++    label_photo_ids: ['00000000-0000-4000-8000-000000002901'],
++  });
++  assert.equal(context.page.data.unexpectedFormOpen, false);
++  assert.equal(context.page.data.unexpectedPhotos.length, 0);
++});
++
++test('frontend validation locates every invalid field and sends zero POST; cancel clears local draft only', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  context.page.openUnexpectedForm();
++  input(context.page, 'ship_no', '   ');
++  input(context.page, 'pallet_no', '／');
++  input(context.page, 'material_spec', '规'.repeat(501));
++  input(context.page, 'actual_quantity', '0');
++  input(context.page, 'actual_storage_location', '  ');
++  const before = context.calls.length;
++  await context.page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 0);
++  assert.equal(context.calls.length, before);
++  const errors = context.page.data.unexpectedErrors;
++  for (const field of [
++    'ship_no',
++    'pallet_no',
++    'material_spec',
++    'actual_quantity',
++    'actual_storage_location',
++  ]) {
++    assert.ok(errors[field], field);
++  }
++  assert.match(context.page.data.unexpectedFormError, /请修正/);
++  assert.equal(context.page.data.unexpectedForm.ship_no, '   ');
++  assert.equal(context.page.data.unexpectedForm.actual_quantity, '0');
++
++  context.page.onCancelUnexpectedForm();
++  assert.equal(context.page.data.unexpectedFormOpen, false);
++  assert.equal(context.page.data.unexpectedForm.ship_no, '');
++  assert.equal(context.page.data.unexpectedForm.actual_quantity, '');
++  assert.deepEqual(context.page.data.unexpectedErrors, {});
++  assert.equal(context.page.data.unexpectedFormError, '');
++  assert.equal(context.calls.length, before);
++  assert.equal(context.page.data.unexpectedReceipts.length, 0);
++});
++
++test('optional photo upload handles cancel and network failure, retries the same file, and binds uploaded photo id', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  context.page.openUnexpectedForm();
++  context.setChooseMedia(async () => {
++    const error = new Error('chooseMedia:fail cancel');
++    error.errMsg = 'chooseMedia:fail cancel';
++    throw error;
++  });
++  await context.page.onTakeUnexpectedPhoto();
++  assert.equal(context.uploads.length, 0);
++  assert.equal(context.page.data.unexpectedUploading, false);
++  assert.equal(context.page.data.unexpectedUploadError, '');
++  assert.equal(context.page.data.unexpectedPhotos.length, 0);
++
++  context.setChooseMedia(async () => ({
++    tempFiles: [{ tempFilePath: '/tmp/plan-outside-retry.jpg' }],
++  }));
++  state.uploadHandler = async () => {
++    throw networkError();
++  };
++  await context.page.onTakeUnexpectedPhoto();
++  assert.equal(context.uploads.length, 1);
++  assert.equal(context.page.data.unexpectedUploading, false);
++  assert.match(context.page.data.unexpectedUploadError, /网络连接失败/);
++  assert.equal(context.page.data.unexpectedPendingPhotoPath, '/tmp/plan-outside-retry.jpg');
++  assert.equal(context.page.data.unexpectedPhotos.length, 0);
++  assert.equal(context.page.data.unexpectedFormOpen, true);
++
++  state.uploadHandler = null;
++  await context.page.onRetryUnexpectedPhoto();
++  assert.equal(context.uploads.length, 2);
++  assert.equal(context.uploads[1].filePath, '/tmp/plan-outside-retry.jpg');
++  assert.equal(context.page.data.unexpectedPendingPhotoPath, '');
++  assert.equal(context.page.data.unexpectedUploadError, '');
++  assert.equal(context.page.data.unexpectedPhotos.length, 1);
++  assert.equal(context.page.data.unexpectedPhotos[0].photo_id, '00000000-0000-4000-8000-000000002901');
++});
++
++test('201 refreshes the workbench, adds only the unexpected row, clears its draft, and keeps normal counts and draft', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.selectScope({
++    entry_mode: 'PALLET',
++    target_kind: 'PALLET',
++    ship_no: 'H-A',
++    selection_key: 'P-NORMAL',
++  }, { prefillQuantity: '1' });
++  const normalSnapshot = {
++    selectedScope: clone(page.data.selectedScope),
++    bucketRows: clone(page.data.bucketRows),
++    reportedQuantity: page.data.reportedQuantity,
++    draftPhotos: clone(page.data.draftPhotos),
++    registrations: clone(page.data.registrations),
++    targets: clone(page.data.targets),
++    bucket_registered: page.data.countSession.bucket_registered,
++    bucket_unregistered: page.data.countSession.bucket_unregistered,
++  };
++  assert.ok(normalSnapshot.selectedScope);
++
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  await page.onTakeUnexpectedPhoto();
++  await page.submitUnexpectedReceipt();
++
++  assert.equal(state.detail.unexpected_receipts.length, 1);
++  assert.equal(page.data.registrations.length, 0);
++  assert.equal(page.data.unexpectedReceipts.length, 1);
++  const receipt = page.data.unexpectedReceipts[0];
++  assert.equal(receipt.target_kind_label, '托盘');
++  assert.equal(receipt.object_text, '托盘 P-UNEXP-1');
++  assert.equal(receipt.ship_no_text, 'H-A');
++  assert.equal(receipt.material_spec_text, '计划外规格');
++  assert.equal(receipt.actual_quantity_text, '2.5');
++  assert.equal(receipt.actual_storage_location_text, 'X-191');
++  assert.equal(receipt.recorded_by_text, 'tester');
++  assert.ok(receipt.recorded_at_text);
++  assert.equal(page.data.unexpectedFormOpen, false);
++  assert.equal(page.data.unexpectedForm.ship_no, '');
++  assert.equal(page.data.unexpectedPhotos.length, 0);
++  assert.equal(page.data.unexpectedSuccess.includes('成功'), true);
++  assert.equal(page.data.unexpectedSubmitError, '');
++  assert.equal(page.data.unexpectedSubmitting, false);
++  assert.equal(context.state.detail.session.bucket_registered, normalSnapshot.bucket_registered);
++  assert.equal(context.state.detail.session.bucket_unregistered, normalSnapshot.bucket_unregistered);
++  assert.deepEqual(page.data.registrations, normalSnapshot.registrations);
++  assert.deepEqual(page.data.targets, normalSnapshot.targets);
++  assert.deepEqual(page.data.selectedScope, normalSnapshot.selectedScope);
++  assert.deepEqual(page.data.bucketRows, normalSnapshot.bucketRows);
++  assert.equal(page.data.reportedQuantity, normalSnapshot.reportedQuantity);
++  assert.deepEqual(page.data.draftPhotos, normalSnapshot.draftPhotos);
++});
++
++test('returning to an active session refreshes unexpected history while preserving form values and photos', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  input(page, 'ship_no', ' H-A ');
++  input(page, 'pallet_no', ' P-DRAFT ');
++  input(page, 'material_spec', ' 草稿规格 ');
++  input(page, 'actual_quantity', ' 4.5 ');
++  input(page, 'actual_storage_location', ' D-01 ');
++  await page.onTakeUnexpectedPhoto();
++  state.detail.unexpected_receipts.push(rawReceipt({ item_name: '刷新后看到的计划外物资' }));
++  await page.onShow();
++  assert.equal(page.data.unexpectedReceipts.length, 1);
++  assert.equal(page.data.unexpectedReceipts[0].item_name, '刷新后看到的计划外物资');
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.deepEqual(page.data.unexpectedForm, {
++    target_kind: 'PALLET',
++    ship_no: ' H-A ',
++    pallet_no: ' P-DRAFT ',
++    drawing_no: '',
++    item_name: '',
++    material_spec: ' 草稿规格 ',
++    actual_quantity: ' 4.5 ',
++    actual_storage_location: ' D-01 ',
++  });
++  assert.equal(page.data.unexpectedPhotos.length, 1);
++  assert.equal(page.data.registrations.length, 0);
++  assert.equal(page.data.countSession.bucket_unregistered, 1);
++});
++
++test('network failure keeps the full form and photo, does not auto retry, and a manual retry sends the same strict body', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  await page.onTakeUnexpectedPhoto();
++  const photoId = page.data.unexpectedPhotos[0].photo_id;
++  const baselineGets = sessionGets(context.calls).length;
++  let attempts = 0;
++  state.unexpectedHandler = async (options) => {
++    attempts += 1;
++    if (attempts === 1) throw networkError();
++    return recordUnexpected(state, options.data);
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  assert.equal(sessionGets(context.calls).length, baselineGets);
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedSubmitting, false);
++  assert.equal(page.data.unexpectedSuccess, '');
++  assert.match(page.data.unexpectedSubmitError, /网络连接失败/);
++  assert.equal(page.data.unexpectedForm.ship_no, ' H-A ');
++  assert.equal(page.data.unexpectedForm.pallet_no, ' P-UNEXP-1 ');
++  assert.equal(page.data.unexpectedPhotos.length, 1);
++  assert.equal(page.data.unexpectedPhotos[0].photo_id, photoId);
++  await tick();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 2);
++  assert.deepEqual(unexpectedPosts(context.calls)[0].data, unexpectedPosts(context.calls)[1].data);
++  assert.equal(Object.hasOwn(unexpectedPosts(context.calls)[0].data, 'client_request_id'), false);
++  assert.deepEqual(unexpectedPosts(context.calls)[0].data.label_photo_ids, [photoId]);
++  assert.equal(page.data.unexpectedReceipts.length, 1);
++  assert.equal(page.data.unexpectedFormOpen, false);
++  assert.equal(page.data.unexpectedSubmitError, '');
++});
++
++test('unexpected submit locks double tap while the first request is pending', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  const gate = deferred();
++  let payload = null;
++  state.unexpectedHandler = async (options) => {
++    payload = clone(options.data);
++    return gate.promise;
++  };
++  const first = page.submitUnexpectedReceipt();
++  const second = page.submitUnexpectedReceipt();
++  assert.equal(page.data.unexpectedSubmitting, true);
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  await second;
++  gate.resolve(recordUnexpected(state, payload));
++  await first;
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  assert.equal(page.data.unexpectedReceipts.length, 1);
++  assert.equal(page.data.unexpectedSubmitting, false);
++});
++
++test('409 expected-bucket and duplicate conflicts show readable reasons and refresh once without success or normal-registration fallback', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  const baselineGets = sessionGets(context.calls).length;
++  state.unexpectedHandler = async () => {
++    throw requestError(
++      409,
++      'prewarehouse_inbound_exception_conflict',
++      '该桶已有预期记录',
++      { reason: 'USE_NORMAL_REGISTRATION' },
++    );
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  assert.equal(sessionGets(context.calls).length, baselineGets + 1);
++  assert.match(page.data.unexpectedSubmitError, /已有预期/);
++  assert.match(page.data.unexpectedSubmitError, /该桶已有预期记录/);
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedForm.pallet_no, ' P-UNEXP-1 ');
++  assert.equal(page.data.unexpectedReceipts.length, 0);
++  assert.equal(page.data.unexpectedSuccess, '');
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(page.data.registrations.length, 0);
++  assert.equal(context.calls.some((call) => String(call.path).endsWith('/registrations')), false);
++
++  state.unexpectedHandler = async () => {
++    state.detail.unexpected_receipts.push(rawReceipt({
++      receipt_id: '00000000-0000-4000-8000-000000000292',
++      target_kind: 'PALLET',
++      pallet_no: 'P-UNEXP-1',
++      item_name: null,
++      material_spec: '计划外规格',
++      actual_quantity: '2.5000',
++      actual_storage_location: 'X-191',
++    }));
++    throw requestError(
++      409,
++      'prewarehouse_inbound_exception_conflict',
++      '该计划外桶已经登记实收，不能覆盖',
++      { reason: 'UNEXPECTED_RECEIPT_ALREADY_EXISTS' },
++    );
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 2);
++  assert.match(page.data.unexpectedSubmitError, /已经登记实收/);
++  assert.equal(page.data.unexpectedReceipts.length, 1);
++  assert.equal(page.data.unexpectedReceipts[0].object_text, '托盘 P-UNEXP-1');
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedForm.pallet_no, ' P-UNEXP-1 ');
++  assert.equal(page.data.unexpectedSuccess, '');
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(sessionGets(context.calls).length, baselineGets + 2);
++});
++
++test('CLOSED conflict refreshes to read-only history and keeps the backend reason visible', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  state.unexpectedHandler = async () => {
++    state.detail.session.status = 'CLOSED';
++    state.detail.session.closed_by = 'closer';
++    state.detail.session.closed_at = '2026-12-28T06:00:00Z';
++    throw requestError(
++      409,
++      'prewarehouse_drawing_count_session_closed',
++      '该送货单清点已结束，不能登记计划外到货',
++    );
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  assert.equal(page.data.countSession.is_closed, true);
++  assert.equal(page.data.unexpectedFormOpen, false);
++  assert.equal(page.data.unexpectedPhotos.length, 0);
++  assert.equal(page.data.unexpectedForm.pallet_no, '');
++  assert.equal(page.data.unexpectedSubmitting, false);
++  assert.equal(page.data.sessionStale, false);
++  assert.match(page.data.unexpectedSubmitError, /清点已结束/);
++  assert.equal(page.data.unexpectedSuccess, '');
++});
++
++test('missing session reason triggers one current-session refresh and is never treated as success', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  const baselineGets = sessionGets(context.calls).length;
++  state.unexpectedHandler = async () => {
++    throw requestError(
++      404,
++      'prewarehouse_drawing_count_session_not_found',
++      '前置仓图号清点会话不存在',
++    );
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  assert.equal(sessionGets(context.calls).length, baselineGets + 1);
++  assert.match(page.data.unexpectedSubmitError, /清点会话不存在/);
++  assert.equal(page.data.unexpectedSuccess, '');
++  assert.equal(page.data.unexpectedReceipts.length, 0);
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedForm.pallet_no, ' P-UNEXP-1 ');
++  assert.equal(page.data.sessionStale, false);
++});
++
++test('422 photo diagnostics removes only the unusable photo, preserves other draft fields, refreshes once, and never retries automatically', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  await page.onTakeUnexpectedPhoto();
++  const photoId = page.data.unexpectedPhotos[0].photo_id;
++  const baselineGets = sessionGets(context.calls).length;
++  state.unexpectedHandler = async (options) => {
++    assert.deepEqual(options.data.label_photo_ids, [photoId]);
++    throw requestError(
++      422,
++      'prewarehouse_inbound_exception_invalid',
++      '计划外到货照片校验失败，整条未写入',
++      {
++        diagnostics: [{
++          code: 'LABEL_PHOTO_ALREADY_BOUND',
++          message: '照片已经绑定到另一条登记，不能挪走',
++          photo_id: photoId,
++        }],
++      },
++    );
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++  assert.equal(sessionGets(context.calls).length, baselineGets + 1);
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedPhotos.length, 0);
++  assert.equal(page.data.unexpectedForm.ship_no, ' H-A ');
++  assert.equal(page.data.unexpectedForm.pallet_no, ' P-UNEXP-1 ');
++  assert.equal(page.data.unexpectedForm.actual_quantity, ' +2.5000 ');
++  assert.match(page.data.unexpectedSubmitError, /计划外到货照片校验失败/);
++  assert.match(page.data.unexpectedSubmitError, /照片已经绑定到另一条登记/);
++  assert.match(page.data.unexpectedErrors.label_photo_ids, /移除/);
++  assert.equal(page.data.unexpectedSuccess, '');
++  assert.equal(page.data.sessionStale, false);
++  await tick();
++  assert.equal(unexpectedPosts(context.calls).length, 1);
++});
++
++test('409 and 422 refresh failure leaves the draft locked as stale until the current session refresh succeeds', async () => {
++  const state = makeState();
++  const context = setupPage(state);
++  await openWorkbench(context);
++  const page = context.page;
++  page.openUnexpectedForm();
++  fillValidPallet(page);
++  let failedGet = false;
++  state.unexpectedHandler = async () => {
++    throw requestError(
++      422,
++      'prewarehouse_inbound_exception_invalid',
++      'actual_quantity 必须大于 0',
++      { field: 'actual_quantity' },
++    );
++  };
++  state.getSessionHandler = async () => {
++    if (!failedGet) {
++      failedGet = true;
++      throw networkError();
++    }
++    return clone(state.detail);
++  };
++  await page.submitUnexpectedReceipt();
++  assert.equal(page.data.unexpectedSubmitting, false);
++  assert.equal(page.data.sessionStale, true);
++  assert.ok(page.data.sessionError);
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedErrors.actual_quantity, page.data.unexpectedSubmitError);
++  const postsBefore = unexpectedPosts(context.calls).length;
++  await page.submitUnexpectedReceipt();
++  assert.equal(unexpectedPosts(context.calls).length, postsBefore);
++  await page.onRetrySession();
++  assert.equal(page.data.sessionStale, false);
++  assert.equal(page.data.unexpectedFormOpen, true);
++  assert.equal(page.data.unexpectedForm.pallet_no, ' P-UNEXP-1 ');
++});
++
++test('late unexpected submit responses after unload, warehouse switch, session switch, or close cannot overwrite the page', async () => {
++  {
++    const state = makeState();
++    const context = setupPage(state);
++    await openWorkbench(context);
++    const page = context.page;
++    page.openUnexpectedForm();
++    fillValidPallet(page);
++    const gate = deferred();
++    let payload = null;
++    state.unexpectedHandler = async (options) => {
++      payload = clone(options.data);
++      return gate.promise;
++    };
++    const pending = page.submitUnexpectedReceipt();
++    const beforeUnload = clone(page.data);
++    page.onUnload();
++    gate.resolve(recordUnexpected(state, payload));
++    await pending;
++    assert.deepEqual(clone(page.data), beforeUnload);
++  }
++  {
++    const state = makeState();
++    const context = setupPage(state);
++    await openWorkbench(context);
++    const page = context.page;
++    page.openUnexpectedForm();
++    fillValidPallet(page);
++    const gate = deferred();
++    let payload = null;
++    state.unexpectedHandler = async (options) => {
++      payload = clone(options.data);
++      return gate.promise;
++    };
++    const pending = page.submitUnexpectedReceipt();
++    context.setSession({ ...ACCESS, warehouseId: 12 });
++    await page.onShow();
++    gate.resolve(recordUnexpected(state, payload));
++    await pending;
++    assert.equal(page.data.warehouseId, '12');
++    assert.equal(page.data.activeSessionId, '');
++    assert.equal(page.data.unexpectedReceipts.length, 0);
++    assert.equal(page.data.unexpectedFormOpen, false);
++    assert.equal(page.data.unexpectedSuccess, '');
++  }
++  {
++    const state = makeState();
++    const context = setupPage(state);
++    await openWorkbench(context);
++    const page = context.page;
++    page.openUnexpectedForm();
++    fillValidPallet(page);
++    const gate = deferred();
++    let payload = null;
++    state.unexpectedHandler = async (options) => {
++      payload = clone(options.data);
++      return gate.promise;
++    };
++    const pending = page.submitUnexpectedReceipt();
++    const other = makeState();
++    other.detail.session.session_id = OTHER_SESSION_ID;
++    other.detail.session.delivery_note_no = 'DN-U-OTHER';
++    page.activateSession(clone(other.detail));
++    gate.resolve(recordUnexpected(state, payload));
++    await pending;
++    assert.equal(page.data.activeSessionId, OTHER_SESSION_ID);
++    assert.equal(page.data.unexpectedReceipts.length, 0);
++    assert.equal(page.data.unexpectedFormOpen, false);
++    assert.equal(page.data.unexpectedSuccess, '');
++  }
++  {
++    const state = makeState();
++    const context = setupPage(state);
++    await openWorkbench(context);
++    const page = context.page;
++    page.openUnexpectedForm();
++    fillValidPallet(page);
++    const gate = deferred();
++    let payload = null;
++    state.unexpectedHandler = async (options) => {
++      payload = clone(options.data);
++      return gate.promise;
++    };
++    const pending = page.submitUnexpectedReceipt();
++    const closed = makeState({ open: false, receipts: [rawReceipt()] });
++    closed.detail.session.session_id = SESSION_ID;
++    page.invalidateAllRequests();
++    page.applyClosedPayload(clone(closed.detail));
++    gate.resolve(recordUnexpected(state, payload));
++    await pending;
++    assert.equal(page.data.countSession.is_closed, true);
++    assert.equal(page.data.unexpectedReceipts.length, 1);
++    assert.equal(page.data.unexpectedFormOpen, false);
++    assert.equal(page.data.unexpectedSuccess, '');
++    assert.equal(page.data.unexpectedSubmitting, false);
++  }
++});
+diff --git a/miniprogram/utils/prewarehouse-count.js b/miniprogram/utils/prewarehouse-count.js
+index 37dca47..d6b88f8 100644
+--- a/miniprogram/utils/prewarehouse-count.js
++++ b/miniprogram/utils/prewarehouse-count.js
+@@ -31,0 +32,18 @@ const TARGET_KIND_LABELS = {
++const UNEXPECTED_KIND_OPTIONS = [
++  { value: 'PALLET', label: '托盘' },
++  { value: 'DRAWING', label: '图号' },
++  { value: 'MANUAL', label: '无图号/无托盘物资' },
++];
++const UNEXPECTED_FIELD_LIMITS = {
++  ship_no: 255,
++  pallet_no: 128,
++  drawing_no: 255,
++  item_name: 500,
++  material_spec: 500,
++  actual_storage_location: 255,
++};
++const UNEXPECTED_CONFLICT_MESSAGES = {
++  USE_NORMAL_REGISTRATION: '该桶在当前送货单已有预期，请走正常候选登记，不能从计划外入口登记',
++  UNEXPECTED_RECEIPT_ALREADY_EXISTS: '该计划外桶已经登记实收，不能覆盖',
++  CLOSED: '该送货单已标记清点完毕，只能查看不能继续登记',
++};
+@@ -136,0 +155,4 @@ function buildRegistrationPath(sessionId) {
++function buildUnexpectedReceiptsPath(sessionId) {
++  return `${buildSessionPath(sessionId)}/unexpected-receipts`;
++}
++
+@@ -244,0 +267,23 @@ function decorateRegistration(registration) {
++function decorateUnexpectedReceipt(receipt) {
++  const raw = receipt || {};
++  const kind = text(raw.target_kind);
++  let objectText = '—';
++  if (kind === 'PALLET') objectText = `托盘 ${text(raw.pallet_no) || '—'}`;
++  else if (kind === 'DRAWING') objectText = `无托盘图号 ${text(raw.drawing_no) || '—'}`;
++  else if (kind === 'MANUAL') objectText = `物资 ${text(raw.item_name) || '—'}`;
++  return {
++    ...raw,
++    receipt_id: text(raw.receipt_id),
++    event_id: text(raw.event_id),
++    target_kind: kind,
++    target_kind_label: TARGET_KIND_LABELS[kind] || kind || '—',
++    object_text: objectText,
++    ship_no_text: text(raw.ship_no) || '—',
++    material_spec_text: text(raw.material_spec) || '未填规格',
++    actual_quantity_text: formatQuantity(raw.actual_quantity),
++    actual_storage_location_text: text(raw.actual_storage_location) || '—',
++    recorded_by_text: text(raw.recorded_by) || '—',
++    recorded_at_text: formatBeijing(raw.recorded_at) || '—',
++  };
++}
++
+@@ -340,0 +386,3 @@ function decorateSessionPayload(payload) {
++  const unexpectedReceipts = (
++    Array.isArray(source.unexpected_receipts) ? source.unexpected_receipts : []
++  ).map(decorateUnexpectedReceipt);
+@@ -345,0 +394 @@ function decorateSessionPayload(payload) {
++    unexpectedReceipts,
+@@ -617,0 +667,106 @@ function buildRegistrationPayload(scope, form) {
++function unexpectedFieldError(value, field, required = true) {
++  const raw = text(value);
++  const label = {
++    ship_no: '船号',
++    pallet_no: '托盘号',
++    drawing_no: '图号',
++    item_name: '品名',
++    material_spec: '规格',
++    actual_storage_location: '实际库位',
++  }[field];
++  if (required && !raw) return `请填写${label}`;
++  if (!raw) return '';
++  if (raw.includes('\u0000')) return `${label}不能包含空字符`;
++  const max = UNEXPECTED_FIELD_LIMITS[field];
++  if (max && Array.from(raw).length > max) return `${label}最多 ${max} 个字符`;
++  if ((field === 'pallet_no' || field === 'drawing_no' || field === 'item_name')
++    && !validLookupValue(raw)) {
++    return `${label}不能是 / 或 ／`;
++  }
++  return '';
++}
++
++function validateUnexpectedReceiptForm(form) {
++  const input = form || {};
++  const errors = [];
++  const kind = text(input.target_kind);
++  if (!TARGET_KINDS.includes(kind)) {
++    errors.push({ field: 'target_kind', message: '请选择有效的计划外到货类型' });
++  }
++  const pushError = (field, message) => {
++    if (message) errors.push({ field, message });
++  };
++  pushError('ship_no', unexpectedFieldError(input.ship_no, 'ship_no'));
++
++  let keyField = '';
++  if (kind === 'PALLET') keyField = 'pallet_no';
++  else if (kind === 'DRAWING') keyField = 'drawing_no';
++  else if (kind === 'MANUAL') keyField = 'item_name';
++  if (keyField) pushError(keyField, unexpectedFieldError(input[keyField], keyField));
++
++  if (text(input.material_spec) || input.material_spec !== undefined) {
++    pushError(
++      'material_spec',
++      unexpectedFieldError(input.material_spec, 'material_spec', false),
++    );
++  }
++
++  const rawQuantity = quantityText(input.actual_quantity);
++  if (!rawQuantity) {
++    pushError('actual_quantity', '请填写实收数量');
++  } else if (!isValidActualQuantity(rawQuantity) || quantityToUnits(rawQuantity) === '0') {
++    pushError(
++      'actual_quantity',
++      `实收数量须大于 0，最多 4 位小数，且不超过 ${QUANTITY_MAX_TEXT}`,
++    );
++  }
++  pushError(
++    'actual_storage_location',
++    unexpectedFieldError(input.actual_storage_location, 'actual_storage_location'),
++  );
++
++  const rawPhotoIds = input.label_photo_ids;
++  if (rawPhotoIds !== undefined && rawPhotoIds !== null && !Array.isArray(rawPhotoIds)) {
++    pushError('label_photo_ids', '照片信息格式不正确');
++  } else {
++    const photoIds = Array.isArray(rawPhotoIds) ? rawPhotoIds : [];
++    const seen = new Set();
++    let formatInvalid = false;
++    let duplicate = false;
++    for (const rawPhotoId of photoIds) {
++      if (typeof rawPhotoId !== 'string' || !rawPhotoId.trim()) {
++        formatInvalid = true;
++        break;
++      }
++      const photoId = rawPhotoId.trim();
++      if (seen.has(photoId)) duplicate = true;
++      seen.add(photoId);
++    }
++    if (formatInvalid) pushError('label_photo_ids', '照片信息格式不正确');
++    else if (duplicate) pushError('label_photo_ids', '同一张照片不能重复提交');
++  }
++  return { ok: errors.length === 0, errors };
++}
++
++function buildUnexpectedReceiptPayload(form) {
++  const input = form || {};
++  const kind = text(input.target_kind);
++  const payload = {
++    target_kind: kind,
++    ship_no: text(input.ship_no),
++  };
++  if (kind === 'PALLET') payload.pallet_no = text(input.pallet_no);
++  else if (kind === 'DRAWING') payload.drawing_no = text(input.drawing_no);
++  else if (kind === 'MANUAL') payload.item_name = text(input.item_name);
++  const materialSpec = text(input.material_spec);
++  if (materialSpec) payload.material_spec = materialSpec;
++  payload.actual_quantity = normalizeQuantity(input.actual_quantity);
++  payload.actual_storage_location = text(input.actual_storage_location);
++  payload.label_photo_ids = Array.from(new Set(
++    (Array.isArray(input.label_photo_ids) ? input.label_photo_ids : [])
++      .map(text)
++      .filter(Boolean),
++  ));
++  return payload;
++}
++
+@@ -928,0 +1084,90 @@ function describeCountError(error, fallback = '操作失败，请稍后重试')
++function shouldRefreshUnexpectedSession(error) {
++  const status = errorStatus(error);
++  const code = errorCode(error);
++  return status === 409
++    || status === 422
++    || status === 404
++    || code === 'prewarehouse_inbound_exception_conflict'
++    || code === 'prewarehouse_inbound_exception_invalid'
++    || code === 'prewarehouse_drawing_count_session_not_found'
++    || code === 'prewarehouse_drawing_count_session_closed';
++}
++
++function unexpectedFieldFromError(error) {
++  const data = error?.response?.data || {};
++  const code = text(data.error) || text(error?.code);
++  if (errorStatus(error) !== 422 && code !== 'prewarehouse_inbound_exception_invalid') {
++    return '';
++  }
++  const raw = text(data.field);
++  if (raw.startsWith('label_photo_ids')) return 'label_photo_ids';
++  return [
++    'target_kind',
++    'ship_no',
++    'pallet_no',
++    'drawing_no',
++    'item_name',
++    'material_spec',
++    'actual_quantity',
++    'actual_storage_location',
++  ].includes(raw) ? raw : '';
++}
++
++function describeUnexpectedReceiptError(
++  error,
++  fallback = '计划外到货登记失败，请稍后重试',
++) {
++  const data = error?.response?.data || {};
++  const code = text(data.error) || text(error?.code);
++  const status = errorStatus(error);
++  const reason = text(data.reason);
++  const serverMessage = text(data.message);
++  const diagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
++  const diagnosticMessages = Array.from(new Set(
++    diagnostics.map((item) => text(item?.message)).filter(Boolean),
++  )).slice(0, 3);
++  const withDiagnostics = (message) => {
++    const extras = diagnosticMessages.filter((item) => !message.includes(item));
++    return extras.length ? `${message}：${extras.join('；')}` : message;
++  };
++
++  if (reason && UNEXPECTED_CONFLICT_MESSAGES[reason]) {
++    const mapped = UNEXPECTED_CONFLICT_MESSAGES[reason];
++    return serverMessage && serverMessage !== mapped
++      ? `${mapped}（${serverMessage}）`
++      : mapped;
++  }
++  if (diagnosticMessages.length) {
++    return withDiagnostics(serverMessage || '计划外到货信息未通过校验，请核对后重试');
++  }
++  if (code === 'prewarehouse_drawing_count_session_closed') {
++    return serverMessage || '该送货单已标记清点完毕，只能查看不能继续登记';
++  }
++  if (code === 'prewarehouse_drawing_count_session_not_found') {
++    return '清点会话不存在，请返回清单刷新后重试';
++  }
++  if (code === 'prewarehouse_inbound_exception_invalid' || status === 422) {
++    return serverMessage || '计划外到货信息未通过校验，请核对后重试';
++  }
++  if (code === 'prewarehouse_inbound_exception_conflict') {
++    return serverMessage || '本单状态已变化，请核对计划外记录后重试';
++  }
++  if (code === 'role_forbidden' || status === 403) {
++    return '当前账号没有该仓库的入库登记权限';
++  }
++  if (code === 'file_too_large' || status === 413) {
++    return '照片过大，请重新拍摄后上传';
++  }
++  if (code === 'unsupported_file_type' || status === 415) {
++    return '照片格式不受支持，请重新拍摄后上传';
++  }
++  if (status === 404) return '记录不存在，请返回清单刷新后重试';
++  if (status === 409) return serverMessage || '会话状态已变化，请重新加载后重试';
++  if (error?.networkError || status === 0) {
++    return '网络连接失败，请检查网络后重试';
++  }
++  if (status >= 500) return '服务暂时不可用，请稍后重试';
++  if (status === 400) return '请求内容不正确，请刷新后重试';
++  return serverMessage || fallback;
++}
++
+@@ -932,0 +1178 @@ module.exports = {
++  UNEXPECTED_KIND_OPTIONS,
+@@ -938,0 +1185,2 @@ module.exports = {
++  buildUnexpectedReceiptPayload,
++  buildUnexpectedReceiptsPath,
+@@ -949,0 +1198 @@ module.exports = {
++  decorateUnexpectedReceipt,
+@@ -950,0 +1200 @@ module.exports = {
++  describeUnexpectedReceiptError,
+@@ -965,0 +1216,2 @@ module.exports = {
++  shouldRefreshUnexpectedSession,
++  unexpectedFieldFromError,
+@@ -967,0 +1220 @@ module.exports = {
++  validateUnexpectedReceiptForm,
