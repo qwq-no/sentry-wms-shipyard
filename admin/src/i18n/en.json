@@ -3650,7 +3650,7 @@
     "home": {
       "title": "Pre-warehouse Home",
       "warehouseLabel": "Current warehouse",
-      "subtitle": "A read-only overview of stock, inbound to-dos, exceptions and outbound to-dos for the current warehouse.",
+      "subtitle": "A read-only overview of stock, inbound to-dos, exceptions, outbound to-dos and Daily Needs progress for the current warehouse.",
       "lastUpdated": "Last updated",
       "refresh": "Refresh",
       "loading": "Loading…",
@@ -3699,6 +3699,30 @@
         "open": "View pre-warehouse outbound",
         "empty": "There are no outbound to-dos."
       },
+      "dailyNeeds": {
+        "title": "Daily Needs to-dos",
+        "open": "View Daily Needs",
+        "total": "Daily Needs total: {{total}}",
+        "applicationTitle": "Applications",
+        "application": {
+          "DRAFT": "Draft",
+          "PENDING": "Pending approval",
+          "APPROVED": "Approved",
+          "REJECTED": "Rejected"
+        },
+        "progressTitle": "Approved delivery progress",
+        "progress": {
+          "UNLINKED": "Awaiting outbound link",
+          "PENDING": "Outbound pending confirmation",
+          "PARTIAL": "Partially confirmed — continue",
+          "COMPLETED_NOT_LOADED": "Awaiting loading",
+          "COMPLETED_LOADED": "Awaiting dispatch",
+          "COMPLETED_SHIPPED": "Awaiting handover",
+          "COMPLETED_HANDED_OVER": "Awaiting sign-off",
+          "COMPLETED_SIGNED": "Signed"
+        },
+        "empty": "This warehouse has no daily needs."
+      },
       "quick": {
         "title": "Quick links",
         "arrivals": "Arrivals",
@@ -3710,7 +3734,7 @@
       },
       "future": {
         "title": "Coming later",
-        "description": "Daily-needs to-do counts and recent activity are not connected yet. They will appear here once the backend supports them."
+        "description": "Daily-needs requests and delivery progress are now connected. Recent activity and stuck-item alerts are coming later."
       }
     },
     "dailyNeeds": {

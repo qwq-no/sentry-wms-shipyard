@@ -6,9 +6,12 @@ import { useWarehouse } from '../warehouse.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { formatQuantity } from '../utils/shipyardDisplay.js';
 import {
+  HOME_DAILY_NEED_APPLICATION_STATUSES,
+  HOME_DAILY_NEED_PROGRESS_STATUSES,
   HOME_EXCEPTION_LOADERS,
   HOME_EXCEPTION_TYPES,
   HOME_OUTBOUND_LOGISTICS_STATUSES,
+  loadDailyNeedsSummary,
   loadInboundWaiting,
   loadOutboundSummary,
   loadStockSummary,
@@ -279,6 +282,12 @@ export default function ShipyardPrewarehouseHome() {
     refreshTick,
     load: loadOutboundSummary,
   });
+  const dailyNeeds = useHomeResource({
+    enabled: requestsEnabled && canOutbound,
+    warehouseId,
+    refreshTick,
+    load: loadDailyNeedsSummary,
+  });
 
   const exceptionStates = {
     NOT_ARRIVED: exceptionNotArrived,
@@ -294,6 +303,7 @@ export default function ShipyardPrewarehouseHome() {
     exceptionOver,
     exceptionUnexpected,
     outbound,
+    dailyNeeds,
   ];
   const lastUpdatedAt = resources.reduce(
     (latest, resource) => Math.max(latest, resource.updatedAt || 0),
@@ -560,6 +570,84 @@ export default function ShipyardPrewarehouseHome() {
                     {outboundAllZero && (
                       <p className="prewarehouse-home-empty-note">
                         {t('shipyardPrewarehouse.home.outbound.empty')}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <LoadingNotice t={t} />
+                )}
+              </section>
+            )}
+
+            {canOutbound && (
+              <section
+                className="prewarehouse-home-panel prewarehouse-home-daily-needs"
+                aria-labelledby="prewarehouse-home-daily-needs-title"
+                data-testid="home-daily-needs-section"
+              >
+                <PanelHeader
+                  titleId="prewarehouse-home-daily-needs-title"
+                  title={t('shipyardPrewarehouse.home.dailyNeeds.title')}
+                  linkTo={dailyNeeds.data ? DAILY_NEEDS_PATH : null}
+                  linkLabel={t('shipyardPrewarehouse.home.dailyNeeds.open')}
+                />
+                {dailyNeeds.status === 'error' ? (
+                  <ModuleError t={t} onRetry={dailyNeeds.retry} />
+                ) : dailyNeeds.data ? (
+                  <>
+                    <p
+                      className="prewarehouse-home-daily-total"
+                      data-testid="home-daily-needs-total"
+                    >
+                      {t('shipyardPrewarehouse.home.dailyNeeds.total', {
+                        total: dailyNeeds.data.total,
+                      })}
+                    </p>
+                    <h3
+                      className="prewarehouse-home-daily-group-title"
+                      id="prewarehouse-home-daily-application-title"
+                    >
+                      {t('shipyardPrewarehouse.home.dailyNeeds.applicationTitle')}
+                    </h3>
+                    <div
+                      className="prewarehouse-home-metrics prewarehouse-home-metrics-daily-application"
+                      role="group"
+                      aria-labelledby="prewarehouse-home-daily-application-title"
+                    >
+                      {HOME_DAILY_NEED_APPLICATION_STATUSES.map((status) => (
+                        <MetricLink
+                          key={status}
+                          to={DAILY_NEEDS_PATH}
+                          label={t(`shipyardPrewarehouse.home.dailyNeeds.application.${status}`)}
+                          value={dailyNeeds.data.applicationStatus[status]}
+                          testId={`home-daily-application-${status}`}
+                        />
+                      ))}
+                    </div>
+                    <h3
+                      className="prewarehouse-home-daily-group-title"
+                      id="prewarehouse-home-daily-progress-title"
+                    >
+                      {t('shipyardPrewarehouse.home.dailyNeeds.progressTitle')}
+                    </h3>
+                    <div
+                      className="prewarehouse-home-metrics prewarehouse-home-metrics-daily-progress"
+                      role="group"
+                      aria-labelledby="prewarehouse-home-daily-progress-title"
+                    >
+                      {HOME_DAILY_NEED_PROGRESS_STATUSES.map((status) => (
+                        <MetricLink
+                          key={status}
+                          to={DAILY_NEEDS_PATH}
+                          label={t(`shipyardPrewarehouse.home.dailyNeeds.progress.${status}`)}
+                          value={dailyNeeds.data.approvedOutboundProgress[status]}
+                          testId={`home-daily-progress-${status}`}
+                        />
+                      ))}
+                    </div>
+                    {dailyNeeds.data.total === 0 && (
+                      <p className="prewarehouse-home-empty-note">
+                        {t('shipyardPrewarehouse.home.dailyNeeds.empty')}
                       </p>
                     )}
                   </>

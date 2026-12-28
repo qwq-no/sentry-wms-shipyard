@@ -4918,6 +4918,25 @@ a {
   grid-column: span 7;
 }
 
+.prewarehouse-home-daily-needs {
+  grid-column: 1 / -1;
+}
+
+.prewarehouse-home-daily-total {
+  margin: -2px 0 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.prewarehouse-home-daily-group-title {
+  margin: 14px 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .prewarehouse-home-panel-head {
   display: flex;
   align-items: flex-start;
@@ -4971,6 +4990,20 @@ a {
 
 .prewarehouse-home-metrics-outbound {
   grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+}
+
+.prewarehouse-home-metrics-daily-application,
+.prewarehouse-home-metrics-daily-progress {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.prewarehouse-home-daily-needs .prewarehouse-home-metric {
+  gap: 5px;
+  padding: 10px 12px;
+}
+
+.prewarehouse-home-daily-needs .prewarehouse-home-metric-value {
+  font-size: 22px;
 }
 
 .prewarehouse-home-metric {
@@ -5192,11 +5225,17 @@ a.prewarehouse-home-metric:hover {
   .prewarehouse-home-stock,
   .prewarehouse-home-waiting,
   .prewarehouse-home-exceptions,
-  .prewarehouse-home-outbound {
+  .prewarehouse-home-outbound,
+  .prewarehouse-home-daily-needs {
     grid-column: 1 / -1;
   }
 
   .prewarehouse-home-metrics-stock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .prewarehouse-home-metrics-daily-application,
+  .prewarehouse-home-metrics-daily-progress {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

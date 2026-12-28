@@ -44,6 +44,7 @@ import i18n, { changeLocale } from '../i18n/index.js';
 import { api } from '../api.js';
 import { canAccessPath, getLandingPath, visibleNavGroups } from '../navigation.js';
 import ShipyardPrewarehouseHome from '../pages/ShipyardPrewarehouseHome.jsx';
+import { loadDailyNeedsSummary } from '../utils/shipyardHome.js';
 
 const HOME = '/shipyard-prewarehouse/home';
 const PREWAREHOUSE = '/shipyard/prewarehouse';
@@ -51,9 +52,37 @@ const STOCK_PATH = `${PREWAREHOUSE}/in-stock-objects`;
 const NOTES_PATH = `${PREWAREHOUSE}/drawing-counting/delivery-notes`;
 const EXCEPTIONS_PATH = `${PREWAREHOUSE}/inbound-exceptions`;
 const OUTBOUND_PATH = `${PREWAREHOUSE}/outbound-orders`;
+const DAILY_SUMMARY_PATH = `${PREWAREHOUSE}/daily-needs/summary`;
 
 const EXCEPTION_TYPES = ['NOT_ARRIVED', 'SHORT', 'OVER', 'UNEXPECTED'];
 const LOGISTICS_STATUSES = ['NOT_LOADED', 'LOADED', 'SHIPPED', 'HANDED_OVER', 'SIGNED'];
+const DAILY_APPLICATION_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'];
+const DAILY_PROGRESS_STATUSES = [
+  'UNLINKED',
+  'PENDING',
+  'PARTIAL',
+  'COMPLETED_NOT_LOADED',
+  'COMPLETED_LOADED',
+  'COMPLETED_SHIPPED',
+  'COMPLETED_HANDED_OVER',
+  'COMPLETED_SIGNED',
+];
+const DEFAULT_DAILY_APPLICATION = {
+  DRAFT: 11,
+  PENDING: 7,
+  APPROVED: 36,
+  REJECTED: 5,
+};
+const DEFAULT_DAILY_PROGRESS = {
+  UNLINKED: 1,
+  PENDING: 2,
+  PARTIAL: 3,
+  COMPLETED_NOT_LOADED: 4,
+  COMPLETED_LOADED: 5,
+  COMPLETED_SHIPPED: 6,
+  COMPLETED_HANDED_OVER: 7,
+  COMPLETED_SIGNED: 8,
+};
 const DEFAULT_EXCEPTIONS = {
   NOT_ARRIVED: 7,
   SHORT: 3,
@@ -111,6 +140,28 @@ function makeCompletedOrders() {
   return orders;
 }
 
+function makeDailySummary(warehouseId = 1, overrides = {}) {
+  return {
+    warehouse_id: warehouseId,
+    total: 59,
+    application_status: { ...DEFAULT_DAILY_APPLICATION },
+    approved_outbound_progress: { ...DEFAULT_DAILY_PROGRESS },
+    ...overrides,
+  };
+}
+
+function emptyDailySummary(warehouseId = 1) {
+  return makeDailySummary(warehouseId, {
+    total: 0,
+    application_status: Object.fromEntries(
+      DAILY_APPLICATION_STATUSES.map((status) => [status, 0]),
+    ),
+    approved_outbound_progress: Object.fromEntries(
+      DAILY_PROGRESS_STATUSES.map((status) => [status, 0]),
+    ),
+  });
+}
+
 function defaultConfig() {
   return {
     objects: makeStockObjects(),
@@ -119,6 +170,7 @@ function defaultConfig() {
     pendingTotal: 11,
     partialTotal: 6,
     completedOrders: makeCompletedOrders(),
+    dailySummary: null,
     failures: {},
     onCall: null,
   };
@@ -206,6 +258,13 @@ function buildResponse(ctx, config = ctx.config) {
       });
     }
   }
+  if (url.pathname === DAILY_SUMMARY_PATH) {
+    const warehouseId = Number(url.searchParams.get('warehouse_id'));
+    const summary = typeof config.dailySummary === 'function'
+      ? config.dailySummary(warehouseId)
+      : config.dailySummary ?? makeDailySummary(warehouseId);
+    return jsonResponse(summary);
+  }
   throw new Error(`Unexpected home API request: ${url.toString()}`);
 }
 
@@ -220,6 +279,7 @@ function installServer(overrides = {}) {
     else if (url.pathname === NOTES_PATH) key = 'notes';
     else if (url.pathname === EXCEPTIONS_PATH) key = `exception:${url.searchParams.get('type')}`;
     else if (url.pathname === OUTBOUND_PATH) key = 'outbound';
+    else if (url.pathname === DAILY_SUMMARY_PATH) key = 'dailySummary';
     const ctx = { path, url, options, key, config };
     calls.push(ctx);
 
@@ -269,9 +329,16 @@ async function waitForOutboundLoaded() {
   });
 }
 
+async function waitForDailySummaryLoaded() {
+  await waitFor(() => {
+    expect(screen.getByTestId('home-daily-needs-total')).toBeInTheDocument();
+  });
+}
+
 async function waitForAllLoaded() {
   await waitForInboundLoaded();
   await waitForOutboundLoaded();
+  await waitForDailySummaryLoaded();
 }
 
 beforeEach(() => {
@@ -377,7 +444,9 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     ]);
     expect(within(quick).getByRole('link', { name: '日需表' })).toHaveTextContent(/^日需表$/);
     const future = screen.getByTestId('home-future-note');
-    expect(future).toHaveTextContent('日需待办数与最近操作暂未接入');
+    expect(future).toHaveTextContent('日需申请与配送进度已接入');
+    expect(future).toHaveTextContent('最近操作与卡住提醒待后续接入');
+    expect(future).not.toHaveTextContent('日需待办数');
     expect(within(future).queryByRole('link')).toBeNull();
 
     const links = within(view.container).getAllByRole('link');
@@ -400,7 +469,9 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     await waitForInboundLoaded();
 
     expect(screen.queryByTestId('home-outbound-section')).toBeNull();
+    expect(screen.queryByTestId('home-daily-needs-section')).toBeNull();
     expect(callsFor(server.calls, 'outbound')).toHaveLength(0);
+    expect(callsFor(server.calls, 'dailySummary')).toHaveLength(0);
     expect(within(screen.getByTestId('home-stock-section')).getByTestId('home-stock-objects-value'))
       .toHaveTextContent('201');
     expect(within(screen.getByTestId('home-inbound-waiting-section'))
@@ -417,12 +488,17 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     const server = installServer();
     renderHome();
     await waitForOutboundLoaded();
+    await waitForDailySummaryLoaded();
 
     expect(screen.queryByTestId('home-stock-section')).toBeNull();
     expect(screen.queryByTestId('home-inbound-waiting-section')).toBeNull();
     expect(screen.queryByTestId('home-exceptions-section')).toBeNull();
     expect(server.calls.length).toBeGreaterThan(0);
-    expect(server.calls.every(({ key }) => key === 'outbound')).toBe(true);
+    expect(server.calls.every(({ key }) => (
+      key === 'outbound' || key === 'dailySummary'
+    ))).toBe(true);
+    expect(callsFor(server.calls, 'dailySummary')).toHaveLength(1);
+    expect(screen.getByTestId('home-daily-needs-section')).toBeInTheDocument();
     expect(screen.getByTestId('home-outbound-logistics-NOT_LOADED-value')).toHaveTextContent('31');
     expect(screen.getByRole('link', { name: '整单出库' }))
       .toHaveAttribute('href', '/shipyard-prewarehouse/outbound');
@@ -439,6 +515,7 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     expect(screen.getByTestId('home-no-access')).toHaveTextContent('没有前置仓首页权限');
     expect(screen.queryByTestId('home-refresh')).toBeNull();
     expect(screen.queryByTestId('home-stock-section')).toBeNull();
+    expect(screen.queryByTestId('home-daily-needs-section')).toBeNull();
     expect(api.get).not.toHaveBeenCalled();
     expect(api.post).not.toHaveBeenCalled();
   });
@@ -452,6 +529,7 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     expect(screen.getByTestId('home-no-warehouse')).toHaveTextContent('请先在顶部选择仓库');
     expect(screen.getByTestId('home-refresh')).toBeDisabled();
     expect(screen.queryByTestId('home-stock-section')).toBeNull();
+    expect(screen.queryByTestId('home-daily-needs-section')).toBeNull();
     expect(screen.queryByRole('link', { name: '到货' })).toBeNull();
     expect(api.get).not.toHaveBeenCalled();
   });
@@ -544,6 +622,7 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
     renderHome();
     await waitForAllLoaded();
     const beforeCalls = server.calls.length;
+    const beforeSummaryCalls = callsFor(server.calls, 'dailySummary').length;
     const beforeUpdated = screen.getByTestId('home-last-updated').textContent;
 
     server.config.objects = [];
@@ -554,24 +633,29 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
     server.config.pendingTotal = 0;
     server.config.partialTotal = 0;
     server.config.completedOrders = [];
+    server.config.dailySummary = (warehouseId) => emptyDailySummary(warehouseId);
     fireEvent.click(screen.getByTestId('home-refresh'));
 
     await waitFor(() => {
       expect(screen.getByTestId('home-stock-objects-value')).toHaveTextContent('0');
       expect(screen.getByTestId('home-inbound-pending-value')).toHaveTextContent('0');
       expect(screen.getByTestId('home-outbound-logistics-SIGNED-value')).toHaveTextContent('0');
+      expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 0');
       for (const type of EXCEPTION_TYPES) {
         expect(screen.getByTestId(`home-exception-${type}`)).toHaveTextContent('0');
         expect(screen.getByTestId(`home-exception-${type}`).tagName).toBe('A');
       }
     });
     expect(server.calls.length).toBeGreaterThan(beforeCalls);
+    expect(callsFor(server.calls, 'dailySummary').length).toBe(beforeSummaryCalls + 1);
     expect(screen.getByTestId('home-warehouse-name')).toHaveTextContent('甲仓');
     expect(screen.getByTestId('home-last-updated')).toHaveTextContent(/\d{2}:\d{2}:\d{2}/);
     expect(screen.getByTestId('home-last-updated').textContent).not.toBe('—');
     expect(screen.getByTestId('home-last-updated').textContent >= beforeUpdated).toBe(true);
     expect(screen.getByTestId('home-inbound-pending'))
       .toHaveTextContent('未开始 0 · 登记中 0');
+    expect(screen.getByTestId('home-daily-needs-section'))
+      .toHaveTextContent('当前仓库暂无日需');
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -588,6 +672,13 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
       pendingTotal: 999,
       partialTotal: 999,
       completedOrders: [{ logistics_status: 'SIGNED' }],
+      dailySummary: makeDailySummary(1, {
+        total: 999,
+        application_status: { DRAFT: 900, PENDING: 90, APPROVED: 8, REJECTED: 1 },
+        approved_outbound_progress: Object.fromEntries(
+          DAILY_PROGRESS_STATUSES.map((status, index) => [status, index === 0 ? 8 : 0]),
+        ),
+      }),
     };
     const server = installServer({
       onCall(ctx) {
@@ -600,6 +691,14 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
     });
     const view = renderHome();
     await waitFor(() => expect(oldWarehouseCalls.length).toBeGreaterThanOrEqual(9));
+    const oldSummary = oldWarehouseCalls.find(({ ctx }) => ctx.key === 'dailySummary');
+    expect(oldSummary).toBeDefined();
+    await act(async () => {
+      oldSummary.resolve(buildResponse(oldSummary.ctx, staleConfig));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await waitForDailySummaryLoaded();
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 999');
 
     runtime.warehouseId = 2;
     runtime.warehouse = { warehouse_id: 2, warehouse_name: '乙仓' };
@@ -608,6 +707,9 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
       { warehouse_id: 2, warehouse_name: '乙仓' },
     ];
     view.rerender(homeTree());
+    expect(screen.queryByTestId('home-daily-needs-total')).toBeNull();
+    expect(within(screen.getByTestId('home-daily-needs-section'))
+      .getByText('正在加载…')).toBeInTheDocument();
     await waitForAllLoaded();
     expect(screen.getByTestId('home-warehouse-name')).toHaveTextContent('乙仓');
     expect(screen.getByTestId('home-stock-objects-value')).toHaveTextContent('201');
@@ -630,6 +732,9 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
     expect(screen.getByTestId('home-exception-OVER')).toHaveTextContent('4');
     expect(screen.getByTestId('home-outbound-PENDING-value')).toHaveTextContent('11');
     expect(screen.getByTestId('home-outbound-logistics-SIGNED-value')).toHaveTextContent('101');
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 59');
+    expect(screen.getByTestId('home-daily-needs-section')).not.toHaveTextContent('999');
+    expect(within(screen.getByTestId('home-daily-needs-section')).queryByRole('alert')).toBeNull();
   });
 
   it('组件卸载时 abort 未完成请求，迟到响应不会产生更新或异常', async () => {
@@ -647,6 +752,9 @@ describe('F192 前置仓首页：失败隔离、刷新与竞态', () => {
     await waitFor(() => expect(pendingCalls.length).toBeGreaterThanOrEqual(9));
     view.unmount();
     expect(pendingCalls.every(({ ctx }) => ctx.options.signal.aborted)).toBe(true);
+    const summaryPending = pendingCalls.filter(({ ctx }) => ctx.key === 'dailySummary');
+    expect(summaryPending).toHaveLength(1);
+    expect(summaryPending[0].ctx.options.signal.aborted).toBe(true);
 
     await act(async () => {
       for (const pending of pendingCalls) {
@@ -668,6 +776,7 @@ describe('F192 前置仓首页：空态与中英文', () => {
       pendingTotal: 0,
       partialTotal: 0,
       completedOrders: [],
+      dailySummary: (warehouseId) => emptyDailySummary(warehouseId),
     });
     renderHome();
     await waitForAllLoaded();
@@ -691,6 +800,15 @@ describe('F192 前置仓首页：空态与中英文', () => {
       expect(screen.getByTestId(`home-outbound-${id}-value`)).toHaveTextContent('0');
     }
     expect(screen.getByTestId('home-outbound-section')).toHaveTextContent('当前没有出库待办');
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 0');
+    for (const status of DAILY_APPLICATION_STATUSES) {
+      expect(screen.getByTestId(`home-daily-application-${status}-value`)).toHaveTextContent('0');
+    }
+    for (const status of DAILY_PROGRESS_STATUSES) {
+      expect(screen.getByTestId(`home-daily-progress-${status}-value`)).toHaveTextContent('0');
+    }
+    expect(screen.getByTestId('home-daily-needs-section'))
+      .toHaveTextContent('当前仓库暂无日需');
     expect(screen.queryByText('正在加载…')).toBeNull();
     expect(screen.getByTestId('home-last-updated')).not.toHaveTextContent('—');
     expect(api.post).not.toHaveBeenCalled();
@@ -727,7 +845,22 @@ describe('F192 前置仓首页：空态与中英文', () => {
     expect(screen.getByRole('link', { name: 'In-stock / Locations' }))
       .toHaveAttribute('href', '/shipyard-prewarehouse/locations');
     expect(screen.getByTestId('home-future-note'))
-      .toHaveTextContent('Daily-needs to-do counts and recent activity are not connected yet');
+      .toHaveTextContent('Daily-needs requests and delivery progress are now connected');
+    expect(screen.getByTestId('home-future-note')).not.toHaveTextContent('not connected yet');
+    expect(screen.getByRole('heading', { name: 'Daily Needs to-dos' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('Daily Needs total: 59');
+    expect(screen.getByRole('heading', { name: 'Applications' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Approved delivery progress' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-daily-application-PENDING'))
+      .toHaveTextContent('Pending approval');
+    expect(screen.getByTestId('home-daily-application-PENDING-value')).toHaveTextContent('7');
+    expect(screen.getByTestId('home-daily-progress-PENDING'))
+      .toHaveTextContent('Outbound pending confirmation');
+    expect(screen.getByTestId('home-daily-progress-PENDING-value')).toHaveTextContent('2');
+    expect(screen.getByTestId('home-daily-progress-COMPLETED_SIGNED'))
+      .toHaveTextContent('Signed');
+    expect(screen.getByRole('link', { name: 'View Daily Needs' }))
+      .toHaveAttribute('href', '/shipyard-prewarehouse/daily-needs');
     expect(screen.getByTestId('home-refresh')).toHaveTextContent('Refresh');
     expect(screen.queryByText('库存概览')).toBeNull();
   });
@@ -745,5 +878,221 @@ describe('F192 前置仓首页：空态与中英文', () => {
     expect(outbound).not.toHaveTextContent('SHOULD-NOT-BE-DISPLAYED');
     expect(within(outbound).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByTestId('home-stock-objects-value')).toHaveTextContent('201');
+  });
+});
+
+describe('F205 首页日需待办/进度汇总', () => {
+  it('成功只请求一次 summary（no-store、signal、仅 warehouse_id），四态与八桶逐项显示原值', async () => {
+    const server = installServer();
+    renderHome();
+    await waitForAllLoaded();
+
+    const summaryCalls = callsFor(server.calls, 'dailySummary');
+    expect(summaryCalls).toHaveLength(1);
+    expect(summaryCalls[0].url.pathname).toBe(DAILY_SUMMARY_PATH);
+    expect([...summaryCalls[0].url.searchParams.keys()]).toEqual(['warehouse_id']);
+    expect(summaryCalls[0].url.searchParams.get('warehouse_id')).toBe('1');
+    expect(summaryCalls[0].options.cache).toBe('no-store');
+    expect(summaryCalls[0].options.signal).toBeInstanceOf(AbortSignal);
+
+    const section = screen.getByTestId('home-daily-needs-section');
+    expect(screen.getByRole('heading', { name: '日需待办' })).toBeInTheDocument();
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 59');
+    expect(within(section).getByRole('heading', { name: '申请' })).toBeInTheDocument();
+    expect(within(section).getByRole('heading', { name: '已批准配送进度' })).toBeInTheDocument();
+    for (const [status, value] of Object.entries(DEFAULT_DAILY_APPLICATION)) {
+      expect(screen.getByTestId(`home-daily-application-${status}-value`))
+        .toHaveTextContent(String(value));
+    }
+    for (const [status, value] of Object.entries(DEFAULT_DAILY_PROGRESS)) {
+      expect(screen.getByTestId(`home-daily-progress-${status}-value`))
+        .toHaveTextContent(String(value));
+    }
+
+    const applicationPending = screen.getByTestId('home-daily-application-PENDING');
+    const progressPending = screen.getByTestId('home-daily-progress-PENDING');
+    expect(applicationPending).toHaveTextContent('待审批');
+    expect(applicationPending).not.toHaveTextContent('出库待确认');
+    expect(progressPending).toHaveTextContent('出库待确认');
+    expect(progressPending).not.toHaveTextContent('待审批');
+    expect(applicationPending).not.toHaveTextContent('出库待确认');
+    expect(section).not.toHaveTextContent('待办总数');
+
+    const links = within(section).getAllByRole('link');
+    expect(links).toHaveLength(13);
+    expect(links.every((link) => link.getAttribute('href') === '/shipyard-prewarehouse/daily-needs'))
+      .toBe(true);
+    expect(links.every((link) => !link.getAttribute('href').includes('?'))).toBe(true);
+    expect(section.querySelectorAll('h3')).toHaveLength(2);
+  });
+
+  it('VIEWER 仅有 shipyard-outbound：读取 summary 与出库，不请求库存/清点/异常', async () => {
+    runtime.user = { role: 'VIEWER', allowed_pages: ['shipyard-outbound'] };
+    const server = installServer();
+    renderHome();
+    await waitForOutboundLoaded();
+    await waitForDailySummaryLoaded();
+
+    expect(callsFor(server.calls, 'dailySummary')).toHaveLength(1);
+    expect(server.calls.every(({ key }) => (
+      key === 'outbound' || key === 'dailySummary'
+    ))).toBe(true);
+    expect(screen.queryByTestId('home-stock-section')).toBeNull();
+    expect(screen.queryByTestId('home-inbound-waiting-section')).toBeNull();
+    expect(screen.queryByTestId('home-exceptions-section')).toBeNull();
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 59');
+    expect(screen.queryByRole('link', { name: '到货' })).toBeNull();
+  });
+
+  it('summary 独立失败只在本区显示—与重试：其他区块保留，重试只重取 summary', async () => {
+    const server = installServer({ failures: { dailySummary: 1 } });
+    renderHome();
+    const section = await screen.findByTestId('home-daily-needs-section');
+    await waitFor(() => {
+      expect(within(section).getByRole('alert')).toHaveTextContent('—');
+    });
+    await waitForOutboundLoaded();
+
+    expect(screen.getByTestId('home-stock-objects-value')).toHaveTextContent('201');
+    expect(screen.getByTestId('home-outbound-logistics-SIGNED-value')).toHaveTextContent('101');
+    expect(within(section).queryByTestId('home-daily-needs-total')).toBeNull();
+    for (const status of DAILY_APPLICATION_STATUSES) {
+      expect(within(section).queryByTestId(`home-daily-application-${status}`)).toBeNull();
+    }
+    for (const status of DAILY_PROGRESS_STATUSES) {
+      expect(within(section).queryByTestId(`home-daily-progress-${status}`)).toBeNull();
+    }
+    expect(section).not.toHaveTextContent('SHOULD-NOT-BE-DISPLAYED');
+    const before = {
+      stock: callsFor(server.calls, 'stock').length,
+      notes: callsFor(server.calls, 'notes').length,
+      outbound: callsFor(server.calls, 'outbound').length,
+      summary: callsFor(server.calls, 'dailySummary').length,
+    };
+
+    fireEvent.click(within(section).getByRole('button', { name: '重试' }));
+    await waitForDailySummaryLoaded();
+    expect(screen.getByTestId('home-daily-needs-total')).toHaveTextContent('日需总数 59');
+    expect(within(section).queryByRole('alert')).toBeNull();
+    expect(callsFor(server.calls, 'dailySummary')).toHaveLength(before.summary + 1);
+    expect(callsFor(server.calls, 'stock')).toHaveLength(before.stock);
+    expect(callsFor(server.calls, 'notes')).toHaveLength(before.notes);
+    expect(callsFor(server.calls, 'outbound')).toHaveLength(before.outbound);
+  });
+
+  it.each([
+    ['错仓', makeDailySummary(2)],
+    ['畸形空响应', () => null],
+    ['畸形缺申请桶', makeDailySummary(1, { application_status: null })],
+    ['畸形缺进度桶', (() => {
+      const summary = makeDailySummary(1);
+      delete summary.approved_outbound_progress.COMPLETED_SIGNED;
+      return summary;
+    })()],
+    ['四态之和不等于 total', makeDailySummary(1, { total: 60 })],
+    ['八桶之和不等于已批准数', makeDailySummary(1, {
+      approved_outbound_progress: { ...DEFAULT_DAILY_PROGRESS, COMPLETED_SIGNED: 9 },
+    })],
+  ])('summary %s：本区错误且不显示任何数字或假0，其他区块保留', async (_, summary) => {
+    installServer({ dailySummary: summary });
+    renderHome();
+    const section = await screen.findByTestId('home-daily-needs-section');
+    await waitFor(() => {
+      expect(within(section).getByRole('alert')).toHaveTextContent('—');
+    });
+    await waitForOutboundLoaded();
+
+    expect(within(section).queryByTestId('home-daily-needs-total')).toBeNull();
+    for (const status of DAILY_APPLICATION_STATUSES) {
+      expect(within(section).queryByTestId(`home-daily-application-${status}`)).toBeNull();
+    }
+    for (const status of DAILY_PROGRESS_STATUSES) {
+      expect(within(section).queryByTestId(`home-daily-progress-${status}`)).toBeNull();
+    }
+    expect(section).not.toHaveTextContent('0');
+    expect(screen.getByTestId('home-stock-objects-value')).toHaveTextContent('201');
+    expect(screen.getByTestId('home-outbound-PENDING-value')).toHaveTextContent('11');
+  });
+});
+
+describe('F205 loadDailyNeedsSummary 请求与字段校验', () => {
+  it('只请求一次 summary，带 no-store 与调用方 signal，并返回固定的四态/八桶结构', async () => {
+    const payload = makeDailySummary(1);
+    const controller = new AbortController();
+    api.get.mockResolvedValueOnce(jsonResponse(payload));
+
+    const result = await loadDailyNeedsSummary({
+      warehouseId: 1,
+      signal: controller.signal,
+    });
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledWith(
+      `${DAILY_SUMMARY_PATH}?warehouse_id=1`,
+      { signal: controller.signal, cache: 'no-store' },
+    );
+    expect(result).toEqual({
+      warehouseId: 1,
+      total: 59,
+      applicationStatus: { ...DEFAULT_DAILY_APPLICATION },
+      approvedOutboundProgress: { ...DEFAULT_DAILY_PROGRESS },
+    });
+  });
+
+  it('响应非 2xx 时按加载失败处理', async () => {
+    api.get.mockResolvedValueOnce(jsonResponse({ error: 'SHOULD-NOT-BE-DISPLAYED' }, false, 500));
+    await expect(loadDailyNeedsSummary({
+      warehouseId: 1,
+      signal: new AbortController().signal,
+    })).rejects.toThrow('The daily-needs summary request failed.');
+  });
+
+  it('已取消的 signal 不发出请求，请求中途取消也会拒绝', async () => {
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(loadDailyNeedsSummary({
+      warehouseId: 1,
+      signal: cancelled.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(api.get).not.toHaveBeenCalled();
+
+    const controller = new AbortController();
+    api.get.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.resolve(jsonResponse(makeDailySummary(1)));
+    });
+    await expect(loadDailyNeedsSummary({
+      warehouseId: 1,
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it.each([
+    ['total 为负数', makeDailySummary(1, { total: -1 })],
+    ['total 为小数', makeDailySummary(1, { total: 59.5 })],
+    ['total 为字符串', makeDailySummary(1, { total: '59' })],
+    ['申请桶为数组', makeDailySummary(1, { application_status: [] })],
+    ['申请桶含负数', makeDailySummary(1, {
+      application_status: { ...DEFAULT_DAILY_APPLICATION, DRAFT: -1 },
+    })],
+    ['申请桶含字符串', makeDailySummary(1, {
+      application_status: { ...DEFAULT_DAILY_APPLICATION, DRAFT: '11' },
+    })],
+    ['进度桶缺一项', (() => {
+      const summary = makeDailySummary(1);
+      delete summary.approved_outbound_progress.UNLINKED;
+      return summary;
+    })()],
+    ['进度桶含 null', makeDailySummary(1, {
+      approved_outbound_progress: { ...DEFAULT_DAILY_PROGRESS, PENDING: null },
+    })],
+    ['进度桶为数组', makeDailySummary(1, { approved_outbound_progress: [] })],
+    ['错仓', makeDailySummary(2)],
+  ])('拒绝非法响应：%s（不把缺失字段当作0）', async (_, payload) => {
+    api.get.mockResolvedValueOnce(jsonResponse(payload));
+    await expect(loadDailyNeedsSummary({
+      warehouseId: 1,
+      signal: new AbortController().signal,
+    })).rejects.toThrow();
   });
 });

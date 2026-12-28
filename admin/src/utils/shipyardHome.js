@@ -7,6 +7,25 @@ export const HOME_STOCK_PATH = `${PREWAREHOUSE}/in-stock-objects`;
 export const HOME_DRAWING_NOTES_PATH = `${PREWAREHOUSE}/drawing-counting/delivery-notes`;
 export const HOME_INBOUND_EXCEPTIONS_PATH = `${PREWAREHOUSE}/inbound-exceptions`;
 export const HOME_OUTBOUND_ORDERS_PATH = `${PREWAREHOUSE}/outbound-orders`;
+export const HOME_DAILY_NEEDS_SUMMARY_PATH = `${PREWAREHOUSE}/daily-needs/summary`;
+
+export const HOME_DAILY_NEED_APPLICATION_STATUSES = [
+  'DRAFT',
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+];
+
+export const HOME_DAILY_NEED_PROGRESS_STATUSES = [
+  'UNLINKED',
+  'PENDING',
+  'PARTIAL',
+  'COMPLETED_NOT_LOADED',
+  'COMPLETED_LOADED',
+  'COMPLETED_SHIPPED',
+  'COMPLETED_HANDED_OVER',
+  'COMPLETED_SIGNED',
+];
 
 export const HOME_EXCEPTION_TYPES = [
   'NOT_ARRIVED',
@@ -48,6 +67,75 @@ function countFromTotal(value) {
     throw new Error('The response total is invalid.');
   }
   return total;
+}
+
+function readDailyNeedBucket(source, statuses, label) {
+  if (!source || typeof source !== 'object' || Array.isArray(source)) {
+    throw new Error(`The daily-needs ${label} summary is missing.`);
+  }
+  return Object.fromEntries(statuses.map((status) => {
+    const value = source[status];
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error(`The daily-needs ${label} count for ${status} is invalid.`);
+    }
+    return [status, value];
+  }));
+}
+
+// B202 exposes the only authoritative daily-needs counts. The home page never
+// derives them from the detail list: every field must be a non-negative
+// integer, and both documented sums must match before any number is shown.
+export async function loadDailyNeedsSummary({ warehouseId, signal }) {
+  const params = new URLSearchParams({
+    warehouse_id: String(warehouseId),
+  });
+  ensureActive(signal);
+  const response = await api.get(
+    `${HOME_DAILY_NEEDS_SUMMARY_PATH}?${params.toString()}`,
+    requestOptions(signal),
+  );
+  ensureActive(signal);
+  if (!response?.ok) throw new Error('The daily-needs summary request failed.');
+  const payload = await response.json();
+  ensureActive(signal);
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('The daily-needs summary response is invalid.');
+  }
+  if (!Number.isInteger(payload.warehouse_id)
+    || payload.warehouse_id !== Number(warehouseId)) {
+    throw new Error('The daily-needs summary belongs to another warehouse.');
+  }
+  if (!Number.isInteger(payload.total) || payload.total < 0) {
+    throw new Error('The daily-needs summary total is invalid.');
+  }
+
+  const applicationStatus = readDailyNeedBucket(
+    payload.application_status,
+    HOME_DAILY_NEED_APPLICATION_STATUSES,
+    'application',
+  );
+  const approvedOutboundProgress = readDailyNeedBucket(
+    payload.approved_outbound_progress,
+    HOME_DAILY_NEED_PROGRESS_STATUSES,
+    'progress',
+  );
+  const applicationSum = HOME_DAILY_NEED_APPLICATION_STATUSES
+    .reduce((sum, status) => sum + applicationStatus[status], 0);
+  const progressSum = HOME_DAILY_NEED_PROGRESS_STATUSES
+    .reduce((sum, status) => sum + approvedOutboundProgress[status], 0);
+  if (applicationSum !== payload.total) {
+    throw new Error('The daily-needs application counts do not match the total.');
+  }
+  if (progressSum !== applicationStatus.APPROVED) {
+    throw new Error('The daily-needs progress counts do not match the approved total.');
+  }
+
+  return {
+    warehouseId: payload.warehouse_id,
+    total: payload.total,
+    applicationStatus,
+    approvedOutboundProgress,
+  };
 }
 
 function parseDecimal(value) {
