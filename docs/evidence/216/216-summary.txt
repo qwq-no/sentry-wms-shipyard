@@ -1,0 +1,113 @@
+F216 管理端其余业务列表按当前筛选导出 CSV（日需表/出库单/入库异常/前置仓到货托盘组/出库导入记录）
+任务书：docs/协作/计划/plans/216-F-admin-more-list-csv-exports.md
+分支：wang / 单工作区 / Node v20.19.0 / L2 / 只读导出 / 无迁移 / 0 后端 / 0 小程序
+任务书起点与父提交：767e872（F216 提交时 HEAD 未变）
+代码提交：58d17f4 feat(admin): 其余五个业务列表按当前筛选导出 CSV（F216）
+证据提交：见本文件所在证据提交（docs/evidence/216，7 个文件）
+范围：只改 admin/src/**（7 改 + 4 新）与 docs/evidence/216/**；
+  未改 api/、miniprogram/、迁移、契约、任务书、STATUS、台账，未新增依赖。
+  范围清单：216-scope.txt
+
+验证结果：
+- 基线：59 files / 600 passed
+- 最终全量：61 files / 647 passed（216-unit.log，exit 0；新增 2 文件 / 47 项：
+  helper 单测 16 项 + 页面导出测试 31 项）
+- 定向回归：13 files / 307 passed（216-targeted.log：新增 2 文件 47 项 +
+  F215 在库筛选/导出、在库 F168/F171、移库 F208、清点、出库 F171/F183/F185/F190/F210/F213、
+  日需表、入库异常、出库导入记录、到货页、i18n-keys、i18n）
+- ESLint：改动 9 个 JS/JSX（共享 helper、按钮/反馈组件、5 页、2 个测试文件）exit 0，
+  0 errors / 0 warnings（216-eslint.log 0 B）
+- 构建：npm run build exit 0（216-build.log，仅既有 Vite >500 kB chunk 提示）
+- 产物（216-artifacts.txt）：
+  JS  index-ADChB0tD.js  1022564 B  sha256=a0cc4746d88e33844526bbd473a529212fbc9c8eba40daf926fff24e1b4586ef
+  CSS index-DSna0lzg.css   82111 B  sha256=4fc1dcc88ab8990e61a8a8d9613a0fe506ba8a4fed68c81424f9b8b2eef8a9e5
+  index.html                    774 B  sha256=3a4f41aebb75f4abe4805f8b1c401c35e587bd2bb266506a7ec6ec4d3946b270
+- 相对 F215（JS 1004433 B / CSS 82111 B）：JS +18131 B（+1.81%）；CSS 不变；无新增依赖。
+
+实现要点：
+- 新增共享 admin/src/utils/prewarehouseCsvExport.js：
+  * csvCell/buildCsv：UTF-8 BOM、CRLF、RFC 4180（逗号/双引号/换行正确加引号与双写）；
+    空值输出空字符串；数值列按接口原始精确字符串输出（不四舍五入/不本地改数量，负数合法）；
+    文本单元格以 = + - @ TAB CR 开头时加前导单引号防护；伪装进数值列的非数字文本仍按文本防护；
+    嵌套对象/数组不输出 [object Object]，一律抛 invalidResponse 使整体失败。
+  * 文件名：固定英文前缀 + 本地时间 YYYYMMDD-HHmmss + .csv；前缀字符白名单清洗；
+    不使用页面用户输入做文件名。
+  * fetchCsvExportPage：api.get(path, { signal, cache:'no-store' })；HTTP 401/403/409/422/5xx/
+    其他分别映射 unauthorized/forbidden/conflict/invalid/server/failed；网络异常→network；
+    JSON 非法→invalidResponse；取消→AbortError；不回显服务端原文。
+  * collectPagedRows：每页 limit≤200（请求超 200 会被钳制），按 offset 顺序拉取；
+    首次响应确定总数；每页校验 items 为数组、长度≤limit、total 非负整数；
+    total 变化、短页、条数溢出均抛 changed（不下载）；total=0 只请求一次并返回空行；
+    合理页数上限 500（100000 行），超限抛 tooManyPages；全程响应 AbortSignal。
+  * runPagedCsvExport：全部页成功后才本地生成 CSV 并触发一次下载；任一页失败/数据变化不下载半截文件。
+  * usePagedCsvExport(t)：单飞 busyRef 防双击、独立 loading/success/error 状态、
+    AbortController、卸载时 seq++ 并 abort，迟到响应不写状态不触发下载；
+    所有错误映射到本地可读文案（含 数据已变化/页数上限/响应格式异常）。
+- 新增共享 admin/src/components/PrewarehouseCsvExportControls.jsx：
+  导出按钮（loading 禁用 +「正在导出 CSV…」/「导出 CSV」）与本地反馈条（status/alert）。
+- 5 个既有页面在标题/工具区新增「导出 CSV」，列定义集中为各页 build*CsvColumns(t)：
+  * 日需表（14 列）：申请状态、出库联动、关联出库单、船号、托盘号、申请人、需求时间窗、
+    工单状态、到货状态、确认状态、配送资源、配送员、更新时间、驳回原因。
+    其中出库联动沿用页面 dailyOutboundListLinkText（含已签收判断），关联出库单为 outbound_order_id，
+    资源/人员由 assignments 的显示名称去重后按当前语言 listSeparator 连接。
+  * 出库单列表（13 列）：出库单号、来源、关联日需数、来源单据号、出库状态、撤回标识、
+    装车状态、总物流状态、需求合计、已出合计、剩余合计、创建人、创建时间。
+    含 withdrawn → 页面「已撤回入库」标识；数量列按接口原始十进制字符串输出。
+  * 入库异常列表（16 列）：送货单号、异常类型、对象类型、对象标识、船号/工程号、物资名称、
+    物资规格、预期数量、实收数量、差额、状态、生成时间、处理结果、处理人、处理时间、处理备注。
+  * 前置仓到货列表（ShipyardPrewarehouse.jsx，6 列）：工程号（船号）、托盘号、实际库位、
+    物资条数、应收数量、实收数量。
+  * 出库导入记录（11 列）：导入状态、文件名、文件大小、来源单据号、行数、错误数、上传人、
+    上传时间、确认人、确认时间、已生成出库单。
+  * 操作按钮列不导出；日期时间按接口原值 ISO 字符串（同列一致）输出；空值/空状态输出空字符串；
+    分组显示的表头拆成独立列（便于计算/筛选）；字段与表头均按当前语言。
+- 筛选快照与分页：
+  * 点击时复制当前「已应用」筛选（日需 appliedFilters；出库 status/origin；入库异常 status/type/
+    deliveryFilter；到货 locationFilter；出库导入 historyStatus），未应用的输入草稿/弹窗内容不进入。
+  * 导出请求与列表请求同源参数（warehouse_id 与已应用筛选），helper 仅追加 limit/offset；
+    列表请求的参数顺序保持原样（warehouse_id→limit→offset→筛选），既有测试不回归。
+  * 导出以 limit=200 循环分页拉全，不只当前页；请求全程独立于页面列表状态与分页，
+    不改列表 offset/筛选/已加载数据；切换筛选不改变已开始导出的不可变快照。
+  * 列表加载失败仍可导出；导出失败/数据变化不影响页面列表。
+- 权限沿用各页现有规则、不新增权限：
+  * 日需表：沿用 canUseDailyNeeds（ADMIN 或 allowed_pages 含 shipyard-outbound）与仓库可用；
+    面板不渲染时无按钮、不请求。
+  * 入库异常：沿用 hasInboundPageAccess/hasWarehouseAccess。
+  * 出库单、出库导入记录：canAccessPath(user, '/shipyard-prewarehouse/outbound')（shipyard-outbound）；
+    到货页：canAccessPath(user, '/shipyard-prewarehouse')（inbound），与 App 路由 PageAccess 一致。
+  * 无权限用户不显示导出按钮；列表接口自身权限仍由后端判定。
+- 取消/关闭：日需/入库异常/到货页经组件卸载或仓库 key 重建取消；出库单切仓经 OutboundContent
+  key={warehouseId} 重建取消；出库导入记录关闭面板即卸载取消。迟到响应不写状态、不下载。
+- 中英文：新增 shipyardPrewarehouse.csvExport.*（按钮/进行中/成功/10 类本地错误/13 个通用列头），
+  zh-CN 与 en 同步；i18n-keys 校验通过（key 完全一致、非空、无重复）。
+
+测试覆盖（新增 47 项）：
+- helper 16 项：CSV BOM/CRLF/逗号/引号/换行/空值/精确数值/负数/公式防护/嵌套对象拒绝、
+  文件名、错误分类、分页循环与 200 钳制、total=0、total 变化/短页/溢出、非法响应、
+  tooManyPages、取消、请求参数与 no-store、HTTP/网络/JSON 错误、下载一次/空结果仅表头/
+  任一页失败不下载。
+- 页面 31 项（日需 6、出库单分页/快照/取消/权限英文 4、入库异常 5、到货托盘组 5、出库导入 5、
+  列表失败仍可导出 5、出库单错误全状态 1）：已应用筛选/未应用草稿、分页拉全 205 行、CSV 关键列与顺序/数据行、
+  列表分页与筛选不变、列表失败仍可导出、导出失败不影响列表、loading 防双击、成功反馈、
+  401/403/422/5xx/网络本地文案与手动重试、不自动重发、total 变化/页数上限（页数上限在 helper
+  与日需页 100001 行场景验证）、切仓/卸载/关闭面板取消与迟到隔离、新仓独立导出、权限门控、
+  英文表头与英文本地错误、快照不可变。
+
+偏差与说明：
+- 任务书第 14 行称「入库导入记录 ShipyardPrewarehouse.jsx 的导入记录列表（沿用其现有 GET 接口）」。
+  核对 admin 与该页及后端路由：ShipyardPrewarehouse.jsx 只有托盘组列表
+  （GET /shipyard/prewarehouse/pallet-groups），后端 /prewarehouse/imports 仅 POST、无 GET，
+  管理端与后端均不存在「入库导入记录」列表/接口。本批按任务书「不新增后端接口」「沿用其现有
+  GET 接口」「字段以实际页面可见列为准」，导出该页现有托盘组列表；文件名前缀用
+  prewarehouse-inbound-pallet-groups-YYYYMMDD-HHmmss.csv（任务书示例写作
+  prewarehouse-inbound-imports-…）。如需真正的入库导入记录清单，请计划另排后端只读接口与管理端
+  列表/导出批次。其余 4 页与任务书逐一对应。
+- 「操作」列（查看详情/预览/下载原件等按钮）不导出；除出库单已可见的 order_id 外未额外加记录 ID。
+  CSV 列头按当前语言；出库导入文件大小沿用页面 formatFileSize 显示文本，行数/错误数拆为数值列。
+- 与 F215 在库导出共用同样的 BOM/CRLF/公式防护/文件名/取消/本地错误口径，但未改动 F215 页面、
+  api.js 或其测试；F215 定向回归 27+15 项全部通过。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff 与后端现有路由/契约代码核对；
+  未调用真实 API、未跑真实浏览器/E2E、未写共享库、未重启/迁移/部署/推送；
+  不宣称真实联调、浏览器或视觉验收通过。
