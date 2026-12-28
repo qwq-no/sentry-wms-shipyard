@@ -1,0 +1,43 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-outbound.test.jsx src/test/shipyard-prewarehouse-stock-move.test.jsx src/test/shipyard-prewarehouse-locations.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/i18n-keys.test.js (8 tests) 270ms
+ ✓ src/test/i18n.test.jsx (5 tests) 579ms
+ ✓ src/test/shipyard-prewarehouse-stock-move.test.jsx (34 tests) 3242ms
+     ✓ ADMIN 的行与详情移库入口{ role: 'ADMIN', allowed_pages: [] }  367ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (27 tests) 7743ms
+   ✓ F168 首屏只在库新模型：三类对象标签、真实标识、多库位与规格摘要、来源/收据字段  544ms
+   ✓ F168 库位卡多选和取消只改列表参数：保留 URL 重复参数，不重取库位汇总  424ms
+   ✓ F168 has_pallet=false 只保留 DRAWING/MANUAL，关键词/送货单同步 URL，清除筛选回 offset 0  550ms
+   ✓ F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0  1614ms
+   ✓ F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情并隔离迟到响应  365ms
+   ✓ F168 英文界面显示对象类型、规格/收据/照片提示，且不出现旧对象/收据字段  395ms
+   ✓ F168 关键词提交 trim、送货单可添加并移除，其他筛选与 offset 保持不变  337ms
+   ✓ F168 来源选项按 total 翻完 200 分页并去重，多页来源不重复不漏项  570ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx (57 tests) 17262ms
+   ✓ F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新  381ms
+   ✓ F171 只有 ADMIN/SHIPYARD_MANAGER/OUTBOUND 可见新建；VIEWER 等只读且无确认 POST  862ms
+   ✓ F171 状态筛选回到第一页，分页每页 50，刷新保留状态与 offset  572ms
+   ✓ F171 新建浮窗本地校验空行/坏数/增减行，可选托盘和规格不先验  520ms
+   ✓ F171 新建成功只发约定 POST，关窗刷新并打开新单  358ms
+   ✓ F171 创建 422 按后端 message/field 定位并保留全部输入，不刷新不打开错误单  360ms
+   ✓ F183 仅完成且未装车且有写权限可装车，已装有撤销；只读和未完成不显示写按钮  1312ms
+   ✓ F183 装车浮窗取消不提交、备注校验/裁剪、201 严格 body 并更新详情和列表  312ms
+   ✓ F183 历史倒序区分当前与已作废；撤销后重装保留旧记录并追加新 live  366ms
+   ✓ F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态  423ms
+   ✓ F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车  1548ms
+   ✓ F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live  425ms
+   ✓ F185 登记签收网络异常锁重并保留同 key 同 payload；GET 后手动原样重试 200 成功  313ms
+   ✓ F185 撤销交接/发运逐级回退保留历史；只有回到 LOADED 才重新显示撤销装车  312ms
+   ✓ F190 仅 COMPLETED 显示下载入口，所有页面角色可用，PENDING/PARTIAL 仅提示且不请求  713ms
+   ✓ F190 403/404/500/网络失败仅显示本地可读原因并可手动重试，无原文且不自动重发  609ms
+
+ Test Files  5 passed (5)
+      Tests  131 passed (131)
+   Start at  20:23:57
+   Duration  20.18s (transform 2.90s, setup 1.84s, import 3.82s, tests 29.10s, environment 6.34s)
+

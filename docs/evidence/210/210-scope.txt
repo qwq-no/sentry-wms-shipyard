@@ -1,0 +1,8 @@
+F210 scope: admin/src/** only (plus docs/evidence/210/**)
+
+Modified:
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+  admin/src/test/shipyard-prewarehouse-outbound.test.jsx
+Added:

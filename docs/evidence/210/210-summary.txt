@@ -1,0 +1,49 @@
+F210 管理端签收封口后移除撤销签收入口
+任务书：docs/协作/计划/plans/210-F-admin-signed-seal-ui.md
+分支：wang / 单工作区 / Node v20.19.0 / L1 / 无迁移 / 0 后端 / 0 小程序
+任务书起点：cf284b6；开工时 HEAD：cf284b6；实际父提交：f4b9531（并行 M211 在途提交，未改 admin）
+范围：只改 admin/src/** 4 个文件（ShipyardPrewarehouseOutbound.jsx、
+  i18n/zh-CN.json、i18n/en.json、test/shipyard-prewarehouse-outbound.test.jsx）；
+  未改 api/、miniprogram/、迁移、契约或依赖。
+基线：58 files / 570 passed
+最终全测：58 files / 570 passed（210-unit.log，exit 0）
+定向回归：5 files / 131 passed（210-targeted.log：出库 57、F208 移库 34、
+  F208 在库 27、i18n-keys 8、i18n 5）
+ESLint：改动 2 个 JS/JSX（出库页面、出库测试）exit 0，0 errors / 0 warnings
+  （210-eslint.log 0 B）
+构建：npm run build exit 0（210-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（210-artifacts.txt）：
+  JS  index-aRypWOcz.js  969726 B  sha256=22d4f85b84e6fdf47395656e1fdeac421c94eefc6f93336a229b289922eff30b
+  CSS index-U0tPEkES.css  80478 B  sha256=8ff0ca299e97a96bf0bd29351ffb2cf1753a9ef759afe94c8df19434f5a05e2f
+  index.html                  774 B
+相对 F208（JS 969663 B / CSS 80478 B）：JS +63 B（+0.01%）；CSS 不变；无新增依赖
+范围清单：210-scope.txt
+
+实现要点：
+- 签收封口：LOGISTICS_STAGE_DEFS 的 signoff 阶段移除 voidKind/voidStatus；
+  LOGISTICS_ACTION_DEFS 仅在阶段具备 voidKind/voidStatus 时生成 void 动作，因此不再
+  生成 signoffVoid，无对应动作、弹窗或表单；canVoid 额外要求存在 voidKind，
+  SIGNED 在任意写角色下都不显示「撤销签收」（不是仅禁用）。
+- 其他阶段不变：LOADED 装车撤销、SHIPPED 发运作废、HANDED_OVER 交接作废/
+  登记签收及各阶段作废/重签路径保持原逻辑；签收历史只读展示不变。
+- 409 兜底：物流操作失败若 status=409 且 reason=SIGNED_IS_FINAL（兼容顶层 reason
+  与 details/error 嵌套），使用新 i18n errors.signedFinal 本地文案，不展示服务端原文；
+  沿用原有失败分支刷新列表 + 重新 GET 当前详情，不自动重发。其他错误处理不变。
+- i18n：新增 logisticsDialog.errors.signedFinal（中英文）；删除不再使用的
+  logisticsDialog.signoffVoid（中英文同时删除），key 完整性测试通过。
+- 测试：总 57 项不变（被替换的签收作废流程用例改为封口与历史展示用例）。
+  - 总状态/角色门控用例：SIGNED 对所有角色（ADMIN/SHIPYARD_MANAGER/OUTBOUND/
+    VIEWER/RECEIVER/USER）均无撤销签收及其他写按钮，签收信息仍显示。
+  - 登记交接/签收用例：签收成功后不再显示撤销签收入口。
+  - 原「撤销签收→重签」流程改为静态 fixture：同时含旧 voided SIGNED 与当前 live，
+    历史两条仍按序展示（当前有效/已作废、操作人、作废人/时间/原因），SIGNED 无写入口。
+  - 原「作废签收网络异常」用例改为共享物流 409 SIGNED_IS_FINAL 兜底：中文本地文案、
+    不显示服务端原文/原因码、重取详情与列表、详情变为已签收且无撤销入口、
+    刷新后不可再提交、不自动重发（POST 仍为 1 次）。
+  - 英文界面用例新增 signedFinal 英文文案断言。
+  - F185 其他阶段用例、F208 移库/在库、i18n 完整性回归全部通过。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff 核对；未调用真实
+  B209 API、未跑真实浏览器/E2E、未写共享库、未重启/迁移/部署/推送；
+  不宣称真实联调或视觉验收通过。
