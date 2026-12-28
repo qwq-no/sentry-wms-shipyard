@@ -1,0 +1,12 @@
+F208 scope: admin/src/** only (plus docs/evidence/208/**)
+
+Modified:
+  admin/src/App.css
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/pages/ShipyardPrewarehouseLocations.jsx
+  admin/src/test/shipyard-prewarehouse-locations.test.jsx
+Added:
+  admin/src/components/StockMoveModal.jsx
+  admin/src/test/shipyard-prewarehouse-stock-move.test.jsx
+  admin/src/utils/shipyardStockMoves.js

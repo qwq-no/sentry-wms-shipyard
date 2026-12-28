@@ -1,0 +1,59 @@
+F208 管理端库存对象移库入口、当前库位与移库历史
+任务书：docs/协作/计划/plans/208-F-admin-stock-object-move-ui.md
+分支：wang / 单工作区 / Node v20.19.0 / L1+ / 无迁移 / 0 后端 / 0 小程序
+任务书起点：b86253e；开工时 HEAD：b86253e
+范围：只改 admin/src/** 8 个文件（App.css、zh-CN/en i18n、在库页面、
+  shipyard-prewarehouse-locations.test.jsx、新增 StockMoveModal.jsx、
+  shipyardStockMoves.js、shipyard-prewarehouse-stock-move.test.jsx）；
+  未改 api/、miniprogram/、迁移、契约或依赖。
+
+基线单测：57 files / 536 passed（F205 收尾全量）
+最终全测：58 files / 570 passed（208-unit.log，exit 0；新增 1 个测试文件 34 项）
+定向回归：4 files / 74 passed（208-targeted.log：移库 34、既有在库 27、
+  i18n-keys 8、i18n 5）
+  * 移库新测试文件 34 项：角色门控、输入校验、打开/取消、空目标、缺库位、
+    列表/详情成功重取、历史顺序/转义/空态、409/422/404/500/401/403、
+    网络失败手动重试、切仓迟到 201 隔离、英文。
+ESLint：改动 5 个 JS/JSX（在库页面、StockMoveModal、shipyardStockMoves、
+  两个测试文件）exit 0，0 errors / 0 warnings（208-eslint.log）
+构建：npm run build exit 0（208-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（208-artifacts.txt）：
+  JS  index-D4tTKPbg.js  969663 B  sha256=17c6a1d24baf073babc20e2a768b48e096902d428fabcc50a11b23904d227e37
+  CSS index-U0tPEkES.css   80478 B  sha256=8ff0ca299e97a96bf0bd29351ffb2cf1753a9ef759afe94c8df19434f5a05e2f
+  index.html                  774 B
+相对 F205（JS 953573 B / CSS 78599 B）：JS +16090 B（+1.69%）；CSS +1879 B（+2.39%）；无新增依赖
+范围清单：208-scope.txt
+
+实现要点：
+- 权限：仅在当前仓有效且页面权为 ADMIN 或 allowed_pages 含 inbound 时才挂载在库内容并发请求；
+  无页面权不请求任何列表/汇总/详情并显示本地无权限提示。ADMIN 或 SHIPYARD_MANAGER/RECEIVER
+  且在 inbound 页面权下显示行/详情移库入口；VIEWER/OUTBOUND 只读不显示入口。401/403 后关闭
+  移库浮窗并禁用行与详情写入口。
+- 列表：当前库位列继续只用 actual_storage_locations 显示（多库位全部列出，缺失显示未记录库位）；
+  有 storage_moves 的对象显示「移库记录 N 条」。行操作在现有「查看详情」旁增加「移库」。
+- 移库浮窗（复用 Modal）：显示船号、类型、对象标识、全部当前库位、全部规格摘要及整对象说明；
+  目标库位必填自由文本（trim、≤255、NUL 拒绝），备注可选（trim、≤500、NUL 拒绝）；
+  本地校验错误显示在字段下。正文只发 to_location，以及非空时的 note；空备注省略。
+  保存中锁重、防双击、禁取消/关闭；取消不写。
+- 201 成功后关闭浮窗，使用返回的 move.from_locations/to_location/moved_by 显示
+  「已移库：原→新，操作人」；重取列表与 in-stock-locations 汇总；详情打开时重取详情。
+  不本地伪造数量或库存状态；新库位/新历史以 GET 实际值为准。
+- 409 SAME_LOCATION 显示「当前位置已是该库位」并刷新；409 NO_REMAINING_STOCK、
+  404、422（按后端 field 定位 to_location/note，其他为通用）、500 均为本地文案，
+  不回显服务端 message，不自动重放。网络失败保留输入，需手动重新提交。
+- 详情新增只读「移库记录（N）」区：按返回顺序逐条显示可读时间、操作人、
+  from_locations → to_location、备注；空态「暂无移库记录。」；无改删按钮；
+  全部文本 React 转义。收据中的库位字段标签改为「原始实收库位」，与对象区
+  「当前实际库位」明确区分；receipts 原始库位不被移库改写。
+- 切仓由 InStockContent key=warehouseId 重新挂载；旧仓未完成移库响应在浮窗卸载后忽略
+  （mountedRef 守卫），不写新仓、不弹成功提示、不触发额外重取。
+- 既有 F144/F168 在库筛选、分页、详情、来源、照片、英文用例全部保留；
+  既有测试仅补 auth mock（默认 ADMIN）与收据字段标签断言，共 27 项不变。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff 核对；
+  未调用真实 B207 API、未跑真实浏览器/E2E、未写共享库、未重启服务/迁移/部署/推送；
+  不宣称真实联调或视觉验收通过。
+- 首次全量运行有 1 项既有前置仓出库页面测试（shipyard-prewarehouse-outbound.test.jsx
+  第 3774 行按钮 toBeEnabled）偶发失败；单独运行该文件 57/57 通过，随后再次全量
+  58 files / 570 passed exit 0。本批未改该页面/测试，证据保留最终通过日志。

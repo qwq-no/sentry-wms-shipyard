@@ -1,0 +1,25 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-stock-move.test.jsx src/test/shipyard-prewarehouse-locations.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/i18n-keys.test.js (8 tests) 266ms
+ ✓ src/test/i18n.test.jsx (5 tests) 538ms
+ ✓ src/test/shipyard-prewarehouse-stock-move.test.jsx (34 tests) 3010ms
+     ✓ ADMIN 的行与详情移库入口{ role: 'ADMIN', allowed_pages: [] }  339ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (27 tests) 7233ms
+   ✓ F168 首屏只在库新模型：三类对象标签、真实标识、多库位与规格摘要、来源/收据字段  525ms
+   ✓ F168 库位卡多选和取消只改列表参数：保留 URL 重复参数，不重取库位汇总  359ms
+   ✓ F168 has_pallet=false 只保留 DRAWING/MANUAL，关键词/送货单同步 URL，清除筛选回 offset 0  445ms
+   ✓ F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0  1485ms
+   ✓ F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情并隔离迟到响应  358ms
+   ✓ F168 英文界面显示对象类型、规格/收据/照片提示，且不出现旧对象/收据字段  370ms
+   ✓ F168 来源选项按 total 翻完 200 分页并去重，多页来源不重复不漏项  619ms
+
+ Test Files  4 passed (4)
+      Tests  74 passed (74)
+   Start at  19:59:18
+   Duration  9.84s (transform 1.42s, setup 1.48s, import 2.07s, tests 11.05s, environment 5.21s)
+
