@@ -1,0 +1,16 @@
+B202 日需首页待办/进度汇总只读接口 — 计划验收（2026-12-28）
+结论：通过（代码 ef0eeff，证据 f031d2b；本地 wang，未推送）。
+
+计划独立复跑：
+- 新专项 tests/shipyard/test_prewarehouse_daily_needs_summary.py：4 passed in 13.04s。
+- 全量 tests/：3532 passed / 59 skipped / 11 warnings in 409.00s（基线 3528/59/11，净增 4）。
+- git show --check ef0eeff -- api docs/shipyard 通过；提交仅4路径：服务/路由/新测试/契约；无迁移、无前端。
+- 计划重启 sentry-api 加载 B202；/api/health HTTP 200（status ok）、容器 healthy；未登录 GET /api/shipyard/prewarehouse/daily-needs/summary?warehouse_id=1 返回 401（非404）。
+
+静态核对：
+- 新静态路由在 /<uuid:need_id> 之前；沿用 require_auth、shipyard-outbound 页面权限、当前仓访问检查；无新角色限制、无写入/审计。
+- summarize_daily_needs 为单条 SQL CTE/CASE/FILTER 聚合，不拉全量到 Python；以 n.warehouse_id 参数化、JOIN 链接按 need_id 唯一不放大行。
+- 响应固定 total + 四申请状态；四态和=total。approved_outbound_progress 仅统计 APPROVED：UNLINKED、关联单 PENDING/PARTIAL、关联单 COMPLETED 后按 live SIGNED>HANDED_OVER>SHIPPED>有效装车>NOT_LOADED 归类，八桶互斥且和=APPROVED；不取作废记录、不按 loading_status 推假签收、不缓存。
+- 未改 B194/B197 既有列表/详情/写流程、库存/旧票货；无 DB 迁移。
+
+边界：计划未跑真实浏览器/UI消费端（首页接入尚未做）；真实 API只作健康与匿名401冒烟，完整语义由专项/全量测试覆盖。B202 本轮验收后已重启 API；后续可发 B203 演示数据。
