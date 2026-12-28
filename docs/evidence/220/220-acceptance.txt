@@ -1,0 +1,18 @@
+F220 管理端首页前置仓报表概览 — 计划验收（2026-12-28 晚/跨日）
+结论：通过（代码 05b5657，证据 7643381；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：63 files / 686 passed，exit 0（基线 62/670，新增 1 文件/16 项）。
+- 改动 5 个 JS/JSX（新报表区组件、reports helper、首页、2 测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-MhVeuaL8.js 1054269 B sha256 1A84B463F987DF9B7F86801A53EC66B2A37D086BDC69A514554768D4976679D8、index-DCEDdBF6.css 83325 B sha256 0539C26D600393F677953C6C2B1F34C6F4E2F43C265CF375FA59636C7DC2288F，大小/哈希与报告一致。
+- 已 docker cp 部署 8090；首页 200，index-MhVeuaL8.js 200/1054269 B、index-DCEDdBF6.css 200/83325 B；/api/health 200（API loaded B219）。
+
+核对：
+- 提交范围仅 admin/src 8 个文件（新报表概览组件、prewarehouseReports helper、首页、App.css、zh/en i18n、2 测试）；无 api/miniprogram/迁移/契约/依赖/路由/权限改动。
+- 首页在既有 requestsEnabled 块内新增只读报表区；无仓/无首页权限不请求；仅有 shipyard-outbound 的 VIEWER 可读概览（B219 只要求登录+仓访问）；与 F205 日需汇总/其他资源独立，互不阻塞/互不覆盖/各自重试。
+- 请求 GET /shipyard/prewarehouse/reports/overview?warehouse_id[&date]；默认不传 date（服务器上海今日），仅严格 YYYY-MM-DD 合法日期才发（闰年校验），清空/恢复今日省略 date，非法本地不发；换日期/刷新/重试/切仓/卸载 abort 旧请求并用序号隔离迟到响应，重复刷新只一请求；新请求先清旧数据，旧日期/旧仓数据不当新数据显示（统一清旧后加载/失败，无“保留旧数据”模式）。
+- 展示今日到货/清点/出库/签收四组卡、按船库存表、库位汇总表、入库异常 total/open/processed 与固定四类二态；空数组空态、真实 0 不造假；数量/计数原样展示不改写/不重算；无导出/写按钮/假链接。
+- 响应严格校验：非 ok/网络/JSON 失败、字段缺失/类型错、负计数、非十进制数量（net 允许负号）、date/warehouse 不匹配、generated_at 非带时区 ISO、异常汇总缺类等均按失败；失败本地文案+独立重试、不自动重发、不回显服务端原文；加载中不显示假 0。
+- 既有 F204/F205 home/在库/出库等测试回归通过；计划此前已真实调用 B219 并交叉核对在库/库位一致（7对象剩余36、8库位JSON相等、非法日期422）。
+
+边界：仅 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击首页报表区/日期查询，不宣称端到端或视觉验收通过；未做后端/导出/图表/多日趋势/主数据/小程序。
