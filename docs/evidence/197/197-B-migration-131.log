@@ -1,0 +1,14 @@
+migration 131 run 1: exit=0
+migration 131 run 2: exit=0
+origin_type column: [('shipyard_prewarehouse_outbound_orders', 'origin_type', 'NO', "'PICKUP'::character varying")]
+constraints:
+  ('shipyard_prewarehouse_daily_need_outbound_links', 'ck_spwdn_outbound_link_creator', 'c')
+  ('shipyard_prewarehouse_outbound_orders', 'ck_spwout_order_origin_type', 'c')
+  ('shipyard_prewarehouse_daily_need_outbound_links', 'fk_spwdn_outbound_link_need_scope', 'f')
+  ('shipyard_prewarehouse_daily_need_outbound_links', 'fk_spwdn_outbound_link_order_scope', 'f')
+  ('shipyard_prewarehouse_daily_need_outbound_links', 'pk_spwdn_outbound_link', 'p')
+  ('shipyard_prewarehouse_daily_needs', 'uq_spwdn_need_scope', 'u')
+indexes:
+  ('shipyard_prewarehouse_daily_need_outbound_links', 'ix_spwdn_outbound_link_order')
+  ('shipyard_prewarehouse_daily_need_outbound_links', 'ix_spwdn_outbound_link_warehouse_created')
+  ('shipyard_prewarehouse_outbound_orders', 'ix_spwout_order_warehouse_origin_page')
