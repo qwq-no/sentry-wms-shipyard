@@ -1,0 +1,7 @@
+diff_check_exit=0
+staged_files=9
+conflict_marker_hits=0
+todo_fixme_hits=0
+migrations=1
+frontend_changes=0
+dependency_changes=0

@@ -1,0 +1,50 @@
+B194 前置仓日需基础资料、记录与资源申请审批后端 — 验证摘要
+========================================================================
+执行日期：2026-12-28（Asia/Shanghai）
+分支：wang；起点：e4865b2；代码/测试/契约提交：0e06b79
+范围：api/**、db/migrations/130_*.sql、docs/shipyard/prewarehouse-daily-needs.md、docs/evidence/194/**
+档位：L2+（新增迁移 130、新日需域 API）
+
+一、运行结果（均为本轮实际输出，原文见同目录日志）
+------------------------------------------------------------------------
+py_compile：exit 0（本批 7 个 Python 文件，194-compile.log）
+新增专项：11 passed in 17.62s（194-targeted.log）
+迁移 130 冒烟：sentry_test 上连续运行两次，均为 exit_code=0、7 张新表存在
+  （194-migration-smoke.log；专项 test_migration_130_is_repeatable_and_uses_separate_tables 也再次执行两次）
+船厂套件：500 passed in 113.81s（194-shipyard.log；基线 489，净增 11）
+全量：3521 passed, 59 skipped, 11 warnings in 449.37s（194-full.log；起点 3510/59/11，净增 11）
+空白/静态扫描：diff_check_exit=0、conflict_marker_hits=0、todo_fixme_hits=0
+  （194-static-scan.txt；本批 9 个代码/文档路径，迁移 1、前端 0、依赖 0）
+
+二、覆盖要点
+------------------------------------------------------------------------
+- 迁移 130：7 张新表（基础资料2、日需1、草稿分配1、申请1、申请快照1、历史1）；
+  全部 IF NOT EXISTS，已有出库/旧票货/库存表未改；双跑成功。
+- 资源与配送员对称 CRUD：trim/长度/类型/未知字段校验、同名允许以 id 为准、
+  默认只列启用项、include_inactive=1 含停用、软停用无硬删、跨仓拒绝。
+- 日需：ship_no/pallet_no 必填，其余内容字段可空；completed_at 仅合法带时区
+  ISO-8601 或 null；content PATCH 仅 DRAFT/REJECTED；PENDING/APPROVED 锁；
+  现场五字段可手改且记录旧值→新值，不改申请状态/资源选择/不推导其他字段。
+- 分配：DRAFT/REJECTED 可整体替换；试 7 组与 5 组且顺序保留（无3组硬上限）；
+  0 组不可提交；重复/非法 UUID/错类型/停用/跨仓均 422 且原选择/版本不变。
+- 申请：提交固化 id+当时名称快照，后续资料改名/停用不改 PENDING/APPROVED 快照；
+  驳回→改内容/改分配→再提交 attempt_no=2→经理同意的全链通过；
+  旧尝试的提交快照、旧驳回原因/决定人仍可查，历史两次提交/驳回/同意都在。
+- 审批：仅 SHIPYARD_MANAGER；ADMIN/OUTBOUND/VIEWER/RECEIVER 403 role_forbidden；
+  申请仅 PENDING 可办；重复提交/决定 409；4 线程（2 同意+2 驳回）并发只有一个成功，
+  其余 3 个 NOT_PENDING，最终尝试/日需/历史/审计各仅一条决定。
+- 权限：匿名 401；无页面/错页面 403 page_key=shipyard-outbound；错仓 403/404；
+  四类有页面权限角色均可读（含 VIEWER）；普通写只 SHIPYARD_MANAGER/OUTBOUND/ADMIN。
+- 回滚：审计写入失败覆盖资料创建/修改、日需创建/内容/现场状态/分配/提交/同意/驳回；
+  另覆盖历史追加失败；版本、业务行、历史、审计和新域 7 表计数全部回滚。
+- 无副作用：操作前后除新日需域和 audit_log 外所有 public 表摘要一致（含现有
+  shipyard_prewarehouse_outbound_*、旧 shipyard_outbound_*、inventory、receipts 等）。
+- 独立只读审查：首轮发现 2 项非阻塞问题（文本过滤未拒 NUL；回滚专项未覆
+  site-status/基础资料创建/历史失败）；已补输入校验和断言，复审确认闭合、无新阻塞。
+
+三、说明
+------------------------------------------------------------------------
+- 仅把迁移 130 应用到 sentry_test 验证可重复执行；未应用到 sentry、未重启服务、未推送。
+- 未改 admin/miniprogram/依赖/客户原件；共享树有其他会话的在途/已提交改动，未纳入本批提交。
+- 首轮专项失败暴露真实缺陷并已修复：audit_log.action_type 为 VARCHAR(50)，
+  本批两个动作值超长已将值缩短；状态冲突优先于请求体校验。
