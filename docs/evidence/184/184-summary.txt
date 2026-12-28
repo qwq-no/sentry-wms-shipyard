@@ -1,0 +1,71 @@
+B184 新出库整单发运、交接、签收与作废后端
+
+分支：wang（单工作区，不切分支）
+起点：3e06a33（开工后计划侧另有 D-69/D-70 两个 docs 提交至 2ab7fe0，未动本批路径）
+代码提交：814e906
+门禁基线：任务书给定 3453 passed / 59 skipped / 11 warnings
+
+实现结论：
+- 新迁移 128：新增 shipyard_prewarehouse_outbound_logistics_confirmations
+  （logistics_id、warehouse_id、order_id、stage、同仓唯一 client_request_id、
+  request_fingerprint、可空 counterparty/notes、confirmed_by/at、voided_by/at/reason）。
+  stage 仅 SHIPPED/HANDED_OVER/SIGNED；复合外键绑定订单与仓；同仓 key 三阶段共用；
+  每单每 stage 仅一条 voided_at IS NULL 的 live（partial unique）；发运 counterparty
+  必须 NULL，交接/签收 counterparty 必填且 trim≤100；文本长度/trim/nonempty、
+  64 位指纹、void 三字段同生同灭均有 CHECK；历史稳定序索引、注释齐全；可重跑。
+- 读模型沿用同一详情构造器：新增 logistics_status（NOT_LOADED|LOADED|SHIPPED|
+  HANDED_OVER|SIGNED，按 live 记录派生）及 shipment/handover/signoff 三组
+  *_status + live 对象/null + *_history[]。每个对象含 logistics_id、stage、
+  client_request_id、counterparty、notes、confirmed_by、confirmed_at、
+  voided_by、voided_at、void_reason；历史按 confirmed_at ASC,logistics_id ASC。
+  列表也带全部物流字段，loading_* 原字段及语义不变。
+- 新 POST（沿用 SHIPYARD_MANAGER|OUTBOUND，ADMIN 照旧；page=shipyard-outbound；
+  写前查订单所属仓）：
+  .../outbound-orders/<uuid>/shipment、.../handover、.../signoff；
+  .../shipment/void、.../handover/void、.../signoff/void。
+  payload 严格字段：发运只许 {client_request_id,notes?}；交接/签收
+  {client_request_id,counterparty,notes?}；作废只许 {reason}；坏值 422。
+- 所有写动作先锁订单行。创建阶段先查同仓 key：同单同 stage 同规范化内容 200
+  重放当前详情且不增行/审计；换单、换 stage、换备注或 counterparty 409
+  IDEMPOTENCY_KEY_REUSED；同 stage 已有 live 409 ALREADY_*；缺前置分别 409
+  SHIPMENT_REQUIRES_LOADING/HANDOVER_REQUIRES_SHIPMENT/SIGNOFF_REQUIRES_HANDOVER。
+  首次成功 201，只 INSERT 一条 logistics 确认 + 一条审计；旧 key 对应行 void 后
+  仍只重放当前详情 200，不重装/重签；新 key 可再前进并追加历史。
+- 作废按 SHIPPED→HANDED_OVER→SIGNED 只能撤当前最后一步：无当前 live 分别 409
+  NOT_SHIPPED/NOT_HANDED_OVER/NOT_SIGNED；任一后续 stage 仍 live 409
+  LATER_LOGISTICS_STAGE_EXISTS（details 带 stage/blocking_stage）。成功只填
+  voided_by/at/reason 并写审计，不 DELETE；重复/并发双击仅成功一次。
+- B182 unload 新增前置守卫：任一发运/交接/签收记录仍 live 即 409
+  ORDER_ALREADY_SHIPPED 且不改装车；作废 shipment 且仅余 live loading 后可卸车。
+- 发运/交接/签收/作废只写新物流表与 audit_log，不修改 receipts、allocations、
+  confirmations、label_photos、orders.status、行数量或在库；审计异常整笔回滚。
+- api/tests/conftest.py 清库清单加新表；新增
+  api/tests/shipyard/test_prewarehouse_outbound_logistics.py，16 个用例。
+
+实际验证（均为本轮真实运行）：
+- 红测：迁移/新表不存在 15 failed in 17.26s（184-red-schema-missing.log）；
+  迁移已落、服务/路由未实现 15 failed in 15.21s（184-red-service-missing.log；
+  其中迁移列断言初稿漏写 request_fingerprint 的测试笔误随后修正，最终专项通过）。
+- 迁移 128 在已有 127 的 sentry_test 连跑两次均 exit=0；表存在、13 列；第二次
+  可见关系/索引已存在跳过并正常 COMMIT（184-migration-rerun.log）。
+- 新专项 16 passed in 19.00s（184-targeted.log）。
+- 新专项 + B182 loading 专项 + 既有 outbound core 同跑 83 passed in 42.35s
+  （184-combined.log；53 + 14 + 16）。
+- 船厂套件 tests/shipyard：448 passed in 115.43s（184-shipyard.log；B182 验收
+  基线 432 + 本批 16）。
+- 后端全量 tests/ -q：3469 passed / 59 skipped / 11 warnings in 397.16s
+  （184-full.log）；对任务书起点 3453/59/11 净增 16，skip/warnings 不变。
+- 并发/竞态 5 个用例重复 3 轮：每轮 5 passed / 11 deselected，用时
+  5.62s / 5.74s / 5.36s，均 exit=0（184-concurrency-repeat.log）。覆盖不同 key
+  同 stage、同 key 同单重放、同 key 跨单冲突、双击作废、装车与卸车竞态、
+  交接与作废发运竞态。
+- py_compile（服务/路由/专项/conftest）exit=0；git diff --check exit=0；
+  范围外 0、冲突标记 0（184-compile.log / 184-static-scan.txt）。
+- 独立只读复核：无阻塞；两条测试加强建议已吸收（同 key 仅换 counterparty 的
+  409 断言、直接非法 INSERT/UPDATE 验证 DB CHECK/唯一索引），未改生产口径。
+
+证据文件：
+- 184-red-schema-missing.log / 184-red-service-missing.log：实现前红测原文
+- 184-targeted.log / 184-combined.log / 184-shipyard.log / 184-full.log：修后门禁
+- 184-migration-rerun.log / 184-concurrency-repeat.log
+- 184-compile.log / 184-static-scan.txt

@@ -1,0 +1,5 @@
+PY_COMPILE_EXIT=0
+warning: in the working copy of 'api/routes/shipyard/prewarehouse.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/services/shipyard/prewarehouse_outbound_service.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/tests/conftest.py', LF will be replaced by CRLF the next time Git touches it
+DIFF_CHECK_EXIT=0

@@ -1,0 +1,42 @@
+===== run 1 =====
+SET
+SET
+BEGIN
+CREATE TABLE
+NOTICE:  relation "shipyard_prewarehouse_outbound_logistics_confirmations" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "uq_spwlog_live_order_stage" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_spwlog_order_history" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_spwlog_warehouse_history" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+RUN1_EXIT=0
+===== run 2 =====
+SET
+SET
+BEGIN
+NOTICE:  relation "shipyard_prewarehouse_outbound_logistics_confirmations" already exists, skipping
+CREATE TABLE
+NOTICE:  relation "uq_spwlog_live_order_stage" already exists, skipping
+CREATE INDEX
+NOTICE:  relation "ix_spwlog_order_history" already exists, skipping
+CREATE INDEX
+CREATE INDEX
+NOTICE:  relation "ix_spwlog_warehouse_history" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMIT
+RUN2_EXIT=0

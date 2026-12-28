@@ -1,0 +1,768 @@
+FFFFFFFFFFFFFFF                                                          [100%]
+=================================== FAILURES ===================================
+________ test_migration_128_is_repeatable_and_has_expected_constraints _________
+
+    def test_migration_128_is_repeatable_and_has_expected_constraints():
+        assert MIGRATION_128.is_file()
+        _apply_migration()
+        _apply_migration()
+        columns = {
+            row[0]
+            for row in drawing._sql_all(
+                """
+                SELECT column_name
+                  FROM information_schema.columns
+                 WHERE table_schema = current_schema()
+                   AND table_name = %s
+                """,
+                (LOGISTICS_TABLE,),
+            )
+        }
+>       assert columns == LOGISTICS_FIELDS | {
+            "warehouse_id",
+            "order_id",
+        }
+E       AssertionError: assert {'client_requ... 'notes', ...} == {'client_requ... 'notes', ...}
+E         
+E         Extra items in the left set:
+E         'request_fingerprint'
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:343: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+____ test_full_logistics_chain_read_model_audit_history_and_stock_unchanged ____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_full_logistics_chain_read_model_audit_history_and_stock_unchanged(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        completed = loading._completed_order(client, auth_headers)
+        order_id = completed["order_id"]
+        loaded_response = loading._load(
+            client,
+            auth_headers,
+            order_id,
+            {"client_request_id": _new_key("chain-load"), "notes": "已装车"},
+        )
+        assert loaded_response.status_code == 201, loaded_response.get_json()
+        loaded = loaded_response.get_json()
+>       assert loaded["logistics_status"] == "NOT_LOADED"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'logistics_status'
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:416: KeyError
+____ test_idempotent_replay_reuse_across_stages_orders_and_void_not_revived ____
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_idempotent_replay_reuse_across_stages_orders_and_void_not_revived(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        order_id, loaded = _loaded_order(client, auth_headers, pallet="P-1")
+        other_id, _other_loaded = _loaded_order(client, auth_headers, pallet="P-2")
+        protected = _protected_snapshot()
+        counts = _counts()
+        audits = {action: _audit_count(action) for action in ALL_ACTIONS}
+    
+        shipment = STAGE_BY_NAME["SHIPPED"]
+        handover = STAGE_BY_NAME["HANDED_OVER"]
+        signoff = STAGE_BY_NAME["SIGNED"]
+        k1 = _new_key("ship")
+        first_payload = {"client_request_id": f"  {k1}  ", "notes": "  发运备注  "}
+        first = _confirm(client, auth_headers, order_id, shipment, first_payload)
+>       assert first.status_code == 201, first.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:542: AssertionError
+________ test_stage_prerequisites_and_live_stage_conflicts_do_not_write ________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_stage_prerequisites_and_live_stage_conflicts_do_not_write(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        completed = loading._completed_order(client, auth_headers)
+        order_id = completed["order_id"]
+        protected = _protected_snapshot()
+        early_keys = {}
+        for cfg in STAGES:
+            key = _new_key(f"early-{cfg['stage']}")
+            early_keys[cfg["stage"]] = key
+>           _expect_conflict(
+                _confirm(client, auth_headers, order_id, cfg, _payload(cfg, key)),
+                cfg["requires"],
+            )
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:698: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <WrapperTestResponse streamed [404 NOT FOUND]>
+reason = 'SHIPMENT_REQUIRES_LOADING'
+
+    def _expect_conflict(response, reason):
+>       assert response.status_code == 409, response.get_json()
+E       AssertionError: None
+E       assert 404 == 409
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:146: AssertionError
+___________ test_payload_validation_length_limits_and_normalization ____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_payload_validation_length_limits_and_normalization(client, auth_headers):
+        outbound._seed_standard_stock(client, auth_headers)
+        _completed, loaded = _loaded_order(client, auth_headers)
+        order_id = loaded["order_id"]
+        protected = _protected_snapshot()
+        rows_before = _counts()
+        audit_before = {action: _audit_count(action) for action in ALL_ACTIONS}
+        cases = []
+        for cfg in STAGES:
+            key = _new_key(f"invalid-{cfg['stage']}")
+            valid = _payload(cfg, key)
+            missing_key = dict(valid)
+            missing_key.pop("client_request_id")
+            cases.extend(
+                [
+                    (cfg, "body_null", None, "body"),
+                    (cfg, "body_list", [], "body"),
+                    (cfg, "body_string", "bad", "body"),
+                    (cfg, "missing_key", missing_key, "client_request_id"),
+                    (cfg, "null_key", {**valid, "client_request_id": None}, "client_request_id"),
+                    (cfg, "bool_key", {**valid, "client_request_id": True}, "client_request_id"),
+                    (cfg, "number_key", {**valid, "client_request_id": 7}, "client_request_id"),
+                    (cfg, "blank_key", {**valid, "client_request_id": "   "}, "client_request_id"),
+                    (cfg, "long_key", {**valid, "client_request_id": "K" * 256}, "client_request_id"),
+                    (cfg, "nul_key", {**valid, "client_request_id": "K\x00"}, "client_request_id"),
+                    (cfg, "number_notes", {**valid, "notes": 7}, "notes"),
+                    (cfg, "bool_notes", {**valid, "notes": False}, "notes"),
+                    (cfg, "list_notes", {**valid, "notes": []}, "notes"),
+                    (cfg, "long_notes", {**valid, "notes": "N" * 501}, "notes"),
+                    (cfg, "nul_notes", {**valid, "notes": "N\x00"}, "notes"),
+                    (cfg, "unknown_field", {**valid, "extra": 1}, "extra"),
+                ]
+            )
+            if cfg["has_counterparty"]:
+                no_counterparty = dict(valid)
+                no_counterparty.pop("counterparty")
+                cases.extend(
+                    [
+                        (cfg, "missing_counterparty", no_counterparty, "counterparty"),
+                        (cfg, "null_counterparty", {**valid, "counterparty": None}, "counterparty"),
+                        (cfg, "number_counterparty", {**valid, "counterparty": 1}, "counterparty"),
+                        (cfg, "blank_counterparty", {**valid, "counterparty": "   "}, "counterparty"),
+                        (cfg, "long_counterparty", {**valid, "counterparty": "C" * 101}, "counterparty"),
+                        (cfg, "nul_counterparty", {**valid, "counterparty": "C\x00"}, "counterparty"),
+                        (cfg, "shipment_only_field", {**valid, "loaded_at": "2020-01-01"}, "loaded_at"),
+                    ]
+                )
+            else:
+                cases.extend(
+                    [
+                        (
+                            cfg,
+                            "shipment_counterparty_forbidden",
+                            {**valid, "counterparty": "不该收"},
+                            "counterparty",
+                        ),
+                        (
+                            cfg,
+                            "shipment_counterparty_null_forbidden",
+                            {**valid, "counterparty": None},
+                            "counterparty",
+                        ),
+                    ]
+                )
+        for cfg, name, payload, field in cases:
+            response = _confirm(client, auth_headers, order_id, cfg, payload)
+>           _expect_invalid(response, field)
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:894: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <WrapperTestResponse streamed [404 NOT FOUND]>, field = 'body'
+
+    def _expect_invalid(response, field):
+>       assert response.status_code == 422, response.get_json()
+E       AssertionError: None
+E       assert 404 == 422
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:154: AssertionError
+_______ test_void_rules_reason_validation_later_stage_guard_and_history ________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_void_rules_reason_validation_later_stage_guard_and_history(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        _completed, loaded = _loaded_order(client, auth_headers)
+        order_id = loaded["order_id"]
+        protected = _protected_snapshot()
+        shipment = STAGE_BY_NAME["SHIPPED"]
+        handover = STAGE_BY_NAME["HANDED_OVER"]
+        signoff = STAGE_BY_NAME["SIGNED"]
+        for cfg in STAGES:
+>           _expect_conflict(
+                _void(client, auth_headers, order_id, cfg, {"reason": "尚无可撤销记录"}),
+                cfg["not_live"],
+            )
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:962: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <WrapperTestResponse streamed [404 NOT FOUND]>
+reason = 'NOT_SHIPPED'
+
+    def _expect_conflict(response, reason):
+>       assert response.status_code == 409, response.get_json()
+E       AssertionError: None
+E       assert 404 == 409
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:146: AssertionError
+_______ test_unload_guard_blocked_until_shipment_void_and_preserves_rows _______
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_unload_guard_blocked_until_shipment_void_and_preserves_rows(
+        client, auth_headers
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        _completed, loaded = _loaded_order(client, auth_headers)
+        order_id = loaded["order_id"]
+        protected = _protected_snapshot()
+        row_counts = _counts()
+        load_audits = _audit_count(loading.LOAD_ACTION)
+        unload_audits = _audit_count(loading.UNLOAD_ACTION)
+        shipment = STAGE_BY_NAME["SHIPPED"]
+        handover = STAGE_BY_NAME["HANDED_OVER"]
+        signoff = STAGE_BY_NAME["SIGNED"]
+        shipped = _confirm(
+            client, auth_headers, order_id, shipment, _payload(shipment, _new_key("ship"))
+        )
+>       assert shipped.status_code == 201, shipped.get_json()
+E       AssertionError: None
+E       assert 404 == 201
+E        +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1093: AssertionError
+_____________ test_permissions_roles_warehouse_scope_and_unknowns ______________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+app = <Flask 'app'>
+
+    def test_permissions_roles_warehouse_scope_and_unknowns(client, auth_headers, app):
+        outbound._seed_standard_stock(client, auth_headers)
+        _completed, loaded = _loaded_order(client, auth_headers)
+        order_id = loaded["order_id"]
+        missing_order = str(uuid.uuid4())
+        outbound_user = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="OUTBOUND",
+            page_keys=["shipyard-outbound"],
+            warehouse_ids=[1],
+        )
+        manager = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="SHIPYARD_MANAGER",
+            page_keys=["shipyard-outbound"],
+            warehouse_ids=[1],
+        )
+        viewer = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="VIEWER",
+            page_keys=["shipyard-outbound"],
+            warehouse_ids=[1],
+        )
+        receiver = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="RECEIVER",
+            page_keys=["shipyard-outbound"],
+            warehouse_ids=[1],
+        )
+        no_page = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="OUTBOUND",
+            page_keys=[],
+            warehouse_ids=[1],
+        )
+        wrong_page = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="OUTBOUND",
+            page_keys=["inbound"],
+            warehouse_ids=[1],
+        )
+        scoped_other = drawing._create_role_user(
+            client,
+            auth_headers,
+            role="OUTBOUND",
+            page_keys=["shipyard-outbound"],
+            warehouse_ids=[2],
+        )
+        anonymous = app.test_client()
+    
+        for cfg in STAGES:
+            for action in ("create", "void"):
+                url = _url(cfg, order_id, "" if action == "create" else "/void")
+                payload = _payload(cfg, _new_key("anonymous")) if action == "create" else {"reason": "匿名"}
+>               assert anonymous.post(url, json=payload).status_code == 401
+E               AssertionError: assert 404 == 401
+E                +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+E                +    where <WrapperTestResponse streamed [404 NOT FOUND]> = post('/api/shipyard/prewarehouse/outbound-orders/83d663f7-bdae-45be-b8dc-994a192f9a00/shipment', json={'client_request_id': 'B184-anonymous-53d0bea2-543d-4a64-b014-8ff6549407d4'})
+E                +      where post = <FlaskClient <Flask 'app'>>.post
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1220: AssertionError
+_________________ test_same_request_key_is_scoped_to_warehouse _________________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+
+    def test_same_request_key_is_scoped_to_warehouse(client, auth_headers):
+        outbound._seed_standard_stock(client, auth_headers)
+        first_id, _first_loaded = _loaded_order(client, auth_headers, pallet="P-1")
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        order_ids = []
+        try:
+            second = loading._insert_committed_completed_order(connection, warehouse_id=2)
+            order_ids.append(second)
+            _insert_loading(connection, second, warehouse_id=2)
+            third = loading._insert_committed_completed_order(connection, warehouse_id=2)
+            order_ids.append(third)
+            _insert_loading(connection, third, warehouse_id=2)
+            shipment = STAGE_BY_NAME["SHIPPED"]
+            key = _new_key("warehouse-key")
+            payload = {"client_request_id": key}
+            first = _confirm(client, auth_headers, first_id["order_id"], shipment, payload)
+            second_response = _confirm(client, auth_headers, second, shipment, payload)
+>           assert first.status_code == 201, first.get_json()
+E           AssertionError: None
+E           assert 404 == 201
+E            +  where 404 = <WrapperTestResponse streamed [404 NOT FOUND]>.status_code
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1313: AssertionError
+___________ test_audit_failure_rolls_back_logistics_create_and_void ____________
+
+client = <FlaskClient <Flask 'app'>>
+auth_headers = {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwicm9sZSI6IkF...4ZWExYjYyYi0wNzY5LTRkZDQtOGM2ZS1iYmZjMGFhNDQ4NmMiLCJleHAiOjE3OTg0NTUzMTd9.q6vAGM5ifAysTYAGfQhySKKpUrj8IcEP6TfhnsqiGqk'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7696501573d0>
+
+    def test_audit_failure_rolls_back_logistics_create_and_void(
+        client, auth_headers, monkeypatch
+    ):
+        outbound._seed_standard_stock(client, auth_headers)
+        _completed, loaded = _loaded_order(client, auth_headers)
+        order_id = loaded["order_id"]
+        protected = _protected_snapshot()
+        shipment = STAGE_BY_NAME["SHIPPED"]
+        handover = STAGE_BY_NAME["HANDED_OVER"]
+        base_counts = _counts()
+        audits = {action: _audit_count(action) for action in ALL_ACTIONS}
+    
+        def fail_audit(*args, **kwargs):
+            raise RuntimeError("B184 synthetic audit failure")
+    
+        monkeypatch.setattr(outbound_service, "write_audit_log", fail_audit)
+>       with pytest.raises(RuntimeError, match="B184 synthetic audit failure"):
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1352: Failed
+___________ test_concurrent_different_keys_only_one_live_same_stage ____________
+
+    def test_concurrent_different_keys_only_one_live_same_stage():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        order_ids = []
+        try:
+            order_id = _committed_completed_order(connection, loaded=True)
+            order_ids.append(order_id)
+            actions = [
+                lambda session, key=key: outbound_service.confirm_prewarehouse_outbound_shipment(
+                    session,
+                    order_id=order_id,
+                    payload={"client_request_id": key, "notes": "同一发运"},
+                    confirmed_by="admin",
+                )
+                for key in (_new_key("concurrent-a"), _new_key("concurrent-b"))
+            ]
+>           results, conflicts = _run_concurrently(actions)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1422: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_logistics.py:324: in _run_concurrently
+    return loading._run_concurrently(actions)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actions = [<function test_concurrent_different_keys_only_one_live_same_stage.<locals>.<listcomp>.<lambda> at 0x7696500f2660>, <function test_concurrent_different_keys_only_one_live_same_stage.<locals>.<listcomp>.<lambda> at 0x7696500f2e80>]
+
+    def _run_concurrently(actions):
+        barrier = threading.Barrier(len(actions))
+        results = []
+        conflicts = []
+        unexpected = []
+        results_lock = threading.Lock()
+    
+        def worker(action):
+            session = sessionmaker(bind=database.engine, expire_on_commit=False)()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    value = action(session)
+                    with results_lock:
+                        results.append(value)
+                except PreWarehouseOutboundConflictError as exc:
+                    with results_lock:
+                        conflicts.append(exc)
+                except Exception as exc:  # pragma: no cover - asserted below
+                    with results_lock:
+                        unexpected.append(exc)
+            finally:
+                session.close()
+    
+        threads = [threading.Thread(target=worker, args=(action,)) for action in actions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=25)
+        assert all(not thread.is_alive() for thread in threads)
+>       assert unexpected == [], [repr(exc) for exc in unexpected]
+E       AssertionError: ['AttributeError("module \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_o...ule \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_outbound_shipment\'")']
+E       assert [AttributeErr...d_shipment'")] == []
+E         
+E         Left contains 2 more items, first extra item: AttributeError("module 'services.shipyard.prewarehouse_outbound_service' has no attribute 'confirm_prewarehouse_outbound_shipment'")
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:229: AssertionError
+_______________ test_concurrent_same_key_same_stage_replays_once _______________
+
+    def test_concurrent_same_key_same_stage_replays_once():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        order_ids = []
+        try:
+            order_id = _committed_completed_order(connection, loaded=True)
+            order_ids.append(order_id)
+            key = _new_key("concurrent-same")
+            actions = [
+                lambda session: outbound_service.confirm_prewarehouse_outbound_shipment(
+                    session,
+                    order_id=order_id,
+                    payload={"client_request_id": key, "notes": "同 key 同内容"},
+                    confirmed_by="admin",
+                )
+                for _ in range(2)
+            ]
+>           results, conflicts = _run_concurrently(actions)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1462: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_logistics.py:324: in _run_concurrently
+    return loading._run_concurrently(actions)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actions = [<function test_concurrent_same_key_same_stage_replays_once.<locals>.<listcomp>.<lambda> at 0x76964bdd4ea0>, <function test_concurrent_same_key_same_stage_replays_once.<locals>.<listcomp>.<lambda> at 0x76964bdd6520>]
+
+    def _run_concurrently(actions):
+        barrier = threading.Barrier(len(actions))
+        results = []
+        conflicts = []
+        unexpected = []
+        results_lock = threading.Lock()
+    
+        def worker(action):
+            session = sessionmaker(bind=database.engine, expire_on_commit=False)()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    value = action(session)
+                    with results_lock:
+                        results.append(value)
+                except PreWarehouseOutboundConflictError as exc:
+                    with results_lock:
+                        conflicts.append(exc)
+                except Exception as exc:  # pragma: no cover - asserted below
+                    with results_lock:
+                        unexpected.append(exc)
+            finally:
+                session.close()
+    
+        threads = [threading.Thread(target=worker, args=(action,)) for action in actions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=25)
+        assert all(not thread.is_alive() for thread in threads)
+>       assert unexpected == [], [repr(exc) for exc in unexpected]
+E       AssertionError: ['AttributeError("module \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_o...ule \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_outbound_shipment\'")']
+E       assert [AttributeErr...d_shipment'")] == []
+E         
+E         Left contains 2 more items, first extra item: AttributeError("module 'services.shipyard.prewarehouse_outbound_service' has no attribute 'confirm_prewarehouse_outbound_shipment'")
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:229: AssertionError
+______________ test_concurrent_same_key_across_orders_reused_once ______________
+
+    def test_concurrent_same_key_across_orders_reused_once():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        order_ids = []
+        try:
+            order_ids.extend(
+                [
+                    _committed_completed_order(connection, loaded=True),
+                    _committed_completed_order(connection, loaded=True),
+                ]
+            )
+            key = _new_key("concurrent-different-order")
+            actions = [
+                lambda session, order_id=order_id: outbound_service.confirm_prewarehouse_outbound_shipment(
+                    session,
+                    order_id=order_id,
+                    payload={"client_request_id": key, "notes": "同 key 不同单"},
+                    confirmed_by="admin",
+                )
+                for order_id in order_ids
+            ]
+>           results, conflicts = _run_concurrently(actions)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1507: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_logistics.py:324: in _run_concurrently
+    return loading._run_concurrently(actions)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actions = [<function test_concurrent_same_key_across_orders_reused_once.<locals>.<listcomp>.<lambda> at 0x76964bdd4040>, <function test_concurrent_same_key_across_orders_reused_once.<locals>.<listcomp>.<lambda> at 0x76964bdd5760>]
+
+    def _run_concurrently(actions):
+        barrier = threading.Barrier(len(actions))
+        results = []
+        conflicts = []
+        unexpected = []
+        results_lock = threading.Lock()
+    
+        def worker(action):
+            session = sessionmaker(bind=database.engine, expire_on_commit=False)()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    value = action(session)
+                    with results_lock:
+                        results.append(value)
+                except PreWarehouseOutboundConflictError as exc:
+                    with results_lock:
+                        conflicts.append(exc)
+                except Exception as exc:  # pragma: no cover - asserted below
+                    with results_lock:
+                        unexpected.append(exc)
+            finally:
+                session.close()
+    
+        threads = [threading.Thread(target=worker, args=(action,)) for action in actions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=25)
+        assert all(not thread.is_alive() for thread in threads)
+>       assert unexpected == [], [repr(exc) for exc in unexpected]
+E       AssertionError: ['AttributeError("module \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_o...ule \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_outbound_shipment\'")']
+E       assert [AttributeErr...d_shipment'")] == []
+E         
+E         Left contains 2 more items, first extra item: AttributeError("module 'services.shipyard.prewarehouse_outbound_service' has no attribute 'confirm_prewarehouse_outbound_shipment'")
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:229: AssertionError
+________________ test_concurrent_double_void_only_succeeds_once ________________
+
+    def test_concurrent_double_void_only_succeeds_once():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        order_ids = []
+        try:
+            order_id = _committed_completed_order(connection, loaded=True)
+            order_ids.append(order_id)
+            logistics_id = _insert_logistics(connection, order_id, "SHIPPED")
+            cfg = STAGE_BY_NAME["SHIPPED"]
+            actions = [
+                lambda session, reason=reason: outbound_service.void_prewarehouse_outbound_shipment(
+                    session,
+                    order_id=order_id,
+                    payload={"reason": reason},
+                    voided_by="admin",
+                )
+                for reason in ("双击作废甲", "双击作废乙")
+            ]
+>           results, conflicts = _run_concurrently(actions)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1547: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_logistics.py:324: in _run_concurrently
+    return loading._run_concurrently(actions)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actions = [<function test_concurrent_double_void_only_succeeds_once.<locals>.<listcomp>.<lambda> at 0x76964bdd4c20>, <function test_concurrent_double_void_only_succeeds_once.<locals>.<listcomp>.<lambda> at 0x76964bdd5a80>]
+
+    def _run_concurrently(actions):
+        barrier = threading.Barrier(len(actions))
+        results = []
+        conflicts = []
+        unexpected = []
+        results_lock = threading.Lock()
+    
+        def worker(action):
+            session = sessionmaker(bind=database.engine, expire_on_commit=False)()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    value = action(session)
+                    with results_lock:
+                        results.append(value)
+                except PreWarehouseOutboundConflictError as exc:
+                    with results_lock:
+                        conflicts.append(exc)
+                except Exception as exc:  # pragma: no cover - asserted below
+                    with results_lock:
+                        unexpected.append(exc)
+            finally:
+                session.close()
+    
+        threads = [threading.Thread(target=worker, args=(action,)) for action in actions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=25)
+        assert all(not thread.is_alive() for thread in threads)
+>       assert unexpected == [], [repr(exc) for exc in unexpected]
+E       AssertionError: ['AttributeError("module \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'void_prewarehouse_outb...module \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'void_prewarehouse_outbound_shipment\'")']
+E       assert [AttributeErr...d_shipment'")] == []
+E         
+E         Left contains 2 more items, first extra item: AttributeError("module 'services.shipyard.prewarehouse_outbound_service' has no attribute 'void_prewarehouse_outbound_shipment'")
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:229: AssertionError
+__________ test_two_stage_races_keep_the_logistics_prefix_consistent ___________
+
+    def test_two_stage_races_keep_the_logistics_prefix_consistent():
+        connection = psycopg2.connect(os.environ["DATABASE_URL"])
+        connection.autocommit = True
+        order_ids = []
+        try:
+            shipment = STAGE_BY_NAME["SHIPPED"]
+            handover = STAGE_BY_NAME["HANDED_OVER"]
+            for _ in range(3):
+                order_id = _committed_completed_order(connection, loaded=True)
+                order_ids.append(order_id)
+                ship_key = _new_key("race-ship")
+                actions = [
+                    lambda session: outbound_service.confirm_prewarehouse_outbound_shipment(
+                        session,
+                        order_id=order_id,
+                        payload={"client_request_id": ship_key},
+                        confirmed_by="admin",
+                    ),
+                    lambda session: outbound_service.unload_prewarehouse_outbound_order(
+                        session,
+                        order_id=order_id,
+                        payload={"reason": "与发运并发卸车"},
+                        voided_by="admin",
+                    ),
+                ]
+>               results, conflicts = _run_concurrently(actions)
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/shipyard/test_prewarehouse_outbound_logistics.py:1600: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/shipyard/test_prewarehouse_outbound_logistics.py:324: in _run_concurrently
+    return loading._run_concurrently(actions)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actions = [<function test_two_stage_races_keep_the_logistics_prefix_consistent.<locals>.<lambda> at 0x7696500f2d40>, <function test_two_stage_races_keep_the_logistics_prefix_consistent.<locals>.<lambda> at 0x76964bdd4b80>]
+
+    def _run_concurrently(actions):
+        barrier = threading.Barrier(len(actions))
+        results = []
+        conflicts = []
+        unexpected = []
+        results_lock = threading.Lock()
+    
+        def worker(action):
+            session = sessionmaker(bind=database.engine, expire_on_commit=False)()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    value = action(session)
+                    with results_lock:
+                        results.append(value)
+                except PreWarehouseOutboundConflictError as exc:
+                    with results_lock:
+                        conflicts.append(exc)
+                except Exception as exc:  # pragma: no cover - asserted below
+                    with results_lock:
+                        unexpected.append(exc)
+            finally:
+                session.close()
+    
+        threads = [threading.Thread(target=worker, args=(action,)) for action in actions]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=25)
+        assert all(not thread.is_alive() for thread in threads)
+>       assert unexpected == [], [repr(exc) for exc in unexpected]
+E       AssertionError: ['AttributeError("module \'services.shipyard.prewarehouse_outbound_service\' has no attribute \'confirm_prewarehouse_outbound_shipment\'")']
+E       assert [AttributeErr...d_shipment'")] == []
+E         
+E         Left contains one more item: AttributeError("module 'services.shipyard.prewarehouse_outbound_service' has no attribute 'confirm_prewarehouse_outbound_shipment'")
+E         Use -v to get more diff
+
+tests/shipyard/test_prewarehouse_outbound_loading.py:229: AssertionError
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_migration_128_is_repeatable_and_has_expected_constraints
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_full_logistics_chain_read_model_audit_history_and_stock_unchanged
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_idempotent_replay_reuse_across_stages_orders_and_void_not_revived
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_stage_prerequisites_and_live_stage_conflicts_do_not_write
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_payload_validation_length_limits_and_normalization
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_void_rules_reason_validation_later_stage_guard_and_history
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_unload_guard_blocked_until_shipment_void_and_preserves_rows
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_permissions_roles_warehouse_scope_and_unknowns
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_same_request_key_is_scoped_to_warehouse
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_audit_failure_rolls_back_logistics_create_and_void
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_concurrent_different_keys_only_one_live_same_stage
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_concurrent_same_key_same_stage_replays_once
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_concurrent_same_key_across_orders_reused_once
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_concurrent_double_void_only_succeeds_once
+FAILED tests/shipyard/test_prewarehouse_outbound_logistics.py::test_two_stage_races_keep_the_logistics_prefix_consistent
+15 failed in 15.21s
+

@@ -1,0 +1,10 @@
+B184 changed paths (5):
+  api/routes/shipyard/prewarehouse.py
+  api/services/shipyard/prewarehouse_outbound_service.py
+  api/tests/conftest.py
+  api/tests/shipyard/test_prewarehouse_outbound_logistics.py
+  db/migrations/128_shipyard_prewarehouse_outbound_logistics.sql
+OUT_OF_SCOPE_COUNT=0
+CONFLICT_MARKERS=0
+PY_COMPILE_EXIT=0
+DIFF_CHECK_EXIT=0
