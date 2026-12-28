@@ -1,0 +1,16 @@
+F200 管理端出库来源、建单关联日需与日需联动展示 — 计划验收（2026-12-28）
+结论：通过（代码 f9c6dda，证据 6bc5b5f；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：57 files / 504 passed，exit 0（起点 55 files/492，净增2文件/12项）。
+- 改动6个JS/JSX定向 ESLint：exit 0，0 errors/0 warnings。
+- npm run build：exit 0；产物 index-BtOoNL_u.js 948543 B SHA-256 62d82e8f...a761d；index-DKS2HD5O.css 77795 B SHA-256 fc69ac15...2b7b7，均与报告一致。
+- git show --check f9c6dda -- admin 通过；代码提交仅9个admin/src路径（页面/详情/i18n/样式/3测试），无api/miniprogram/迁移/依赖改动。
+
+静态核对：
+- 出库列表来源筛选/徽标：仅选 PICKUP/DAILY_DELIVERY 时带 origin_type，切筛选重置分页；PICKUP 不改旧行为、缺字段按 PICKUP，不冒称日需。
+- 新建出库：候选按 total 全量取 APPROVED 且未关联日需，支持多选；本地校验 lines 的船托集合与所选日需完全一致，不自动生成行/数量；不选日需不带 daily_need_ids；成功201后打开新单，409/422本地可读并允许重选/手动重试，不自动重试。
+- 日需列表/详情显示 B197 四字段：未签收不造时间，仅 signed_at 非空显示「出库签收时间」；手工 completed_at 保持独立字段与标签，不互推/覆盖。
+- 旧测试仅同步表头「来源」和422后刷新列表的预期（任务要求）；其余原回归断言保持。
+
+边界：本批只过 mock 单测/ESLint/生产构建；计划未跑真实API/浏览器E2E，尚未验证 F200 新UI的真实API联调。验收后计划将 F200 构建部署到本地8090供实际查看（部署状态另见STATUS）。

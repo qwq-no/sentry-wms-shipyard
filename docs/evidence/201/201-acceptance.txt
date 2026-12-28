@@ -1,0 +1,15 @@
+M201 小程序日需出库联动与申请历史展示 — 计划验收（2026-12-28）
+结论：通过（代码 9d4fc0d，证据 122a720；本地 wang，未推送）。
+
+计划独立复跑：
+- 小程序全量 node --test tests：228 passed / 0 failed / 0 cancelled / 0 skipped，exit 0（起点 223，净增5）。
+- 改动2个JS node --check 通过；app.json 与日需页 index.json parse 通过；git show --check 9d4fc0d -- miniprogram 通过。
+- 代码提交仅4个miniprogram路径（日需页wxml/wxss、helper、测试），无api/admin/迁移/依赖改动。
+
+静态核对：
+- 详情保留 B197 四字段（outbound_order_id/order_status/logistics_status/signed_at）、attempt_no、decision_note、applications；缺字段 null/[] 容错，不伪造。
+- 出库联动区：未关联空态；已关联显示单号/订单状态/物流状态；signed_at 非空才显北京时间，非法时间不显示 Invalid Date；手工 completed_at 单独为「手工完成时间」，不覆盖/回填。
+- 申请记录逐尝试显示状态、提交/决定信息、审批意见/驳回原因、该次安排快照（保序）；旧尝试与当前安排/历史分区，空态；WXML 文本转义、无 rich-text。
+- 原权限/只读/编辑/提交/现场手改/历史写流程未改，无审批/新写端点/轮询/存储。
+
+边界：只做 mock 单测、静态检查和报告中的开发者工具模板/样式只读编译（计划未独立重跑）；未做模拟器实际交互、真实 API 联调、真机/原生手势。新UI的真实API验证尚未做，不宣称端到端。
