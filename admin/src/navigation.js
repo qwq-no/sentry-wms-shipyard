@@ -55,6 +55,12 @@ export const NAV = [
     labelKey: 'nav.group.inbound',
     items: [
       {
+        to: '/shipyard-prewarehouse/home',
+        labelKey: 'nav.shipyard-prewarehouse-home',
+        pageKeys: ['inbound', 'shipyard-outbound'],
+        end: true,
+      },
+      {
         to: '/shipyard-prewarehouse',
         labelKey: 'nav.shipyard-prewarehouse',
         pageKey: 'inbound',
@@ -103,6 +109,7 @@ export const NAV = [
 
 // `/` priority from the task book. `/data` lands on the first readable tab.
 export const LANDING_ORDER = [
+  '/shipyard-prewarehouse/home',
   '/shipyard-prewarehouse',
   '/shipyard-prewarehouse/locations',
   '/shipyard-prewarehouse/counting',

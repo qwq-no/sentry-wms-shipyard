@@ -21,9 +21,10 @@ vi.mock('../auth.jsx', () => ({
 import { api } from '../api.js';
 import Sidebar from '../components/Sidebar.jsx';
 
+const HOME_LINK = '前置仓首页';
 const INBOUND_LINKS = ['前置仓到货', '在库状态', '前置仓清点', '入库异常'];
 const OUTBOUND_LINK = '前置仓出库';
-const PREWAREHOUSE_LINKS = [...INBOUND_LINKS, OUTBOUND_LINK];
+const PREWAREHOUSE_LINKS = [HOME_LINK, ...INBOUND_LINKS, OUTBOUND_LINK];
 
 // F158: only the new pre-warehouse workflow, warehouse data, users and audit
 // are rendered. Old ticket-page labels must never come back.
@@ -117,8 +118,8 @@ beforeEach(() => {
   );
 });
 
-describe('侧栏页面权限过滤（F158 白名单）', () => {
-  it('ADMIN 可见前置仓五页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见', async () => {
+describe('侧栏页面权限过滤（F158 白名单，F192 首页在首项）', () => {
+  it('ADMIN 可见前置仓首页与五页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见', async () => {
     renderSidebar({ role: 'ADMIN' });
     await waitForSidebar();
 
@@ -126,7 +127,7 @@ describe('侧栏页面权限过滤（F158 白名单）', () => {
     expectHidden(HIDDEN_LINKS);
   });
 
-  it('manager 凭 inbound 与 shipyard-outbound 见前置仓五页及审计，不见用户/基础数据或旧票货', async () => {
+  it('manager 凭 inbound 与 shipyard-outbound 见前置仓首页与五页及审计，不见用户/基础数据或旧票货', async () => {
     renderSidebar({
       role: 'SHIPYARD_MANAGER',
       allowed_pages: [
@@ -144,35 +145,35 @@ describe('侧栏页面权限过滤（F158 白名单）', () => {
     expectHidden(['用户', '基础数据', ...HIDDEN_LINKS]);
   });
 
-  it('receiver 的 inbound 权限只见入库四页：无出库、审计、用户与基础数据', async () => {
+  it('receiver 的 inbound 权限见首页与入库四页：无出库、审计、用户与基础数据', async () => {
     renderSidebar({
       role: 'RECEIVER',
       allowed_pages: ['dashboard', 'inbound'],
     });
     await waitForSidebar();
 
-    expectVisible(INBOUND_LINKS);
+    expectVisible([HOME_LINK, ...INBOUND_LINKS]);
     expectHidden([
-      ...WHITELIST_LINKS.filter((name) => !INBOUND_LINKS.includes(name)),
+      ...WHITELIST_LINKS.filter((name) => ![HOME_LINK, ...INBOUND_LINKS].includes(name)),
       ...HIDDEN_LINKS,
     ]);
   });
 
-  it('outbound 只有 shipyard-outbound：只显示前置仓出库，不显示入库四页或旧票货', async () => {
+  it('outbound 只有 shipyard-outbound：只显示首页与前置仓出库，不显示入库四页或旧票货', async () => {
     renderSidebar({
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
     });
     await waitForSidebar();
 
-    expectVisible([OUTBOUND_LINK]);
+    expectVisible([HOME_LINK, OUTBOUND_LINK]);
     expectHidden([
-      ...WHITELIST_LINKS.filter((name) => name !== OUTBOUND_LINK),
+      ...WHITELIST_LINKS.filter((name) => ![HOME_LINK, OUTBOUND_LINK].includes(name)),
       ...HIDDEN_LINKS,
     ]);
   });
 
-  it('viewer 有 inbound 与 shipyard-outbound 时可见前置仓五页与审计日志，其余入口不可见', async () => {
+  it('viewer 有 inbound 与 shipyard-outbound 时可见前置仓首页与五页及审计日志，其余入口不可见', async () => {
     renderSidebar({
       role: 'VIEWER',
       allowed_pages: [

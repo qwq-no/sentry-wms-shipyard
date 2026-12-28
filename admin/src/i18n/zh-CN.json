@@ -66,6 +66,7 @@
     "integrations": "集成",
     "settings": "设置",
     "noAvailablePages": "当前账号没有可用的管理端页面，请使用小程序作业。",
+    "shipyard-prewarehouse-home": "前置仓首页",
     "shipyard-prewarehouse": "前置仓到货",
     "shipyard-prewarehouse-locations": "在库状态",
     "shipyard-prewarehouse-counting": "前置仓清点",
@@ -128,6 +129,7 @@
     "adjustments": "无法加载库存调整。",
     "transfers": "无法加载调拨。",
     "transferOrders": "无法加载调拨单。",
+    "shipyardPrewarehouseHome": "无法加载前置仓首页 → 刷新页面重试。",
     "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
     "shipyardPrewarehouseLocations": "无法加载在库状态 → 刷新页面重试。",
     "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。",
@@ -3598,6 +3600,71 @@
         "invalidResponse": "确认响应无法读取 → 请刷新草稿核对状态后重试。",
         "successCreated": "OCR 草稿已确认，已生成待出库单 {{orderId}}。",
         "successExisting": "该 OCR 草稿此前已确认，已打开对应待出库单 {{orderId}}。"
+      }
+    },
+    "home": {
+      "title": "前置仓首页",
+      "warehouseLabel": "当前仓库",
+      "subtitle": "按当前仓库只读汇总库存概览、入库待办、异常待办与出库待办。",
+      "lastUpdated": "最后更新时间",
+      "refresh": "刷新",
+      "loading": "正在加载…",
+      "noAccess": "当前账号没有前置仓首页权限，请联系管理员。",
+      "noWarehouse": "尚未选择可用仓库，请先在顶部选择仓库。",
+      "loadError": "加载失败，请点击「重试」再试。",
+      "retry": "重试",
+      "stock": {
+        "title": "库存概览",
+        "objectCount": "在库对象数",
+        "bucketCount": "规格桶数",
+        "remainingTotal": "剩余合计",
+        "actualTotal": "实收合计",
+        "open": "查看在库状态",
+        "empty": "当前仓库暂无在库对象。"
+      },
+      "inboundWaiting": {
+        "title": "入库待办",
+        "pending": "待清点",
+        "breakdown": "未开始 {{notStarted}} · 登记中 {{open}}",
+        "open": "查看清点进度",
+        "empty": "当前没有待清点的送货单。"
+      },
+      "exceptions": {
+        "title": "异常待办",
+        "open": "查看入库异常",
+        "types": {
+          "NOT_ARRIVED": "该到未到",
+          "SHORT": "少收",
+          "OVER": "超收",
+          "UNEXPECTED": "计划外到货"
+        },
+        "empty": "当前没有待处理的入库异常。"
+      },
+      "outbound": {
+        "title": "出库待办",
+        "pending": "待确认",
+        "partial": "部分完成待继续",
+        "logistics": {
+          "NOT_LOADED": "待装车",
+          "LOADED": "待发运",
+          "SHIPPED": "待交接",
+          "HANDED_OVER": "待签收",
+          "SIGNED": "已签收"
+        },
+        "open": "查看前置仓出库",
+        "empty": "当前没有出库待办。"
+      },
+      "quick": {
+        "title": "快捷入口",
+        "arrivals": "到货",
+        "locations": "在库 / 库位",
+        "counting": "清点进度",
+        "inboundExceptions": "入库异常",
+        "outbound": "整单出库"
+      },
+      "future": {
+        "title": "待接入",
+        "description": "日需待办数与最近操作暂未接入，待后端能力提供后在此显示。"
       }
     },
     "inboundExceptions": {

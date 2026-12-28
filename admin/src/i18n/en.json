@@ -66,6 +66,7 @@
     "integrations": "Integrations",
     "settings": "Settings",
     "noAvailablePages": "This account has no available admin pages. Please use the mini program to work.",
+    "shipyard-prewarehouse-home": "Pre-warehouse Home",
     "shipyard-prewarehouse": "Pre-warehouse Arrivals",
     "shipyard-prewarehouse-locations": "In-stock status",
     "shipyard-prewarehouse-counting": "Pre-warehouse counting",
@@ -128,6 +129,7 @@
     "adjustments": "Could not load adjustments.",
     "transfers": "Could not load transfers.",
     "transferOrders": "Could not load transfer orders.",
+    "shipyardPrewarehouseHome": "Could not load pre-warehouse home → reload the page.",
     "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
     "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page.",
     "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page.",
@@ -3598,6 +3600,71 @@
         "invalidResponse": "The confirmation response could not be read → refresh the draft to check its state and try again.",
         "successCreated": "OCR draft confirmed. Pending outbound order {{orderId}} was created.",
         "successExisting": "This OCR draft was already confirmed. Opened its outbound order {{orderId}}."
+      }
+    },
+    "home": {
+      "title": "Pre-warehouse Home",
+      "warehouseLabel": "Current warehouse",
+      "subtitle": "A read-only overview of stock, inbound to-dos, exceptions and outbound to-dos for the current warehouse.",
+      "lastUpdated": "Last updated",
+      "refresh": "Refresh",
+      "loading": "Loading…",
+      "noAccess": "This account cannot access the pre-warehouse home page. Contact an administrator.",
+      "noWarehouse": "No available warehouse is selected. Choose one at the top first.",
+      "loadError": "Could not load this module. Click Retry to try again.",
+      "retry": "Retry",
+      "stock": {
+        "title": "Stock overview",
+        "objectCount": "In-stock objects",
+        "bucketCount": "Specification buckets",
+        "remainingTotal": "Total remaining",
+        "actualTotal": "Total received",
+        "open": "View in-stock status",
+        "empty": "This warehouse has no in-stock objects."
+      },
+      "inboundWaiting": {
+        "title": "Inbound to-dos",
+        "pending": "To count",
+        "breakdown": "Not started {{notStarted}} · Counting in progress {{open}}",
+        "open": "View counting progress",
+        "empty": "There are no delivery notes waiting to be counted."
+      },
+      "exceptions": {
+        "title": "Exception to-dos",
+        "open": "View inbound exceptions",
+        "types": {
+          "NOT_ARRIVED": "Not arrived",
+          "SHORT": "Short received",
+          "OVER": "Over-received",
+          "UNEXPECTED": "Unexpected arrival"
+        },
+        "empty": "There are no open inbound exceptions."
+      },
+      "outbound": {
+        "title": "Outbound to-dos",
+        "pending": "Awaiting confirmation",
+        "partial": "Partially completed — continue",
+        "logistics": {
+          "NOT_LOADED": "Awaiting loading",
+          "LOADED": "Awaiting dispatch",
+          "SHIPPED": "Awaiting handover",
+          "HANDED_OVER": "Awaiting sign-off",
+          "SIGNED": "Signed"
+        },
+        "open": "View pre-warehouse outbound",
+        "empty": "There are no outbound to-dos."
+      },
+      "quick": {
+        "title": "Quick links",
+        "arrivals": "Arrivals",
+        "locations": "In-stock / Locations",
+        "counting": "Counting progress",
+        "inboundExceptions": "Inbound exceptions",
+        "outbound": "Whole-order outbound"
+      },
+      "future": {
+        "title": "Coming later",
+        "description": "Daily-needs to-do counts and recent activity are not connected yet. They will appear here once the backend supports them."
       }
     },
     "inboundExceptions": {

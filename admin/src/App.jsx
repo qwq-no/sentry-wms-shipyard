@@ -12,6 +12,7 @@ import Data from './pages/Data.jsx';
 import Warehouses from './pages/Warehouses.jsx';
 import Users from './pages/Users.jsx';
 import AuditLog from './pages/AuditLog.jsx';
+import ShipyardPrewarehouseHome from './pages/ShipyardPrewarehouseHome.jsx';
 import ShipyardPrewarehouse from './pages/ShipyardPrewarehouse.jsx';
 import ShipyardPrewarehouseLocations from './pages/ShipyardPrewarehouseLocations.jsx';
 import ShipyardPrewarehouseCounting from './pages/ShipyardPrewarehouseCounting.jsx';
@@ -63,6 +64,7 @@ export default function App() {
       <Route element={<ProtectedRoute><PageAccess><Layout /></PageAccess></ProtectedRoute>}>
         <Route path="/change-password" element={<ErrorBoundary fallbackMessage={t('fallback.changePassword')}><ChangePassword /></ErrorBoundary>} />
         <Route path="/" element={<DefaultLanding />} />
+        <Route path="/shipyard-prewarehouse/home" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseHome')}><ShipyardPrewarehouseHome /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouse')}><ShipyardPrewarehouse /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/locations" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseLocations')}><ShipyardPrewarehouseLocations /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/counting" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseCounting')}><ShipyardPrewarehouseCounting /></ErrorBoundary>} />
