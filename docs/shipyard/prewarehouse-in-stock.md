@@ -1,4 +1,4 @@
-# 前置仓在库与整对象移库契约（B207）
+# 前置仓在库、整对象移库与撤回入库读模型契约（B207 / B212）
 
 ## 范围
 
@@ -6,10 +6,11 @@
 - 移库按**库存对象整体**（整托、图号对象或人工对象，全部规格和全部剩余量）修改当前实际库位，不按规格/数量拆分。
 - 移库不改实收 receipt、规格、数量、已出/剩余、`stock_status`、出库单或分配；原 receipt 的 `actual_storage_location` 永久保留。
 - 移库流水只追加，不能更新/删除。最新一条流水决定该对象的当前有效库位。
+- B212 起，签收前整单撤回会按对象×规格记录 `withdrawn_quantity`，并从有效已出中扣减；撤回明细同样形成库位变更事件，但**不伪造移库流水**。撤回不改原 receipt 的实收数量或原始库位。
 
 ## 当前库位读模型
 
-### 无移库流水
+### 无库位变更事件（无移库且无撤回）
 
 与既有规则一致：
 
@@ -17,14 +18,22 @@
 - `actual_storage_location` 仅当上述数组恰好一个值时为该值，否则为 `null`（多库位）。
 - `actual_storage_location=` 筛选与 `q` 位置检索使用该当前库位数组；`location_missing` 仍按原语义。
 
-### 有移库流水
+### 有库位变更事件（移库或撤回）
 
-- `actual_storage_locations` 固定为最新一条移库的 `to_location` 单值数组。
+- 取该对象最新的库位变更事件：`shipyard_prewarehouse_stock_moves` 的 `to_location` 与撤回明细 `shipyard_prewarehouse_outbound_withdrawal_items.to_location` 按时间比较（移库 `moved_at`、撤回 `withdrawn_at`），同一时刻按确定性 ID 次序（`move_id` / `item_id`）。`actual_storage_locations` 固定为最新事件的 `to_location` 单值数组。
 - `actual_storage_location` 同步为该值。
-- 列表、详情、`in-stock-locations` 库位汇总以及 `actual_storage_location`/`q` 筛选均使用上述当前库位；移库前的旧库位不再挂该对象。
+- 列表、详情、`in-stock-locations` 库位汇总以及 `actual_storage_location`/`q` 筛选均使用上述当前库位；移库/撤回前的旧库位不再挂该对象。
 - 列表项和 `GET /api/shipyard/prewarehouse/in-stock-objects/<object_id>` 的 `object.storage_moves` 均返回升序完整移库历史（无则 `[]`）；详情与同一对象的列表项保持一致。
+- 撤回历史通过列表项/详情的 `object.withdrawals` 升序返回（无则 `[]`），含 `item_id`、`withdrawal_id`、`order_id`、`material_spec`、`quantity`、`source_locations`、`to_location`、`withdrawn_by`、`withdrawn_at`、`reason`；`storage_moves` 仍只含真实移库。
 - 详情中的 `specifications[].receipts[].actual_storage_location` 仍是原始 receipt 库位，可用于回查；移库不会改这些字段。
 - `GET /api/shipyard/prewarehouse/in-stock-locations` 的 `object_count`、`item_count`、`actual_quantity_total` 总计守恒，仅把该对象的库位归属切到当前库位。
+
+### B212 撤回后的数量读模型
+
+- 每个对象×规格新增 `withdrawn_quantity`；对象新增 `withdrawn_quantity_total`。
+- `outbound_quantity` / `outbound_quantity_total` 改为**当前有效已出净额** = 累计 allocations − 该对象×规格的撤回数量；`remaining_quantity = actual_quantity − inbound_returns − 有效已出`，`stock_status` 按净额/剩余重算。
+- 校验：`0 ≤ withdrawn_quantity ≤ 累计 allocations`，且 `有效已出 + 入库退回 ≤ actual_quantity`；撤回后原 receipt 的 `actual_quantity` 与 `actual_storage_location` 不变，`actual_quantity_total` 实收合计不变。
+- 已被全部撤回的对象恢复为可再次出库/移库；撤回后再次移库会按上述事件时间覆盖当前库位。
 
 ## 新增接口
 
@@ -87,3 +96,8 @@
 - 约束校验同仓对象 ID、非空/长度/去空白规则；`warehouse_id` 外键指向 `warehouses`。
 - 索引支持按仓/对象/时间升序读取历史及按仓/时间倒序运维查询；触发器拒绝 UPDATE/DELETE。
 - 迁移可重复执行，不修改既有 receipt、出库或库存表。
+
+迁移 `133_shipyard_prewarehouse_outbound_withdrawals.sql` 新增：
+
+- `shipyard_prewarehouse_outbound_allocations.source_locations JSONB`：出库确认时该对象当前有效库位快照；历史行可为 `NULL`，读取/撤回不得用 receipts 反猜。
+- `shipyard_prewarehouse_outbound_withdrawals` 撤回头（每单一条、append-only）与 `shipyard_prewarehouse_outbound_withdrawal_items` 撤回/入库明细（每条原 allocation 一行、append-only）。撤回只追加新记录并释放日需关联，不改原出库、确认、分配、装车或物流历史；详见[前置仓整单撤回入库契约](prewarehouse-outbound-withdraw.md)。

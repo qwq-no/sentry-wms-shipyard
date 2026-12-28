@@ -63,18 +63,25 @@ def _ensure_stock_reconciles(
     actual: Decimal,
     outbound: Decimal,
     returned: Decimal = Decimal("0"),
+    withdrawn: Decimal = Decimal("0"),
 ) -> None:
     if returned < 0 or returned > actual:
         raise PreWarehouseInStockInconsistentError(
             "前置仓在库数据不一致：退回冲减超过实收"
         )
-    if outbound <= actual - returned:
+    if withdrawn < 0 or withdrawn > outbound:
+        raise PreWarehouseInStockInconsistentError(
+            "前置仓在库数据不一致：撤回数量超过累计已出"
+        )
+    if outbound - withdrawn + returned <= actual:
         return
     raise PreWarehouseInStockInconsistentError(
         "前置仓在库数据不一致："
         f"对象 {object_id} 规格 {material_spec!r} "
         f"实收 {_decimal_text(actual)}，已退回 {_decimal_text(returned)}，"
-        f"已出 {_decimal_text(outbound)}，已出超过实收减退回"
+        f"累计已出 {_decimal_text(outbound)}，"
+        f"已撤回 {_decimal_text(withdrawn)}，"
+        "有效已出加已退回超过实收"
     )
 
 
@@ -173,7 +180,9 @@ def _fetch_receipt_and_outbound_rows(
                    NULL::varchar AS move_to_location,
                    NULL::varchar AS move_note,
                    NULL::varchar AS move_moved_by,
-                   NULL::timestamptz AS move_moved_at
+                   NULL::timestamptz AS move_moved_at,
+                   NULL::uuid AS withdrawal_id,
+                   NULL::uuid AS withdrawal_order_id
               FROM shipyard_prewarehouse_drawing_count_receipts r
               JOIN shipyard_prewarehouse_drawing_count_events e
                 ON e.event_id = r.event_id
@@ -194,7 +203,8 @@ def _fetch_receipt_and_outbound_rows(
                    a.drawing_no, a.item_name, a.delivery_note_no,
                    a.allocation_id,
                    NULL::uuid, NULL::varchar, NULL::jsonb, NULL::varchar,
-                   NULL::varchar, NULL::varchar, NULL::timestamptz
+                   NULL::varchar, NULL::varchar, NULL::timestamptz,
+                   NULL::uuid, NULL::uuid
               FROM shipyard_prewarehouse_outbound_allocations a
              WHERE a.warehouse_id = :warehouse_id
             UNION ALL
@@ -209,7 +219,8 @@ def _fetch_receipt_and_outbound_rows(
                    ret.drawing_no, ret.item_name, ret.delivery_note_no,
                    ret.return_id,
                    NULL::uuid, NULL::varchar, NULL::jsonb, NULL::varchar,
-                   NULL::varchar, NULL::varchar, NULL::timestamptz
+                   NULL::varchar, NULL::varchar, NULL::timestamptz,
+                   NULL::uuid, NULL::uuid
               FROM shipyard_prewarehouse_inbound_returns ret
              WHERE ret.warehouse_id = :warehouse_id
             UNION ALL
@@ -223,9 +234,29 @@ def _fetch_receipt_and_outbound_rows(
                    NULL::varchar, NULL::varchar, NULL::varchar,
                    NULL::varchar, NULL::varchar, NULL::uuid,
                    m.move_id, m.object_id, m.from_locations, m.to_location,
-                   m.note, m.moved_by, m.moved_at
+                   m.note, m.moved_by, m.moved_at,
+                   NULL::uuid, NULL::uuid
               FROM shipyard_prewarehouse_stock_moves m
              WHERE m.warehouse_id = :warehouse_id
+             UNION ALL
+             SELECT 'WITHDRAWAL'::text,
+                    NULL::uuid, NULL::uuid, NULL::uuid, wi.warehouse_id,
+                    NULL::varchar, NULL::varchar, NULL::numeric,
+                    NULL::varchar, NULL::timestamptz, NULL::varchar,
+                    NULL::varchar, NULL::varchar, NULL::varchar,
+                    NULL::varchar, wi.material_spec,
+                    NULL::numeric, NULL::varchar,
+                    wi.quantity, wi.object_type, wi.ship_no, wi.pallet_no,
+                    wi.drawing_no, wi.item_name, wi.delivery_note_no,
+                    wi.allocation_id,
+                    wi.item_id, NULL::varchar, wi.source_locations,
+                    wi.to_location, w.reason, w.withdrawn_by, w.withdrawn_at,
+                    w.withdrawal_id, w.order_id
+               FROM shipyard_prewarehouse_outbound_withdrawal_items wi
+               JOIN shipyard_prewarehouse_outbound_withdrawals w
+                 ON w.withdrawal_id = wi.withdrawal_id
+                AND w.warehouse_id = wi.warehouse_id
+              WHERE wi.warehouse_id = :warehouse_id
              ORDER BY row_kind, recorded_at ASC NULLS LAST,
                       receipt_id ASC NULLS LAST, allocation_id ASC NULLS LAST
             """
@@ -323,13 +354,44 @@ def _receipt_payload(
 
 
 def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
+    def withdrawal_stock_payload(row: Any, object_id: str) -> dict[str, Any]:
+        source_locations = row.move_from_locations
+        return {
+            "item_id": str(row.move_id),
+            "withdrawal_id": str(row.withdrawal_id),
+            "order_id": str(row.withdrawal_order_id),
+            "object_id": object_id,
+            "material_spec": row.material_spec,
+            "quantity": _decimal_text(Decimal(row.allocation_quantity)),
+            "source_locations": (
+                list(source_locations)
+                if source_locations is not None
+                else None
+            ),
+            "to_location": row.move_to_location,
+            "withdrawn_by": row.move_moved_by,
+            "withdrawn_at": _iso(row.move_moved_at),
+            "reason": row.move_note,
+            "_sort_key": (row.move_moved_at, str(row.move_id)),
+        }
+
     stock_rows = _fetch_receipt_and_outbound_rows(db, warehouse_id=warehouse_id)
     receipts = [row for row in stock_rows if row.row_kind == "RECEIPT"]
     outbound_rows = [row for row in stock_rows if row.row_kind == "OUTBOUND"]
     return_rows = [row for row in stock_rows if row.row_kind == "RETURN"]
     move_rows = [row for row in stock_rows if row.row_kind == "MOVE"]
+    withdrawal_rows = [
+        row for row in stock_rows if row.row_kind == "WITHDRAWAL"
+    ]
     moves_by_object: dict[str, list[dict[str, Any]]] = {}
+    location_events_by_object: dict[str, list[dict[str, Any]]] = {}
     for row in move_rows:
+        location_events_by_object.setdefault(row.move_object_id, []).append(
+            {
+                "to_location": row.move_to_location,
+                "_sort_key": (row.move_moved_at, str(row.move_id)),
+            }
+        )
         moves_by_object.setdefault(row.move_object_id, []).append(
             {
                 "move_id": str(row.move_id),
@@ -347,12 +409,45 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
         moves.sort(key=lambda item: item["_sort_key"])
         for move in moves:
             move.pop("_sort_key")
+    withdrawals_by_object: dict[str, list[dict[str, Any]]] = {}
+    for row in withdrawal_rows:
+        target_kind = row.object_type
+        delivery_note_no = (
+            row.allocation_delivery_note_no
+            if target_kind != "PALLET"
+            else None
+        )
+        object_id = _object_id(
+            warehouse_id=int(row.warehouse_id),
+            target_kind=target_kind,
+            ship_no=row.allocation_ship_no,
+            pallet_no=row.allocation_pallet_no,
+            drawing_no=row.allocation_drawing_no,
+            item_name=row.allocation_item_name,
+            delivery_note_no=delivery_note_no,
+        )
+        item = withdrawal_stock_payload(row, object_id)
+        location_events_by_object.setdefault(object_id, []).append(
+            {
+                "to_location": row.move_to_location,
+                "_sort_key": item["_sort_key"],
+            }
+        )
+        withdrawals_by_object.setdefault(object_id, []).append(item)
+    for withdrawals in withdrawals_by_object.values():
+        withdrawals.sort(key=lambda item: item["_sort_key"])
+        for item in withdrawals:
+            item.pop("_sort_key")
+    for events in location_events_by_object.values():
+        events.sort(key=lambda event: event["_sort_key"])
     sources = _fetch_source_rows(db, warehouse_id=warehouse_id)
     outbound_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
     returned_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
+    withdrawn_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
     for row_kind, rows, target_map in (
         ("OUTBOUND", outbound_rows, outbound_by_object_spec),
         ("RETURN", return_rows, returned_by_object_spec),
+        ("WITHDRAWAL", withdrawal_rows, withdrawn_by_object_spec),
     ):
         for adjustment in rows:
             target_kind = adjustment.object_type
@@ -477,6 +572,10 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             outbound_total = outbound_by_object_spec.get(
                 (object_id, spec), Decimal("0")
             )
+            withdrawn_total = withdrawn_by_object_spec.get(
+                (object_id, spec), Decimal("0")
+            )
+            net_outbound_total = outbound_total - withdrawn_total
             returned_total = returned_by_object_spec.get(
                 (object_id, spec), Decimal("0")
             )
@@ -487,16 +586,18 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
                 actual=spec_total,
                 outbound=outbound_total,
                 returned=returned_total,
+                withdrawn=withdrawn_total,
             )
-            remaining_total = spec_total - returned_total - outbound_total
+            remaining_total = spec_total - returned_total - net_outbound_total
             specifications.append(
                 {
                     "material_spec": spec,
                     "actual_quantity": _decimal_text(spec_total),
-                    "outbound_quantity": _outbound_text(outbound_total),
+                    "outbound_quantity": _outbound_text(net_outbound_total),
+                    "withdrawn_quantity": _outbound_text(withdrawn_total),
                     "remaining_quantity": _decimal_text(remaining_total),
                     "stock_status": _stock_status(
-                        outbound=outbound_total,
+                        outbound=net_outbound_total,
                         remaining=remaining_total,
                     ),
                     "receipts": [
@@ -520,9 +621,14 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
         )
         outbound_quantity_total = sum(
             (
-                outbound_by_object_spec.get(
-                    (object_id, spec["material_spec"]), Decimal("0")
-                )
+                Decimal(spec["outbound_quantity"])
+                for spec in specifications
+            ),
+            Decimal("0"),
+        )
+        withdrawn_quantity_total = sum(
+            (
+                Decimal(spec["withdrawn_quantity"])
                 for spec in specifications
             ),
             Decimal("0"),
@@ -535,8 +641,10 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             {receipt.actual_storage_location for receipt in receipt_rows}
         )
         storage_moves = moves_by_object.get(object_id, [])
-        if storage_moves:
-            locations = [storage_moves[-1]["to_location"]]
+        withdrawals = withdrawals_by_object.get(object_id, [])
+        location_events = location_events_by_object.get(object_id, [])
+        if location_events:
+            locations = [location_events[-1]["to_location"]]
         latest_receipt = sorted(
             receipt_rows,
             key=lambda receipt: (
@@ -563,6 +671,9 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             "actual_storage_locations": locations,
             "actual_quantity_total": _decimal_text(total_quantity),
             "outbound_quantity_total": _outbound_text(outbound_quantity_total),
+            "withdrawn_quantity_total": _outbound_text(
+                withdrawn_quantity_total
+            ),
             "remaining_quantity_total": _decimal_text(remaining_quantity_total),
             "stock_status": _stock_status(
                 outbound=outbound_quantity_total,
@@ -579,6 +690,7 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             "received_by": latest_receipt.recorded_by,
             "received_at": _iso(latest_receipt.recorded_at),
             "specifications": specifications,
+            "withdrawals": withdrawals,
         }
         result.append(
             {
@@ -587,27 +699,24 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
                 "_sources": source_rows,
                 "_updated_at": latest_receipt.recorded_at,
                 "_storage_moves": storage_moves,
+                "_location_events": location_events,
             }
         )
-    for key, outbound_total in outbound_by_object_spec.items():
-        allocated_object_id, spec = key
+    reconcile_keys = (
+        set(outbound_by_object_spec)
+        | set(returned_by_object_spec)
+        | set(withdrawn_by_object_spec)
+    )
+    for key in reconcile_keys:
+        reconciled_object_id, spec = key
         actual_total = actual_by_object_spec.get(key, Decimal("0"))
         _ensure_stock_reconciles(
-            object_id=allocated_object_id,
-            material_spec=spec,
-            actual=actual_total,
-            outbound=outbound_total,
-            returned=returned_by_object_spec.get(key, Decimal("0")),
-        )
-    for key, returned_total in returned_by_object_spec.items():
-        returned_object_id, spec = key
-        actual_total = actual_by_object_spec.get(key, Decimal("0"))
-        _ensure_stock_reconciles(
-            object_id=returned_object_id,
+            object_id=reconciled_object_id,
             material_spec=spec,
             actual=actual_total,
             outbound=outbound_by_object_spec.get(key, Decimal("0")),
-            returned=returned_total,
+            returned=returned_by_object_spec.get(key, Decimal("0")),
+            withdrawn=withdrawn_by_object_spec.get(key, Decimal("0")),
         )
     result.sort(
         key=lambda item: (
@@ -856,7 +965,7 @@ def list_prewarehouse_in_stock_locations(
             )
             for receipt in obj["_receipts"]
         }
-        if obj["_storage_moves"]:
+        if obj.get("_location_events"):
             location = obj["actual_storage_locations"][0]
             entry = stats.setdefault(
                 location,

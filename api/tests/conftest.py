@@ -122,6 +122,8 @@ ALL_TABLES = [
     "shipyard_prewarehouse_outbound_logistics_confirmations",
     "shipyard_prewarehouse_outbound_loading_confirmations",
     "shipyard_prewarehouse_outbound_label_photos",
+    "shipyard_prewarehouse_outbound_withdrawal_items",
+    "shipyard_prewarehouse_outbound_withdrawals",
     "shipyard_prewarehouse_outbound_allocations",
     "shipyard_prewarehouse_outbound_confirmations",
     "shipyard_prewarehouse_outbound_order_lines",

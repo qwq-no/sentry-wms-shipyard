@@ -20,6 +20,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from constants import ACTION_SHIPYARD_PREWAREHOUSE_OUTBOUND_WITHDRAWN
 from services.audit_service import write_audit_log
 from services.shipyard.errors import (
     PreWarehouseOutboundConflictError,
@@ -52,6 +53,7 @@ ACTION_OUTBOUND_HANDOVER_VOIDED = (
     "SHIPYARD_PREWAREHOUSE_OUTBOUND_HANDOVER_VOIDED"
 )
 ACTION_OUTBOUND_SIGNOFF_VOIDED = "SHIPYARD_PREWAREHOUSE_OUTBOUND_SIGNOFF_VOIDED"
+ACTION_OUTBOUND_WITHDRAWN = ACTION_SHIPYARD_PREWAREHOUSE_OUTBOUND_WITHDRAWN
 
 _ORDER_STATUSES = ("PENDING", "PARTIAL", "COMPLETED")
 _ORIGIN_TYPES = ("PICKUP", "DAILY_DELIVERY")
@@ -76,6 +78,8 @@ _CONFIRM_FIELDS = frozenset(
 _ALLOCATION_INPUT_FIELDS = frozenset({"object_id", "material_spec", "quantity"})
 _LOADING_FIELDS = frozenset({"client_request_id", "notes"})
 _UNLOAD_FIELDS = frozenset({"reason"})
+_WITHDRAW_FIELDS = frozenset({"client_request_id", "reason", "targets"})
+_WITHDRAW_TARGET_FIELDS = frozenset({"object_id", "to_location"})
 _LOGISTICS_FIELDS = {
     "SHIPPED": frozenset({"client_request_id", "notes"}),
     "HANDED_OVER": frozenset({"client_request_id", "counterparty", "notes"}),
@@ -351,6 +355,11 @@ def _allocation_payload(row: Any) -> dict[str, Any]:
         "delivery_note_no": delivery_note_no,
         "material_spec": row.material_spec,
         "quantity": _decimal_text(row.quantity),
+        "source_locations": (
+            list(row.source_locations)
+            if row.source_locations is not None
+            else None
+        ),
     }
 
 
@@ -478,14 +487,25 @@ def _fetch_daily_needs_for_orders(
     rows = db.execute(
         text(
             f"""
-            SELECT l.order_id, n.need_id, n.ship_no, n.pallet_no,
+            WITH order_needs AS (
+                SELECT l.order_id, l.need_id, l.warehouse_id
+                  FROM shipyard_prewarehouse_daily_need_outbound_links l
+                 WHERE l.order_id IN ({", ".join(placeholders)})
+                UNION
+                SELECT w.order_id, released.need_id::uuid, w.warehouse_id
+                  FROM shipyard_prewarehouse_outbound_withdrawals w
+                  CROSS JOIN LATERAL jsonb_array_elements_text(
+                      w.released_daily_need_ids
+                  ) AS released(need_id)
+                 WHERE w.order_id IN ({", ".join(placeholders)})
+            )
+            SELECT m.order_id, n.need_id, n.ship_no, n.pallet_no,
                    n.application_status
-              FROM shipyard_prewarehouse_daily_need_outbound_links l
+              FROM order_needs m
               JOIN shipyard_prewarehouse_daily_needs n
-                ON n.need_id = l.need_id
-               AND n.warehouse_id = l.warehouse_id
-             WHERE l.order_id IN ({", ".join(placeholders)})
-             ORDER BY l.order_id ASC, n.created_at ASC, n.need_id ASC
+                ON n.need_id = m.need_id
+               AND n.warehouse_id = m.warehouse_id
+             ORDER BY m.order_id ASC, n.created_at ASC, n.need_id ASC
             """  # noqa: S608 - placeholders only, values are bound
         ),
         params,
@@ -510,6 +530,109 @@ def _fetch_order_row(db, *, order_id: str):
     ).fetchone()
 
 
+def _withdrawal_item_payload(row: Any) -> dict[str, Any]:
+    object_type = row.object_type
+    delivery_note_no = (
+        row.delivery_note_no if object_type != "PALLET" else None
+    )
+    return {
+        "item_id": str(row.item_id),
+        "allocation_id": str(row.allocation_id),
+        "object_id": _object_id(
+            warehouse_id=int(row.warehouse_id),
+            target_kind=object_type,
+            ship_no=row.ship_no,
+            pallet_no=row.pallet_no,
+            drawing_no=row.drawing_no,
+            item_name=row.item_name,
+            delivery_note_no=delivery_note_no,
+        ),
+        "object_type": object_type,
+        "ship_no": row.ship_no,
+        "pallet_no": row.pallet_no if object_type == "PALLET" else None,
+        "drawing_no": row.drawing_no if object_type == "DRAWING" else None,
+        "item_name": row.item_name if object_type == "MANUAL" else None,
+        "delivery_note_no": delivery_note_no,
+        "material_spec": row.material_spec,
+        "quantity": _decimal_text(Decimal(row.quantity)),
+        "source_locations": (
+            list(row.source_locations)
+            if row.source_locations is not None
+            else None
+        ),
+        "to_location": row.to_location,
+    }
+
+
+def _fetch_withdrawal(db, *, order_id: str) -> dict[str, Any] | None:
+    header = db.execute(
+        text(
+            """
+            SELECT withdrawal_id, order_id, warehouse_id, client_request_id,
+                   reason, withdrawn_by, withdrawn_at,
+                   released_daily_need_ids
+              FROM shipyard_prewarehouse_outbound_withdrawals
+             WHERE order_id = :order_id
+            """
+        ),
+        {"order_id": order_id},
+    ).mappings().one_or_none()
+    if header is None:
+        return None
+    items = db.execute(
+        text(
+            """
+            SELECT item_id, allocation_id, line_id, warehouse_id,
+                   object_type, ship_no, pallet_no, drawing_no, item_name,
+                   delivery_note_no, material_spec, quantity,
+                   source_locations, to_location
+              FROM shipyard_prewarehouse_outbound_withdrawal_items
+             WHERE withdrawal_id = :withdrawal_id
+               AND warehouse_id = :warehouse_id
+             ORDER BY created_at ASC, item_id ASC
+            """
+        ),
+        {
+            "withdrawal_id": str(header["withdrawal_id"]),
+            "warehouse_id": int(header["warehouse_id"]),
+        },
+    ).fetchall()
+    return {
+        "withdrawal_id": str(header["withdrawal_id"]),
+        "client_request_id": header["client_request_id"],
+        "withdrawn_by": header["withdrawn_by"],
+        "withdrawn_at": _iso(header["withdrawn_at"]),
+        "reason": header["reason"],
+        "released_daily_need_ids": list(
+            header["released_daily_need_ids"] or []
+        ),
+        "items": [_withdrawal_item_payload(row) for row in items],
+    }
+
+
+def _ensure_order_not_withdrawn(
+    db, *, order_id: str, warehouse_id: int
+) -> None:
+    row = db.execute(
+        text(
+            """
+            SELECT withdrawal_id
+              FROM shipyard_prewarehouse_outbound_withdrawals
+             WHERE order_id = :order_id
+               AND warehouse_id = :warehouse_id
+             LIMIT 1
+            """
+        ),
+        {"order_id": order_id, "warehouse_id": warehouse_id},
+    ).fetchone()
+    if row is not None:
+        raise _conflict(
+            "ORDER_WITHDRAWN",
+            "已撤回的出库单不能再执行写操作",
+            withdrawal_id=str(row.withdrawal_id),
+        )
+
+
 def _build_order_detail(
     db,
     *,
@@ -523,6 +646,7 @@ def _build_order_detail(
         daily_needs = _fetch_daily_needs_for_orders(db, order_ids=[order_id]).get(
             order_id, []
         )
+    withdrawal = _fetch_withdrawal(db, order_id=order_id)
     line_rows = db.execute(
         text(
             """
@@ -553,7 +677,8 @@ def _build_order_detail(
             """
             SELECT allocation_id, record_id, order_id, line_id, warehouse_id,
                    object_type, ship_no, pallet_no, drawing_no, item_name,
-                   delivery_note_no, material_spec, quantity
+                   delivery_note_no, material_spec, quantity,
+                   source_locations
               FROM shipyard_prewarehouse_outbound_allocations
              WHERE order_id = :order_id
             """
@@ -710,6 +835,17 @@ def _build_order_detail(
         "photos": photo_payloads,
         "daily_needs": daily_needs,
         "daily_need_count": len(daily_needs),
+        "withdrawn": withdrawal is not None,
+        "withdrawn_at": (
+            withdrawal["withdrawn_at"] if withdrawal is not None else None
+        ),
+        "withdrawn_by": (
+            withdrawal["withdrawn_by"] if withdrawal is not None else None
+        ),
+        "withdraw_reason": (
+            withdrawal["reason"] if withdrawal is not None else None
+        ),
+        "withdrawal": withdrawal,
     }
 
 
@@ -1301,6 +1437,88 @@ def _normalize_unload_payload(payload: Any) -> dict[str, Any]:
     }
 
 
+def _normalize_withdraw_payload(payload: Any) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise _field_error("body", "请求体必须是 JSON 对象")
+    _reject_unknown_fields(payload, _WITHDRAW_FIELDS)
+    normalized = {
+        "client_request_id": _required_text(
+            payload.get("client_request_id"),
+            field="client_request_id",
+            max_length=_MAX_IDEMPOTENCY_KEY_LENGTH,
+        ),
+        "reason": _required_text(
+            payload.get("reason"),
+            field="reason",
+            max_length=500,
+        ),
+        "targets": [],
+    }
+    raw_targets = payload.get("targets", [])
+    if not isinstance(raw_targets, list):
+        raise _field_error("targets", "targets 必须是数组")
+    seen: set[str] = set()
+    for index, raw_target in enumerate(raw_targets):
+        prefix = f"targets[{index}]"
+        if not isinstance(raw_target, dict):
+            raise _field_error(prefix, "target 必须是对象")
+        unknown = sorted(set(raw_target) - _WITHDRAW_TARGET_FIELDS)
+        if unknown:
+            name = f"{prefix}.{unknown[0]}"
+            raise _field_error(name, f"不接受的字段：{name}")
+        object_id = raw_target.get("object_id")
+        if (
+            not isinstance(object_id, str)
+            or _canonical_object_id(object_id) is None
+        ):
+            raise _field_error(
+                f"{prefix}.object_id",
+                "object_id 必须是规范库存对象 ID",
+            )
+        if object_id in seen:
+            raise _field_error(
+                f"{prefix}.object_id", "targets 中 object_id 不能重复"
+            )
+        seen.add(object_id)
+        normalized["targets"].append(
+            {
+                "object_id": object_id,
+                "to_location": _required_text(
+                    raw_target.get("to_location"),
+                    field=f"{prefix}.to_location",
+                    max_length=255,
+                ),
+            }
+        )
+    return normalized
+
+
+def _withdraw_fingerprint(
+    *,
+    order_id: str,
+    normalized: dict[str, Any],
+) -> str:
+    canonical = {
+        "version": 1,
+        "order_id": order_id,
+        "reason": normalized["reason"],
+        "targets": sorted(
+            (
+                {
+                    "object_id": target["object_id"],
+                    "to_location": target["to_location"],
+                }
+                for target in normalized["targets"]
+            ),
+            key=lambda target: target["object_id"],
+        ),
+    }
+    encoded = json.dumps(
+        canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _loading_fingerprint(
     *,
     order_id: str,
@@ -1400,6 +1618,13 @@ def _allocation_from_object(
         "delivery_note_no": _delivery_note_for_object(obj),
         "material_spec": material_spec,
         "quantity": quantity,
+        "source_locations": sorted(
+            {
+                location
+                for location in obj.get("actual_storage_locations", [])
+                if isinstance(location, str) and location
+            }
+        ),
     }
 
 
@@ -1451,11 +1676,13 @@ def _insert_confirmation_allocations(
                 INSERT INTO shipyard_prewarehouse_outbound_allocations
                     (record_id, order_id, line_id, warehouse_id, object_type,
                      ship_no, pallet_no, drawing_no, item_name,
-                     delivery_note_no, material_spec, quantity)
+                     delivery_note_no, material_spec, quantity,
+                     source_locations)
                 VALUES
                     (:record_id, :order_id, :line_id, :warehouse_id,
                      :object_type, :ship_no, :pallet_no, :drawing_no,
-                     :item_name, :delivery_note_no, :material_spec, :quantity)
+                     :item_name, :delivery_note_no, :material_spec, :quantity,
+                     CAST(:source_locations AS jsonb))
                 """
             ),
             {
@@ -1471,6 +1698,11 @@ def _insert_confirmation_allocations(
                 "delivery_note_no": allocation["delivery_note_no"],
                 "material_spec": allocation["material_spec"],
                 "quantity": allocation["quantity"],
+                "source_locations": json.dumps(
+                    allocation["source_locations"],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
             },
         )
 
@@ -1655,6 +1887,9 @@ def confirm_prewarehouse_outbound_line(
         ).fetchone()
         if order is None:
             raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        _ensure_order_not_withdrawn(
+            db, order_id=order_id, warehouse_id=int(order.warehouse_id)
+        )
         line = db.execute(
             text(
                 """
@@ -1890,6 +2125,7 @@ def confirm_prewarehouse_outbound_line(
                         "drawing_no": allocation["drawing_no"],
                         "item_name": allocation["item_name"],
                         "delivery_note_no": allocation["delivery_note_no"],
+                        "source_locations": allocation["source_locations"],
                     }
                     for allocation in allocations_to_insert
                 ],
@@ -1945,7 +2181,6 @@ def load_prewarehouse_outbound_order(
     reads or writes stock, receipts, allocations, confirmations or photos.
     """
 
-    normalized = _normalize_loading_payload(payload)
     try:
         order = db.execute(
             text(
@@ -1961,6 +2196,10 @@ def load_prewarehouse_outbound_order(
         if order is None:
             raise PreWarehouseOutboundNotFoundError("新出库单不存在")
         warehouse_id = int(order.warehouse_id)
+        _ensure_order_not_withdrawn(
+            db, order_id=order_id, warehouse_id=warehouse_id
+        )
+        normalized = _normalize_loading_payload(payload)
         fingerprint = _loading_fingerprint(
             order_id=str(order.order_id),
             normalized=normalized,
@@ -2121,7 +2360,6 @@ def unload_prewarehouse_outbound_order(
 ) -> dict[str, Any]:
     """Void the current live loading confirmation and retain its history."""
 
-    normalized = _normalize_unload_payload(payload)
     try:
         order = db.execute(
             text(
@@ -2137,6 +2375,10 @@ def unload_prewarehouse_outbound_order(
         if order is None:
             raise PreWarehouseOutboundNotFoundError("新出库单不存在")
         warehouse_id = int(order.warehouse_id)
+        _ensure_order_not_withdrawn(
+            db, order_id=order_id, warehouse_id=warehouse_id
+        )
+        normalized = _normalize_unload_payload(payload)
         blocking_later_stage = db.execute(
             text(
                 """
@@ -2254,7 +2496,6 @@ def _confirm_prewarehouse_outbound_logistics(
     """
 
     cfg = _LOGISTICS_CONFIG[stage]
-    normalized = _normalize_logistics_payload(stage, payload)
     try:
         order = db.execute(
             text(
@@ -2270,6 +2511,10 @@ def _confirm_prewarehouse_outbound_logistics(
         if order is None:
             raise PreWarehouseOutboundNotFoundError("新出库单不存在")
         warehouse_id = int(order.warehouse_id)
+        _ensure_order_not_withdrawn(
+            db, order_id=order_id, warehouse_id=warehouse_id
+        )
+        normalized = _normalize_logistics_payload(stage, payload)
         fingerprint = _logistics_fingerprint(
             order_id=str(order.order_id),
             stage=stage,
@@ -2506,14 +2751,6 @@ def _void_prewarehouse_outbound_logistics(
 
     cfg = _LOGISTICS_CONFIG[stage]
     try:
-        # Once SIGNED is live the order is sealed: reject before validating
-        # the body so even an invalid reason cannot turn the answer into 422.
-        # Other stages keep their existing validate-first ordering.
-        normalized = (
-            None
-            if stage == "SIGNED"
-            else _normalize_logistics_void_payload(payload)
-        )
         order = db.execute(
             text(
                 """
@@ -2528,6 +2765,16 @@ def _void_prewarehouse_outbound_logistics(
         if order is None:
             raise PreWarehouseOutboundNotFoundError("新出库单不存在")
         warehouse_id = int(order.warehouse_id)
+        _ensure_order_not_withdrawn(
+            db, order_id=order_id, warehouse_id=warehouse_id
+        )
+        # Once SIGNED is live the order is sealed: reject before validating
+        # the body so even an invalid reason cannot turn the answer into 422.
+        normalized = (
+            None
+            if stage == "SIGNED"
+            else _normalize_logistics_void_payload(payload)
+        )
         live = db.execute(
             text(
                 """
@@ -2698,6 +2945,378 @@ def void_prewarehouse_outbound_signoff(
         payload=payload,
         voided_by=voided_by,
     )
+
+
+def withdraw_prewarehouse_outbound_order(
+    db,
+    *,
+    order_id: str,
+    payload: Any,
+    withdrawn_by: str,
+) -> tuple[dict[str, Any], bool]:
+    """Withdraw every allocated quantity of one pre-signoff order.
+
+    The order row lock serializes withdrawals with confirmations, loading and
+    logistics writers. The withdrawal header/items and audit are appended and
+    the order's daily-need links are released in the same transaction; the
+    original order, confirmations, allocations, loading and logistics history
+    are never updated or deleted.
+    """
+
+    try:
+        order = db.execute(
+            text(
+                """
+                SELECT order_id, warehouse_id
+                  FROM shipyard_prewarehouse_outbound_orders
+                 WHERE order_id = :order_id
+                 FOR UPDATE
+                """
+            ),
+            {"order_id": order_id},
+        ).fetchone()
+        if order is None:
+            raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+        warehouse_id = int(order.warehouse_id)
+
+        live_signed = db.execute(
+            text(
+                """
+                SELECT logistics_id
+                  FROM shipyard_prewarehouse_outbound_logistics_confirmations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                   AND stage = 'SIGNED'
+                   AND voided_at IS NULL
+                 LIMIT 1
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        ).fetchone()
+        if live_signed is not None:
+            raise _conflict(
+                "SIGNED_IS_FINAL",
+                "已签收的出库单已封口，不能撤回入库",
+            )
+
+        current = db.execute(
+            text(
+                """
+                SELECT withdrawal_id, order_id, client_request_id,
+                       request_fingerprint
+                  FROM shipyard_prewarehouse_outbound_withdrawals
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        ).fetchone()
+        if current is not None:
+            # An exact replay of the original key is still a 200; otherwise
+            # the order is already withdrawn. A malformed body on an already
+            # withdrawn order is reported as ALREADY_WITHDRAWN, not 422.
+            try:
+                normalized = _normalize_withdraw_payload(payload)
+            except PreWarehouseOutboundValidationError:
+                raise _conflict(
+                    "ALREADY_WITHDRAWN", "该出库单已撤回入库"
+                )
+            fingerprint = _withdraw_fingerprint(
+                order_id=order_id, normalized=normalized
+            )
+            existing_by_key = db.execute(
+                text(
+                    """
+                    SELECT withdrawal_id, order_id, request_fingerprint
+                      FROM shipyard_prewarehouse_outbound_withdrawals
+                     WHERE warehouse_id = :warehouse_id
+                       AND client_request_id = :client_request_id
+                    """
+                ),
+                {
+                    "warehouse_id": warehouse_id,
+                    "client_request_id": normalized["client_request_id"],
+                },
+            ).fetchone()
+            if (
+                existing_by_key is not None
+                and str(existing_by_key.order_id) == order_id
+                and str(existing_by_key.request_fingerprint).strip()
+                == fingerprint
+            ):
+                detail = _build_order_detail(db, order_id=order_id)
+                if detail is None:
+                    raise RuntimeError("撤回幂等重试无法读取原出库单")
+                db.commit()
+                return detail, False
+            if existing_by_key is not None:
+                raise _conflict(
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "同一 client_request_id 已用于不同的出库单或撤回内容",
+                )
+            raise _conflict(
+                "ALREADY_WITHDRAWN", "该出库单已撤回入库"
+            )
+
+        normalized = _normalize_withdraw_payload(payload)
+        fingerprint = _withdraw_fingerprint(
+            order_id=order_id, normalized=normalized
+        )
+        existing_by_key = db.execute(
+            text(
+                """
+                SELECT withdrawal_id, order_id, request_fingerprint
+                  FROM shipyard_prewarehouse_outbound_withdrawals
+                 WHERE warehouse_id = :warehouse_id
+                   AND client_request_id = :client_request_id
+                """
+            ),
+            {
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+            },
+        ).fetchone()
+        if existing_by_key is not None:
+            raise _conflict(
+                "IDEMPOTENCY_KEY_REUSED",
+                "同一 client_request_id 已用于不同的出库单或撤回内容",
+            )
+
+        allocations = db.execute(
+            text(
+                """
+                SELECT allocation_id, line_id, warehouse_id, object_type,
+                       ship_no, pallet_no, drawing_no, item_name,
+                       delivery_note_no, material_spec, quantity,
+                       source_locations
+                  FROM shipyard_prewarehouse_outbound_allocations
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                 ORDER BY allocation_id ASC
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        ).fetchall()
+        if not allocations:
+            raise _conflict(
+                "NOTHING_TO_WITHDRAW",
+                "该出库单没有已确认出库数量，不能撤回",
+            )
+
+        groups: dict[str, list[Any]] = {}
+        allocation_object_ids: list[str] = []
+        for row in allocations:
+            delivery_note_no = (
+                row.delivery_note_no if row.object_type != "PALLET" else None
+            )
+            object_id = _object_id(
+                warehouse_id=warehouse_id,
+                target_kind=row.object_type,
+                ship_no=row.ship_no,
+                pallet_no=row.pallet_no,
+                drawing_no=row.drawing_no,
+                item_name=row.item_name,
+                delivery_note_no=delivery_note_no,
+            )
+            allocation_object_ids.append(object_id)
+            groups.setdefault(object_id, []).append(row)
+
+        target_by_object: dict[str, str] = {}
+        for index, target in enumerate(normalized["targets"]):
+            if target["object_id"] not in groups:
+                raise _field_error(
+                    f"targets[{index}].object_id",
+                    "target 对象不属于该出库单",
+                )
+            target_by_object[target["object_id"]] = target["to_location"]
+
+        resolved_targets: dict[str, str] = {}
+        missing_object_ids: list[str] = []
+        for object_id, rows in groups.items():
+            explicit = target_by_object.get(object_id)
+            if explicit is not None:
+                resolved_targets[object_id] = explicit
+                continue
+            source_values: set[str] = set()
+            for row in rows:
+                if row.source_locations is not None:
+                    source_values.update(row.source_locations)
+            if len(source_values) == 1:
+                resolved_targets[object_id] = next(iter(source_values))
+            else:
+                missing_object_ids.append(object_id)
+        if missing_object_ids:
+            raise _conflict(
+                "WITHDRAWAL_LOCATION_REQUIRED",
+                "部分库存对象缺少唯一来源库位，请显式指定 target",
+                object_ids=sorted(missing_object_ids),
+            )
+
+        released_rows = db.execute(
+            text(
+                """
+                SELECT need_id
+                  FROM shipyard_prewarehouse_daily_need_outbound_links
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                 ORDER BY need_id ASC
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        ).fetchall()
+        released_ids = [str(row.need_id) for row in released_rows]
+
+        header = db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_outbound_withdrawals
+                    (order_id, warehouse_id, client_request_id,
+                     request_fingerprint, reason, withdrawn_by,
+                     released_daily_need_ids)
+                VALUES
+                    (:order_id, :warehouse_id, :client_request_id,
+                     :request_fingerprint, :reason, :withdrawn_by,
+                     CAST(:released_daily_need_ids AS jsonb))
+                RETURNING withdrawal_id, withdrawn_at
+                """
+            ),
+            {
+                "order_id": order_id,
+                "warehouse_id": warehouse_id,
+                "client_request_id": normalized["client_request_id"],
+                "request_fingerprint": fingerprint,
+                "reason": normalized["reason"],
+                "withdrawn_by": withdrawn_by,
+                "released_daily_need_ids": json.dumps(
+                    released_ids, ensure_ascii=False, separators=(",", ":")
+                ),
+            },
+        ).fetchone()
+        if header is None:
+            raise RuntimeError("撤回写入后未返回 withdrawal_id")
+        withdrawal_id = str(header.withdrawal_id)
+        withdrawn_at = header.withdrawn_at
+
+        audit_items: list[dict[str, Any]] = []
+        for row, object_id in zip(allocations, allocation_object_ids):
+            to_location = resolved_targets[object_id]
+            source_locations = (
+                list(row.source_locations)
+                if row.source_locations is not None
+                else None
+            )
+            db.execute(
+                text(
+                    """
+                    INSERT INTO shipyard_prewarehouse_outbound_withdrawal_items
+                        (withdrawal_id, allocation_id, line_id, warehouse_id,
+                         object_type, ship_no, pallet_no, drawing_no,
+                         item_name, delivery_note_no, material_spec, quantity,
+                         source_locations, to_location, created_at)
+                    VALUES
+                        (:withdrawal_id, :allocation_id, :line_id,
+                         :warehouse_id, :object_type, :ship_no, :pallet_no,
+                         :drawing_no, :item_name, :delivery_note_no,
+                         :material_spec, :quantity,
+                         CAST(:source_locations AS jsonb), :to_location,
+                         :created_at)
+                    """
+                ),
+                {
+                    "withdrawal_id": withdrawal_id,
+                    "allocation_id": str(row.allocation_id),
+                    "line_id": str(row.line_id),
+                    "warehouse_id": warehouse_id,
+                    "object_type": row.object_type,
+                    "ship_no": row.ship_no,
+                    "pallet_no": row.pallet_no,
+                    "drawing_no": row.drawing_no,
+                    "item_name": row.item_name,
+                    "delivery_note_no": row.delivery_note_no,
+                    "material_spec": row.material_spec,
+                    "quantity": row.quantity,
+                    "source_locations": (
+                        json.dumps(
+                            source_locations,
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                        )
+                        if source_locations is not None
+                        else None
+                    ),
+                    "to_location": to_location,
+                    "created_at": withdrawn_at,
+                },
+            )
+            audit_items.append(
+                {
+                    "allocation_id": str(row.allocation_id),
+                    "object_id": object_id,
+                    "object_type": row.object_type,
+                    "ship_no": row.ship_no,
+                    "pallet_no": row.pallet_no,
+                    "drawing_no": row.drawing_no,
+                    "item_name": row.item_name,
+                    "delivery_note_no": row.delivery_note_no,
+                    "material_spec": row.material_spec,
+                    "quantity": _decimal_text(Decimal(row.quantity)),
+                    "source_locations": source_locations,
+                    "to_location": to_location,
+                }
+            )
+
+        db.execute(
+            text(
+                """
+                DELETE FROM shipyard_prewarehouse_daily_need_outbound_links
+                 WHERE order_id = :order_id
+                   AND warehouse_id = :warehouse_id
+                """
+            ),
+            {"order_id": order_id, "warehouse_id": warehouse_id},
+        )
+        write_audit_log(
+            db,
+            action_type=ACTION_OUTBOUND_WITHDRAWN,
+            entity_type="shipyard_prewarehouse_outbound_withdrawal",
+            entity_id=0,
+            user_id=withdrawn_by,
+            warehouse_id=warehouse_id,
+            details={
+                "order_id": order_id,
+                "withdrawal_id": withdrawal_id,
+                "warehouse_id": warehouse_id,
+                "items": audit_items,
+                "released_daily_need_ids": released_ids,
+                "withdrawn_by": withdrawn_by,
+                "reason": normalized["reason"],
+                "client_request_id": normalized["client_request_id"],
+            },
+        )
+        detail = _build_order_detail(db, order_id=order_id)
+        if detail is None:
+            raise RuntimeError("撤回成功后无法读取新出库单详情")
+        db.commit()
+        return detail, True
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = _conflict_constraint(exc)
+        if constraint == "uq_spwout_withdrawal_idempotency":
+            raise _conflict(
+                "IDEMPOTENCY_KEY_REUSED",
+                "该 client_request_id 已被并发撤回使用",
+            ) from exc
+        if constraint in (
+            "uq_spwout_withdrawal_order",
+            "uq_spwout_withdrawal_item_allocation",
+        ):
+            raise _conflict(
+                "ALREADY_WITHDRAWN", "该出库单已撤回入库"
+            ) from exc
+        raise
+    except Exception:
+        db.rollback()
+        raise
 
 
 def upload_prewarehouse_outbound_label_photo(

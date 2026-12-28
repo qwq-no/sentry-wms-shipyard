@@ -96,6 +96,7 @@ from services.shipyard.prewarehouse_outbound_service import (
     void_prewarehouse_outbound_handover,
     void_prewarehouse_outbound_shipment,
     void_prewarehouse_outbound_signoff,
+    withdraw_prewarehouse_outbound_order,
 )
 from services.shipyard.prewarehouse_outbound_dispatch_note import (
     get_prewarehouse_outbound_dispatch_note,
@@ -1205,6 +1206,20 @@ def _prewarehouse_outbound_warehouse_for_order(order_id):
     return warehouse_id, None
 
 
+def _prewarehouse_outbound_withdraw_warehouse_for_order(order_id):
+    # Withdrawal deliberately does not reveal whether an unknown order exists
+    # in another warehouse: missing/foreign/no-access all produce the same 404.
+    warehouse_id = get_prewarehouse_outbound_order_warehouse_id(
+        g.db, order_id=order_id
+    )
+    if warehouse_id is None:
+        raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        raise PreWarehouseOutboundNotFoundError("新出库单不存在")
+    return warehouse_id
+
+
 @shipyard_bp.post("/prewarehouse/outbound-orders")
 @require_auth
 @require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
@@ -1472,6 +1487,24 @@ def post_prewarehouse_outbound_signoff_void(order_id):
         voided_by=g.current_user["username"],
     )
     return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/outbound-orders/<uuid:order_id>/withdraw"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_OUTBOUND_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_OUTBOUND_PAGE_KEY)
+@with_db
+def post_prewarehouse_outbound_withdraw(order_id):
+    _prewarehouse_outbound_withdraw_warehouse_for_order(str(order_id))
+    payload, created = withdraw_prewarehouse_outbound_order(
+        g.db,
+        order_id=str(order_id),
+        payload=request.get_json(silent=True),
+        withdrawn_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201 if created else 200
 
 
 @shipyard_bp.get(

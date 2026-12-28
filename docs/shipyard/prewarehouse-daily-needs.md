@@ -1,4 +1,4 @@
-# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总）
+# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总 + B212 撤回释放）
 
 > 状态：B194/B197 已验收；B202 后端实现已提交，待计划验收。
 >
@@ -483,3 +483,11 @@
 - 真实 API 完成装车/发运/交接/签收后进入 `COMPLETED_SIGNED`；B209 后 `signoff/void` 固定 409 不变、不再回退或重签，历史已作废 `SIGNED` 的读取回退保留，手工 `completed_at` 不变。
 - 匿名 401、无页面/错页面 403、跨仓与无仓权限 403、各读角色可读；非法 `warehouse_id` 与列表
   响应一致；调用前后日需、出库、链接、物流与审计表摘要不变。
+
+## 11. B212 签收前整单撤回后的日需释放
+
+- 撤回成功时，服务在同一事务里按 `need_id` 升序把该出库单原关联的日需 ID 写入撤回头 `released_daily_need_ids`，再删除 `shipyard_prewarehouse_daily_need_outbound_links` 中这些链接；不修改日需申请内容、状态、assignments、applications 或审批/日需历史。
+- 被释放的日需在 `GET /daily-needs` 列表与详情中不再挂旧出库单：`outbound_order_id`、`outbound_order_status`、`outbound_logistics_status`、`outbound_signed_at` 均为 `null`（无关联语义）。若原为 `APPROVED`，首页汇总 `approved_outbound_progress` 计入 `UNLINKED`；八桶固定形状与和恒等式不变，不新增桶。
+- 释放后该 `APPROVED` 日需可再次被新出库单用 `daily_need_ids` 关联；新关联后按新单正常派生/计数。
+- 旧出库单仍可查：`GET /outbound-orders/<id>`（及列表）返回 `withdrawn=true`、`withdrawal`，并由 `withdrawal.released_daily_need_ids` 还原 `daily_needs` 与 `daily_need_count`，不因释放丢失历史展示。
+- 撤回详情/幂等/错误与目标库位规则见[前置仓整单撤回入库契约](prewarehouse-outbound-withdraw.md)。
