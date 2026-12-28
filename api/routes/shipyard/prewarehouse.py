@@ -21,6 +21,7 @@ from services.shipyard.errors import (
     PreWarehouseDrawingLabelPhotoNotFoundError,
     PreWarehouseExceptionNotFoundError,
     PreWarehouseInboundExceptionNotFoundError,
+    PreWarehouseInboundImportNotFoundError,
     PreWarehouseOutboundImportNotFoundError,
     PreWarehouseOutboundImportValidationError,
     PreWarehouseOutboundLabelPhotoNotFoundError,
@@ -65,6 +66,11 @@ from services.shipyard.prewarehouse_in_stock_service import (
     list_prewarehouse_in_stock_objects,
     normalize_prewarehouse_in_stock_filters,
     parse_prewarehouse_in_stock_object_id,
+)
+from services.shipyard.prewarehouse_inbound_import_service import (
+    get_prewarehouse_inbound_import_file,
+    get_prewarehouse_inbound_import_warehouse_id,
+    list_prewarehouse_inbound_imports,
 )
 from services.shipyard.prewarehouse_stock_move_service import (
     move_prewarehouse_in_stock_object,
@@ -195,6 +201,12 @@ def _prewarehouse_in_stock_column_filters():
     )
 
 
+def _prewarehouse_inbound_import_request_invalid(message):
+    return jsonify(
+        {"error": "prewarehouse_inbound_import_request_invalid", "message": message}
+    ), 400
+
+
 @shipyard_bp.post("/prewarehouse/imports")
 @require_auth
 @require_shipyard_roles(*PREWAREHOUSE_IMPORT_ROLES)
@@ -255,6 +267,70 @@ def import_prewarehouse_delivery_detail():
         body["message"] = str(exc)
         return jsonify(body), exc.status_code
     return jsonify(payload), 201
+
+
+@shipyard_bp.get("/prewarehouse/imports")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_imports():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return _prewarehouse_inbound_import_request_invalid(
+            "warehouse_id, limit and offset must be integers"
+        )
+    if warehouse_id <= 0 or limit < 1 or limit > 200 or offset < 0:
+        return _prewarehouse_inbound_import_request_invalid(
+            "warehouse_id must be positive, limit 1..200 and offset >= 0"
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    q = (request.args.get("q") or "").strip() or None
+    return jsonify(
+        list_prewarehouse_inbound_imports(
+            g.db,
+            warehouse_id=warehouse_id,
+            limit=limit,
+            offset=offset,
+            q=q,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/imports/<uuid:import_id>/file")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_import_file_route(import_id):
+    warehouse_id = get_prewarehouse_inbound_import_warehouse_id(
+        g.db, import_id=str(import_id)
+    )
+    if warehouse_id is None:
+        raise PreWarehouseInboundImportNotFoundError("入库导入记录不存在")
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        # Unknown and cross-warehouse ids must be indistinguishable.
+        raise PreWarehouseInboundImportNotFoundError("入库导入记录不存在")
+    original = get_prewarehouse_inbound_import_file(
+        g.db, import_id=str(import_id)
+    )
+    if original is None:
+        raise PreWarehouseInboundImportNotFoundError("入库导入记录不存在")
+    response = send_file(
+        BytesIO(original["source_file_bytes"]),
+        mimetype=XLSX_CONTENT_TYPE,
+        as_attachment=True,
+        download_name=safe_upload_name(
+            original["source_file_name"], fallback="prewarehouse-delivery.xlsx"
+        ),
+        max_age=0,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @shipyard_bp.get("/prewarehouse/pools")

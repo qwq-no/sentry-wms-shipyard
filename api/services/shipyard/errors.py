@@ -225,6 +225,15 @@ class PreWarehouseInStockValidationError(ShipyardServiceError):
     status_code = 422
 
 
+class PreWarehouseInboundImportValidationError(ShipyardServiceError):
+    code = "prewarehouse_inbound_import_invalid"
+    status_code = 422
+
+
+class PreWarehouseInboundImportNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_inbound_import_not_found"
+
+
 class PreWarehouseStockMoveNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_stock_move_not_found"
 
