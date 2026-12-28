@@ -61,6 +61,12 @@
       <view class="work-desc">查看出库单与候选，现场拍照确认出库</view>
       <view class="work-arrow">→</view>
     </view>
+    <view class="work-card stock-card prewarehouse-outbound-work prewarehouse-logistics-work" wx:if="{{canPrewarehouseOutbound}}" bindtap="openPrewarehouseOutboundLogistics">
+      <view class="work-kicker">PREWAREHOUSE · OUTBOUND LOGISTICS</view>
+      <view class="work-title">整单出库物流</view>
+      <view class="work-desc">查看已确认整单，办理装车、发运、交接与签收</view>
+      <view class="work-arrow">→</view>
+    </view>
   </view>
   <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !canPrewarehouseOutbound && !countPermissionLoading && !countPermissionError}}">
     当前账号暂无现场作业权限，请联系主管分配权限。

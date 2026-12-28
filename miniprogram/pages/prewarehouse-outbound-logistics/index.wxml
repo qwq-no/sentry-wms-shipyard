@@ -1,0 +1,498 @@
+<view class="page logistics-page">
+  <view class="hero">
+    <view class="chip hero-chip">PREWAREHOUSE · OUTBOUND LOGISTICS</view>
+    <view class="hero-title">整单出库物流</view>
+    <view class="hero-meta">查看已确认整单，按当前物流状态办理装车、发运、交接与签收。</view>
+  </view>
+
+  <view wx:if="{{permissionLoading}}" class="empty">
+    正在确认当前账号的查看权限…
+  </view>
+  <view wx:elif="{{accessError}}" class="card no-access">
+    <view class="title">{{accessError}}</view>
+    <view class="subtitle">请从首页“现场作业”进入；仓库与页面权限由服务端校验，只读角色仅查看。</view>
+    <button
+      wx:if="{{permissionRetryable}}"
+      class="button-secondary"
+      bindtap="onRetryPermission"
+    >重新确认权限</button>
+    <button class="button-secondary" bindtap="backToHome">返回首页</button>
+  </view>
+
+  <block wx:elif="{{canUse}}">
+    <block wx:if="{{detailOrderId}}">
+      <view class="detail-toolbar">
+        <button
+          class="button-secondary toolbar-button"
+          disabled="{{navigationDisabled}}"
+          bindtap="closeDetail"
+        >← 返回整单列表</button>
+        <button
+          class="button-secondary toolbar-button"
+          disabled="{{detailRefreshDisabled}}"
+          bindtap="onRefreshDetail"
+        >刷新详情</button>
+      </view>
+
+      <view wx:if="{{!detail && detailLoading}}" class="empty">
+        正在读取整单物流详情…
+      </view>
+      <view wx:elif="{{!detail && detailError}}" class="error-panel">
+        <view class="error-text">{{detailError}}</view>
+        <button
+          class="button-secondary"
+          disabled="{{navigationDisabled}}"
+          bindtap="onRetryDetail"
+        >重新加载详情</button>
+        <button
+          class="button-secondary"
+          disabled="{{navigationDisabled}}"
+          bindtap="closeDetail"
+        >返回整单列表</button>
+      </view>
+
+      <block wx:elif="{{detail}}">
+        <view wx:if="{{detailLoading}}" class="notice refresh-notice">正在刷新详情…</view>
+        <view wx:if="{{detailRefreshError}}" class="notice submit-error">
+          <view class="error-text">{{detailRefreshError}}</view>
+          <button
+            class="button-secondary"
+            disabled="{{detailRefreshDisabled}}"
+            bindtap="onRetryDetail"
+          >重试刷新详情</button>
+        </view>
+        <view wx:if="{{submitError}}" class="notice submit-error">{{submitError}}</view>
+        <view wx:if="{{successMessage}}" class="notice success-notice">{{successMessage}}</view>
+        <view wx:if="{{listError}}" class="notice submit-error">
+          <view class="error-text">{{listError}}</view>
+          <button class="button-secondary" bindtap="onRetryOrders">重试刷新整单列表</button>
+        </view>
+
+        <view class="section-title">整单概况</view>
+        <view class="card summary-card">
+          <view class="row-start">
+            <view class="grow">
+              <view class="label">整单号</view>
+              <view class="order-id mono">{{detail.order_id_text}}</view>
+            </view>
+            <text class="status-chip {{detail.logistics_status_class}}">{{detail.logistics_status_text}}</text>
+          </view>
+          <view class="detail-row">
+            <view class="label">来源单号</view>
+            <view class="detail-value">{{detail.source_document_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">出库确认</view>
+            <view class="detail-value">{{detail.status_text}} · {{detail.fulfilled_quantity_total_text}} / {{detail.requested_quantity_total_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">创建人</view>
+            <view class="detail-value">{{detail.created_by_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">创建时间</view>
+            <view class="detail-value">{{detail.created_at_text}}</view>
+          </view>
+          <view wx:if="{{!canWrite}}" class="notice read-only-notice">
+            当前账号只读查看，不能办理装车、发运、交接、签收或撤销。
+          </view>
+        </view>
+
+        <view wx:if="{{pendingRequest}}" class="notice pending-notice">
+          <view class="pending-title">原请求结果待确认 · {{pendingTitle}}</view>
+          <view>网络或服务结果不明，已保留原请求内容与请求号。系统不会自动更换请求号或重发。</view>
+          <view>可手动“重试原请求”（同一请求号、同一内容），或先刷新结果；若已成功，以服务端最新状态为准。</view>
+          <button
+            class="button-primary"
+            disabled="{{pendingRetryDisabled}}"
+            bindtap="onRetryPending"
+          >重试原请求</button>
+          <button
+            class="button-secondary"
+            disabled="{{pendingRefreshDisabled}}"
+            bindtap="onRefreshPendingResult"
+          >刷新结果</button>
+        </view>
+
+        <block wx:if="{{canWriteActions}}">
+          <view class="section-title">现场办理</view>
+          <view class="card action-card">
+            <view class="subtitle action-note">仅显示当前最后一步可办理的操作，撤销不跨步；提交结果以服务端为准。</view>
+            <button
+              wx:if="{{canConfirmLoading}}"
+              class="button-primary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="loading"
+              bindtap="openActionForm"
+            >确认装车</button>
+            <button
+              wx:if="{{canConfirmShipment}}"
+              class="button-primary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="shipment"
+              bindtap="openActionForm"
+            >确认发运</button>
+            <button
+              wx:if="{{canVoidLoading}}"
+              class="button-secondary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="unload"
+              bindtap="openActionForm"
+            >撤销装车</button>
+            <button
+              wx:if="{{canRegisterHandover}}"
+              class="button-primary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="handover"
+              bindtap="openActionForm"
+            >登记交接</button>
+            <button
+              wx:if="{{canVoidShipment}}"
+              class="button-secondary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="void-shipment"
+              bindtap="openActionForm"
+            >撤销发运</button>
+            <button
+              wx:if="{{canRegisterSignoff}}"
+              class="button-primary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="signoff"
+              bindtap="openActionForm"
+            >登记签收</button>
+            <button
+              wx:if="{{canVoidHandover}}"
+              class="button-secondary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="void-handover"
+              bindtap="openActionForm"
+            >撤销交接</button>
+            <button
+              wx:if="{{canVoidSignoff}}"
+              class="button-secondary"
+              disabled="{{actionButtonsDisabled}}"
+              data-action="void-signoff"
+              bindtap="openActionForm"
+            >撤销签收</button>
+          </view>
+        </block>
+
+        <view wx:if="{{formOpen}}" class="card form-card">
+          <view class="form-title">{{formTitle}}</view>
+          <view wx:if="{{formNeedsCounterparty}}" class="field">
+            <view class="label">对方单位或姓名（必填，1–100 字）</view>
+            <input
+              class="input"
+              maxlength="100"
+              placeholder="请输入对方单位或姓名"
+              value="{{formCounterparty}}"
+              disabled="{{submitting}}"
+              bindinput="onFormCounterpartyInput"
+            />
+          </view>
+          <view wx:if="{{formIsVoid}}" class="field">
+            <view class="label">撤销原因（必填，1–500 字）</view>
+            <textarea
+              class="textarea"
+              maxlength="500"
+              placeholder="请填写撤销原因"
+              value="{{formReason}}"
+              disabled="{{submitting}}"
+              bindinput="onFormReasonInput"
+            ></textarea>
+          </view>
+          <view wx:else class="field">
+            <view class="label">备注（可选，最多 500 字）</view>
+            <textarea
+              class="textarea"
+              maxlength="500"
+              placeholder="可填写本次现场办理说明"
+              value="{{formNotes}}"
+              disabled="{{submitting}}"
+              bindinput="onFormNotesInput"
+            ></textarea>
+          </view>
+          <view wx:if="{{formError}}" class="error-text form-error">{{formError}}</view>
+          <button
+            class="button-primary"
+            disabled="{{formSubmitDisabled}}"
+            bindtap="submitAction"
+          >{{submitting ? '正在提交…' : formSubmitLabel}}</button>
+          <button
+            class="button-secondary"
+            disabled="{{formCancelDisabled}}"
+            bindtap="cancelActionForm"
+          >取消</button>
+          <view class="subtitle">取消不发送请求。失败不会自动更换请求号；网络不明时仅可手动原样重试。</view>
+        </view>
+
+        <view class="section-title">逐行只读摘要（{{detail.lines.length}}）</view>
+        <view wx:if="{{!detail.lines.length}}" class="card empty-inline">无出库行</view>
+        <view
+          wx:for="{{detail.lines}}"
+          wx:for-item="line"
+          wx:key="line_id"
+          class="card line-card"
+        >
+          <view class="row-start">
+            <view class="grow line-title">第 {{line.line_no_text}} 行 · 船号 {{line.ship_no_text}}</view>
+            <text class="status-chip {{line.status_class}}">{{line.status_text}}</text>
+          </view>
+          <view class="detail-row">
+            <view class="label">托盘号</view>
+            <view class="detail-value">{{line.pallet_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">物资规格</view>
+            <view class="detail-value">{{line.material_spec_text}}</view>
+          </view>
+          <view class="line-quantities">
+            <view>需求 {{line.requested_quantity_text}}</view>
+            <view>已出 {{line.fulfilled_quantity_text}}</view>
+            <view>剩余 {{line.remaining_quantity_text}}</view>
+          </view>
+        </view>
+
+        <view class="section-title">装车记录（整单归属）</view>
+        <view class="card record-card">
+          <view class="subtitle">装车归属为当前整单全部已确认出库行。</view>
+          <block wx:if="{{detail.loading}}">
+            <view class="row-start record-head">
+              <view class="record-name">当前有效装车</view>
+              <text class="chip chip-success">当前有效</text>
+            </view>
+            <view class="detail-row">
+              <view class="label">装车人</view>
+              <view class="detail-value">{{detail.loading.loaded_by_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">装车时间</view>
+              <view class="detail-value">{{detail.loading.loaded_at_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">备注</view>
+              <view class="detail-value">{{detail.loading.notes_text}}</view>
+            </view>
+          </block>
+          <view wx:else class="empty-inline">暂无有效装车记录</view>
+        </view>
+
+        <view class="card history-card">
+          <view class="history-title">装车历史（{{detail.loading_history.length}}）</view>
+          <view wx:if="{{!detail.loading_history.length}}" class="empty-inline">暂无装车历史</view>
+          <view
+            wx:for="{{detail.loading_history}}"
+            wx:for-item="entry"
+            wx:key="loading_id"
+            class="history-entry {{entry.is_voided ? 'history-voided' : 'history-live'}}"
+          >
+            <view class="row-start record-head">
+              <view class="record-name">装车确认</view>
+              <text class="chip {{entry.is_voided ? 'chip-danger' : 'chip-success'}}">{{entry.state_text}}</text>
+            </view>
+            <view class="detail-row">
+              <view class="label">装车人</view>
+              <view class="detail-value">{{entry.loaded_by_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">装车时间</view>
+              <view class="detail-value">{{entry.loaded_at_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">备注</view>
+              <view class="detail-value">{{entry.notes_text}}</view>
+            </view>
+            <block wx:if="{{entry.is_voided}}">
+              <view class="detail-row void-row">
+                <view class="label">作废人</view>
+                <view class="detail-value">{{entry.voided_by_text}}</view>
+              </view>
+              <view class="detail-row void-row">
+                <view class="label">作废时间</view>
+                <view class="detail-value">{{entry.voided_at_text}}</view>
+              </view>
+              <view class="detail-row void-row">
+                <view class="label">作废原因</view>
+                <view class="detail-value">{{entry.void_reason_text}}</view>
+              </view>
+            </block>
+          </view>
+        </view>
+
+        <block
+          wx:for="{{detail.logistics_sections}}"
+          wx:for-item="section"
+          wx:key="key"
+        >
+          <view class="section-title">{{section.title}}</view>
+          <view class="card record-card">
+            <block wx:if="{{section.current}}">
+              <view class="row-start record-head">
+                <view class="record-name">当前有效{{section.title}}</view>
+                <text class="chip chip-success">当前有效</text>
+              </view>
+              <view class="detail-row">
+                <view class="label">确认人</view>
+                <view class="detail-value">{{section.current.confirmed_by_text}}</view>
+              </view>
+              <view class="detail-row">
+                <view class="label">确认时间</view>
+                <view class="detail-value">{{section.current.confirmed_at_text}}</view>
+              </view>
+              <view class="detail-row">
+                <view class="label">对方</view>
+                <view class="detail-value">{{section.current.counterparty_text}}</view>
+              </view>
+              <view class="detail-row">
+                <view class="label">备注</view>
+                <view class="detail-value">{{section.current.notes_text}}</view>
+              </view>
+            </block>
+            <view wx:else class="empty-inline">{{section.currentEmpty}}</view>
+          </view>
+
+          <view class="card history-card">
+            <view class="history-title">历史（{{section.history.length}}）</view>
+            <view wx:if="{{!section.history.length}}" class="empty-inline">{{section.historyEmpty}}</view>
+            <view
+              wx:for="{{section.history}}"
+              wx:for-item="entry"
+              wx:key="logistics_id"
+              class="history-entry {{entry.is_voided ? 'history-voided' : 'history-live'}}"
+            >
+              <view class="row-start record-head">
+                <view class="record-name">{{section.title}}</view>
+                <text class="chip {{entry.is_voided ? 'chip-danger' : 'chip-success'}}">{{entry.state_text}}</text>
+              </view>
+              <view class="detail-row">
+                <view class="label">确认人</view>
+                <view class="detail-value">{{entry.confirmed_by_text}}</view>
+              </view>
+              <view class="detail-row">
+                <view class="label">确认时间</view>
+                <view class="detail-value">{{entry.confirmed_at_text}}</view>
+              </view>
+              <view class="detail-row">
+                <view class="label">对方</view>
+                <view class="detail-value">{{entry.counterparty_text}}</view>
+              </view>
+              <view class="detail-row">
+                <view class="label">备注</view>
+                <view class="detail-value">{{entry.notes_text}}</view>
+              </view>
+              <block wx:if="{{entry.is_voided}}">
+                <view class="detail-row void-row">
+                  <view class="label">作废人</view>
+                  <view class="detail-value">{{entry.voided_by_text}}</view>
+                </view>
+                <view class="detail-row void-row">
+                  <view class="label">作废时间</view>
+                  <view class="detail-value">{{entry.voided_at_text}}</view>
+                </view>
+                <view class="detail-row void-row">
+                  <view class="label">作废原因</view>
+                  <view class="detail-value">{{entry.void_reason_text}}</view>
+                </view>
+              </block>
+            </view>
+          </view>
+        </block>
+
+        <view class="detail-footer">
+          <button
+            class="button-secondary"
+            disabled="{{navigationDisabled}}"
+            bindtap="closeDetail"
+          >← 返回整单列表</button>
+        </view>
+      </block>
+    </block>
+
+    <block wx:else>
+      <view class="list-toolbar">
+        <view class="grow">
+          <view class="list-title">已确认整单</view>
+          <view class="subtitle">仅 COMPLETED；按创建时间倒序，本地筛选基于完整集合。</view>
+        </view>
+        <button
+          class="button-secondary list-refresh-button"
+          disabled="{{listRefreshDisabled}}"
+          bindtap="onRefreshOrders"
+        >刷新</button>
+      </view>
+
+      <view wx:if="{{listLoading && !orders.length}}" class="empty">
+        正在读取完整整单列表…
+      </view>
+      <view wx:elif="{{listError && !orders.length}}" class="error-panel">
+        <view class="error-text">{{listError}}</view>
+        <button class="button-secondary" bindtap="onRetryOrders">重试</button>
+      </view>
+      <block wx:else>
+        <view wx:if="{{listError}}" class="notice submit-error">
+          <view class="error-text">{{listError}}</view>
+          <button class="button-secondary" bindtap="onRetryOrders">重试刷新完整列表</button>
+        </view>
+        <view wx:if="{{listLoading && orders.length}}" class="notice refresh-notice">正在刷新完整列表，保留上次成功结果…</view>
+
+        <view class="card filter-card">
+          <view class="label">总物流状态筛选</view>
+          <view class="filter-row">
+            <view
+              wx:for="{{filterOptions}}"
+              wx:key="label"
+              class="filter-chip {{item.active ? 'filter-chip-active' : ''}}"
+              data-value="{{item.value}}"
+              bindtap="onStatusFilterTap"
+            >{{item.label}} {{item.count}}</view>
+          </view>
+        </view>
+
+        <view wx:if="{{!filteredOrders.length}}" class="empty">
+          {{statusFilter ? '该物流状态下暂无已确认整单' : '当前仓库暂无已确认整单'}}
+        </view>
+        <view
+          wx:for="{{filteredOrders}}"
+          wx:key="order_id"
+          class="card order-card"
+          data-id="{{item.order_id}}"
+          bindtap="onOrderTap"
+        >
+          <view class="row-start">
+            <view class="grow">
+              <view class="label">整单号</view>
+              <view class="order-id mono">{{item.order_id_text}}</view>
+            </view>
+            <text class="status-chip {{item.logistics_status_class}}">{{item.logistics_status_text}}</text>
+          </view>
+          <view class="detail-row">
+            <view class="label">来源单号</view>
+            <view class="detail-value">{{item.source_document_no_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">创建时间</view>
+            <view class="detail-value">{{item.created_at_text}}</view>
+          </view>
+          <view class="grid-3 current-grid">
+            <view class="current-box">
+              <view class="label">当前确认</view>
+              <view class="current-value">{{item.current_confirmed_by_text}}</view>
+            </view>
+            <view class="current-box">
+              <view class="label">对方</view>
+              <view class="current-value">{{item.current_counterparty_text}}</view>
+            </view>
+            <view class="current-box">
+              <view class="label">时间</view>
+              <view class="current-value">{{item.current_time_text}}</view>
+            </view>
+          </view>
+          <view class="card-link">查看物流详情 →</view>
+        </view>
+        <view wx:if="{{orders.length}}" class="empty list-end">
+          共 {{total}} 个已确认整单，当前显示 {{filteredOrders.length}} 个
+        </view>
+      </block>
+    </block>
+  </block>
+</view>

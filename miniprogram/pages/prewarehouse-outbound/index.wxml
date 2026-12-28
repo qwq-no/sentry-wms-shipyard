@@ -20,6 +20,18 @@
   </view>
 
   <block wx:elif="{{canUse}}">
+    <view class="card logistics-entry">
+      <view class="grow">
+        <view class="title">整单出库物流</view>
+        <view class="subtitle">查看已确认整单，办理装车、发运、交接、签收与撤销</view>
+      </view>
+      <button
+        class="button-secondary logistics-entry-button"
+        size="mini"
+        disabled="{{navigationDisabled}}"
+        bindtap="openLogistics"
+      >进入物流 →</button>
+    </view>
     <block wx:if="{{detailOrderId}}">
       <view class="detail-toolbar">
         <button

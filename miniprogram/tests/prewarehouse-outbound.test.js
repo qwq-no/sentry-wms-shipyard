@@ -1374,9 +1374,13 @@ test('M172 structural contract: no old outbound APIs/manual editing and no fabri
   assert.equal(source.includes('/shipyard/outbound/'), false);
   assert.equal(source.includes('prewarehouse/receipts'), false);
   assert.equal(source.includes('label_photos'), false, 'only label_photo_ids is a request field');
-  for (const forbidden of ['新建出库单', '编辑出库单', '删除出库单', '撤销出库', '装车']) {
+  // M187 adds only a read-only-pages navigation entry on this line-level page;
+  // the logistics writes live on the independent whole-order page.
+  for (const forbidden of ['新建出库单', '编辑出库单', '删除出库单', '撤销出库']) {
     assert.equal(template.includes(forbidden), false, forbidden);
   }
+  assert.ok(template.includes('bindtap="openLogistics"'));
+  assert.ok(template.includes('整单出库物流'));
   assert.ok(page.includes('wx.chooseMedia'));
   assert.ok(page.includes('upload({'));
   assert.ok(page.includes('buildOutboundLabelPhotoUploadPath'));

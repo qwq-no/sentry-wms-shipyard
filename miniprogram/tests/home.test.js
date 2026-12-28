@@ -110,7 +110,7 @@ test('only inbound page access, warehouse and count role reveal the new work car
   }
 });
 
-test('the home has count, stock and outbound work cards and no retired branches or copy', () => {
+test('the home has count, stock, outbound and whole-order logistics cards and no retired branches or copy', () => {
   const root = path.join(__dirname, '..', 'pages', 'home');
   const template = fs.readFileSync(path.join(root, 'index.wxml'), 'utf8');
   const script = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
@@ -122,6 +122,7 @@ test('the home has count, stock and outbound work cards and no retired branches 
     'openPrewarehouseCount',
     'openPrewarehouseStock',
     'openPrewarehouseOutbound',
+    'openPrewarehouseOutboundLogistics',
   ]);
   for (const text of [
     'wx:elif="{{canPrewarehouseCount}}"',
@@ -139,6 +140,8 @@ test('the home has count, stock and outbound work cards and no retired branches 
     '前置仓出库',
     'PREWAREHOUSE · OUTBOUND CONFIRM',
     'canPrewarehouseOutbound',
+    '整单出库物流',
+    'PREWAREHOUSE · OUTBOUND LOGISTICS',
     '当前账号暂无现场作业权限，请联系主管分配权限。',
   ]) {
     assert.ok(template.includes(text), `home template includes ${text}`);

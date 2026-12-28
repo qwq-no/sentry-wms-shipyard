@@ -67,6 +67,10 @@
   background: linear-gradient(145deg, #5c4630, #8a6a46);
 }
 
+.prewarehouse-logistics-work {
+  background: linear-gradient(145deg, #304b60, #48718c);
+}
+
 .count-card .work-desc,
 .stock-card .work-desc {
   padding-right: 72rpx;

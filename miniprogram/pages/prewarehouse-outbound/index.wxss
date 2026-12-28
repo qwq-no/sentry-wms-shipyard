@@ -11,6 +11,25 @@
   margin-top: 24rpx;
 }
 
+.logistics-entry {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-top: 24rpx;
+  color: #294258;
+  background: #eaf2f7;
+}
+
+.logistics-entry-button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 64rpx;
+  margin: 0;
+  padding: 0 22rpx;
+  font-size: 24rpx;
+  line-height: 64rpx;
+}
+
 .detail-toolbar {
   margin: 24rpx 0 12rpx;
 }

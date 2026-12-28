@@ -661,6 +661,12 @@ Page({
     return undefined;
   },
 
+  openLogistics() {
+    if (!this.data.canUse || this.data.navigationDisabled) return undefined;
+    wx.navigateTo({ url: '/pages/prewarehouse-outbound-logistics/index' });
+    return undefined;
+  },
+
   onLineOutboundTap(event) {
     const lineId = cleanText(event?.currentTarget?.dataset?.id);
     if (!this.data.canUse

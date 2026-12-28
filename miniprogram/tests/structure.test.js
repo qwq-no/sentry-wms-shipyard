@@ -39,15 +39,24 @@ test('only login, home, counting, stock and outbound pages and helpers remain', 
     'pages/prewarehouse-count/index',
     'pages/prewarehouse-stock/index',
     'pages/prewarehouse-outbound/index',
+    'pages/prewarehouse-outbound-logistics/index',
   ]);
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'pages')).sort(),
-    ['home', 'login', 'prewarehouse-count', 'prewarehouse-outbound', 'prewarehouse-stock'],
+    [
+      'home',
+      'login',
+      'prewarehouse-count',
+      'prewarehouse-outbound',
+      'prewarehouse-outbound-logistics',
+      'prewarehouse-stock',
+    ],
   );
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'utils')).sort(),
     [
       'prewarehouse-count.js',
+      'prewarehouse-outbound-logistics.js',
       'prewarehouse-outbound.js',
       'prewarehouse-stock.js',
       'quantity.js',
@@ -151,7 +160,7 @@ test('active UI code references no retired page, helper or old shipyard endpoint
   assert.ok(harness.includes("'prewarehouse-stock'"));
 });
 
-test('home exposes the three prewarehouse work cards', () => {
+test('home exposes the prewarehouse work cards including whole-order logistics', () => {
   const template = fs.readFileSync(
     path.join(root, 'pages/home/index.wxml'),
     'utf8',
@@ -162,15 +171,18 @@ test('home exposes the three prewarehouse work cards', () => {
     'openPrewarehouseCount',
     'openPrewarehouseStock',
     'openPrewarehouseOutbound',
+    'openPrewarehouseOutboundLogistics',
   ]);
   for (const text of [
     '前置仓现场清点',
     '前置仓在库状态',
     '前置仓出库',
+    '整单出库物流',
     'PREWAREHOUSE · DRAWING COUNTING',
     'wx:elif="{{canPrewarehouseCount}}"',
     'wx:if="{{canPrewarehouseStock}}"',
     'wx:if="{{canPrewarehouseOutbound}}"',
+    'PREWAREHOUSE · OUTBOUND LOGISTICS',
     'retryPrewarehouseCountPermission',
     '当前账号暂无现场作业权限，请联系主管分配权限。',
   ]) {
