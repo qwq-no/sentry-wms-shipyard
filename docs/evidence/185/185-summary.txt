@@ -1,0 +1,62 @@
+F185 管理端整单发运、交接、签收与逐级作废
+任务书：docs/协作/计划/plans/185-F-admin-outbound-logistics.md
+基线：c1f5b4f / wang / 单工作区 / Node v20.19.0
+代码提交：f1c9bde1f876ec52ba8f7d835e22cffdfadca524
+
+基线单测：52 files / 407 passed（185-baseline-test.log；即 F183 验收后的
+docs/evidence/183/183-unit.log，cc0d0ee..c1f5b4f 之间 admin 源码无变化）
+最终单测：52 files / 422 passed（185-unit.log；出库测试文件 46 个用例：
+17 个原 F171 用例 + 14 个 F183 用例 + 15 个新增 F185 用例，无失败、无减少）
+F185 定向测试：1 file / 46 passed（185-targeted.log）
+改动页面与测试 ESLint：exit 0，0 errors / 0 warnings（185-eslint.txt，仅本批 2 个 JS 文件）
+构建：npm run build exit 0（185-build.log，仅既有 Vite >500 kB chunk 提示）
+产物：index-BLdluhji.js 791109 B；index-Ccyao086.css 58614 B（185-artifacts.txt）
+相对 F183：JS +20388 B (+2.65%)；CSS +452 B (+0.78%)；无新增依赖
+静态复核：185-static-scan.txt；范围：185-scope.txt
+
+实现要点：
+- 列表与详情新增总物流状态，只读后端 logistics_status，中文
+  NOT_LOADED/LOADED/SHIPPED/HANDED_OVER/SIGNED 对应未装车/已装车/已发运/
+  已交接/已签收并补齐英文；保留原装车状态与 loading 区块，不把装车状态冒充
+  总物流状态，也不从订单 status/loading_status 推算总状态。
+- 详情保留装车当前/历史，新增发运/交接/签收三个区块：live 当前确认或独立空态，
+  每阶段独立历史及无历史空态。当前/历史显示操作人时、备注、交接/签收对方；
+  void 行同时显示作废人时/原因并以「已作废」徽标、底色/边框及 data-voided
+  与 live 区分。历史按 confirmed_at 倒序、同时间按 logistics_id 倒序稳定排序；
+  void 行不当当前，不提供编辑/删除，空值显示“—”，时间沿用现格式化。
+- 写角色按总状态门控：LOADED→确认发运（备注可选）；SHIPPED→登记交接
+  （对方必填、备注可选）；HANDED_OVER→登记签收（对方必填、备注可选）。
+  复用现有 Modal；取消不发请求；本地 trim/必填/长度校验；只有确认才 POST。
+- 创建只发送契约字段：client_request_id 必填、非空 notes 才携带、交接/签收
+  counterparty 必填；notes trim 后空转不发送，长度<=500，counterparty
+  1–100。client_request_id 为本次新建 payload 生成且<=255。201/200 均按成功，
+  用返回详情更新当前单并刷新列表；双提交由同步 busy ref 锁住。
+- 非 2xx 显示后端 message/reason/field 并重取详情、刷新列表。422 保留可编辑
+  表单，修正后以新 key 重试；409 后如服务端已到下一阶段则隐藏旧提交、禁用
+  过期表单并显示“服务端物流阶段已更新”，不按旧阶段继续或循环。
+- 新建请求网络异常/结果不明时保留同 key 同 payload，锁住表单内容仅允许手动
+  原样重试，不自动换 key 或自动重发。若重取详情发现服务端已成功，则以新 live
+  为准并隐藏旧提交，不再提供重试。
+- 只对最后一步显示撤销：SHIPPED→撤销发运、HANDED_OVER→撤销交接、
+  SIGNED→撤销签收；较前阶段无撤销入口。Modal 必填作废原因且<=500，取消不发，
+  确认只 POST 对应 /void 且正文仅 {reason}。成功后更新详情并刷新列表，退回
+  前一步并保留刚作废历史；重签/重发/重交接追加新 live，不覆盖旧记录。
+- 作废网络异常或 409 后先重取详情，以服务端 live/阶段为准；已作废则显示回退
+  状态且旧提交消失，不重复 POST。LOADED 才显示原撤销装车（loading_status 仍
+  LOADED 但总状态已发运等后续阶段时无卸车）；NOT_LOADED 仍可按 F183 重新装车。
+- 写成功/失败重取/重试与迟到响应仍绑定 order/generation/action token；换单、
+  换仓后旧响应不覆盖当前详情或新仓列表。中英文文案及少量复用 CSS 同步补齐；
+  未改后端、迁移、小程序、旧票货、父页导航、依赖或契约。
+
+新增 15 个 F185 用例覆盖：五种总物流状态/空态、总状态与写角色门控（含
+loading_status=LOADED 但 SHIPPED 不显示卸车）、发运取消/备注校验/严格 body/
+201 成功及数量不变、交接/签收依次成功及 200 成功/严格 body/必填空值长度
+trim、422 原因与修正重试、409 重取与过期隔离、新建网络不明同 key 同 payload
+原样重试与双提交锁重、新建服务端已成功的迟到结果处理、撤销原因校验/成功回退/
+历史保留/重签追加、交接与发运逐级撤销并恢复 LOADED 可卸、作废网络不明重取
+不重复、换单/换仓迟到隔离、历史稳定倒序及 live/voided 区分、英文文案。
+原 F171/F183 用例全部通过，全量 52 文件无回归。
+
+边界：未推送、未部署、未重启 API、未应用迁移、未调用真实 API/OCR 或外部接口、
+未跑写共享库 host E2E；验证为 jsdom 单测、定向 ESLint、生产构建与静态复核，
+未做真实浏览器点验/截图。无需后端配合，无功能偏差。

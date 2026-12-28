@@ -1,0 +1,23 @@
+F185 静态复核
+
+- git diff --check：exit 0，无空白错误输出。
+- 改动 5 个管理端文件的冲突标记（^<<<<<<< / ^======= / ^>>>>>>>）扫描：0。
+- 本批只改 admin/src 的页面、i18n、CSS、对应测试及 docs/evidence/185/**。
+- 新增前端写调用仅为 B184 已生效契约的：
+  POST .../<order_id>/shipment、/handover、/signoff 及
+  /shipment/void、/handover/void、/signoff/void。
+  失败后只 GET 同一出库单详情并刷新原列表；无新 API 路径域、无新依赖、无存储、
+  无导航改动。
+- 列表/详情总物流状态直接取后端 logistics_status，不从订单 status 或 loading_status
+  自推。写权限沿用 OUTBOUND_WRITE_ROLES；按钮仅按总状态开放：
+  LOADED→确认发运/撤销装车；SHIPPED→登记交接/撤销发运；
+  HANDED_OVER→登记签收/撤销交接；SIGNED→撤销签收。
+  后续阶段 live 或 loading_status 仍为 LOADED 但总状态不是 LOADED 时不提供卸车。
+- 三阶段创建 payload 仅含 client_request_id、非空 notes、交接/签收必填 counterparty；
+  notes trim 后 <=500，counterparty trim 后 1–100；作废 payload 仅 {reason}，
+  reason trim 后 1–500。client_request_id 为单次新建操作生成且 <=255；
+  网络不明时保留同 key 同 payload，不自动换 key 或自动 POST。
+- 当前/历史、void 行及其人时/对方/备注/作废原因均来自后端详情；历史倒序稳定，
+  无编辑/删除入口。最终业务判定与状态仍以后端返回和重取详情为准。
+- 人工确认/出库/候选/导入/OCR/旧票货/后端/迁移/小程序未改；无 STATUS、台账、
+  任务书、契约或依赖改动。

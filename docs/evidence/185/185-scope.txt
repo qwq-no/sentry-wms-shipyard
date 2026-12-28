@@ -1,0 +1,16 @@
+F185 代码提交
+f1c9bde1f876ec52ba8f7d835e22cffdfadca524
+feat(admin): 新增整单发运、交接、签收与逐级作废（F185）
+
+M admin/src/App.css
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+M admin/src/test/shipyard-prewarehouse-outbound.test.jsx
+
+5 files changed, 2249 insertions(+), 16 deletions(-)
+
+范围核对：任务书起点 c1f5b4f；只改 admin/** 相关页面、i18n、CSS、测试与
+docs/evidence/185/**；未改后端、迁移、小程序、旧票货、依赖、STATUS、台账、
+任务书或契约文件。证据另提交于 docs/evidence/185/**；开发报告位于
+docs/协作/开发/reports/185-F-admin-outbound-logistics.md（忽略文件）。

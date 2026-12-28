@@ -1,0 +1,54 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新 326ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 只有 ADMIN/SHIPYARD_MANAGER/OUTBOUND 可见新建；VIEWER 等只读且无确认 POST 743ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 状态筛选回到第一页，分页每页 50，刷新保留状态与 offset 476ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 列表加载失败显示本地可读错误，重试恢复原筛选并显示行 35ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 新建浮窗本地校验空行/坏数/增减行，可选托盘和规格不先验 447ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 新建成功只发约定 POST，关窗刷新并打开新单 325ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 创建 422 按后端 message/field 定位并保留全部输入，不刷新不打开错误单 282ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 详情显示单头、四行原值/三量/状态、确认记录逐 allocation 与照片名，无确认按钮 223ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 候选只在点击后加载 PALLET：可出合计、多规格三量、剩余/实收和状态 178ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 SPEC 候选只读列真实对象/规格/三量与分数，明确须现场小程序确认且不提供勾选 160ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 空候选/已空整托如实显示：SPEC 空数组为无可用库存，PALLET available 0 不造库存 206ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 单个候选失败只在行内提示并可重试，不关闭或重置详情 192ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 详情加载失败弹窗内重试恢复，403/404 不泄露响应原文 175ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 出库原图只在点击时用 outbound-label-photos 取 Blob，关闭 revoke，不落公开 URL 239ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 原图组件默认入库路径与显式出库路径互不串用 104ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 切仓隔离旧仓慢响应，未选仓不发请求并显示仓库提示 38ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F171 英文界面出库状态、详情与候选只读说明使用同步文案 222ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 列表与详情显示独立装车状态、当前装车和历史空态，原订单数量不变 219ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 仅完成且未装车且有写权限可装车，已装有撤销；只读和未完成不显示写按钮 1153ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 装车浮窗取消不提交、备注校验/裁剪、201 严格 body 并更新详情和列表 285ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 装车 200 重放按成功处理，空/纯空白备注不发送 notes 197ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 装车 409 ALREADY_LOADED 显示后端原因并重取详情，以服务端已装为真且不循环 234ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 装车 422 显示原因且可修正后重试，不误当成功 250ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 装车网络失败锁重并保留同 key 同备注，GET 后仍可原样重试成功 256ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 撤销装车原因必填/≤500/取消不提交，成功后作废历史、可重新装车并刷新列表 294ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 撤销装车 409 NOT_LOADED 显示原因并重取详情，按服务端已卸为真且不重复提交 230ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 撤销装车网络失败后重取详情，服务端已卸则显示未装车且不能重复作废 219ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 历史倒序区分当前与已作废；撤销后重装保留旧记录并追加新 live 271ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 换单后迟到的装车成功响应不回写当前详情 153ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 切仓后旧仓迟到装车成功响应不清空新仓列表或打开旧详情 198ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F183 英文界面装车状态、当前确认、历史和撤销弹窗文案同步 147ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态 398ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车 920ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 确认发运：取消/备注校验裁剪、201严格body、成功后live与列表及原数量保持 291ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live 573ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 发运 422 显示 message/reason/field，保留可编辑表单并以新 key 修正重试 191ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 登记签收网络异常锁重并保留同 key 同 payload；GET 后手动原样重试 200 成功 195ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 发运网络异常但服务端已成功，先重取详情并以新 live 为准，不继续旧表单提交 248ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 登记交接 409 显示后端 message/reason/field 并重取，过期表单不可提交且不循环 233ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 仅最后一步可撤销；签收作废校验/历史保留/重签追加新live 423ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 撤销交接/发运逐级回退保留历史；只有回到 LOADED 才重新显示撤销装车 268ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 作废签收网络异常后先重取详情；服务端已作废则隐藏旧提交且不重复 POST 263ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 换单后迟到的发运成功响应不回写当前详情或打开旧提交 208ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 切仓后旧仓迟到发运成功响应不清空新仓列表或打开旧详情 150ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 物流历史按确认时间倒序，同时间按 logistics_id 倒序，void 行不当当前 96ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx > F185 英文界面同步总物流状态、三阶段空态/历史及发运/作废弹窗文案 166ms
+
+ Test Files  1 passed (1)
+      Tests  46 passed (46)
+   Start at  11:45:07
+   Duration  15.61s (transform 527ms, setup 343ms, import 763ms, tests 13.10s, environment 1.15s)

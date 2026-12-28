@@ -1,0 +1,4 @@
+Node: v20.19.0
+command: npx eslint src/pages/ShipyardPrewarehouseOutbound.jsx src/test/shipyard-prewarehouse-outbound.test.jsx
+exit code: 0
+output: (empty; 0 errors, 0 warnings)
