@@ -1,0 +1,19 @@
+M211 静态检查
+node=v20.19.0
+node --check miniprogram/utils/prewarehouse-outbound-logistics.js: exit=0
+node --check miniprogram/pages/prewarehouse-outbound-logistics/index.js: exit=0
+node --check miniprogram/tests/prewarehouse-outbound-logistics.test.js: exit=0
+JSON parse miniprogram/app.json: OK
+JSON parse miniprogram/pages/prewarehouse-outbound-logistics/index.json: OK
+git diff --check 本批路径: exit=0
+
+WXML/动作表/事件边界由 prewarehouse-outbound-logistics.test.js 静态用例覆盖并通过：
+- WXML 不再包含 `撤销签收`、`void-signoff`、`canVoidSignoff`；仍保留 `data-action="signoff"` 与「登记签收」；
+- ACTION_DEFINITIONS、ACTION_FLAGS 不再包含 `void-signoff`；buildLogisticsActionPath/Payload 对 `void-signoff` 返回空路径与「不支持当前操作」错误；
+- `canVoidSignoff` 对所有状态、canWrite true/false 恒为 false；WXML 无撤销签收按钮；
+- 既有 LOADED 撤销装车、SHIPPED 撤销发运、HANDED_OVER 撤销交接/登记签收按钮与动作仍在；
+- 历史已作废 SIGNED 记录仍随 signoff 历史展示（is_voided/void_reason_text），不提供任何反向动作；
+- describeLogisticsError 对 409 `SIGNED_IS_FINAL`（含小写 reason）返回本地封口文案，不展示服务端原文；其他 409/403/422 映射不变；
+- 页面 dispatchLogisticsRequest 只接受仍存在的 ACTION_DEFINITIONS 动作；旧 `void-signoff` pending 重试/刷新结果均不重发并清 pending 后刷新详情与列表。
+
+任务书原命令 `cd miniprogram && node --test tests` 已执行并失败：15 个测试文件均在运行前报 spawn EPERM，非断言失败（原始输出留在已忽略的 .run/211/）。
