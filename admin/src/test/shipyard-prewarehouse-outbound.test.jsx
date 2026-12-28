@@ -555,8 +555,20 @@ function errorJson(data, status = 500) {
   return Promise.resolve({ ok: false, status, json: () => Promise.resolve(data) });
 }
 
-function okBlob(blob) {
-  return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(blob) });
+function responseHeaders(values = {}) {
+  const normalized = new Map(
+    Object.entries(values).map(([name, value]) => [String(name).toLowerCase(), String(value)]),
+  );
+  return { get: (name) => normalized.get(String(name).toLowerCase()) ?? null };
+}
+
+function okBlob(blob, headers = {}) {
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    blob: () => Promise.resolve(blob),
+    headers: responseHeaders(headers),
+  });
 }
 
 function deferred() {
@@ -646,6 +658,16 @@ function handleGet(path, options) {
     if (!payload) return errorJson({ error: 'prewarehouse_outbound_line_not_found' }, 404);
     return okJson(payload);
   }
+  if (url.pathname.startsWith(`${ORDERS_PATH}/`) && url.pathname.endsWith('/dispatch-note')) {
+    const orderId = decodeURIComponent(
+      url.pathname.slice(ORDERS_PATH.length + 1, -'/dispatch-note'.length),
+    );
+    if (server.dispatchHandler) {
+      const result = server.dispatchHandler(orderId, options, url);
+      if (result !== undefined && result !== null) return result;
+    }
+    return errorJson({ error: 'unexpected_dispatch_note_request' }, 500);
+  }
   if (url.pathname.startsWith(`${ORDERS_PATH}/`)) {
     const orderId = decodeURIComponent(url.pathname.slice(ORDERS_PATH.length + 1));
     if ((server.detailFailures[orderId] || 0) > 0) {
@@ -684,6 +706,7 @@ function resetServer() {
     unloadingHandler: null,
     logisticsHandler: null,
     photoHandler: null,
+    dispatchHandler: null,
   };
   getCalls = [];
   postCalls = [];
@@ -755,6 +778,13 @@ function candidateCalls(lineId) {
   });
 }
 
+function dispatchNoteCalls() {
+  return getCalls.filter(({ path }) => {
+    const pathname = urlParts(path).pathname;
+    return pathname.startsWith(`${ORDERS_PATH}/`) && pathname.endsWith('/dispatch-note');
+  });
+}
+
 function rowFor(text) {
   return screen.getAllByText(text)
     .map((node) => node.closest('tr'))
@@ -807,6 +837,7 @@ afterEach(() => {
   cleanup();
   URL.createObjectURL = originalCreateObjectURL;
   URL.revokeObjectURL = originalRevokeObjectURL;
+  vi.restoreAllMocks();
 });
 
 test('F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新', async () => {
@@ -3591,4 +3622,537 @@ test('F185 英文界面同步总物流状态、三阶段空态/历史及发运/�
   expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'))
     .toHaveTextContent('Void handover');
   expect(api.post).not.toHaveBeenCalled();
+});
+
+test('F190 仅 COMPLETED 显示下载入口，所有页面角色可用，PENDING/PARTIAL 仅提示且不请求', async () => {
+  for (const role of ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND', 'VIEWER', 'RECEIVER', 'USER']) {
+    cleanup();
+    resetServer();
+    authState.user = { role };
+    render(routerTree());
+    await waitForInitialList();
+    fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('出库单概况');
+    const download = within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download');
+    expect(download).toHaveTextContent('下载发货单 Excel');
+    expect(download).toBeEnabled();
+    expect(within(dialog).getByText(
+      '按现有发货单模板下载当前整单 Excel；只读导出，不改变出库状态或库存。',
+    )).toBeInTheDocument();
+    expect(dispatchNoteCalls()).toHaveLength(0);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  }
+
+  for (const orderId of [ORDER_PARTIAL_ID, ORDER_PENDING_ID]) {
+    cleanup();
+    resetServer();
+    authState.user = { role: 'SHIPYARD_MANAGER' };
+    render(routerTree());
+    await waitForInitialList();
+    fireEvent.click(within(rowFor(orderId)).getByRole('button', { name: '查看详情' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('出库单概况');
+    expect(within(dialog).queryByTestId('prewarehouse-outbound-dispatch-note-download')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /下载发货单/ })).toBeNull();
+    expect(within(dialog).getByText('出库单确认完成后才可下载发货单 Excel。'))
+      .toBeInTheDocument();
+    expect(dispatchNoteCalls()).toHaveLength(0);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+  }
+});
+
+test('F190 COMPLETED 下载走鉴权 GET Blob/中文 filename*，revoke 且保留筛选详情不写状态', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const downloadBlob = new Blob(['fake-dispatch-note-xlsx'], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const encodedChinese = encodeURIComponent('启东前置仓发货单-海工号.xlsx');
+  server.dispatchHandler = (orderId) => {
+    expect(orderId).toBe(ORDER_COMPLETED_ID);
+    return okBlob(downloadBlob, {
+      'Content-Disposition': `attachment; filename="fallback.xlsx"; filename*=UTF-8''${encodedChinese}`,
+    });
+  };
+
+  render(routerTree());
+  await waitForInitialList();
+  const statusFilter = screen.getByLabelText('按出库状态筛选');
+  fireEvent.change(statusFilter, { target: { value: 'COMPLETED' } });
+  await waitFor(() => expect(listCalls()).toHaveLength(2));
+  await waitFor(() => expect(screen.queryByText('SRC-PARTIAL')).toBeNull());
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('出库单概况');
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  const listBefore = listCalls().length;
+  const detailBefore = callsFor(detailPath).length;
+  URL.createObjectURL.mockReturnValueOnce('blob:dispatch-note-original');
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  const feedback = await within(dialog).findByTestId(
+    'prewarehouse-outbound-dispatch-feedback',
+  );
+  await waitFor(() => expect(feedback).toHaveTextContent(
+    '发货单已下载：启东前置仓发货单-海工号.xlsx',
+  ));
+
+  expect(dispatchNoteCalls()).toHaveLength(1);
+  const downloadCall = dispatchNoteCalls()[0];
+  expect(urlParts(downloadCall.path).pathname).toBe(`${detailPath}/dispatch-note`);
+  expect(urlParts(downloadCall.path).search).toBe('');
+  expect(downloadCall.path).not.toMatch(/token|authorization/i);
+  expect(downloadCall.options.signal).toBeInstanceOf(AbortSignal);
+  expect(downloadCall.options.signal.aborted).toBe(false);
+  expect(downloadCall.options.cache).toBe('no-store');
+  expect(clickedLinks).toHaveLength(1);
+  expect(clickedLinks[0].getAttribute('href')).toBe('blob:dispatch-note-original');
+  expect(clickedLinks[0].download).toBe('启东前置仓发货单-海工号.xlsx');
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+  expect(URL.createObjectURL.mock.calls[0][0]).toBe(downloadBlob);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dispatch-note-original');
+  expect(statusFilter).toHaveValue('COMPLETED');
+  expect(listCalls()).toHaveLength(listBefore);
+  expect(callsFor(detailPath)).toHaveLength(detailBefore);
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库状态',
+  )).toHaveTextContent('已出库');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-line')).toBeInTheDocument();
+  expect(window.localStorage.length).toBe(0);
+  expect(api.post).not.toHaveBeenCalled();
+  expect(api.postForm).not.toHaveBeenCalled();
+  expect(api.put).not.toHaveBeenCalled();
+  expect(api.patch).not.toHaveBeenCalled();
+  expect(api.delete).not.toHaveBeenCalled();
+});
+
+test('F190 下载文件名支持普通 filename、路径净化与无文件名/非 xlsx 安全兜底', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const responses = [
+    okBlob(new Blob(['plain']), {
+      'Content-Disposition': 'attachment; filename="outbound-20261228.xlsx"',
+    }),
+    okBlob(new Blob(['nested']), {
+      'Content-Disposition': 'attachment; filename="../../发货单副本.xlsx"',
+    }),
+    okBlob(new Blob(['missing']), {}),
+    okBlob(new Blob(['wrong-extension']), {
+      'Content-Disposition': 'attachment; filename="unsafe.exe"',
+    }),
+  ];
+  const expectedNames = [
+    'outbound-20261228.xlsx',
+    '发货单副本.xlsx',
+    'dispatch-note.xlsx',
+    'dispatch-note.xlsx',
+  ];
+  server.dispatchHandler = () => responses.shift();
+  const dialog = await openCompletedDetail();
+
+  for (let index = 0; index < expectedNames.length; index += 1) {
+    const button = within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download');
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(clickedLinks).toHaveLength(index + 1));
+    expect(clickedLinks[index].download).toBe(expectedNames[index]);
+  }
+  expect(dispatchNoteCalls()).toHaveLength(expectedNames.length);
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(expectedNames.length);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(expectedNames.length);
+  expect(window.localStorage.length).toBe(0);
+});
+
+test('F190 下载处理中锁重复点击，完成后显示成功并可再次手动下载', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const gate = deferred();
+  server.dispatchHandler = () => gate.promise;
+  const dialog = await openCompletedDetail();
+  const button = within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download');
+
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(dispatchNoteCalls()).toHaveLength(1);
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(button).toHaveTextContent('正在生成下载…');
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  fireEvent.click(button);
+  expect(dispatchNoteCalls()).toHaveLength(1);
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+  await act(async () => {
+    gate.resolve(okBlob(new Blob(['dispatch']), {
+      'Content-Disposition': 'attachment; filename="dispatch-locked.xlsx"',
+    }));
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(clickedLinks).toHaveLength(1));
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(button).toHaveTextContent('下载发货单 Excel');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-dispatch-feedback'))
+    .toHaveTextContent('发货单已下载：dispatch-locked.xlsx');
+  expect(dispatchNoteCalls()).toHaveLength(1);
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('F190 换单后迟到发货单 Blob 不下载旧单，也不覆盖当前详情', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const gate = deferred();
+  server.dispatchHandler = () => gate.promise;
+  const dialog = await openCompletedDetail();
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  await waitFor(() => expect(dispatchNoteCalls()).toHaveLength(1));
+  const oldCall = dispatchNoteCalls()[0];
+  expect(oldCall.options.signal.aborted).toBe(false);
+
+  fireEvent.click(within(rowFor(ORDER_PENDING_ID)).getByRole('button', { name: '查看详情' }));
+  await waitFor(() => expect(detailField(
+    within(screen.getByRole('dialog')).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库单号',
+  )).toHaveTextContent(ORDER_PENDING_ID));
+  expect(oldCall.options.signal.aborted).toBe(true);
+
+  await act(async () => {
+    gate.resolve(okBlob(new Blob(['late-old-order']), {
+      'Content-Disposition': 'attachment; filename="late-old-order.xlsx"',
+    }));
+    await Promise.resolve();
+  });
+  const currentDialog = screen.getByRole('dialog');
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  expect(within(currentDialog).queryByTestId('prewarehouse-outbound-dispatch-feedback')).toBeNull();
+  expect(within(currentDialog).queryByTestId('prewarehouse-outbound-dispatch-note-download')).toBeNull();
+  expect(detailField(
+    within(currentDialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库单号',
+  )).toHaveTextContent(ORDER_PENDING_ID);
+  expect(detailField(
+    within(currentDialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库状态',
+  )).toHaveTextContent('待出库');
+  expect(dispatchNoteCalls()).toHaveLength(1);
+});
+
+test('F190 关闭后迟到 Blob 不触发旧单下载，重开不显示旧成功提示', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const gate = deferred();
+  server.dispatchHandler = () => gate.promise;
+  const dialog = await openCompletedDetail();
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  await waitFor(() => expect(dispatchNoteCalls()).toHaveLength(1));
+  const oldCall = dispatchNoteCalls()[0];
+
+  fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(oldCall.options.signal.aborted).toBe(true);
+  await act(async () => {
+    gate.resolve(okBlob(new Blob(['late-after-close']), {
+      'Content-Disposition': 'attachment; filename="late-after-close.xlsx"',
+    }));
+    await Promise.resolve();
+  });
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const reopened = await screen.findByRole('dialog');
+  await within(reopened).findByText('出库单概况');
+  expect(within(reopened).queryByTestId('prewarehouse-outbound-dispatch-feedback')).toBeNull();
+  expect(within(reopened).getByRole('button', { name: '下载发货单 Excel' })).toBeEnabled();
+  expect(dispatchNoteCalls()).toHaveLength(1);
+});
+
+test('F190 切仓与卸载后迟到 Blob 不触发旧下载或污染新仓', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const oldWarehouseGate = deferred();
+  server.dispatchHandler = () => oldWarehouseGate.promise;
+  const view = render(routerTree());
+  await waitForInitialList();
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('出库单概况');
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  await waitFor(() => expect(dispatchNoteCalls()).toHaveLength(1));
+  const oldWarehouseCall = dispatchNoteCalls()[0];
+
+  warehouseState.warehouseId = 2;
+  view.rerender(routerTree());
+  await screen.findByText('当前仓库暂无出库单。');
+  expect(oldWarehouseCall.options.signal.aborted).toBe(true);
+  await act(async () => {
+    oldWarehouseGate.resolve(okBlob(new Blob(['late-old-warehouse']), {
+      'Content-Disposition': 'attachment; filename="late-old-warehouse.xlsx"',
+    }));
+    await Promise.resolve();
+  });
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('prewarehouse-outbound-dispatch-feedback')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  cleanup();
+  resetServer();
+  warehouseState.warehouseId = 1;
+  const unmountGate = deferred();
+  server.dispatchHandler = () => unmountGate.promise;
+  const unmountView = render(routerTree());
+  await waitForInitialList();
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const unmountDialog = await screen.findByRole('dialog');
+  await within(unmountDialog).findByText('出库单概况');
+  fireEvent.click(within(unmountDialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  await waitFor(() => expect(dispatchNoteCalls()).toHaveLength(1));
+  const unmountCall = dispatchNoteCalls()[0];
+  unmountView.unmount();
+  expect(unmountCall.options.signal.aborted).toBe(true);
+  await act(async () => {
+    unmountGate.resolve(okBlob(new Blob(['late-after-unmount']), {
+      'Content-Disposition': 'attachment; filename="late-after-unmount.xlsx"',
+    }));
+    await Promise.resolve();
+  });
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+});
+
+test('F190 403/404/500/网络失败仅显示本地可读原因并可手动重试，无原文且不自动重发', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  const failures = [
+    {
+      status: 403,
+      raw: 'server-raw-403-secret',
+      expected: '当前账号无权下载该出库单的发货单',
+    },
+    {
+      status: 404,
+      raw: 'server-raw-404-secret',
+      expected: '出库单不存在或已不可查看',
+    },
+    {
+      status: 500,
+      raw: 'server-raw-500-secret',
+      expected: '发货单下载失败',
+    },
+    {
+      status: 'network',
+      raw: 'socket-raw-network-secret',
+      expected: '网络异常，发货单未下载',
+    },
+  ];
+
+  for (const failure of failures) {
+    cleanup();
+    resetServer();
+    URL.createObjectURL.mockClear();
+    URL.revokeObjectURL.mockClear();
+    clickedLinks.length = 0;
+    let attempts = 0;
+    server.dispatchHandler = () => {
+      attempts += 1;
+      if (attempts === 1) {
+        if (failure.status === 'network') return Promise.reject(new Error(failure.raw));
+        return errorJson({
+          error: 'internal_error',
+          message: failure.raw,
+          reason: `${failure.raw}-reason`,
+        }, failure.status);
+      }
+      return okBlob(new Blob(['retry-success']), {
+        'Content-Disposition': 'attachment; filename="dispatch-retry.xlsx"',
+      });
+    };
+
+    const dialog = await openCompletedDetail();
+    fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+    const feedback = await within(dialog).findByTestId(
+      'prewarehouse-outbound-dispatch-feedback',
+    );
+    await waitFor(() => expect(feedback).toHaveTextContent(failure.expected));
+    expect(document.body).not.toHaveTextContent(failure.raw);
+    expect(dispatchNoteCalls()).toHaveLength(1);
+    expect(attempts).toBe(1);
+    expect(clickedLinks).toHaveLength(0);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+
+    const retry = within(feedback).getByTestId('prewarehouse-outbound-dispatch-retry');
+    expect(retry).toHaveTextContent('重试');
+    fireEvent.click(retry);
+    await waitFor(() => expect(clickedLinks).toHaveLength(1));
+    expect(clickedLinks[0].download).toBe('dispatch-retry.xlsx');
+    expect(attempts).toBe(2);
+    expect(dispatchNoteCalls()).toHaveLength(2);
+    await waitFor(() => expect(feedback).toHaveTextContent(
+      '发货单已下载：dispatch-retry.xlsx',
+    ));
+  }
+});
+
+test('F190 409 后显示可读原因并重取该单详情与列表，按新状态隐藏按钮且不循环', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  server.dispatchHandler = () => errorJson({
+    error: 'ORDER_NOT_COMPLETED',
+    message: 'server-raw-409-message',
+    reason: 'server-raw-409-reason',
+  }, 409);
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  const listBefore = listCalls().length;
+  const detailBefore = callsFor(detailPath).length;
+  putOrderDetail({ ...COMPLETED_DETAIL, status: 'PARTIAL' });
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  const feedback = await within(dialog).findByTestId(
+    'prewarehouse-outbound-dispatch-feedback',
+  );
+  await waitFor(() => expect(feedback).toHaveTextContent(
+    '该出库单当前不是已完成状态，无法下载发货单',
+  ));
+  expect(document.body).not.toHaveTextContent('server-raw-409');
+  await waitFor(() => expect(callsFor(detailPath)).toHaveLength(detailBefore + 1));
+  await waitFor(() => expect(listCalls()).toHaveLength(listBefore + 1));
+  await waitFor(() => expect(
+    within(dialog).queryByTestId('prewarehouse-outbound-dispatch-note-download'),
+  ).toBeNull());
+  expect(within(dialog).getByText('出库单确认完成后才可下载发货单 Excel。'))
+    .toBeInTheDocument();
+  await waitFor(() => expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库状态',
+  )).toHaveTextContent('部分出库'));
+  await waitFor(() => expect(within(rowFor(ORDER_COMPLETED_ID)).getByText('部分出库'))
+    .toBeInTheDocument());
+  expect(dispatchNoteCalls()).toHaveLength(1);
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  expect(api.post).not.toHaveBeenCalled();
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(dispatchNoteCalls()).toHaveLength(1);
+});
+
+test('F190 409 后服务端仍 COMPLETED 时仅刷新不自动重发，用户可再次手动下载', async () => {
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  let attempts = 0;
+  server.dispatchHandler = () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return errorJson({ error: 'ORDER_NOT_COMPLETED', message: 'retry-409' }, 409);
+    }
+    return okBlob(new Blob(['after-manual-retry']), {
+      'Content-Disposition': 'attachment; filename="manual-after-409.xlsx"',
+    });
+  };
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  const detailBefore = callsFor(detailPath).length;
+  const listBefore = listCalls().length;
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  const feedback = await within(dialog).findByTestId(
+    'prewarehouse-outbound-dispatch-feedback',
+  );
+  await waitFor(() => expect(callsFor(detailPath)).toHaveLength(detailBefore + 1));
+  await waitFor(() => expect(listCalls()).toHaveLength(listBefore + 1));
+  await waitFor(() => expect(
+    within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'),
+  ).toBeEnabled());
+  expect(feedback).toHaveTextContent('该出库单当前不是已完成状态');
+  expect(attempts).toBe(1);
+  expect(dispatchNoteCalls()).toHaveLength(1);
+  expect(clickedLinks).toHaveLength(0);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-dispatch-note-download'));
+  await waitFor(() => expect(clickedLinks).toHaveLength(1));
+  expect(clickedLinks[0].download).toBe('manual-after-409.xlsx');
+  expect(attempts).toBe(2);
+  expect(dispatchNoteCalls()).toHaveLength(2);
+  expect(within(dialog).getByTestId('prewarehouse-outbound-dispatch-feedback'))
+    .toHaveTextContent('发货单已下载：manual-after-409.xlsx');
+});
+
+test('F190 英文界面同步下载入口、只读提示、成功状态与错误文案', async () => {
+  await i18n.changeLanguage('en');
+  const clickedLinks = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function recordClick() {
+    clickedLinks.push(this);
+  });
+  server.dispatchHandler = () => okBlob(new Blob(['english']), {
+    'Content-Disposition': 'attachment; filename="dispatch-en.xlsx"',
+  });
+  render(routerTree());
+  await screen.findByText('SRC-PARTIAL');
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: 'View details' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('Outbound order summary');
+  expect(within(dialog).getByRole('heading', { name: 'Dispatch note Excel' }))
+    .toBeInTheDocument();
+  const download = within(dialog).getByRole('button', { name: 'Download dispatch note Excel' });
+  expect(within(dialog).getByText(
+    'Download this whole order as an Excel dispatch note using the existing template. This read-only export does not change the outbound status or stock.',
+  )).toBeInTheDocument();
+  fireEvent.click(download);
+  await waitFor(() => expect(within(dialog).getByTestId(
+    'prewarehouse-outbound-dispatch-feedback',
+  )).toHaveTextContent('Dispatch note downloaded: dispatch-en.xlsx'));
+  expect(clickedLinks[0].download).toBe('dispatch-en.xlsx');
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(within(rowFor(ORDER_PENDING_ID)).getByRole('button', { name: 'View details' }));
+  const pendingDialog = await screen.findByRole('dialog');
+  await within(pendingDialog).findByText('Outbound order summary');
+  expect(within(pendingDialog).queryByRole('button', { name: /Download dispatch note/ })).toBeNull();
+  expect(within(pendingDialog).getByText(
+    'The dispatch note Excel can be downloaded only after the outbound order is confirmed complete.',
+  )).toBeInTheDocument();
+  expect(i18n.t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.notCompleted'))
+    .toContain('no longer completed');
+  expect(i18n.t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.forbidden'))
+    .toContain('cannot download');
+  expect(i18n.t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.notFound'))
+    .toContain('does not exist');
+  expect(i18n.t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.network'))
+    .toContain('Network error');
 });

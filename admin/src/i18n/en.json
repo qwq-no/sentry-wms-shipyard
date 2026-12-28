@@ -3232,7 +3232,23 @@
           "quantity": "Outbound quantity"
         },
         "photosLabel": "Photo names: {{names}}",
-        "photosEmpty": "No photo names."
+        "photosEmpty": "No photo names.",
+        "dispatchNote": {
+          "title": "Dispatch note Excel",
+          "download": "Download dispatch note Excel",
+          "downloading": "Preparing download…",
+          "completedHint": "Download this whole order as an Excel dispatch note using the existing template. This read-only export does not change the outbound status or stock.",
+          "incompleteHint": "The dispatch note Excel can be downloaded only after the outbound order is confirmed complete.",
+          "retry": "Retry",
+          "success": "Dispatch note downloaded: {{fileName}}",
+          "errors": {
+            "forbidden": "This account cannot download this outbound order's dispatch note → check permissions and try again.",
+            "notFound": "The outbound order does not exist or is no longer available → refresh and try again.",
+            "notCompleted": "This outbound order is no longer completed, so the dispatch note cannot be downloaded → the latest details and list have been reloaded; try again after it is completed.",
+            "failed": "The dispatch note download failed → check and try again.",
+            "network": "Network error: the dispatch note was not downloaded → check your connection and try again."
+          }
+        }
       },
       "photos": {
         "title": "Outbound originals ({{count}})",

@@ -16,6 +16,7 @@ const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
 const OUTBOUND_PHOTO_PATH = '/shipyard/prewarehouse/outbound-label-photos';
 const OUTBOUND_PHOTO_I18N_PREFIX = 'shipyardPrewarehouse.outbound.photos';
 const ORDER_STATUSES = ['PENDING', 'PARTIAL', 'COMPLETED'];
+const DEFAULT_DISPATCH_NOTE_FILENAME = 'dispatch-note.xlsx';
 const QUANTITY_RE = /^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
 const LOGISTICS_STAGE_DEFS = [
   {
@@ -165,6 +166,67 @@ function newClientRequestId() {
   }
   return `f183-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
     + `-${Math.random().toString(36).slice(2)}`;
+}
+
+function safeDispatchNoteFilename(value) {
+  let name = Array.from(String(value || ''))
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('')
+    .trim();
+  name = name.split(/[\\/]/).pop() || '';
+  name = name.replace(/[<>:"|?*]/g, '').trim();
+  if (!name || name === '.' || name === '..' || !/\.xlsx$/i.test(name)) return '';
+  return name;
+}
+
+function dispatchNoteFilename(response) {
+  const header = typeof response?.headers?.get === 'function'
+    ? response.headers.get('Content-Disposition')
+    : '';
+  if (!header) return DEFAULT_DISPATCH_NOTE_FILENAME;
+
+  const extended = /(?:^|;)\s*filename\*\s*=\s*(?:"([^"]*)"|([^;]*))/i.exec(header);
+  if (extended) {
+    const raw = String(extended[1] ?? extended[2] ?? '').trim().replace(/^[^']*'[^']*'/, '');
+    let decoded = '';
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      decoded = '';
+    }
+    const safe = safeDispatchNoteFilename(decoded);
+    if (safe) return safe;
+  }
+
+  const plain = /(?:^|;)\s*filename\s*=\s*(?:"((?:\\.|[^"])*)"|([^;]*))/i.exec(header);
+  if (plain) {
+    const raw = plain[1] !== undefined
+      ? plain[1].replace(/\\(.)/g, '$1')
+      : plain[2].trim();
+    const safe = safeDispatchNoteFilename(raw);
+    if (safe) return safe;
+  }
+  return DEFAULT_DISPATCH_NOTE_FILENAME;
+}
+
+function triggerDispatchNoteDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  let link = null;
+  try {
+    link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+  } finally {
+    if (link) link.remove();
+    URL.revokeObjectURL(url);
+  }
 }
 
 function outboundFailureMessage(data, fallback) {
@@ -719,6 +781,8 @@ function OutboundDetailContent({
   detail,
   candidateState,
   canWrite,
+  onDownloadDispatchNote,
+  dispatchDownloadBusy,
   onShowCandidates,
   onOpenLoad,
   onOpenUnload,
@@ -734,6 +798,7 @@ function OutboundDetailContent({
   const loadingHistory = newestLoadingHistory(detail?.loading_history);
   const canLoad = canWrite && isLoadableOutbound(detail);
   const canUnload = canWrite && logisticsStatus === 'LOADED';
+  const isCompleted = detail.status === 'COMPLETED';
   return (
     <>
       <section
@@ -788,6 +853,34 @@ function OutboundDetailContent({
             value={formatDateTime(detail.created_at)}
           />
         </div>
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-dispatch-note"
+      >
+        <div className="prewarehouse-outbound-loading-head">
+          <h3>{t('shipyardPrewarehouse.outbound.detail.dispatchNote.title')}</h3>
+          {isCompleted && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="prewarehouse-outbound-dispatch-note-download"
+              onClick={onDownloadDispatchNote}
+              disabled={dispatchDownloadBusy}
+              aria-busy={dispatchDownloadBusy || undefined}
+            >
+              {dispatchDownloadBusy
+                ? t('shipyardPrewarehouse.outbound.detail.dispatchNote.downloading')
+                : t('shipyardPrewarehouse.outbound.detail.dispatchNote.download')}
+            </button>
+          )}
+        </div>
+        <p className="prewarehouse-muted">
+          {isCompleted
+            ? t('shipyardPrewarehouse.outbound.detail.dispatchNote.completedHint')
+            : t('shipyardPrewarehouse.outbound.detail.dispatchNote.incompleteHint')}
+        </p>
       </section>
 
       <section
@@ -1184,11 +1277,23 @@ function OutboundContent({ warehouseId }) {
   const [logisticsAction, setLogisticsAction] = useState(null);
   const logisticsActionBusyRef = useRef(false);
   const logisticsActionSeqRef = useRef(0);
+  const [dispatchDownloadState, setDispatchDownloadState] = useState({
+    kind: 'idle',
+    busy: false,
+    message: '',
+  });
+  const dispatchDownloadSeqRef = useRef(0);
+  const dispatchDownloadBusyRef = useRef(false);
+  const dispatchDownloadControllerRef = useRef(null);
 
   useEffect(() => () => {
     detailGenerationRef.current += 1;
     loadingActionSeqRef.current += 1;
     logisticsActionSeqRef.current += 1;
+    dispatchDownloadSeqRef.current += 1;
+    dispatchDownloadControllerRef.current?.abort();
+    dispatchDownloadControllerRef.current = null;
+    dispatchDownloadBusyRef.current = false;
     for (const controller of candidateControllersRef.current.values()) {
       controller.abort();
     }
@@ -1287,7 +1392,16 @@ function OutboundContent({ warehouseId }) {
     setLogisticsAction(null);
   }
 
+  function resetDispatchDownload() {
+    dispatchDownloadSeqRef.current += 1;
+    dispatchDownloadControllerRef.current?.abort();
+    dispatchDownloadControllerRef.current = null;
+    dispatchDownloadBusyRef.current = false;
+    setDispatchDownloadState({ kind: 'idle', busy: false, message: '' });
+  }
+
   async function openDetail(orderId) {
+    resetDispatchDownload();
     invalidateLoadingAction();
     invalidateLogisticsAction();
     clearCandidateRequests();
@@ -1324,12 +1438,135 @@ function OutboundContent({ warehouseId }) {
   }
 
   function closeDetail() {
+    resetDispatchDownload();
     invalidateLoadingAction();
     invalidateLogisticsAction();
     detailGenerationRef.current += 1;
     clearCandidateRequests();
     setCandidateState({});
     setDetailState(null);
+  }
+
+  async function downloadDispatchNote() {
+    if (dispatchDownloadBusyRef.current) return;
+    const targetDetail = detailState?.data;
+    const orderId = targetDetail?.order_id || detailState?.orderId;
+    if (!targetDetail || targetDetail.status !== 'COMPLETED' || !orderId) return;
+
+    const generation = detailGenerationRef.current;
+    const seq = dispatchDownloadSeqRef.current + 1;
+    const controller = new AbortController();
+    dispatchDownloadSeqRef.current = seq;
+    dispatchDownloadControllerRef.current = controller;
+    dispatchDownloadBusyRef.current = true;
+    const isCurrent = () => (
+      dispatchDownloadSeqRef.current === seq
+      && dispatchDownloadControllerRef.current === controller
+      && detailGenerationRef.current === generation
+    );
+    setDispatchDownloadState({
+      kind: 'loading',
+      busy: true,
+      message: t('shipyardPrewarehouse.outbound.detail.dispatchNote.downloading'),
+    });
+
+    try {
+      const response = await api.get(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(orderId)}/dispatch-note`,
+        { signal: controller.signal, cache: 'no-store' },
+      );
+      if (!isCurrent()) return;
+
+      if (response.status === 409) {
+        const message = t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.notCompleted');
+        setDispatchDownloadState({ kind: 'conflict', busy: true, message });
+        setReloadTick((value) => value + 1);
+        try {
+          const detailResponse = await api.get(
+            `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(orderId)}`,
+            { signal: controller.signal, cache: 'no-store' },
+          );
+          if (!isCurrent()) return;
+          if (!detailResponse.ok) {
+            setDetailState((previous) => (
+              previous && previous.orderId === orderId
+                ? {
+                  orderId,
+                  loading: false,
+                  error: t('shipyardPrewarehouse.outbound.detail.loadError'),
+                  data: null,
+                }
+                : previous
+            ));
+          } else {
+            const refreshed = await detailResponse.json();
+            if (!isCurrent()) return;
+            setDetailState((previous) => (
+              previous && previous.orderId === orderId
+                ? { orderId, loading: false, error: '', data: refreshed }
+                : previous
+            ));
+          }
+        } catch {
+          if (!isCurrent()) return;
+          setDetailState((previous) => (
+            previous && previous.orderId === orderId
+              ? {
+                orderId,
+                loading: false,
+                error: t('shipyardPrewarehouse.outbound.detail.loadError'),
+                data: null,
+              }
+              : previous
+          ));
+        }
+        if (!isCurrent()) return;
+        setDispatchDownloadState({ kind: 'conflict', busy: false, message });
+        return;
+      }
+
+      if (!response.ok) {
+        const messageKey = response.status === 403
+          ? 'shipyardPrewarehouse.outbound.detail.dispatchNote.errors.forbidden'
+          : response.status === 404
+            ? 'shipyardPrewarehouse.outbound.detail.dispatchNote.errors.notFound'
+            : 'shipyardPrewarehouse.outbound.detail.dispatchNote.errors.failed';
+        setDispatchDownloadState({
+          kind: 'error',
+          busy: false,
+          message: t(messageKey),
+        });
+        return;
+      }
+
+      const blob = await response.blob();
+      if (!isCurrent()) return;
+      const filename = dispatchNoteFilename(response);
+      triggerDispatchNoteDownload(blob, filename);
+      setDispatchDownloadState({
+        kind: 'success',
+        busy: false,
+        message: t(
+          'shipyardPrewarehouse.outbound.detail.dispatchNote.success',
+          { fileName: filename },
+        ),
+      });
+    } catch (error) {
+      if (!isCurrent() || error?.name === 'AbortError') return;
+      setDispatchDownloadState({
+        kind: 'error',
+        busy: false,
+        message: t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.network'),
+      });
+    } finally {
+      if (
+        dispatchDownloadSeqRef.current === seq
+        && dispatchDownloadControllerRef.current === controller
+      ) {
+        dispatchDownloadControllerRef.current = null;
+        dispatchDownloadBusyRef.current = false;
+      }
+    }
   }
 
   async function loadCandidates(orderId, lineId) {
@@ -1939,6 +2176,9 @@ function OutboundContent({ warehouseId }) {
     && logisticsActionDetail
     && logisticsStatusOf(logisticsActionDetail) === logisticsDef.expectedStatus,
   );
+  const dispatchDownloadIsFailure = (
+    dispatchDownloadState.kind === 'error' || dispatchDownloadState.kind === 'conflict'
+  );
 
   return (
     <div
@@ -2085,6 +2325,29 @@ function OutboundContent({ warehouseId }) {
           )}
         >
           <div data-testid="prewarehouse-outbound-detail">
+            {dispatchDownloadState.kind !== 'idle' && (
+              <div
+                className={`shipyard-notice${dispatchDownloadState.kind === 'success'
+                  ? ' shipyard-notice-success'
+                  : dispatchDownloadIsFailure
+                    ? ' shipyard-notice-error'
+                    : ''}`}
+                role={dispatchDownloadIsFailure ? 'alert' : 'status'}
+                data-testid="prewarehouse-outbound-dispatch-feedback"
+              >
+                <span>{dispatchDownloadState.message}</span>
+                {dispatchDownloadState.kind === 'error' && !dispatchDownloadState.busy && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    data-testid="prewarehouse-outbound-dispatch-retry"
+                    onClick={downloadDispatchNote}
+                  >
+                    {t('shipyardPrewarehouse.outbound.detail.dispatchNote.retry')}
+                  </button>
+                )}
+              </div>
+            )}
             {visibleDetail.loading && (
               <div className="prewarehouse-empty" role="status">
                 {t('shipyardPrewarehouse.outbound.detail.loading')}
@@ -2107,6 +2370,8 @@ function OutboundContent({ warehouseId }) {
                 detail={visibleDetail.data}
                 candidateState={candidateState}
                 canWrite={canWrite}
+                onDownloadDispatchNote={downloadDispatchNote}
+                dispatchDownloadBusy={dispatchDownloadState.busy}
                 onShowCandidates={(lineId) => {
                   if (lineId) loadCandidates(visibleDetail.orderId, lineId);
                 }}

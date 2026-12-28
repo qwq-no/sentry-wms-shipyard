@@ -3232,7 +3232,23 @@
           "quantity": "出库数量"
         },
         "photosLabel": "照片名：{{names}}",
-        "photosEmpty": "无照片名。"
+        "photosEmpty": "无照片名。",
+        "dispatchNote": {
+          "title": "发货单 Excel",
+          "download": "下载发货单 Excel",
+          "downloading": "正在生成下载…",
+          "completedHint": "按现有发货单模板下载当前整单 Excel；只读导出，不改变出库状态或库存。",
+          "incompleteHint": "出库单确认完成后才可下载发货单 Excel。",
+          "retry": "重试",
+          "success": "发货单已下载：{{fileName}}",
+          "errors": {
+            "forbidden": "当前账号无权下载该出库单的发货单 → 请确认权限后重试。",
+            "notFound": "出库单不存在或已不可查看 → 请刷新后重试。",
+            "notCompleted": "该出库单当前不是已完成状态，无法下载发货单 → 已重新获取最新详情与列表，请确认完成后再下载。",
+            "failed": "发货单下载失败 → 请检查后重试。",
+            "network": "网络异常，发货单未下载 → 请检查网络后重试。"
+          }
+        }
       },
       "photos": {
         "title": "出库原图（{{count}}）",
