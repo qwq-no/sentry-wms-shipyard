@@ -1,0 +1,35 @@
+M206 小程序单测（Node v20.19.0）
+执行方式：逐个 `node <tests/*.test.js>`；沙箱内 `node --test tests` 的默认子进程 spawn EPERM，见报告偏差。
+
+api-base-config.test.js: pass=4 fail=0 exit=0
+home-daily-needs-summary.test.js: pass=14 fail=0 exit=0
+home-outbound-counts.test.js: pass=14 fail=0 exit=0
+home.test.js: pass=9 fail=0 exit=0
+prewarehouse-count-template.test.js: pass=3 fail=0 exit=0
+prewarehouse-count.test.js: pass=47 fail=0 exit=0
+prewarehouse-daily-needs.test.js: pass=33 fail=0 exit=0
+prewarehouse-outbound-logistics.test.js: pass=23 fail=0 exit=0
+prewarehouse-outbound.test.js: pass=31 fail=0 exit=0
+prewarehouse-stock.test.js: pass=27 fail=0 exit=0
+prewarehouse-unexpected-registration.test.js: pass=18 fail=0 exit=0
+quantity.test.js: pass=1 fail=0 exit=0
+request.test.js: pass=3 fail=0 exit=0
+structure.test.js: pass=10 fail=0 exit=0
+time.test.js: pass=5 fail=0 exit=0
+files=15 passed=242 failed=0
+
+M206 新增 14 项（home-daily-needs-summary.test.js）：
+ok - M206 helper requests only the summary GET and exposes independent four-state and eight-bucket cards
+ok - M206 helper rejects malformed, wrong-warehouse, partial, non-integer and inconsistent summaries
+ok - M206 summary requests only after confirmed shipyard-outbound access and a valid warehouse
+ok - M206 page renders four application states and eight approved-progress buckets independently
+ok - M206 successful zero and no-approved summaries show real zeros with distinct empty states
+ok - M206 initial failure shows an error without ready zeros, then retry succeeds without navigating
+ok - M206 refresh failure keeps the last successful summary, marks it stale, and retry updates it
+ok - M206 401 and 403 clear previously shown summary numbers and surface readable errors
+ok - M206 malformed, wrong-warehouse and inconsistent page summaries fail without ready numbers
+ok - M206 onShow and pull-down refresh reload summary and always stop the pull-down indicator
+ok - M206 warehouse switching clears old summary, loads the new warehouse, and ignores the late old response
+ok - M206 an older overlapping onShow summary cannot overwrite the newest reload
+ok - M206 unloading ignores a late summary response
+ok - M206 daily card navigation, retry bindings and read-only polling/storage boundaries stay intact

@@ -1,0 +1,16 @@
+M206 静态检查
+node=v20.19.0
+node --check miniprogram/utils/home-daily-needs-summary.js: exit=0
+node --check miniprogram/pages/home/index.js: exit=0
+node --check miniprogram/tests/home-daily-needs-summary.test.js: exit=0
+node --check miniprogram/tests/structure.test.js: exit=0
+JSON parse miniprogram/app.json: OK
+JSON parse miniprogram/pages/home/index.json: OK
+git diff --check 本批路径: exit=0
+
+WXML/事件绑定与只读边界由 home-daily-needs-summary.test.js 最后一个静态用例覆盖并通过：
+- 原日需卡仍 bindtap=openPrewarehouseDailyNeeds，汇总区在其内部；
+- 汇总重试均为 catchtap=retryDailyNeedsSummary，汇总区无 bindtap/button；
+- 申请状态与已批准配送进度分别循环各自 cards，八桶标签由 helper 独立输出；
+- 无 rich-text、无 setInterval/setTimeout、无 wx storage、无写方法；
+- 新 helper 只请求 summary 路径，不读取日需列表或出库单列表。
