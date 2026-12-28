@@ -1,0 +1,16 @@
+B197 日需与出库单关联、途径区分与签收时间带入后端 — 计划验收（2026-12-28）
+结论：通过（代码 7e8f859，证据 96014f0；本地 wang，未推送）。
+
+计划独立复跑：
+- 新专项 tests/shipyard/test_prewarehouse_daily_need_outbound_link.py：7 passed in 11.76s。
+- 全量 tests/：3528 passed / 59 skipped / 11 warnings in 408.77s（B194 后基线 3521，净增 7）。
+- git diff --check 7e8f859^..7e8f859 / git show --check 通过；提交范围仅 api 相关、迁移131、契约与测试。
+- 迁移 131 已在 sentry 连续执行两次 exit 0；outbound_orders.origin_type 已建，默认 'PICKUP'；关联表已建、当前 0 行。
+- 计划重启 sentry-api 加载 B197；/api/health HTTP 200、容器 healthy；未登录 daily-needs HTTP 401。
+
+核对：
+- 旧单/旧创建入口默认 PICKUP；带 daily_need_ids（省略/[]/null 仍 PICKUP）建 DAILY_DELIVERY 单；一单可多日需，一需最多一单；必须同仓 APPROVED 未关联且同船同托、不夹带、订单/行/链接/审计同事务。
+- 出库列表/详情返回 origin_type、daily_needs/daily_need_count，列表支持 origin_type 筛选；日需读模型派生 outbound_order_id/order_status/logistics_status/signed_at；signed_at 仅取 live SIGNED.confirmed_at，作废自动消失，不覆盖手工 completed_at。
+- 未改库存/既有出库状态/旧票货；前端来源与关联入口、首页日需待办、导入下载仍另批。
+
+边界：本批为后端单测+真实库迁移+服务重启验证；未做带登录的自动出库关联/签收浏览器 E2E；未改前端。验收时 sentry 已应用131并重启 B197，M199 期间也仍继续正常。

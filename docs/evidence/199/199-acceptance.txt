@@ -1,0 +1,18 @@
+M199 小程序日需真实 API 联调 — 计划验收（2026-12-28）
+结论：通过（证据 4984ad1；无代码提交/无 miniprogram 改动；本地 wang，未推送）。
+
+计划核对：
+- 报告记录真实微信开发者工具模拟器（页面自身事件处理函数驱动）+ 真实 B194/B197 本地 API：
+  D1 DRAFT 无安排→选5组→保存→提交 PENDING；D3 REJECTED 看旧原因→改选→保存→重提 PENDING；
+  D2 APPROVED 锁定→手改现场五字段→详情/历史持久化。50 PASS / 0 FAIL 的只读最终复核，含请求/响应摘要、
+  7 张模拟器截图、最终状态 JSON；计划查看 199-02-d1-pending 截图确认页面真实渲染。
+- 计划只读查 sentry：D1 PENDING/version3/attempt1；D2 APPROVED/version12/attempt2；D3 PENDING/version6/attempt2，
+  与报告最终状态一致；D4 未参与。
+- 权限：VIEWER 只读可见、无编辑/提交；无页面 RECEIVER 无入口、业务数据未加载；不调用 approve/reject、内容 PATCH、
+  基础资料写；未造新日需。测试按 14 文件逐文件跑得 223 passed。
+
+边界/非阻塞观察：
+- 未做真机/原生手势级自动化，M199 是模拟器 + 真实 API 的联调；未改前端代码。
+- VIEWER 首次进入有一次模拟器网络瞬断，重试后成功；M196 详情未展示 decision_note/attempt_no/旧 attempts 列表，
+  属于现有页面展示范围，另排 UI 时考虑；均不阻塞。
+- 验收时 API 已由计划加载 B197；日需读取多出四个只读派生字段为 null，M199 断言仍通过。未对 B197 来源/关联 UI 做联调。
