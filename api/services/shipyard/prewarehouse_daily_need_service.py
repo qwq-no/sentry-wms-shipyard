@@ -834,6 +834,112 @@ def list_daily_needs(
     }
 
 
+def summarize_daily_needs(db, *, warehouse_id: int) -> dict[str, Any]:
+    """Return fixed-shape counts for one warehouse from a single aggregate query.
+
+    The live loading/logistics facts and joins are the B197 read-model joins.
+    The COMPLETED branch mirrors ``derive_prewarehouse_outbound_logistics_status``:
+    live SIGNED > HANDED_OVER > SHIPPED > loading > NOT_LOADED.
+    """
+
+    row = db.execute(
+        text(
+            """
+            WITH need_progress AS (
+                SELECT
+                    n.application_status,
+                    CASE
+                        WHEN l.order_id IS NULL THEN 'UNLINKED'
+                        WHEN o.status = 'PENDING' THEN 'PENDING'
+                        WHEN o.status = 'PARTIAL' THEN 'PARTIAL'
+                        WHEN o.status = 'COMPLETED' THEN
+                            CASE
+                                WHEN COALESCE(lg.has_signed, FALSE)
+                                    THEN 'COMPLETED_SIGNED'
+                                WHEN COALESCE(lg.has_handed_over, FALSE)
+                                    THEN 'COMPLETED_HANDED_OVER'
+                                WHEN COALESCE(lg.has_shipped, FALSE)
+                                    THEN 'COMPLETED_SHIPPED'
+                                WHEN COALESCE(ld.has_loading, FALSE)
+                                    THEN 'COMPLETED_LOADED'
+                                ELSE 'COMPLETED_NOT_LOADED'
+                            END
+                    END AS progress_bucket
+                  FROM shipyard_prewarehouse_daily_needs AS n
+            """
+            + _OUTBOUND_READ_JOIN
+            + """
+                 WHERE n.warehouse_id = :warehouse_id
+            )
+            SELECT
+                COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE application_status = 'DRAFT')
+                    AS draft_count,
+                COUNT(*) FILTER (WHERE application_status = 'PENDING')
+                    AS pending_count,
+                COUNT(*) FILTER (WHERE application_status = 'APPROVED')
+                    AS approved_count,
+                COUNT(*) FILTER (WHERE application_status = 'REJECTED')
+                    AS rejected_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'UNLINKED'
+                ) AS unlinked_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'PENDING'
+                ) AS link_pending_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'PARTIAL'
+                ) AS link_partial_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'COMPLETED_NOT_LOADED'
+                ) AS not_loaded_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'COMPLETED_LOADED'
+                ) AS loaded_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'COMPLETED_SHIPPED'
+                ) AS shipped_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'COMPLETED_HANDED_OVER'
+                ) AS handed_over_count,
+                COUNT(*) FILTER (
+                    WHERE application_status = 'APPROVED'
+                      AND progress_bucket = 'COMPLETED_SIGNED'
+                ) AS signed_count
+              FROM need_progress
+            """
+        ),
+        {"warehouse_id": warehouse_id},
+    ).mappings().one()
+    return {
+        "warehouse_id": int(warehouse_id),
+        "total": int(row["total"]),
+        "application_status": {
+            "DRAFT": int(row["draft_count"]),
+            "PENDING": int(row["pending_count"]),
+            "APPROVED": int(row["approved_count"]),
+            "REJECTED": int(row["rejected_count"]),
+        },
+        "approved_outbound_progress": {
+            "UNLINKED": int(row["unlinked_count"]),
+            "PENDING": int(row["link_pending_count"]),
+            "PARTIAL": int(row["link_partial_count"]),
+            "COMPLETED_NOT_LOADED": int(row["not_loaded_count"]),
+            "COMPLETED_LOADED": int(row["loaded_count"]),
+            "COMPLETED_SHIPPED": int(row["shipped_count"]),
+            "COMPLETED_HANDED_OVER": int(row["handed_over_count"]),
+            "COMPLETED_SIGNED": int(row["signed_count"]),
+        },
+    }
+
+
 def _load_need_for_update(db, *, need_id: str):
     return db.execute(
         text(

@@ -1,9 +1,10 @@
-# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动）
+# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总）
 
-> 状态：B194/B197 后端实现已提交，待计划验收。
+> 状态：B194/B197 已验收；B202 后端实现已提交，待计划验收。
 >
 > 范围：配送资源/配送员基础资料、日需记录与现场状态留痕、资源安排申请与审批；
 > B197 增补出库来源区分、创建时关联日需、日需只读派生关联状态/签收时间（见第 9 节）。
+> B202 增补供首页待办/进度使用的只读汇总端点（见第 10 节）。
 > 首期不做：xlsx 导入下载、撤回、多行合并、前端页面；B197 不做解绑/改绑/存量补链、自动生成出库行/数量。
 
 ## 1. 通用约定
@@ -410,3 +411,79 @@
   仓库隔离；日需四字段未关联 null/关联正确、列表详情与筛选分页不回归；装车/发运/交接各阶段为 null、
   有效签收 `confirmed_at` 带入（+08:00）、作废后消失并回退、重签取新值；手改 `completed_at` 不变；
   库存/既有出库状态/旧票货/新出库受保护数据不变。
+
+## 10. B202 日需首页待办/进度汇总（只读，无迁移）
+
+### 10.1 `GET /daily-needs/summary?warehouse_id=<正整数>`
+
+- 完整路径：`GET /api/shipyard/prewarehouse/daily-needs/summary?warehouse_id=<正整数>`。
+  `summary` 为静态路径，不占用、不影响既有 `GET /daily-needs/<uuid>` 详情路由。
+- 鉴权、页面权限和仓库范围完全沿用日需列表：`@require_auth` + 页面权限 `shipyard-outbound`
+  + 当前仓校验。匿名 401；无页面权限或只有其他页面 403 `Permission denied`；角色无该仓权限
+  （含无任何仓）403 `Access denied for this warehouse`。有页面的 `VIEWER`、`RECEIVER`、
+  `OUTBOUND`、`SHIPYARD_MANAGER` 均可读，不新增角色限制。
+- `warehouse_id` 必填，校验口径与现有日需列表相同（缺失、空、非整数、非正数、溢出等返回与列表
+  一致的错误；不因汇总端点放宽或改变错误形态）。
+- 成功 200，固定响应形状；四态、八桶字段必须齐全，均为非负整数（无数据为 `0`，不能省略或 `null`）：
+
+```json
+{
+  "warehouse_id": 1,
+  "total": 0,
+  "application_status": {
+    "DRAFT": 0,
+    "PENDING": 0,
+    "APPROVED": 0,
+    "REJECTED": 0
+  },
+  "approved_outbound_progress": {
+    "UNLINKED": 0,
+    "PENDING": 0,
+    "PARTIAL": 0,
+    "COMPLETED_NOT_LOADED": 0,
+    "COMPLETED_LOADED": 0,
+    "COMPLETED_SHIPPED": 0,
+    "COMPLETED_HANDED_OVER": 0,
+    "COMPLETED_SIGNED": 0
+  }
+}
+```
+
+### 10.2 计数与桶定义
+
+- `total`：当前 `warehouse_id` 全部日需数；`application_status` 四态分别计数，四项之和恒等于
+  `total`。不返回金额、日期、文本等 PII 字段，也不返回日需明细。
+- `approved_outbound_progress` **只统计 `application_status=APPROVED` 的日需**，八桶互斥且和恒等于
+  `application_status.APPROVED`；`DRAFT/PENDING/REJECTED` 不进入任何配送进度桶：
+
+| 桶 | 条件（与日需列表/详情读模型同源） |
+| --- | --- |
+| `UNLINKED` | 未关联出库单 |
+| `PENDING` | 已关联出库单且出库单 `status=PENDING` |
+| `PARTIAL` | 已关联出库单且出库单 `status=PARTIAL` |
+| `COMPLETED_NOT_LOADED` | 出库单 `COMPLETED`，整单物流状态 `NOT_LOADED` |
+| `COMPLETED_LOADED` | 出库单 `COMPLETED`，整单物流状态 `LOADED` |
+| `COMPLETED_SHIPPED` | 出库单 `COMPLETED`，整单物流状态 `SHIPPED` |
+| `COMPLETED_HANDED_OVER` | 出库单 `COMPLETED`，整单物流状态 `HANDED_OVER` |
+| `COMPLETED_SIGNED` | 出库单 `COMPLETED`，整单物流状态 `SIGNED` |
+
+- `COMPLETED` 后的物流状态与 B197 日需读模型 `outbound_logistics_status` 同一判定：只取当前有效
+  （`voided_at IS NULL`）装车/发运/交接/签收事实，优先级 `SIGNED > HANDED_OVER > SHIPPED >
+  有效装车 LOADED > NOT_LOADED`；不按 `loading_status` 自行推导。
+- 已签收只认 live `SIGNED`（与 B197 `outbound_signed_at` 同源）；签收作废后不再计入
+  `COMPLETED_SIGNED`，按当时有效事实回到 `COMPLETED_HANDED_OVER`（或当时状态），历史作废记录
+  不参与计数。手工修改的 `completed_at` 不影响任何桶。
+- 汇总在数据库用**单条聚合查询**（`WITH ... CASE ... COUNT(*) FILTER`）完成，按
+  `warehouse_id` 参数化并在 SQL 内分组/计数；不读取全部日需到 Python 计数、不按行 N+1、不依赖
+  列表分页、不使用缓存。复用 B197 的关联/物流有效事实联接，不写任何表或审计，无新增表/迁移。
+- 本端点只交付 API；首页消费与前端展示不在本批范围。
+
+### 10.3 验证口径
+
+- 空仓固定全零；四应用状态与八桶互斥、唯一归属、`total`/`APPROVED` 两个恒等式；跨仓不串。
+- 多组数据逐项对照日需列表与详情派生字段，汇总桶由读模型回算一致；不靠写死常量。
+- 真实 API 完成装车/发运/交接/签收后进入 `COMPLETED_SIGNED`；签收作废回退
+  `COMPLETED_HANDED_OVER` 且 `SIGNED` 归零；重新签收再次进入 `COMPLETED_SIGNED`，手工
+  `completed_at` 不变。
+- 匿名 401、无页面/错页面 403、跨仓与无仓权限 403、各读角色可读；非法 `warehouse_id` 与列表
+  响应一致；调用前后日需、出库、链接、物流与审计表摘要不变。

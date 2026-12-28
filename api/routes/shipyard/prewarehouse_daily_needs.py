@@ -239,6 +239,20 @@ def get_prewarehouse_daily_needs():
     )
 
 
+@shipyard_bp.get("/prewarehouse/daily-needs/summary")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_DAILY_NEED_PAGE_KEY)
+@with_db
+def get_prewarehouse_daily_need_summary():
+    warehouse_id = _query_positive_int("warehouse_id", required=True)
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        service.summarize_daily_needs(g.db, warehouse_id=warehouse_id)
+    )
+
+
 @shipyard_bp.post("/prewarehouse/daily-needs")
 @require_auth
 @require_shipyard_roles(*PREWAREHOUSE_DAILY_NEED_WRITE_ROLES)
