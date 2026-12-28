@@ -69,6 +69,7 @@
     "shipyard-prewarehouse": "前置仓到货",
     "shipyard-prewarehouse-locations": "在库状态",
     "shipyard-prewarehouse-counting": "前置仓清点",
+    "shipyard-prewarehouse-inbound-exceptions": "入库异常",
     "shipyard-prewarehouse-outbound": "前置仓出库"
   },
   "topbar": {
@@ -130,6 +131,7 @@
     "shipyardPrewarehouse": "无法加载前置仓到货 → 刷新页面重试。",
     "shipyardPrewarehouseLocations": "无法加载在库状态 → 刷新页面重试。",
     "shipyardPrewarehouseCounting": "无法加载前置仓清点 → 刷新页面重试。",
+    "shipyardPrewarehouseInboundExceptions": "无法加载入库异常 → 刷新页面重试。",
     "shipyardPrewarehouseOutbound": "无法加载前置仓出库 → 刷新页面重试。"
   },
   "inventory": {
@@ -3580,6 +3582,213 @@
         "invalidResponse": "确认响应无法读取 → 请刷新草稿核对状态后重试。",
         "successCreated": "OCR 草稿已确认，已生成待出库单 {{orderId}}。",
         "successExisting": "该 OCR 草稿此前已确认，已打开对应待出库单 {{orderId}}。"
+      }
+    },
+    "inboundExceptions": {
+      "title": "入库异常",
+      "noPermission": "当前账号没有入库异常页面权限 → 请联系管理员。",
+      "noWarehouseAccess": "当前账号无权查看该仓库的入库异常。",
+      "emptyValue": "—",
+      "filters": {
+        "statusLabel": "处理状态切换",
+        "typeLabel": "异常类型",
+        "allTypes": "全部类型",
+        "deliveryNoteLabel": "送货单号",
+        "deliveryNotePlaceholder": "输入完整送货单号",
+        "apply": "筛选",
+        "clear": "清除筛选"
+      },
+      "types": {
+        "NOT_ARRIVED": "该到未到",
+        "SHORT": "少收",
+        "OVER": "超收",
+        "UNEXPECTED": "计划外到货"
+      },
+      "typeDescriptions": {
+        "NOT_ARRIVED": "该到未到：清单有预期，但本次实际实收为 0。",
+        "SHORT": "少收：本次有实收，但实收数量少于预期。",
+        "OVER": "超收：同一对象与规格的实收数量多于预期。",
+        "UNEXPECTED": "计划外到货：清单没有该对象与规格的预期，但本次有实际实收。"
+      },
+      "statuses": {
+        "OPEN": "待处理",
+        "PROCESSED": "已处理"
+      },
+      "targetKinds": {
+        "PALLET": "托盘",
+        "DRAWING": "图号",
+        "MANUAL": "手工物资"
+      },
+      "actions": {
+        "RESHIP": "补发",
+        "CANCEL": "取消发货",
+        "ACCEPT_SHORT": "按实收确认",
+        "RETURN": "退回",
+        "ACCEPT_STOCK": "确认入库",
+        "REASSIGN": "按其他单转入",
+        "ADD_EXPECTED": "补录本单预期并确认入库"
+      },
+      "actionDescriptions": {
+        "RESHIP": "把应补数量从当前送货单转到目标送货单，形成目标下批预期；不修改原始导入、来源快照或实际实收。",
+        "CANCEL": "未到货按取消发货处理，差额不再补发，不改动库存。",
+        "ACCEPT_SHORT": "按本次实际实收确认，少收差额不再补发，不改动库存。",
+        "RETURN": "退回异常数量；提交时立即冲减在库，库存不足或已出库时由后端拒绝。",
+        "ACCEPT_STOCK": "确认当前超收数量，按实收事实保留；不改动库存。",
+        "REASSIGN": "从其他未关闭送货单的未收预期转入本单；不增加总预期，也不改动库存。",
+        "ADD_EXPECTED": "在当前送货单追加与本次异常实际数量相等的手工预期；不改原导入、实收或库存。"
+      },
+      "list": {
+        "title": "入库异常记录",
+        "note": "清点完毕时生成并固定数量；已处理记录继续保留在「已处理」中可查。",
+        "loading": "正在加载入库异常…",
+        "loadError": "入库异常加载失败 → 请点击「重试」再试。",
+        "emptyOpen": "当前仓库暂无待处理入库异常。",
+        "emptyProcessed": "当前仓库暂无已处理入库异常。",
+        "emptyFiltered": "当前筛选下没有匹配的入库异常。",
+        "viewDetail": "查看详情",
+        "columns": {
+          "deliveryNote": "送货单号",
+          "type": "异常类型",
+          "object": "对象 / 船号",
+          "itemMaterial": "品名 / 规格",
+          "expected": "预期数量",
+          "actual": "实收数量",
+          "difference": "差额",
+          "status": "状态",
+          "generatedAt": "生成时间",
+          "resolution": "处理结果",
+          "actions": "操作"
+        }
+      },
+      "detail": {
+        "title": "入库异常详情",
+        "loading": "正在加载异常详情…",
+        "loadError": "入库异常详情加载失败 → 请点击「重试」再试。",
+        "refreshError": "服务端状态刷新失败 → 请先重试刷新，再决定是否继续处置。",
+        "summary": "异常概况",
+        "quantities": "数量信息",
+        "processing": "处理信息",
+        "sourceRefs": "来源行引用",
+        "receiptRefs": "实际实收引用",
+        "transfer": "补发 / 转单关联",
+        "return": "退回关联",
+        "reassignCandidates": "可转入的其他送货单",
+        "candidateAvailable": "可用未收 {{quantity}}",
+        "actions": "可执行处置",
+        "actionsHint": "按异常类型只显示合法动作；数量由异常行固定，不能修改。所有提交都需在确认弹窗中明确提交。",
+        "emptySources": "无来源行引用。",
+        "emptyReceipts": "无实际实收引用。",
+        "noTransfer": "无补发或转单关联。",
+        "noReturn": "无退回关联。",
+        "noCandidates": "暂无可转入的其他未关闭送货单来源 → 可选择补录本单预期或退回。",
+        "readOnlyHint": "当前账号只读，不能提交处置。",
+        "processedHint": "该异常已处理，仅可查看记录，不能重新处理或撤销。",
+        "fields": {
+          "exceptionId": "异常 ID",
+          "caseId": "异常批次 ID",
+          "sessionId": "清点会话 ID",
+          "deliveryNote": "送货单号",
+          "type": "异常类型",
+          "status": "处理状态",
+          "targetKind": "对象类型",
+          "shipNo": "船号 / 工程号",
+          "objectKey": "对象标识",
+          "itemName": "物资名称",
+          "materialSpec": "物资规格",
+          "expectedQuantity": "预期数量",
+          "actualQuantity": "实收数量",
+          "differenceQuantity": "差额（实收 - 预期）",
+          "generatedAt": "生成时间",
+          "resolution": "处理结果",
+          "resolvedBy": "处理人",
+          "resolvedAt": "处理时间",
+          "sourceDeliveryNote": "来源送货单号",
+          "targetDeliveryNote": "目标送货单号",
+          "note": "处理备注"
+        },
+        "sourceKinds": {
+          "IMPORT_LINE": "导入来源行",
+          "EXPECTED_TRANSFER": "补发 / 转单预期",
+          "MANUAL_EXPECTATION": "手工补录预期"
+        },
+        "sourceFields": {
+          "sourceKind": "来源类型",
+          "lineKind": "来源行类型",
+          "lineId": "来源行 ID",
+          "importId": "导入批次 ID",
+          "sourceRowNo": "来源行号",
+          "deliveryNote": "送货单号",
+          "targetKind": "对象类型",
+          "shipNo": "船号 / 工程号",
+          "object": "对象标识",
+          "materialSpec": "物资规格",
+          "listedQuantity": "清单数量",
+          "effectiveQuantity": "有效预期数量",
+          "transferId": "转移 ID",
+          "kind": "转移类型",
+          "sourceExceptionId": "来源异常 ID",
+          "fromDeliveryNote": "来源送货单号",
+          "toDeliveryNote": "目标送货单号",
+          "quantity": "数量",
+          "createdBy": "操作人",
+          "createdAt": "操作时间",
+          "manualExpectationId": "手工预期 ID",
+          "note": "备注"
+        },
+        "receiptFields": {
+          "receiptId": "实收记录 ID",
+          "eventId": "清点登记事件 ID",
+          "shipNo": "船号 / 工程号",
+          "materialSpec": "物资规格",
+          "actualQuantity": "实收数量",
+          "actualStorageLocation": "实际库位"
+        },
+        "transferFields": {
+          "transferId": "转移 ID",
+          "kind": "转移类型",
+          "sourceExceptionId": "来源异常 ID",
+          "fromDeliveryNote": "来源送货单号",
+          "toDeliveryNote": "目标送货单号",
+          "quantity": "转移数量",
+          "createdBy": "操作人",
+          "createdAt": "操作时间"
+        },
+        "returnFields": {
+          "returnId": "退回记录 ID",
+          "deliveryNote": "送货单号",
+          "quantity": "退回数量",
+          "returnedBy": "操作人",
+          "returnedAt": "操作时间",
+          "note": "备注"
+        }
+      },
+      "dialog": {
+        "title": "{{action}}",
+        "deliveryNote": "送货单：",
+        "object": "对象：",
+        "quantities": "预期 / 实收 / 差额：",
+        "quantityFixed": "数量来自异常行固定快照，不能在本次处置中修改。",
+        "noteLabel": "备注（可选，≤500 字）",
+        "notePlaceholder": "可填写处置说明",
+        "targetLabel": "目标送货单号",
+        "targetPlaceholder": "输入目标送货单号",
+        "sourceLabel": "来源送货单号",
+        "sourcePlaceholder": "请选择来源送货单",
+        "submit": "确认提交",
+        "retry": "原样重试",
+        "submitting": "提交中…",
+        "lockedHint": "网络结果未确认：内容已锁定，请使用「原样重试」提交同一请求；关闭后再次进入也会恢复同一内容。",
+        "errors": {
+          "targetRequired": "请填写目标送货单号。",
+          "targetSame": "目标送货单号不能与当前送货单相同。",
+          "targetTooLong": "目标送货单号不能超过 128 个字符。",
+          "sourceRequired": "请选择来源送货单。",
+          "sourceInvalid": "所选来源送货单已不在可转入候选内。",
+          "noteTooLong": "备注不能超过 500 个字符。",
+          "failed": "处置提交失败，请重试。",
+          "networkUnknown": "网络结果未确认 → 内容已锁定，请使用「原样重试」；不会自动重复提交。",
+          "stateChanged": "服务端异常状态已更新，不能继续提交或重新处理。"
+        }
       }
     },
     "labelPhotos": {

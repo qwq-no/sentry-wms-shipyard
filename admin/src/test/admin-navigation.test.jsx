@@ -11,6 +11,7 @@ const INBOUND_PATHS = [
   '/shipyard-prewarehouse',
   '/shipyard-prewarehouse/locations',
   '/shipyard-prewarehouse/counting',
+  '/shipyard-prewarehouse/inbound-exceptions',
 ];
 const OUTBOUND_PATH = '/shipyard-prewarehouse/outbound';
 const PREWAREHOUSE_PATHS = [...INBOUND_PATHS, OUTBOUND_PATH];
@@ -44,7 +45,7 @@ const MANAGER = {
 };
 
 describe('F171 管理端导航与新默认落点', () => {
-  it('NAV 只保留新前置仓四页、仓库数据、用户与审计', () => {
+  it('NAV 只保留新前置仓五页、仓库数据、用户与审计', () => {
     expect(NAV.map((group) => group.labelKey)).toEqual([
       'nav.group.inbound',
       'nav.group.warehouse',
@@ -68,7 +69,7 @@ describe('F171 管理端导航与新默认落点', () => {
     expect(allPaths(MANAGER)).not.toContain('/data');
   });
 
-  it('入库三页仍归 inbound；前置仓出库只由 shipyard-outbound 授权', () => {
+  it('入库四页仍归 inbound；前置仓出库只由 shipyard-outbound 授权', () => {
     const receiver = { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] };
     const viewer = {
       role: 'VIEWER',
@@ -94,7 +95,7 @@ describe('F171 管理端导航与新默认落点', () => {
     expect(allPaths(viewer)).not.toContain('/data');
   });
 
-  it('OUTBOUND 只凭 shipyard-outbound 进入前置仓出库，不被带进入库三页', () => {
+  it('OUTBOUND 只凭 shipyard-outbound 进入前置仓出库，不被带进入库四页', () => {
     const outbound = {
       role: 'OUTBOUND',
       allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
@@ -119,7 +120,7 @@ describe('F171 管理端导航与新默认落点', () => {
       .toBe('/shipyard-prewarehouse');
   });
 
-  it('按新任务书顺序：前置仓到货、在库、清点、出库、仓库、用户、审计', () => {
+  it('按新任务书顺序：前置仓到货、在库、清点、入库异常、出库、仓库、用户、审计', () => {
     const base = { role: 'USER' };
     expect(getLandingPath({
       ...base,

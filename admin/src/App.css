@@ -3943,3 +3943,198 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* F188: inbound quantity exception list, detail and resolution dialogs. */
+.prewarehouse-inbound-status-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.prewarehouse-inbound-filter {
+  align-items: flex-end;
+}
+
+.prewarehouse-inbound-delivery-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.prewarehouse-inbound-delivery-filter label {
+  margin: 0;
+}
+
+.prewarehouse-inbound-apply-filter {
+  min-height: 34px;
+}
+
+.prewarehouse-inbound-list .data-table-wrapper {
+  overflow-x: auto;
+}
+
+.prewarehouse-inbound-list .data-table {
+  min-width: 1520px;
+}
+
+.prewarehouse-inbound-list-cell {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-inbound-type,
+.prewarehouse-inbound-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.prewarehouse-inbound-type.is-not_arrived,
+.prewarehouse-inbound-type.is-short {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.prewarehouse-inbound-type.is-over {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.prewarehouse-inbound-type.is-unexpected {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.prewarehouse-inbound-status.is-open {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.prewarehouse-inbound-status.is-processed {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.prewarehouse-inbound-type-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--info);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface);
+}
+
+.prewarehouse-inbound-type-banner p {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.prewarehouse-inbound-ref {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.prewarehouse-inbound-ref:last-child {
+  margin-bottom: 0;
+}
+
+.prewarehouse-inbound-ref-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-inbound-ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 16px;
+}
+
+.prewarehouse-inbound-candidates {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.prewarehouse-inbound-candidates li span + span {
+  margin-left: 10px;
+  color: var(--text-secondary);
+}
+
+.prewarehouse-inbound-action-hint {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.prewarehouse-inbound-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prewarehouse-inbound-action-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prewarehouse-inbound-action-form .form-group {
+  margin-bottom: 0;
+}
+
+.prewarehouse-inbound-action-summary {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.prewarehouse-inbound-action-summary > :first-child {
+  margin-bottom: 6px;
+}
+
+.prewarehouse-inbound-action-summary p {
+  margin: 0 0 3px;
+}
+
+.prewarehouse-inbound-action-description {
+  margin-top: 8px !important;
+  color: var(--text);
+}
+
+.prewarehouse-inbound-action-note {
+  min-height: 84px;
+  resize: vertical;
+}

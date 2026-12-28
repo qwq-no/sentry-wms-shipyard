@@ -16,6 +16,7 @@ import ShipyardPrewarehouse from './pages/ShipyardPrewarehouse.jsx';
 import ShipyardPrewarehouseLocations from './pages/ShipyardPrewarehouseLocations.jsx';
 import ShipyardPrewarehouseCounting from './pages/ShipyardPrewarehouseCounting.jsx';
 import ShipyardPrewarehouseOutbound from './pages/ShipyardPrewarehouseOutbound.jsx';
+import ShipyardPrewarehouseInboundExceptions from './pages/ShipyardPrewarehouseInboundExceptions.jsx';
 
 function DefaultLanding() {
   const { user } = useAuth();
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="/shipyard-prewarehouse" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouse')}><ShipyardPrewarehouse /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/locations" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseLocations')}><ShipyardPrewarehouseLocations /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/counting" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseCounting')}><ShipyardPrewarehouseCounting /></ErrorBoundary>} />
+        <Route path="/shipyard-prewarehouse/inbound-exceptions" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseInboundExceptions')}><ShipyardPrewarehouseInboundExceptions /></ErrorBoundary>} />
         <Route path="/shipyard-prewarehouse/outbound" element={<ErrorBoundary fallbackMessage={t('fallback.shipyardPrewarehouseOutbound')}><ShipyardPrewarehouseOutbound /></ErrorBoundary>} />
         {/* Warehouse layout stays under /data with only the three tabs used
             by the shipyard workflow. Preferred Bins is hidden like the other

@@ -69,6 +69,7 @@
     "shipyard-prewarehouse": "Pre-warehouse Arrivals",
     "shipyard-prewarehouse-locations": "In-stock status",
     "shipyard-prewarehouse-counting": "Pre-warehouse counting",
+    "shipyard-prewarehouse-inbound-exceptions": "Inbound exceptions",
     "shipyard-prewarehouse-outbound": "Pre-warehouse outbound"
   },
   "topbar": {
@@ -130,6 +131,7 @@
     "shipyardPrewarehouse": "Could not load pre-warehouse arrivals → reload the page.",
     "shipyardPrewarehouseLocations": "Could not load the in-stock status → reload the page.",
     "shipyardPrewarehouseCounting": "Could not load pre-warehouse counting → reload the page.",
+    "shipyardPrewarehouseInboundExceptions": "Could not load inbound exceptions → reload the page.",
     "shipyardPrewarehouseOutbound": "Could not load pre-warehouse outbound → reload the page."
   },
   "inventory": {
@@ -3580,6 +3582,213 @@
         "invalidResponse": "The confirmation response could not be read → refresh the draft to check its state and try again.",
         "successCreated": "OCR draft confirmed. Pending outbound order {{orderId}} was created.",
         "successExisting": "This OCR draft was already confirmed. Opened its outbound order {{orderId}}."
+      }
+    },
+    "inboundExceptions": {
+      "title": "Inbound exceptions",
+      "noPermission": "This account cannot access inbound exceptions → contact an administrator.",
+      "noWarehouseAccess": "This account cannot view inbound exceptions for this warehouse.",
+      "emptyValue": "—",
+      "filters": {
+        "statusLabel": "Processing status",
+        "typeLabel": "Exception type",
+        "allTypes": "All types",
+        "deliveryNoteLabel": "Delivery note no.",
+        "deliveryNotePlaceholder": "Enter the full delivery note no.",
+        "apply": "Filter",
+        "clear": "Clear filters"
+      },
+      "types": {
+        "NOT_ARRIVED": "Not arrived",
+        "SHORT": "Short received",
+        "OVER": "Over received",
+        "UNEXPECTED": "Unexpected arrival"
+      },
+      "typeDescriptions": {
+        "NOT_ARRIVED": "Not arrived: the delivery note expected this item, but this session received 0.",
+        "SHORT": "Short received: some quantity was received, but less than expected.",
+        "OVER": "Over received: the received quantity for this object and specification exceeds the expectation.",
+        "UNEXPECTED": "Unexpected arrival: the delivery note had no expectation for this object and specification, but this session received it."
+      },
+      "statuses": {
+        "OPEN": "Open",
+        "PROCESSED": "Processed"
+      },
+      "targetKinds": {
+        "PALLET": "Pallet",
+        "DRAWING": "Drawing",
+        "MANUAL": "Manual item"
+      },
+      "actions": {
+        "RESHIP": "Reship",
+        "CANCEL": "Cancel shipment",
+        "ACCEPT_SHORT": "Accept received quantity",
+        "RETURN": "Return",
+        "ACCEPT_STOCK": "Accept into stock",
+        "REASSIGN": "Reassign from another order",
+        "ADD_EXPECTED": "Add local expectation and accept"
+      },
+      "actionDescriptions": {
+        "RESHIP": "Move the quantity to reship from this delivery note to the target delivery note as its next expected batch; original imports, source snapshots and actual receipts remain unchanged.",
+        "CANCEL": "Treat the unreceived quantity as a cancelled shipment. Do not reship the difference or change stock.",
+        "ACCEPT_SHORT": "Accept the quantity actually received. Do not reship the shortfall or change stock.",
+        "RETURN": "Return the exception quantity. Submitting immediately reduces stock; the backend rejects it when stock is insufficient or already shipped.",
+        "ACCEPT_STOCK": "Accept the over-received quantity as supported by the actual receipt; stock is unchanged.",
+        "REASSIGN": "Move unreceived expectations from another open delivery note to this one. Total expectations and stock do not increase.",
+        "ADD_EXPECTED": "Add a manual expectation under this delivery note equal to the actual exception quantity. Original imports, receipts and stock remain unchanged."
+      },
+      "list": {
+        "title": "Inbound exception records",
+        "note": "Generated with fixed quantities when counting closes; processed records remain available under Processed.",
+        "loading": "Loading inbound exceptions…",
+        "loadError": "Could not load inbound exceptions → click Retry to try again.",
+        "emptyOpen": "This warehouse has no open inbound exceptions.",
+        "emptyProcessed": "This warehouse has no processed inbound exceptions.",
+        "emptyFiltered": "No inbound exceptions match the current filters.",
+        "viewDetail": "View details",
+        "columns": {
+          "deliveryNote": "Delivery note no.",
+          "type": "Exception type",
+          "object": "Object / ship no.",
+          "itemMaterial": "Item / specification",
+          "expected": "Expected",
+          "actual": "Actually received",
+          "difference": "Difference",
+          "status": "Status",
+          "generatedAt": "Generated at",
+          "resolution": "Resolution",
+          "actions": "Actions"
+        }
+      },
+      "detail": {
+        "title": "Inbound exception details",
+        "loading": "Loading exception details…",
+        "loadError": "Could not load inbound exception details → click Retry to try again.",
+        "refreshError": "Could not refresh the server state → retry the refresh before continuing a resolution.",
+        "summary": "Exception summary",
+        "quantities": "Quantities",
+        "processing": "Resolution",
+        "sourceRefs": "Source line references",
+        "receiptRefs": "Actual receipt references",
+        "transfer": "Reship / reassignment relation",
+        "return": "Return relation",
+        "reassignCandidates": "Other delivery notes available for reassignment",
+        "candidateAvailable": "{{quantity}} available unreceived",
+        "actions": "Allowed actions",
+        "actionsHint": "Only actions allowed for this exception type are shown. Quantities are fixed by the exception row and cannot be edited. Every submission requires explicit confirmation in a dialog.",
+        "emptySources": "No source line references.",
+        "emptyReceipts": "No actual receipt references.",
+        "noTransfer": "No reship or reassignment relation.",
+        "noReturn": "No return relation.",
+        "noCandidates": "No open delivery note can supply this object → add a local expectation or return it.",
+        "readOnlyHint": "This account is read-only and cannot submit a resolution.",
+        "processedHint": "This exception is processed. The record is view-only and cannot be reopened or undone.",
+        "fields": {
+          "exceptionId": "Exception ID",
+          "caseId": "Exception case ID",
+          "sessionId": "Counting session ID",
+          "deliveryNote": "Delivery note no.",
+          "type": "Exception type",
+          "status": "Processing status",
+          "targetKind": "Object type",
+          "shipNo": "Ship / project no.",
+          "objectKey": "Object identity",
+          "itemName": "Item name",
+          "materialSpec": "Material specification",
+          "expectedQuantity": "Expected quantity",
+          "actualQuantity": "Actually received",
+          "differenceQuantity": "Difference (actual - expected)",
+          "generatedAt": "Generated at",
+          "resolution": "Resolution",
+          "resolvedBy": "Resolved by",
+          "resolvedAt": "Resolved at",
+          "sourceDeliveryNote": "Source delivery note no.",
+          "targetDeliveryNote": "Target delivery note no.",
+          "note": "Resolution note"
+        },
+        "sourceKinds": {
+          "IMPORT_LINE": "Imported source line",
+          "EXPECTED_TRANSFER": "Reship / reassignment expectation",
+          "MANUAL_EXPECTATION": "Manual expectation"
+        },
+        "sourceFields": {
+          "sourceKind": "Source kind",
+          "lineKind": "Source line kind",
+          "lineId": "Source line ID",
+          "importId": "Import ID",
+          "sourceRowNo": "Source row no.",
+          "deliveryNote": "Delivery note no.",
+          "targetKind": "Object type",
+          "shipNo": "Ship / project no.",
+          "object": "Object identity",
+          "materialSpec": "Material specification",
+          "listedQuantity": "Listed quantity",
+          "effectiveQuantity": "Effective expected quantity",
+          "transferId": "Transfer ID",
+          "kind": "Transfer kind",
+          "sourceExceptionId": "Source exception ID",
+          "fromDeliveryNote": "From delivery note no.",
+          "toDeliveryNote": "To delivery note no.",
+          "quantity": "Quantity",
+          "createdBy": "Created by",
+          "createdAt": "Created at",
+          "manualExpectationId": "Manual expectation ID",
+          "note": "Note"
+        },
+        "receiptFields": {
+          "receiptId": "Receipt ID",
+          "eventId": "Counting registration event ID",
+          "shipNo": "Ship / project no.",
+          "materialSpec": "Material specification",
+          "actualQuantity": "Actually received",
+          "actualStorageLocation": "Actual storage location"
+        },
+        "transferFields": {
+          "transferId": "Transfer ID",
+          "kind": "Transfer kind",
+          "sourceExceptionId": "Source exception ID",
+          "fromDeliveryNote": "From delivery note no.",
+          "toDeliveryNote": "To delivery note no.",
+          "quantity": "Transfer quantity",
+          "createdBy": "Created by",
+          "createdAt": "Created at"
+        },
+        "returnFields": {
+          "returnId": "Return ID",
+          "deliveryNote": "Delivery note no.",
+          "quantity": "Returned quantity",
+          "returnedBy": "Returned by",
+          "returnedAt": "Returned at",
+          "note": "Note"
+        }
+      },
+      "dialog": {
+        "title": "{{action}}",
+        "deliveryNote": "Delivery note:",
+        "object": "Object:",
+        "quantities": "Expected / received / difference:",
+        "quantityFixed": "Quantities come from the fixed exception snapshot and cannot be edited in this resolution.",
+        "noteLabel": "Note (optional, 500 characters max)",
+        "notePlaceholder": "Add a resolution note",
+        "targetLabel": "Target delivery note no.",
+        "targetPlaceholder": "Enter the target delivery note no.",
+        "sourceLabel": "Source delivery note no.",
+        "sourcePlaceholder": "Select a source delivery note",
+        "submit": "Confirm and submit",
+        "retry": "Retry exact request",
+        "submitting": "Submitting…",
+        "lockedHint": "The network result is unknown. The content is locked: use Retry exact request to send the same request. Reopening this action restores the same content.",
+        "errors": {
+          "targetRequired": "Enter the target delivery note no.",
+          "targetSame": "The target delivery note no. must differ from the current delivery note.",
+          "targetTooLong": "The target delivery note no. must be at most 128 characters.",
+          "sourceRequired": "Select a source delivery note.",
+          "sourceInvalid": "The selected source is no longer an available reassignment candidate.",
+          "noteTooLong": "The note must be at most 500 characters.",
+          "failed": "Failed to submit the resolution. Please try again.",
+          "networkUnknown": "The network result is unknown → the content is locked for Retry exact request; it will not be submitted automatically.",
+          "stateChanged": "The server has updated this exception. It cannot be submitted or processed again."
+        }
       }
     },
     "labelPhotos": {
