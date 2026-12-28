@@ -26,7 +26,7 @@ _OBJECT_ID_RE = re.compile(r"^(pallet|drawing|manual):(\d+):([0-9a-f]{32})$")
 
 
 class PreWarehouseInStockInconsistentError(ShipyardServiceError):
-    """Stored outbound allocations exceed the received object×spec stock."""
+    """Stored outbound allocations exceed receipts minus confirmed returns."""
 
     code = "prewarehouse_in_stock_inconsistent"
     status_code = 500
@@ -62,14 +62,19 @@ def _ensure_stock_reconciles(
     material_spec: str | None,
     actual: Decimal,
     outbound: Decimal,
+    returned: Decimal = Decimal("0"),
 ) -> None:
-    if outbound <= actual:
+    if returned < 0 or returned > actual:
+        raise PreWarehouseInStockInconsistentError(
+            "前置仓在库数据不一致：退回冲减超过实收"
+        )
+    if outbound <= actual - returned:
         return
     raise PreWarehouseInStockInconsistentError(
         "前置仓在库数据不一致："
         f"对象 {object_id} 规格 {material_spec!r} "
-        f"实收 {_decimal_text(actual)}，已出 {_decimal_text(outbound)}，"
-        "已出超过实收"
+        f"实收 {_decimal_text(actual)}，已退回 {_decimal_text(returned)}，"
+        f"已出 {_decimal_text(outbound)}，已出超过实收减退回"
     )
 
 
@@ -183,6 +188,19 @@ def _fetch_receipt_and_outbound_rows(
                    a.allocation_id
               FROM shipyard_prewarehouse_outbound_allocations a
              WHERE a.warehouse_id = :warehouse_id
+            UNION ALL
+            SELECT 'RETURN'::text,
+                   NULL::uuid, NULL::uuid, NULL::uuid, ret.warehouse_id,
+                   NULL::varchar, NULL::varchar, NULL::numeric,
+                   NULL::varchar, NULL::timestamptz, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::varchar,
+                   NULL::varchar, ret.material_spec,
+                   NULL::numeric, NULL::varchar,
+                   ret.quantity, ret.target_kind, ret.ship_no, ret.pallet_no,
+                   ret.drawing_no, ret.item_name, ret.delivery_note_no,
+                   ret.return_id
+              FROM shipyard_prewarehouse_inbound_returns ret
+             WHERE ret.warehouse_id = :warehouse_id
              ORDER BY row_kind, recorded_at ASC NULLS LAST,
                       receipt_id ASC NULLS LAST, allocation_id ASC NULLS LAST
             """
@@ -283,29 +301,35 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
     stock_rows = _fetch_receipt_and_outbound_rows(db, warehouse_id=warehouse_id)
     receipts = [row for row in stock_rows if row.row_kind == "RECEIPT"]
     outbound_rows = [row for row in stock_rows if row.row_kind == "OUTBOUND"]
+    return_rows = [row for row in stock_rows if row.row_kind == "RETURN"]
     sources = _fetch_source_rows(db, warehouse_id=warehouse_id)
     outbound_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
-    for allocation in outbound_rows:
-        target_kind = allocation.object_type
-        delivery_note_no = (
-            allocation.allocation_delivery_note_no
-            if target_kind != "PALLET"
-            else None
-        )
-        allocated_object_id = _object_id(
-            warehouse_id=int(allocation.warehouse_id),
-            target_kind=target_kind,
-            ship_no=allocation.allocation_ship_no,
-            pallet_no=allocation.allocation_pallet_no,
-            drawing_no=allocation.allocation_drawing_no,
-            item_name=allocation.allocation_item_name,
-            delivery_note_no=delivery_note_no,
-        )
-        key = (allocated_object_id, allocation.material_spec)
-        outbound_by_object_spec[key] = (
-            outbound_by_object_spec.get(key, Decimal("0"))
-            + Decimal(allocation.allocation_quantity)
-        )
+    returned_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
+    for row_kind, rows, target_map in (
+        ("OUTBOUND", outbound_rows, outbound_by_object_spec),
+        ("RETURN", return_rows, returned_by_object_spec),
+    ):
+        for adjustment in rows:
+            target_kind = adjustment.object_type
+            delivery_note_no = (
+                adjustment.allocation_delivery_note_no
+                if target_kind != "PALLET"
+                else None
+            )
+            adjusted_object_id = _object_id(
+                warehouse_id=int(adjustment.warehouse_id),
+                target_kind=target_kind,
+                ship_no=adjustment.allocation_ship_no,
+                pallet_no=adjustment.allocation_pallet_no,
+                drawing_no=adjustment.allocation_drawing_no,
+                item_name=adjustment.allocation_item_name,
+                delivery_note_no=delivery_note_no,
+            )
+            key = (adjusted_object_id, adjustment.material_spec)
+            target_map[key] = (
+                target_map.get(key, Decimal("0"))
+                + Decimal(adjustment.allocation_quantity)
+            )
     source_by_receipt: dict[str, list[Any]] = {}
     for source in sources:
         source_by_receipt.setdefault(str(source.receipt_id), []).append(source)
@@ -408,14 +432,18 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             outbound_total = outbound_by_object_spec.get(
                 (object_id, spec), Decimal("0")
             )
+            returned_total = returned_by_object_spec.get(
+                (object_id, spec), Decimal("0")
+            )
             actual_by_object_spec[(object_id, spec)] = spec_total
             _ensure_stock_reconciles(
                 object_id=object_id,
                 material_spec=spec,
                 actual=spec_total,
                 outbound=outbound_total,
+                returned=returned_total,
             )
-            remaining_total = spec_total - outbound_total
+            remaining_total = spec_total - returned_total - outbound_total
             specifications.append(
                 {
                     "material_spec": spec,
@@ -520,6 +548,17 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
             material_spec=spec,
             actual=actual_total,
             outbound=outbound_total,
+            returned=returned_by_object_spec.get(key, Decimal("0")),
+        )
+    for key, returned_total in returned_by_object_spec.items():
+        returned_object_id, spec = key
+        actual_total = actual_by_object_spec.get(key, Decimal("0"))
+        _ensure_stock_reconciles(
+            object_id=returned_object_id,
+            material_spec=spec,
+            actual=actual_total,
+            outbound=outbound_by_object_spec.get(key, Decimal("0")),
+            returned=returned_total,
         )
     result.sort(
         key=lambda item: (
@@ -718,6 +757,47 @@ def list_prewarehouse_in_stock_locations(
     ]
     stats: dict[str, dict[str, Any]] = {}
     for obj in filtered:
+        # Location totals are net of confirmed B186 returns. Returns are held
+        # per object/spec, while a receipt records the original location; for
+        # the rare multi-location receipt set attribute the return against the
+        # latest receipts first so every location total remains deterministic.
+        return_reductions: dict[str, Decimal] = {}
+        for spec in obj["specifications"]:
+            returned_total = (
+                Decimal(spec["actual_quantity"])
+                - Decimal(spec["outbound_quantity"])
+                - Decimal(spec["remaining_quantity"])
+            )
+            if returned_total <= 0:
+                continue
+            spec_receipts = sorted(
+                (
+                    receipt
+                    for receipt in obj["_receipts"]
+                    if receipt.material_spec == spec["material_spec"]
+                ),
+                key=lambda receipt: (
+                    receipt.recorded_at,
+                    str(receipt.receipt_id),
+                ),
+                reverse=True,
+            )
+            remaining_to_assign = returned_total
+            for receipt in spec_receipts:
+                if remaining_to_assign <= 0:
+                    break
+                take = min(
+                    Decimal(receipt.actual_quantity), remaining_to_assign
+                )
+                return_reductions[str(receipt.receipt_id)] = (
+                    return_reductions.get(str(receipt.receipt_id), Decimal("0"))
+                    + take
+                )
+                remaining_to_assign -= take
+            if remaining_to_assign != 0:
+                raise PreWarehouseInStockInconsistentError(
+                    "前置仓在库数据不一致：无法将退回量归到原 receipt 库位"
+                )
         receipt_sources = {
             str(receipt.receipt_id): len(
                 [s for s in obj["_sources"] if str(s.receipt_id) == str(receipt.receipt_id)]
@@ -738,7 +818,10 @@ def list_prewarehouse_in_stock_locations(
             )
             entry["_object_ids"].add(obj["object_id"])
             entry["item_count"] += receipt_sources[str(receipt.receipt_id)]
-            entry["actual_quantity_total"] += Decimal(receipt.actual_quantity)
+            entry["actual_quantity_total"] += (
+                Decimal(receipt.actual_quantity)
+                - return_reductions.get(str(receipt.receipt_id), Decimal("0"))
+            )
     locations = []
     for location in sorted(stats):
         entry = stats[location]

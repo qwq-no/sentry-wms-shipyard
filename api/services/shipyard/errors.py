@@ -118,6 +118,19 @@ class PreWarehouseDrawingGroupNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_drawing_group_not_found"
 
 
+class PreWarehouseInboundExceptionValidationError(ShipyardServiceError):
+    code = "prewarehouse_inbound_exception_invalid"
+    status_code = 422
+
+
+class PreWarehouseInboundExceptionNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_inbound_exception_not_found"
+
+
+class PreWarehouseInboundExceptionConflictError(ShipyardConflictError):
+    code = "prewarehouse_inbound_exception_conflict"
+
+
 class PreWarehouseChecklistNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_checklist_not_found"
 

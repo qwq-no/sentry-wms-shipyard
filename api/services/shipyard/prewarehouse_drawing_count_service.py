@@ -14,6 +14,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -72,6 +73,7 @@ _ALLOCATION_FIELDS = frozenset(
     }
 )
 _RECEIPT_UNIQUE_CONSTRAINTS = {"uq_spwdc_receipt_session_bucket"}
+_INBOUND_LOCK_NAMESPACE = 186000001
 
 
 # Every source row is normalised into one of three target shapes. A valid
@@ -297,7 +299,16 @@ def _normalize_delivery_note_no(value: Any) -> str:
     return note
 
 
-def _fetch_expected_rows(
+def _lock_inbound_warehouse(db, *, warehouse_id: int) -> None:
+    """Serialize B186 expected-ledger writers in one warehouse."""
+
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(:namespace, :warehouse_id)"),
+        {"namespace": _INBOUND_LOCK_NAMESPACE, "warehouse_id": warehouse_id},
+    )
+
+
+def _fetch_raw_expected_rows(
     db,
     *,
     warehouse_id: int,
@@ -326,6 +337,214 @@ def _fetch_expected_rows(
         ),
         params,
     ).fetchall()
+
+
+def _expected_bucket_from_adjustment(row: Any) -> tuple[str, str, str, str | None]:
+    key = {
+        "PALLET": row.pallet_no,
+        "DRAWING": row.drawing_no,
+        "MANUAL": row.item_name,
+    }[row.target_kind]
+    return (row.target_kind, row.ship_no, key, row.material_spec)
+
+
+def _synthetic_expected_row(
+    *,
+    warehouse_id: int,
+    delivery_note_no: str,
+    target_kind: str,
+    ship_no: str,
+    pallet_no: str | None,
+    drawing_no: str | None,
+    item_name: str | None,
+    material_spec: str | None,
+    quantity: Decimal,
+    line_kind: str,
+    line_id: str,
+    synthetic_source: dict[str, Any],
+) -> SimpleNamespace:
+    target_key = {
+        "PALLET": pallet_no,
+        "DRAWING": drawing_no,
+        "MANUAL": item_name,
+    }[target_kind]
+    return SimpleNamespace(
+        import_id=None,
+        warehouse_id=warehouse_id,
+        delivery_note_no=delivery_note_no,
+        line_kind=line_kind,
+        line_id=line_id,
+        pallet_group_id=None,
+        pool_id=None,
+        ship_no=ship_no,
+        pallet_no=pallet_no,
+        pallet_description=material_spec,
+        drawing_no=drawing_no,
+        drawing_no_key=drawing_no,
+        item_name=item_name,
+        unit=None,
+        listed_quantity=quantity,
+        source_row_no=0,
+        material_spec=material_spec,
+        pallet_no_key=pallet_no,
+        target_kind=target_kind,
+        target_key=target_key,
+        effective_quantity=quantity,
+        _synthetic_source=synthetic_source,
+    )
+
+
+def _fetch_expected_rows(
+    db,
+    *,
+    warehouse_id: int,
+    delivery_note_no: str | None = None,
+) -> list[Any]:
+    """Return raw imports plus B186 adjustments, minus used-out expectations.
+
+    A RESHIP/REASSIGN/ADD_EXPECTED target can be a note with no import at all.
+    Incoming RESHIP expectations and outgoing REASSIGN deductions are separate
+    ledger entries; a RESHIP from an already CLOSED source never subtracts
+    from that source's frozen history. Row copies keep the original
+    ``listed_quantity`` for source snapshots and carry a separate
+    ``effective_quantity`` for all new calculations.
+    """
+
+    raw_rows = _fetch_raw_expected_rows(
+        db, warehouse_id=warehouse_id, delivery_note_no=delivery_note_no
+    )
+    rows: list[Any] = []
+    for raw in raw_rows:
+        data = dict(raw._mapping)
+        data["effective_quantity"] = Decimal(data["listed_quantity"])
+        rows.append(SimpleNamespace(**data))
+
+    params: dict[str, Any] = {"warehouse_id": warehouse_id}
+    transfer_where = "WHERE warehouse_id = :warehouse_id"
+    manual_where = "WHERE warehouse_id = :warehouse_id"
+    outgoing_where = "WHERE warehouse_id = :warehouse_id"
+    if delivery_note_no is not None:
+        params["delivery_note_no"] = delivery_note_no
+        transfer_where += " AND to_delivery_note_no = :delivery_note_no"
+        manual_where += " AND delivery_note_no = :delivery_note_no"
+        outgoing_where += " AND from_delivery_note_no = :delivery_note_no"
+
+    incoming_transfers = db.execute(
+        text(
+            f"""
+            SELECT transfer_id, warehouse_id, kind, source_exception_id,
+                   from_delivery_note_no, to_delivery_note_no, target_kind,
+                   ship_no, pallet_no, drawing_no, item_name, material_spec,
+                   quantity, created_by, created_at
+              FROM shipyard_prewarehouse_inbound_expected_transfers
+              {transfer_where}
+             ORDER BY created_at ASC, transfer_id ASC
+            """
+        ),
+        params,
+    ).fetchall()
+    for transfer in incoming_transfers:
+        rows.append(
+            _synthetic_expected_row(
+                warehouse_id=int(transfer.warehouse_id),
+                delivery_note_no=transfer.to_delivery_note_no,
+                target_kind=transfer.target_kind,
+                ship_no=transfer.ship_no,
+                pallet_no=transfer.pallet_no,
+                drawing_no=transfer.drawing_no,
+                item_name=transfer.item_name,
+                material_spec=transfer.material_spec,
+                quantity=Decimal(transfer.quantity),
+                line_kind="EXPECTED_TRANSFER",
+                line_id=str(transfer.transfer_id),
+                synthetic_source={
+                    "source_kind": "EXPECTED_TRANSFER",
+                    "transfer_id": str(transfer.transfer_id),
+                    "kind": transfer.kind,
+                    "source_exception_id": str(transfer.source_exception_id),
+                    "from_delivery_note_no": transfer.from_delivery_note_no,
+                    "to_delivery_note_no": transfer.to_delivery_note_no,
+                    "quantity": _decimal_text(Decimal(transfer.quantity)),
+                    "created_by": transfer.created_by,
+                    "created_at": _iso(transfer.created_at),
+                },
+            )
+        )
+
+    manual_rows = db.execute(
+        text(
+            f"""
+            SELECT manual_expectation_id, warehouse_id, delivery_note_no,
+                   source_exception_id, target_kind, ship_no, pallet_no,
+                   drawing_no, item_name, material_spec, quantity,
+                   created_by, created_at, note
+              FROM shipyard_prewarehouse_inbound_manual_expectations
+              {manual_where}
+             ORDER BY created_at ASC, manual_expectation_id ASC
+            """
+        ),
+        params,
+    ).fetchall()
+    for manual in manual_rows:
+        rows.append(
+            _synthetic_expected_row(
+                warehouse_id=int(manual.warehouse_id),
+                delivery_note_no=manual.delivery_note_no,
+                target_kind=manual.target_kind,
+                ship_no=manual.ship_no,
+                pallet_no=manual.pallet_no,
+                drawing_no=manual.drawing_no,
+                item_name=manual.item_name,
+                material_spec=manual.material_spec,
+                quantity=Decimal(manual.quantity),
+                line_kind="MANUAL_EXPECTATION",
+                line_id=str(manual.manual_expectation_id),
+                synthetic_source={
+                    "source_kind": "MANUAL_EXPECTATION",
+                    "manual_expectation_id": str(manual.manual_expectation_id),
+                    "source_exception_id": str(manual.source_exception_id),
+                    "delivery_note_no": manual.delivery_note_no,
+                    "quantity": _decimal_text(Decimal(manual.quantity)),
+                    "created_by": manual.created_by,
+                    "created_at": _iso(manual.created_at),
+                    "note": manual.note,
+                },
+            )
+        )
+
+    outgoing = db.execute(
+        text(
+            f"""
+            SELECT transfer_id, from_delivery_note_no, target_kind,
+                   ship_no, pallet_no, drawing_no, item_name, material_spec,
+                   quantity
+              FROM shipyard_prewarehouse_inbound_expected_transfers
+              {outgoing_where}
+               AND kind = 'REASSIGN'
+             ORDER BY created_at ASC, transfer_id ASC
+            """
+        ),
+        params,
+    ).fetchall()
+    for transfer in outgoing:
+        bucket_key = _expected_bucket_from_adjustment(transfer)
+        remaining = Decimal(transfer.quantity)
+        for row in rows:
+            if remaining <= 0:
+                break
+            if _bucket_key_for_row(row) != bucket_key:
+                continue
+            available = Decimal(row.effective_quantity)
+            if available <= 0:
+                continue
+            taken = min(available, remaining)
+            row.effective_quantity = available - taken
+            remaining -= taken
+        if remaining > 0:
+            raise RuntimeError(
+                "前置仓入库预期台账不一致：改单号转出超过有效预期"
+            )
+    return [row for row in rows if Decimal(row.effective_quantity) > 0]
 
 
 def _receipt_key_from_row(row: Any) -> tuple[str, str, str, str | None]:
@@ -455,8 +674,9 @@ def _build_targets(
             }
             bucket_meta[bucket_key] = bucket
             target["_buckets"][row.material_spec] = bucket
-        bucket["_listed_quantity"] += row.listed_quantity
-        bucket["_item_names"].add(row.item_name)
+        bucket["_listed_quantity"] += Decimal(row.effective_quantity)
+        if row.item_name is not None:
+            bucket["_item_names"].add(row.item_name)
         if row.drawing_no_key is not None:
             bucket["_drawing_nos"].add(row.drawing_no_key)
 
@@ -624,12 +844,17 @@ def _fetch_events(db, *, session_id: str) -> list[Any]:
     return db.execute(
         text(
             """
-            SELECT event_id, warehouse_id, session_id, entry_mode,
-                   reported_quantity, ship_no, pallet_no, drawing_no,
-                   item_name, recorded_by, recorded_at
-              FROM shipyard_prewarehouse_drawing_count_events
-             WHERE session_id = :session_id
-             ORDER BY recorded_at ASC, event_id ASC
+            SELECT e.event_id, e.warehouse_id, e.session_id, e.entry_mode,
+                   e.reported_quantity, e.ship_no, e.pallet_no, e.drawing_no,
+                   e.item_name, e.recorded_by, e.recorded_at
+              FROM shipyard_prewarehouse_drawing_count_events e
+             WHERE e.session_id = :session_id
+               AND NOT EXISTS (
+                   SELECT 1
+                     FROM shipyard_prewarehouse_unexpected_receipts ur
+                    WHERE ur.event_id = e.event_id
+               )
+             ORDER BY e.recorded_at ASC, e.event_id ASC
             """
         ),
         {"session_id": session_id},
@@ -687,6 +912,10 @@ def _read_session_detail(db, *, session_id: str) -> dict[str, Any] | None:
     session = _fetch_session(db, session_id=session_id)
     if session is None:
         return None
+    from services.shipyard.prewarehouse_inbound_exception_service import (
+        list_unexpected_receipts_for_session,
+    )
+
     warehouse_id = int(session.warehouse_id)
     rows = _fetch_expected_rows(
         db,
@@ -710,6 +939,9 @@ def _read_session_detail(db, *, session_id: str) -> dict[str, Any] | None:
         "registrations": _registration_payloads(
             db, session_id=session_id, events=events, receipts=receipts
         ),
+        "unexpected_receipts": list_unexpected_receipts_for_session(
+            db, session_id=session_id
+        ),
     }
 
 
@@ -729,20 +961,10 @@ def open_prewarehouse_drawing_count_session(
     """Create one OPEN session per warehouse+note, or return the existing one."""
 
     note = _normalize_delivery_note_no(delivery_note_no)
-    exists = db.execute(
-        text(
-            _EXPECTED_CTE
-            + """
-            SELECT 1
-              FROM expected
-             WHERE warehouse_id = :warehouse_id
-               AND delivery_note_no = :delivery_note_no
-             LIMIT 1
-            """
-        ),
-        {"warehouse_id": warehouse_id, "delivery_note_no": note},
-    ).fetchone()
-    if exists is None:
+    expected_rows = _fetch_expected_rows(
+        db, warehouse_id=warehouse_id, delivery_note_no=note
+    )
+    if not expected_rows:
         raise PreWarehouseDeliveryNoteNotFoundError(
             "该仓没有此送货单的待清点物资行",
             {"warehouse_id": warehouse_id, "delivery_note_no": note},
@@ -1382,6 +1604,10 @@ def record_prewarehouse_drawing_count_registration(
 ) -> dict[str, Any]:
     """Register one event of object×spec allocations atomically."""
 
+    session_probe = _fetch_session(db, session_id=session_id)
+    if session_probe is None:
+        raise PreWarehouseDrawingCountSessionNotFoundError("前置仓图号清点会话不存在")
+    _lock_inbound_warehouse(db, warehouse_id=int(session_probe.warehouse_id))
     session = _get_session_for_update(db, session_id=session_id)
     if session is None:
         raise PreWarehouseDrawingCountSessionNotFoundError("前置仓图号清点会话不存在")
@@ -1626,7 +1852,10 @@ def record_prewarehouse_drawing_count_registration(
             tuple[str, str, str, str | None], list[Any]
         ] = {}
         for row in rows:
-            if row.target_kind is None:
+            if (
+                row.target_kind is None
+                or row.line_kind not in ("PALLET_ITEM", "POOL_LINE")
+            ):
                 continue
             rows_by_bucket.setdefault(_bucket_key_for_row(row), []).append(row)
 
@@ -1668,14 +1897,15 @@ def record_prewarehouse_drawing_count_registration(
                 raise RuntimeError("入库实收插入未返回 receipt_id")
             receipt_id = str(inserted_receipt.receipt_id)
             bucket_rows = sorted(
-                rows_by_bucket[
+                rows_by_bucket.get(
                     (
                         target_kind,
                         ship_no,
                         object_key,
                         allocation["material_spec"],
-                    )
-                ],
+                    ),
+                    [],
+                ),
                 key=lambda row: (
                     int(row.source_row_no),
                     row.line_kind,
@@ -1849,6 +2079,10 @@ def close_prewarehouse_drawing_count_session(
 ) -> tuple[dict[str, Any], str]:
     """Close an OPEN session once; repeating on CLOSED changes nothing."""
 
+    session_probe = _fetch_session(db, session_id=session_id)
+    if session_probe is None:
+        raise PreWarehouseDrawingCountSessionNotFoundError("前置仓图号清点会话不存在")
+    _lock_inbound_warehouse(db, warehouse_id=int(session_probe.warehouse_id))
     session = _get_session_for_update(db, session_id=session_id)
     if session is None:
         raise PreWarehouseDrawingCountSessionNotFoundError("前置仓图号清点会话不存在")
@@ -1872,6 +2106,13 @@ def close_prewarehouse_drawing_count_session(
             ),
             {"session_id": session_id, "closed_by": closed_by},
         )
+        from services.shipyard.prewarehouse_inbound_exception_service import (
+            generate_prewarehouse_inbound_exceptions,
+        )
+
+        generated = generate_prewarehouse_inbound_exceptions(
+            db, session=session, closed_by=closed_by
+        )
         write_audit_log(
             db,
             action_type=ACTION_SHIPYARD_PREWAREHOUSE_DRAWING_COUNT_SESSION_CLOSED,
@@ -1883,6 +2124,7 @@ def close_prewarehouse_drawing_count_session(
                 "session_id": session_id,
                 "delivery_note_no": session.delivery_note_no,
                 "status": "CLOSED",
+                "inbound_exception_count": len(generated),
             },
         )
         detail = _read_session_detail(db, session_id=session_id)

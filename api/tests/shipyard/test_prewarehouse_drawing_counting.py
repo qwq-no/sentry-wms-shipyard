@@ -612,7 +612,12 @@ def test_notes_open_targets_buckets_and_counts(client, auth_headers):
     assert session["bucket_total"] == 7 and session["bucket_registered"] == 0
     payload = _detail(client, auth_headers, session_id)
     assert payload == {key: value for key, value in opened.items() if key != "reason"}
-    assert set(payload) == {"session", "targets", "registrations"}
+    assert set(payload) == {
+        "session",
+        "targets",
+        "registrations",
+        "unexpected_receipts",
+    }
     assert payload["registrations"] == []
     assert len(payload["targets"]) == 5
 

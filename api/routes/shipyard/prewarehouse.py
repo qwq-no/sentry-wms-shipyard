@@ -19,6 +19,7 @@ from services.shipyard.errors import (
     PreWarehouseDrawingCountSessionNotFoundError,
     PreWarehouseDrawingLabelPhotoNotFoundError,
     PreWarehouseExceptionNotFoundError,
+    PreWarehouseInboundExceptionNotFoundError,
     PreWarehouseOutboundImportNotFoundError,
     PreWarehouseOutboundImportValidationError,
     PreWarehouseOutboundLabelPhotoNotFoundError,
@@ -59,6 +60,13 @@ from services.shipyard.prewarehouse_in_stock_service import (
     get_prewarehouse_in_stock_object_warehouse_id,
     list_prewarehouse_in_stock_locations,
     list_prewarehouse_in_stock_objects,
+)
+from services.shipyard.prewarehouse_inbound_exception_service import (
+    get_prewarehouse_inbound_exception as read_prewarehouse_inbound_exception,
+    get_prewarehouse_inbound_exception_warehouse_id,
+    list_prewarehouse_inbound_exceptions,
+    record_prewarehouse_unexpected_receipt,
+    resolve_prewarehouse_inbound_exception,
 )
 from services.shipyard.prewarehouse_pool_service import (
     get_prewarehouse_pool as read_prewarehouse_pool,
@@ -990,6 +998,159 @@ def post_prewarehouse_drawing_count_session_close(session_id):
     body = dict(detail)
     body["reason"] = reason
     return jsonify(body), 200
+
+
+@shipyard_bp.post(
+    "/prewarehouse/drawing-counting/sessions/<uuid:session_id>/unexpected-receipts"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def post_prewarehouse_unexpected_receipt(session_id):
+    session_id = str(session_id)
+    warehouse_id = get_prewarehouse_drawing_count_session_warehouse_id(
+        g.db, session_id=session_id
+    )
+    if warehouse_id is None:
+        raise PreWarehouseDrawingCountSessionNotFoundError(
+            "前置仓图号清点会话不存在"
+        )
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        raise PreWarehouseDrawingCountSessionNotFoundError(
+            "前置仓图号清点会话不存在"
+        )
+    detail, unexpected_receipt = record_prewarehouse_unexpected_receipt(
+        g.db,
+        session_id=session_id,
+        payload=request.get_json(silent=True),
+        recorded_by=g.current_user["username"],
+    )
+    body = dict(detail)
+    body["unexpected_receipt"] = unexpected_receipt
+    body["reason"] = "unexpected_registered"
+    return jsonify(body), 201
+
+
+def _prewarehouse_inbound_exception_not_found():
+    raise PreWarehouseInboundExceptionNotFoundError("前置仓入库异常不存在")
+
+
+def _prewarehouse_inbound_request_invalid(message):
+    return jsonify(
+        {
+            "error": "prewarehouse_inbound_exception_request_invalid",
+            "message": message,
+        }
+    ), 400
+
+
+@shipyard_bp.get("/prewarehouse/inbound-exceptions")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_inbound_exceptions():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+        limit = int(request.args.get("limit", "50"))
+        offset = int(request.args.get("offset", "0"))
+    except (TypeError, ValueError):
+        return _prewarehouse_inbound_request_invalid(
+            "warehouse_id, limit and offset must be integers"
+        )
+    if warehouse_id <= 0 or warehouse_id > 2147483647:
+        return _prewarehouse_inbound_request_invalid(
+            "warehouse_id must be a positive integer"
+        )
+    if limit < 1 or limit > 200 or offset < 0:
+        return _prewarehouse_inbound_request_invalid(
+            "limit must be 1..200 and offset must be >= 0"
+        )
+    status = request.args.get("status")
+    if status is not None and status not in ("OPEN", "PROCESSED"):
+        return _prewarehouse_inbound_request_invalid(
+            "status must be OPEN or PROCESSED"
+        )
+    exception_type = request.args.get("type")
+    if exception_type is not None and exception_type not in (
+        "NOT_ARRIVED",
+        "SHORT",
+        "OVER",
+        "UNEXPECTED",
+    ):
+        return _prewarehouse_inbound_request_invalid(
+            "type must be NOT_ARRIVED, SHORT, OVER or UNEXPECTED"
+        )
+    delivery_note_no = request.args.get("delivery_note_no")
+    if delivery_note_no is not None:
+        delivery_note_no = delivery_note_no.strip()
+        if not delivery_note_no or len(delivery_note_no) > 128:
+            return _prewarehouse_inbound_request_invalid(
+                "delivery_note_no must be non-empty and at most 128 characters"
+            )
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        _prewarehouse_inbound_exception_not_found()
+    return jsonify(
+        list_prewarehouse_inbound_exceptions(
+            g.db,
+            warehouse_id=warehouse_id,
+            status=status,
+            exception_type=exception_type,
+            delivery_note_no=delivery_note_no,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/inbound-exceptions/<uuid:exception_id>")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_inbound_exception(exception_id):
+    exception_id = str(exception_id)
+    warehouse_id = get_prewarehouse_inbound_exception_warehouse_id(
+        g.db, exception_id=exception_id
+    )
+    if warehouse_id is None:
+        _prewarehouse_inbound_exception_not_found()
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        _prewarehouse_inbound_exception_not_found()
+    payload = read_prewarehouse_inbound_exception(
+        g.db, exception_id=exception_id
+    )
+    if payload is None:
+        _prewarehouse_inbound_exception_not_found()
+    return jsonify(payload)
+
+
+@shipyard_bp.post(
+    "/prewarehouse/inbound-exceptions/<uuid:exception_id>/resolve"
+)
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def post_prewarehouse_inbound_exception_resolve(exception_id):
+    exception_id = str(exception_id)
+    warehouse_id = get_prewarehouse_inbound_exception_warehouse_id(
+        g.db, exception_id=exception_id
+    )
+    if warehouse_id is None:
+        _prewarehouse_inbound_exception_not_found()
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        _prewarehouse_inbound_exception_not_found()
+    payload, _created = resolve_prewarehouse_inbound_exception(
+        g.db,
+        exception_id=exception_id,
+        payload=request.get_json(silent=True),
+        resolved_by=g.current_user["username"],
+    )
+    return jsonify(payload)
 
 
 def _prewarehouse_outbound_request_invalid(message):
