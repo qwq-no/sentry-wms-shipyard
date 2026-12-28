@@ -704,3 +704,9 @@
 - **关联规则**：仅新增出库单时可用 `daily_need_ids` 关联本仓已 APPROVED 且未关联的日需；一单可关联多条日需，一条日需至多关联一单；所有 line 的船号+托盘号须与所连日需对应、不夹带，不自动生成行/数量。批准/关联均不可事后改绑/解绑；订单+行+链接+审计同事务。
 - **时间/状态联动**：日需读模型只读派生 `outbound_order_id/status/logistics_status/signed_at`；`outbound_signed_at` 取关联单当前有效 SIGNED 的 `confirmed_at`，签收作废后自动消失。不覆盖手工 `completed_at`，不改审批/分配/历史。
 - 只做后端 B197；前端来源展示/关联入口、首页日需待办、导入下载另排。
+
+## D-86 首页日需汇总的只读计数口径（B202）
+- **背景**：D-81 新首页需要日需待办/进度，但 B194/B197 只提供分页列表与详情；首页逐页拉全再数会随数据量变慢。计划新增只读 `GET /daily-needs/summary`，不写库。
+- **四态**：total=当前仓全部日需；按 `application_status` DRAFT/PENDING/APPROVED/REJECTED 互斥计数，四数之和=total。
+- **已批准配送进度**：仅 APPROVED 日需进入且八桶互斥：UNLINKED、PENDING、PARTIAL、COMPLETED_NOT_LOADED、COMPLETED_LOADED、COMPLETED_SHIPPED、COMPLETED_HANDED_OVER、COMPLETED_SIGNED；未签收取当前状态不放 SIGNED，签收作废回退，按 warehouse_id 隔离、权限同读列表。由数据库单次聚合，不拉全量到内存。
+- 本批只做后端汇总端点；管理端/小程序首页接入、最近操作/卡住提醒另排。
