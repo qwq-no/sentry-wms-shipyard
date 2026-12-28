@@ -1,0 +1,46 @@
+B186 前置仓入库数量异常、补发与退回后端 — 验证摘要
+日期：2026-12-28
+分支：wang（起点 e034814）
+
+实现：
+- 迁移129：6张新表（异常case/快照、预期转移、手工预期、退回、计划外登记映射），
+  CHECK/FK/唯一索引/注释齐全，IF NOT EXISTS，可重复执行。
+- 计划外登记入口：POST drawing-counting/sessions/<uuid>/unexpected-receipts；
+  独立 unexpected_receipts 区，照片/审计/实际receipt保留，正常计数不回退。
+- 查询：GET inbound-exceptions（筛选/分页/倒序/含已处理），GET <uuid>（来源/
+  receipt/转移/退回关联、OPEN UNEXPECTED的reassign_candidates）。
+- 处置：POST <uuid>/resolve，支持 RESHIP/CANCEL、ACCEPT_SHORT/ACCEPT_STOCK、
+  REASSIGN/ADD_EXPECTED/RETURN；严格载荷、同仓幂等、换内容409、已处理不重开。
+- close 同事务生成 NOT_ARRIVED/SHORT/OVER/UNEXPECTED 快照；无差异不建空case；
+  失败整笔回滚；历史CLOSED不回填。
+- 改单号：RESHIP 本次→目标（目标可无导入/可OPEN）；REASSIGN 其他未关闭同桶
+  未收预期→本次（含已导入无会话来源，排除CLOSED）；
+  ADD_EXPECTED 当前单补手工预期（数量=实收，记来源/人时/备注）；
+  原导入/来源快照/receipt 不改。
+- RETURN：扣库存且只扣一次；在库列表/详情/库位汇总/候选/确认均可扣；
+  与出库确认共用锁、不足或已出库409、回滚且异常仍OPEN。
+- 权限：读inbound page；写 SHIPYARD_MANAGER/RECEIVER + inbound（ADMIN保留）；
+  详情/resolve 未知或跨仓404。
+
+验证（均本批实际运行）：
+- 专项：29 passed in 12.66s（25事务内 + 4真实并发）。
+- tests/shipyard：477 passed in 91.33s（起点448，净增29）。
+- 全量 tests/：3498 passed / 59 skipped / 11 warnings in 392.72s
+  （任务书起点3469/59/11，净增29，skip/warnings不变）。
+- 迁移129：sentry_test 上删至6表不存在后首跑 exit0，紧接二跑 exit0；
+  6表、manual.note列、ck_spwbie_manual_note_text 校验均存在。
+- 真实并发：4用例×3个新pytest进程，每轮4 passed
+  （5.71s / 5.55s / 5.46s），全部exit0。
+- py_compile exit0；git diff --check exit0；范围外改动0、旧迁移改动0；
+  冲突标记0、TODO/FIXME 0。
+- 只读红测：实现前缺迁移129，1 failed in 5.82s。
+- 独立只读复核：首轮P1/P2均已修复（无会话REASSIGN候选、手工预期note），
+  复审确认无新阻塞。
+
+边界：未推送、未应用sentry、未重启、未改前端/小程序/seeds/依赖/旧票货/
+STATUS/台账/任务书；未做批量处理、任意部分退、撤销/重开、已出库后退货、
+冻结预留、质量隔离、无票认领、审批、打印、改原始导入。
+
+证据文件：186-red-missing.log、186-targeted.log、186-shipyard.log、
+186-full.log、186-migration-rerun.log、186-concurrency-repeat.log、
+186-compile.log、186-diff-check.log、186-static-scan.txt、186-summary.txt。

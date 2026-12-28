@@ -1,0 +1,18 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_migration_129_exists_and_is_repeatable __________________
+
+    def test_migration_129_exists_and_is_repeatable():
+>       assert MIGRATION_129.is_file(), "B186 迁移 129 尚未实现"
+E       AssertionError: B186 迁移 129 尚未实现
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/db/migrations/129_shipyard_prewarehouse_inbound_exceptions.sql').is_file
+
+tests/shipyard/test_prewarehouse_inbound_exceptions.py:22: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  app:app.py:46 No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+WARNING  app:app.py:153 ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+=========================== short test summary info ============================
+FAILED tests/shipyard/test_prewarehouse_inbound_exceptions.py::test_migration_129_exists_and_is_repeatable
+1 failed in 5.82s

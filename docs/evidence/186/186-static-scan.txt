@@ -1,0 +1,9 @@
+B186 static scope scan
+inspected_code_paths=11
+out_of_scope_paths=0
+old_migrations_114_128_touched=0
+conflict_marker_lines=0
+todo_fixme_lines=0
+code_commit=81cf4e8
+code_paths_worktree_status_count=0
+evidence_files=186-compile.log,186-concurrency-repeat.log,186-diff-check.log,186-full.log,186-migration-rerun.log,186-red-missing.log,186-shipyard.log,186-static-scan.txt,186-summary.txt,186-targeted.log

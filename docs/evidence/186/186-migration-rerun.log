@@ -1,0 +1,6 @@
+fresh test schema: B186 tables absent
+run 1: exit 0
+run 2: exit 0
+tables= 6
+manual_note_column= 1
+manual_note_check= 1

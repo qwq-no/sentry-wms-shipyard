@@ -1,0 +1,10 @@
+B186 real-concurrency tests: 3 consecutive fresh pytest processes
+--- round 1 exit=0 elapsed=7.43s ---
+....                                                                     [100%]
+4 passed in 5.71s
+--- round 2 exit=0 elapsed=7.14s ---
+....                                                                     [100%]
+4 passed in 5.55s
+--- round 3 exit=0 elapsed=7.01s ---
+....                                                                     [100%]
+4 passed in 5.46s

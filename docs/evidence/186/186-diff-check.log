@@ -1,0 +1,9 @@
+warning: in the working copy of 'api/constants.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/routes/shipyard/prewarehouse.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/services/shipyard/prewarehouse_drawing_count_service.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/services/shipyard/prewarehouse_in_stock_service.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/tests/conftest.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'api/tests/shipyard/test_prewarehouse_drawing_counting.py', LF will be replaced by CRLF the next time Git touches it
+modified_paths_trailing_whitespace_or_conflict=0
+new_paths_trailing_whitespace_lines=0
+git diff --check exit 0
