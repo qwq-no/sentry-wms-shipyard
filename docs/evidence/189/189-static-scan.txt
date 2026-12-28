@@ -1,0 +1,10 @@
+B189 static scope / hygiene scan
+scope: api/routes/shipyard/prewarehouse.py (existing, +25), api/services/shipyard/prewarehouse_outbound_dispatch_note.py (new), api/tests/shipyard/test_prewarehouse_outbound_dispatch_note.py (new), api/templates/prewarehouse_outbound_dispatch_note.xlsx (new binary)
+migration changes in B189: 0 (no db/** path in this batch)
+frontend/miniprogram/dependencies/seeds/old ticket changes by B189: 0
+conflict markers in B189 text sources: 0
+TODO/FIXME in B189 text sources: 0
+template bytes: 6193; sha256: aa549e612bf1e9e822c2530d711d8426db91c6406a0b8e160528d1743b6d2e4d
+service lines: 362; test lines: 863 (git numstat)
+git diff --check tracked route: exit=0 (see 189-diff-check.log)
+template PII: exact nonempty-label assertions + inline-string phone scan + metadata/product names in targeted tests

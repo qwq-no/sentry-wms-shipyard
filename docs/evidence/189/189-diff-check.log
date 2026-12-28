@@ -1,0 +1,2 @@
+warning: in the working copy of 'api/routes/shipyard/prewarehouse.py', LF will be replaced by CRLF the next time Git touches it
+git diff --check tracked exit=0

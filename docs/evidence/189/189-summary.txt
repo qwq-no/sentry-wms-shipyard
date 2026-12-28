@@ -1,0 +1,47 @@
+B189 发货单套模板导出 Excel 后端 — 验证摘要
+日期：2026-12-28
+分支：wang（起点 0931b51；无迁移、无新依赖、无前端）
+
+实现：
+- 新增干净模板资产 api/templates/prewarehouse_outbound_dispatch_note.xlsx：
+  6193 bytes，sha256 aa549e612bf1e9e822c2530d711d8426db91c6406a0b8e160528d1743b6d2e4d。
+  保留标题/表头/列宽/行高/合并/字体边框/两段签认与日期栏，1条空白数据样式行；
+  样例数据、客户姓名/电话、真实单号、样例日期及多余空 sheet 全部去除。
+- 新增 GET /api/shipyard/prewarehouse/outbound-orders/<uuid>/dispatch-note。
+  鉴权 + shipyard-outbound 页面权限 + 当前仓权限（VIEWER 等只读角色可下载）。
+- 仅 status=COMPLETED、非空、全部行 COMPLETED 且 fulfilled>0 可导出；
+  PENDING/PARTIAL/无行/未完成行 409，error=prewarehouse_outbound_conflict，
+  reason=ORDER_NOT_COMPLETED，message 有说明。
+- 每订单行一条，按 line_no 升序；序号=line_no、工程/托盘/物资原值、NULL留空；
+  数量取 fulfilled_quantity（非 requested），规范化最多4位小数并以精确 OOXML
+  数值写入（全15位以上 Decimal 不经 float）；无 allocation 拆行/合并/重算。
+- source_document_no(trim)/order UUID 写入单号栏；发放日期为 Asia/Shanghai
+  生成日；单位/保管员/备注只取 B173 xlsx 导入行关联原值；手工/OCR 来源留空。
+- 全部来源文本强制为 OOXML string：=、+、-、@ 等原值保留但无 <f> 公式。
+- 页脚唯一、紧跟末条数据后，合并区与样式随 n 行整体下移；覆盖 0/1/5/60 行。
+- 只读 GET：不改订单/行/确认/分配/照片/导入/库存/清点/审计；事务内比较全部
+  shipyard_* 表 + audit_log 的行级摘要，GET 前后逐表一致。
+- 重复 GET 字节完全相同：冻结 ZIP 条目时间，并规范化 core.xml created/modified；
+  跨 1.05 秒后重复 GET 仍 data 相等。
+- 文件名：发货单_<安全单号/UUID>.xlsx；不合法路径/控制字符替换为下划线；
+  Content-Disposition attachment + RFC5987 filename*=UTF-8''。
+
+验证（均本批实际运行）：
+- 新专项：12 passed in 12.71s（真实 B173 导入→出库确认造多行单，含整托超额与
+  部分短量、NULL规格、手工单、公式注入、权限/跨仓/未知、只读与跨秒重复等）。
+- 全部 outbound 回归（现有5套件+新专项）：156 passed in 51.03s。
+- tests/shipyard：489 passed in 99.74s（起点477，净增12）。
+- 全量 tests/：3510 passed / 59 skipped / 11 warnings in 410.36s
+  （任务书起点3498/59/11，净增12，skip/warnings 不变）。
+- py_compile exit=0；git diff --check exit=0；范围外0、迁移0、冲突标记0、TODO/FIXME 0。
+- 独立只读复核：首轮 P1——openpyxl 保存会更新 core.xml modified，重复下载跨秒
+  会不等；已修复（固定 created/modified，加跨秒字节断言），复核确认 P1 闭合、
+  无新阻塞。OCR 来源按任务书仅取 B173 xlsx 导入行，未扩口径。
+
+边界：未推送、未应用到 sentry、未重启、未改 migration/依赖/seeds/旧票货/前端/
+小程序/STATUS/台账/任务书；未做前端按钮、PDF/浏览器打印、额外打印模板、
+新编号体系、未完成导出、改出库数量或状态。
+
+证据文件：189-targeted.log、189-outbound-regression.log、189-shipyard.log、
+189-full.log、189-compile.log、189-diff-check.log、189-static-scan.txt、
+189-summary.txt。
