@@ -861,6 +861,319 @@ test('M196 detail shows every B194 field, Chinese application state, all assignm
   assert.equal(env.page.data.history.length, 0);
 });
 
+test('M201 helper keeps missing/unlinked outbound fields null and manual completion distinct', () => {
+  const missing = decorateDailyNeedDetail(makeDetail({
+    completed_at: '2026-12-28T17:25:30+08:00',
+    applications: undefined,
+    decision_note: undefined,
+    attempt_no: undefined,
+  }));
+  assert.equal(missing.outbound_order_id, null);
+  assert.equal(missing.outbound_order_status, null);
+  assert.equal(missing.outbound_logistics_status, null);
+  assert.equal(missing.outbound_signed_at, null);
+  assert.equal(missing.outbound_link.linked, false);
+  assert.equal(missing.outbound_link.signed_at, null);
+  assert.equal(missing.outbound_link.signed_at_text, '未签收');
+  assert.equal(missing.outbound_link.manual_completed_at, '2026-12-28T17:25:30+08:00');
+  assert.equal(missing.outbound_link.manual_completed_at_text, '12-28 17:25');
+  assert.equal(missing.completed_at_text, '12-28 17:25');
+  assert.equal(missing.attempt_no, null);
+  assert.equal(missing.attempt_no_text, '—');
+  assert.equal(missing.decision_note, null);
+  assert.deepEqual(missing.applications, []);
+
+  const explicitNulls = decorateDailyNeedDetail(makeDetail({
+    outbound_order_id: null,
+    outbound_order_status: null,
+    outbound_logistics_status: null,
+    outbound_signed_at: null,
+  }));
+  assert.equal(explicitNulls.outbound_link.linked, false);
+  assert.equal(explicitNulls.outbound_order_id, null);
+  assert.equal(explicitNulls.outbound_order_status, null);
+  assert.equal(explicitNulls.outbound_logistics_status, null);
+  assert.equal(explicitNulls.outbound_signed_at, null);
+});
+
+test('M201 helper maps linked outbound states and never fabricates a signoff time', () => {
+  const orderStatuses = {
+    PENDING: '待出库',
+    PARTIAL: '部分出库',
+    COMPLETED: '已出库',
+  };
+  for (const [status, label] of Object.entries(orderStatuses)) {
+    const detail = decorateDailyNeedDetail(makeDetail({
+      outbound_order_id: `ORDER-${status}`,
+      outbound_order_status: status,
+      outbound_logistics_status: 'NOT_LOADED',
+      outbound_signed_at: null,
+      completed_at: '2026-12-28T17:25:30+08:00',
+    }));
+    assert.equal(detail.outbound_link.linked, true);
+    assert.equal(detail.outbound_link.order_id, `ORDER-${status}`);
+    assert.equal(detail.outbound_link.order_status_text, label);
+    assert.equal(detail.outbound_link.signed_at, null);
+    assert.equal(detail.outbound_link.signed_at_text, '未签收');
+    assert.equal(detail.outbound_link.manual_completed_at_text, '12-28 17:25');
+    assert.equal(detail.completed_at_text, '12-28 17:25');
+    assert.notEqual(detail.outbound_link.manual_completed_at_text, detail.outbound_link.signed_at_text);
+  }
+  const logisticsStates = {
+    NOT_LOADED: '待装车',
+    LOADED: '待发运',
+    SHIPPED: '待交接',
+    HANDED_OVER: '待签收',
+    SIGNED: '已签收',
+  };
+  for (const [status, label] of Object.entries(logisticsStates)) {
+    const detail = decorateDailyNeedDetail(makeDetail({
+      outbound_order_id: 'ORDER-LOGISTICS',
+      outbound_order_status: 'PARTIAL',
+      outbound_logistics_status: status,
+      outbound_signed_at: status === 'SIGNED' ? '2026-12-28T17:25:30+08:00' : null,
+    }));
+    assert.equal(detail.outbound_logistics_status, status);
+    assert.equal(detail.outbound_link.logistics_status_text, label);
+    assert.equal(detail.outbound_link.signed_at_text === '未签收', status !== 'SIGNED');
+  }
+  const signed = decorateDailyNeedDetail(makeDetail({
+    outbound_order_id: 'ORDER-SIGNED',
+    outbound_order_status: 'COMPLETED',
+    outbound_logistics_status: 'SIGNED',
+    outbound_signed_at: '2026-12-28T17:25:30+08:00',
+    completed_at: '2026-12-29T01:00:00+08:00',
+  }));
+  assert.equal(signed.outbound_link.signed_at_text, '12-28 17:25');
+  assert.equal(signed.outbound_link.manual_completed_at_text, '12-29 01:00');
+  assert.equal(signed.completed_at_text, '12-29 01:00');
+  assert.notEqual(signed.outbound_link.signed_at_text, signed.outbound_link.manual_completed_at_text);
+
+  const voided = decorateDailyNeedDetail(makeDetail({
+    outbound_order_id: 'ORDER-VOIDED',
+    outbound_order_status: 'COMPLETED',
+    outbound_logistics_status: 'HANDED_OVER',
+    outbound_signed_at: null,
+    completed_at: '2026-12-29T01:00:00+08:00',
+  }));
+  assert.equal(voided.outbound_link.signed_at, null);
+  assert.equal(voided.outbound_link.signed_at_text, '未签收');
+  assert.equal(voided.outbound_link.signed_at_text.includes('12-28'), false);
+  assert.equal(voided.outbound_link.manual_completed_at_text, '12-29 01:00');
+
+  const malformedTime = decorateDailyNeedDetail(makeDetail({
+    outbound_signed_at: 'not-a-date',
+  }));
+  assert.equal(malformedTime.outbound_link.signed_at_text, 'not-a-date');
+  assert.equal(/Invalid Date/.test(malformedTime.outbound_link.signed_at_text), false);
+});
+
+test('M201 helper keeps all applications in API order with old reasons and snapshots separate from current assignments', () => {
+  const rejected = {
+    id: 'application-1',
+    attempt_no: 1,
+    status: 'REJECTED',
+    submitted_by: '提交人旧',
+    submitted_at: '2026-12-28T09:00:00+08:00',
+    decided_by: '经理甲',
+    decided_at: '2026-12-28T09:30:00+08:00',
+    decision_note: null,
+    rejection_reason: '旧安排资源不足',
+    assignments: [
+      {
+        resource_id: 'r2',
+        worker_id: 'w5',
+        resource_name: '旧资源乙',
+        worker_name: '旧配送员戊',
+      },
+      {
+        resource_id: 'r1',
+        worker_id: 'w1',
+        resource_name: '旧资源甲',
+        worker_name: '旧配送员甲',
+      },
+    ],
+  };
+  const approved = {
+    id: 'application-2',
+    attempt_no: 2,
+    status: 'APPROVED',
+    submitted_by: '提交人新',
+    submitted_at: '2026-12-28T10:00:00+08:00',
+    decided_by: '经理乙',
+    decided_at: '2026-12-28T10:30:00+08:00',
+    decision_note: '新安排通过',
+    rejection_reason: null,
+    assignments: [{
+      resource_id: 'r3',
+      worker_id: 'w3',
+      resource_name: '新资源丙',
+      worker_name: '新配送员丙',
+    }],
+  };
+  const detail = decorateDailyNeedDetail(makeDetail({
+    attempt_no: 2,
+    decision_note: '新安排通过',
+    applications: [rejected, approved],
+  }));
+  assert.deepEqual(detail.applications.map((item) => item.id), ['application-1', 'application-2']);
+  assert.deepEqual(detail.applications.map((item) => item.attempt_no_text), ['第 1 次', '第 2 次']);
+  assert.deepEqual(detail.applications.map((item) => item.status_text), ['已驳回', '已批准']);
+  assert.equal(detail.attempt_no, 2);
+  assert.equal(detail.attempt_no_text, '第 2 次');
+  assert.equal(detail.decision_note, '新安排通过');
+  const oldAttempt = detail.applications[0];
+  assert.equal(oldAttempt.submitted_by_text, '提交人旧');
+  assert.equal(oldAttempt.submitted_at_text, '12-28 09:00');
+  assert.equal(oldAttempt.decided_by, '经理甲');
+  assert.equal(oldAttempt.decided_at_text, '12-28 09:30');
+  assert.equal(oldAttempt.decision_note, null);
+  assert.equal(oldAttempt.rejection_reason, '旧安排资源不足');
+  assert.deepEqual(oldAttempt.assignments.map((item) => item.resource_name_text), ['旧资源乙', '旧资源甲']);
+  assert.deepEqual(oldAttempt.assignments.map((item) => item.worker_name_text), ['旧配送员戊', '旧配送员甲']);
+  assert.deepEqual(oldAttempt.assignments.map((item) => item.index), [1, 2]);
+  const newAttempt = detail.applications[1];
+  assert.equal(newAttempt.submitted_by_text, '提交人新');
+  assert.equal(newAttempt.decided_by_text, '经理乙');
+  assert.equal(newAttempt.decided_at_text, '12-28 10:30');
+  assert.equal(newAttempt.decision_note, '新安排通过');
+  assert.equal(newAttempt.rejection_reason, null);
+  assert.deepEqual(newAttempt.assignments.map((item) => item.resource_name_text), ['新资源丙']);
+  assert.deepEqual(detail.assignments.map((item) => item.resource_name), ['配送资源甲', '配送资源乙', '配送资源丙']);
+  assert.notEqual(oldAttempt.assignments[0].resource_name, detail.assignments[0].resource_name);
+
+  const reversed = decorateDailyNeedDetail(makeDetail({
+    applications: [approved, rejected],
+  }));
+  assert.deepEqual(reversed.applications.map((item) => item.id), ['application-2', 'application-1']);
+});
+
+test('M201 helper tolerates missing application fields and leaves text for WXML escaping', () => {
+  const malicious = '<script>alert("x")</script>';
+  const detail = decorateDailyNeedDetail(makeDetail({
+    attempt_no: 2,
+    decision_note: malicious,
+    applications: [
+      { id: 'incomplete', status: 'PENDING', assignments: [] },
+      {
+        id: 'with-text',
+        attempt_no: 2,
+        status: 'REJECTED',
+        submitted_by: malicious,
+        decision_note: malicious,
+        rejection_reason: malicious,
+        assignments: [{
+          resource_id: 'r1',
+          worker_id: 'w1',
+          resource_name: malicious,
+          worker_name: malicious,
+        }],
+      },
+    ],
+  }));
+  assert.equal(detail.decision_note, malicious);
+  assert.equal(detail.applications[0].attempt_no, null);
+  assert.equal(detail.applications[0].attempt_no_label, '申请次数未知');
+  assert.equal(detail.applications[0].submitted_by_text, '—');
+  assert.equal(detail.applications[0].submitted_at_text, '—');
+  assert.equal(detail.applications[0].decision_note, null);
+  assert.equal(detail.applications[0].rejection_reason, null);
+  assert.deepEqual(detail.applications[0].assignments, []);
+  assert.equal(detail.applications[1].submitted_by, malicious);
+  assert.equal(detail.applications[1].decision_note, malicious);
+  assert.equal(detail.applications[1].rejection_reason, malicious);
+  assert.equal(detail.applications[1].assignments[0].resource_name_text, malicious);
+  assert.equal(detail.applications[1].assignments[0].worker_name_text, malicious);
+  const empty = decorateDailyNeedDetail(makeDetail({ applications: [] }));
+  assert.deepEqual(empty.applications, []);
+  const notArray = decorateDailyNeedDetail(makeDetail({ applications: 'unexpected' }));
+  assert.deepEqual(notArray.applications, []);
+});
+
+test('M201 page loads applications with detail, retries detail, and keeps history separate', async () => {
+  const detail = makeDetail({
+    attempt_no: 2,
+    decision_note: '新安排通过',
+    applications: [
+      {
+        id: 'app-old',
+        attempt_no: 1,
+        status: 'REJECTED',
+        submitted_by: '提交人旧',
+        submitted_at: '2026-12-28T09:00:00+08:00',
+        decided_by: '经理甲',
+        decided_at: '2026-12-28T09:30:00+08:00',
+        decision_note: null,
+        rejection_reason: '旧安排资源不足',
+        assignments: [{
+          resource_id: 'r2',
+          worker_id: 'w2',
+          resource_name: '旧资源乙',
+          worker_name: '旧配送员乙',
+        }],
+      },
+      {
+        id: 'app-new',
+        attempt_no: 2,
+        status: 'APPROVED',
+        submitted_by: '提交人新',
+        submitted_at: '2026-12-28T10:00:00+08:00',
+        decided_by: '经理乙',
+        decided_at: '2026-12-28T10:30:00+08:00',
+        decision_note: '新安排通过',
+        rejection_reason: null,
+        assignments: detailAssignmentsForM201(),
+      },
+    ],
+  });
+  const historyPayload = {
+    items: [{
+      id: 'history-approved',
+      type: 'APPROVED',
+      from_status: 'PENDING',
+      to_status: 'APPROVED',
+      actor_name: '经理乙',
+      at: '2026-12-28T10:30:00+08:00',
+      changes: {},
+    }],
+    total: 1,
+  };
+  let failDetail = true;
+  const env = createEnv(SESSION_READ, async (options) => {
+    const info = requestInfo(options);
+    if (info.method === 'GET' && info.pathname === buildDailyNeedPath(NEED_ID)) {
+      if (failDetail) throw httpError(503, 'detail unavailable');
+      return clone(detail);
+    }
+    if (info.method === 'GET' && info.pathname === buildDailyNeedHistoryPath(NEED_ID)) {
+      return clone(historyPayload);
+    }
+    throw httpError(404, 'unexpected request');
+  });
+  await startPage(env);
+  await env.page.openDetail(eventOf({ id: NEED_ID }));
+  assert.equal(env.page.data.detail, null);
+  assert.equal(env.page.data.detailError.includes('服务暂时不可用'), true);
+  failDetail = false;
+  await env.page.onRetryDetail();
+  await flush();
+  assert.equal(env.page.data.detail.id, NEED_ID);
+  assert.equal(env.page.data.detail.applications.length, 2);
+  assert.equal(env.page.data.detail.applications[0].rejection_reason, '旧安排资源不足');
+  assert.equal(env.page.data.detail.applications[1].decision_note, '新安排通过');
+  assert.equal(env.page.data.detail.applications[1].assignments.length, 3);
+  assert.equal(env.page.data.detail.assignments.length, 3);
+  assert.equal(env.page.data.history.length, 1);
+  assert.equal(env.page.data.history[0].type, 'APPROVED');
+  assert.equal(env.page.data.history[0].type_label, '审批同意');
+  assert.equal(env.page.data.detail.applications[0].assignments[0].resource_name, '旧资源乙');
+  assert.equal(env.requests.every((request) => String(request.method || 'GET').toUpperCase() === 'GET'), true);
+});
+
+function detailAssignmentsForM201() {
+  return makeDetail().assignments.map((item) => ({ ...item }));
+}
+
 test('M196 detail 404 and cross-warehouse reject without echoing server text, then retry can recover', async () => {
   let mode = 'not-found';
   const env = createEnv(SESSION_READ, async (options) => {
@@ -1910,9 +2223,39 @@ test('M196 static write boundary, registration, WXML fields and event bindings a
   for (const keyword of [
     '应用筛选', '清除筛选', '加载更多', '修改历史', '需求时间（原文）', '驳回原因',
     '保存资源安排', '提交申请', '添加一组资源与配送员', '删除这一组', '仅启用项',
+    '出库联动（只读）', '未关联出库单', '申请记录（只读', '暂无申请记录',
+    '本次提交时的安排快照', '0 组（未选择）', '手工完成时间', '出库签收时间',
+    '当前申请审批意见',
   ]) {
     assert.ok(template.includes(keyword), keyword);
   }
+  for (const binding of [
+    '{{detail.outbound_link.order_id}}',
+    '{{detail.outbound_link.order_status_text}}',
+    '{{detail.outbound_link.logistics_status_text}}',
+    '{{detail.outbound_link.signed_at_text}}',
+    '{{detail.outbound_link.manual_completed_at_text}}',
+    '{{detail.attempt_no_text}}',
+    '{{detail.decision_note}}',
+    '{{application.attempt_no_label}}',
+    '{{application.status_text}}',
+    '{{application.submitted_by_text}}',
+    '{{application.submitted_at_text}}',
+    '{{application.decided_by}}',
+    '{{application.decided_at_text}}',
+    '{{application.decision_note}}',
+    '{{application.rejection_reason}}',
+    '{{assignment.resource_name_text}} × {{assignment.worker_name_text}}',
+  ]) {
+    assert.ok(template.includes(binding), binding);
+  }
+  const outboundLinkStart = template.indexOf('出库联动（只读）');
+  const applicationsStart = template.indexOf('申请记录（只读');
+  const editableAssignmentsStart = template.indexOf('<block wx:if="{{assignmentEditable}}">');
+  assert.equal(outboundLinkStart > 0, true);
+  assert.equal(applicationsStart > outboundLinkStart, true);
+  assert.equal(editableAssignmentsStart > applicationsStart, true);
+  assert.equal(template.includes('{{{'), false);
   assert.equal(template.includes('<rich-text'), false);
   const fieldValues = [...template.matchAll(/data-field="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(fieldValues, SITE_FIELDS);

@@ -116,6 +116,102 @@
           </view>
         </view>
 
+        <view class="section-title">出库联动（只读）</view>
+        <view class="card outbound-link-card">
+          <block wx:if="{{detail.outbound_link.linked}}">
+            <view class="detail-row">
+              <view class="label">出库单号</view>
+              <view class="detail-value">{{detail.outbound_link.order_id}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">出库单状态</view>
+              <view class="detail-value">{{detail.outbound_link.order_status_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">当前物流状态</view>
+              <view class="detail-value">{{detail.outbound_link.logistics_status_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">出库签收时间</view>
+              <view class="detail-value">{{detail.outbound_link.signed_at_text}}</view>
+            </view>
+          </block>
+          <view wx:else class="empty-inline">未关联出库单</view>
+          <view class="detail-row">
+            <view class="label">手工完成时间</view>
+            <view class="detail-value">{{detail.outbound_link.manual_completed_at_text}}</view>
+          </view>
+          <view class="subtitle outbound-link-note">
+            出库签收时间仅取关联出库单当前有效签收；手工完成时间来自本日需的 completed_at，两者互不回填。
+          </view>
+        </view>
+
+        <view class="section-title">申请记录（只读，{{detail.applications.length}} 条）</view>
+        <view class="card applications-card">
+          <view class="detail-row">
+            <view class="label">申请次数</view>
+            <view class="detail-value">{{detail.attempt_no_text}}</view>
+          </view>
+          <view wx:if="{{detail.decision_note}}" class="detail-row">
+            <view class="label">当前申请审批意见</view>
+            <view class="detail-value">{{detail.decision_note}}</view>
+          </view>
+          <view class="subtitle application-note">
+            以下按接口返回顺序逐条展示申请记录及各自提交时的安排快照，与上方当前安排、下方修改历史分开。
+          </view>
+          <view wx:if="{{!detail.applications.length}}" class="empty-inline">暂无申请记录</view>
+          <view
+            wx:for="{{detail.applications}}"
+            wx:for-item="application"
+            wx:key="key"
+            class="history-entry application-entry"
+          >
+            <view class="row-start history-head application-head">
+              <view class="history-type application-title">{{application.attempt_no_label}}</view>
+              <text class="status-chip {{application.status_class}}">{{application.status_text}}</text>
+            </view>
+            <view class="detail-row">
+              <view class="label">提交人</view>
+              <view class="detail-value">{{application.submitted_by_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">提交时间</view>
+              <view class="detail-value">{{application.submitted_at_text}}</view>
+            </view>
+            <view wx:if="{{application.decided_by}}" class="detail-row">
+              <view class="label">决定人</view>
+              <view class="detail-value">{{application.decided_by}}</view>
+            </view>
+            <view wx:if="{{application.decided_at}}" class="detail-row">
+              <view class="label">决定时间</view>
+              <view class="detail-value">{{application.decided_at_text}}</view>
+            </view>
+            <view wx:if="{{application.decision_note}}" class="detail-row">
+              <view class="label">审批意见</view>
+              <view class="detail-value">{{application.decision_note}}</view>
+            </view>
+            <view wx:if="{{application.rejection_reason}}" class="detail-row">
+              <view class="label">驳回原因</view>
+              <view class="detail-value">{{application.rejection_reason}}</view>
+            </view>
+            <view class="history-changes application-snapshot">
+              <view class="label">本次提交时的安排快照（{{application.assignments.length}} 组）</view>
+              <block wx:if="{{application.assignments.length}}">
+                <view
+                  wx:for="{{application.assignments}}"
+                  wx:for-item="assignment"
+                  wx:key="key"
+                  class="assignment-row"
+                >
+                  <view class="label">第 {{assignment.index}} 组</view>
+                  <view class="assignment-line">{{assignment.resource_name_text}} × {{assignment.worker_name_text}}</view>
+                </view>
+              </block>
+              <view wx:else class="history-change">0 组（未选择）</view>
+            </view>
+          </view>
+        </view>
+
         <block wx:if="{{assignmentEditable}}">
           <view class="section-title">资源安排与提交申请</view>
           <view class="card assignment-editor">

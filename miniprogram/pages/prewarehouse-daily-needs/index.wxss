@@ -10,6 +10,8 @@
 .no-access,
 .detail-card,
 .assignments-card,
+.outbound-link-card,
+.applications-card,
 .form-card,
 .history-card,
 .daily-card,
@@ -141,6 +143,28 @@
 
 .assignment-note {
   margin-top: 0;
+}
+
+.outbound-link-note,
+.application-note {
+  margin-top: 14rpx;
+  margin-bottom: 0;
+}
+
+.application-entry {
+  margin-top: 20rpx;
+}
+
+.application-head {
+  align-items: center;
+}
+
+.application-title {
+  margin-right: 16rpx;
+}
+
+.application-snapshot .assignment-row {
+  margin-top: 12rpx;
 }
 
 .assignment-row {

@@ -4,7 +4,12 @@ const {
   errorStatus,
   hasPrewarehouseOutboundAccess,
   needsPrewarehouseOutboundPermission,
+  statusLabel: outboundStatusLabel,
 } = require('./prewarehouse-outbound');
+const {
+  LOGISTICS_STATUS_LABELS,
+  normalizeLogisticsStatus,
+} = require('./prewarehouse-outbound-logistics');
 
 const DAILY_NEEDS_PATH = '/shipyard/prewarehouse/daily-needs';
 const DELIVERY_RESOURCES_PATH = '/shipyard/prewarehouse/delivery-resources';
@@ -51,7 +56,7 @@ const FIELD_LABELS = Object.freeze({
   arrival_status: '到货状态',
   confirmation_status: '确认状态',
   confirmed_by: '确认人',
-  completed_at: '完成时间',
+  completed_at: '手工完成时间',
   application_status: '申请状态',
   submitted_by: '提交人',
   submitted_at: '提交时间',
@@ -157,6 +162,22 @@ const DETAIL_SECTIONS = Object.freeze([
 function cleanText(value) {
   if (value === null || value === undefined) return '';
   return String(value).trim();
+}
+
+function nullableText(value) {
+  const text = cleanText(value);
+  return text || null;
+}
+
+function normalizeAttemptNo(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : null;
+}
+
+function attemptNoText(value) {
+  const number = normalizeAttemptNo(value);
+  return number === null ? '—' : `第 ${number} 次`;
 }
 
 function localError(message) {
@@ -295,6 +316,68 @@ function decorateAssignments(raw) {
   return raw.map((item, index) => decorateAssignment(item, index));
 }
 
+function decorateDailyNeedApplication(raw, index = 0) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const status = normalizeApplicationStatus(source.status);
+  const attemptNo = normalizeAttemptNo(source.attempt_no);
+  const submittedBy = nullableText(source.submitted_by);
+  const submittedAt = nullableText(source.submitted_at);
+  const decidedBy = nullableText(source.decided_by);
+  const decidedAt = nullableText(source.decided_at);
+  return {
+    key: nullableText(source.id) || `application-${index}`,
+    id: nullableText(source.id),
+    index: index + 1,
+    attempt_no: attemptNo,
+    attempt_no_text: attemptNoText(attemptNo),
+    attempt_no_label: attemptNo === null ? '申请次数未知' : `第 ${attemptNo} 次申请`,
+    status: status || null,
+    status_text: applicationStatusLabel(status),
+    status_class: `daily-status-${status ? status.toLowerCase() : 'unknown'}`,
+    submitted_by: submittedBy,
+    submitted_by_text: submittedBy || '—',
+    submitted_at: submittedAt,
+    submitted_at_text: submittedAt ? displayValue('submitted_at', submittedAt) : '—',
+    decided_by: decidedBy,
+    decided_by_text: decidedBy || '—',
+    decided_at: decidedAt,
+    decided_at_text: decidedAt ? displayValue('decided_at', decidedAt) : '—',
+    decision_note: nullableText(source.decision_note),
+    rejection_reason: nullableText(source.rejection_reason),
+    assignments: decorateAssignments(source.assignments),
+  };
+}
+
+function decorateDailyNeedApplications(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item, index) => decorateDailyNeedApplication(item, index));
+}
+
+function decorateOutboundLink(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const orderId = nullableText(source.outbound_order_id);
+  const orderStatus = cleanText(source.outbound_order_status).toUpperCase();
+  const logisticsStatus = normalizeLogisticsStatus(source.outbound_logistics_status);
+  const signedAt = nullableText(source.outbound_signed_at);
+  const completedAt = nullableText(source.completed_at);
+  return {
+    linked: Boolean(orderId),
+    order_id: orderId,
+    order_status: orderStatus || null,
+    order_status_text: orderStatus ? outboundStatusLabel(orderStatus) : '—',
+    logistics_status: logisticsStatus || null,
+    logistics_status_text: logisticsStatus
+      ? (LOGISTICS_STATUS_LABELS[logisticsStatus] || logisticsStatus)
+      : '—',
+    signed_at: signedAt,
+    signed_at_text: signedAt ? (formatBeijing(signedAt) || signedAt) : '未签收',
+    manual_completed_at: completedAt,
+    manual_completed_at_text: completedAt
+      ? (formatBeijing(completedAt) || completedAt)
+      : '—',
+  };
+}
+
 function decorateDailyNeedItem(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const item = {};
@@ -358,6 +441,15 @@ function decorateDailyNeedDetail(raw) {
   }
   const detail = decorateDailyNeedItem(raw);
   detail.id = cleanText(raw.id);
+  detail.outbound_order_id = nullableText(raw.outbound_order_id);
+  detail.outbound_order_status = cleanText(raw.outbound_order_status).toUpperCase() || null;
+  detail.outbound_logistics_status = normalizeLogisticsStatus(raw.outbound_logistics_status) || null;
+  detail.outbound_signed_at = nullableText(raw.outbound_signed_at);
+  detail.outbound_link = decorateOutboundLink(raw);
+  detail.attempt_no = normalizeAttemptNo(raw.attempt_no);
+  detail.attempt_no_text = attemptNoText(raw.attempt_no);
+  detail.decision_note = nullableText(raw.decision_note);
+  detail.applications = decorateDailyNeedApplications(raw.applications);
   detail.assignments = decorateAssignments(raw.assignments);
   detail.detail_sections = buildDetailSections(detail);
   return detail;
@@ -710,6 +802,9 @@ module.exports = {
   cleanText,
   decorateDailyNeedDetail,
   decorateDailyNeedItem,
+  decorateDailyNeedApplication,
+  decorateDailyNeedApplications,
+  decorateOutboundLink,
   describeDailyNeedError,
   describeDailyNeedSaveError,
   describeApplicationSubmitError,
