@@ -1,0 +1,17 @@
+F222 scope: admin/src/** only (plus docs/evidence/222/**)
+
+Committed files (HEAD f669da2, base 4fd7905):
+  admin/src/App.css
+  admin/src/App.jsx
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/navigation.js
+  admin/src/pages/ShipyardManufacturers.jsx
+  admin/src/test/admin-navigation.test.jsx
+  admin/src/test/shipyard-prewarehouse-manufacturers.test.jsx
+  admin/src/test/sidebar-permissions.test.jsx
+  admin/src/utils/prewarehouseManufacturers.js
+
+No api/miniprogram/migrations/contracts/STATUS/ledger/task-book changes.
+New dependencies: none. New routes/navigation: one page route + one masterData nav item (pageKey shipyard-settings).
+New page permission key: none. New write roles: none.

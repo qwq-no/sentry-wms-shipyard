@@ -1,0 +1,93 @@
+F222 管理端厂家档案主数据页（B221 已验收契约）
+任务书：docs/协作/计划/plans/222-F-admin-manufacturer-master-page.md
+分支：wang / 单工作区 / Node v20.19.0 / 档位 L1+ / 0 后端 / 0 迁移 / 0 小程序 / 0 写库
+任务书起点：01e2018（F220 已验收）
+提交时代码 HEAD：4fd7905（工作期间 B221 已由后端会话提交：8779590 接口+迁移134、4fd7905 证据；
+  docs/shipyard/prewarehouse-manufacturers.md 与 api/routes/shipyard/prewarehouse_manufacturers.py 已静态核对，
+  前端字段/排序/校验/错误码与契约一致；F222 代码不含任何 api/** 改动）
+代码提交：f669da2 feat(admin): 厂家档案主数据页（F222）
+  10 files changed, 2250 insertions(+), 15 deletions(-)（7 改 + 3 新）
+证据提交：见本文件所在 docs/evidence/222（7 个文件）
+范围：只改 admin/src/** 与 docs/evidence/222/**；未改 api/miniprogram/迁移/契约/任务书/STATUS/台账；
+  未新增依赖/页面权限 key/写角色/图表；新增 1 条路由与 1 条 masterData 导航项（pageKey=shipyard-settings，既有 key）。
+  范围清单：222-scope.txt
+
+改动文件：
+- 新增 admin/src/pages/ShipyardManufacturers.jsx（711 行）：页面 /shipyard-prewarehouse/manufacturers
+  - 标题「厂家档案」+说明（名称唯一、停用不删除、不自动带入导入供应商文本）；工具区搜索框/搜索/清除、
+    「显示停用厂家」复选、刷新、「新增厂家」（仅 ADMIN/SHIPYARD_MANAGER）。
+  - 列表复用 DataTable（rowKey=manufacturer_id，exportable=false）：厂家名称/联系人/电话/地址/状态/更新时间，
+    写角色多「操作：编辑」列；无删除按钮；空值显示「—」；停用项标「停用」；成功/失败/加载/空态区分；
+    无厂家与搜索无结果两种空态文案。
+  - 新增/编辑 Modal 复用 Modal：名称必填（trim 1..255）、联系人≤100、电话≤50、地址≤500 选填，
+    启用状态复选（新增默认启用）；本地 trim/长度/NUL 校验，字段级 role=alert 错误并聚焦首个错误字段；
+    提交中禁用保存/取消/关闭按钮（X/Esc/遮罩）并防双击；取消不发请求。
+  - 新增 POST /shipyard/prewarehouse/manufacturers：body 仅允许字段，{name,is_active} + 非空可选字段
+    （空可选省略）；编辑 PATCH /shipyard/prewarehouse/manufacturers/<uuid>：仅输出与回填原值有差异的字段，
+    清空可选字段明确发 null；编辑无改动时不发请求直接关闭。
+  - 成功后关闭并重新 GET 列表（以服务端为准），页面 role=status 成功提示（「厂家已新增」/「厂家已更新」）。
+    409 NAME_EXISTS → 名称字段错误「厂家名称已存在」+ 聚焦名称、保留输入；
+    422 按 field（name/contact_name/phone/address/is_active）本地字段错误并聚焦；未知 field → 通用本地失败文案；
+    404 → 关闭浮窗、页面 role=alert 本地提示「该厂家记录已不存在，已刷新列表」并重取列表；
+    401/403 → 浮窗内本地权限文案、保留输入；5xx/网络/坏响应 → 本地「保存失败，请点击「保存」重试」、
+    保留输入、不自动重发，手动再保存同 payload；任何分支均不显示服务端 message 原文。
+  - 列表加载：独立 effect + AbortController + 递增序号；deps=[canRead,appliedQuery,includeInactive,refreshTick]；
+    输入草稿不触发请求；首屏一次 GET；搜索/显示停用/刷新立即清旧并 loading；卸载/关键词切换取消旧请求且
+    迟到响应不覆盖新列表；失败本地文案+「重试」（手动，不自动重发）；401/403 列表本地权限文案；
+    返回 items 严格校验（8 个字段类型、ISO 时间、total===items.length、id 唯一），畸形响应按失败不造数。
+  - 写角色/读权限门控：canRead = ADMIN 或 allowed_pages 含 shipyard-settings（与导航同口径）；
+    不足时页面显示无权限提示且不请求；写按钮仅 ADMIN/SHIPYARD_MANAGER 渲染（只读角色即使可进入也无写入口）。
+- 新增 admin/src/utils/prewarehouseManufacturers.js（203 行）：路径/角色/字段长度常量、canRead/canWrite、
+  列表校验与 loader（include_inactive=1 仅在勾选时，q trim 后非空才带，cache:'no-store'+signal）、
+  错误体只取 reason/field、编辑值回填、本地校验与按差异构造 payload。
+- 新增 admin/src/test/shipyard-prewarehouse-manufacturers.test.jsx（1037 行，15 项）：
+  列表默认启用/排序/字段/无删除；停用开关；搜索（草稿不请求、trim、Enter、相同不重发、空白、清除、两类空态）；
+  加载/失败/重试/401/403/畸形响应；角色门控（ADMIN/主管可写，VIEWER/RECEIVER/OUTBOUND/USER 只读，无页面权不请求）；
+  新增/编辑 Modal（校验、超长、NUL、只提交允许字段、清空→null、防双击、取消）；409 定位名称、422 field、404 刷新、
+  401/403/5xx/网络保留输入与手动同 payload 重试；换关键词/卸载取消与迟到隔离；英文文案；工具函数直测。
+- 改 admin/src/navigation.js（+6）：masterData 组新增
+  { to:'/shipyard-prewarehouse/manufacturers', labelKey:'nav.shipyard-prewarehouse-manufacturers', pageKey:'shipyard-settings' }；
+  LANDING_ORDER 在 '/data' 之前插入该路径；未改其他条目/权限 key。
+- 改 admin/src/App.jsx（+2）：import 新页面 + 路由 /shipyard-prewarehouse/manufacturers（ErrorBoundary 兜底）。
+- 改 admin/src/i18n/zh-CN.json、en.json（各 +65 净行）：新 nav 文案、fallback 文案、
+  shipyardPrewarehouse.manufacturers（标题/说明/搜索/停用/列头/状态/表单/校验/错误/空态/提示）中英同步；
+  未改既有 key 语义；未改页面权限/角色模板/Users 页。
+- 改 admin/src/App.css（+106）：仅新增 .shipyard-manufacturers-* 样式（说明/工具区/搜索/复选/总数/加载/
+  空态/状态标签/表单字段错误/必填标记/textarea），无既有选择器改动。
+- 改 admin/src/test/admin-navigation.test.jsx（+49/-10）：新增 MANUFACTURERS_PATH，更新 ALL_NAV_PATHS/
+  GROUP_LAYOUT/条目顺序/权限键/LANDING_ORDER 期望与 MANAGER 组；原「shipyard-settings 无落点」改为落到新页；
+  新增 F222 导航可见性/直达/落地测试（ADMIN/主管/只读角色按 shipyard-settings，其他角色不可见不可直达）。
+- 改 admin/src/test/sidebar-permissions.test.jsx（+8/-3）：WHITELIST 增加「厂家档案」；主管（模板含
+  shipyard-settings）现在可见「厂家档案」（仍不见 /data 与用户）；ADMIN masterData 组更新为「基础数据」「厂家档案」；
+  viewer 等无 shipyard-settings 角色仍不可见；更新受影响标题/断言，其余保持。
+
+验证（证据原文见同目录）：
+- 全量管理端单测：64 files / 702 passed，exit 0（222-unit.log）。
+  起点 63 files / 686 passed → 新增 1 文件 15 项 + admin-navigation 新增 1 项 = +16 项；
+  既有用例全部通过（含 F204 导航、F205 日需、F220 首页报表概览等）。
+- 定向回归：8 files / 126 passed，exit 0（222-targeted.log）：F222 新 15 + admin-navigation 14 +
+  sidebar-permissions 12 + i18n-keys 8 + i18n 5 + 首页 35 + F220 报表概览 16 + 日需页 21。
+  新测试文件连续重复运行 3 次均 15 passed；曾修复 1 处测试竞态（等待重取 GET 后再断言），非产品代码问题。
+- ESLint（7 个改/新 JS/JSX）：exit 0，0 错 0 警（222-eslint.log 0 B）。JSON 用 JSON.parse + i18n-keys 校验。
+- 生产构建：npm run build exit 0（222-build.log，仅既有 Vite >500 kB chunk 提示），无新增依赖。
+  产物（222-artifacts.txt）：
+  index-DhFpRn8m.js  1076386 B  sha256=46489d4dd38d46a05eb1b88e4135858729a65c980a308469bd77dde2a52ed3c7
+  index-DQAAY61q.css   84882 B  sha256=ac1a38cfc66ceecb6d502cf0d0e892563eebb2c9f6574102396df9354446968e
+  index.html              774 B  sha256=c595404f8ac0f8a9aea50f58080b524659ed02b556c2ae0c2c33fe9c0bc6c269
+  相对 F220 验收（01e2018，admin 自 42d821f 起无改动）JS +22117 B（+2.10%）、CSS +1557 B（+1.87%）。
+- git diff --check -- admin exit 0；git status 提交后为空（本批外无未提交改动）。
+- 静态核对：B221 契约 docs/shipyard/prewarehouse-manufacturers.md 与
+  api/routes/shipyard/prewarehouse_manufacturers.py（GET/POST/PATCH 路径、201/200、排序、字段、错误码）。
+
+偏差/边界（报告 222-F-admin-manufacturer-master-page.md 同述）：
+- 只做前端 mock 单测（jsdom）+ ESLint + 生产构建 + 静态合同/路由核对；未调用真实 API/未开真实浏览器/
+  未跑 E2E/未写共享库/未重启/未迁移/未部署/未推送；不宣称真实联调或视觉验收通过。
+- 前端列表无分页（B221 无分页参数），要求响应 total===items.length。
+- 编辑浮窗无改动时点击保存不发 PATCH、直接关闭（契约禁止空对象 PATCH）。
+- 列表失败的 422（如 q 超 200/NUL）与 5xx/网络统一显示本地加载失败+重试；搜索框未单独做 200 字长度前置校验
+  （后端兜底）；正文错误一律本地文案，不回显服务端 message。
+- 未知 422 field / 409 非 NAME_EXISTS 归为通用本地保存失败；401/403 在浮窗内提示并保留输入（真实 401 仍由
+  api.js 既有全局逻辑跳 /login）；写入口显隐由当前实际角色决定（只读角色不显示）。
+- 未做：后端/迁移、厂家与导入/绑定/OCR 联动、导入现有供应商文本、删除/合并、批量导入、旧 vendors 改造、
+  其他主数据、真实浏览器/E2E。
+- 待计划验收。

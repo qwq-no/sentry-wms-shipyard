@@ -1,0 +1,35 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-manufacturers.test.jsx src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx src/test/shipyard-prewarehouse-home.test.jsx src/test/shipyard-prewarehouse-reports-overview.test.jsx src/test/shipyard-prewarehouse-daily-needs.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (14 tests) 37ms
+ ✓ src/test/i18n-keys.test.js (8 tests) 356ms
+ ✓ src/test/i18n.test.jsx (5 tests) 703ms
+     ✓ switches the shell to English and persists the choice  346ms
+ ✓ src/test/sidebar-permissions.test.jsx (12 tests) 1971ms
+     ✓ ADMIN 可见前置仓首页与六页、基础数据、用户与审计，旧票货和旧 WMS 菜单均不可见  478ms
+     ✓ 六组折叠仍可点击/键盘切换并持久化，旧 warehouse 折叠键不影响新组  346ms
+ ✓ src/test/shipyard-prewarehouse-manufacturers.test.jsx (15 tests) 2017ms
+     ✓ 默认只启用：GET 不带 include_inactive/q、no-store+signal；字段/状态/更新时间/操作列与总数展示，无删除  361ms
+ ✓ src/test/shipyard-prewarehouse-reports-overview.test.jsx (16 tests) 2754ms
+     ✓ 首屏按当前仓请求概览：不传 date、no-store+signal；今日四组、按船/库位表与四类异常原样展示  500ms
+     ✓ 日期查询只在合法 YYYY-MM-DD 时发送；非法日期本地提示且不发请求；清空/恢复默认省略 date  353ms
+     ✓ 401/403/404/500/网络/非法响应均为本地文案、不自动重发、不显示假数；手动重试成功  411ms
+     ✓ 组合：顶部刷新同步重取概览；概览独立刷新只重取概览，日需面板与快捷入口保持不变  306ms
+ ✓ src/test/shipyard-prewarehouse-home.test.jsx (35 tests) 3398ms
+     ✓ ADMIN 全量汇总：库存跨页精确十进制、清点、四类异常、出库五状态与快捷入口  665ms
+     ✓ 英文界面：标题、四组、类型/物流状态、快捷入口与空能力说明均同步  472ms
+ ✓ src/test/shipyard-prewarehouse-daily-needs.test.jsx (21 tests) 4486ms
+     ✓ 配送员面板对称；基础资料 401/403/404/409/422/网络错误均本地提示并可重试  371ms
+     ✓ 内容编辑只 PATCH 内容字段；PENDING/APPROVED 禁编辑且 ADMIN 不出现审批按钮  416ms
+     ✓ 经理驳回校验必填/500；REJECTED 可改再提交，空备注同意，历史保留并转义  416ms
+     ✓ 资源安排可动态添加 5 组、删组保留顺序；重复/不完整防提交；PUT 完整载荷后重取  509ms
+
+ Test Files  8 passed (8)
+      Tests  126 passed (126)
+   Start at  00:53:11
+   Duration  7.90s (transform 3.99s, setup 3.31s, import 5.36s, tests 15.72s, environment 14.14s)
+
