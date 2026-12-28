@@ -5,7 +5,8 @@
     "pages/prewarehouse-count/index",
     "pages/prewarehouse-stock/index",
     "pages/prewarehouse-outbound/index",
-    "pages/prewarehouse-outbound-logistics/index"
+    "pages/prewarehouse-outbound-logistics/index",
+    "pages/prewarehouse-daily-needs/index"
   ],
   "window": {
     "navigationBarTitleText": "前置仓系统",

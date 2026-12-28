@@ -72,6 +72,10 @@
   background: linear-gradient(145deg, #304b60, #48718c);
 }
 
+.prewarehouse-daily-needs-work {
+  background: linear-gradient(145deg, #3f5d4a, #5e876d);
+}
+
 .logistics-todo-panel {
   margin-top: 20rpx;
   padding: 20rpx;

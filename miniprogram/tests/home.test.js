@@ -110,7 +110,7 @@ test('only inbound page access, warehouse and count role reveal the new work car
   }
 });
 
-test('the home has count, stock, outbound and whole-order logistics cards and no retired branches or copy', () => {
+test('the home has count, stock, outbound, logistics and daily-needs cards and no retired branches or copy', () => {
   const root = path.join(__dirname, '..', 'pages', 'home');
   const template = fs.readFileSync(path.join(root, 'index.wxml'), 'utf8');
   const script = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
@@ -123,6 +123,7 @@ test('the home has count, stock, outbound and whole-order logistics cards and no
     'openPrewarehouseStock',
     'openPrewarehouseOutbound',
     'openPrewarehouseOutboundLogistics',
+    'openPrewarehouseDailyNeeds',
   ]);
   for (const text of [
     'wx:elif="{{canPrewarehouseCount}}"',
@@ -142,6 +143,9 @@ test('the home has count, stock, outbound and whole-order logistics cards and no
     'canPrewarehouseOutbound',
     '整单出库物流',
     'PREWAREHOUSE · OUTBOUND LOGISTICS',
+    '日需表',
+    'PREWAREHOUSE · DAILY NEEDS',
+    'bindtap="openPrewarehouseDailyNeeds"',
     '当前账号暂无现场作业权限，请联系主管分配权限。',
   ]) {
     assert.ok(template.includes(text), `home template includes ${text}`);
@@ -383,4 +387,52 @@ test('switching warehouse preserves the two-card permission state and opens the 
   assert.equal(page.data.canPrewarehouseStock, true);
   page.openPrewarehouseStock();
   assert.equal(navigations[0].url, '/pages/prewarehouse-stock/index');
+});
+
+test('the daily-needs entry reuses the confirmed outbound grant and warehouse guard', () => {
+  const handler = (options) => {
+    if (options.path === '/warehouses/list') return { warehouses: [] };
+    if (options.path.startsWith('/shipyard/prewarehouse/outbound-orders')) {
+      return { orders: [], total: 0, offset: 0, limit: 200 };
+    }
+    return {};
+  };
+  for (const role of ['VIEWER', 'OUTBOUND', 'SHIPYARD_MANAGER', 'ADMIN']) {
+    const page = loadHome({
+      user: { role, allowed_pages: ['shipyard-outbound'] },
+      warehouseId: 11,
+    }, handler);
+    assert.equal(page.data.canPrewarehouseOutbound, true, role);
+    page.openPrewarehouseDailyNeeds();
+    assert.equal(navigations.at(-1).url, '/pages/prewarehouse-daily-needs/index', role);
+  }
+
+  const noPage = loadHome({
+    user: { role: 'OUTBOUND', allowed_pages: ['dashboard'] },
+    warehouseId: 11,
+  }, handler);
+  assert.equal(noPage.data.canPrewarehouseOutbound, false);
+  noPage.openPrewarehouseDailyNeeds();
+  assert.equal(toasts.at(-1).title, '当前账号没有该作业权限');
+  assert.equal(navigations.length, 0);
+
+  const noWarehouse = loadHome({
+    user: { role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] },
+    warehouseId: null,
+  }, handler);
+  assert.equal(noWarehouse.data.canPrewarehouseOutbound, false);
+  noWarehouse.openPrewarehouseDailyNeeds();
+  assert.equal(toasts.at(-1).title, '请先选择仓库');
+  assert.equal(navigations.length, 0);
+
+  const missingPages = loadHome({
+    user: { role: 'OUTBOUND' },
+    warehouseId: 11,
+  }, async (options) => {
+    if (options.path === '/auth/me') return { allowed_pages: ['dashboard'] };
+    return handler(options);
+  });
+  assert.equal(missingPages.data.canPrewarehouseOutbound, false);
+  missingPages.openPrewarehouseDailyNeeds();
+  assert.equal(navigations.length, 0);
 });

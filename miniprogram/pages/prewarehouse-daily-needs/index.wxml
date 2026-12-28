@@ -1,0 +1,517 @@
+<view class="page daily-needs-page">
+  <view class="hero">
+    <view class="chip hero-chip">PREWAREHOUSE · DAILY NEEDS</view>
+    <view class="hero-title">日需表</view>
+    <view class="hero-meta">只读查看日需内容、申请结果与修改历史；仅现场状态五字段可按权限手改并留痕。</view>
+  </view>
+
+  <view wx:if="{{permissionLoading}}" class="empty">
+    正在确认当前账号的查看权限…
+  </view>
+  <view wx:elif="{{accessError}}" class="card no-access">
+    <view class="title">{{accessError}}</view>
+    <view class="subtitle">请从首页“现场作业”进入；仓库与页面权限由服务端校验。</view>
+    <button
+      wx:if="{{permissionRetryable}}"
+      class="button-secondary"
+      bindtap="onRetryPermission"
+    >重新确认权限</button>
+    <button class="button-secondary" bindtap="backToHome">返回首页</button>
+  </view>
+
+  <block wx:elif="{{canUse}}">
+    <block wx:if="{{detailId}}">
+      <view class="detail-toolbar">
+        <button
+          class="button-secondary toolbar-button"
+          disabled="{{saving}}"
+          bindtap="closeDetail"
+        >← 返回日需列表</button>
+        <button
+          class="button-secondary toolbar-button"
+          disabled="{{saving || detailLoading || historyLoading}}"
+          bindtap="onRefreshDetail"
+        >刷新详情</button>
+      </view>
+
+      <view wx:if="{{!detail && detailLoading}}" class="empty">
+        正在读取日需详情…
+      </view>
+      <view wx:elif="{{!detail && detailError}}" class="error-panel">
+        <view class="error-text">{{detailError}}</view>
+        <button
+          class="button-secondary"
+          disabled="{{saving || detailLoading}}"
+          bindtap="onRetryDetail"
+        >重新加载详情</button>
+        <button
+          class="button-secondary"
+          disabled="{{saving}}"
+          bindtap="closeDetail"
+        >返回日需列表</button>
+      </view>
+
+      <block wx:elif="{{detail}}">
+        <view wx:if="{{detailLoading}}" class="notice refresh-notice">正在刷新详情…</view>
+        <view wx:if="{{detailRefreshError}}" class="notice submit-error">
+          <view class="error-text">{{detailRefreshError}}</view>
+          <button
+            class="button-secondary"
+            disabled="{{saving || detailLoading || historyLoading}}"
+            bindtap="onRetryDetail"
+          >重试刷新详情</button>
+        </view>
+        <view wx:if="{{listError}}" class="notice submit-error">
+          <view class="error-text">日需列表：{{listError}}</view>
+          <button
+            class="button-secondary"
+            disabled="{{saving || listLoading}}"
+            bindtap="onRetryList"
+          >重试刷新列表</button>
+        </view>
+        <view wx:if="{{saveError}}" class="notice submit-error">{{saveError}}</view>
+        <view wx:if="{{saveMessage}}" class="notice success-notice">{{saveMessage}}</view>
+        <view wx:if="{{assignmentError}}" class="notice submit-error">{{assignmentError}}</view>
+        <view wx:if="{{assignmentSuccess}}" class="notice success-notice">{{assignmentSuccess}}</view>
+        <view wx:if="{{submitError}}" class="notice submit-error">{{submitError}}</view>
+        <view wx:if="{{submitSuccess}}" class="notice success-notice">{{submitSuccess}}</view>
+
+        <block
+          wx:for="{{detail.detail_sections}}"
+          wx:for-item="section"
+          wx:key="key"
+        >
+          <view class="section-title">{{section.title}}</view>
+          <view class="card detail-card">
+            <view
+              wx:for="{{section.fields}}"
+              wx:for-item="field"
+              wx:key="key"
+              class="detail-row"
+            >
+              <view class="label">{{field.label}}</view>
+              <view class="detail-value">{{field.value}}</view>
+            </view>
+          </view>
+        </block>
+
+        <view class="section-title">资源安排（只读，{{detail.assignments.length}} 组）</view>
+        <view class="card assignments-card">
+          <view class="subtitle assignment-note">以下为已保存的分配结果只读摘要。</view>
+          <block wx:if="{{detail.assignments.length}}">
+            <view
+              wx:for="{{detail.assignments}}"
+              wx:for-item="assignment"
+              wx:key="key"
+              class="assignment-row"
+            >
+              <view class="label">第 {{assignment.index}} 组</view>
+              <view class="assignment-line">资源：{{assignment.resource_name_text}}</view>
+              <view class="assignment-line">配送员：{{assignment.worker_name_text}}</view>
+            </view>
+          </block>
+          <view wx:else class="empty-inline">未选择</view>
+          <view wx:if="{{!assignmentEditable && canWrite}}" class="subtitle assignment-locked-note">
+            当前申请状态不提供资源安排修改或提交入口。
+          </view>
+        </view>
+
+        <block wx:if="{{assignmentEditable}}">
+          <view class="section-title">资源安排与提交申请</view>
+          <view class="card assignment-editor">
+            <view class="subtitle assignment-note">
+              从当前仓启用的配送资源与配送员中配对；可动态添加或删除任意多组，保存时不会截断。
+            </view>
+            <view wx:if="{{assignmentOptionsLoading}}" class="assignment-loading">
+              正在读取当前仓启用的配送资源与配送员…
+            </view>
+            <view wx:if="{{assignmentOptionsError}}" class="notice submit-error">
+              <view class="error-text">{{assignmentOptionsError}}</view>
+              <button
+                class="button-secondary"
+                disabled="{{assignmentOptionsLoading || assignmentSaving || submittingApplication}}"
+                bindtap="onRetryAssignmentOptions"
+              >重试基础资料</button>
+            </view>
+            <view wx:if="{{!assignmentRows.length}}" class="empty-inline">
+              尚未添加资源与配送员组合，请点“添加一组”。
+            </view>
+            <view
+              wx:for="{{assignmentRows}}"
+              wx:for-item="row"
+              wx:for-index="rowIndex"
+              wx:key="key"
+              class="assignment-edit-row"
+            >
+              <view class="row-start assignment-edit-head">
+                <view class="label">第 {{rowIndex + 1}} 组</view>
+                <view
+                  class="assignment-remove"
+                  data-index="{{rowIndex}}"
+                  bindtap="onRemoveAssignment"
+                >删除这一组</view>
+              </view>
+              <picker
+                mode="selector"
+                range="{{resourceOptions}}"
+                range-key="name"
+                data-index="{{rowIndex}}"
+                bindchange="onAssignmentResourceChange"
+              >
+                <view class="assignment-picker-box">
+                  <view class="label">配送资源（只读基础资料，仅启用项）</view>
+                  <view class="assignment-picker-value {{row.resourceId ? '' : 'assignment-placeholder'}}">
+                    {{row.resourceName || '请选择配送资源'}}
+                  </view>
+                </view>
+              </picker>
+              <picker
+                mode="selector"
+                range="{{workerOptions}}"
+                range-key="name"
+                data-index="{{rowIndex}}"
+                bindchange="onAssignmentWorkerChange"
+              >
+                <view class="assignment-picker-box">
+                  <view class="label">配送员（只读基础资料，仅启用项）</view>
+                  <view class="assignment-picker-value {{row.workerId ? '' : 'assignment-placeholder'}}">
+                    {{row.workerName || '请选择配送员'}}
+                  </view>
+                </view>
+              </picker>
+            </view>
+            <button
+              class="button-secondary"
+              disabled="{{assignmentOptionsLoading || assignmentSaving || submittingApplication}}"
+              bindtap="onAddAssignment"
+            >＋ 添加一组资源与配送员</button>
+            <button
+              class="button-primary"
+              disabled="{{assignmentOptionsLoading || assignmentSaving || submittingApplication || saving}}"
+              bindtap="onSaveAssignments"
+            >{{assignmentSaving ? '正在保存资源安排…' : '保存资源安排'}}</button>
+            <view class="subtitle">保存只提交资源与配送员配对；失败时保留当前选择，可调整后重试。</view>
+          </view>
+
+          <view wx:if="{{canSubmitApplication}}" class="card submit-card">
+            <view class="subtitle submit-note">
+              已保存有效资源安排。提交后申请进入待审批，并锁定内容与资源安排；小程序不提供审批入口。
+            </view>
+            <button
+              class="button-primary"
+              disabled="{{submittingApplication || assignmentSaving || saving || detailLoading}}"
+              bindtap="onSubmitApplication"
+            >{{submittingApplication ? '正在提交申请…' : '提交申请'}}</button>
+            <view class="subtitle">系统会先重取当前详情与历史；失败时保留当前页面，可核对后重试。</view>
+          </view>
+        </block>
+
+        <block wx:if="{{canWrite}}">
+          <view class="section-title">现场状态手改</view>
+          <view class="card form-card site-editor">
+            <view class="subtitle site-editor-note">
+              只改以下五个现场字段，点击“保存”才提交。允许原值或留空，不枚举限制、不自动联算，也不改申请状态或资源安排。
+            </view>
+            <view class="field">
+              <view class="label">工单状态</view>
+              <input
+                class="input"
+                value="{{siteForm.work_order_status}}"
+                placeholder="填写现场工单状态，可留空"
+                data-field="work_order_status"
+                disabled="{{saving || assignmentSaving || submittingApplication}}"
+                bindinput="onSiteFieldInput"
+              />
+            </view>
+            <view class="field">
+              <view class="label">到货状态</view>
+              <input
+                class="input"
+                value="{{siteForm.arrival_status}}"
+                placeholder="填写实际到货状态，可留空"
+                data-field="arrival_status"
+                disabled="{{saving || assignmentSaving || submittingApplication}}"
+                bindinput="onSiteFieldInput"
+              />
+            </view>
+            <view class="field">
+              <view class="label">确认状态</view>
+              <input
+                class="input"
+                value="{{siteForm.confirmation_status}}"
+                placeholder="填写实际确认状态，可留空"
+                data-field="confirmation_status"
+                disabled="{{saving || assignmentSaving || submittingApplication}}"
+                bindinput="onSiteFieldInput"
+              />
+            </view>
+            <view class="field">
+              <view class="label">确认人</view>
+              <input
+                class="input"
+                value="{{siteForm.confirmed_by}}"
+                placeholder="填写现场确认人，可留空"
+                data-field="confirmed_by"
+                disabled="{{saving || assignmentSaving || submittingApplication}}"
+                bindinput="onSiteFieldInput"
+              />
+            </view>
+            <view class="field">
+              <view class="label">完成时间（留空或带时区的 ISO-8601）</view>
+              <input
+                class="input"
+                value="{{siteForm.completed_at}}"
+                placeholder="如 2026-12-28T10:00:00+08:00"
+                data-field="completed_at"
+                disabled="{{saving || assignmentSaving || submittingApplication}}"
+                bindinput="onSiteFieldInput"
+              />
+              <view class="subtitle">时间格式由后端校验，前端不自动带入或推算完成时间。</view>
+            </view>
+            <button
+              class="button-primary"
+              disabled="{{saving || detailLoading || assignmentSaving || submittingApplication}}"
+              bindtap="saveSiteStatus"
+            >{{saving ? '正在保存…' : '保存现场状态'}}</button>
+            <view class="subtitle">保存只提交这五个字段；失败时保留输入，可修改后重试。</view>
+          </view>
+        </block>
+        <view wx:else class="notice read-only-notice">
+          当前账号只读查看，不能手改现场状态，也不能修改资源安排或提交申请。
+        </view>
+
+        <view class="section-title">修改历史（{{history.length}}）</view>
+        <view class="card history-card">
+          <view wx:if="{{historyLoading && !history.length}}" class="empty-inline">
+            正在读取修改历史…
+          </view>
+          <view wx:if="{{historyError}}" class="notice submit-error history-error">
+            <view class="error-text">{{historyError}}</view>
+            <button
+              class="button-secondary"
+              disabled="{{saving || historyLoading}}"
+              bindtap="onRetryHistory"
+            >重试历史</button>
+          </view>
+          <view
+            wx:if="{{historyReady && !history.length && !historyLoading && !historyError}}"
+            class="empty-inline"
+          >暂无修改历史</view>
+          <view wx:if="{{historyLoading && history.length}}" class="subtitle">
+            正在刷新修改历史…
+          </view>
+          <view
+            wx:for="{{history}}"
+            wx:for-item="entry"
+            wx:key="key"
+            class="history-entry"
+          >
+            <view class="row-start history-head">
+              <view class="history-type">
+                {{entry.type}}<text wx:if="{{entry.type_label}}"> · {{entry.type_label}}</text>
+              </view>
+              <text class="chip">{{entry.at_text}}</text>
+            </view>
+            <view class="detail-row">
+              <view class="label">操作人</view>
+              <view class="detail-value">{{entry.actor_name_text}}</view>
+            </view>
+            <view class="detail-row">
+              <view class="label">状态 from → to</view>
+              <view class="detail-value">{{entry.status_transition_text}}</view>
+            </view>
+            <view class="history-changes">
+              <view class="label">changes 摘要</view>
+              <view wx:if="{{entry.change_items.length}}" class="history-change-list">
+                <view
+                  wx:for="{{entry.change_items}}"
+                  wx:for-item="change"
+                  wx:key="key"
+                  class="history-change"
+                >{{change.text}}</view>
+              </view>
+              <view wx:else class="history-change">无字段变更</view>
+            </view>
+          </view>
+        </view>
+      </block>
+    </block>
+
+    <block wx:else>
+      <view class="section-title">筛选日需</view>
+      <view class="card filter-card">
+        <view class="label">申请状态（点选后不会立即查询）</view>
+        <view class="filter-row">
+          <view
+            wx:for="{{statusOptions}}"
+            wx:key="value"
+            class="filter-chip {{draftApplicationStatus === item.value ? 'filter-chip-active' : ''}}"
+            data-value="{{item.value}}"
+            bindtap="onDraftStatusTap"
+          >{{item.label}}</view>
+        </view>
+        <view class="filter-grid">
+          <view class="field filter-field">
+            <view class="label">船号</view>
+            <input
+              class="input"
+              value="{{draftShipNo}}"
+              placeholder="输入船号"
+              maxlength="255"
+              bindinput="onDraftShipNoInput"
+            />
+          </view>
+          <view class="field filter-field">
+            <view class="label">托盘号</view>
+            <input
+              class="input"
+              value="{{draftPalletNo}}"
+              placeholder="输入托盘号"
+              maxlength="255"
+              bindinput="onDraftPalletNoInput"
+            />
+          </view>
+        </view>
+        <view class="field">
+          <view class="label">关键字</view>
+          <input
+            class="input"
+            value="{{draftQ}}"
+            placeholder="输入关键字"
+            maxlength="200"
+            bindinput="onDraftQInput"
+          />
+        </view>
+        <view class="filter-actions">
+          <button class="button-primary filter-button" bindtap="onApplyFilters">应用筛选</button>
+          <button class="button-secondary filter-button" bindtap="onClearFilters">清除筛选</button>
+        </view>
+        <view class="subtitle">修改条件不会立即查询；点“应用筛选”后按当前条件重新读取第一页。</view>
+      </view>
+
+      <view class="list-toolbar">
+        <view class="grow">
+          <view class="list-title">当前仓日需</view>
+          <view class="subtitle list-subtitle">按创建时间新到旧分页，加载更多时继续向服务端取数。</view>
+        </view>
+        <button
+          class="button-secondary list-refresh-button"
+          disabled="{{saving || listLoading || listMoreLoading}}"
+          bindtap="onRetryList"
+        >刷新列表</button>
+      </view>
+
+      <view wx:if="{{listLoading && !items.length}}" class="empty">
+        正在加载日需列表…
+      </view>
+      <view wx:elif="{{listError && !items.length}}" class="error-panel">
+        <view class="error-text">{{listError}}</view>
+        <button
+          class="button-secondary"
+          disabled="{{listLoading}}"
+          bindtap="onRetryList"
+        >重新加载日需列表</button>
+      </view>
+      <view
+        wx:elif="{{!listLoading && !listError && listReady && !items.length}}"
+        class="empty"
+      >当前筛选条件下暂无日需记录。</view>
+
+      <block wx:elif="{{items.length}}">
+        <view class="list-summary">
+          <text>共 {{total}} 条，已加载 {{items.length}} 条</text>
+          <text wx:if="{{listStale}}" class="list-stale">显示上次成功结果</text>
+        </view>
+        <view wx:if="{{listLoading}}" class="notice refresh-notice">正在刷新日需列表…</view>
+        <view wx:if="{{listError}}" class="notice submit-error">
+          <view class="error-text">{{listError}}</view>
+          <button
+            class="button-secondary"
+            disabled="{{listLoading || listMoreLoading}}"
+            bindtap="onRetryList"
+          >重试刷新列表</button>
+        </view>
+
+        <view
+          wx:for="{{items}}"
+          wx:for-item="item"
+          wx:key="id"
+          class="card daily-card"
+          data-id="{{item.id}}"
+          bindtap="openDetail"
+        >
+          <view class="row-start daily-head">
+            <view class="grow">
+              <view class="label">工程号 / 船号</view>
+              <view class="daily-title">{{item.ship_no_text}}</view>
+            </view>
+            <text class="status-chip {{item.application_status_class}}">{{item.application_status_text}}</text>
+          </view>
+          <view class="grid-2 daily-grid">
+            <view>
+              <view class="label">托盘号</view>
+              <view class="daily-value">{{item.pallet_no_text}}</view>
+            </view>
+            <view>
+              <view class="label">申请人</view>
+              <view class="daily-value">{{item.applicant_name_text}}</view>
+            </view>
+          </view>
+          <view class="detail-row">
+            <view class="label">需求时间（原文）</view>
+            <view class="detail-value">{{item.demand_window_text_text}}</view>
+          </view>
+          <view class="grid-2 daily-grid">
+            <view>
+              <view class="label">工单状态</view>
+              <view class="daily-value">{{item.work_order_status_text}}</view>
+            </view>
+            <view>
+              <view class="label">到货状态</view>
+              <view class="daily-value">{{item.arrival_status_text}}</view>
+            </view>
+            <view>
+              <view class="label">确认状态</view>
+              <view class="daily-value">{{item.confirmation_status_text}}</view>
+            </view>
+            <view>
+              <view class="label">确认人</view>
+              <view class="daily-value">{{item.confirmed_by_text}}</view>
+            </view>
+          </view>
+          <view class="detail-row">
+            <view class="label">完成时间</view>
+            <view class="detail-value">{{item.completed_at_text}}</view>
+          </view>
+          <view class="detail-row">
+            <view class="label">驳回原因</view>
+            <view class="detail-value">{{item.rejection_reason_text}}</view>
+          </view>
+          <view class="list-card-foot">
+            <text class="muted">更新时间 {{item.updated_at_text}}</text>
+            <text class="card-link">查看详情 →</text>
+          </view>
+        </view>
+
+        <view wx:if="{{listMoreError}}" class="notice submit-error">
+          <view class="error-text">{{listMoreError}}</view>
+          <button
+            class="button-secondary"
+            disabled="{{listMoreLoading || listLoading}}"
+            bindtap="onRetryLoadMore"
+          >{{listMoreNeedsRefresh ? '刷新列表' : '重试加载更多'}}</button>
+        </view>
+        <button
+          wx:if="{{listHasMore && !listMoreError && !listError}}"
+          class="button-secondary load-more-button"
+          disabled="{{listMoreLoading || listLoading}}"
+          bindtap="onLoadMore"
+        >{{listMoreLoading ? '正在加载更多…' : '加载更多'}}</button>
+        <view
+          wx:if="{{!listHasMore && !listError && !listMoreError && listReady}}"
+          class="list-end"
+        >已加载全部 {{total}} 条。</view>
+      </block>
+    </block>
+  </block>
+</view>

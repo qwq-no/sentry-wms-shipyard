@@ -109,6 +109,12 @@
       </view>
       <view class="work-arrow">→</view>
     </view>
+    <view class="work-card stock-card prewarehouse-daily-needs-work" wx:if="{{canPrewarehouseOutbound}}" bindtap="openPrewarehouseDailyNeeds">
+      <view class="work-kicker">PREWAREHOUSE · DAILY NEEDS</view>
+      <view class="work-title">日需表</view>
+      <view class="work-desc">查看日需、申请安排与修改历史，按权限手改现场状态</view>
+      <view class="work-arrow">→</view>
+    </view>
   </view>
   <view class="empty" wx:if="{{!canPrewarehouseCount && !canPrewarehouseStock && !canPrewarehouseOutbound && !countPermissionLoading && !countPermissionError}}">
     当前账号暂无现场作业权限，请联系主管分配权限。

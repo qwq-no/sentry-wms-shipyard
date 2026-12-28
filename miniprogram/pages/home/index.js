@@ -362,6 +362,17 @@ Page({
     wx.navigateTo({ url: '/pages/prewarehouse-outbound-logistics/index' });
   },
 
+  openPrewarehouseDailyNeeds() {
+    if (!this.data.canPrewarehouseOutbound) {
+      wx.showToast({
+        title: this.data.warehouseId ? '当前账号没有该作业权限' : '请先选择仓库',
+        icon: 'none',
+      });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/prewarehouse-daily-needs/index' });
+  },
+
   logout() {
     wx.showModal({
       title: '退出登录',
