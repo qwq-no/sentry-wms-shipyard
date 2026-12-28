@@ -3730,6 +3730,46 @@ a {
   line-height: 1.6;
 }
 
+.prewarehouse-outbound-status-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.prewarehouse-outbound-withdrawn-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.prewarehouse-outbound-withdraw-object {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.prewarehouse-outbound-withdraw-object .prewarehouse-detail-grid {
+  margin-bottom: 8px;
+}
+
+.prewarehouse-outbound-withdraw-object .prewarehouse-outbound-allocation-table {
+  margin-bottom: 10px;
+}
+
+.prewarehouse-outbound-withdraw-object-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .prewarehouse-outbound-action-input {
   min-height: 84px;
   resize: vertical;

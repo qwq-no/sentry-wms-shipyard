@@ -359,6 +359,86 @@ function objectIdentityText(item, t) {
   return textOrDash(item?.pallet_no ?? item?.drawing_no ?? item?.item_name, t);
 }
 
+function withdrawObjectGroups(allocations) {
+  const groups = new Map();
+  for (const allocation of Array.isArray(allocations) ? allocations : []) {
+    const objectId = typeof allocation?.object_id === 'string' ? allocation.object_id : '';
+    if (!objectId) continue;
+    let group = groups.get(objectId);
+    if (!group) {
+      group = { object_id: objectId, allocations: [], source_locations: [] };
+      groups.set(objectId, group);
+    }
+    group.allocations.push(allocation);
+    const sources = Array.isArray(allocation.source_locations)
+      ? allocation.source_locations : [];
+    for (const location of sources) {
+      if (typeof location === 'string' && location && !group.source_locations.includes(location)) {
+        group.source_locations.push(location);
+      }
+    }
+  }
+  return [...groups.values()];
+}
+
+function withdrawDefaultTarget(group) {
+  return group?.source_locations?.length === 1 ? group.source_locations[0] : '';
+}
+
+function canWithdrawOutbound(detail) {
+  const allocations = Array.isArray(detail?.allocations) ? detail.allocations : [];
+  return Boolean(
+    detail
+    && !detail.withdrawn
+    && logisticsStatusOf(detail) !== 'SIGNED'
+    && allocations.length > 0,
+  );
+}
+
+function withdrawFieldMessage(field, t) {
+  const key = String(field || '');
+  if (key === 'reason') return t('shipyardPrewarehouse.outbound.withdraw.errors.reasonInvalid');
+  if (key === 'client_request_id') {
+    return t('shipyardPrewarehouse.outbound.withdraw.errors.requestKeyInvalid');
+  }
+  if (key === 'targets') return t('shipyardPrewarehouse.outbound.withdraw.errors.targetsInvalid');
+  if (/^targets\[\d+\]\.to_location$/.test(key)) {
+    return t('shipyardPrewarehouse.outbound.withdraw.errors.targetInvalid');
+  }
+  if (/^targets\[\d+\]\.object_id$/.test(key)) {
+    return t('shipyardPrewarehouse.outbound.withdraw.errors.targetObjectInvalid');
+  }
+  return t('shipyardPrewarehouse.outbound.withdraw.errors.invalid');
+}
+
+function withdrawConflictMessage(reason, t) {
+  const messages = {
+    SIGNED_IS_FINAL: 'shipyardPrewarehouse.outbound.withdraw.errors.signedFinal',
+    ALREADY_WITHDRAWN: 'shipyardPrewarehouse.outbound.withdraw.errors.alreadyWithdrawn',
+    NOTHING_TO_WITHDRAW: 'shipyardPrewarehouse.outbound.withdraw.errors.nothingToWithdraw',
+    ORDER_WITHDRAWN: 'shipyardPrewarehouse.outbound.withdraw.errors.orderWithdrawn',
+    WITHDRAWAL_LOCATION_REQUIRED: 'shipyardPrewarehouse.outbound.withdraw.errors.locationRequired',
+    IDEMPOTENCY_KEY_REUSED: 'shipyardPrewarehouse.outbound.withdraw.errors.idempotencyKeyReused',
+  };
+  return t(messages[String(reason || '')] || 'shipyardPrewarehouse.outbound.withdraw.errors.conflict');
+}
+
+function failureObjectIds(data) {
+  const details = data?.details && typeof data.details === 'object' ? data.details : null;
+  const errorObject = data?.error && typeof data.error === 'object' ? data.error : null;
+  const ids = data?.object_ids ?? details?.object_ids ?? errorObject?.object_ids;
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+}
+
+function locationsText(locations, t) {
+  const values = Array.isArray(locations)
+    ? locations.filter((location) => typeof location === 'string' && location)
+    : [];
+  return values.length > 0
+    ? values.join(' / ')
+    : t('shipyardPrewarehouse.outbound.withdraw.sourceLocationsNone');
+}
+
 function stockRatioText(remaining, actual) {
   return `${formatQuantity(remaining)}/${formatQuantity(actual)}`;
 }
@@ -675,6 +755,138 @@ function LogisticsStageSection({
   );
 }
 
+function WithdrawnInfoSection({ detail, t }) {
+  const withdrawal = detail?.withdrawal || null;
+  if (!detail?.withdrawn && !withdrawal) return null;
+  const items = Array.isArray(withdrawal?.items) ? withdrawal.items : [];
+  const releasedNeeds = Array.isArray(withdrawal?.released_daily_need_ids)
+    ? withdrawal.released_daily_need_ids
+    : [];
+  const withdrawnAt = withdrawal?.withdrawn_at ?? detail?.withdrawn_at;
+  const withdrawnBy = withdrawal?.withdrawn_by ?? detail?.withdrawn_by;
+  const reason = withdrawal?.reason ?? detail?.withdraw_reason;
+  return (
+    <section
+      className="prewarehouse-detail-section"
+      data-testid="prewarehouse-outbound-withdrawal-history"
+    >
+      <div className="prewarehouse-outbound-loading-head">
+        <h3>{t('shipyardPrewarehouse.outbound.withdraw.history.title')}</h3>
+        <span
+          className="prewarehouse-outbound-history-state is-voided"
+          data-testid="prewarehouse-outbound-withdrawn-badge"
+        >
+          {t('shipyardPrewarehouse.outbound.withdraw.listBadge')}
+        </span>
+      </div>
+      <div
+        className="prewarehouse-detail-grid"
+        data-testid="prewarehouse-outbound-withdrawal-summary"
+      >
+        <DetailField
+          label={t('shipyardPrewarehouse.outbound.withdraw.history.withdrawnAt')}
+          value={formatDateTime(withdrawnAt)}
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.outbound.withdraw.history.withdrawnBy')}
+          value={textOrDash(withdrawnBy, t)}
+        />
+        <DetailField
+          label={t('shipyardPrewarehouse.outbound.withdraw.history.reason')}
+          value={textOrDash(reason, t)}
+        />
+      </div>
+      <h4>
+        {t('shipyardPrewarehouse.outbound.withdraw.history.itemsTitle', {
+          count: items.length,
+        })}
+      </h4>
+      {items.length === 0 ? (
+        <div
+          className="prewarehouse-muted"
+          data-testid="prewarehouse-outbound-withdrawal-items-empty"
+        >
+          {t('shipyardPrewarehouse.outbound.withdraw.history.itemsEmpty')}
+        </div>
+      ) : items.map((item, index) => (
+        <article
+          key={item.item_id || `withdrawal-item:${index}`}
+          className="prewarehouse-outbound-history-item is-voided"
+          data-testid="prewarehouse-outbound-withdrawal-item"
+        >
+          <div className="prewarehouse-outbound-history-head">
+            <strong>
+              {t('shipyardPrewarehouse.outbound.withdraw.history.itemHeading', {
+                index: index + 1,
+              })}
+            </strong>
+          </div>
+          <div className="prewarehouse-detail-grid">
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.objectType')}
+              value={objectTypeText(item.object_type, t)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.object')}
+              value={objectIdentityText(item, t)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.materialSpec')}
+              value={materialSpecText(item.material_spec, t)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.quantity')}
+              value={formatQuantity(item.quantity)}
+              mono
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.sourceLocations')}
+              value={locationsText(item.source_locations, t)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.toLocation')}
+              value={textOrDash(item.to_location, t)}
+            />
+            <DetailField
+              label={t('shipyardPrewarehouse.outbound.withdraw.history.columns.objectId')}
+              value={textOrDash(item.object_id, t)}
+              mono
+            />
+          </div>
+        </article>
+      ))}
+      <h4>
+        {t('shipyardPrewarehouse.outbound.withdraw.history.releasedNeedsTitle', {
+          count: releasedNeeds.length,
+        })}
+      </h4>
+      {releasedNeeds.length === 0 ? (
+        <div
+          className="prewarehouse-muted"
+          data-testid="prewarehouse-outbound-withdrawal-released-needs-empty"
+        >
+          {t('shipyardPrewarehouse.outbound.withdraw.history.releasedNeedsEmpty')}
+        </div>
+      ) : (
+        <ul
+          className="prewarehouse-outbound-origin-needs"
+          data-testid="prewarehouse-outbound-withdrawal-released-needs"
+        >
+          {releasedNeeds.map((needId, index) => (
+            <li
+              key={needId || `released-need:${index}`}
+              className="mono"
+              data-testid="prewarehouse-outbound-withdrawal-released-need"
+            >
+              {textOrDash(needId, t)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function CandidatePanel({ state, onRetry, t }) {
   const data = state?.data || null;
   const mode = data?.mode || '';
@@ -863,6 +1075,7 @@ function OutboundDetailContent({
   onOpenLoad,
   onOpenUnload,
   onOpenLogistics,
+  onOpenWithdraw,
   t,
 }) {
   const lines = Array.isArray(detail?.lines) ? detail.lines : [];
@@ -873,8 +1086,10 @@ function OutboundDetailContent({
   const logisticsStatus = logisticsStatusOf(detail);
   const loading = detail?.loading || null;
   const loadingHistory = newestLoadingHistory(detail?.loading_history);
-  const canLoad = canWrite && isLoadableOutbound(detail);
-  const canUnload = canWrite && logisticsStatus === 'LOADED';
+  const writable = canWrite && !detail?.withdrawn;
+  const canLoad = writable && isLoadableOutbound(detail);
+  const canUnload = writable && logisticsStatus === 'LOADED';
+  const canWithdraw = canWrite && canWithdrawOutbound(detail);
   const isCompleted = detail.status === 'COMPLETED';
   return (
     <>
@@ -882,7 +1097,19 @@ function OutboundDetailContent({
         className="prewarehouse-detail-section"
         data-testid="prewarehouse-outbound-detail-summary"
       >
-        <h3>{t('shipyardPrewarehouse.outbound.detail.summaryTitle')}</h3>
+        <div className="prewarehouse-outbound-loading-head">
+          <h3>{t('shipyardPrewarehouse.outbound.detail.summaryTitle')}</h3>
+          {canWithdraw && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="prewarehouse-outbound-withdraw-open"
+              onClick={onOpenWithdraw}
+            >
+              {t('shipyardPrewarehouse.outbound.withdraw.open')}
+            </button>
+          )}
+        </div>
         <div className="prewarehouse-detail-grid">
           <DetailField
             label={t('shipyardPrewarehouse.outbound.detail.fields.orderId')}
@@ -939,6 +1166,8 @@ function OutboundDetailContent({
           />
         </div>
       </section>
+
+      <WithdrawnInfoSection detail={detail} t={t} />
 
       <section
         className="prewarehouse-detail-section"
@@ -1149,7 +1378,7 @@ function OutboundDetailContent({
           key={stageDef.key}
           stageDef={stageDef}
           detail={detail}
-          canWrite={canWrite}
+          canWrite={writable}
           onOpen={onOpenLogistics}
           t={t}
         />
@@ -1413,6 +1642,10 @@ function OutboundContent({ warehouseId }) {
   const [logisticsAction, setLogisticsAction] = useState(null);
   const logisticsActionBusyRef = useRef(false);
   const logisticsActionSeqRef = useRef(0);
+  const [withdrawAction, setWithdrawAction] = useState(null);
+  const withdrawActionBusyRef = useRef(false);
+  const withdrawActionSeqRef = useRef(0);
+  const [withdrawAccessDenied, setWithdrawAccessDenied] = useState(false);
   const [dispatchDownloadState, setDispatchDownloadState] = useState({
     kind: 'idle',
     busy: false,
@@ -1530,6 +1763,25 @@ function OutboundContent({ warehouseId }) {
     setLogisticsAction(null);
   }
 
+  function isCurrentWithdrawAction(action) {
+    return Boolean(
+      action
+      && withdrawActionSeqRef.current === action.token
+      && detailGenerationRef.current === action.generation,
+    );
+  }
+
+  function patchWithdrawAction(action, patch) {
+    setWithdrawAction((previous) => (
+      previous && previous.token === action.token ? { ...previous, ...patch } : previous
+    ));
+  }
+
+  function invalidateWithdrawAction() {
+    withdrawActionSeqRef.current += 1;
+    setWithdrawAction(null);
+  }
+
   function resetDispatchDownload() {
     dispatchDownloadSeqRef.current += 1;
     dispatchDownloadControllerRef.current?.abort();
@@ -1542,6 +1794,7 @@ function OutboundContent({ warehouseId }) {
     resetDispatchDownload();
     invalidateLoadingAction();
     invalidateLogisticsAction();
+    invalidateWithdrawAction();
     clearCandidateRequests();
     setCandidateState({});
     detailGenerationRef.current += 1;
@@ -1579,6 +1832,7 @@ function OutboundContent({ warehouseId }) {
     resetDispatchDownload();
     invalidateLoadingAction();
     invalidateLogisticsAction();
+    invalidateWithdrawAction();
     detailGenerationRef.current += 1;
     clearCandidateRequests();
     setCandidateState({});
@@ -1770,10 +2024,12 @@ function OutboundContent({ warehouseId }) {
   function openLoadingAction(kind) {
     if (
       !canWrite
+      || withdrawAccessDenied
       || loadingActionBusyRef.current
       || logisticsActionBusyRef.current
       || !detailState?.data
       || detailState.loading
+      || detailState.data.withdrawn
     ) {
       return;
     }
@@ -1825,13 +2081,291 @@ function OutboundContent({ warehouseId }) {
     }
   }
 
+  function openWithdrawAction() {
+    if (!canWrite || withdrawAccessDenied || withdrawActionBusyRef.current) return;
+    const detail = detailState?.data;
+    if (!detail || detailState.loading || !canWithdrawOutbound(detail)) return;
+    invalidateLoadingAction();
+    invalidateLogisticsAction();
+    const targets = {};
+    for (const group of withdrawObjectGroups(detail.allocations)) {
+      const defaultTarget = withdrawDefaultTarget(group);
+      if (defaultTarget) targets[group.object_id] = defaultTarget;
+    }
+    withdrawActionSeqRef.current += 1;
+    setWithdrawAction({
+      token: withdrawActionSeqRef.current,
+      orderId: detail.order_id,
+      generation: detailGenerationRef.current,
+      reason: '',
+      targets,
+      targetErrors: {},
+      requestKey: '',
+      submittedFingerprint: '',
+      lastTargetObjectIds: [],
+      busy: false,
+      error: '',
+      terminal: false,
+    });
+  }
+
+  function closeWithdrawActionDialog() {
+    if (withdrawActionBusyRef.current) return;
+    invalidateWithdrawAction();
+  }
+
+  function updateWithdrawReason(value) {
+    if (!withdrawAction || withdrawAction.busy) return;
+    patchWithdrawAction(withdrawAction, { reason: value, error: '' });
+  }
+
+  function updateWithdrawTarget(objectId, value) {
+    if (!withdrawAction || withdrawAction.busy) return;
+    setWithdrawAction((previous) => {
+      if (!previous || previous.token !== withdrawAction.token) return previous;
+      const targetErrors = { ...previous.targetErrors };
+      delete targetErrors[objectId];
+      return {
+        ...previous,
+        targets: { ...previous.targets, [objectId]: value },
+        targetErrors,
+        error: '',
+      };
+    });
+  }
+
+  async function submitWithdrawAction(event) {
+    event.preventDefault();
+    if (!withdrawAction || withdrawActionBusyRef.current) return;
+    const action = withdrawAction;
+    if (!isCurrentWithdrawAction(action)) return;
+    const currentDetail = detailState?.data;
+    if (
+      !canWrite
+      || withdrawAccessDenied
+      || !currentDetail
+      || currentDetail.order_id !== action.orderId
+      || !canWithdrawOutbound(currentDetail)
+    ) {
+      return;
+    }
+    const groups = withdrawObjectGroups(currentDetail.allocations);
+    if (groups.length === 0) return;
+
+    const rawReason = String(action.reason ?? '');
+    const reason = rawReason.trim();
+    if (!reason) {
+      patchWithdrawAction(action, {
+        error: t('shipyardPrewarehouse.outbound.withdraw.errors.reasonRequired'),
+        targetErrors: {},
+      });
+      return;
+    }
+    if (rawReason.includes('\u0000')) {
+      patchWithdrawAction(action, {
+        error: t('shipyardPrewarehouse.outbound.withdraw.errors.reasonNul'),
+        targetErrors: {},
+      });
+      return;
+    }
+    if (reason.length > 500) {
+      patchWithdrawAction(action, {
+        error: t('shipyardPrewarehouse.outbound.withdraw.errors.reasonTooLong'),
+        targetErrors: {},
+      });
+      return;
+    }
+
+    const targets = [];
+    const targetErrors = {};
+    let firstTargetError = '';
+    for (const group of groups) {
+      const rawTarget = Object.hasOwn(action.targets, group.object_id)
+        ? action.targets[group.object_id]
+        : withdrawDefaultTarget(group);
+      const rawText = String(rawTarget ?? '');
+      const target = rawText.trim();
+      let targetError = '';
+      if (rawText.includes('\u0000')) {
+        targetError = t('shipyardPrewarehouse.outbound.withdraw.errors.targetNul');
+      } else if (!target) {
+        targetError = t('shipyardPrewarehouse.outbound.withdraw.errors.targetRequired');
+      } else if (target.length > 255) {
+        targetError = t('shipyardPrewarehouse.outbound.withdraw.errors.targetTooLong');
+      }
+      if (targetError) {
+        targetErrors[group.object_id] = targetError;
+        if (!firstTargetError) firstTargetError = targetError;
+      }
+      targets.push({ object_id: group.object_id, to_location: target });
+    }
+    if (firstTargetError) {
+      patchWithdrawAction(action, {
+        targetErrors,
+        busy: false,
+        error: firstTargetError,
+      });
+      return;
+    }
+
+    const sortedTargets = [...targets].sort((left, right) => (
+      left.object_id < right.object_id ? -1 : left.object_id > right.object_id ? 1 : 0
+    ));
+    const fingerprint = JSON.stringify({ reason, targets: sortedTargets });
+    const requestKey = (
+      action.requestKey && action.submittedFingerprint === fingerprint
+    ) ? action.requestKey : newClientRequestId();
+    const requestState = {
+      ...action,
+      requestKey,
+      submittedFingerprint: fingerprint,
+      lastTargetObjectIds: targets.map((target) => target.object_id),
+      targetErrors: {},
+      busy: true,
+      error: '',
+      terminal: false,
+    };
+    withdrawActionBusyRef.current = true;
+    patchWithdrawAction(action, requestState);
+
+    try {
+      const response = await api.post(
+        `/shipyard/prewarehouse/outbound-orders/${encodeURIComponent(action.orderId)}/withdraw`,
+        { client_request_id: requestKey, reason, targets },
+      );
+      if (!isCurrentWithdrawAction(requestState)) return;
+      if (response.ok) {
+        const updated = await readResponseData(response);
+        if (!isCurrentWithdrawAction(requestState)) return;
+        if (!updated || updated.order_id !== action.orderId) {
+          throw new Error('invalid withdraw response');
+        }
+        setReloadTick((value) => value + 1);
+        await refreshDetailAfterAction(action.orderId, action.generation);
+        if (!isCurrentWithdrawAction(requestState)) return;
+        invalidateWithdrawAction();
+        return;
+      }
+      const failureData = await readResponseData(response);
+      if (!isCurrentWithdrawAction(requestState)) return;
+
+      if (response.status === 409) {
+        const failureReason = outboundFailureReason(failureData);
+        const message = withdrawConflictMessage(failureReason, t);
+        if (failureReason === 'WITHDRAWAL_LOCATION_REQUIRED') {
+          const nextTargetErrors = {};
+          for (const objectId of failureObjectIds(failureData)) {
+            nextTargetErrors[objectId] = t(
+              'shipyardPrewarehouse.outbound.withdraw.errors.targetRequired',
+            );
+          }
+          patchWithdrawAction(requestState, {
+            busy: true,
+            error: message,
+            targetErrors: nextTargetErrors,
+          });
+          await refreshDetailAfterAction(action.orderId, action.generation);
+          if (!isCurrentWithdrawAction(requestState)) return;
+          patchWithdrawAction(requestState, {
+            busy: false,
+            error: message,
+            targetErrors: nextTargetErrors,
+          });
+          return;
+        }
+        if (failureReason === 'IDEMPOTENCY_KEY_REUSED') {
+          patchWithdrawAction(requestState, {
+            busy: false,
+            error: message,
+            requestKey: '',
+            submittedFingerprint: '',
+          });
+          return;
+        }
+        patchWithdrawAction(requestState, { busy: true, error: message });
+        setReloadTick((value) => value + 1);
+        await refreshDetailAfterAction(action.orderId, action.generation);
+        if (!isCurrentWithdrawAction(requestState)) return;
+        patchWithdrawAction(requestState, { busy: false, error: message });
+        return;
+      }
+
+      if (response.status === 422) {
+        const field = fieldFromFailure(failureData);
+        const message = withdrawFieldMessage(field, t);
+        const nextTargetErrors = { ...requestState.targetErrors };
+        const targetField = /^targets\[(\d+)\]\.to_location$/.exec(String(field || ''));
+        if (targetField) {
+          const objectId = requestState.lastTargetObjectIds[Number(targetField[1])];
+          if (objectId) nextTargetErrors[objectId] = message;
+        }
+        patchWithdrawAction(requestState, {
+          busy: false,
+          error: message,
+          targetErrors: nextTargetErrors,
+        });
+        return;
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        setWithdrawAccessDenied(true);
+        patchWithdrawAction(requestState, {
+          busy: false,
+          error: t(response.status === 401
+            ? 'shipyardPrewarehouse.outbound.withdraw.errors.unauthorized'
+            : 'shipyardPrewarehouse.outbound.withdraw.errors.forbidden'),
+        });
+        return;
+      }
+
+      if (response.status === 404) {
+        const message = t('shipyardPrewarehouse.outbound.withdraw.errors.notFound');
+        patchWithdrawAction(requestState, { busy: true, error: message });
+        setReloadTick((value) => value + 1);
+        await refreshDetailAfterAction(action.orderId, action.generation);
+        if (!isCurrentWithdrawAction(requestState)) return;
+        patchWithdrawAction(requestState, {
+          busy: false,
+          error: message,
+          terminal: true,
+        });
+        return;
+      }
+
+      const message = t('shipyardPrewarehouse.outbound.withdraw.errors.failed');
+      patchWithdrawAction(requestState, { busy: true, error: message });
+      setReloadTick((value) => value + 1);
+      await refreshDetailAfterAction(action.orderId, action.generation);
+      if (!isCurrentWithdrawAction(requestState)) return;
+      patchWithdrawAction(requestState, { busy: false, error: message });
+    } catch {
+      if (!isCurrentWithdrawAction(requestState)) return;
+      setReloadTick((value) => value + 1);
+      await refreshDetailAfterAction(action.orderId, action.generation);
+      if (!isCurrentWithdrawAction(requestState)) return;
+      patchWithdrawAction(requestState, {
+        busy: false,
+        error: t('shipyardPrewarehouse.outbound.withdraw.errors.networkUnknown'),
+      });
+    } finally {
+      withdrawActionBusyRef.current = false;
+    }
+  }
+
   async function submitLoadingAction(event) {
     event.preventDefault();
     if (!loadingAction || loadingActionBusyRef.current) return;
     const action = loadingAction;
     if (!isCurrentLoadingAction(action) || action.kind !== 'load') return;
     const initialDetail = detailState?.data;
-    if (!canWrite || !isLoadableOutbound(initialDetail)) return;
+    if (
+      !canWrite
+      || withdrawAccessDenied
+      || initialDetail?.withdrawn
+      || !isLoadableOutbound(initialDetail)
+    ) {
+      return;
+    }
     const notes = String(action.value || '').trim();
     if (notes.length > 500) {
       patchLoadingAction(action, {
@@ -1908,7 +2442,14 @@ function OutboundContent({ warehouseId }) {
     if (!loadingAction || loadingActionBusyRef.current) return;
     const action = loadingAction;
     if (!isCurrentLoadingAction(action) || action.kind !== 'unload') return;
-    if (!canWrite || logisticsStatusOf(detailState?.data) !== 'LOADED') return;
+    if (
+      !canWrite
+      || withdrawAccessDenied
+      || detailState?.data?.withdrawn
+      || logisticsStatusOf(detailState?.data) !== 'LOADED'
+    ) {
+      return;
+    }
     const reason = String(action.value || '').trim();
     if (!reason) {
       patchLoadingAction(action, {
@@ -1975,11 +2516,13 @@ function OutboundContent({ warehouseId }) {
     const def = LOGISTICS_ACTION_DEFS[kind];
     if (
       !canWrite
+      || withdrawAccessDenied
       || !def
       || logisticsActionBusyRef.current
       || loadingActionBusyRef.current
       || !detailState?.data
       || detailState.loading
+      || detailState.data.withdrawn
       || logisticsStatusOf(detailState.data) !== def.expectedStatus
     ) {
       return;
@@ -2018,7 +2561,14 @@ function OutboundContent({ warehouseId }) {
     const def = LOGISTICS_ACTION_DEFS[action.kind];
     if (!def || !isCurrentLogisticsAction(action)) return;
     const currentDetail = detailState?.data;
-    if (!canWrite || logisticsStatusOf(currentDetail) !== def.expectedStatus) return;
+    if (
+      !canWrite
+      || withdrawAccessDenied
+      || currentDetail?.withdrawn
+      || logisticsStatusOf(currentDetail) !== def.expectedStatus
+    ) {
+      return;
+    }
 
     let payload;
     if (def.mode === 'create') {
@@ -2385,7 +2935,19 @@ function OutboundContent({ warehouseId }) {
     {
       key: 'status',
       label: t('shipyardPrewarehouse.outbound.list.columns.status'),
-      render: (row) => <StatusBadge status={row.status} t={t} />,
+      render: (row) => (
+        <span className="prewarehouse-outbound-status-cell">
+          <StatusBadge status={row.status} t={t} />
+          {row.withdrawn && (
+            <span
+              className="prewarehouse-outbound-withdrawn-badge"
+              data-testid="prewarehouse-outbound-withdrawn-list-badge"
+            >
+              {t('shipyardPrewarehouse.outbound.withdraw.listBadge')}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: 'loading_status',
@@ -2483,6 +3045,23 @@ function OutboundContent({ warehouseId }) {
   );
   const dispatchDownloadIsFailure = (
     dispatchDownloadState.kind === 'error' || dispatchDownloadState.kind === 'conflict'
+  );
+  const withdrawDetail = (
+    withdrawAction
+    && visibleDetail?.data
+    && visibleDetail.orderId === withdrawAction.orderId
+  ) ? visibleDetail.data : null;
+  const withdrawGroups = withdrawDetail
+    ? withdrawObjectGroups(withdrawDetail.allocations)
+    : [];
+  const withdrawActionStillAvailable = Boolean(
+    withdrawAction
+    && withdrawDetail
+    && !withdrawAction.terminal
+    && !withdrawAccessDenied
+    && canWrite
+    && canWithdrawOutbound(withdrawDetail)
+    && withdrawGroups.length > 0,
   );
 
   return (
@@ -2693,7 +3272,7 @@ function OutboundContent({ warehouseId }) {
               <OutboundDetailContent
                 detail={visibleDetail.data}
                 candidateState={candidateState}
-                canWrite={canWrite}
+                canWrite={canWrite && !withdrawAccessDenied}
                 onDownloadDispatchNote={downloadDispatchNote}
                 dispatchDownloadBusy={dispatchDownloadState.busy}
                 onShowCandidates={(lineId) => {
@@ -2702,10 +3281,239 @@ function OutboundContent({ warehouseId }) {
                 onOpenLoad={() => openLoadingAction('load')}
                 onOpenUnload={() => openLoadingAction('unload')}
                 onOpenLogistics={openLogisticsAction}
+                onOpenWithdraw={openWithdrawAction}
                 t={t}
               />
             )}
           </div>
+        </Modal>
+      )}
+
+      {withdrawAction && withdrawDetail && (
+        <Modal
+          title={t('shipyardPrewarehouse.outbound.withdraw.dialogTitle')}
+          onClose={closeWithdrawActionDialog}
+          disableClose={withdrawAction.busy}
+          size="wide"
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={closeWithdrawActionDialog}
+                disabled={withdrawAction.busy}
+              >
+                {t('common.cancel')}
+              </button>
+              {withdrawActionStillAvailable && (
+                <button
+                  type="submit"
+                  form="prewarehouse-outbound-withdraw-form"
+                  className="btn btn-primary"
+                  data-testid="prewarehouse-outbound-withdraw-submit"
+                  disabled={withdrawAction.busy}
+                >
+                  {withdrawAction.busy
+                    ? t('shipyardPrewarehouse.outbound.withdraw.submitting')
+                    : t('shipyardPrewarehouse.outbound.withdraw.submit')}
+                </button>
+              )}
+            </>
+          )}
+        >
+          <form
+            id="prewarehouse-outbound-withdraw-form"
+            className="prewarehouse-outbound-action-form"
+            onSubmit={submitWithdrawAction}
+          >
+            <p className="settings-note" data-testid="prewarehouse-outbound-withdraw-target">
+              {t('shipyardPrewarehouse.outbound.withdraw.orderLabel', {
+                orderId: withdrawAction.orderId,
+              })}
+              {' · '}
+              {t('shipyardPrewarehouse.outbound.withdraw.sourceLabel', {
+                source: textOrDash(withdrawDetail.source_document_no, t),
+              })}
+            </p>
+            <p
+              className="prewarehouse-outbound-action-note"
+              data-testid="prewarehouse-outbound-withdraw-note"
+            >
+              {t('shipyardPrewarehouse.outbound.withdraw.wholeOrderNote')}
+            </p>
+            {withdrawAction.error && (
+              <div
+                className="shipyard-notice shipyard-notice-error"
+                role="alert"
+                data-testid="prewarehouse-outbound-withdraw-error"
+              >
+                <span>{withdrawAction.error}</span>
+              </div>
+            )}
+            {withdrawAction.error
+              && !withdrawAction.busy
+              && !withdrawActionStillAvailable
+              && !withdrawAccessDenied && (
+              <p
+                className="settings-note"
+                role="status"
+                data-testid="prewarehouse-outbound-withdraw-stale"
+              >
+                {t('shipyardPrewarehouse.outbound.withdraw.stale')}
+              </p>
+            )}
+            <section data-testid="prewarehouse-outbound-withdraw-summary">
+              <h4>{t('shipyardPrewarehouse.outbound.withdraw.summaryTitle')}</h4>
+              <div className="prewarehouse-detail-grid">
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.detail.fields.orderId')}
+                  value={textOrDash(withdrawAction.orderId, t)}
+                  mono
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.detail.fields.sourceDocumentNo')}
+                  value={textOrDash(withdrawDetail.source_document_no, t)}
+                  mono
+                />
+                <DetailField
+                  label={t('shipyardPrewarehouse.outbound.detail.fields.originType')}
+                  value={originTypeText(withdrawDetail.origin_type, t)}
+                />
+              </div>
+              {withdrawGroups.map((group, index) => {
+                const first = group.allocations[0] || {};
+                const targetDraft = Object.hasOwn(withdrawAction.targets, group.object_id)
+                  ? withdrawAction.targets[group.object_id]
+                  : withdrawDefaultTarget(group);
+                const targetError = withdrawAction.targetErrors?.[group.object_id];
+                const targetHint = group.source_locations.length === 1
+                  ? t('shipyardPrewarehouse.outbound.withdraw.targetPrefillHint')
+                  : t('shipyardPrewarehouse.outbound.withdraw.targetRequiredHint');
+                const inputId = `prewarehouse-outbound-withdraw-target-${index}`;
+                return (
+                  <article
+                    key={group.object_id}
+                    className="prewarehouse-outbound-withdraw-object"
+                    data-testid="prewarehouse-outbound-withdraw-object"
+                    data-object-id={group.object_id}
+                  >
+                    <div className="prewarehouse-outbound-confirmation-head">
+                      <strong>
+                        {t('shipyardPrewarehouse.outbound.withdraw.objectHeading', {
+                          index: index + 1,
+                        })}
+                      </strong>
+                    </div>
+                    <div className="prewarehouse-detail-grid">
+                      <DetailField
+                        label={t('shipyardPrewarehouse.outbound.withdraw.columns.objectType')}
+                        value={objectTypeText(first.object_type, t)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.outbound.withdraw.columns.object')}
+                        value={objectIdentityText(first, t)}
+                      />
+                      <DetailField
+                        label={t('shipyardPrewarehouse.outbound.withdraw.columns.sourceLocations')}
+                        value={locationsText(group.source_locations, t)}
+                      />
+                    </div>
+                    <div className="data-table-wrapper">
+                      <table
+                        className="data-table prewarehouse-outbound-allocation-table"
+                        data-testid="prewarehouse-outbound-withdraw-specs"
+                      >
+                        <thead>
+                          <tr>
+                            <th>{t('shipyardPrewarehouse.outbound.withdraw.columns.materialSpec')}</th>
+                            <th>{t('shipyardPrewarehouse.outbound.withdraw.columns.quantity')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.allocations.map((allocationItem, allocationIndex) => (
+                            <tr
+                              key={allocationItem.allocation_id || `${group.object_id}:${allocationIndex}`}
+                            >
+                              <td>{materialSpecText(allocationItem.material_spec, t)}</td>
+                              <td className="mono prewarehouse-num">
+                                {formatQuantity(allocationItem.quantity)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor={inputId}>
+                        {t('shipyardPrewarehouse.outbound.withdraw.targetLocation')}
+                      </label>
+                      <input
+                        id={inputId}
+                        className="form-input"
+                        type="text"
+                        value={targetDraft}
+                        disabled={withdrawAction.busy || withdrawAccessDenied}
+                        aria-invalid={targetError ? 'true' : undefined}
+                        placeholder={t('shipyardPrewarehouse.outbound.withdraw.targetLocationPlaceholder')}
+                        onChange={(event) => updateWithdrawTarget(
+                          group.object_id,
+                          event.target.value,
+                        )}
+                      />
+                      <span
+                        className="settings-note"
+                        data-testid={`prewarehouse-outbound-withdraw-target-hint-${index}`}
+                      >
+                        {targetHint}
+                      </span>
+                      <span
+                        className="settings-note"
+                        data-testid={`prewarehouse-outbound-withdraw-target-count-${index}`}
+                      >
+                        {t('shipyardPrewarehouse.outbound.withdraw.charCount', {
+                          count: targetDraft.length,
+                          max: 255,
+                        })}
+                      </span>
+                      {targetError && (
+                        <span
+                          className="settings-note prewarehouse-outbound-withdraw-object-error"
+                          role="alert"
+                          data-testid={`prewarehouse-outbound-withdraw-target-error-${group.object_id}`}
+                        >
+                          {targetError}
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+            <div className="form-group">
+              <label htmlFor="prewarehouse-outbound-withdraw-reason">
+                {t('shipyardPrewarehouse.outbound.withdraw.reasonLabel')}
+              </label>
+              <textarea
+                id="prewarehouse-outbound-withdraw-reason"
+                className="form-input"
+                rows={3}
+                value={withdrawAction.reason}
+                disabled={withdrawAction.busy || withdrawAccessDenied}
+                aria-invalid={withdrawAction.error ? 'true' : undefined}
+                placeholder={t('shipyardPrewarehouse.outbound.withdraw.reasonPlaceholder')}
+                onChange={(event) => updateWithdrawReason(event.target.value)}
+              />
+              <span
+                className="settings-note"
+                data-testid="prewarehouse-outbound-withdraw-reason-count"
+              >
+                {t('shipyardPrewarehouse.outbound.withdraw.charCount', {
+                  count: withdrawAction.reason.length,
+                  max: 500,
+                })}
+              </span>
+            </div>
+          </form>
         </Modal>
       )}
 

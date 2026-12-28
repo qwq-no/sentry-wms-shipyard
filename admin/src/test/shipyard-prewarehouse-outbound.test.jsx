@@ -438,6 +438,245 @@ const SIGNED_DETAIL = detailWithLoading({
   signoff_history: [LIVE_SIGNOFF],
 });
 
+const WITHDRAW_OBJ_PALLET = 'pallet:1:11111111111111111111111111111111';
+const WITHDRAW_OBJ_DRAWING = 'drawing:1:22222222222222222222222222222222';
+const WITHDRAW_OBJ_MANUAL = 'manual:1:33333333333333333333333333333333';
+const WITHDRAW_OBJ_EXTRA = 'pallet:1:44444444444444444444444444444444';
+const WITHDRAW_NEED_ID = 'd7111111-1111-4111-8111-111111111111';
+const WITHDRAW_WITHDRAWAL_ID = 'd7222222-2222-4222-8222-222222222222';
+const WITHDRAW_ALLOC_A1 = allocation('a7111111-1111-4111-8111-111111111111', {
+  object_id: WITHDRAW_OBJ_PALLET,
+  ship_no: 'H-W1',
+  pallet_no: 'P-W1',
+  material_spec: '规格甲',
+  quantity: '2.0000',
+  source_locations: ['LOC-A-01'],
+});
+const WITHDRAW_ALLOC_A2 = allocation('a7222222-2222-4222-8222-222222222222', {
+  object_id: WITHDRAW_OBJ_PALLET,
+  ship_no: 'H-W1',
+  pallet_no: 'P-W1',
+  material_spec: '规格乙',
+  quantity: '1.5000',
+  source_locations: ['LOC-A-01'],
+});
+const WITHDRAW_ALLOC_B = allocation('b7111111-1111-4111-8111-111111111111', {
+  object_id: WITHDRAW_OBJ_DRAWING,
+  object_type: 'DRAWING',
+  ship_no: 'H-W1',
+  pallet_no: null,
+  drawing_no: 'D-W1',
+  material_spec: '规格丙',
+  quantity: '3.0000',
+  source_locations: ['LOC-B-01', 'LOC-B-02'],
+});
+const WITHDRAW_ALLOC_C = allocation('c7111111-1111-4111-8111-111111111111', {
+  object_id: WITHDRAW_OBJ_MANUAL,
+  object_type: 'MANUAL',
+  ship_no: 'H-W1',
+  pallet_no: null,
+  item_name: '手工物资',
+  material_spec: null,
+  quantity: '0.2500',
+  source_locations: null,
+});
+const WITHDRAW_ALLOC_EXTRA = allocation('d7112222-2222-4222-8222-222222222222', {
+  object_id: WITHDRAW_OBJ_EXTRA,
+  ship_no: 'H-W2',
+  pallet_no: 'P-W2',
+  material_spec: '规格丁',
+  quantity: '4.0000',
+  source_locations: ['LOC-D-01', 'LOC-D-02'],
+});
+const WITHDRAW_DETAIL = {
+  ...PARTIAL_DETAIL,
+  allocations: [
+    WITHDRAW_ALLOC_A1,
+    WITHDRAW_ALLOC_A2,
+    WITHDRAW_ALLOC_B,
+    WITHDRAW_ALLOC_C,
+  ],
+  daily_needs: [{
+    id: WITHDRAW_NEED_ID,
+    ship_no: 'H-W1',
+    pallet_no: 'P-W1',
+    application_status: 'APPROVED',
+  }],
+  daily_need_count: 1,
+  withdrawn: false,
+  withdrawn_at: null,
+  withdrawn_by: null,
+  withdraw_reason: null,
+  withdrawal: null,
+};
+const WITHDRAW_DETAIL_WITH_EXTRA = {
+  ...WITHDRAW_DETAIL,
+  allocations: [...WITHDRAW_DETAIL.allocations, WITHDRAW_ALLOC_EXTRA],
+};
+const WITHDRAW_SIGNED_DETAIL = {
+  ...WITHDRAW_DETAIL,
+  loading_status: 'LOADED',
+  loading: LIVE_LOADING,
+  loading_history: [LIVE_HISTORY_ENTRY],
+  logistics_status: 'SIGNED',
+  shipment_status: 'SHIPPED',
+  shipment: LIVE_SHIPMENT,
+  shipment_history: [LIVE_SHIPMENT],
+  handover_status: 'HANDED_OVER',
+  handover: LIVE_HANDOVER,
+  handover_history: [LIVE_HANDOVER],
+  signoff_status: 'SIGNED',
+  signoff: LIVE_SIGNOFF,
+  signoff_history: [LIVE_SIGNOFF],
+};
+const WITHDRAW_EMPTY_DETAIL = {
+  ...WITHDRAW_DETAIL,
+  status: 'PENDING',
+  allocations: [],
+  confirmations: [],
+  daily_needs: [],
+  daily_need_count: 0,
+};
+const WITHDRAW_BASE_ITEMS = [
+  {
+    item_id: 'e7111111-1111-4111-8111-111111111111',
+    allocation_id: WITHDRAW_ALLOC_A1.allocation_id,
+    object_id: WITHDRAW_OBJ_PALLET,
+    object_type: 'PALLET',
+    ship_no: 'H-W1',
+    pallet_no: 'P-W1',
+    drawing_no: null,
+    item_name: null,
+    delivery_note_no: null,
+    material_spec: '规格甲',
+    quantity: '2.0000',
+    source_locations: ['LOC-A-01'],
+    to_location: 'LOC-BACK-A',
+  },
+  {
+    item_id: 'e7222222-2222-4222-8222-222222222222',
+    allocation_id: WITHDRAW_ALLOC_A2.allocation_id,
+    object_id: WITHDRAW_OBJ_PALLET,
+    object_type: 'PALLET',
+    ship_no: 'H-W1',
+    pallet_no: 'P-W1',
+    drawing_no: null,
+    item_name: null,
+    delivery_note_no: null,
+    material_spec: '规格乙',
+    quantity: '1.5000',
+    source_locations: ['LOC-A-01'],
+    to_location: 'LOC-BACK-A',
+  },
+  {
+    item_id: 'e7333333-3333-4333-8333-333333333333',
+    allocation_id: WITHDRAW_ALLOC_B.allocation_id,
+    object_id: WITHDRAW_OBJ_DRAWING,
+    object_type: 'DRAWING',
+    ship_no: 'H-W1',
+    pallet_no: null,
+    drawing_no: 'D-W1',
+    item_name: null,
+    delivery_note_no: null,
+    material_spec: '规格丙',
+    quantity: '3.0000',
+    source_locations: ['LOC-B-01', 'LOC-B-02'],
+    to_location: 'LOC-BACK-B',
+  },
+  {
+    item_id: 'e7444444-4444-4444-8444-444444444444',
+    allocation_id: WITHDRAW_ALLOC_C.allocation_id,
+    object_id: WITHDRAW_OBJ_MANUAL,
+    object_type: 'MANUAL',
+    ship_no: 'H-W1',
+    pallet_no: null,
+    drawing_no: null,
+    item_name: '手工物资',
+    delivery_note_no: null,
+    material_spec: null,
+    quantity: '0.2500',
+    source_locations: null,
+    to_location: 'LOC-BACK-C',
+  },
+];
+
+function withdrawalModel(overrides = {}) {
+  return {
+    withdrawal_id: WITHDRAW_WITHDRAWAL_ID,
+    client_request_id: 'withdraw-request-1',
+    withdrawn_by: 'manager1',
+    withdrawn_at: '2026-12-29T09:00:00',
+    reason: '签收前整单撤回',
+    released_daily_need_ids: [WITHDRAW_NEED_ID],
+    ...overrides,
+    items: overrides.items ?? WITHDRAW_BASE_ITEMS,
+  };
+}
+
+function withdrawalModelForPayload(payload) {
+  const targets = new Map((payload.targets || []).map((target) => (
+    [target.object_id, target.to_location]
+  )));
+  return withdrawalModel({
+    client_request_id: payload.client_request_id,
+    reason: payload.reason,
+    items: WITHDRAW_BASE_ITEMS.map((item) => ({
+      ...item,
+      to_location: targets.get(item.object_id) ?? item.to_location,
+    })),
+  });
+}
+
+function markWithdrawn(detail, withdrawal) {
+  return {
+    ...detail,
+    withdrawn: true,
+    withdrawn_at: withdrawal.withdrawn_at,
+    withdrawn_by: withdrawal.withdrawn_by,
+    withdraw_reason: withdrawal.reason,
+    withdrawal,
+  };
+}
+
+function withdrawnDetail(overrides = {}) {
+  const withdrawal = overrides.withdrawal ?? withdrawalModel();
+  const base = { ...WITHDRAW_DETAIL, ...overrides };
+  delete base.withdrawal;
+  return markWithdrawn(base, withdrawal);
+}
+
+function withdrawTargetInput(dialog, objectId) {
+  const row = dialog.querySelector(`[data-object-id="${objectId}"]`);
+  if (!row) throw new Error(`Missing withdraw object row: ${objectId}`);
+  return within(row).getByLabelText('目标库位（必填）');
+}
+
+async function openWithdrawDialog() {
+  const detailDialog = await openPartialDetail();
+  fireEvent.click(within(detailDialog).getByTestId('prewarehouse-outbound-withdraw-open'));
+  const withdrawDialog = await screen.findByRole('dialog', { name: '撤回入库' });
+  return { detailDialog, withdrawDialog };
+}
+
+function fillWithdrawTargets(dialog, values = {}) {
+  const merged = {
+    [WITHDRAW_OBJ_DRAWING]: 'LOC-B-BACK',
+    [WITHDRAW_OBJ_MANUAL]: 'LOC-C-BACK',
+    ...values,
+  };
+  for (const [objectId, value] of Object.entries(merged)) {
+    fireEvent.change(withdrawTargetInput(dialog, objectId), {
+      target: { value },
+    });
+  }
+}
+
+function fillWithdrawReason(dialog, value = '签收前整单撤回') {
+  fireEvent.change(within(dialog).getByLabelText('撤回原因（必填）'), {
+    target: { value },
+  });
+}
+
 const PALLET_CANDIDATE = {
   order_id: ORDER_PARTIAL_ID,
   line_id: LINE_PALLET,
@@ -716,6 +955,7 @@ function resetServer() {
     logisticsHandler: null,
     photoHandler: null,
     dispatchHandler: null,
+    withdrawHandler: null,
   };
   getCalls = [];
   postCalls = [];
@@ -744,6 +984,12 @@ function resetServer() {
       if (server.logisticsHandler) {
         return server.logisticsHandler(orderId, action, payload);
       }
+      throw new Error(`Unexpected api.post call: ${path}`);
+    }
+    const withdrawMatch = /\/outbound-orders\/([^/]+)\/withdraw$/.exec(pathname);
+    if (withdrawMatch) {
+      const orderId = decodeURIComponent(withdrawMatch[1]);
+      if (server.withdrawHandler) return server.withdrawHandler(orderId, payload);
       throw new Error(`Unexpected api.post call: ${path}`);
     }
     if (pathname === ORDERS_PATH && server.createHandler) {
@@ -1219,7 +1465,8 @@ test('F171 详情显示单头、四行原值/三量/状态、确认记录逐 all
 
   expect(within(dialog).getByRole('heading', { name: '出库原图（2）' })).toBeInTheDocument();
   const buttonTexts = within(dialog).getAllByRole('button').map((button) => button.textContent.trim());
-  expect(buttonTexts.some((text) => /编辑|删除|确认出库|撤回/.test(text))).toBe(false);
+  expect(buttonTexts.some((text) => /编辑|删除|确认出库/.test(text))).toBe(false);
+  expect(buttonTexts.filter((text) => text === '撤回入库')).toHaveLength(1);
   expect(buttonTexts.filter((text) => text === '查看候选')).toHaveLength(4);
   expect(api.post).not.toHaveBeenCalled();
   expect(api.postForm).not.toHaveBeenCalled();
@@ -4079,4 +4326,902 @@ test('F190 英文界面同步下载入口、只读提示、成功状态与错误
     .toContain('does not exist');
   expect(i18n.t('shipyardPrewarehouse.outbound.detail.dispatchNote.errors.network'))
     .toContain('Network error');
+});
+
+test('F213 撤回入口按写角色与可撤回状态门控；已撤回单只读且列表有标识', async () => {
+  for (const role of ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND']) {
+    cleanup();
+    resetServer();
+    authState.user = { role };
+    putOrderDetail(WITHDRAW_DETAIL);
+    const dialog = await openPartialDetail();
+    expect(within(dialog).getByTestId('prewarehouse-outbound-withdraw-open'))
+      .toHaveTextContent('撤回入库');
+  }
+  for (const role of ['VIEWER', 'RECEIVER', 'USER']) {
+    cleanup();
+    resetServer();
+    authState.user = { role };
+    putOrderDetail(WITHDRAW_DETAIL);
+    const dialog = await openPartialDetail();
+    expect(within(dialog).queryByTestId('prewarehouse-outbound-withdraw-open')).toBeNull();
+  }
+  authState.user = { role: 'SHIPYARD_MANAGER' };
+
+  cleanup();
+  resetServer();
+  putOrderDetail(COMPLETED_DETAIL);
+  const completed = await openCompletedDetail();
+  expect(within(completed).getByTestId('prewarehouse-outbound-withdraw-open'))
+    .toBeInTheDocument();
+
+  cleanup();
+  resetServer();
+  putOrderDetail(WITHDRAW_SIGNED_DETAIL);
+  const signed = await openPartialDetail();
+  expect(within(signed).queryByTestId('prewarehouse-outbound-withdraw-open')).toBeNull();
+
+  cleanup();
+  resetServer();
+  putOrderDetail(PENDING_DETAIL);
+  render(routerTree());
+  await waitForInitialList();
+  fireEvent.click(within(rowFor(ORDER_PENDING_ID)).getByRole('button', { name: '查看详情' }));
+  const pending = await screen.findByRole('dialog');
+  await within(pending).findByText('出库单概况');
+  expect(within(pending).queryByTestId('prewarehouse-outbound-withdraw-open')).toBeNull();
+
+  cleanup();
+  resetServer();
+  putOrderDetail(withdrawnDetail());
+  render(routerTree());
+  await waitForInitialList();
+  expect(within(rowFor(ORDER_PARTIAL_ID)).getByTestId(
+    'prewarehouse-outbound-withdrawn-list-badge',
+  )).toHaveTextContent('已撤回入库');
+  fireEvent.click(within(rowFor(ORDER_PARTIAL_ID)).getByRole('button', { name: '查看详情' }));
+  const withdrawn = await screen.findByRole('dialog');
+  await within(withdrawn).findByText('出库单概况');
+  expect(within(withdrawn).getByTestId('prewarehouse-outbound-withdrawal-history'))
+    .toBeInTheDocument();
+  expect(within(withdrawn).getByTestId('prewarehouse-outbound-detail-photos'))
+    .toBeInTheDocument();
+  for (const actionId of [
+    'withdraw-open',
+    'load-open',
+    'unload-open',
+    'shipment-create-open',
+    'shipment-void-open',
+    'handover-create-open',
+    'handover-void-open',
+    'signoff-create-open',
+    'signoff-void-open',
+  ]) {
+    expect(within(withdrawn).queryByTestId(`prewarehouse-outbound-${actionId}`)).toBeNull();
+  }
+  expect(postCalls).toHaveLength(0);
+});
+
+test('F213 撤回浮窗展示全对象多规格摘要、唯一快照预填、空或多快照留空并提示', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const { withdrawDialog } = await openWithdrawDialog();
+  expect(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-target'))
+    .toHaveTextContent(ORDER_PARTIAL_ID);
+  expect(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-target'))
+    .toHaveTextContent('SRC-PARTIAL');
+  const note = within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-note');
+  expect(note).toHaveTextContent('整单全部已出数量撤回');
+  expect(note).toHaveTextContent('不能选择部分、规格或托盘');
+
+  const rows = within(withdrawDialog).getAllByTestId('prewarehouse-outbound-withdraw-object');
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0]).getByText('库存对象 1')).toBeInTheDocument();
+  expect(rows[0]).toHaveTextContent('托盘');
+  expect(rows[0]).toHaveTextContent('P-W1');
+  expect(rows[0]).toHaveTextContent('LOC-A-01');
+  const palletSpecs = within(rows[0]).getByTestId('prewarehouse-outbound-withdraw-specs');
+  const palletSpecRows = within(palletSpecs).getAllByRole('row').slice(1);
+  expect(palletSpecRows).toHaveLength(2);
+  expect(palletSpecRows[0]).toHaveTextContent('规格甲');
+  expect(palletSpecRows[0]).toHaveTextContent('2');
+  expect(palletSpecRows[1]).toHaveTextContent('规格乙');
+  expect(palletSpecRows[1]).toHaveTextContent('1.5');
+
+  expect(rows[1]).toHaveTextContent('图号');
+  expect(rows[1]).toHaveTextContent('D-W1');
+  expect(rows[1]).toHaveTextContent('LOC-B-01 / LOC-B-02');
+  expect(within(rows[1]).getByTestId('prewarehouse-outbound-withdraw-specs'))
+    .toHaveTextContent('规格丙');
+  expect(within(rows[1]).getByTestId('prewarehouse-outbound-withdraw-specs'))
+    .toHaveTextContent('3');
+  expect(rows[2]).toHaveTextContent('物资');
+  expect(rows[2]).toHaveTextContent('手工物资');
+  expect(rows[2]).toHaveTextContent('未记录');
+
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET)).toHaveValue('LOC-A-01');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_MANUAL)).toHaveValue('');
+  expect(within(rows[0]).getByTestId('prewarehouse-outbound-withdraw-target-hint-0'))
+    .toHaveTextContent('已按唯一来源库位快照预填，可修改。');
+  expect(within(rows[1]).getByTestId('prewarehouse-outbound-withdraw-target-hint-1'))
+    .toHaveTextContent('来源库位为空或不唯一，需指定目标库位。');
+  expect(within(rows[2]).getByTestId('prewarehouse-outbound-withdraw-target-hint-2'))
+    .toHaveTextContent('来源库位为空或不唯一，需指定目标库位。');
+  expect(postCalls).toHaveLength(0);
+});
+
+test('F213 本地校验 reason/targets 的必填、裁剪、长度与 NUL，错误留在浮窗且不发 POST', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const { withdrawDialog } = await openWithdrawDialog();
+  const submit = within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit');
+  fillWithdrawReason(withdrawDialog, '  签收前整单撤回  ');
+
+  fireEvent.click(submit);
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  )).toHaveTextContent('请为每个对象指定目标库位'));
+  expect(within(withdrawDialog).getByTestId(
+    `prewarehouse-outbound-withdraw-target-error-${WITHDRAW_OBJ_DRAWING}`,
+  )).toHaveTextContent('请为每个对象指定目标库位');
+  expect(within(withdrawDialog).getByTestId(
+    `prewarehouse-outbound-withdraw-target-error-${WITHDRAW_OBJ_MANUAL}`,
+  )).toHaveTextContent('请为每个对象指定目标库位');
+  expect(postCalls).toHaveLength(0);
+
+  fillWithdrawTargets(withdrawDialog, { [WITHDRAW_OBJ_MANUAL]: 'L'.repeat(256) });
+  fireEvent.click(submit);
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  )).toHaveTextContent('目标库位最多 255 个字符'));
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET)).toHaveValue('LOC-A-01');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_MANUAL)).toHaveValue('L'.repeat(256));
+  expect(postCalls).toHaveLength(0);
+
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog, '   ');
+  fireEvent.click(submit);
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  )).toHaveTextContent('请填写撤回原因，不能为空或纯空白'));
+  expect(postCalls).toHaveLength(0);
+
+  fillWithdrawReason(withdrawDialog, '原'.repeat(501));
+  fireEvent.click(submit);
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  )).toHaveTextContent('撤回原因最多 500 个字符'));
+  expect(postCalls).toHaveLength(0);
+
+  fillWithdrawReason(withdrawDialog, '签收前\u0000撤回');
+  fireEvent.click(submit);
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  )).toHaveTextContent('撤回原因不能包含非法空字符'));
+  expect(postCalls).toHaveLength(0);
+
+  fillWithdrawReason(withdrawDialog, '  签收前整单撤回  ');
+  fillWithdrawTargets(withdrawDialog, { [WITHDRAW_OBJ_DRAWING]: 'LOC-B\u0000-BACK' });
+  fireEvent.click(submit);
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    `prewarehouse-outbound-withdraw-target-error-${WITHDRAW_OBJ_DRAWING}`,
+  )).toHaveTextContent('目标库位不能包含非法空字符'));
+  expect(postCalls).toHaveLength(0);
+});
+
+test('F213 201 整单撤回：多对象 targets 严格 body、双击一次 POST、重取详情列表并只读展示历史', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const gate = deferred();
+  const calls = [];
+  server.withdrawHandler = (orderId, payload) => {
+    calls.push({ orderId, payload });
+    return gate.promise.then(() => {
+      const withdrawal = withdrawalModelForPayload(payload);
+      const updated = markWithdrawn(WITHDRAW_DETAIL, withdrawal);
+      putOrderDetail(updated);
+      return okJson(updated, 201);
+    });
+  };
+  const { detailDialog, withdrawDialog } = await openWithdrawDialog();
+  fireEvent.change(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET), {
+    target: { value: ' LOC-A-BACK ' },
+  });
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog, '  签收前整单撤回  ');
+  const detailPath = `${ORDERS_PATH}/${ORDER_PARTIAL_ID}`;
+  const detailBefore = callsFor(detailPath).length;
+  const listBefore = listCalls().length;
+  const submit = within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit');
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(postCalls).toHaveLength(1);
+  expect(within(withdrawDialog).getByRole('button', { name: '取消', exact: true }))
+    .toBeDisabled();
+  expect(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'))
+    .toBeDisabled();
+
+  await act(async () => {
+    gate.resolve();
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(postCalls).toHaveLength(1);
+  expect(calls).toHaveLength(1);
+  const { orderId, payload } = calls[0];
+  expect(orderId).toBe(ORDER_PARTIAL_ID);
+  expect(postCalls[0].path).toBe(`${ORDERS_PATH}/${ORDER_PARTIAL_ID}/withdraw`);
+  expect(Object.keys(payload).sort()).toEqual(['client_request_id', 'reason', 'targets']);
+  expect(payload.client_request_id.trim().length).toBeGreaterThan(0);
+  expect(payload.client_request_id.length).toBeLessThanOrEqual(255);
+  expect(payload.reason).toBe('签收前整单撤回');
+  expect(Object.keys(payload).sort()).not.toContain('quantity');
+  expect(payload.targets).toEqual([
+    { object_id: WITHDRAW_OBJ_PALLET, to_location: 'LOC-A-BACK' },
+    { object_id: WITHDRAW_OBJ_DRAWING, to_location: 'LOC-B-BACK' },
+    { object_id: WITHDRAW_OBJ_MANUAL, to_location: 'LOC-C-BACK' },
+  ]);
+  for (const target of payload.targets) {
+    expect(Object.keys(target).sort()).toEqual(['object_id', 'to_location']);
+  }
+
+  await waitFor(() => expect(listCalls().length).toBe(listBefore + 1));
+  await waitFor(() => expect(callsFor(detailPath).length).toBe(detailBefore + 1));
+  const history = within(detailDialog).getByTestId(
+    'prewarehouse-outbound-withdrawal-history',
+  );
+  const summary = within(history).getByTestId('prewarehouse-outbound-withdrawal-summary');
+  expect(detailField(summary, '撤回时间')).toHaveTextContent('2026-12-29 09:00');
+  expect(detailField(summary, '操作人')).toHaveTextContent('manager1');
+  expect(detailField(summary, '撤回原因')).toHaveTextContent('签收前整单撤回');
+  const items = within(history).getAllByTestId('prewarehouse-outbound-withdrawal-item');
+  expect(items).toHaveLength(4);
+  expect(within(items[0]).getByText('撤回明细 1')).toBeInTheDocument();
+  expect(detailField(items[0], '对象类型')).toHaveTextContent('托盘');
+  expect(detailField(items[0], '对象标识')).toHaveTextContent('P-W1');
+  expect(detailField(items[0], '物资规格')).toHaveTextContent('规格甲');
+  expect(detailField(items[0], '撤回数量')).toHaveTextContent('2');
+  expect(detailField(items[0], '来源库位')).toHaveTextContent('LOC-A-01');
+  expect(detailField(items[0], '目标库位')).toHaveTextContent('LOC-A-BACK');
+  expect(detailField(items[0], '对象 ID')).toHaveTextContent(WITHDRAW_OBJ_PALLET);
+  expect(detailField(items[1], '物资规格')).toHaveTextContent('规格乙');
+  expect(detailField(items[1], '撤回数量')).toHaveTextContent('1.5');
+  expect(detailField(items[2], '来源库位')).toHaveTextContent('LOC-B-01 / LOC-B-02');
+  expect(detailField(items[2], '目标库位')).toHaveTextContent('LOC-B-BACK');
+  expect(detailField(items[3], '来源库位')).toHaveTextContent('未记录');
+  expect(detailField(items[3], '目标库位')).toHaveTextContent('LOC-C-BACK');
+  expect(within(history).getByText('释放的日需（1）')).toBeInTheDocument();
+  expect(within(history).getAllByTestId('prewarehouse-outbound-withdrawal-released-need'))
+    .toHaveLength(1);
+  expect(within(history).getByTestId('prewarehouse-outbound-withdrawal-released-need'))
+    .toHaveTextContent(WITHDRAW_NEED_ID);
+  expect(within(detailDialog).queryByTestId('prewarehouse-outbound-withdraw-open')).toBeNull();
+  for (const actionId of [
+    'load-open',
+    'unload-open',
+    'shipment-create-open',
+    'shipment-void-open',
+    'handover-create-open',
+    'handover-void-open',
+    'signoff-create-open',
+    'signoff-void-open',
+  ]) {
+    expect(within(detailDialog).queryByTestId(`prewarehouse-outbound-${actionId}`)).toBeNull();
+  }
+  expect(within(detailDialog).getByTestId('prewarehouse-outbound-detail-photos'))
+    .toBeInTheDocument();
+  expect(within(rowFor(ORDER_PARTIAL_ID)).getByTestId(
+    'prewarehouse-outbound-withdrawn-list-badge',
+  )).toHaveTextContent('已撤回入库');
+});
+
+test('F213 200 幂等重放按成功处理：关闭浮窗、重取 GET 详情与列表并显示历史', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  let attempts = 0;
+  server.withdrawHandler = (orderId, payload) => {
+    attempts += 1;
+    const withdrawal = withdrawalModelForPayload(payload);
+    const updated = markWithdrawn(WITHDRAW_DETAIL, withdrawal);
+    putOrderDetail(updated);
+    return okJson(updated, 200);
+  };
+  const { detailDialog, withdrawDialog } = await openWithdrawDialog();
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog);
+  const detailPath = `${ORDERS_PATH}/${ORDER_PARTIAL_ID}`;
+  const detailBefore = callsFor(detailPath).length;
+  const listBefore = listCalls().length;
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(attempts).toBe(1);
+  expect(postCalls).toHaveLength(1);
+  await waitFor(() => expect(callsFor(detailPath).length).toBe(detailBefore + 1));
+  await waitFor(() => expect(listCalls().length).toBe(listBefore + 1));
+  expect(within(detailDialog).getByTestId('prewarehouse-outbound-withdrawal-history'))
+    .toBeInTheDocument();
+  expect(within(detailDialog).queryByTestId('prewarehouse-outbound-withdraw-open')).toBeNull();
+});
+
+test('F213 409 WITHDRAWAL_LOCATION_REQUIRED：刷新详情并标记缺目标对象、保留输入、补填后用新 key 重试', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const payloads = [];
+  let attempts = 0;
+  server.withdrawHandler = (orderId, payload) => {
+    payloads.push(payload);
+    attempts += 1;
+    if (attempts === 1) {
+      return errorJson({
+        error: 'prewarehouse_outbound_conflict',
+        message: '服务端原文：缺少目标库位',
+        reason: 'WITHDRAWAL_LOCATION_REQUIRED',
+        object_ids: [WITHDRAW_OBJ_EXTRA],
+      }, 409);
+    }
+    const withdrawal = withdrawalModelForPayload(payload);
+    const updated = markWithdrawn(WITHDRAW_DETAIL_WITH_EXTRA, withdrawal);
+    putOrderDetail(updated);
+    return okJson(updated, 201);
+  };
+  const { withdrawDialog } = await openWithdrawDialog();
+  fireEvent.change(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET), {
+    target: { value: 'LOC-A-BACK' },
+  });
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog);
+  putOrderDetail(WITHDRAW_DETAIL_WITH_EXTRA);
+  const detailPath = `${ORDERS_PATH}/${ORDER_PARTIAL_ID}`;
+  const detailBefore = callsFor(detailPath).length;
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  const error = await within(withdrawDialog).findByTestId('prewarehouse-outbound-withdraw-error');
+  expect(error).toHaveTextContent('部分对象缺少唯一来源库位');
+  expect(error).not.toHaveTextContent('服务端原文');
+  expect(error).not.toHaveTextContent('WITHDRAWAL_LOCATION_REQUIRED');
+  await waitFor(() => expect(callsFor(detailPath).length).toBe(detailBefore + 1));
+  await waitFor(() => expect(
+    within(withdrawDialog).getAllByTestId('prewarehouse-outbound-withdraw-object'),
+  ).toHaveLength(4));
+  await waitFor(() => expect(within(withdrawDialog).getByTestId(
+    `prewarehouse-outbound-withdraw-target-error-${WITHDRAW_OBJ_EXTRA}`,
+  )).toHaveTextContent('请为每个对象指定目标库位'));
+  expect(within(withdrawDialog).getByTestId(
+    `prewarehouse-outbound-withdraw-target-error-${WITHDRAW_OBJ_EXTRA}`,
+  )).toBeInTheDocument();
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_EXTRA)).toHaveValue('');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_EXTRA))
+    .toHaveAttribute('aria-invalid', 'true');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET)).toHaveValue('LOC-A-BACK');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_MANUAL)).toHaveValue('LOC-C-BACK');
+  expect(within(withdrawDialog).getByLabelText('撤回原因（必填）'))
+    .toHaveValue('签收前整单撤回');
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(postCalls).toHaveLength(1);
+
+  fireEvent.change(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_EXTRA), {
+    target: { value: 'LOC-D-BACK' },
+  });
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(postCalls).toHaveLength(2);
+  expect(payloads).toHaveLength(2);
+  expect(payloads[0].targets).toHaveLength(3);
+  expect(payloads[1].targets).toHaveLength(4);
+  expect(payloads[1].targets).toContainEqual({
+    object_id: WITHDRAW_OBJ_EXTRA,
+    to_location: 'LOC-D-BACK',
+  });
+  expect(payloads[1].client_request_id).not.toBe(payloads[0].client_request_id);
+});
+
+test('F213 409 终态冲突本地文案并刷新详情/列表，不自动重发且隐藏撤回与写入口', async () => {
+  const cases = [
+    {
+      reason: 'SIGNED_IS_FINAL',
+      expected: '该出库单已签收封口，不能撤回入库；已刷新最新状态。',
+      refreshed: () => WITHDRAW_SIGNED_DETAIL,
+    },
+    {
+      reason: 'ALREADY_WITHDRAWN',
+      expected: '该出库单已撤回入库；已刷新最新状态。',
+      refreshed: () => withdrawnDetail(),
+    },
+    {
+      reason: 'NOTHING_TO_WITHDRAW',
+      expected: '该出库单没有可撤回的出库量；已刷新最新状态。',
+      refreshed: () => WITHDRAW_EMPTY_DETAIL,
+    },
+    {
+      reason: 'ORDER_WITHDRAWN',
+      expected: '该出库单已撤回入库，不能继续操作；已刷新最新状态。',
+      refreshed: () => withdrawnDetail(),
+    },
+  ];
+  for (const item of cases) {
+    cleanup();
+    resetServer();
+    putOrderDetail(WITHDRAW_DETAIL);
+    server.withdrawHandler = () => {
+      putOrderDetail(item.refreshed());
+      return errorJson({
+        error: 'prewarehouse_outbound_conflict',
+        message: '服务端原文不应显示',
+        reason: item.reason,
+      }, 409);
+    };
+    const { detailDialog, withdrawDialog } = await openWithdrawDialog();
+    fillWithdrawTargets(withdrawDialog);
+    fillWithdrawReason(withdrawDialog);
+    const detailPath = `${ORDERS_PATH}/${ORDER_PARTIAL_ID}`;
+    const detailBefore = callsFor(detailPath).length;
+    const listBefore = listCalls().length;
+    fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+    const error = await within(withdrawDialog).findByTestId(
+      'prewarehouse-outbound-withdraw-error',
+    );
+    await waitFor(() => expect(error).toHaveTextContent(item.expected));
+    expect(error).not.toHaveTextContent('服务端原文');
+    expect(error).not.toHaveTextContent(item.reason);
+    await waitFor(() => expect(callsFor(detailPath).length).toBe(detailBefore + 1));
+    await waitFor(() => expect(listCalls().length).toBe(listBefore + 1));
+    await waitFor(() => expect(
+      within(withdrawDialog).queryByTestId('prewarehouse-outbound-withdraw-submit'),
+    ).toBeNull());
+    await waitFor(() => expect(
+      within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-stale'),
+    ).toHaveTextContent('订单状态已更新'));
+    expect(within(detailDialog).queryByTestId('prewarehouse-outbound-withdraw-open')).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(postCalls).toHaveLength(1);
+  }
+});
+
+test('F213 409 IDEMPOTENCY_KEY_REUSED 保留输入与浮窗，重新发起使用新 key', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const payloads = [];
+  server.withdrawHandler = (orderId, payload) => {
+    payloads.push(payload);
+    if (payloads.length === 1) {
+      return errorJson({
+        error: 'prewarehouse_outbound_conflict',
+        message: '服务端原文：请求冲突',
+        reason: 'IDEMPOTENCY_KEY_REUSED',
+      }, 409);
+    }
+    const withdrawal = withdrawalModelForPayload(payload);
+    const updated = markWithdrawn(WITHDRAW_DETAIL, withdrawal);
+    putOrderDetail(updated);
+    return okJson(updated, 201);
+  };
+  const { withdrawDialog } = await openWithdrawDialog();
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog, '  签收前整单撤回  ');
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  const error = await within(withdrawDialog).findByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  );
+  expect(error).toHaveTextContent('请求编号与已有撤回记录冲突');
+  expect(error).not.toHaveTextContent('服务端原文');
+  expect(error).not.toHaveTextContent('IDEMPOTENCY_KEY_REUSED');
+  expect(payloads).toHaveLength(1);
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_MANUAL)).toHaveValue('LOC-C-BACK');
+  expect(within(withdrawDialog).getByLabelText('撤回原因（必填）'))
+    .toHaveValue('  签收前整单撤回  ');
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(postCalls).toHaveLength(1);
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(postCalls).toHaveLength(2);
+  expect(payloads[1].client_request_id).not.toBe(payloads[0].client_request_id);
+  expect(payloads[1].reason).toBe('签收前整单撤回');
+  expect(payloads[1].targets).toEqual(payloads[0].targets);
+});
+
+test('F213 422 按 field 显示本地文案、未知字段通用文案，不回显服务端原文且保留输入', async () => {
+  const cases = [
+    {
+      field: 'reason',
+      expected: '撤回原因不合法，请重新填写。',
+    },
+    {
+      field: 'targets',
+      expected: '目标库位请求不合法，请核对后重试。',
+    },
+    {
+      field: 'targets[0].to_location',
+      expected: '目标库位不合法，请填写 1–255 个字符且不含空字符的库位。',
+      errorObject: WITHDRAW_OBJ_PALLET,
+    },
+    {
+      field: 'targets[1].to_location',
+      expected: '目标库位不合法，请填写 1–255 个字符且不含空字符的库位。',
+      errorObject: WITHDRAW_OBJ_DRAWING,
+    },
+    {
+      field: 'targets[1].object_id',
+      expected: '待撤回对象已变化，请关闭后重新发起撤回。',
+    },
+    {
+      field: 'client_request_id',
+      expected: '撤回请求标识不合法，请重新发起撤回。',
+    },
+    {
+      field: 'unknown_field',
+      expected: '撤回请求有误，请核对输入后重试。',
+    },
+  ];
+  for (const item of cases) {
+    cleanup();
+    resetServer();
+    putOrderDetail(WITHDRAW_DETAIL);
+    server.withdrawHandler = () => errorJson({
+      error: 'prewarehouse_outbound_invalid',
+      message: '服务端原文：字段不合法',
+      field: item.field,
+    }, 422);
+    const { withdrawDialog } = await openWithdrawDialog();
+    fillWithdrawTargets(withdrawDialog);
+    fillWithdrawReason(withdrawDialog, '  签收前整单撤回  ');
+    fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+    const error = await within(withdrawDialog).findByTestId(
+      'prewarehouse-outbound-withdraw-error',
+    );
+    await waitFor(() => expect(error).toHaveTextContent(item.expected));
+    expect(error).not.toHaveTextContent('服务端原文');
+    expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET)).toHaveValue('LOC-A-01');
+    expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+    expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_MANUAL)).toHaveValue('LOC-C-BACK');
+    expect(within(withdrawDialog).getByLabelText('撤回原因（必填）'))
+      .toHaveValue('  签收前整单撤回  ');
+    if (item.errorObject) {
+      expect(within(withdrawDialog).getByTestId(
+        `prewarehouse-outbound-withdraw-target-error-${item.errorObject}`,
+      )).toHaveTextContent(item.expected);
+    }
+    await waitFor(() => expect(
+      within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'),
+    ).toBeEnabled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(postCalls).toHaveLength(1);
+  }
+});
+
+test('F213 401/403 本地权限提示并禁用详情写入口，不自动重发', async () => {
+  const cases = [
+    [401, '登录状态已失效，当前账号无权撤回该出库单；撤回入口已禁用。'],
+    [403, '当前账号无权撤回该出库单；撤回入口已禁用。'],
+  ];
+  for (const [status, expected] of cases) {
+    cleanup();
+    resetServer();
+    putOrderDetail(WITHDRAW_DETAIL);
+    server.withdrawHandler = () => errorJson({
+      error: 'forbidden',
+      message: '服务端原文不应显示',
+    }, status);
+    const { detailDialog, withdrawDialog } = await openWithdrawDialog();
+    fillWithdrawTargets(withdrawDialog);
+    fillWithdrawReason(withdrawDialog);
+    fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+    const error = await within(withdrawDialog).findByTestId(
+      'prewarehouse-outbound-withdraw-error',
+    );
+    await waitFor(() => expect(error).toHaveTextContent(expected));
+    expect(error).not.toHaveTextContent('服务端原文');
+    await waitFor(() => expect(
+      within(withdrawDialog).queryByTestId('prewarehouse-outbound-withdraw-submit'),
+    ).toBeNull());
+    await waitFor(() => expect(
+      within(detailDialog).queryByTestId('prewarehouse-outbound-withdraw-open'),
+    ).toBeNull());
+    expect(within(detailDialog).queryByTestId('prewarehouse-outbound-load-open')).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(postCalls).toHaveLength(1);
+    expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toBeDisabled();
+  }
+});
+
+test('F213 404 提示并刷新列表，保留浮窗且不再可提交', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  server.withdrawHandler = () => {
+    delete server.details[ORDER_PARTIAL_ID];
+    server.orders = server.orders.filter((order) => order.order_id !== ORDER_PARTIAL_ID);
+    return errorJson({
+      error: 'prewarehouse_outbound_not_found',
+      message: '服务端原文：订单不存在',
+    }, 404);
+  };
+  const { withdrawDialog } = await openWithdrawDialog();
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog);
+  const detailPath = `${ORDERS_PATH}/${ORDER_PARTIAL_ID}`;
+  const detailBefore = callsFor(detailPath).length;
+  const listBefore = listCalls().length;
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  const error = await within(withdrawDialog).findByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  );
+  await waitFor(() => expect(error).toHaveTextContent(
+    '出库单不存在或已不可查看 → 已刷新列表，请检查后重试。',
+  ));
+  expect(error).not.toHaveTextContent('服务端原文');
+  await waitFor(() => expect(listCalls().length).toBe(listBefore + 1));
+  await waitFor(() => expect(callsFor(detailPath).length).toBe(detailBefore + 1));
+  await waitFor(() => expect(
+    within(withdrawDialog).queryByTestId('prewarehouse-outbound-withdraw-submit'),
+  ).toBeNull());
+  await waitFor(() => expect(
+    within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-stale'),
+  ).toBeInTheDocument());
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+  expect(within(withdrawDialog).getByLabelText('撤回原因（必填）'))
+    .toHaveValue('签收前整单撤回');
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F213 网络异常保留输入与同 key；重试同 payload 复用 key 后成功', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const payloads = [];
+  server.withdrawHandler = (orderId, payload) => {
+    payloads.push(payload);
+    if (payloads.length === 1) return Promise.reject(new Error('network down'));
+    const withdrawal = withdrawalModelForPayload(payload);
+    const updated = markWithdrawn(WITHDRAW_DETAIL, withdrawal);
+    putOrderDetail(updated);
+    return okJson(updated, 201);
+  };
+  const { withdrawDialog } = await openWithdrawDialog();
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog, '  签收前整单撤回  ');
+  const detailPath = `${ORDERS_PATH}/${ORDER_PARTIAL_ID}`;
+  const detailBefore = callsFor(detailPath).length;
+  const listBefore = listCalls().length;
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  const error = await within(withdrawDialog).findByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  );
+  await waitFor(() => expect(error).toHaveTextContent(
+    '网络异常，撤回结果未知 → 已重新获取详情与列表，请确认后重试。',
+  ));
+  expect(error).not.toHaveTextContent('network down');
+  await waitFor(() => expect(callsFor(detailPath).length).toBe(detailBefore + 1));
+  await waitFor(() => expect(listCalls().length).toBe(listBefore + 1));
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_PALLET)).toHaveValue('LOC-A-01');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_MANUAL)).toHaveValue('LOC-C-BACK');
+  expect(within(withdrawDialog).getByLabelText('撤回原因（必填）'))
+    .toHaveValue('  签收前整单撤回  ');
+  await waitFor(() => expect(
+    within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'),
+  ).toBeEnabled());
+  expect(payloads).toHaveLength(1);
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(postCalls).toHaveLength(2);
+  expect(payloads).toHaveLength(2);
+  expect(payloads[1].client_request_id).toBe(payloads[0].client_request_id);
+  expect(payloads[1].reason).toBe(payloads[0].reason);
+  expect(payloads[1].targets).toEqual(payloads[0].targets);
+});
+
+test('F213 500 保留输入；同 payload 重试沿用 key，修改原因后重新生成 key', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const payloads = [];
+  server.withdrawHandler = (orderId, payload) => {
+    payloads.push(payload);
+    if (payloads.length <= 2) {
+      return errorJson({
+        error: 'temporary_failure',
+        message: '服务端原文：内部错误',
+      }, 500);
+    }
+    const withdrawal = withdrawalModelForPayload(payload);
+    const updated = markWithdrawn(WITHDRAW_DETAIL, withdrawal);
+    putOrderDetail(updated);
+    return okJson(updated, 201);
+  };
+  const { withdrawDialog } = await openWithdrawDialog();
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog);
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  const error = await within(withdrawDialog).findByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  );
+  await waitFor(() => expect(error).toHaveTextContent('撤回入库失败，请稍后重试。'));
+  expect(error).not.toHaveTextContent('服务端原文');
+  expect(withdrawTargetInput(withdrawDialog, WITHDRAW_OBJ_DRAWING)).toHaveValue('LOC-B-BACK');
+  expect(within(withdrawDialog).getByLabelText('撤回原因（必填）'))
+    .toHaveValue('签收前整单撤回');
+  await waitFor(() => expect(
+    within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'),
+  ).toBeEnabled());
+  expect(payloads).toHaveLength(1);
+
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(payloads).toHaveLength(2));
+  await waitFor(() => expect(
+    within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-error'),
+  ).toHaveTextContent('撤回入库失败，请稍后重试。'));
+  await waitFor(() => expect(
+    within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'),
+  ).toBeEnabled());
+  expect(payloads[1].client_request_id).toBe(payloads[0].client_request_id);
+  expect(payloads[1].reason).toBe(payloads[0].reason);
+  expect(payloads[1].targets).toEqual(payloads[0].targets);
+
+  fillWithdrawReason(withdrawDialog, '签收前整单撤回（修改）');
+  fireEvent.click(within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(payloads).toHaveLength(3);
+  expect(payloads[2].client_request_id).not.toBe(payloads[0].client_request_id);
+  expect(payloads[2].reason).toBe('签收前整单撤回（修改）');
+  expect(payloads[2].targets).toEqual(payloads[0].targets);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(postCalls).toHaveLength(3);
+});
+
+test('F213 取消不发请求；切单后迟到撤回响应不污染新详情、不弹浮窗、不额外刷新', async () => {
+  putOrderDetail(WITHDRAW_DETAIL);
+  const gate = deferred();
+  let attempts = 0;
+  server.withdrawHandler = () => {
+    attempts += 1;
+    return gate.promise.then(() => {
+      const updated = withdrawnDetail();
+      putOrderDetail(updated);
+      return okJson(updated, 201);
+    });
+  };
+  const { detailDialog, withdrawDialog } = await openWithdrawDialog();
+  fillWithdrawTargets(withdrawDialog);
+  fillWithdrawReason(withdrawDialog);
+  fireEvent.click(within(withdrawDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  expect(postCalls).toHaveLength(0);
+  expect(attempts).toBe(0);
+  expect(within(detailDialog).getByTestId('prewarehouse-outbound-withdraw-open'))
+    .toBeInTheDocument();
+
+  fireEvent.click(within(detailDialog).getByTestId('prewarehouse-outbound-withdraw-open'));
+  const reopened = await screen.findByRole('dialog', { name: '撤回入库' });
+  expect(withdrawTargetInput(reopened, WITHDRAW_OBJ_DRAWING)).toHaveValue('');
+  expect(within(reopened).getByLabelText('撤回原因（必填）')).toHaveValue('');
+  fillWithdrawTargets(reopened);
+  fillWithdrawReason(reopened);
+  fireEvent.click(within(reopened).getByTestId('prewarehouse-outbound-withdraw-submit'));
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+  expect(attempts).toBe(1);
+
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  await waitFor(() => expect(
+    screen.queryByRole('dialog', { name: '撤回入库' }),
+  ).toBeNull());
+  const currentDialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(detailField(
+    within(currentDialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库单号',
+  )).toHaveTextContent(ORDER_COMPLETED_ID));
+  const listBefore = listCalls().length;
+  await act(async () => {
+    gate.resolve();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(listCalls().length).toBe(listBefore);
+  expect(screen.queryByRole('dialog', { name: '撤回入库' })).toBeNull();
+  expect(within(currentDialog).queryByTestId('prewarehouse-outbound-withdrawal-history'))
+    .toBeNull();
+  expect(within(currentDialog).getByText('出库单概况')).toBeInTheDocument();
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F213 英文界面同步撤回入口、浮窗摘要、错误与只读历史文案', async () => {
+  await i18n.changeLanguage('en');
+  putOrderDetail(WITHDRAW_DETAIL);
+  render(routerTree());
+  await screen.findByText('SRC-PARTIAL');
+  fireEvent.click(within(rowFor(ORDER_PARTIAL_ID)).getByRole('button', { name: 'View details' }));
+  const detailDialog = await screen.findByRole('dialog');
+  await within(detailDialog).findByText('Outbound order summary');
+  fireEvent.click(within(detailDialog).getByTestId('prewarehouse-outbound-withdraw-open'));
+  const withdrawDialog = await screen.findByRole('dialog', { name: 'Withdraw to stock' });
+  const note = within(withdrawDialog).getByTestId('prewarehouse-outbound-withdraw-note');
+  expect(note).toHaveTextContent('The entire confirmed outbound quantity is withdrawn');
+  expect(note).toHaveTextContent('you cannot choose partial quantities, specifications, or pallets');
+  expect(within(withdrawDialog).getAllByTestId('prewarehouse-outbound-withdraw-object'))
+    .toHaveLength(3);
+  const targetInputs = within(withdrawDialog).getAllByLabelText('Target location (required)');
+  expect(targetInputs).toHaveLength(3);
+  expect(targetInputs[0]).toHaveValue('LOC-A-01');
+  expect(targetInputs[1]).toHaveValue('');
+  expect(targetInputs[2]).toHaveValue('');
+  expect(within(withdrawDialog).getByText(
+    'Prefilled from the single source-location snapshot; you may change it.',
+  )).toBeInTheDocument();
+  expect(within(withdrawDialog).getAllByText(
+    'The source location is missing or not unique; enter a target location.',
+  )).toHaveLength(2);
+  fireEvent.change(targetInputs[1], { target: { value: 'LOC-B-BACK' } });
+  fireEvent.change(targetInputs[2], { target: { value: 'LOC-C-BACK' } });
+  fireEvent.change(within(withdrawDialog).getByLabelText('Withdrawal reason (required)'), {
+    target: { value: 'Before sign-off' },
+  });
+  server.withdrawHandler = () => {
+    putOrderDetail(WITHDRAW_SIGNED_DETAIL);
+    return errorJson({
+      error: 'prewarehouse_outbound_conflict',
+      message: 'server original should not appear',
+      reason: 'SIGNED_IS_FINAL',
+    }, 409);
+  };
+  fireEvent.click(within(withdrawDialog).getByRole('button', {
+    name: 'Confirm whole-order withdrawal',
+  }));
+  const error = await within(withdrawDialog).findByTestId(
+    'prewarehouse-outbound-withdraw-error',
+  );
+  await waitFor(() => expect(error).toHaveTextContent(
+    'This outbound order has been signed off and sealed. It cannot be withdrawn to stock; the latest state has been refreshed.',
+  ));
+  expect(error).not.toHaveTextContent('server original');
+  expect(error).not.toHaveTextContent('SIGNED_IS_FINAL');
+  await waitFor(() => expect(within(withdrawDialog).queryByRole('button', {
+    name: 'Confirm whole-order withdrawal',
+  })).toBeNull());
+
+  cleanup();
+  resetServer();
+  putOrderDetail(withdrawnDetail());
+  render(routerTree());
+  await screen.findByText('SRC-PARTIAL');
+  expect(within(rowFor(ORDER_PARTIAL_ID)).getByTestId(
+    'prewarehouse-outbound-withdrawn-list-badge',
+  )).toHaveTextContent('Withdrawn to stock');
+  fireEvent.click(within(rowFor(ORDER_PARTIAL_ID)).getByRole('button', { name: 'View details' }));
+  const withdrawnDialog = await screen.findByRole('dialog');
+  await within(withdrawnDialog).findByText('Outbound order summary');
+  const history = within(withdrawnDialog).getByTestId(
+    'prewarehouse-outbound-withdrawal-history',
+  );
+  expect(within(history).getByRole('heading', { name: 'Withdraw to stock' }))
+    .toBeInTheDocument();
+  const summary = within(history).getByTestId('prewarehouse-outbound-withdrawal-summary');
+  expect(detailField(summary, 'Withdrawn at')).toHaveTextContent('2026-12-29 09:00');
+  expect(detailField(summary, 'Operator')).toHaveTextContent('manager1');
+  expect(detailField(summary, 'Withdrawal reason')).toHaveTextContent('签收前整单撤回');
+  expect(within(history).getByText('Withdrawal details (4)')).toBeInTheDocument();
+  expect(within(history).getByText('Released daily needs (1)')).toBeInTheDocument();
+  expect(within(history).getAllByTestId('prewarehouse-outbound-withdrawal-item'))
+    .toHaveLength(4);
 });
