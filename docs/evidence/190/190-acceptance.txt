@@ -1,0 +1,22 @@
+F190 管理端发货单 Excel 下载入口 — 计划独立验收
+日期：2026-12-28
+结论：通过
+
+一、报告与提交
+- 已读 reports/190-F-admin-outbound-dispatch-download.md。
+- 代码提交 a77fa31（只改 admin/src/** 4文件）；证据提交 1def1b6；起点0931b51。
+
+二、计划独立复跑
+- 管理员端 Node20.19 `npm test -- --run`：53 files / 455 passed（34.62s），
+  基线444，净增11；F171/F183/F185等回归通过。
+- 改动JS/JSX ESLint：exit0；`npm run build`：exit0（仅既有chunk提示）。
+  index-s0a1AEsB.js 846480 B；index-CSOfahBQ.css 61733 B；与报告大小一致。
+- git diff --check a77fa31^..a77fa31：通过；工作树无本批遗留。
+
+三、独立静态核对
+- 仅COMPLETED显示下载入口；所有读权限角色可下载（不是写角色门控）；PENDING/PARTIAL仅提示；
+- 点击走鉴权 api.get Blob+Content-Disposition filename*解析+安全文件名+object URL revoke，
+  不带token URL，不写storage；处理中锁重，成功不丢失原详情/筛选。
+- 409刷新一次详情与列表后按服务端状态处理，不自动再下载/不循环；403/404/500/网络可读原因可重试；
+  切单/切仓/关闭/卸载后旧响应不下载不覆盖。
+- 下载行为不依赖或修改后端状态；未跑真实浏览器/下载；未宣称打印。

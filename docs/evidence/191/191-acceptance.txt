@@ -1,0 +1,23 @@
+M191 小程序计划外到货独立登记区 — 计划独立验收
+日期：2026-12-28
+结论：通过
+
+一、报告与提交
+- 已读 reports/191-M-prewarehouse-unexpected-registration.md。
+- 代码提交 36fd24d（只改 miniprogram/**，6文件）；证据提交 4612ffd；起点0931b51。
+
+二、计划独立复跑
+- miniprogram `node --test tests`：180 passed / 0 failed / 0 skipped，exit0。
+  基线161，净增19（18新专项+1旧结构补强）；原 M165/M166/M172/M187/首页回归全过。
+- 对改动JS逐文件 node --check、JSON解析：通过。
+- git diff --check 36fd24d^..36fd24d：通过。
+
+三、独立静态核对
+- `unexpected_receipts`、三型(PALLET/DRAWING/MANUAL)表单分独立区，不混正常targets/registrations/
+  计数；CLOSED仅独立历史无写入口；入口只在OPEN/有权限时可见。
+- 三型切换清不适用键；船号/对象键/实收数量/库位/规格边界沿用B186契约，照片可空按契约；
+  严格payload只含当前类型非空字段；本地校验失败/取消不发POST；防双击。
+- 201用返回详情更新独立区并保留正常草稿/计数；409 USE_NORMAL_REGISTRATION/已存在/CLOSED、
+  422照片诊断显示原因并只重取一次，不自动转正常登记/不循环；网络失败保留草稿手动重试。
+- 切仓/换会话/关闭/卸载迟到响应不覆盖；正常登记及清点闭环不回归。
+- 未跑真机/E2E/截图；仅有单测/静态/开发者工具编译报告。
