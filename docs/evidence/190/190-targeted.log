@@ -1,0 +1,30 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-outbound.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx (57 tests) 17115ms
+   ✓ F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新  343ms
+   ✓ F171 只有 ADMIN/SHIPYARD_MANAGER/OUTBOUND 可见新建；VIEWER 等只读且无确认 POST  710ms
+   ✓ F171 状态筛选回到第一页，分页每页 50，刷新保留状态与 offset  512ms
+   ✓ F171 新建浮窗本地校验空行/坏数/增减行，可选托盘和规格不先验  485ms
+   ✓ F171 新建成功只发约定 POST，关窗刷新并打开新单  321ms
+   ✓ F183 仅完成且未装车且有写权限可装车，已装有撤销；只读和未完成不显示写按钮  1232ms
+   ✓ F183 装车浮窗取消不提交、备注校验/裁剪、201 严格 body 并更新详情和列表  306ms
+   ✓ F183 撤销装车原因必填/≤500/取消不提交，成功后作废历史、可重新装车并刷新列表  331ms
+   ✓ F183 历史倒序区分当前与已作废；撤销后重装保留旧记录并追加新 live  308ms
+   ✓ F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态  468ms
+   ✓ F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车  1038ms
+   ✓ F185 确认发运：取消/备注校验裁剪、201严格body、成功后live与列表及原数量保持  307ms
+   ✓ F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live  539ms
+   ✓ F185 登记签收网络异常锁重并保留同 key 同 payload；GET 后手动原样重试 200 成功  350ms
+   ✓ F185 仅最后一步可撤销；签收作废校验/历史保留/重签追加新live  568ms
+   ✓ F190 仅 COMPLETED 显示下载入口，所有页面角色可用，PENDING/PARTIAL 仅提示且不请求  777ms
+   ✓ F190 403/404/500/网络失败仅显示本地可读原因并可手动重试，无原文且不自动重发  688ms
+
+ Test Files  1 passed (1)
+      Tests  57 passed (57)
+   Start at  13:13:00
+   Duration  20.46s (transform 662ms, setup 463ms, import 957ms, tests 17.11s, environment 1.67s)

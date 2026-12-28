@@ -1,0 +1,16 @@
+F190 代码提交
+a77fa314538fd34edc158ca40d9f572a7cef4614
+feat(admin): 新增出库单发货单 Excel 下载入口（F190）
+
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+M admin/src/test/shipyard-prewarehouse-outbound.test.jsx
+
+4 files changed, 865 insertions(+), 4 deletions(-)
+
+范围核对：任务书起点 0931b51，实际父提交 0931b51dbd9424a92c2ded1d0f0da12ded0004b6。
+本批只改 admin/src/** 的 4 个文件；未改 api/、迁移、小程序、旧票货、依赖、
+STATUS、台账、任务书或契约文件。并行 B189/M191 的在途改动未纳入本批提交。
+证据另提交于 docs/evidence/190/**；开发报告位于
+docs/协作/开发/reports/190-F-admin-outbound-dispatch-download.md（忽略文件）。

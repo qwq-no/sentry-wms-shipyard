@@ -1,0 +1,28 @@
+F190 静态复核
+
+- 基线核对：git diff --name-only 5c84483..0931b51 -- admin 输出为空；F188 验收到本批
+  任务书起点 0931b51 之间 admin 无变化，F188 的 53 files/444 passed 可作为本批基线。
+- 代码提交 a77fa314538fd34edc158ca40d9f572a7cef4614 的父提交是任务书起点
+  0931b51dbd9424a92c2ded1d0f0da12ded0004b6；代码提交仅含 4 个 admin/src 路径。
+  提交前 git diff --cached --name-only 只列出这 4 个路径，git diff --cached --check exit 0。
+- 改动统计：4 files changed, 865 insertions(+), 4 deletions(-)；其中页面 +265，
+  测试 +566/-2，中英文 i18n 各 +17/-1。未改 admin/package.json、lockfile 或依赖。
+- 本批 4 个 admin 文件冲突标记（^<<<<<<< / ^======= / ^>>>>>>>）扫描：0。
+- 新增接口只在页面出现一次：现有 api.get 调用
+  /shipyard/prewarehouse/outbound-orders/<encodeURIComponent(orderId)>/dispatch-note，
+  带 AbortSignal 与 cache: 'no-store'；不改 api.js，不拼接 token、不使用 window.open、
+  不新增浏览器打印或打印 CSS，不写 localStorage/sessionStorage。
+- Content-Disposition 优先解析 RFC5987 filename*（UTF-8 百分号解码），回退普通
+  filename；去除控制字符与路径分隔符，仅接受 .xlsx，缺失/非法回退 dispatch-note.xlsx。
+  Blob 仅经临时 object URL + a[download] 触发一次，finally 移除并 revoke；不保留 Blob/URL。
+- 下载门控只判断详情 status === 'COMPLETED'，不使用写角色门控；PENDING/PARTIAL 不渲染
+  按钮、仅提示确认完成后再下载，不发请求。成功仅更新页内提示，不刷新列表/详情。
+- 同页提示只含本地可读文案：409 为“当前不是已完成状态...已重新获取最新详情与列表”；
+  403/404/500/网络均为本地文案并可手动重试，不读取/显示服务端 message/reason 原文。
+- 409 只触发一次该单详情 GET 与列表刷新（保留筛选/offset）；详情刷新后按新状态显示或
+  隐藏按钮。即使服务端仍为 COMPLETED 也只重新启用下载，不自动重发第二次 GET。
+- 下载请求有同步 busy ref 防双击、单请求 AbortController、递增 seq 与详情 generation
+  核对；切单、关闭、切仓卸载、组件卸载都会 abort 并忽略迟到 response/Blob，且不写详情。
+- 中英文 title/button/hint/success/retry 及 forbidden/notFound/notCompleted/failed/network
+  文案同步。复用既有 Modal、按钮、shipyard-notice 和 prewarehouse 样式，未改 CSS。
+- 未做真实浏览器点验、真实 API/OCR 或写共享库 E2E；仅 jsdom 单测、ESLint、构建和静态复核。

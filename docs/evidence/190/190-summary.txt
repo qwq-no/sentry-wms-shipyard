@@ -1,0 +1,63 @@
+F190 管理端出库单发货单 Excel 下载入口
+任务书：docs/协作/计划/plans/190-F-admin-outbound-dispatch-download.md
+分支：wang / 单工作区 / Node v20.19.0
+任务书起点：0931b51dbd9424a92c2ded1d0f0da12ded0004b6
+实际父提交：0931b51dbd9424a92c2ded1d0f0da12ded0004b6
+代码提交：a77fa314538fd34edc158ca40d9f572a7cef4614
+  feat(admin): 新增出库单发货单 Excel 下载入口（F190）
+
+基线单测：53 files / 444 passed（190-baseline-test.log，复制自 F188 最终全量日志；
+  已核对 5c84483..0931b51 之间 admin 无变化）
+最终全测：53 files / 455 passed（190-unit.log；新增 11 个 F190 用例，无失败、无减少）
+出库专项：1 file / 57 passed（190-targeted.log；原 46 个 F171/F183/F185 用例 + 11 个 F190）
+改动 JS/JSX 定向 ESLint：exit 0，0 errors / 0 warnings（190-eslint.txt，仅本批 2 个文件）
+构建：npm run build exit 0（190-build.log，仅既有 Vite >500 kB chunk 提示）
+产物：index-s0a1AEsB.js 846480 B；index-CSOfahBQ.css 61733 B（190-artifacts.txt）
+相对 F188：JS +6604 B (+0.79%)；CSS 0 B (0.00%，未改)；无新增依赖
+静态复核：190-static-scan.txt；范围：190-scope.txt
+
+实现要点：
+- 出库单详情仅在 status === 'COMPLETED' 时显示“下载发货单 Excel”按钮，所有能进入该页
+  且已选仓的角色均可用（VIEWER 等只读角色不占写角色门控）。PENDING/PARTIAL 不渲染可点
+  下载，只显示“出库单确认完成后才可下载发货单 Excel。”；不请求。不提供逐行、批量、
+  浏览器打印、PDF/新格式或普通链接下载。
+- 点击走现有鉴权封装 api.get：GET
+  /shipyard/prewarehouse/outbound-orders/<encodeURIComponent(orderId)>/dispatch-note，
+  不改 api.js、不拼 token 到 URL、不打开新窗口。成功响应读取 Blob；只在成功且仍为当前
+  请求时创建临时 object URL、a[download]、触发下载，finally 移除并 revoke；不写
+  localStorage/sessionStorage，不将 Blob/object URL 持久化或放入页面状态。
+- 文件名优先解析 Content-Disposition 的 RFC5987 filename* 并 UTF-8 解码（支持中文），
+  否则使用普通 filename；清理控制字符/路径分隔符，只接受 .xlsx，缺失或非法回退
+  dispatch-note.xlsx。不把响应头文件名原样当路径使用。
+- 同步 busy ref + disabled + aria-busy 防止处理中的重复点击/重复 GET，每次手动点击只发
+  一次下载请求，无自动重发、无循环。成功后只在当前详情显示本地可读成功提示（含文件名），
+  不刷新列表/详情、不改筛选、offset、当前详情状态，不调用任何写 API。
+- 409 显示本地可读原因“该出库单当前不是已完成状态，无法下载发货单 → 已重新获取最新
+  详情与列表，请确认完成后再下载。”，保留筛选/offset 只刷新列表一次，并用同一鉴权 GET
+  重取该单详情一次，按最新 detail.status 显示/隐藏按钮或提示。若重取仍为 COMPLETED，
+  只重新启用下载不自动再次下载（可手动再点）；若不再是 COMPLETED，则隐藏按钮，不循环。
+- 403、404、其他非 2xx 与网络异常使用本地可读文案（不展示服务端 message/reason/
+  field 原文），不发写请求、不自动重试；提示内提供可键盘触达的“重试”按钮且主下载
+  按钮仍可手动再点。409 与其他失败分支分开处理。
+- 下载请求持有 AbortController，受递增请求 seq 与详情 generation 双重隔离；打开/切换
+  详情、关闭详情、切仓重挂载、组件卸载会 abort 并使旧请求失效。旧迟到 response、json
+  或 Blob 不触发 object URL/下载、不更新提示、不覆盖当前详情或列表。
+- 中英文新增 title/download/downloading/completedHint/incompleteHint/retry/success 及
+  forbidden/notFound/notCompleted/failed/network 文案，复用现有按钮、Modal、
+  shipyard-notice 与 prewarehouse 样式；本批未改 App.css（无打印 CSS）。
+- 原新建/导入/OCR/候选/在线确认记录/装车/发运/交接/签收/作废/导出逻辑未改；全量及
+  出库专项原用例通过，无回归。未改后端、迁移、小程序、旧票货、依赖、STATUS、台账、
+  任务书或契约；B189 接口仅按任务书冻结契约以 mock 验证，无功能偏差、无需后端配合。
+
+新增 11 个 F190 用例覆盖：
+COMPLETED 全角色显示下载且未点击不请求，PENDING/PARTIAL 不显示可点入口并提示；
+VIEWER 可下载，GET 路径/无 token/Blob/中文 filename*/object URL/revoke/无状态写入，
+不刷新列表与详情且筛选保留；普通 filename、路径净化、无文件名/非 xlsx 兜底；
+处理中双击锁重与完成后再次手动下载；换单、关闭、切仓、卸载四类迟到 Blob 隔离；
+403/404/500/网络失败只显示本地原因并可手动重试、无服务端原文、不自动重发；
+409 重取详情与列表后按 PARTIAL 状态隐藏按钮且不循环；409 后仍 COMPLETED 不自动重发、
+可手动再下载；英文界面入口、提示、成功与错误文案。
+
+边界：未推送、未部署、未重启 API、未应用迁移、未调用真实 API/OCR/外部接口、未跑
+写共享库 host E2E、未做真实浏览器点验/截图。验证为 jsdom 单测、定向 ESLint、生产构建
+与静态复核。工作树中并行 B189/M191 的其他目录改动不属于本批提交。
