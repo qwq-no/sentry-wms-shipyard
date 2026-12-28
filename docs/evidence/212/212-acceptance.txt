@@ -1,0 +1,14 @@
+B212 签收前整单撤回入库后端 — 计划验收（2026-12-28）
+结论：通过（代码 c93fb93，证据 cda3c7e；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 新专项 tests/shipyard/test_prewarehouse_outbound_withdraw.py：21 passed in 26.99s（exit 0）。
+- 阅读报告/diff/迁移/契约：提交范围仅 api、迁移133、docs/shipyard 4 份契约，无 admin/miniprogram/旧票货改动；开发报告船厂套件 543 passed（基线522），按负责人要求计划未重跑全量/船厂全套。
+- 迁移133：allocations 增 source_locations（可空）、撤回头/撤回明细表、append-only 触发器、同仓唯一/幂等键；迁移在 sentry 连续执行两次均 exit0；应用后 withdrawals=0、items=0，旧 allocations 3 行 source_locations 仍为 NULL（符合不回填、不猜测）。
+- 计划重启 sentry-api 加载 B212：/api/health 200 status ok、容器 healthy；匿名 POST withdraw 返回 401。
+- 真实冒烟（demo_shipyard_manager 登录，均未产生数据变更）：
+  - 已签收单 DEMO-OUT-DAILY-SIGNED → 409 prewarehouse_outbound_conflict / SIGNED_IS_FINAL。
+  - 已装车老单 DEMO-OUT-DAILY-LOADED（历史 allocation 无来源快照，未给 targets）→ 409 WITHDRAWAL_LOCATION_REQUIRED，带 pallet:3:43c8… 对象；日需关联仍在、withdrawals/items 仍为 0。
+- 代码抽查：withdraw 先取订单 FOR UPDATE；live SIGNED 在 body 校验前拒绝；同对象锁/幂等重放 200、已撤回/并发 409；整单全部 allocations 汇总，默认唯一快照、空/多值需显式 target；头/明细、审计、释放日需链接同事务 commit/rollback；已撤回单其他写 409 ORDER_WITHDRAWN；在库净已出=allocation−withdrawn、remaining/status 重算、库位取移库与撤回最新事件；原 receipt/实收与确认/物流/作废历史不改；日需释放为 UNLINKED 且旧单详情还原。
+
+边界与未做：计划未用真实数据执行一次成功撤回（保留演示数据；成功路径由专项覆盖）；未做前端/小程序 UI、部分数量/按托盘撤回、签收后撤回/红冲；迁移133已应用到 sentry 并重启 API。
