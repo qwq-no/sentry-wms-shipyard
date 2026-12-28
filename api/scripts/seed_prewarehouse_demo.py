@@ -394,9 +394,9 @@ def _need_specs() -> list[dict]:
         need(
             "draft",
             SHIP_B,
-            "DEMO-QD-P-F",
-            "演示分段S03-F",
-            "演示待安排托盘F",
+            "DEMO-QD-P-E",
+            "演示分段S03-E",
+            "演示待安排托盘E",
             "演示工单：待补安排",
             "演示申请人甲",
             "演示联系人甲",
