@@ -1,0 +1,18 @@
+F218 管理端入库导入记录列表、原件下载与 CSV 导出 — 计划验收（2026-12-28）
+结论：通过（代码 42d821f，证据 b43e14c；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：62 files / 670 passed，exit 0（基线 61/647，新增 1 文件/23 项）。
+- 改动 6 个 JS/JSX（新记录区组件、入库页、CSV helper、3 个测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-BDHbvv6K.js 1035285 B sha256 0B8018A7233A627E27F9B458A4EE51FEAD92F87A5547F1DC44E38C5A1671E33C、index-DSna0lzg.css 82111 B，与报告一致。
+- 已 docker cp 部署 8090；首页 200，index-BDHbvv6K.js 200/1035285 B；/api/health 200（API loaded B217）。
+
+核对：
+- 提交范围仅 admin/src 8 个文件（新 PrewarehouseInboundImportsSection 组件、ShipyardPrewarehouse 页、新测试、prewarehouseCsvExport helper、其单测、既有入库页测试、zh/en i18n）；无 api/miniprogram/迁移/契约/依赖变更。
+- 入库记录只读区位于托盘组列表下方、默认可见（未做折叠，与任务书“可折叠但默认可见”为偏差）：列文件名/工作表/文件大小/接收行数/托盘组数/物资条数/未录入托盘行数/货池数/货池行数/导入人/导入时间/操作（下载原件）；不展示 bytes/sha/header_row_no，无编辑/删除/重导入。
+- 列表 GET /shipyard/prewarehouse/imports?warehouse_id&limit=50&offset[&q]，独立状态/错误/请求，Enter/查询应用 trim 关键词并回第一页，空白不发 q，清除恢复；分页 total/页码；请求 AbortSignal/cache no-store；q/offset/重试变化取消旧请求；卸载/切仓 key 重建隔离迟到响应；空态/加载/本地失败文案+手动重试不自动重发。
+- 下载原件 GET /imports/<id>/file，blob 不渲染、文件名优先 Content-Disposition filename* 解码并清洗仅接受 xlsx、回退 import-<id>.xlsx；busyRef 单防双击；401/403/404/5xx/网络本地文案不重发；404 刷新列表；卸载/切仓 abort 迟到不下载。
+- CSV 导出复用 F216 helper/hook：只快照已应用 q、循环 limit=200 拉全非当前页、12 列与列表一致+末尾 import_id、ISO 时间/精确数量/公式防护/空结果仅表头、固定前缀文件名；列表/导出互不影响；错误本地文案不下载半截/不自动重发；取消/切仓/卸载隔离；读权限门控（VIEWER+inbound 可读/下载/导出）；无 bytes/sha。
+- 共享 helper 仅新增 404→notFound 类别与文案；既有托盘组列表/上传/F216 导出/在库/出库/移库/撤回/签收等回归通过。计划用真实 demo 账号验证了 B217 列表与原件下载（total=2、无 bytes/sha、5668 B 原件 SHA-256 与 DB 一致），F218 构建已部署 8090。
+
+边界：计划未在真实浏览器点击新记录区/下载/导出；管理端仍仅 mock/jsdom、ESLint、构建与部署，不宣称端到端通过；未做导入记录编辑/删除/重导入、其他页面导出、报表/主数据。

@@ -1,0 +1,11 @@
+B217 入库导入记录只读列表与原件下载后端 — 计划验收（2026-12-28）
+结论：通过（代码 59c9383，证据 5abc1b7；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 新专项 tests/shipyard/test_prewarehouse_inbound_imports_api.py：3 passed in 7.44s（exit 0）。开发报告船厂套件 552 passed（基线549+3）；按负责人要求计划未重跑后端全量/船厂全套。
+- 提交范围仅 api 路由/新服务/错误/新测试/新契约（5 文件），0 迁移、0 写操作、无 admin/miniprogram 改动。
+- 核对：GET /prewarehouse/imports 需登录+inbound页权（ADMIN放行）+仓访问，warehouse_id/limit(1..200)/offset 校验，q trim/空忽略/≤200 并对 source_file_name/source_sheet_name/imported_by 大小写不敏感子串（%/_字面）；SQL过滤分页前，total 过滤后，imported_at DESC/import_id DESC；响应仅14个元数据字段，不返回 source_file_bytes/sha/base64；只读不写审计。下载 GET /imports/<uuid>/file 同权限，未知/跨仓统一404，安全处理文件名，xlsx 附件 Content-Type，Cache-Control no-store；文件字节与上传一致，不修改记录。
+- 计划重启 sentry-api 加载 B217：/api/health 200 status ok、容器 healthy；匿名 GET /imports?warehouse_id=3 返回 401。
+- 真实冒烟（demo_shipyard_manager 登录）：GET imports?warehouse_id=3&limit=2 返回 total=2、items=2、14 个元数据字段，响应不含 source_file_bytes/source_file_sha256；q=zzz_no_match 返回 total=0；GET imports/<import_id>/file 返回 HTTP 200、Content-Type application/vnd.openxmlformats-officedocument.spreadsheetml.sheet，下载文件 5668 B、大小与 DB source_file_size 相同、SHA-256 与 DB source_file_sha256 完全一致（原始导入文件未改动）。
+
+边界：本批只读接口，无前端页面；计划未做真实浏览器点击/页面联调；B217 已加载到本地 API。
