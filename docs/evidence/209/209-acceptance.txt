@@ -1,0 +1,14 @@
+B209 签收后封口：禁止撤销 SIGNED — 计划验收（2026-12-28）
+结论：通过（代码 84a93ed，证据 746f582；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 改动相关专项 tests/shipyard/test_prewarehouse_outbound_logistics.py + test_prewarehouse_daily_needs_summary.py + test_prewarehouse_daily_need_outbound_link.py：30 passed in 28.73s（exit 0），与报告一致。
+- 阅读改动：仅 1 个服务文件 16 行 + 3 个测试文件 + 3 个契约/文档文件；无迁移、无前端、无小程序、无库存数量改动。
+- `_void_prewarehouse_outbound_logistics`：stage=SIGNED 先锁订单并查 live SIGNED，存在即抛 409 prewarehouse_outbound_conflict / SIGNED_IS_FINAL，且发生在 reason 校验与审计/UPDATE 之前；其他阶段仍先校验 reason，后续 live 阶段仍以 LATER_LOGISTICS_STAGE_EXISTS 阻止，原逻辑保留。
+- 测试覆盖：合法/缺失/非法 reason、未知字段、超长、NUL、重复/并发调用均 409 无副作用；签收前发运/交接作废与重签周期保留；历史已作废 SIGNED 用 SQL 夹具验证读模型仍回退 HANDED_OVER。
+- 未重跑后端全量（按负责人要求，此前基线 3540/59/11；开发报告船厂套件 522 passed）。
+- 计划重启 sentry-api 加载 B209：/api/health 200 status ok、容器 healthy；匿名 POST signoff/void 返回 401。
+- 真实服务冒烟：demo_shipyard_manager 登录后对 DEMO-QD 已签收单 572865e5-15ea-42d7-8616-569e13d13a10 调 signoff/void（合法 reason）返回 HTTP 409，reason=SIGNED_IS_FINAL；该单 SIGNED 确认行（logistics_id/voided_at/voided_by/void_reason）调用前后完全一致，未被修改。
+- 契约 docs/shipyard/prewarehouse-outbound-logistics.md 写明封口语义、409 响应与无副作用。
+
+边界：管理端 F185 与小程序 M187 仍保留签收后作废按钮（旧 UI 请求被服务端 409 拒绝），按钮/文案适配另批 F/M；未做撤回入库。

@@ -1,0 +1,17 @@
+F208 管理端库存对象移库入口、当前库位与移库历史 — 计划验收（2026-12-28）
+结论：通过（代码 33a1ebd，证据 38417f0；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：58 files / 570 passed，exit 0（起点 57 files/536，新增 F208 文件 34 项）。
+- 改动 5 个 JS/JSX 定向 ESLint：exit 0。
+- npm run build：exit 0；index-D4tTKPbg.js 969663 B sha256 17C6A1D24BAF073BABC20E2A768B48E096902D428FABCC50A11B23904D227E37；index-U0tPEkES.css 80478 B sha256 8FF0CA299E97A96BF0BD29351FFB2CF1753A9EF759AFE94C8DF19434F5A05E2F，均与报告一致。
+- 已 docker cp 部署到本地 8090；首页 200，index-D4tTKPbg.js 200/969663 B。
+
+核对：
+- 提交仅改 admin/src 8 个路径（在库页、新 StockMoveModal、新 shipyardStockMoves helper、CSS、i18n、新测试与既有在库测试微调），无 api/miniprogram/迁移/契约变更。
+- canReadInStock/ canMoveInStock：写入口仅 ADMIN/SHIPYARD_MANAGER/RECEIVER 且需 inbound 页权；VIEWER/OUTBOUND 只读；401/403 后禁用写入口。
+- 载荷本地 trim 校验：目标 1..255、备注≤500、拒 NUL，仅提交 to_location 与非空 note；请求路径用 encodeURIComponent，201 后重取列表/详情/库位汇总，不本地改数量。
+- 409 SAME_LOCATION 提示并刷新；NO_REMAINING_STOCK/404/422/500 保留输入可重试，不自动重放；移库历史只读、原始 receipt 库位与当前库位分开展示；切仓卸载守卫隔离旧请求。
+- 既有在库筛选/F144/F168/F205 等测试回归通过。
+
+边界：仅 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击、未对真实 API 发起移库写入（sentry 仍 0 条移库流水），不宣称端到端通过。
