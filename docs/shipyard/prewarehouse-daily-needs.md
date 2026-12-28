@@ -1,0 +1,314 @@
+# 前置仓日需表首期接口契约（B194）
+
+> 状态：B194 后端实现已提交，待计划验收。
+>
+> 范围：配送资源/配送员基础资料、日需记录与现场状态留痕、资源安排申请与审批。
+> 本批不做：出库单绑定/状态联动、完成时间自动带入、提货单来源区分、xlsx 导入下载、撤回/多行合并、前端页面。
+
+## 1. 通用约定
+
+- 前缀：`/api/shipyard/prewarehouse`，请求/响应均为 JSON。
+- 鉴权：全部端点先 `@require_auth`；全部端点还要求现有页面权限 `shipyard-outbound`（不新增 page key）。
+- 仓库范围：资源、配送员、日需均必须属于当前 `warehouse_id`；跨仓按无权限或不存在处理，跨仓引用返回 422，不会写入成功。
+- 读权限：有 `shipyard-outbound` 页面权限的已登录角色均可读（含 `VIEWER`）。
+- 普通写权限：`SHIPYARD_MANAGER`、`OUTBOUND`，以及现有 `ADMIN` 管理写能力。其余角色（含 `VIEWER`、`RECEIVER`）返回 `403 role_forbidden`。
+- 审批权限：仅 `SHIPYARD_MANAGER`。`ADMIN`、`OUTBOUND`、`VIEWER`、`RECEIVER` 均返回 `403 role_forbidden`，`required_roles:["SHIPYARD_MANAGER"]`。
+- 时间：`completed_at` 接受带显式时区偏移的 ISO-8601 日期时间（如 `2026-12-28T10:15:30+08:00` 或 `...Z`）或 `null`；不带时区、只有日期、非法日期均 422。响应中的数据库时间按服务器返回的 ISO 字符串。
+- 字符串：输入 trim；普通可空字符串空串 trim 后存 `null`；`ship_no`、`pallet_no`、资料 `name` 必填、trim 后不得为空。
+- 请求体必须是 JSON 对象；不接受未知字段，未知字段 422；类型错误、超长、必填缺失均为 422。
+- 事务：日需所有成功写入均在事务内锁日需行（`SELECT ... FOR UPDATE`）并递增 `version`，同时写历史与审计；任一步失败（含审计失败）整体回滚。基础资料写也走事务并写审计。
+- `submitted_by`/`created_by`/`decided_by` 保存登录用户名；`applicant_name` 只是申请填写的内容，不拿来充当操作人。
+
+### 错误形态
+
+| HTTP | `error` | 说明 |
+| --- | --- | --- |
+| 401 | 现有鉴权错误 | 匿名或无效令牌 |
+| 403 | `role_forbidden` | 角色不允许；审批时带 `required_roles` |
+| 403 | `Permission denied` | 缺少 `shipyard-outbound` 页面权限，带 `page_key` |
+| 403 | `Access denied for this warehouse` | 无该仓权限 |
+| 404 | `prewarehouse_daily_need_not_found` | 仓库/资料/日需不存在，或日需无权限仓不可读 |
+| 409 | `prewarehouse_daily_need_conflict` | 状态冲突，带 `reason`（见下表） |
+| 422 | `prewarehouse_daily_need_invalid` | 输入非法，带 `field`、`message` |
+| 405 | Flask 默认 | 不提供删除/撤回/历史改删方法 |
+
+状态冲突 `reason`：
+
+| `reason` | 触发 |
+| --- | --- |
+| `APPLICATION_LOCKED` | 对 `PENDING`/`APPROVED` 日需改内容或改资源安排 |
+| `NOT_EDITABLE` | 对非 `DRAFT`/`REJECTED` 日需提交 |
+| `ASSIGNMENTS_REQUIRED` | 没有安排就提交 |
+| `NOT_PENDING` | 对非 `PENDING` 申请同意/驳回，含重复或并发失败方 |
+
+## 2. 配送资源与配送员基础资料
+
+两套接口完全对称：
+
+- 配送资源：`/delivery-resources`，主键字段 `id`，数据库键 `resource_id`。
+- 配送员：`/delivery-workers`，主键字段 `id`，数据库键 `worker_id`。
+
+### 2.1 `GET /delivery-resources?warehouse_id=&include_inactive=`
+
+- `warehouse_id` 必填正整数。
+- 默认只返回启用项；`include_inactive=1`（也接受 `true`）返回全部，含停用。
+- 返回 `{"items":[...],"total":N}`，稳定排序 `created_at ASC, 主键 ASC`。
+- 每项：
+
+```json
+{
+  "id": "uuid",
+  "name": "叉车甲",
+  "remark": "备注",
+  "is_active": true,
+  "warehouse_id": 1,
+  "created_at": "2026-12-28T10:00:00+00:00",
+  "updated_at": "2026-12-28T10:00:00+00:00"
+}
+```
+
+配送员列表返回同样结构，项中 `id` 是配送员 UUID。
+
+### 2.2 `POST /delivery-resources` / `POST /delivery-workers`
+
+请求：
+
+```json
+{"warehouse_id": 1, "name": "叉车甲", "remark": "备注", "is_active": true}
+```
+
+- `warehouse_id`、`name` 必填；`name` trim 后 1..100；`remark` 可空，trim 后 ≤500；`is_active` 可选布尔，默认 `true`。
+- 同名不冲突，以 `id` 为准。
+- 成功 `201`，返回上述资料对象。
+
+### 2.3 `PATCH /delivery-resources/<uuid>` / `PATCH /delivery-workers/<uuid>`
+
+- 请求可含且仅含 `name`、`remark`、`is_active` 至少一项；不能改 `warehouse_id`。
+- 可 `is_active:false` 软停用，也可 `is_active:true` 重新启用；无物理删除接口。
+- 已停用/曾被引用的资料仍可用 `include_inactive=1` 读取；申请提交时保存的名称快照不受后续改名/停用影响。
+- 成功 `200`，返回更新后的对象。
+
+## 3. 日需记录
+
+### 3.1 日需字段
+
+内容字段（`POST`/`PATCH` 可按下列名称提交）：
+
+| 字段 | 类型/约束 | 说明 |
+| --- | --- | --- |
+| `ship_no` | 必填字符串，≤255 | 工程号/船号，原义保存（trim） |
+| `pallet_no` | 必填字符串，≤255 | 托盘号，原义保存（trim） |
+| `section_no` | 可空 ≤255 | 分段号 |
+| `pallet_name` | 可空 ≤255 | 托盘名称 |
+| `work_order_status` | 可空 ≤100 | 工作令/工序状态，未知值原样保留，不枚举 |
+| `applicant_name` | 可空 ≤100 | 申请人，仅内容，不是操作人 |
+| `department` | 可空 ≤255 | 部门 |
+| `delivery_address` | 可空 ≤500 | 送货地址 |
+| `contact_name` | 可空 ≤100 | 联系人 |
+| `contact_phone` | 可空 ≤100 | 联系电话 |
+| `demand_window_text` | 可空 ≤255 | 原时间窗文字，不解析、不重算 |
+| `arrival_status` | 可空 ≤100 | 到货/现场状态，不枚举，不自动推导 |
+| `confirmation_status` | 可空 ≤100 | 确认状态，不枚举，不自动推导 |
+| `confirmed_by` | 可空 ≤100 | 确认人手填，不等于登录操作人 |
+| `completed_at` | 可空、带时区 ISO-8601 或 `null` | 完成时间，不自动推导 |
+
+没有数量列；不接收 `quantity` 或业务未支持的字段。
+
+申请/操作字段只读：`id`、`version`、`application_status`、`attempt_no`、`submitted_by`、`submitted_at`、`decided_by`、`decided_at`、`decision_note`、`rejection_reason`、`created_by`、`updated_by`、`created_at`、`updated_at`。
+
+状态：`DRAFT`（创建默认）→`PENDING`→`APPROVED` 或 `REJECTED`；`REJECTED` 可修改后再提交为新尝试 `PENDING`。批准后不可改内容/选择/再提交；无撤回、删除。
+
+### 3.2 `POST /daily-needs`（201）
+
+请求 = `warehouse_id` + 上述 15 个内容字段；只有 `ship_no`、`pallet_no` 必填，其余缺省为 `null`。拒绝 `application_status`、审批字段、分配字段等。
+
+成功 `201`，返回详情（见 3.4）。新日需：
+
+- `application_status:"DRAFT"`、`version:1`、`attempt_no:0`
+- `assignments:[]`、`applications:[]`
+- `created_by = updated_by = 当前登录用户名`
+- `submitted_by/submitted_at/decided_by/decided_at/decision_note/rejection_reason` 均为 `null`
+- 追加 `CREATED` 历史（`from_status:null`，`to_status:"DRAFT"`）。
+
+### 3.3 `GET /daily-needs`
+
+查询参数：
+
+- `warehouse_id` 必填正整数，且必须有权访问该仓。
+- `application_status` 可选：`DRAFT`/`PENDING`/`APPROVED`/`REJECTED`；非法 422。
+- `ship_no`、`pallet_no` 可选精确匹配（trim 后）。
+- `q` 可选，≤200 字符；对以下文本字段做大小写不敏感的字面子串匹配（不用 SQL LIKE，不解释 `%`/`_`）：`ship_no,section_no,pallet_no,pallet_name,work_order_status,applicant_name,department,delivery_address,contact_name,contact_phone,demand_window_text,arrival_status,confirmation_status,confirmed_by,submitted_by,decided_by,decision_note,rejection_reason,created_by,updated_by`。不匹配 UUID、版本号、时间戳。
+- `limit` 默认 50，范围 1..200；`offset` 默认 0，≥0；非法 422。
+
+返回：
+
+```json
+{"items": [{"id": "uuid", "version": 2, "...": "所有只读标量字段"}], "total": 12}
+```
+
+排序：`created_at DESC, id DESC`（新→旧，再 id）。列表项不含 `assignments`/`applications`。
+
+### 3.4 `GET /daily-needs/<uuid>`
+
+成功 `200`，详情为 3.1 的标量字段 +：
+
+```json
+{
+  "assignments": [
+    {
+      "resource_id": "uuid",
+      "worker_id": "uuid",
+      "resource_name": "资源当时/当前名",
+      "worker_name": "配送员当时/当前名"
+    }
+  ],
+  "applications": [
+    {
+      "id": "application-uuid",
+      "attempt_no": 1,
+      "status": "REJECTED",
+      "submitted_by": "outbound-user",
+      "submitted_at": "2026-12-28T10:00:00+00:00",
+      "decided_by": "manager-user",
+      "decided_at": "2026-12-28T10:05:00+00:00",
+      "decision_note": null,
+      "rejection_reason": "资料不足",
+      "assignments": [
+        {"resource_id": "uuid", "worker_id": "uuid", "resource_name": "当时名", "worker_name": "当时名"}
+      ]
+    }
+  ]
+}
+```
+
+- `assignments` 未选为 `[]`；`DRAFT`/`REJECTED` 时是当前可编辑选择，名称取资料当前值；`PENDING`/`APPROVED` 时是当前尝试的提交快照。
+- `applications` 按 `attempt_no` 升序，保留全部旧尝试：旧提交快照、`submitted_by/at`、旧决定人、时间、`rejection_reason`/`decision_note` 都留在各自尝试中。
+- 顶层 `decision_note` 是当前（或最近）申请审批意见；驳回时 `rejection_reason` 为原因。重新提交后顶层清空旧决定字段，旧内容仍可从 `applications` 与历史查到。
+
+### 3.5 `PATCH /daily-needs/<uuid>`（200）
+
+- 请求：至少一个 3.1 内容字段；字段限制同 3.1。
+- 仅 `DRAFT`/`REJECTED`：`PENDING`/`APPROVED` 返回 `409 APPLICATION_LOCKED`，即使请求体非法也先按状态冲突拒绝。
+- 不改 `application_status`、尝试号、审批字段、历史、资源选择；被驳回后 PATCH 仍是 `REJECTED`，旧驳回信息保留到重新提交。
+- 成功：`version+1`、更新 `updated_by/updated_at`，追加 `UPDATED` 历史（`changes` 为字段 `{from,to}`，旧值来自日需行）。未知字段、非法时间等 422 且不改数据。
+
+### 3.6 `PATCH /daily-needs/<uuid>/site-status`（200）
+
+- 请求可含且仅含至少一个：`work_order_status`、`arrival_status`、`confirmation_status`、`confirmed_by`、`completed_at`；各字段可设任意文本/合法时间或 `null`（空串 trim 成 `null`），不枚举/不自动推导。
+- 在 `DRAFT`、`REJECTED`、`PENDING`、`APPROVED` 下均可手改；只改本次给的现场字段 + `version+1` + `updated_by/updated_at`。
+- 不改 `application_status`、提交/审批/决定字段、`applications`、资源选择，不因改了某现场字段自动重算其他字段。
+- 追加 `SITE_STATUS_UPDATED` 历史，`changes` 至少包含每个改动字段的 `{from,to}`（含清空为 `null`）；`from_status`/`to_status` 都为当时申请状态。
+- 未知字段/非法时间/空对象 422 且不改数据。
+
+## 4. 资源安排、提交与审批
+
+### 4.1 `PUT /daily-needs/<uuid>/assignments`（200）
+
+请求：
+
+```json
+{"assignments": [
+  {"resource_id": "uuid", "worker_id": "uuid"},
+  {"resource_id": "uuid", "worker_id": "uuid"}
+]}
+```
+
+- 仅 `DRAFT`/`REJECTED`，否则 `409 APPLICATION_LOCKED`（先判状态）。
+- `assignments` 至少 1 组；组数没有 3 组上限或其他业务上限；保持请求顺序为 `line_no=1..N`。
+- 每项只能含 `resource_id`,`worker_id`；都必须是 UUID 字符串。重复 `(resource_id,worker_id)` 明确 422，不去重、不截断。
+- 同仓且 `is_active` 的两个对应类型资料必须存在；未知/错类型/停用/跨仓全部 422，原选择不变。
+- 整体替换当前选择，不改申请状态/尝试；成功 `version+1`，追加 `ASSIGNMENTS_UPDATED`：`changes` 为 `{"from":[旧选择...],"to":[新选择...]}`，项含四个字段。
+
+### 4.2 `POST /daily-needs/<uuid>/application/submit`（200）
+
+- 请求体可省略、`{}` 或 `null`；其他字段 422。
+- 仅 `DRAFT`/`REJECTED`；非此状态先返回 `409 NOT_EDITABLE`。
+- 当前选择为空：`409 ASSIGNMENTS_REQUIRED`。
+- 提交时重新校验当前选择仍为同仓启用资料；失效/停用等 422，日需保持原状态且不产生尝试/历史。
+- 成功：
+  - `version+1`；`application_status:"PENDING"`；`attempt_no` 加 1（首次为 1）。
+  - `submitted_by = 当前人`、`submitted_at = 本次时间`；清空顶层 `decided_by/decided_at/decision_note/rejection_reason`。
+  - 在该 `attempt_no` 新建 `PENDING` 申请，把当时每组 `resource_id/worker_id/resource_name/worker_name` 复制进快照表；后续改名/停用不再改变这个快照。
+  - 追加 `SUBMITTED` 历史：`from_status` 为旧状态（`DRAFT` 或 `REJECTED`），`to_status:"PENDING"`；`changes` 含 `attempt_no,submitted_by,submitted_at,assignments`。
+- 旧尝试、旧提交/驳回/决定人均保留；驳回后再提交产生更高 `attempt_no`，旧数据不覆盖。
+
+### 4.3 `POST /daily-needs/<uuid>/application/approve`（200）
+
+- 仅 `SHIPYARD_MANAGER`；`ADMIN` 也不自动代批（403）。
+- 请求体可空/`{}`/`null`，或 `{"note":"意见"}`；`note` 可空字符串 ≤500，trim 后空成 `null`；未知字段、非法类型、超长 422。
+- 仅当前 `PENDING` 尝试可办理，否则 `409 NOT_PENDING`。
+- 成功：当前尝试 `APPROVED`，日需 `APPROVED`；记录当前经理用户名为 `decided_by`，数据库当前时间为 `decided_at`，`note` 存 `decision_note`、返回顶层及当前 `applications` 明细；`rejection_reason:null`；`version+1`，追加 `APPROVED` 历史（含 attempt、决定人/时间、note）。所选分配生效为提交快照，不再接受改选择/内容/重新提交。
+
+### 4.4 `POST /daily-needs/<uuid>/application/reject`（200）
+
+- 同样仅 `SHIPYARD_MANAGER`。
+- 仅请求 `{"reason":"驳回原因"}`；`reason` 必填字符串，trim 后非空且 ≤500，未知字段 422。
+- 仅 `PENDING` 可办理，否则 `409 NOT_PENDING`。
+- 成功：当前尝试和日需都 `REJECTED`；记录 `decided_by`（当前经理用户名）、`decided_at`（当前时间）、`rejection_reason`（trim 后原因），顶层及尝试 `decision_note:null`；`version+1`，追加 `REJECTED` 历史（含 attempt、决定人/时间、reason）。不删除日需/内容/选择/旧尝试；之后允许改内容/选择再提交。
+
+### 4.5 并发与一次成功
+
+- 同意/驳回先锁日需行，再锁当前申请；同一尝试的重复或并发决定只有一个事务成功；其余等锁后看到非 `PENDING` 返回 `409 NOT_PENDING`。
+- 已批准再同意/驳回、重复提交、已批准后改内容/安排均 409。
+
+## 5. 历史
+
+### `GET /daily-needs/<uuid>/history`（200）
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "type": "CREATED",
+      "actor_id": 2,
+      "actor_name": "outbound-user",
+      "at": "2026-12-28T10:00:00+00:00",
+      "from_status": null,
+      "to_status": "DRAFT",
+      "changes": {"ship_no": {"from": null, "to": "H-1"}}
+    }
+  ],
+  "total": 1
+}
+```
+
+- 全部有页面权限且能读该日需（同仓/ADMIN）的用户可读；VIEWER 可读。无仓库权限 403，不存在 404，无页面 403，匿名 401。
+- 排序 `at ASC, id ASC`（时间升序，id 次序）；`id` 为单调自增历史号。
+- `actor_id` 是当前用户数字 id，`actor_name` 登录用户名（历史保存当时名字）。
+- `type`：`CREATED`、`UPDATED`、`SITE_STATUS_UPDATED`、`ASSIGNMENTS_UPDATED`、`SUBMITTED`、`APPROVED`、`REJECTED`。
+- `changes`：
+  - `CREATED`/`UPDATED`：每个字段 `{from,to}`；创建所有内容字段旧值 `null`。
+  - `SITE_STATUS_UPDATED`：仅现场改动字段 `{from,to}`。
+  - `ASSIGNMENTS_UPDATED`：`{"from":[选择项...],"to":[选择项...]}`。
+  - `SUBMITTED`：`attempt_no,submitted_by,submitted_at,assignments`（本次快照）。
+  - `APPROVED`：`attempt_no,decided_by,decided_at,note`。
+  - `REJECTED`：`attempt_no,decided_by,decided_at,reason`。
+- 历史只追加，无改删 API；日志不记录密码/令牌。
+- 写入先完成业务变更，再追加历史和写 `audit_log`，最后 `commit`；任一步（含审计）失败全部回滚。
+
+## 6. 审计动作
+
+写操作的 `audit_log.details.id` 为资料/日需 UUID，`details.warehouse_id` 为仓库：
+
+- 资料：`SHIPYARD_PREWAREHOUSE_DELIVERY_RESOURCE_CREATED/UPDATED`、`SHIPYARD_PREWAREHOUSE_DELIVERY_WORKER_CREATED/UPDATED`
+- 日需：`SHIPYARD_PREWAREHOUSE_DAILY_NEED_CREATED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_UPDATED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_SITE_UPDATED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_ASSIGNED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_SUBMITTED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_APPROVED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_REJECTED`
+
+## 7. 数据表（迁移 130）
+
+迁移文件 `db/migrations/130_shipyard_prewarehouse_daily_needs.sql`，可重复执行（所有对象 `IF NOT EXISTS`）：
+
+- `shipyard_prewarehouse_delivery_resources` | `_workers`：基础资料，`UUID` 主键、`warehouse_id` FK、名称/备注/软停用/时间。
+- `shipyard_prewarehouse_daily_needs`：日需当前行、全部内容字段、`application_status`、`attempt_no`、当前申请/审批字段、`version`、操作人/时间；无数量列。
+- `shipyard_prewarehouse_daily_need_assignments`：当前草稿/驳回可编辑选择，顺序 `line_no`，唯一 `(need_id,resource_id,worker_id)`。
+- `shipyard_prewarehouse_daily_need_applications`：每次提交尝试；唯一 `(need_id,attempt_no)`，状态 `PENDING/APPROVED/REJECTED`。
+- `shipyard_prewarehouse_daily_need_application_assignments`：每次提交的不可变快照（四字段），独立于当前草稿选择。
+- `shipyard_prewarehouse_daily_need_history`：只追加历史，`history_id BIGSERIAL`、`actor_id INT`、`actor_name`、`at`、`from_status/to_status`、`changes JSONB`。
+
+本迁移不修改现有出库订单/行/分配/确认、旧票货、库存、库存流水等表，也不写这些域的状态。
+
+## 8. 首期明确未做
+
+- 不出库单来源/关联字段、不把完成时间自动带入日需、不改现有出库表/状态/接口。
+- 不区分日需送货/提货单来源，不做出库执行/库存扣减。
+- 不做前端/小程序、首页日需待办、xlsx 导入下载、撤回、多行合并申请、审批后改派、按状态自动推导完成、旧票货/质量/无票异常。

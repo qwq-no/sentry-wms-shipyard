@@ -200,3 +200,16 @@ class PreWarehouseOutboundOcrUnavailableError(ShipyardServiceError):
 class PreWarehouseOutboundOcrFailedError(ShipyardServiceError):
     code = "prewarehouse_outbound_ocr_failed"
     status_code = 422
+
+
+class PreWarehouseDailyNeedValidationError(ShipyardServiceError):
+    code = "prewarehouse_daily_need_invalid"
+    status_code = 422
+
+
+class PreWarehouseDailyNeedNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_daily_need_not_found"
+
+
+class PreWarehouseDailyNeedConflictError(ShipyardConflictError):
+    code = "prewarehouse_daily_need_conflict"
