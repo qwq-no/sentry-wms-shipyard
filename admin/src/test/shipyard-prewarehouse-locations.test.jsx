@@ -26,6 +26,13 @@ vi.mock('../warehouse.jsx', () => ({
   useWarehouse: () => ({ warehouseId: warehouseState.warehouseId }),
 }));
 
+const authState = vi.hoisted(() => ({
+  user: { role: 'ADMIN', allowed_pages: ['inbound'] },
+}));
+vi.mock('../auth.jsx', () => ({
+  useAuth: () => ({ user: authState.user }),
+}));
+
 import i18n from '../i18n/index.js';
 import { api } from '../api.js';
 import ShipyardPrewarehouseLocations from '../pages/ShipyardPrewarehouseLocations.jsx';
@@ -1152,7 +1159,7 @@ test('F168 图号对象详情按规格显示后端实收已出剩余、多收据
   expect(detailField(firstReceipt, '事件号')).toHaveTextContent(EVENT_DRAWING_ID);
   expect(detailField(firstReceipt, '登记方式')).toHaveTextContent('图号登记');
   expect(detailField(firstReceipt, '送货单号')).toHaveTextContent('DN-168-1');
-  expect(detailField(firstReceipt, '当前实际库位')).toHaveTextContent(LOCATION_A);
+  expect(detailField(firstReceipt, '原始实收库位')).toHaveTextContent(LOCATION_A);
   expect(detailField(firstReceipt, '实收数量')).toHaveTextContent('4.5');
   expect(detailField(firstReceipt, '上报实收数量')).toHaveTextContent('10');
   expect(detailField(firstReceipt, '登记人')).toHaveTextContent('receiver1');
@@ -1251,7 +1258,7 @@ test('F168 无托盘图号与 MANUAL 不冒充托盘：空规格可读、未记�
   expect(detailField(manualSpec, '实收数量')).toHaveTextContent('4');
   const manualReceipt = within(manualSpec).getByTestId('prewarehouse-instock-receipt');
   expect(detailField(manualReceipt, '登记方式')).toHaveTextContent('物资登记');
-  expect(detailField(manualReceipt, '当前实际库位')).toHaveTextContent(LOCATION_B);
+  expect(detailField(manualReceipt, '原始实收库位')).toHaveTextContent(LOCATION_B);
   expect(within(manualDialog).getByTestId('prewarehouse-label-photos-empty')).toHaveTextContent('无吊牌照片');
   expect(within(manualDialog).getByTestId('prewarehouse-instock-count-items-table'))
     .toHaveTextContent('手工原始描述');
@@ -1280,11 +1287,11 @@ test('F168 托盘对象详情只用 actual_storage_locations 显示多库位，�
   expect(detailField(specifications[0], '实收数量')).toHaveTextContent('3');
   expect(detailField(specifications[0], '已出数量')).toHaveTextContent('3');
   expect(detailField(specifications[0], '剩余数量')).toHaveTextContent('0');
-  expect(detailField(specifications[0], '当前实际库位')).toHaveTextContent(LOCATION_C);
+  expect(detailField(specifications[0], '原始实收库位')).toHaveTextContent(LOCATION_C);
   expect(detailField(specifications[1], '实收数量')).toHaveTextContent('2.5');
   expect(detailField(specifications[1], '已出数量')).toHaveTextContent('2.5');
   expect(detailField(specifications[1], '剩余数量')).toHaveTextContent('0');
-  expect(detailField(specifications[1], '当前实际库位')).toHaveTextContent(LOCATION_B);
+  expect(detailField(specifications[1], '原始实收库位')).toHaveTextContent(LOCATION_B);
 
   const table = within(dialog).getByTestId('prewarehouse-instock-count-items-table');
   expect(within(table).getAllByRole('columnheader').map((node) => node.textContent)).toEqual([

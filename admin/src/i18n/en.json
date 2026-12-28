@@ -2538,6 +2538,7 @@
     "locations": {
       "title": "In-stock status",
       "unrecordedLocation": "Unrecorded location",
+      "noAccess": "This account cannot access the in-stock status page. Contact an administrator.",
       "stockStatuses": {
         "IN_STOCK": "In stock",
         "PARTIAL_OUT": "Partially shipped",
@@ -2583,7 +2584,7 @@
       },
       "list": {
         "title": "In-stock objects",
-    "note": "Read-only object × specification stock records with received quantity above 0 in this warehouse, showing object type, actual locations, specifications and receipts.",
+        "note": "In-stock object × specification stock showing current locations, specifications and receipts; accounts with move permission can move a whole stock object and view its move history.",
         "loading": "Loading in-stock objects…",
         "loadError": "Could not load in-stock objects → click Retry to try again.",
         "empty": "No in-stock objects in this warehouse → go to Pre-warehouse Arrivals to complete receiving.",
@@ -2624,10 +2625,11 @@
     "emptySpec": "Specification not filled",
     "receiptHeading": "Receipt {{index}}",
     "receiptsEmpty": "No receipts for this specification.",
-    "fields": {
+      "fields": {
       "shipNo": "Project / ship no.",
       "palletNo": "Pallet no.",
       "actualLocation": "Current actual location",
+      "originalReceiptLocation": "Original receipt location",
       "itemCount": "Source lines",
       "actualTotal": "Received quantity total",
       "receivedBy": "Received by",
@@ -2675,7 +2677,54 @@
     },
     "sourceRow": "Row {{row}}"
       },
-      "noPalletNo": "No pallet number"
+      "noPalletNo": "No pallet number",
+      "move": {
+        "action": "Move",
+        "title": "Move stock",
+        "wholeObjectNote": "Move the whole stock object: all specifications and all remaining quantities move together; there is no split by specification or quantity.",
+        "currentLocation": "Current location",
+        "specsTitle": "Specification summary (whole object moves together)",
+        "specRatio": "Remaining {{remaining}} / received {{actual}}",
+        "targetLabel": "Target location",
+        "targetPlaceholder": "Enter the target location (required, up to 255 characters)",
+        "noteLabel": "Note (optional)",
+        "notePlaceholder": "Enter a move note (up to 500 characters)",
+        "cancel": "Cancel",
+        "submit": "Confirm move",
+        "submitting": "Moving…",
+        "success": "Moved: {{from}} → {{to}}, moved by {{movedBy}}",
+        "recordCount": "Move history: {{count}}",
+        "historyTitle": "Move history ({{count}})",
+        "historyEmpty": "No move records yet.",
+        "validation": {
+          "to_location": {
+            "required": "Target location is required.",
+            "tooLong": "Target location must be at most {{max}} characters.",
+            "nul": "Target location must not contain null characters.",
+            "invalid": "Target location is invalid (1–255 characters after trimming, no null characters)."
+          },
+          "note": {
+            "tooLong": "Note must be at most {{max}} characters.",
+            "nul": "Note must not contain null characters.",
+            "invalid": "Note is invalid (at most 500 characters after trimming, no null characters)."
+          }
+        },
+        "errors": {
+          "sameLocation": "The current location is already that location.",
+          "noRemaining": "This object has no remaining stock and cannot be moved.",
+          "notFound": "The stock object does not exist or cannot be moved. Refresh and try again.",
+          "invalid": "The move details are invalid. Check them and try again.",
+          "forbidden": "This account no longer has permission to move stock or the session expired. The move entry is disabled.",
+          "network": "Could not move the stock. Check the network and retry; your input was kept.",
+          "generic": "Could not move the stock. Refresh and try again."
+        },
+        "fields": {
+          "time": "Time",
+          "operator": "Operator",
+          "route": "From → to",
+          "note": "Note"
+        }
+      }
     },
     "filters": {
       "location": "Actual location",

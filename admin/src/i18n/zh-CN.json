@@ -2538,6 +2538,7 @@
     "locations": {
       "title": "在库状态",
       "unrecordedLocation": "未记录库位",
+      "noAccess": "当前账号没有在库状态页面权限，请联系管理员。",
       "stockStatuses": {
         "IN_STOCK": "在库",
         "PARTIAL_OUT": "部分物资已出",
@@ -2583,7 +2584,7 @@
       },
       "list": {
         "title": "在库对象",
-    "note": "仅查询当前仓库已实收且数量大于 0 的对象×规格在库记录；按对象类型、实际库位、规格与收据信息只读展示。",
+        "note": "按在库对象×规格展示当前库位、规格与收据；有移库权限的账号可将整个库存对象移库并查看移库记录。",
         "loading": "正在加载在库对象…",
         "loadError": "在库对象加载失败 → 请点击「重试」再试。",
         "empty": "当前仓库暂无在库对象 → 请前往前置仓到货完成实收。",
@@ -2624,10 +2625,11 @@
     "emptySpec": "未填规格",
     "receiptHeading": "第 {{index}} 条收据",
     "receiptsEmpty": "该规格暂无收据。",
-    "fields": {
+      "fields": {
       "shipNo": "工程号（船号）",
       "palletNo": "托盘号",
       "actualLocation": "当前实际库位",
+      "originalReceiptLocation": "原始实收库位",
       "itemCount": "来源行数",
       "actualTotal": "实收数量合计",
       "receivedBy": "实收人",
@@ -2675,7 +2677,54 @@
     },
     "sourceRow": "第 {{row}} 行"
       },
-      "noPalletNo": "无托盘号"
+      "noPalletNo": "无托盘号",
+      "move": {
+        "action": "移库",
+        "title": "移库",
+        "wholeObjectNote": "按整个库存对象移库：全部规格与全部剩余量一起移动，不按规格或数量拆分。",
+        "currentLocation": "当前库位",
+        "specsTitle": "规格摘要（整对象一起移）",
+        "specRatio": "剩余 {{remaining}} / 实收 {{actual}}",
+        "targetLabel": "目标库位",
+        "targetPlaceholder": "输入目标库位（必填，最多 255 个字符）",
+        "noteLabel": "备注（可选）",
+        "notePlaceholder": "输入移库备注（最多 500 个字符）",
+        "cancel": "取消",
+        "submit": "确认移库",
+        "submitting": "正在移库…",
+        "success": "已移库：{{from}} → {{to}}，操作人：{{movedBy}}",
+        "recordCount": "移库记录 {{count}} 条",
+        "historyTitle": "移库记录（{{count}}）",
+        "historyEmpty": "暂无移库记录。",
+        "validation": {
+          "to_location": {
+            "required": "目标库位必填。",
+            "tooLong": "目标库位最多 {{max}} 个字符。",
+            "nul": "目标库位不能包含空字符。",
+            "invalid": "目标库位不符合要求（去空白后 1–255 个字符，不可包含空字符）。"
+          },
+          "note": {
+            "tooLong": "备注最多 {{max}} 个字符。",
+            "nul": "备注不能包含空字符。",
+            "invalid": "备注不符合要求（去空白后最多 500 个字符，不可包含空字符）。"
+          }
+        },
+        "errors": {
+          "sameLocation": "当前位置已是该库位。",
+          "noRemaining": "本对象已无剩余库存，不能移库。",
+          "notFound": "库存对象不存在或当前不可移库，请刷新后重试。",
+          "invalid": "移库信息不符合要求，请检查后重试。",
+          "forbidden": "当前账号没有移库权限或登录已失效，移库入口已关闭。",
+          "network": "移库失败，请检查网络后重试；已保留输入。",
+          "generic": "移库失败，请刷新后重试。"
+        },
+        "fields": {
+          "time": "时间",
+          "operator": "操作人",
+          "route": "原库位 → 新库位",
+          "note": "备注"
+        }
+      }
     },
     "filters": {
       "location": "实际库位",

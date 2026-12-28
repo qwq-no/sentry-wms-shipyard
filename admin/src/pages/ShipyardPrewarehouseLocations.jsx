@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
+import StockMoveModal from '../components/StockMoveModal.jsx';
 import { formatQuantity } from '../utils/shipyardDisplay.js';
+import { canMoveInStock, canReadInStock } from '../utils/shipyardStockMoves.js';
 import { useWarehouse } from '../warehouse.jsx';
 
 const LIST_PAGE_SIZE = 50;
@@ -145,6 +148,16 @@ function objectLocationsText(object, t) {
     : t('shipyardPrewarehouse.locations.unrecordedLocation');
 }
 
+function locationListText(locations, t) {
+  const values = uniqueStrings(
+    (Array.isArray(locations) ? locations : [])
+      .filter((value) => value !== null && value !== undefined && String(value).trim() !== ''),
+  );
+  return values.length > 0
+    ? values.join('、')
+    : t('shipyardPrewarehouse.locations.unrecordedLocation');
+}
+
 function objectIdentityText(object) {
   const kinds = {
     PALLET: [object?.pallet_no, object?.pallet_nos],
@@ -265,6 +278,67 @@ function DetailField({ label, value, mono = false }) {
   );
 }
 
+function MoveHistorySection({ object, t }) {
+  const moves = Array.isArray(object?.storage_moves) ? object.storage_moves : [];
+  return (
+    <section
+      className="prewarehouse-detail-section"
+      data-testid="prewarehouse-instock-move-history"
+    >
+      <h3>
+        {t('shipyardPrewarehouse.locations.move.historyTitle', { count: moves.length })}
+      </h3>
+      {moves.length === 0 ? (
+        <div
+          className="prewarehouse-muted"
+          data-testid="prewarehouse-instock-move-history-empty"
+        >
+          {t('shipyardPrewarehouse.locations.move.historyEmpty')}
+        </div>
+      ) : (
+        <ol className="prewarehouse-instock-move-list">
+          {moves.map((move, index) => (
+            <li
+              key={move?.move_id || `${move?.moved_at || 'move'}:${index}`}
+              className="prewarehouse-instock-move-row"
+              data-testid="prewarehouse-instock-move-row"
+            >
+              <div className="prewarehouse-instock-move-field">
+                <span className="detail-label">
+                  {t('shipyardPrewarehouse.locations.move.fields.time')}
+                </span>
+                <span>{formatDateTime(move?.moved_at)}</span>
+              </div>
+              <div className="prewarehouse-instock-move-field">
+                <span className="detail-label">
+                  {t('shipyardPrewarehouse.locations.move.fields.operator')}
+                </span>
+                <span>{textOrDash(move?.moved_by)}</span>
+              </div>
+              <div className="prewarehouse-instock-move-field prewarehouse-instock-move-route">
+                <span className="detail-label">
+                  {t('shipyardPrewarehouse.locations.move.fields.route')}
+                </span>
+                <span>
+                  {locationListText(move?.from_locations, t)}
+                  {' → '}
+                  {textOrDash(move?.to_location)}
+                </span>
+              </div>
+              <div className="prewarehouse-instock-move-field">
+                <span className="detail-label">
+                  {t('shipyardPrewarehouse.locations.move.fields.note')}
+                </span>
+                <span>{textOrDash(move?.note)}</span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 function InStockDetailContent({ detail, t }) {
   const detailObject = detail?.object || null;
   if (!detailObject) return null;
@@ -374,6 +448,8 @@ function InStockDetailContent({ detail, t }) {
         </div>
       </section>
 
+      <MoveHistorySection object={detailObject} t={t} />
+
       <section
         className="prewarehouse-detail-section"
         data-testid="prewarehouse-instock-specifications"
@@ -472,7 +548,7 @@ function InStockDetailContent({ detail, t }) {
                         mono
                       />
                       <DetailField
-                        label={t('shipyardPrewarehouse.locations.detail.fields.actualLocation')}
+                        label={t('shipyardPrewarehouse.locations.detail.fields.originalReceiptLocation')}
                         value={textOrDash(receipt?.actual_storage_location)}
                       />
                       <DetailField
@@ -596,6 +672,7 @@ function InStockDetailContent({ detail, t }) {
 
 function InStockContent({ warehouseId }) {
   const { t } = useTranslation();
+  const { user } = useAuth() || {};
   const [searchParams, setSearchParams] = useSearchParams();
   const { filters } = parseInStockSearch(searchParams);
   const filterSignature = filtersToSearchParams(filters).toString();
@@ -623,8 +700,12 @@ function InStockContent({ warehouseId }) {
   const [reloadTick, setReloadTick] = useState(0);
   const [noteDraft, setNoteDraft] = useState('');
   const [detailState, setDetailState] = useState(null);
+  const [moveTarget, setMoveTarget] = useState(null);
+  const [moveBlocked, setMoveBlocked] = useState(false);
+  const [moveNotice, setMoveNotice] = useState(null);
   const detailRequestRef = useRef(0);
   const queryInputRef = useRef(null);
+  const canMove = canMoveInStock(user) && !moveBlocked;
 
   useEffect(() => {
     let cancelled = false;
@@ -952,6 +1033,14 @@ function InStockContent({ warehouseId }) {
     setDetailState(null);
   }
 
+  function openMoveFromRow(row) {
+    if (!canMove || !row?.object_id) return;
+    setMoveTarget({
+      object: row,
+      specifications: Array.isArray(row.specifications) ? row.specifications : [],
+    });
+  }
+
   const columns = [
     {
       key: 'object_type',
@@ -974,6 +1063,19 @@ function InStockContent({ warehouseId }) {
           >
             {t('shipyardPrewarehouse.actions.viewDetail')}
           </button>
+          {canMove && row?.object_id && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="prewarehouse-row-move"
+              onClick={(event) => {
+                event.stopPropagation();
+                openMoveFromRow(row);
+              }}
+            >
+              {t('shipyardPrewarehouse.locations.move.action')}
+            </button>
+          )}
         </div>
       ),
     },
@@ -989,9 +1091,20 @@ function InStockContent({ warehouseId }) {
       label: t('shipyardPrewarehouse.locations.list.columns.actualLocation'),
       render: (row) => {
         const missing = objectLocations(row).length === 0;
+        const moveCount = Array.isArray(row?.storage_moves) ? row.storage_moves.length : 0;
         return (
-          <span className={missing ? 'prewarehouse-muted' : ''}>
-            {objectLocationsText(row, t)}
+          <span className="prewarehouse-instock-location-cell">
+            <span className={missing ? 'prewarehouse-muted' : ''}>
+              {objectLocationsText(row, t)}
+            </span>
+            {moveCount > 0 && (
+              <span
+                className="prewarehouse-instock-move-count"
+                data-testid="prewarehouse-move-count"
+              >
+                {t('shipyardPrewarehouse.locations.move.recordCount', { count: moveCount })}
+              </span>
+            )}
           </span>
         );
       },
@@ -1078,6 +1191,44 @@ function InStockContent({ warehouseId }) {
   const visibleDetailState = detailState?.endpoint === listEndpoint ? detailState : null;
   const detail = visibleDetailState?.data;
 
+  function refreshAfterMove(objectId) {
+    setReloadTick((value) => value + 1);
+    if (objectId && visibleDetailState?.objectId === objectId) {
+      openDetail(objectId);
+    }
+  }
+
+  function openMoveFromDetail() {
+    if (!canMove || !detail?.object) return;
+    setMoveTarget({
+      object: detail.object,
+      specifications: Array.isArray(detail.specifications)
+        ? detail.specifications
+        : (Array.isArray(detail.object.specifications) ? detail.object.specifications : []),
+    });
+  }
+
+  function handleMoved(move) {
+    const movedObjectId = move?.object_id || moveTarget?.object?.object_id;
+    setMoveTarget(null);
+    setMoveNotice({
+      kind: 'success',
+      fromLocations: Array.isArray(move?.from_locations) ? move.from_locations : [],
+      toLocation: move?.to_location || '',
+      movedBy: move?.moved_by || '',
+    });
+    if (movedObjectId) refreshAfterMove(movedObjectId);
+  }
+
+  function handleMoveAccessDenied() {
+    setMoveTarget(null);
+    setMoveBlocked(true);
+    setMoveNotice({
+      kind: 'error',
+      textKey: 'shipyardPrewarehouse.locations.move.errors.forbidden',
+    });
+  }
+
   let listEmptyMessage = t('shipyardPrewarehouse.locations.list.emptyFiltered');
   if (listState.loading) {
     listEmptyMessage = t('shipyardPrewarehouse.locations.list.loading');
@@ -1116,6 +1267,31 @@ function InStockContent({ warehouseId }) {
           {listState.loading ? t('common.loading') : t('shipyardPrewarehouse.refresh')}
         </button>
       </PageHeader>
+
+      {moveNotice?.kind === 'success' && (
+        <div
+          className="shipyard-notice prewarehouse-move-success"
+          role="status"
+          data-testid="prewarehouse-move-success"
+        >
+          <span>
+            {t('shipyardPrewarehouse.locations.move.success', {
+              from: locationListText(moveNotice.fromLocations, t),
+              to: textOrDash(moveNotice.toLocation),
+              movedBy: textOrDash(moveNotice.movedBy),
+            })}
+          </span>
+        </div>
+      )}
+      {moveNotice?.kind === 'error' && (
+        <div
+          className="shipyard-notice shipyard-notice-error"
+          role="alert"
+          data-testid="prewarehouse-move-access-error"
+        >
+          <span>{t(moveNotice.textKey)}</span>
+        </div>
+      )}
 
       <section className="settings-section prewarehouse-instock-filter-panel">
         <div className="shipyard-section-heading">
@@ -1455,9 +1631,21 @@ function InStockContent({ warehouseId }) {
           onClose={closeDetail}
           size="wide"
           footer={(
-            <button type="button" className="btn" onClick={closeDetail}>
-              {t('common.close')}
-            </button>
+            <>
+              {canMove && detail?.object && (
+                <button
+                  type="button"
+                  className="btn"
+                  data-testid="prewarehouse-detail-move"
+                  onClick={openMoveFromDetail}
+                >
+                  {t('shipyardPrewarehouse.locations.move.action')}
+                </button>
+              )}
+              <button type="button" className="btn" onClick={closeDetail}>
+                {t('common.close')}
+              </button>
+            </>
           )}
         >
           <div data-testid="prewarehouse-instock-detail">
@@ -1482,6 +1670,20 @@ function InStockContent({ warehouseId }) {
           </div>
         </Modal>
       )}
+
+      {moveTarget && canMove && (
+        <StockMoveModal
+          object={moveTarget.object}
+          identityText={objectIdentityText(moveTarget.object)}
+          typeText={objectTypeText(moveTarget.object, t)}
+          specifications={moveTarget.specifications}
+          currentLocationsText={objectLocationsText(moveTarget.object, t)}
+          onCancel={() => setMoveTarget(null)}
+          onMoved={handleMoved}
+          onRefresh={refreshAfterMove}
+          onAccessDenied={handleMoveAccessDenied}
+        />
+      )}
     </div>
   );
 }
@@ -1489,6 +1691,7 @@ function InStockContent({ warehouseId }) {
 export default function ShipyardPrewarehouseLocations() {
   const { t } = useTranslation();
   const { warehouseId } = useWarehouse();
+  const { user } = useAuth() || {};
 
   if (!warehouseId) {
     return (
@@ -1499,6 +1702,24 @@ export default function ShipyardPrewarehouseLocations() {
         <PageHeader title={t('shipyardPrewarehouse.locations.title')} />
         <div className="shipyard-notice shipyard-notice-warning" role="status">
           <span>{t('shipyardPrewarehouse.warehouseRequired')}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!canReadInStock(user)) {
+    return (
+      <div
+        className="shipyard-page prewarehouse-page prewarehouse-locations-page prewarehouse-instock-page"
+        data-testid="prewarehouse-locations-page"
+      >
+        <PageHeader title={t('shipyardPrewarehouse.locations.title')} />
+        <div
+          className="shipyard-notice shipyard-notice-warning"
+          role="status"
+          data-testid="prewarehouse-locations-no-access"
+        >
+          <span>{t('shipyardPrewarehouse.locations.noAccess')}</span>
         </div>
       </div>
     );

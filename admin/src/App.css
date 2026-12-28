@@ -5248,3 +5248,132 @@ a.prewarehouse-home-metric:hover {
     gap: 6px;
   }
 }
+
+.prewarehouse-instock-location-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.prewarehouse-instock-move-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: var(--surface);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.prewarehouse-instock-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prewarehouse-instock-move-row {
+  display: grid;
+  grid-template-columns: 150px 120px minmax(200px, 1fr) minmax(120px, 0.7fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.prewarehouse-instock-move-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-instock-move-field .detail-label {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.prewarehouse-instock-move-route {
+  font-weight: 600;
+}
+
+.prewarehouse-move-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.prewarehouse-move-whole-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.prewarehouse-move-specs h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.prewarehouse-move-spec-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prewarehouse-move-spec-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.prewarehouse-move-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prewarehouse-move-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.prewarehouse-move-required {
+  color: var(--danger);
+}
+
+.prewarehouse-move-field textarea.form-input {
+  resize: vertical;
+}
+
+.prewarehouse-move-error {
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.prewarehouse-move-submit-error {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .prewarehouse-instock-move-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
