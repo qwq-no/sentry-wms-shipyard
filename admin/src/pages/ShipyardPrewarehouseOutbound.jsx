@@ -5,14 +5,24 @@ import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import {
+  PrewarehouseCsvExportButton,
+  PrewarehouseCsvExportFeedback,
+} from '../components/PrewarehouseCsvExportControls.jsx';
 import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
 import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
 import { statusLabel as dailyNeedStatusLabel } from '../utils/shipyardDailyNeeds.js';
+import {
+  runPagedCsvExport,
+  usePagedCsvExport,
+} from '../utils/prewarehouseCsvExport.js';
+import { canAccessPath } from '../navigation.js';
 import { useWarehouse } from '../warehouse.jsx';
 import ShipyardPrewarehouseOutboundImports from './ShipyardPrewarehouseOutboundImports.jsx';
 import ShipyardPrewarehouseOutboundOcrWorkbench from './ShipyardPrewarehouseOutboundOcrWorkbench.jsx';
 
 const LIST_PAGE_SIZE = 50;
+const ORDERS_PATH = '/shipyard/prewarehouse/outbound-orders';
 const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
 const OUTBOUND_PHOTO_PATH = '/shipyard/prewarehouse/outbound-label-photos';
 const OUTBOUND_PHOTO_I18N_PREFIX = 'shipyardPrewarehouse.outbound.photos';
@@ -77,6 +87,19 @@ function textOrDash(value, t) {
     return t('shipyardPrewarehouse.outbound.emptyValue');
   }
   return String(value);
+}
+
+function csvText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function outboundOrdersFilterQuery(warehouseId, status, originType, paging = {}) {
+  const query = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  if (paging.limit !== undefined) query.set('limit', String(paging.limit));
+  if (paging.offset !== undefined) query.set('offset', String(paging.offset));
+  if (status) query.set('status', status);
+  if (originType) query.set('origin_type', originType);
+  return query;
 }
 
 function materialSpecText(value, t) {
@@ -185,6 +208,75 @@ function logisticsStatusText(value, t) {
   return t(`shipyardPrewarehouse.outbound.logisticsStatuses.${status}`, {
     defaultValue: status,
   });
+}
+
+function buildOutboundOrdersCsvColumns(t) {
+  return [
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.orderId'),
+      value: (row) => csvText(row?.order_id),
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.origin'),
+      value: (row) => originTypeText(row?.origin_type, t),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.relatedDailyNeeds'),
+      numeric: true,
+      value: (row) => (
+        originTypeOf(row?.origin_type) === 'DAILY_DELIVERY'
+          ? originNeedCountOf(row)
+          : ''
+      ),
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.sourceDocumentNo'),
+      value: (row) => csvText(row?.source_document_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.status'),
+      value: (row) => (row?.status ? orderStatusText(row.status, t) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.withdrawn'),
+      value: (row) => (
+        row?.withdrawn ? t('shipyardPrewarehouse.outbound.withdraw.listBadge') : ''
+      ),
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.loadingStatus'),
+      value: (row) => loadingStatusText(loadingStatusOf(row), t),
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.logisticsStatus'),
+      value: (row) => (
+        logisticsStatusOf(row) ? logisticsStatusText(logisticsStatusOf(row), t) : ''
+      ),
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.requestedTotal'),
+      numeric: true,
+      value: (row) => row?.requested_quantity_total ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.fulfilledTotal'),
+      numeric: true,
+      value: (row) => row?.fulfilled_quantity_total ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.outbound.list.columns.remainingTotal'),
+      numeric: true,
+      value: (row) => row?.remaining_quantity_total ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.createdBy'),
+      value: (row) => csvText(row?.created_by),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.createdAt'),
+      value: (row) => csvText(row?.created_at),
+    },
+  ];
 }
 
 function isLoadableOutbound(detail) {
@@ -1604,6 +1696,8 @@ function OutboundContent({ warehouseId }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const canWrite = OUTBOUND_WRITE_ROLES.includes(user?.role);
+  const canExport = canAccessPath(user, '/shipyard-prewarehouse/outbound');
+  const { exportState, exporting, runExport } = usePagedCsvExport(t);
   const [statusFilter, setStatusFilter] = useState('');
   const [originFilter, setOriginFilter] = useState('');
   const [offset, setOffset] = useState(0);
@@ -1672,19 +1766,16 @@ function OutboundContent({ warehouseId }) {
 
   useEffect(() => {
     let cancelled = false;
-    const params = new URLSearchParams({
-      warehouse_id: String(warehouseId),
-      limit: String(LIST_PAGE_SIZE),
-      offset: String(offset),
+    const params = outboundOrdersFilterQuery(warehouseId, statusFilter, originFilter, {
+      limit: LIST_PAGE_SIZE,
+      offset,
     });
-    if (statusFilter) params.set('status', statusFilter);
-    if (originFilter) params.set('origin_type', originFilter);
     Promise.resolve().then(async () => {
       if (cancelled) return;
       setListState((previous) => ({ ...previous, loading: true, error: '' }));
       try {
         const response = await api.get(
-          `/shipyard/prewarehouse/outbound-orders?${params.toString()}`,
+          `${ORDERS_PATH}?${params.toString()}`,
         );
         if (cancelled) return;
         if (!response.ok) {
@@ -1717,6 +1808,20 @@ function OutboundContent({ warehouseId }) {
       cancelled = true;
     };
   }, [offset, originFilter, reloadTick, statusFilter, t, warehouseId]);
+
+  function exportOutboundOrders() {
+    const snapshot = { status: statusFilter, originType: originFilter };
+    const columns = buildOutboundOrdersCsvColumns(t);
+    runExport((signal) => runPagedCsvExport({
+      api,
+      path: ORDERS_PATH,
+      params: outboundOrdersFilterQuery(warehouseId, snapshot.status, snapshot.originType),
+      itemsKey: 'orders',
+      columns,
+      filenamePrefix: 'prewarehouse-outbound-orders',
+      signal,
+    }));
+  }
 
   function clearCandidateRequests() {
     for (const controller of candidateControllersRef.current.values()) {
@@ -3070,6 +3175,13 @@ function OutboundContent({ warehouseId }) {
       data-testid="prewarehouse-outbound-page"
     >
       <PageHeader title={t('shipyardPrewarehouse.outbound.title')}>
+        {canExport && (
+          <PrewarehouseCsvExportButton
+            exporting={exporting}
+            onClick={exportOutboundOrders}
+            testId="prewarehouse-outbound-export"
+          />
+        )}
         <button
           type="button"
           className="btn"
@@ -3107,6 +3219,11 @@ function OutboundContent({ warehouseId }) {
           </button>
         )}
       </PageHeader>
+
+      <PrewarehouseCsvExportFeedback
+        state={exportState}
+        testId="prewarehouse-outbound-export-feedback"
+      />
 
       {importOpen && (
         <ShipyardPrewarehouseOutboundImports

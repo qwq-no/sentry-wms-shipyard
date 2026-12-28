@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
+import {
+  PrewarehouseCsvExportButton,
+  PrewarehouseCsvExportFeedback,
+} from '../components/PrewarehouseCsvExportControls.jsx';
+import { canAccessPath } from '../navigation.js';
 import { formatDateTime } from '../utils/shipyardDisplay.js';
+import {
+  runPagedCsvExport,
+  usePagedCsvExport,
+} from '../utils/prewarehouseCsvExport.js';
 
 const IMPORT_BASE = '/shipyard/prewarehouse/outbound-imports';
 const HISTORY_PAGE_SIZE = 50;
@@ -24,6 +34,18 @@ function textOrDash(value, t) {
   return String(value);
 }
 
+function csvText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function outboundImportsFilterQuery(warehouseId, status, paging = {}) {
+  const query = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  if (paging.limit !== undefined) query.set('limit', String(paging.limit));
+  if (paging.offset !== undefined) query.set('offset', String(paging.offset));
+  if (status) query.set('status', status);
+  return query;
+}
+
 function importStatusText(value, t) {
   if (!value) return t('shipyardPrewarehouse.outboundImport.emptyValue');
   return t(`shipyardPrewarehouse.outboundImport.statuses.${value}`, {
@@ -34,6 +56,59 @@ function importStatusText(value, t) {
 function importStatusClass(value) {
   if (value === 'CONFIRMED') return 'is-completed';
   return 'is-pending';
+}
+
+function buildOutboundImportsCsvColumns(t) {
+  return [
+    {
+      label: t('shipyardPrewarehouse.outboundImport.history.columns.status'),
+      value: (row) => (row?.status ? importStatusText(row.status, t) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.outboundImport.history.columns.fileName'),
+      value: (row) => csvText(row?.file_name),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.fileSize'),
+      value: (row) => (row?.file_size === null || row?.file_size === undefined
+        ? ''
+        : formatFileSize(row.file_size)),
+    },
+    {
+      label: t('shipyardPrewarehouse.outboundImport.history.columns.sourceDocumentNo'),
+      value: (row) => csvText(row?.source_document_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.rowCount'),
+      numeric: true,
+      value: (row) => row?.row_count ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.errorCount'),
+      numeric: true,
+      value: (row) => row?.error_count ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.uploadedBy'),
+      value: (row) => csvText(row?.uploaded_by),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.uploadedAt'),
+      value: (row) => csvText(row?.uploaded_at),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.confirmedBy'),
+      value: (row) => csvText(row?.confirmed_by),
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.confirmedAt'),
+      value: (row) => csvText(row?.confirmed_at),
+    },
+    {
+      label: t('shipyardPrewarehouse.outboundImport.history.columns.createdOrderId'),
+      value: (row) => csvText(row?.created_order_id),
+    },
+  ];
 }
 
 async function readResponseData(response) {
@@ -539,6 +614,9 @@ export default function ShipyardPrewarehouseOutboundImports({
   onConfirmed,
 }) {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  const canExport = canAccessPath(user, '/shipyard-prewarehouse/outbound');
+  const { exportState, exporting, runExport } = usePagedCsvExport(t);
   const aliveRef = useRef(false);
   const historyControllerRef = useRef(null);
   const uploadControllerRef = useRef(null);
@@ -590,12 +668,10 @@ export default function ShipyardPrewarehouseOutboundImports({
     const controller = new AbortController();
     historyControllerRef.current?.abort();
     historyControllerRef.current = controller;
-    const params = new URLSearchParams({
-      warehouse_id: String(warehouseId),
-      limit: String(HISTORY_PAGE_SIZE),
-      offset: String(historyOffset),
+    const params = outboundImportsFilterQuery(warehouseId, historyStatus, {
+      limit: HISTORY_PAGE_SIZE,
+      offset: historyOffset,
     });
-    if (historyStatus) params.set('status', historyStatus);
     Promise.resolve().then(async () => {
       if (!aliveRef.current || controller.signal.aborted) return;
       setHistoryState((previous) => ({ ...previous, loading: true, error: '' }));
@@ -641,6 +717,20 @@ export default function ShipyardPrewarehouseOutboundImports({
       if (historyControllerRef.current === controller) historyControllerRef.current = null;
     };
   }, [historyOffset, historyStatus, historyTick, t, warehouseId]);
+
+  function exportOutboundImports() {
+    const snapshot = { status: historyStatus };
+    const columns = buildOutboundImportsCsvColumns(t);
+    runExport((signal) => runPagedCsvExport({
+      api,
+      path: IMPORT_BASE,
+      params: outboundImportsFilterQuery(warehouseId, snapshot.status),
+      itemsKey: 'imports',
+      columns,
+      filenamePrefix: 'prewarehouse-outbound-imports',
+      signal,
+    }));
+  }
 
   function resetFileInput() {
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -1317,17 +1407,30 @@ export default function ShipyardPrewarehouseOutboundImports({
       <div className="prewarehouse-import-history">
         <div className="prewarehouse-import-history-head">
           <h4>{t('shipyardPrewarehouse.outboundImport.history.title')}</h4>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={historyState.loading}
-            onClick={() => setHistoryTick((value) => value + 1)}
-          >
-            {historyState.loading
-              ? t('common.loading')
-              : t('shipyardPrewarehouse.outboundImport.history.refresh')}
-          </button>
+          <div className="prewarehouse-import-history-actions">
+            {canExport && (
+              <PrewarehouseCsvExportButton
+                exporting={exporting}
+                onClick={exportOutboundImports}
+                testId="prewarehouse-outbound-imports-export"
+              />
+            )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={historyState.loading}
+              onClick={() => setHistoryTick((value) => value + 1)}
+            >
+              {historyState.loading
+                ? t('common.loading')
+                : t('shipyardPrewarehouse.outboundImport.history.refresh')}
+            </button>
+          </div>
         </div>
+        <PrewarehouseCsvExportFeedback
+          state={exportState}
+          testId="prewarehouse-outbound-imports-export-feedback"
+        />
         <div className="prewarehouse-outbound-filter">
           <label htmlFor="prewarehouse-outbound-import-status-filter">
             <span>{t('shipyardPrewarehouse.outboundImport.filters.status')}</span>

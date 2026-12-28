@@ -6,10 +6,20 @@ import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import {
+  PrewarehouseCsvExportButton,
+  PrewarehouseCsvExportFeedback,
+} from '../components/PrewarehouseCsvExportControls.jsx';
+import { canAccessPath } from '../navigation.js';
+import {
+  runPagedCsvExport,
+  usePagedCsvExport,
+} from '../utils/prewarehouseCsvExport.js';
 import { formatQuantity } from '../utils/shipyardDisplay.js';
 import { useWarehouse } from '../warehouse.jsx';
 
 const PAGE_LIMIT = 50;
+const PALLET_GROUPS_PATH = '/shipyard/prewarehouse/pallet-groups';
 const IMPORT_ROLES = ['ADMIN', 'SHIPYARD_MANAGER'];
 
 // Error codes returned by the prewarehouse routes/parser. Unknown codes fall
@@ -42,6 +52,50 @@ function formatDateTime(value) {
 function textOrDash(value) {
   if (value === null || value === undefined || value === '') return '—';
   return String(value);
+}
+
+function csvText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function palletGroupsFilterQuery(warehouseId, location, paging = {}) {
+  const query = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  if (paging.limit !== undefined) query.set('limit', String(paging.limit));
+  if (paging.offset !== undefined) query.set('offset', String(paging.offset));
+  if (location) query.set('actual_storage_location', location);
+  return query;
+}
+
+function buildPalletGroupsCsvColumns(t) {
+  return [
+    {
+      label: t('shipyardPrewarehouse.list.columns.shipNo'),
+      value: (row) => csvText(row?.ship_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.list.columns.palletNo'),
+      value: (row) => csvText(row?.pallet_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.list.columns.actualLocation'),
+      value: (row) => csvText(row?.actual_storage_location),
+    },
+    {
+      label: t('shipyardPrewarehouse.list.columns.itemCount'),
+      numeric: true,
+      value: (row) => row?.item_count ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.listedQuantity'),
+      numeric: true,
+      value: (row) => row?.listed_quantity_total ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.csvExport.columns.actualQuantity'),
+      numeric: true,
+      value: (row) => row?.actual_quantity_total ?? '',
+    },
+  ];
 }
 
 function importErrorMessage(data, status, t) {
@@ -83,6 +137,8 @@ function PrewarehouseContent({ warehouseId }) {
   const { t } = useTranslation();
   const auth = useAuth();
   const canImport = IMPORT_ROLES.includes(auth?.user?.role);
+  const canExport = canAccessPath(auth?.user, '/shipyard-prewarehouse');
+  const { exportState, exporting, runExport } = usePagedCsvExport(t);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlLocation = (searchParams.get('actual_storage_location') || '').trim();
 
@@ -108,15 +164,13 @@ function PrewarehouseContent({ warehouseId }) {
   const [importBusy, setImportBusy] = useState(false);
 
   const loadList = useCallback(async (isCancelled = () => false) => {
-    const params = new URLSearchParams({
-      warehouse_id: String(warehouseId),
-      limit: String(PAGE_LIMIT),
-      offset: String(offset),
+    const params = palletGroupsFilterQuery(warehouseId, locationFilter, {
+      limit: PAGE_LIMIT,
+      offset,
     });
-    if (locationFilter) params.set('actual_storage_location', locationFilter);
     try {
       const response = await api.get(
-        `/shipyard/prewarehouse/pallet-groups?${params.toString()}`,
+        `${PALLET_GROUPS_PATH}?${params.toString()}`,
       );
       if (isCancelled()) return;
       if (!response.ok) {
@@ -197,6 +251,20 @@ function PrewarehouseContent({ warehouseId }) {
   function closeDetail() {
     detailRequestRef.current += 1;
     setDetailState(null);
+  }
+
+  function exportPalletGroups() {
+    const snapshot = { location: locationFilter };
+    const columns = buildPalletGroupsCsvColumns(t);
+    runExport((signal) => runPagedCsvExport({
+      api,
+      path: PALLET_GROUPS_PATH,
+      params: palletGroupsFilterQuery(warehouseId, snapshot.location),
+      itemsKey: 'pallet_groups',
+      columns,
+      filenamePrefix: 'prewarehouse-inbound-pallet-groups',
+      signal,
+    }));
   }
 
   function applyFilter(event) {
@@ -416,6 +484,13 @@ function PrewarehouseContent({ warehouseId }) {
   return (
     <div className="shipyard-page prewarehouse-page" data-testid="prewarehouse-page">
       <PageHeader title={t('shipyardPrewarehouse.title')}>
+        {canExport && (
+          <PrewarehouseCsvExportButton
+            exporting={exporting}
+            onClick={exportPalletGroups}
+            testId="prewarehouse-pallet-groups-export"
+          />
+        )}
         <button
           type="button"
           className="btn"
@@ -430,6 +505,11 @@ function PrewarehouseContent({ warehouseId }) {
           </button>
         )}
       </PageHeader>
+
+      <PrewarehouseCsvExportFeedback
+        state={exportState}
+        testId="prewarehouse-pallet-groups-export-feedback"
+      />
 
       {notice && (
         <div

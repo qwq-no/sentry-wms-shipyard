@@ -5,7 +5,15 @@ import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import {
+  PrewarehouseCsvExportButton,
+  PrewarehouseCsvExportFeedback,
+} from '../components/PrewarehouseCsvExportControls.jsx';
 import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
+import {
+  runPagedCsvExport,
+  usePagedCsvExport,
+} from '../utils/prewarehouseCsvExport.js';
 import { useWarehouse } from '../warehouse.jsx';
 
 const LIST_PAGE_SIZE = 50;
@@ -24,6 +32,20 @@ function textOrDash(value, t) {
     return t('shipyardPrewarehouse.inboundExceptions.emptyValue');
   }
   return String(value);
+}
+
+function csvText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function inboundExceptionsFilterQuery(warehouseId, status, type, deliveryNote, paging = {}) {
+  const query = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  if (paging.limit !== undefined) query.set('limit', String(paging.limit));
+  if (paging.offset !== undefined) query.set('offset', String(paging.offset));
+  if (status) query.set('status', status);
+  if (type) query.set('type', type);
+  if (deliveryNote) query.set('delivery_note_no', deliveryNote);
+  return query;
 }
 
 function typeText(value, t) {
@@ -61,6 +83,86 @@ function objectIdentityOf(item, t) {
   if (kind === 'DRAWING') return textOrDash(item?.drawing_no, t);
   if (kind === 'MANUAL') return textOrDash(item?.item_name, t);
   return textOrDash(item?.pallet_no ?? item?.drawing_no ?? item?.item_name, t);
+}
+
+function exceptionObjectIdentity(item) {
+  const kind = String(item?.target_kind || '').toUpperCase();
+  if (kind === 'PALLET') return csvText(item?.pallet_no);
+  if (kind === 'DRAWING') return csvText(item?.drawing_no);
+  if (kind === 'MANUAL') return csvText(item?.item_name);
+  return csvText(item?.pallet_no ?? item?.drawing_no ?? item?.item_name);
+}
+
+function buildInboundExceptionsCsvColumns(t) {
+  return [
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.deliveryNote'),
+      value: (row) => csvText(row?.delivery_note_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.type'),
+      value: (row) => (row?.type ? typeText(row.type, t) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.targetKind'),
+      value: (row) => (row?.target_kind ? targetKindText(row.target_kind, t) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.objectKey'),
+      value: (row) => exceptionObjectIdentity(row),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.shipNo'),
+      value: (row) => csvText(row?.ship_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.itemName'),
+      value: (row) => csvText(row?.item_name),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.materialSpec'),
+      value: (row) => csvText(row?.material_spec),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.expected'),
+      numeric: true,
+      value: (row) => row?.expected_quantity ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.actual'),
+      numeric: true,
+      value: (row) => row?.actual_quantity ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.difference'),
+      numeric: true,
+      value: (row) => row?.difference_quantity ?? '',
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.status'),
+      value: (row) => (row?.status ? statusText(row.status, t) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.generatedAt'),
+      value: (row) => csvText(row?.generated_at),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.resolution'),
+      value: (row) => (row?.resolution ? resolutionText(row.resolution, t) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.resolvedBy'),
+      value: (row) => csvText(row?.resolved_by),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.resolvedAt'),
+      value: (row) => csvText(row?.resolved_at),
+    },
+    {
+      label: t('shipyardPrewarehouse.inboundExceptions.detail.fields.note'),
+      value: (row) => csvText(row?.note),
+    },
+  ];
 }
 
 function sourceKindText(value, t) {
@@ -777,6 +879,7 @@ export default function ShipyardPrewarehouseInboundExceptions() {
 function InboundExceptionsContent({ warehouseId, user }) {
   const { t } = useTranslation();
   const canWrite = INBOUND_WRITE_ROLES.includes(user?.role);
+  const { exportState, exporting, runExport } = usePagedCsvExport(t);
   const [statusFilter, setStatusFilter] = useState('OPEN');
   const [typeFilter, setTypeFilter] = useState('');
   const [deliveryDraft, setDeliveryDraft] = useState('');
@@ -798,14 +901,13 @@ function InboundExceptionsContent({ warehouseId, user }) {
     let cancelled = false;
     const requestGeneration = listGenerationRef.current + 1;
     listGenerationRef.current = requestGeneration;
-    const params = new URLSearchParams({
-      warehouse_id: String(warehouseId),
-      limit: String(LIST_PAGE_SIZE),
-      offset: String(offset),
-    });
-    if (statusFilter) params.set('status', statusFilter);
-    if (typeFilter) params.set('type', typeFilter);
-    if (deliveryFilter) params.set('delivery_note_no', deliveryFilter);
+    const params = inboundExceptionsFilterQuery(
+      warehouseId,
+      statusFilter,
+      typeFilter,
+      deliveryFilter,
+      { limit: LIST_PAGE_SIZE, offset },
+    );
 
     Promise.resolve().then(async () => {
       if (cancelled || listGenerationRef.current !== requestGeneration) return;
@@ -847,6 +949,29 @@ function InboundExceptionsContent({ warehouseId, user }) {
       cancelled = true;
     };
   }, [deliveryFilter, offset, reloadTick, statusFilter, t, typeFilter, warehouseId]);
+
+  function exportInboundExceptions() {
+    const snapshot = {
+      status: statusFilter,
+      type: typeFilter,
+      deliveryNote: deliveryFilter,
+    };
+    const columns = buildInboundExceptionsCsvColumns(t);
+    runExport((signal) => runPagedCsvExport({
+      api,
+      path: LIST_PATH,
+      params: inboundExceptionsFilterQuery(
+        warehouseId,
+        snapshot.status,
+        snapshot.type,
+        snapshot.deliveryNote,
+      ),
+      itemsKey: 'items',
+      columns,
+      filenamePrefix: 'prewarehouse-inbound-exceptions',
+      signal,
+    }));
+  }
 
   useEffect(() => () => {
     listGenerationRef.current += 1;
@@ -1290,6 +1415,11 @@ function InboundExceptionsContent({ warehouseId, user }) {
       data-testid="inbound-exceptions-page"
     >
       <PageHeader title={t('shipyardPrewarehouse.inboundExceptions.title')}>
+        <PrewarehouseCsvExportButton
+          exporting={exporting}
+          onClick={exportInboundExceptions}
+          testId="inbound-exceptions-export"
+        />
         <button
           type="button"
           className="btn"
@@ -1301,6 +1431,11 @@ function InboundExceptionsContent({ warehouseId, user }) {
             : t('shipyardPrewarehouse.refresh')}
         </button>
       </PageHeader>
+
+      <PrewarehouseCsvExportFeedback
+        state={exportState}
+        testId="inbound-exceptions-export-feedback"
+      />
 
       {listState.error && (
         <div className="shipyard-notice shipyard-notice-error" role="alert">

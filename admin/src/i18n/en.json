@@ -2531,6 +2531,38 @@
     "title": "Pre-warehouse Arrivals",
     "warehouseRequired": "No warehouse selected → choose a warehouse at the top first.",
     "refresh": "Refresh",
+    "csvExport": {
+      "action": "Export CSV",
+      "busy": "Exporting CSV…",
+      "success": "Download started: {{filename}}",
+      "errors": {
+        "unauthorized": "Sign-in expired or this account cannot export → sign in again and retry.",
+        "forbidden": "This account cannot export this list → contact an administrator.",
+        "conflict": "The current state cannot be exported → refresh and retry.",
+        "invalid": "The current filters cannot be exported → adjust the filters and retry.",
+        "server": "The export service is temporarily unavailable → retry manually later.",
+        "failed": "Export failed → retry manually later.",
+        "network": "Network error, CSV was not exported → check the connection and retry manually later.",
+        "changed": "The data has changed, please retry the export.",
+        "tooManyPages": "The data exceeds the single-export limit → narrow the filters and retry.",
+        "invalidResponse": "Unexpected export response → retry manually later."
+      },
+      "columns": {
+        "createdBy": "Created by",
+        "createdAt": "Created at",
+        "withdrawn": "Withdrawal",
+        "relatedDailyNeeds": "Linked daily needs",
+        "listedQuantity": "Listed quantity",
+        "actualQuantity": "Actual quantity",
+        "fileSize": "File size",
+        "rowCount": "Rows",
+        "errorCount": "Errors",
+        "uploadedBy": "Uploaded by",
+        "uploadedAt": "Uploaded at",
+        "confirmedBy": "Confirmed by",
+        "confirmedAt": "Confirmed at"
+      }
+    },
     "actions": {
       "import": "Import delivery details",
       "viewDetail": "View details"

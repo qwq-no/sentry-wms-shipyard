@@ -4,10 +4,18 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import {
+  PrewarehouseCsvExportButton,
+  PrewarehouseCsvExportFeedback,
+} from '../components/PrewarehouseCsvExportControls.jsx';
 import ShipyardDailyNeedDetail, {
   DailyNeedContentModal,
 } from '../components/ShipyardDailyNeedDetail.jsx';
 import { formatDateTime } from '../utils/shipyardDisplay.js';
+import {
+  runPagedCsvExport,
+  usePagedCsvExport,
+} from '../utils/prewarehouseCsvExport.js';
 import {
   DAILY_NEED_PAGE_SIZE,
   DAILY_NEED_STATUSES,
@@ -24,6 +32,8 @@ import {
 import { useWarehouse } from '../warehouse.jsx';
 
 const PREWAREHOUSE_API = '/shipyard/prewarehouse';
+const DAILY_NEEDS_PATH = `${PREWAREHOUSE_API}/daily-needs`;
+const DAILY_NEEDS_FILTER_FIELDS = ['application_status', 'ship_no', 'pallet_no', 'q'];
 const EMPTY_FILTERS = Object.freeze({
   application_status: '',
   ship_no: '',
@@ -61,6 +71,96 @@ function dailyOutboundListLinkText(t, item) {
     parts.push(dailyOutboundLogisticsStatusText(t, item.outbound_logistics_status));
   }
   return parts.join(' · ');
+}
+
+function csvText(value) {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function dailyNeedsFilterQuery(warehouseId, filters, paging = {}) {
+  const query = new URLSearchParams({ warehouse_id: String(warehouseId) });
+  if (paging.limit !== undefined) query.set('limit', String(paging.limit));
+  if (paging.offset !== undefined) query.set('offset', String(paging.offset));
+  for (const field of DAILY_NEEDS_FILTER_FIELDS) {
+    if (filters[field]) query.set(field, filters[field]);
+  }
+  return query;
+}
+
+function dailyNeedAssignmentNames(t, row, nameKey, idKey) {
+  if (!Array.isArray(row?.assignments)) return '';
+  const separator = t('shipyardPrewarehouse.dailyNeeds.listSeparator');
+  const seen = new Set();
+  const names = [];
+  for (const item of row.assignments) {
+    const raw = item?.[nameKey] || item?.[idKey];
+    const text = raw === null || raw === undefined ? '' : String(raw).trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    names.push(text);
+  }
+  return names.join(separator);
+}
+
+function buildDailyNeedsCsvColumns(t) {
+  return [
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.list.columns.status'),
+      value: (row) => (row?.application_status ? statusLabel(t, row.application_status) : ''),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.outbound.sectionTitle'),
+      value: (row) => dailyOutboundListLinkText(t, row),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.outbound.orderId'),
+      value: (row) => csvText(row?.outbound_order_id),
+    },
+    {
+      label: fieldLabel(t, 'ship_no'),
+      value: (row) => csvText(row?.ship_no),
+    },
+    {
+      label: fieldLabel(t, 'pallet_no'),
+      value: (row) => csvText(row?.pallet_no),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.list.columns.applicant'),
+      value: (row) => csvText(row?.applicant_name),
+    },
+    {
+      label: fieldLabel(t, 'demand_window_text'),
+      value: (row) => csvText(row?.demand_window_text),
+    },
+    {
+      label: fieldLabel(t, 'work_order_status'),
+      value: (row) => csvText(row?.work_order_status),
+    },
+    {
+      label: fieldLabel(t, 'arrival_status'),
+      value: (row) => csvText(row?.arrival_status),
+    },
+    {
+      label: fieldLabel(t, 'confirmation_status'),
+      value: (row) => csvText(row?.confirmation_status),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.assignments.resourceLabel'),
+      value: (row) => dailyNeedAssignmentNames(t, row, 'resource_name', 'resource_id'),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.assignments.workerLabel'),
+      value: (row) => dailyNeedAssignmentNames(t, row, 'worker_name', 'worker_id'),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.list.columns.updatedAt'),
+      value: (row) => csvText(row?.updated_at),
+    },
+    {
+      label: t('shipyardPrewarehouse.dailyNeeds.list.columns.rejectionReason'),
+      value: (row) => csvText(row?.rejection_reason),
+    },
+  ];
 }
 
 function masterRecordLabel(t, masterKind) {
@@ -494,6 +594,7 @@ function DailyNeedsPanel({
   const [listState, setListState] = useState({ status: 'loading', items: [], total: 0, error: null });
   const [createOpen, setCreateOpen] = useState(false);
   const [notice, setNotice] = useState(null);
+  const { exportState, exporting, runExport } = usePagedCsvExport(t);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -502,15 +603,11 @@ function DailyNeedsPanel({
       if (!active || controller.signal.aborted) return;
       setListState({ status: 'loading', items: [], total: 0, error: null });
       try {
-        const query = new URLSearchParams({
-          warehouse_id: String(warehouseId),
-          limit: String(DAILY_NEED_PAGE_SIZE),
-          offset: String(offset),
+        const query = dailyNeedsFilterQuery(warehouseId, appliedFilters, {
+          limit: DAILY_NEED_PAGE_SIZE,
+          offset,
         });
-        for (const field of ['application_status', 'ship_no', 'pallet_no', 'q']) {
-          if (appliedFilters[field]) query.set(field, appliedFilters[field]);
-        }
-        const response = await api.get(`${PREWAREHOUSE_API}/daily-needs?${query.toString()}`, {
+        const response = await api.get(`${DAILY_NEEDS_PATH}?${query.toString()}`, {
           signal: controller.signal,
         });
         if (!active || controller.signal.aborted) return;
@@ -599,6 +696,20 @@ function DailyNeedsPanel({
     if (data?.id) onOpenDetail(data.id);
   }
 
+  function exportDailyNeeds() {
+    const snapshot = { ...appliedFilters };
+    const columns = buildDailyNeedsCsvColumns(t);
+    runExport((signal) => runPagedCsvExport({
+      api,
+      path: DAILY_NEEDS_PATH,
+      params: dailyNeedsFilterQuery(warehouseId, snapshot),
+      itemsKey: 'items',
+      columns,
+      filenamePrefix: 'prewarehouse-daily-needs',
+      signal,
+    }));
+  }
+
   const total = listState.total || 0;
   const totalPages = Math.max(1, Math.ceil(total / DAILY_NEED_PAGE_SIZE));
   const page = Math.floor(offset / DAILY_NEED_PAGE_SIZE) + 1;
@@ -613,6 +724,11 @@ function DailyNeedsPanel({
           </p>
         </div>
         <div className="daily-need-toolbar-actions">
+          <PrewarehouseCsvExportButton
+            exporting={exporting}
+            onClick={exportDailyNeeds}
+            testId="daily-needs-export"
+          />
           <button
             type="button"
             className="btn"
@@ -634,6 +750,11 @@ function DailyNeedsPanel({
           )}
         </div>
       </div>
+
+      <PrewarehouseCsvExportFeedback
+        state={exportState}
+        testId="daily-needs-export-feedback"
+      />
 
       <form className="daily-needs-filters" onSubmit={applyFilters} data-testid="daily-needs-filters">
         <div className="form-group">
