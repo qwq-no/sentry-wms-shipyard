@@ -1,0 +1,13 @@
+F200 scope: admin/** only (plus docs/evidence/200/**)
+
+Modified:
+  admin/src/App.css
+  admin/src/components/ShipyardDailyNeedDetail.jsx
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/pages/ShipyardPrewarehouseDailyNeeds.jsx
+  admin/src/pages/ShipyardPrewarehouseOutbound.jsx
+  admin/src/test/shipyard-prewarehouse-outbound.test.jsx
+Added:
+  admin/src/test/shipyard-prewarehouse-daily-needs-link.test.jsx
+  admin/src/test/shipyard-prewarehouse-outbound-daily-link.test.jsx

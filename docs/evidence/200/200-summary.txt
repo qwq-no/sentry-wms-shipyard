@@ -1,0 +1,62 @@
+F200 管理端出库来源、建单关联日需与日需联动展示
+任务书：docs/协作/计划/plans/200-F-admin-daily-outbound-link-ui.md
+分支：wang / 单工作区 / Node v20.19.0 / L2 / 无迁移 / 0 后端 / 0 小程序
+任务书起点：82e6223；开工时 HEAD：9ce4583（期间并行会话提交 a4974d6 docs D-87，未改 admin）
+范围：只改 admin/src/** 9 个文件（7 改 + 2 新增测试）；未改 api/、miniprogram/、迁移、契约或依赖。
+     工作树中的 api/**、docs/shipyard/**、docs/evidence/202/** 属并行 B202，本批未触碰、未提交。
+
+基线单测：55 files / 492 passed（STATUS.md 现况）
+最终全测：57 files / 504 passed（200-unit.log，exit 0；新增 2 个测试文件 / 12 项，无减少）
+专项回归：4 files / 90 passed（200-targeted.log：F171/F183/F185/F190 57 + F195 21 + F200 12）
+ESLint：6 个改动 JS/JSX（含测试）exit 0，0 errors / 0 warnings（200-eslint.log）
+构建：npm run build exit 0（200-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（200-artifacts.txt）：
+  JS  index-BtOoNL_u.js  948543 B  sha256=62d82e8fa99fdf15c5453b2a52e8eea547ad41d21451331b8641ed683b2a761d
+  CSS index-DKS2HD5O.css  77795 B  sha256=fc69ac15aa7faf20c70c75dcb44fa7ab0662971749efb1dd4f2b0099bf892b7b
+  index.html                 774 B
+相对 F195（JS 931862 B / CSS 76224 B）：JS +16681 B（+1.79%）；CSS +1571 B（+2.06%）；无新增依赖
+范围清单：200-scope.txt
+
+实现要点：
+- 出库列表：新增「按来源筛选」（全部 / PICKUP 提货单 / DAILY_DELIVERY 日需送货）；仅在选定来源时带
+  origin_type，切换来源回到 offset 0，与 status/limit/offset/切仓/刷新共存，total 用接口值。
+  新增「来源」列：PICKUP 显示「提货单」；DAILY_DELIVERY 显示「日需送货」并按 daily_need_count 显示
+  「N 条日需」（0 也按接口显示）；旧 mock/旧响应缺 origin_type 时按 PICKUP 展示，不出现 undefined。
+- 出库详情：概况增加「来源类型」中文；新增「来源与关联日需」区，逐条显示日需 ship_no、pallet_no、
+  application_status 中文（复用日需状态文案）；daily_needs 空/缺失显示「未关联日需」，不把未关联单当
+  日需单；业务文本由 React 转义，缺字段显示「—」。既有物流/行/数量/下载/装车/确认区不改。
+- 新建出库单：新增「来源 / 关联日需」选择区，展开时按 warehouse_id + application_status=APPROVED +
+  limit=200 从 offset 0 循环读取至 total 全量，再筛选 APPROVED 且 outbound_order_id 为空；items/total
+  缺失或分页不足按加载失败处理（显示错误与重试，不显示空候选当成功）。支持按船号/托盘号本地查选、
+  多选与取消，已选区始终展示船号/托盘号。不选日需维持 PICKUP 原流程，POST 不带 daily_need_ids。
+  选中 ≥1 条时提交前本地校验 lines 与所选日需的 (ship_no, pallet_no) 集合完全相等（缺行/多行/错船托
+  分别提示可读原因），不满足不发 POST、不静默改 lines；通过后 POST 追加 daily_need_ids（UUID 数组），
+  不发送 origin_type；成功后关窗、刷新列表并按返回详情打开新单（展示日需送货与关联日需）。
+  409/422：显示本地原因（409 reason 中文映射）+ 后端消息与字段，保留 lines 与 modal 输入，刷新出库列表；
+  已展开/加载过候选时同时全量刷新候选并剪除已失效的选择，允许手动重选后再提交；不自动连续重试。
+  PICKUP 流程原空白/校验/防重/错误处理不变；导入/OCR 未改。
+- 日需列表：申请状态列下追加只读联动提示——未关联不提示；已关联未签收显示「已关联出库 · 当前物流
+  状态中文」；outbound_signed_at 非空显示「已关联出库 · 已签收」；旧响应缺联动字段不崩不显示 undefined。
+- 日需详情：新增独立「出库联动」只读区，显示 outbound_order_id（空显示「未关联出库单」）、
+  outbound_order_status 中文、outbound_logistics_status 中文；仅 outbound_signed_at 非空时显示
+  「出库签收时间」并按现有 formatDateTime 格式；未签收不造时间。内容区 completed_at 保持原字段并注明
+  「（手工填写）」，与出库签收时间互不覆盖/互不推导；编辑/审批/历史/现场手改行为未改。
+- 文案 zh-CN/en 同步新增；复用既有 PageHeader/Modal/btn/data-table/shipyard-notice 与日需联动 i18n
+  （outbound.statuses / outbound.logisticsStatuses / dailyNeeds.statuses）；新增少量 CSS 仅 App.css。
+
+测试与证据（12 项新增）：
+- shipyard-prewarehouse-outbound-daily-link.test.jsx（9 项）：来源筛选/分页/切状态/旧响应/日需数量按接口值；
+  详情来源中文、日需摘要、空态与缺字段转义；候选 >200 全量分页、APPROVED/未关联过滤、关键字查选、多选
+  与取消；候选加载失败/字段缺失可重试不假空；lines 缺/多/错拦截且不发 POST、集合一致 POST 仅追加
+  daily_need_ids 且不发送 origin_type、201 后打开日需送货详情；不选日需 PICKUP 不带 daily_need_ids；
+  409 已关联刷新/保留/剪除/手动重选且不自动重试；422 字段与原因/刷新/保留/手动重试；英文界面。
+- shipyard-prewarehouse-daily-needs-link.test.jsx（3 项）：列表未关联/未签收/已签收/旧响应；详情四字段
+  未关联/未签收不造时间/签收时间与手工 completed_at 并存、转义；英文界面。
+- 既有测试仅改两处预期：列表精确表头增加「来源」；原 F171 422 用例由「不刷新列表」改为「刷新列表且仅
+  一次 POST」，因为 F200 任务书要求 409/422 刷新列表与候选（行为变更所致）。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建；未调用真实 API、未跑真实浏览器/E2E、未写共享库，
+  未重启服务/迁移/部署/推送；不宣称真实联调通过。
+- 偏差说明：候选日需在用户展开选择区时懒加载（而非打开新建浮窗即请求），以保持 PICKUP 流程零额外请求；
+  409/422 仅在候选曾加载时刷新候选，PICKUP（未展开候选）只刷新出库列表。均不改变任务书要求的结果。

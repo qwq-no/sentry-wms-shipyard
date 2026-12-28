@@ -1,0 +1,45 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-outbound.test.jsx src/test/shipyard-prewarehouse-daily-needs.test.jsx src/test/shipyard-prewarehouse-outbound-daily-link.test.jsx src/test/shipyard-prewarehouse-daily-needs-link.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/shipyard-prewarehouse-daily-needs-link.test.jsx (3 tests) 412ms
+ ✓ src/test/shipyard-prewarehouse-daily-needs.test.jsx (21 tests) 4149ms
+     ✓ 配送员面板对称；基础资料 401/403/404/409/422/网络错误均本地提示并可重试  338ms
+     ✓ 内容编辑只 PATCH 内容字段；PENDING/APPROVED 禁编辑且 ADMIN 不出现审批按钮  328ms
+     ✓ 经理驳回校验必填/500；REJECTED 可改再提交，空备注同意，历史保留并转义  399ms
+     ✓ 资源安排可动态添加 5 组、删组保留顺序；重复/不完整防提交；PUT 完整载荷后重取  504ms
+ ✓ src/test/shipyard-prewarehouse-outbound-daily-link.test.jsx (9 tests) 4537ms
+   ✓ F200 列表来源筛选：旧响应按提货单展示，日需送货按接口值显示数量，切换来源回到第一页并与状态共存  1050ms
+   ✓ F200 新建候选按 APPROVED 全量分页读取（>200），筛选已关联，多选、可取消并显示船号托盘号  1508ms
+   ✓ F200 新建本地拦截缺/多/错船托且不发 POST；集合一致只带 daily_need_ids，成功后打开日需送货详情  528ms
+   ✓ F200 409 已关联：说明原因、保留 lines、刷新列表与候选并剪除失效选择，允许手动重选提交且不自动重试  373ms
+   ✓ F200 422 校验失败：显示后端原因与字段、刷新列表与候选、保留输入，手动重试成功后关闭浮窗  362ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx (57 tests) 17904ms
+   ✓ F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新  415ms
+   ✓ F171 只有 ADMIN/SHIPYARD_MANAGER/OUTBOUND 可见新建；VIEWER 等只读且无确认 POST  833ms
+   ✓ F171 状态筛选回到第一页，分页每页 50，刷新保留状态与 offset  555ms
+   ✓ F171 新建浮窗本地校验空行/坏数/增减行，可选托盘和规格不先验  569ms
+   ✓ F171 新建成功只发约定 POST，关窗刷新并打开新单  415ms
+   ✓ F171 创建 422 按后端 message/field 定位并保留全部输入，不刷新不打开错误单  355ms
+   ✓ F183 仅完成且未装车且有写权限可装车，已装有撤销；只读和未完成不显示写按钮  1256ms
+   ✓ F183 装车浮窗取消不提交、备注校验/裁剪、201 严格 body 并更新详情和列表  311ms
+   ✓ F183 装车网络失败锁重并保留同 key 同备注，GET 后仍可原样重试成功  310ms
+   ✓ F183 撤销装车原因必填/≤500/取消不提交，成功后作废历史、可重新装车并刷新列表  406ms
+   ✓ F183 历史倒序区分当前与已作废；撤销后重装保留旧记录并追加新 live  301ms
+   ✓ F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态  493ms
+   ✓ F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车  1069ms
+   ✓ F185 确认发运：取消/备注校验裁剪、201严格body、成功后live与列表及原数量保持  303ms
+   ✓ F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live  470ms
+   ✓ F185 登记签收网络异常锁重并保留同 key 同 payload；GET 后手动原样重试 200 成功  328ms
+   ✓ F185 仅最后一步可撤销；签收作废校验/历史保留/重签追加新live  586ms
+   ✓ F190 仅 COMPLETED 显示下载入口，所有页面角色可用，PENDING/PARTIAL 仅提示且不请求  737ms
+   ✓ F190 403/404/500/网络失败仅显示本地可读原因并可手动重试，无原文且不自动重发  675ms
+
+ Test Files  4 passed (4)
+      Tests  90 passed (90)
+   Start at  17:53:03
+   Duration  20.99s (transform 2.64s, setup 1.65s, import 3.80s, tests 27.00s, environment 5.21s)
+
