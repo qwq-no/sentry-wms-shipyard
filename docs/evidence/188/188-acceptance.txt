@@ -1,0 +1,31 @@
+F188 管理端入库数量异常记录与处理 — 计划独立验收
+日期：2026-12-28
+结论：通过
+
+一、报告与提交
+- 已读 docs/协作/开发/reports/188-F-admin-inbound-exceptions.md。
+- 代码提交 fdf4bd8（只改 admin/src/**，9文件）；证据提交 5c84483。
+- 使用 B186 已冻结契约，未改后端/迁移/小程序/旧票货。
+
+二、计划独立复跑
+- Node v20.19.0，`npm test -- --run`：53 files / 444 passed（30.37s）。
+  基线422，净增22；既有 F171/F183/F185 等全过。
+  本次首跑即通过（报告提过 audit-log 旧用例曾时序波动；本次未复现）。
+- 改动 JS/JSX ESLint：exit0（0 error/0 warning）。
+- `npm run build`：exit0，仅既有 Vite >500kB chunk 提示。
+  index-LhWqxIL1.js 839876 B SHA-256 1F1AFAA0...B757；
+  index-CSOfahBQ.css 61733 B SHA-256 36E5E665...80BC；与证据 artifacts 一致。
+- git diff --check fdf4bd8^..fdf4bd8：exit0；工作树干净。
+
+三、独立静态核对
+- 新独立入口“入库异常”使用 pageKey=inbound、新路由；旧隐藏路径保留重定向；
+  无权限/无仓/无仓权限不发业务请求；不恢复旧票货入口。
+- 列表默认OPEN、可查PROCESSED；type/送货单号/状态/仓库筛选回第一页，50/页与total；
+  数量按后端字符串格式化；空态/错误/刷新各自独立；已处理只读保留关联。
+- 详情展示 source_refs/receipt_refs/transfer/return；四类动作门控正确：
+  NOT_ARRIVED RESHIP/CANCEL、SHORT RESHIP/ACCEPT_SHORT、OVER RETURN/ACCEPT_STOCK、
+  UNEXPECTED REASSIGN/ADD_EXPECTED/RETURN；无候选不阻塞ADD_EXPECTED/RETURN。
+- 动作数量只读；客户端不发送 quantity；目标/来源单号与备注校验；严格字段请求；
+  201/200成功、409/422显示后端原因并重取、网络不明同 key 同 payload 手动重试；
+  已处理不可重开；切单/切仓迟到隔离和防双击。
+- 未跑真实浏览器；E2E/真机/真实OCR不宣称通过。

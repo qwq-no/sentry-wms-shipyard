@@ -1,0 +1,28 @@
+M187 小程序整单出库物流状态与现场办理 — 计划独立验收
+日期：2026-12-28
+结论：通过
+
+一、报告与提交
+- 已读 docs/协作/开发/reports/187-M-prewarehouse-outbound-logistics.md。
+- 代码提交 b5b2faa，提交范围仅 miniprogram/**；未改后端、管理端、迁移、旧票货。
+- 起点 fc7d3c1（与 B186/F188 并行，未改动其文件）。
+
+二、计划独立复跑
+- `node --test tests`（miniprogram）：161 passed / 0 failed / 0 skipped / exit0。
+  对照基线138，净增23；新增 M187 专项23例全过。
+- 对 b5b2faa 改动的 JS 逐文件 `node --check`、JSON 逐个解析：全部通过。
+- git diff --check b5b2faa^..b5b2faa：exit0。
+- 未跑真机/E2E；报告只声明小程序单测、静态检查和开发者工具只读编译。
+
+三、独立静态核对
+- 新页 `pages/prewarehouse-outbound-logistics` 入口/首页权限用当前仓+shipyard-outbound；
+  只有写角色才有动作。未把现有行级确认页改成物流页，仅新增入口。
+- 首屏按 COMPLETED 全量分页（limit 200直到total）再本地按 logistics_status 过滤；
+  五状态与“待装车/待发运/待交接/待签收/已签收”规则一致；loading_status 不代替总状态。
+- 状态门控：NOT_LOADED装车、LOADED发运/卸车、SHIPPED交接/撤发运、HANDED_OVER签收/撤交接、
+  SIGNED撤签收；不跨步，只读无按钮；当前/历史分开展示。
+- 创建严格字段及长度；作废只发 reason；同 key 不自动换、不明后手动同请求重试，
+  服务端为准；409/422刷新；切换仓/换单迟到隔离。
+- 回退历史保留，重新装车/重签可继续；原 M172/M180 行级草稿与刷新保护回归通过。
+
+未跑：真机、小程序自动化E2E、真实OCR；本批为小程序前端。
