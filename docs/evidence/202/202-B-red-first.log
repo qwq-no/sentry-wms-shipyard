@@ -1,0 +1,6 @@
+Red-first before implementation (sanitized summary):
+FAILED tests/shipyard/test_prewarehouse_daily_needs_summary.py::test_empty_warehouse_returns_complete_zero_shape
+FAILED tests/shipyard/test_prewarehouse_daily_needs_summary.py::test_all_statuses_and_eight_progress_buckets_are_mutually_exclusive
+FAILED tests/shipyard/test_prewarehouse_daily_needs_summary.py::test_real_signoff_void_resign_moves_buckets_without_writes
+FAILED tests/shipyard/test_prewarehouse_daily_needs_summary.py::test_summary_permissions_validation_isolation_and_read_only
+4 failed in 13.65s
