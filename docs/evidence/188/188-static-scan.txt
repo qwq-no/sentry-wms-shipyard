@@ -1,0 +1,28 @@
+F188 静态复核
+
+- 基线核对：git diff 8226318..b5b2faa --name-only -- admin 输出为空；任务书起点
+  fc7d3c1 后并行落库的 B186/M187 未改 admin，F185 的 52 files/422 passed 可作为
+  本批基线。本批代码提交父提交为 b5b2faa。
+- 代码提交 fdf4bd8 仅含 9 个 admin/src 路径；本批 staged 路径的
+  git diff --cached --check exit 0。提交后证据单独提交 docs/evidence/188/**。
+- 本批 9 个 admin 文件的冲突标记（^<<<<<<< / ^======= / ^>>>>>>>）扫描：0。
+- 本批文件未出现“已入库库存改好”等虚假成功文案；未改 STATUS、台账、任务书、契约、依赖。
+- 页面只调用 B186 冻结契约：
+  GET /shipyard/prewarehouse/inbound-exceptions
+  GET /shipyard/prewarehouse/inbound-exceptions/<uuid>
+  POST /shipyard/prewarehouse/inbound-exceptions/<uuid>/resolve
+  无新 API 域、无存储、无真实 OCR/外部调用。
+- 列表筛选参数 warehouse_id/status/type/delivery_note_no/limit/offset 均由后端过滤；
+  expected_quantity/actual_quantity/difference_quantity 分别由 formatQuantity 格式化，
+  不合并四类，不以订单状态或本地计算替代读模型。
+- 写权限为 PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES（SHIPYARD_MANAGER、RECEIVER）+ ADMIN；
+  详情状态非 OPEN、无 inbound 页面权限或当前用户 warehouse_ids 不含当前仓时，不渲染/不提交。
+- 各动作只显示且只提交契约允许字段：
+  RESHIP 带 target_delivery_note_no；REASSIGN 带来源候选的 source_delivery_note_no；
+  其余动作不带单号；note 可选且 trim 后<=500。数量只读，客户端不发数量字段。
+  client_request_id 为新 payload 生成；网络不明时锁定同 key 同 payload，仅手动原样重试；
+  关闭动作弹窗后重开同一动作仍恢复同一锁定请求。
+- 非 2xx 显示后端 message/reason/field；失败后 GET 详情、刷新列表；409/422 修正后
+  生成新 key。服务端已处理时隐藏提交、禁用过期表单并显示状态已更新，不重开/不重复 POST。
+- 详情/列表/动作请求均带 generation/token；切单、关闭、切仓后的迟到响应不覆盖当前；
+  流程校验与最终业务判定仍以后端为准。中英文文案同步；未做真实浏览器点验或写共享库 E2E。

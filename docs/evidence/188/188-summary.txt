@@ -1,0 +1,67 @@
+F188 管理端入库数量异常记录与处理
+任务书：docs/协作/计划/plans/188-F-admin-inbound-exceptions.md
+分支：wang / 单工作区 / Node v20.19.0
+任务书起点：fc7d3c1；实际父提交：b5b2faa（并行 B186/M187 已落库，未改 admin）
+代码提交：fdf4bd894c15bd24883b4ec0e2a709d3a963859e
+  feat(admin): 新增入库数量异常列表、详情与四类处置（F188）
+
+基线单测：52 files / 422 passed（188-baseline-test.log；取自 F185 验收证据，
+  8226318..b5b2faa 的 admin 源码无变化）
+最终单测：53 files / 444 passed（188-unit.log；新增 22 个 F188 用例，
+  无失败、无减少）
+首次全量：53 files 中 52 passed，1 个既有 audit-log.test.jsx 用例异步时序失败
+  （findAllByText('票货改派') 先命中了筛选 option，表格数据尚未渲染；原失败保留在
+  188-unit-first-run-flaky.log）。该文件单独复跑 3/3 passed，见
+  188-audit-log-isolated.log；随后全量复跑 53 files / 444 passed，见 188-unit.log。
+F188 定向测试：1 file / 22 passed（188-targeted.log）
+改动 JS/TSX 定向 ESLint：exit 0，0 errors / 0 warnings（188-eslint.txt，仅本批 6 个文件）
+构建：npm run build exit 0（188-build.log，仅既有 Vite >500 kB chunk 提示）
+产物：index-LhWqxIL1.js 839876 B；index-CSofahBQ.css 61733 B（188-artifacts.txt）
+相对 F185：JS +48767 B (+6.16%)；CSS +3119 B (+5.32%)；无新增依赖
+静态复核：188-static-scan.txt；范围：188-scope.txt
+
+实现要点：
+- 导航新增独立「入库异常」入口（pageKey=inbound，
+  /shipyard-prewarehouse/inbound-exceptions），保留原到货/在库/清点/出库入口和旧
+  票货隐藏路径；无 inbound 页面权限、未选仓或用户 warehouse_ids 不含当前仓时不请求、
+  不展示数据。中英文导航、fallback、页面文案同步。
+- 列表默认 OPEN，可切换 PROCESSED；异常类型单选（含全部）、送货单号精确筛选、
+  仓库切换沿用顶部仓选择；每项筛选回第一页，50/页，显示 total/页码。已处理记录仍可查，
+  区分待处理/已处理，无匹配筛选与自然空态各有独立文案，加载失败可重试。
+- 列表逐列展示送货单号、类型中文、对象/船号、品名/规格、预期/实收/差额（各自用
+  formatQuantity 按后端字符串展示）、状态、生成时间、处理结果和查看详情。
+- 详情 Modal 展示异常头、四类说明、数量与对象字段、生成时间、处理人时/备注；
+  来源行引用 source_refs、实际实收 receipt_refs、transfer 补发/转单关联、return
+  退回关联；已处理仍可回看，不提供重开/撤销。
+- OPEN 详情只有合法动作：NOT_ARRIVED→RESHIP/CANCEL；SHORT→RESHIP/ACCEPT_SHORT；
+  OVER→RETURN/ACCEPT_STOCK；UNEXPECTED→REASSIGN/ADD_EXPECTED/RETURN。
+  非 OPEN/只读角色无提交入口；REASSIGN 用详情 reassign_candidates 下拉选择，无候选
+  时禁用 REASSIGN，但仍可 ADD_EXPECTED 或 RETURN。
+- 写角色按 PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES + ADMIN（SHIPYARD_MANAGER、
+  RECEIVER、ADMIN）。复用现有 Modal/DataTable/页头/提示；处置只在明确提交时发 POST，
+  取消不发。数量固定只读，客户端不发送数量字段。
+- 本地严格校验：RESHIP 目标 trim 后非空、≠当前送货单、≤128；REASSIGN 来源必须来自
+  当前候选且非空；note 可选 trim 后≤500。payload 严格只含 client_request_id、action、
+  可选 note，以及 RESHIP 的 target_delivery_note_no 或 REASSIGN 的
+  source_delivery_note_no。每次新 payload 生成新 key；201/200 均按成功，用返回详情
+  更新、刷新列表并移入 PROCESSED，成功后隐藏提交/动作按钮。
+- 双提交由同步 busy ref 拦截。非 2xx 显示后端 message/field/reason，并 GET 同一详情、
+  刷新列表；422/409 后以服务端状态为准：仍 OPEN 则显示错误并让修正使用新 key；
+  已处理则隐藏提交、禁用过期表单并显示“服务端异常状态已更新”，不循环旧提交。
+- 网络结果不明时保留同 key、同 payload，锁字段且只提供「原样重试」，不自动重发；
+  关闭动作弹窗后重开同一动作仍恢复锁定请求；重取发现服务端已处理则不再提供重试。
+  详情/列表/动作均带 generation/token，切单、关闭详情、切仓后的迟到响应不覆盖新状态。
+- 复用现有依赖与样式；仅新增本页 i18n 与 CSS；未改后端、迁移、小程序、旧票货、依赖、
+  STATUS、台账、任务书或契约。
+
+新增 22 个 F188 用例覆盖：无页面/仓库权限不请求，列表五类字段与数量格式化，状态切换和
+已处理回查，类型/单号/状态/仓库筛选回第一页与 50 分页 total，失败重试与两种空态，
+详情来源/实收/转移/退回引用，四类合法动作与数量只读，写角色门控，无候选不阻塞，
+RESHIP 取消/本地校验/201 成功，其余六动作/路径的严格 body 与 200 成功，备注超长与
+REASSIGN 空/非法来源拦截，422 展示原因并新 key 重试，409 已处理后隐藏提交，
+网络不明同 key 原样重试与锁重，网络不明关闭重开恢复锁定请求，重取已处理不再提交，
+切单/关闭/提交中切单/切仓迟到隔离，英文页面与弹窗。
+
+边界：未推送、未部署、未重启 API、未应用迁移、未调用真实 API/OCR/外部接口、未跑写共享库
+host E2E、未做真实浏览器点验/截图。验证为 jsdom 单测、定向 ESLint、生产构建、静态复核。
+无需后端配合，无功能偏差。

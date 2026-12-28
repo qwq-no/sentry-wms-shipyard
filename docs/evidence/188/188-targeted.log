@@ -1,0 +1,30 @@
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 无页面权限、未选仓、越权仓都不请求也不展示异常数据 72ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 默认 OPEN 列表：五类列字段、数量分别格式化、无记录副作用 219ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 已处理仍在 PROCESSED 可查；详情只读并显示退回关联 277ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 类型、送货单号、状态、仓库筛选都回第一页；50 分页与 total 1293ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 列表失败可重试，空筛选无匹配与自然空态独立 158ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 详情显示头、四类说明、数量对象、来源行/实际 receipt 引用及处理信息 203ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 已处理转单详情的来源引用与 transfer 关联仍可回查 102ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 四类只显示各自合法动作；处置弹窗数量固定不可编辑 627ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 写角色按 PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES + ADMIN；只读无动作 375ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 无 reassign_candidates 时 REASSIGN 禁用，ADD_EXPECTED/RETURN 仍可打开 181ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 RESHIP 取消不发、本地 trim/空/同单/超长校验，201 成功刷新并移入已处理 477ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 其余六动作严格字段、200 成功、不夹带额外字段并保留关联 1176ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 备注>500、REASSIGN 未选/伪造来源均在本地拦截且不发 POST 349ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 422 显示 message/field/reason，重取详情/列表，修正后生成新 key 重试成功 286ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 409 已处理显示 message/field/reason，重取后隐藏提交且不再重开 231ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 网络不明：不自动重发，锁字段，同 key 同 payload 手动原样重试，防双击 249ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 网络不明后重取发现服务端已处理：隐藏重试，不再提交 216ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 网络不明关闭后重开该动作：恢复锁定的同 key 同 payload 供手动重试 319ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 切单/关闭后迟到详情不覆盖当前，关闭后不重新打开 174ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 处置提交中切单：迟到 200 不覆盖新单、不重开动作弹窗 153ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 切仓后旧仓迟到列表不覆盖新仓，列表回第一页 50ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx > F188 英文页面、四类/动作/错误与弹窗文案同步 194ms
+
+ Test Files  1 passed (1)
+      Tests  22 passed (22)
+   Start at  12:57:45
+   Duration  9.73s (transform 353ms, setup 372ms, import 471ms, tests 7.38s, environment 1.22s)

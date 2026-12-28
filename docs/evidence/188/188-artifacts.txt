@@ -1,0 +1,17 @@
+F188 管理端入库数量异常记录与处理构建产物（admin，npm run build exit 0）
+
+基线 F185（F185 验收后的 dist；到任务书起点 admin 源码无变化）：
+  index-BLdluhji.js    791109 B  SHA-256 9A1E753BB73B98E26D8B02A31DCD3B0EED1F7BC84E9CEAA853D23A1EC157F960
+  index-Ccyao086.css    58614 B  SHA-256 B508083E0C003052F3E65E330DDA99B72F18415B7E7F2139684DA181E1B0EFAE
+
+F188：
+  index-LhWqxIL1.js    839876 B  SHA-256 1F1AFAA06BD9AA6FBCBBCED204A560342BC564284F7FDCEDAB3C5EED7772B757
+  index-CSOfahBQ.css    61733 B  SHA-256 36E5E665D025573F4F3BC184A855A75AF383EC688BBB697B8AE1A1E3BA1080BC
+
+相对 F185：
+  JS  +48767 B (+6.16%)
+  CSS +3119 B (+5.32%)
+
+增长原因：管理端新增独立入库异常页（四类筛选、50/页列表、详情与来源/实收/转移/退回引用、
+七种处置确认弹窗、幂等重试与迟到隔离），同步路由/导航、中英文 i18n 与少量页面样式；
+测试不进入构建产物；无新增依赖。188-build.log 仅有既有的 Vite >500 kB chunk 提示。

@@ -1,0 +1,20 @@
+F188 代码提交
+fdf4bd894c15bd24883b4ec0e2a709d3a963859e
+feat(admin): 新增入库数量异常列表、详情与四类处置（F188）
+
+A admin/src/pages/ShipyardPrewarehouseInboundExceptions.jsx
+A admin/src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx
+M admin/src/App.css
+M admin/src/App.jsx
+M admin/src/i18n/en.json
+M admin/src/i18n/zh-CN.json
+M admin/src/navigation.js
+M admin/src/test/admin-navigation.test.jsx
+M admin/src/test/sidebar-permissions.test.jsx
+
+9 files changed, 3603 insertions(+), 10 deletions(-)
+
+范围核对：任务书起点 fc7d3c1，实际父提交 b5b2faa（并行 B186/M187 未改 admin）；
+只改 admin/src/** 与 docs/evidence/188/**；未改 api/、迁移、小程序、旧票货、依赖、
+STATUS、台账、任务书或契约文件。证据另提交于 docs/evidence/188/**；开发报告位于
+docs/协作/开发/reports/188-F-admin-inbound-exceptions.md（忽略文件）。

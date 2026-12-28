@@ -1,0 +1,11 @@
+F188 改动文件定向 ESLint
+
+工作目录：admin
+Node：v20.19.0
+命令：
+  npx eslint src/pages/ShipyardPrewarehouseInboundExceptions.jsx src/App.jsx src/navigation.js src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx src/test/admin-navigation.test.jsx src/test/sidebar-permissions.test.jsx
+
+退出码：0
+输出：（空）
+结果：0 errors / 0 warnings
+范围：仅本批 6 个 JS/JSX 改动/新增文件；不声称全仓 lint。
