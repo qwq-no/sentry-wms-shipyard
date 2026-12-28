@@ -75,3 +75,4 @@ def _database_error(exc):
 
 from routes.shipyard import prewarehouse  # noqa: F401
 from routes.shipyard import prewarehouse_daily_needs  # noqa: F401
+from routes.shipyard import prewarehouse_manufacturers  # noqa: F401

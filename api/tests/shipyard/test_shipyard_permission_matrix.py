@@ -104,6 +104,21 @@ def test_every_shipyard_route_requires_a_page_permission(client, auth_headers):
                 # page-key guard (403).
                 assert response.status_code == 400, response.get_json()
                 continue
+            if route == "/api/shipyard/prewarehouse/manufacturers":
+                # B221: GET is login-only and global master data; POST is
+                # ADMIN/SHIPYARD_MANAGER only. Neither requires a page key, so
+                # this manager reaches the list or body validation handler.
+                expected = 200 if method == "GET" else 422
+                assert response.status_code == expected, response.get_json()
+                continue
+            if (
+                route
+                == "/api/shipyard/prewarehouse/manufacturers/<uuid:manufacturer_id>"
+            ):
+                # B221: PATCH is ADMIN/SHIPYARD_MANAGER only and does not
+                # require a page key; the synthetic unknown id is 404.
+                assert response.status_code == 404, response.get_json()
+                continue
             assert response.status_code == 403, (
                 route,
                 method,

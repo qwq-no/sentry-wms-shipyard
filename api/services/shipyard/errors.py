@@ -239,6 +239,19 @@ class PreWarehouseReportValidationError(ShipyardServiceError):
     status_code = 422
 
 
+class PreWarehouseManufacturerValidationError(ShipyardServiceError):
+    code = "prewarehouse_manufacturer_invalid"
+    status_code = 422
+
+
+class PreWarehouseManufacturerConflictError(ShipyardConflictError):
+    code = "prewarehouse_manufacturer_conflict"
+
+
+class PreWarehouseManufacturerNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_manufacturer_not_found"
+
+
 class PreWarehouseStockMoveNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_stock_move_not_found"
 
