@@ -1,0 +1,18 @@
+M199 最终只读复核（真实 API http://127.0.0.1:5000）
+生成方式：python docs/evidence/199/199-verify-final.py（登录令牌仅内存，未写入）
+
+D1 id=118cdfac-d562-4267-9a90-33069c6fb280 status=PENDING attempt_no=1 version=3 assignments=R1/W1,R2/W2,R4/W4,R5/W5,R3/W3 history_total=3
+  history: CREATED,ASSIGNMENTS_UPDATED,SUBMITTED
+  applications: [{"attempt_no": 1, "status": "PENDING", "submitted_by": "demo_shipyard_outbound", "submitted_at": "2026-12-28T09:24:48.736429+00:00", "decided_by": null, "decided_at": null, "decision_note": null, "rejection_reason": null, "assignments": ["R1/W1", "R2/W2", "R4/W4", "R5/W5", "R3/W3"]}]
+D2 id=bcfd9e88-7cc7-446b-9951-b6910dcc19b8 status=APPROVED attempt_no=2 version=12 assignments=R2/W2,R3/W3,R4/W4,R5/W5,R1/W1 history_total=12
+  history: CREATED,ASSIGNMENTS_UPDATED,ASSIGNMENTS_UPDATED,ASSIGNMENTS_UPDATED,SUBMITTED,REJECTED,UPDATED,ASSIGNMENTS_UPDATED,SUBMITTED,APPROVED,SITE_STATUS_UPDATED,SITE_STATUS_UPDATED
+  applications: [{"attempt_no": 1, "status": "REJECTED", "submitted_by": "demo_shipyard_outbound", "submitted_at": "2026-12-28T09:17:23.549190+00:00", "decided_by": "demo_shipyard_manager", "decided_at": "2026-12-28T09:17:24.417695+00:00", "decision_note": null, "rejection_reason": "IT-198-1715 D2 needs rework", "assignments": ["R1/W1", "R2/W2", "R3/W3", "R4/W4", "R5/W5"]}, {"attempt_no": 2, "status": "APPROVED", "submitted_by": "demo_shipyard_outbound", "submitted_at": "2026-12-28T09:17:25.632136+00:00", "decided_by": "demo_shipyard_manager", "decided_at": "2026-12-28T09:17:26.349780+00:00", "decision_note": "IT-198-1715 D2 approved after rework", "rejection_reason": null, "assignments": ["R2/W2", "R3/W3", "R4/W4", "R5/W5", "R1/W1"]}]
+  site: {"work_order_status": "IT-199-1725-WO-DONE", "arrival_status": "IT-199-1725-ARRIVED", "confirmation_status": "IT-199-1725-CONFIRMED", "confirmed_by": "IT-199-1725-Inspector", "completed_at": "2026-12-28T09:25:30+00:00"}
+  decision_note="IT-198-1715 D2 approved after rework" rejection_reason=null
+  last_history_changes: {"arrival_status": {"from": "IT-198-D2-ONSITE-ARRIVED", "to": "IT-199-1725-ARRIVED"}, "completed_at": {"from": null, "to": "2026-12-28T09:25:30+00:00"}, "confirmation_status": {"from": "IT-198-D2-UNCONFIRMED", "to": "IT-199-1725-CONFIRMED"}, "confirmed_by": {"from": "IT-198-D2-Confirmer", "to": "IT-199-1725-Inspector"}, "work_order_status": {"from": "IT-198-D2-WO-OPEN", "to": "IT-199-1725-WO-DONE"}}
+D3 id=11a22601-a90f-448f-aea4-622ff8e1fb76 status=PENDING attempt_no=2 version=6 assignments=R1/W2,R2/W3,R3/W4,R4/W5,R5/W2 history_total=6
+  history: CREATED,ASSIGNMENTS_UPDATED,SUBMITTED,REJECTED,ASSIGNMENTS_UPDATED,SUBMITTED
+  applications: [{"attempt_no": 1, "status": "REJECTED", "submitted_by": "demo_shipyard_outbound", "submitted_at": "2026-12-28T09:17:27.318614+00:00", "decided_by": "demo_shipyard_manager", "decided_at": "2026-12-28T09:17:28.064317+00:00", "decision_note": null, "rejection_reason": "IT-198-1715 for M199 resubmit", "assignments": ["R1/W2", "R2/W3", "R3/W4", "R4/W5", "R5/W1"]}, {"attempt_no": 2, "status": "PENDING", "submitted_by": "demo_shipyard_outbound", "submitted_at": "2026-12-28T09:25:18.122734+00:00", "decided_by": null, "decided_at": null, "decision_note": null, "rejection_reason": null, "assignments": ["R1/W2", "R2/W3", "R3/W4", "R4/W5", "R5/W2"]}]
+
+CHECKS: 50 PASS / 0 FAIL
+

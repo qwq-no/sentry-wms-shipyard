@@ -1,0 +1,844 @@
+{
+  "D1": {
+    "detail": {
+      "id": "118cdfac-d562-4267-9a90-33069c6fb280",
+      "warehouse_id": 1,
+      "version": 3,
+      "application_status": "PENDING",
+      "attempt_no": 1,
+      "submitted_by": "demo_shipyard_outbound",
+      "submitted_at": "2026-12-28T09:24:48.736429+00:00",
+      "decided_by": null,
+      "decided_at": null,
+      "decision_note": null,
+      "rejection_reason": null,
+      "assignments": [
+        "R1/W1",
+        "R2/W2",
+        "R4/W4",
+        "R5/W5",
+        "R3/W3"
+      ],
+      "applications": [
+        {
+          "attempt_no": 1,
+          "status": "PENDING",
+          "submitted_by": "demo_shipyard_outbound",
+          "submitted_at": "2026-12-28T09:24:48.736429+00:00",
+          "decided_by": null,
+          "decided_at": null,
+          "decision_note": null,
+          "rejection_reason": null,
+          "assignments": [
+            "R1/W1",
+            "R2/W2",
+            "R4/W4",
+            "R5/W5",
+            "R3/W3"
+          ]
+        }
+      ],
+      "work_order_status": "IT-198-D1-WO-OPEN",
+      "arrival_status": "IT-198-D1-ARRIVING",
+      "confirmation_status": "IT-198-D1-UNCONFIRMED",
+      "confirmed_by": "IT-198-D1-Confirmer",
+      "completed_at": null,
+      "history_types": [
+        "CREATED",
+        "ASSIGNMENTS_UPDATED",
+        "SUBMITTED"
+      ]
+    },
+    "history": [
+      {
+        "id": 1,
+        "type": "CREATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:20.701779+00:00",
+        "from_status": null,
+        "to_status": "DRAFT",
+        "changes": {
+          "applicant_name": {
+            "from": null,
+            "to": "IT-198 D1 Applicant"
+          },
+          "arrival_status": {
+            "from": null,
+            "to": "IT-198-D1-ARRIVING"
+          },
+          "completed_at": {
+            "from": null,
+            "to": null
+          },
+          "confirmation_status": {
+            "from": null,
+            "to": "IT-198-D1-UNCONFIRMED"
+          },
+          "confirmed_by": {
+            "from": null,
+            "to": "IT-198-D1-Confirmer"
+          },
+          "contact_name": {
+            "from": null,
+            "to": "IT-198 D1 Contact"
+          },
+          "contact_phone": {
+            "from": null,
+            "to": "IT-198-0001"
+          },
+          "delivery_address": {
+            "from": null,
+            "to": "IT-198 test dock D1"
+          },
+          "demand_window_text": {
+            "from": null,
+            "to": "IT-198 D1 09:00-11:00"
+          },
+          "department": {
+            "from": null,
+            "to": "IT-198-D1-DEPT-INIT"
+          },
+          "pallet_name": {
+            "from": null,
+            "to": "IT-198 D1 pallet"
+          },
+          "pallet_no": {
+            "from": null,
+            "to": "IT-198-1715-D1-PALLET"
+          },
+          "section_no": {
+            "from": null,
+            "to": "IT-198-SEC-1"
+          },
+          "ship_no": {
+            "from": null,
+            "to": "IT-198-1715-D1-SHIP"
+          },
+          "work_order_status": {
+            "from": null,
+            "to": "IT-198-D1-WO-OPEN"
+          }
+        }
+      },
+      {
+        "id": 21,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:24:44.265646+00:00",
+        "from_status": "DRAFT",
+        "to_status": "DRAFT",
+        "changes": {
+          "from": [],
+          "to": [
+            "R1/W1",
+            "R2/W2",
+            "R4/W4",
+            "R5/W5",
+            "R3/W3"
+          ]
+        }
+      },
+      {
+        "id": 22,
+        "type": "SUBMITTED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:24:48.742261+00:00",
+        "from_status": "DRAFT",
+        "to_status": "PENDING",
+        "changes": {
+          "assignments": [
+            "R1/W1",
+            "R2/W2",
+            "R4/W4",
+            "R5/W5",
+            "R3/W3"
+          ],
+          "attempt_no": 1,
+          "submitted_at": "2026-12-28T09:24:48.736429+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      }
+    ],
+    "history_total": 3
+  },
+  "D2": {
+    "detail": {
+      "id": "bcfd9e88-7cc7-446b-9951-b6910dcc19b8",
+      "warehouse_id": 1,
+      "version": 12,
+      "application_status": "APPROVED",
+      "attempt_no": 2,
+      "submitted_by": "demo_shipyard_outbound",
+      "submitted_at": "2026-12-28T09:17:25.632136+00:00",
+      "decided_by": "demo_shipyard_manager",
+      "decided_at": "2026-12-28T09:17:26.349780+00:00",
+      "decision_note": "IT-198-1715 D2 approved after rework",
+      "rejection_reason": null,
+      "assignments": [
+        "R2/W2",
+        "R3/W3",
+        "R4/W4",
+        "R5/W5",
+        "R1/W1"
+      ],
+      "applications": [
+        {
+          "attempt_no": 1,
+          "status": "REJECTED",
+          "submitted_by": "demo_shipyard_outbound",
+          "submitted_at": "2026-12-28T09:17:23.549190+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decided_at": "2026-12-28T09:17:24.417695+00:00",
+          "decision_note": null,
+          "rejection_reason": "IT-198-1715 D2 needs rework",
+          "assignments": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5"
+          ]
+        },
+        {
+          "attempt_no": 2,
+          "status": "APPROVED",
+          "submitted_by": "demo_shipyard_outbound",
+          "submitted_at": "2026-12-28T09:17:25.632136+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decided_at": "2026-12-28T09:17:26.349780+00:00",
+          "decision_note": "IT-198-1715 D2 approved after rework",
+          "rejection_reason": null,
+          "assignments": [
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5",
+            "R1/W1"
+          ]
+        }
+      ],
+      "work_order_status": "IT-199-1725-WO-DONE",
+      "arrival_status": "IT-199-1725-ARRIVED",
+      "confirmation_status": "IT-199-1725-CONFIRMED",
+      "confirmed_by": "IT-199-1725-Inspector",
+      "completed_at": "2026-12-28T09:25:30+00:00",
+      "history_types": [
+        "CREATED",
+        "ASSIGNMENTS_UPDATED",
+        "ASSIGNMENTS_UPDATED",
+        "ASSIGNMENTS_UPDATED",
+        "SUBMITTED",
+        "REJECTED",
+        "UPDATED",
+        "ASSIGNMENTS_UPDATED",
+        "SUBMITTED",
+        "APPROVED",
+        "SITE_STATUS_UPDATED",
+        "SITE_STATUS_UPDATED"
+      ]
+    },
+    "history": [
+      {
+        "id": 2,
+        "type": "CREATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:21.064649+00:00",
+        "from_status": null,
+        "to_status": "DRAFT",
+        "changes": {
+          "applicant_name": {
+            "from": null,
+            "to": "IT-198 D2 Applicant"
+          },
+          "arrival_status": {
+            "from": null,
+            "to": "IT-198-D2-ARRIVING"
+          },
+          "completed_at": {
+            "from": null,
+            "to": null
+          },
+          "confirmation_status": {
+            "from": null,
+            "to": "IT-198-D2-UNCONFIRMED"
+          },
+          "confirmed_by": {
+            "from": null,
+            "to": "IT-198-D2-Confirmer"
+          },
+          "contact_name": {
+            "from": null,
+            "to": "IT-198 D2 Contact"
+          },
+          "contact_phone": {
+            "from": null,
+            "to": "IT-198-0002"
+          },
+          "delivery_address": {
+            "from": null,
+            "to": "IT-198 test dock D2"
+          },
+          "demand_window_text": {
+            "from": null,
+            "to": "IT-198 D2 09:00-11:00"
+          },
+          "department": {
+            "from": null,
+            "to": "IT-198-D2-DEPT-INIT"
+          },
+          "pallet_name": {
+            "from": null,
+            "to": "IT-198 D2 pallet"
+          },
+          "pallet_no": {
+            "from": null,
+            "to": "IT-198-1715-D2-PALLET"
+          },
+          "section_no": {
+            "from": null,
+            "to": "IT-198-SEC-2"
+          },
+          "ship_no": {
+            "from": null,
+            "to": "IT-198-1715-D2-SHIP"
+          },
+          "work_order_status": {
+            "from": null,
+            "to": "IT-198-D2-WO-OPEN"
+          }
+        }
+      },
+      {
+        "id": 3,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:21.456980+00:00",
+        "from_status": "DRAFT",
+        "to_status": "DRAFT",
+        "changes": {
+          "from": [],
+          "to": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5"
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:21.704749+00:00",
+        "from_status": "DRAFT",
+        "to_status": "DRAFT",
+        "changes": {
+          "from": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5"
+          ],
+          "to": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5",
+            "R1/W2"
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:21.867926+00:00",
+        "from_status": "DRAFT",
+        "to_status": "DRAFT",
+        "changes": {
+          "from": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5",
+            "R1/W2"
+          ],
+          "to": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5"
+          ]
+        }
+      },
+      {
+        "id": 10,
+        "type": "SUBMITTED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:23.557811+00:00",
+        "from_status": "DRAFT",
+        "to_status": "PENDING",
+        "changes": {
+          "assignments": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5"
+          ],
+          "attempt_no": 1,
+          "submitted_at": "2026-12-28T09:17:23.549190+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      },
+      {
+        "id": 11,
+        "type": "REJECTED",
+        "actor_name": "demo_shipyard_manager",
+        "at": "2026-12-28T09:17:24.419810+00:00",
+        "from_status": "PENDING",
+        "to_status": "REJECTED",
+        "changes": {
+          "attempt_no": 1,
+          "decided_at": "2026-12-28T09:17:24.417695+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "reason": "IT-198-1715 D2 needs rework"
+        }
+      },
+      {
+        "id": 12,
+        "type": "UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:25.249370+00:00",
+        "from_status": "REJECTED",
+        "to_status": "REJECTED",
+        "changes": {
+          "applicant_name": {
+            "from": "IT-198 D2 Applicant",
+            "to": "IT-198 D2 Applicant"
+          },
+          "arrival_status": {
+            "from": "IT-198-D2-ARRIVING",
+            "to": "IT-198-D2-ARRIVING"
+          },
+          "completed_at": {
+            "from": null,
+            "to": null
+          },
+          "confirmation_status": {
+            "from": "IT-198-D2-UNCONFIRMED",
+            "to": "IT-198-D2-UNCONFIRMED"
+          },
+          "confirmed_by": {
+            "from": "IT-198-D2-Confirmer",
+            "to": "IT-198-D2-Confirmer"
+          },
+          "contact_name": {
+            "from": "IT-198 D2 Contact",
+            "to": "IT-198 D2 Contact"
+          },
+          "contact_phone": {
+            "from": "IT-198-0002",
+            "to": "IT-198-0002"
+          },
+          "delivery_address": {
+            "from": "IT-198 test dock D2",
+            "to": "IT-198 test dock D2"
+          },
+          "demand_window_text": {
+            "from": "IT-198 D2 09:00-11:00",
+            "to": "IT-198 D2 09:00-11:00"
+          },
+          "department": {
+            "from": "IT-198-D2-DEPT-INIT",
+            "to": "IT-198-D2-DEPT-FIXED"
+          },
+          "pallet_name": {
+            "from": "IT-198 D2 pallet",
+            "to": "IT-198 D2 pallet"
+          },
+          "pallet_no": {
+            "from": "IT-198-1715-D2-PALLET",
+            "to": "IT-198-1715-D2-PALLET"
+          },
+          "section_no": {
+            "from": "IT-198-SEC-2",
+            "to": "IT-198-SEC-2"
+          },
+          "ship_no": {
+            "from": "IT-198-1715-D2-SHIP",
+            "to": "IT-198-1715-D2-SHIP"
+          },
+          "work_order_status": {
+            "from": "IT-198-D2-WO-OPEN",
+            "to": "IT-198-D2-WO-OPEN"
+          }
+        }
+      },
+      {
+        "id": 13,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:25.471259+00:00",
+        "from_status": "REJECTED",
+        "to_status": "REJECTED",
+        "changes": {
+          "from": [
+            "R1/W1",
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5"
+          ],
+          "to": [
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5",
+            "R1/W1"
+          ]
+        }
+      },
+      {
+        "id": 14,
+        "type": "SUBMITTED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:25.637685+00:00",
+        "from_status": "REJECTED",
+        "to_status": "PENDING",
+        "changes": {
+          "assignments": [
+            "R2/W2",
+            "R3/W3",
+            "R4/W4",
+            "R5/W5",
+            "R1/W1"
+          ],
+          "attempt_no": 2,
+          "submitted_at": "2026-12-28T09:17:25.632136+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      },
+      {
+        "id": 15,
+        "type": "APPROVED",
+        "actor_name": "demo_shipyard_manager",
+        "at": "2026-12-28T09:17:26.351287+00:00",
+        "from_status": "PENDING",
+        "to_status": "APPROVED",
+        "changes": {
+          "attempt_no": 2,
+          "decided_at": "2026-12-28T09:17:26.349780+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "note": "IT-198-1715 D2 approved after rework"
+        }
+      },
+      {
+        "id": 16,
+        "type": "SITE_STATUS_UPDATED",
+        "actor_name": "demo_shipyard_manager",
+        "at": "2026-12-28T09:17:26.498577+00:00",
+        "from_status": "APPROVED",
+        "to_status": "APPROVED",
+        "changes": {
+          "arrival_status": {
+            "from": "IT-198-D2-ARRIVING",
+            "to": "IT-198-D2-ONSITE-ARRIVED"
+          },
+          "completed_at": {
+            "from": null,
+            "to": null
+          },
+          "confirmation_status": {
+            "from": "IT-198-D2-UNCONFIRMED",
+            "to": "IT-198-D2-UNCONFIRMED"
+          },
+          "confirmed_by": {
+            "from": "IT-198-D2-Confirmer",
+            "to": "IT-198-D2-Confirmer"
+          },
+          "work_order_status": {
+            "from": "IT-198-D2-WO-OPEN",
+            "to": "IT-198-D2-WO-OPEN"
+          }
+        }
+      },
+      {
+        "id": 25,
+        "type": "SITE_STATUS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:25:48.986395+00:00",
+        "from_status": "APPROVED",
+        "to_status": "APPROVED",
+        "changes": {
+          "arrival_status": {
+            "from": "IT-198-D2-ONSITE-ARRIVED",
+            "to": "IT-199-1725-ARRIVED"
+          },
+          "completed_at": {
+            "from": null,
+            "to": "2026-12-28T09:25:30+00:00"
+          },
+          "confirmation_status": {
+            "from": "IT-198-D2-UNCONFIRMED",
+            "to": "IT-199-1725-CONFIRMED"
+          },
+          "confirmed_by": {
+            "from": "IT-198-D2-Confirmer",
+            "to": "IT-199-1725-Inspector"
+          },
+          "work_order_status": {
+            "from": "IT-198-D2-WO-OPEN",
+            "to": "IT-199-1725-WO-DONE"
+          }
+        }
+      }
+    ],
+    "history_total": 12
+  },
+  "D3": {
+    "detail": {
+      "id": "11a22601-a90f-448f-aea4-622ff8e1fb76",
+      "warehouse_id": 1,
+      "version": 6,
+      "application_status": "PENDING",
+      "attempt_no": 2,
+      "submitted_by": "demo_shipyard_outbound",
+      "submitted_at": "2026-12-28T09:25:18.122734+00:00",
+      "decided_by": null,
+      "decided_at": null,
+      "decision_note": null,
+      "rejection_reason": null,
+      "assignments": [
+        "R1/W2",
+        "R2/W3",
+        "R3/W4",
+        "R4/W5",
+        "R5/W2"
+      ],
+      "applications": [
+        {
+          "attempt_no": 1,
+          "status": "REJECTED",
+          "submitted_by": "demo_shipyard_outbound",
+          "submitted_at": "2026-12-28T09:17:27.318614+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decided_at": "2026-12-28T09:17:28.064317+00:00",
+          "decision_note": null,
+          "rejection_reason": "IT-198-1715 for M199 resubmit",
+          "assignments": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W1"
+          ]
+        },
+        {
+          "attempt_no": 2,
+          "status": "PENDING",
+          "submitted_by": "demo_shipyard_outbound",
+          "submitted_at": "2026-12-28T09:25:18.122734+00:00",
+          "decided_by": null,
+          "decided_at": null,
+          "decision_note": null,
+          "rejection_reason": null,
+          "assignments": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W2"
+          ]
+        }
+      ],
+      "work_order_status": "IT-198-D3-WO-OPEN",
+      "arrival_status": "IT-198-D3-ARRIVING",
+      "confirmation_status": "IT-198-D3-UNCONFIRMED",
+      "confirmed_by": "IT-198-D3-Confirmer",
+      "completed_at": null,
+      "history_types": [
+        "CREATED",
+        "ASSIGNMENTS_UPDATED",
+        "SUBMITTED",
+        "REJECTED",
+        "ASSIGNMENTS_UPDATED",
+        "SUBMITTED"
+      ]
+    },
+    "history": [
+      {
+        "id": 6,
+        "type": "CREATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:22.146923+00:00",
+        "from_status": null,
+        "to_status": "DRAFT",
+        "changes": {
+          "applicant_name": {
+            "from": null,
+            "to": "IT-198 D3 Applicant"
+          },
+          "arrival_status": {
+            "from": null,
+            "to": "IT-198-D3-ARRIVING"
+          },
+          "completed_at": {
+            "from": null,
+            "to": null
+          },
+          "confirmation_status": {
+            "from": null,
+            "to": "IT-198-D3-UNCONFIRMED"
+          },
+          "confirmed_by": {
+            "from": null,
+            "to": "IT-198-D3-Confirmer"
+          },
+          "contact_name": {
+            "from": null,
+            "to": "IT-198 D3 Contact"
+          },
+          "contact_phone": {
+            "from": null,
+            "to": "IT-198-0003"
+          },
+          "delivery_address": {
+            "from": null,
+            "to": "IT-198 test dock D3"
+          },
+          "demand_window_text": {
+            "from": null,
+            "to": "IT-198 D3 09:00-11:00"
+          },
+          "department": {
+            "from": null,
+            "to": "IT-198-D3-DEPT-INIT"
+          },
+          "pallet_name": {
+            "from": null,
+            "to": "IT-198 D3 pallet"
+          },
+          "pallet_no": {
+            "from": null,
+            "to": "IT-198-1715-D3-PALLET"
+          },
+          "section_no": {
+            "from": null,
+            "to": "IT-198-SEC-3"
+          },
+          "ship_no": {
+            "from": null,
+            "to": "IT-198-1715-D3-SHIP"
+          },
+          "work_order_status": {
+            "from": null,
+            "to": "IT-198-D3-WO-OPEN"
+          }
+        }
+      },
+      {
+        "id": 7,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:22.473163+00:00",
+        "from_status": "DRAFT",
+        "to_status": "DRAFT",
+        "changes": {
+          "from": [],
+          "to": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W1"
+          ]
+        }
+      },
+      {
+        "id": 17,
+        "type": "SUBMITTED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:17:27.323430+00:00",
+        "from_status": "DRAFT",
+        "to_status": "PENDING",
+        "changes": {
+          "assignments": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W1"
+          ],
+          "attempt_no": 1,
+          "submitted_at": "2026-12-28T09:17:27.318614+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      },
+      {
+        "id": 18,
+        "type": "REJECTED",
+        "actor_name": "demo_shipyard_manager",
+        "at": "2026-12-28T09:17:28.065693+00:00",
+        "from_status": "PENDING",
+        "to_status": "REJECTED",
+        "changes": {
+          "attempt_no": 1,
+          "decided_at": "2026-12-28T09:17:28.064317+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "reason": "IT-198-1715 for M199 resubmit"
+        }
+      },
+      {
+        "id": 23,
+        "type": "ASSIGNMENTS_UPDATED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:25:13.810808+00:00",
+        "from_status": "REJECTED",
+        "to_status": "REJECTED",
+        "changes": {
+          "from": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W1"
+          ],
+          "to": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W2"
+          ]
+        }
+      },
+      {
+        "id": 24,
+        "type": "SUBMITTED",
+        "actor_name": "demo_shipyard_outbound",
+        "at": "2026-12-28T09:25:18.128495+00:00",
+        "from_status": "REJECTED",
+        "to_status": "PENDING",
+        "changes": {
+          "assignments": [
+            "R1/W2",
+            "R2/W3",
+            "R3/W4",
+            "R4/W5",
+            "R5/W2"
+          ],
+          "attempt_no": 2,
+          "submitted_at": "2026-12-28T09:25:18.122734+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      }
+    ],
+    "history_total": 6
+  }
+}

@@ -1,0 +1,139 @@
+M199 微信开发者工具模拟器真实 API 联调观察记录
+================================================
+日期时间：2026-12-28 17:22–17:30 +08:00（下文时间多为 API 返回的 UTC / 北京时间换算）
+环境：微信开发者工具已登录，项目 miniprogram，fullMode，模拟器自动化页面（截图 488×1052）
+API：http://127.0.0.1:5000/api（health 200；B194 已加载；迁移130）
+仓库：warehouse_id=1（Apartment Test Lab）
+写账号：demo_shipyard_outbound（OUTBOUND；allowed_pages 含 shipyard-outbound；warehouse_id=1）
+只读账号：demo_shipyard_viewer（VIEWER；allowed_pages 含 shipyard-outbound；warehouse_id=1）
+无页面权限账号：demo_shipyard_receiver（RECEIVER；allowed_pages 不含 shipyard-outbound；warehouse_id=1）
+数据前缀：IT-198-1715（F198 接续数据）；本批写入的现场字段前缀 IT-199-1725
+说明：本记录由开发者工具 MCP 对模拟器页面 data 的读取与真实 API 只读复核整理；凭证（口令/token/
+Authorization/cookie）不出现在本记录。驱动方式见报告“方式与偏差”：通过页面自身事件处理函数
+（与 bindtap/bindinput/bindchange 对应）驱动真实小程序页面代码，再由 utils/request 发真实请求；
+不是直接改数据库，也不是 mock；没有用原生触摸手势逐个点击 picker 弹层。
+
+一、登录与入口（写账号）
+- 模拟器在 pages/login/index，账号/口令通过页面 onUsernameInput/onPasswordInput 输入，触发页面 login()；
+  POST /api/auth/login（真实）成功并 wx.reLaunch 到 pages/home/index。
+- 首页 data：warehouseId=1，warehouseName=Apartment Test Lab，canPrewarehouseOutbound=true，user.role=OUTBOUND。
+- 通过首页 openPrewarehouseDailyNeeds()（对应首页“日需表”入口卡片 .prewarehouse-daily-needs-work 的 bindtap）
+  wx.navigateTo 进入 pages/prewarehouse-daily-needs/index。
+- 日需列表 GET /api/shipyard/prewarehouse/daily-needs?warehouse_id=1&limit=20&offset=0 返回 total=4；
+  页面 items：D4 REJECTED、D3 REJECTED、D2 APPROVED、D1 DRAFT（与 F198 报告一致）。
+  canUse=true、canWrite=true。
+- 打开 D1 详情：GET /api/shipyard/prewarehouse/daily-needs/118cdfac-d562-4267-9a90-33069c6fb280 与
+  .../history 均成功；resourceOptions/workerOptions 各 5 条启用项：
+  IT-198-1715-R1..R5、IT-198-1715-W1..W5。DRAFT、version=1、assignments=[]、history total=1、
+  siteForm 回填五字段（IT-198-D1-WO-OPEN / IT-198-D1-ARRIVING / IT-198-D1-UNCONFIRMED /
+  IT-198-D1-Confirmer / completed_at 空）。
+
+二、D1（起始 DRAFT、0 组；最终 PENDING）
+- 在 assignmentEditor 建 5 组（页面 onAddAssignment + onAssignmentResourceChange/WorkerChange 同形事件）：
+  初始 [R1/W1, R2/W2, R3/W3, R4/W4, R5/W5]，assignmentsDirty=true、canSubmitApplication=false（未保存）。
+- 删除第 3 组后页面行顺序：[R1/W1, R2/W2, R4/W4, R5/W5]；点“添加一组”并选 R3/W3 置于末尾：
+  [R1/W1, R2/W2, R4/W4, R5/W5, R3/W3]；dirty=true、canSubmit=false。
+- PUT /api/shipyard/prewarehouse/daily-needs/118cdfac-d562-4267-9a90-33069c6fb280/assignments
+  （body 仅 assignments 数组，共 5 组 resource_id/worker_id）→ 成功（HTTP 200）；页面显示
+  “资源安排已保存，详情和历史已刷新”，随后重新 GET 详情+history。
+  重取详情：DRAFT、version=2、5 组顺序 [R1/W1, R2/W2, R4/W4, R5/W5, R3/W3]（与提交顺序一致）、
+  history total=2，新增 ASSIGNMENTS_UPDATED；canSubmitApplication=true、dirty=false。
+  对应 history id=21（2026-12-28T09:24:44.265646+00:00，DRAFT→DRAFT）。
+- POST /api/shipyard/prewarehouse/daily-needs/118cdfac-d562-4267-9a90-33069c6fb280/application/submit {} →
+  成功（HTTP 200）；页面显示“申请已提交，详情、列表和历史已刷新。”并重新 GET 详情/history/列表。
+  重取详情：application_status=PENDING、attempt_no=1、version=3、submitted_by=demo_shipyard_outbound、
+  submitted_at=2026-12-28T09:24:48.736429+00:00；assignments 仍为上述 5 组顺序；history total=3
+  （CREATED → ASSIGNMENTS_UPDATED → SUBMITTED；id=22，DRAFT→PENDING）。
+  assignmentEditable=false、canSubmitApplication=false、assignmentRows 已清空（rowsCount=0）；
+  列表该项 application_status=PENDING。未调用任何审批端点。
+- 最终：D1 = PENDING，5 组快照 R1/W1,R2/W2,R4/W4,R5/W5,R3/W3。
+
+三、D3（起始 REJECTED；修改后重提；最终 PENDING）
+- 打开 D3：详情 GET .../11a22601-a90f-448f-aea4-622ff8e1fb76 与 history 成功。
+  application_status=REJECTED、version=4、rejection_reason=“IT-198-1715 for M199 resubmit”、
+  decided_by=demo_shipyard_manager、history total=4（末条 REJECTED）、canWrite=true、canSubmit=true。
+  旧 5 组安排可见：R1/W2 → R2/W3 → R3/W4 → R4/W5 → R5/W1；resourceOptions/workerOptions 各 5。
+- 删除第 5 组（R5/W1）后：[R1/W2, R2/W3, R3/W4, R4/W5]；新增一组并选 R5/W2 到末尾：
+  [R1/W2, R2/W3, R3/W4, R4/W5, R5/W2]（无重复、5 组）。
+- PUT .../11a22601-a90f-448f-aea4-622ff8e1fb76/assignments（5 组）→ 成功（HTTP 200），页面显示
+  “资源安排已保存，详情和历史已刷新”，重取详情+history：仍 REJECTED、version=5、
+  rejection_reason 仍是旧文案、新顺序已持久化，history total=5（新增 ASSIGNMENTS_UPDATED，id=23，
+  2026-12-28T09:25:13.810808+00:00，REJECTED→REJECTED）。
+- POST .../11a22601-a90f-448f-aea4-622ff8e1fb76/application/submit {} → 成功（HTTP 200），页面显示
+  “申请已提交，详情、列表和历史已刷新。”；重取：PENDING、attempt_no=2、version=6、
+  submitted_at=2026-12-28T09:25:18.122734+00:00；assignments=上述新 5 组；
+  assignmentEditable=false、canSubmit=false、rowsCount=0、列表该项 PENDING。
+- 重取详情后 applications 2 条：attempt_no=1 REJECTED（原因仍在“IT-198-1715 for M199 resubmit”，
+  旧快照 R1/W2,R2/W3,R3/W4,R4/W5,R5/W1）；attempt_no=2 PENDING（新快照 5 组）。
+  history total=6：CREATED, ASSIGNMENTS_UPDATED, SUBMITTED, REJECTED, ASSIGNMENTS_UPDATED, SUBMITTED；
+  旧 REJECTED 记录（id=18）与新 SUBMITTED（id=24）都在；顶层 rejection_reason 按契约清空为 null。
+- 未调用任何审批端点。最终：D3 = PENDING（attempt_no=2）。
+
+四、D2（起始 APPROVED、5 组；只读锁定 + 现场五字段手改持久化）
+- 打开 D2：详情 GET .../bcfd9e88-7cc7-446b-9951-b6910dcc19b8 与 history 成功。
+  APPROVED、version=11、attempt_no=2、decision_note=“IT-198-1715 D2 approved after rework”、
+  decided_by=demo_shipyard_manager、rejection_reason=null、history total=11。
+  生效快照顺序：R2/W2 → R3/W3 → R4/W4 → R5/W5 → R1/W1。
+  只读锁定：assignmentEditable=false、canSubmitApplication=false、assignmentRows=0、
+  resourceOptions=0（未读取基础资料写选项）；页面仍有现场状态手改区（canWrite=true，契约允许
+  APPROVED 下改 site-status）。
+- 起始 siteForm：work_order_status=IT-198-D2-WO-OPEN、arrival_status=IT-198-D2-ONSITE-ARRIVED、
+  confirmation_status=IT-198-D2-UNCONFIRMED、confirmed_by=IT-198-D2-Confirmer、completed_at 空。
+- 通过 onSiteFieldInput 给五个字段各填唯一值（其中 completed_at 带 +08:00 时区）：
+  work_order_status=IT-199-1725-WO-DONE
+  arrival_status=IT-199-1725-ARRIVED
+  confirmation_status=IT-199-1725-CONFIRMED
+  confirmed_by=IT-199-1725-Inspector
+  completed_at=2026-12-28T17:25:30+08:00
+  点击保存对应 saveSiteStatus()：PATCH /api/shipyard/prewarehouse/daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/site-status
+  （请求体仅上述五字段）→ 成功（HTTP 200）。页面显示“现场状态已保存，详情和历史已刷新”并重取详情+history。
+- 重取详情：application_status 仍 APPROVED、version=12、attempt_no=2；五个现场字段为新值
+  （API 返回 completed_at=2026-12-28T09:25:30+00:00，即原 +08:00 的等价 UTC）；assignments 不变
+  （R2/W2,R3/W3,R4/W4,R5/W5,R1/W1）；decided_by/decided_at/decision_note 未变。
+  history total=12，末条 SITE_STATUS_UPDATED（id=25，2026-12-28T09:25:48.986395+00:00，
+  from_status=APPROVED、to_status=APPROVED），changes 五项均为旧→新：
+    arrival_status IT-198-D2-ONSITE-ARRIVED → IT-199-1725-ARRIVED
+    completed_at null → 2026-12-28T09:25:30+00:00
+    confirmation_status IT-198-D2-UNCONFIRMED → IT-199-1725-CONFIRMED
+    confirmed_by IT-198-D2-Confirmer → IT-199-1725-Inspector
+    work_order_status IT-198-D2-WO-OPEN → IT-199-1725-WO-DONE
+  旧 APPROVED 历史/旧尝试与旧快照仍在（applications: attempt 1 REJECTED 旧原因；attempt 2 APPROVED）。
+- 再刷新持久化：调用页面 onRefreshDetail()（“刷新详情”对应）重新 GET 详情+history；
+  仍 APPROVED、version=12、五字段新值、5 组顺序未变、history total=12 且末条 SITE_STATUS_UPDATED；
+  detailError/detailRefreshError 均空。之后又做页面重入（见下）与最终 API 只读复核，值仍保持。
+- 最终：D2 = APPROVED + 现场五字段手改已持久化，安排仍为 5 组 [R2/W2,R3/W3,R4/W4,R5/W5,R1/W1]。
+
+五、只读/无权限、导航与仓数据
+- 写账号完成上述后（在切换到只读前），执行 wx.reLaunch 回 pages/home/index：首页 warehouseId=1、
+  canPrewarehouseOutbound=true；再由首页入口进入日需表：warehouseId 仍为 1、total=4，
+  列表为 D4 REJECTED、D3 PENDING、D2 APPROVED、D1 PENDING。说明重入页面后当前仓数据未丢。
+- 切到 demo_shipyard_viewer（VIEWER）后：首页 warehouseId=1、canPrewarehouseOutbound=true、
+  role=VIEWER；进入日需表列表 total=4。
+  打开 D1 详情：canUse=true、canWrite=false、assignmentEditable=false、canSubmitApplication=false、
+  assignmentRows 0；resourceOptions/workerOptions 0；页面实际节点查询：
+  .read-only-notice 存在（文案“当前账号只读查看，不能手改现场状态，也不能修改资源安排或提交申请。”），
+  .site-editor / .assignment-editor / .submit-card 均不存在。无编辑/提交入口，未发写请求；
+  只读查看后 D1 状态仍 PENDING、D2 仍 APPROVED（最终只读复核一致）。
+- 观察（非缺陷，已恢复）：VIEWER 登录后首次进入日需表，页面 listError 显示“网络连接失败，请检查网络后
+  重试”（模拟器 network 缓冲区对应 status:0）。调用页面 onRetryList()（“重试刷新列表”对应）后
+  同一账号同一页面 GET 成功、total=4；之后打开 D1 详情成功，最终复核数据一致。未改代码，根因未定
+  （模拟器请求瞬断）；已如实记录。
+- 切到 demo_shipyard_receiver（RECEIVER，无 shipyard-outbound 页面权限）：首页 warehouseId=1、
+  canPrewarehouseOutbound=false、role=RECEIVER。调用首页入口处理函数不会导航（仍 pages/home/index）。
+  直接 navigateTo 日需表后：canUse=false、canWrite=false、accessError=“当前账号没有该作业权限”、
+  permissionLoading=false、listReady=false、listLoading=false、total=0、items=0、detailId=null；
+  对照页面 onLoad/onShow 的 canUse=false 分支未调用 loadFirstPage，因此未发日需业务请求。
+- 未测试“无仓”专门账号（未造/未改账号）；该分支由既有单测覆盖，本批真实联调只验证了
+  “无页面权限账号不请求”与“只读账号无写入口”。点到其他页再回来用写账号验证见上。
+
+六、禁写端点边界
+- 本批从写账号页面路径只触发的非 GET 端点（共 5 次成功写入）：
+  1) PUT .../daily-needs/118cdfac.../assignments（D1）
+  2) POST .../daily-needs/118cdfac.../application/submit（D1）
+  3) PUT .../daily-needs/11a22601.../assignments（D3）
+  4) POST .../daily-needs/11a22601.../application/submit（D3）
+  5) PATCH .../daily-needs/bcfd9e88.../site-status（D2 五字段）
+- 未调用 approve/reject、PATCH /daily-needs/<id> 内容、基础资料增删改、建日需或其它写端点；
+  未重启 API、未迁移、未还原数据库、未改后端/admin/契约。
+- D4（辅助权限探针）未被本批修改：最终只读复核为 REJECTED、version=4（与 F198 交接一致），
+  未被纳入 M199 业务链。
