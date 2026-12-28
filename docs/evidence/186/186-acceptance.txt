@@ -1,0 +1,35 @@
+B186 前置仓入库数量异常、补发与退回后端 — 计划独立验收
+日期：2026-12-28
+结论：通过（附一条非阻塞的后续展示口径提醒）
+
+一、报告与提交
+- 已读 docs/协作/开发/reports/186-B-prewarehouse-inbound-exceptions.md。
+- 代码提交 81cf4e8（11条路径：api/**、migration129、tests、conftest）；
+  证据提交 f4ec4ff（docs/evidence/186/**）。未改前端/小程序/旧票货。
+- 报告确认：CLOSED同事务生成四类快照，计划外独立登记，处置含RESHIP/REASSIGN/
+  ADD_EXPECTED/RETURN及CANCEL/ACCEPT_SHORT/ACCEPT_STOCK，全部写新表，不改原导入/原receipt。
+
+二、计划独立复跑
+- B186 专项（25事务内 + 4真实并发）：29 passed in 13.71s。
+- 后端全量 tests/：3498 passed, 59 skipped, 11 warnings in 432.24s。
+  对照起点 3469/59/11，净增29；B186专项全通过。
+- migration129：在 sentry 连跑两次成功；新增6张表均存在。
+- docker compose restart api：sentry-api running healthy，/api/health status=ok。
+- 未将共享树中并行开发者的 F188/M187 文件纳入本批提交或改动。
+
+三、独立静态核对
+- 异常公式与唯一快照：NOT_ARRIVED(expected>0,actual=0)、SHORT(0<actual<expected)、
+  OVER(actual>expected)、UNEXPECTED(expected=0,actual>0)，相等不生；numeric/CHECK齐全。
+- RESHIP 目标不得同单/不得已CLOSED；REASSIGN 只从其他未关闭单的可用未收预期转，
+  来源减/目标加同一笔；ADD_EXPECTED 只补当前单同桶手工预期；RETURN 走出库同一仓级锁，
+  余额不足拒绝并整笔回滚，在库/候选/出库确认都扣回。
+- resolve/client_request_id 幂等、已处理不可重开、来源/receipt快照不改、审计同事务。
+- 新增接口沿用 inbound 页面权限与仓库检查；未知/跨仓不漏数据。
+
+四、非阻塞提醒（不阻塞验收，交给后续展示/交互时注意）
+- 全额退回后，现有 stock_status 仍由 outbound/remaining 推导为 OUTBOUND；
+  该字段在“已退回”场景不能准确说明是出库还是退回；而 payload 暂未单列 returned_quantity。
+  属历史通用状态语义/展示层问题，不影响数量、余额、禁止超退和本次后端验收；
+  后续库存/异常页面不要把 OUTBOUND 无条件写成“已出库”，需按退回字段或新状态再定。
+
+未跑：真实浏览器/小程序E2E、真实OCR、生产部署；本批为后端。
