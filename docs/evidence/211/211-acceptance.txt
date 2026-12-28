@@ -1,0 +1,14 @@
+M211 小程序签收封口后移除撤销签收入口 — 计划验收（2026-12-28）
+结论：通过（代码 4386e36，证据 f4b9531；本地 wang，未推送）。
+
+计划独立复跑：
+- 小程序 node --test tests：247 passed / 0 failed / 0 cancelled / 0 skipped，exit 0（起点 242，净增 5）。
+- 改动 3 个 JS node --check 通过；改动 JSON 文件 0 个；git 核对仅 4 个 miniprogram 文件（utils、页面 JS/WXML、测试），无 api/admin/迁移/契约改动。
+
+核对：
+- prewarehouse-outbound-logistics.js：canVoidSignoff 恒为 false；ACTION_DEFINITIONS/ACTION_FLAGS 已删 void-signoff，路径/载荷/pending 构造对 void-signoff 返回空/不支持；describeLogisticsError 增加 SIGNED_IS_FINAL 本地提示（已签收封口，不能撤销签收；已刷新最新状态）。
+- 页面 WXML 无 canVoidSignoff 按钮与撤销签收文本；HANDED_OVER 登记签收、撤销交接及其它阶段动作保持；dispatch 请求守卫只接受仍在 ACTION_DEFINITIONS 的动作，旧停用 pending 不发请求并清 pending、刷新最新状态。
+- 历史 signoff 与 signoff_history 只读展示保留；既有刷新/幂等/页栈逻辑未改；测试补齐签收前完整作废/重签链、各角色 SIGNED 无撤销入口且旧表单零 POST、409 本地文案+刷新+不重发、历史 voided SIGNED、旧 pending 清理。
+- 报告中的微信开发者工具 compile_wxml/compile_wxss 只读编译由开发完成，计划未独立重跑。
+
+边界：仅单测与静态检查；未做模拟器真实交互、真实 API、真机；不宣称端到端或视觉验收通过。

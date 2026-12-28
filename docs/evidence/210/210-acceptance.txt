@@ -1,0 +1,17 @@
+F210 管理端签收封口后移除撤销签收入口 — 计划验收（2026-12-28）
+结论：通过（代码 c577e6c，证据 e3191a7；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：58 files / 570 passed，exit 0（与起点一致）。
+- 改动 2 个 JS/JSX（出库页与出库测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-aRypWOcz.js 969726 B sha256 22D4F85B84E6FDF47395656E1FDEAC421C94EEFC6F93336A229B289922EFF30B、index-U0tPEkES.css 80478 B，与报告一致。
+- 已 docker cp 部署 8090；首页 200，index-aRypWOcz.js 200/969726 B；API health 200。
+
+核对：
+- 提交范围仅 admin/src 4 个文件（出库页、zh/en i18n、出库测试）；无 api/miniprogram/迁移/契约改动。
+- signoff 阶段已无 voidKind/voidStatus；LOGISTICS_ACTION_DEFS 仅对仍有 void 定义的阶段生成 void 动作，signoffVoid 不存在；LogisticsStageSection canVoid 额外要求 stageDef.voidKind，SIGNED 所有角色无撤销签收按钮/写动作。
+- 签收前 LOADED/SHIPPED/HANDED_OVER 的撤销装车/发运/交接、登记签收、作废后重签逻辑保持；SIGNED 签收信息与 signoff_history（含历史 voided）仍展示。
+- 409 SIGNED_IS_FINAL 走本地 i18n signedFinal 文案、刷新详情/列表、不自动重发、不显示服务端原文；其他阶段错误处理不变；zh/en 的 signoffVoid 同步删除，i18n 完整性测试通过。
+- 测试替换了依赖签收后作废的两条旧用例，新增六角色 SIGNED 无写动作、历史 voided SIGNED 展示、409 兜底刷新、英文文案；其他阶段/在库/F208 等回归通过。
+
+边界：仅 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击，未做真实 API/E2E，不宣称端到端通过。
