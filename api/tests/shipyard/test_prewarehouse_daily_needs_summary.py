@@ -417,7 +417,7 @@ def test_all_statuses_and_eight_progress_buckets_are_mutually_exclusive(
     }
 
 
-def test_real_signoff_void_resign_moves_buckets_without_writes(
+def test_real_handover_void_resign_moves_buckets_and_signed_is_final(
     client, manager, auth_headers
 ):
     outbound._seed_standard_stock(client, auth_headers)
@@ -500,6 +500,30 @@ def test_real_signoff_void_resign_moves_buckets_without_writes(
             client, manager, expected_bucket=expected_bucket
         )
 
+    # Before signing, a non-final handover void still moves the bucket back
+    # and a new handover moves it forward again.
+    voided_handover = client.post(
+        f"{ORDERS_URL}/{order_id}/handover/void",
+        json={"reason": "B202 交接纠错"},
+        headers=manager,
+    )
+    assert voided_handover.status_code == 200, voided_handover.get_json()
+    _assert_single_progress(client, manager, expected_bucket="COMPLETED_SHIPPED")
+    after_handover_void = daily._detail(client, manager, need_id).get_json()
+    assert after_handover_void["outbound_signed_at"] is None
+    assert after_handover_void["outbound_logistics_status"] == "SHIPPED"
+    assert after_handover_void["completed_at"] is not None
+    handed_again = client.post(
+        f"{ORDERS_URL}/{order_id}/handover",
+        json={
+            "client_request_id": f"B202-handover-again-{uuid.uuid4()}",
+            "counterparty": "B202 交接客户",
+        },
+        headers=manager,
+    )
+    assert handed_again.status_code == 201, handed_again.get_json()
+    _assert_single_progress(client, manager, expected_bucket="COMPLETED_HANDED_OVER")
+
     signed = client.post(
         f"{ORDERS_URL}/{order_id}/signoff",
         json={
@@ -531,44 +555,31 @@ def test_real_signoff_void_resign_moves_buckets_without_writes(
     _assert_summary_matches_reads(client, manager)
     assert _digests() == before
 
-    voided = client.post(
+    # SIGNED is final: the old UI void request is 409 SIGNED_IS_FINAL and
+    # changes no bucket, signoff time, manual time or stored digest.
+    detail_before_void = daily._detail(client, manager, need_id).get_json()
+    digests_before_void = _digests()
+    rejected = client.post(
         f"{ORDERS_URL}/{order_id}/signoff/void",
         json={"reason": "B202 客户撤回签收"},
         headers=manager,
     )
-    assert voided.status_code == 200, voided.get_json()
-    _assert_single_progress(
-        client, manager, expected_bucket="COMPLETED_HANDED_OVER"
-    )
-    after_void = daily._detail(client, manager, need_id).get_json()
-    assert after_void["outbound_signed_at"] is None
-    assert after_void["outbound_logistics_status"] == "HANDED_OVER"
-    assert after_void["completed_at"] == stored_manual
-
-    resigned = client.post(
-        f"{ORDERS_URL}/{order_id}/signoff",
-        json={
-            "client_request_id": f"B202-resign-{uuid.uuid4()}",
-            "counterparty": "B202 重新签收客户",
-        },
-        headers=manager,
-    )
-    assert resigned.status_code == 201, resigned.get_json()
-    _assert_single_progress(
-        client, manager, expected_bucket="COMPLETED_SIGNED"
-    )
+    assert rejected.status_code == 409, rejected.get_json()
+    assert rejected.get_json()["error"] == "prewarehouse_outbound_conflict"
+    assert rejected.get_json()["reason"] == "SIGNED_IS_FINAL"
+    _assert_single_progress(client, manager, expected_bucket="COMPLETED_SIGNED")
+    after_reject = daily._detail(client, manager, need_id).get_json()
+    assert after_reject == detail_before_void
+    assert datetime.fromisoformat(
+        after_reject["outbound_signed_at"]
+    ) == datetime.fromisoformat(signed_at)
+    assert after_reject["completed_at"] == stored_manual
+    assert _digests() == digests_before_void
     assert _assert_summary_matches_reads(client, manager)[
         "approved_outbound_progress"
     ] == {"COMPLETED_SIGNED": 1, **{
         key: 0 for key in PROGRESS_KEYS if key != "COMPLETED_SIGNED"
     }}
-    after_resign = daily._detail(client, manager, need_id).get_json()
-    assert after_resign["completed_at"] == stored_manual
-    assert datetime.fromisoformat(
-        after_resign["outbound_signed_at"]
-    ) == datetime.fromisoformat(
-        resigned.get_json()["signoff"]["confirmed_at"]
-    )
 
 
 def test_summary_permissions_validation_isolation_and_read_only(

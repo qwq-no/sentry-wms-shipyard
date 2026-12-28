@@ -834,7 +834,7 @@ def test_linked_order_creation_rolls_back_on_audit_failure(
     )
 
 
-def test_linked_order_logistics_derives_signoff_void_and_keeps_manual_time(
+def test_linked_order_logistics_derives_signoff_and_signed_is_final(
     client, auth_headers, manager
 ):
     outbound._seed_standard_stock(client, auth_headers)
@@ -951,42 +951,26 @@ def test_linked_order_logistics_derives_signoff_void_and_keeps_manual_time(
     )
     assert _link_fields(listed_need) == _link_fields(after_sign)
 
-    # Voiding the live signoff removes the derived time, then a new live
-    # signoff supplies its own confirmed_at (never the voided old value).
-    voided = client.post(
+    # SIGNED is final: the old UI void request is 409 SIGNED_IS_FINAL and the
+    # derived signoff time, manual completed_at, link and stock stay unchanged.
+    order_before_reject = _order_detail(client, manager, order_id)
+    invariant_before_reject = _invariant_digests()
+    rejected = client.post(
         f"{ORDERS_URL}/{order_id}/signoff/void",
         json={"reason": "客户撤回签收"},
         headers=manager,
     )
-    assert voided.status_code == 200, voided.get_json()
-    assert voided.get_json()["signoff_status"] == "NOT_SIGNED"
-    assert voided.get_json()["signoff"] is None
-    after_void = _need_detail(client, manager, need_id)
-    assert _link_fields(after_void) == (
-        order_id,
-        "COMPLETED",
-        "HANDED_OVER",
-        None,
-    )
-    assert after_void["completed_at"] == manual_stored
-    assert _order_detail(client, manager, order_id)["status"] == "COMPLETED"
-
-    resigned = client.post(
-        f"{ORDERS_URL}/{order_id}/signoff",
-        json={
-            "client_request_id": f"B197-resign-{uuid.uuid4()}",
-            "counterparty": "签收客户",
-        },
-        headers=manager,
-    )
-    assert resigned.status_code == 201, resigned.get_json()
-    second_confirmed_at = resigned.get_json()["signoff"]["confirmed_at"]
-    assert second_confirmed_at != first_confirmed_at
-    after_resign = _need_detail(client, manager, need_id)
+    assert rejected.status_code == 409, rejected.get_json()
+    assert rejected.get_json()["error"] == "prewarehouse_outbound_conflict"
+    assert rejected.get_json()["reason"] == "SIGNED_IS_FINAL"
+    assert _order_detail(client, manager, order_id) == order_before_reject
+    after_reject = _need_detail(client, manager, need_id)
+    assert _link_fields(after_reject) == _link_fields(after_sign)
     assert datetime.fromisoformat(
-        after_resign["outbound_signed_at"]
-    ) == datetime.fromisoformat(second_confirmed_at)
-    assert after_resign["completed_at"] == manual_stored
+        after_reject["outbound_signed_at"]
+    ) == datetime.fromisoformat(first_confirmed_at)
+    assert after_reject["completed_at"] == manual_stored
+    assert _invariant_digests() == invariant_before_reject
     assert _invariant_digests() == invariant_before
     assert _order_detail(client, manager, order_id)["status"] == "COMPLETED"
 

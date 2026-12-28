@@ -376,7 +376,7 @@
 | `outbound_logistics_status` | 关联出库单当前整单物流状态，与出库详情 `logistics_status` **同源**（调用同一派生函数）：有效装车→`LOADED`，否则 `NOT_LOADED`；再有有效 `SHIPPED/HANDED_OVER/SIGNED` 依次覆盖为同名状态；仅取未作废记录 |
 | `outbound_signed_at` | 仅当关联单存在当前有效（`voided_at IS NULL`）`SIGNED` 确认时，等于该确认的 `confirmed_at`（不是创建时间），输出为 `Asia/Shanghai` 带 `+08:00` 偏移的 ISO-8601；未签收或签收已作废为 `null` |
 
-- 签收后自动出现、签收作废后自动消失/回退（如回到 `HANDED_OVER`）；之后重新签收取新的有效确认。
+- 签收后自动出现。B209 起签收后封口，`signoff/void` 固定 409 `SIGNED_IS_FINAL`，正常新单不再发生签收作废、回退或重签；仅历史上已作废的 `SIGNED` 行仍被读模型忽略（`outbound_signed_at` 为 `null`，状态回退到当时最高 live 阶段如 `HANDED_OVER`，历史记录保留且不计入已签收）。
   不取已作废的历史签收，不把 `PENDING/PARTIAL` 或未确认 `COMPLETED` 的订单算已签收。
 - **绝不覆盖/清空操作员手改的 `completed_at`**：`completed_at` 原值原样保留、不改成自动值；两种
   时间并存（`completed_at` 与只读派生 `outbound_signed_at`）。
@@ -409,7 +409,7 @@
   未知/重复 ids 拒绝；额外/缺失/错船错托/空/pallet null 的 lines 拒绝且订单/行/链接/审计零残留；
   审计失败整体回滚后可重试成功；匿名 401、无页面 403、VIEWER/RECEIVER 写 403、OUTBOUND/ADMIN 可写、
   仓库隔离；日需四字段未关联 null/关联正确、列表详情与筛选分页不回归；装车/发运/交接各阶段为 null、
-  有效签收 `confirmed_at` 带入（+08:00）、作废后消失并回退、重签取新值；手改 `completed_at` 不变；
+  有效签收 `confirmed_at` 带入（+08:00）；B209 后 `signoff/void` 409 不变，历史已作废 `SIGNED` 的读取回退保留；手改 `completed_at` 不变；
   库存/既有出库状态/旧票货/新出库受保护数据不变。
 
 ## 10. B202 日需首页待办/进度汇总（只读，无迁移）
@@ -470,9 +470,7 @@
 - `COMPLETED` 后的物流状态与 B197 日需读模型 `outbound_logistics_status` 同一判定：只取当前有效
   （`voided_at IS NULL`）装车/发运/交接/签收事实，优先级 `SIGNED > HANDED_OVER > SHIPPED >
   有效装车 LOADED > NOT_LOADED`；不按 `loading_status` 自行推导。
-- 已签收只认 live `SIGNED`（与 B197 `outbound_signed_at` 同源）；签收作废后不再计入
-  `COMPLETED_SIGNED`，按当时有效事实回到 `COMPLETED_HANDED_OVER`（或当时状态），历史作废记录
-  不参与计数。手工修改的 `completed_at` 不影响任何桶。
+- 已签收只认 live `SIGNED`（与 B197 `outbound_signed_at` 同源）；B209 后新单不可再作废签收，只有历史已作废的 `SIGNED` 行按当时有效事实回退（如 `COMPLETED_HANDED_OVER`），历史作废记录不参与计数。手工修改的 `completed_at` 不影响任何桶。
 - 汇总在数据库用**单条聚合查询**（`WITH ... CASE ... COUNT(*) FILTER`）完成，按
   `warehouse_id` 参数化并在 SQL 内分组/计数；不读取全部日需到 Python 计数、不按行 N+1、不依赖
   列表分页、不使用缓存。复用 B197 的关联/物流有效事实联接，不写任何表或审计，无新增表/迁移。
@@ -482,8 +480,6 @@
 
 - 空仓固定全零；四应用状态与八桶互斥、唯一归属、`total`/`APPROVED` 两个恒等式；跨仓不串。
 - 多组数据逐项对照日需列表与详情派生字段，汇总桶由读模型回算一致；不靠写死常量。
-- 真实 API 完成装车/发运/交接/签收后进入 `COMPLETED_SIGNED`；签收作废回退
-  `COMPLETED_HANDED_OVER` 且 `SIGNED` 归零；重新签收再次进入 `COMPLETED_SIGNED`，手工
-  `completed_at` 不变。
+- 真实 API 完成装车/发运/交接/签收后进入 `COMPLETED_SIGNED`；B209 后 `signoff/void` 固定 409 不变、不再回退或重签，历史已作废 `SIGNED` 的读取回退保留，手工 `completed_at` 不变。
 - 匿名 401、无页面/错页面 403、跨仓与无仓权限 403、各读角色可读；非法 `warehouse_id` 与列表
   响应一致；调用前后日需、出库、链接、物流与审计表摘要不变。

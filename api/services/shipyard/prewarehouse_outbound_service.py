@@ -2505,8 +2505,15 @@ def _void_prewarehouse_outbound_logistics(
     """Void only the current last live stage and retain its history row."""
 
     cfg = _LOGISTICS_CONFIG[stage]
-    normalized = _normalize_logistics_void_payload(payload)
     try:
+        # Once SIGNED is live the order is sealed: reject before validating
+        # the body so even an invalid reason cannot turn the answer into 422.
+        # Other stages keep their existing validate-first ordering.
+        normalized = (
+            None
+            if stage == "SIGNED"
+            else _normalize_logistics_void_payload(payload)
+        )
         order = db.execute(
             text(
                 """
@@ -2539,6 +2546,13 @@ def _void_prewarehouse_outbound_logistics(
                 "stage": stage,
             },
         ).fetchone()
+        if stage == "SIGNED" and live is not None:
+            raise _conflict(
+                "SIGNED_IS_FINAL",
+                "已签收的出库单已封口，不能撤销签收",
+            )
+        if normalized is None:
+            normalized = _normalize_logistics_void_payload(payload)
         if live is None:
             raise _conflict(
                 cfg["not_live"],

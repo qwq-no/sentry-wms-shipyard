@@ -327,6 +327,18 @@ def _run_concurrently(actions):
     return loading._run_concurrently(actions)
 
 
+def _service_detail(order_id):
+    session = sessionmaker(bind=database.engine, expire_on_commit=False)()
+    try:
+        detail = outbound_service.get_prewarehouse_outbound_order(
+            session, order_id=order_id
+        )
+        assert detail is not None
+        return detail
+    finally:
+        session.close()
+
+
 def test_migration_128_is_repeatable_and_has_expected_constraints():
     assert MIGRATION_128.is_file()
     _apply_migration()
@@ -649,7 +661,7 @@ def test_full_logistics_chain_read_model_audit_history_and_stock_unchanged(
         assert _audit_count(action) == before_audit[action]
 
 
-def test_idempotent_replay_reuse_across_stages_orders_and_void_not_revived(
+def test_idempotent_replay_reuse_across_stages_orders_and_signed_is_final(
     client, auth_headers
 ):
     outbound._seed_standard_stock(client, auth_headers)
@@ -753,7 +765,6 @@ def test_idempotent_replay_reuse_across_stages_orders_and_void_not_revived(
     assert len(signed["handover_history"]) == 1
     assert len(signed["signoff_history"]) == 1
     assert _counts()[LOGISTICS_TABLE] == counts[LOGISTICS_TABLE] + 3
-    signed_audits = {action: _audit_count(action) for action in ALL_ACTIONS}
 
     old_handover_replay = _confirm(
         client,
@@ -766,61 +777,216 @@ def test_idempotent_replay_reuse_across_stages_orders_and_void_not_revived(
     assert old_handover_replay.get_json() == signed
     assert _audit_count(handover["action"]) == audits[handover["action"]] + 1
 
-    current = signed
-    for cfg, key in ((signoff, k3), (handover, k2), (shipment, k1)):
-        payload = _payload(cfg, key)
-        if cfg is signoff:
-            payload["counterparty"] = "签收客户"
-        if cfg is handover:
-            payload["counterparty"] = "交接客户"
-        if cfg is shipment:
-            payload["notes"] = "发运备注"
-        voided = _void(
-            client, auth_headers, order_id, cfg, {"reason": f"  撤销{cfg['stage']}  "}
-        )
-        assert voided.status_code == 200, voided.get_json()
-        current = voided.get_json()
-        assert current[cfg["live"]] is None
-        assert current[cfg["status"]] == cfg["not_status"]
-        assert len(current[cfg["history"]]) == 1
-        assert current[cfg["history"]][0]["void_reason"] == f"撤销{cfg['stage']}"
-        assert current[cfg["history"]][0]["voided_by"] == "admin"
-        _aware(current[cfg["history"]][0]["voided_at"])
-        replay_after_void = _confirm(client, auth_headers, order_id, cfg, payload)
-        assert replay_after_void.status_code == 200, replay_after_void.get_json()
-        assert replay_after_void.get_json() == current
-        assert _counts()[LOGISTICS_TABLE] == counts[LOGISTICS_TABLE] + 3
-        assert _audit_count(cfg["action"]) == audits[cfg["action"]] + 1
-    assert current["logistics_status"] == "LOADED"
-    assert current["loading_status"] == "LOADED"
-    assert _audit_count(shipment["void_action"]) == signed_audits[shipment["void_action"]] + 1
-    for action in VOID_ACTIONS:
-        assert _audit_count(action) == signed_audits[action] + 1
+    detail_before_final = _detail(client, auth_headers, order_id)
+    assert detail_before_final == signed
+    counts_before_final = _counts()
+    audits_before_final = {action: _audit_count(action) for action in ALL_ACTIONS}
 
-    second_events = []
+    # SIGNED is final: a valid reason, invalid bodies and repeats all get the
+    # same 409 without audit, history, logistics or stock-summary changes.
+    for payload in (
+        {"reason": "  签收后不能撤销  "},
+        {"reason": "重复点击"},
+        None,
+        [],
+        {},
+        {"reason": "   "},
+        {"reason": "撤销", "extra": 1},
+    ):
+        body = _expect_conflict(
+            _void(client, auth_headers, order_id, signoff, payload),
+            "SIGNED_IS_FINAL",
+        )
+        assert body["message"]
+    _expect_conflict(
+        _void(client, auth_headers, order_id, handover, {"reason": "仍有签收"}),
+        "LATER_LOGISTICS_STAGE_EXISTS",
+    )
+    _expect_conflict(
+        _void(client, auth_headers, order_id, shipment, {"reason": "仍有交接"}),
+        "LATER_LOGISTICS_STAGE_EXISTS",
+    )
+    assert _detail(client, auth_headers, order_id) == detail_before_final
+    assert _counts() == counts_before_final
+    assert {
+        action: _audit_count(action) for action in ALL_ACTIONS
+    } == audits_before_final
+    assert _protected_snapshot() == protected
+    assert loaded["loading"]["loading_id"] == detail_before_final["loading"]["loading_id"]
+
+
+def test_non_final_stage_void_and_resign_cycles_still_work(client, auth_headers):
+    outbound._seed_standard_stock(client, auth_headers)
+    _completed, loaded = _loaded_order(client, auth_headers, pallet="P-2")
+    order_id = loaded["order_id"]
+    protected = _protected_snapshot()
+    base_counts = _counts()
+    base_audits = {action: _audit_count(action) for action in ALL_ACTIONS}
+    shipment = STAGE_BY_NAME["SHIPPED"]
+    handover = STAGE_BY_NAME["HANDED_OVER"]
+    signoff = STAGE_BY_NAME["SIGNED"]
+
+    ship_key = _new_key("cycle-ship-1")
+    shipped = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        shipment,
+        {"client_request_id": ship_key, "notes": "第一次发运"},
+    )
+    assert shipped.status_code == 201, shipped.get_json()
+    hand_key = _new_key("cycle-hand-1")
+    handed = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        handover,
+        {"client_request_id": hand_key, "counterparty": "第一任交接客户"},
+    )
+    assert handed.status_code == 201, handed.get_json()
+    first_handover = handed.get_json()["handover"]
+    _expect_conflict(
+        _void(client, auth_headers, order_id, shipment, {"reason": "交接仍有效"}),
+        "LATER_LOGISTICS_STAGE_EXISTS",
+    )
+
+    voided_handover = _void(
+        client, auth_headers, order_id, handover, {"reason": "  交接信息有误  "}
+    )
+    assert voided_handover.status_code == 200, voided_handover.get_json()
+    body = voided_handover.get_json()
+    assert body["logistics_status"] == "SHIPPED"
+    assert body["handover"] is None and body["handover_status"] == "NOT_HANDED_OVER"
+    assert body["signoff"] is None and body["signoff_status"] == "NOT_SIGNED"
+    assert body["shipment"] == shipped.get_json()["shipment"]
+    assert len(body["handover_history"]) == 1
+    history = body["handover_history"][0]
+    assert history["logistics_id"] == first_handover["logistics_id"]
+    assert history["voided_by"] == "admin"
+    assert history["void_reason"] == "交接信息有误"
+    _aware(history["voided_at"])
+
+    # A replay of the voided handover key is a no-op returning current detail;
+    # a new key creates the next live handover cycle and keeps the history row.
+    counts_after_handover_void = _counts()
+    replay = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        handover,
+        {"client_request_id": hand_key, "counterparty": "第一任交接客户"},
+    )
+    assert replay.status_code == 200, replay.get_json()
+    assert replay.get_json() == body
+    assert _counts() == counts_after_handover_void
+    handover2 = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        handover,
+        {"client_request_id": _new_key("cycle-hand-2"), "counterparty": "第二任交接客户"},
+    )
+    assert handover2.status_code == 201, handover2.get_json()
+    assert handover2.get_json()["handover_history"][0] == history
+    voided_handover2 = _void(
+        client, auth_headers, order_id, handover, {"reason": "再次纠错"}
+    )
+    assert voided_handover2.status_code == 200, voided_handover2.get_json()
+    assert len(voided_handover2.get_json()["handover_history"]) == 2
+
+    voided_shipment = _void(
+        client, auth_headers, order_id, shipment, {"reason": "发运信息有误"}
+    )
+    assert voided_shipment.status_code == 200, voided_shipment.get_json()
+    body = voided_shipment.get_json()
+    assert body["logistics_status"] == "LOADED"
+    assert body["shipment"] is None and body["shipment_status"] == "NOT_SHIPPED"
+    assert body["handover"] is None and body["signoff"] is None
+    assert body["shipment_history"][0]["voided_by"] == "admin"
+    assert body["shipment_history"][0]["void_reason"] == "发运信息有误"
+    assert body["shipment_history"][0]["voided_at"] is not None
+    counts_after_shipment_void = _counts()
+    replay = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        shipment,
+        {"client_request_id": ship_key, "notes": "第一次发运"},
+    )
+    assert replay.status_code == 200, replay.get_json()
+    assert replay.get_json() == body
+    assert _counts() == counts_after_shipment_void
+
+    # New keys complete the chain again; SIGNED remains reachable and final.
+    assert _confirm(
+        client,
+        auth_headers,
+        order_id,
+        shipment,
+        {"client_request_id": _new_key("cycle-ship-2"), "notes": "第二次发运"},
+    ).status_code == 201
+    assert _confirm(
+        client,
+        auth_headers,
+        order_id,
+        handover,
+        {"client_request_id": _new_key("cycle-hand-3"), "counterparty": "第三任交接客户"},
+    ).status_code == 201
+    signed = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        signoff,
+        {"client_request_id": _new_key("cycle-sign-1"), "counterparty": "签收客户"},
+    )
+    assert signed.status_code == 201, signed.get_json()
+    final = signed.get_json()
+    assert final["logistics_status"] == "SIGNED"
+    assert [len(final[cfg["history"]]) for cfg in STAGES] == [2, 3, 1]
+    assert _counts()[LOGISTICS_TABLE] == base_counts[LOGISTICS_TABLE] + 6
+    assert _audit_count(shipment["action"]) == base_audits[shipment["action"]] + 2
+    assert _audit_count(handover["action"]) == base_audits[handover["action"]] + 3
+    assert _audit_count(signoff["action"]) == base_audits[signoff["action"]] + 1
+    assert _audit_count(shipment["void_action"]) == base_audits[shipment["void_action"]] + 1
+    assert _audit_count(handover["void_action"]) == base_audits[handover["void_action"]] + 2
+    assert _audit_count(signoff["void_action"]) == base_audits[signoff["void_action"]]
+    assert _protected_snapshot() == protected
+
+
+def test_legacy_voided_signed_row_stays_readable_as_handed_over(client, auth_headers):
+    outbound._seed_standard_stock(client, auth_headers)
+    _completed, loaded = _loaded_order(client, auth_headers)
+    order_id = loaded["order_id"]
     for cfg in STAGES:
-        key = _new_key(f"second-{cfg['stage']}")
         response = _confirm(
-            client, auth_headers, order_id, cfg, _payload(cfg, key, notes="第二次")
+            client, auth_headers, order_id, cfg, _payload(cfg, _new_key(cfg["stage"]))
         )
         assert response.status_code == 201, response.get_json()
-        second_events.append(response.get_json()[cfg["live"]])
-    again = _detail(client, auth_headers, order_id)
-    assert again["logistics_status"] == "SIGNED"
-    for cfg, live in zip(STAGES, second_events):
-        history = again[cfg["history"]]
-        assert len(history) == 2
-        assert history[0]["voided_at"] is not None
-        assert history[1] == live
-        assert _aware(history[0]["confirmed_at"]) < _aware(history[1]["confirmed_at"])
-    assert _counts()[LOGISTICS_TABLE] == counts[LOGISTICS_TABLE] + 6
-    for cfg in STAGES:
-        assert _audit_count(cfg["action"]) == audits[cfg["action"]] + 2
-        assert _audit_count(cfg["void_action"]) == audits[cfg["void_action"]] + 1
-    for table in PROTECTED_TABLES:
-        assert _counts()[table] == counts[table], table
-    assert _protected_snapshot() == protected
-    assert loaded["loading"]["loading_id"] == again["loading"]["loading_id"]
+    signed = _detail(client, auth_headers, order_id)
+    logistics_id = signed["signoff"]["logistics_id"]
+
+    # Simulate a legacy row voided before SIGNED became final: direct SQL is
+    # the only way to produce it now; the read model must still ignore it.
+    drawing._sql_exec(
+        f"UPDATE {LOGISTICS_TABLE} "
+        "SET voided_by = %s, voided_at = clock_timestamp(), void_reason = %s "
+        "WHERE logistics_id = %s",
+        ("legacy-operator", "历史封口前作废", logistics_id),
+    )
+
+    legacy = _detail(client, auth_headers, order_id)
+    assert legacy["logistics_status"] == "HANDED_OVER"
+    assert legacy["signoff_status"] == "NOT_SIGNED" and legacy["signoff"] is None
+    assert legacy["handover"] == signed["handover"]
+    assert legacy["shipment"] == signed["shipment"]
+    history = legacy["signoff_history"]
+    assert len(history) == 1
+    assert history[0]["logistics_id"] == logistics_id
+    assert history[0]["voided_by"] == "legacy-operator"
+    assert history[0]["void_reason"] == "历史封口前作废"
+    _aware(history[0]["voided_at"])
+    assert history[0]["stage"] == "SIGNED"
+    assert history[0]["confirmed_by"] == signed["signoff"]["confirmed_by"]
 
 
 def test_stage_prerequisites_and_live_stage_conflicts_do_not_write(
@@ -1092,7 +1258,7 @@ def test_payload_validation_length_limits_and_normalization(client, auth_headers
     assert _protected_snapshot() == protected
 
 
-def test_void_rules_reason_validation_later_stage_guard_and_history(
+def test_void_rules_reason_validation_later_stage_guard_and_signed_final(
     client, auth_headers
 ):
     outbound._seed_standard_stock(client, auth_headers)
@@ -1102,6 +1268,32 @@ def test_void_rules_reason_validation_later_stage_guard_and_history(
     shipment = STAGE_BY_NAME["SHIPPED"]
     handover = STAGE_BY_NAME["HANDED_OVER"]
     signoff = STAGE_BY_NAME["SIGNED"]
+    invalid_reasons = [
+        ("body_null", None, "body"),
+        ("body_list", [], "body"),
+        ("missing_reason", {}, "reason"),
+        ("blank_reason", {"reason": "   "}, "reason"),
+        ("null_reason", {"reason": None}, "reason"),
+        ("bool_reason", {"reason": True}, "reason"),
+        ("number_reason", {"reason": 7}, "reason"),
+        ("list_reason", {"reason": []}, "reason"),
+        ("long_reason", {"reason": "R" * 501}, "reason"),
+        ("nul_reason", {"reason": "R\x00"}, "reason"),
+        ("unknown_field", {"reason": "撤销", "stage": "SIGNED"}, "stage"),
+    ]
+    # Invalid bodies are still validated (422) for a stage that is not sealed.
+    counts_before_invalid = _counts()
+    audits_before_invalid = {action: _audit_count(action) for action in ALL_ACTIONS}
+    for name, payload, field in invalid_reasons:
+        response = _void(client, auth_headers, order_id, shipment, payload)
+        _expect_invalid(response, field)
+        assert _detail(client, auth_headers, order_id) == loaded, name
+    assert _counts() == counts_before_invalid
+    assert {
+        action: _audit_count(action) for action in ALL_ACTIONS
+    } == audits_before_invalid
+    assert _protected_snapshot() == protected
+
     for cfg in STAGES:
         _expect_conflict(
             _void(client, auth_headers, order_id, cfg, {"reason": "尚无可撤销记录"}),
@@ -1119,98 +1311,35 @@ def test_void_rules_reason_validation_later_stage_guard_and_history(
         _void(client, auth_headers, order_id, shipment, {"reason": "不能跳级"}),
         "LATER_LOGISTICS_STAGE_EXISTS",
     )
-    assert _detail(client, auth_headers, order_id) == signed
-    assert _counts()[LOGISTICS_TABLE] == 3
-    for cfg in STAGES:
-        assert _audit_count(cfg["void_action"]) == 0
-
-    invalid_reasons = [
-        ("body_null", None, "body"),
-        ("body_list", [], "body"),
-        ("missing_reason", {}, "reason"),
-        ("blank_reason", {"reason": "   "}, "reason"),
-        ("null_reason", {"reason": None}, "reason"),
-        ("bool_reason", {"reason": True}, "reason"),
-        ("number_reason", {"reason": 7}, "reason"),
-        ("list_reason", {"reason": []}, "reason"),
-        ("long_reason", {"reason": "R" * 501}, "reason"),
-        ("nul_reason", {"reason": "R\x00"}, "reason"),
-        ("unknown_field", {"reason": "撤销", "stage": "SIGNED"}, "stage"),
-    ]
-    for name, payload, field in invalid_reasons:
-        response = _void(client, auth_headers, order_id, signoff, payload)
-        _expect_invalid(response, field)
-        assert _detail(client, auth_headers, order_id) == signed, name
-        assert _counts()[LOGISTICS_TABLE] == 3, name
-        for action in VOID_ACTIONS:
-            assert _audit_count(action) == 0, (name, action)
-    assert _protected_snapshot() == protected
-
-    void_audit_before = {action: _audit_count(action) for action in VOID_ACTIONS}
-    voided_signoff = _void(
-        client, auth_headers, order_id, signoff, {"reason": "  客户撤回签收  "}
-    )
-    assert voided_signoff.status_code == 200, voided_signoff.get_json()
-    body = voided_signoff.get_json()
-    assert body["logistics_status"] == "HANDED_OVER"
-    assert body["signoff_status"] == "NOT_SIGNED" and body["signoff"] is None
-    assert body["signoff_history"][0]["logistics_id"] == signed["signoff"]["logistics_id"]
-    assert body["signoff_history"][0]["voided_by"] == "admin"
-    assert body["signoff_history"][0]["void_reason"] == "客户撤回签收"
-    _aware(body["signoff_history"][0]["voided_at"])
-    assert body["handover"] == signed["handover"]
-    audit = _last_audit(signoff["void_action"])
-    assert audit[1] == "shipyard_prewarehouse_outbound_logistics"
-    assert audit[2] == 0 and str(audit[3]) == "admin" and audit[4] == 1
-    assert audit[5] == {
-        "logistics_id": signed["signoff"]["logistics_id"],
-        "order_id": order_id,
-        "warehouse_id": 1,
-        "stage": "SIGNED",
-        "client_request_id": signed["signoff"]["client_request_id"],
-        "voided_by": "admin",
-        "voided_at": body["signoff_history"][0]["voided_at"],
-        "void_reason": "客户撤回签收",
-    }
-    assert _audit_count(signoff["void_action"]) == void_audit_before[signoff["void_action"]] + 1
     _expect_conflict(
-        _void(client, auth_headers, order_id, signoff, {"reason": "重复点击"}),
-        "NOT_SIGNED",
-    )
-    _expect_conflict(
-        _void(client, auth_headers, order_id, shipment, {"reason": "仍有交接"}),
+        _void(client, auth_headers, order_id, handover, {"reason": "不能跳级"}),
         "LATER_LOGISTICS_STAGE_EXISTS",
     )
-    assert _detail(client, auth_headers, order_id) == body
-
-    voided_handover = _void(
-        client, auth_headers, order_id, handover, {"reason": "交接材料有误"}
-    )
-    assert voided_handover.status_code == 200, voided_handover.get_json()
-    body = voided_handover.get_json()
-    assert body["logistics_status"] == "SHIPPED"
-    assert body["handover_status"] == "NOT_HANDED_OVER" and body["handover"] is None
-    assert body["signoff"] is None
-    assert len(body["handover_history"]) == 1
-    assert body["handover_history"][0]["void_reason"] == "交接材料有误"
-    assert len(body["signoff_history"]) == 1
-    assert body["signoff_history"][0]["void_reason"] == "客户撤回签收"
-    assert _detail(client, auth_headers, order_id) == body
-
-    voided_shipment = _void(
-        client, auth_headers, order_id, shipment, {"reason": " 发运信息错误 "}
-    )
-    assert voided_shipment.status_code == 200, voided_shipment.get_json()
-    body = voided_shipment.get_json()
-    assert body["logistics_status"] == "LOADED"
-    assert body["shipment_status"] == "NOT_SHIPPED" and body["shipment"] is None
-    assert body["shipment_history"][0]["void_reason"] == "发运信息错误"
-    assert body["loading_status"] == "LOADED" and body["loading"] == loaded["loading"]
+    assert _detail(client, auth_headers, order_id) == signed
     assert _counts()[LOGISTICS_TABLE] == 3
-    assert _counts()[loading.LOADING_TABLE] == 1
-    for cfg in STAGES:
-        assert len(body[cfg["history"]]) == 1
-        assert _audit_count(cfg["void_action"]) == void_audit_before[cfg["void_action"]] + 1
+
+    # Once live SIGNED exists, seal wins over body validation: every attempt
+    # is 409 SIGNED_IS_FINAL with no history/void/audit/stock-summary change.
+    counts_before_sealed = _counts()
+    audits_before_sealed = {action: _audit_count(action) for action in ALL_ACTIONS}
+    for name, payload, _field in invalid_reasons:
+        response = _void(client, auth_headers, order_id, signoff, payload)
+        _expect_conflict(response, "SIGNED_IS_FINAL")
+        assert _detail(client, auth_headers, order_id) == signed, name
+    body = _expect_conflict(
+        _void(client, auth_headers, order_id, signoff, {"reason": "  客户撤回签收  "}),
+        "SIGNED_IS_FINAL",
+    )
+    assert body["message"]
+    _expect_conflict(
+        _void(client, auth_headers, order_id, signoff, {"reason": "重复点击"}),
+        "SIGNED_IS_FINAL",
+    )
+    assert _detail(client, auth_headers, order_id) == signed
+    assert _counts() == counts_before_sealed
+    assert {
+        action: _audit_count(action) for action in ALL_ACTIONS
+    } == audits_before_sealed
     assert _protected_snapshot() == protected
 
 
@@ -1225,7 +1354,6 @@ def test_unload_guard_blocked_until_shipment_void_and_preserves_rows(
     unload_audits = _audit_count(loading.UNLOAD_ACTION)
     shipment = STAGE_BY_NAME["SHIPPED"]
     handover = STAGE_BY_NAME["HANDED_OVER"]
-    signoff = STAGE_BY_NAME["SIGNED"]
     shipped = _confirm(
         client, auth_headers, order_id, shipment, _payload(shipment, _new_key("ship"))
     )
@@ -1241,24 +1369,24 @@ def test_unload_guard_blocked_until_shipment_void_and_preserves_rows(
     assert _audit_count(loading.UNLOAD_ACTION) == unload_audits
     assert _protected_snapshot() == protected
 
-    for cfg in (handover, signoff):
-        response = _confirm(
-            client, auth_headers, order_id, cfg, _payload(cfg, _new_key(cfg["stage"]))
-        )
-        assert response.status_code == 201, response.get_json()
+    handed = _confirm(
+        client,
+        auth_headers,
+        order_id,
+        handover,
+        _payload(handover, _new_key("handover")),
+    )
+    assert handed.status_code == 201, handed.get_json()
     counts_before_voids = _counts()
-    signed = _detail(client, auth_headers, order_id)
+    before_voids = _detail(client, auth_headers, order_id)
     _expect_conflict(
         loading._unload(client, auth_headers, order_id, {"reason": "仍然不能卸车"}),
         "ORDER_ALREADY_SHIPPED",
     )
-    assert _detail(client, auth_headers, order_id) == signed
+    assert _detail(client, auth_headers, order_id) == before_voids
     assert _counts() == counts_before_voids
-    for cfg in (signoff, handover):
-        response = _void(
-            client, auth_headers, order_id, cfg, {"reason": f"撤销{cfg['stage']}"}
-        )
-        assert response.status_code == 200, response.get_json()
+    response = _void(client, auth_headers, order_id, handover, {"reason": "撤销交接"})
+    assert response.status_code == 200, response.get_json()
     after_voids = _detail(client, auth_headers, order_id)
     assert after_voids["logistics_status"] == "SHIPPED"
     _expect_conflict(
@@ -1286,7 +1414,7 @@ def test_unload_guard_blocked_until_shipment_void_and_preserves_rows(
     assert len(body["loading_history"]) == 1
     assert body["shipment"] is None and len(body["shipment_history"]) == 1
     assert body["handover"] is None and len(body["handover_history"]) == 1
-    assert body["signoff"] is None and len(body["signoff_history"]) == 1
+    assert body["signoff"] is None and body["signoff_history"] == []
     final_counts = _counts()
     for table in LOGISTICS_TABLES:
         assert final_counts[table] == counts_before_voids[table], table
@@ -1411,23 +1539,57 @@ def test_permissions_roles_warehouse_scope_and_unknowns(client, auth_headers, ap
     assert by_outbound.get_json()["shipment"]["confirmed_by"] != "admin"
     actor_ship = by_outbound.get_json()["shipment"]["confirmed_by"]
     assert str(_last_audit(shipment["action"])[3]) == actor_ship
+
+    # Non-final stages still allow role-authorized void and a new cycle.
+    voided_ship = _void(
+        client, manager, order_id, shipment, {"reason": "发运角色可撤销"}
+    )
+    assert voided_ship.status_code == 200, voided_ship.get_json()
+    assert voided_ship.get_json()["logistics_status"] == "LOADED"
+    assert voided_ship.get_json()["shipment_history"][0]["voided_by"] != "admin"
+    by_outbound = _confirm(
+        client,
+        outbound_user,
+        order_id,
+        shipment,
+        _payload(shipment, _new_key("actor-ship-2")),
+    )
+    assert by_outbound.status_code == 201, by_outbound.get_json()
     by_manager = _confirm(
         client, manager, order_id, handover, _payload(handover, _new_key("actor-handover"))
     )
     assert by_manager.status_code == 201, by_manager.get_json()
     assert by_manager.get_json()["handover"]["confirmed_by"] != "admin"
+    voided_hand = _void(
+        client, outbound_user, order_id, handover, {"reason": "交接角色可撤销"}
+    )
+    assert voided_hand.status_code == 200, voided_hand.get_json()
+    assert voided_hand.get_json()["logistics_status"] == "SHIPPED"
+    assert voided_hand.get_json()["handover_history"][0]["voided_by"] != "admin"
+    by_manager = _confirm(
+        client,
+        manager,
+        order_id,
+        handover,
+        _payload(handover, _new_key("actor-handover-2")),
+    )
+    assert by_manager.status_code == 201, by_manager.get_json()
     by_outbound = _confirm(
         client, outbound_user, order_id, signoff, _payload(signoff, _new_key("actor-signoff"))
     )
     assert by_outbound.status_code == 201, by_outbound.get_json()
     assert by_outbound.get_json()["signoff"]["confirmed_by"] != "admin"
-    for actor, cfg in ((manager, signoff), (outbound_user, handover), (manager, shipment)):
-        response = _void(client, actor, order_id, cfg, {"reason": f"{cfg['stage']} 角色可撤销"})
-        assert response.status_code == 200, response.get_json()
-        assert response.get_json()[cfg["history"]][0]["voided_by"] != "admin"
+    signed = by_outbound.get_json()
+    counts_before_final = _counts()
+    denied_final = _void(
+        client, manager, order_id, signoff, {"reason": "角色允许也不能撤签收"}
+    )
+    _expect_conflict(denied_final, "SIGNED_IS_FINAL")
+    assert _detail(client, auth_headers, order_id) == signed
+    assert _counts() == counts_before_final
     final = _detail(client, auth_headers, order_id)
-    assert final["logistics_status"] == "LOADED"
-    assert _counts()[LOGISTICS_TABLE] == 3
+    assert final["logistics_status"] == "SIGNED"
+    assert _counts()[LOGISTICS_TABLE] == 5
 
 
 def test_same_request_key_is_scoped_to_warehouse():
@@ -1665,6 +1827,49 @@ def test_concurrent_same_key_across_orders_reused_once():
             f"SELECT COUNT(*) FROM {LOGISTICS_TABLE} "
             "WHERE order_id = ANY(%s::uuid[]) AND voided_at IS NULL",
             (order_ids,),
+        ) == 1
+    finally:
+        _cleanup_orders(order_ids)
+        connection.close()
+
+
+def test_concurrent_signoff_void_always_rejected_as_signed_final():
+    connection = psycopg2.connect(os.environ["DATABASE_URL"])
+    connection.autocommit = True
+    order_ids = []
+    try:
+        order_id = _committed_completed_order(connection, loaded=True)
+        order_ids.append(order_id)
+        for stage in ("SHIPPED", "HANDED_OVER", "SIGNED"):
+            _insert_logistics(connection, order_id, stage)
+        signoff = STAGE_BY_NAME["SIGNED"]
+        before_detail = _service_detail(order_id)
+        counts_before = _counts()
+        protected_before = _protected_snapshot()
+        void_audits_before = _audit_count(signoff["void_action"])
+        actions = [
+            lambda session, reason=reason: outbound_service.void_prewarehouse_outbound_signoff(
+                session,
+                order_id=order_id,
+                payload={"reason": reason},
+                voided_by="admin",
+            )
+            for reason in ("并发撤签收甲", "并发撤签收乙")
+        ]
+        results, conflicts = _run_concurrently(actions)
+        assert results == []
+        assert len(conflicts) == 2
+        for conflict in conflicts:
+            assert isinstance(conflict, PreWarehouseOutboundConflictError)
+            assert conflict.details["reason"] == "SIGNED_IS_FINAL"
+        assert _service_detail(order_id) == before_detail
+        assert _counts() == counts_before
+        assert _protected_snapshot() == protected_before
+        assert _audit_count(signoff["void_action"]) == void_audits_before
+        assert _direct_scalar(
+            f"SELECT COUNT(*) FROM {LOGISTICS_TABLE} "
+            "WHERE order_id = %s AND stage = 'SIGNED' AND voided_at IS NULL",
+            (order_id,),
         ) == 1
     finally:
         _cleanup_orders(order_ids)
