@@ -72,6 +72,9 @@ from services.shipyard.prewarehouse_inbound_import_service import (
     get_prewarehouse_inbound_import_warehouse_id,
     list_prewarehouse_inbound_imports,
 )
+from services.shipyard.prewarehouse_report_service import (
+    build_prewarehouse_report_overview,
+)
 from services.shipyard.prewarehouse_stock_move_service import (
     move_prewarehouse_in_stock_object,
 )
@@ -329,6 +332,40 @@ def get_prewarehouse_import_file_route(import_id):
         ),
         max_age=0,
     )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@shipyard_bp.get("/prewarehouse/reports/overview")
+@require_auth
+@with_db
+def get_prewarehouse_report_overview():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify(
+            {
+                "error": "prewarehouse_report_request_invalid",
+                "message": "warehouse_id 必须是正整数",
+                "field": "warehouse_id",
+            }
+        ), 400
+    if warehouse_id <= 0:
+        return jsonify(
+            {
+                "error": "prewarehouse_report_request_invalid",
+                "message": "warehouse_id 必须是正整数",
+                "field": "warehouse_id",
+            }
+        ), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    date_text = (request.args.get("date") or "").strip() or None
+    payload = build_prewarehouse_report_overview(
+        g.db, warehouse_id=warehouse_id, date_text=date_text
+    )
+    response = jsonify(payload)
     response.headers["Cache-Control"] = "no-store"
     return response
 

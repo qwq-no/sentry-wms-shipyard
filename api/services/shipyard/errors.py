@@ -234,6 +234,11 @@ class PreWarehouseInboundImportNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_inbound_import_not_found"
 
 
+class PreWarehouseReportValidationError(ShipyardServiceError):
+    code = "prewarehouse_report_invalid"
+    status_code = 422
+
+
 class PreWarehouseStockMoveNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_stock_move_not_found"
 
