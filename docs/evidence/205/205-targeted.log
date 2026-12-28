@@ -1,0 +1,17 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-home.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/i18n-keys.test.js (8 tests) 260ms
+ ✓ src/test/i18n.test.jsx (5 tests) 534ms
+ ✓ src/test/shipyard-prewarehouse-home.test.jsx (35 tests) 1929ms
+     ✓ ADMIN 全量汇总：库存跨页精确十进制、清点、四类异常、出库五状态与快捷入口  403ms
+
+ Test Files  3 passed (3)
+      Tests  48 passed (48)
+   Start at  18:50:09
+   Duration  4.22s (transform 795ms, setup 1.12s, import 1.08s, tests 2.72s, environment 3.68s)
+

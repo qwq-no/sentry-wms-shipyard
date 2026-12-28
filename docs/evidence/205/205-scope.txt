@@ -1,0 +1,10 @@
+F205 scope: admin/src/** only (plus docs/evidence/205/**)
+
+Modified:
+  admin/src/App.css
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/pages/ShipyardPrewarehouseHome.jsx
+  admin/src/test/shipyard-prewarehouse-home.test.jsx
+  admin/src/utils/shipyardHome.js
+Added:

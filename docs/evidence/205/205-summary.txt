@@ -1,0 +1,56 @@
+F205 管理端首页接入日需待办/进度汇总
+任务书：docs/协作/计划/plans/205-F-admin-home-daily-needs-summary.md
+分支：wang / 单工作区 / Node v20.19.0 / L1+ / 无迁移 / 0 后端 / 0 小程序
+任务书起点：a45a0a2；开工时 HEAD：a45a0a2；提交前并行 M206 已提交 6b596c8/3880669（仅 miniprogram/证据，未改 admin），实际父提交 3880669
+范围：只改 admin/src/** 6 个文件（App.css、zh-CN/en i18n、首页、shipyardHome.js、
+  shipyard-prewarehouse-home.test.jsx）；未改 api/、miniprogram/、迁移、契约或依赖。
+
+基线单测：57 files / 514 passed（F204 收尾全量）
+最终全测：57 files / 536 passed（205-unit.log，exit 0；新增 22 项，无减少）
+定向回归：3 files / 48 passed（205-targeted.log：首页 35、i18n-keys 8、i18n 5；
+  首页文件含原 F192 用例与新增 F205 用例）
+ESLint：改动 3 个 JS/JSX（shipyardHome.js、ShipyardPrewarehouseHome.jsx、首页测试）
+  exit 0，0 errors / 0 warnings（205-eslint.log）
+构建：npm run build exit 0（205-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（205-artifacts.txt）：
+  JS  index-Cg_3f5nj.js  953573 B  sha256=d794755dc057371ccc314670db18906674bfc7b21f05b206bfc54300bff2fc93
+  CSS index-CebDTOkF.css  78599 B  sha256=5260b203892b2f69e9eb227f0b7faf8b876834d47d6e24a119d0094913032c12
+  index.html                 774 B
+相对 F204（JS 948836 B / CSS 77895 B）：JS +4737 B（+0.50%）；CSS +704 B（+0.90%）；无新增依赖
+范围清单：205-scope.txt
+
+实现要点：
+- shipyardHome.js 新增 HOME_DAILY_NEEDS_SUMMARY_PATH 与 4/8 状态常量；新增
+  loadDailyNeedsSummary({warehouseId, signal})，只请求
+  GET /shipyard/prewarehouse/daily-needs/summary?warehouse_id=<id> 一次，带调用方 signal 与
+  cache:'no-store'。校验响应为非数组对象、warehouse_id 为当前仓整数、total 非负整数、
+  application_status 四态与 approved_outbound_progress 八桶全部为齐全的非负整数，且四态和=total、
+  八桶和=APPROVED；缺失/null/字符串/负数/数组/错仓/sum 不等均抛错，不把缺省字段当 0。
+  请求前后检查 abort。
+- ShipyardPrewarehouseHome.jsx：新增 dailyNeeds = useHomeResource，启用条件与出库相同
+  （requestsEnabled && canOutbound，即当前仓有效且 ADMIN 或 shipyard-outbound）；INBOUND-only 与
+  无仓/无权限不请求也不显示该区。纳入 refreshTick、resources 的 lastUpdatedAt、独立 error/retry、
+  卸载 abort、切仓清旧与迟到隔离；沿用既有 useHomeResource，没有另写请求状态机。
+- 新增同层级「日需待办」面板（全宽，位于出库区之后）：标题、日需总数、分组「申请」「已批准配送进度」；
+  四态逐项（草稿/待审批/已批准/已驳回）与八桶逐项（待关联出库/出库待确认/部分确认待继续/待装车/
+  待发运/待交接/待签收/已签收）各自独立展示，PENDING 两组使用不同 i18n key 与标签。
+  每个数字使用响应原值、不合并/不求和造待办总数；12 个数字卡与面板标题链接均只跳
+  /shipyard-prewarehouse/daily-needs，不带查询参数或伪造筛选。失败显示「—」+ 重试且只影响本区；
+  加载中显示加载提示不显示 0；成功 total=0 时显示全部真实 0 与可读空态。
+- 中英文 i18n：新增 18 个 home.dailyNeeds 叶子键（中英一致、全部被使用）；同步更新首页副标题、
+  future 文案为「日需申请与配送进度已接入；最近操作与卡住提醒待后续接入」/对应英文，
+  不再宣称日需未接入。未删除既有键。App.css 仅新增日需面板/4 列卡/移动端 2 列与分组间距样式。
+- 测试：扩展现有 shipyard-prewarehouse-home.test.jsx（+22 项）：
+  * 成功单次 summary 请求（仅 warehouse_id、no-store、AbortSignal）、四态/八桶逐项原值、total、
+    PENDING 两组标签分离、13 个入口均只跳日需表；
+  * ADMIN、仅 outbound（VIEWER 与 OUTBOUND）、仅 inbound、无权限/无仓的请求差异（既有用例更新并新增）；
+  * summary 独立失败 — + 重试只重取 summary，库存/出库等保留；重试成功；
+  * summary 错仓/空响应/缺桶/四态和或八桶和不等 → 本区错误，不显示任何数字/假 0，其他区保留；
+  * 加载器单次请求、非 2xx、预取消/中途取消、total 与 4+8 字段的负数/小数/字符串/缺失/null/数组/错仓；
+  * 刷新重取并显示真实 0 空态；切仓立即清旧并重取，旧仓 summary 迟到响应忽略；卸载 abort 含 summary；
+  * 英文界面的标题、分组、PENDING 两组不同标签、总数、空态与 future 新文案；旧 F192 区块与快捷入口回归。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff 核对；未调用真实 B202 API、
+  未跑真实浏览器/E2E、未写共享库、未重启服务/迁移/部署/推送；不宣称真实联调或视觉验收通过。
+- 按契约 docs/shipyard/prewarehouse-daily-needs.md 第 10 节使用接口，未提出契约变更。
