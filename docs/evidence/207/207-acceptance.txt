@@ -1,0 +1,12 @@
+B207 库存对象整托/货池移库后端 — 计划验收（2026-12-28）
+结论：通过（代码 ce34289，证据 ac7f271；本地 wang，未推送）。
+
+计划独立复跑/核对（按负责人要求不重复跑后端全量，节省时间）：
+- 新专项 tests/shipyard/test_prewarehouse_stock_moves.py：8 passed in 11.01s（exit 0）。
+- 阅读报告/迁移/路由/服务：迁移132只新增 stock_moves 表、索引、append-only函数/触发器；POST /in-stock-objects/<object_id>/moves 需登录+inbound页面权+SHIPYARD_MANAGER/RECEIVER（ADMIN放行），跨仓/未知统一404；同对象 advisory xact 锁、同唯一目标409、无剩余409、审计+流水同事务回滚。
+- 读模型：列表/详情/库位汇总/actual_storage_location筛选与q均取最新有效库位；原receipt实际库位保留、数量/规格/剩余/状态/allocations不变；连续移库历史/对象整体/多库位归并见新专项。早先开发报告全量 gate 3540/59/11（含新增8）为开发实测；计划未独立重跑全量。
+- 迁移132在 sentry 连续执行两次均 exit0；shipyard_prewarehouse_stock_moves 0 行，append-only触发器1个；旧数据未改。
+- 计划重启 sentry-api 加载 B207；/api/health HTTP 200（status ok）、容器 healthy；匿名 POST 新移库路由返回401（非404）。
+- 修复/发现：无。B207 不改 B202 日需汇总或旧出库；不自动改变已有演示仓没有移库记录的数据。
+
+边界：未做前端/小程序 UI、未按规格/部分移、不改receipt/库存数量；计划未用登录账号真实移库（专项已覆盖）；验收后迁移132已应用到sentry并重启API。后续 F208 移库UI另排。
