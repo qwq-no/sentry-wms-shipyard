@@ -1,0 +1,11 @@
+B219 前置仓只读报表概览后端 — 计划验收（2026-12-28）
+结论：通过（代码 3cfe265，证据 4df2022；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 新专项 tests/shipyard/test_prewarehouse_reports_overview.py：6 passed in 9.20s（exit 0）。开发报告船厂套件 558 passed（基线552+6）；按负责人要求计划未重跑后端全量/船厂全套。
+- 提交范围仅 api 路由/新报表服务/错误/新测试/权限矩阵测试/新契约（6 文件），0 迁移、0 写操作、无 admin/miniprogram 改动。
+- 核对：路由 require_auth + with_db + check_warehouse_access，不要求页面权/写角色（VIEWER 可读），匿名401/跨仓403；warehouse_id 非法400、date 严格 YYYY-MM-DD 非法422（field=date）；响应 Cache-Control no-store。服务按 Asia/Shanghai 自然日 [date 00:00, 次日 00:00) 计算：今日到货（receipts/events 当日，receipt_count含actual=0行；object_count/actual_quantity_total仅正行且对象身份同B207）、今日清点（CLOSED 会话 closed_at 当日数 + events recorded_at 当日数）、今日出库（confirmations.created_at 当日 allocations 数量/订单数；withdrawals.withdrawn_at 当日 items 数量；net=confirmed−withdrawn）、今日签收（live SIGNED 且 confirmed_at 当日 distinct order）；stock_by_ship 复用 _load_objects 按船分组实际/净已出/撤回/剩余；locations 复用 in-stock-locations；inbound_exceptions 累计四类二态，不随date变化；数量精确十进制字符串。各当日分区单条SQL，同一请求只读事务内执行，不提交。
+- 计划重启 sentry-api 加载 B219：health 200 status ok、容器 healthy；匿名 reports/overview?warehouse_id=3 返回 401。
+- 真实 demo 主管（warehouse_id=3&date=2026-12-28）：返回 date=2026-12-28、generated_at 带时区；today inbound receipt_count=8/object_count=7/actual=58.0000；counting closed=2/events=7；outbound confirmed orders=3/qty=22.0000/withdrawn=0/net=22.0000；signed=1；ships=2、locations=8、exceptions total=1/open=1/processed=0。与在库接口交叉核对：in-stock-objects total=7、剩余合计=36，report stock_by_ship 对象数合计=7、剩余合计=36，一致；report.locations 与 in-stock-locations 的 8 项 JSON 完全一致；date=2026-02-30 返回 422 prewarehouse_report_invalid field=date。
+
+边界：本批只读接口，无管理端页面/图表/导出；计划未做真实浏览器点击；B219 已加载到本地 API。
