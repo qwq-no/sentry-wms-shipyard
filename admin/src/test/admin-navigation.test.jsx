@@ -3,6 +3,7 @@ import {
   canAccessPath,
   getLandingPath,
   HIDDEN_PATHS,
+  LANDING_ORDER,
   NAV,
   visibleNavGroups,
 } from '../navigation.js';
@@ -27,10 +28,46 @@ const RETIRED_PATHS = [
   '/shipyard-settings',
   '/shipyard-prewarehouse/pools',
 ];
-const ALL_NAV_PATHS = [...PREWAREHOUSE_PATHS, '/data', '/users', '/audit-log'];
+// F204 groups reorder the same entries for display (概览/入库/库存/出库与配送/
+// 基础数据/系统); every URL and permission key is unchanged.
+const ALL_NAV_PATHS = [
+  HOME_PATH,
+  '/shipyard-prewarehouse',
+  '/shipyard-prewarehouse/counting',
+  '/shipyard-prewarehouse/inbound-exceptions',
+  '/shipyard-prewarehouse/locations',
+  OUTBOUND_PATH,
+  DAILY_NEEDS_PATH,
+  '/data',
+  '/users',
+  '/audit-log',
+];
+const GROUP_LAYOUT = [
+  { labelKey: 'nav.group.overview', paths: [HOME_PATH] },
+  {
+    labelKey: 'nav.group.inbound',
+    paths: [
+      '/shipyard-prewarehouse',
+      '/shipyard-prewarehouse/counting',
+      '/shipyard-prewarehouse/inbound-exceptions',
+    ],
+  },
+  { labelKey: 'nav.group.inventory', paths: ['/shipyard-prewarehouse/locations'] },
+  {
+    labelKey: 'nav.group.outboundDelivery',
+    paths: [OUTBOUND_PATH, DAILY_NEEDS_PATH],
+  },
+  { labelKey: 'nav.group.masterData', paths: ['/data'] },
+  { labelKey: 'nav.group.system', paths: ['/users', '/audit-log'] },
+];
+const INBOUND_ONLY_GROUPS = GROUP_LAYOUT.slice(0, 3);
 
 const allPaths = (user) => visibleNavGroups(user)
   .flatMap((group) => group.items.map((item) => item.to));
+const groupLayout = (user) => visibleNavGroups(user).map((group) => ({
+  labelKey: group.labelKey,
+  paths: group.items.map((item) => item.to),
+}));
 
 // Deliberately carries the pre-F158 grants. They must not steer landing or
 // make a role without `inbound` eligible for the new pre-warehouse pages.
@@ -49,11 +86,182 @@ const MANAGER = {
 describe('F171 管理端导航与新默认落点', () => {
   it('NAV 只保留前置仓首页与六页、仓库数据、用户与审计', () => {
     expect(NAV.map((group) => group.labelKey)).toEqual([
+      'nav.group.overview',
       'nav.group.inbound',
-      'nav.group.warehouse',
+      'nav.group.inventory',
+      'nav.group.outboundDelivery',
+      'nav.group.masterData',
       'nav.group.system',
     ]);
     expect(allPaths({ role: 'ADMIN' })).toEqual(ALL_NAV_PATHS);
+  });
+
+  it('F204 ADMIN 六组顺序与组内条目固定：概览→入库→库存→出库与配送→基础数据→系统，URL/文案/权限键不变', () => {
+    expect(NAV.map((group) => group.labelKey)).toEqual(GROUP_LAYOUT.map((group) => group.labelKey));
+    expect(groupLayout({ role: 'ADMIN' })).toEqual(GROUP_LAYOUT);
+    expect(allPaths({ role: 'ADMIN' })).toEqual(ALL_NAV_PATHS);
+
+    const items = visibleNavGroups({ role: 'ADMIN' })
+      .flatMap((group) => group.items);
+    expect(items.map((item) => ({ to: item.to, labelKey: item.labelKey }))).toEqual([
+      { to: HOME_PATH, labelKey: 'nav.shipyard-prewarehouse-home' },
+      { to: '/shipyard-prewarehouse', labelKey: 'nav.shipyard-prewarehouse' },
+      { to: '/shipyard-prewarehouse/counting', labelKey: 'nav.shipyard-prewarehouse-counting' },
+      {
+        to: '/shipyard-prewarehouse/inbound-exceptions',
+        labelKey: 'nav.shipyard-prewarehouse-inbound-exceptions',
+      },
+      { to: '/shipyard-prewarehouse/locations', labelKey: 'nav.shipyard-prewarehouse-locations' },
+      { to: OUTBOUND_PATH, labelKey: 'nav.shipyard-prewarehouse-outbound' },
+      { to: DAILY_NEEDS_PATH, labelKey: 'nav.shipyard-prewarehouse-daily-needs' },
+      { to: '/data', labelKey: 'nav.data' },
+      { to: '/users', labelKey: 'nav.users' },
+      { to: '/audit-log', labelKey: 'nav.audit-log' },
+    ]);
+    // Permission keys (the source of each entry's visibility) are unchanged.
+    expect(items.map((item) => ({
+      to: item.to,
+      pageKey: item.pageKey ?? null,
+      pageKeys: item.pageKeys ?? null,
+    }))).toEqual([
+      { to: HOME_PATH, pageKey: null, pageKeys: ['inbound', 'shipyard-outbound'] },
+      { to: '/shipyard-prewarehouse', pageKey: 'inbound', pageKeys: null },
+      { to: '/shipyard-prewarehouse/counting', pageKey: 'inbound', pageKeys: null },
+      { to: '/shipyard-prewarehouse/inbound-exceptions', pageKey: 'inbound', pageKeys: null },
+      { to: '/shipyard-prewarehouse/locations', pageKey: 'inbound', pageKeys: null },
+      { to: OUTBOUND_PATH, pageKey: 'shipyard-outbound', pageKeys: null },
+      { to: DAILY_NEEDS_PATH, pageKey: 'shipyard-outbound', pageKeys: null },
+      { to: '/data', pageKey: null, pageKeys: ['warehouses', 'bins', 'zones'] },
+      { to: '/users', pageKey: 'users', pageKeys: null },
+      { to: '/audit-log', pageKey: 'audit-log', pageKeys: null },
+    ]);
+  });
+
+  it('F204 默认落地优先级不变，不随分组展示顺序调整', () => {
+    expect(LANDING_ORDER).toEqual([
+      HOME_PATH,
+      '/shipyard-prewarehouse',
+      '/shipyard-prewarehouse/locations',
+      '/shipyard-prewarehouse/counting',
+      '/shipyard-prewarehouse/inbound-exceptions',
+      OUTBOUND_PATH,
+      DAILY_NEEDS_PATH,
+      '/data',
+      '/users',
+      '/audit-log',
+    ]);
+    expect(getLandingPath({ role: 'ADMIN' })).toBe(HOME_PATH);
+    expect(getLandingPath(MANAGER)).toBe(HOME_PATH);
+    expect(getLandingPath({ role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] }))
+      .toBe(HOME_PATH);
+    expect(getLandingPath({ role: 'RECEIVER', allowed_pages: ['inbound'] })).toBe(HOME_PATH);
+  });
+
+  it('F204 按原权限整组显隐且无空组：仅 inbound / 仅 shipyard-outbound / 组合 / 无权限 / VIEWER / RECEIVER', () => {
+    const inboundOnly = { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] };
+    expect(groupLayout(inboundOnly)).toEqual(INBOUND_ONLY_GROUPS);
+    expect(groupLayout({ role: 'USER', allowed_pages: ['inbound'] })).toEqual(INBOUND_ONLY_GROUPS);
+
+    const outboundOnly = { role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] };
+    expect(groupLayout(outboundOnly)).toEqual([
+      { labelKey: 'nav.group.overview', paths: [HOME_PATH] },
+      {
+        labelKey: 'nav.group.outboundDelivery',
+        paths: [OUTBOUND_PATH, DAILY_NEEDS_PATH],
+      },
+    ]);
+
+    const viewer = {
+      role: 'VIEWER',
+      allowed_pages: ['dashboard', 'inventory', 'inbound', 'shipyard-outbound', 'audit-log'],
+    };
+    const viewerGroups = [
+      ...INBOUND_ONLY_GROUPS.slice(0, 2),
+      GROUP_LAYOUT[2],
+      GROUP_LAYOUT[3],
+      { labelKey: 'nav.group.system', paths: ['/audit-log'] },
+    ];
+    expect(groupLayout(viewer)).toEqual(viewerGroups);
+    expect(groupLayout(MANAGER)).toEqual(viewerGroups);
+
+    expect(groupLayout({ role: 'USER', allowed_pages: ['dashboard', 'inventory'] })).toEqual([]);
+    expect(visibleNavGroups({ role: 'USER', allowed_pages: ['dashboard', 'inventory'] }))
+      .toEqual([]);
+
+    expect(groupLayout({ role: 'USER', allowed_pages: ['bins'] }))
+      .toEqual([{ labelKey: 'nav.group.masterData', paths: ['/data'] }]);
+    expect(groupLayout({ role: 'USER', allowed_pages: ['warehouses', 'zones'] }))
+      .toEqual([{ labelKey: 'nav.group.masterData', paths: ['/data'] }]);
+    expect(groupLayout({ role: 'USER', allowed_pages: ['users'] }))
+      .toEqual([{ labelKey: 'nav.group.system', paths: ['/users'] }]);
+    expect(groupLayout({ role: 'USER', allowed_pages: ['audit-log'] }))
+      .toEqual([{ labelKey: 'nav.group.system', paths: ['/audit-log'] }]);
+    expect(groupLayout({ role: 'USER', allowed_pages: ['users', 'audit-log'] }))
+      .toEqual([{ labelKey: 'nav.group.system', paths: ['/users', '/audit-log'] }]);
+
+    for (const user of [
+      { role: 'ADMIN' },
+      MANAGER,
+      viewer,
+      inboundOnly,
+      outboundOnly,
+      { role: 'USER', allowed_pages: ['bins'] },
+      { role: 'USER', allowed_pages: ['users', 'audit-log'] },
+      { role: 'USER', allowed_pages: ['dashboard', 'inventory'] },
+    ]) {
+      for (const group of visibleNavGroups(user)) {
+        expect(group.items.length, group.labelKey).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('F204 每个 URL 的 canAccessPath 与可见条目一致，各角色 landing 不回归', () => {
+    for (const path of ALL_NAV_PATHS) {
+      expect(canAccessPath({ role: 'ADMIN' }, path), path).toBe(true);
+    }
+    const outboundOnly = { role: 'OUTBOUND', allowed_pages: ['shipyard-outbound'] };
+    for (const path of ALL_NAV_PATHS) {
+      expect(canAccessPath(outboundOnly, path), path)
+        .toBe([HOME_PATH, OUTBOUND_PATH, DAILY_NEEDS_PATH].includes(path));
+    }
+    const inboundOnly = { role: 'RECEIVER', allowed_pages: ['dashboard', 'inbound'] };
+    for (const path of ALL_NAV_PATHS) {
+      expect(canAccessPath(inboundOnly, path), path)
+        .toBe([HOME_PATH, ...INBOUND_PATHS].includes(path));
+    }
+    const viewer = {
+      role: 'VIEWER',
+      allowed_pages: ['inbound', 'shipyard-outbound', 'audit-log'],
+    };
+    for (const path of ALL_NAV_PATHS) {
+      expect(canAccessPath(viewer, path), path).toBe([
+        HOME_PATH,
+        ...INBOUND_PATHS,
+        OUTBOUND_PATH,
+        DAILY_NEEDS_PATH,
+        '/audit-log',
+      ].includes(path));
+    }
+    for (const user of [
+      { role: 'ADMIN' },
+      MANAGER,
+      viewer,
+      outboundOnly,
+      inboundOnly,
+      { role: 'USER', allowed_pages: ['bins'] },
+    ]) {
+      for (const group of visibleNavGroups(user)) {
+        for (const item of group.items) {
+          expect(canAccessPath(user, item.to), `${user.role}:${item.to}`).toBe(true);
+        }
+      }
+    }
+    expect(getLandingPath(viewer)).toBe(HOME_PATH);
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['users', 'audit-log'] }))
+      .toBe('/users');
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['audit-log'] })).toBe('/audit-log');
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['bins'] })).toBe('/data/bins');
+    expect(getLandingPath({ role: 'USER', allowed_pages: ['dashboard'] })).toBeNull();
   });
 
   it('旧票货六页、旧设置与旧 pools 均加入隐藏路径，不再是导航入口', () => {

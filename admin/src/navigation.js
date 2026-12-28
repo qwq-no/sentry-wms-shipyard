@@ -47,12 +47,13 @@ export const HIDDEN_PATHS = [
   '/shipyard-prewarehouse/pools',
 ];
 
-// F158: only the pre-warehouse workflow, warehouse data, users and audit
-// remain in the admin navigation. Keep this list as the single source for
-// both the sidebar and the `/` default landing.
+// F204: the admin navigation is grouped by the shipyard work flow. URLs,
+// item labels and permission keys are unchanged from F158/F192/F195; keep
+// this list as the single source for both the sidebar and the `/` default
+// landing. `LANDING_ORDER` below stays independent of the group order.
 export const NAV = [
   {
-    labelKey: 'nav.group.inbound',
+    labelKey: 'nav.group.overview',
     items: [
       {
         to: '/shipyard-prewarehouse/home',
@@ -60,15 +61,14 @@ export const NAV = [
         pageKeys: ['inbound', 'shipyard-outbound'],
         end: true,
       },
+    ],
+  },
+  {
+    labelKey: 'nav.group.inbound',
+    items: [
       {
         to: '/shipyard-prewarehouse',
         labelKey: 'nav.shipyard-prewarehouse',
-        pageKey: 'inbound',
-        end: true,
-      },
-      {
-        to: '/shipyard-prewarehouse/locations',
-        labelKey: 'nav.shipyard-prewarehouse-locations',
         pageKey: 'inbound',
         end: true,
       },
@@ -84,6 +84,22 @@ export const NAV = [
         pageKey: 'inbound',
         end: true,
       },
+    ],
+  },
+  {
+    labelKey: 'nav.group.inventory',
+    items: [
+      {
+        to: '/shipyard-prewarehouse/locations',
+        labelKey: 'nav.shipyard-prewarehouse-locations',
+        pageKey: 'inbound',
+        end: true,
+      },
+    ],
+  },
+  {
+    labelKey: 'nav.group.outboundDelivery',
+    items: [
       {
         to: '/shipyard-prewarehouse/outbound',
         labelKey: 'nav.shipyard-prewarehouse-outbound',
@@ -99,7 +115,7 @@ export const NAV = [
     ],
   },
   {
-    labelKey: 'nav.group.warehouse',
+    labelKey: 'nav.group.masterData',
     items: [
       { to: '/data', labelKey: 'nav.data', pageKeys: ['warehouses', 'bins', 'zones'] },
     ],

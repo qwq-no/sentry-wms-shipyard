@@ -191,3 +191,27 @@ describe('B86 无可用管理端页面提示', () => {
     );
   });
 });
+
+describe('F204 导航分组中英文文案', () => {
+  it('中文六组标题与任务书一致，旧 warehouse 分组键已移除', () => {
+    expect(zh.nav.group).toEqual({
+      overview: '概览',
+      inbound: '入库',
+      inventory: '库存',
+      outboundDelivery: '出库与配送',
+      masterData: '基础数据',
+      system: '系统',
+    });
+  });
+
+  it('英文六组标题自然且与中文组数一致，旧 warehouse 分组键已移除', () => {
+    expect(en.nav.group).toEqual({
+      overview: 'Overview',
+      inbound: 'Inbound',
+      inventory: 'Inventory',
+      outboundDelivery: 'Outbound & Delivery',
+      masterData: 'Master Data',
+      system: 'System',
+    });
+  });
+});

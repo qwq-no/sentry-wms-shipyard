@@ -30,8 +30,11 @@
   },
   "nav": {
     "group": {
+      "overview": "概览",
       "inbound": "入库",
-      "warehouse": "仓库",
+      "inventory": "库存",
+      "outboundDelivery": "出库与配送",
+      "masterData": "基础数据",
       "system": "系统"
     },
     "dashboard": "仪表盘",

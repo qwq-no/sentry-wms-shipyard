@@ -30,8 +30,11 @@
   },
   "nav": {
     "group": {
+      "overview": "Overview",
       "inbound": "Inbound",
-      "warehouse": "Warehouse",
+      "inventory": "Inventory",
+      "outboundDelivery": "Outbound & Delivery",
+      "masterData": "Master Data",
       "system": "System"
     },
     "dashboard": "Dashboard",

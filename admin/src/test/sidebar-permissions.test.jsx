@@ -1,4 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -81,10 +86,10 @@ const HIDDEN_LINKS = [
   ...RETIRED_SHIPYARD_LINKS,
 ];
 
-function renderSidebar(user) {
+function renderSidebar(user, initialEntries = ['/']) {
   authState.user = user;
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={initialEntries}>
       <Sidebar />
     </MemoryRouter>,
   );
@@ -109,6 +114,7 @@ function expectHidden(names) {
 beforeEach(() => {
   authState.user = { role: 'ADMIN' };
   warehouseState.warehouseId = 1;
+  window.localStorage.clear();
   api.get.mockReset();
   api.get.mockImplementation(() =>
     Promise.resolve({
@@ -236,5 +242,151 @@ describe('侧栏页面权限过滤（F158 白名单，F192 首页在首项，F19
 
     expectVisible([...PREWAREHOUSE_LINKS, '审计日志', '基础数据']);
     expectHidden(['用户', ...HIDDEN_LINKS]);
+  });
+});
+
+describe('F204 侧栏按作业流程六组呈现（概览/入库/库存/出库与配送/基础数据/系统）', () => {
+  const cardsOf = (container) => [...container.querySelectorAll('.sidebar-card')];
+  const cardLabels = (container) => cardsOf(container).map((card) => (
+    within(card).getByRole('button').textContent.replace(/[▸▾]/g, '').trim()
+  ));
+  const cardLinks = (container) => cardsOf(container).map((card) => (
+    [...card.querySelectorAll('a')].map((link) => link.textContent)
+  ));
+
+  it('ADMIN 六组按顺序渲染，组内项目顺序与 URL 不变，旧票货/旧 WMS 菜单不回来', async () => {
+    const { container } = renderSidebar({ role: 'ADMIN' });
+    await waitForSidebar();
+
+    expect(cardLabels(container)).toEqual([
+      '概览',
+      '入库',
+      '库存',
+      '出库与配送',
+      '基础数据',
+      '系统',
+    ]);
+    expect(cardLinks(container)).toEqual([
+      ['前置仓首页'],
+      ['前置仓到货', '前置仓清点', '入库异常'],
+      ['在库状态'],
+      ['前置仓出库', '日需表'],
+      ['基础数据'],
+      ['用户', '审计日志'],
+    ]);
+    expectVisible(WHITELIST_LINKS);
+    expectHidden(HIDDEN_LINKS);
+    for (const card of cardsOf(container)) {
+      expect(within(card).getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+      expect(within(card).getAllByRole('link').length).toBeGreaterThan(0);
+    }
+  });
+
+  it('受限角色只显示有权限的组且不出现空组：仅 inbound / 仅 shipyard-outbound / 仅 bins / 仅 users / 无权限', async () => {
+    const inbound = renderSidebar({
+      role: 'RECEIVER',
+      allowed_pages: ['dashboard', 'inbound'],
+    });
+    await waitForSidebar();
+    expect(cardLabels(inbound.container)).toEqual(['概览', '入库', '库存']);
+    expect(cardLinks(inbound.container)).toEqual([
+      ['前置仓首页'],
+      ['前置仓到货', '前置仓清点', '入库异常'],
+      ['在库状态'],
+    ]);
+    inbound.unmount();
+
+    const outbound = renderSidebar({
+      role: 'OUTBOUND',
+      allowed_pages: ['dashboard', 'inventory', 'shipyard-outbound'],
+    });
+    await waitForSidebar();
+    expect(cardLabels(outbound.container)).toEqual(['概览', '出库与配送']);
+    expect(cardLinks(outbound.container)).toEqual([
+      ['前置仓首页'],
+      ['前置仓出库', '日需表'],
+    ]);
+    outbound.unmount();
+
+    const bins = renderSidebar({ role: 'USER', allowed_pages: ['bins'] });
+    await waitForSidebar();
+    expect(cardLabels(bins.container)).toEqual(['基础数据']);
+    expect(cardLinks(bins.container)).toEqual([['基础数据']]);
+    bins.unmount();
+
+    const users = renderSidebar({ role: 'USER', allowed_pages: ['users'] });
+    await waitForSidebar();
+    expect(cardLabels(users.container)).toEqual(['系统']);
+    expect(cardLinks(users.container)).toEqual([['用户']]);
+    users.unmount();
+
+    const none = renderSidebar({ role: 'USER', allowed_pages: ['dashboard', 'inventory'] });
+    await waitForSidebar();
+    expect(cardsOf(none.container)).toHaveLength(0);
+    none.unmount();
+  });
+
+  it('分组后激活项高亮仍按当前路由生效', async () => {
+    const { container } = renderSidebar(
+      { role: 'ADMIN' },
+      ['/shipyard-prewarehouse/daily-needs'],
+    );
+    await waitForSidebar();
+
+    const activeLinks = [...container.querySelectorAll('.sidebar-link.active')];
+    expect(activeLinks.map((link) => link.textContent)).toEqual(['日需表']);
+    expect(screen.getByRole('link', { name: '日需表', exact: true }))
+      .toHaveAttribute('href', '/shipyard-prewarehouse/daily-needs');
+  });
+
+  it('六组折叠仍可点击/键盘切换并持久化，旧 warehouse 折叠键不影响新组', async () => {
+    window.localStorage.clear();
+    window.localStorage.setItem(
+      'sidebar.collapsed',
+      JSON.stringify({ 'nav.group.warehouse': true }),
+    );
+    const first = renderSidebar({ role: 'ADMIN' });
+    await waitForSidebar();
+    expect(cardsOf(first.container)).toHaveLength(6);
+    expect(screen.getByRole('button', { name: '入库' }))
+      .toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: '入库' }));
+    expect(screen.getByRole('button', { name: '入库' }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: '前置仓到货', exact: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: '前置仓清点', exact: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: '入库异常', exact: true })).toBeNull();
+    expect(screen.getByRole('link', { name: '在库状态', exact: true })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('sidebar.collapsed'))).toEqual({
+      'nav.group.warehouse': true,
+      'nav.group.inbound': true,
+    });
+    first.unmount();
+
+    const second = renderSidebar({ role: 'ADMIN' });
+    await waitForSidebar();
+    expect(screen.getByRole('button', { name: '入库' }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: '前置仓到货', exact: true })).toBeNull();
+
+    const outboundToggle = screen.getByRole('button', { name: '出库与配送' });
+    fireEvent.keyDown(outboundToggle, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: '出库与配送' }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: '日需表', exact: true })).toBeNull();
+    expect(screen.queryByRole('link', { name: '前置仓出库', exact: true })).toBeNull();
+
+    fireEvent.keyDown(screen.getByRole('button', { name: '出库与配送' }), { key: ' ' });
+    expect(screen.getByRole('button', { name: '出库与配送' }))
+      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: '日需表', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前置仓出库', exact: true })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '入库' }));
+    expect(screen.getByRole('button', { name: '入库' }))
+      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: '前置仓到货', exact: true })).toBeInTheDocument();
+    second.unmount();
   });
 });

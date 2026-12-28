@@ -285,7 +285,11 @@ a {
   background: #352f2a;
   border-radius: 8px;
   padding: 6px 0;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.sidebar-card:last-child {
+  margin-bottom: 0;
 }
 
 .sidebar-group-label {
@@ -310,6 +314,10 @@ a {
   border-left: 3px solid transparent;
   cursor: pointer;
   transition: background 0.1s, color 0.1s;
+}
+
+.sidebar-link + .sidebar-link {
+  border-top: 1px solid rgba(255,255,255,0.06);
 }
 
 .sidebar-link:hover {
