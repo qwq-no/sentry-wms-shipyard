@@ -29,6 +29,7 @@ from services.shipyard.errors import (
     PreWarehouseOutboundValidationError,
     PreWarehousePalletGroupNotFoundError,
     PreWarehousePoolNotFoundError,
+    PreWarehouseStockMoveNotFoundError,
 )
 from services.shipyard.prewarehouse_parser import PrewarehouseParseError
 from services.shipyard.prewarehouse_count_service import (
@@ -60,6 +61,10 @@ from services.shipyard.prewarehouse_in_stock_service import (
     get_prewarehouse_in_stock_object_warehouse_id,
     list_prewarehouse_in_stock_locations,
     list_prewarehouse_in_stock_objects,
+    parse_prewarehouse_in_stock_object_id,
+)
+from services.shipyard.prewarehouse_stock_move_service import (
+    move_prewarehouse_in_stock_object,
 )
 from services.shipyard.prewarehouse_inbound_exception_service import (
     get_prewarehouse_inbound_exception as read_prewarehouse_inbound_exception,
@@ -143,6 +148,7 @@ PREWAREHOUSE_RECEIPT_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_COUNT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_OUTBOUND_WRITE_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND")
+PREWAREHOUSE_STOCK_MOVE_WRITE_ROLES = ("SHIPYARD_MANAGER", "RECEIVER")
 PREWAREHOUSE_OUTBOUND_PAGE_KEY = "shipyard-outbound"
 
 
@@ -395,6 +401,29 @@ def get_prewarehouse_in_stock_object_detail(object_id):
     if payload is None:
         raise PreWarehousePalletGroupNotFoundError("前置仓托盘组不存在")
     return jsonify(payload)
+
+
+@shipyard_bp.post("/prewarehouse/in-stock-objects/<string:object_id>/moves")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_STOCK_MOVE_WRITE_ROLES)
+@require_admin_or_page_permission("inbound")
+@with_db
+def post_prewarehouse_in_stock_object_move(object_id):
+    parsed = parse_prewarehouse_in_stock_object_id(object_id)
+    if parsed is None:
+        raise PreWarehouseStockMoveNotFoundError("前置仓库存对象不存在")
+    warehouse_id = parsed[1]
+    ok, _denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        # Unknown ids and objects outside the user's warehouses share one 404.
+        raise PreWarehouseStockMoveNotFoundError("前置仓库存对象不存在")
+    payload = move_prewarehouse_in_stock_object(
+        g.db,
+        object_id=object_id,
+        payload=request.get_json(silent=True),
+        moved_by=g.current_user["username"],
+    )
+    return jsonify(payload), 201
 
 
 @shipyard_bp.get("/prewarehouse/in-stock-locations")

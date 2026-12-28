@@ -102,6 +102,7 @@ ALL_TABLES = [
     "inbound_source_systems_allowlist",
     # Shipyard downstream tables. They reference base warehouses, bins, and
     # items, so they must be wiped before those base tables below.
+    "shipyard_prewarehouse_stock_moves",
     "shipyard_prewarehouse_daily_need_outbound_links",
     "shipyard_prewarehouse_daily_need_history",
     "shipyard_prewarehouse_daily_need_application_assignments",

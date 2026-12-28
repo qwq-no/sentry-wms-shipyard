@@ -213,3 +213,20 @@ class PreWarehouseDailyNeedNotFoundError(ShipyardNotFoundError):
 
 class PreWarehouseDailyNeedConflictError(ShipyardConflictError):
     code = "prewarehouse_daily_need_conflict"
+
+
+class PreWarehouseStockMoveValidationError(ShipyardServiceError):
+    code = "prewarehouse_stock_move_invalid"
+    status_code = 422
+
+
+class PreWarehouseStockMoveNotFoundError(ShipyardNotFoundError):
+    code = "prewarehouse_stock_move_not_found"
+
+
+class PreWarehouseStockMoveNoRemainingError(ShipyardConflictError):
+    code = "NO_REMAINING_STOCK"
+
+
+class PreWarehouseStockMoveSameLocationError(ShipyardConflictError):
+    code = "SAME_LOCATION"

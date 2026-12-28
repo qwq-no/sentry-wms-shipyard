@@ -166,7 +166,14 @@ def _fetch_receipt_and_outbound_rows(
                    NULL::varchar AS allocation_drawing_no,
                    NULL::varchar AS allocation_item_name,
                    NULL::varchar AS allocation_delivery_note_no,
-                   NULL::uuid AS allocation_id
+                   NULL::uuid AS allocation_id,
+                   NULL::uuid AS move_id,
+                   NULL::varchar AS move_object_id,
+                   NULL::jsonb AS move_from_locations,
+                   NULL::varchar AS move_to_location,
+                   NULL::varchar AS move_note,
+                   NULL::varchar AS move_moved_by,
+                   NULL::timestamptz AS move_moved_at
               FROM shipyard_prewarehouse_drawing_count_receipts r
               JOIN shipyard_prewarehouse_drawing_count_events e
                 ON e.event_id = r.event_id
@@ -185,7 +192,9 @@ def _fetch_receipt_and_outbound_rows(
                    NULL::numeric, NULL::varchar,
                    a.quantity, a.object_type, a.ship_no, a.pallet_no,
                    a.drawing_no, a.item_name, a.delivery_note_no,
-                   a.allocation_id
+                   a.allocation_id,
+                   NULL::uuid, NULL::varchar, NULL::jsonb, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::timestamptz
               FROM shipyard_prewarehouse_outbound_allocations a
              WHERE a.warehouse_id = :warehouse_id
             UNION ALL
@@ -198,9 +207,25 @@ def _fetch_receipt_and_outbound_rows(
                    NULL::numeric, NULL::varchar,
                    ret.quantity, ret.target_kind, ret.ship_no, ret.pallet_no,
                    ret.drawing_no, ret.item_name, ret.delivery_note_no,
-                   ret.return_id
+                   ret.return_id,
+                   NULL::uuid, NULL::varchar, NULL::jsonb, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::timestamptz
               FROM shipyard_prewarehouse_inbound_returns ret
              WHERE ret.warehouse_id = :warehouse_id
+            UNION ALL
+            SELECT 'MOVE'::text,
+                   NULL::uuid, NULL::uuid, NULL::uuid, m.warehouse_id,
+                   NULL::varchar, NULL::varchar, NULL::numeric,
+                   NULL::varchar, NULL::timestamptz, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::numeric,
+                   NULL::varchar, NULL::numeric, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::varchar,
+                   NULL::varchar, NULL::varchar, NULL::uuid,
+                   m.move_id, m.object_id, m.from_locations, m.to_location,
+                   m.note, m.moved_by, m.moved_at
+              FROM shipyard_prewarehouse_stock_moves m
+             WHERE m.warehouse_id = :warehouse_id
              ORDER BY row_kind, recorded_at ASC NULLS LAST,
                       receipt_id ASC NULLS LAST, allocation_id ASC NULLS LAST
             """
@@ -302,6 +327,26 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
     receipts = [row for row in stock_rows if row.row_kind == "RECEIPT"]
     outbound_rows = [row for row in stock_rows if row.row_kind == "OUTBOUND"]
     return_rows = [row for row in stock_rows if row.row_kind == "RETURN"]
+    move_rows = [row for row in stock_rows if row.row_kind == "MOVE"]
+    moves_by_object: dict[str, list[dict[str, Any]]] = {}
+    for row in move_rows:
+        moves_by_object.setdefault(row.move_object_id, []).append(
+            {
+                "move_id": str(row.move_id),
+                "object_id": row.move_object_id,
+                "warehouse_id": int(row.warehouse_id),
+                "from_locations": list(row.move_from_locations or []),
+                "to_location": row.move_to_location,
+                "note": row.move_note,
+                "moved_by": row.move_moved_by,
+                "moved_at": _iso(row.move_moved_at),
+                "_sort_key": (row.move_moved_at, str(row.move_id)),
+            }
+        )
+    for moves in moves_by_object.values():
+        moves.sort(key=lambda item: item["_sort_key"])
+        for move in moves:
+            move.pop("_sort_key")
     sources = _fetch_source_rows(db, warehouse_id=warehouse_id)
     outbound_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
     returned_by_object_spec: dict[tuple[str, str | None], Decimal] = {}
@@ -489,6 +534,9 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
         locations = sorted(
             {receipt.actual_storage_location for receipt in receipt_rows}
         )
+        storage_moves = moves_by_object.get(object_id, [])
+        if storage_moves:
+            locations = [storage_moves[-1]["to_location"]]
         latest_receipt = sorted(
             receipt_rows,
             key=lambda receipt: (
@@ -538,6 +586,7 @@ def _load_objects(db, *, warehouse_id: int) -> list[dict[str, Any]]:
                 "_receipts": receipt_rows,
                 "_sources": source_rows,
                 "_updated_at": latest_receipt.recorded_at,
+                "_storage_moves": storage_moves,
             }
         )
     for key, outbound_total in outbound_by_object_spec.items():
@@ -620,8 +669,9 @@ def _object_matches(
         ]
         for spec in obj["specifications"]:
             haystack.append(spec["material_spec"] or "")
-            for receipt in spec["receipts"]:
-                haystack.append(receipt["actual_storage_location"] or "")
+        haystack.extend(
+            location or "" for location in obj["actual_storage_locations"]
+        )
         for source in obj["_sources"]:
             haystack.extend(
                 [
@@ -639,7 +689,9 @@ def _object_matches(
 
 
 def _public_object(obj: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in obj.items() if not key.startswith("_")}
+    payload = {key: value for key, value in obj.items() if not key.startswith("_")}
+    payload["storage_moves"] = obj["_storage_moves"]
+    return payload
 
 
 def list_prewarehouse_in_stock_objects(
@@ -804,6 +856,29 @@ def list_prewarehouse_in_stock_locations(
             )
             for receipt in obj["_receipts"]
         }
+        if obj["_storage_moves"]:
+            location = obj["actual_storage_locations"][0]
+            entry = stats.setdefault(
+                location,
+                {
+                    "_object_ids": set(),
+                    "actual_storage_location": location,
+                    "object_count": 0,
+                    "item_count": 0,
+                    "actual_quantity_total": Decimal("0"),
+                },
+            )
+            entry["_object_ids"].add(obj["object_id"])
+            entry["item_count"] += sum(receipt_sources.values())
+            entry["actual_quantity_total"] += sum(
+                (
+                    Decimal(receipt.actual_quantity)
+                    - return_reductions.get(str(receipt.receipt_id), Decimal("0"))
+                    for receipt in obj["_receipts"]
+                ),
+                Decimal("0"),
+            )
+            continue
         for receipt in obj["_receipts"]:
             location = receipt.actual_storage_location
             entry = stats.setdefault(
