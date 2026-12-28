@@ -1,0 +1,45 @@
+B184 新出库整单发运、交接、签收与作废后端 — 计划独立验收
+日期：2026-12-28
+结论：通过（有一条非阻塞的测试隔离观察，见末尾）
+
+一、报告与提交
+- 已读报告 docs/协作/开发/reports/184-B-prewarehouse-outbound-logistics.md。
+- 代码提交 814e906：仅 api 路由/服务、conftest、专项测试、迁移128，共5条路径。
+- 证据提交 ce2557d：docs/evidence/184/**。
+- 核对 migrations：最高127，128为新增；未改旧票货/前端/小程序。
+
+二、计划独立复跑（均为本轮实际执行）
+- 标准顺序 B184 新专项 + B182 loading + outbound core：
+  83 passed in 28.64s。
+- 单独复跑 B182 loading：14 passed in 10.52s。
+- 后端全量 `tests/ -q`（在 sentry_test）：
+  3469 passed, 59 skipped, 11 warnings in 388.67s。
+  对照任务书起点 3453/59/11，净增16，与新增16用例一致。
+- 迁移128在 sentry 连续执行两次 exit=0；新表 13 列，索引：
+  pkey、uq_spwlog_warehouse_request、uq_spwlog_live_order_stage、
+  ix_spwlog_order_history、ix_spwlog_warehouse_history。
+- `docker compose restart api` 后 API running/healthy，/api/health 返回 status=ok。
+- `git diff --check 2ab7fe0..814e906` exit=0；提交路径核对无越界文件。
+
+三、独立静态核对
+- 新表以 (order_id,warehouse_id) 绑单、stage 限定 SHIPPED/HANDED_OVER/SIGNED；
+  同仓请求键唯一，同单同 stage 仅一条 live；void 三字段成组。
+- 读模型按 live 记录给总 logistics_status 及三组 status/live/history；
+  既有 loading_* 字段保留；列表复用同一详情构造器。
+- 创建先锁订单，先查同仓 key 重放；指纹含 order+stage+counterparty+notes；
+  缺前置、重复 live、换单/换 stage/换内容有拒绝码；旧 key 作废后只重放。
+- 作废仅允许当前最后一步，保留历史；有后续 live 时禁止卸车，后有重验。
+- 全链未写 receipts/allocations/confirmations/label_photos/orders.status/行数量；
+  B184 新增测试覆盖库存快照、审计、回滚、权限、跨仓和并发。
+- 路由沿用 shipyard-outbound 页面权限和 PREWAREHOUSE_OUTBOUND_WRITE_ROLES。
+
+四、非阻塞观察（测试隔离，不是生产功能失败）
+- 把 B184 专项放在最前、再跑 B182 loading 时，独立复跑曾得 82 passed / 1 failed：
+  test_prewarehouse_outbound_loading.py:442 的绝对断言
+  `_audit_count(UNLOAD_ACTION) == 1` 被 B184 测试提交的审计行影响（得到4）。
+  B184 新专项自身16例均通过；标准顺序83通过、B182单独14通过、全量3469通过。
+  原因：旧用例按全库绝对数量断言审计，B184 并发测试提交的不可删审计会残留到后续
+  用例（测试清理只删订单/确认，不删审计）。生产逻辑无影响；记入待做清单作测试
+  隔离债，后续修成相对基线，不在本次验收中改旧测试断言。
+
+未跑：真实浏览器/E2E、真实OCR、前端小程序；本批是后端，下一步F185管理端。
