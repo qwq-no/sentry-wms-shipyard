@@ -1,0 +1,24 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-reports-overview.test.jsx src/test/shipyard-prewarehouse-home.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx src/test/admin-navigation.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/admin-navigation.test.jsx (13 tests) 31ms
+ ✓ src/test/i18n-keys.test.js (8 tests) 337ms
+ ✓ src/test/i18n.test.jsx (5 tests) 653ms
+     ✓ switches the shell to English and persists the choice  311ms
+ ✓ src/test/shipyard-prewarehouse-reports-overview.test.jsx (16 tests) 2526ms
+     ✓ 首屏按当前仓请求概览：不传 date、no-store+signal；今日四组、按船/库位表与四类异常原样展示  466ms
+     ✓ 日期查询只在合法 YYYY-MM-DD 时发送；非法日期本地提示且不发请求；清空/恢复默认省略 date  339ms
+     ✓ 401/403/404/500/网络/非法响应均为本地文案、不自动重发、不显示假数；手动重试成功  419ms
+ ✓ src/test/shipyard-prewarehouse-home.test.jsx (35 tests) 3184ms
+     ✓ ADMIN 全量汇总：库存跨页精确十进制、清点、四类异常、出库五状态与快捷入口  642ms
+     ✓ 英文界面：标题、四组、类型/物流状态、快捷入口与空能力说明均同步  404ms
+
+ Test Files  5 passed (5)
+      Tests  77 passed (77)
+   Start at  00:06:21
+   Duration  6.07s (transform 1.98s, setup 2.12s, import 2.42s, tests 6.73s, environment 7.55s)
+

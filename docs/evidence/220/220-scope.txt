@@ -1,0 +1,14 @@
+F220 scope: admin/src/** only (plus docs/evidence/220/**)
+
+Committed files (HEAD 05b5657):
+  admin/src/App.css
+  admin/src/components/PrewarehouseReportsOverviewSection.jsx
+  admin/src/i18n/en.json
+  admin/src/i18n/zh-CN.json
+  admin/src/pages/ShipyardPrewarehouseHome.jsx
+  admin/src/test/shipyard-prewarehouse-home.test.jsx
+  admin/src/test/shipyard-prewarehouse-reports-overview.test.jsx
+  admin/src/utils/prewarehouseReports.js
+
+No api/miniprogram/migrations/contracts/STATUS/ledger/task-book changes.
+New dependencies: none. New routes/navigation/permissions: none.

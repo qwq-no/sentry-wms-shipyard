@@ -1,0 +1,111 @@
+F220 管理端首页前置仓报表概览（只读消费 B219）
+任务书：docs/协作/计划/plans/220-F-admin-reports-overview-ui.md
+分支：wang / 单工作区 / Node v20.19.0 / 档位 L1+ / 只读 / 0 后端 / 0 迁移 / 0 小程序 / 0 写操作
+任务书起点：61f8466（B219 已验收；API loaded B219）
+提交时代码 HEAD：61f8466（无并行未提交改动）
+代码提交：05b5657 feat(admin): 首页前置仓报表概览只读区（F220）
+  8 files changed, 2102 insertions(+), 2 deletions(-)
+证据提交：见本文件所在证据提交（docs/evidence/220，7 个文件）
+范围：只改 admin/src/**（5 改 + 3 新）与 docs/evidence/220/**；
+  未改 api/、miniprogram/、迁移、契约、任务书、STATUS、台账；未新增依赖/路由/导航/权限/写操作。
+  范围清单：220-scope.txt
+
+改动文件：
+- 新增 admin/src/components/PrewarehouseReportsOverviewSection.jsx（511 行）：
+  首页「前置仓报表概览」只读区（独立 state/请求/错误/加载/重试/日期/刷新），位于
+  ShipyardPrewarehouseHome.jsx 概览网格之后、快捷入口之前，随首页现有权限与仓上下文启用。
+- 新增 admin/src/utils/prewarehouseReports.js（177 行）：
+  只读 loader + 严格响应校验 + 日期解析；路径 /shipyard/prewarehouse/reports/overview。
+- 新增 admin/src/test/shipyard-prewarehouse-reports-overview.test.jsx（1134 行，16 项）。
+- 改 admin/src/pages/ShipyardPrewarehouseHome.jsx（+7 行）：引入并渲染新分区
+  （enabled / warehouseId / refreshTick）；既有资源、F205 日需、快捷入口、后续计划不变。
+- 改 admin/src/i18n/zh-CN.json、en.json（各 +74 行）：新增
+  shipyardPrewarehouse.home.reports（标题/说明/日期/刷新/加载/失败/日期非法/日期与生成时间/
+  今日四组/按船表/库位表/异常汇总与列表列头），中英文同步；异常类型名复用既有
+  shipyardPrewarehouse.home.exceptions.types.*。
+- 改 admin/src/App.css（+78 行）：仅新增 .prewarehouse-home-reports* 样式，无既有选择器改动。
+- 改 admin/src/test/shipyard-prewarehouse-home.test.jsx（+49/-2）：
+  现有 home mock 增加 reports/overview 分支与默认合法响应；waitForAllLoaded 等概览完成；
+  两处「仅出库页权限只请求 outbound/dailySummary」的白名单追加 overview；行为断言未变。
+
+实现要点：
+- 请求：enabled=首页现有 hasAccess(inbound 或 shipyard-outbound 或 ADMIN) 且
+  isolatedWarehouseAvailable(warehouses, warehouseId)。GET /shipyard/prewarehouse/reports/overview
+  ?warehouse_id=<id>[&date=YYYY-MM-DD]，options {signal, cache:'no-store'}；日期默认省略。
+  首页现有「刷新」按钮 refreshTick 同步重取概览；分区内「刷新概览」只重取概览。
+- 展示（只读、无链接、无导出/编辑/删除）：
+  标题 + 响应 date + generated_at（既有 formatDateTime）+ 今日四组卡（到货 3、清点 2、出库 4、
+  签收 1）+ 按船库存表（船号/对象数/实收合计/净已出合计/撤回合计/剩余合计）+ 库位汇总表
+  （库位/对象数/条数/实收合计）+ 入库异常汇总（total/open/processed 与固定四类表，
+  0 也显示 0）。数量/计数原样展示，不四舍五入、不改数值、不重算合计、不造 0；
+  空 stock_by_ship/locations 显示明确空态。
+- 日期：文本框（label「报表日期」）「查询日期」提交，仅严格合法 YYYY-MM-DD（含真实日历/闰年）
+  才发；「恢复今日」或清空提交则省略 date；本地非法不发送、显示本地提示并保留已有响应数据
+  （响应 date 仍为原值，不伪造）。
+- 加载/失败/陈旧数据：
+  - 初次加载显示「正在加载报表概览…」（role=status），不显示 0/指标占位。
+  - 任何新请求（换日期/切仓/刷新/重试/顶部刷新）先清空旧概览并显示加载；成功显示真实数据；
+    失败在分区内显示本地文案 + 「重试」（role=alert），不回显服务端原文，不自动重发；
+    旧数据永不当作新日期/新仓数据显示（无「上次结果」保留路径，故无陈旧标签分支）。
+  - 换日期/切仓/卸载/新请求取消旧请求（AbortController + 递增序号双保险），迟到响应不写状态、
+    不触发渲染；重复点击刷新只发一请求（busyRef + loading 禁用）。
+- 严格校验（admin/src/utils/prewarehouseReports.js）：
+  - payload 必须为对象；warehouse_id 必须等于请求仓；date 必须为合法 YYYY-MM-DD，指定 date 时
+    必须与响应一致；generated_at 必须为带时区的 ISO 字符串且可解析。
+  - today.inbound/counting/outbound/signed 字段齐全；计数必须为非负整数；数量必须为十进制字符串
+    （正则 ^\d+(?:\.\d+)?$，仅 net_quantity_total 允许负号）；stock_by_ship/locations 必须为数组且
+    行字段齐全、类型正确；inbound_exceptions 顶层与固定四类 NOT_ARRIVED/SHORT/OVER/UNEXPECTED
+    的 total/open_count/processed_count 必须齐全且为非负整数。
+  - 字段缺失、类型错误、负数（net 除外）、小数计数、数量非字符串/非十进制、非法 JSON、!ok、
+    网络异常、date/warehouse 不匹配、日期响应与请求不一致均按失败处理，不猜/不默认 0。
+  - ship_no / actual_storage_location 允许 null（B219 可返回 null 船号），显示为 —；空串原样。
+- 权限/无仓：沿用首页现有门控（无 inbound/shipyard-outbound/ADMIN 或无可选仓）不渲染分区、
+  不发请求；契约的概览接口权限为登录+仓访问，不要求写角色，因此 VIEWER 仅有
+  shipyard-outbound 可进入首页时也请求并显示概览（已测）。未新增路由/导航/权限规则。
+- 隔离：概览独立资源/状态；概览失败（已测 403/500）不影响日需汇总、库存/出库卡片与快捷入口；
+  日需汇总失败不影响概览；各自重试只重取自己；不覆盖对方数据/错误/加载标记。
+
+验证（起点 62 files / 670 passed，HEAD 61f8466）：
+- 全量：63 files / 686 passed，exit 0（220-unit.log；新增 1 文件 / 16 项，既有 62 文件 / 670 项全过）。
+- 定向回归：5 files / 77 passed（220-targeted.log）：
+  F220 新 16 + F192/F205 home 35 + i18n-keys 8 + i18n 5 + admin-navigation 13。
+- ESLint：5 个改/新 JS/JSX exit 0，0 错 0 警（220-eslint.log 0 B）；JSON 经 JSON.parse 与
+  i18n-keys 校验（未把 JSON 交给 eslint）。
+- 构建：npm run build exit 0（220-build.log，仅既有 Vite >500 kB chunk 提示）。
+- 产物（220-artifacts.txt）：
+  JS index-MhVeuaL8.js 1054269 B sha256=1a84b463f987df9b7f86801a53ec66b2a37d086bdc69a514554768d4976679d8
+  CSS index-DCEDdBF6.css 83325 B sha256=0539c26d600393f677953c6c2b1f34c6f4e2f43c265cf375fa59636c7dc2288f
+  index.html 774 B sha256=e5e4ffac99a57fb27e672db362982b422a12783a4d2a1f26a297752c886af01e
+- 相对 F218（JS index-BDHbvv6K.js 1035285 B / CSS index-DSna0lzg.css 82111 B；42d821f..61f8466 无 admin 改动）：
+  JS +18984 B（+1.83%）；CSS +1214 B（+1.48%）；无新增依赖。
+- 测试覆盖（16 项）：
+  1. 首屏请求形状（warehouse_id/无 date/no-store/signal）+ 日期/生成时间 + 今日四组 + 按船/库位表 +
+     四类异常原样值 + 只读（无链接/仅日期与刷新按钮）。
+  2. 加载中不造 0/无指标；成功后真实 0、按船/库位空态、固定四类 0。
+  3. 日期查询：合法日期发送、非法 5 类本地拦截且不发请求、保留旧响应数据、清空/恢复默认省略 date。
+  4. 换日期失败先清旧并本地报错；重试沿用新日期；成功后才显示新日期。
+  5. loader 单元：请求 URL/options、精确值返回、日期解析、25 种畸形/缺失/类型/负数响应拒绝、
+     请求日期不匹配拒绝、网络/403/坏 JSON 拒绝、loader 非法日期不发请求。
+  6. 401/403/404/500/网络/畸形/坏 JSON 组件本地错误、不自动重发、不显示假数/服务端原文、手动重试成功。
+  7. 换日期取消旧请求，迟到旧响应不覆盖新日期状态/数据。
+  8. 切仓取消旧请求并隔离迟到响应，新仓以新数据渲染。
+  9. 卸载取消请求、迟到响应不抛错。
+  10. 重复点击刷新只一请求；刷新失败清旧并本地报错；重试恢复。
+  11. 首页集成：概览 500 不阻塞日需/库存/出库，概览重试只重取概览。
+  12. 首页集成：日需失败不阻塞概览，日需重试只重取 summary，概览数据不变。
+  13. 首页集成：无权限/无仓不请求不显示；仅 shipyard-outbound 的 VIEWER 可读概览。
+  14. 首页集成：概览 403 只在本区错误，其他 home 模块正常。
+  15. 首页集成：顶部刷新同步重取概览；概览独立刷新只重取概览；快捷入口/后续计划保持不变。
+  16. 英文文案：标题/日期控件/刷新/今日组/表头/异常类型同步。
+
+验证边界与说明：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff，并静态核对仓库内 B219 已提交的
+  路由（api/routes/shipyard/prewarehouse.py 行 339 GET /prewarehouse/reports/overview）与契约
+  docs/shipyard/prewarehouse-reports.md 的字段/权限/错误码；未调用真实 API、未跑真实浏览器/E2E、
+  未写共享库、未重启/迁移/部署/推送；不宣称真实联调、浏览器或视觉验收通过。
+- 已知全局行为：admin/src/api.js 对真实 401 会跳转 /login（既有全局逻辑，非本批新增）；
+  组件本地 401 文案由 mock 测试覆盖（同 F216/F218）。403 不触发全局跳转。
+- 顶部「最后更新时间」仍沿用既有模块的时间口径，未把概览纳入既有抬头逻辑；概览自身显示
+  响应 date 与 generated_at（formatDateTime 按浏览器本地时区展示）。
+- 未做：接口/导出/图表库/多日趋势/新报表存储、新路由导航、主数据、小程序、真实浏览器/E2E。
+- 待计划验收。
