@@ -553,3 +553,71 @@
 .registry-photo-line {
   margin-top: 16rpx;
 }
+
+.unexpected-section-title {
+  margin-top: 34rpx;
+}
+
+.unexpected-card {
+  border-left: 8rpx solid #d09a3c;
+}
+
+.unexpected-hint {
+  margin-top: 18rpx;
+}
+
+.unexpected-submit-error {
+  margin-top: 18rpx;
+}
+
+.unexpected-open-button {
+  width: 100%;
+  margin-top: 20rpx;
+}
+
+.unexpected-form {
+  margin-top: 22rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #edf1f4;
+}
+
+.unexpected-kind-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+
+.unexpected-kind-tab {
+  flex: 1;
+  min-width: 150rpx;
+  padding: 18rpx 14rpx;
+  border: 1rpx solid #c7d6e2;
+  border-radius: 14rpx;
+  color: #36546c;
+  background: #f6fafc;
+  font-size: 26rpx;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.unexpected-kind-tab-active {
+  border-color: #1f5d89;
+  color: #ffffff;
+  background: #1f5d89;
+}
+
+.unexpected-cancel-button {
+  width: 100%;
+  margin-top: 16rpx;
+}
+
+.unexpected-history-title {
+  margin-top: 34rpx;
+}
+
+.unexpected-record-card {
+  margin-top: 18rpx;
+  border-left: 8rpx solid #d09a3c;
+}

@@ -165,6 +165,209 @@
         class="notice done-notice"
       >本单对象规格已全部登记</view>
 
+      <view class="section-title unexpected-section-title">计划外到货（独立登记区）</view>
+      <view class="card unexpected-card">
+        <view class="row-start">
+          <view class="grow">
+            <view class="title">计划外到货登记区</view>
+            <view class="subtitle">与正常预期、候选对象和“已登记记录”分开登记、分开展示。</view>
+          </view>
+          <view class="chip {{countSession.is_open ? 'status-open' : 'status-closed'}}">
+            {{countSession.is_open ? '可登记' : '只读'}}
+          </view>
+        </view>
+        <view class="notice unexpected-hint">
+          本单预期/交货明细找不到它也先按实际收货登记，清点完毕会自动生成计划外异常。
+        </view>
+        <view wx:if="{{unexpectedSuccess}}" class="notice done-notice">{{unexpectedSuccess}}</view>
+        <view wx:if="{{unexpectedSubmitError}}" class="error-panel unexpected-submit-error">
+          <view class="error-text">{{unexpectedSubmitError}}</view>
+        </view>
+
+        <block wx:if="{{countSession.is_open}}">
+          <button
+            wx:if="{{!unexpectedFormOpen}}"
+            class="button-primary unexpected-open-button"
+            disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+            bindtap="openUnexpectedForm"
+          >计划外到货登记</button>
+
+          <view wx:if="{{unexpectedFormOpen}}" class="unexpected-form">
+            <view class="field-label">到货对象类型（三型互斥，切换会清空其他类型字段）</view>
+            <view class="unexpected-kind-row">
+              <view
+                wx:for="{{unexpectedKindOptions}}"
+                wx:key="value"
+                class="unexpected-kind-tab {{unexpectedForm.target_kind === item.value ? 'unexpected-kind-tab-active' : ''}}"
+                data-kind="{{item.value}}"
+                bindtap="onUnexpectedKindTap"
+              >{{item.label}}</view>
+            </view>
+            <view wx:if="{{unexpectedErrors.target_kind}}" class="error-text field-error">{{unexpectedErrors.target_kind}}</view>
+
+            <view class="field">
+              <view class="label">船号（必填）</view>
+              <input
+                class="input"
+                maxlength="255"
+                value="{{unexpectedForm.ship_no}}"
+                placeholder="填写实际到货船号"
+                data-field="ship_no"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.ship_no}}" class="error-text field-error">{{unexpectedErrors.ship_no}}</view>
+            </view>
+
+            <view wx:if="{{unexpectedForm.target_kind === 'PALLET'}}" class="field">
+              <view class="label">托盘号（必填）</view>
+              <input
+                class="input"
+                maxlength="128"
+                value="{{unexpectedForm.pallet_no}}"
+                placeholder="填写现场托盘号"
+                data-field="pallet_no"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.pallet_no}}" class="error-text field-error">{{unexpectedErrors.pallet_no}}</view>
+            </view>
+            <view wx:elif="{{unexpectedForm.target_kind === 'DRAWING'}}" class="field">
+              <view class="label">图号（必填）</view>
+              <input
+                class="input"
+                maxlength="255"
+                value="{{unexpectedForm.drawing_no}}"
+                placeholder="填写现场图号"
+                data-field="drawing_no"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.drawing_no}}" class="error-text field-error">{{unexpectedErrors.drawing_no}}</view>
+            </view>
+            <view wx:elif="{{unexpectedForm.target_kind === 'MANUAL'}}" class="field">
+              <view class="label">品名（必填）</view>
+              <input
+                class="input"
+                maxlength="500"
+                value="{{unexpectedForm.item_name}}"
+                placeholder="填写现场确认的物资品名"
+                data-field="item_name"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.item_name}}" class="error-text field-error">{{unexpectedErrors.item_name}}</view>
+            </view>
+
+            <view class="field">
+              <view class="label">规格（可选，最多 500 个字符）</view>
+              <input
+                class="input"
+                maxlength="500"
+                value="{{unexpectedForm.material_spec}}"
+                placeholder="没有规格可留空"
+                data-field="material_spec"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.material_spec}}" class="error-text field-error">{{unexpectedErrors.material_spec}}</view>
+            </view>
+
+            <view class="field">
+              <view class="label">实收数量（必填，须大于 0，最多 4 位小数）</view>
+              <input
+                class="input quantity-input"
+                type="digit"
+                maxlength="30"
+                value="{{unexpectedForm.actual_quantity}}"
+                placeholder="按现场实际收货数量填写"
+                data-field="actual_quantity"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.actual_quantity}}" class="error-text field-error">{{unexpectedErrors.actual_quantity}}</view>
+            </view>
+
+            <view class="field">
+              <view class="label">实际库位（必填，最多 255 个字符）</view>
+              <input
+                class="input location-input"
+                maxlength="255"
+                value="{{unexpectedForm.actual_storage_location}}"
+                placeholder="填写实际收货库位"
+                data-field="actual_storage_location"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindinput="onUnexpectedFieldInput"
+              />
+              <view wx:if="{{unexpectedErrors.actual_storage_location}}" class="error-text field-error">{{unexpectedErrors.actual_storage_location}}</view>
+            </view>
+
+            <view class="photo-field">
+              <view class="field-label">照片附件（可空，上传后随本次计划外登记绑定）</view>
+              <view wx:if="{{unexpectedPhotos.length}}" class="photo-grid field-photos">
+                <view
+                  wx:for="{{unexpectedPhotos}}"
+                  wx:key="photo_id"
+                  class="photo-item"
+                >
+                  <image class="photo-preview" src="{{item.preview_path}}" mode="aspectFill" />
+                  <view class="photo-status">已上传，提交时绑定到本次计划外登记</view>
+                </view>
+              </view>
+              <view wx:else class="read-only-value">尚未上传照片，可不附照片提交。</view>
+              <button
+                class="button-secondary"
+                loading="{{unexpectedUploading}}"
+                disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                bindtap="onTakeUnexpectedPhoto"
+              >{{unexpectedUploading ? '正在上传照片…' : '拍照添加照片（可空）'}}</button>
+              <view wx:if="{{unexpectedUploadError}}" class="error-panel upload-error">
+                <view class="error-text">{{unexpectedUploadError}}</view>
+                <button
+                  wx:if="{{unexpectedPendingPhotoPath}}"
+                  class="button-secondary"
+                  disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+                  bindtap="onRetryUnexpectedPhoto"
+                >重试上传这张照片</button>
+              </view>
+              <view wx:if="{{unexpectedErrors.label_photo_ids}}" class="error-text field-error">{{unexpectedErrors.label_photo_ids}}</view>
+            </view>
+
+            <view wx:if="{{unexpectedFormError}}" class="notice submit-error">{{unexpectedFormError}}</view>
+            <button
+              class="button-primary submit-button"
+              loading="{{unexpectedSubmitting}}"
+              disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+              bindtap="submitUnexpectedReceipt"
+            >{{unexpectedSubmitting ? '正在提交计划外到货…' : '提交计划外到货登记'}}</button>
+            <button
+              class="button-secondary unexpected-cancel-button"
+              disabled="{{unexpectedSubmitting || unexpectedUploading || submitting || closing || opening || closePromptOpen || uploading || sessionStale}}"
+              bindtap="onCancelUnexpectedForm"
+            >取消并清空计划外草稿</button>
+          </view>
+        </block>
+      </view>
+
+      <view class="section-title unexpected-history-title">计划外到货记录（只读）</view>
+      <view wx:if="{{!unexpectedReceipts.length}}" class="empty">暂无计划外到货记录</view>
+      <view
+        wx:for="{{unexpectedReceipts}}"
+        wx:key="receipt_id"
+        class="card unexpected-record-card"
+      >
+        <view class="row-start">
+          <view class="grow">
+            <view class="title registry-title">{{item.target_kind_label}} · {{item.object_text}}</view>
+            <view class="subtitle">船号 {{item.ship_no_text}}</view>
+          </view>
+          <view class="chip chip-success">计划外</view>
+        </view>
+        <view class="object-meta">规格 {{item.material_spec_text}}</view>
+        <view class="object-meta">实收 {{item.actual_quantity_text}} · 实际库位 {{item.actual_storage_location_text}}</view>
+        <view class="object-meta">登记人 {{item.recorded_by_text}} · 登记时间 {{item.recorded_at_text}}</view>
+      </view>
+
       <block wx:if="{{countSession.is_open}}">
         <view class="card scan-card">
           <view class="label">整张吊牌拍照入口</view>

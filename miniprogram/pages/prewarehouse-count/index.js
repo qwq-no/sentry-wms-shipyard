@@ -1,6 +1,7 @@
 const { request, upload } = require('../../utils/request');
 const { requireSession, saveSession } = require('../../utils/session');
 const {
+  UNEXPECTED_KIND_OPTIONS,
   buildCloseSessionPath,
   buildCreateSessionPath,
   buildDeliveryNotesPath,
@@ -9,11 +10,14 @@ const {
   buildRegistrationPayload,
   buildSelectionScope,
   buildSessionPath,
+  buildUnexpectedReceiptPayload,
+  buildUnexpectedReceiptsPath,
   closeConfirmText,
   decorateDeliveryNote,
   decorateLabelPhotoUpload,
   decorateSessionPayload,
   describeCountError,
+  describeUnexpectedReceiptError,
   hasPrewarehouseCountAccess,
   isCountConflictError,
   isFullListedQuantity,
@@ -25,8 +29,11 @@ const {
   resolveDrawingLookup,
   resolvePalletLookup,
   resolveTargetCandidates,
+  shouldRefreshUnexpectedSession,
+  unexpectedFieldFromError,
   validLookupValue,
   validateRegistrationForm,
+  validateUnexpectedReceiptForm,
 } = require('../../utils/prewarehouse-count');
 
 const EMPTY_LIST = {
@@ -63,6 +70,33 @@ const EMPTY_SELECTION = {
   ...EMPTY_CANDIDATES,
 };
 
+const EMPTY_UNEXPECTED_FORM = {
+  target_kind: 'PALLET',
+  ship_no: '',
+  pallet_no: '',
+  drawing_no: '',
+  item_name: '',
+  material_spec: '',
+  actual_quantity: '',
+  actual_storage_location: '',
+};
+
+const EMPTY_UNEXPECTED = {
+  unexpectedReceipts: [],
+  unexpectedFormOpen: false,
+  unexpectedForm: EMPTY_UNEXPECTED_FORM,
+  unexpectedErrors: {},
+  unexpectedFormError: '',
+  unexpectedSubmitError: '',
+  unexpectedSuccess: '',
+  unexpectedSubmitting: false,
+  unexpectedUploading: false,
+  unexpectedUploadError: '',
+  unexpectedPendingPhotoPath: '',
+  unexpectedPendingPhotoPreview: '',
+  unexpectedPhotos: [],
+};
+
 const EMPTY_WORKBENCH = {
   activeSessionId: '',
   activeDeliveryNoteNo: '',
@@ -89,6 +123,7 @@ const EMPTY_WORKBENCH = {
   manualLookupError: '',
   scanMessage: '',
   registrationSuccess: '',
+  ...EMPTY_UNEXPECTED,
 };
 
 function cleanText(value) {
@@ -104,6 +139,34 @@ function warehousePayloadId(value) {
 
 function isCurrentScope(page, scope) {
   return scope === page.scopeSeq;
+}
+
+function resetUnexpectedPatch(receipts = []) {
+  return {
+    ...EMPTY_UNEXPECTED,
+    unexpectedReceipts: receipts,
+    unexpectedForm: { ...EMPTY_UNEXPECTED_FORM },
+    unexpectedErrors: {},
+    unexpectedPhotos: [],
+  };
+}
+
+function unexpectedDraftFromData(data) {
+  return {
+    unexpectedReceipts: data.unexpectedReceipts,
+    unexpectedFormOpen: data.unexpectedFormOpen,
+    unexpectedForm: data.unexpectedForm,
+    unexpectedErrors: data.unexpectedErrors,
+    unexpectedFormError: data.unexpectedFormError,
+    unexpectedSubmitError: data.unexpectedSubmitError,
+    unexpectedSuccess: data.unexpectedSuccess,
+    unexpectedSubmitting: data.unexpectedSubmitting,
+    unexpectedUploading: data.unexpectedUploading,
+    unexpectedUploadError: data.unexpectedUploadError,
+    unexpectedPendingPhotoPath: data.unexpectedPendingPhotoPath,
+    unexpectedPendingPhotoPreview: data.unexpectedPendingPhotoPreview,
+    unexpectedPhotos: data.unexpectedPhotos,
+  };
 }
 
 function isChooseMediaCancel(error) {
@@ -243,6 +306,7 @@ Page({
     permissionLoading: false,
     permissionRetryable: false,
     accessError: '',
+    unexpectedKindOptions: UNEXPECTED_KIND_OPTIONS,
     ...EMPTY_LIST,
     ...EMPTY_WORKBENCH,
   },
@@ -254,6 +318,7 @@ Page({
     this.openSeq = 0;
     this.sessionSeq = 0;
     this.registrationSeq = 0;
+    this.unexpectedSeq = 0;
     this.closeSeq = 0;
     this.uploadSeq = 0;
     this.openingLock = false;
@@ -379,6 +444,7 @@ Page({
     this.openSeq = (this.openSeq || 0) + 1;
     this.sessionSeq = (this.sessionSeq || 0) + 1;
     this.registrationSeq = (this.registrationSeq || 0) + 1;
+    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
     this.closeSeq = (this.closeSeq || 0) + 1;
     this.uploadSeq = (this.uploadSeq || 0) + 1;
   },
@@ -389,7 +455,9 @@ Page({
       || this.data.closing
       || this.data.opening
       || this.data.closePromptOpen
-      || this.data.uploading,
+      || this.data.uploading
+      || this.data.unexpectedSubmitting
+      || this.data.unexpectedUploading,
     );
   },
 
@@ -608,6 +676,7 @@ Page({
   activateSession(payload) {
     const decorated = decorateSessionPayload(payload);
     this.sessionSeq = (this.sessionSeq || 0) + 1;
+    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
     this.uploadSeq = (this.uploadSeq || 0) + 1;
     this.setData({
       ...EMPTY_WORKBENCH,
@@ -618,6 +687,7 @@ Page({
       targets: decorated.targets,
       manualTargets: decorated.manualTargets,
       registrations: decorated.registrations,
+      unexpectedReceipts: decorated.unexpectedReceipts,
       opening: false,
       openingDeliveryNoteNo: '',
       openError: '',
@@ -680,6 +750,7 @@ Page({
       targets: fresh.targets,
       manualTargets: fresh.manualTargets,
       registrations: fresh.registrations,
+      unexpectedReceipts: fresh.unexpectedReceipts,
       deliveryNotes: this.mergeSessionIntoNotes(fresh.session),
       sessionRefreshing: false,
       sessionError: '',
@@ -703,6 +774,7 @@ Page({
     if (!preserveDraft) {
       this.setData({
         ...common,
+        ...resetUnexpectedPatch(fresh.unexpectedReceipts),
         ...EMPTY_SELECTION,
         ...EMPTY_CANDIDATES,
         draftPhotos: [],
@@ -1210,6 +1282,343 @@ Page({
     }
   },
 
+  openUnexpectedForm() {
+    if (
+      !this.data.canUse
+      || !this.data.countSession?.is_open
+      || this.data.sessionStale
+      || this.isWriteBusy()
+    ) return undefined;
+    this.setData({
+      ...resetUnexpectedPatch(this.data.unexpectedReceipts),
+      unexpectedFormOpen: true,
+    });
+    return undefined;
+  },
+
+  onCancelUnexpectedForm() {
+    if (this.isWriteBusy()) return undefined;
+    this.setData(resetUnexpectedPatch(this.data.unexpectedReceipts));
+    return undefined;
+  },
+
+  onUnexpectedKindTap(event) {
+    if (
+      !this.data.unexpectedFormOpen
+      || !this.data.countSession?.is_open
+      || this.data.sessionStale
+      || this.isWriteBusy()
+    ) return undefined;
+    const kind = cleanText(event?.currentTarget?.dataset?.kind);
+    if (!UNEXPECTED_KIND_OPTIONS.some((option) => option.value === kind)) return undefined;
+    if (this.data.unexpectedForm.target_kind === kind) return undefined;
+    const errors = { ...(this.data.unexpectedErrors || {}) };
+    delete errors.target_kind;
+    delete errors.pallet_no;
+    delete errors.drawing_no;
+    delete errors.item_name;
+    this.setData({
+      unexpectedForm: {
+        ...this.data.unexpectedForm,
+        target_kind: kind,
+        pallet_no: '',
+        drawing_no: '',
+        item_name: '',
+      },
+      unexpectedErrors: errors,
+      unexpectedFormError: '',
+      unexpectedSubmitError: '',
+    });
+    return undefined;
+  },
+
+  onUnexpectedFieldInput(event) {
+    if (
+      !this.data.unexpectedFormOpen
+      || !this.data.countSession?.is_open
+      || this.data.sessionStale
+      || this.isWriteBusy()
+    ) return undefined;
+    const field = cleanText(event?.currentTarget?.dataset?.field);
+    if (![
+      'ship_no',
+      'pallet_no',
+      'drawing_no',
+      'item_name',
+      'material_spec',
+      'actual_quantity',
+      'actual_storage_location',
+    ].includes(field)) return undefined;
+    const value = event?.detail?.value;
+    const nextValue = value === null || value === undefined ? '' : String(value);
+    const errors = { ...(this.data.unexpectedErrors || {}) };
+    delete errors[field];
+    this.setData({
+      unexpectedForm: { ...this.data.unexpectedForm, [field]: nextValue },
+      unexpectedErrors: errors,
+      unexpectedFormError: '',
+      unexpectedSubmitError: '',
+    });
+    return undefined;
+  },
+
+  async onTakeUnexpectedPhoto() {
+    if (
+      !this.data.unexpectedFormOpen
+      || !this.data.countSession?.is_open
+      || this.data.sessionStale
+      || this.isWriteBusy()
+    ) return undefined;
+    const scope = this.scopeSeq;
+    const sessionId = this.data.activeSessionId;
+    const seq = (this.uploadSeq || 0) + 1;
+    this.uploadSeq = seq;
+    const errors = { ...(this.data.unexpectedErrors || {}) };
+    delete errors.label_photo_ids;
+    this.setData({
+      unexpectedUploading: true,
+      unexpectedUploadError: '',
+      unexpectedErrors: errors,
+      unexpectedFormError: '',
+      unexpectedSubmitError: '',
+    });
+    let filePath = '';
+    try {
+      const media = await wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['camera'],
+        sizeType: ['original'],
+        camera: 'back',
+      });
+      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
+      filePath = cleanText(media?.tempFiles?.[0]?.tempFilePath);
+      if (!filePath) {
+        this.setData({ unexpectedUploading: false, unexpectedUploadError: '未选择照片' });
+        return undefined;
+      }
+    } catch (error) {
+      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
+      if (isChooseMediaCancel(error)) {
+        this.setData({ unexpectedUploading: false });
+      } else {
+        this.setData({
+          unexpectedUploading: false,
+          unexpectedUploadError: '未能取得计划外到货照片，请重试',
+        });
+      }
+      return undefined;
+    }
+    await this.uploadUnexpectedPhoto(filePath, { scope, seq, sessionId });
+    return undefined;
+  },
+
+  async onRetryUnexpectedPhoto() {
+    if (
+      !this.data.unexpectedFormOpen
+      || !this.data.countSession?.is_open
+      || this.data.sessionStale
+      || this.isWriteBusy()
+    ) return undefined;
+    const filePath = cleanText(this.data.unexpectedPendingPhotoPath);
+    if (!filePath) {
+      this.setData({ unexpectedUploadError: '没有可重试的照片，请重新拍摄' });
+      return undefined;
+    }
+    const scope = this.scopeSeq;
+    const sessionId = this.data.activeSessionId;
+    const seq = (this.uploadSeq || 0) + 1;
+    this.uploadSeq = seq;
+    this.setData({
+      unexpectedUploading: true,
+      unexpectedUploadError: '',
+      unexpectedFormError: '',
+      unexpectedSubmitError: '',
+    });
+    await this.uploadUnexpectedPhoto(filePath, { scope, seq, sessionId });
+    return undefined;
+  },
+
+  async uploadUnexpectedPhoto(filePath, { scope, seq, sessionId }) {
+    this.setData({
+      unexpectedPendingPhotoPath: filePath,
+      unexpectedPendingPhotoPreview: filePath,
+    });
+    try {
+      const data = await upload({
+        path: buildLabelPhotoPath(sessionId),
+        filePath,
+        timeout: 45000,
+      });
+      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
+      const uploaded = decorateLabelPhotoUpload(data);
+      if (!uploaded.photo_id) throw new Error('照片上传结果缺少照片标识');
+      const newPhoto = draftPhotoFromUpload(uploaded, filePath);
+      const oldPhotos = Array.isArray(this.data.unexpectedPhotos)
+        ? this.data.unexpectedPhotos
+        : [];
+      const unexpectedPhotos = oldPhotos.some((photo) => photo.photo_id === uploaded.photo_id)
+        ? oldPhotos
+        : [...oldPhotos, newPhoto];
+      const errors = { ...(this.data.unexpectedErrors || {}) };
+      delete errors.label_photo_ids;
+      this.setData({
+        unexpectedUploading: false,
+        unexpectedUploadError: '',
+        unexpectedPendingPhotoPath: '',
+        unexpectedPendingPhotoPreview: '',
+        unexpectedPhotos,
+        unexpectedErrors: errors,
+        unexpectedSubmitError: '',
+      });
+      return undefined;
+    } catch (error) {
+      if (!this.isUploadCurrent(scope, seq, sessionId)) return undefined;
+      this.setData({
+        unexpectedUploading: false,
+        unexpectedUploadError: describeUnexpectedReceiptError(
+          error,
+          '计划外到货照片上传失败，请稍后重试',
+        ),
+      });
+      if (isCountConflictError(error)) {
+        this.setData({ sessionStale: true });
+        await this.refreshActiveSession({
+          preserveDraft: true,
+          markStaleOnFailure: true,
+        });
+      }
+      return undefined;
+    }
+  },
+
+  async submitUnexpectedReceipt() {
+    if (
+      this.isWriteBusy()
+      || this.data.sessionStale
+      || !this.data.unexpectedFormOpen
+    ) return undefined;
+    if (!this.data.canUse || !this.data.countSession?.is_open) return undefined;
+    const form = {
+      ...this.data.unexpectedForm,
+      label_photo_ids: (Array.isArray(this.data.unexpectedPhotos)
+        ? this.data.unexpectedPhotos
+        : []).map((photo) => photo.photo_id),
+    };
+    const validation = validateUnexpectedReceiptForm(form);
+    if (!validation.ok) {
+      const errors = {};
+      for (const error of validation.errors) {
+        if (!errors[error.field]) errors[error.field] = error.message;
+      }
+      this.setData({
+        unexpectedErrors: errors,
+        unexpectedFormError: '请修正计划外到货表单中标出的问题',
+        unexpectedSubmitError: '',
+      });
+      return undefined;
+    }
+
+    const payload = buildUnexpectedReceiptPayload(form);
+    const scope = this.scopeSeq;
+    const sessionId = this.data.activeSessionId;
+    const seq = (this.unexpectedSeq || 0) + 1;
+    this.unexpectedSeq = seq;
+    this.setData({
+      unexpectedSubmitting: true,
+      unexpectedErrors: {},
+      unexpectedFormError: '',
+      unexpectedSubmitError: '',
+      unexpectedSuccess: '',
+    });
+    try {
+      const data = await request({
+        path: buildUnexpectedReceiptsPath(sessionId),
+        method: 'POST',
+        data: payload,
+      });
+      if (
+        !isCurrentScope(this, scope)
+        || seq !== this.unexpectedSeq
+        || this.data.activeSessionId !== sessionId
+      ) return undefined;
+      this.setData({ unexpectedSubmitting: false });
+      this.applyUnexpectedSuccess(data);
+      return undefined;
+    } catch (error) {
+      if (
+        !isCurrentScope(this, scope)
+        || seq !== this.unexpectedSeq
+        || this.data.activeSessionId !== sessionId
+      ) return undefined;
+      const message = describeUnexpectedReceiptError(
+        error,
+        '计划外到货登记失败，请稍后重试',
+      );
+      const field = unexpectedFieldFromError(error);
+      let errors = field ? { [field]: message } : {};
+      const invalidPhotoIds = invalidPhotoIdsFromError(error);
+      if (invalidPhotoIds.length) {
+        const oldPhotos = Array.isArray(this.data.unexpectedPhotos)
+          ? this.data.unexpectedPhotos
+          : [];
+        const unexpectedPhotos = oldPhotos.filter((photo) => (
+          !invalidPhotoIds.includes(cleanText(photo?.photo_id))
+        ));
+        errors = {
+          ...errors,
+          label_photo_ids: '有照片不可用或已绑定到其他登记，已从计划外草稿移除，请重新拍摄上传。',
+        };
+        this.setData({ unexpectedPhotos });
+      }
+      const patch = {
+        unexpectedSubmitting: false,
+        unexpectedErrors: errors,
+        unexpectedSubmitError: message,
+      };
+      if (shouldRefreshUnexpectedSession(error)) {
+        patch.sessionStale = true;
+        this.setData(patch);
+        await this.refreshActiveSession({
+          preserveDraft: true,
+          markStaleOnFailure: true,
+        });
+        if (
+          isCurrentScope(this, scope)
+          && seq === this.unexpectedSeq
+          && this.data.activeSessionId === sessionId
+        ) {
+          this.setData({ unexpectedSubmitError: message });
+        }
+        return undefined;
+      }
+      this.setData(patch);
+      return undefined;
+    }
+  },
+
+  applyUnexpectedSuccess(payload) {
+    const decorated = decorateSessionPayload(payload);
+    this.sessionSeq = (this.sessionSeq || 0) + 1;
+    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
+    this.uploadSeq = (this.uploadSeq || 0) + 1;
+    this.setData({
+      ...resetUnexpectedPatch(decorated.unexpectedReceipts),
+      unexpectedSuccess: '计划外到货登记成功，已计入计划外到货记录；正常清点计数不变。',
+      activeSessionId: decorated.session.session_id || this.data.activeSessionId,
+      activeDeliveryNoteNo: decorated.session.delivery_note_no
+        || this.data.activeDeliveryNoteNo,
+      countSession: decorated.session,
+      targets: decorated.targets,
+      manualTargets: decorated.manualTargets,
+      registrations: decorated.registrations,
+      deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
+      sessionRefreshing: false,
+      sessionError: '',
+      sessionStale: false,
+    });
+  },
+
   onCancelSelection() {
     if (this.isWriteBusy()) return;
     this.setData({
@@ -1455,10 +1864,14 @@ Page({
 
   applyRegistrationSuccess(payload) {
     const decorated = decorateSessionPayload(payload);
+    const preservedUnexpected = unexpectedDraftFromData(this.data);
     this.sessionSeq = (this.sessionSeq || 0) + 1;
+    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
     this.uploadSeq = (this.uploadSeq || 0) + 1;
     this.setData({
       ...EMPTY_WORKBENCH,
+      ...preservedUnexpected,
+      unexpectedReceipts: decorated.unexpectedReceipts,
       activeSessionId: decorated.session.session_id || this.data.activeSessionId,
       activeDeliveryNoteNo: decorated.session.delivery_note_no
         || this.data.activeDeliveryNoteNo,
@@ -1560,6 +1973,7 @@ Page({
   applyClosedPayload(payload) {
     const decorated = decorateSessionPayload(payload);
     this.sessionSeq = (this.sessionSeq || 0) + 1;
+    this.unexpectedSeq = (this.unexpectedSeq || 0) + 1;
     this.uploadSeq = (this.uploadSeq || 0) + 1;
     this.setData({
       ...EMPTY_WORKBENCH,
@@ -1570,6 +1984,7 @@ Page({
       targets: decorated.targets,
       manualTargets: decorated.manualTargets,
       registrations: decorated.registrations,
+      unexpectedReceipts: decorated.unexpectedReceipts,
       deliveryNotes: this.mergeSessionIntoNotes(decorated.session),
       sessionError: '',
       sessionRefreshing: false,

@@ -29,6 +29,24 @@ const TARGET_KIND_LABELS = {
   DRAWING: '无候选托盘图号',
   MANUAL: '无图号/无托盘物资',
 };
+const UNEXPECTED_KIND_OPTIONS = [
+  { value: 'PALLET', label: '托盘' },
+  { value: 'DRAWING', label: '图号' },
+  { value: 'MANUAL', label: '无图号/无托盘物资' },
+];
+const UNEXPECTED_FIELD_LIMITS = {
+  ship_no: 255,
+  pallet_no: 128,
+  drawing_no: 255,
+  item_name: 500,
+  material_spec: 500,
+  actual_storage_location: 255,
+};
+const UNEXPECTED_CONFLICT_MESSAGES = {
+  USE_NORMAL_REGISTRATION: '该桶在当前送货单已有预期，请走正常候选登记，不能从计划外入口登记',
+  UNEXPECTED_RECEIPT_ALREADY_EXISTS: '该计划外桶已经登记实收，不能覆盖',
+  CLOSED: '该送货单已标记清点完毕，只能查看不能继续登记',
+};
 const DIAGNOSTIC_MESSAGES = {
   INVALID_REGISTRATION_BODY: '登记内容格式不正确',
   INVALID_ENTRY_MODE: '登记模式不正确',
@@ -132,6 +150,10 @@ function buildLabelPhotoPath(sessionId) {
 
 function buildRegistrationPath(sessionId) {
   return `${buildSessionPath(sessionId)}/registrations`;
+}
+
+function buildUnexpectedReceiptsPath(sessionId) {
+  return `${buildSessionPath(sessionId)}/unexpected-receipts`;
 }
 
 function buildCloseSessionPath(sessionId) {
@@ -242,6 +264,29 @@ function decorateRegistration(registration) {
   };
 }
 
+function decorateUnexpectedReceipt(receipt) {
+  const raw = receipt || {};
+  const kind = text(raw.target_kind);
+  let objectText = '—';
+  if (kind === 'PALLET') objectText = `托盘 ${text(raw.pallet_no) || '—'}`;
+  else if (kind === 'DRAWING') objectText = `无托盘图号 ${text(raw.drawing_no) || '—'}`;
+  else if (kind === 'MANUAL') objectText = `物资 ${text(raw.item_name) || '—'}`;
+  return {
+    ...raw,
+    receipt_id: text(raw.receipt_id),
+    event_id: text(raw.event_id),
+    target_kind: kind,
+    target_kind_label: TARGET_KIND_LABELS[kind] || kind || '—',
+    object_text: objectText,
+    ship_no_text: text(raw.ship_no) || '—',
+    material_spec_text: text(raw.material_spec) || '未填规格',
+    actual_quantity_text: formatQuantity(raw.actual_quantity),
+    actual_storage_location_text: text(raw.actual_storage_location) || '—',
+    recorded_by_text: text(raw.recorded_by) || '—',
+    recorded_at_text: formatBeijing(raw.recorded_at) || '—',
+  };
+}
+
 function decorateBucket(bucket, target, index) {
   const raw = bucket || {};
   const itemNames = textList(raw.item_names);
@@ -338,11 +383,15 @@ function decorateSessionPayload(payload) {
     .map(decorateTarget);
   const registrations = (Array.isArray(source.registrations) ? source.registrations : [])
     .map(decorateRegistration);
+  const unexpectedReceipts = (
+    Array.isArray(source.unexpected_receipts) ? source.unexpected_receipts : []
+  ).map(decorateUnexpectedReceipt);
   return {
     session: decorateSession(source.session || {}),
     targets,
     manualTargets: targets.filter((target) => target.target_kind === 'MANUAL'),
     registrations,
+    unexpectedReceipts,
   };
 }
 
@@ -612,6 +661,112 @@ function buildRegistrationPayload(scope, form) {
       return allocation;
     });
   payload.label_photo_ids = photoIds;
+  return payload;
+}
+
+function unexpectedFieldError(value, field, required = true) {
+  const raw = text(value);
+  const label = {
+    ship_no: '船号',
+    pallet_no: '托盘号',
+    drawing_no: '图号',
+    item_name: '品名',
+    material_spec: '规格',
+    actual_storage_location: '实际库位',
+  }[field];
+  if (required && !raw) return `请填写${label}`;
+  if (!raw) return '';
+  if (raw.includes('\u0000')) return `${label}不能包含空字符`;
+  const max = UNEXPECTED_FIELD_LIMITS[field];
+  if (max && Array.from(raw).length > max) return `${label}最多 ${max} 个字符`;
+  if ((field === 'pallet_no' || field === 'drawing_no' || field === 'item_name')
+    && !validLookupValue(raw)) {
+    return `${label}不能是 / 或 ／`;
+  }
+  return '';
+}
+
+function validateUnexpectedReceiptForm(form) {
+  const input = form || {};
+  const errors = [];
+  const kind = text(input.target_kind);
+  if (!TARGET_KINDS.includes(kind)) {
+    errors.push({ field: 'target_kind', message: '请选择有效的计划外到货类型' });
+  }
+  const pushError = (field, message) => {
+    if (message) errors.push({ field, message });
+  };
+  pushError('ship_no', unexpectedFieldError(input.ship_no, 'ship_no'));
+
+  let keyField = '';
+  if (kind === 'PALLET') keyField = 'pallet_no';
+  else if (kind === 'DRAWING') keyField = 'drawing_no';
+  else if (kind === 'MANUAL') keyField = 'item_name';
+  if (keyField) pushError(keyField, unexpectedFieldError(input[keyField], keyField));
+
+  if (text(input.material_spec) || input.material_spec !== undefined) {
+    pushError(
+      'material_spec',
+      unexpectedFieldError(input.material_spec, 'material_spec', false),
+    );
+  }
+
+  const rawQuantity = quantityText(input.actual_quantity);
+  if (!rawQuantity) {
+    pushError('actual_quantity', '请填写实收数量');
+  } else if (!isValidActualQuantity(rawQuantity) || quantityToUnits(rawQuantity) === '0') {
+    pushError(
+      'actual_quantity',
+      `实收数量须大于 0，最多 4 位小数，且不超过 ${QUANTITY_MAX_TEXT}`,
+    );
+  }
+  pushError(
+    'actual_storage_location',
+    unexpectedFieldError(input.actual_storage_location, 'actual_storage_location'),
+  );
+
+  const rawPhotoIds = input.label_photo_ids;
+  if (rawPhotoIds !== undefined && rawPhotoIds !== null && !Array.isArray(rawPhotoIds)) {
+    pushError('label_photo_ids', '照片信息格式不正确');
+  } else {
+    const photoIds = Array.isArray(rawPhotoIds) ? rawPhotoIds : [];
+    const seen = new Set();
+    let formatInvalid = false;
+    let duplicate = false;
+    for (const rawPhotoId of photoIds) {
+      if (typeof rawPhotoId !== 'string' || !rawPhotoId.trim()) {
+        formatInvalid = true;
+        break;
+      }
+      const photoId = rawPhotoId.trim();
+      if (seen.has(photoId)) duplicate = true;
+      seen.add(photoId);
+    }
+    if (formatInvalid) pushError('label_photo_ids', '照片信息格式不正确');
+    else if (duplicate) pushError('label_photo_ids', '同一张照片不能重复提交');
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+function buildUnexpectedReceiptPayload(form) {
+  const input = form || {};
+  const kind = text(input.target_kind);
+  const payload = {
+    target_kind: kind,
+    ship_no: text(input.ship_no),
+  };
+  if (kind === 'PALLET') payload.pallet_no = text(input.pallet_no);
+  else if (kind === 'DRAWING') payload.drawing_no = text(input.drawing_no);
+  else if (kind === 'MANUAL') payload.item_name = text(input.item_name);
+  const materialSpec = text(input.material_spec);
+  if (materialSpec) payload.material_spec = materialSpec;
+  payload.actual_quantity = normalizeQuantity(input.actual_quantity);
+  payload.actual_storage_location = text(input.actual_storage_location);
+  payload.label_photo_ids = Array.from(new Set(
+    (Array.isArray(input.label_photo_ids) ? input.label_photo_ids : [])
+      .map(text)
+      .filter(Boolean),
+  ));
   return payload;
 }
 
@@ -926,16 +1081,109 @@ function describeCountError(error, fallback = '操作失败，请稍后重试') 
   return fallback;
 }
 
+function shouldRefreshUnexpectedSession(error) {
+  const status = errorStatus(error);
+  const code = errorCode(error);
+  return status === 409
+    || status === 422
+    || status === 404
+    || code === 'prewarehouse_inbound_exception_conflict'
+    || code === 'prewarehouse_inbound_exception_invalid'
+    || code === 'prewarehouse_drawing_count_session_not_found'
+    || code === 'prewarehouse_drawing_count_session_closed';
+}
+
+function unexpectedFieldFromError(error) {
+  const data = error?.response?.data || {};
+  const code = text(data.error) || text(error?.code);
+  if (errorStatus(error) !== 422 && code !== 'prewarehouse_inbound_exception_invalid') {
+    return '';
+  }
+  const raw = text(data.field);
+  if (raw.startsWith('label_photo_ids')) return 'label_photo_ids';
+  return [
+    'target_kind',
+    'ship_no',
+    'pallet_no',
+    'drawing_no',
+    'item_name',
+    'material_spec',
+    'actual_quantity',
+    'actual_storage_location',
+  ].includes(raw) ? raw : '';
+}
+
+function describeUnexpectedReceiptError(
+  error,
+  fallback = '计划外到货登记失败，请稍后重试',
+) {
+  const data = error?.response?.data || {};
+  const code = text(data.error) || text(error?.code);
+  const status = errorStatus(error);
+  const reason = text(data.reason);
+  const serverMessage = text(data.message);
+  const diagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
+  const diagnosticMessages = Array.from(new Set(
+    diagnostics.map((item) => text(item?.message)).filter(Boolean),
+  )).slice(0, 3);
+  const withDiagnostics = (message) => {
+    const extras = diagnosticMessages.filter((item) => !message.includes(item));
+    return extras.length ? `${message}：${extras.join('；')}` : message;
+  };
+
+  if (reason && UNEXPECTED_CONFLICT_MESSAGES[reason]) {
+    const mapped = UNEXPECTED_CONFLICT_MESSAGES[reason];
+    return serverMessage && serverMessage !== mapped
+      ? `${mapped}（${serverMessage}）`
+      : mapped;
+  }
+  if (diagnosticMessages.length) {
+    return withDiagnostics(serverMessage || '计划外到货信息未通过校验，请核对后重试');
+  }
+  if (code === 'prewarehouse_drawing_count_session_closed') {
+    return serverMessage || '该送货单已标记清点完毕，只能查看不能继续登记';
+  }
+  if (code === 'prewarehouse_drawing_count_session_not_found') {
+    return '清点会话不存在，请返回清单刷新后重试';
+  }
+  if (code === 'prewarehouse_inbound_exception_invalid' || status === 422) {
+    return serverMessage || '计划外到货信息未通过校验，请核对后重试';
+  }
+  if (code === 'prewarehouse_inbound_exception_conflict') {
+    return serverMessage || '本单状态已变化，请核对计划外记录后重试';
+  }
+  if (code === 'role_forbidden' || status === 403) {
+    return '当前账号没有该仓库的入库登记权限';
+  }
+  if (code === 'file_too_large' || status === 413) {
+    return '照片过大，请重新拍摄后上传';
+  }
+  if (code === 'unsupported_file_type' || status === 415) {
+    return '照片格式不受支持，请重新拍摄后上传';
+  }
+  if (status === 404) return '记录不存在，请返回清单刷新后重试';
+  if (status === 409) return serverMessage || '会话状态已变化，请重新加载后重试';
+  if (error?.networkError || status === 0) {
+    return '网络连接失败，请检查网络后重试';
+  }
+  if (status >= 500) return '服务暂时不可用，请稍后重试';
+  if (status === 400) return '请求内容不正确，请刷新后重试';
+  return serverMessage || fallback;
+}
+
 module.exports = {
   COUNT_ROLES,
   DRAWING_COUNTING_BASE,
   QUANTITY_MAX_TEXT,
+  UNEXPECTED_KIND_OPTIONS,
   buildCloseSessionPath,
   buildCreateSessionPath,
   buildDeliveryNotesPath,
   buildLabelPhotoPath,
   buildRegistrationPath,
   buildRegistrationPayload,
+  buildUnexpectedReceiptPayload,
+  buildUnexpectedReceiptsPath,
   buildSelectionScope,
   buildSessionPath,
   closeConfirmText,
@@ -947,7 +1195,9 @@ module.exports = {
   decorateSession,
   decorateSessionPayload,
   decorateTarget,
+  decorateUnexpectedReceipt,
   describeCountError,
+  describeUnexpectedReceiptError,
   hasPrewarehouseCountAccess,
   isAlreadyRegisteredError,
   isCountConflictError,
@@ -963,6 +1213,9 @@ module.exports = {
   resolvePalletLookup,
   resolveTargetCandidates,
   unregisteredListedTotalText,
+  shouldRefreshUnexpectedSession,
+  unexpectedFieldFromError,
   validLookupValue,
   validateRegistrationForm,
+  validateUnexpectedReceiptForm,
 };

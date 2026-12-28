@@ -281,6 +281,10 @@ function renderData({ open, selectedScope = null }) {
     manualTargets: [{ key: 'manual-166' }],
     ocrCandidates: [],
     draftPhotos: [],
+    unexpectedReceipts: [],
+    unexpectedFormOpen: false,
+    unexpectedForm: { target_kind: 'PALLET' },
+    unexpectedKindOptions: [],
   };
 }
 
@@ -288,9 +292,19 @@ const document = parseTemplate(templateSource);
 const elements = walkElements(document);
 const registryTitle = elements.find((node) => hasClass(node, 'registry-section-title'));
 const allocationRows = elements.filter((node) => hasClass(node, 'allocation-row'));
+const unexpectedCard = elements.find((node) => hasClass(node, 'unexpected-card'));
+const unexpectedHistoryTitle = elements.find(
+  (node) => hasClass(node, 'unexpected-history-title'),
+);
+const unexpectedRecordCard = elements.find(
+  (node) => hasClass(node, 'unexpected-record-card'),
+);
 assert.ok(registryTitle, 'registry title exists');
 assert.equal(allocationRows.length, 1, 'allocation row template exists');
 const allocationRow = allocationRows[0];
+assert.ok(unexpectedCard, 'unexpected registration area exists');
+assert.ok(unexpectedHistoryTitle, 'unexpected history title exists');
+assert.ok(unexpectedRecordCard, 'unexpected history card exists');
 
 const READ_ONLY_ACTIONS = new Set([
   'backToHome',
@@ -317,6 +331,13 @@ const EDIT_ACTIONS = new Set([
   'submitRegistration',
   'onCancelSelection',
   'onManualTargetTap',
+  'openUnexpectedForm',
+  'onUnexpectedKindTap',
+  'onUnexpectedFieldInput',
+  'onTakeUnexpectedPhoto',
+  'onRetryUnexpectedPhoto',
+  'submitUnexpectedReceipt',
+  'onCancelUnexpectedForm',
 ]);
 
 function actionsIn(nodes, data) {
@@ -364,6 +385,33 @@ test('registry title and allocation rows are outside the edit-only scope and ren
       );
     }
   }
+});
+
+test('unexpected area and read-only history render for OPEN and CLOSED without editing affordances on history cards', () => {
+  const openData = renderData({ open: true });
+  const closedData = renderData({ open: false });
+  assert.equal(visibleScopes(unexpectedCard, openData).length, 1);
+  assert.equal(visibleScopes(unexpectedCard, closedData).length, 1);
+  assert.equal(visibleScopes(unexpectedHistoryTitle, openData).length, 1);
+  assert.equal(visibleScopes(unexpectedHistoryTitle, closedData).length, 1);
+  assert.ok(textContent(unexpectedHistoryTitle).includes('计划外到货记录（只读）'));
+  assert.equal(visibleScopes(unexpectedRecordCard, {
+    ...closedData,
+    unexpectedReceipts: [{
+      receipt_id: 'receipt-unexpected-191',
+      target_kind_label: '托盘',
+      object_text: '托盘 P-191',
+      ship_no_text: 'H-A',
+      material_spec_text: '规格U',
+      actual_quantity_text: '1',
+      actual_storage_location_text: 'U-01',
+      recorded_by_text: '验收员',
+      recorded_at_text: '2026-12-28 10:00',
+    }],
+  }).length, 1, 'CLOSED renders an existing unexpected record in the separate read-only area');
+  assert.deepEqual(eventAttributes(unexpectedRecordCard), [], 'unexpected history cards expose no edit/delete actions');
+  assert.ok(textContent(unexpectedCard).includes('本单预期/交货明细找不到它也先按实际收货登记'));
+  assert.ok(textContent(unexpectedCard).includes('清点完毕会自动生成计划外异常'));
 });
 
 test('CLOSED renders no editing controls and every editing action stays inside an OPEN-only conditional scope', () => {
