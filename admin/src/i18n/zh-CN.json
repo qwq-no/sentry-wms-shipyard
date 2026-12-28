@@ -2937,7 +2937,7 @@
       "title": "前置仓出库",
       "list": {
         "title": "出库单",
-        "note": "仅显示当前仓库的出库单；出库确认与照片上传由小程序完成，管理端可查看并整单装车/撤销装车。",
+        "note": "仅显示当前仓库的出库单；出库确认与照片上传由小程序完成，管理端可查看并办理整单装车、发运、交接、签收及逐级作废。",
         "loading": "正在加载出库单…",
         "loadError": "出库单加载失败 → 请点击「重试」再试。",
         "empty": "当前仓库暂无出库单。",
@@ -2947,6 +2947,7 @@
           "sourceDocumentNo": "来源单据号",
           "status": "出库状态",
           "loadingStatus": "装车状态",
+          "logisticsStatus": "总物流状态",
           "requestedTotal": "需求合计",
           "fulfilledTotal": "已出合计",
           "remainingTotal": "剩余合计",
@@ -2967,6 +2968,110 @@
       "loadingStatuses": {
         "NOT_LOADED": "未装车",
         "LOADED": "已装车"
+      },
+      "logisticsStatuses": {
+        "NOT_LOADED": "未装车",
+        "LOADED": "已装车",
+        "SHIPPED": "已发运",
+        "HANDED_OVER": "已交接",
+        "SIGNED": "已签收"
+      },
+      "logisticsInfo": {
+        "stageNames": {
+          "shipment": "发运",
+          "handover": "交接",
+          "signoff": "签收"
+        },
+        "fields": {
+          "operator": "操作人",
+          "confirmedAt": "确认时间",
+          "notes": "备注",
+          "counterparty": {
+            "handover": "交接对方",
+            "signoff": "签收对方"
+          },
+          "voidedBy": "作废人",
+          "voidedAt": "作废时间",
+          "voidReason": "作废原因"
+        },
+        "empty": {
+          "shipment": "尚未发运。",
+          "handover": "尚未交接。",
+          "signoff": "尚未签收。"
+        },
+        "historyTitle": "{{stage}}历史（{{count}}）",
+        "historyEmpty": "暂无{{stage}}历史。",
+        "itemHeading": "{{stage}}记录 {{index}}",
+        "history": {
+          "live": "当前有效",
+          "voided": "已作废"
+        }
+      },
+      "logisticsDialog": {
+        "target": "出库单号：{{orderId}}",
+        "notesLabel": "备注（可选）",
+        "reasonLabel": "作废原因（必填）",
+        "reasonPlaceholder": "请填写作废原因，最多 500 个字符。",
+        "retryLock": "操作结果尚未确认；已保留本次请求编号和表单内容，请用相同内容重试。",
+        "stale": "服务端物流阶段已更新，请关闭此窗口查看最新出库单。",
+        "errors": {
+          "counterpartyRequired": "请填写交接/签收对方，不能为空或纯空白。",
+          "counterpartyTooLong": "交接/签收对方最多 100 个字符。",
+          "notesTooLong": "备注最多 500 个字符。",
+          "reasonRequired": "请填写作废原因，不能为空或纯空白。",
+          "reasonTooLong": "作废原因最多 500 个字符。",
+          "failed": "操作失败，请稍后重试。",
+          "networkUnknown": "网络异常，操作结果未知 → 已重新获取详情，请确认后重试。"
+        },
+        "shipmentCreate": {
+          "title": "确认发运",
+          "action": "确认发运",
+          "note": "确认整单已装车货物已发运，不改库存/不拆行。",
+          "notesPlaceholder": "可填写发运备注，最多 500 个字符。",
+          "submitting": "正在确认发运…",
+          "failed": "发运失败，请稍后重试。"
+        },
+        "handoverCreate": {
+          "title": "登记交接",
+          "action": "登记交接",
+          "note": "登记整单交接的对方，不改库存/不拆行。",
+          "counterpartyLabel": "交接对方（必填）",
+          "counterpartyPlaceholder": "请输入交接对方，最多 100 个字符。",
+          "notesPlaceholder": "可填写交接备注，最多 500 个字符。",
+          "submitting": "正在登记交接…",
+          "failed": "登记交接失败，请稍后重试。"
+        },
+        "signoffCreate": {
+          "title": "登记签收",
+          "action": "登记签收",
+          "note": "登记整单签收的对方，不改库存/不拆行。",
+          "counterpartyLabel": "签收对方（必填）",
+          "counterpartyPlaceholder": "请输入签收对方，最多 100 个字符。",
+          "notesPlaceholder": "可填写签收备注，最多 500 个字符。",
+          "submitting": "正在登记签收…",
+          "failed": "登记签收失败，请稍后重试。"
+        },
+        "shipmentVoid": {
+          "title": "撤销发运",
+          "action": "撤销发运",
+          "note": "撤销只作废当前发运确认并保留历史，退回已装车状态。",
+          "submitting": "正在撤销发运…",
+          "failed": "撤销发运失败，请稍后重试。"
+        },
+        "handoverVoid": {
+          "title": "撤销交接",
+          "action": "撤销交接",
+          "note": "撤销只作废当前交接确认并保留历史，退回已发运状态。",
+          "submitting": "正在撤销交接…",
+          "failed": "撤销交接失败，请稍后重试。"
+        },
+        "signoffVoid": {
+          "title": "撤销签收",
+          "action": "撤销签收",
+          "note": "撤销只作废当前签收确认并保留历史，退回已交接状态。",
+          "submitting": "正在撤销签收…",
+          "failed": "撤销签收失败，请稍后重试。"
+        }
       },
       "modes": {
         "PALLET": "整托出库",
@@ -3069,6 +3174,7 @@
           "sourceDocumentNo": "来源单据号",
           "orderStatus": "出库状态",
           "loadingStatus": "装车状态",
+          "logisticsStatus": "总物流状态",
           "requestedTotal": "需求合计",
           "fulfilledTotal": "已出合计",
           "remainingTotal": "剩余合计",

@@ -2937,7 +2937,7 @@
       "title": "Pre-warehouse outbound",
       "list": {
         "title": "Outbound orders",
-        "note": "Only outbound orders in this warehouse are shown. Outbound confirmation and photo upload happen in the mini program; admins can view orders and load or unload a whole order here.",
+        "note": "Only outbound orders in this warehouse are shown. Outbound confirmation and photo upload happen in the mini program; admins can view and handle whole-order loading, shipment, handover, sign-off, and stage-by-stage voiding here.",
         "loading": "Loading outbound orders…",
         "loadError": "Could not load outbound orders → click Retry to try again.",
         "empty": "No outbound orders in this warehouse.",
@@ -2947,6 +2947,7 @@
           "sourceDocumentNo": "Source document no.",
           "status": "Outbound status",
           "loadingStatus": "Loading status",
+          "logisticsStatus": "Overall logistics status",
           "requestedTotal": "Requested total",
           "fulfilledTotal": "Outbound total",
           "remainingTotal": "Remaining total",
@@ -2967,6 +2968,110 @@
       "loadingStatuses": {
         "NOT_LOADED": "Not loaded",
         "LOADED": "Loaded"
+      },
+      "logisticsStatuses": {
+        "NOT_LOADED": "Not loaded",
+        "LOADED": "Loaded",
+        "SHIPPED": "Shipped",
+        "HANDED_OVER": "Handed over",
+        "SIGNED": "Signed"
+      },
+      "logisticsInfo": {
+        "stageNames": {
+          "shipment": "Shipment",
+          "handover": "Handover",
+          "signoff": "Sign-off"
+        },
+        "fields": {
+          "operator": "Operator",
+          "confirmedAt": "Confirmed at",
+          "notes": "Notes",
+          "counterparty": {
+            "handover": "Handover counterparty",
+            "signoff": "Sign-off counterparty"
+          },
+          "voidedBy": "Voided by",
+          "voidedAt": "Voided at",
+          "voidReason": "Void reason"
+        },
+        "empty": {
+          "shipment": "Not shipped yet.",
+          "handover": "Not handed over yet.",
+          "signoff": "Not signed yet."
+        },
+        "historyTitle": "{{stage}} history ({{count}})",
+        "historyEmpty": "No {{stage}} history.",
+        "itemHeading": "{{stage}} record {{index}}",
+        "history": {
+          "live": "Currently active",
+          "voided": "Voided"
+        }
+      },
+      "logisticsDialog": {
+        "target": "Outbound order no.: {{orderId}}",
+        "notesLabel": "Notes (optional)",
+        "reasonLabel": "Void reason (required)",
+        "reasonPlaceholder": "Enter the void reason, up to 500 characters.",
+        "retryLock": "The result is not yet confirmed. This request ID and the form contents have been kept; retry with the same content.",
+        "stale": "The server logistics stage has changed. Close this window to see the latest outbound order.",
+        "errors": {
+          "counterpartyRequired": "Enter the handover/sign-off counterparty; it cannot be empty or only whitespace.",
+          "counterpartyTooLong": "The counterparty may contain at most 100 characters.",
+          "notesTooLong": "Notes may contain at most 500 characters.",
+          "reasonRequired": "Enter a void reason; it cannot be empty or only whitespace.",
+          "reasonTooLong": "The void reason may contain at most 500 characters.",
+          "failed": "The action failed. Please try again later.",
+          "networkUnknown": "Network error: the result is unknown. Details were fetched again; review them before retrying."
+        },
+        "shipmentCreate": {
+          "title": "Confirm shipment",
+          "action": "Confirm shipment",
+          "note": "Confirm that the whole order has been shipped. Stock is not changed and lines are not split.",
+          "notesPlaceholder": "Add shipment notes, up to 500 characters.",
+          "submitting": "Shipping…",
+          "failed": "Could not confirm shipment. Please try again later."
+        },
+        "handoverCreate": {
+          "title": "Register handover",
+          "action": "Register handover",
+          "note": "Register the counterparty for this whole-order handover. Stock is not changed and lines are not split.",
+          "counterpartyLabel": "Handover counterparty (required)",
+          "counterpartyPlaceholder": "Enter the handover counterparty, up to 100 characters.",
+          "notesPlaceholder": "Add handover notes, up to 500 characters.",
+          "submitting": "Registering handover…",
+          "failed": "Could not register handover. Please try again later."
+        },
+        "signoffCreate": {
+          "title": "Register sign-off",
+          "action": "Register sign-off",
+          "note": "Register the counterparty for this whole-order sign-off. Stock is not changed and lines are not split.",
+          "counterpartyLabel": "Sign-off counterparty (required)",
+          "counterpartyPlaceholder": "Enter the sign-off counterparty, up to 100 characters.",
+          "notesPlaceholder": "Add sign-off notes, up to 500 characters.",
+          "submitting": "Registering sign-off…",
+          "failed": "Could not register sign-off. Please try again later."
+        },
+        "shipmentVoid": {
+          "title": "Void shipment",
+          "action": "Void shipment",
+          "note": "Voiding only voids the current shipment confirmation and keeps history, returning the order to Loaded.",
+          "submitting": "Voiding shipment…",
+          "failed": "Could not void shipment. Please try again later."
+        },
+        "handoverVoid": {
+          "title": "Void handover",
+          "action": "Void handover",
+          "note": "Voiding only voids the current handover confirmation and keeps history, returning the order to Shipped.",
+          "submitting": "Voiding handover…",
+          "failed": "Could not void handover. Please try again later."
+        },
+        "signoffVoid": {
+          "title": "Void sign-off",
+          "action": "Void sign-off",
+          "note": "Voiding only voids the current sign-off confirmation and keeps history, returning the order to Handed over.",
+          "submitting": "Voiding sign-off…",
+          "failed": "Could not void sign-off. Please try again later."
+        }
       },
       "modes": {
         "PALLET": "Whole pallet outbound",
@@ -3069,6 +3174,7 @@
           "sourceDocumentNo": "Source document no.",
           "orderStatus": "Outbound status",
           "loadingStatus": "Loading status",
+          "logisticsStatus": "Overall logistics status",
           "requestedTotal": "Requested total",
           "fulfilledTotal": "Outbound total",
           "remainingTotal": "Remaining total",

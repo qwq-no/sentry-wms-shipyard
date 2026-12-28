@@ -212,6 +212,19 @@ const LINE_PENDING = outboundLine(LINE_WAIT, 1, {
   remaining_quantity: '4.0000',
 });
 
+const EMPTY_LOGISTICS_READ_MODEL = {
+  logistics_status: 'NOT_LOADED',
+  shipment_status: 'NOT_SHIPPED',
+  shipment: null,
+  shipment_history: [],
+  handover_status: 'NOT_HANDED_OVER',
+  handover: null,
+  handover_history: [],
+  signoff_status: 'NOT_SIGNED',
+  signoff: null,
+  signoff_history: [],
+};
+
 const PARTIAL_DETAIL = {
   order_id: ORDER_PARTIAL_ID,
   warehouse_id: 1,
@@ -229,6 +242,7 @@ const PARTIAL_DETAIL = {
   loading_status: 'NOT_LOADED',
   loading: null,
   loading_history: [],
+  ...EMPTY_LOGISTICS_READ_MODEL,
 };
 
 const COMPLETED_DETAIL = {
@@ -248,6 +262,7 @@ const COMPLETED_DETAIL = {
   loading_status: 'NOT_LOADED',
   loading: null,
   loading_history: [],
+  ...EMPTY_LOGISTICS_READ_MODEL,
 };
 
 const PENDING_DETAIL = {
@@ -267,6 +282,7 @@ const PENDING_DETAIL = {
   loading_status: 'NOT_LOADED',
   loading: null,
   loading_history: [],
+  ...EMPTY_LOGISTICS_READ_MODEL,
 };
 
 const LOADING_ID_LIVE = 'e1111111-1111-4111-8111-111111111111';
@@ -322,11 +338,14 @@ const NEW_LIVE_HISTORY_ENTRY = historyLoading({
 });
 
 function detailWithLoading(overrides = {}) {
+  const loadingStatus = overrides.loading_status ?? 'LOADED';
   return {
     ...COMPLETED_DETAIL,
     loading_status: 'LOADED',
     loading: LIVE_LOADING,
     loading_history: [LIVE_HISTORY_ENTRY],
+    ...EMPTY_LOGISTICS_READ_MODEL,
+    logistics_status: loadingStatus === 'LOADED' ? 'LOADED' : 'NOT_LOADED',
     ...overrides,
   };
 }
@@ -335,6 +354,79 @@ const LOADED_DETAIL = detailWithLoading();
 const MULTI_HISTORY_DETAIL = detailWithLoading({
   loading: NEW_LIVE_LOADING,
   loading_history: [OLD_VOIDED_HISTORY_ENTRY, NEW_LIVE_HISTORY_ENTRY],
+});
+
+const SHIPMENT_LOGISTICS_ID = 'f1111111-1111-4111-8111-111111111111';
+const HANDOVER_LOGISTICS_ID = 'f2222222-2222-4222-8222-222222222222';
+const SIGNOFF_LOGISTICS_ID = 'f3333333-3333-4333-8333-333333333333';
+
+function logisticsEntry(stage, overrides = {}) {
+  const defaults = {
+    SHIPPED: {
+      logistics_id: SHIPMENT_LOGISTICS_ID,
+      client_request_id: 'request-shipped-1',
+      counterparty: null,
+      notes: '整单发运备注',
+      confirmed_by: 'shipper1',
+      confirmed_at: '2026-12-28T09:00:00',
+    },
+    HANDED_OVER: {
+      logistics_id: HANDOVER_LOGISTICS_ID,
+      client_request_id: 'request-handed-over-1',
+      counterparty: '上海船厂',
+      notes: '交接备注',
+      confirmed_by: 'handover1',
+      confirmed_at: '2026-12-28T10:00:00',
+    },
+    SIGNED: {
+      logistics_id: SIGNOFF_LOGISTICS_ID,
+      client_request_id: 'request-signed-1',
+      counterparty: '船东代表',
+      notes: null,
+      confirmed_by: 'signoff1',
+      confirmed_at: '2026-12-28T11:00:00',
+    },
+  }[stage];
+  return {
+    ...defaults,
+    stage,
+    voided_by: null,
+    voided_at: null,
+    void_reason: null,
+    ...overrides,
+  };
+}
+
+const LIVE_SHIPMENT = logisticsEntry('SHIPPED');
+const LIVE_HANDOVER = logisticsEntry('HANDED_OVER');
+const LIVE_SIGNOFF = logisticsEntry('SIGNED');
+
+const SHIPPED_DETAIL = detailWithLoading({
+  logistics_status: 'SHIPPED',
+  shipment_status: 'SHIPPED',
+  shipment: LIVE_SHIPMENT,
+  shipment_history: [LIVE_SHIPMENT],
+});
+const HANDED_OVER_DETAIL = detailWithLoading({
+  logistics_status: 'HANDED_OVER',
+  shipment_status: 'SHIPPED',
+  shipment: LIVE_SHIPMENT,
+  shipment_history: [LIVE_SHIPMENT],
+  handover_status: 'HANDED_OVER',
+  handover: LIVE_HANDOVER,
+  handover_history: [LIVE_HANDOVER],
+});
+const SIGNED_DETAIL = detailWithLoading({
+  logistics_status: 'SIGNED',
+  shipment_status: 'SHIPPED',
+  shipment: LIVE_SHIPMENT,
+  shipment_history: [LIVE_SHIPMENT],
+  handover_status: 'HANDED_OVER',
+  handover: LIVE_HANDOVER,
+  handover_history: [LIVE_HANDOVER],
+  signoff_status: 'SIGNED',
+  signoff: LIVE_SIGNOFF,
+  signoff_history: [LIVE_SIGNOFF],
 });
 
 const PALLET_CANDIDATE = {
@@ -590,6 +682,7 @@ function resetServer() {
     createHandler: null,
     loadingHandler: null,
     unloadingHandler: null,
+    logisticsHandler: null,
     photoHandler: null,
   };
   getCalls = [];
@@ -609,6 +702,15 @@ function resetServer() {
       }
       if (actionMatch[2] === 'unload' && server.unloadingHandler) {
         return server.unloadingHandler(orderId, payload);
+      }
+      throw new Error(`Unexpected api.post call: ${path}`);
+    }
+    const logisticsMatch = /\/outbound-orders\/([^/]+)\/(shipment\/void|handover\/void|signoff\/void|shipment|handover|signoff)$/.exec(pathname);
+    if (logisticsMatch) {
+      const orderId = decodeURIComponent(logisticsMatch[1]);
+      const action = logisticsMatch[2];
+      if (server.logisticsHandler) {
+        return server.logisticsHandler(orderId, action, payload);
       }
       throw new Error(`Unexpected api.post call: ${path}`);
     }
@@ -679,6 +781,15 @@ async function openPartialDetail() {
   return dialog;
 }
 
+async function openCompletedDetail() {
+  render(routerTree());
+  await waitForInitialList();
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('出库单概况');
+  return dialog;
+}
+
 beforeEach(async () => {
   vi.clearAllMocks();
   warehouseState.warehouseId = 1;
@@ -711,6 +822,7 @@ test('F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合
     '来源单据号',
     '出库状态',
     '装车状态',
+    '总物流状态',
     '需求合计',
     '已出合计',
     '剩余合计',
@@ -2249,5 +2361,1234 @@ test('F183 英文界面装车状态、当前确认、历史和撤销弹窗文案
     'Unloading only voids the current loading confirmation and keeps history. Stock is not returned.',
   )).toBeInTheDocument();
   expect(within(actionDialog).getByRole('button', { name: 'Confirm unload' })).toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态', async () => {
+  const cases = [
+    { status: 'NOT_LOADED', detail: COMPLETED_DETAIL, label: '未装车', loadingLabel: '未装车', live: [] },
+    { status: 'LOADED', detail: LOADED_DETAIL, label: '已装车', loadingLabel: '已装车', live: [] },
+    { status: 'SHIPPED', detail: SHIPPED_DETAIL, label: '已发运', loadingLabel: '已装车', live: ['shipment'] },
+    { status: 'HANDED_OVER', detail: HANDED_OVER_DETAIL, label: '已交接', loadingLabel: '已装车', live: ['shipment', 'handover'] },
+    { status: 'SIGNED', detail: SIGNED_DETAIL, label: '已签收', loadingLabel: '已装车', live: ['shipment', 'handover', 'signoff'] },
+  ];
+  const stageKeys = ['shipment', 'handover', 'signoff'];
+  for (const item of cases) {
+    cleanup();
+    resetServer();
+    putOrderDetail(item.detail);
+    render(routerTree());
+    await waitForInitialList();
+
+    const row = rowFor(ORDER_COMPLETED_ID);
+    expect(within(row).getByTestId('prewarehouse-outbound-loading-status'))
+      .toHaveTextContent(item.loadingLabel);
+    expect(within(row).getByTestId('prewarehouse-outbound-logistics-status'))
+      .toHaveTextContent(item.label);
+    fireEvent.click(within(row).getByRole('button', { name: '查看详情' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('出库单概况');
+    const summary = within(dialog).getByTestId('prewarehouse-outbound-detail-summary');
+    expect(detailField(summary, '装车状态')).toHaveTextContent(item.loadingLabel);
+    expect(detailField(summary, '总物流状态')).toHaveTextContent(item.label);
+    if (item.loadingLabel === '已装车') {
+      expect(within(dialog).getByTestId('prewarehouse-outbound-current-loading'))
+        .toBeInTheDocument();
+    } else {
+      expect(within(dialog).getByTestId('prewarehouse-outbound-current-loading-empty'))
+        .toHaveTextContent('尚未装车。');
+    }
+
+    for (const stageKey of stageKeys) {
+      if (item.live.includes(stageKey)) {
+        expect(within(dialog).getByTestId(`prewarehouse-outbound-current-${stageKey}`))
+          .toBeInTheDocument();
+        expect(within(dialog).queryByTestId(`prewarehouse-outbound-current-${stageKey}-empty`))
+          .toBeNull();
+      } else {
+        expect(within(dialog).queryByTestId(`prewarehouse-outbound-current-${stageKey}`))
+          .toBeNull();
+        expect(within(dialog).getByTestId(`prewarehouse-outbound-current-${stageKey}-empty`))
+          .toBeInTheDocument();
+      }
+    }
+    if (item.status === 'NOT_LOADED') {
+      expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment-empty'))
+        .toHaveTextContent('尚未发运。');
+      expect(within(dialog).getByTestId('prewarehouse-outbound-current-handover-empty'))
+        .toHaveTextContent('尚未交接。');
+      expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff-empty'))
+        .toHaveTextContent('尚未签收。');
+      expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-history-empty'))
+        .toHaveTextContent('暂无发运历史。');
+      expect(within(dialog).getByTestId('prewarehouse-outbound-handover-history-empty'))
+        .toHaveTextContent('暂无交接历史。');
+      expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-history-empty'))
+        .toHaveTextContent('暂无签收历史。');
+    }
+  }
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车', async () => {
+  const cases = [
+    {
+      name: 'NOT_LOADED',
+      detail: COMPLETED_DETAIL,
+      visible: ['load-open'],
+    },
+    {
+      name: 'LOADED',
+      detail: LOADED_DETAIL,
+      visible: ['unload-open', 'shipment-create-open'],
+    },
+    {
+      name: 'SHIPPED',
+      detail: SHIPPED_DETAIL,
+      visible: ['shipment-void-open', 'handover-create-open'],
+    },
+    {
+      name: 'HANDED_OVER',
+      detail: HANDED_OVER_DETAIL,
+      visible: ['handover-void-open', 'signoff-create-open'],
+    },
+    {
+      name: 'SIGNED',
+      detail: SIGNED_DETAIL,
+      visible: ['signoff-void-open'],
+    },
+  ];
+  const actionIds = [
+    'load-open',
+    'unload-open',
+    'shipment-create-open',
+    'shipment-void-open',
+    'handover-create-open',
+    'handover-void-open',
+    'signoff-create-open',
+    'signoff-void-open',
+  ];
+  for (const item of cases) {
+    cleanup();
+    resetServer();
+    putOrderDetail(item.detail);
+    const dialog = await openCompletedDetail();
+    for (const actionId of actionIds) {
+      const node = within(dialog).queryByTestId(`prewarehouse-outbound-${actionId}`);
+      if (item.visible.includes(actionId)) {
+        expect(node).not.toBeNull();
+      } else {
+        expect(node).toBeNull();
+      }
+    }
+    if (item.name === 'SHIPPED') {
+      expect(detailField(
+        within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+        '装车状态',
+      )).toHaveTextContent('已装车');
+      expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+      expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-void-open'))
+        .toHaveTextContent('撤销发运');
+      expect(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open'))
+        .toHaveTextContent('登记交接');
+    }
+    if (item.name === 'SIGNED') {
+      expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open'))
+        .toHaveTextContent('撤销签收');
+    }
+  }
+
+  for (const role of ['VIEWER', 'RECEIVER', 'USER']) {
+    for (const detail of [LOADED_DETAIL, SIGNED_DETAIL]) {
+      cleanup();
+      resetServer();
+      authState.user = { role };
+      putOrderDetail(detail);
+      const dialog = await openCompletedDetail();
+      for (const actionId of actionIds) {
+        expect(within(dialog).queryByTestId(`prewarehouse-outbound-${actionId}`)).toBeNull();
+      }
+    }
+  }
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+test('F185 确认发运：取消/备注校验裁剪、201严格body、成功后live与列表及原数量保持', async () => {
+  let received = null;
+  server.logisticsHandler = (orderId, action, payload) => {
+    received = { orderId, action, payload };
+    const live = logisticsEntry('SHIPPED', {
+      client_request_id: payload.client_request_id,
+      notes: payload.notes ?? null,
+      confirmed_by: 'manager1',
+      confirmed_at: '2026-12-28T09:30:00',
+    });
+    const updated = detailWithLoading({
+      logistics_status: 'SHIPPED',
+      shipment_status: 'SHIPPED',
+      shipment: live,
+      shipment_history: [live],
+    });
+    putOrderDetail(updated);
+    return okJson(updated, 201);
+  };
+  putOrderDetail(LOADED_DETAIL);
+  const dialog = await openCompletedDetail();
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已装车');
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-shipment-create-open'));
+  let actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  expect(within(actionDialog).getByText('确认整单已装车货物已发运，不改库存/不拆行。'))
+    .toBeInTheDocument();
+  expect(within(actionDialog).getByText(`出库单号：${ORDER_COMPLETED_ID}`)).toBeInTheDocument();
+  expect(within(actionDialog).queryByLabelText('交接对方（必填）')).toBeNull();
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(within(actionDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认发运' })).toBeNull());
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-shipment-create-open'));
+  actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  const notesInput = within(actionDialog).getByLabelText('备注（可选）');
+  expect(notesInput).toHaveAttribute('maxLength', '500');
+  const submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.change(notesInput, { target: { value: 'N'.repeat(501) } });
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('备注最多 500 个字符。');
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.change(notesInput, { target: { value: '  装车后发运备注  ' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认发运' })).toBeNull());
+  expect(postCalls).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/shipment`);
+  expect(received.orderId).toBe(ORDER_COMPLETED_ID);
+  expect(received.action).toBe('shipment');
+  expect(Object.keys(received.payload).sort()).toEqual(['client_request_id', 'notes']);
+  expect(received.payload.notes).toBe('装车后发运备注');
+  expect(received.payload.client_request_id.length).toBeGreaterThan(0);
+  expect(received.payload.client_request_id.length).toBeLessThanOrEqual(255);
+
+  const summary = within(dialog).getByTestId('prewarehouse-outbound-detail-summary');
+  expect(detailField(summary, '总物流状态')).toHaveTextContent('已发运');
+  expect(detailField(summary, '装车状态')).toHaveTextContent('已装车');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-loading')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-load-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-create-open')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-void-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open')).toBeInTheDocument();
+  const current = within(dialog).getByTestId('prewarehouse-outbound-current-shipment');
+  expect(detailField(current, '操作人')).toHaveTextContent('manager1');
+  expect(detailField(current, '确认时间')).toHaveTextContent('2026-12-28 09:30');
+  expect(detailField(current, '备注')).toHaveTextContent('装车后发运备注');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-history-item'))
+    .toHaveAttribute('data-voided', 'false');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-history-item'))
+    .toHaveTextContent('当前有效');
+  const line = within(dialog).getByTestId('prewarehouse-outbound-line');
+  expect(detailField(line, '已出数量')).toHaveTextContent('5');
+  expect(detailField(line, '剩余数量')).toHaveTextContent('0');
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已发运'));
+});
+
+test('F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live', async () => {
+  const seen = [];
+  let current = SHIPPED_DETAIL;
+  server.logisticsHandler = (orderId, action, payload) => {
+    seen.push({ orderId, action, payload });
+    if (action === 'handover') {
+      const live = logisticsEntry('HANDED_OVER', {
+        client_request_id: payload.client_request_id,
+        counterparty: payload.counterparty,
+        notes: payload.notes ?? null,
+        confirmed_by: 'manager1',
+        confirmed_at: '2026-12-28T10:30:00',
+      });
+      current = detailWithLoading({
+        ...SHIPPED_DETAIL,
+        logistics_status: 'HANDED_OVER',
+        handover_status: 'HANDED_OVER',
+        handover: live,
+        handover_history: [live],
+      });
+      putOrderDetail(current);
+      return okJson(current, 201);
+    }
+    if (action === 'signoff') {
+      const live = logisticsEntry('SIGNED', {
+        client_request_id: payload.client_request_id,
+        counterparty: payload.counterparty,
+        notes: payload.notes ?? null,
+        confirmed_by: 'manager1',
+        confirmed_at: '2026-12-28T11:30:00',
+      });
+      current = detailWithLoading({
+        ...HANDED_OVER_DETAIL,
+        logistics_status: 'SIGNED',
+        signoff_status: 'SIGNED',
+        signoff: live,
+        signoff_history: [live],
+      });
+      putOrderDetail(current);
+      return okJson(current, 200);
+    }
+    throw new Error(`Unexpected logistics action: ${action}`);
+  };
+  putOrderDetail(SHIPPED_DETAIL);
+  const dialog = await openCompletedDetail();
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open'));
+  let actionDialog = screen.getByRole('dialog', { name: '登记交接' });
+  expect(within(actionDialog).getByText(`出库单号：${ORDER_COMPLETED_ID}`)).toBeInTheDocument();
+  fireEvent.click(within(actionDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登记交接' })).toBeNull());
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open'));
+  actionDialog = screen.getByRole('dialog', { name: '登记交接' });
+  const counterpartyInput = within(actionDialog).getByLabelText('交接对方（必填）');
+  const notesInput = within(actionDialog).getByLabelText('备注（可选）');
+  expect(counterpartyInput).toHaveAttribute('maxLength', '100');
+  expect(notesInput).toHaveAttribute('maxLength', '500');
+  let submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('请填写交接/签收对方');
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.change(counterpartyInput, { target: { value: '   ' } });
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('请填写交接/签收对方');
+  fireEvent.change(counterpartyInput, { target: { value: 'C'.repeat(101) } });
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('交接/签收对方最多 100 个字符。');
+  fireEvent.change(counterpartyInput, { target: { value: '  上海船厂  ' } });
+  fireEvent.change(notesInput, { target: { value: 'N'.repeat(501) } });
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('备注最多 500 个字符。');
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.change(notesInput, { target: { value: '  交接备注  ' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登记交接' })).toBeNull());
+  expect(seen).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/handover`);
+  expect(Object.keys(seen[0].payload).sort())
+    .toEqual(['client_request_id', 'counterparty', 'notes']);
+  expect(seen[0].payload.counterparty).toBe('上海船厂');
+  expect(seen[0].payload.notes).toBe('交接备注');
+  expect(seen[0].payload.client_request_id.length).toBeLessThanOrEqual(255);
+
+  let summary = within(dialog).getByTestId('prewarehouse-outbound-detail-summary');
+  expect(detailField(summary, '总物流状态')).toHaveTextContent('已交接');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment')).toBeInTheDocument();
+  const handoverCurrent = within(dialog).getByTestId('prewarehouse-outbound-current-handover');
+  expect(detailField(handoverCurrent, '操作人')).toHaveTextContent('manager1');
+  expect(detailField(handoverCurrent, '确认时间')).toHaveTextContent('2026-12-28 10:30');
+  expect(detailField(handoverCurrent, '交接对方')).toHaveTextContent('上海船厂');
+  expect(detailField(handoverCurrent, '备注')).toHaveTextContent('交接备注');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-void-open')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open')).toBeInTheDocument();
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已交接'));
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open'));
+  actionDialog = screen.getByRole('dialog', { name: '登记签收' });
+  const signoffCounterparty = within(actionDialog).getByLabelText('签收对方（必填）');
+  const signoffNotes = within(actionDialog).getByLabelText('备注（可选）');
+  fireEvent.change(signoffCounterparty, { target: { value: '  船东代表  ' } });
+  fireEvent.change(signoffNotes, { target: { value: '   ' } });
+  submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登记签收' })).toBeNull());
+  expect(seen).toHaveLength(2);
+  expect(postCalls[1].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/signoff`);
+  expect(Object.keys(seen[1].payload).sort()).toEqual(['client_request_id', 'counterparty']);
+  expect(seen[1].payload.counterparty).toBe('船东代表');
+  expect(seen[1].payload).not.toHaveProperty('notes');
+  expect(seen[1].payload.client_request_id).not.toBe(seen[0].payload.client_request_id);
+
+  summary = within(dialog).getByTestId('prewarehouse-outbound-detail-summary');
+  expect(detailField(summary, '总物流状态')).toHaveTextContent('已签收');
+  expect(detailField(summary, '装车状态')).toHaveTextContent('已装车');
+  const signoffCurrent = within(dialog).getByTestId('prewarehouse-outbound-current-signoff');
+  expect(detailField(signoffCurrent, '操作人')).toHaveTextContent('manager1');
+  expect(detailField(signoffCurrent, '签收对方')).toHaveTextContent('船东代表');
+  expect(detailField(signoffCurrent, '备注')).toHaveTextContent('—');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-handover')).toBeInTheDocument();
+  expect(within(dialog).getAllByTestId('prewarehouse-outbound-shipment-history-item'))
+    .toHaveLength(1);
+  expect(within(dialog).getAllByTestId('prewarehouse-outbound-handover-history-item'))
+    .toHaveLength(1);
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-history-item'))
+    .toHaveAttribute('data-voided', 'false');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open')).toBeInTheDocument();
+  for (const actionId of [
+    'load-open',
+    'unload-open',
+    'shipment-create-open',
+    'shipment-void-open',
+    'handover-create-open',
+    'handover-void-open',
+    'signoff-create-open',
+  ]) {
+    expect(within(dialog).queryByTestId(`prewarehouse-outbound-${actionId}`)).toBeNull();
+  }
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已签收'));
+});
+
+test('F185 发运 422 显示 message/reason/field，保留可编辑表单并以新 key 修正重试', async () => {
+  const seenKeys = [];
+  let attempts = 0;
+  server.logisticsHandler = (orderId, action, payload) => {
+    expect(action).toBe('shipment');
+    attempts += 1;
+    seenKeys.push(payload.client_request_id);
+    if (attempts === 1) {
+      return errorJson({
+        error: 'shipyard_invalid',
+        message: '发运备注不合法',
+        reason: 'INVALID_NOTES',
+        field: 'notes',
+      }, 422);
+    }
+    const live = logisticsEntry('SHIPPED', {
+      client_request_id: payload.client_request_id,
+      notes: payload.notes ?? null,
+      confirmed_by: 'manager1',
+      confirmed_at: '2026-12-28T09:40:00',
+    });
+    const updated = detailWithLoading({
+      logistics_status: 'SHIPPED',
+      shipment_status: 'SHIPPED',
+      shipment: live,
+      shipment_history: [live],
+    });
+    putOrderDetail(updated);
+    return okJson(updated, 201);
+  };
+  putOrderDetail(LOADED_DETAIL);
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-shipment-create-open'));
+  const actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  const notesInput = within(actionDialog).getByLabelText('备注（可选）');
+  const submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.change(notesInput, { target: { value: '第一次发运备注' } });
+  fireEvent.click(submit);
+
+  const error = await within(actionDialog).findByTestId(
+    'prewarehouse-outbound-logistics-action-error',
+  );
+  expect(error).toHaveTextContent('发运备注不合法');
+  expect(error).toHaveTextContent('INVALID_NOTES');
+  expect(error).toHaveTextContent('notes');
+  await waitFor(() => expect(submit).toBeEnabled());
+  expect(notesInput).toBeEnabled();
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已装车');
+  expect(callsFor(detailPath)).toHaveLength(2);
+  expect(postCalls).toHaveLength(1);
+
+  fireEvent.change(notesInput, { target: { value: '改正后的发运备注' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认发运' })).toBeNull());
+  expect(seenKeys).toHaveLength(2);
+  expect(seenKeys[1]).not.toBe(seenKeys[0]);
+  expect(postCalls).toHaveLength(2);
+  expect(postCalls[1].payload.notes).toBe('改正后的发运备注');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已发运');
+});
+
+test('F185 登记签收网络异常锁重并保留同 key 同 payload；GET 后手动原样重试 200 成功', async () => {
+  const gate = deferred();
+  const seen = [];
+  let attempts = 0;
+  server.logisticsHandler = (orderId, action, payload) => {
+    seen.push({ action, payload: { ...payload } });
+    attempts += 1;
+    if (attempts === 1) return gate.promise;
+    const live = logisticsEntry('SIGNED', {
+      client_request_id: payload.client_request_id,
+      counterparty: payload.counterparty,
+      notes: payload.notes ?? null,
+      confirmed_by: 'manager1',
+      confirmed_at: '2026-12-28T11:45:00',
+    });
+    const updated = detailWithLoading({
+      ...HANDED_OVER_DETAIL,
+      logistics_status: 'SIGNED',
+      signoff_status: 'SIGNED',
+      signoff: live,
+      signoff_history: [live],
+    });
+    putOrderDetail(updated);
+    return okJson(updated, 200);
+  };
+  putOrderDetail(HANDED_OVER_DETAIL);
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open'));
+  const actionDialog = screen.getByRole('dialog', { name: '登记签收' });
+  const counterpartyInput = within(actionDialog).getByLabelText('签收对方（必填）');
+  const notesInput = within(actionDialog).getByLabelText('备注（可选）');
+  const submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.change(counterpartyInput, { target: { value: '  客户甲  ' } });
+  fireEvent.change(notesInput, { target: { value: '  网络重试签收备注  ' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+
+  const form = actionDialog.querySelector('form');
+  fireEvent.submit(form);
+  fireEvent.click(submit);
+  expect(postCalls).toHaveLength(1);
+  expect(submit).toBeDisabled();
+  expect(within(actionDialog).getByRole('button', { name: '取消', exact: true })).toBeDisabled();
+
+  await act(async () => {
+    gate.reject(new Error('network down'));
+    await Promise.resolve();
+  });
+  const error = await within(actionDialog).findByTestId(
+    'prewarehouse-outbound-logistics-action-error',
+  );
+  expect(error).toHaveTextContent('网络异常，操作结果未知');
+  expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-retry-lock'))
+    .toHaveTextContent('已保留本次请求编号和表单内容');
+  expect(counterpartyInput).toBeDisabled();
+  expect(notesInput).toBeDisabled();
+  expect(counterpartyInput).toHaveValue('  客户甲  ');
+  expect(notesInput).toHaveValue('  网络重试签收备注  ');
+  await waitFor(() => expect(submit).toBeEnabled());
+  expect(postCalls).toHaveLength(1);
+  expect(callsFor(detailPath)).toHaveLength(2);
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已交接');
+
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登记签收' })).toBeNull());
+  expect(seen).toHaveLength(2);
+  expect(seen[1]).toEqual(seen[0]);
+  expect(seen[0].action).toBe('signoff');
+  expect(seen[0].payload).toEqual({
+    client_request_id: expect.any(String),
+    counterparty: '客户甲',
+    notes: '网络重试签收备注',
+  });
+  expect(Object.keys(seen[0].payload).sort())
+    .toEqual(['client_request_id', 'counterparty', 'notes']);
+  expect(seen[0].payload.client_request_id.length).toBeLessThanOrEqual(255);
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已签收');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff'))
+    .toHaveTextContent('网络重试签收备注');
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已签收'));
+});
+
+test('F185 发运网络异常但服务端已成功，先重取详情并以新 live 为准，不继续旧表单提交', async () => {
+  const gate = deferred();
+  server.logisticsHandler = () => gate.promise;
+  putOrderDetail(LOADED_DETAIL);
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-shipment-create-open'));
+  let actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  fireEvent.change(within(actionDialog).getByLabelText('备注（可选）'), {
+    target: { value: '结果丢失但已发运' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+
+  const saved = logisticsEntry('SHIPPED', {
+    client_request_id: postCalls[0].payload.client_request_id,
+    notes: '结果丢失但已发运',
+    confirmed_by: 'manager1',
+    confirmed_at: '2026-12-28T09:50:00',
+  });
+  putOrderDetail(detailWithLoading({
+    logistics_status: 'SHIPPED',
+    shipment_status: 'SHIPPED',
+    shipment: saved,
+    shipment_history: [saved],
+  }));
+  await act(async () => {
+    gate.reject(new Error('connection reset'));
+    await Promise.resolve();
+  });
+  actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  expect(await within(actionDialog).findByTestId(
+    'prewarehouse-outbound-logistics-action-error',
+  )).toHaveTextContent('网络异常，操作结果未知');
+  await waitFor(() => expect(
+    within(actionDialog).queryByTestId('prewarehouse-outbound-logistics-action-submit'),
+  ).toBeNull());
+  expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-state-changed'))
+    .toHaveTextContent('服务端物流阶段已更新');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已发运');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment'))
+    .toHaveTextContent('结果丢失但已发运');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-create-open')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open')).toBeInTheDocument();
+  expect(postCalls).toHaveLength(1);
+  expect(callsFor(detailPath)).toHaveLength(2);
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已发运'));
+  fireEvent.click(within(actionDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认发运' })).toBeNull());
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F185 登记交接 409 显示后端 message/reason/field 并重取，过期表单不可提交且不循环', async () => {
+  const other = logisticsEntry('HANDED_OVER', {
+    logistics_id: 'f7777777-7777-4777-8777-777777777777',
+    client_request_id: 'other-request',
+    counterparty: '其他交接方',
+    notes: '其他操作员已交接',
+    confirmed_by: 'other1',
+    confirmed_at: '2026-12-28T10:40:00',
+  });
+  server.logisticsHandler = () => {
+    const updated = detailWithLoading({
+      ...SHIPPED_DETAIL,
+      logistics_status: 'HANDED_OVER',
+      handover_status: 'HANDED_OVER',
+      handover: other,
+      handover_history: [other],
+    });
+    putOrderDetail(updated);
+    return errorJson({
+      error: 'shipyard_conflict',
+      message: '该出库单已由其他操作员登记交接',
+      reason: 'ALREADY_HANDED_OVER',
+      field: 'stage',
+    }, 409);
+  };
+  putOrderDetail(SHIPPED_DETAIL);
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open'));
+  const actionDialog = screen.getByRole('dialog', { name: '登记交接' });
+  const counterpartyInput = within(actionDialog).getByLabelText('交接对方（必填）');
+  const submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.change(counterpartyInput, { target: { value: '本端交接方' } });
+  fireEvent.click(submit);
+  const error = await within(actionDialog).findByTestId(
+    'prewarehouse-outbound-logistics-action-error',
+  );
+  expect(error).toHaveTextContent('该出库单已由其他操作员登记交接');
+  expect(error).toHaveTextContent('ALREADY_HANDED_OVER');
+  expect(error).toHaveTextContent('stage');
+  await waitFor(() => expect(
+    within(actionDialog).queryByTestId('prewarehouse-outbound-logistics-action-submit'),
+  ).toBeNull());
+  expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-state-changed'))
+    .toHaveTextContent('服务端物流阶段已更新');
+  expect(counterpartyInput).toBeDisabled();
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已交接');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-handover'))
+    .toHaveTextContent('other1');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-handover'))
+    .toHaveTextContent('其他交接方');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-handover-create-open')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open')).toBeInTheDocument();
+  expect(callsFor(detailPath)).toHaveLength(2);
+  expect(postCalls).toHaveLength(1);
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已交接'));
+  fireEvent.click(within(actionDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登记交接' })).toBeNull());
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F185 仅最后一步可撤销；签收作废校验/历史保留/重签追加新live', async () => {
+  const resignId = 'f4444444-4444-4444-8444-444444444444';
+  let voidedSignoff = null;
+  server.logisticsHandler = (orderId, action, payload) => {
+    if (action === 'signoff/void') {
+      voidedSignoff = {
+        ...LIVE_SIGNOFF,
+        voided_by: 'manager1',
+        voided_at: '2026-12-28T12:00:00',
+        void_reason: payload.reason,
+      };
+      const updated = detailWithLoading({
+        ...HANDED_OVER_DETAIL,
+        logistics_status: 'HANDED_OVER',
+        signoff_status: 'NOT_SIGNED',
+        signoff: null,
+        signoff_history: [voidedSignoff],
+      });
+      putOrderDetail(updated);
+      return okJson(updated);
+    }
+    if (action === 'signoff') {
+      const live = logisticsEntry('SIGNED', {
+        logistics_id: resignId,
+        client_request_id: payload.client_request_id,
+        counterparty: payload.counterparty,
+        notes: payload.notes ?? null,
+        confirmed_by: 'manager1',
+        confirmed_at: '2026-12-28T12:10:00',
+      });
+      const updated = detailWithLoading({
+        ...HANDED_OVER_DETAIL,
+        logistics_status: 'SIGNED',
+        signoff_status: 'SIGNED',
+        signoff: live,
+        signoff_history: [voidedSignoff, live],
+      });
+      putOrderDetail(updated);
+      return okJson(updated, 201);
+    }
+    throw new Error(`Unexpected logistics action: ${action}`);
+  };
+  putOrderDetail(SIGNED_DETAIL);
+  const dialog = await openCompletedDetail();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-handover-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open'))
+    .toHaveTextContent('撤销签收');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff'))
+    .toHaveTextContent('船东代表');
+  expect(detailField(within(dialog).getByTestId('prewarehouse-outbound-current-signoff'), '备注'))
+    .toHaveTextContent('—');
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open'));
+  let actionDialog = screen.getByRole('dialog', { name: '撤销签收' });
+  expect(within(actionDialog).getByText('撤销只作废当前签收确认并保留历史，退回已交接状态。'))
+    .toBeInTheDocument();
+  expect(within(actionDialog).getByText(`出库单号：${ORDER_COMPLETED_ID}`)).toBeInTheDocument();
+  fireEvent.click(within(actionDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '撤销签收' })).toBeNull());
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open'));
+  actionDialog = screen.getByRole('dialog', { name: '撤销签收' });
+  const reasonInput = within(actionDialog).getByLabelText('作废原因（必填）');
+  expect(reasonInput).toHaveAttribute('maxLength', '500');
+  const submit = within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit');
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('请填写作废原因');
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.change(reasonInput, { target: { value: '   ' } });
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('请填写作废原因');
+  fireEvent.change(reasonInput, { target: { value: 'N'.repeat(501) } });
+  fireEvent.click(submit);
+  expect(await within(actionDialog).findByTestId('prewarehouse-outbound-logistics-action-error'))
+    .toHaveTextContent('作废原因最多 500 个字符。');
+  expect(api.post).not.toHaveBeenCalled();
+
+  fireEvent.change(reasonInput, { target: { value: '  签收有误  ' } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '撤销签收' })).toBeNull());
+  expect(postCalls).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/signoff/void`);
+  expect(Object.keys(postCalls[0].payload)).toEqual(['reason']);
+  expect(postCalls[0].payload.reason).toBe('签收有误');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已交接');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-current-signoff')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff-empty'))
+    .toHaveTextContent('尚未签收。');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-handover')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment')).toBeInTheDocument();
+  let historyItem = within(dialog).getByTestId('prewarehouse-outbound-signoff-history-item');
+  expect(historyItem).toHaveAttribute('data-voided', 'true');
+  expect(historyItem).toHaveTextContent('已作废');
+  expect(detailField(historyItem, '操作人')).toHaveTextContent('signoff1');
+  expect(detailField(historyItem, '确认时间')).toHaveTextContent('2026-12-28 11:00');
+  expect(detailField(historyItem, '签收对方')).toHaveTextContent('船东代表');
+  expect(detailField(historyItem, '备注')).toHaveTextContent('—');
+  expect(detailField(historyItem, '作废人')).toHaveTextContent('manager1');
+  expect(detailField(historyItem, '作废时间')).toHaveTextContent('2026-12-28 12:00');
+  expect(detailField(historyItem, '作废原因')).toHaveTextContent('签收有误');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-signoff-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已交接'));
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open'));
+  actionDialog = screen.getByRole('dialog', { name: '登记签收' });
+  fireEvent.change(within(actionDialog).getByLabelText('签收对方（必填）'), {
+    target: { value: '船东代表二' },
+  });
+  fireEvent.change(within(actionDialog).getByLabelText('备注（可选）'), {
+    target: { value: '重签备注' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '登记签收' })).toBeNull());
+  expect(postCalls).toHaveLength(2);
+  expect(postCalls[1].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/signoff`);
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已签收');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff'))
+    .toHaveTextContent('manager1');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff'))
+    .toHaveTextContent('船东代表二');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff'))
+    .toHaveTextContent('重签备注');
+  expect(within(dialog).getByRole('heading', { name: '签收历史（2）' })).toBeInTheDocument();
+  const historyItems = within(dialog).getAllByTestId('prewarehouse-outbound-signoff-history-item');
+  expect(historyItems).toHaveLength(2);
+  expect(historyItems[0]).toHaveAttribute('data-voided', 'false');
+  expect(historyItems[0]).toHaveTextContent('当前有效');
+  expect(detailField(historyItems[0], '操作人')).toHaveTextContent('manager1');
+  expect(detailField(historyItems[0], '确认时间')).toHaveTextContent('2026-12-28 12:10');
+  expect(detailField(historyItems[0], '签收对方')).toHaveTextContent('船东代表二');
+  expect(detailField(historyItems[0], '备注')).toHaveTextContent('重签备注');
+  expect(historyItems[1]).toHaveAttribute('data-voided', 'true');
+  expect(historyItems[1]).toHaveTextContent('已作废');
+  expect(detailField(historyItems[1], '操作人')).toHaveTextContent('signoff1');
+  expect(detailField(historyItems[1], '作废原因')).toHaveTextContent('签收有误');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-handover-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-signoff-create-open')).toBeNull();
+});
+
+test('F185 撤销交接/发运逐级回退保留历史；只有回到 LOADED 才重新显示撤销装车', async () => {
+  let voidedHandover = null;
+  let voidedShipment = null;
+  server.logisticsHandler = (orderId, action, payload) => {
+    if (action === 'handover/void') {
+      voidedHandover = {
+        ...LIVE_HANDOVER,
+        voided_by: 'manager1',
+        voided_at: '2026-12-28T12:20:00',
+        void_reason: payload.reason,
+      };
+      const updated = detailWithLoading({
+        ...SHIPPED_DETAIL,
+        handover_status: 'NOT_HANDED_OVER',
+        handover: null,
+        handover_history: [voidedHandover],
+      });
+      putOrderDetail(updated);
+      return okJson(updated);
+    }
+    if (action === 'shipment/void') {
+      voidedShipment = {
+        ...LIVE_SHIPMENT,
+        voided_by: 'manager1',
+        voided_at: '2026-12-28T12:30:00',
+        void_reason: payload.reason,
+      };
+      const updated = detailWithLoading({
+        ...LOADED_DETAIL,
+        logistics_status: 'LOADED',
+        shipment_status: 'NOT_SHIPPED',
+        shipment: null,
+        shipment_history: [voidedShipment],
+        handover_status: 'NOT_HANDED_OVER',
+        handover: null,
+        handover_history: [voidedHandover],
+      });
+      putOrderDetail(updated);
+      return okJson(updated);
+    }
+    throw new Error(`Unexpected logistics action: ${action}`);
+  };
+  putOrderDetail(HANDED_OVER_DETAIL);
+  const dialog = await openCompletedDetail();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-void-open')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open'));
+  let actionDialog = screen.getByRole('dialog', { name: '撤销交接' });
+  expect(within(actionDialog).getByText('撤销只作废当前交接确认并保留历史，退回已发运状态。'))
+    .toBeInTheDocument();
+  fireEvent.change(within(actionDialog).getByLabelText('作废原因（必填）'), {
+    target: { value: '  交接作废  ' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '撤销交接' })).toBeNull());
+  expect(postCalls).toHaveLength(1);
+  expect(postCalls[0].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/handover/void`);
+  expect(Object.keys(postCalls[0].payload)).toEqual(['reason']);
+  expect(postCalls[0].payload.reason).toBe('交接作废');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已发运');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-current-handover')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-handover-empty'))
+    .toHaveTextContent('尚未交接。');
+  let handoverHistory = within(dialog).getByTestId('prewarehouse-outbound-handover-history-item');
+  expect(handoverHistory).toHaveAttribute('data-voided', 'true');
+  expect(handoverHistory).toHaveTextContent('已作废');
+  expect(detailField(handoverHistory, '作废原因')).toHaveTextContent('交接作废');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff-empty'))
+    .toHaveTextContent('尚未签收。');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-create-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-void-open')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-handover-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-signoff-create-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已发运'));
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-shipment-void-open'));
+  actionDialog = screen.getByRole('dialog', { name: '撤销发运' });
+  expect(within(actionDialog).getByText('撤销只作废当前发运确认并保留历史，退回已装车状态。'))
+    .toBeInTheDocument();
+  fireEvent.change(within(actionDialog).getByLabelText('作废原因（必填）'), {
+    target: { value: '  发运作废  ' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '撤销发运' })).toBeNull());
+  expect(postCalls).toHaveLength(2);
+  expect(postCalls[1].path).toBe(`${ORDERS_PATH}/${ORDER_COMPLETED_ID}/shipment/void`);
+  expect(Object.keys(postCalls[1].payload)).toEqual(['reason']);
+  expect(postCalls[1].payload.reason).toBe('发运作废');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已装车');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '装车状态',
+  )).toHaveTextContent('已装车');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-loading')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-current-shipment')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment-empty'))
+    .toHaveTextContent('尚未发运。');
+  const shipmentHistory = within(dialog).getByTestId('prewarehouse-outbound-shipment-history-item');
+  expect(shipmentHistory).toHaveAttribute('data-voided', 'true');
+  expect(detailField(shipmentHistory, '作废原因')).toHaveTextContent('发运作废');
+  handoverHistory = within(dialog).getByTestId('prewarehouse-outbound-handover-history-item');
+  expect(handoverHistory).toHaveAttribute('data-voided', 'true');
+  expect(detailField(handoverHistory, '作废原因')).toHaveTextContent('交接作废');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-unload-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-shipment-create-open')).toBeInTheDocument();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-load-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-handover-create-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-handover-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-signoff-create-open')).toBeNull();
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已装车'));
+});
+
+test('F185 作废签收网络异常后先重取详情；服务端已作废则隐藏旧提交且不重复 POST', async () => {
+  const gate = deferred();
+  server.logisticsHandler = () => gate.promise;
+  putOrderDetail(SIGNED_DETAIL);
+  const dialog = await openCompletedDetail();
+  const detailPath = `${ORDERS_PATH}/${ORDER_COMPLETED_ID}`;
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-void-open'));
+  const actionDialog = screen.getByRole('dialog', { name: '撤销签收' });
+  fireEvent.change(within(actionDialog).getByLabelText('作废原因（必填）'), {
+    target: { value: '网络中断前已作废' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+
+  const voided = {
+    ...LIVE_SIGNOFF,
+    voided_by: 'manager1',
+    voided_at: '2026-12-28T12:00:00',
+    void_reason: '网络中断前已作废',
+  };
+  putOrderDetail(detailWithLoading({
+    ...HANDED_OVER_DETAIL,
+    logistics_status: 'HANDED_OVER',
+    signoff_status: 'NOT_SIGNED',
+    signoff: null,
+    signoff_history: [voided],
+  }));
+  await act(async () => {
+    gate.reject(new Error('network down'));
+    await Promise.resolve();
+  });
+  const error = await within(actionDialog).findByTestId(
+    'prewarehouse-outbound-logistics-action-error',
+  );
+  expect(error).toHaveTextContent('网络异常，操作结果未知');
+  await waitFor(() => expect(
+    within(actionDialog).queryByTestId('prewarehouse-outbound-logistics-action-submit'),
+  ).toBeNull());
+  expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-state-changed'))
+    .toHaveTextContent('服务端物流阶段已更新');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-detail-summary'),
+    '总物流状态',
+  )).toHaveTextContent('已交接');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-current-signoff')).toBeNull();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-history-item'))
+    .toHaveAttribute('data-voided', 'true');
+  expect(detailField(
+    within(dialog).getByTestId('prewarehouse-outbound-signoff-history-item'),
+    '作废原因',
+  )).toHaveTextContent('网络中断前已作废');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open')).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open')).toBeInTheDocument();
+  expect(postCalls).toHaveLength(1);
+  expect(callsFor(detailPath)).toHaveLength(2);
+  await waitFor(() => expect(
+    within(rowFor(ORDER_COMPLETED_ID)).getByTestId('prewarehouse-outbound-logistics-status'),
+  ).toHaveTextContent('已交接'));
+  fireEvent.click(within(actionDialog).getByRole('button', { name: '取消', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '撤销签收' })).toBeNull());
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F185 换单后迟到的发运成功响应不回写当前详情或打开旧提交', async () => {
+  const gate = deferred();
+  server.logisticsHandler = () => gate.promise;
+  putOrderDetail(LOADED_DETAIL);
+  render(routerTree());
+  await waitForInitialList();
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const firstDialog = await screen.findByRole('dialog');
+  await within(firstDialog).findByText('出库单概况');
+  fireEvent.click(within(firstDialog).getByTestId('prewarehouse-outbound-shipment-create-open'));
+  const actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  fireEvent.change(within(actionDialog).getByLabelText('备注（可选）'), {
+    target: { value: '迟到发运备注' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+
+  fireEvent.click(within(rowFor(ORDER_PENDING_ID)).getByRole('button', { name: '查看详情' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '确认发运' })).toBeNull());
+  await waitFor(() => expect(detailField(
+    within(screen.getByRole('dialog')).getByTestId('prewarehouse-outbound-detail-summary'),
+    '出库单号',
+  )).toHaveTextContent(ORDER_PENDING_ID));
+  const currentDialog = screen.getByRole('dialog');
+  expect(within(currentDialog).queryByTestId('prewarehouse-outbound-shipment-create-open')).toBeNull();
+
+  const lateLive = logisticsEntry('SHIPPED', {
+    client_request_id: 'late-request',
+    notes: '迟到发运备注',
+    confirmed_by: 'manager1',
+    confirmed_at: '2026-12-28T09:30:00',
+  });
+  const lateDetail = detailWithLoading({
+    logistics_status: 'SHIPPED',
+    shipment_status: 'SHIPPED',
+    shipment: lateLive,
+    shipment_history: [lateLive],
+  });
+  putOrderDetail(lateDetail);
+  await act(async () => {
+    gate.resolve(okJson(lateDetail, 201));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  const summary = within(screen.getByRole('dialog')).getByTestId(
+    'prewarehouse-outbound-detail-summary',
+  );
+  expect(detailField(summary, '出库单号')).toHaveTextContent(ORDER_PENDING_ID);
+  expect(detailField(summary, '总物流状态')).toHaveTextContent('未装车');
+  expect(within(screen.getByRole('dialog')).queryByTestId(
+    'prewarehouse-outbound-current-shipment',
+  )).toBeNull();
+  expect(screen.queryByText('迟到发运备注')).toBeNull();
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F185 切仓后旧仓迟到发运成功响应不清空新仓列表或打开旧详情', async () => {
+  const gate = deferred();
+  server.logisticsHandler = () => gate.promise;
+  putOrderDetail(LOADED_DETAIL);
+  const view = render(routerTree());
+  await waitForInitialList();
+  fireEvent.click(within(rowFor(ORDER_COMPLETED_ID)).getByRole('button', { name: '查看详情' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('出库单概况');
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-shipment-create-open'));
+  const actionDialog = screen.getByRole('dialog', { name: '确认发运' });
+  fireEvent.change(within(actionDialog).getByLabelText('备注（可选）'), {
+    target: { value: '旧仓迟到发运备注' },
+  });
+  fireEvent.click(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'));
+  await waitFor(() => expect(postCalls).toHaveLength(1));
+
+  warehouseState.warehouseId = 2;
+  server.ordersByWarehouse = { 2: [] };
+  view.rerender(routerTree());
+  await waitFor(() => expect(screen.getByText('当前仓库暂无出库单。')).toBeInTheDocument());
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('SRC-DONE')).toBeNull();
+
+  const lateDetail = SHIPPED_DETAIL;
+  putOrderDetail(lateDetail);
+  await act(async () => {
+    gate.resolve(okJson(lateDetail, 201));
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getByText('当前仓库暂无出库单。')).toBeInTheDocument();
+  expect(screen.queryByText('SRC-DONE')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(postCalls).toHaveLength(1);
+});
+
+test('F185 物流历史按确认时间倒序，同时间按 logistics_id 倒序，void 行不当当前', async () => {
+  const olderButBiggerId = logisticsEntry('SHIPPED', {
+    logistics_id: 'f9999999-9999-4999-8999-999999999999',
+    confirmed_at: '2026-12-28T08:00:00',
+    notes: '更早发运记录',
+    voided_by: 'manager1',
+    voided_at: '2026-12-28T08:30:00',
+    void_reason: '更早作废',
+  });
+  const sameTimeSmallerId = logisticsEntry('SHIPPED', {
+    logistics_id: 'f0000000-0000-4000-8000-000000000000',
+    confirmed_at: '2026-12-28T09:00:00',
+    notes: '同时间小ID记录',
+    voided_by: 'manager1',
+    voided_at: '2026-12-28T09:10:00',
+    void_reason: '同时间作废',
+  });
+  putOrderDetail({
+    ...SHIPPED_DETAIL,
+    shipment: LIVE_SHIPMENT,
+    shipment_history: [olderButBiggerId, sameTimeSmallerId, LIVE_SHIPMENT],
+  });
+  const dialog = await openCompletedDetail();
+  expect(within(dialog).getByRole('heading', { name: '发运历史（3）' })).toBeInTheDocument();
+  const items = within(dialog).getAllByTestId('prewarehouse-outbound-shipment-history-item');
+  expect(items).toHaveLength(3);
+  expect(items[0]).toHaveAttribute('data-voided', 'false');
+  expect(detailField(items[0], '备注')).toHaveTextContent('整单发运备注');
+  expect(items[1]).toHaveAttribute('data-voided', 'true');
+  expect(detailField(items[1], '备注')).toHaveTextContent('同时间小ID记录');
+  expect(detailField(items[1], '作废原因')).toHaveTextContent('同时间作废');
+  expect(items[2]).toHaveAttribute('data-voided', 'true');
+  expect(detailField(items[2], '备注')).toHaveTextContent('更早发运记录');
+  expect(detailField(items[2], '作废原因')).toHaveTextContent('更早作废');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-shipment'))
+    .toHaveTextContent('整单发运备注');
+  expect(within(within(dialog).getByTestId('prewarehouse-outbound-shipment-history'))
+    .getAllByText('当前有效')).toHaveLength(1);
+});
+
+test('F185 英文界面同步总物流状态、三阶段空态/历史及发运/作废弹窗文案', async () => {
+  await i18n.changeLanguage('en');
+  const localized = [
+    ['NOT_LOADED', 'Not loaded'],
+    ['LOADED', 'Loaded'],
+    ['SHIPPED', 'Shipped'],
+    ['HANDED_OVER', 'Handed over'],
+    ['SIGNED', 'Signed'],
+  ];
+  for (const [status, label] of localized) {
+    expect(i18n.t(`shipyardPrewarehouse.outbound.logisticsStatuses.${status}`)).toBe(label);
+  }
+  putOrderDetail(HANDED_OVER_DETAIL);
+  render(routerTree());
+  await screen.findByText('SRC-PARTIAL');
+  expect(screen.getAllByRole('columnheader').map((node) => node.textContent))
+    .toContain('Overall logistics status');
+  const row = rowFor(ORDER_COMPLETED_ID);
+  expect(within(row).getByTestId('prewarehouse-outbound-logistics-status'))
+    .toHaveTextContent('Handed over');
+  expect(within(row).getByTestId('prewarehouse-outbound-loading-status'))
+    .toHaveTextContent('Loaded');
+  fireEvent.click(within(row).getByRole('button', { name: 'View details' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('Outbound order summary');
+  const summary = within(dialog).getByTestId('prewarehouse-outbound-detail-summary');
+  expect(detailField(summary, 'Overall logistics status')).toHaveTextContent('Handed over');
+  expect(detailField(summary, 'Loading status')).toHaveTextContent('Loaded');
+  expect(within(dialog).getByRole('heading', { name: 'Shipment' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('heading', { name: 'Handover' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('heading', { name: 'Sign-off' })).toBeInTheDocument();
+  const shipmentCurrent = within(dialog).getByTestId('prewarehouse-outbound-current-shipment');
+  expect(detailField(shipmentCurrent, 'Operator')).toHaveTextContent('shipper1');
+  expect(detailField(shipmentCurrent, 'Confirmed at')).toHaveTextContent('2026-12-28 09:00');
+  expect(detailField(shipmentCurrent, 'Notes')).toHaveTextContent('整单发运备注');
+  const handoverCurrent = within(dialog).getByTestId('prewarehouse-outbound-current-handover');
+  expect(detailField(handoverCurrent, 'Handover counterparty')).toHaveTextContent('上海船厂');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-current-signoff-empty'))
+    .toHaveTextContent('Not signed yet.');
+  expect(within(dialog).getByRole('heading', { name: 'Shipment history (1)' })).toBeInTheDocument();
+  expect(within(dialog).getByRole('heading', { name: 'Handover history (1)' })).toBeInTheDocument();
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-history-empty'))
+    .toHaveTextContent('No Sign-off history.');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-history-item'))
+    .toHaveTextContent('Currently active');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open'))
+    .toHaveTextContent('Void handover');
+  expect(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open'))
+    .toHaveTextContent('Register sign-off');
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-shipment-void-open')).toBeNull();
+  expect(within(dialog).queryByTestId('prewarehouse-outbound-unload-open')).toBeNull();
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-signoff-create-open'));
+  let actionDialog = screen.getByRole('dialog', { name: 'Register sign-off' });
+  expect(within(actionDialog).getByLabelText('Sign-off counterparty (required)')).toBeInTheDocument();
+  expect(within(actionDialog).getByLabelText('Notes (optional)')).toBeInTheDocument();
+  expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'))
+    .toHaveTextContent('Register sign-off');
+  fireEvent.click(within(actionDialog).getByRole('button', { name: 'Cancel', exact: true }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Register sign-off' })).toBeNull());
+
+  fireEvent.click(within(dialog).getByTestId('prewarehouse-outbound-handover-void-open'));
+  actionDialog = screen.getByRole('dialog', { name: 'Void handover' });
+  expect(within(actionDialog).getByLabelText('Void reason (required)')).toBeInTheDocument();
+  expect(within(actionDialog).getByText(
+    'Voiding only voids the current handover confirmation and keeps history, returning the order to Shipped.',
+  )).toBeInTheDocument();
+  expect(within(actionDialog).getByTestId('prewarehouse-outbound-logistics-action-submit'))
+    .toHaveTextContent('Void handover');
   expect(api.post).not.toHaveBeenCalled();
 });

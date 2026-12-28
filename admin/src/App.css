@@ -2809,7 +2809,8 @@ a {
 
 .prewarehouse-stock-status,
 .prewarehouse-outbound-status,
-.prewarehouse-outbound-loading-status {
+.prewarehouse-outbound-loading-status,
+.prewarehouse-outbound-logistics-status {
   display: inline-flex;
   align-items: center;
   width: fit-content;
@@ -2836,9 +2837,21 @@ a {
   color: var(--warning);
 }
 
-.prewarehouse-outbound-loading-status.is-loaded {
+.prewarehouse-outbound-loading-status.is-loaded,
+.prewarehouse-outbound-logistics-status.is-loaded,
+.prewarehouse-outbound-logistics-status.is-signed {
   background: var(--success-bg);
   color: var(--success);
+}
+
+.prewarehouse-outbound-logistics-status.is-shipped {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.prewarehouse-outbound-logistics-status.is-handed_over {
+  background: var(--warning-bg);
+  color: var(--warning);
 }
 
 .prewarehouse-outbound-filter {
@@ -2864,7 +2877,7 @@ a {
 }
 
 .prewarehouse-outbound-list .data-table {
-  min-width: 1480px;
+  min-width: 1580px;
 }
 
 .prewarehouse-outbound-created {
@@ -2990,6 +3003,13 @@ a {
 
 .prewarehouse-outbound-loading-head h3 {
   margin: 0;
+}
+
+.prewarehouse-outbound-logistics-history-title {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .prewarehouse-outbound-loading-actions {
