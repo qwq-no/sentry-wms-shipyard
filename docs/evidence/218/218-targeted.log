@@ -1,0 +1,137 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-inbound-imports.test.jsx src/test/prewarehouse-csv-export.test.js src/test/shipyard-prewarehouse-csv-exports.test.jsx src/test/shipyard-prewarehouse-instock-filters-export.test.jsx src/test/shipyard-prewarehouse-locations.test.jsx src/test/shipyard-prewarehouse-stock-move.test.jsx src/test/shipyard-prewarehouse-counting.test.jsx src/test/shipyard-prewarehouse-outbound.test.jsx src/test/shipyard-prewarehouse-daily-needs.test.jsx src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx src/test/shipyard-prewarehouse-outbound-import.test.jsx src/test/shipyard-prewarehouse.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/prewarehouse-csv-export.test.js (16 tests) 52ms
+ ✓ src/test/i18n-keys.test.js (8 tests) 467ms
+     ✓ has no empty or whitespace-only values  377ms
+ ✓ src/test/i18n.test.jsx (5 tests) 1341ms
+     ✓ defaults to Chinese and syncs <html lang>  306ms
+     ✓ switches the shell to English and persists the choice  774ms
+ ✓ src/test/shipyard-prewarehouse.test.jsx (15 tests) 4837ms
+   ✓ 列表带当前仓库和固定分页参数，翻页与切换仓库后重新加载  795ms
+   ✓ 实际库位筛选传给后端并回到第一页，同步 URL、筛选空态与清除恢复  633ms
+   ✓ 到货页从 URL 初始化筛选，翻页保留筛选，返回恢复上一筛选并重新请求  507ms
+   ✓ 详情摘要与明细只展示应收/实收和业务信息，不展示差异、库存、累计出库或导入来源  432ms
+   ✓ 导入成功关闭浮窗、展示托盘组与待实收货池数量、提供只读入口并刷新当前列表  413ms
+   ✓ 多业务工作表时保留文件，取消后再次打开仍可选表并带 sheet_name 重提  565ms
+   ✓ 多业务表重提普通失败后保留候选与已选 sheet，改选后可直接重试  447ms
+   ✓ 导入失败展示后端摘要与诊断，不清已选文件、不刷新或清空列表  393ms
+ ✓ src/test/shipyard-prewarehouse-counting.test.jsx (22 tests) 4937ms
+   ✓ F168 首屏只请求对象规格进度：状态、对象规格 counts、行数与开始清点入口，无旧字段  514ms
+   ✓ F168 NOT_STARTED 打开时先 POST sessions，再显示对象规格详情并刷新为登记中；不调用登记或关闭  449ms
+   ✓ F168 会话详情按 target/bucket 分待登记与已登记，事件含多 allocation/多图，空规格正常  458ms
+   ✓ F168 关闭后的图号组详情仍可鉴权查看吊牌原图：Blob URL、关闭 revoke、无公开图片地址  432ms
+   ✓ F168 原图 403/404/网络失败均为本地可读提示且不露原文，重试成功  496ms
+   ✓ F168 原图加载中关闭或切换详情时阻断迟到响应，不创建 Blob URL  401ms
+ ✓ src/test/shipyard-prewarehouse-csv-exports.test.jsx (31 tests) 5645ms
+   ✓ F216 日需表按已应用筛选分页拉全 205 行导出，未应用草稿不进入；CSV 列与顺序锁定，列表分页/筛选不变  464ms
+   ✓ F216 日需表导出 401/403/422/5xx/网络/页数异常均为本地文案，不下载、不回显原文、不自动重发  544ms
+   ✓ F216 出库单列表按状态/来源筛选分页拉全 205 行导出，CSV 关键列与顺序锁定，列表分页不变  307ms
+   ✓ F216 出库单导出 loading/防双击、筛选切换不改变进行中的导出快照；5xx 本地文案、列表不受影响、手动重试成功  385ms
+   ✓ F216 前置仓到货列表导出 401/403/422/5xx/网络均为本地文案、不下载、不自动重发  318ms
+ ✓ src/test/shipyard-prewarehouse-stock-move.test.jsx (34 tests) 6161ms
+     ✓ ADMIN 的行与详情移库入口{ role: 'ADMIN', allowed_pages: [] }  686ms
+     ✓ SHIPYARD_MANAGER 的行与详情移库入口{ role: 'SHIPYARD_MANAGER', allowed_pages: [ 'inbound' ] }  342ms
+     ✓ VIEWER 的行与详情移库入口{ role: 'VIEWER', allowed_pages: [ 'inbound' ] }  324ms
+     ✓ OUTBOUND 的行与详情移库入口{ role: 'OUTBOUND', allowed_pages: [ 'inbound' ] }  340ms
+     ✓ 详情发起：201 后关浮窗重取列表/库位汇总/详情；当前库位与新历史来自 GET，原 receipt 库位保持不变  492ms
+     ✓ 403 从详情发起：详情移库入口也被禁用  333ms
+ ✓ src/test/shipyard-prewarehouse-inbound-imports.test.jsx (23 tests) 7054ms
+   ✓ F218 入库导入记录首屏按当前仓请求、列与行展示完整、分页切页重新请求  1850ms
+   ✓ F218 搜索草稿不发送，Enter/按钮应用已输入关键词并回到第一页；空白不发 q，清除恢复  1834ms
+   ✓ F218 列表失败（401/403/404/5xx/网络/非法响应）为本地文案、不自动重发，手动重试恢复  520ms
+   ✓ F218 下载原件带鉴权取 /file，优先 filename* 安全文件名，防双击且不阻塞列表翻页  615ms
+ ✓ src/test/shipyard-prewarehouse-daily-needs.test.jsx (21 tests) 7035ms
+     ✓ VIEWER 只读：能看列表、详情与历史，无任何写入口且不加载资源选项  312ms
+     ✓ 列表失败显示本地文案与重试，不回显服务端原文，重试可恢复  429ms
+     ✓ 只读列表不截断 205 条，VIEWER 无新增/编辑/启停入口  320ms
+     ✓ 含停用切换、校验/422 重试/双击防重、新建编辑与启停恢复均重取，绝不硬删除  520ms
+     ✓ 配送员面板对称；基础资料 401/403/404/409/422/网络错误均本地提示并可重试  644ms
+     ✓ 内容编辑只 PATCH 内容字段；PENDING/APPROVED 禁编辑且 ADMIN 不出现审批按钮  541ms
+     ✓ 经理 DRAFT→PENDING→APPROVED：双击只提交一次，成功后重取详情/列表并锁定  326ms
+     ✓ 经理驳回校验必填/500；REJECTED 可改再提交，空备注同意，历史保留并转义  754ms
+     ✓ 资源安排可动态添加 5 组、删组保留顺序；重复/不完整防提交；PUT 完整载荷后重取  741ms
+     ✓ 停用项不可选且当前停用安排不被静默丢弃；无可用资料时禁用添加并阻止保存  337ms
+ ✓ src/test/shipyard-prewarehouse-outbound-import.test.jsx (19 tests) 8037ms
+   ✓ F175 导入清单入口按角色/仓库显示：写角色可上传，读角色可浏览但不能上传或确认  1947ms
+   ✓ F175 导入历史每页 50 条，状态筛选回到第一页并保留总量  1891ms
+   ✓ F175 选择/拖入 .xlsx 不提前上传；严格 FormData、上传锁重、201 展示只读完整预览  572ms
+   ✓ F175 同文件已确认的 409 提示已有订单且可打开，不生成假预览并保留所选文件  300ms
+   ✓ F175 确认前弹确认框可取消；201 只 POST confirm 一次、锁重并刷新列表后 GET 新单详情  476ms
+   ✓ F175 确认 409/422/网络失败保留预览与原因，重试仍用同一 import 的 confirm  469ms
+ ✓ src/test/shipyard-prewarehouse-instock-filters-export.test.jsx (15 tests) 10150ms
+   ✓ F215 五个文本列与两个枚举同既有条件 AND：trim、URL 同步、列表与汇总同 filters  1698ms
+   ✓ F215 空白文本不提交、本地超长拦截不发送；枚举即时生效并回到 offset 0  2515ms
+   ✓ F215 URL 恢复/刷新/前进后退保留新筛选并复位 offset；非法 URL 值丢弃  557ms
+   ✓ F215 切仓重建时 offset 归零、未应用草稿清空，已应用筛选仍随 URL 发送  1166ms
+   ✓ F215 新列筛选与实际库位/送货单/来源/has_pallet 并存 AND；汇总不带库位维度  417ms
+   ✓ F215 导出按钮按 inbound 读权限显示：所有可读角色可用，无权限不显示且不请求  444ms
+   ✓ F215 导出只带当前已应用筛选、无 limit/offset；Blob/filename*/revoke 正常且不渲染 CSV  543ms
+   ✓ F215 导出文件名优先 Content-Disposition，缺失/非法回退稳定名；空表头仍下载并提示  715ms
+   ✓ F215 导出 409/422/5xx/网络失败本地文案、不自动重发，手动重试成功  716ms
+   ✓ F215 英文界面同步列筛选、导出按钮与本地错误/成功反馈  300ms
+ ✓ src/test/shipyard-prewarehouse-inbound-exceptions.test.jsx (22 tests) 11172ms
+   ✓ F188 默认 OPEN 列表：五类列字段、数量分别格式化、无记录副作用  541ms
+   ✓ F188 已处理仍在 PROCESSED 可查；详情只读并显示退回关联  715ms
+   ✓ F188 类型、送货单号、状态、仓库筛选都回第一页；50 分页与 total  3340ms
+   ✓ F188 四类只显示各自合法动作；处置弹窗数量固定不可编辑  908ms
+   ✓ F188 写角色按 PREWAREHOUSE_DRAWING_COUNT_WRITE_ROLES + ADMIN；只读无动作  435ms
+   ✓ F188 RESHIP 取消不发、本地 trim/空/同单/超长校验，201 成功刷新并移入已处理  533ms
+   ✓ F188 其余六动作严格字段、200 成功、不夹带额外字段并保留关联  1241ms
+   ✓ F188 备注>500、REASSIGN 未选/伪造来源均在本地拦截且不发 POST  392ms
+   ✓ F188 网络不明关闭后重开该动作：恢复锁定的同 key 同 payload 供手动重试  315ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (27 tests) 12178ms
+   ✓ F168 首屏只在库新模型：三类对象标签、真实标识、多库位与规格摘要、来源/收据字段  1171ms
+   ✓ F168 来源清单选项来自 sources/import_ids：多来源对象不漏项，按第二来源筛选命中  333ms
+   ✓ F168 库位卡多选和取消只改列表参数：保留 URL 重复参数，不重取库位汇总  820ms
+   ✓ F168 has_pallet=false 只保留 DRAWING/MANUAL，关键词/送货单同步 URL，清除筛选回 offset 0  1165ms
+   ✓ F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0  2971ms
+   ✓ F168 图号对象详情按规格显示后端实收已出剩余、多收据、同事件照片与只读来源行  331ms
+   ✓ F168 无托盘图号与 MANUAL 不冒充托盘：空规格可读、未记录库位与无照片正常  315ms
+   ✓ F168 在库详情通过带登录态 API 取吊牌原图，Blob URL 显示后关闭 revoke，不公开图片地址  315ms
+   ✓ F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情并隔离迟到响应  472ms
+   ✓ F168 英文界面显示对象类型、规格/收据/照片提示，且不出现旧对象/收据字段  467ms
+   ✓ F168 关键词提交 trim、送货单可添加并移除，其他筛选与 offset 保持不变  442ms
+   ✓ F168 来源选项按 total 翻完 200 分页并去重，多页来源不重复不漏项  724ms
+   ✓ F171 在库列表和详情显示剩余/实收、三项数量与状态，库位汇总只有实收  312ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx (72 tests) 29472ms
+   ✓ F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新  653ms
+   ✓ F171 只有 ADMIN/SHIPYARD_MANAGER/OUTBOUND 可见新建；VIEWER 等只读且无确认 POST  1777ms
+   ✓ F171 状态筛选回到第一页，分页每页 50，刷新保留状态与 offset  941ms
+   ✓ F171 新建浮窗本地校验空行/坏数/增减行，可选托盘和规格不先验  1034ms
+   ✓ F171 新建成功只发约定 POST，关窗刷新并打开新单  574ms
+   ✓ F171 创建 422 按后端 message/field 定位并保留全部输入，不刷新不打开错误单  525ms
+   ✓ F171 详情显示单头、四行原值/三量/状态、确认记录逐 allocation 与照片名，无确认按钮  384ms
+   ✓ F171 空候选/已空整托如实显示：SPEC 空数组为无可用库存，PALLET available 0 不造库存  329ms
+   ✓ F171 英文界面出库状态、详情与候选只读说明使用同步文案  334ms
+   ✓ F183 仅完成且未装车且有写权限可装车，已装有撤销；只读和未完成不显示写按钮  1435ms
+   ✓ F183 装车浮窗取消不提交、备注校验/裁剪、201 严格 body 并更新详情和列表  341ms
+   ✓ F183 撤销装车原因必填/≤500/取消不提交，成功后作废历史、可重新装车并刷新列表  355ms
+   ✓ F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态  443ms
+   ✓ F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车  1584ms
+   ✓ F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live  543ms
+   ✓ F185 撤销交接/发运逐级回退保留历史；只有回到 LOADED 才重新显示撤销装车  362ms
+   ✓ F190 仅 COMPLETED 显示下载入口，所有页面角色可用，PENDING/PARTIAL 仅提示且不请求  743ms
+   ✓ F190 403/404/500/网络失败仅显示本地可读原因并可手动重试，无原文且不自动重发  589ms
+   ✓ F213 撤回入口按写角色与可撤回状态门控；已撤回单只读且列表有标识  964ms
+   ✓ F213 本地校验 reason/targets 的必填、裁剪、长度与 NUL，错误留在浮窗且不发 POST  584ms
+   ✓ F213 201 整单撤回：多对象 targets 严格 body、双击一次 POST、重取详情列表并只读展示历史  407ms
+   ✓ F213 409 WITHDRAWAL_LOCATION_REQUIRED：刷新详情并标记缺目标对象、保留输入、补填后用新 key 重试  323ms
+   ✓ F213 409 终态冲突本地文案并刷新详情/列表，不自动重发且隐藏撤回与写入口  1299ms
+   ✓ F213 409 IDEMPOTENCY_KEY_REUSED 保留输入与浮窗，重新发起使用新 key  331ms
+   ✓ F213 422 按 field 显示本地文案、未知字段通用文案，不回显服务端原文且保留输入  1821ms
+   ✓ F213 401/403 本地权限提示并禁用详情写入口，不自动重发  500ms
+   ✓ F213 404 提示并刷新列表，保留浮窗且不再可提交  426ms
+   ✓ F213 网络异常保留输入与同 key；重试同 payload 复用 key 后成功  401ms
+   ✓ F213 500 保留输入；同 payload 重试沿用 key，修改原因后重新生成 key  358ms
+   ✓ F213 取消不发请求；切单后迟到撤回响应不污染新详情、不弹浮窗、不额外刷新  497ms
+
+ Test Files  14 passed (14)
+      Tests  330 passed (330)
+   Start at  23:25:24
+   Duration  35.56s (transform 9.61s, setup 7.82s, import 19.11s, tests 108.54s, environment 45.27s)
+
