@@ -48,59 +48,59 @@
     "stock_remaining_total": "36"
   },
   "database": "sentry_test",
-  "generated_at": "2026-12-28T18:24:43+08:00",
+  "generated_at": "2026-12-28T18:26:35+08:00",
   "ids": {
     "count_sessions": [
       {
         "delivery_note_no": "DEMO-DN-QD-001",
-        "session_id": "1e62d3dc-f116-4f5e-813a-6dcb455c5ee2",
+        "session_id": "15782e0d-c4dc-4448-adf6-1e3426447f18",
         "status": "CLOSED"
       },
       {
         "delivery_note_no": "DEMO-DN-QD-002",
-        "session_id": "acbb1203-e1e9-41dd-b70e-a035a876599c",
+        "session_id": "ae712d3d-0efd-4028-8274-dc164bc9fd78",
         "status": "CLOSED"
       }
     ],
     "daily_need_ids": {
-      "approved_loaded": "ff00edd7-b7c6-4423-92eb-bf5129442f19",
-      "approved_signed": "021f494b-f98f-401b-80a2-fdfa46342b2d",
-      "approved_unlinked": "bef485ff-39ee-4099-bdd2-b3c641742b68",
-      "draft": "5bde4b3e-b5a4-46e2-94a7-6f2d4dd1259e",
-      "pending": "48803f7c-99b5-41ce-ad16-d4ab34d9daec",
-      "rejected": "acab5c42-8bb3-4bb8-b6a7-6dec45f1e15f"
+      "approved_loaded": "5087c4db-d39b-426e-ac38-e87146789ed8",
+      "approved_signed": "1f94a407-5061-4573-9573-eda050f16baa",
+      "approved_unlinked": "88b41b05-e8e4-4cd9-b19f-4ed3f19b80e7",
+      "draft": "76261ecb-fd3b-4b4b-aaed-333d0bc410a6",
+      "pending": "5371ab94-dfbb-45cd-8474-199dc86a7cb3",
+      "rejected": "24b4cc57-3574-49d0-be7c-3588fcddf8e4"
     },
     "delivery_imports": [
       {
         "delivery_note_no": "DEMO-DN-QD-001",
         "file_name": "DEMO-QD-delivery-01-synthetic.xlsx",
-        "import_id": "3f005e8d-c33c-4e8c-bfb9-a683d585918b",
+        "import_id": "208c3493-1b9b-4c2b-a730-e02f761282e1",
         "source_row_count": 4
       },
       {
         "delivery_note_no": "DEMO-DN-QD-002",
         "file_name": "DEMO-QD-delivery-02-synthetic.xlsx",
-        "import_id": "8fe227cb-3191-4534-b9b3-14a95dc2264d",
+        "import_id": "b7bf6aa2-05cb-4d30-b52c-91df60222e02",
         "source_row_count": 5
       }
     ],
     "delivery_resource_ids": [
-      "821b26d3-ab57-4741-ab9d-8057c5be4aaa",
-      "12979a63-b4a2-4d5d-9c1f-8d4eefca492e",
-      "1cd0da33-946f-420c-aefd-a3fcf8adaac9"
+      "faeca155-e679-4fb4-8ced-5e6c3f4943cd",
+      "a0fc6d45-adf0-48f4-967b-a08ef711ef85",
+      "ad29195c-d92d-4828-9e20-3d1c52409114"
     ],
     "delivery_worker_ids": [
-      "e89fe4e2-4184-4b77-bc5c-f5ed0aea2c0b",
-      "89d77266-5b98-4734-a73f-e49a2fcbb4da",
-      "135ea7ce-1f06-4989-aedb-8e7022101313"
+      "7b05a8f0-2034-474d-b88c-68105ed3d719",
+      "2e4aca0d-ecf7-444f-b2a9-56f84ec7da1a",
+      "ed03c7ae-3881-4a57-92e9-37be6af8ec59"
     ],
-    "open_short_exception_id": "5e9103b9-7c59-41b2-b521-d090488a4d53",
+    "open_short_exception_id": "5cc520b6-adbe-4546-b150-88dae1b900f7",
     "outbound_order_ids": {
-      "loaded_daily_delivery": "e43666a5-2740-4e4b-be2d-1079ba0afaa4",
-      "partial_pickup": "c3eca308-4f75-4d42-ae7a-10fd834e2e14",
-      "signed_daily_delivery": "13c47f75-2a60-46c6-87b8-e34882c60209"
+      "loaded_daily_delivery": "4f279f4d-1c3b-4100-890e-9c92c48ba11f",
+      "partial_pickup": "fdbb32a2-60c3-486f-9b0c-3d99ceb4e60b",
+      "signed_daily_delivery": "9ea1f1c8-cf47-40ac-8109-99280e90df3d"
     },
-    "pickup_order_line_id": "5acf3407-2d4c-43dd-af48-de4e7ab09ec7"
+    "pickup_order_line_id": "dea99bbc-2ab2-40ea-9f9b-790d139ab030"
   },
   "verification": {
     "application_status_sum": 6,
