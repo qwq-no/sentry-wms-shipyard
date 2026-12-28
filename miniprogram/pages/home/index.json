@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "前置仓系统工作台"
+  "navigationBarTitleText": "前置仓系统工作台",
+  "enablePullDownRefresh": true
 }

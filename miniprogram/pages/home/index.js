@@ -10,6 +10,12 @@ const {
 const {
   hasPrewarehouseOutboundAccess,
 } = require('../../utils/prewarehouse-outbound');
+const {
+  describeOutboundCountError,
+  emptyOutboundCountState,
+  loadCompletedLogisticsOrders,
+  summarizeOutboundCounts,
+} = require('../../utils/home-outbound-counts');
 
 function resolveWorkPermissions(session) {
   return {
@@ -40,40 +46,54 @@ Page({
     countPermissionLoading: false,
     countPermissionRetryable: false,
     countPermissionError: '',
+    ...emptyOutboundCountState(),
   },
 
   onLoad() {
     this.permissionSeq = 0;
     this.warehouseSeq = 0;
+    this.outboundCountSeq = 0;
   },
 
   onShow() {
     const session = requireSession();
-    if (!session) return;
+    if (!session) return Promise.resolve();
     const permissionSeq = (this.permissionSeq || 0) + 1;
     this.permissionSeq = permissionSeq;
     const warehouseSeq = (this.warehouseSeq || 0) + 1;
     this.warehouseSeq = warehouseSeq;
     const countState = prewarehouseCountPermissionState(session);
-    this.setData({
+    const warehouseChanged = String(this.data.warehouseId ?? '')
+      !== String(session.warehouseId ?? '');
+    if (warehouseChanged) {
+      this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+    }
+    const patch = {
       session,
       warehouseId: String(session.warehouseId || ''),
       ...resolveWorkPermissions(session),
       ...countState,
-    });
-    this.loadWarehouses(session, warehouseSeq);
+    };
+    if (warehouseChanged) Object.assign(patch, emptyOutboundCountState());
+    this.setData(patch);
+    const tasks = [
+      this.loadWarehouses(session, warehouseSeq),
+      this.syncOutboundCounts(session),
+    ];
     if (session.user && !Array.isArray(session.user.allowed_pages)) {
-      this.loadPagePermissions(
+      tasks.push(this.loadPagePermissions(
         session,
         permissionSeq,
         countState.countPermissionLoading,
-      );
+      ));
     }
+    return Promise.all(tasks);
   },
 
   onUnload() {
     this.permissionSeq = (this.permissionSeq || 0) + 1;
     this.warehouseSeq = (this.warehouseSeq || 0) + 1;
+    this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
   },
 
   async loadPagePermissions(session, permissionSeq, countConfirming = false) {
@@ -112,6 +132,7 @@ Page({
         patch.countPermissionError = '';
       }
       this.setData(patch);
+      return this.syncOutboundCounts(next);
     } catch (error) {
       if (permissionSeq !== this.permissionSeq) return;
       if (countConfirming) {
@@ -124,6 +145,85 @@ Page({
             : '无法确认当前账号的作业权限，请重试',
         });
       }
+    }
+  },
+
+  syncOutboundCounts(session) {
+    if (!hasPrewarehouseOutboundAccess(session)) {
+      this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+      this.setData(emptyOutboundCountState());
+      return undefined;
+    }
+    return this.loadOutboundCounts(session);
+  },
+
+  async loadOutboundCounts(session) {
+    if (!hasPrewarehouseOutboundAccess(session)) return undefined;
+    const warehouseId = String(session.warehouseId ?? '').trim();
+    const seq = (this.outboundCountSeq || 0) + 1;
+    this.outboundCountSeq = seq;
+    const hadPrevious = Boolean(this.data.outboundCountReady);
+    this.setData({
+      outboundCountLoading: true,
+      outboundCountError: '',
+      outboundCountStale: hadPrevious && Boolean(this.data.outboundCountStale),
+    });
+    const stillCurrent = () => seq === this.outboundCountSeq
+      && String(this.data.warehouseId ?? '').trim() === warehouseId
+      && String(this.data.session?.warehouseId ?? '').trim() === warehouseId
+      && hasPrewarehouseOutboundAccess(this.data.session)
+      && Boolean(this.data.canPrewarehouseOutbound);
+    try {
+      const orders = await loadCompletedLogisticsOrders({
+        requestFn: request,
+        warehouseId,
+        isCurrent: stillCurrent,
+      });
+      if (orders === null || !stillCurrent()) return undefined;
+      const summary = summarizeOutboundCounts(orders);
+      this.setData({
+        outboundCountLoading: false,
+        outboundCountError: '',
+        outboundCountReady: true,
+        outboundCountStale: false,
+        outboundCountEmpty: summary.empty,
+        outboundCountCards: summary.cards,
+        outboundCountTotal: summary.total,
+      });
+      return undefined;
+    } catch (error) {
+      if (!stillCurrent()) return undefined;
+      if (Number(error?.statusCode) === 403 || Number(error?.statusCode) === 401) {
+        this.setData({
+          ...emptyOutboundCountState(),
+          outboundCountError: describeOutboundCountError(error),
+        });
+        return undefined;
+      }
+      const hadData = Boolean(this.data.outboundCountReady);
+      this.setData({
+        outboundCountLoading: false,
+        outboundCountError: describeOutboundCountError(error),
+        outboundCountStale: hadData,
+      });
+      return undefined;
+    }
+  },
+
+  retryOutboundCounts() {
+    if (this.data.outboundCountLoading) return undefined;
+    const session = this.data.session || requireSession();
+    if (!hasPrewarehouseOutboundAccess(session)) return undefined;
+    if (String(session.warehouseId ?? '').trim()
+      !== String(this.data.warehouseId ?? '').trim()) return undefined;
+    return this.loadOutboundCounts(session);
+  },
+
+  async onPullDownRefresh() {
+    try {
+      await this.onShow();
+    } finally {
+      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh();
     }
   },
 
@@ -174,6 +274,7 @@ Page({
     const permissionSeq = (this.permissionSeq || 0) + 1;
     this.permissionSeq = permissionSeq;
     this.warehouseSeq = (this.warehouseSeq || 0) + 1;
+    this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
     const countState = prewarehouseCountPermissionState(session);
     this.setData({
       session,
@@ -183,14 +284,17 @@ Page({
         : '',
       ...resolveWorkPermissions(session),
       ...countState,
+      ...emptyOutboundCountState(),
     });
+    const tasks = [this.syncOutboundCounts(session)];
     if (session.user && !Array.isArray(session.user.allowed_pages)) {
-      this.loadPagePermissions(
+      tasks.push(this.loadPagePermissions(
         session,
         permissionSeq,
         countState.countPermissionLoading,
-      );
+      ));
     }
+    return Promise.all(tasks);
   },
 
   retryPrewarehouseCountPermission() {

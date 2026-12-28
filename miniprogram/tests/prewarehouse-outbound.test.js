@@ -618,6 +618,9 @@ test('M172 home shows outbound only with warehouse and confirmed page grant; VIE
       request: async (options) => {
         calls.push(options.path);
         if (requestHandler) return requestHandler(options);
+        if (options.path.includes('/shipyard/prewarehouse/outbound-orders?')) {
+          return { orders: [], total: 0, limit: 200, offset: 0 };
+        }
         return { warehouses: [] };
       },
     });
@@ -642,7 +645,9 @@ test('M172 home shows outbound only with warehouse and confirmed page grant; VIE
     assert.equal(context.page.data.canPrewarehouseOutbound, true, role);
     context.page.openPrewarehouseOutbound();
     assert.equal(context.navigations[0].url, '/pages/prewarehouse-outbound/index');
-    assert.equal(context.calls.some((item) => item.includes('outbound-orders')), false);
+    const countCalls = context.calls.filter((item) => item.includes('outbound-orders?'));
+    assert.equal(countCalls.length, 1, role);
+    assert.ok(countCalls[0].includes('status=COMPLETED'), role);
   }
 
   const missingWarehouse = await loadHome({
@@ -668,6 +673,9 @@ test('M172 home shows outbound only with warehouse and confirmed page grant; VIE
     user: { role: 'VIEWER' },
   }, async (options) => {
     if (options.path === '/auth/me') return { allowed_pages: ['dashboard', 'shipyard-outbound'] };
+    if (options.path.includes('/shipyard/prewarehouse/outbound-orders?')) {
+      return { orders: [], total: 0, limit: 200, offset: 0 };
+    }
     return { warehouses: [] };
   });
   assert.equal(missingPages.page.data.canPrewarehouseOutbound, false);

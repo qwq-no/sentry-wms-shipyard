@@ -65,6 +65,48 @@
       <view class="work-kicker">PREWAREHOUSE · OUTBOUND LOGISTICS</view>
       <view class="work-title">整单出库物流</view>
       <view class="work-desc">查看已确认整单，办理装车、发运、交接与签收</view>
+      <view class="logistics-todo-panel">
+        <view class="logistics-todo-head">
+          <text class="logistics-todo-heading">物流待办</text>
+          <text wx:if="{{outboundCountReady}}" class="logistics-todo-total">总待物流 {{outboundCountTotal}} 项</text>
+        </view>
+        <view
+          wx:if="{{!outboundCountReady && outboundCountLoading}}"
+          class="logistics-todo-loading"
+        >正在汇总当前仓已确认整单…</view>
+        <view
+          wx:elif="{{!outboundCountReady && outboundCountError}}"
+          class="logistics-todo-error"
+          catchtap="retryOutboundCounts"
+        >
+          <text class="logistics-todo-error-text">{{outboundCountError}}</text>
+          <text class="logistics-todo-retry">重试 →</text>
+        </view>
+        <block wx:if="{{outboundCountReady}}">
+          <view class="logistics-todo-grid">
+            <view class="logistics-todo-cell" wx:for="{{outboundCountCards}}" wx:key="key">
+              <text class="logistics-todo-label">{{item.label}}</text>
+              <text class="logistics-todo-count">{{item.count}}</text>
+            </view>
+          </view>
+          <view class="logistics-todo-meta" wx:if="{{outboundCountStale || outboundCountLoading}}">
+            <text wx:if="{{outboundCountStale}}">刷新失败，显示上次成功结果</text>
+            <text wx:if="{{outboundCountLoading}}">正在刷新…</text>
+          </view>
+          <view
+            wx:if="{{outboundCountError}}"
+            class="logistics-todo-error"
+            catchtap="retryOutboundCounts"
+          >
+            <text class="logistics-todo-error-text">{{outboundCountError}}</text>
+            <text class="logistics-todo-retry">重试 →</text>
+          </view>
+          <view
+            wx:if="{{outboundCountEmpty && !outboundCountLoading && !outboundCountError}}"
+            class="logistics-todo-empty"
+          >当前仓暂无待装车、待发运、待交接或待签收的整单</view>
+        </block>
+      </view>
       <view class="work-arrow">→</view>
     </view>
   </view>

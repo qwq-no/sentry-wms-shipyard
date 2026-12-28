@@ -68,7 +68,100 @@
 }
 
 .prewarehouse-logistics-work {
+  padding-bottom: 84rpx;
   background: linear-gradient(145deg, #304b60, #48718c);
+}
+
+.logistics-todo-panel {
+  margin-top: 20rpx;
+  padding: 20rpx;
+  border-radius: 16rpx;
+  background: rgba(12, 31, 49, 0.24);
+}
+
+.logistics-todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  font-size: 24rpx;
+}
+
+.logistics-todo-heading {
+  font-weight: 700;
+}
+
+.logistics-todo-total {
+  opacity: 0.9;
+}
+
+.logistics-todo-loading,
+.logistics-todo-empty,
+.logistics-todo-meta,
+.logistics-todo-error {
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  line-height: 1.55;
+}
+
+.logistics-todo-loading,
+.logistics-todo-empty,
+.logistics-todo-meta {
+  opacity: 0.82;
+}
+
+.logistics-todo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+
+.logistics-todo-cell {
+  padding: 14rpx 4rpx;
+  border-radius: 12rpx;
+  background: rgba(255, 255, 255, 0.1);
+  text-align: center;
+}
+
+.logistics-todo-label {
+  display: block;
+  font-size: 21rpx;
+  opacity: 0.84;
+}
+
+.logistics-todo-count {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.logistics-todo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 18rpx;
+}
+
+.logistics-todo-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: rgba(255, 211, 145, 0.16);
+}
+
+.logistics-todo-error-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.logistics-todo-retry {
+  flex: 0 0 auto;
+  font-weight: 700;
 }
 
 .count-card .work-desc,
