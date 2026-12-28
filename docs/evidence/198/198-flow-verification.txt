@@ -1,0 +1,169 @@
+PASS 当前仓库 warehouse_id=1
+PASS 当前仓库 warehouse_id=1
+PASS 新建 IT-198-1715-R2 POST resources -> 201
+PASS 新建 IT-198-1715-R2 返回 name/is_active=true
+PASS 新建 IT-198-1715-R3 POST resources -> 201
+PASS 新建 IT-198-1715-R3 返回 name/is_active=true
+PASS 新建 IT-198-1715-R4 POST resources -> 201
+PASS 新建 IT-198-1715-R4 返回 name/is_active=true
+PASS 新建 IT-198-1715-R5 POST resources -> 201
+PASS 新建 IT-198-1715-R5 返回 name/is_active=true
+PASS resources 列表可见 IT-198-1715-R1
+PASS resources 列表可见 IT-198-1715-R2
+PASS resources 列表可见 IT-198-1715-R3
+PASS resources 列表可见 IT-198-1715-R4
+PASS resources 列表可见 IT-198-1715-R5
+PASS 编辑 IT-198-1715-R1 备注 PATCH -> 200 remark=edited
+PASS 停用 IT-198-1715-R5 PATCH is_active=false -> 200
+PASS 停用后默认列表不含 IT-198-1715-R5
+PASS 含停用项勾选后可见 IT-198-1715-R5 状态=已停用
+PASS 恢复 IT-198-1715-R5 PATCH is_active=true -> 200
+PASS 刷新后 resources 列表仍有 IT-198-1715-R1
+PASS 刷新后 resources 列表仍有 IT-198-1715-R2
+PASS 刷新后 resources 列表仍有 IT-198-1715-R3
+PASS 刷新后 resources 列表仍有 IT-198-1715-R4
+PASS 刷新后 resources 列表仍有 IT-198-1715-R5
+PASS 刷新后 resources 默认列表无已停用项
+PASS 新建 IT-198-1715-W1 POST workers -> 201
+PASS 新建 IT-198-1715-W1 返回 name/is_active=true
+PASS 新建 IT-198-1715-W2 POST workers -> 201
+PASS 新建 IT-198-1715-W2 返回 name/is_active=true
+PASS 新建 IT-198-1715-W3 POST workers -> 201
+PASS 新建 IT-198-1715-W3 返回 name/is_active=true
+PASS 新建 IT-198-1715-W4 POST workers -> 201
+PASS 新建 IT-198-1715-W4 返回 name/is_active=true
+PASS 新建 IT-198-1715-W5 POST workers -> 201
+PASS 新建 IT-198-1715-W5 返回 name/is_active=true
+PASS workers 列表可见 IT-198-1715-W1
+PASS workers 列表可见 IT-198-1715-W2
+PASS workers 列表可见 IT-198-1715-W3
+PASS workers 列表可见 IT-198-1715-W4
+PASS workers 列表可见 IT-198-1715-W5
+PASS 编辑 IT-198-1715-W1 备注 PATCH -> 200 remark=edited
+PASS 停用 IT-198-1715-W5 PATCH is_active=false -> 200
+PASS 停用后默认列表不含 IT-198-1715-W5
+PASS 含停用项勾选后可见 IT-198-1715-W5 状态=已停用
+PASS 恢复 IT-198-1715-W5 PATCH is_active=true -> 200
+PASS 刷新后 workers 列表仍有 IT-198-1715-W1
+PASS 刷新后 workers 列表仍有 IT-198-1715-W2
+PASS 刷新后 workers 列表仍有 IT-198-1715-W3
+PASS 刷新后 workers 列表仍有 IT-198-1715-W4
+PASS 刷新后 workers 列表仍有 IT-198-1715-W5
+PASS 刷新后 workers 默认列表无已停用项
+PASS 当前仓库 warehouse_id=1
+PASS 新建 D1 POST /daily-needs -> 201
+PASS 新建 D1 默认 DRAFT/attempt_no=0
+PASS D1 详情未选安排（assignments-empty 可见）
+PASS 新建 D2 POST /daily-needs -> 201
+PASS 新建 D2 默认 DRAFT/attempt_no=0
+PASS 页面安排行=期望顺序 R1/W1,R2/W2,R3/W3,R4/W4,R5/W5
+PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200
+PASS GET D2 详情 -> 200
+PASS D2 首次保存重取顺序 R1W1..R5W5: R1/W1,R2/W2,R3/W3,R4/W4,R5/W5
+PASS 页面安排行=期望顺序 R1/W1,R2/W2,R3/W3,R4/W4,R5/W5,R1/W2
+PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200
+PASS GET D2 详情 -> 200
+PASS D2 增到 6 组后重取 6 组顺序: R1/W1,R2/W2,R3/W3,R4/W4,R5/W5,R1/W2
+PASS D2 删除第 6 组后页面 5 行
+PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200
+PASS GET D2 详情 -> 200
+PASS D2 删回 5 组后顺序仍为 R1W1..R5W5: R1/W1,R2/W2,R3/W3,R4/W4,R5/W5
+PASS 新建 D3 POST /daily-needs -> 201
+PASS 新建 D3 默认 DRAFT/attempt_no=0
+PASS 页面安排行=期望顺序 R1/W2,R2/W3,R3/W4,R4/W5,R5/W1
+PASS 保存安排 PUT /daily-needs/11a22601-a90f-448f-aea4-622ff8e1fb76/assignments -> 200
+PASS GET D3 详情 -> 200
+PASS D3 保存 5 组不同 R/W 配对并重取顺序: R1/W2,R2/W3,R3/W4,R4/W5,R5/W1
+PASS 新建 D4 POST /daily-needs -> 201
+PASS 新建 D4 默认 DRAFT/attempt_no=0
+PASS 页面安排行=期望顺序 R3/W5
+PASS 保存安排 PUT /daily-needs/3abae965-663c-419d-a6b5-076d0f1d5901/assignments -> 200
+PASS GET D4 详情 -> 200
+PASS D4 保存 1 组安排: R3/W5
+PASS D2 提交申请 POST submit -> 200
+PASS D2 提交后 application_status=PENDING
+PASS D2 PENDING 时 OUTBOUND 看不到「同意」按钮
+PASS D2 PENDING 时 OUTBOUND 看不到「驳回」按钮
+PASS D2 PENDING 显示锁定提示
+PASS D2 PENDING 无编辑内容入口
+PASS D2 PENDING 无再次提交入口
+PASS D2 PENDING 时经理可见「同意」按钮
+PASS D2 PENDING 时经理可见「驳回」按钮
+PASS D2 经理驳回 -> 200 REJECTED 原因已存
+PASS D2 驳回后详情显示驳回原因（带前缀）
+PASS D2 驳回后 OUTBOUND 登录仍看见原因
+PASS D2 驳回后修改内容 PATCH -> 200
+PASS D2 修改内容后仍为 REJECTED
+PASS 页面安排行=期望顺序 R2/W2,R3/W3,R4/W4,R5/W5,R1/W1
+PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200
+PASS GET D2 详情 -> 200
+PASS D2 驳回后改安排顺序（左旋1位）重取: R2/W2,R3/W3,R4/W4,R5/W5,R1/W1
+PASS D2 改安排后仍 REJECTED/attempt_no=1
+PASS D2 提交申请 POST submit -> 200
+PASS D2 提交后 application_status=PENDING
+PASS D2 重新提交 attempt_no=2 applications=2
+PASS D2 旧尝试(REJECTED)与旧驳回原因仍在
+PASS D2 旧尝试快照保持原顺序 R1W1..R5W5
+PASS D2 新尝试快照=左旋后的 5 组
+PASS D2 经理同意 -> 200 APPROVED 备注已存
+PASS D2 APPROVED 后无编辑入口
+PASS D2 APPROVED 后无提交入口
+PASS D2 APPROVED 后无审批按钮
+PASS D2 经理手改现场状态 PATCH site-status -> 200
+PASS D2 手改现场后 application_status 仍 APPROVED
+PASS D2 手改现场后安排顺序未变
+PASS D2 手改现场后 arrival_status 已更新
+PASS D2 历史追加 SITE_STATUS_UPDATED（arrival_status）
+PASS D3 提交申请 POST submit -> 200
+PASS D3 提交后 application_status=PENDING
+PASS D3 经理驳回 -> 200 REJECTED 原因="IT-198-1715 for M199 resubmit"
+PASS D3 驳回原因可见且与 M199 约定一致
+PASS D3 留 REJECTED 且保持 5 组安排
+PASS D4 提交申请 POST submit -> 200
+PASS D4 提交后 application_status=PENDING
+PASS D4 PENDING：写权限 OUTBOUND 页面无审批按钮
+PASS D4 PENDING：OUTBOUND 无审批备注框
+PASS OUTBOUND 直接 POST approve -> 403 role_forbidden (实际 403 role_forbidden)
+PASS OUTBOUND 直接 POST reject -> 403 role_forbidden (实际 403 role_forbidden)
+PASS OUTBOUND 审批 403 后 D4 仍 PENDING 未变
+PASS D4 PENDING：ADMIN 页面无审批按钮（不代批）
+PASS ADMIN 直接 POST approve -> 403 role_forbidden required_roles=[SHIPYARD_MANAGER] (实际 403 ["SHIPYARD_MANAGER"])
+PASS ADMIN 直接 POST reject -> 403 role_forbidden (实际 403 role_forbidden)
+PASS ADMIN 审批 403 后 D4 仍 PENDING 未变
+PASS D4 经理驳回清场 -> 200
+PASS 最终 GET D1 详情 -> 200
+PASS 最终 GET D1 history -> 200
+PASS 最终 GET D2 详情 -> 200
+PASS 最终 GET D2 history -> 200
+PASS 最终 GET D3 详情 -> 200
+PASS 最终 GET D3 history -> 200
+PASS 最终 GET D4 详情 -> 200
+PASS 最终 GET D4 history -> 200
+PASS 最终 D1=DRAFT 且 0 组安排
+PASS 最终 D2=APPROVED 且 5 组安排
+PASS 最终 D2 生效安排=重新提交时快照（旋转后顺序）
+PASS 最终 D2 attempt_no=2 / 2 条 attempts
+PASS 最终 D2 旧尝试保留 REJECTED，新尝试 APPROVED
+PASS 最终 D2 顶层 decision_note=审批备注、rejection_reason=null
+PASS 最终 D2 arrival_status=经理手改值
+PASS 最终 D3=REJECTED / 5 组 / 原因=约定文本
+PASS 最终 D3 attempt_no=1 1 条 REJECTED
+PASS 最终 D3 的 5 组不同 R/W 配对与保存时一致
+PASS 辅助 D4 最终 REJECTED（非接续数据）
+PASS D2 历史包含 CREATED
+PASS D2 历史包含 UPDATED
+PASS D2 历史包含 ASSIGNMENTS_UPDATED
+PASS D2 历史包含 SUBMITTED
+PASS D2 历史包含 REJECTED
+PASS D2 历史包含 APPROVED
+PASS D2 历史包含 SITE_STATUS_UPDATED
+PASS D2 历史含 2 次 SUBMITTED（旧历史仍在）
+PASS D2 历史含 1 次 REJECTED 和 1 次 APPROVED
+PASS D2 最后一条历史为 SITE_STATUS_UPDATED
+PASS 最终 GET delivery-resources / delivery-workers include_inactive=1 -> 200
+PASS 最终前缀资源 5 条 / 配送员 5 条
+PASS 最终 5 资源 + 5 配送员均 is_active=true
+PASS 资源 R1 备注编辑已持久化
+PASS 配送员 W1 备注编辑已持久化
+PASS 最终列表按前缀筛选可见 D1/D2/D3
+PASS 最终列表状态文案含 草稿/已同意/已驳回

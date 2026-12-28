@@ -1,0 +1,9 @@
+F198 D4 审批越权探针（真实 B194 API，页面登录后复用 cookie + X-CSRF-Token）
+账号与角色：{"outbound":{"username":"demo_shipyard_outbound","role":"OUTBOUND"},"manager":{"username":"demo_shipyard_manager","role":"SHIPYARD_MANAGER"},"admin":{"username":"demo_shipyard_admin","role":"ADMIN"}}
+
+OUTBOUND POST /api/shipyard/prewarehouse/daily-needs/3abae965-663c-419d-a6b5-076d0f1d5901/application/approve -> 403 {"error":"role_forbidden","required_roles":["SHIPYARD_MANAGER"]}
+OUTBOUND POST /api/shipyard/prewarehouse/daily-needs/3abae965-663c-419d-a6b5-076d0f1d5901/application/reject -> 403 {"error":"role_forbidden","required_roles":["SHIPYARD_MANAGER"]}
+ADMIN POST /api/shipyard/prewarehouse/daily-needs/3abae965-663c-419d-a6b5-076d0f1d5901/application/approve -> 403 {"error":"role_forbidden","required_roles":["SHIPYARD_MANAGER"]}
+ADMIN POST /api/shipyard/prewarehouse/daily-needs/3abae965-663c-419d-a6b5-076d0f1d5901/application/reject -> 403 {"error":"role_forbidden","required_roles":["SHIPYARD_MANAGER"]}
+
+403 后 GET D4 仍为 PENDING（见 198-flow-verification.txt）；页面：OUTBOUND 与 ADMIN 在 PENDING 详情均无「同意」「驳回」「审批备注」控件（见截图 198-12/198-13）。

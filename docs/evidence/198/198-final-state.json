@@ -1,0 +1,1615 @@
+{
+  "checkedAt": "2026-12-28T09:17:30.718Z",
+  "prefix": "IT-198-1715",
+  "warehouseId": 1,
+  "accounts": {
+    "outbound": {
+      "username": "demo_shipyard_outbound",
+      "role": "OUTBOUND"
+    },
+    "manager": {
+      "username": "demo_shipyard_manager",
+      "role": "SHIPYARD_MANAGER"
+    },
+    "admin": {
+      "username": "demo_shipyard_admin",
+      "role": "ADMIN"
+    }
+  },
+  "checks": [
+    "PASS 当前仓库 warehouse_id=1",
+    "PASS 当前仓库 warehouse_id=1",
+    "PASS 新建 IT-198-1715-R2 POST resources -> 201",
+    "PASS 新建 IT-198-1715-R2 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-R3 POST resources -> 201",
+    "PASS 新建 IT-198-1715-R3 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-R4 POST resources -> 201",
+    "PASS 新建 IT-198-1715-R4 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-R5 POST resources -> 201",
+    "PASS 新建 IT-198-1715-R5 返回 name/is_active=true",
+    "PASS resources 列表可见 IT-198-1715-R1",
+    "PASS resources 列表可见 IT-198-1715-R2",
+    "PASS resources 列表可见 IT-198-1715-R3",
+    "PASS resources 列表可见 IT-198-1715-R4",
+    "PASS resources 列表可见 IT-198-1715-R5",
+    "PASS 编辑 IT-198-1715-R1 备注 PATCH -> 200 remark=edited",
+    "PASS 停用 IT-198-1715-R5 PATCH is_active=false -> 200",
+    "PASS 停用后默认列表不含 IT-198-1715-R5",
+    "PASS 含停用项勾选后可见 IT-198-1715-R5 状态=已停用",
+    "PASS 恢复 IT-198-1715-R5 PATCH is_active=true -> 200",
+    "PASS 刷新后 resources 列表仍有 IT-198-1715-R1",
+    "PASS 刷新后 resources 列表仍有 IT-198-1715-R2",
+    "PASS 刷新后 resources 列表仍有 IT-198-1715-R3",
+    "PASS 刷新后 resources 列表仍有 IT-198-1715-R4",
+    "PASS 刷新后 resources 列表仍有 IT-198-1715-R5",
+    "PASS 刷新后 resources 默认列表无已停用项",
+    "PASS 新建 IT-198-1715-W1 POST workers -> 201",
+    "PASS 新建 IT-198-1715-W1 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-W2 POST workers -> 201",
+    "PASS 新建 IT-198-1715-W2 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-W3 POST workers -> 201",
+    "PASS 新建 IT-198-1715-W3 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-W4 POST workers -> 201",
+    "PASS 新建 IT-198-1715-W4 返回 name/is_active=true",
+    "PASS 新建 IT-198-1715-W5 POST workers -> 201",
+    "PASS 新建 IT-198-1715-W5 返回 name/is_active=true",
+    "PASS workers 列表可见 IT-198-1715-W1",
+    "PASS workers 列表可见 IT-198-1715-W2",
+    "PASS workers 列表可见 IT-198-1715-W3",
+    "PASS workers 列表可见 IT-198-1715-W4",
+    "PASS workers 列表可见 IT-198-1715-W5",
+    "PASS 编辑 IT-198-1715-W1 备注 PATCH -> 200 remark=edited",
+    "PASS 停用 IT-198-1715-W5 PATCH is_active=false -> 200",
+    "PASS 停用后默认列表不含 IT-198-1715-W5",
+    "PASS 含停用项勾选后可见 IT-198-1715-W5 状态=已停用",
+    "PASS 恢复 IT-198-1715-W5 PATCH is_active=true -> 200",
+    "PASS 刷新后 workers 列表仍有 IT-198-1715-W1",
+    "PASS 刷新后 workers 列表仍有 IT-198-1715-W2",
+    "PASS 刷新后 workers 列表仍有 IT-198-1715-W3",
+    "PASS 刷新后 workers 列表仍有 IT-198-1715-W4",
+    "PASS 刷新后 workers 列表仍有 IT-198-1715-W5",
+    "PASS 刷新后 workers 默认列表无已停用项",
+    "PASS 当前仓库 warehouse_id=1",
+    "PASS 新建 D1 POST /daily-needs -> 201",
+    "PASS 新建 D1 默认 DRAFT/attempt_no=0",
+    "PASS D1 详情未选安排（assignments-empty 可见）",
+    "PASS 新建 D2 POST /daily-needs -> 201",
+    "PASS 新建 D2 默认 DRAFT/attempt_no=0",
+    "PASS 页面安排行=期望顺序 R1/W1,R2/W2,R3/W3,R4/W4,R5/W5",
+    "PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200",
+    "PASS GET D2 详情 -> 200",
+    "PASS D2 首次保存重取顺序 R1W1..R5W5: R1/W1,R2/W2,R3/W3,R4/W4,R5/W5",
+    "PASS 页面安排行=期望顺序 R1/W1,R2/W2,R3/W3,R4/W4,R5/W5,R1/W2",
+    "PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200",
+    "PASS GET D2 详情 -> 200",
+    "PASS D2 增到 6 组后重取 6 组顺序: R1/W1,R2/W2,R3/W3,R4/W4,R5/W5,R1/W2",
+    "PASS D2 删除第 6 组后页面 5 行",
+    "PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200",
+    "PASS GET D2 详情 -> 200",
+    "PASS D2 删回 5 组后顺序仍为 R1W1..R5W5: R1/W1,R2/W2,R3/W3,R4/W4,R5/W5",
+    "PASS 新建 D3 POST /daily-needs -> 201",
+    "PASS 新建 D3 默认 DRAFT/attempt_no=0",
+    "PASS 页面安排行=期望顺序 R1/W2,R2/W3,R3/W4,R4/W5,R5/W1",
+    "PASS 保存安排 PUT /daily-needs/11a22601-a90f-448f-aea4-622ff8e1fb76/assignments -> 200",
+    "PASS GET D3 详情 -> 200",
+    "PASS D3 保存 5 组不同 R/W 配对并重取顺序: R1/W2,R2/W3,R3/W4,R4/W5,R5/W1",
+    "PASS 新建 D4 POST /daily-needs -> 201",
+    "PASS 新建 D4 默认 DRAFT/attempt_no=0",
+    "PASS 页面安排行=期望顺序 R3/W5",
+    "PASS 保存安排 PUT /daily-needs/3abae965-663c-419d-a6b5-076d0f1d5901/assignments -> 200",
+    "PASS GET D4 详情 -> 200",
+    "PASS D4 保存 1 组安排: R3/W5",
+    "PASS D2 提交申请 POST submit -> 200",
+    "PASS D2 提交后 application_status=PENDING",
+    "PASS D2 PENDING 时 OUTBOUND 看不到「同意」按钮",
+    "PASS D2 PENDING 时 OUTBOUND 看不到「驳回」按钮",
+    "PASS D2 PENDING 显示锁定提示",
+    "PASS D2 PENDING 无编辑内容入口",
+    "PASS D2 PENDING 无再次提交入口",
+    "PASS D2 PENDING 时经理可见「同意」按钮",
+    "PASS D2 PENDING 时经理可见「驳回」按钮",
+    "PASS D2 经理驳回 -> 200 REJECTED 原因已存",
+    "PASS D2 驳回后详情显示驳回原因（带前缀）",
+    "PASS D2 驳回后 OUTBOUND 登录仍看见原因",
+    "PASS D2 驳回后修改内容 PATCH -> 200",
+    "PASS D2 修改内容后仍为 REJECTED",
+    "PASS 页面安排行=期望顺序 R2/W2,R3/W3,R4/W4,R5/W5,R1/W1",
+    "PASS 保存安排 PUT /daily-needs/bcfd9e88-7cc7-446b-9951-b6910dcc19b8/assignments -> 200",
+    "PASS GET D2 详情 -> 200",
+    "PASS D2 驳回后改安排顺序（左旋1位）重取: R2/W2,R3/W3,R4/W4,R5/W5,R1/W1",
+    "PASS D2 改安排后仍 REJECTED/attempt_no=1",
+    "PASS D2 提交申请 POST submit -> 200",
+    "PASS D2 提交后 application_status=PENDING",
+    "PASS D2 重新提交 attempt_no=2 applications=2",
+    "PASS D2 旧尝试(REJECTED)与旧驳回原因仍在",
+    "PASS D2 旧尝试快照保持原顺序 R1W1..R5W5",
+    "PASS D2 新尝试快照=左旋后的 5 组",
+    "PASS D2 经理同意 -> 200 APPROVED 备注已存",
+    "PASS D2 APPROVED 后无编辑入口",
+    "PASS D2 APPROVED 后无提交入口",
+    "PASS D2 APPROVED 后无审批按钮",
+    "PASS D2 经理手改现场状态 PATCH site-status -> 200",
+    "PASS D2 手改现场后 application_status 仍 APPROVED",
+    "PASS D2 手改现场后安排顺序未变",
+    "PASS D2 手改现场后 arrival_status 已更新",
+    "PASS D2 历史追加 SITE_STATUS_UPDATED（arrival_status）",
+    "PASS D3 提交申请 POST submit -> 200",
+    "PASS D3 提交后 application_status=PENDING",
+    "PASS D3 经理驳回 -> 200 REJECTED 原因=\"IT-198-1715 for M199 resubmit\"",
+    "PASS D3 驳回原因可见且与 M199 约定一致",
+    "PASS D3 留 REJECTED 且保持 5 组安排",
+    "PASS D4 提交申请 POST submit -> 200",
+    "PASS D4 提交后 application_status=PENDING",
+    "PASS D4 PENDING：写权限 OUTBOUND 页面无审批按钮",
+    "PASS D4 PENDING：OUTBOUND 无审批备注框",
+    "PASS OUTBOUND 直接 POST approve -> 403 role_forbidden (实际 403 role_forbidden)",
+    "PASS OUTBOUND 直接 POST reject -> 403 role_forbidden (实际 403 role_forbidden)",
+    "PASS OUTBOUND 审批 403 后 D4 仍 PENDING 未变",
+    "PASS D4 PENDING：ADMIN 页面无审批按钮（不代批）",
+    "PASS ADMIN 直接 POST approve -> 403 role_forbidden required_roles=[SHIPYARD_MANAGER] (实际 403 [\"SHIPYARD_MANAGER\"])",
+    "PASS ADMIN 直接 POST reject -> 403 role_forbidden (实际 403 role_forbidden)",
+    "PASS ADMIN 审批 403 后 D4 仍 PENDING 未变",
+    "PASS D4 经理驳回清场 -> 200",
+    "PASS 最终 GET D1 详情 -> 200",
+    "PASS 最终 GET D1 history -> 200",
+    "PASS 最终 GET D2 详情 -> 200",
+    "PASS 最终 GET D2 history -> 200",
+    "PASS 最终 GET D3 详情 -> 200",
+    "PASS 最终 GET D3 history -> 200",
+    "PASS 最终 GET D4 详情 -> 200",
+    "PASS 最终 GET D4 history -> 200",
+    "PASS 最终 D1=DRAFT 且 0 组安排",
+    "PASS 最终 D2=APPROVED 且 5 组安排",
+    "PASS 最终 D2 生效安排=重新提交时快照（旋转后顺序）",
+    "PASS 最终 D2 attempt_no=2 / 2 条 attempts",
+    "PASS 最终 D2 旧尝试保留 REJECTED，新尝试 APPROVED",
+    "PASS 最终 D2 顶层 decision_note=审批备注、rejection_reason=null",
+    "PASS 最终 D2 arrival_status=经理手改值",
+    "PASS 最终 D3=REJECTED / 5 组 / 原因=约定文本",
+    "PASS 最终 D3 attempt_no=1 1 条 REJECTED",
+    "PASS 最终 D3 的 5 组不同 R/W 配对与保存时一致",
+    "PASS 辅助 D4 最终 REJECTED（非接续数据）",
+    "PASS D2 历史包含 CREATED",
+    "PASS D2 历史包含 UPDATED",
+    "PASS D2 历史包含 ASSIGNMENTS_UPDATED",
+    "PASS D2 历史包含 SUBMITTED",
+    "PASS D2 历史包含 REJECTED",
+    "PASS D2 历史包含 APPROVED",
+    "PASS D2 历史包含 SITE_STATUS_UPDATED",
+    "PASS D2 历史含 2 次 SUBMITTED（旧历史仍在）",
+    "PASS D2 历史含 1 次 REJECTED 和 1 次 APPROVED",
+    "PASS D2 最后一条历史为 SITE_STATUS_UPDATED",
+    "PASS 最终 GET delivery-resources / delivery-workers include_inactive=1 -> 200",
+    "PASS 最终前缀资源 5 条 / 配送员 5 条",
+    "PASS 最终 5 资源 + 5 配送员均 is_active=true",
+    "PASS 资源 R1 备注编辑已持久化",
+    "PASS 配送员 W1 备注编辑已持久化",
+    "PASS 最终列表按前缀筛选可见 D1/D2/D3",
+    "PASS 最终列表状态文案含 草稿/已同意/已驳回"
+  ],
+  "needs": {
+    "D1": {
+      "applicant_name": "IT-198 D1 Applicant",
+      "application_status": "DRAFT",
+      "applications": [],
+      "arrival_status": "IT-198-D1-ARRIVING",
+      "assignments": [],
+      "attempt_no": 0,
+      "completed_at": null,
+      "confirmation_status": "IT-198-D1-UNCONFIRMED",
+      "confirmed_by": "IT-198-D1-Confirmer",
+      "contact_name": "IT-198 D1 Contact",
+      "contact_phone": "IT-198-0001",
+      "created_at": "2026-12-28T09:17:20.698262+00:00",
+      "created_by": "demo_shipyard_outbound",
+      "decided_at": null,
+      "decided_by": null,
+      "decision_note": null,
+      "delivery_address": "IT-198 test dock D1",
+      "demand_window_text": "IT-198 D1 09:00-11:00",
+      "department": "IT-198-D1-DEPT-INIT",
+      "id": "118cdfac-d562-4267-9a90-33069c6fb280",
+      "pallet_name": "IT-198 D1 pallet",
+      "pallet_no": "IT-198-1715-D1-PALLET",
+      "rejection_reason": null,
+      "section_no": "IT-198-SEC-1",
+      "ship_no": "IT-198-1715-D1-SHIP",
+      "submitted_at": null,
+      "submitted_by": null,
+      "updated_at": "2026-12-28T09:17:20.698262+00:00",
+      "updated_by": "demo_shipyard_outbound",
+      "version": 1,
+      "warehouse_id": 1,
+      "work_order_status": "IT-198-D1-WO-OPEN"
+    },
+    "D2": {
+      "applicant_name": "IT-198 D2 Applicant",
+      "application_status": "APPROVED",
+      "applications": [
+        {
+          "assignments": [
+            {
+              "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+              "resource_name": "IT-198-1715-R1",
+              "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+              "worker_name": "IT-198-1715-W1"
+            },
+            {
+              "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+              "resource_name": "IT-198-1715-R2",
+              "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+              "worker_name": "IT-198-1715-W2"
+            },
+            {
+              "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+              "resource_name": "IT-198-1715-R3",
+              "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+              "worker_name": "IT-198-1715-W3"
+            },
+            {
+              "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+              "resource_name": "IT-198-1715-R4",
+              "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+              "worker_name": "IT-198-1715-W4"
+            },
+            {
+              "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+              "resource_name": "IT-198-1715-R5",
+              "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+              "worker_name": "IT-198-1715-W5"
+            }
+          ],
+          "attempt_no": 1,
+          "decided_at": "2026-12-28T09:17:24.417695+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decision_note": null,
+          "id": "42765fdd-4cfc-48f9-af3d-6d4e4c4fa6b7",
+          "rejection_reason": "IT-198-1715 D2 needs rework",
+          "status": "REJECTED",
+          "submitted_at": "2026-12-28T09:17:23.549190+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        },
+        {
+          "assignments": [
+            {
+              "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+              "resource_name": "IT-198-1715-R2",
+              "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+              "worker_name": "IT-198-1715-W2"
+            },
+            {
+              "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+              "resource_name": "IT-198-1715-R3",
+              "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+              "worker_name": "IT-198-1715-W3"
+            },
+            {
+              "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+              "resource_name": "IT-198-1715-R4",
+              "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+              "worker_name": "IT-198-1715-W4"
+            },
+            {
+              "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+              "resource_name": "IT-198-1715-R5",
+              "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+              "worker_name": "IT-198-1715-W5"
+            },
+            {
+              "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+              "resource_name": "IT-198-1715-R1",
+              "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+              "worker_name": "IT-198-1715-W1"
+            }
+          ],
+          "attempt_no": 2,
+          "decided_at": "2026-12-28T09:17:26.349780+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decision_note": "IT-198-1715 D2 approved after rework",
+          "id": "415a4ac7-dc1b-4845-9c9c-b978b82d01e1",
+          "rejection_reason": null,
+          "status": "APPROVED",
+          "submitted_at": "2026-12-28T09:17:25.632136+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      ],
+      "arrival_status": "IT-198-D2-ONSITE-ARRIVED",
+      "assignments": [
+        {
+          "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+          "resource_name": "IT-198-1715-R2",
+          "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+          "worker_name": "IT-198-1715-W2"
+        },
+        {
+          "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+          "resource_name": "IT-198-1715-R3",
+          "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+          "worker_name": "IT-198-1715-W3"
+        },
+        {
+          "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+          "resource_name": "IT-198-1715-R4",
+          "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+          "worker_name": "IT-198-1715-W4"
+        },
+        {
+          "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+          "resource_name": "IT-198-1715-R5",
+          "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+          "worker_name": "IT-198-1715-W5"
+        },
+        {
+          "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+          "resource_name": "IT-198-1715-R1",
+          "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+          "worker_name": "IT-198-1715-W1"
+        }
+      ],
+      "attempt_no": 2,
+      "completed_at": null,
+      "confirmation_status": "IT-198-D2-UNCONFIRMED",
+      "confirmed_by": "IT-198-D2-Confirmer",
+      "contact_name": "IT-198 D2 Contact",
+      "contact_phone": "IT-198-0002",
+      "created_at": "2026-12-28T09:17:21.063210+00:00",
+      "created_by": "demo_shipyard_outbound",
+      "decided_at": "2026-12-28T09:17:26.349780+00:00",
+      "decided_by": "demo_shipyard_manager",
+      "decision_note": "IT-198-1715 D2 approved after rework",
+      "delivery_address": "IT-198 test dock D2",
+      "demand_window_text": "IT-198 D2 09:00-11:00",
+      "department": "IT-198-D2-DEPT-FIXED",
+      "id": "bcfd9e88-7cc7-446b-9951-b6910dcc19b8",
+      "pallet_name": "IT-198 D2 pallet",
+      "pallet_no": "IT-198-1715-D2-PALLET",
+      "rejection_reason": null,
+      "section_no": "IT-198-SEC-2",
+      "ship_no": "IT-198-1715-D2-SHIP",
+      "submitted_at": "2026-12-28T09:17:25.632136+00:00",
+      "submitted_by": "demo_shipyard_outbound",
+      "updated_at": "2026-12-28T09:17:26.497990+00:00",
+      "updated_by": "demo_shipyard_manager",
+      "version": 11,
+      "warehouse_id": 1,
+      "work_order_status": "IT-198-D2-WO-OPEN"
+    },
+    "D3": {
+      "applicant_name": "IT-198 D3 Applicant",
+      "application_status": "REJECTED",
+      "applications": [
+        {
+          "assignments": [
+            {
+              "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+              "resource_name": "IT-198-1715-R1",
+              "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+              "worker_name": "IT-198-1715-W2"
+            },
+            {
+              "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+              "resource_name": "IT-198-1715-R2",
+              "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+              "worker_name": "IT-198-1715-W3"
+            },
+            {
+              "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+              "resource_name": "IT-198-1715-R3",
+              "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+              "worker_name": "IT-198-1715-W4"
+            },
+            {
+              "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+              "resource_name": "IT-198-1715-R4",
+              "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+              "worker_name": "IT-198-1715-W5"
+            },
+            {
+              "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+              "resource_name": "IT-198-1715-R5",
+              "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+              "worker_name": "IT-198-1715-W1"
+            }
+          ],
+          "attempt_no": 1,
+          "decided_at": "2026-12-28T09:17:28.064317+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decision_note": null,
+          "id": "b4188eca-edf1-4d91-bbfc-56ba54b32a12",
+          "rejection_reason": "IT-198-1715 for M199 resubmit",
+          "status": "REJECTED",
+          "submitted_at": "2026-12-28T09:17:27.318614+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      ],
+      "arrival_status": "IT-198-D3-ARRIVING",
+      "assignments": [
+        {
+          "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+          "resource_name": "IT-198-1715-R1",
+          "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+          "worker_name": "IT-198-1715-W2"
+        },
+        {
+          "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+          "resource_name": "IT-198-1715-R2",
+          "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+          "worker_name": "IT-198-1715-W3"
+        },
+        {
+          "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+          "resource_name": "IT-198-1715-R3",
+          "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+          "worker_name": "IT-198-1715-W4"
+        },
+        {
+          "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+          "resource_name": "IT-198-1715-R4",
+          "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+          "worker_name": "IT-198-1715-W5"
+        },
+        {
+          "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+          "resource_name": "IT-198-1715-R5",
+          "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+          "worker_name": "IT-198-1715-W1"
+        }
+      ],
+      "attempt_no": 1,
+      "completed_at": null,
+      "confirmation_status": "IT-198-D3-UNCONFIRMED",
+      "confirmed_by": "IT-198-D3-Confirmer",
+      "contact_name": "IT-198 D3 Contact",
+      "contact_phone": "IT-198-0003",
+      "created_at": "2026-12-28T09:17:22.146082+00:00",
+      "created_by": "demo_shipyard_outbound",
+      "decided_at": "2026-12-28T09:17:28.064317+00:00",
+      "decided_by": "demo_shipyard_manager",
+      "decision_note": null,
+      "delivery_address": "IT-198 test dock D3",
+      "demand_window_text": "IT-198 D3 09:00-11:00",
+      "department": "IT-198-D3-DEPT-INIT",
+      "id": "11a22601-a90f-448f-aea4-622ff8e1fb76",
+      "pallet_name": "IT-198 D3 pallet",
+      "pallet_no": "IT-198-1715-D3-PALLET",
+      "rejection_reason": "IT-198-1715 for M199 resubmit",
+      "section_no": "IT-198-SEC-3",
+      "ship_no": "IT-198-1715-D3-SHIP",
+      "submitted_at": "2026-12-28T09:17:27.318614+00:00",
+      "submitted_by": "demo_shipyard_outbound",
+      "updated_at": "2026-12-28T09:17:28.065043+00:00",
+      "updated_by": "demo_shipyard_manager",
+      "version": 4,
+      "warehouse_id": 1,
+      "work_order_status": "IT-198-D3-WO-OPEN"
+    },
+    "D4": {
+      "applicant_name": "IT-198 D4 Applicant",
+      "application_status": "REJECTED",
+      "applications": [
+        {
+          "assignments": [
+            {
+              "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+              "resource_name": "IT-198-1715-R3",
+              "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+              "worker_name": "IT-198-1715-W5"
+            }
+          ],
+          "attempt_no": 1,
+          "decided_at": "2026-12-28T09:17:30.249862+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decision_note": null,
+          "id": "84a6c704-9ea8-41de-a578-de3ff45cc809",
+          "rejection_reason": "IT-198-1715 D4 permission probe done (aux, not for M199)",
+          "status": "REJECTED",
+          "submitted_at": "2026-12-28T09:17:28.782100+00:00",
+          "submitted_by": "demo_shipyard_outbound"
+        }
+      ],
+      "arrival_status": "IT-198-D4-ARRIVING",
+      "assignments": [
+        {
+          "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+          "resource_name": "IT-198-1715-R3",
+          "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+          "worker_name": "IT-198-1715-W5"
+        }
+      ],
+      "attempt_no": 1,
+      "completed_at": null,
+      "confirmation_status": "IT-198-D4-UNCONFIRMED",
+      "confirmed_by": "IT-198-D4-Confirmer",
+      "contact_name": "IT-198 D4 Contact",
+      "contact_phone": "IT-198-0004",
+      "created_at": "2026-12-28T09:17:22.697606+00:00",
+      "created_by": "demo_shipyard_outbound",
+      "decided_at": "2026-12-28T09:17:30.249862+00:00",
+      "decided_by": "demo_shipyard_manager",
+      "decision_note": null,
+      "delivery_address": "IT-198 test dock D4",
+      "demand_window_text": "IT-198 D4 09:00-11:00",
+      "department": "IT-198-D4-DEPT-INIT",
+      "id": "3abae965-663c-419d-a6b5-076d0f1d5901",
+      "pallet_name": "IT-198 D4 pallet",
+      "pallet_no": "IT-198-1715-D4-PALLET",
+      "rejection_reason": "IT-198-1715 D4 permission probe done (aux, not for M199)",
+      "section_no": "IT-198-SEC-4",
+      "ship_no": "IT-198-1715-D4-SHIP",
+      "submitted_at": "2026-12-28T09:17:28.782100+00:00",
+      "submitted_by": "demo_shipyard_outbound",
+      "updated_at": "2026-12-28T09:17:30.250566+00:00",
+      "updated_by": "demo_shipyard_manager",
+      "version": 4,
+      "warehouse_id": 1,
+      "work_order_status": "IT-198-D4-WO-OPEN"
+    }
+  },
+  "histories": {
+    "D1": {
+      "items": [
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:20.701779+00:00",
+          "changes": {
+            "applicant_name": {
+              "from": null,
+              "to": "IT-198 D1 Applicant"
+            },
+            "arrival_status": {
+              "from": null,
+              "to": "IT-198-D1-ARRIVING"
+            },
+            "completed_at": {
+              "from": null,
+              "to": null
+            },
+            "confirmation_status": {
+              "from": null,
+              "to": "IT-198-D1-UNCONFIRMED"
+            },
+            "confirmed_by": {
+              "from": null,
+              "to": "IT-198-D1-Confirmer"
+            },
+            "contact_name": {
+              "from": null,
+              "to": "IT-198 D1 Contact"
+            },
+            "contact_phone": {
+              "from": null,
+              "to": "IT-198-0001"
+            },
+            "delivery_address": {
+              "from": null,
+              "to": "IT-198 test dock D1"
+            },
+            "demand_window_text": {
+              "from": null,
+              "to": "IT-198 D1 09:00-11:00"
+            },
+            "department": {
+              "from": null,
+              "to": "IT-198-D1-DEPT-INIT"
+            },
+            "pallet_name": {
+              "from": null,
+              "to": "IT-198 D1 pallet"
+            },
+            "pallet_no": {
+              "from": null,
+              "to": "IT-198-1715-D1-PALLET"
+            },
+            "section_no": {
+              "from": null,
+              "to": "IT-198-SEC-1"
+            },
+            "ship_no": {
+              "from": null,
+              "to": "IT-198-1715-D1-SHIP"
+            },
+            "work_order_status": {
+              "from": null,
+              "to": "IT-198-D1-WO-OPEN"
+            }
+          },
+          "from_status": null,
+          "id": 1,
+          "to_status": "DRAFT",
+          "type": "CREATED"
+        }
+      ],
+      "total": 1
+    },
+    "D2": {
+      "items": [
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:21.064649+00:00",
+          "changes": {
+            "applicant_name": {
+              "from": null,
+              "to": "IT-198 D2 Applicant"
+            },
+            "arrival_status": {
+              "from": null,
+              "to": "IT-198-D2-ARRIVING"
+            },
+            "completed_at": {
+              "from": null,
+              "to": null
+            },
+            "confirmation_status": {
+              "from": null,
+              "to": "IT-198-D2-UNCONFIRMED"
+            },
+            "confirmed_by": {
+              "from": null,
+              "to": "IT-198-D2-Confirmer"
+            },
+            "contact_name": {
+              "from": null,
+              "to": "IT-198 D2 Contact"
+            },
+            "contact_phone": {
+              "from": null,
+              "to": "IT-198-0002"
+            },
+            "delivery_address": {
+              "from": null,
+              "to": "IT-198 test dock D2"
+            },
+            "demand_window_text": {
+              "from": null,
+              "to": "IT-198 D2 09:00-11:00"
+            },
+            "department": {
+              "from": null,
+              "to": "IT-198-D2-DEPT-INIT"
+            },
+            "pallet_name": {
+              "from": null,
+              "to": "IT-198 D2 pallet"
+            },
+            "pallet_no": {
+              "from": null,
+              "to": "IT-198-1715-D2-PALLET"
+            },
+            "section_no": {
+              "from": null,
+              "to": "IT-198-SEC-2"
+            },
+            "ship_no": {
+              "from": null,
+              "to": "IT-198-1715-D2-SHIP"
+            },
+            "work_order_status": {
+              "from": null,
+              "to": "IT-198-D2-WO-OPEN"
+            }
+          },
+          "from_status": null,
+          "id": 2,
+          "to_status": "DRAFT",
+          "type": "CREATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:21.456980+00:00",
+          "changes": {
+            "from": [],
+            "to": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ]
+          },
+          "from_status": "DRAFT",
+          "id": 3,
+          "to_status": "DRAFT",
+          "type": "ASSIGNMENTS_UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:21.704749+00:00",
+          "changes": {
+            "from": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ],
+            "to": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              },
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              }
+            ]
+          },
+          "from_status": "DRAFT",
+          "id": 4,
+          "to_status": "DRAFT",
+          "type": "ASSIGNMENTS_UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:21.867926+00:00",
+          "changes": {
+            "from": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              },
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              }
+            ],
+            "to": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ]
+          },
+          "from_status": "DRAFT",
+          "id": 5,
+          "to_status": "DRAFT",
+          "type": "ASSIGNMENTS_UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:23.557811+00:00",
+          "changes": {
+            "assignments": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ],
+            "attempt_no": 1,
+            "submitted_at": "2026-12-28T09:17:23.549190+00:00",
+            "submitted_by": "demo_shipyard_outbound"
+          },
+          "from_status": "DRAFT",
+          "id": 10,
+          "to_status": "PENDING",
+          "type": "SUBMITTED"
+        },
+        {
+          "actor_id": 3,
+          "actor_name": "demo_shipyard_manager",
+          "at": "2026-12-28T09:17:24.419810+00:00",
+          "changes": {
+            "attempt_no": 1,
+            "decided_at": "2026-12-28T09:17:24.417695+00:00",
+            "decided_by": "demo_shipyard_manager",
+            "reason": "IT-198-1715 D2 needs rework"
+          },
+          "from_status": "PENDING",
+          "id": 11,
+          "to_status": "REJECTED",
+          "type": "REJECTED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:25.249370+00:00",
+          "changes": {
+            "applicant_name": {
+              "from": "IT-198 D2 Applicant",
+              "to": "IT-198 D2 Applicant"
+            },
+            "arrival_status": {
+              "from": "IT-198-D2-ARRIVING",
+              "to": "IT-198-D2-ARRIVING"
+            },
+            "completed_at": {
+              "from": null,
+              "to": null
+            },
+            "confirmation_status": {
+              "from": "IT-198-D2-UNCONFIRMED",
+              "to": "IT-198-D2-UNCONFIRMED"
+            },
+            "confirmed_by": {
+              "from": "IT-198-D2-Confirmer",
+              "to": "IT-198-D2-Confirmer"
+            },
+            "contact_name": {
+              "from": "IT-198 D2 Contact",
+              "to": "IT-198 D2 Contact"
+            },
+            "contact_phone": {
+              "from": "IT-198-0002",
+              "to": "IT-198-0002"
+            },
+            "delivery_address": {
+              "from": "IT-198 test dock D2",
+              "to": "IT-198 test dock D2"
+            },
+            "demand_window_text": {
+              "from": "IT-198 D2 09:00-11:00",
+              "to": "IT-198 D2 09:00-11:00"
+            },
+            "department": {
+              "from": "IT-198-D2-DEPT-INIT",
+              "to": "IT-198-D2-DEPT-FIXED"
+            },
+            "pallet_name": {
+              "from": "IT-198 D2 pallet",
+              "to": "IT-198 D2 pallet"
+            },
+            "pallet_no": {
+              "from": "IT-198-1715-D2-PALLET",
+              "to": "IT-198-1715-D2-PALLET"
+            },
+            "section_no": {
+              "from": "IT-198-SEC-2",
+              "to": "IT-198-SEC-2"
+            },
+            "ship_no": {
+              "from": "IT-198-1715-D2-SHIP",
+              "to": "IT-198-1715-D2-SHIP"
+            },
+            "work_order_status": {
+              "from": "IT-198-D2-WO-OPEN",
+              "to": "IT-198-D2-WO-OPEN"
+            }
+          },
+          "from_status": "REJECTED",
+          "id": 12,
+          "to_status": "REJECTED",
+          "type": "UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:25.471259+00:00",
+          "changes": {
+            "from": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ],
+            "to": [
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              },
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              }
+            ]
+          },
+          "from_status": "REJECTED",
+          "id": 13,
+          "to_status": "REJECTED",
+          "type": "ASSIGNMENTS_UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:25.637685+00:00",
+          "changes": {
+            "assignments": [
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              },
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              }
+            ],
+            "attempt_no": 2,
+            "submitted_at": "2026-12-28T09:17:25.632136+00:00",
+            "submitted_by": "demo_shipyard_outbound"
+          },
+          "from_status": "REJECTED",
+          "id": 14,
+          "to_status": "PENDING",
+          "type": "SUBMITTED"
+        },
+        {
+          "actor_id": 3,
+          "actor_name": "demo_shipyard_manager",
+          "at": "2026-12-28T09:17:26.351287+00:00",
+          "changes": {
+            "attempt_no": 2,
+            "decided_at": "2026-12-28T09:17:26.349780+00:00",
+            "decided_by": "demo_shipyard_manager",
+            "note": "IT-198-1715 D2 approved after rework"
+          },
+          "from_status": "PENDING",
+          "id": 15,
+          "to_status": "APPROVED",
+          "type": "APPROVED"
+        },
+        {
+          "actor_id": 3,
+          "actor_name": "demo_shipyard_manager",
+          "at": "2026-12-28T09:17:26.498577+00:00",
+          "changes": {
+            "arrival_status": {
+              "from": "IT-198-D2-ARRIVING",
+              "to": "IT-198-D2-ONSITE-ARRIVED"
+            },
+            "completed_at": {
+              "from": null,
+              "to": null
+            },
+            "confirmation_status": {
+              "from": "IT-198-D2-UNCONFIRMED",
+              "to": "IT-198-D2-UNCONFIRMED"
+            },
+            "confirmed_by": {
+              "from": "IT-198-D2-Confirmer",
+              "to": "IT-198-D2-Confirmer"
+            },
+            "work_order_status": {
+              "from": "IT-198-D2-WO-OPEN",
+              "to": "IT-198-D2-WO-OPEN"
+            }
+          },
+          "from_status": "APPROVED",
+          "id": 16,
+          "to_status": "APPROVED",
+          "type": "SITE_STATUS_UPDATED"
+        }
+      ],
+      "total": 11
+    },
+    "D3": {
+      "items": [
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:22.146923+00:00",
+          "changes": {
+            "applicant_name": {
+              "from": null,
+              "to": "IT-198 D3 Applicant"
+            },
+            "arrival_status": {
+              "from": null,
+              "to": "IT-198-D3-ARRIVING"
+            },
+            "completed_at": {
+              "from": null,
+              "to": null
+            },
+            "confirmation_status": {
+              "from": null,
+              "to": "IT-198-D3-UNCONFIRMED"
+            },
+            "confirmed_by": {
+              "from": null,
+              "to": "IT-198-D3-Confirmer"
+            },
+            "contact_name": {
+              "from": null,
+              "to": "IT-198 D3 Contact"
+            },
+            "contact_phone": {
+              "from": null,
+              "to": "IT-198-0003"
+            },
+            "delivery_address": {
+              "from": null,
+              "to": "IT-198 test dock D3"
+            },
+            "demand_window_text": {
+              "from": null,
+              "to": "IT-198 D3 09:00-11:00"
+            },
+            "department": {
+              "from": null,
+              "to": "IT-198-D3-DEPT-INIT"
+            },
+            "pallet_name": {
+              "from": null,
+              "to": "IT-198 D3 pallet"
+            },
+            "pallet_no": {
+              "from": null,
+              "to": "IT-198-1715-D3-PALLET"
+            },
+            "section_no": {
+              "from": null,
+              "to": "IT-198-SEC-3"
+            },
+            "ship_no": {
+              "from": null,
+              "to": "IT-198-1715-D3-SHIP"
+            },
+            "work_order_status": {
+              "from": null,
+              "to": "IT-198-D3-WO-OPEN"
+            }
+          },
+          "from_status": null,
+          "id": 6,
+          "to_status": "DRAFT",
+          "type": "CREATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:22.473163+00:00",
+          "changes": {
+            "from": [],
+            "to": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              }
+            ]
+          },
+          "from_status": "DRAFT",
+          "id": 7,
+          "to_status": "DRAFT",
+          "type": "ASSIGNMENTS_UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:27.323430+00:00",
+          "changes": {
+            "assignments": [
+              {
+                "resource_id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+                "resource_name": "IT-198-1715-R1",
+                "worker_id": "49195d13-8c9f-407c-b643-87b15e279d14",
+                "worker_name": "IT-198-1715-W2"
+              },
+              {
+                "resource_id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+                "resource_name": "IT-198-1715-R2",
+                "worker_id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+                "worker_name": "IT-198-1715-W3"
+              },
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+                "worker_name": "IT-198-1715-W4"
+              },
+              {
+                "resource_id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+                "resource_name": "IT-198-1715-R4",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              },
+              {
+                "resource_id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+                "resource_name": "IT-198-1715-R5",
+                "worker_id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+                "worker_name": "IT-198-1715-W1"
+              }
+            ],
+            "attempt_no": 1,
+            "submitted_at": "2026-12-28T09:17:27.318614+00:00",
+            "submitted_by": "demo_shipyard_outbound"
+          },
+          "from_status": "DRAFT",
+          "id": 17,
+          "to_status": "PENDING",
+          "type": "SUBMITTED"
+        },
+        {
+          "actor_id": 3,
+          "actor_name": "demo_shipyard_manager",
+          "at": "2026-12-28T09:17:28.065693+00:00",
+          "changes": {
+            "attempt_no": 1,
+            "decided_at": "2026-12-28T09:17:28.064317+00:00",
+            "decided_by": "demo_shipyard_manager",
+            "reason": "IT-198-1715 for M199 resubmit"
+          },
+          "from_status": "PENDING",
+          "id": 18,
+          "to_status": "REJECTED",
+          "type": "REJECTED"
+        }
+      ],
+      "total": 4
+    },
+    "D4": {
+      "items": [
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:22.698363+00:00",
+          "changes": {
+            "applicant_name": {
+              "from": null,
+              "to": "IT-198 D4 Applicant"
+            },
+            "arrival_status": {
+              "from": null,
+              "to": "IT-198-D4-ARRIVING"
+            },
+            "completed_at": {
+              "from": null,
+              "to": null
+            },
+            "confirmation_status": {
+              "from": null,
+              "to": "IT-198-D4-UNCONFIRMED"
+            },
+            "confirmed_by": {
+              "from": null,
+              "to": "IT-198-D4-Confirmer"
+            },
+            "contact_name": {
+              "from": null,
+              "to": "IT-198 D4 Contact"
+            },
+            "contact_phone": {
+              "from": null,
+              "to": "IT-198-0004"
+            },
+            "delivery_address": {
+              "from": null,
+              "to": "IT-198 test dock D4"
+            },
+            "demand_window_text": {
+              "from": null,
+              "to": "IT-198 D4 09:00-11:00"
+            },
+            "department": {
+              "from": null,
+              "to": "IT-198-D4-DEPT-INIT"
+            },
+            "pallet_name": {
+              "from": null,
+              "to": "IT-198 D4 pallet"
+            },
+            "pallet_no": {
+              "from": null,
+              "to": "IT-198-1715-D4-PALLET"
+            },
+            "section_no": {
+              "from": null,
+              "to": "IT-198-SEC-4"
+            },
+            "ship_no": {
+              "from": null,
+              "to": "IT-198-1715-D4-SHIP"
+            },
+            "work_order_status": {
+              "from": null,
+              "to": "IT-198-D4-WO-OPEN"
+            }
+          },
+          "from_status": null,
+          "id": 8,
+          "to_status": "DRAFT",
+          "type": "CREATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:22.833613+00:00",
+          "changes": {
+            "from": [],
+            "to": [
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ]
+          },
+          "from_status": "DRAFT",
+          "id": 9,
+          "to_status": "DRAFT",
+          "type": "ASSIGNMENTS_UPDATED"
+        },
+        {
+          "actor_id": 5,
+          "actor_name": "demo_shipyard_outbound",
+          "at": "2026-12-28T09:17:28.784284+00:00",
+          "changes": {
+            "assignments": [
+              {
+                "resource_id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+                "resource_name": "IT-198-1715-R3",
+                "worker_id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+                "worker_name": "IT-198-1715-W5"
+              }
+            ],
+            "attempt_no": 1,
+            "submitted_at": "2026-12-28T09:17:28.782100+00:00",
+            "submitted_by": "demo_shipyard_outbound"
+          },
+          "from_status": "DRAFT",
+          "id": 19,
+          "to_status": "PENDING",
+          "type": "SUBMITTED"
+        },
+        {
+          "actor_id": 3,
+          "actor_name": "demo_shipyard_manager",
+          "at": "2026-12-28T09:17:30.251312+00:00",
+          "changes": {
+            "attempt_no": 1,
+            "decided_at": "2026-12-28T09:17:30.249862+00:00",
+            "decided_by": "demo_shipyard_manager",
+            "reason": "IT-198-1715 D4 permission probe done (aux, not for M199)"
+          },
+          "from_status": "PENDING",
+          "id": 20,
+          "to_status": "REJECTED",
+          "type": "REJECTED"
+        }
+      ],
+      "total": 4
+    }
+  },
+  "resources": [
+    {
+      "created_at": "2026-12-28T09:15:52.504468+00:00",
+      "id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+      "is_active": true,
+      "name": "IT-198-1715-R1",
+      "remark": "IT-198 R1 remark edited",
+      "updated_at": "2026-12-28T09:16:41.603438+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:40.867098+00:00",
+      "id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+      "is_active": true,
+      "name": "IT-198-1715-R2",
+      "remark": "IT-198 R2 initial remark",
+      "updated_at": "2026-12-28T09:16:40.867098+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:41.033945+00:00",
+      "id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+      "is_active": true,
+      "name": "IT-198-1715-R3",
+      "remark": "IT-198 R3 initial remark",
+      "updated_at": "2026-12-28T09:16:41.033945+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:41.182913+00:00",
+      "id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+      "is_active": true,
+      "name": "IT-198-1715-R4",
+      "remark": "IT-198 R4 initial remark",
+      "updated_at": "2026-12-28T09:16:41.182913+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:41.333881+00:00",
+      "id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+      "is_active": true,
+      "name": "IT-198-1715-R5",
+      "remark": "IT-198 R5 initial remark",
+      "updated_at": "2026-12-28T09:16:41.938876+00:00",
+      "warehouse_id": 1
+    }
+  ],
+  "workers": [
+    {
+      "created_at": "2026-12-28T09:16:43.101603+00:00",
+      "id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+      "is_active": true,
+      "name": "IT-198-1715-W1",
+      "remark": "IT-198 W1 remark edited",
+      "updated_at": "2026-12-28T09:16:43.932479+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:43.248760+00:00",
+      "id": "49195d13-8c9f-407c-b643-87b15e279d14",
+      "is_active": true,
+      "name": "IT-198-1715-W2",
+      "remark": "IT-198 W2 initial remark",
+      "updated_at": "2026-12-28T09:16:43.248760+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:43.398660+00:00",
+      "id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+      "is_active": true,
+      "name": "IT-198-1715-W3",
+      "remark": "IT-198 W3 initial remark",
+      "updated_at": "2026-12-28T09:16:43.398660+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:43.548072+00:00",
+      "id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+      "is_active": true,
+      "name": "IT-198-1715-W4",
+      "remark": "IT-198 W4 initial remark",
+      "updated_at": "2026-12-28T09:16:43.548072+00:00",
+      "warehouse_id": 1
+    },
+    {
+      "created_at": "2026-12-28T09:16:43.700574+00:00",
+      "id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+      "is_active": true,
+      "name": "IT-198-1715-W5",
+      "remark": "IT-198 W5 initial remark",
+      "updated_at": "2026-12-28T09:16:44.198964+00:00",
+      "warehouse_id": 1
+    }
+  ]
+}

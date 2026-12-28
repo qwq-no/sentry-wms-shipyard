@@ -1,0 +1,128 @@
+{
+  "batch": "F198",
+  "warehouse_id": 1,
+  "warehouse_name": "Apartment Test Lab",
+  "prefix": "IT-198-1715",
+  "accounts_no_passwords": {
+    "writer": {
+      "username": "demo_shipyard_outbound",
+      "role": "OUTBOUND"
+    },
+    "manager": {
+      "username": "demo_shipyard_manager",
+      "role": "SHIPYARD_MANAGER"
+    },
+    "admin_probe": {
+      "username": "demo_shipyard_admin",
+      "role": "ADMIN"
+    }
+  },
+  "needs": {
+    "D1": {
+      "id": "118cdfac-d562-4267-9a90-33069c6fb280",
+      "ship_no": "IT-198-1715-D1-SHIP",
+      "pallet_no": "IT-198-1715-D1-PALLET",
+      "role": "DRAFT / 0 assignments / attempt_no=0",
+      "for_m199": true
+    },
+    "D2": {
+      "id": "bcfd9e88-7cc7-446b-9951-b6910dcc19b8",
+      "ship_no": "IT-198-1715-D2-SHIP",
+      "pallet_no": "IT-198-1715-D2-PALLET",
+      "role": "APPROVED / 5 assignments (rotated) / attempt_no=2",
+      "for_m199": true
+    },
+    "D3": {
+      "id": "11a22601-a90f-448f-aea4-622ff8e1fb76",
+      "ship_no": "IT-198-1715-D3-SHIP",
+      "pallet_no": "IT-198-1715-D3-PALLET",
+      "role": "REJECTED / 5 assignments / rejection reason as requested",
+      "rejection_reason": "IT-198-1715 for M199 resubmit",
+      "for_m199": true
+    },
+    "D4": {
+      "id": "3abae965-663c-419d-a6b5-076d0f1d5901",
+      "ship_no": "IT-198-1715-D4-SHIP",
+      "role": "aux permission probe only, NOT for M199 (left REJECTED)",
+      "for_m199": false
+    }
+  },
+  "resources": [
+    {
+      "id": "8d4a2e7b-55bb-42d3-b183-bf98051d2bc5",
+      "name": "IT-198-1715-R1",
+      "remark": "IT-198 R1 remark edited",
+      "is_active": true
+    },
+    {
+      "id": "72e7ff73-253f-499e-b1fd-88fc0b8c760a",
+      "name": "IT-198-1715-R2",
+      "remark": "IT-198 R2 initial remark",
+      "is_active": true
+    },
+    {
+      "id": "3d4a7281-7413-43e9-b439-505b49b1fead",
+      "name": "IT-198-1715-R3",
+      "remark": "IT-198 R3 initial remark",
+      "is_active": true
+    },
+    {
+      "id": "e53a00a5-e704-4eb5-b8a2-c84043a4ddee",
+      "name": "IT-198-1715-R4",
+      "remark": "IT-198 R4 initial remark",
+      "is_active": true
+    },
+    {
+      "id": "03e2a43f-f180-4ce2-a22f-a257086b285e",
+      "name": "IT-198-1715-R5",
+      "remark": "IT-198 R5 initial remark",
+      "is_active": true
+    }
+  ],
+  "workers": [
+    {
+      "id": "f72fa7d9-a37c-49c2-9310-508a0c6d361d",
+      "name": "IT-198-1715-W1",
+      "remark": "IT-198 W1 remark edited",
+      "is_active": true
+    },
+    {
+      "id": "49195d13-8c9f-407c-b643-87b15e279d14",
+      "name": "IT-198-1715-W2",
+      "remark": "IT-198 W2 initial remark",
+      "is_active": true
+    },
+    {
+      "id": "15e06226-a169-4c7a-a9fc-3a0db067d7d1",
+      "name": "IT-198-1715-W3",
+      "remark": "IT-198 W3 initial remark",
+      "is_active": true
+    },
+    {
+      "id": "38f389d4-cb8f-45df-9bbf-0297b0f454f1",
+      "name": "IT-198-1715-W4",
+      "remark": "IT-198 W4 initial remark",
+      "is_active": true
+    },
+    {
+      "id": "dd6bb24b-9fd2-4c4a-89e8-55c3be4afa02",
+      "name": "IT-198-1715-W5",
+      "remark": "IT-198 W5 initial remark",
+      "is_active": true
+    }
+  ],
+  "d2_effective_assignments": [
+    "IT-198-1715-R2 x IT-198-1715-W2",
+    "IT-198-1715-R3 x IT-198-1715-W3",
+    "IT-198-1715-R4 x IT-198-1715-W4",
+    "IT-198-1715-R5 x IT-198-1715-W5",
+    "IT-198-1715-R1 x IT-198-1715-W1"
+  ],
+  "d3_assignments": [
+    "IT-198-1715-R1 x IT-198-1715-W2",
+    "IT-198-1715-R2 x IT-198-1715-W3",
+    "IT-198-1715-R3 x IT-198-1715-W4",
+    "IT-198-1715-R4 x IT-198-1715-W5",
+    "IT-198-1715-R5 x IT-198-1715-W1"
+  ]
+}

@@ -1,0 +1,10 @@
+GET http://127.0.0.1:8090/ -> 200
+index html script: assets/index-ZWWc4z-z.js
+index html css: assets/index-CyVLbe9L.css
+GET /assets/index-ZWWc4z-z.js -> 200 bytes=931862 sha256=69C78A494162D953E629A6432D751A25D058724331973452146BC3EE2A029C98
+GET /assets/index-CyVLbe9L.css -> 200 bytes=76224
+js contains /shipyard-prewarehouse/daily-needs: True
+js contains daily-needs-tab: True
+GET http://127.0.0.1:5000/api/health -> 200 {"service":"sentry-wms","status":"ok"}
+
+served at: 2026-12-28 17:18:10 +08:00

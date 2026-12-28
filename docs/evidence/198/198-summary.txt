@@ -1,0 +1,26 @@
+F198 管理端日需真实 API 联调（真实浏览器 + 真实 B194 API，无 mock）
+完成时间：2026-12-28T09:17:30.718Z
+前缀：IT-198-1715；warehouse_id=1（Apartment Test Lab）
+检查断言：169 PASS / 0 FAIL（完整逐条见 198-flow-verification.txt）
+API 响应记录：260 条；状态分布 {"200":233,"201":14,"401":13}
+写请求（POST/PATCH/PUT）记录 49 条，见 198-api-mutations.txt
+账号（不写口令）：写账号 demo_shipyard_outbound / OUTBOUND；经理 demo_shipyard_manager / SHIPYARD_MANAGER；ADMIN demo_shipyard_admin / ADMIN
+
+D1 118cdfac-d562-4267-9a90-33069c6fb280 -> DRAFT，assignments=0，attempt_no=0
+D2 bcfd9e88-7cc7-446b-9951-b6910dcc19b8 -> APPROVED，assignments=5，attempt_no=2，decision_note="IT-198-1715 D2 approved after rework"
+  D2 生效安排：IT-198-1715-R2 × IT-198-1715-W2 | IT-198-1715-R3 × IT-198-1715-W3 | IT-198-1715-R4 × IT-198-1715-W4 | IT-198-1715-R5 × IT-198-1715-W5 | IT-198-1715-R1 × IT-198-1715-W1
+  D2 旧尝试：REJECTED，reason="IT-198-1715 D2 needs rework"，5 组原顺序快照仍在
+  D2 手改现场后 arrival_status="IT-198-D2-ONSITE-ARRIVED"；申请状态仍 APPROVED，安排未变
+D3 11a22601-a90f-448f-aea4-622ff8e1fb76 -> REJECTED，assignments=5，attempt_no=1，rejection_reason="IT-198-1715 for M199 resubmit"
+D4 3abae965-663c-419d-a6b5-076d0f1d5901 -> REJECTED（辅助权限探针，NOT for M199）
+
+资源 5 条：IT-198-1715-R1、IT-198-1715-R2、IT-198-1715-R3、IT-198-1715-R4、IT-198-1715-R5
+配送员 5 条：IT-198-1715-W1、IT-198-1715-W2、IT-198-1715-W3、IT-198-1715-W4、IT-198-1715-W5
+
+权限探针（真实 API，使用登录后 cookie+CSRF）：
+  OUTBOUND POST approve -> 403 role_forbidden required_roles=["SHIPYARD_MANAGER"]
+  OUTBOUND POST reject -> 403 role_forbidden required_roles=["SHIPYARD_MANAGER"]
+  ADMIN POST approve -> 403 role_forbidden required_roles=["SHIPYARD_MANAGER"]
+  ADMIN POST reject -> 403 role_forbidden required_roles=["SHIPYARD_MANAGER"]
+
+构建/测试：admin npm test 55 files / 492 passed；npm run build exit 0（index-ZWWc4z-z.js 931862B / index-CyVLbe9L.css 76224B）；定向 ESLint exit 0；未改 admin 代码。
