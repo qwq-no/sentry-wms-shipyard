@@ -1,0 +1,11 @@
+No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+[B203] FAILED during seed; transaction rolled back; no demo dataset committed
+[B203] warehouse created id=3 code=DEMO-QD
+[B203] demo accounts appended warehouse scope (5 accounts)
+[B203] synthetic delivery imports=2
+[B203] arrival count sessions closed=2 (1 SHORT expected)
+[B203] delivery resources=3 workers=3
+[B203] daily needs=6 DRAFT=1 PENDING=1 REJECTED=1 APPROVED=3 (2 to link + 1 unlinked)
+[B203] outbound orders=3 (signed DAILY_DELIVERY, loaded DAILY_DELIVERY, PARTIAL PICKUP)
+EXPECTED_FAILURE_AND_ROLLBACK: B203 injected failure after all writes, before commit

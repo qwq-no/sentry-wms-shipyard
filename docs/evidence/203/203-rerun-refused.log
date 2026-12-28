@@ -1,0 +1,5 @@
+No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+[B203] REFUSED/FAILED: DEMO-QD 已存在；拒绝重复造数。如需重来，请由计划会话先清掉整个专用演示仓后再执行。
+[B203] transaction rolled back; no demo dataset committed
+[expected refusal exit code: 3]

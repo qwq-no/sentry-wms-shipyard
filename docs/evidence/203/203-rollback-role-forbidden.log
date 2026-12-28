@@ -1,0 +1,6 @@
+No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+[B203] warehouse created id=3 code=DEMO-QD
+[B203] demo accounts appended warehouse scope (5 accounts)
+[B203] REFUSED/FAILED: import DEMO-QD-delivery-01-synthetic.xlsx failed: HTTP 403: {'error': 'role_forbidden', 'required_roles': ['SHIPYARD_MANAGER']}
+[B203] transaction rolled back; no demo dataset committed

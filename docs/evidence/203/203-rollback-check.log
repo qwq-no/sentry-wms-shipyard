@@ -1,0 +1,37 @@
+No /app/BUILD_VERSION found. Skipping version check. Expected in development, may indicate stale image in production.
+ProxyFix inactive: not trusting proxy headers (TRUST_PROXY not set)
+{
+  "database": "sentry_test",
+  "demo_accounts": [
+    "demo_shipyard_admin",
+    "demo_shipyard_manager",
+    "demo_shipyard_outbound",
+    "demo_shipyard_receiver",
+    "demo_shipyard_viewer"
+  ],
+  "demo_warehouse_exists": false,
+  "mode": "dry-run",
+  "planned": {
+    "arrival_actual_total": "58",
+    "arrival_expected_total": "60",
+    "daily_need_statuses": {
+      "APPROVED": 3,
+      "DRAFT": 1,
+      "PENDING": 1,
+      "REJECTED": 1
+    },
+    "daily_needs": 6,
+    "delivery_imports": 2,
+    "delivery_resources": 3,
+    "delivery_workers": 3,
+    "outbound_orders": 3,
+    "outbound_origins": {
+      "DAILY_DELIVERY": 2,
+      "PICKUP": 1
+    },
+    "pallet_less_pool_objects": 1,
+    "pallet_objects": 6,
+    "short_open": 1
+  },
+  "warehouse_code": "DEMO-QD"
+}

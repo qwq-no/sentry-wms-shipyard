@@ -1,0 +1,2 @@
+Refusing demo seed: FLASK_ENV is production
+[expected refusal exit code: 2]
