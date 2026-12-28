@@ -1,0 +1,82 @@
+M193 小程序首页出库物流待办数 — 交付摘要
+========================================
+
+结论
+----
+M193 已实现并提交。首页“整单出库物流”入口保留，并在卡片内显示当前仓四类真实待办数：
+待装车、待发运、待交接、待签收，以及四项之和“总待物流”。已签收不作为待办计数。
+未推送，不宣称 E2E/真机/真实 API 验收。
+
+基线 / 提交
+-----------
+任务起点：3492c601c60d3581b2d69e62a307e95e84c9b0fe
+代码提交：127132ff3aa766f0faebd58f3fbaae028fa764ce
+代码提交标题：feat(miniprogram): 首页新增整单出库物流待办数（M193）
+代码范围：8 个 miniprogram/** 文件（含 2 个新增文件）。
+
+实现
+----
+1. 入口权限与请求顺序
+   - 仅在有效当前仓（非空、非 0）且 allowed_pages 已确认包含 shipyard-outbound 时请求。
+   - 无仓、无页面权限、allowed_pages 未确认或确认无权限时不发列表业务请求，隐藏计数。
+   - 缺少 allowed_pages 时继续先 /auth/me；确认后才请求。权限确认失败可由现有重试入口重试，
+     成功后自动加载待办数；确认无权限时不加载。
+2. 后端状态口径
+   - 只读取后端 logistics_status；不使用 loading_status 或订单其他字段推导。
+   - 列表请求固定 status=COMPLETED、limit=200，按 total 以 offset 翻完所有页，不把第一页当全部。
+   - 复用 M187 的 buildOutboundOrdersPath、LIST_PAGE_LIMIT、normalizeLogisticsListPage、
+     decorateLogisticsOrder、mergeUniqueOutboundOrders 等 helper；未改 M187 页面实现。
+   - 本地防御检查只统计 status=COMPLETED 且 logistics_status 精确为 NOT_LOADED / LOADED /
+     SHIPPED / HANDED_OVER 的记录；PENDING/PARTIAL/SIGNED/未知值不混入。
+   - 校验返回行属于当前仓、原始行数与 total 一致、COMPLETED 记录无重复；异常时不展示可能少算的数字。
+3. 页面状态
+   - 有数据时四格分别显示待装车/待发运/待交接/待签收及总待物流，零数据为成功空态（四格 0 + 空态文案）。
+   - 首次加载失败：不展示格子/假 0，显示可读错误与重试。
+   - 已有成功数字后刷新失败：保留上次成功数字，标注上次结果并显示错误与重试；重试成功替换。
+   - 列表 401/403：清空旧计数并显示权限提示，不把旧仓/旧权限数据继续当当前结果。
+   - 切仓立即清空旧仓计数；新仓加载失败可重试，旧仓迟到响应不覆盖。onUnload 与重叠 onShow
+     的迟到响应也不计入。
+   - onShow 和下拉刷新重新拉取；首页 index.json 开启 enablePullDownRefresh，
+     下拉结束在 finally 中调用 stopPullDownRefresh。
+   - 状态格位于原整单物流入口卡内，点状态格/入口走同一 M187 导航；重试为 catchtap，不触发导航。
+4. 范围约束
+   - 无后台轮询、无定时器、无新增存储、无写入口、无新后端接口/字段。
+   - 首页原清点/在库/出库入口与权限逻辑保持，新增 helper 仅用于首页聚合计数。
+
+验证（证据文件在本目录）
+------------------------
+- 全量单测：194 passed / 0 failed / 0 cancelled / 0 skipped，exit 0
+  （任务基线 180，净增 14；见 193-all-unit.log）
+- 新专项：tests/home-outbound-counts.test.js，14 passed，exit 0（见 193-new-unit.log）
+  覆盖：有效仓/已确认权限、auth 确认顺序与失败重试、跨 205 条分 2 页与 limit=200、
+  四类准确计数及总待物流=164、SIGNED/PENDING/PARTIAL/未知状态不混、零态、初次与刷新失败、
+  保留旧数/重试成功、短页/重复/错仓防御、403 清旧数、onShow/下拉重取、切仓/卸载/重叠响应隔离、
+  入口权限与导航、静态无轮询/无写入口。
+- 原 home/M172/M187/stock/structure 回归子集：99 passed，exit 0（见 193-regression-unit.log）。
+- 静态检查：33 个 JS node --check 通过；12 个 JSON parse 通过；6 个 app 页面四件套齐全；
+  6 个 WXML 平衡；事件绑定 133 次、逐页去重合计 100、缺 handler 0（见 193-static-check.txt）。
+- 微信开发者工具 MCP 只读编译修改的首页：
+  WXML success=true, codeLength=321045；
+  WXSS success=true, files=2 (comm/page), totalCodeLength=12791（见 193-devtools.txt）。
+- git show --check 代码提交通过；代码提交 8 文件 +1112/-10。
+
+边界 / 未做
+-----------
+- 未跑 E2E、未做模拟器点击/截图、未连真实 API 或数据库写入、未重启/迁移/OCR。
+- 因此仅可称单测、静态检查和微信开发者工具只读编译通过，不称真机或端到端验收。
+- 未改后端、管理端、迁移、依赖、STATUS.md、任务书或台账；未推送。
+- 因新增独立 helper，更新了 structure.test.js 的允许 helper 清单；因首页现在按任务书发出
+  COMPLETED 待办计数请求，更新了 prewarehouse-outbound.test.js 对原有首页“outbound-orders 零请求”
+  的旧预期为“一次 status=COMPLETED 的首页计数查询”，其余原回归断言保持。
+- 无新增后端配合项。
+
+证据文件
+--------
+193-summary.txt         本摘要
+193-new-unit.log        新专项 14/14
+193-regression-unit.log 原 home/M172/M187/stock/structure 回归 99/99
+193-all-unit.log        全量 194/194
+193-static-check.txt    JS/JSON/页面四件套/WXML/事件绑定静态检查
+193-devtools.txt        微信开发者工具只读 WXML/WXSS 编译结果
+193-scope.txt           基线、代码提交与范围
+193-diff.patch          代码提交完整 diff（miniprogram/**）

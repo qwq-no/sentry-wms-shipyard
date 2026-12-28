@@ -1,0 +1,1184 @@
+diff --git a/miniprogram/pages/home/index.js b/miniprogram/pages/home/index.js
+index 897a354..58c451f 100644
+--- a/miniprogram/pages/home/index.js
++++ b/miniprogram/pages/home/index.js
+@@ -12,0 +13,6 @@ const {
++const {
++  describeOutboundCountError,
++  emptyOutboundCountState,
++  loadCompletedLogisticsOrders,
++  summarizeOutboundCounts,
++} = require('../../utils/home-outbound-counts');
+@@ -42,0 +49 @@ Page({
++    ...emptyOutboundCountState(),
+@@ -47,0 +55 @@ Page({
++    this.outboundCountSeq = 0;
+@@ -52 +60 @@ Page({
+-    if (!session) return;
++    if (!session) return Promise.resolve();
+@@ -58 +66,6 @@ Page({
+-    this.setData({
++    const warehouseChanged = String(this.data.warehouseId ?? '')
++      !== String(session.warehouseId ?? '');
++    if (warehouseChanged) {
++      this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
++    }
++    const patch = {
+@@ -63,2 +76,7 @@ Page({
+-    });
+-    this.loadWarehouses(session, warehouseSeq);
++    };
++    if (warehouseChanged) Object.assign(patch, emptyOutboundCountState());
++    this.setData(patch);
++    const tasks = [
++      this.loadWarehouses(session, warehouseSeq),
++      this.syncOutboundCounts(session),
++    ];
+@@ -66 +84 @@ Page({
+-      this.loadPagePermissions(
++      tasks.push(this.loadPagePermissions(
+@@ -70 +88 @@ Page({
+-      );
++      ));
+@@ -71,0 +90 @@ Page({
++    return Promise.all(tasks);
+@@ -76,0 +96 @@ Page({
++    this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+@@ -114,0 +135 @@ Page({
++      return this.syncOutboundCounts(next);
+@@ -129,0 +151,79 @@ Page({
++  syncOutboundCounts(session) {
++    if (!hasPrewarehouseOutboundAccess(session)) {
++      this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
++      this.setData(emptyOutboundCountState());
++      return undefined;
++    }
++    return this.loadOutboundCounts(session);
++  },
++
++  async loadOutboundCounts(session) {
++    if (!hasPrewarehouseOutboundAccess(session)) return undefined;
++    const warehouseId = String(session.warehouseId ?? '').trim();
++    const seq = (this.outboundCountSeq || 0) + 1;
++    this.outboundCountSeq = seq;
++    const hadPrevious = Boolean(this.data.outboundCountReady);
++    this.setData({
++      outboundCountLoading: true,
++      outboundCountError: '',
++      outboundCountStale: hadPrevious && Boolean(this.data.outboundCountStale),
++    });
++    const stillCurrent = () => seq === this.outboundCountSeq
++      && String(this.data.warehouseId ?? '').trim() === warehouseId
++      && String(this.data.session?.warehouseId ?? '').trim() === warehouseId
++      && hasPrewarehouseOutboundAccess(this.data.session)
++      && Boolean(this.data.canPrewarehouseOutbound);
++    try {
++      const orders = await loadCompletedLogisticsOrders({
++        requestFn: request,
++        warehouseId,
++        isCurrent: stillCurrent,
++      });
++      if (orders === null || !stillCurrent()) return undefined;
++      const summary = summarizeOutboundCounts(orders);
++      this.setData({
++        outboundCountLoading: false,
++        outboundCountError: '',
++        outboundCountReady: true,
++        outboundCountStale: false,
++        outboundCountEmpty: summary.empty,
++        outboundCountCards: summary.cards,
++        outboundCountTotal: summary.total,
++      });
++      return undefined;
++    } catch (error) {
++      if (!stillCurrent()) return undefined;
++      if (Number(error?.statusCode) === 403 || Number(error?.statusCode) === 401) {
++        this.setData({
++          ...emptyOutboundCountState(),
++          outboundCountError: describeOutboundCountError(error),
++        });
++        return undefined;
++      }
++      const hadData = Boolean(this.data.outboundCountReady);
++      this.setData({
++        outboundCountLoading: false,
++        outboundCountError: describeOutboundCountError(error),
++        outboundCountStale: hadData,
++      });
++      return undefined;
++    }
++  },
++
++  retryOutboundCounts() {
++    if (this.data.outboundCountLoading) return undefined;
++    const session = this.data.session || requireSession();
++    if (!hasPrewarehouseOutboundAccess(session)) return undefined;
++    if (String(session.warehouseId ?? '').trim()
++      !== String(this.data.warehouseId ?? '').trim()) return undefined;
++    return this.loadOutboundCounts(session);
++  },
++
++  async onPullDownRefresh() {
++    try {
++      await this.onShow();
++    } finally {
++      if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh();
++    }
++  },
++
+@@ -176,0 +277 @@ Page({
++    this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+@@ -185,0 +287 @@ Page({
++      ...emptyOutboundCountState(),
+@@ -186,0 +289 @@ Page({
++    const tasks = [this.syncOutboundCounts(session)];
+@@ -188 +291 @@ Page({
+-      this.loadPagePermissions(
++      tasks.push(this.loadPagePermissions(
+@@ -192 +295 @@ Page({
+-      );
++      ));
+@@ -193,0 +297 @@ Page({
++    return Promise.all(tasks);
+diff --git a/miniprogram/pages/home/index.json b/miniprogram/pages/home/index.json
+index 707fd30..5f717fe 100644
+--- a/miniprogram/pages/home/index.json
++++ b/miniprogram/pages/home/index.json
+@@ -2 +2,2 @@
+-  "navigationBarTitleText": "前置仓系统工作台"
++  "navigationBarTitleText": "前置仓系统工作台",
++  "enablePullDownRefresh": true
+diff --git a/miniprogram/pages/home/index.wxml b/miniprogram/pages/home/index.wxml
+index e699ff2..8c9d270 100644
+--- a/miniprogram/pages/home/index.wxml
++++ b/miniprogram/pages/home/index.wxml
+@@ -67,0 +68,42 @@
++      <view class="logistics-todo-panel">
++        <view class="logistics-todo-head">
++          <text class="logistics-todo-heading">物流待办</text>
++          <text wx:if="{{outboundCountReady}}" class="logistics-todo-total">总待物流 {{outboundCountTotal}} 项</text>
++        </view>
++        <view
++          wx:if="{{!outboundCountReady && outboundCountLoading}}"
++          class="logistics-todo-loading"
++        >正在汇总当前仓已确认整单…</view>
++        <view
++          wx:elif="{{!outboundCountReady && outboundCountError}}"
++          class="logistics-todo-error"
++          catchtap="retryOutboundCounts"
++        >
++          <text class="logistics-todo-error-text">{{outboundCountError}}</text>
++          <text class="logistics-todo-retry">重试 →</text>
++        </view>
++        <block wx:if="{{outboundCountReady}}">
++          <view class="logistics-todo-grid">
++            <view class="logistics-todo-cell" wx:for="{{outboundCountCards}}" wx:key="key">
++              <text class="logistics-todo-label">{{item.label}}</text>
++              <text class="logistics-todo-count">{{item.count}}</text>
++            </view>
++          </view>
++          <view class="logistics-todo-meta" wx:if="{{outboundCountStale || outboundCountLoading}}">
++            <text wx:if="{{outboundCountStale}}">刷新失败，显示上次成功结果</text>
++            <text wx:if="{{outboundCountLoading}}">正在刷新…</text>
++          </view>
++          <view
++            wx:if="{{outboundCountError}}"
++            class="logistics-todo-error"
++            catchtap="retryOutboundCounts"
++          >
++            <text class="logistics-todo-error-text">{{outboundCountError}}</text>
++            <text class="logistics-todo-retry">重试 →</text>
++          </view>
++          <view
++            wx:if="{{outboundCountEmpty && !outboundCountLoading && !outboundCountError}}"
++            class="logistics-todo-empty"
++          >当前仓暂无待装车、待发运、待交接或待签收的整单</view>
++        </block>
++      </view>
+diff --git a/miniprogram/pages/home/index.wxss b/miniprogram/pages/home/index.wxss
+index 44154e3..05cbdc8 100644
+--- a/miniprogram/pages/home/index.wxss
++++ b/miniprogram/pages/home/index.wxss
+@@ -70,0 +71 @@
++  padding-bottom: 84rpx;
+@@ -73,0 +75,92 @@
++.logistics-todo-panel {
++  margin-top: 20rpx;
++  padding: 20rpx;
++  border-radius: 16rpx;
++  background: rgba(12, 31, 49, 0.24);
++}
++
++.logistics-todo-head {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12rpx;
++  font-size: 24rpx;
++}
++
++.logistics-todo-heading {
++  font-weight: 700;
++}
++
++.logistics-todo-total {
++  opacity: 0.9;
++}
++
++.logistics-todo-loading,
++.logistics-todo-empty,
++.logistics-todo-meta,
++.logistics-todo-error {
++  margin-top: 14rpx;
++  font-size: 22rpx;
++  line-height: 1.55;
++}
++
++.logistics-todo-loading,
++.logistics-todo-empty,
++.logistics-todo-meta {
++  opacity: 0.82;
++}
++
++.logistics-todo-grid {
++  display: grid;
++  grid-template-columns: repeat(4, minmax(0, 1fr));
++  gap: 10rpx;
++  margin-top: 16rpx;
++}
++
++.logistics-todo-cell {
++  padding: 14rpx 4rpx;
++  border-radius: 12rpx;
++  background: rgba(255, 255, 255, 0.1);
++  text-align: center;
++}
++
++.logistics-todo-label {
++  display: block;
++  font-size: 21rpx;
++  opacity: 0.84;
++}
++
++.logistics-todo-count {
++  display: block;
++  margin-top: 6rpx;
++  font-size: 40rpx;
++  font-weight: 700;
++  line-height: 1.15;
++}
++
++.logistics-todo-meta {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8rpx 18rpx;
++}
++
++.logistics-todo-error {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 14rpx;
++  padding: 14rpx 16rpx;
++  border-radius: 12rpx;
++  background: rgba(255, 211, 145, 0.16);
++}
++
++.logistics-todo-error-text {
++  flex: 1;
++  min-width: 0;
++}
++
++.logistics-todo-retry {
++  flex: 0 0 auto;
++  font-weight: 700;
++}
++
+diff --git a/miniprogram/tests/home-outbound-counts.test.js b/miniprogram/tests/home-outbound-counts.test.js
+new file mode 100644
+index 0000000..ec76582
+--- /dev/null
++++ b/miniprogram/tests/home-outbound-counts.test.js
+@@ -0,0 +1,711 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const {
++  installMock,
++  instantiate,
++  loadPage,
++} = require('./page-harness');
++
++const OUTBOUND_ORDERS = '/shipyard/prewarehouse/outbound-orders';
++const ALLOWED_PAGES = ['dashboard', 'shipyard-outbound'];
++const TODO_STATUSES = ['NOT_LOADED', 'LOADED', 'SHIPPED', 'HANDED_OVER'];
++const TODO_LABELS = ['待装车', '待发运', '待交接', '待签收'];
++
++const tick = () => new Promise((resolve) => setImmediate(resolve));
++
++function deferred() {
++  let resolve;
++  let reject;
++  const promise = new Promise((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  return { promise, resolve, reject };
++}
++
++function httpError(statusCode, message) {
++  const error = new Error(message);
++  error.statusCode = statusCode;
++  error.response = { statusCode, data: { message } };
++  return error;
++}
++
++function rawOrder(orderId, logisticsStatus, overrides = {}) {
++  return {
++    order_id: orderId,
++    warehouse_id: 11,
++    status: 'COMPLETED',
++    logistics_status: logisticsStatus,
++    loading_status: 'SHIPPED',
++    ...overrides,
++  };
++}
++
++function listPage(orders, url) {
++  const offset = Number(url.searchParams.get('offset') || 0);
++  const limit = Number(url.searchParams.get('limit') || 200);
++  const warehouseId = Number(url.searchParams.get('warehouse_id') || 0);
++  return {
++    warehouse_id: warehouseId,
++    orders: orders.slice(offset, offset + limit),
++    total: orders.length,
++    limit,
++    offset,
++  };
++}
++
++function listCalls(context) {
++  return context.calls.filter((call) => call.path.startsWith(`${OUTBOUND_ORDERS}?`));
++}
++
++function listUrl(call) {
++  return new URL(call.path, 'http://localhost');
++}
++
++function cardCounts(page) {
++  return page.data.outboundCountCards.map((item) => item.count);
++}
++
++function setupHome(session, handler, { warehouses = [] } = {}) {
++  const context = {
++    calls: [],
++    toasts: [],
++    navigations: [],
++    stopCount: 0,
++  };
++  let current = session;
++  installMock('utils/session.js', {
++    requireSession: () => current,
++    saveSession: (next) => {
++      current = next;
++      return next;
++    },
++    clearSession: () => {},
++  });
++  installMock('utils/request.js', {
++    request: async (options) => {
++      context.calls.push(options);
++      const url = new URL(options.path, 'http://localhost');
++      if (url.pathname === '/warehouses/list') return { warehouses };
++      if (handler) {
++        const handled = await handler(options, url);
++        if (handled !== undefined) return handled;
++      }
++      if (url.pathname === '/auth/me') {
++        return { allowed_pages: current?.user?.allowed_pages || [] };
++      }
++      if (url.pathname === OUTBOUND_ORDERS) return listPage([], url);
++      throw new Error(`unexpected request ${options.path}`);
++    },
++  });
++  global.wx = {
++    showToast: (options) => context.toasts.push(options),
++    navigateTo: (options) => context.navigations.push(options),
++    reLaunch: (options) => context.navigations.push(options),
++    showModal: () => {},
++    stopPullDownRefresh: () => {
++      context.stopCount += 1;
++    },
++  };
++  context.page = instantiate(loadPage('pages/home/index.js'));
++  context.page.onLoad();
++  context.initial = context.page.onShow();
++  context.getSession = () => current;
++  return context;
++}
++
++test('M193 requests counts only with a valid warehouse and a confirmed shipyard-outbound grant', async () => {
++  const deniedSessions = [
++    {
++      warehouseId: null,
++      user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++    },
++    {
++      warehouseId: '0',
++      user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++    },
++    {
++      warehouseId: 11,
++      user: { role: 'VIEWER', allowed_pages: ['dashboard', 'inbound'] },
++    },
++  ];
++  for (const session of deniedSessions) {
++    const context = setupHome(session);
++    await context.initial;
++    assert.equal(listCalls(context).length, 0);
++    assert.equal(context.page.data.canPrewarehouseOutbound, false);
++    assert.equal(context.page.data.outboundCountReady, false);
++    assert.equal(context.page.data.outboundCountLoading, false);
++    assert.equal(context.page.data.outboundCountError, '');
++  }
++
++  const auth = deferred();
++  const missingPages = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER' },
++  }, (options, url) => {
++    if (url.pathname === '/auth/me') return auth.promise;
++    return undefined;
++  });
++  await tick();
++  assert.equal(listCalls(missingPages).length, 0);
++  assert.equal(missingPages.page.data.canPrewarehouseOutbound, false);
++  assert.equal(missingPages.page.data.outboundCountReady, false);
++  assert.equal(
++    missingPages.calls.filter((call) => call.path === '/auth/me').length,
++    1,
++  );
++  auth.resolve({ allowed_pages: ALLOWED_PAGES });
++  await missingPages.initial;
++  assert.equal(missingPages.page.data.canPrewarehouseOutbound, true);
++  assert.equal(listCalls(missingPages).length, 1);
++  assert.equal(missingPages.page.data.outboundCountReady, true);
++  assert.equal(listCalls(missingPages)[0].method, undefined);
++  assert.equal(listUrl(listCalls(missingPages)[0]).searchParams.get('status'), 'COMPLETED');
++
++  const denied = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER' },
++  }, (options, url) => {
++    if (url.pathname === '/auth/me') return { allowed_pages: ['dashboard'] };
++    return undefined;
++  });
++  await denied.initial;
++  assert.equal(listCalls(denied).length, 0);
++  assert.equal(denied.page.data.canPrewarehouseOutbound, false);
++  assert.equal(denied.page.data.outboundCountReady, false);
++});
++
++test('M193 retrying a failed permission confirmation fetches counts only after the grant is confirmed', async () => {
++  let phase = 'fail';
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER' },
++  }, (options, url) => {
++    if (url.pathname === '/auth/me') {
++      if (phase === 'fail') throw httpError(500, '权限服务暂不可用');
++      return { allowed_pages: ALLOWED_PAGES };
++    }
++    if (url.pathname === OUTBOUND_ORDERS) {
++      return listPage([rawOrder('auth-1', 'LOADED')], url);
++    }
++    return undefined;
++  });
++  await context.initial;
++  assert.equal(listCalls(context).length, 0);
++  assert.equal(context.page.data.countPermissionRetryable, true);
++  assert.equal(context.page.data.canPrewarehouseOutbound, false);
++  assert.equal(context.page.data.outboundCountReady, false);
++
++  phase = 'ok';
++  await context.page.retryPrewarehouseCountPermission();
++  assert.equal(context.page.data.countPermissionRetryable, false);
++  assert.equal(context.page.data.canPrewarehouseOutbound, true);
++  assert.equal(listCalls(context).length, 1);
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountTotal, 1);
++  assert.deepEqual(cardCounts(context.page), [0, 1, 0, 0]);
++});
++
++test('M193 traverses every COMPLETED page with limit 200 and sums only the four pending logistics statuses', async () => {
++  const signedAndPending = ['NOT_LOADED', 'LOADED', 'SHIPPED', 'HANDED_OVER', 'SIGNED'];
++  const orders = Array.from({ length: 205 }, (_, index) => rawOrder(
++    `order-${String(index).padStart(3, '0')}`,
++    signedAndPending[index % signedAndPending.length],
++    { loading_status: index % 2 ? 'NOT_LOADED' : 'SIGNED' },
++  ));
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => listPage(orders, url));
++  await context.initial;
++
++  const calls = listCalls(context);
++  assert.equal(calls.length, 2);
++  assert.deepEqual(calls.map((call) => {
++    const url = listUrl(call);
++    return {
++      warehouseId: url.searchParams.get('warehouse_id'),
++      status: url.searchParams.get('status'),
++      limit: url.searchParams.get('limit'),
++      offset: url.searchParams.get('offset'),
++    };
++  }), [
++    { warehouseId: '11', status: 'COMPLETED', limit: '200', offset: '0' },
++    { warehouseId: '11', status: 'COMPLETED', limit: '200', offset: '200' },
++  ]);
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountLoading, false);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.equal(context.page.data.outboundCountEmpty, false);
++  assert.equal(context.page.data.outboundCountCards.length, 4);
++  assert.deepEqual(
++    context.page.data.outboundCountCards.map((item) => item.key),
++    TODO_STATUSES,
++  );
++  assert.deepEqual(
++    context.page.data.outboundCountCards.map((item) => item.label),
++    TODO_LABELS,
++  );
++  assert.deepEqual(cardCounts(context.page), [41, 41, 41, 41]);
++  assert.equal(context.page.data.outboundCountTotal, 164);
++});
++
++test('M193 PENDING, PARTIAL, SIGNED and unknown statuses never enter the four pending counts', async () => {
++  const orders = [
++    rawOrder('completed-not-loaded', 'NOT_LOADED'),
++    rawOrder('completed-loaded', 'LOADED'),
++    rawOrder('completed-shipped', 'SHIPPED'),
++    rawOrder('completed-handed-over', 'HANDED_OVER'),
++    rawOrder('completed-signed', 'SIGNED'),
++    rawOrder('completed-unknown', 'NOT_A_STATUS'),
++    rawOrder('pending', 'NOT_LOADED', { status: 'PENDING' }),
++    rawOrder('partial', 'LOADED', { status: 'PARTIAL' }),
++    rawOrder('cancelled', 'HANDED_OVER', { status: 'CANCELLED' }),
++  ];
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => listPage(orders, url));
++  await context.initial;
++
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.deepEqual(cardCounts(context.page), [1, 1, 1, 1]);
++  assert.equal(context.page.data.outboundCountTotal, 4);
++  assert.equal(context.page.data.outboundCountEmpty, false);
++});
++
++test('M193 an empty COMPLETED result is a successful zero state, not an error or stale value', async () => {
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  });
++  await context.initial;
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountLoading, false);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.equal(context.page.data.outboundCountStale, false);
++  assert.equal(context.page.data.outboundCountEmpty, true);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 0]);
++  assert.equal(context.page.data.outboundCountTotal, 0);
++});
++
++test('M193 an initial load failure exposes retry without ready counts, then retry succeeds', async () => {
++  let phase = 'fail';
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    if (phase === 'fail') throw httpError(500, '服务暂时不可用');
++    return listPage([
++      rawOrder('retry-loaded-1', 'LOADED'),
++      rawOrder('retry-loaded-2', 'LOADED'),
++    ], url);
++  });
++  await context.initial;
++  assert.equal(context.page.data.outboundCountReady, false);
++  assert.equal(context.page.data.outboundCountLoading, false);
++  assert.equal(context.page.data.outboundCountStale, false);
++  assert.equal(context.page.data.outboundCountEmpty, false);
++  assert.equal(context.page.data.outboundCountError, '服务暂时不可用');
++  assert.equal(context.page.data.outboundCountTotal, 0);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 0]);
++
++  phase = 'ok';
++  const retry = context.page.retryOutboundCounts();
++  assert.equal(context.page.data.outboundCountLoading, true);
++  assert.equal(context.page.data.outboundCountError, '');
++  await retry;
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.deepEqual(cardCounts(context.page), [0, 2, 0, 0]);
++  assert.equal(context.page.data.outboundCountTotal, 2);
++  assert.equal(listCalls(context).length, 2);
++});
++
++test('M193 a refresh failure keeps the last successful counts, marks them stale, and retry updates them', async () => {
++  let phase = 'initial';
++  const initialOrders = [
++    rawOrder('old-1', 'NOT_LOADED'),
++    rawOrder('old-2', 'NOT_LOADED'),
++    rawOrder('old-3', 'LOADED'),
++  ];
++  const updatedOrders = [
++    rawOrder('new-1', 'NOT_LOADED'),
++    rawOrder('new-2', 'LOADED'),
++    rawOrder('new-3', 'LOADED'),
++    rawOrder('new-4', 'SHIPPED'),
++    rawOrder('new-5', 'SHIPPED'),
++    rawOrder('new-6', 'HANDED_OVER'),
++    rawOrder('new-7', 'HANDED_OVER'),
++    rawOrder('new-8', 'SIGNED'),
++  ];
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    if (phase === 'fail') throw httpError(500, '刷新服务暂不可用');
++    return listPage(phase === 'initial' ? initialOrders : updatedOrders, url);
++  });
++  await context.initial;
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.deepEqual(cardCounts(context.page), [2, 1, 0, 0]);
++  assert.equal(context.page.data.outboundCountTotal, 3);
++
++  phase = 'fail';
++  await context.page.onShow();
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountLoading, false);
++  assert.equal(context.page.data.outboundCountStale, true);
++  assert.equal(context.page.data.outboundCountError, '刷新服务暂不可用');
++  assert.deepEqual(cardCounts(context.page), [2, 1, 0, 0]);
++  assert.equal(context.page.data.outboundCountTotal, 3);
++
++  phase = 'updated';
++  const retry = context.page.retryOutboundCounts();
++  assert.equal(context.page.data.outboundCountLoading, true);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.deepEqual(cardCounts(context.page), [2, 1, 0, 0]);
++  await retry;
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountLoading, false);
++  assert.equal(context.page.data.outboundCountStale, false);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.deepEqual(cardCounts(context.page), [1, 2, 2, 2]);
++  assert.equal(context.page.data.outboundCountTotal, 7);
++  assert.equal(listCalls(context).length, 3);
++});
++
++test('M193 incomplete pages, duplicate orders and another warehouse fail instead of undercounting', async () => {
++  const firstPage = Array.from(
++    { length: 200 },
++    (_, index) => rawOrder(`short-${index}`, 'NOT_LOADED'),
++  );
++  const short = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    const offset = Number(url.searchParams.get('offset'));
++    return {
++      warehouse_id: 11,
++      orders: offset === 0 ? firstPage : [],
++      total: 205,
++      limit: 200,
++      offset,
++    };
++  });
++  await short.initial;
++  assert.equal(short.page.data.outboundCountReady, false);
++  assert.match(short.page.data.outboundCountError, /未读取完整/);
++  assert.equal(short.page.data.outboundCountTotal, 0);
++
++  const duplicate = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    const order = rawOrder('duplicate', 'NOT_LOADED');
++    return {
++      warehouse_id: 11,
++      orders: [order, { ...order }],
++      total: 2,
++      limit: 200,
++      offset: 0,
++    };
++  });
++  await duplicate.initial;
++  assert.equal(duplicate.page.data.outboundCountReady, false);
++  assert.match(duplicate.page.data.outboundCountError, /未读取完整/);
++
++  const wrongWarehouse = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    return listPage([
++      rawOrder('foreign', 'NOT_LOADED', { warehouse_id: 22 }),
++    ], url);
++  });
++  await wrongWarehouse.initial;
++  assert.equal(wrongWarehouse.page.data.outboundCountReady, false);
++  assert.match(wrongWarehouse.page.data.outboundCountError, /不属于当前仓库/);
++});
++
++test('M193 a 403 list response hides old counts as a permission error and retry can recover', async () => {
++  let denied = false;
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    if (denied) throw httpError(403, 'forbidden');
++    return listPage([rawOrder('allowed', 'HANDED_OVER')], url);
++  });
++  await context.initial;
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 1]);
++  assert.equal(context.page.data.outboundCountTotal, 1);
++
++  denied = true;
++  await context.page.onShow();
++  assert.equal(context.page.data.outboundCountReady, false);
++  assert.equal(context.page.data.outboundCountLoading, false);
++  assert.equal(context.page.data.outboundCountStale, false);
++  assert.equal(context.page.data.outboundCountError, '当前账号没有该作业权限');
++  assert.equal(context.page.data.outboundCountTotal, 0);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 0]);
++
++  denied = false;
++  await context.page.retryOutboundCounts();
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 1]);
++});
++
++test('M193 onShow and pull-down refresh reload counts and always stop the pull-down indicator', async () => {
++  const versions = [
++    [rawOrder('v1', 'NOT_LOADED')],
++    [rawOrder('v2-a', 'LOADED'), rawOrder('v2-b', 'LOADED')],
++    [
++      rawOrder('v3-a', 'SHIPPED'),
++      rawOrder('v3-b', 'SHIPPED'),
++      rawOrder('v3-c', 'SHIPPED'),
++    ],
++  ];
++  let calls = 0;
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    const orders = versions[Math.min(calls, versions.length - 1)];
++    calls += 1;
++    return listPage(orders, url);
++  });
++  await context.initial;
++  assert.equal(context.page.data.outboundCountTotal, 1);
++  assert.equal(context.stopCount, 0);
++
++  await context.page.onShow();
++  assert.equal(context.page.data.outboundCountTotal, 2);
++  assert.deepEqual(cardCounts(context.page), [0, 2, 0, 0]);
++  assert.equal(context.stopCount, 0);
++
++  await context.page.onPullDownRefresh();
++  assert.equal(context.page.data.outboundCountTotal, 3);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 3, 0]);
++  assert.equal(context.stopCount, 1);
++  assert.equal(listCalls(context).length, 3);
++});
++
++test('M193 warehouse switching clears old counts, retries the new warehouse, and ignores the late old response', async () => {
++  const oldStarted = deferred();
++  const oldGate = deferred();
++  let failNewWarehouse = true;
++  const context = setupHome({
++    warehouseId: 11,
++    user: {
++      role: 'VIEWER',
++      allowed_pages: ALLOWED_PAGES,
++      warehouse_ids: [11, 22],
++    },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    const warehouseId = url.searchParams.get('warehouse_id');
++    if (warehouseId === '11') {
++      oldStarted.resolve();
++      return oldGate.promise;
++    }
++    if (warehouseId === '22') {
++      if (failNewWarehouse) throw httpError(500, '新仓待办加载失败');
++      return listPage([
++        rawOrder('new-1', 'LOADED', { warehouse_id: 22 }),
++        rawOrder('new-2', 'LOADED', { warehouse_id: 22 }),
++      ], url);
++    }
++    throw new Error(`unexpected warehouse ${warehouseId}`);
++  }, {
++    warehouses: [
++      { warehouse_id: 11, warehouse_name: '一号仓' },
++      { warehouse_id: 22, warehouse_name: '二号仓' },
++    ],
++  });
++  await oldStarted.promise;
++  await tick();
++  assert.equal(context.page.data.warehouses.length, 2);
++
++  const switching = context.page.onWarehouseChange({ detail: { value: 1 } });
++  assert.equal(context.page.data.warehouseId, '22');
++  assert.equal(context.page.data.outboundCountReady, false);
++  assert.equal(context.page.data.outboundCountLoading, true);
++  await switching;
++  assert.equal(context.page.data.canPrewarehouseOutbound, true);
++  assert.equal(context.page.data.outboundCountReady, false);
++  assert.equal(context.page.data.outboundCountStale, false);
++  assert.equal(context.page.data.outboundCountError, '新仓待办加载失败');
++  assert.equal(context.page.data.outboundCountTotal, 0);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 0]);
++  const newWarehouseCall = listCalls(context)
++    .find((call) => listUrl(call).searchParams.get('warehouse_id') === '22');
++  assert.ok(newWarehouseCall);
++
++  failNewWarehouse = false;
++  await context.page.retryOutboundCounts();
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.equal(context.page.data.outboundCountError, '');
++  assert.deepEqual(cardCounts(context.page), [0, 2, 0, 0]);
++  assert.equal(context.page.data.outboundCountTotal, 2);
++
++  const oldCall = listCalls(context)
++    .find((call) => listUrl(call).searchParams.get('warehouse_id') === '11');
++  oldGate.resolve(listPage(
++    Array.from({ length: 7 }, (_, index) => rawOrder(`old-${index}`, 'NOT_LOADED')),
++    listUrl(oldCall),
++  ));
++  await context.initial;
++  assert.equal(context.page.data.warehouseId, '22');
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.deepEqual(cardCounts(context.page), [0, 2, 0, 0]);
++  assert.equal(context.page.data.outboundCountTotal, 2);
++  assert.equal(context.page.data.outboundCountError, '');
++});
++
++test('M193 an older overlapping onShow result cannot overwrite the newest reload', async () => {
++  const gates = [deferred(), deferred()];
++  const started = [deferred(), deferred()];
++  let callNo = 0;
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    const index = callNo;
++    callNo += 1;
++    started[index].resolve();
++    return gates[index].promise;
++  });
++  await started[0].promise;
++  await tick();
++  const second = context.page.onShow();
++  await started[1].promise;
++  gates[1].resolve(listPage(
++    [rawOrder('newest', 'HANDED_OVER')],
++    listUrl(listCalls(context)[1]),
++  ));
++  await second;
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 1]);
++  assert.equal(context.page.data.outboundCountTotal, 1);
++
++  gates[0].resolve(listPage(
++    Array.from({ length: 5 }, (_, index) => rawOrder(`older-${index}`, 'NOT_LOADED')),
++    listUrl(listCalls(context)[0]),
++  ));
++  await context.initial;
++  assert.equal(context.page.data.outboundCountReady, true);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 1]);
++  assert.equal(context.page.data.outboundCountTotal, 1);
++});
++
++test('M193 unloading ignores a late count response', async () => {
++  const started = deferred();
++  const gate = deferred();
++  const context = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    started.resolve();
++    return gate.promise;
++  });
++  await started.promise;
++  assert.equal(context.page.data.outboundCountLoading, true);
++  context.page.onUnload();
++  gate.resolve(listPage(
++    Array.from({ length: 5 }, (_, index) => rawOrder(`late-${index}`, 'NOT_LOADED')),
++    listUrl(listCalls(context)[0]),
++  ));
++  await context.initial;
++  assert.equal(context.page.data.outboundCountReady, false);
++  assert.equal(context.page.data.outboundCountTotal, 0);
++  assert.deepEqual(cardCounts(context.page), [0, 0, 0, 0]);
++});
++
++test('M193 entry stays permission-gated and navigates to M187; template has four count cells, retry and no write or polling path', async () => {
++  const denied = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ['dashboard'] },
++  });
++  await denied.initial;
++  assert.equal(listCalls(denied).length, 0);
++  denied.page.openPrewarehouseOutboundLogistics();
++  assert.equal(denied.navigations.length, 0);
++  assert.equal(denied.toasts.at(-1).title, '当前账号没有该作业权限');
++
++  const failed = setupHome({
++    warehouseId: 11,
++    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
++  }, (options, url) => {
++    if (url.pathname !== OUTBOUND_ORDERS) return undefined;
++    throw httpError(500, '待办数暂不可用');
++  });
++  await failed.initial;
++  assert.equal(failed.page.data.outboundCountReady, false);
++  failed.page.openPrewarehouseOutboundLogistics();
++  assert.equal(failed.navigations.at(-1).url, '/pages/prewarehouse-outbound-logistics/index');
++
++  const root = path.join(__dirname, '..');
++  const pageRoot = path.join(root, 'pages', 'home');
++  const template = fs.readFileSync(path.join(pageRoot, 'index.wxml'), 'utf8');
++  const pageSource = fs.readFileSync(path.join(pageRoot, 'index.js'), 'utf8');
++  const styles = fs.readFileSync(path.join(pageRoot, 'index.wxss'), 'utf8');
++  const config = JSON.parse(fs.readFileSync(path.join(pageRoot, 'index.json'), 'utf8'));
++  const utilitySource = fs.readFileSync(
++    path.join(root, 'utils', 'home-outbound-counts.js'),
++    'utf8',
++  );
++  assert.equal(config.enablePullDownRefresh, true);
++  assert.ok(pageSource.includes('async onPullDownRefresh()'));
++  assert.ok(pageSource.includes('retryOutboundCounts()'));
++  assert.ok(pageSource.includes('syncOutboundCounts(session)'));
++  for (const text of [
++    'class="logistics-todo-panel"',
++    '物流待办',
++    '总待物流 {{outboundCountTotal}} 项',
++    'wx:for="{{outboundCountCards}}"',
++    '{{item.label}}',
++    '{{item.count}}',
++    '重试 →',
++    '正在汇总当前仓已确认整单…',
++    '刷新失败，显示上次成功结果',
++    '当前仓暂无待装车、待发运、待交接或待签收的整单',
++  ]) {
++    assert.ok(template.includes(text), text);
++  }
++  const panelStart = template.indexOf('<view class="logistics-todo-panel">');
++  const cardStart = template.lastIndexOf('<view class="work-card', panelStart);
++  const cardArrow = template.indexOf('<view class="work-arrow">', panelStart);
++  assert.ok(cardStart > 0);
++  assert.ok(cardArrow > panelStart);
++  assert.ok(template.slice(cardStart, panelStart).includes(
++    'bindtap="openPrewarehouseOutboundLogistics"',
++  ));
++  const panel = template.slice(panelStart, cardArrow);
++  assert.ok(panel.includes('catchtap="retryOutboundCounts"'));
++  assert.equal(panel.includes('bindtap'), false);
++  assert.equal(panel.includes('<button'), false);
++  assert.ok(panel.includes('<block wx:if="{{outboundCountReady}}">'));
++  assert.equal(template.includes('已签收'), false);
++  assert.equal(styles.includes('.logistics-todo-grid'), true);
++  for (const source of [pageSource, utilitySource]) {
++    assert.equal(/setInterval|setTimeout/.test(source), false);
++  }
++  assert.equal(/wx\.(?:set|get|remove)Storage/.test(pageSource), false);
++  assert.equal(/wx\.(?:set|get|remove)Storage/.test(utilitySource), false);
++  assert.equal(/\bmethod\s*:\s*['"](?:POST|PUT|PATCH|DELETE)/i.test(utilitySource), false);
++  assert.equal(/\b(?:POST|PUT|PATCH|DELETE)\b/.test(utilitySource), false);
++});
+diff --git a/miniprogram/tests/prewarehouse-outbound.test.js b/miniprogram/tests/prewarehouse-outbound.test.js
+index 0406659..b628ba1 100644
+--- a/miniprogram/tests/prewarehouse-outbound.test.js
++++ b/miniprogram/tests/prewarehouse-outbound.test.js
+@@ -620,0 +621,3 @@ test('M172 home shows outbound only with warehouse and confirmed page grant; VIE
++        if (options.path.includes('/shipyard/prewarehouse/outbound-orders?')) {
++          return { orders: [], total: 0, limit: 200, offset: 0 };
++        }
+@@ -645 +648,3 @@ test('M172 home shows outbound only with warehouse and confirmed page grant; VIE
+-    assert.equal(context.calls.some((item) => item.includes('outbound-orders')), false);
++    const countCalls = context.calls.filter((item) => item.includes('outbound-orders?'));
++    assert.equal(countCalls.length, 1, role);
++    assert.ok(countCalls[0].includes('status=COMPLETED'), role);
+@@ -670,0 +676,3 @@ test('M172 home shows outbound only with warehouse and confirmed page grant; VIE
++    if (options.path.includes('/shipyard/prewarehouse/outbound-orders?')) {
++      return { orders: [], total: 0, limit: 200, offset: 0 };
++    }
+diff --git a/miniprogram/tests/structure.test.js b/miniprogram/tests/structure.test.js
+index 2286662..751d75f 100644
+--- a/miniprogram/tests/structure.test.js
++++ b/miniprogram/tests/structure.test.js
+@@ -57,0 +58 @@ test('only login, home, counting, stock and outbound pages and helpers remain',
++      'home-outbound-counts.js',
+diff --git a/miniprogram/utils/home-outbound-counts.js b/miniprogram/utils/home-outbound-counts.js
+new file mode 100644
+index 0000000..cc98bba
+--- /dev/null
++++ b/miniprogram/utils/home-outbound-counts.js
+@@ -0,0 +1,142 @@
++const {
++  LIST_PAGE_LIMIT,
++  LOGISTICS_STATUS_LABELS,
++  buildOutboundOrdersPath,
++  cleanText,
++  decorateLogisticsOrder,
++  normalizeLogisticsListPage,
++  normalizeLogisticsStatus,
++} = require('./prewarehouse-outbound-logistics');
++const { mergeUniqueOutboundOrders } = require('./prewarehouse-outbound');
++
++const OUTBOUND_TODO_STATUSES = Object.freeze([
++  'NOT_LOADED',
++  'LOADED',
++  'SHIPPED',
++  'HANDED_OVER',
++]);
++
++const OUTBOUND_TODO_DEFINITIONS = Object.freeze(
++  OUTBOUND_TODO_STATUSES.map((key) => Object.freeze({
++    key,
++    label: LOGISTICS_STATUS_LABELS[key],
++  })),
++);
++
++function countNumber(value) {
++  const count = Number(value);
++  return Number.isFinite(count) && count >= 0 ? count : 0;
++}
++
++function buildOutboundCountCards(counts = {}) {
++  const source = counts && typeof counts === 'object' ? counts : {};
++  return OUTBOUND_TODO_DEFINITIONS.map((definition) => ({
++    ...definition,
++    count: countNumber(source[definition.key]),
++  }));
++}
++
++function emptyOutboundCountState() {
++  return {
++    outboundCountLoading: false,
++    outboundCountError: '',
++    outboundCountReady: false,
++    outboundCountStale: false,
++    outboundCountEmpty: false,
++    outboundCountCards: buildOutboundCountCards(),
++    outboundCountTotal: 0,
++  };
++}
++
++function summarizeOutboundCounts(orders) {
++  const counts = {};
++  for (const status of OUTBOUND_TODO_STATUSES) counts[status] = 0;
++  for (const order of Array.isArray(orders) ? orders : []) {
++    if (cleanText(order?.status).toUpperCase() !== 'COMPLETED') continue;
++    const status = normalizeLogisticsStatus(order?.logistics_status);
++    if (!Object.prototype.hasOwnProperty.call(counts, status)) continue;
++    counts[status] += 1;
++  }
++  const total = OUTBOUND_TODO_STATUSES.reduce(
++    (sum, status) => sum + counts[status],
++    0,
++  );
++  return {
++    counts,
++    cards: buildOutboundCountCards(counts),
++    total,
++    empty: total === 0,
++  };
++}
++
++async function loadCompletedLogisticsOrders({
++  requestFn,
++  warehouseId,
++  isCurrent = () => true,
++} = {}) {
++  if (typeof requestFn !== 'function') {
++    throw new Error('物流待办数加载失败，请重试');
++  }
++  const currentWarehouseId = cleanText(warehouseId);
++  const collected = [];
++  let requestedOffset = 0;
++  let receivedCount = 0;
++  let total = 0;
++  let reachedEnd = false;
++  for (let pageNo = 0; pageNo < 1000; pageNo += 1) {
++    const payload = await requestFn({
++      path: buildOutboundOrdersPath({
++        warehouseId: currentWarehouseId,
++        status: 'COMPLETED',
++        limit: LIST_PAGE_LIMIT,
++        offset: requestedOffset,
++      }),
++    });
++    if (!isCurrent()) return null;
++    const page = normalizeLogisticsListPage(payload, requestedOffset);
++    total = page.total;
++    if (!page.orders.length) {
++      reachedEnd = true;
++      break;
++    }
++    for (const raw of page.orders) {
++      if (cleanText(raw?.status).toUpperCase() !== 'COMPLETED') continue;
++      if (cleanText(raw?.warehouse_id) !== currentWarehouseId) {
++        throw new Error('返回的出库单不属于当前仓库，请重试');
++      }
++      collected.push(decorateLogisticsOrder(raw));
++    }
++    requestedOffset += page.orders.length;
++    receivedCount += page.orders.length;
++    if (requestedOffset >= total) {
++      reachedEnd = true;
++      break;
++    }
++  }
++  if (!reachedEnd || requestedOffset < total || receivedCount !== total) {
++    throw new Error('出库单列表未读取完整，请重试');
++  }
++  const orders = mergeUniqueOutboundOrders([], collected);
++  if (orders.length !== collected.length) {
++    throw new Error('出库单列表未读取完整，请重试');
++  }
++  return orders;
++}
++
++function describeOutboundCountError(error) {
++  if (Number(error?.statusCode) === 403) {
++    return '当前账号没有该作业权限';
++  }
++  return cleanText(error?.message) || '物流待办数加载失败，请重试';
++}
++
++module.exports = {
++  LIST_PAGE_LIMIT,
++  OUTBOUND_TODO_DEFINITIONS,
++  OUTBOUND_TODO_STATUSES,
++  buildOutboundCountCards,
++  describeOutboundCountError,
++  emptyOutboundCountState,
++  loadCompletedLogisticsOrders,
++  summarizeOutboundCounts,
++};

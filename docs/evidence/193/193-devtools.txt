@@ -1,0 +1,8 @@
+M193 WeChat DevTools MCP read-only compile
+Project: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\miniprogram
+
+compile_wxml pages/home/index.wxml:
+{"success":true,"name":"$gwx","codeLength":321045}
+
+compile_wxss pages/home/index.wxss:
+{"success":true,"files":2,"fileList":["comm","page"],"totalCodeLength":12791}

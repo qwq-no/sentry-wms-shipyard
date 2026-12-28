@@ -1,0 +1,20 @@
+M193 scope and commit snapshot
+
+Base commit: 3492c601c60d3581b2d69e62a307e95e84c9b0fe
+Code commit: 127132ff3aa766f0faebd58f3fbaae028fa764ce
+Code commit subject: feat(miniprogram): 首页新增整单出库物流待办数（M193）
+
+Committed paths in this batch:
+  miniprogram/pages/home/index.js
+  miniprogram/pages/home/index.json
+  miniprogram/pages/home/index.wxml
+  miniprogram/pages/home/index.wxss
+  miniprogram/tests/home-outbound-counts.test.js
+  miniprogram/tests/prewarehouse-outbound.test.js
+  miniprogram/tests/structure.test.js
+  miniprogram/utils/home-outbound-counts.js
+
+Code stats: 8 files changed, 1112 insertions(+), 10 deletions(-)
+Evidence is under docs/evidence/193/ only.
+This batch did not modify api/**, admin/**, migrations, dependencies, STATUS.md or plan files.
+The shared worktree can contain other sessions' uncommitted files; they were not staged or committed by this batch.

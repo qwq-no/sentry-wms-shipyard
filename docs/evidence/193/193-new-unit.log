@@ -1,0 +1,80 @@
+TAP version 13
+# Subtest: M193 requests counts only with a valid warehouse and a confirmed shipyard-outbound grant
+ok 1 - M193 requests counts only with a valid warehouse and a confirmed shipyard-outbound grant
+  ---
+  duration_ms: 40.3953
+  ...
+# Subtest: M193 retrying a failed permission confirmation fetches counts only after the grant is confirmed
+ok 2 - M193 retrying a failed permission confirmation fetches counts only after the grant is confirmed
+  ---
+  duration_ms: 4.3955
+  ...
+# Subtest: M193 traverses every COMPLETED page with limit 200 and sums only the four pending logistics statuses
+ok 3 - M193 traverses every COMPLETED page with limit 200 and sums only the four pending logistics statuses
+  ---
+  duration_ms: 11.7181
+  ...
+# Subtest: M193 PENDING, PARTIAL, SIGNED and unknown statuses never enter the four pending counts
+ok 4 - M193 PENDING, PARTIAL, SIGNED and unknown statuses never enter the four pending counts
+  ---
+  duration_ms: 2.8897
+  ...
+# Subtest: M193 an empty COMPLETED result is a successful zero state, not an error or stale value
+ok 5 - M193 an empty COMPLETED result is a successful zero state, not an error or stale value
+  ---
+  duration_ms: 2.1873
+  ...
+# Subtest: M193 an initial load failure exposes retry without ready counts, then retry succeeds
+ok 6 - M193 an initial load failure exposes retry without ready counts, then retry succeeds
+  ---
+  duration_ms: 3.318
+  ...
+# Subtest: M193 a refresh failure keeps the last successful counts, marks them stale, and retry updates them
+ok 7 - M193 a refresh failure keeps the last successful counts, marks them stale, and retry updates them
+  ---
+  duration_ms: 2.9479
+  ...
+# Subtest: M193 incomplete pages, duplicate orders and another warehouse fail instead of undercounting
+ok 8 - M193 incomplete pages, duplicate orders and another warehouse fail instead of undercounting
+  ---
+  duration_ms: 14.7766
+  ...
+# Subtest: M193 a 403 list response hides old counts as a permission error and retry can recover
+ok 9 - M193 a 403 list response hides old counts as a permission error and retry can recover
+  ---
+  duration_ms: 2.6457
+  ...
+# Subtest: M193 onShow and pull-down refresh reload counts and always stop the pull-down indicator
+ok 10 - M193 onShow and pull-down refresh reload counts and always stop the pull-down indicator
+  ---
+  duration_ms: 2.2156
+  ...
+# Subtest: M193 warehouse switching clears old counts, retries the new warehouse, and ignores the late old response
+ok 11 - M193 warehouse switching clears old counts, retries the new warehouse, and ignores the late old response
+  ---
+  duration_ms: 12.0336
+  ...
+# Subtest: M193 an older overlapping onShow result cannot overwrite the newest reload
+ok 12 - M193 an older overlapping onShow result cannot overwrite the newest reload
+  ---
+  duration_ms: 2.7905
+  ...
+# Subtest: M193 unloading ignores a late count response
+ok 13 - M193 unloading ignores a late count response
+  ---
+  duration_ms: 2.1128
+  ...
+# Subtest: M193 entry stays permission-gated and navigates to M187; template has four count cells, retry and no write or polling path
+ok 14 - M193 entry stays permission-gated and navigates to M187; template has four count cells, retry and no write or polling path
+  ---
+  duration_ms: 5.2804
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 237.2608
