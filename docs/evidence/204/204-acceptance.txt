@@ -1,0 +1,16 @@
+F204 管理端导航栏分组整理 — 计划验收（2026-12-28）
+结论：通过（代码 c9e441b，证据 e2443c3；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：57 files / 514 passed，exit 0（起点 57 files/504）。
+- 改动4个JS/JSX定向 ESLint：exit 0，0 errors/0 warnings。
+- npm run build：exit 0；产物 index-ClNnuNai.js 948836 B、index-2Y2dbsoc.css 77895 B，大小/哈希与报告一致。
+- 代码提交仅 admin/src 7 路径（navigation/App.css/i18n 中英/3测试）；无 api/backend/迁移/路由/权限规则改动。
+
+核对：
+- NAV 六组顺序：概览（前置仓首页）、入库（到货/清点/入库异常）、库存（在库状态）、出库与配送（前置仓出库/日需表）、基础数据（/data）、系统（用户/审计日志）；每条 URL/labelKey/权限键保持原值，在库状态从入库组移到库存组；组间视觉有间距/分隔。
+- 组为空隐藏；原 canSeeItem/canAccessPath/visibleNavGroups、LANDING_ORDER/getLandingPath 不变；折叠、aria-expanded、键盘 Enter/Space、localStorage 持久化保持，旧 warehouse 折叠键自然失效。
+- 中英文组标题同步；旧 warehouse group key 移除，无未用 key 残留。
+- 测试补 ADMIN 六组顺序/所有路径、仅 inbound/outbound/基础数据/用户/审计、多权限、无权限空组、每个URL访问一致、landing不变、DOM组顺序/折叠持久化/激活高亮等。
+
+边界：本批验证为 jsdom/mock 单测、ESLint、构建；开发未做真实浏览器截图（计划未新增真实视觉验收）。计划已把 F204 构建部署到本地 8090（index-ClNnuNai.js 948836 B 已回读 200），页面可实际查看；未做自动化真实浏览器验收。
