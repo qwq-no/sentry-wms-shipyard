@@ -5292,6 +5292,84 @@ a.prewarehouse-home-metric:hover {
   line-height: 1.7;
 }
 
+.prewarehouse-home-reports {
+  margin-bottom: 16px;
+}
+
+.prewarehouse-home-reports-head {
+  flex-wrap: wrap;
+}
+
+.prewarehouse-home-reports-note {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.prewarehouse-home-reports-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.prewarehouse-home-reports-date-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.prewarehouse-home-reports-date {
+  width: 148px;
+}
+
+.prewarehouse-home-reports-date-error {
+  margin: 0 0 12px;
+}
+
+.prewarehouse-home-reports-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: -4px 0 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.prewarehouse-home-reports-meta strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.prewarehouse-home-reports-today {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.prewarehouse-home-reports-today h3,
+.prewarehouse-home-reports-section-title {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.prewarehouse-home-reports-today .prewarehouse-home-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.prewarehouse-home-reports-exception-totals {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.prewarehouse-home-reports-section-title {
+  margin-top: 16px;
+}
+
 @media (max-width: 1180px) {
   .prewarehouse-home-stock,
   .prewarehouse-home-outbound {

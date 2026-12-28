@@ -3955,6 +3955,80 @@
       "future": {
         "title": "Coming later",
         "description": "Daily-needs requests and delivery progress are now connected. Recent activity and stuck-item alerts are coming later."
+      },
+      "reports": {
+        "title": "Pre-warehouse report overview",
+        "note": "Read-only summary for the current warehouse: today's receipts, counting, outbound and signed orders, plus stock by ship, locations and inbound exceptions. Leave the report date empty for today's date (Asia/Shanghai).",
+        "dateLabel": "Report date",
+        "datePlaceholder": "YYYY-MM-DD (empty = today)",
+        "applyDate": "Apply date",
+        "clearDate": "Reset to today",
+        "refresh": "Refresh overview",
+        "loading": "Loading report overview…",
+        "invalidDate": "Enter a real date in YYYY-MM-DD format → no request was sent.",
+        "loadError": "Failed to load the report overview. Click \"Retry\" to try again.",
+        "reportDate": "Report date",
+        "generatedAt": "Generated at",
+        "colon": ": ",
+        "today": {
+          "inbound": {
+            "title": "Today's receipts",
+            "receiptCount": "Receipt records",
+            "objectCount": "Objects",
+            "actualQuantityTotal": "Total received"
+          },
+          "counting": {
+            "title": "Today's counting",
+            "closedSessionCount": "Closed counting sessions",
+            "eventCount": "Counting events"
+          },
+          "outbound": {
+            "title": "Today's outbound",
+            "confirmedOrderCount": "Confirmed outbound orders",
+            "confirmedQuantityTotal": "Total confirmed quantity",
+            "withdrawnQuantityTotal": "Total withdrawn quantity",
+            "netQuantityTotal": "Net outbound quantity"
+          },
+          "signed": {
+            "title": "Today's signed",
+            "signedOrderCount": "Signed outbound orders"
+          }
+        },
+        "stockByShip": {
+          "title": "Stock by ship",
+          "empty": "No stock by ship for this warehouse yet.",
+          "columns": {
+            "shipNo": "Ship no.",
+            "objectCount": "Objects",
+            "actualQuantityTotal": "Total received",
+            "outboundQuantityTotal": "Net outbound total",
+            "withdrawnQuantityTotal": "Total withdrawn",
+            "remainingQuantityTotal": "Total remaining"
+          }
+        },
+        "locations": {
+          "title": "Location summary",
+          "empty": "No location summary for this warehouse yet.",
+          "columns": {
+            "location": "Location",
+            "objectCount": "Objects",
+            "itemCount": "Items",
+            "actualQuantityTotal": "Total received"
+          }
+        },
+        "exceptions": {
+          "title": "Inbound exception summary",
+          "total": "Total exceptions",
+          "open": "Open",
+          "processed": "Processed",
+          "empty": "No inbound exception types yet.",
+          "columns": {
+            "type": "Type",
+            "total": "Total",
+            "open": "Open",
+            "processed": "Processed"
+          }
+        }
       }
     },
     "dailyNeeds": {

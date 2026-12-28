@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import PrewarehouseReportsOverviewSection from '../components/PrewarehouseReportsOverviewSection.jsx';
 import { formatQuantity } from '../utils/shipyardDisplay.js';
 import {
   HOME_DAILY_NEED_APPLICATION_STATUSES,
@@ -657,6 +658,12 @@ export default function ShipyardPrewarehouseHome() {
               </section>
             )}
           </div>
+
+          <PrewarehouseReportsOverviewSection
+            enabled={requestsEnabled}
+            warehouseId={warehouseId}
+            refreshTick={refreshTick}
+          />
 
           <QuickLinks t={t} canInbound={canInbound} canOutbound={canOutbound} />
 

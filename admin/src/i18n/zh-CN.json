@@ -3955,6 +3955,80 @@
       "future": {
         "title": "后续计划",
         "description": "日需申请与配送进度已接入；最近操作与卡住提醒待后续接入。"
+      },
+      "reports": {
+        "title": "前置仓报表概览",
+        "note": "只读汇总当前仓库的今日到货、清点、出库、签收，以及按船库存、库位汇总与入库异常；报表日期留空按服务器上海今日。",
+        "dateLabel": "报表日期",
+        "datePlaceholder": "YYYY-MM-DD（留空为今日）",
+        "applyDate": "查询日期",
+        "clearDate": "恢复今日",
+        "refresh": "刷新概览",
+        "loading": "正在加载报表概览…",
+        "invalidDate": "日期格式应为 YYYY-MM-DD 且为真实日期 → 未发送请求。",
+        "loadError": "报表概览加载失败，请点击「重试」再试。",
+        "reportDate": "报表日期",
+        "generatedAt": "生成时间",
+        "colon": "：",
+        "today": {
+          "inbound": {
+            "title": "今日到货",
+            "receiptCount": "到货记录数",
+            "objectCount": "对象数",
+            "actualQuantityTotal": "实收合计"
+          },
+          "counting": {
+            "title": "今日清点",
+            "closedSessionCount": "已关闭清点会话数",
+            "eventCount": "清点事件数"
+          },
+          "outbound": {
+            "title": "今日出库",
+            "confirmedOrderCount": "已确认出库单数",
+            "confirmedQuantityTotal": "确认数量合计",
+            "withdrawnQuantityTotal": "撤回数量合计",
+            "netQuantityTotal": "净出库数量合计"
+          },
+          "signed": {
+            "title": "今日签收",
+            "signedOrderCount": "已签收出库单数"
+          }
+        },
+        "stockByShip": {
+          "title": "按船库存",
+          "empty": "当前仓库暂无按船库存。",
+          "columns": {
+            "shipNo": "船号",
+            "objectCount": "对象数",
+            "actualQuantityTotal": "实收合计",
+            "outboundQuantityTotal": "净已出合计",
+            "withdrawnQuantityTotal": "撤回合计",
+            "remainingQuantityTotal": "剩余合计"
+          }
+        },
+        "locations": {
+          "title": "库位汇总",
+          "empty": "当前仓库暂无库位汇总。",
+          "columns": {
+            "location": "库位",
+            "objectCount": "对象数",
+            "itemCount": "条数",
+            "actualQuantityTotal": "实收合计"
+          }
+        },
+        "exceptions": {
+          "title": "入库异常汇总",
+          "total": "异常总数",
+          "open": "待处理",
+          "processed": "已处理",
+          "empty": "暂无入库异常类型。",
+          "columns": {
+            "type": "类型",
+            "total": "总数",
+            "open": "待处理",
+            "processed": "已处理"
+          }
+        }
       }
     },
     "dailyNeeds": {

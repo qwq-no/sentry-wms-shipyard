@@ -53,6 +53,7 @@ const NOTES_PATH = `${PREWAREHOUSE}/drawing-counting/delivery-notes`;
 const EXCEPTIONS_PATH = `${PREWAREHOUSE}/inbound-exceptions`;
 const OUTBOUND_PATH = `${PREWAREHOUSE}/outbound-orders`;
 const DAILY_SUMMARY_PATH = `${PREWAREHOUSE}/daily-needs/summary`;
+const OVERVIEW_PATH = `${PREWAREHOUSE}/reports/overview`;
 
 const EXCEPTION_TYPES = ['NOT_ARRIVED', 'SHORT', 'OVER', 'UNEXPECTED'];
 const LOGISTICS_STATUSES = ['NOT_LOADED', 'LOADED', 'SHIPPED', 'HANDED_OVER', 'SIGNED'];
@@ -162,6 +163,37 @@ function emptyDailySummary(warehouseId = 1) {
   });
 }
 
+function makeOverview(warehouseId = 1, date = '2026-12-28') {
+  return {
+    warehouse_id: warehouseId,
+    date,
+    generated_at: `${date}T10:00:00+08:00`,
+    today: {
+      inbound: { receipt_count: 1, object_count: 1, actual_quantity_total: '1.0000' },
+      counting: { closed_session_count: 0, event_count: 0 },
+      outbound: {
+        confirmed_order_count: 0,
+        confirmed_quantity_total: '0',
+        withdrawn_quantity_total: '0',
+        net_quantity_total: '0',
+      },
+      signed: { signed_order_count: 0 },
+    },
+    stock_by_ship: [],
+    locations: [],
+    inbound_exceptions: {
+      total: 0,
+      open_count: 0,
+      processed_count: 0,
+      by_type: Object.fromEntries(EXCEPTION_TYPES.map((type) => [type, {
+        total: 0,
+        open_count: 0,
+        processed_count: 0,
+      }])),
+    },
+  };
+}
+
 function defaultConfig() {
   return {
     objects: makeStockObjects(),
@@ -171,6 +203,7 @@ function defaultConfig() {
     partialTotal: 6,
     completedOrders: makeCompletedOrders(),
     dailySummary: null,
+    overview: null,
     failures: {},
     onCall: null,
   };
@@ -265,6 +298,14 @@ function buildResponse(ctx, config = ctx.config) {
       : config.dailySummary ?? makeDailySummary(warehouseId);
     return jsonResponse(summary);
   }
+  if (url.pathname === OVERVIEW_PATH) {
+    const warehouseId = Number(url.searchParams.get('warehouse_id'));
+    const date = url.searchParams.get('date') || '2026-12-28';
+    const overview = typeof config.overview === 'function'
+      ? config.overview(warehouseId, date)
+      : config.overview ?? makeOverview(warehouseId, date);
+    return jsonResponse(overview);
+  }
   throw new Error(`Unexpected home API request: ${url.toString()}`);
 }
 
@@ -280,6 +321,7 @@ function installServer(overrides = {}) {
     else if (url.pathname === EXCEPTIONS_PATH) key = `exception:${url.searchParams.get('type')}`;
     else if (url.pathname === OUTBOUND_PATH) key = 'outbound';
     else if (url.pathname === DAILY_SUMMARY_PATH) key = 'dailySummary';
+    else if (url.pathname === OVERVIEW_PATH) key = 'overview';
     const ctx = { path, url, options, key, config };
     calls.push(ctx);
 
@@ -339,6 +381,9 @@ async function waitForAllLoaded() {
   await waitForInboundLoaded();
   await waitForOutboundLoaded();
   await waitForDailySummaryLoaded();
+  await waitFor(() => {
+    expect(screen.getByTestId('home-reports-today-inbound')).toBeInTheDocument();
+  });
 }
 
 beforeEach(() => {
@@ -495,7 +540,7 @@ describe('F192 前置仓首页：汇总、权限与链接', () => {
     expect(screen.queryByTestId('home-exceptions-section')).toBeNull();
     expect(server.calls.length).toBeGreaterThan(0);
     expect(server.calls.every(({ key }) => (
-      key === 'outbound' || key === 'dailySummary'
+      key === 'outbound' || key === 'dailySummary' || key === 'overview'
     ))).toBe(true);
     expect(callsFor(server.calls, 'dailySummary')).toHaveLength(1);
     expect(screen.getByTestId('home-daily-needs-section')).toBeInTheDocument();
@@ -935,7 +980,7 @@ describe('F205 首页日需待办/进度汇总', () => {
 
     expect(callsFor(server.calls, 'dailySummary')).toHaveLength(1);
     expect(server.calls.every(({ key }) => (
-      key === 'outbound' || key === 'dailySummary'
+      key === 'outbound' || key === 'dailySummary' || key === 'overview'
     ))).toBe(true);
     expect(screen.queryByTestId('home-stock-section')).toBeNull();
     expect(screen.queryByTestId('home-inbound-waiting-section')).toBeNull();
