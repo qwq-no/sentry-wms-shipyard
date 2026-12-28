@@ -7,6 +7,7 @@ import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
 import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
+import { statusLabel as dailyNeedStatusLabel } from '../utils/shipyardDailyNeeds.js';
 import { useWarehouse } from '../warehouse.jsx';
 import ShipyardPrewarehouseOutboundImports from './ShipyardPrewarehouseOutboundImports.jsx';
 import ShipyardPrewarehouseOutboundOcrWorkbench from './ShipyardPrewarehouseOutboundOcrWorkbench.jsx';
@@ -16,6 +17,8 @@ const OUTBOUND_WRITE_ROLES = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'];
 const OUTBOUND_PHOTO_PATH = '/shipyard/prewarehouse/outbound-label-photos';
 const OUTBOUND_PHOTO_I18N_PREFIX = 'shipyardPrewarehouse.outbound.photos';
 const ORDER_STATUSES = ['PENDING', 'PARTIAL', 'COMPLETED'];
+const OUTBOUND_ORIGIN_TYPES = ['PICKUP', 'DAILY_DELIVERY'];
+const DAILY_NEED_CANDIDATE_PAGE_SIZE = 200;
 const DEFAULT_DISPATCH_NOTE_FILENAME = 'dispatch-note.xlsx';
 const QUANTITY_RE = /^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
 const LOGISTICS_STAGE_DEFS = [
@@ -94,6 +97,67 @@ function orderStatusText(value, t) {
   return t(`shipyardPrewarehouse.outbound.statuses.${value}`, {
     defaultValue: String(value),
   });
+}
+
+function originTypeOf(value) {
+  return String(value || '').toUpperCase() === 'DAILY_DELIVERY' ? 'DAILY_DELIVERY' : 'PICKUP';
+}
+
+function originTypeText(value, t) {
+  return t(`shipyardPrewarehouse.outbound.originTypes.${originTypeOf(value)}`);
+}
+
+function originNeedCountOf(row) {
+  const count = Number(row?.daily_need_count);
+  if (!Number.isFinite(count) || count < 0) return 0;
+  return Math.floor(count);
+}
+
+function needPairKey(shipNo, palletNo) {
+  return JSON.stringify([
+    String(shipNo ?? '').trim(),
+    String(palletNo ?? '').trim(),
+  ]);
+}
+
+function needPairText(need, t) {
+  return t('shipyardPrewarehouse.outbound.create.needs.pairText', {
+    shipNo: textOrDash(need?.ship_no, t),
+    palletNo: textOrDash(need?.pallet_no, t),
+  });
+}
+
+function validateCreateNeeds(lines, selectedNeeds, t) {
+  if (!Array.isArray(selectedNeeds) || selectedNeeds.length === 0) return null;
+  const selectedPairs = new Map();
+  for (const need of selectedNeeds) {
+    selectedPairs.set(needPairKey(need.ship_no, need.pallet_no), need);
+  }
+  const linePairs = new Set();
+  const messages = [];
+  lines.forEach((line, index) => {
+    const key = needPairKey(line.ship_no, line.pallet_no);
+    linePairs.add(key);
+    if (!selectedPairs.has(key)) {
+      messages.push(t('shipyardPrewarehouse.outbound.create.errors.needsLineNotSelected', {
+        line: index + 1,
+        pair: needPairText(line, t),
+      }));
+    }
+  });
+  for (const [key, need] of selectedPairs.entries()) {
+    if (!linePairs.has(key)) {
+      messages.push(t('shipyardPrewarehouse.outbound.create.errors.needsNotCovered', {
+        pair: needPairText(need, t),
+      }));
+    }
+  }
+  if (messages.length === 0) return null;
+  return {
+    message: messages.join('；'),
+    field: '',
+    lineIndex: null,
+  };
 }
 
 function loadingStatusOf(detail) {
@@ -792,6 +856,7 @@ function OutboundDetailContent({
   const lines = Array.isArray(detail?.lines) ? detail.lines : [];
   const confirmations = Array.isArray(detail?.confirmations) ? detail.confirmations : [];
   const photos = Array.isArray(detail?.photos) ? detail.photos : [];
+  const detailNeeds = Array.isArray(detail?.daily_needs) ? detail.daily_needs : [];
   const loadingStatus = loadingStatusOf(detail);
   const logisticsStatus = logisticsStatusOf(detail);
   const loading = detail?.loading || null;
@@ -811,6 +876,14 @@ function OutboundDetailContent({
             label={t('shipyardPrewarehouse.outbound.detail.fields.orderId')}
             value={textOrDash(detail.order_id, t)}
             mono
+          />
+          <DetailField
+            label={t('shipyardPrewarehouse.outbound.detail.fields.originType')}
+            value={(
+              <span data-testid="prewarehouse-outbound-detail-origin">
+                {originTypeText(detail.origin_type, t)}
+              </span>
+            )}
           />
           <DetailField
             label={t('shipyardPrewarehouse.outbound.detail.fields.sourceDocumentNo')}
@@ -853,6 +926,47 @@ function OutboundDetailContent({
             value={formatDateTime(detail.created_at)}
           />
         </div>
+      </section>
+
+      <section
+        className="prewarehouse-detail-section"
+        data-testid="prewarehouse-outbound-origin"
+      >
+        <h3>{t('shipyardPrewarehouse.outbound.detail.originTitle')}</h3>
+        {detailNeeds.length === 0 ? (
+          <div
+            className="prewarehouse-muted"
+            data-testid="prewarehouse-outbound-daily-needs-empty"
+          >
+            {t('shipyardPrewarehouse.outbound.detail.dailyNeedsEmpty')}
+          </div>
+        ) : (
+          <ul className="prewarehouse-outbound-origin-needs">
+            {detailNeeds.map((need, index) => (
+              <li
+                key={need?.id || `daily-need:${index}`}
+                className="prewarehouse-outbound-origin-need"
+                data-testid="prewarehouse-outbound-daily-need"
+              >
+                <span>
+                  {t('shipyardPrewarehouse.outbound.detail.fields.shipNo')}
+                  {'：'}
+                  <span className="mono">{textOrDash(need?.ship_no, t)}</span>
+                </span>
+                <span>
+                  {t('shipyardPrewarehouse.outbound.detail.fields.palletNo')}
+                  {'：'}
+                  <span className="mono">{textOrDash(need?.pallet_no, t)}</span>
+                </span>
+                <span>
+                  {t('shipyardPrewarehouse.outbound.detail.fields.applicationStatus')}
+                  {'：'}
+                  {dailyNeedStatusLabel(t, need?.application_status)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section
@@ -1250,6 +1364,7 @@ function OutboundContent({ warehouseId }) {
   const { user } = useAuth();
   const canWrite = OUTBOUND_WRITE_ROLES.includes(user?.role);
   const [statusFilter, setStatusFilter] = useState('');
+  const [originFilter, setOriginFilter] = useState('');
   const [offset, setOffset] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [listState, setListState] = useState({
@@ -1268,6 +1383,15 @@ function OutboundContent({ warehouseId }) {
   const [createLines, setCreateLines] = useState(() => [blankLine(0)]);
   const [createError, setCreateError] = useState(null);
   const [createBusy, setCreateBusy] = useState(false);
+  const [createNeedsOpen, setCreateNeedsOpen] = useState(false);
+  const [createNeedsQuery, setCreateNeedsQuery] = useState('');
+  const [createNeedsState, setCreateNeedsState] = useState({
+    status: 'idle',
+    items: [],
+    error: '',
+  });
+  const [selectedNeeds, setSelectedNeeds] = useState([]);
+  const createNeedsSeqRef = useRef(0);
   const lineKeyRef = useRef(0);
   const [importOpen, setImportOpen] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -1294,6 +1418,7 @@ function OutboundContent({ warehouseId }) {
     dispatchDownloadControllerRef.current?.abort();
     dispatchDownloadControllerRef.current = null;
     dispatchDownloadBusyRef.current = false;
+    createNeedsSeqRef.current += 1;
     for (const controller of candidateControllersRef.current.values()) {
       controller.abort();
     }
@@ -1308,6 +1433,7 @@ function OutboundContent({ warehouseId }) {
       offset: String(offset),
     });
     if (statusFilter) params.set('status', statusFilter);
+    if (originFilter) params.set('origin_type', originFilter);
     Promise.resolve().then(async () => {
       if (cancelled) return;
       setListState((previous) => ({ ...previous, loading: true, error: '' }));
@@ -1345,7 +1471,7 @@ function OutboundContent({ warehouseId }) {
     return () => {
       cancelled = true;
     };
-  }, [offset, reloadTick, statusFilter, t, warehouseId]);
+  }, [offset, originFilter, reloadTick, statusFilter, t, warehouseId]);
 
   function clearCandidateRequests() {
     for (const controller of candidateControllersRef.current.values()) {
@@ -1985,18 +2111,111 @@ function OutboundContent({ warehouseId }) {
     }
   }
 
+  async function loadCreateNeeds({ pruneSelection = false } = {}) {
+    const seq = createNeedsSeqRef.current + 1;
+    createNeedsSeqRef.current = seq;
+    setCreateNeedsState({ status: 'loading', items: [], error: false });
+    try {
+      const collected = [];
+      let offset = 0;
+      let total = null;
+      for (let guard = 0; guard < 1000; guard += 1) {
+        const params = new URLSearchParams({
+          warehouse_id: String(warehouseId),
+          application_status: 'APPROVED',
+          limit: String(DAILY_NEED_CANDIDATE_PAGE_SIZE),
+          offset: String(offset),
+        });
+        const response = await api.get(
+          `/shipyard/prewarehouse/daily-needs?${params.toString()}`,
+        );
+        if (createNeedsSeqRef.current !== seq) return;
+        if (!response.ok) throw new Error('daily_needs_load_failed');
+        const data = await response.json();
+        if (createNeedsSeqRef.current !== seq) return;
+        const pageTotal = Number(data?.total);
+        if (
+          !data
+          || !Array.isArray(data.items)
+          || data.total === null
+          || data.total === undefined
+          || !Number.isFinite(pageTotal)
+          || pageTotal < 0
+          || data.items.some((item) => (
+            !item || typeof item.id !== 'string' || item.id.trim() === ''
+          ))
+        ) {
+          throw new Error('daily_needs_invalid_response');
+        }
+        total = pageTotal;
+        collected.push(...data.items);
+        offset += data.items.length;
+        if (data.items.length === 0) break;
+        if (collected.length >= total) break;
+      }
+      if (total === null || collected.length < total) {
+        throw new Error('daily_needs_incomplete');
+      }
+      const candidates = collected.filter((item) => (
+        item.application_status === 'APPROVED'
+        && (item.outbound_order_id === null || item.outbound_order_id === undefined)
+      ));
+      if (createNeedsSeqRef.current !== seq) return;
+      setCreateNeedsState({ status: 'success', items: candidates, error: false });
+      if (pruneSelection) {
+        setSelectedNeeds((previous) => previous
+          .map((selected) => candidates.find((item) => item.id === selected.id))
+          .filter(Boolean));
+      }
+    } catch {
+      if (createNeedsSeqRef.current !== seq) return;
+      setCreateNeedsState({ status: 'error', items: [], error: true });
+    }
+  }
+
+  function toggleCreateNeedsPicker() {
+    if (createBusy) return;
+    const next = !createNeedsOpen;
+    setCreateNeedsOpen(next);
+    if (next && (createNeedsState.status === 'idle' || createNeedsState.status === 'error')) {
+      loadCreateNeeds();
+    }
+  }
+
+  function toggleCreateNeed(need) {
+    if (createBusy) return;
+    setSelectedNeeds((previous) => (
+      previous.some((item) => item.id === need.id)
+        ? previous.filter((item) => item.id !== need.id)
+        : [...previous, need]
+    ));
+    if (createError) setCreateError(null);
+  }
+
+  function removeCreateNeed(needId) {
+    if (createBusy) return;
+    setSelectedNeeds((previous) => previous.filter((item) => item.id !== needId));
+    if (createError) setCreateError(null);
+  }
+
   function openCreate() {
     if (!canWrite) return;
     lineKeyRef.current = 0;
+    createNeedsSeqRef.current += 1;
     setCreateSource('');
     setCreateLines([blankLine(0)]);
     setCreateError(null);
     setCreateBusy(false);
+    setCreateNeedsOpen(false);
+    setCreateNeedsQuery('');
+    setCreateNeedsState({ status: 'idle', items: [], error: false });
+    setSelectedNeeds([]);
     setCreateOpen(true);
   }
 
   function closeCreate() {
     if (createBusy) return;
+    createNeedsSeqRef.current += 1;
     setCreateOpen(false);
     setCreateError(null);
   }
@@ -2031,6 +2250,11 @@ function OutboundContent({ warehouseId }) {
       setCreateError(validation);
       return;
     }
+    const needsValidation = validateCreateNeeds(createLines, selectedNeeds, t);
+    if (needsValidation) {
+      setCreateError(needsValidation);
+      return;
+    }
     setCreateBusy(true);
     setCreateError(null);
     const payload = {
@@ -2043,12 +2267,40 @@ function OutboundContent({ warehouseId }) {
         requested_quantity: line.requested_quantity.trim(),
       })),
     };
+    if (selectedNeeds.length > 0) {
+      payload.daily_need_ids = selectedNeeds.map((need) => need.id);
+    }
     try {
       const response = await api.post('/shipyard/prewarehouse/outbound-orders', payload);
       if (!response.ok) {
         const data = await readResponseData(response);
         const messages = messagesFromFailure(data);
         const field = fieldFromFailure(data);
+        if (response.status === 409 || response.status === 422) {
+          const reason = typeof data?.reason === 'string' ? data.reason : '';
+          const reasonText = reason
+            ? t(`shipyardPrewarehouse.outbound.create.errors.reasons.${reason}`, {
+              defaultValue: '',
+            })
+            : '';
+          const baseMessage = [reasonText, messages.join('；')]
+            .filter(Boolean)
+            .join('；') || t('shipyardPrewarehouse.outbound.create.errors.submitFailed');
+          const needsRefresh = createNeedsOpen || createNeedsState.status !== 'idle';
+          const hintKey = needsRefresh
+            ? 'shipyardPrewarehouse.outbound.create.errors.needsRefreshedHint'
+            : 'shipyardPrewarehouse.outbound.create.errors.listRefreshedHint';
+          setCreateError({
+            message: `${baseMessage}${t(hintKey)}`,
+            field,
+            lineIndex: lineIndexFromField(field),
+          });
+          setReloadTick((value) => value + 1);
+          if (needsRefresh) {
+            await loadCreateNeeds({ pruneSelection: true });
+          }
+          return;
+        }
         setCreateError({
           message: messages.join('；') || t('shipyardPrewarehouse.outbound.create.errors.submitFailed'),
           field,
@@ -2057,8 +2309,13 @@ function OutboundContent({ warehouseId }) {
         return;
       }
       const created = await response.json();
+      createNeedsSeqRef.current += 1;
       setCreateOpen(false);
       setCreateError(null);
+      setCreateNeedsOpen(false);
+      setCreateNeedsQuery('');
+      setCreateNeedsState({ status: 'idle', items: [], error: false });
+      setSelectedNeeds([]);
       setReloadTick((value) => value + 1);
       if (created?.order_id) openDetail(created.order_id);
     } catch {
@@ -2077,6 +2334,33 @@ function OutboundContent({ warehouseId }) {
       key: 'order_id',
       label: t('shipyardPrewarehouse.outbound.list.columns.orderId'),
       render: (row) => <span className="mono">{textOrDash(row.order_id, t)}</span>,
+    },
+    {
+      key: 'origin_type',
+      label: t('shipyardPrewarehouse.outbound.list.columns.origin'),
+      render: (row) => {
+        const type = originTypeOf(row.origin_type);
+        return (
+          <span
+            className="prewarehouse-outbound-origin"
+            data-testid={`prewarehouse-outbound-origin-${row.order_id}`}
+          >
+            <span className={`prewarehouse-outbound-origin-badge is-${type.toLowerCase()}`}>
+              {originTypeText(row.origin_type, t)}
+            </span>
+            {type === 'DAILY_DELIVERY' && (
+              <span
+                className="prewarehouse-outbound-origin-count"
+                data-testid={`prewarehouse-outbound-origin-count-${row.order_id}`}
+              >
+                {t('shipyardPrewarehouse.outbound.originNeedCount', {
+                  count: originNeedCountOf(row),
+                })}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
     {
       key: 'source_document_no',
@@ -2146,9 +2430,15 @@ function OutboundContent({ warehouseId }) {
 
   const page = Math.floor(offset / LIST_PAGE_SIZE) + 1;
   const pages = Math.max(1, Math.ceil(listState.total / LIST_PAGE_SIZE));
+  const createNeedsKeyword = createNeedsQuery.trim().toLowerCase();
+  const visibleCreateNeeds = createNeedsState.items.filter((item) => {
+    if (!createNeedsKeyword) return true;
+    return String(item.ship_no ?? '').toLowerCase().includes(createNeedsKeyword)
+      || String(item.pallet_no ?? '').toLowerCase().includes(createNeedsKeyword);
+  });
   const emptyMessage = listState.loading
     ? t('shipyardPrewarehouse.outbound.list.loading')
-    : (statusFilter
+    : (statusFilter || originFilter
       ? t('shipyardPrewarehouse.outbound.list.emptyFiltered')
       : t('shipyardPrewarehouse.outbound.list.empty'));
   const visibleDetail = detailState;
@@ -2289,6 +2579,25 @@ function OutboundContent({ warehouseId }) {
               {ORDER_STATUSES.map((status) => (
                 <option key={status} value={status}>
                   {orderStatusText(status, t)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label htmlFor="prewarehouse-outbound-origin-filter">
+            <span>{t('shipyardPrewarehouse.outbound.filters.origin')}</span>
+            <select
+              id="prewarehouse-outbound-origin-filter"
+              className="form-select"
+              value={originFilter}
+              onChange={(event) => {
+                setOriginFilter(event.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">{t('shipyardPrewarehouse.outbound.filters.allOrigins')}</option>
+              {OUTBOUND_ORIGIN_TYPES.map((origin) => (
+                <option key={origin} value={origin}>
+                  {originTypeText(origin, t)}
                 </option>
               ))}
             </select>
@@ -2737,6 +3046,142 @@ function OutboundContent({ warehouseId }) {
                 }}
               />
             </div>
+            <fieldset
+              className="prewarehouse-outbound-create-needs"
+              data-testid="prewarehouse-outbound-create-needs"
+            >
+              <legend>{t('shipyardPrewarehouse.outbound.create.needs.title')}</legend>
+              <p className="settings-note">
+                {t('shipyardPrewarehouse.outbound.create.needs.hint')}
+              </p>
+              <div className="prewarehouse-outbound-create-needs-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="prewarehouse-outbound-create-needs-toggle"
+                  aria-expanded={createNeedsOpen}
+                  disabled={createBusy}
+                  onClick={toggleCreateNeedsPicker}
+                >
+                  {createNeedsOpen
+                    ? t('shipyardPrewarehouse.outbound.create.needs.toggleClose')
+                    : t('shipyardPrewarehouse.outbound.create.needs.toggleOpen')}
+                </button>
+              </div>
+              {selectedNeeds.length > 0 ? (
+                <div data-testid="prewarehouse-outbound-create-selected-needs">
+                  <strong>
+                    {t('shipyardPrewarehouse.outbound.create.needs.selectedTitle', {
+                      count: selectedNeeds.length,
+                    })}
+                  </strong>
+                  <ul className="prewarehouse-outbound-selected-needs">
+                    {selectedNeeds.map((need) => (
+                      <li key={need.id} data-testid={`prewarehouse-outbound-selected-need-${need.id}`}>
+                        <span className="mono">{needPairText(need, t)}</span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={createBusy}
+                          aria-label={t('shipyardPrewarehouse.outbound.create.needs.remove', {
+                            shipNo: textOrDash(need.ship_no, t),
+                            palletNo: textOrDash(need.pallet_no, t),
+                          })}
+                          onClick={() => removeCreateNeed(need.id)}
+                        >
+                          {t('shipyardPrewarehouse.outbound.create.needs.removeShort')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p
+                  className="settings-note"
+                  data-testid="prewarehouse-outbound-create-selected-empty"
+                >
+                  {t('shipyardPrewarehouse.outbound.create.needs.selectedEmpty')}
+                </p>
+              )}
+              {createNeedsOpen && (
+                <div
+                  className="prewarehouse-outbound-need-picker"
+                  data-testid="prewarehouse-outbound-create-needs-panel"
+                >
+                  <label htmlFor="prewarehouse-outbound-needs-search">
+                    <span>{t('shipyardPrewarehouse.outbound.create.needs.searchLabel')}</span>
+                    <input
+                      id="prewarehouse-outbound-needs-search"
+                      className="form-input"
+                      value={createNeedsQuery}
+                      disabled={createBusy}
+                      placeholder={t('shipyardPrewarehouse.outbound.create.needs.searchPlaceholder')}
+                      onChange={(event) => setCreateNeedsQuery(event.target.value)}
+                    />
+                  </label>
+                  {createNeedsState.status === 'loading' && (
+                    <p
+                      className="settings-note"
+                      role="status"
+                      data-testid="prewarehouse-outbound-create-needs-loading"
+                    >
+                      {t('shipyardPrewarehouse.outbound.create.needs.loading')}
+                    </p>
+                  )}
+                  {createNeedsState.status === 'error' && (
+                    <div
+                      className="shipyard-notice shipyard-notice-error"
+                      role="alert"
+                      data-testid="prewarehouse-outbound-create-needs-error"
+                    >
+                      <span>{t('shipyardPrewarehouse.outbound.create.needs.loadError')}</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => loadCreateNeeds()}
+                      >
+                        {t('shipyardPrewarehouse.outbound.create.needs.retry')}
+                      </button>
+                    </div>
+                  )}
+                  {createNeedsState.status === 'success' && visibleCreateNeeds.length === 0 && (
+                    <p
+                      className="shipyard-notice daily-need-empty"
+                      data-testid="prewarehouse-outbound-create-needs-empty"
+                    >
+                      {createNeedsKeyword
+                        ? t('shipyardPrewarehouse.outbound.create.needs.emptyFiltered')
+                        : t('shipyardPrewarehouse.outbound.create.needs.empty')}
+                    </p>
+                  )}
+                  {createNeedsState.status === 'success' && visibleCreateNeeds.length > 0 && (
+                    <ul
+                      className="prewarehouse-outbound-need-candidates"
+                      data-testid="prewarehouse-outbound-create-needs-candidates"
+                    >
+                      {visibleCreateNeeds.map((need) => (
+                        <li key={need.id}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={selectedNeeds.some((item) => item.id === need.id)}
+                              disabled={createBusy}
+                              aria-label={t('shipyardPrewarehouse.outbound.create.needs.select', {
+                                shipNo: textOrDash(need.ship_no, t),
+                                palletNo: textOrDash(need.pallet_no, t),
+                              })}
+                              data-testid={`prewarehouse-outbound-create-need-${need.id}`}
+                              onChange={() => toggleCreateNeed(need)}
+                            />
+                            <span className="mono">{needPairText(need, t)}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </fieldset>
             <div className="prewarehouse-outbound-create-lines">
               {createLines.map((line, index) => {
                 const invalid = createError?.lineIndex === index;

@@ -40,6 +40,20 @@ function displayText(t, value) {
   return String(value);
 }
 
+function outboundOrderStatusText(t, value) {
+  if (!value) return emptyValue(t);
+  return t(`shipyardPrewarehouse.outbound.statuses.${value}`, {
+    defaultValue: String(value),
+  });
+}
+
+function outboundLogisticsStatusText(t, value) {
+  if (!value) return emptyValue(t);
+  return t(`shipyardPrewarehouse.outbound.logisticsStatuses.${value}`, {
+    defaultValue: String(value),
+  });
+}
+
 function serverAssignments(detail) {
   if (!Array.isArray(detail?.assignments)) return [];
   return detail.assignments.map((item) => ({
@@ -1228,11 +1242,54 @@ export default function ShipyardDailyNeedDetail({
                   {DAILY_CONTENT_FIELDS.map((field) => (
                     <div className="daily-need-content-item" key={field}>
                       <dt>{fieldLabel(t, field)}</dt>
-                      <dd className={field === 'ship_no' || field === 'pallet_no' ? 'mono' : undefined}>
-                        {displayText(t, detail[field])}
-                      </dd>
+                        <dd className={field === 'ship_no' || field === 'pallet_no' ? 'mono' : undefined}>
+                          {displayText(t, detail[field])}
+                          {field === 'completed_at' && (
+                            <span className="daily-need-inline-hint">
+                              {'（'}
+                              {t('shipyardPrewarehouse.dailyNeeds.outbound.manualCompletedNote')}
+                              {'）'}
+                            </span>
+                          )}
+                        </dd>
                     </div>
                   ))}
+                </dl>
+              </DetailSection>
+
+              <DetailSection title={t('shipyardPrewarehouse.dailyNeeds.outbound.sectionTitle')}>
+                <dl
+                  className="daily-need-content-grid"
+                  data-testid="daily-need-outbound-link"
+                >
+                  <div className="daily-need-content-item">
+                    <dt>{t('shipyardPrewarehouse.dailyNeeds.outbound.orderId')}</dt>
+                    <dd className="mono" data-testid="daily-need-outbound-order-id">
+                      {detail.outbound_order_id
+                        ? String(detail.outbound_order_id)
+                        : t('shipyardPrewarehouse.dailyNeeds.outbound.unlinked')}
+                    </dd>
+                  </div>
+                  <div className="daily-need-content-item">
+                    <dt>{t('shipyardPrewarehouse.dailyNeeds.outbound.orderStatus')}</dt>
+                    <dd data-testid="daily-need-outbound-order-status">
+                      {outboundOrderStatusText(t, detail.outbound_order_status)}
+                    </dd>
+                  </div>
+                  <div className="daily-need-content-item">
+                    <dt>{t('shipyardPrewarehouse.dailyNeeds.outbound.logisticsStatus')}</dt>
+                    <dd data-testid="daily-need-outbound-logistics-status">
+                      {outboundLogisticsStatusText(t, detail.outbound_logistics_status)}
+                    </dd>
+                  </div>
+                  {detail.outbound_signed_at && (
+                    <div className="daily-need-content-item">
+                      <dt>{t('shipyardPrewarehouse.dailyNeeds.outbound.signedAt')}</dt>
+                      <dd data-testid="daily-need-outbound-signed-at">
+                        {formatDateTime(detail.outbound_signed_at)}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </DetailSection>
 

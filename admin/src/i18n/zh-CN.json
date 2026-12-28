@@ -2950,6 +2950,7 @@
         "emptyFiltered": "当前筛选下没有出库单。",
         "columns": {
           "orderId": "出库单号",
+          "origin": "来源",
           "sourceDocumentNo": "来源单据号",
           "status": "出库状态",
           "loadingStatus": "装车状态",
@@ -2964,8 +2965,15 @@
       },
       "filters": {
         "status": "按出库状态筛选",
-        "all": "全部状态"
+        "all": "全部状态",
+        "origin": "按来源筛选",
+        "allOrigins": "全部来源"
       },
+      "originTypes": {
+        "PICKUP": "提货单",
+        "DAILY_DELIVERY": "日需送货"
+      },
+      "originNeedCount": "{{count}} 条日需",
       "statuses": {
         "PENDING": "待出库",
         "PARTIAL": "部分出库",
@@ -3162,12 +3170,40 @@
         "removeLine": "移除第 {{index}} 行",
         "submit": "创建出库单",
         "submitting": "正在创建…",
+        "needs": {
+          "title": "来源 / 关联日需",
+          "hint": "不选日需时创建提货单（PICKUP）；选择已同意的日需时为日需送货（DAILY_DELIVERY）。每一条出库行的船号与托盘号都必须与所选日需对应，且每条所选日需都要被至少一条出库行覆盖；不会自动生成或修改出库行。",
+          "toggleOpen": "选择关联日需",
+          "toggleClose": "收起候选日需",
+          "searchLabel": "按船号 / 托盘号查找",
+          "searchPlaceholder": "输入船号或托盘号",
+          "loading": "正在加载可关联日需…",
+          "loadError": "可关联日需加载失败 → 请点击「重试」再试。",
+          "empty": "当前仓库没有可关联的已同意日需。",
+          "emptyFiltered": "没有匹配关键字的可关联日需。",
+          "retry": "重试",
+          "pairText": "{{shipNo}} / {{palletNo}}",
+          "select": "选择 {{shipNo}} / {{palletNo}}",
+          "selectedTitle": "已选日需（{{count}}）",
+          "selectedEmpty": "未选择日需：将按提货单（PICKUP）创建。",
+          "remove": "取消选择 {{shipNo}} / {{palletNo}}",
+          "removeShort": "取消"
+        },
         "errors": {
           "linesRequired": "至少保留一行出库行。",
           "shipNoRequired": "第 {{line}} 行：请填写船号。",
           "quantityInvalid": "第 {{line}} 行：需求数量必须是大于 0 且最多 4 位小数的数字。",
           "submitFailed": "出库单创建失败 → 请检查输入后重试。",
-          "field": "字段：{{field}}"
+          "field": "字段：{{field}}",
+          "needsLineNotSelected": "第 {{line}} 行（{{pair}}）不在所选日需中，不会自动修改出库行",
+          "needsNotCovered": "所选日需（{{pair}}）没有任何出库行覆盖",
+          "listRefreshedHint": "；已刷新出库列表，请确认后重试。",
+          "needsRefreshedHint": "；已刷新可关联日需与出库列表，请重新选择后再提交。",
+          "reasons": {
+            "DAILY_NEED_UNAVAILABLE": "所选日需不存在或不属于当前仓库。",
+            "DAILY_NEED_NOT_APPROVED": "所选日需已不是已同意状态。",
+            "DAILY_NEED_ALREADY_LINKED": "所选日需已被其他出库单关联。"
+          }
         }
       },
       "detail": {
@@ -3177,6 +3213,7 @@
         "summaryTitle": "出库单概况",
         "fields": {
           "orderId": "出库单号",
+          "originType": "来源类型",
           "sourceDocumentNo": "来源单据号",
           "orderStatus": "出库状态",
           "loadingStatus": "装车状态",
@@ -3192,8 +3229,11 @@
           "requestedQuantity": "需求数量",
           "fulfilledQuantity": "已出数量",
           "remainingQuantity": "剩余数量",
-          "status": "行状态"
+          "status": "行状态",
+          "applicationStatus": "申请状态"
         },
+        "originTitle": "来源与关联日需",
+        "dailyNeedsEmpty": "未关联日需",
         "linesTitle": "出库行（{{count}}）",
         "linesEmpty": "该出库单没有出库行。",
         "lineHeading": "第 {{index}} 行",
@@ -3685,6 +3725,17 @@
       "retry": "重试",
       "saving": "保存中…",
       "actions": "操作",
+      "outbound": {
+        "sectionTitle": "出库联动",
+        "unlinked": "未关联出库单",
+        "orderId": "关联出库单",
+        "orderStatus": "出库单状态",
+        "logisticsStatus": "物流状态",
+        "signedAt": "出库签收时间",
+        "manualCompletedNote": "手工填写",
+        "listLinked": "已关联出库",
+        "listSigned": "已签收"
+      },
       "emptyValue": "—",
       "listSeparator": "；",
       "statuses": {

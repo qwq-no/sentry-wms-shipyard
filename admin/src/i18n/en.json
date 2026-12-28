@@ -2950,6 +2950,7 @@
         "emptyFiltered": "No outbound orders match the current status filter.",
         "columns": {
           "orderId": "Outbound order no.",
+          "origin": "Origin",
           "sourceDocumentNo": "Source document no.",
           "status": "Outbound status",
           "loadingStatus": "Loading status",
@@ -2964,8 +2965,15 @@
       },
       "filters": {
         "status": "Filter by outbound status",
-        "all": "All statuses"
+        "all": "All statuses",
+        "origin": "Filter by origin",
+        "allOrigins": "All origins"
       },
+      "originTypes": {
+        "PICKUP": "Pickup",
+        "DAILY_DELIVERY": "Daily delivery"
+      },
+      "originNeedCount": "{{count}} daily needs",
       "statuses": {
         "PENDING": "Pending outbound",
         "PARTIAL": "Partially outbound",
@@ -3162,12 +3170,40 @@
         "removeLine": "Remove line {{index}}",
         "submit": "Create outbound order",
         "submitting": "Creating…",
+        "needs": {
+          "title": "Origin / linked daily needs",
+          "hint": "Creating without daily needs makes a pickup (PICKUP) order; selecting approved daily needs makes a daily-delivery (DAILY_DELIVERY) order. Every outbound line's ship no. and pallet no. must match a selected daily need, and every selected daily need must be covered by at least one outbound line. Outbound lines are never generated or changed automatically.",
+          "toggleOpen": "Select linked daily needs",
+          "toggleClose": "Hide daily-need candidates",
+          "searchLabel": "Search by ship no. / pallet no.",
+          "searchPlaceholder": "Enter a ship no. or pallet no.",
+          "loading": "Loading linkable daily needs…",
+          "loadError": "Could not load linkable daily needs → click Retry to try again.",
+          "empty": "There are no approved daily needs available to link in this warehouse.",
+          "emptyFiltered": "No linkable daily needs match the keyword.",
+          "retry": "Retry",
+          "pairText": "{{shipNo}} / {{palletNo}}",
+          "select": "Select {{shipNo}} / {{palletNo}}",
+          "selectedTitle": "Selected daily needs ({{count}})",
+          "selectedEmpty": "No daily needs selected: the order will be created as pickup (PICKUP).",
+          "remove": "Deselect {{shipNo}} / {{palletNo}}",
+          "removeShort": "Remove"
+        },
         "errors": {
           "linesRequired": "Keep at least one outbound line.",
           "shipNoRequired": "Line {{line}}: enter a ship no.",
           "quantityInvalid": "Line {{line}}: requested quantity must be a number greater than 0 with at most 4 decimal places.",
           "submitFailed": "Could not create the outbound order → check the input and try again.",
-          "field": "Field: {{field}}"
+          "field": "Field: {{field}}",
+          "needsLineNotSelected": "Line {{line}} ({{pair}}) is not among the selected daily needs; outbound lines are not changed automatically",
+          "needsNotCovered": "Selected daily need ({{pair}}) is not covered by any outbound line",
+          "listRefreshedHint": "; the outbound list has been refreshed. Review it and try again.",
+          "needsRefreshedHint": "; linkable daily needs and the outbound list have been refreshed. Select again and resubmit.",
+          "reasons": {
+            "DAILY_NEED_UNAVAILABLE": "The selected daily need does not exist or is not in this warehouse.",
+            "DAILY_NEED_NOT_APPROVED": "A selected daily need is no longer approved.",
+            "DAILY_NEED_ALREADY_LINKED": "A selected daily need has already been linked to another outbound order."
+          }
         }
       },
       "detail": {
@@ -3177,6 +3213,7 @@
         "summaryTitle": "Outbound order summary",
         "fields": {
           "orderId": "Outbound order no.",
+          "originType": "Origin type",
           "sourceDocumentNo": "Source document no.",
           "orderStatus": "Outbound status",
           "loadingStatus": "Loading status",
@@ -3192,8 +3229,11 @@
           "requestedQuantity": "Requested quantity",
           "fulfilledQuantity": "Outbound quantity",
           "remainingQuantity": "Remaining quantity",
-          "status": "Line status"
+          "status": "Line status",
+          "applicationStatus": "Application status"
         },
+        "originTitle": "Origin and linked daily needs",
+        "dailyNeedsEmpty": "No linked daily needs",
         "linesTitle": "Outbound lines ({{count}})",
         "linesEmpty": "This outbound order has no lines.",
         "lineHeading": "Line {{index}}",
@@ -3685,6 +3725,17 @@
       "retry": "Retry",
       "saving": "Saving…",
       "actions": "Actions",
+      "outbound": {
+        "sectionTitle": "Outbound link",
+        "unlinked": "Not linked to an outbound order",
+        "orderId": "Linked outbound order",
+        "orderStatus": "Outbound order status",
+        "logisticsStatus": "Logistics status",
+        "signedAt": "Outbound sign-off time",
+        "manualCompletedNote": "manually entered",
+        "listLinked": "Linked to outbound",
+        "listSigned": "Signed off"
+      },
       "emptyValue": "—",
       "listSeparator": "; ",
       "statuses": {

@@ -45,6 +45,24 @@ function displayText(t, value) {
   return String(value);
 }
 
+function dailyOutboundLogisticsStatusText(t, value) {
+  if (!value) return emptyValue(t);
+  return t(`shipyardPrewarehouse.outbound.logisticsStatuses.${value}`, {
+    defaultValue: String(value),
+  });
+}
+
+function dailyOutboundListLinkText(t, item) {
+  if (!item?.outbound_order_id) return '';
+  const parts = [t('shipyardPrewarehouse.dailyNeeds.outbound.listLinked')];
+  if (item.outbound_signed_at) {
+    parts.push(t('shipyardPrewarehouse.dailyNeeds.outbound.listSigned'));
+  } else if (item.outbound_logistics_status) {
+    parts.push(dailyOutboundLogisticsStatusText(t, item.outbound_logistics_status));
+  }
+  return parts.join(' · ');
+}
+
 function masterRecordLabel(t, masterKind) {
   return t(`shipyardPrewarehouse.dailyNeeds.masters.kinds.${masterKind}`);
 }
@@ -728,9 +746,19 @@ function DailyNeedsPanel({
               {listState.items.map((item) => (
                 <tr key={item.id} data-testid={`daily-need-row-${item.id}`}>
                   <td>
-                    <span className={`daily-need-status daily-need-status-${String(item.application_status).toLowerCase()}`}>
-                      {statusLabel(t, item.application_status)}
-                    </span>
+                    <div className="daily-need-cell-stack">
+                      <span className={`daily-need-status daily-need-status-${String(item.application_status).toLowerCase()}`}>
+                        {statusLabel(t, item.application_status)}
+                      </span>
+                      {dailyOutboundListLinkText(t, item) && (
+                        <span
+                          className="daily-need-cell-note"
+                          data-testid={`daily-need-outbound-link-${item.id}`}
+                        >
+                          {dailyOutboundListLinkText(t, item)}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <div className="daily-need-cell-stack">

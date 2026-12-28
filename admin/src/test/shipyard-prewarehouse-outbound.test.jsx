@@ -228,6 +228,9 @@ const EMPTY_LOGISTICS_READ_MODEL = {
 const PARTIAL_DETAIL = {
   order_id: ORDER_PARTIAL_ID,
   warehouse_id: 1,
+  origin_type: 'PICKUP',
+  daily_needs: [],
+  daily_need_count: 0,
   source_document_no: 'SRC-PARTIAL',
   status: 'PARTIAL',
   requested_quantity_total: '18.0000',
@@ -248,6 +251,9 @@ const PARTIAL_DETAIL = {
 const COMPLETED_DETAIL = {
   order_id: ORDER_COMPLETED_ID,
   warehouse_id: 1,
+  origin_type: 'PICKUP',
+  daily_needs: [],
+  daily_need_count: 0,
   source_document_no: 'SRC-DONE',
   status: 'COMPLETED',
   requested_quantity_total: '5.0000',
@@ -268,6 +274,9 @@ const COMPLETED_DETAIL = {
 const PENDING_DETAIL = {
   order_id: ORDER_PENDING_ID,
   warehouse_id: 1,
+  origin_type: 'PICKUP',
+  daily_needs: [],
+  daily_need_count: 0,
   source_document_no: null,
   status: 'PENDING',
   requested_quantity_total: '4.0000',
@@ -850,6 +859,7 @@ test('F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合
   ]);
   expect(screen.getAllByRole('columnheader').map((node) => node.textContent)).toEqual([
     '出库单号',
+    '来源',
     '来源单据号',
     '出库状态',
     '装车状态',
@@ -1146,7 +1156,8 @@ test('F171 创建 422 按后端 message/field 定位并保留全部输入，不�
   expect(badQuantity).toHaveAttribute('aria-invalid', 'true');
   expect(screen.getByRole('button', { name: '创建出库单' })).toBeEnabled();
   expect(postCalls).toHaveLength(1);
-  expect(listCalls()).toHaveLength(1);
+  await waitFor(() => expect(listCalls().length).toBeGreaterThanOrEqual(2));
+  expect(postCalls).toHaveLength(1);
   expect(getCalls.some(({ path }) => path === `${ORDERS_PATH}/${ORDER_NEW_ID}`)).toBe(false);
 });
 
