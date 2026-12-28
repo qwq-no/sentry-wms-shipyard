@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from io import BytesIO
 from uuid import UUID
 
-from flask import g, jsonify, request, send_file
+from flask import Response, g, jsonify, request, send_file
 
 from middleware.auth_middleware import (
     check_warehouse_access,
@@ -57,10 +58,12 @@ from services.shipyard.prewarehouse_drawing_label_photo_service import (
     upload_prewarehouse_drawing_label_photo,
 )
 from services.shipyard.prewarehouse_in_stock_service import (
+    export_prewarehouse_in_stock_csv,
     get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
     get_prewarehouse_in_stock_object_warehouse_id,
     list_prewarehouse_in_stock_locations,
     list_prewarehouse_in_stock_objects,
+    normalize_prewarehouse_in_stock_filters,
     parse_prewarehouse_in_stock_object_id,
 )
 from services.shipyard.prewarehouse_stock_move_service import (
@@ -178,6 +181,18 @@ def _prewarehouse_import_ids():
         except (ValueError, AttributeError) as exc:
             raise ValueError("import_id must be a UUID") from exc
     return tuple(import_ids)
+
+
+def _prewarehouse_in_stock_column_filters():
+    return normalize_prewarehouse_in_stock_filters(
+        ship_no=_prewarehouse_repeated_trimmed("ship_no"),
+        pallet_no=_prewarehouse_repeated_trimmed("pallet_no"),
+        drawing_no=_prewarehouse_repeated_trimmed("drawing_no"),
+        item_name=_prewarehouse_repeated_trimmed("item_name"),
+        material_spec=_prewarehouse_repeated_trimmed("material_spec"),
+        object_type=_prewarehouse_repeated_trimmed("object_type"),
+        stock_status=_prewarehouse_repeated_trimmed("stock_status"),
+    )
 
 
 @shipyard_bp.post("/prewarehouse/imports")
@@ -358,6 +373,7 @@ def get_prewarehouse_in_stock_objects():
     )
     delivery_notes = _prewarehouse_repeated_trimmed("delivery_note_no")
     q = (request.args.get("q") or "").strip() or None
+    column_filters = _prewarehouse_in_stock_column_filters()
 
     ok, denied = check_warehouse_access(warehouse_id)
     if not ok:
@@ -374,8 +390,55 @@ def get_prewarehouse_in_stock_objects():
             actual_storage_locations=actual_locations,
             delivery_note_nos=delivery_notes,
             import_ids=import_ids,
+            **column_filters,
         )
     )
+
+
+@shipyard_bp.get("/prewarehouse/in-stock-objects/export")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_in_stock_objects_export():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify({"error": "warehouse_id must be an integer"}), 400
+    try:
+        has_pallet = _prewarehouse_query_bool("has_pallet")
+        location_missing = _prewarehouse_query_bool("location_missing")
+        import_ids = _prewarehouse_import_ids()
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    actual_locations = _prewarehouse_repeated_trimmed(
+        "actual_storage_location"
+    )
+    delivery_notes = _prewarehouse_repeated_trimmed("delivery_note_no")
+    q = (request.args.get("q") or "").strip() or None
+    column_filters = _prewarehouse_in_stock_column_filters()
+
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    csv_text = export_prewarehouse_in_stock_csv(
+        g.db,
+        warehouse_id=warehouse_id,
+        q=q,
+        has_pallet=has_pallet,
+        location_missing=location_missing is True,
+        actual_storage_locations=actual_locations,
+        delivery_note_nos=delivery_notes,
+        import_ids=import_ids,
+        **column_filters,
+    )
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    response = Response(csv_text.encode("utf-8"), status=200)
+    response.headers["Content-Type"] = "text/csv; charset=utf-8"
+    response.headers["Content-Disposition"] = (
+        f'attachment; filename="prewarehouse-in-stock-{timestamp}.csv"'
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @shipyard_bp.get("/prewarehouse/in-stock-objects/<string:object_id>")
@@ -443,6 +506,7 @@ def get_prewarehouse_in_stock_locations():
         return jsonify({"error": str(exc)}), 400
     delivery_notes = _prewarehouse_repeated_trimmed("delivery_note_no")
     q = (request.args.get("q") or "").strip() or None
+    column_filters = _prewarehouse_in_stock_column_filters()
 
     ok, denied = check_warehouse_access(warehouse_id)
     if not ok:
@@ -455,6 +519,7 @@ def get_prewarehouse_in_stock_locations():
             has_pallet=has_pallet,
             delivery_note_nos=delivery_notes,
             import_ids=import_ids,
+            **column_filters,
         )
     )
 

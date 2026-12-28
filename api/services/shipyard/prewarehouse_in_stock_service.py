@@ -8,7 +8,9 @@ and legacy prewarehouse receipts are never read or combined into this view.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -19,10 +21,100 @@ from sqlalchemy import text
 from services.shipyard.prewarehouse_drawing_label_photo_service import (
     list_prewarehouse_drawing_label_photos_for_events,
 )
-from services.shipyard.errors import ShipyardServiceError
+from services.shipyard.errors import (
+    PreWarehouseInStockValidationError,
+    ShipyardServiceError,
+)
 
 
 _OBJECT_ID_RE = re.compile(r"^(pallet|drawing|manual):(\d+):([0-9a-f]{32})$")
+
+_FILTER_TEXT_MAX_LENGTHS = {
+    "ship_no": 255,
+    "pallet_no": 128,
+    "drawing_no": 255,
+    "item_name": 500,
+    "material_spec": 500,
+}
+_FILTER_OBJECT_TYPES = frozenset({"PALLET", "DRAWING", "MANUAL"})
+_FILTER_STOCK_STATUSES = frozenset({"IN_STOCK", "PARTIAL_OUT", "OUTBOUND"})
+IN_STOCK_EXPORT_HEADERS = (
+    "仓库ID",
+    "对象ID",
+    "对象类型",
+    "船号",
+    "托盘号",
+    "图号",
+    "物资名称",
+    "物资规格",
+    "实收数量",
+    "已出数量",
+    "撤回数量",
+    "剩余数量",
+    "库存状态",
+    "当前库位",
+    "原始实收库位",
+    "送货单号",
+    "导入ID",
+)
+
+
+def normalize_prewarehouse_in_stock_filters(
+    *,
+    ship_no: tuple[str, ...] = (),
+    pallet_no: tuple[str, ...] = (),
+    drawing_no: tuple[str, ...] = (),
+    item_name: tuple[str, ...] = (),
+    material_spec: tuple[str, ...] = (),
+    object_type: tuple[str, ...] = (),
+    stock_status: tuple[str, ...] = (),
+) -> dict[str, tuple[str, ...]]:
+    """Trim, drop empty values and validate B214 column filters."""
+
+    def text_values(field: str, values: tuple[str, ...]) -> tuple[str, ...]:
+        max_length = _FILTER_TEXT_MAX_LENGTHS[field]
+        normalized: list[str] = []
+        for raw in values:
+            value = raw.strip()
+            if not value:
+                continue
+            if len(value) > max_length:
+                raise PreWarehouseInStockValidationError(
+                    f"{field} 最多 {max_length} 个字符",
+                    {"field": field},
+                )
+            normalized.append(value)
+        return tuple(normalized)
+
+    def enum_values(
+        field: str, values: tuple[str, ...], allowed: frozenset[str]
+    ) -> tuple[str, ...]:
+        normalized: list[str] = []
+        for raw in values:
+            value = raw.strip()
+            if not value:
+                continue
+            if value not in allowed:
+                raise PreWarehouseInStockValidationError(
+                    f"{field} 不支持的值：{value}",
+                    {"field": field},
+                )
+            normalized.append(value)
+        return tuple(normalized)
+
+    return {
+        "ship_nos": text_values("ship_no", ship_no),
+        "pallet_nos": text_values("pallet_no", pallet_no),
+        "drawing_nos": text_values("drawing_no", drawing_no),
+        "item_names": text_values("item_name", item_name),
+        "material_specs": text_values("material_spec", material_spec),
+        "object_types": enum_values(
+            "object_type", object_type, _FILTER_OBJECT_TYPES
+        ),
+        "stock_statuses": enum_values(
+            "stock_status", stock_status, _FILTER_STOCK_STATUSES
+        ),
+    }
 
 
 class PreWarehouseInStockInconsistentError(ShipyardServiceError):
@@ -742,6 +834,13 @@ def _object_matches(
     actual_storage_locations: tuple[str, ...],
     delivery_note_nos: tuple[str, ...],
     import_ids: tuple[str, ...],
+    ship_nos: tuple[str, ...] = (),
+    pallet_nos: tuple[str, ...] = (),
+    drawing_nos: tuple[str, ...] = (),
+    item_names: tuple[str, ...] = (),
+    material_specs: tuple[str, ...] = (),
+    object_types: tuple[str, ...] = (),
+    stock_statuses: tuple[str, ...] = (),
 ) -> bool:
     if has_pallet is True and not obj["has_pallet"]:
         return False
@@ -763,6 +862,41 @@ def _object_matches(
         return False
     if import_ids and not any(
         import_id in obj["import_ids"] for import_id in import_ids
+    ):
+        return False
+    if object_types and obj["object_type"] not in object_types:
+        return False
+    if stock_statuses and obj["stock_status"] not in stock_statuses:
+        return False
+
+    def text_matches(
+        values: tuple[str, ...], haystack: list[str | None]
+    ) -> bool:
+        if not values:
+            return True
+        needles = [value.casefold() for value in values]
+        candidates = [
+            candidate.casefold()
+            for candidate in haystack
+            if candidate
+        ]
+        return any(
+            needle in candidate
+            for needle in needles
+            for candidate in candidates
+        )
+
+    if not text_matches(ship_nos, [obj["ship_no"]]):
+        return False
+    if not text_matches(pallet_nos, [obj["pallet_no"]]):
+        return False
+    if not text_matches(drawing_nos, [obj["drawing_no"]]):
+        return False
+    if not text_matches(item_names, [obj["item_name"]]):
+        return False
+    if not text_matches(
+        material_specs,
+        [spec["material_spec"] for spec in obj["specifications"]],
     ):
         return False
     if q:
@@ -815,8 +949,24 @@ def list_prewarehouse_in_stock_objects(
     actual_storage_locations: tuple[str, ...] = (),
     delivery_note_nos: tuple[str, ...] = (),
     import_ids: tuple[str, ...] = (),
+    ship_nos: tuple[str, ...] = (),
+    pallet_nos: tuple[str, ...] = (),
+    drawing_nos: tuple[str, ...] = (),
+    item_names: tuple[str, ...] = (),
+    material_specs: tuple[str, ...] = (),
+    object_types: tuple[str, ...] = (),
+    stock_statuses: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     objects = _load_objects(db, warehouse_id=warehouse_id)
+    normalized = normalize_prewarehouse_in_stock_filters(
+        ship_no=ship_nos,
+        pallet_no=pallet_nos,
+        drawing_no=drawing_nos,
+        item_name=item_names,
+        material_spec=material_specs,
+        object_type=object_types,
+        stock_status=stock_statuses,
+    )
     filtered = [
         obj
         for obj in objects
@@ -828,6 +978,7 @@ def list_prewarehouse_in_stock_objects(
             actual_storage_locations=actual_storage_locations,
             delivery_note_nos=delivery_note_nos,
             import_ids=import_ids,
+            **normalized,
         )
     ]
     return {
@@ -901,8 +1052,24 @@ def list_prewarehouse_in_stock_locations(
     has_pallet: bool | None = None,
     delivery_note_nos: tuple[str, ...] = (),
     import_ids: tuple[str, ...] = (),
+    ship_nos: tuple[str, ...] = (),
+    pallet_nos: tuple[str, ...] = (),
+    drawing_nos: tuple[str, ...] = (),
+    item_names: tuple[str, ...] = (),
+    material_specs: tuple[str, ...] = (),
+    object_types: tuple[str, ...] = (),
+    stock_statuses: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     objects = _load_objects(db, warehouse_id=warehouse_id)
+    normalized = normalize_prewarehouse_in_stock_filters(
+        ship_no=ship_nos,
+        pallet_no=pallet_nos,
+        drawing_no=drawing_nos,
+        item_name=item_names,
+        material_spec=material_specs,
+        object_type=object_types,
+        stock_status=stock_statuses,
+    )
     filtered = [
         obj
         for obj in objects
@@ -914,6 +1081,7 @@ def list_prewarehouse_in_stock_locations(
             actual_storage_locations=(),
             delivery_note_nos=delivery_note_nos,
             import_ids=import_ids,
+            **normalized,
         )
     ]
     stats: dict[str, dict[str, Any]] = {}
@@ -1024,3 +1192,93 @@ def list_prewarehouse_in_stock_locations(
         "locations": locations,
         "total": len(locations),
     }
+
+
+def export_prewarehouse_in_stock_csv(
+    db,
+    *,
+    warehouse_id: int,
+    q: str | None = None,
+    has_pallet: bool | None = None,
+    location_missing: bool = False,
+    actual_storage_locations: tuple[str, ...] = (),
+    delivery_note_nos: tuple[str, ...] = (),
+    import_ids: tuple[str, ...] = (),
+    ship_nos: tuple[str, ...] = (),
+    pallet_nos: tuple[str, ...] = (),
+    drawing_nos: tuple[str, ...] = (),
+    item_names: tuple[str, ...] = (),
+    material_specs: tuple[str, ...] = (),
+    object_types: tuple[str, ...] = (),
+    stock_statuses: tuple[str, ...] = (),
+) -> str:
+    """Return a UTF-8 BOM CSV with one row per filtered stock object × spec.
+
+    The read model and filters are the same ones used by the list endpoint;
+    limit/offset are deliberately not accepted here, so every matching row is
+    exported. Nothing is written to the database or audit log.
+    """
+
+    normalized = normalize_prewarehouse_in_stock_filters(
+        ship_no=ship_nos,
+        pallet_no=pallet_nos,
+        drawing_no=drawing_nos,
+        item_name=item_names,
+        material_spec=material_specs,
+        object_type=object_types,
+        stock_status=stock_statuses,
+    )
+    objects = _load_objects(db, warehouse_id=warehouse_id)
+    filtered = [
+        obj
+        for obj in objects
+        if _object_matches(
+            obj,
+            q=q,
+            has_pallet=has_pallet,
+            location_missing=location_missing,
+            actual_storage_locations=actual_storage_locations,
+            delivery_note_nos=delivery_note_nos,
+            import_ids=import_ids,
+            **normalized,
+        )
+    ]
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(IN_STOCK_EXPORT_HEADERS)
+    for obj in filtered:
+        current_locations = "、".join(obj["actual_storage_locations"])
+        original_locations = "、".join(
+            sorted(
+                {
+                    receipt.actual_storage_location
+                    for receipt in obj["_receipts"]
+                    if receipt.actual_storage_location
+                }
+            )
+        )
+        delivery_notes = "、".join(obj["delivery_note_nos"])
+        import_ids_text = "、".join(obj["import_ids"])
+        for spec in obj["specifications"]:
+            writer.writerow(
+                [
+                    str(warehouse_id),
+                    obj["object_id"],
+                    obj["object_type"],
+                    obj["ship_no"] or "",
+                    obj["pallet_no"] or "",
+                    obj["drawing_no"] or "",
+                    obj["item_name"] or "",
+                    spec["material_spec"] or "",
+                    spec["actual_quantity"] or "",
+                    spec["outbound_quantity"],
+                    spec["withdrawn_quantity"],
+                    spec["remaining_quantity"],
+                    spec["stock_status"],
+                    current_locations,
+                    original_locations,
+                    delivery_notes,
+                    import_ids_text,
+                ]
+            )
+    return "\ufeff" + buffer.getvalue()

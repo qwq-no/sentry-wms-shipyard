@@ -220,6 +220,11 @@ class PreWarehouseStockMoveValidationError(ShipyardServiceError):
     status_code = 422
 
 
+class PreWarehouseInStockValidationError(ShipyardServiceError):
+    code = "prewarehouse_in_stock_invalid"
+    status_code = 422
+
+
 class PreWarehouseStockMoveNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_stock_move_not_found"
 
