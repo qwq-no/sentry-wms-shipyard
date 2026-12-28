@@ -1,0 +1,54 @@
+F213 管理端签收前整单撤回入库入口与历史
+任务书：docs/协作/计划/plans/213-F-admin-outbound-withdraw-ui.md
+分支：wang / 单工作区 / Node v20.19.0 / L1+ / 无迁移 / 0 后端 / 0 小程序
+任务书起点：5d34070；开工时 HEAD：5d34070；实际父提交：5d34070
+范围：只改 admin/src/** 5 个文件（ShipyardPrewarehouseOutbound.jsx、App.css、
+  i18n/zh-CN.json、i18n/en.json、test/shipyard-prewarehouse-outbound.test.jsx）；
+  未改 api/、miniprogram/、迁移、契约或依赖。
+基线：58 files / 570 passed
+最终全测：58 files / 585 passed（213-unit.log，exit 0；新增 15 项 F213 测试）
+定向回归：5 files / 146 passed（213-targeted.log：出库 72、F208 移库 34、F208 在库 27、
+  i18n-keys 8、i18n 5）
+ESLint：改动 2 个 JS/JSX（出库页面、出库测试）exit 0，0 errors / 0 warnings
+  （213-eslint.log 0 B）
+构建：npm run build exit 0（213-build.log，仅既有 Vite >500 kB chunk 提示）
+产物（213-artifacts.txt）：
+  JS  index-B8e9rf9X.js  994185 B  sha256=fb3034296cbe3301a30cfc902aa9027df7d3e532f7247f4a9c010f3f7eca3e5c
+  CSS index-DvnesFMv.css   81180 B  sha256=5f007ddba6c9bbc5a9e2e2fb4b039129d0ba6e45cca5e65870cf47f5c4848cc7
+  index.html                    774 B  sha256=90000d8548fb99ed6aaa67f5502d76f8f95f08a7de2290e76cc5a4c40e74e99b
+相对 F210（JS 969726 B / CSS 80478 B）：JS +24459 B（+2.52%）；CSS +702 B（+0.87%）；
+  无新增依赖。范围清单：213-scope.txt
+
+实现要点：
+- 入口：只有现有 OUTBOUND_WRITE_ROLES 且订单可撤回（!withdrawn、无 live SIGNED、
+  有 allocation）时在详情概况显示「撤回入库」。已撤回、已签收封口、PENDING 不显示；
+  已撤回单列表显示「已撤回入库」标识。
+- 浮窗：整单只读摘要（单号/来源/来源类型，按 object_id 合并全部 allocation 的对象、
+  规格、数量、来源快照），明确整单不可选部分/规格/托盘；写角色下每个对象一行目标库位，
+  合并该对象全部 source_locations 去重，唯一快照预填且可改，空/多值留空并提示必填。
+- 请求：client_request_id（trim 1..255）、reason（trim 1..500，拒 NUL）、targets 全对象
+  显式目标（每项仅 object_id/to_location，trim 1..255，拒 NUL）；不提交数量/规格/子集/
+  订单外对象。新 payload 生成新 key；500/网络同 payload 重试沿用 key；原因或目标修改后
+  key 重新生成；提交中禁双击/禁改/禁关闭，取消不发请求。
+- 成功：201 与 200 重放均视为成功，关闭浮窗并重取 GET 当前详情与列表（不本地伪造）；
+  展示撤回时间/操作人/原因/明细（对象/规格/数量/来源库位或「未记录」/目标库位/对象 ID）
+  和释放日需 id；已撤回单隐藏全部详情写按钮（装车/撤销、发运/交接/签收/作废、再次撤回），
+  原确认/装车/物流/作废历史与原图只读查看保持。
+- 错误：409 WITHDRAWAL_LOCATION_REQUIRED 刷新详情、按 object_ids 标记对象行、保留全部输入、
+  不自动重发；SIGNED_IS_FINAL/ALREADY_WITHDRAWN/NOTHING_TO_WITHDRAW/ORDER_WITHDRAWN 用本地
+  文案并刷新详情/列表；IDEMPOTENCY_KEY_REUSED 保留输入、下一次重新发起用新 key；422 按
+  field 映射本地文案（targets[i].to_location 标到对应对象行，未知字段通用文案）；401/403
+  本地权限提示并禁用详情写入口与表单（含所有详情写按钮）；404 提示并刷新列表，浮窗不再
+  可提交；500/网络保留输入可手动重试。所有分支均不自动重发，不回显服务端原文/原因码。
+- 隔离：关闭/换单时使撤回请求令牌失效；切仓沿用组件 key 卸载；迟到响应不写新详情/新仓、
+  不额外刷新列表；原有 F185/F190/F208/F210 行为保留。
+- 测试：在既有出库测试文件扩展 mock（withdrawHandler）并新增 15 项 F213 用例，覆盖写/只读
+  角色门控、可撤回/已撤回/已签收/PENDING 状态、整单多对象多规格摘要与预填/留空提示、
+  reason/targets 本地校验、201 严格 body 与双击一次 POST、200 重放、三类 409（含
+  LOCATION_REQUIRED 补填新 key）与 422/401/403/404/500/网络、取消与换单迟到隔离、中英文
+  同步；F208 移库/在库、i18n、出库既有 57 项回归全部通过。原 F171「无确认按钮」用例仅
+  更新为允许且恰好一个「撤回入库」入口（仍禁止编辑/删除/确认出库）。
+
+验证边界：
+- 仅 mock API 单测（jsdom）、定向 ESLint、生产构建、静态 diff 核对；未调用真实 B212 API、
+  未跑真实浏览器/E2E、未写共享库、未重启/迁移/部署/推送；不宣称真实联调或视觉验收通过。

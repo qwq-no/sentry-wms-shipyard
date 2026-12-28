@@ -1,0 +1,61 @@
+
+> admin@1.37.0 test
+> vitest run --exclude "e2e/**" --run src/test/shipyard-prewarehouse-outbound.test.jsx src/test/shipyard-prewarehouse-stock-move.test.jsx src/test/shipyard-prewarehouse-locations.test.jsx src/test/i18n-keys.test.js src/test/i18n.test.jsx
+
+
+ RUN  v4.1.12 C:/Users/wang/IdeaProjects/sentry-wms-shipyard/admin
+
+ ✓ src/test/i18n-keys.test.js (8 tests) 291ms
+ ✓ src/test/i18n.test.jsx (5 tests) 693ms
+     ✓ switches the shell to English and persists the choice  322ms
+ ✓ src/test/shipyard-prewarehouse-stock-move.test.jsx (34 tests) 3426ms
+     ✓ ADMIN 的行与详情移库入口{ role: 'ADMIN', allowed_pages: [] }  412ms
+ ✓ src/test/shipyard-prewarehouse-locations.test.jsx (27 tests) 9012ms
+   ✓ F168 首屏只在库新模型：三类对象标签、真实标识、多库位与规格摘要、来源/收据字段  656ms
+   ✓ F168 库位卡多选和取消只改列表参数：保留 URL 重复参数，不重取库位汇总  393ms
+   ✓ F168 has_pallet=false 只保留 DRAWING/MANUAL，关键词/送货单同步 URL，清除筛选回 offset 0  626ms
+   ✓ F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0  2080ms
+   ✓ F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情并隔离迟到响应  433ms
+   ✓ F168 英文界面显示对象类型、规格/收据/照片提示，且不出现旧对象/收据字段  388ms
+   ✓ F168 关键词提交 trim、送货单可添加并移除，其他筛选与 offset 保持不变  381ms
+   ✓ F168 来源选项按 total 翻完 200 分页并去重，多页来源不重复不漏项  741ms
+ ✓ src/test/shipyard-prewarehouse-outbound.test.jsx (72 tests) 29485ms
+   ✓ F171 首屏只读列表：状态、单号/来源、需求/已出/剩余合计、创建人时与刷新  453ms
+   ✓ F171 只有 ADMIN/SHIPYARD_MANAGER/OUTBOUND 可见新建；VIEWER 等只读且无确认 POST  898ms
+   ✓ F171 状态筛选回到第一页，分页每页 50，刷新保留状态与 offset  623ms
+   ✓ F171 新建浮窗本地校验空行/坏数/增减行，可选托盘和规格不先验  570ms
+   ✓ F171 新建成功只发约定 POST，关窗刷新并打开新单  459ms
+   ✓ F171 创建 422 按后端 message/field 定位并保留全部输入，不刷新不打开错误单  432ms
+   ✓ F171 详情显示单头、四行原值/三量/状态、确认记录逐 allocation 与照片名，无确认按钮  348ms
+   ✓ F171 出库原图只在点击时用 outbound-label-photos 取 Blob，关闭 revoke，不落公开 URL  302ms
+   ✓ F171 英文界面出库状态、详情与候选只读说明使用同步文案  303ms
+   ✓ F183 仅完成且未装车且有写权限可装车，已装有撤销；只读和未完成不显示写按钮  1420ms
+   ✓ F183 装车浮窗取消不提交、备注校验/裁剪、201 严格 body 并更新详情和列表  358ms
+   ✓ F183 装车网络失败锁重并保留同 key 同备注，GET 后仍可原样重试成功  305ms
+   ✓ F183 历史倒序区分当前与已作废；撤销后重装保留旧记录并追加新 live  437ms
+   ✓ F185 列表与详情显示五种总物流状态，当前/历史空态独立且不混淆装车状态  513ms
+   ✓ F185 总状态与写角色严格门控；loading_status 仍为 LOADED 但总状态已发运时不得卸车  1703ms
+   ✓ F185 确认发运：取消/备注校验裁剪、201严格body、成功后live与列表及原数量保持  301ms
+   ✓ F185 依次登记交接/签收：必填trim长度取消、严格body、200按成功并保留前段live  647ms
+   ✓ F185 撤销交接/发运逐级回退保留历史；只有回到 LOADED 才重新显示撤销装车  352ms
+   ✓ F190 仅 COMPLETED 显示下载入口，所有页面角色可用，PENDING/PARTIAL 仅提示且不请求  755ms
+   ✓ F190 403/404/500/网络失败仅显示本地可读原因并可手动重试，无原文且不自动重发  679ms
+   ✓ F213 撤回入口按写角色与可撤回状态门控；已撤回单只读且列表有标识  1008ms
+   ✓ F213 本地校验 reason/targets 的必填、裁剪、长度与 NUL，错误留在浮窗且不发 POST  687ms
+   ✓ F213 201 整单撤回：多对象 targets 严格 body、双击一次 POST、重取详情列表并只读展示历史  552ms
+   ✓ F213 200 幂等重放按成功处理：关闭浮窗、重取 GET 详情与列表并显示历史  511ms
+   ✓ F213 409 WITHDRAWAL_LOCATION_REQUIRED：刷新详情并标记缺目标对象、保留输入、补填后用新 key 重试  640ms
+   ✓ F213 409 终态冲突本地文案并刷新详情/列表，不自动重发且隐藏撤回与写入口  1473ms
+   ✓ F213 409 IDEMPOTENCY_KEY_REUSED 保留输入与浮窗，重新发起使用新 key  380ms
+   ✓ F213 422 按 field 显示本地文案、未知字段通用文案，不回显服务端原文且保留输入  2063ms
+   ✓ F213 401/403 本地权限提示并禁用详情写入口，不自动重发  592ms
+   ✓ F213 404 提示并刷新列表，保留浮窗且不再可提交  365ms
+   ✓ F213 网络异常保留输入与同 key；重试同 payload 复用 key 后成功  478ms
+   ✓ F213 500 保留输入；同 payload 重试沿用 key，修改原因后重新生成 key  406ms
+   ✓ F213 取消不发请求；切单后迟到撤回响应不污染新详情、不弹浮窗、不额外刷新  542ms
+
+ Test Files  5 passed (5)
+      Tests  146 passed (146)
+   Start at  22:08:26
+   Duration  32.78s (transform 3.19s, setup 2.06s, import 4.08s, tests 42.91s, environment 7.52s)
+
