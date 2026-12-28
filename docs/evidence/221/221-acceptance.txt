@@ -1,0 +1,13 @@
+B221 厂家档案主数据后端 — 计划验收（2026-12-29）
+结论：通过（代码 8779590，证据 4fd7905；本地 wang，已推送 origin/wang）。
+
+计划独立复跑/核对：
+- 新专项 tests/shipyard/test_prewarehouse_manufacturers.py：9 passed in 9.63s（exit 0）。开发报告迁移专项 1 passed、权限矩阵 2 passed、船厂套件 567 passed（基线558+9）；按负责人要求计划不重跑后端全量/船厂全套。
+- 提交范围仅 api 路由/新服务/错误/常量/路由注册/测试/权限矩阵测试/conftest、迁移134、新契约（10 文件）；无 admin（本提交）/miniprogram/旧表/导入绑定OCR改动。
+- 核对：全局不分仓 `shipyard_manufacturers`（manufacturer_id UUID、name≤255、contact_name≤100、phone≤50、address≤500、is_active、created/updated）；name trim非空、可选字段 trim 空→NULL、NUL 服务层拒绝；名称 lower(name) 唯一索引（含停用记录冲突→409 NAME_EXISTS，并发唯一异常兜底409回滚）；无 DELETE。
+- 路由：GET 登录即可读（不要求页面权/warehouse_id），include_inactive（默认false）、q≤200 对四字段大小写不敏感子串且百分号下划线按字面，排序 is_active DESC/lower(name) ASC/manufacturer_id ASC，返回 items/total 无敏感内部字段；POST/PATCH require_shipyard_roles('SHIPYARD_MANAGER')（ADMIN放行），白名单字段/类型/长度/未知字段/至少一字段校验，PATCH 行锁、404、updated_at 刷新；创建/更新审计与数据同事务、失败回滚；审计 details 含 id/name/is_active，不写电话地址；只读不写。
+- 迁移 134 在 sentry 连续执行两次均 exit0；shipyard_manufacturers 0 行、lower(name) 唯一索引存在、8 列符合契约；未改旧 vendors/import supplier/project bindings。
+- 计划重启 sentry-api 加载 B221：/api/health 200 status ok、容器 healthy；匿名 GET /shipyard/prewarehouse/manufacturers 返回 401。
+- 真实冒烟（demo 账号）：demo_shipyard_manager GET ?include_inactive=1 → 200 total=0/items=0；demo_shipyard_viewer POST {name:'x'} → 403；manager POST {} → 422 prewarehouse_manufacturer_invalid field=name；manufacturers 表仍 0 行（未写入）。
+
+边界：计划未在 sentry 创建真实厂家（避免留测试垃圾，成功创建/编辑/审计/并发由 9 项专项覆盖）；未做前端/联动；B221 已加载到本地 API，迁移134已应用 sentry。

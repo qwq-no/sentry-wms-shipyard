@@ -1,0 +1,17 @@
+F222 管理端厂家档案主数据页 — 计划验收（2026-12-29）
+结论：通过（代码 f669da2，证据 777deb0；本地 wang，已推送 origin/wang）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：64 files / 702 passed，exit 0（基线 63/686，新增 1 文件/15 项 + 导航 1 项）。
+- 改动 7 个 JS/JSX（ShipyardManufacturers 页、prewarehouseManufacturers helper、navigation、App、3 个测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-DhFpRn8m.js 1076386 B sha256 46489D4DD38D46A05EB1B88E4135858729A65C980A308469BD77DDE2A52ED3C7、index-DQAAY61q.css 84882 B sha256 AC1A38CFC66CEECB6D502CF0D0E892563EEBB2C9F6574102396DF9354446968E；大小与报告一致。
+- 已 docker cp 部署 8090；首页 200，index-DhFpRn8m.js 200/1076386 B、index-DQAAY61q.css 200/84882 B；/api/health 200（API loaded B221）。
+
+核对：
+- 提交范围仅 admin/src 10 个文件（新页面/helper/测试、navigation、App、App.css、zh/en i18n、导航/侧栏测试）；无 api/miniprogram/迁移/契约/依赖改动；未新增页面权限 key/角色模板。
+- 路由 `/shipyard-prewarehouse/manufacturers`，基础数据组新增导航项 pageKey `shipyard-settings`，LANDING_ORDER 调整；无 `shipyard-settings` 的其他角色不可见/不能直达；读权限 ADMIN 或 allowed_pages 含 shipyard-settings；写权限实际角色 ADMIN/SHIPYARD_MANAGER，只读角色不显示写入口不发写请求；无权限页面不发请求。
+- 列表：GET /shipyard/prewarehouse/manufacturers 带 include_inactive（默认只启用，勾选=1）/q（已应用关键词，草稿不请求）；DataTable 列名称/联系人/电话/地址/状态/更新时间/操作(编辑)，无删除；加载/空态(无档案/搜索无结果)/本地失败文案+手动重试不自动重发；严格响应校验（items/total/8字段/类型/id唯一/ISO）；AbortController+序号取消与迟到隔离，首页只 1 次 GET。
+- 新增/编辑 Modal：名称必填 trim 1..255，联系人≤100/电话≤50/地址≤500，NUL 拒绝，本地字段错误；新增默认启用 POST 仅允许字段（空可选省略）；编辑 PATCH 仅修改字段、清空可选传 null、无改动不发请求；提交中禁用/防双击、取消不请求；201/200 关闭并重新 GET 以服务端为准；409 NAME_EXISTS 定位名称、422 按 field、404 关闭并刷新列表、401/403 本地提示保留输入、5xx/网络本地文案不自动重发、手动重试同 payload；不显示服务端原文。
+- i18n 中英文同步；导航/权限/首页/F205/F220 等既有回归通过；未做导入/绑定/OCR 联动（符合本期范围）。
+
+边界：仅 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击厂家档案页；后端真实接口已由计划只读/权限/校验冒烟（列表空、匿名401、VIEWER写403、非法POST 422），成功创建/编辑未在 sentry 写入（专项覆盖），不宣称端到端视觉验收通过。
