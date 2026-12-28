@@ -57,6 +57,7 @@ test('only login, home, counting, stock and outbound pages and helpers remain', 
   assert.deepEqual(
     fs.readdirSync(path.join(root, 'utils')).sort(),
     [
+      'home-daily-needs-summary.js',
       'home-outbound-counts.js',
       'prewarehouse-count.js',
       'prewarehouse-daily-needs.js',

@@ -113,6 +113,67 @@
       <view class="work-kicker">PREWAREHOUSE · DAILY NEEDS</view>
       <view class="work-title">日需表</view>
       <view class="work-desc">查看日需、申请安排与修改历史，按权限手改现场状态</view>
+      <view class="logistics-todo-panel daily-summary-panel">
+        <view class="logistics-todo-head">
+          <text class="logistics-todo-heading">日需待办</text>
+          <text wx:if="{{dailySummaryReady}}" class="logistics-todo-total">共 {{dailySummaryTotal}} 条</text>
+        </view>
+        <view
+          wx:if="{{!dailySummaryReady && dailySummaryLoading}}"
+          class="logistics-todo-loading"
+        >正在读取当前仓日需待办与出库配送进度…</view>
+        <view
+          wx:elif="{{!dailySummaryReady && dailySummaryError}}"
+          class="logistics-todo-error"
+          catchtap="retryDailyNeedsSummary"
+        >
+          <text class="logistics-todo-error-text">{{dailySummaryError}}</text>
+          <text class="logistics-todo-retry">重试 →</text>
+        </view>
+        <block wx:if="{{dailySummaryReady}}">
+          <view class="daily-summary-section-title">申请状态</view>
+          <view class="logistics-todo-grid">
+            <view
+              class="logistics-todo-cell"
+              wx:for="{{dailySummaryApplicationCards}}"
+              wx:for-item="summaryItem"
+              wx:key="key"
+            >
+              <text class="logistics-todo-label">{{summaryItem.label}}</text>
+              <text class="logistics-todo-count">{{summaryItem.count}}</text>
+            </view>
+          </view>
+          <view class="daily-summary-section-title">已批准日需 · 出库配送进度（{{dailySummaryApprovedTotal}} 条）</view>
+          <view class="logistics-todo-grid">
+            <view
+              class="logistics-todo-cell"
+              wx:for="{{dailySummaryProgressCards}}"
+              wx:for-item="summaryItem"
+              wx:key="key"
+            >
+              <text class="logistics-todo-label">{{summaryItem.label}}</text>
+              <text class="logistics-todo-count">{{summaryItem.count}}</text>
+            </view>
+          </view>
+          <view wx:if="{{dailySummaryEmpty}}" class="logistics-todo-empty">当前仓暂无日需</view>
+          <view
+            wx:elif="{{dailySummaryProgressEmpty}}"
+            class="logistics-todo-empty"
+          >当前仓已批准日需暂无出库配送进度</view>
+          <view class="logistics-todo-meta" wx:if="{{dailySummaryStale || dailySummaryLoading}}">
+            <text wx:if="{{dailySummaryStale}}">刷新失败，显示上次成功结果</text>
+            <text wx:if="{{dailySummaryLoading}}">正在刷新…</text>
+          </view>
+          <view
+            wx:if="{{dailySummaryError}}"
+            class="logistics-todo-error"
+            catchtap="retryDailyNeedsSummary"
+          >
+            <text class="logistics-todo-error-text">{{dailySummaryError}}</text>
+            <text class="logistics-todo-retry">重试 →</text>
+          </view>
+        </block>
+      </view>
       <view class="work-arrow">→</view>
     </view>
   </view>

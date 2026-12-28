@@ -73,7 +73,20 @@
 }
 
 .prewarehouse-daily-needs-work {
+  padding-bottom: 84rpx;
   background: linear-gradient(145deg, #3f5d4a, #5e876d);
+}
+
+.daily-summary-section-title {
+  margin-top: 18rpx;
+  font-size: 22rpx;
+  font-weight: 700;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+.daily-summary-section-title + .logistics-todo-grid {
+  margin-top: 10rpx;
 }
 
 .logistics-todo-panel {

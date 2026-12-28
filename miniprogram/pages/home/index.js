@@ -16,6 +16,12 @@ const {
   loadCompletedLogisticsOrders,
   summarizeOutboundCounts,
 } = require('../../utils/home-outbound-counts');
+const {
+  describeDailyNeedsSummaryError,
+  emptyDailyNeedsSummaryState,
+  loadDailyNeedsSummary,
+  normalizeDailyNeedsWarehouseId,
+} = require('../../utils/home-daily-needs-summary');
 
 function resolveWorkPermissions(session) {
   return {
@@ -47,12 +53,14 @@ Page({
     countPermissionRetryable: false,
     countPermissionError: '',
     ...emptyOutboundCountState(),
+    ...emptyDailyNeedsSummaryState(),
   },
 
   onLoad() {
     this.permissionSeq = 0;
     this.warehouseSeq = 0;
     this.outboundCountSeq = 0;
+    this.dailySummarySeq = 0;
   },
 
   onShow() {
@@ -67,6 +75,7 @@ Page({
       !== String(session.warehouseId ?? '');
     if (warehouseChanged) {
       this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+      this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
     }
     const patch = {
       session,
@@ -74,11 +83,14 @@ Page({
       ...resolveWorkPermissions(session),
       ...countState,
     };
-    if (warehouseChanged) Object.assign(patch, emptyOutboundCountState());
+    if (warehouseChanged) {
+      Object.assign(patch, emptyOutboundCountState(), emptyDailyNeedsSummaryState());
+    }
     this.setData(patch);
     const tasks = [
       this.loadWarehouses(session, warehouseSeq),
       this.syncOutboundCounts(session),
+      this.syncDailyNeedsSummary(session),
     ];
     if (session.user && !Array.isArray(session.user.allowed_pages)) {
       tasks.push(this.loadPagePermissions(
@@ -94,6 +106,7 @@ Page({
     this.permissionSeq = (this.permissionSeq || 0) + 1;
     this.warehouseSeq = (this.warehouseSeq || 0) + 1;
     this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+    this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
   },
 
   async loadPagePermissions(session, permissionSeq, countConfirming = false) {
@@ -102,6 +115,8 @@ Page({
       const data = await request({ path: '/auth/me' });
       if (permissionSeq !== this.permissionSeq) return;
       if (!Array.isArray(data?.allowed_pages)) {
+        this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
+        this.setData(emptyDailyNeedsSummaryState());
         if (countConfirming) {
           this.setData({
             countPermissionLoading: false,
@@ -132,9 +147,14 @@ Page({
         patch.countPermissionError = '';
       }
       this.setData(patch);
-      return this.syncOutboundCounts(next);
+      return Promise.all([
+        this.syncOutboundCounts(next),
+        this.syncDailyNeedsSummary(next),
+      ]);
     } catch (error) {
       if (permissionSeq !== this.permissionSeq) return;
+      this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
+      this.setData(emptyDailyNeedsSummaryState());
       if (countConfirming) {
         this.setData({
           countPermissionLoading: false,
@@ -219,6 +239,89 @@ Page({
     return this.loadOutboundCounts(session);
   },
 
+  syncDailyNeedsSummary(session) {
+    if (!hasPrewarehouseOutboundAccess(session)
+      || !normalizeDailyNeedsWarehouseId(session?.warehouseId)) {
+      this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
+      this.setData(emptyDailyNeedsSummaryState());
+      return undefined;
+    }
+    return this.loadDailySummary(session);
+  },
+
+  async loadDailySummary(session) {
+    if (!hasPrewarehouseOutboundAccess(session)) return undefined;
+    const warehouseId = normalizeDailyNeedsWarehouseId(session?.warehouseId);
+    if (!warehouseId) {
+      this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
+      this.setData(emptyDailyNeedsSummaryState());
+      return undefined;
+    }
+    const seq = (this.dailySummarySeq || 0) + 1;
+    this.dailySummarySeq = seq;
+    const hadPrevious = Boolean(this.data.dailySummaryReady);
+    this.setData({
+      dailySummaryLoading: true,
+      dailySummaryError: '',
+      dailySummaryStale: hadPrevious && Boolean(this.data.dailySummaryStale),
+    });
+    const stillCurrent = () => seq === this.dailySummarySeq
+      && normalizeDailyNeedsWarehouseId(this.data.warehouseId) === warehouseId
+      && normalizeDailyNeedsWarehouseId(this.data.session?.warehouseId) === warehouseId
+      && hasPrewarehouseOutboundAccess(this.data.session)
+      && Boolean(this.data.canPrewarehouseOutbound);
+    try {
+      const summary = await loadDailyNeedsSummary({
+        requestFn: request,
+        warehouseId,
+        isCurrent: stillCurrent,
+      });
+      if (summary === null || !stillCurrent()) return undefined;
+      this.setData({
+        dailySummaryLoading: false,
+        dailySummaryError: '',
+        dailySummaryReady: true,
+        dailySummaryStale: false,
+        dailySummaryEmpty: summary.empty,
+        dailySummaryProgressEmpty: summary.progress_empty,
+        dailySummaryTotal: summary.total,
+        dailySummaryApprovedTotal: summary.approved_total,
+        dailySummaryApplicationCards: summary.application_cards,
+        dailySummaryProgressCards: summary.progress_cards,
+      });
+      return undefined;
+    } catch (error) {
+      if (!stillCurrent()) return undefined;
+      const statusCode = Number(error?.statusCode);
+      if (statusCode === 401 || statusCode === 403) {
+        this.setData({
+          ...emptyDailyNeedsSummaryState(),
+          dailySummaryError: describeDailyNeedsSummaryError(error),
+        });
+        return undefined;
+      }
+      const hadData = Boolean(this.data.dailySummaryReady);
+      this.setData({
+        dailySummaryLoading: false,
+        dailySummaryError: describeDailyNeedsSummaryError(error),
+        dailySummaryStale: hadData,
+      });
+      return undefined;
+    }
+  },
+
+  retryDailyNeedsSummary() {
+    if (this.data.dailySummaryLoading) return undefined;
+    const session = this.data.session || requireSession();
+    if (!hasPrewarehouseOutboundAccess(session)) return undefined;
+    const currentWarehouseId = normalizeDailyNeedsWarehouseId(session?.warehouseId);
+    if (!currentWarehouseId
+      || currentWarehouseId !== normalizeDailyNeedsWarehouseId(this.data.warehouseId)) {
+      return undefined;
+    }
+    return this.loadDailySummary(session);
+  },
+
   async onPullDownRefresh() {
     try {
       await this.onShow();
@@ -275,6 +378,7 @@ Page({
     this.permissionSeq = permissionSeq;
     this.warehouseSeq = (this.warehouseSeq || 0) + 1;
     this.outboundCountSeq = (this.outboundCountSeq || 0) + 1;
+    this.dailySummarySeq = (this.dailySummarySeq || 0) + 1;
     const countState = prewarehouseCountPermissionState(session);
     this.setData({
       session,
@@ -285,8 +389,12 @@ Page({
       ...resolveWorkPermissions(session),
       ...countState,
       ...emptyOutboundCountState(),
+      ...emptyDailyNeedsSummaryState(),
     });
-    const tasks = [this.syncOutboundCounts(session)];
+    const tasks = [
+      this.syncOutboundCounts(session),
+      this.syncDailyNeedsSummary(session),
+    ];
     if (session.user && !Array.isArray(session.user.allowed_pages)) {
       tasks.push(this.loadPagePermissions(
         session,
