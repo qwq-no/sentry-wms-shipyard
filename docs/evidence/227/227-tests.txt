@@ -1,0 +1,12 @@
+Command: cd admin && npm test
+Result: Test Files 65 passed (65); Tests 728 passed (728)
+Duration: 47.28s (transform 21.48s, setup 27.34s, import 44.04s, tests 225.97s, environment 168.50s)
+Baseline: 64 files / 702 passed (STATUS 2026-12-29, F227 起点)
+Delta: +1 file / +26 passed
+
+Relevant file summaries from the full run:
+ ✓ src/test/shipyard-prewarehouse-daily-needs.test.jsx (21 tests)
+ ✓ src/test/shipyard-prewarehouse-daily-needs-import-inline.test.jsx (26 tests)
+ ✓ src/test/shipyard-prewarehouse-daily-needs-link.test.jsx (3 tests)
+ ✓ src/test/shipyard-prewarehouse-csv-exports.test.jsx (all existing export cases passed)
+i18n key parity test and other existing regression files passed (65/65 files, 728/728 tests).
