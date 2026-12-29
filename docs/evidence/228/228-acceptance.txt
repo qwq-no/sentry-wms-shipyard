@@ -1,0 +1,13 @@
+F228 演示用慢节奏 Playwright 录屏重拍 — 计划验收（2026-12-29）
+结论：通过（代码 e9edad3，证据 cc3807a；本地 wang，未推送）。
+
+计划核对：
+- 提交 e9edad3 仅新增测试/录屏编排 5 文件：admin/e2e/playwright.demo.config.js、prewarehouse-demo-fixtures.js、prewarehouse-demo-record.helpers.js、prewarehouse-demo-recording.demo.js、tools/e2e_full_chain/record-demo-228.ps1；无 api/**、admin/src/**、miniprogram/**、迁移、契约、普通 Playwright spec/helper 改动；F223 原证据未覆盖（报告/证据）。
+- 普通回归不受影响：playwright.config.js 原样（testMatch 仍 *.spec.js）；demo config 的 testMatch 仅 prewarehouse-demo-recording.demo.js、1600×900、video on、timeout 900s；计划实跑 `npx playwright test --list` 得到 40 tests / 10 files，demo 未混入。
+- 视频：docs/evidence/228/videos/ 5 个 webm 实际存在；计划逐个计算 SHA-256 均与 228-videos.txt 清单一致；大小 21133254/15378796/13396142/12900742/18828255 B；时长 144.08/91.56/115.76/94.00/151.80 秒，总 597.20 秒（09:57.20）、总 81,637,189 B；25 张关键截图与 meta/说明文件存在。
+- 报告/说明：5 章 5 passed / 9.9m；正式慢速录制（非 fast 调试）开始 15:51:38；5 章同批数据 D228-MY8EQSEE-PX9E 贯穿；节奏参数 load 1.9s、before 0.95s、after 1.2s、标题卡2.9s+、关键结果4.2s（显式3–5.6s）、逐字35–75ms、宽表10步×380ms/首页10步×420ms；章节 01 日需导入→补录→提交→驳回→改原行重申(attempt2)→通过、02 入库/实收/移库/导出、03 出库→装车发运交接签收封口、04 签收前撤回/库存恢复/日需释放/已签收只读、05 报表/厂家/真实CSV导出。
+- 视图中标题卡/高亮为 test-only 注入，不改产品；管理端无清点登记/确认出库/日需建单入口等用真实 API 前置，报告称视频内标题卡已说明，未伪造结果。
+- 录后还原：当前 DB 查询 imports=3、orders=6、withdrawals=1、daily_needs=11、manufacturers=1，与 228-row-counts.txt 的 before/after restore 一致；runner summary restoreExit=0；F223 原演示批次保留；dump 仅 .run 未入库。F228 本批未发现产品缺陷。
+- 报告：真实浏览器验证了 F227 日需导入/补录/驳回/重申/通过（含 attempt=2、旧驳回历史保留）；计划未重跑该写库流程/未观看全部视频，只核对元数据、hash、报告；视频实际观感以负责人观看为准。
+
+边界：分 5 章视频，未合并单条长片；未重录小程序；host Playwright；未推送；原 F223 录像保留。未做产品代码修改。
