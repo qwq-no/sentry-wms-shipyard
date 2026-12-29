@@ -1,0 +1,12 @@
+
+Running 5 tests using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-demo-recording.demo.js:134:3 › F228 演示用慢节奏全链路录屏（DEMO-QD） › F228-01 日需表导入 → 表内补录 → 提交 → 经理驳回 → 修改原行 → 重新申请 → 通过 (2.4m)
+  ok 2 [chromium] › e2e\prewarehouse-demo-recording.demo.js:408:3 › F228 演示用慢节奏全链路录屏（DEMO-QD） › F228-02 入库导入 → 实收/在库 → 移库 → 17 列导出 (1.5m)
+  ok 3 [chromium] › e2e\prewarehouse-demo-recording.demo.js:639:3 › F228 演示用慢节奏全链路录屏（DEMO-QD） › F228-03 出库 → 装车 → 发运 → 交接 → 签收封口 (1.9m)
+  ok 4 [chromium] › e2e\prewarehouse-demo-recording.demo.js:880:3 › F228 演示用慢节奏全链路录屏（DEMO-QD） › F228-04 同一批 B 托盘：已出库 → 签收前整单撤回 → 库存恢复 / 日需释放 → 已签收单只读 (1.5m)
+  ok 5 [chromium] › e2e\prewarehouse-demo-recording.demo.js:1099:3 › F228 演示用慢节奏全链路录屏（DEMO-QD） › F228-05 首页报表 / 厂家档案 / 关键 CSV 导出 (2.5m)
+
+  Slow test file: [chromium] › e2e\prewarehouse-demo-recording.demo.js (9.9m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  5 passed (9.9m)

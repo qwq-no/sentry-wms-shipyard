@@ -1,0 +1,20 @@
+{
+  "number": "04",
+  "title": "签收前整单撤回",
+  "file": "04-withdraw-before-sign.webm",
+  "started_at": "2026-12-29T07:57:33.559Z",
+  "ended_at": "2026-12-29T07:59:06.457Z",
+  "duration_ms": 92898,
+  "size_bytes": 12900742,
+  "tag": "D228-MY8EQSEE-PX9E",
+  "ship_no": "H-D228-MY8EQSEE-PX9E",
+  "accounts": [
+    "demo_shipyard_admin",
+    "demo_shipyard_manager（API 审批）"
+  ],
+  "api_preconditions": [
+    "已批准日需、关联出库单、整托确认通过真实 API 完成",
+    "F213 撤回浮窗、库存/日需页面回查、已签收单只读均为网页真实操作"
+  ],
+  "debug_fast": false
+}

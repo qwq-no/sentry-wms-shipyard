@@ -1,0 +1,20 @@
+{
+  "number": "01",
+  "title": "日需表导入与表内申请",
+  "file": "01-daily-needs-import-inline.webm",
+  "started_at": "2026-12-29T07:51:43.430Z",
+  "ended_at": "2026-12-29T07:54:08.309Z",
+  "duration_ms": 144879,
+  "size_bytes": 21133254,
+  "tag": "D228-MY8EQSEE-PX9E",
+  "ship_no": "H-D228-MY8EQSEE-PX9E",
+  "accounts": [
+    "demo_shipyard_admin",
+    "demo_shipyard_manager"
+  ],
+  "api_preconditions": [
+    "临时把经理账号绑定到 DEMO-QD（真实 Admin API；录后整库还原）",
+    "日需表为合成 fixture（多 sheet、无表头现场状态列、含空值、无客户 PII）"
+  ],
+  "debug_fast": false
+}

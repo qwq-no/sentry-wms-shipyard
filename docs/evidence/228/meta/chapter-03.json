@@ -1,0 +1,18 @@
+{
+  "number": "03",
+  "title": "出库装车发运交接签收",
+  "file": "03-outbound-signed.webm",
+  "started_at": "2026-12-29T07:55:38.864Z",
+  "ended_at": "2026-12-29T07:57:33.549Z",
+  "duration_ms": 114685,
+  "size_bytes": 13396142,
+  "tag": "D228-MY8EQSEE-PX9E",
+  "ship_no": "H-D228-MY8EQSEE-PX9E",
+  "accounts": [
+    "demo_shipyard_admin"
+  ],
+  "api_preconditions": [
+    "整托确认出库通过真实 API（吊牌照片 + PALLET 确认）完成；其余装车/发运/交接/签收均为网页真实操作"
+  ],
+  "debug_fast": false
+}

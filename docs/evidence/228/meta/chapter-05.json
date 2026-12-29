@@ -1,0 +1,18 @@
+{
+  "number": "05",
+  "title": "报表厂家档案与导出",
+  "file": "05-reports-manufacturers-exports.webm",
+  "started_at": "2026-12-29T07:59:06.470Z",
+  "ended_at": "2026-12-29T08:01:37.324Z",
+  "duration_ms": 150854,
+  "size_bytes": 18828255,
+  "tag": "D228-MY8EQSEE-PX9E",
+  "ship_no": "H-D228-MY8EQSEE-PX9E",
+  "accounts": [
+    "demo_shipyard_admin"
+  ],
+  "api_preconditions": [
+    "厂家、报表与导出均为网页真实操作；CSV 由浏览器真实下载后核对"
+  ],
+  "debug_fast": false
+}

@@ -1,0 +1,77 @@
+
+[2026-12-29 15:51:38] F228 demo recording start; repo=C:\Users\wang\IdeaProjects\sentry-wms-shipyard
+[2026-12-29 15:51:39] mode: debugFast=False host=Windows playwright=1.66 node=v20.19.0
+[2026-12-29 15:51:39] range: admin/e2e/** (demo-only spec/config/helpers) + tools/e2e_full_chain/** + docs/evidence/228/**
+[2026-12-29 15:51:39] === [1/3] backup sentry ===
+[2026-12-29 15:51:39] backup: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-full-chain\228\228-sentry-backup-20261229-155138.dump (1108364 bytes)
+[2026-12-29 15:51:40] rows before (restore target):
+[2026-12-29 15:51:40]   audit_log=593
+[2026-12-29 15:51:40]   shipyard_manufacturers=1
+[2026-12-29 15:51:40]   shipyard_prewarehouse_daily_need_applications=12
+[2026-12-29 15:51:40]   shipyard_prewarehouse_daily_need_outbound_links=2
+[2026-12-29 15:51:40]   shipyard_prewarehouse_daily_needs=11
+[2026-12-29 15:51:40]   shipyard_prewarehouse_delivery_resources=9
+[2026-12-29 15:51:40]   shipyard_prewarehouse_delivery_workers=9
+[2026-12-29 15:51:40]   shipyard_prewarehouse_drawing_count_events=11
+[2026-12-29 15:51:40]   shipyard_prewarehouse_drawing_count_receipts=12
+[2026-12-29 15:51:40]   shipyard_prewarehouse_drawing_count_sessions=3
+[2026-12-29 15:51:40]   shipyard_prewarehouse_imports=3
+[2026-12-29 15:51:40]   shipyard_prewarehouse_items=11
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_allocations=6
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_confirmations=6
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_loading_confirmations=4
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_logistics_confirmations=10
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_order_lines=6
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_orders=6
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_withdrawal_items=1
+[2026-12-29 15:51:40]   shipyard_prewarehouse_outbound_withdrawals=1
+[2026-12-29 15:51:40]   shipyard_prewarehouse_pallet_groups=10
+[2026-12-29 15:51:40] === [2/3] demo Playwright recording (slow pacing, video on) ===
+[2026-12-29 16:01:39] web exit code: 0
+[2026-12-29 16:01:39] === [3/3] restore pre-run backup (always) ===
+[2026-12-29 16:01:39] restore: begin from C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-full-chain\228\228-sentry-backup-20261229-155138.dump
+[2026-12-29 16:01:39] restore: rows before restore:
+[2026-12-29 16:01:39]   audit_log=630
+[2026-12-29 16:01:39]   shipyard_manufacturers=2
+[2026-12-29 16:01:39]   shipyard_prewarehouse_daily_need_applications=15
+[2026-12-29 16:01:39]   shipyard_prewarehouse_daily_need_outbound_links=2
+[2026-12-29 16:01:39]   shipyard_prewarehouse_daily_needs=16
+[2026-12-29 16:01:39]   shipyard_prewarehouse_delivery_resources=10
+[2026-12-29 16:01:39]   shipyard_prewarehouse_delivery_workers=10
+[2026-12-29 16:01:39]   shipyard_prewarehouse_drawing_count_events=15
+[2026-12-29 16:01:39]   shipyard_prewarehouse_drawing_count_receipts=16
+[2026-12-29 16:01:39]   shipyard_prewarehouse_drawing_count_sessions=4
+[2026-12-29 16:01:39]   shipyard_prewarehouse_imports=4
+[2026-12-29 16:01:39]   shipyard_prewarehouse_items=15
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_allocations=8
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_confirmations=8
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_loading_confirmations=5
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_logistics_confirmations=13
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_order_lines=8
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_orders=8
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_withdrawal_items=2
+[2026-12-29 16:01:39]   shipyard_prewarehouse_outbound_withdrawals=2
+[2026-12-29 16:01:39]   shipyard_prewarehouse_pallet_groups=14
+[2026-12-29 16:01:45] restore: rows after restore:
+[2026-12-29 16:01:45]   audit_log=593
+[2026-12-29 16:01:45]   shipyard_manufacturers=1
+[2026-12-29 16:01:45]   shipyard_prewarehouse_daily_need_applications=12
+[2026-12-29 16:01:45]   shipyard_prewarehouse_daily_need_outbound_links=2
+[2026-12-29 16:01:45]   shipyard_prewarehouse_daily_needs=11
+[2026-12-29 16:01:45]   shipyard_prewarehouse_delivery_resources=9
+[2026-12-29 16:01:45]   shipyard_prewarehouse_delivery_workers=9
+[2026-12-29 16:01:45]   shipyard_prewarehouse_drawing_count_events=11
+[2026-12-29 16:01:45]   shipyard_prewarehouse_drawing_count_receipts=12
+[2026-12-29 16:01:45]   shipyard_prewarehouse_drawing_count_sessions=3
+[2026-12-29 16:01:45]   shipyard_prewarehouse_imports=3
+[2026-12-29 16:01:45]   shipyard_prewarehouse_items=11
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_allocations=6
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_confirmations=6
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_loading_confirmations=4
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_logistics_confirmations=10
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_order_lines=6
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_orders=6
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_withdrawal_items=1
+[2026-12-29 16:01:45]   shipyard_prewarehouse_outbound_withdrawals=1
+[2026-12-29 16:01:45]   shipyard_prewarehouse_pallet_groups=10
+[2026-12-29 16:01:45] restore: verified key row counts match pre-run backup.
