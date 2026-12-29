@@ -1,0 +1,25 @@
+# F231 测试与构建原始摘要
+
+## npm test（admin/src/test，2026-12-29）
+Test Files  67 passed (67)
+Tests  725 passed (725)
+Duration  57.73s (transform 29.92s, setup 36.71s, import 57.59s, tests 267.45s, environment 212.42s)
+
+## ESLint（改动/新增源码与测试文件）
+exit 0，无输出
+
+## npm run build
+dist/index.html                     0.77 kB │ gzip:   0.52 kB
+dist/assets/index-CT6SczXE.css     90.33 kB │ gzip:  14.21 kB
+dist/assets/index-DOCXCyMp.js   1,096.65 kB │ gzip: 282.38 kB
+✓ built in 794ms
+
+## dist SHA-256 (lowercase)
+index-CT6SczXE.css 90331 08a6b71e8a185ce9c676545562d0da8b0f7ccf7710d47b6351d1d923a25cb837
+index-DOCXCyMp.js 1096658 0b5ecf37e5443d64b10d9a099c8e19ad7cb3b724748fb37e44c4351d51ec826c
+
+## 关键验证点（单测覆盖）
+- 默认仓：DEMO-QD/启东前置仓优先、已有有效选择保留、新会话回真实仓、非 ADMIN 回退保留自身仓+真实前置仓、老 WMS 切换器仍可切换、船厂页固定仓名不暴露旧仓。
+- 日需：精简 8 列主表/无行内编辑/无横滚样式、导入主入口与手工补录次级、xlsx multipart/结果/warnings/取消/防双击/切仓隔离/失败本地文案、列筛选多选 OR+跨列 AND+URL/清除、导入后筛选排除空态与清除、详情浮窗内容/资源/现场/提交/驳回重申、英文文案。
+- 在库：8 列精简主表、filter-options 多选列筛选（文本/枚举/送货单/导入ID/库位）、列表-汇总-导出同 filters、库位卡片与当前库位同步、offset=0、URL 恢复/前进后退/非法值丢弃、has_pallet、详情/移库既有回归、导出 17 列数量去尾零（保留精度/BOM/CRLF/引号）。
+- 数量工具：formatQuantity/formatQuantityCsvField/normalizeCsvQuantityColumns 单测。
