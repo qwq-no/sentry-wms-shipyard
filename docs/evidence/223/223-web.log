@@ -1,0 +1,9 @@
+
+Running 4 tests using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-full-chain.spec.js:127:3 › F223 前置仓全链路真实 E2E（DEMO-QD） › F223-01 导入→清点实收→在库/详情/库位筛选/原件与导入记录导出 (4.1s)
+  ok 2 [chromium] › e2e\prewarehouse-full-chain.spec.js:263:3 › F223 前置仓全链路真实 E2E（DEMO-QD） › F223-02 网页主链 A：真实建单→确认→装车→发运→交接→签收封口 (3.1s)
+  ok 3 [chromium] › e2e\prewarehouse-full-chain.spec.js:420:3 › F223 前置仓全链路真实 E2E（DEMO-QD） › F223-03 网页主链 B：日需/出库确认→浮窗整单撤回→库存恢复/日需释放/只读 (2.7s)
+  ok 4 [chromium] › e2e\prewarehouse-full-chain.spec.js:569:3 › F223 前置仓全链路真实 E2E（DEMO-QD） › F223-04 其余真实页面：移库/各列表导出/首页报表/厂家档案/角色与导航，并留下小程序初始单 (5.6s)
+
+  4 passed (18.2s)

@@ -1,0 +1,28 @@
+{
+  "started_at": "2026-12-29T06:02:38.491Z",
+  "warehouse_id": 3,
+  "warehouse_code": "DEMO-QD",
+  "tests": {
+    "F223-01": "passed",
+    "F223-02": "passed",
+    "F223-03": "passed",
+    "F223-04": "passed"
+  },
+  "defects": [],
+  "console_errors": [],
+  "batch": {
+    "tag": "FC-1798524158492-1-G3NJA",
+    "import_id": "cc79bf87-330e-43d2-ba47-0c23478b4e87"
+  },
+  "manufacturer": {
+    "id": "6905a4ae-95c4-4317-979a-4db382fb75ba",
+    "name": "F223演示厂家-FC-1798524158492-1-G3NJA",
+    "is_active": false
+  },
+  "mini_initial_order": {
+    "order_id": "598239fb-ea75-4b09-8f03-395036815193",
+    "source_document_no": "FC-M-FC-1798524158492-1-G3NJA",
+    "status": "COMPLETED",
+    "logistics_status": "NOT_LOADED"
+  }
+}

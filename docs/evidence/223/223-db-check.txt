@@ -1,0 +1,29 @@
+F223 same-batch DB verification (read-only SQL)
+run at: 20261229-140234
+
+PASS  import row (warehouse|accepted|groups|items|file): actual=3|4|4|4|F223全链路演示-FC-1798524158492-1-G3NJA.xlsx expected=3|4|4|4|F223全链路演示-FC-1798524158492-1-G3NJA.xlsx
+PASS  drawing session: actual=3|CLOSED|DN-FC-1798524158492-1-G3NJA expected=3|CLOSED|DN-FC-1798524158492-1-G3NJA
+PASS  receipt events count: actual=4 expected=4
+PASS  registration events count: actual=4 expected=4
+PASS  order A status: actual=3|COMPLETED expected=3|COMPLETED
+PASS  order A confirmations: actual=1 expected=1
+PASS  order A allocations qty sum: actual=5.0000 expected=5.0000
+PASS  order A live loading: actual=1 expected=1
+PASS  order A live SHIPPED: actual=1 expected=1
+PASS  order A live HANDED_OVER: actual=1 expected=1
+PASS  order A live SIGNED: actual=1 expected=1
+PASS  order B status/withdrawn: actual=COMPLETED|demo_shipyard_admin|F223 演示签收前整单撤回-FC-1798524158492-1-G3NJA expected=COMPLETED|demo_shipyard_admin|F223 演示签收前整单撤回-FC-1798524158492-1-G3NJA
+PASS  order B withdrawal items: actual=1 expected=1
+PASS  order B released need in withdrawal: actual=true expected=true
+PASS  order B no daily link: actual=0 expected=0
+PASS  order B daily need still approved: actual=APPROVED expected=APPROVED
+PASS  order B logistics rows: actual=0 expected=0
+PASS  order B loading rows: actual=0 expected=0
+PASS  order M status after mini (COMPLETED): actual=COMPLETED expected=COMPLETED
+PASS  order M confirmations: actual=1 expected=1
+PASS  order M allocations qty sum: actual=4.0000 expected=4.0000
+PASS  order M live loading: actual=1 expected=1
+PASS  order M live HANDED_OVER: actual=1 expected=1
+PASS  order M live SIGNED: actual=1 expected=1
+PASS  order M voided handover history retained: actual=1 expected=1
+PASS  manufacturer disabled record: actual=F223演示厂家-FC-1798524158492-1-G3NJA|false expected=F223演示厂家-FC-1798524158492-1-G3NJA|false

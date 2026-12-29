@@ -1,0 +1,948 @@
+{
+  "tag": "FC-1798524158492-1-G3NJA",
+  "created_at": "2026-12-29T06:02:38.492Z",
+  "warehouse_id": 3,
+  "warehouse_code": "DEMO-QD",
+  "ship_no": "H-FC-1798524158492-1-G3NJA",
+  "delivery_note_no": "DN-FC-1798524158492-1-G3NJA",
+  "file_name": "F223全链路演示-FC-1798524158492-1-G3NJA.xlsx",
+  "rows": {
+    "a": {
+      "key": "A",
+      "ship_no": "H-FC-1798524158492-1-G3NJA",
+      "pallet_no": "P-A-FC-1798524158492-1-G3NJA",
+      "description": "规格-A-FC-1798524158492-1-G3NJA",
+      "drawing_no": "D-A-FC-1798524158492-1-G3NJA",
+      "item_name": "物资甲-FC-1798524158492-1-G3NJA",
+      "material_spec": "规格-A-FC-1798524158492-1-G3NJA",
+      "unit": "件",
+      "quantity": "5",
+      "delivery_note_no": "DN-FC-1798524158492-1-G3NJA",
+      "storage_location": "LOC-A-FC-1798524158492-1-G3NJA",
+      "purchase_order_no": "PO-A-FC-1798524158492-1-G3NJA",
+      "change_order_no": "CO-A-FC-1798524158492-1-G3NJA",
+      "supplier": "演示供应商-FC-1798524158492-1-G3NJA",
+      "received_date": "2026-12-29",
+      "remark": "FC演示批次-FC-1798524158492-1-G3NJA-A"
+    },
+    "b": {
+      "key": "B",
+      "ship_no": "H-FC-1798524158492-1-G3NJA",
+      "pallet_no": "P-B-FC-1798524158492-1-G3NJA",
+      "description": "规格-B-FC-1798524158492-1-G3NJA",
+      "drawing_no": "D-B-FC-1798524158492-1-G3NJA",
+      "item_name": "物资乙-FC-1798524158492-1-G3NJA",
+      "material_spec": "规格-B-FC-1798524158492-1-G3NJA",
+      "unit": "件",
+      "quantity": "3",
+      "delivery_note_no": "DN-FC-1798524158492-1-G3NJA",
+      "storage_location": "LOC-B-FC-1798524158492-1-G3NJA",
+      "purchase_order_no": "PO-B-FC-1798524158492-1-G3NJA",
+      "change_order_no": "CO-B-FC-1798524158492-1-G3NJA",
+      "supplier": "演示供应商-FC-1798524158492-1-G3NJA",
+      "received_date": "2026-12-29",
+      "remark": "FC演示批次-FC-1798524158492-1-G3NJA-B"
+    },
+    "m": {
+      "key": "M",
+      "ship_no": "H-FC-1798524158492-1-G3NJA",
+      "pallet_no": "P-M-FC-1798524158492-1-G3NJA",
+      "description": "规格-M-FC-1798524158492-1-G3NJA",
+      "drawing_no": "D-M-FC-1798524158492-1-G3NJA",
+      "item_name": "物资丙-FC-1798524158492-1-G3NJA",
+      "material_spec": "规格-M-FC-1798524158492-1-G3NJA",
+      "unit": "件",
+      "quantity": "4",
+      "delivery_note_no": "DN-FC-1798524158492-1-G3NJA",
+      "storage_location": "LOC-M-FC-1798524158492-1-G3NJA",
+      "purchase_order_no": "PO-M-FC-1798524158492-1-G3NJA",
+      "change_order_no": "CO-M-FC-1798524158492-1-G3NJA",
+      "supplier": "演示供应商-FC-1798524158492-1-G3NJA",
+      "received_date": "2026-12-29",
+      "remark": "FC演示批次-FC-1798524158492-1-G3NJA-M"
+    },
+    "k": {
+      "key": "K",
+      "ship_no": "H-FC-1798524158492-1-G3NJA",
+      "pallet_no": "P-K-FC-1798524158492-1-G3NJA",
+      "description": "规格-K-FC-1798524158492-1-G3NJA",
+      "drawing_no": "D-K-FC-1798524158492-1-G3NJA",
+      "item_name": "移库物资-FC-1798524158492-1-G3NJA",
+      "material_spec": "规格-K-FC-1798524158492-1-G3NJA",
+      "unit": "件",
+      "quantity": "2",
+      "delivery_note_no": "DN-FC-1798524158492-1-G3NJA",
+      "storage_location": "LOC-K-FC-1798524158492-1-G3NJA",
+      "purchase_order_no": "PO-K-FC-1798524158492-1-G3NJA",
+      "change_order_no": "CO-K-FC-1798524158492-1-G3NJA",
+      "supplier": "演示供应商-FC-1798524158492-1-G3NJA",
+      "received_date": "2026-12-29",
+      "remark": "FC演示批次-FC-1798524158492-1-G3NJA-K"
+    }
+  },
+  "order": [
+    "a",
+    "b",
+    "m",
+    "k"
+  ],
+  "base_report": {
+    "date": "2026-12-29",
+    "generated_at": "2026-12-29T14:02:41.581064+08:00",
+    "inbound_exceptions": {
+      "by_type": {
+        "NOT_ARRIVED": {
+          "open_count": 0,
+          "processed_count": 0,
+          "total": 0
+        },
+        "OVER": {
+          "open_count": 0,
+          "processed_count": 0,
+          "total": 0
+        },
+        "SHORT": {
+          "open_count": 1,
+          "processed_count": 0,
+          "total": 1
+        },
+        "UNEXPECTED": {
+          "open_count": 0,
+          "processed_count": 0,
+          "total": 0
+        }
+      },
+      "open_count": 1,
+      "processed_count": 0,
+      "total": 1
+    },
+    "locations": [
+      {
+        "actual_quantity_total": "10.0000",
+        "actual_storage_location": "DEMO-QD-A-01",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "6.0000",
+        "actual_storage_location": "DEMO-QD-A-02",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "8.0000",
+        "actual_storage_location": "DEMO-QD-B-SHORT-01",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "12.0000",
+        "actual_storage_location": "DEMO-QD-C-01",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "8.0000",
+        "actual_storage_location": "DEMO-QD-D-01",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "5.0000",
+        "actual_storage_location": "DEMO-QD-E-01",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "4.0000",
+        "actual_storage_location": "DEMO-QD-F-01",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "5.0000",
+        "actual_storage_location": "DEMO-QD-POOL-01",
+        "item_count": 2,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "5.0000",
+        "actual_storage_location": "LOC-A-FC-1798524158492-1-G3NJA",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "3.0000",
+        "actual_storage_location": "LOC-B-FC-1798524158492-1-G3NJA",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "2.0000",
+        "actual_storage_location": "LOC-K-FC-1798524158492-1-G3NJA",
+        "item_count": 1,
+        "object_count": 1
+      },
+      {
+        "actual_quantity_total": "4.0000",
+        "actual_storage_location": "LOC-M-FC-1798524158492-1-G3NJA",
+        "item_count": 1,
+        "object_count": 1
+      }
+    ],
+    "stock_by_ship": [
+      {
+        "actual_quantity_total": "14.0000",
+        "object_count": 4,
+        "outbound_quantity_total": "0",
+        "remaining_quantity_total": "14.0000",
+        "ship_no": "H-FC-1798524158492-1-G3NJA",
+        "withdrawn_quantity_total": "0"
+      },
+      {
+        "actual_quantity_total": "22.0000",
+        "object_count": 4,
+        "outbound_quantity_total": "10.0000",
+        "remaining_quantity_total": "12.0000",
+        "ship_no": "H1407",
+        "withdrawn_quantity_total": "0"
+      },
+      {
+        "actual_quantity_total": "36.0000",
+        "object_count": 3,
+        "outbound_quantity_total": "12.0000",
+        "remaining_quantity_total": "24.0000",
+        "ship_no": "H2615-D20",
+        "withdrawn_quantity_total": "0"
+      }
+    ],
+    "today": {
+      "counting": {
+        "closed_session_count": 1,
+        "event_count": 4
+      },
+      "inbound": {
+        "actual_quantity_total": "14.0000",
+        "object_count": 4,
+        "receipt_count": 4
+      },
+      "outbound": {
+        "confirmed_order_count": 0,
+        "confirmed_quantity_total": "0",
+        "net_quantity_total": "0",
+        "withdrawn_quantity_total": "0"
+      },
+      "signed": {
+        "signed_order_count": 0
+      }
+    },
+    "warehouse_id": 3
+  },
+  "base_daily_summary": {
+    "application_status": {
+      "APPROVED": 3,
+      "DRAFT": 1,
+      "PENDING": 1,
+      "REJECTED": 1
+    },
+    "approved_outbound_progress": {
+      "COMPLETED_HANDED_OVER": 0,
+      "COMPLETED_LOADED": 1,
+      "COMPLETED_NOT_LOADED": 0,
+      "COMPLETED_SHIPPED": 0,
+      "COMPLETED_SIGNED": 1,
+      "PARTIAL": 0,
+      "PENDING": 0,
+      "UNLINKED": 1
+    },
+    "total": 6,
+    "warehouse_id": 3
+  },
+  "manufacturer": {
+    "address": "演示地址（纯测试数据）",
+    "contact_name": "演示联系人乙",
+    "created_at": "2026-12-29T06:02:51.845592+00:00",
+    "is_active": false,
+    "manufacturer_id": "6905a4ae-95c4-4317-979a-4db382fb75ba",
+    "name": "F223演示厂家-FC-1798524158492-1-G3NJA",
+    "phone": "13800000002",
+    "updated_at": "2026-12-29T06:02:52.377775+00:00"
+  },
+  "orders": {
+    "a": {
+      "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+      "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+      "source_document_no": "FC-A-UI-FC-1798524158492-1-G3NJA",
+      "confirmation_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+      "confirmed_at": "2026-12-29T06:02:43.909893+00:00",
+      "loading": {
+        "client_request_id": "4e19b446-0d4d-4de9-a92e-42325784830a",
+        "loaded_at": "2026-12-29T06:02:44.333636+00:00",
+        "loaded_by": "demo_shipyard_admin",
+        "loading_id": "dc5120fd-e365-495e-9df4-5c4c1d6e2455",
+        "notes": "FC-装车-FC-1798524158492-1-G3NJA"
+      },
+      "shipment": {
+        "client_request_id": "7c6e04ea-ce67-44cc-aa37-14eb09e1bc9f",
+        "confirmed_at": "2026-12-29T06:02:44.512382+00:00",
+        "confirmed_by": "demo_shipyard_admin",
+        "counterparty": null,
+        "logistics_id": "a4b6d8fd-757e-4c15-8a3a-e4246e477818",
+        "notes": "FC-发运-FC-1798524158492-1-G3NJA",
+        "stage": "SHIPPED",
+        "void_reason": null,
+        "voided_at": null,
+        "voided_by": null
+      },
+      "handover": {
+        "client_request_id": "056d6654-06d4-40ea-9d56-ee0a73fe4499",
+        "confirmed_at": "2026-12-29T06:02:44.697533+00:00",
+        "confirmed_by": "demo_shipyard_admin",
+        "counterparty": "FC交接方-FC-1798524158492-1-G3NJA",
+        "logistics_id": "d91eaa1d-813c-469e-a102-a0aa7c0de0ab",
+        "notes": "FC-交接-FC-1798524158492-1-G3NJA",
+        "stage": "HANDED_OVER",
+        "void_reason": null,
+        "voided_at": null,
+        "voided_by": null
+      },
+      "signoff": {
+        "client_request_id": "a1db195b-b2a6-4d40-859f-ca0b4ccf7315",
+        "confirmed_at": "2026-12-29T06:02:44.878901+00:00",
+        "confirmed_by": "demo_shipyard_admin",
+        "counterparty": "FC签收方-FC-1798524158492-1-G3NJA",
+        "logistics_id": "57e6007d-0383-40d6-9eb0-3ee9df0a6d57",
+        "notes": "FC-签收-FC-1798524158492-1-G3NJA",
+        "stage": "SIGNED",
+        "void_reason": null,
+        "voided_at": null,
+        "voided_by": null
+      },
+      "final": {
+        "allocations": [
+          {
+            "allocation_id": "dd041b09-4216-4caf-a340-fceb1998908c",
+            "delivery_note_no": null,
+            "drawing_no": null,
+            "item_name": null,
+            "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+            "material_spec": "规格-A-FC-1798524158492-1-G3NJA",
+            "object_id": "pallet:3:61ecbeeea43e1a57753456914deb96d2",
+            "object_type": "PALLET",
+            "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+            "pallet_no": "P-A-FC-1798524158492-1-G3NJA",
+            "quantity": "5.0000",
+            "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+            "ship_no": "H-FC-1798524158492-1-G3NJA",
+            "source_locations": [
+              "LOC-A-FC-1798524158492-1-G3NJA"
+            ]
+          }
+        ],
+        "confirmations": [
+          {
+            "allocations": [
+              {
+                "allocation_id": "dd041b09-4216-4caf-a340-fceb1998908c",
+                "delivery_note_no": null,
+                "drawing_no": null,
+                "item_name": null,
+                "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+                "material_spec": "规格-A-FC-1798524158492-1-G3NJA",
+                "object_id": "pallet:3:61ecbeeea43e1a57753456914deb96d2",
+                "object_type": "PALLET",
+                "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+                "pallet_no": "P-A-FC-1798524158492-1-G3NJA",
+                "quantity": "5.0000",
+                "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+                "ship_no": "H-FC-1798524158492-1-G3NJA",
+                "source_locations": [
+                  "LOC-A-FC-1798524158492-1-G3NJA"
+                ]
+              }
+            ],
+            "client_request_id": "FC-a-confirm-1798524163894-d16m52",
+            "created_at": "2026-12-29T06:02:43.909893+00:00",
+            "created_by": "demo_shipyard_admin",
+            "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+            "mode": "PALLET",
+            "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+            "photos": [
+              {
+                "content_type": "image/png",
+                "created_at": "2026-12-29T06:02:43.862298+00:00",
+                "file_name": "F223-出库吊牌-a.png",
+                "file_size": 87360,
+                "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+                "photo_id": "5ada3d50-6b60-4606-b529-eacd3d0ba1f8",
+                "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+                "uploaded_by": "demo_shipyard_admin"
+              }
+            ],
+            "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c"
+          }
+        ],
+        "created_at": "2026-12-29T06:02:43.499845+00:00",
+        "created_by": "demo_shipyard_admin",
+        "daily_need_count": 0,
+        "daily_needs": [],
+        "fulfilled_quantity_total": "5.0000",
+        "handover": {
+          "client_request_id": "056d6654-06d4-40ea-9d56-ee0a73fe4499",
+          "confirmed_at": "2026-12-29T06:02:44.697533+00:00",
+          "confirmed_by": "demo_shipyard_admin",
+          "counterparty": "FC交接方-FC-1798524158492-1-G3NJA",
+          "logistics_id": "d91eaa1d-813c-469e-a102-a0aa7c0de0ab",
+          "notes": "FC-交接-FC-1798524158492-1-G3NJA",
+          "stage": "HANDED_OVER",
+          "void_reason": null,
+          "voided_at": null,
+          "voided_by": null
+        },
+        "handover_history": [
+          {
+            "client_request_id": "056d6654-06d4-40ea-9d56-ee0a73fe4499",
+            "confirmed_at": "2026-12-29T06:02:44.697533+00:00",
+            "confirmed_by": "demo_shipyard_admin",
+            "counterparty": "FC交接方-FC-1798524158492-1-G3NJA",
+            "logistics_id": "d91eaa1d-813c-469e-a102-a0aa7c0de0ab",
+            "notes": "FC-交接-FC-1798524158492-1-G3NJA",
+            "stage": "HANDED_OVER",
+            "void_reason": null,
+            "voided_at": null,
+            "voided_by": null
+          }
+        ],
+        "handover_status": "HANDED_OVER",
+        "lines": [
+          {
+            "allocations": [
+              {
+                "allocation_id": "dd041b09-4216-4caf-a340-fceb1998908c",
+                "delivery_note_no": null,
+                "drawing_no": null,
+                "item_name": null,
+                "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+                "material_spec": "规格-A-FC-1798524158492-1-G3NJA",
+                "object_id": "pallet:3:61ecbeeea43e1a57753456914deb96d2",
+                "object_type": "PALLET",
+                "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+                "pallet_no": "P-A-FC-1798524158492-1-G3NJA",
+                "quantity": "5.0000",
+                "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+                "ship_no": "H-FC-1798524158492-1-G3NJA",
+                "source_locations": [
+                  "LOC-A-FC-1798524158492-1-G3NJA"
+                ]
+              }
+            ],
+            "confirmations": [
+              {
+                "allocations": [
+                  {
+                    "allocation_id": "dd041b09-4216-4caf-a340-fceb1998908c",
+                    "delivery_note_no": null,
+                    "drawing_no": null,
+                    "item_name": null,
+                    "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+                    "material_spec": "规格-A-FC-1798524158492-1-G3NJA",
+                    "object_id": "pallet:3:61ecbeeea43e1a57753456914deb96d2",
+                    "object_type": "PALLET",
+                    "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+                    "pallet_no": "P-A-FC-1798524158492-1-G3NJA",
+                    "quantity": "5.0000",
+                    "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+                    "ship_no": "H-FC-1798524158492-1-G3NJA",
+                    "source_locations": [
+                      "LOC-A-FC-1798524158492-1-G3NJA"
+                    ]
+                  }
+                ],
+                "client_request_id": "FC-a-confirm-1798524163894-d16m52",
+                "created_at": "2026-12-29T06:02:43.909893+00:00",
+                "created_by": "demo_shipyard_admin",
+                "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+                "mode": "PALLET",
+                "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+                "photos": [
+                  {
+                    "content_type": "image/png",
+                    "created_at": "2026-12-29T06:02:43.862298+00:00",
+                    "file_name": "F223-出库吊牌-a.png",
+                    "file_size": 87360,
+                    "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+                    "photo_id": "5ada3d50-6b60-4606-b529-eacd3d0ba1f8",
+                    "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+                    "uploaded_by": "demo_shipyard_admin"
+                  }
+                ],
+                "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c"
+              }
+            ],
+            "fulfilled_quantity": "5.0000",
+            "line_id": "335cf2ae-5b73-473d-b98e-7f4bedc110bf",
+            "line_no": 1,
+            "material_spec": "规格-A-FC-1798524158492-1-G3NJA",
+            "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+            "pallet_no": "P-A-FC-1798524158492-1-G3NJA",
+            "remaining_quantity": "0.0000",
+            "requested_quantity": "5.0000",
+            "ship_no": "H-FC-1798524158492-1-G3NJA",
+            "status": "COMPLETED"
+          }
+        ],
+        "loading": {
+          "client_request_id": "4e19b446-0d4d-4de9-a92e-42325784830a",
+          "loaded_at": "2026-12-29T06:02:44.333636+00:00",
+          "loaded_by": "demo_shipyard_admin",
+          "loading_id": "dc5120fd-e365-495e-9df4-5c4c1d6e2455",
+          "notes": "FC-装车-FC-1798524158492-1-G3NJA"
+        },
+        "loading_history": [
+          {
+            "client_request_id": "4e19b446-0d4d-4de9-a92e-42325784830a",
+            "loaded_at": "2026-12-29T06:02:44.333636+00:00",
+            "loaded_by": "demo_shipyard_admin",
+            "loading_id": "dc5120fd-e365-495e-9df4-5c4c1d6e2455",
+            "notes": "FC-装车-FC-1798524158492-1-G3NJA",
+            "void_reason": null,
+            "voided_at": null,
+            "voided_by": null
+          }
+        ],
+        "loading_status": "LOADED",
+        "logistics_status": "SIGNED",
+        "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+        "origin_type": "PICKUP",
+        "photos": [
+          {
+            "content_type": "image/png",
+            "created_at": "2026-12-29T06:02:43.862298+00:00",
+            "file_name": "F223-出库吊牌-a.png",
+            "file_size": 87360,
+            "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+            "photo_id": "5ada3d50-6b60-4606-b529-eacd3d0ba1f8",
+            "record_id": "8f6eb619-b5ec-4b7a-beac-0aaa9af45a6c",
+            "uploaded_by": "demo_shipyard_admin"
+          }
+        ],
+        "remaining_quantity_total": "0.0000",
+        "requested_quantity_total": "5.0000",
+        "shipment": {
+          "client_request_id": "7c6e04ea-ce67-44cc-aa37-14eb09e1bc9f",
+          "confirmed_at": "2026-12-29T06:02:44.512382+00:00",
+          "confirmed_by": "demo_shipyard_admin",
+          "counterparty": null,
+          "logistics_id": "a4b6d8fd-757e-4c15-8a3a-e4246e477818",
+          "notes": "FC-发运-FC-1798524158492-1-G3NJA",
+          "stage": "SHIPPED",
+          "void_reason": null,
+          "voided_at": null,
+          "voided_by": null
+        },
+        "shipment_history": [
+          {
+            "client_request_id": "7c6e04ea-ce67-44cc-aa37-14eb09e1bc9f",
+            "confirmed_at": "2026-12-29T06:02:44.512382+00:00",
+            "confirmed_by": "demo_shipyard_admin",
+            "counterparty": null,
+            "logistics_id": "a4b6d8fd-757e-4c15-8a3a-e4246e477818",
+            "notes": "FC-发运-FC-1798524158492-1-G3NJA",
+            "stage": "SHIPPED",
+            "void_reason": null,
+            "voided_at": null,
+            "voided_by": null
+          }
+        ],
+        "shipment_status": "SHIPPED",
+        "signoff": {
+          "client_request_id": "a1db195b-b2a6-4d40-859f-ca0b4ccf7315",
+          "confirmed_at": "2026-12-29T06:02:44.878901+00:00",
+          "confirmed_by": "demo_shipyard_admin",
+          "counterparty": "FC签收方-FC-1798524158492-1-G3NJA",
+          "logistics_id": "57e6007d-0383-40d6-9eb0-3ee9df0a6d57",
+          "notes": "FC-签收-FC-1798524158492-1-G3NJA",
+          "stage": "SIGNED",
+          "void_reason": null,
+          "voided_at": null,
+          "voided_by": null
+        },
+        "signoff_history": [
+          {
+            "client_request_id": "a1db195b-b2a6-4d40-859f-ca0b4ccf7315",
+            "confirmed_at": "2026-12-29T06:02:44.878901+00:00",
+            "confirmed_by": "demo_shipyard_admin",
+            "counterparty": "FC签收方-FC-1798524158492-1-G3NJA",
+            "logistics_id": "57e6007d-0383-40d6-9eb0-3ee9df0a6d57",
+            "notes": "FC-签收-FC-1798524158492-1-G3NJA",
+            "stage": "SIGNED",
+            "void_reason": null,
+            "voided_at": null,
+            "voided_by": null
+          }
+        ],
+        "signoff_status": "SIGNED",
+        "source_document_no": "FC-A-UI-FC-1798524158492-1-G3NJA",
+        "status": "COMPLETED",
+        "warehouse_id": 3,
+        "withdraw_reason": null,
+        "withdrawal": null,
+        "withdrawn": false,
+        "withdrawn_at": null,
+        "withdrawn_by": null
+      },
+      "inventory": {
+        "actual": "5.0000",
+        "outbound": "5.0000",
+        "withdrawn": "0",
+        "remaining": "0.0000",
+        "stock_status": "OUTBOUND"
+      }
+    },
+    "b": {
+      "order_id": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+      "source_document_no": "FC-B-FC-1798524158492-1-G3NJA",
+      "line_id": "5728ec52-c5ac-4d17-8d54-e753a932caf7",
+      "created": {
+        "allocations": [],
+        "confirmations": [],
+        "created_at": "2026-12-29T06:02:46.417164+00:00",
+        "created_by": "demo_shipyard_admin",
+        "daily_need_count": 1,
+        "daily_needs": [
+          {
+            "application_status": "APPROVED",
+            "id": "992d0be8-ed3f-47ac-94e9-76ea0fdd4619",
+            "pallet_no": "P-B-FC-1798524158492-1-G3NJA",
+            "ship_no": "H-FC-1798524158492-1-G3NJA"
+          }
+        ],
+        "fulfilled_quantity_total": "0.0000",
+        "handover": null,
+        "handover_history": [],
+        "handover_status": "NOT_HANDED_OVER",
+        "lines": [
+          {
+            "allocations": [],
+            "confirmations": [],
+            "fulfilled_quantity": "0.0000",
+            "line_id": "5728ec52-c5ac-4d17-8d54-e753a932caf7",
+            "line_no": 1,
+            "material_spec": "规格-B-FC-1798524158492-1-G3NJA",
+            "order_id": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+            "pallet_no": "P-B-FC-1798524158492-1-G3NJA",
+            "remaining_quantity": "3.0000",
+            "requested_quantity": "3.0000",
+            "ship_no": "H-FC-1798524158492-1-G3NJA",
+            "status": "PENDING"
+          }
+        ],
+        "loading": null,
+        "loading_history": [],
+        "loading_status": "NOT_LOADED",
+        "logistics_status": "NOT_LOADED",
+        "order_id": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+        "origin_type": "DAILY_DELIVERY",
+        "photos": [],
+        "remaining_quantity_total": "3.0000",
+        "requested_quantity_total": "3.0000",
+        "shipment": null,
+        "shipment_history": [],
+        "shipment_status": "NOT_SHIPPED",
+        "signoff": null,
+        "signoff_history": [],
+        "signoff_status": "NOT_SIGNED",
+        "source_document_no": "FC-B-FC-1798524158492-1-G3NJA",
+        "status": "PENDING",
+        "warehouse_id": 3,
+        "withdraw_reason": null,
+        "withdrawal": null,
+        "withdrawn": false,
+        "withdrawn_at": null,
+        "withdrawn_by": null
+      },
+      "confirmation_id": "1e258c56-3bb5-48d8-93e8-c82c532211ed",
+      "confirmed_at": "2026-12-29T06:02:46.517331+00:00",
+      "withdrawal": {
+        "client_request_id": "1c6a868e-6373-491f-97f9-d124e532f2ae",
+        "items": [
+          {
+            "allocation_id": "99a8b8cd-10f7-40d9-9f85-e4a3e83f40c5",
+            "delivery_note_no": null,
+            "drawing_no": null,
+            "item_id": "3dcb9963-0119-48f4-8065-2fd355d66f9c",
+            "item_name": null,
+            "material_spec": "规格-B-FC-1798524158492-1-G3NJA",
+            "object_id": "pallet:3:6f77eddb01467002dfd7a1906f43a7ce",
+            "object_type": "PALLET",
+            "pallet_no": "P-B-FC-1798524158492-1-G3NJA",
+            "quantity": "3.0000",
+            "ship_no": "H-FC-1798524158492-1-G3NJA",
+            "source_locations": [
+              "LOC-B-FC-1798524158492-1-G3NJA"
+            ],
+            "to_location": "LOC-B-RET-FC-1798524158492-1-G3NJA"
+          }
+        ],
+        "reason": "F223 演示签收前整单撤回-FC-1798524158492-1-G3NJA",
+        "released_daily_need_ids": [
+          "992d0be8-ed3f-47ac-94e9-76ea0fdd4619"
+        ],
+        "withdrawal_id": "b96ff71d-d3ac-4c59-ae60-6ed74b7edc68",
+        "withdrawn_at": "2026-12-29T06:02:47.340674+00:00",
+        "withdrawn_by": "demo_shipyard_admin"
+      },
+      "inventory": {
+        "actual": "3.0000",
+        "outbound": "0",
+        "withdrawn": "3.0000",
+        "remaining": "3.0000",
+        "stock_status": "IN_STOCK",
+        "current_location": "LOC-B-RET-FC-1798524158492-1-G3NJA",
+        "original_location": "LOC-B-FC-1798524158492-1-G3NJA"
+      }
+    },
+    "m": {
+      "order_id": "598239fb-ea75-4b09-8f03-395036815193",
+      "source_document_no": "FC-M-FC-1798524158492-1-G3NJA",
+      "line_id": "23e14fa3-a34c-4b82-b515-65c4a9b50c1e",
+      "created": {
+        "allocations": [],
+        "confirmations": [],
+        "created_at": "2026-12-29T06:02:50.819757+00:00",
+        "created_by": "demo_shipyard_admin",
+        "daily_need_count": 0,
+        "daily_needs": [],
+        "fulfilled_quantity_total": "0.0000",
+        "handover": null,
+        "handover_history": [],
+        "handover_status": "NOT_HANDED_OVER",
+        "lines": [
+          {
+            "allocations": [],
+            "confirmations": [],
+            "fulfilled_quantity": "0.0000",
+            "line_id": "23e14fa3-a34c-4b82-b515-65c4a9b50c1e",
+            "line_no": 1,
+            "material_spec": "规格-M-FC-1798524158492-1-G3NJA",
+            "order_id": "598239fb-ea75-4b09-8f03-395036815193",
+            "pallet_no": "P-M-FC-1798524158492-1-G3NJA",
+            "remaining_quantity": "4.0000",
+            "requested_quantity": "4.0000",
+            "ship_no": "H-FC-1798524158492-1-G3NJA",
+            "status": "PENDING"
+          }
+        ],
+        "loading": null,
+        "loading_history": [],
+        "loading_status": "NOT_LOADED",
+        "logistics_status": "NOT_LOADED",
+        "order_id": "598239fb-ea75-4b09-8f03-395036815193",
+        "origin_type": "PICKUP",
+        "photos": [],
+        "remaining_quantity_total": "4.0000",
+        "requested_quantity_total": "4.0000",
+        "shipment": null,
+        "shipment_history": [],
+        "shipment_status": "NOT_SHIPPED",
+        "signoff": null,
+        "signoff_history": [],
+        "signoff_status": "NOT_SIGNED",
+        "source_document_no": "FC-M-FC-1798524158492-1-G3NJA",
+        "status": "PENDING",
+        "warehouse_id": 3,
+        "withdraw_reason": null,
+        "withdrawal": null,
+        "withdrawn": false,
+        "withdrawn_at": null,
+        "withdrawn_by": null
+      },
+      "confirmation_id": "1d76ece7-baef-468e-8049-471e4c2caf03",
+      "confirmed_at": "2026-12-29T06:02:50.922759+00:00"
+    }
+  },
+  "daily_needs": {
+    "b": {
+      "id": "992d0be8-ed3f-47ac-94e9-76ea0fdd4619",
+      "resource_id": "4e4c45c8-ba23-41b8-95ef-42b7caad052d",
+      "worker_id": "be4d2051-6274-454a-9281-17588a00a654",
+      "ship_no": "H-FC-1798524158492-1-G3NJA",
+      "pallet_no": "P-B-FC-1798524158492-1-G3NJA"
+    },
+    "b_after_withdraw": {
+      "applicant_name": "F223 演示申请人",
+      "application_status": "APPROVED",
+      "applications": [
+        {
+          "assignments": [
+            {
+              "resource_id": "4e4c45c8-ba23-41b8-95ef-42b7caad052d",
+              "resource_name": "演示叉车-FC-1798524158492-1-G3NJA-b",
+              "worker_id": "be4d2051-6274-454a-9281-17588a00a654",
+              "worker_name": "演示配送员-FC-1798524158492-1-G3NJA-b"
+            }
+          ],
+          "attempt_no": 1,
+          "decided_at": "2026-12-29T06:02:46.378097+00:00",
+          "decided_by": "demo_shipyard_manager",
+          "decision_note": "F223 演示审批",
+          "id": "631fb006-796a-4bf2-bd41-1bb88aff0ea9",
+          "rejection_reason": null,
+          "status": "APPROVED",
+          "submitted_at": "2026-12-29T06:02:46.352016+00:00",
+          "submitted_by": "demo_shipyard_manager"
+        }
+      ],
+      "arrival_status": null,
+      "assignments": [
+        {
+          "resource_id": "4e4c45c8-ba23-41b8-95ef-42b7caad052d",
+          "resource_name": "演示叉车-FC-1798524158492-1-G3NJA-b",
+          "worker_id": "be4d2051-6274-454a-9281-17588a00a654",
+          "worker_name": "演示配送员-FC-1798524158492-1-G3NJA-b"
+        }
+      ],
+      "attempt_no": 1,
+      "completed_at": null,
+      "confirmation_status": null,
+      "confirmed_by": null,
+      "contact_name": "演示联系人",
+      "contact_phone": "13800000000",
+      "created_at": "2026-12-29T06:02:46.295280+00:00",
+      "created_by": "demo_shipyard_manager",
+      "decided_at": "2026-12-29T06:02:46.378097+00:00",
+      "decided_by": "demo_shipyard_manager",
+      "decision_note": "F223 演示审批",
+      "delivery_address": "演示地址（纯测试数据）",
+      "demand_window_text": "2026-12-29 上午",
+      "department": "前置仓",
+      "id": "992d0be8-ed3f-47ac-94e9-76ea0fdd4619",
+      "outbound_logistics_status": null,
+      "outbound_order_id": null,
+      "outbound_order_status": null,
+      "outbound_signed_at": null,
+      "pallet_name": "规格-B-FC-1798524158492-1-G3NJA",
+      "pallet_no": "P-B-FC-1798524158492-1-G3NJA",
+      "rejection_reason": null,
+      "section_no": "FC-b",
+      "ship_no": "H-FC-1798524158492-1-G3NJA",
+      "submitted_at": "2026-12-29T06:02:46.352016+00:00",
+      "submitted_by": "demo_shipyard_manager",
+      "updated_at": "2026-12-29T06:02:46.379483+00:00",
+      "updated_by": "demo_shipyard_manager",
+      "version": 4,
+      "warehouse_id": 3,
+      "work_order_status": null
+    }
+  },
+  "locations": {
+    "k": {
+      "original": "LOC-K-FC-1798524158492-1-G3NJA",
+      "current": "LOC-K-NEW-FC-1798524158492-1-G3NJA"
+    }
+  },
+  "steps": [
+    {
+      "name": "receipts-created",
+      "at": "2026-12-29T06:02:41.604Z"
+    },
+    {
+      "name": "main-a-signed",
+      "at": "2026-12-29T06:02:45.327Z",
+      "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3"
+    },
+    {
+      "name": "main-b-withdrawn",
+      "at": "2026-12-29T06:02:47.983Z",
+      "order_id": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+      "need_id": "992d0be8-ed3f-47ac-94e9-76ea0fdd4619"
+    },
+    {
+      "name": "web-smoke-complete",
+      "at": "2026-12-29T06:02:53.630Z",
+      "order_m_id": "598239fb-ea75-4b09-8f03-395036815193"
+    }
+  ],
+  "import_id": "cc79bf87-330e-43d2-ba47-0c23478b4e87",
+  "source_file_sha256": null,
+  "drawing_session_id": "650ea1d1-a215-47fc-a6b8-8224ac2c3f0f",
+  "objects": {
+    "a": "pallet:3:61ecbeeea43e1a57753456914deb96d2",
+    "b": "pallet:3:6f77eddb01467002dfd7a1906f43a7ce",
+    "m": "pallet:3:db8a99118349a25eb953c2753c174017",
+    "k": "pallet:3:862ae8d8592f73518ed33bee244df825"
+  },
+  "report": {
+    "date": "2026-12-29",
+    "today": {
+      "counting": {
+        "closed_session_count": 1,
+        "event_count": 4
+      },
+      "inbound": {
+        "actual_quantity_total": "14.0000",
+        "object_count": 4,
+        "receipt_count": 4
+      },
+      "outbound": {
+        "confirmed_order_count": 3,
+        "confirmed_quantity_total": "12.0000",
+        "net_quantity_total": "9.0000",
+        "withdrawn_quantity_total": "3.0000"
+      },
+      "signed": {
+        "signed_order_count": 1
+      }
+    },
+    "stock_by_ship": [
+      {
+        "actual_quantity_total": "14.0000",
+        "object_count": 4,
+        "outbound_quantity_total": "9.0000",
+        "remaining_quantity_total": "5.0000",
+        "ship_no": "H-FC-1798524158492-1-G3NJA",
+        "withdrawn_quantity_total": "3.0000"
+      },
+      {
+        "actual_quantity_total": "22.0000",
+        "object_count": 4,
+        "outbound_quantity_total": "10.0000",
+        "remaining_quantity_total": "12.0000",
+        "ship_no": "H1407",
+        "withdrawn_quantity_total": "0"
+      },
+      {
+        "actual_quantity_total": "36.0000",
+        "object_count": 3,
+        "outbound_quantity_total": "12.0000",
+        "remaining_quantity_total": "24.0000",
+        "ship_no": "H2615-D20",
+        "withdrawn_quantity_total": "0"
+      }
+    ]
+  },
+  "mini": {
+    "status": "passed-with-product-defect",
+    "order": "598239fb-ea75-4b09-8f03-395036815193",
+    "result_file": "C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\.run\\e2e-full-chain\\mini-results.json",
+    "defects": [
+      {
+        "name": "小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口）",
+        "expected": "撤回后刷新详情应只读、无继续物流写入口/按钮",
+        "actual": "仍显示按钮 [确认装车]，动作标志 [canConfirmLoading]；服务端该单 withdrawn=true",
+        "severity": "high",
+        "at": "2026-12-29T06:04:48.714Z"
+      }
+    ],
+    "order_after": {
+      "status": "COMPLETED",
+      "logistics_status": "SIGNED",
+      "loading_history": 1,
+      "shipment_history": 1,
+      "handover_history": 2,
+      "signoff_history": 1,
+      "signoff_confirmed_by": "demo_shipyard_manager",
+      "signoff_confirmed_at": "2026-12-29T06:05:45.569887+00:00"
+    }
+  }
+}

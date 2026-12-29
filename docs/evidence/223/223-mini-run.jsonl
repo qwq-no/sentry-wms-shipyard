@@ -1,0 +1,43 @@
+{"at":"2026-12-29T06:03:31.546Z","kind":"screenshot","name":"223-mini-01-home","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-01-home.png","bytes":255335}
+{"at":"2026-12-29T06:03:31.546Z","kind":"case","label":"首页（DEMO-QD、日需/物流待办、权限卡、撤回释放 UNLINKED）","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:03:45.762Z","kind":"screenshot","name":"223-mini-02-count","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-02-count.png","bytes":157541}
+{"at":"2026-12-29T06:03:45.762Z","kind":"case","label":"计数页真实加载并含本批送货单","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:04:01.015Z","kind":"screenshot","name":"223-mini-03-daily-needs","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-03-daily-needs.png","bytes":173593}
+{"at":"2026-12-29T06:04:01.015Z","kind":"case","label":"日需页真实加载并含本批 B 已批准日需","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:04:14.239Z","kind":"screenshot","name":"223-mini-04-outbound","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-04-outbound.png","bytes":164766}
+{"at":"2026-12-29T06:04:14.240Z","kind":"case","label":"出库页真实加载并含 M 已确认订单","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:04:19.964Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:04:21.410Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T06:04:32.473Z","kind":"screenshot","name":"223-mini-05-stock","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-05-stock.png","bytes":125217}
+{"at":"2026-12-29T06:04:32.474Z","kind":"case","label":"在库页真实加载/搜索并看到 K 移库后的当前库位","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:04:38.141Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T06:04:48.713Z","kind":"screenshot","name":"223-mini-DEFECT-withdrawn-has-write-entry","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-DEFECT-withdrawn-has-write-entry.png","bytes":164755}
+{"at":"2026-12-29T06:04:48.714Z","kind":"case","label":"小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口）","status":"DEFECT","detail":"撤回后刷新详情应只读、无继续物流写入口/按钮 / 仍显示按钮 [确认装车]，动作标志 [canConfirmLoading]；服务端该单 withdrawn=true"}
+{"at":"2026-12-29T06:04:49.363Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:04:50.423Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T06:05:00.952Z","kind":"screenshot","name":"223-mini-06-m-initial","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-06-m-initial.png","bytes":164544}
+{"at":"2026-12-29T06:05:00.953Z","kind":"case","label":"物流页打开网页留下的 M 已确认未装车订单","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:05:01.599Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:03.102Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:14.162Z","kind":"screenshot","name":"223-mini-07-loaded","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-07-loaded.png","bytes":130335}
+{"at":"2026-12-29T06:05:14.162Z","kind":"case","label":"小程序确认装车（操作人/时间/备注与 API 一致）","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:05:14.804Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:15.893Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:16.945Z","kind":"case","label":"小程序确认发运","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:05:17.582Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:18.762Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:29.301Z","kind":"screenshot","name":"223-mini-08-handover","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-08-handover.png","bytes":130508}
+{"at":"2026-12-29T06:05:29.301Z","kind":"case","label":"小程序登记交接","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:05:29.952Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:31.046Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:41.468Z","kind":"screenshot","name":"223-mini-09-handover-voided","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-09-handover-voided.png","bytes":130464}
+{"at":"2026-12-29T06:05:41.468Z","kind":"case","label":"小程序撤销交接（作废人/原因/历史保留，状态退回已发运）","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:05:42.120Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:43.231Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:44.291Z","kind":"case","label":"小程序重新登记交接（保留已作废旧历史）","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:05:44.930Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:46.086Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T06:05:56.685Z","kind":"screenshot","name":"223-mini-10-signed","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-10-signed.png","bytes":135929}
+{"at":"2026-12-29T06:05:56.686Z","kind":"case","label":"小程序登记签收：SIGNED 封口、无撤销签收/写入口、历史仍可读","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:06:10.983Z","kind":"screenshot","name":"223-mini-11-home-after","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\223\\screenshots\\223-mini-11-home-after.png","bytes":255289}
+{"at":"2026-12-29T06:06:10.984Z","kind":"case","label":"签收后首页日需汇总再次加载并与 API 一致","status":"PASSED","detail":""}

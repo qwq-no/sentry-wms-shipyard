@@ -1,0 +1,32 @@
+[CASE] 首页（DEMO-QD、日需/物流待办、权限卡、撤回释放 UNLINKED） PASSED
+[CASE] 计数页真实加载并含本批送货单 PASSED
+[CASE] 日需页真实加载并含本批 B 已批准日需 PASSED
+[CASE] 出库页真实加载并含 M 已确认订单 PASSED
+[INFO] tap single (button)
+[INFO] tap retry (view)
+[CASE] 在库页真实加载/搜索并看到 K 移库后的当前库位 PASSED
+[INFO] tap retry (view)
+[CASE] 小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口） DEFECT
+[DEFECT] 小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口）: expected=撤回后刷新详情应只读、无继续物流写入口/按钮 actual=仍显示按钮 [确认装车]，动作标志 [canConfirmLoading]；服务端该单 withdrawn=true
+[INFO] tap single (button)
+[INFO] tap retry (view)
+[CASE] 物流页打开网页留下的 M 已确认未装车订单 PASSED
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] 小程序确认装车（操作人/时间/备注与 API 一致） PASSED
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] 小程序确认发运 PASSED
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] 小程序登记交接 PASSED
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] 小程序撤销交接（作废人/原因/历史保留，状态退回已发运） PASSED
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] 小程序重新登记交接（保留已作废旧历史） PASSED
+[INFO] tap single (button)
+[INFO] tap single (button)
+[CASE] 小程序登记签收：SIGNED 封口、无撤销签收/写入口、历史仍可读 PASSED
+[CASE] 签收后首页日需汇总再次加载并与 API 一致 PASSED

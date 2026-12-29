@@ -1,0 +1,62 @@
+F223 前置仓全链路 E2E（网页 Playwright + 小程序 automator，同一批次/同一数据库）
+任务书：docs/协作/计划/plans/223-F-admin-playwright-full-chain-e2e.md
+结论：核心链路全部执行完成；网页 4/4、既有回归 3/3、小程序主链 13 项通过 + 1 项产品缺陷；同一批 DB 核对 26/26 PASS；演示批次保留在 DEMO-QD，未还原。未改产品代码。
+
+## 环境与命令
+- 分支 wang；检查时 HEAD 48e0442（B221/F222 计划验收）；8090 为 F222 构建，API/DB 容器 sentry-api/sentry-db 运行中（未重启/未迁移）。
+- 网页：host Playwright 1.66 + Chromium（本机无 Playwright 容器镜像）；zh-CN / Asia/Shanghai；workers=1。
+- 小程序：miniprogram-automator 0.13.0；开始时 9420 未监听，执行
+  `微信开发者工具/cli.bat auto --project <miniprogram> --auto-port 9420 --trust-project`
+  后 9420 成功监听（IDE server http://127.0.0.1:62534，CLI 返回 exit 0），随后真实连接模拟器。
+- 正式单会话命令（2026-12-29 14:02:34 开始，exit 0）：
+  `pwsh -NoProfile -File tools/e2e_full_chain/run.ps1`
+  密码仅由环境/FIXTURE 默认值在进程内使用，不写入日志或证据；已扫描 223 证据无密码/Cookie/Token。
+
+## 单会话顺序与备份/留档
+- 顺序：pg_dump sentry → 网页 Playwright 全链路 spec → 同一库直接跑小程序 automator；中间不还原。
+- 运行前备份：.run/e2e-full-chain/223-sentry-backup-20261229-140234.dump（846285 B，未入库）。
+- 结果：成功保留演示批次（无 -RestoreOnSuccess，不还原）；演示清单见 223-demo-batch.md。
+- 行数前后（关键）：imports 2→3，drawing sessions 2→3，events 7→11，receipts 8→12，orders 3→6，confirmations 3→6，loading 2→4，logistics 3→10，withdrawals 0→1，daily_needs 10→11，manufacturers 0→1。完整见 223-row-counts.txt。
+- 演示批次标记 FC-1798524158492-1-G3NJA；DEMO-QD（warehouse_id=3）；导入 import_id=cc79bf87-330e-43d2-ba47-0c23478b4e87；订单 A=7890f773-67c2-4ca3-a2b0-82fb348ea3f3（网页已签收）、B=fabf8bc2-c966-4fd6-97aa-d35e066dbc45（网页签收前整单撤回，库存恢复）、M=598239fb-ea75-4b09-8f03-395036815193（网页留单，小程序装车→发运→撤销交接→重新交接→签收）。原有 DEMO-QD 数据未清空/覆盖。
+
+## 网页 Playwright 全链路（4 passed，18.2s）
+- F223-01 导入→清点实收→在库/详情/库位筛选/原件与导入记录导出：通过。
+- F223-02 网页主链 A：真实建单→确认→装车→发运→交接→签收封口（无撤销入口，签收/撤回均 409 SIGNED_IS_FINAL，库存 5=净已出 5+剩余 0）：通过。
+- F223-03 网页主链 B：日需 DRAFT→PENDING→APPROVED→真实出库单关联→确认→F213 浮窗显式目标库位整单撤回；库存恢复（实收 3、净已出 0、撤回 3、剩余 3），日需释放 UNLINKED，旧确认保留，页面只读：通过。
+- F223-04 其余真实页面：F208 移库；F215 在库 17 列/BOM 导出（当前库位 vs 原始库位）；F216 日需/出库单/入库异常/到货托盘组/出库导入记录导出；F220 首页报表四组卡/日期/按船/库位/异常/刷新；F222 厂家新增→编辑→停用；角色与基础导航；留下小程序初始 M 单：通过。
+- 录屏（video:'on'，来自最终正式运行，已复制到 docs/evidence/223/videos，避免被后续 Playwright 输出清理）：
+  - 223-full-chain-1.webm 423514 B sha256=a4461218cd62a88c8d9456a0d9fa06044ddf2c8b2e3bb350d5f34baf21ab3c65（A：签收）
+  - 223-full-chain-2.webm 719390 B sha256=6b2dacbe83b1969dfc7655d9b34bfae67926f1e098aeacb62ccbcf334e2dc207（D：其余页面/角色）
+  - 223-full-chain-3.webm 370027 B sha256=67dbbcf5364315ba2b9d32706e47e627b23d897b7d12568e7be2bd4efeb6ffbb（01：导入/在库）
+  - 223-full-chain-4.webm 384103 B sha256=013fe1440708bb46c8f7efbc075c0c51d4f203358ecba465d2d0aed0f6653627（B：撤回）
+- 运行日志：223-web.log；截图：223-web-instock.png、223-web-signed-detail.png、223-web-daily-needs-released.png、223-web-viewer-no-access.png。
+
+## 小程序 automator（主链 13 PASSED + 1 产品 DEFECT；exit 0，仅缺陷不阻断演示链）
+- 真实连接模拟器；同一 M 单继续：登录→切换 DEMO-QD→首页（日需/物流待办/权限卡/UNLINKED）→计数页（本次送货单）→日需页（B 已批准仍在）→出库页（M）→在库页（搜索 K，看到移库后库位）→物流页 M。
+- M 主链：确认装车→确认发运→登记交接甲→撤销交接（原因/作废人/历史保留，状态回 SHIPPED）→重新登记交接乙→登记签收（SIGNED 封口，无撤销签收/无现场办理写按钮，历史可读）→首页日需汇总与 API 一致。13 个 PASSED 用例见 223-mini.log / 223-mini-results.json。
+- 产品缺陷（不在本批改产品代码）：小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口）。
+  - 对象：B=fabf8bc2-c966-4fd6-97aa-d35e066dbc45（服务端 withdrawn=true，日需已释放）。
+  - 期望：撤回后刷新详情只读、无继续物流写入口/按钮。
+  - 实际：仍显示「确认装车」按钮，页面动作标志 canConfirmLoading=true；页面无 withdrawn 判定（mini prewarehouse-outbound-logistics deriveLogisticsActions 只看 COMPLETED/物流状态）。
+  - 证据：screenshots/223-mini-DEFECT-withdrawn-has-write-entry.png；223-mini.log / 223-mini-results.json 的 DEFECT 记录；涉及小程序产品文件 miniprogram/utils/prewarehouse-outbound-logistics.js（仅报告，未修改）。
+  - 严重度 high（误导操作；服务端会以 ORDER_WITHDRAWN 拒绝，不会实际改库存，但入口不该出现）；影响小程序撤回只读验收；建议计划另派修复并复验。
+- 小程序日志：223-mini.log、223-mini-run.jsonl、223-mini-results.json；截图 12 张在 docs/evidence/223/screenshots/（含缺陷截图）。
+
+## 同一批数据库核对（26 PASS / 0 FAIL）
+- 223-db-check.txt：导入行 = 3|4|4|4|文件名；清点会话 3|CLOSED|本批送货单；4 receipt/4 登记事件。
+- A 单 COMPLETED、确认 1、分配数量 5.0000、live LOADING/SHIPPED/HANDED_OVER/SIGNED 各 1。
+- B 单 COMPLETED、撤回头由 demo_shipyard_admin 记录且原因匹配、撤回明细 1、released_daily_need_ids 含 B 日需、daily link=0、日需仍 APPROVED、装载/物流行各 0。
+- M 单 COMPLETED、确认 1、分配数量 4.0000、live LOADING/HANDED_OVER/SIGNED 各 1，另保留 1 条已作废交接历史。
+- 厂家记录 is_active=false 保留。
+
+## 既有 Playwright 前置仓回归（更新到当前契约；3 passed，12.5s）
+- 命令：host 运行 `e2e/prewarehouse-counting.spec.js,e2e/prewarehouse-inventory.spec.js,e2e/prewarehouse-locations.spec.js`（独立备份/运行/还原，POST 到当前含演示批次的库，结束后行数核对 imports=3/manufacturers=1/orders=6/withdrawals=1 不变）。
+- 清点：更新为当前「对象规格桶」表头/计数/只读详情，真实导入+当前 API 开单/登记（旧 drawing/manual group 字段已下线）；通过。
+- 到货：表头断言限定到第一张表（F218 导入记录表新增导致全局选择器命中两张表），其余口径不变；通过。
+- 在库：更新为当前 PALLET+DRAWING 对象×规格读模型/当前表头/17 列导出，真实 API 当前登记与 UI 筛选/详情；通过。
+- 证据：223-regression.log、223-regression-console.log。
+
+## 范围与边界
+- 仅改/新增测试与证据：admin/e2e/**、miniprogram/e2e/**、tools/e2e_full_chain/**、docs/evidence/223/**；未改 api/**、admin/src/**、miniprogram/pages|utils/**、迁移/契约/任务书/STATUS/台账；无新增依赖。旧回归运行曾改写 docs/evidence/141 图片/指标，已按 HEAD 精确还原（git 无内容差异）。
+- 未做：不重启服务、不迁移、不写库 SQL（仅通过公开 API 写入演示数据）、未改缺陷、未推送；未验证微信真机（只模拟器 automator）。
+- 备份 dump、密码/凭据未入库；成功保留演示批次，若需清理需由计划用备份或另行处理。

@@ -1,0 +1,8 @@
+
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-counting.spec.js:15:1 › F156 图号组清点（当前对象规格桶）：真实导入、API 开单/登记、进度对账与只读详情 (7.3s)
+  ok 2 [chromium] › e2e\prewarehouse-inventory.spec.js:53:1 › F141 前置仓到货只显示应收与实收，交货明细导入与托盘组详情回归通过 (1.8s)
+  ok 3 [chromium] › e2e\prewarehouse-locations.spec.js:14:1 › F156 在库适配（当前对象×规格读模型）：PALLET/DRAWING 登记、筛选、详情与 17 列导出 (1.7s)
+
+  3 passed (12.5s)

@@ -1,0 +1,97 @@
+{
+  "started_at": "2026-12-29T06:02:56.170Z",
+  "warehouse_id": 3,
+  "order_m": "598239fb-ea75-4b09-8f03-395036815193",
+  "order_b": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+  "cases": [
+    {
+      "name": "首页（DEMO-QD、日需/物流待办、权限卡、撤回释放 UNLINKED）",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "计数页真实加载并含本批送货单",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "日需页真实加载并含本批 B 已批准日需",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "出库页真实加载并含 M 已确认订单",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "在库页真实加载/搜索并看到 K 移库后的当前库位",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "物流页打开网页留下的 M 已确认未装车订单",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "小程序确认装车（操作人/时间/备注与 API 一致）",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "小程序确认发运",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "小程序登记交接",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "小程序撤销交接（作废人/原因/历史保留，状态退回已发运）",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "小程序重新登记交接（保留已作废旧历史）",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "小程序登记签收：SIGNED 封口、无撤销签收/写入口、历史仍可读",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "签收后首页日需汇总再次加载并与 API 一致",
+      "status": "PASSED",
+      "detail": ""
+    }
+  ],
+  "defects": [
+    {
+      "name": "小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口）",
+      "expected": "撤回后刷新详情应只读、无继续物流写入口/按钮",
+      "actual": "仍显示按钮 [确认装车]，动作标志 [canConfirmLoading]；服务端该单 withdrawn=true",
+      "severity": "high",
+      "at": "2026-12-29T06:04:48.714Z"
+    }
+  ],
+  "context_errors": [],
+  "finished_at": "2026-12-29T06:06:10.984Z",
+  "status": "passed-with-product-defect",
+  "order_after": {
+    "status": "COMPLETED",
+    "logistics_status": "SIGNED",
+    "loading_history": 1,
+    "shipment_history": 1,
+    "handover_history": 2,
+    "signoff_history": 1,
+    "signoff_confirmed_by": "demo_shipyard_manager",
+    "signoff_confirmed_at": "2026-12-29T06:05:45.569887+00:00"
+  },
+  "console_errors": [],
+  "exceptions": []
+}

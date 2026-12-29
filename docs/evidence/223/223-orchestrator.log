@@ -1,0 +1,64 @@
+
+[2026-12-29 14:02:34] F223 single-session E2E start; repo=C:\Users\wang\IdeaProjects\sentry-wms-shipyard
+[2026-12-29 14:02:34] mode: restoreOnSuccess=False skipWeb=False skipMini=False
+[2026-12-29 14:02:34] web specs: e2e/prewarehouse-full-chain.spec.js
+[2026-12-29 14:02:34] === [1/5] backup sentry ===
+[2026-12-29 14:02:35] backup: C:\Users\wang\IdeaProjects\sentry-wms-shipyard\.run\e2e-full-chain\223-sentry-backup-20261229-140234.dump (846285 bytes)
+[2026-12-29 14:02:35] rows before (restore target on failure):
+[2026-12-29 14:02:35]   audit_log=556
+[2026-12-29 14:02:35]   shipyard_manufacturers=0
+[2026-12-29 14:02:35]   shipyard_prewarehouse_daily_need_outbound_links=2
+[2026-12-29 14:02:35]   shipyard_prewarehouse_daily_needs=10
+[2026-12-29 14:02:35]   shipyard_prewarehouse_delivery_resources=8
+[2026-12-29 14:02:35]   shipyard_prewarehouse_delivery_workers=8
+[2026-12-29 14:02:35]   shipyard_prewarehouse_drawing_count_events=7
+[2026-12-29 14:02:35]   shipyard_prewarehouse_drawing_count_receipts=8
+[2026-12-29 14:02:35]   shipyard_prewarehouse_drawing_count_sessions=2
+[2026-12-29 14:02:35]   shipyard_prewarehouse_imports=2
+[2026-12-29 14:02:35]   shipyard_prewarehouse_items=7
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_allocations=3
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_confirmations=3
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_loading_confirmations=2
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_logistics_confirmations=3
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_order_lines=3
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_orders=3
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_withdrawal_items=0
+[2026-12-29 14:02:35]   shipyard_prewarehouse_outbound_withdrawals=0
+[2026-12-29 14:02:35]   shipyard_prewarehouse_pallet_groups=6
+[2026-12-29 14:02:35] === [2/5] web Playwright (host) ===
+[2026-12-29 14:02:55] web exit code: 0
+[2026-12-29 14:02:55] === [3/5] miniprogram automator (same DB, no restore in between) ===
+[2026-12-29 14:06:11] mini exit code: 0
+[2026-12-29 14:06:11] web and mini both exited 0.
+[2026-12-29 14:06:11] === [4/5] database verification of the same batch ===
+[2026-12-29 14:06:16]   F223 same-batch DB verification (read-only SQL)
+[2026-12-29 14:06:16]   run at: 20261229-140234
+[2026-12-29 14:06:16]   
+[2026-12-29 14:06:16]   PASS  import row (warehouse|accepted|groups|items|file): actual=3|4|4|4|F223全链路演示-FC-1798524158492-1-G3NJA.xlsx expected=3|4|4|4|F223全链路演示-FC-1798524158492-1-G3NJA.xlsx
+[2026-12-29 14:06:16]   PASS  drawing session: actual=3|CLOSED|DN-FC-1798524158492-1-G3NJA expected=3|CLOSED|DN-FC-1798524158492-1-G3NJA
+[2026-12-29 14:06:16]   PASS  receipt events count: actual=4 expected=4
+[2026-12-29 14:06:16]   PASS  registration events count: actual=4 expected=4
+[2026-12-29 14:06:16]   PASS  order A status: actual=3|COMPLETED expected=3|COMPLETED
+[2026-12-29 14:06:16]   PASS  order A confirmations: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order A allocations qty sum: actual=5.0000 expected=5.0000
+[2026-12-29 14:06:16]   PASS  order A live loading: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order A live SHIPPED: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order A live HANDED_OVER: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order A live SIGNED: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order B status/withdrawn: actual=COMPLETED|demo_shipyard_admin|F223 演示签收前整单撤回-FC-1798524158492-1-G3NJA expected=COMPLETED|demo_shipyard_admin|F223 演示签收前整单撤回-FC-1798524158492-1-G3NJA
+[2026-12-29 14:06:16]   PASS  order B withdrawal items: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order B released need in withdrawal: actual=true expected=true
+[2026-12-29 14:06:16]   PASS  order B no daily link: actual=0 expected=0
+[2026-12-29 14:06:16]   PASS  order B daily need still approved: actual=APPROVED expected=APPROVED
+[2026-12-29 14:06:16]   PASS  order B logistics rows: actual=0 expected=0
+[2026-12-29 14:06:16]   PASS  order B loading rows: actual=0 expected=0
+[2026-12-29 14:06:16]   PASS  order M status after mini (COMPLETED): actual=COMPLETED expected=COMPLETED
+[2026-12-29 14:06:16]   PASS  order M confirmations: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order M allocations qty sum: actual=4.0000 expected=4.0000
+[2026-12-29 14:06:16]   PASS  order M live loading: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order M live HANDED_OVER: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order M live SIGNED: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  order M voided handover history retained: actual=1 expected=1
+[2026-12-29 14:06:16]   PASS  manufacturer disabled record: actual=F223演示厂家-FC-1798524158492-1-G3NJA|false expected=F223演示厂家-FC-1798524158492-1-G3NJA|false
+[2026-12-29 14:06:17] === [5/5] restore/retain decision ===
+[2026-12-29 14:06:17] tests and DB checks passed; DEMO-QD demo batch is kept (no restore).
