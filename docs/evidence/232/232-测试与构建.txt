@@ -1,0 +1,25 @@
+# F232 测试与构建原始摘要
+
+## npm test（admin，2026-12-29）
+Test Files  67 passed (67)
+Tests  729 passed (729)
+Duration  51.14s (transform 23.56s, setup 29.47s, import 50.60s, tests 243.77s, environment 185.38s)
+
+说明：起点基线 67 files / 725 passed（F231 完成后实测）。本批全量运行中曾出现既有无关用例偶发超时/时序失败（F231 daily-needs-import-inline 一次），单文件复跑通过，随后全量干净通过；未放宽超时。
+
+## ESLint（改动源码与测试文件）
+exit 0，无输出
+
+## npm run build
+dist/index.html                     0.77 kB │ gzip:   0.52 kB
+dist/assets/index-BcA9YK4s.css     92.47 kB │ gzip:  14.45 kB
+dist/assets/index-BNprXeJf.js   1,102.73 kB │ gzip: 283.52 kB
+✓ built in 508ms
+
+## dist SHA-256
+index-BcA9YK4s.css 92477 c511e116d87299cf2ea425ae5a6e3108cc32d79526002605cff87144001e2e87
+index-BNprXeJf.js 1102738 1dca7adc06c28c11a07a38258e162a075df498af63164b4d8300a7793e97cc5f
+
+## 与 F231 生产构建对比
+CSS: 90,331 B -> 92,477 B (+2,146 B)；JS: 1,096,658 B -> 1,102,738 B (+6,080 B)
+增量来自列筛选控件、批次/导入详情浮窗、出库导入主入口提示与引导文案、通用无横滚表格样式。
