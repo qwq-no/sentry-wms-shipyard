@@ -187,6 +187,7 @@ Get current user profile with allowed mobile functions.
   "full_name": "Admin User",
   "role": "ADMIN",
   "warehouse_id": 1,
+  "warehouse_ids": [1],
   "allowed_functions": ["receive", "putaway", "pick", "pack", "ship", "count", "transfer"],
   "require_packing": true
 }

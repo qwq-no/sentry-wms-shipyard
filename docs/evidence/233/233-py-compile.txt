@@ -1,0 +1,7 @@
+B233 py_compile（docker exec sentry-api，默认工作目录 /app）
+
+命令：
+python -m py_compile routes/auth.py tests/test_auth.py
+
+输出：
+compile_ok
