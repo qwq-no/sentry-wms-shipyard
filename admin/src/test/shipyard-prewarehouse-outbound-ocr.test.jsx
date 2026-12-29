@@ -1714,10 +1714,16 @@ test('F178 历史列展示状态/OCR状态/单号/行错误数/人时/生成订�
   expect(row).toHaveTextContent('已识别，需逐行校对');
   expect(row).toHaveTextContent(READY_ID);
   expect(row).toHaveTextContent('1 行 / 0 个错误');
-  expect(row).toHaveTextContent('manager1');
-  expect(row).toHaveTextContent('2026-12-27');
-  expect(row).toHaveTextContent(ORDER_ID);
-  fireEvent.click(within(row).getByRole('button', { name: '查看出库单' }));
+  expect(row).not.toHaveTextContent('manager1');
+  expect(row).not.toHaveTextContent(ORDER_ID);
+  fireEvent.click(within(row).getByRole('button', { name: '查看草稿' }));
+  expect(await within(panel).findByTestId('prewarehouse-outbound-ocr-readonly-detail'))
+    .toBeInTheDocument();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-save')).toBeNull();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-confirm-button')).toBeNull();
+  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
+  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-open-order')).toBeEnabled();
+  fireEvent.click(within(panel).getByTestId('prewarehouse-outbound-ocr-open-order'));
   await waitFor(() => expect(orderDetailCalls(ORDER_ID)).toHaveLength(1));
   const orderDetail = await screen.findByTestId('prewarehouse-outbound-detail');
   expect(orderDetail).toHaveTextContent(ORDER_ID);
@@ -1728,14 +1734,6 @@ test('F178 历史列展示状态/OCR状态/单号/行错误数/人时/生成订�
   expect(postFormCalls).toHaveLength(0);
   expect(putCalls).toHaveLength(0);
   expect(api.post).not.toHaveBeenCalled();
-
-  await openDraftFromHistory(panel, 'DOC-OCR-READY', READY_ID);
-  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-readonly-detail'))
-    .toBeInTheDocument();
-  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-save')).toBeNull();
-  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-confirm-button')).toBeNull();
-  expect(within(panel).queryByTestId('prewarehouse-outbound-ocr-recognize')).toBeNull();
-  expect(within(panel).getByTestId('prewarehouse-outbound-ocr-open-order')).toBeEnabled();
 });
 
 test('F178 确认 409/422 保留当前草稿与错误、可重试，不打开订单且不改走手工建单', async () => {

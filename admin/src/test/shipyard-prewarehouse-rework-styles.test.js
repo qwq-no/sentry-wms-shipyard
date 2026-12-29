@@ -29,3 +29,17 @@ describe('F231 精简主表固定布局、无横向滚动样式', () => {
     expect(css).toMatch(/\.prewarehouse-cell-ellipsis\s*\{[^}]*text-overflow:\s*ellipsis/s);
   });
 });
+
+describe('F232 其余船厂表格无横向滚动与出库主入口样式', () => {
+  it('所有船厂页面表格固定布局、单元格可换行，包裹容器不再横向滚动', () => {
+    expect(css).toMatch(/\.shipyard-page \.shipyard-table-wrap,\s*\.shipyard-page \.data-table-wrapper,\s*\.shipyard-page \.prewarehouse-table-wrap,\s*\.shipyard-page \.prewarehouse-import-table-wrap,\s*\.shipyard-page \.prewarehouse-ocr-table-wrap\s*\{[^}]*overflow-x:\s*visible/s);
+    expect(css).toMatch(/\.shipyard-page table\s*\{[^}]*width:\s*100%;[^}]*min-width:\s*0;[^}]*table-layout:\s*fixed/s);
+    expect(css).toMatch(/\.shipyard-page table th,\s*\.shipyard-page table td\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere/s);
+    expect(css).toMatch(/\.shipyard-page table\.data-table td \.btn,[\s\S]*?white-space:\s*normal/s);
+  });
+
+  it('手工出库建单是次级异常补录入口，提示区独立展示', () => {
+    expect(css).toMatch(/\.prewarehouse-outbound-manual\s*\{[^}]*border-top:\s*1px dashed/s);
+    expect(css).toMatch(/\.prewarehouse-outbound-import-hint\s*\{/);
+  });
+});

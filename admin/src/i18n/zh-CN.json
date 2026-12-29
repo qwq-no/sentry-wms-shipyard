@@ -2644,6 +2644,9 @@
       "retry": "重试加载导入记录",
       "download": "下载原件",
       "downloading": "正在下载…",
+      "viewDetail": "查看详情",
+      "detailTitle": "入库导入批次详情",
+      "countsHint": "托盘组 {{groups}} · 物资 {{items}}",
       "columns": {
         "fileName": "文件名",
         "sheetName": "工作表",
@@ -3609,7 +3612,9 @@
     },
     "outboundImport": {
       "title": "出库清单导入",
-      "open": "导入清单",
+      "open": "导入出库需求 Excel",
+      "mainHint": "出库主路径：导入出库需求 Excel → 核对逐行预览 → 确认生成出库单 → 查看详情/物流。",
+      "manualNote": "异常补录（非主流程）：仅当源文件无法导入时，才手工逐行新建出库单。",
       "note": "上传 .xlsx 只生成逐行预览，不建单、不扣库存；须核对完整预览后由管理员点击确认。",
       "close": "收起导入清单",
       "readOnly": "当前角色可查看、下载和核对导入预览，但不能上传或确认导入。",
@@ -3692,6 +3697,9 @@
         }
       },
       "history": {
+        "viewDetail": "查看详情",
+        "detailTitle": "出库导入批次详情",
+        "clearColumn": "清除本列筛选",
         "title": "已导入批次",
         "refresh": "刷新导入清单",
         "loading": "正在加载导入批次…",
@@ -3755,6 +3763,7 @@
       "filters": {
         "status": "按草稿状态筛选",
         "all": "全部状态"
+        ,"clearColumn": "清除本列筛选"
       },
       "failure": {
         "field": "字段：{{field}}"

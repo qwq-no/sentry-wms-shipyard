@@ -9,7 +9,7 @@ import {
   PrewarehouseCsvExportButton,
   PrewarehouseCsvExportFeedback,
 } from '../components/PrewarehouseCsvExportControls.jsx';
-import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
+import { formatDateTime, formatQuantity, formatQuantityCsvField } from '../utils/shipyardDisplay.js';
 import {
   runPagedCsvExport,
   usePagedCsvExport,
@@ -126,17 +126,17 @@ function buildInboundExceptionsCsvColumns(t) {
     {
       label: t('shipyardPrewarehouse.inboundExceptions.list.columns.expected'),
       numeric: true,
-      value: (row) => row?.expected_quantity ?? '',
+      value: (row) => formatQuantityCsvField(row?.expected_quantity),
     },
     {
       label: t('shipyardPrewarehouse.inboundExceptions.list.columns.actual'),
       numeric: true,
-      value: (row) => row?.actual_quantity ?? '',
+      value: (row) => formatQuantityCsvField(row?.actual_quantity),
     },
     {
       label: t('shipyardPrewarehouse.inboundExceptions.list.columns.difference'),
       numeric: true,
-      value: (row) => row?.difference_quantity ?? '',
+      value: (row) => formatQuantityCsvField(row?.difference_quantity),
     },
     {
       label: t('shipyardPrewarehouse.inboundExceptions.list.columns.status'),
@@ -1373,16 +1373,6 @@ function InboundExceptionsContent({ warehouseId, user }) {
       key: 'status',
       label: t('shipyardPrewarehouse.inboundExceptions.list.columns.status'),
       render: (row) => <StatusBadge status={row.status} t={t} />,
-    },
-    {
-      key: 'generated_at',
-      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.generatedAt'),
-      render: (row) => formatDateTime(row.generated_at),
-    },
-    {
-      key: 'resolution',
-      label: t('shipyardPrewarehouse.inboundExceptions.list.columns.resolution'),
-      render: (row) => resolutionText(row.resolution, t),
     },
     {
       key: 'actions',

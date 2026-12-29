@@ -439,6 +439,36 @@ describe('F222 厂家档案：列表、搜索、停用与状态', () => {
   });
 });
 
+describe('F232 厂家档案经典列筛选与主表精简', () => {
+  test('地址移入名称列 tooltip/详情，状态列多选只筛当前页已加载数据', async () => {
+    installServer({
+      items: [
+        makeItem('active-a', { name: '启用厂家', address: '上海市浦东新区张江路' }),
+        makeItem('off-b', { name: '停用厂家', is_active: false, address: null }),
+      ],
+    });
+    renderPage();
+    await screen.findByTestId('manufacturers-table');
+
+    const headers = screen.getAllByRole('columnheader').map((node) => node.textContent);
+    expect(headers).toEqual(['厂家名称', '联系人', '电话', '状态', '更新时间', '操作']);
+    const address = screen.getByTestId('manufacturer-address-active-a');
+    expect(address).toHaveTextContent('上海市浦东新区张江路');
+    expect(address).toHaveAttribute('title', '上海市浦东新区张江路');
+
+    fireEvent.click(screen.getByTestId('manufacturers-include-inactive'));
+    await screen.findByTestId('manufacturer-name-off-b');
+    fireEvent.click(screen.getByTestId('manufacturers-filter-status-button'));
+    fireEvent.click(screen.getByTestId('manufacturers-filter-status-option-inactive'));
+    expect(screen.getByTestId('manufacturer-name-off-b')).toBeInTheDocument();
+    expect(screen.queryByTestId('manufacturer-name-active-a')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('manufacturers-filter-status-clear'));
+    expect(screen.getByTestId('manufacturer-name-active-a')).toBeInTheDocument();
+    expect(screen.getByTestId('manufacturer-name-off-b')).toBeInTheDocument();
+  });
+});
+
 describe('F222 厂家档案：写角色门控', () => {
   test('写角色（ADMIN/SHIPYARD_MANAGER）显示新增/编辑；只读角色可看但无写入口且不发写请求；无页面权不请求并提示', async () => {
     for (const role of ['ADMIN', 'SHIPYARD_MANAGER']) {
@@ -864,9 +894,10 @@ describe('F222 厂家档案：英文界面', () => {
     expect(screen.getByTestId('manufacturers-description'))
       .toHaveTextContent('Company-wide manufacturer master data');
     const table = screen.getByTestId('manufacturers-table');
-    for (const header of ['Manufacturer', 'Contact', 'Phone', 'Address', 'Status', 'Updated at', 'Actions']) {
+    for (const header of ['Manufacturer', 'Contact', 'Phone', 'Status', 'Updated at', 'Actions']) {
       expect(within(table).getByRole('columnheader', { name: header })).toBeInTheDocument();
     }
+    expect(within(table).queryByRole('columnheader', { name: 'Address' })).toBeNull();
     expect(screen.getByTestId('manufacturer-status-a')).toHaveTextContent('Active');
     expect(screen.getByTestId('manufacturer-edit-a')).toHaveTextContent('Edit');
     expect(screen.getByTestId('manufacturers-create')).toHaveTextContent('New manufacturer');

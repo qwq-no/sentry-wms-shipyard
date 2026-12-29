@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import DataTable from './DataTable.jsx';
+import Modal from './Modal.jsx';
+import MultiSelectFilter from './MultiSelectFilter.jsx';
 import {
   PrewarehouseCsvExportButton,
   PrewarehouseCsvExportFeedback,
@@ -331,6 +333,15 @@ export default function PrewarehouseInboundImportsSection({ warehouseId, canRead
 
   const pageCount = Math.max(1, Math.ceil(total / HISTORY_PAGE_SIZE));
   const currentPage = Math.floor(offset / HISTORY_PAGE_SIZE) + 1;
+  const [detailRow, setDetailRow] = useState(null);
+  const [fileNameFilter, setFileNameFilter] = useState([]);
+  const [sheetFilter, setSheetFilter] = useState([]);
+  const fileNameOptions = [...new Set(items.map((item) => item.source_file_name).filter(Boolean))];
+  const sheetOptions = [...new Set(items.map((item) => item.source_sheet_name).filter(Boolean))];
+  const visibleItems = items.filter((item) => (
+    (fileNameFilter.length === 0 || fileNameFilter.includes(item.source_file_name))
+    && (sheetFilter.length === 0 || sheetFilter.includes(item.source_sheet_name))
+  ));
   const emptyMessage = loading
     ? t('shipyardPrewarehouse.inboundImports.loading')
     : (query
@@ -348,50 +359,26 @@ export default function PrewarehouseInboundImportsSection({ warehouseId, canRead
       ),
     },
     {
-      key: 'source_sheet_name',
-      label: t('shipyardPrewarehouse.inboundImports.columns.sheetName'),
-      render: (row) => textOrDash(row.source_sheet_name),
-    },
-    {
-      key: 'source_file_size',
-      label: t('shipyardPrewarehouse.inboundImports.columns.fileSize'),
-      render: (row) => formatFileSize(row.source_file_size),
-    },
-    {
       key: 'accepted_row_count',
       label: t('shipyardPrewarehouse.inboundImports.columns.acceptedRowCount'),
       mono: true,
-      render: (row) => textOrDash(row.accepted_row_count),
-    },
-    {
-      key: 'pallet_group_count',
-      label: t('shipyardPrewarehouse.inboundImports.columns.palletGroupCount'),
-      mono: true,
-      render: (row) => textOrDash(row.pallet_group_count),
-    },
-    {
-      key: 'item_count',
-      label: t('shipyardPrewarehouse.inboundImports.columns.itemCount'),
-      mono: true,
-      render: (row) => textOrDash(row.item_count),
-    },
-    {
-      key: 'skipped_no_pallet_count',
-      label: t('shipyardPrewarehouse.inboundImports.columns.skippedNoPalletCount'),
-      mono: true,
-      render: (row) => textOrDash(row.skipped_no_pallet_count),
-    },
-    {
-      key: 'pool_count',
-      label: t('shipyardPrewarehouse.inboundImports.columns.poolCount'),
-      mono: true,
-      render: (row) => textOrDash(row.pool_count),
-    },
-    {
-      key: 'pool_line_count',
-      label: t('shipyardPrewarehouse.inboundImports.columns.poolLineCount'),
-      mono: true,
-      render: (row) => textOrDash(row.pool_line_count),
+      render: (row) => (
+        <span
+          className="prewarehouse-inbound-list-cell"
+          title={t('shipyardPrewarehouse.inboundImports.countsHint', {
+            groups: textOrDash(row.pallet_group_count),
+            items: textOrDash(row.item_count),
+          })}
+        >
+          <span>{textOrDash(row.accepted_row_count)}</span>
+          <span className="prewarehouse-muted">
+            {t('shipyardPrewarehouse.inboundImports.countsHint', {
+              groups: textOrDash(row.pallet_group_count),
+              items: textOrDash(row.item_count),
+            })}
+          </span>
+        </span>
+      ),
     },
     {
       key: 'imported_by',
@@ -406,22 +393,37 @@ export default function PrewarehouseInboundImportsSection({ warehouseId, canRead
     {
       key: 'actions',
       label: t('shipyardPrewarehouse.inboundImports.columns.actions'),
-      render: (row) => (canRead ? (
-        <button
-          type="button"
-          className="btn btn-sm"
-          data-testid={`prewarehouse-inbound-import-download-${row.import_id}`}
-          disabled={downloadingId !== null}
-          onClick={(event) => {
-            event.stopPropagation();
-            downloadOriginal(row);
-          }}
-        >
-          {downloadingId === row.import_id
-            ? t('shipyardPrewarehouse.inboundImports.downloading')
-            : t('shipyardPrewarehouse.inboundImports.download')}
-        </button>
-      ) : null),
+      render: (row) => (
+        <div className="prewarehouse-row-actions">
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid={`prewarehouse-inbound-import-detail-${row.import_id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              setDetailRow(row);
+            }}
+          >
+            {t('shipyardPrewarehouse.inboundImports.viewDetail')}
+          </button>
+          {canRead && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid={`prewarehouse-inbound-import-download-${row.import_id}`}
+              disabled={downloadingId !== null}
+              onClick={(event) => {
+                event.stopPropagation();
+                downloadOriginal(row);
+              }}
+            >
+              {downloadingId === row.import_id
+                ? t('shipyardPrewarehouse.inboundImports.downloading')
+                : t('shipyardPrewarehouse.inboundImports.download')}
+            </button>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -477,6 +479,29 @@ export default function PrewarehouseInboundImportsSection({ warehouseId, canRead
         </button>
       </form>
 
+      <div className="prewarehouse-outbound-filter" data-testid="prewarehouse-inbound-imports-column-filters">
+        <MultiSelectFilter
+          id="prewarehouse-inbound-imports-file-filter"
+          label={t('shipyardPrewarehouse.inboundImports.columns.fileName')}
+          options={fileNameOptions}
+          selected={fileNameFilter}
+          onChange={setFileNameFilter}
+          testId="prewarehouse-inbound-imports-file-filter"
+          emptyText={t('shipyardPrewarehouse.inboundImports.empty')}
+          clearText={t('shipyardPrewarehouse.inboundImports.clear')}
+        />
+        <MultiSelectFilter
+          id="prewarehouse-inbound-imports-sheet-filter"
+          label={t('shipyardPrewarehouse.inboundImports.columns.sheetName')}
+          options={sheetOptions}
+          selected={sheetFilter}
+          onChange={setSheetFilter}
+          testId="prewarehouse-inbound-imports-sheet-filter"
+          emptyText={t('shipyardPrewarehouse.inboundImports.empty')}
+          clearText={t('shipyardPrewarehouse.inboundImports.clear')}
+        />
+      </div>
+
       {loadError && (
         <div
           className="shipyard-notice shipyard-notice-error"
@@ -507,7 +532,7 @@ export default function PrewarehouseInboundImportsSection({ warehouseId, canRead
 
       <DataTable
         columns={columns}
-        data={items}
+        data={visibleItems}
         rowKey="import_id"
         emptyMessage={emptyMessage}
         pagination={total > 0
@@ -516,6 +541,45 @@ export default function PrewarehouseInboundImportsSection({ warehouseId, canRead
         onPageChange={(page) => setOffset((page - 1) * HISTORY_PAGE_SIZE)}
         exportable={false}
       />
+
+      {detailRow && (
+        <Modal
+          title={t('shipyardPrewarehouse.inboundImports.detailTitle')}
+          onClose={() => setDetailRow(null)}
+          footer={(
+            <button type="button" className="btn" onClick={() => setDetailRow(null)}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <div data-testid="prewarehouse-inbound-import-detail">
+            <div className="prewarehouse-detail-grid">
+              {[
+                ['source_file_name', detailRow.source_file_name],
+                ['sheetName', detailRow.source_sheet_name],
+                ['fileSize', formatFileSize(detailRow.source_file_size)],
+                ['acceptedRowCount', detailRow.accepted_row_count],
+                ['palletGroupCount', detailRow.pallet_group_count],
+                ['itemCount', detailRow.item_count],
+                ['skippedNoPalletCount', detailRow.skipped_no_pallet_count],
+                ['poolCount', detailRow.pool_count],
+                ['poolLineCount', detailRow.pool_line_count],
+                ['importedBy', detailRow.imported_by],
+                ['importedAt', formatDateTime(detailRow.imported_at)],
+              ].map(([key, value]) => (
+                <div className="prewarehouse-detail-field" key={key}>
+                  <span className="prewarehouse-detail-label">
+                    {t(`shipyardPrewarehouse.inboundImports.columns.${key}`)}
+                  </span>
+                  <span className="prewarehouse-detail-value">
+                    {textOrDash(value)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

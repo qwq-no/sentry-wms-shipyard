@@ -307,34 +307,28 @@ test('F218 入库导入记录首屏按当前仓请求、列与行展示完整、
 
   expect(within(section()).getAllByRole('columnheader').map((node) => node.textContent)).toEqual([
     '文件名',
-    '工作表',
-    '文件大小',
     '接收行数',
-    '托盘组数',
-    '物资条数',
-    '未录入托盘行数',
-    '货池数',
-    '货池行数',
     '导入人',
     '导入时间',
     '操作',
   ]);
   const firstRow = within(section()).getByText('首屏导入.xlsx').closest('tr');
   const cells = within(firstRow).getAllByRole('cell').map((node) => node.textContent.trim());
-  expect(cells.slice(0, 11)).toEqual([
+  expect(cells.slice(0, 4)).toEqual([
     '首屏导入.xlsx',
-    '交货明细A',
-    '2.0 KB',
-    '7',
-    '8',
-    '9',
-    '10',
-    '11',
-    '12',
+    '7托盘组 8 · 物资 9',
     '张三',
     '2026-12-28 10:00',
   ]);
+  expect(firstRow).toHaveTextContent('查看详情');
   expect(firstRow).toHaveTextContent('下载原件');
+  fireEvent.click(within(firstRow).getByRole('button', { name: '查看详情' }));
+  const detail = await within(section()).findByTestId('prewarehouse-inbound-import-detail');
+  expect(detail).toHaveTextContent('交货明细A');
+  expect(detail).toHaveTextContent('2.0 KB');
+  expect(detail).toHaveTextContent('未录入托盘行数');
+  expect(detail).toHaveTextContent('货池行数');
+  fireEvent.click(within(section()).getByRole('button', { name: '关闭' }));
   // Not an internal bytes/sha/header-row display; no write actions exist.
   expect(section()).not.toHaveTextContent('header_row_no');
   expect(section()).not.toHaveTextContent('sha256');
@@ -1239,14 +1233,7 @@ test('F218 英文本地化：表头/按钮/状态文案与英文导出表头', a
   expect(within(section()).getAllByRole('columnheader').map((node) => node.textContent))
     .toEqual([
       'File name',
-      'Worksheet',
-      'File size',
       'Accepted rows',
-      'Pallet groups',
-      'Items',
-      'Rows without pallet',
-      'Pools',
-      'Pool rows',
       'Imported by',
       'Imported at',
       'Actions',

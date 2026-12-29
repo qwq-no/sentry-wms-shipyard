@@ -353,9 +353,9 @@ describe('F220 首页前置仓报表概览：展示', () => {
       'home-reports-counting-closed-session-count': '2',
       'home-reports-counting-event-count': '5',
       'home-reports-outbound-confirmed-order-count': '3',
-      'home-reports-outbound-confirmed-quantity-total': '100.0000',
-      'home-reports-outbound-withdrawn-quantity-total': '2.5000',
-      'home-reports-outbound-net-quantity-total': '-1.2400',
+      'home-reports-outbound-confirmed-quantity-total': '100',
+      'home-reports-outbound-withdrawn-quantity-total': '2.5',
+      'home-reports-outbound-net-quantity-total': '-1.24',
       'home-reports-signed-signed-order-count': '4',
     };
     for (const [testId, expected] of Object.entries(values)) {
@@ -371,17 +371,17 @@ describe('F220 首页前置仓报表概览：展示', () => {
     expect(within(stock).getAllByRole('row')).toHaveLength(3);
     const firstShip = within(stock).getByText('H-220').closest('tr');
     expect(within(firstShip).getAllByRole('cell').map((cell) => cell.textContent))
-      .toEqual(['H-220', '2', '12.3400', '1.0000', '0.5000', '10.8400']);
+      .toEqual(['H-220', '2', '12.34', '1', '0.5', '10.84']);
     const secondShip = within(stock).getByText('H-221').closest('tr');
     expect(within(secondShip).getAllByRole('cell').map((cell) => cell.textContent))
-      .toEqual(['H-221', '1', '6.0000', '5.0000', '0.0000', '1.0000']);
+      .toEqual(['H-221', '1', '6', '5', '0', '1']);
 
     const locations = within(sec).getByTestId('home-reports-locations');
     expect(within(locations).getAllByRole('columnheader').map((cell) => cell.textContent))
       .toEqual(['库位', '对象数', '条数', '实收合计']);
     const locationRow = within(locations).getByText('A-01/RACK-1').closest('tr');
     expect(within(locationRow).getAllByRole('cell').map((cell) => cell.textContent))
-      .toEqual(['A-01/RACK-1', '2', '6', '12.3400']);
+      .toEqual(['A-01/RACK-1', '2', '6', '12.34']);
 
     expect(within(sec).getByTestId('home-reports-exception-total-value')).toHaveTextContent('10');
     expect(within(sec).getByTestId('home-reports-exception-open-value')).toHaveTextContent('3');

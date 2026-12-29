@@ -594,8 +594,6 @@ test('F188 默认 OPEN 列表：五类列字段、数量分别格式化、无记
     '实收数量',
     '差额',
     '状态',
-    '生成时间',
-    '处理结果',
     '操作',
   ]);
 
@@ -610,8 +608,6 @@ test('F188 默认 OPEN 列表：五类列字段、数量分别格式化、无记
   expect(arrived).toHaveTextContent('-10');
   expect(arrived).not.toHaveTextContent('10.0000');
   expect(arrived).toHaveTextContent('待处理');
-  expect(arrived).toHaveTextContent('2026-12-28 09:00');
-  expect(arrived).toHaveTextContent('—');
   expect(screen.getByText('DN-UNEXP-004')).toBeInTheDocument();
   expect(screen.queryByText('DN-OVER-DONE-006')).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
@@ -970,7 +966,9 @@ test('F188 RESHIP 取消不发、本地 trim/空/同单/超长校验，201 成�
   fireEvent.click(screen.getByTestId('inbound-exceptions-status-PROCESSED'));
   await screen.findByText('DN-ARR-001');
   expect(rowFor('DN-ARR-001')).toHaveTextContent('已处理');
-  expect(rowFor('DN-ARR-001')).toHaveTextContent('补发');
+  fireEvent.click(within(rowFor('DN-ARR-001')).getByRole('button', { name: '查看详情' }));
+  const detail = await screen.findByTestId('inbound-exceptions-detail');
+  expect((await within(detail).findAllByText('补发')).length).toBeGreaterThan(0);
 });
 
 test('F188 其余六动作严格字段、200 成功、不夹带额外字段并保留关联', async () => {

@@ -5971,6 +5971,42 @@ a.prewarehouse-home-metric:hover {
   white-space: nowrap;
 }
 
+/* F232: any remaining hand-written table inside a shipyard page also fits. */
+.shipyard-page table {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.shipyard-page table th,
+.shipyard-page table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
+}
+
+.prewarehouse-outbound-import-hint {
+  margin-bottom: 12px;
+}
+
+.prewarehouse-outbound-manual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.prewarehouse-outbound-manual .settings-note {
+  margin: 0;
+}
+
 .prewarehouse-instock-type-note {
   display: block;
   color: var(--text-tertiary);
@@ -5985,4 +6021,79 @@ a.prewarehouse-home-metric:hover {
 
 .prewarehouse-instock-location-cell {
   min-width: 0;
+}
+
+/* F232: remaining pre-warehouse admin tables must fit the desktop viewport
+   without horizontal scrolling. Main/detail tables use a fixed layout and wrap
+   long text/actions inside their cells; full content stays reachable via
+   wrapping, tooltips and the row detail modal. */
+.shipyard-page .shipyard-table-wrap,
+.shipyard-page .data-table-wrapper,
+.shipyard-page .prewarehouse-table-wrap,
+.shipyard-page .prewarehouse-import-table-wrap,
+.shipyard-page .prewarehouse-ocr-table-wrap {
+  overflow-x: visible;
+  max-width: 100%;
+}
+
+.shipyard-page table.data-table,
+.shipyard-page .shipyard-table-wrap > table,
+.shipyard-page .prewarehouse-import-table-wrap > table,
+.shipyard-page .prewarehouse-ocr-table-wrap > table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.shipyard-page table.data-table th,
+.shipyard-page table.data-table td,
+.shipyard-page .shipyard-table-wrap > table th,
+.shipyard-page .shipyard-table-wrap > table td,
+.shipyard-page .prewarehouse-import-table-wrap > table th,
+.shipyard-page .prewarehouse-import-table-wrap > table td,
+.shipyard-page .prewarehouse-ocr-table-wrap > table th,
+.shipyard-page .prewarehouse-ocr-table-wrap > table td {
+  padding: 6px 8px;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.shipyard-page table.data-table td .btn,
+.shipyard-page .shipyard-table-wrap > table td .btn,
+.shipyard-page .prewarehouse-import-table-wrap > table td .btn,
+.shipyard-page .prewarehouse-ocr-table-wrap > table td .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.shipyard-page table.data-table td > div,
+.shipyard-page table.data-table td > span,
+.shipyard-page .shipyard-table-wrap > table td > div,
+.shipyard-page .prewarehouse-import-table-wrap > table td > div {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.shipyard-page .prewarehouse-outbound-list .data-table th,
+.shipyard-page .prewarehouse-outbound-list .data-table td {
+  font-size: 12.5px;
+}
+
+.prewarehouse-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prewarehouse-cell-ellipsis {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

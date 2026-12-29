@@ -2644,6 +2644,9 @@
       "retry": "Retry loading import history",
       "download": "Download original",
       "downloading": "Downloading…",
+      "viewDetail": "View details",
+      "detailTitle": "Inbound import batch details",
+      "countsHint": "Pallet groups {{groups}} · Items {{items}}",
       "columns": {
         "fileName": "File name",
         "sheetName": "Worksheet",
@@ -3609,7 +3612,9 @@
     },
     "outboundImport": {
       "title": "Outbound spreadsheet import",
-      "open": "Import list",
+      "open": "Import outbound requirements Excel",
+      "mainHint": "Main outbound path: import the outbound requirements Excel → review the row-by-row preview → confirm to create the outbound order → view details/logistics.",
+      "manualNote": "Exception-only entry (not the main flow): create an outbound order row by row manually only when the source file cannot be imported.",
       "note": "Uploading an .xlsx only creates a row-by-row preview; it does not create an order or deduct stock. An administrator must review the full preview and confirm it.",
       "close": "Collapse import list",
       "readOnly": "This role can view, download, and check import previews, but cannot upload or confirm an import.",
@@ -3692,6 +3697,9 @@
         }
       },
       "history": {
+        "viewDetail": "View details",
+        "detailTitle": "Outbound import batch details",
+        "clearColumn": "Clear column filter",
         "title": "Imported batches",
         "refresh": "Refresh import list",
         "loading": "Loading import batches…",
@@ -3755,6 +3763,7 @@
       "filters": {
         "status": "Filter by draft status",
         "all": "All statuses"
+        ,"clearColumn": "Clear column filter"
       },
       "failure": {
         "field": "Field: {{field}}"

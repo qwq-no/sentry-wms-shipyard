@@ -10,7 +10,7 @@ import {
   PrewarehouseCsvExportFeedback,
 } from '../components/PrewarehouseCsvExportControls.jsx';
 import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
-import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
+import { formatDateTime, formatQuantity, formatQuantityCsvField } from '../utils/shipyardDisplay.js';
 import { statusLabel as dailyNeedStatusLabel } from '../utils/shipyardDailyNeeds.js';
 import {
   runPagedCsvExport,
@@ -256,17 +256,17 @@ function buildOutboundOrdersCsvColumns(t) {
     {
       label: t('shipyardPrewarehouse.outbound.list.columns.requestedTotal'),
       numeric: true,
-      value: (row) => row?.requested_quantity_total ?? '',
+      value: (row) => formatQuantityCsvField(row?.requested_quantity_total),
     },
     {
       label: t('shipyardPrewarehouse.outbound.list.columns.fulfilledTotal'),
       numeric: true,
-      value: (row) => row?.fulfilled_quantity_total ?? '',
+      value: (row) => formatQuantityCsvField(row?.fulfilled_quantity_total),
     },
     {
       label: t('shipyardPrewarehouse.outbound.list.columns.remainingTotal'),
       numeric: true,
-      value: (row) => row?.remaining_quantity_total ?? '',
+      value: (row) => formatQuantityCsvField(row?.remaining_quantity_total),
     },
     {
       label: t('shipyardPrewarehouse.csvExport.columns.createdBy'),
@@ -3192,7 +3192,7 @@ function OutboundContent({ warehouseId }) {
         </button>
         <button
           type="button"
-          className="btn"
+          className="btn btn-primary"
           data-testid="prewarehouse-outbound-imports-toggle"
           aria-expanded={importOpen}
           onClick={() => setImportOpen((value) => !value)}
@@ -3208,17 +3208,14 @@ function OutboundContent({ warehouseId }) {
         >
           {t('shipyardPrewarehouse.outboundOcr.open')}
         </button>
-        {canWrite && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            data-testid="prewarehouse-outbound-create-button"
-            onClick={openCreate}
-          >
-            {t('shipyardPrewarehouse.outbound.create.button')}
-          </button>
-        )}
       </PageHeader>
+
+      <p
+        className="shipyard-notice prewarehouse-outbound-import-hint"
+        data-testid="prewarehouse-outbound-import-hint"
+      >
+        {t('shipyardPrewarehouse.outboundImport.mainHint')}
+      </p>
 
       <PrewarehouseCsvExportFeedback
         state={exportState}
@@ -3329,6 +3326,22 @@ function OutboundContent({ warehouseId }) {
               onPageChange={(nextPage) => setOffset((nextPage - 1) * LIST_PAGE_SIZE)}
               exportable={false}
             />
+          </div>
+        )}
+
+        {canWrite && (
+          <div className="prewarehouse-outbound-manual" data-testid="prewarehouse-outbound-manual">
+            <p className="settings-note">
+              {t('shipyardPrewarehouse.outboundImport.manualNote')}
+            </p>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="prewarehouse-outbound-create-button"
+              onClick={openCreate}
+            >
+              {t('shipyardPrewarehouse.outbound.create.button')}
+            </button>
           </div>
         )}
       </section>

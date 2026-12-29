@@ -16,7 +16,7 @@ import {
   runPagedCsvExport,
   usePagedCsvExport,
 } from '../utils/prewarehouseCsvExport.js';
-import { formatQuantity } from '../utils/shipyardDisplay.js';
+import { formatQuantity, formatQuantityCsvField } from '../utils/shipyardDisplay.js';
 import { useWarehouse } from '../warehouse.jsx';
 
 const PAGE_LIMIT = 50;
@@ -89,12 +89,12 @@ function buildPalletGroupsCsvColumns(t) {
     {
       label: t('shipyardPrewarehouse.csvExport.columns.listedQuantity'),
       numeric: true,
-      value: (row) => row?.listed_quantity_total ?? '',
+      value: (row) => formatQuantityCsvField(row?.listed_quantity_total),
     },
     {
       label: t('shipyardPrewarehouse.csvExport.columns.actualQuantity'),
       numeric: true,
-      value: (row) => row?.actual_quantity_total ?? '',
+      value: (row) => formatQuantityCsvField(row?.actual_quantity_total),
     },
   ];
 }

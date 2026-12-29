@@ -4,12 +4,13 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
+import MultiSelectFilter from '../components/MultiSelectFilter.jsx';
 import {
   PrewarehouseCsvExportButton,
   PrewarehouseCsvExportFeedback,
 } from '../components/PrewarehouseCsvExportControls.jsx';
 import { canAccessPath } from '../navigation.js';
-import { formatDateTime } from '../utils/shipyardDisplay.js';
+import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
 import {
   runPagedCsvExport,
   usePagedCsvExport,
@@ -575,7 +576,7 @@ function ImportPreview({
                   <td>{textOrDash(row.ship_no, t)}</td>
                   <td>{textOrDash(row.pallet_no, t)}</td>
                   <td>{textOrDash(row.material_spec, t)}</td>
-                  <td className="mono">{textOrDash(row.requested_quantity, t)}</td>
+                <td className="mono">{formatQuantity(row.requested_quantity)}</td>
                   <td>{textOrDash(row.unit, t)}</td>
                   <td>{textOrDash(row.keeper, t)}</td>
                   <td>{textOrDash(row.remark, t)}</td>
@@ -651,6 +652,9 @@ export default function ShipyardPrewarehouseOutboundImports({
   const [notice, setNotice] = useState('');
   const [downloadBusyId, setDownloadBusyId] = useState(null);
   const [downloadError, setDownloadError] = useState('');
+  const [detailRow, setDetailRow] = useState(null);
+  const [fileNameFilter, setFileNameFilter] = useState([]);
+  const [sourceDocFilter, setSourceDocFilter] = useState([]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -1120,6 +1124,16 @@ export default function ShipyardPrewarehouseOutboundImports({
       ? t('shipyardPrewarehouse.outboundImport.history.emptyFiltered')
       : t('shipyardPrewarehouse.outboundImport.history.empty'));
   const actionsBusy = uploadBusy || confirmBusy || downloadBusyId !== null;
+  const fileNameOptions = [...new Set(
+    historyState.imports.map((item) => item.file_name).filter(Boolean),
+  )];
+  const sourceDocOptions = [...new Set(
+    historyState.imports.map((item) => item.source_document_no).filter(Boolean),
+  )];
+  const visibleImports = historyState.imports.filter((item) => (
+    (fileNameFilter.length === 0 || fileNameFilter.includes(item.file_name))
+    && (sourceDocFilter.length === 0 || sourceDocFilter.includes(item.source_document_no))
+  ));
 
   const historyColumns = [
     {
@@ -1155,54 +1169,18 @@ export default function ShipyardPrewarehouseOutboundImports({
       }),
     },
     {
-      key: 'uploaded_at',
-      label: t('shipyardPrewarehouse.outboundImport.history.columns.uploadedByAt'),
-      render: (row) => (
-        <span className="prewarehouse-outbound-created">
-          <span>{textOrDash(row.uploaded_by, t)}</span>
-          <span>{formatDateTime(row.uploaded_at)}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'confirmed_at',
-      label: t('shipyardPrewarehouse.outboundImport.history.columns.confirmedByAt'),
-      render: (row) => (
-        row.confirmed_by || row.confirmed_at
-          ? (
-            <span className="prewarehouse-outbound-created">
-              <span>{textOrDash(row.confirmed_by, t)}</span>
-              <span>{formatDateTime(row.confirmed_at)}</span>
-            </span>
-          )
-          : textOrDash(null, t)
-      ),
-    },
-    {
-      key: 'created_order_id',
-      label: t('shipyardPrewarehouse.outboundImport.history.columns.createdOrderId'),
-      render: (row) => (
-        row.created_order_id
-          ? (
-            <span className="prewarehouse-import-order-cell">
-              <span className="mono">{row.created_order_id}</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => onOpenOrder(row.created_order_id)}
-              >
-                {t('shipyardPrewarehouse.outboundImport.history.openOrder')}
-              </button>
-            </span>
-          )
-          : textOrDash(null, t)
-      ),
-    },
-    {
       key: 'actions',
       label: t('shipyardPrewarehouse.outboundImport.history.columns.actions'),
       render: (row) => (
         <div className="prewarehouse-import-history-actions">
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid={`prewarehouse-outbound-import-detail-${row.import_id}`}
+            onClick={() => setDetailRow(row)}
+          >
+            {t('shipyardPrewarehouse.outboundImport.history.viewDetail')}
+          </button>
           <button
             type="button"
             className="btn btn-sm"
@@ -1452,6 +1430,28 @@ export default function ShipyardPrewarehouseOutboundImports({
             </select>
           </label>
         </div>
+        <div className="prewarehouse-outbound-filter" data-testid="prewarehouse-outbound-imports-column-filters">
+          <MultiSelectFilter
+            id="prewarehouse-outbound-imports-file-filter"
+            label={t('shipyardPrewarehouse.outboundImport.history.columns.fileName')}
+            options={fileNameOptions}
+            selected={fileNameFilter}
+            onChange={setFileNameFilter}
+            testId="prewarehouse-outbound-imports-file-filter"
+            emptyText={t('shipyardPrewarehouse.outboundImport.history.empty')}
+            clearText={t('shipyardPrewarehouse.outboundImport.history.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-outbound-imports-source-filter"
+            label={t('shipyardPrewarehouse.outboundImport.history.columns.sourceDocumentNo')}
+            options={sourceDocOptions}
+            selected={sourceDocFilter}
+            onChange={setSourceDocFilter}
+            testId="prewarehouse-outbound-imports-source-filter"
+            emptyText={t('shipyardPrewarehouse.outboundImport.history.empty')}
+            clearText={t('shipyardPrewarehouse.outboundImport.history.clearColumn')}
+          />
+        </div>
         {historyState.error ? (
           <FailureNotice
             failure={{ message: historyState.error, field: '', details: [] }}
@@ -1470,7 +1470,7 @@ export default function ShipyardPrewarehouseOutboundImports({
           <div className="prewarehouse-import-history-list">
             <DataTable
               columns={historyColumns}
-              data={historyState.imports}
+              data={visibleImports}
               rowKey="import_id"
               emptyMessage={historyEmpty}
               pagination={historyState.total > 0
@@ -1531,6 +1531,67 @@ export default function ShipyardPrewarehouseOutboundImports({
                 testId="prewarehouse-outbound-import-confirm-error"
               />
             )}
+          </div>
+        </Modal>
+      )}
+
+      {detailRow && (
+        <Modal
+          title={t('shipyardPrewarehouse.outboundImport.history.detailTitle')}
+          onClose={() => setDetailRow(null)}
+          footer={(
+            <button type="button" className="btn" onClick={() => setDetailRow(null)}>
+              {t('common.close')}
+            </button>
+          )}
+        >
+          <div data-testid="prewarehouse-outbound-import-detail">
+            <div className="prewarehouse-import-meta">
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.status')}>
+                {importStatusText(detailRow.status, t)}
+              </MetaField>
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.fileName')}>
+                {textOrDash(detailRow.file_name, t)}
+                {' · '}
+                {formatFileSize(detailRow.file_size)}
+              </MetaField>
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.sourceDocumentNo')}>
+                {textOrDash(detailRow.source_document_no, t)}
+              </MetaField>
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.counts')}>
+                {t('shipyardPrewarehouse.outboundImport.history.counts', {
+                  rows: textOrDash(detailRow.row_count, t),
+                  errors: textOrDash(detailRow.error_count, t),
+                })}
+              </MetaField>
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.uploadedByAt')}>
+                {textOrDash(detailRow.uploaded_by, t)}
+                {' · '}
+                {formatDateTime(detailRow.uploaded_at)}
+              </MetaField>
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.confirmedByAt')}>
+                {detailRow.confirmed_by || detailRow.confirmed_at
+                  ? `${textOrDash(detailRow.confirmed_by, t)} · ${formatDateTime(detailRow.confirmed_at)}`
+                  : textOrDash(null, t)}
+              </MetaField>
+              <MetaField label={t('shipyardPrewarehouse.outboundImport.history.columns.createdOrderId')}>
+                {detailRow.created_order_id ? (
+                  <span className="prewarehouse-import-order-cell">
+                    <span className="mono">{detailRow.created_order_id}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setDetailRow(null);
+                        onOpenOrder(detailRow.created_order_id);
+                      }}
+                    >
+                      {t('shipyardPrewarehouse.outboundImport.history.openOrder')}
+                    </button>
+                  </span>
+                ) : textOrDash(null, t)}
+              </MetaField>
+            </div>
           </div>
         </Modal>
       )}

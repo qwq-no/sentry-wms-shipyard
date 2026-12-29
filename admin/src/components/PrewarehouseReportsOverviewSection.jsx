@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DataTable from './DataTable.jsx';
-import { formatDateTime } from '../utils/shipyardDisplay.js';
+import { formatDateTime, formatQuantity } from '../utils/shipyardDisplay.js';
 import {
   PREWAREHOUSE_REPORT_EXCEPTION_TYPES,
   loadPrewarehouseReportOverview,
@@ -16,7 +16,7 @@ function ReportMetric({ label, value, testId, quantity = false }) {
         className={`prewarehouse-home-metric-value${quantity ? ' is-quantity' : ''}`}
         data-testid={`${testId}-value`}
       >
-        {value}
+        {quantity ? formatQuantity(value) : value}
       </strong>
     </div>
   );
@@ -154,21 +154,25 @@ export default function PrewarehouseReportsOverviewSection({
       key: 'actual_quantity_total',
       label: t('shipyardPrewarehouse.home.reports.stockByShip.columns.actualQuantityTotal'),
       mono: true,
+      render: (row) => formatQuantity(row.actual_quantity_total),
     },
     {
       key: 'outbound_quantity_total',
       label: t('shipyardPrewarehouse.home.reports.stockByShip.columns.outboundQuantityTotal'),
       mono: true,
+      render: (row) => formatQuantity(row.outbound_quantity_total),
     },
     {
       key: 'withdrawn_quantity_total',
       label: t('shipyardPrewarehouse.home.reports.stockByShip.columns.withdrawnQuantityTotal'),
       mono: true,
+      render: (row) => formatQuantity(row.withdrawn_quantity_total),
     },
     {
       key: 'remaining_quantity_total',
       label: t('shipyardPrewarehouse.home.reports.stockByShip.columns.remainingQuantityTotal'),
       mono: true,
+      render: (row) => formatQuantity(row.remaining_quantity_total),
     },
   ];
 
@@ -190,6 +194,7 @@ export default function PrewarehouseReportsOverviewSection({
       key: 'actual_quantity_total',
       label: t('shipyardPrewarehouse.home.reports.locations.columns.actualQuantityTotal'),
       mono: true,
+      render: (row) => formatQuantity(row.actual_quantity_total),
     },
   ];
 

@@ -527,13 +527,16 @@ test('F175 导入清单入口按角色/仓库显示：写角色可上传，读�
     authState.user = { role };
     render(routerTree());
     await screen.findByText('当前仓库暂无出库单。');
-    expect(screen.getByRole('button', { name: '导入清单' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '导入出库需求 Excel' })).toBeInTheDocument();
     expect(getCalls.some(({ path }) => urlParts(path).pathname === IMPORTS_PATH)).toBe(false);
     const panel = await openImports();
     expect(within(panel).getByLabelText('选择出库清单 .xlsx 文件')).toBeInTheDocument();
     expect(within(panel).getByTestId('prewarehouse-outbound-import-upload-button')).toBeDisabled();
-    expect(historyRow(panel, 'outbound-confirmed.xlsx')).toHaveTextContent(CREATED_ORDER_ID);
-    expect(within(historyRow(panel, 'outbound-confirmed.xlsx')).getByRole('button', {
+    const confirmedRow = historyRow(panel, 'outbound-confirmed.xlsx');
+    fireEvent.click(within(confirmedRow).getByRole('button', { name: '查看详情' }));
+    const confirmedDetail = await within(panel).findByTestId('prewarehouse-outbound-import-detail');
+    expect(confirmedDetail).toHaveTextContent(CREATED_ORDER_ID);
+    expect(within(confirmedDetail).getByRole('button', {
       name: '查看出库单',
     })).toBeInTheDocument();
     expect(historyCalls()).toHaveLength(1);
@@ -564,7 +567,7 @@ test('F175 导入清单入口按角色/仓库显示：写角色可上传，读�
   authState.user = { role: 'ADMIN' };
   warehouseState.warehouseId = null;
   render(routerTree());
-  expect(screen.queryByRole('button', { name: '导入清单' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '导入出库需求 Excel' })).toBeNull();
   expect(api.get).not.toHaveBeenCalled();
 });
 
@@ -728,7 +731,7 @@ test('F175 选择/拖入 .xlsx 不提前上传；严格 FormData、上传锁重�
   const rows = within(preview).getAllByTestId('prewarehouse-outbound-import-row');
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveTextContent('4');
-  expect(rows[0]).toHaveTextContent('12.5000');
+  expect(rows[0]).toHaveTextContent('12.5');
   expect(rows[0]).toHaveTextContent('H-175');
   expect(rows[0]).toHaveTextContent('P-175');
   expect(rows[0]).toHaveTextContent('规格甲');
@@ -1431,7 +1434,7 @@ test('F175 英文界面同步显示导入入口、筛选、上传与空态文案
   warehouseState.warehouseId = 1;
   render(routerTree());
   await screen.findByText('No outbound orders in this warehouse.');
-  fireEvent.click(screen.getByRole('button', { name: 'Import list' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Import outbound requirements Excel' }));
   const panel = screen.getByTestId('prewarehouse-outbound-imports');
   await within(panel).findByText('outbound-good.xlsx');
   expect(within(panel).getByRole('heading', { name: 'Outbound spreadsheet import' }))
@@ -1446,4 +1449,23 @@ test('F175 英文界面同步显示导入入口、筛选、上传与空态文案
   });
   await within(panel).findByText('outbound-confirmed.xlsx');
   expect(within(panel).getByText('2 rows / 0 errors')).toBeInTheDocument();
+});
+
+test('F232 出库以导入需求 Excel 为主入口，手工建单降为异常补录次级入口', async () => {
+  await renderPageAndWait();
+  const importButton = screen.getByTestId('prewarehouse-outbound-imports-toggle');
+  expect(importButton).toHaveTextContent('导入出库需求 Excel');
+  expect(importButton.className).toContain('btn-primary');
+  expect(screen.getByTestId('prewarehouse-outbound-import-hint'))
+    .toHaveTextContent('导入出库需求 Excel');
+  const manualWrap = screen.getByTestId('prewarehouse-outbound-manual');
+  expect(manualWrap).toHaveTextContent('异常补录');
+  const manualButton = screen.getByTestId('prewarehouse-outbound-create-button');
+  expect(manualButton.className).not.toContain('btn-primary');
+  expect(importButton.compareDocumentPosition(manualButton) & Node.DOCUMENT_POSITION_FOLLOWING)
+    .toBeTruthy();
+  expect(screen.queryByTestId('prewarehouse-outbound-imports')).toBeNull();
+
+  fireEvent.click(importButton);
+  expect(screen.getByTestId('prewarehouse-outbound-imports')).toBeInTheDocument();
 });

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
+import MultiSelectFilter from '../components/MultiSelectFilter.jsx';
 import {
   drawOcrImageToCanvas,
   exportSanitizedOcrBlob,
@@ -12,7 +13,6 @@ import {
   rotatedImageSize,
   sanitizedOcrFileName,
 } from '../utils/ocrDispatchImage.js';
-import { formatDateTime } from '../utils/shipyardDisplay.js';
 
 const OCR_BASE = '/shipyard/prewarehouse/outbound-ocr-drafts';
 const HISTORY_PAGE_SIZE = 50;
@@ -1111,6 +1111,7 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
   const rowKeyRef = useRef(0);
 
   const [historyStatus, setHistoryStatus] = useState('');
+  const [sourceDocFilter, setSourceDocFilter] = useState([]);
   const [historyOffset, setHistoryOffset] = useState(0);
   const [historyTick, setHistoryTick] = useState(0);
   const [historyState, setHistoryState] = useState({
@@ -1696,6 +1697,12 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
     : (historyStatus
       ? t('shipyardPrewarehouse.outboundOcr.history.emptyFiltered')
       : t('shipyardPrewarehouse.outboundOcr.history.empty'));
+  const sourceDocOptions = [...new Set(
+    historyState.drafts.map((item) => item.source_document_no).filter(Boolean),
+  )];
+  const visibleDrafts = historyState.drafts.filter((item) => (
+    sourceDocFilter.length === 0 || sourceDocFilter.includes(item.source_document_no)
+  ));
 
   const historyColumns = [
     {
@@ -1735,36 +1742,6 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
         rows: textOrDash(row.row_count, t),
         errors: textOrDash(row.error_count, t),
       }),
-    },
-    {
-      key: 'uploaded_at',
-      label: t('shipyardPrewarehouse.outboundOcr.history.columns.uploadedByAt'),
-      render: (row) => (
-        <span className="prewarehouse-outbound-created">
-          <span>{textOrDash(row.uploaded_by, t)}</span>
-          <span>{formatDateTime(row.uploaded_at)}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'created_order_id',
-      label: t('shipyardPrewarehouse.outboundOcr.history.columns.createdOrderId'),
-      render: (row) => (
-        row.created_order_id
-          ? (
-            <span className="prewarehouse-import-order-cell">
-              <span className="mono">{row.created_order_id}</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => onOpenOrder?.(row.created_order_id)}
-              >
-                {t('shipyardPrewarehouse.outboundOcr.history.openOrder')}
-              </button>
-            </span>
-          )
-          : textOrDash(null, t)
-      ),
     },
     {
       key: 'actions',
@@ -2328,6 +2305,16 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
               ))}
             </select>
           </label>
+          <MultiSelectFilter
+            id="prewarehouse-outbound-ocr-source-filter"
+            label={t('shipyardPrewarehouse.outboundOcr.history.columns.sourceDocumentNo')}
+            options={sourceDocOptions}
+            selected={sourceDocFilter}
+            onChange={setSourceDocFilter}
+            testId="prewarehouse-outbound-ocr-source-filter"
+            emptyText={t('shipyardPrewarehouse.outboundOcr.history.empty')}
+            clearText={t('shipyardPrewarehouse.outboundOcr.filters.clearColumn')}
+          />
         </div>
         {historyState.error ? (
           <div
@@ -2348,7 +2335,7 @@ export default function ShipyardPrewarehouseOutboundOcrWorkbench({
           <div className="prewarehouse-ocr-history-list">
             <DataTable
               columns={historyColumns}
-              data={historyState.drafts}
+              data={visibleDrafts}
               rowKey="draft_id"
               emptyMessage={historyEmpty}
               pagination={historyState.total > 0

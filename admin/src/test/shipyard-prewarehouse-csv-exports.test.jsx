@@ -746,11 +746,11 @@ test('F216 出库单列表按状态/来源筛选分页拉全 205 行导出，CSV
   );
   expect(rows).toHaveLength(206);
   expect(rows[1]).toBe(
-    'order-1,日需送货,3,SRC-A,部分出库,已撤回入库,已装车,已发运,18.0000,8.0000,'
-    + '10.0000,manager1,2026-12-27T10:00:00',
+    'order-1,日需送货,3,SRC-A,部分出库,已撤回入库,已装车,已发运,18,8,'
+    + '10,manager1,2026-12-27T10:00:00',
   );
   expect(rows[2]).toBe(
-    'order-2,提货单,,SRC-B,待出库,,未装车,,4.0000,0.0000,4.0000,manager1,2026-12-27T08:00:00',
+    'order-2,提货单,,SRC-B,待出库,,未装车,,4,0,4,manager1,2026-12-27T08:00:00',
   );
   expect(rows.some((line) => line.startsWith('order-204,'))).toBe(true);
   expect(clickedLinks[0].download).toMatch(/^prewarehouse-outbound-orders-\d{8}-\d{6}\.csv$/);
@@ -1087,12 +1087,12 @@ test('F216 入库异常列表按状态/类型/送货单筛选分页拉全 205 �
   );
   expect(rows).toHaveLength(206);
   expect(rows[1]).toBe(
-    'DN-A,少收,图号,D-A,H-A,物资A,规格A,10.0000,3.0000,-7.0000,已处理,'
+    'DN-A,少收,图号,D-A,H-A,物资A,规格A,10,3,-7,已处理,'
     + '2026-12-28T09:00:00,按实收确认,receiver1,2026-12-28T10:00:00,"备注,含逗号"',
   );
   expect(rows[2]).toBe(
-    'DN-2,该到未到,手工物资,手工物资,H-188,手工物资,规格甲,10.0000,0.0000,'
-    + '-10.0000,待处理,2026-12-28T09:00:00,,,,',
+    'DN-2,该到未到,手工物资,手工物资,H-188,手工物资,规格甲,10,0,'
+    + '-10,待处理,2026-12-28T09:00:00,,,,',
   );
   expect(rows.some((line) => line.startsWith('DN-204,'))).toBe(true);
   expect(clickedLinks[0].download).toMatch(/^prewarehouse-inbound-exceptions-\d{8}-\d{6}\.csv$/);
@@ -1280,7 +1280,7 @@ test('F216 入库异常列表导出权限门控、英文表头与英文本地错
     + 'Generated at,Resolution,Resolved by,Resolved at,Resolution note',
   );
   expect(rows[1]).toContain(
-    'DN-EN,Short received,Drawing,D-EN,H-EN,Item EN,Spec EN,10.0000,3.0000,-7.0000,Processed',
+    'DN-EN,Short received,Drawing,D-EN,H-EN,Item EN,Spec EN,10,3,-7,Processed',
   );
   expect(rows[1]).toContain('Accept received quantity,receiver-en,2026-12-28T10:00:00,note-en');
 
@@ -1401,8 +1401,8 @@ test('F216 前置仓到货列表按实际库位筛选分页拉全 205 行导出�
   expect(rows[0]).toBe(palletGroupsCsvHeader(i18n.t.bind(i18n)));
   expect(rows[0]).toBe('工程号（船号）,托盘号,实际库位,物资条数,应收数量,实收数量');
   expect(rows).toHaveLength(206);
-  expect(rows[1]).toBe('H-A,P-A,A-01 / RACK-1,3,10.0000,8.5000');
-  expect(rows[2]).toBe('H-2,P-2,,2,10.0000,');
+  expect(rows[1]).toBe('H-A,P-A,A-01 / RACK-1,3,10,8.5');
+  expect(rows[2]).toBe('H-2,P-2,,2,10,');
   expect(rows.some((line) => line.startsWith('H-204,P-204,'))).toBe(true);
   expect(clickedLinks[0].download).toMatch(/^prewarehouse-inbound-pallet-groups-\d{8}-\d{6}\.csv$/);
   expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
@@ -1580,7 +1580,7 @@ test('F216 前置仓到货列表导出权限门控、英文表头与英文本地
   const rows = csvRows(await downloadedCsv());
   expect(rows[0]).toBe(palletGroupsCsvHeader(i18n.t.bind(i18n)));
   expect(rows[0]).toBe('Project / ship no.,Pallet no.,Actual location,Items,Listed quantity,Actual quantity');
-  expect(rows[1]).toBe('H-EN,P-EN,LOC-EN,4,12.0000,9.5000');
+  expect(rows[1]).toBe('H-EN,P-EN,LOC-EN,4,12,9.5');
 
   server.handler = (path) => {
     const url = urlOf(path);

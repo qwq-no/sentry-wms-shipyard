@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
+import MultiSelectFilter from '../components/MultiSelectFilter.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { useAuth } from '../auth.jsx';
 import { api } from '../api.js';
@@ -347,6 +348,7 @@ export default function ShipyardManufacturers() {
   const [draftQuery, setDraftQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [statusFilter, setStatusFilter] = useState([]);
   const [refreshTick, setRefreshTick] = useState(0);
   const [listState, setListState] = useState({
     status: 'loading',
@@ -458,12 +460,26 @@ export default function ShipyardManufacturers() {
     beginReload();
   }
 
+  const visibleItems = listState.items.filter((item) => (
+    statusFilter.length === 0
+    || statusFilter.includes(item.is_active ? 'active' : 'inactive')
+  ));
+
   const columns = [
     {
       key: 'name',
       label: t('shipyardPrewarehouse.manufacturers.columns.name'),
       render: (row) => (
-        <strong data-testid={`manufacturer-name-${row.manufacturer_id}`}>{row.name}</strong>
+        <span className="prewarehouse-inbound-list-cell">
+          <strong data-testid={`manufacturer-name-${row.manufacturer_id}`}>{row.name}</strong>
+          <span
+            className="prewarehouse-muted prewarehouse-cell-ellipsis"
+            title={row.address || ''}
+            data-testid={`manufacturer-address-${row.manufacturer_id}`}
+          >
+            {displayValue(t, row.address)}
+          </span>
+        </span>
       ),
     },
     {
@@ -475,11 +491,6 @@ export default function ShipyardManufacturers() {
       key: 'phone',
       label: t('shipyardPrewarehouse.manufacturers.columns.phone'),
       render: (row) => displayValue(t, row.phone),
-    },
-    {
-      key: 'address',
-      label: t('shipyardPrewarehouse.manufacturers.columns.address'),
-      render: (row) => displayValue(t, row.address),
     },
     {
       key: 'status',
@@ -597,6 +608,21 @@ export default function ShipyardManufacturers() {
               />
               <span>{t('shipyardPrewarehouse.manufacturers.includeInactive')}</span>
             </label>
+            <MultiSelectFilter
+              id="manufacturers-filter-status"
+              label={t('shipyardPrewarehouse.manufacturers.columns.status')}
+              options={['active', 'inactive']}
+              selected={statusFilter}
+              onChange={setStatusFilter}
+              testId="manufacturers-filter-status"
+              emptyText={t('shipyardPrewarehouse.manufacturers.empty')}
+              clearText={t('shipyardPrewarehouse.manufacturers.clear')}
+              formatOption={(value) => (
+                value === 'active'
+                  ? t('shipyardPrewarehouse.manufacturers.status.active')
+                  : t('shipyardPrewarehouse.manufacturers.status.inactive')
+              )}
+            />
             <div className="shipyard-manufacturers-toolbar-actions">
               <button
                 type="button"
@@ -686,9 +712,11 @@ export default function ShipyardManufacturers() {
               <div data-testid="manufacturers-table">
                 <DataTable
                   columns={columns}
-                  data={listState.items}
+                  data={visibleItems}
                   rowKey="manufacturer_id"
-                  emptyMessage={t('shipyardPrewarehouse.manufacturers.empty')}
+                  emptyMessage={statusFilter.length > 0
+                    ? t('shipyardPrewarehouse.manufacturers.emptySearch')
+                    : t('shipyardPrewarehouse.manufacturers.empty')}
                   exportable={false}
                 />
               </div>
