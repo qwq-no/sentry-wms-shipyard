@@ -1,0 +1,462 @@
+{
+  "accounts": [
+    {
+      "role": "ADMIN",
+      "username": "demo_shipyard_admin"
+    },
+    {
+      "role": "SHIPYARD_MANAGER",
+      "username": "demo_shipyard_manager"
+    },
+    {
+      "role": "RECEIVER",
+      "username": "demo_shipyard_receiver"
+    },
+    {
+      "role": "OUTBOUND",
+      "username": "demo_shipyard_outbound"
+    },
+    {
+      "role": "VIEWER",
+      "username": "demo_shipyard_viewer"
+    }
+  ],
+  "accounts_added_warehouse": [],
+  "batch": "B230",
+  "business_keys": {
+    "daily_need_keys": [
+      "H1405|D20FP140142",
+      "H1405|D20FP140143",
+      "H1405|D20FP140144",
+      "H1405|D20FP140145",
+      "H1405|D20FP140146",
+      "H1615|124FE110121",
+      "H1615|124FE110122",
+      "H1615|124FE110123",
+      "H1615|125FE110131",
+      "H2615|E18FE261503",
+      "H2615|E18FP261501",
+      "H2615|E18FP261502",
+      "H2615|E19FE261504"
+    ],
+    "delivery_notes": [
+      "SH-20261222-01",
+      "SH-20261223-02",
+      "SH-20261224-03"
+    ],
+    "outbound_source_documents": [
+      "QD-CK-20261229-01",
+      "QD-CK-20261229-02",
+      "QD-CK-20261229-03",
+      "QD-CK-20261229-04",
+      "QD-CK-20261229-05",
+      "QD-TH-20261226-01",
+      "QD-TH-20261227-02",
+      "QD-TH-20261227-04"
+    ],
+    "ships": [
+      "H1405",
+      "H1615",
+      "H2615"
+    ]
+  },
+  "cleanup": {
+    "deleted_rows": {
+      "shipyard_prewarehouse_count_lines": 0,
+      "shipyard_prewarehouse_count_records": 0,
+      "shipyard_prewarehouse_count_sessions": 0,
+      "shipyard_prewarehouse_daily_need_application_assignments": 11,
+      "shipyard_prewarehouse_daily_need_applications": 10,
+      "shipyard_prewarehouse_daily_need_assignments": 13,
+      "shipyard_prewarehouse_daily_need_history": 32,
+      "shipyard_prewarehouse_daily_need_outbound_links": 4,
+      "shipyard_prewarehouse_daily_needs": 13,
+      "shipyard_prewarehouse_delivery_resources": 3,
+      "shipyard_prewarehouse_delivery_workers": 3,
+      "shipyard_prewarehouse_drawing_count_event_label_photos": 0,
+      "shipyard_prewarehouse_drawing_count_events": 15,
+      "shipyard_prewarehouse_drawing_count_lines": 0,
+      "shipyard_prewarehouse_drawing_count_receipt_sources": 18,
+      "shipyard_prewarehouse_drawing_count_receipts": 17,
+      "shipyard_prewarehouse_drawing_count_records": 0,
+      "shipyard_prewarehouse_drawing_count_sessions": 3,
+      "shipyard_prewarehouse_drawing_label_photos": 0,
+      "shipyard_prewarehouse_exceptions": 0,
+      "shipyard_prewarehouse_imports": 3,
+      "shipyard_prewarehouse_inbound_exception_cases": 3,
+      "shipyard_prewarehouse_inbound_exceptions": 3,
+      "shipyard_prewarehouse_inbound_expected_transfers": 0,
+      "shipyard_prewarehouse_inbound_manual_expectations": 0,
+      "shipyard_prewarehouse_inbound_returns": 0,
+      "shipyard_prewarehouse_items": 17,
+      "shipyard_prewarehouse_outbound_allocations": 13,
+      "shipyard_prewarehouse_outbound_confirmations": 11,
+      "shipyard_prewarehouse_outbound_import_rows": 8,
+      "shipyard_prewarehouse_outbound_imports": 4,
+      "shipyard_prewarehouse_outbound_label_photos": 11,
+      "shipyard_prewarehouse_outbound_loading_confirmations": 7,
+      "shipyard_prewarehouse_outbound_logistics_confirmations": 10,
+      "shipyard_prewarehouse_outbound_ocr_attempts": 0,
+      "shipyard_prewarehouse_outbound_ocr_draft_rows": 0,
+      "shipyard_prewarehouse_outbound_ocr_drafts": 0,
+      "shipyard_prewarehouse_outbound_order_lines": 11,
+      "shipyard_prewarehouse_outbound_orders": 8,
+      "shipyard_prewarehouse_outbound_withdrawal_items": 1,
+      "shipyard_prewarehouse_outbound_withdrawals": 1,
+      "shipyard_prewarehouse_pallet_groups": 15,
+      "shipyard_prewarehouse_pool_lines": 2,
+      "shipyard_prewarehouse_pools": 1,
+      "shipyard_prewarehouse_receipts": 0,
+      "shipyard_prewarehouse_stock_moves": 1,
+      "shipyard_prewarehouse_unexpected_receipts": 0
+    },
+    "existing_warehouse_code": "DEMO-QD",
+    "mode": "replace warehouse_id=3 prewarehouse rows and rebuild same dataset",
+    "warehouse_created": false
+  },
+  "counts": {
+    "arrival_actual_total": "91",
+    "arrival_expected_total": "96",
+    "daily_need_statuses": {
+      "APPROVED": 6,
+      "DRAFT": 3,
+      "PENDING": 2,
+      "REJECTED": 2
+    },
+    "daily_needs": 13,
+    "delivery_import_rows": 19,
+    "delivery_imports": 3,
+    "delivery_resources": 3,
+    "delivery_workers": 3,
+    "in_stock_objects": 15,
+    "in_stock_spec_buckets": 17,
+    "inbound_exceptions": {
+      "NOT_ARRIVED": 1,
+      "OVER": 1,
+      "SHORT": 1
+    },
+    "outbound_imports": {
+      "CONFIRMED": 3,
+      "PARSED": 1
+    },
+    "outbound_orders": 8,
+    "outbound_origins": {
+      "DAILY_DELIVERY": 5,
+      "PICKUP": 3
+    },
+    "pools": 1,
+    "rows_after": {
+      "shipyard_prewarehouse_count_lines": 0,
+      "shipyard_prewarehouse_count_records": 0,
+      "shipyard_prewarehouse_count_sessions": 0,
+      "shipyard_prewarehouse_daily_need_application_assignments": 11,
+      "shipyard_prewarehouse_daily_need_applications": 10,
+      "shipyard_prewarehouse_daily_need_assignments": 13,
+      "shipyard_prewarehouse_daily_need_history": 32,
+      "shipyard_prewarehouse_daily_need_outbound_links": 4,
+      "shipyard_prewarehouse_daily_needs": 13,
+      "shipyard_prewarehouse_delivery_resources": 3,
+      "shipyard_prewarehouse_delivery_workers": 3,
+      "shipyard_prewarehouse_drawing_count_event_label_photos": 0,
+      "shipyard_prewarehouse_drawing_count_events": 15,
+      "shipyard_prewarehouse_drawing_count_lines": 0,
+      "shipyard_prewarehouse_drawing_count_receipt_sources": 18,
+      "shipyard_prewarehouse_drawing_count_receipts": 17,
+      "shipyard_prewarehouse_drawing_count_records": 0,
+      "shipyard_prewarehouse_drawing_count_sessions": 3,
+      "shipyard_prewarehouse_drawing_label_photos": 0,
+      "shipyard_prewarehouse_exceptions": 0,
+      "shipyard_prewarehouse_imports": 3,
+      "shipyard_prewarehouse_inbound_exception_cases": 3,
+      "shipyard_prewarehouse_inbound_exceptions": 3,
+      "shipyard_prewarehouse_inbound_expected_transfers": 0,
+      "shipyard_prewarehouse_inbound_manual_expectations": 0,
+      "shipyard_prewarehouse_inbound_returns": 0,
+      "shipyard_prewarehouse_items": 17,
+      "shipyard_prewarehouse_outbound_allocations": 13,
+      "shipyard_prewarehouse_outbound_confirmations": 11,
+      "shipyard_prewarehouse_outbound_import_rows": 8,
+      "shipyard_prewarehouse_outbound_imports": 4,
+      "shipyard_prewarehouse_outbound_label_photos": 11,
+      "shipyard_prewarehouse_outbound_loading_confirmations": 7,
+      "shipyard_prewarehouse_outbound_logistics_confirmations": 10,
+      "shipyard_prewarehouse_outbound_ocr_attempts": 0,
+      "shipyard_prewarehouse_outbound_ocr_draft_rows": 0,
+      "shipyard_prewarehouse_outbound_ocr_drafts": 0,
+      "shipyard_prewarehouse_outbound_order_lines": 11,
+      "shipyard_prewarehouse_outbound_orders": 8,
+      "shipyard_prewarehouse_outbound_withdrawal_items": 1,
+      "shipyard_prewarehouse_outbound_withdrawals": 1,
+      "shipyard_prewarehouse_pallet_groups": 15,
+      "shipyard_prewarehouse_pool_lines": 2,
+      "shipyard_prewarehouse_pools": 1,
+      "shipyard_prewarehouse_receipts": 0,
+      "shipyard_prewarehouse_stock_moves": 1,
+      "shipyard_prewarehouse_unexpected_receipts": 0
+    },
+    "rows_before_cleanup": {
+      "shipyard_prewarehouse_count_lines": 0,
+      "shipyard_prewarehouse_count_records": 0,
+      "shipyard_prewarehouse_count_sessions": 0,
+      "shipyard_prewarehouse_daily_need_application_assignments": 11,
+      "shipyard_prewarehouse_daily_need_applications": 10,
+      "shipyard_prewarehouse_daily_need_assignments": 13,
+      "shipyard_prewarehouse_daily_need_history": 32,
+      "shipyard_prewarehouse_daily_need_outbound_links": 4,
+      "shipyard_prewarehouse_daily_needs": 13,
+      "shipyard_prewarehouse_delivery_resources": 3,
+      "shipyard_prewarehouse_delivery_workers": 3,
+      "shipyard_prewarehouse_drawing_count_event_label_photos": 0,
+      "shipyard_prewarehouse_drawing_count_events": 15,
+      "shipyard_prewarehouse_drawing_count_lines": 0,
+      "shipyard_prewarehouse_drawing_count_receipt_sources": 18,
+      "shipyard_prewarehouse_drawing_count_receipts": 17,
+      "shipyard_prewarehouse_drawing_count_records": 0,
+      "shipyard_prewarehouse_drawing_count_sessions": 3,
+      "shipyard_prewarehouse_drawing_label_photos": 0,
+      "shipyard_prewarehouse_exceptions": 0,
+      "shipyard_prewarehouse_imports": 3,
+      "shipyard_prewarehouse_inbound_exception_cases": 3,
+      "shipyard_prewarehouse_inbound_exceptions": 3,
+      "shipyard_prewarehouse_inbound_expected_transfers": 0,
+      "shipyard_prewarehouse_inbound_manual_expectations": 0,
+      "shipyard_prewarehouse_inbound_returns": 0,
+      "shipyard_prewarehouse_items": 17,
+      "shipyard_prewarehouse_outbound_allocations": 13,
+      "shipyard_prewarehouse_outbound_confirmations": 11,
+      "shipyard_prewarehouse_outbound_import_rows": 8,
+      "shipyard_prewarehouse_outbound_imports": 4,
+      "shipyard_prewarehouse_outbound_label_photos": 11,
+      "shipyard_prewarehouse_outbound_loading_confirmations": 7,
+      "shipyard_prewarehouse_outbound_logistics_confirmations": 10,
+      "shipyard_prewarehouse_outbound_ocr_attempts": 0,
+      "shipyard_prewarehouse_outbound_ocr_draft_rows": 0,
+      "shipyard_prewarehouse_outbound_ocr_drafts": 0,
+      "shipyard_prewarehouse_outbound_order_lines": 11,
+      "shipyard_prewarehouse_outbound_orders": 8,
+      "shipyard_prewarehouse_outbound_withdrawal_items": 1,
+      "shipyard_prewarehouse_outbound_withdrawals": 1,
+      "shipyard_prewarehouse_pallet_groups": 15,
+      "shipyard_prewarehouse_pool_lines": 2,
+      "shipyard_prewarehouse_pools": 1,
+      "shipyard_prewarehouse_receipts": 0,
+      "shipyard_prewarehouse_stock_moves": 1,
+      "shipyard_prewarehouse_unexpected_receipts": 0
+    },
+    "stock_actual_total": "91",
+    "stock_moves": 1,
+    "stock_outbound_net_total": "62",
+    "stock_remaining_total": "29",
+    "stock_withdrawn_total": "6"
+  },
+  "database": "sentry_test",
+  "generated_at": "2026-12-29T17:50:37+08:00",
+  "ids": {
+    "count_sessions": [
+      {
+        "delivery_note_no": "SH-20261222-01",
+        "session_id": "6eebc9c6-8806-4f30-8e2c-7b0c848a8292",
+        "status": "CLOSED"
+      },
+      {
+        "delivery_note_no": "SH-20261223-02",
+        "session_id": "9297c540-7656-4963-80b2-bff5006a9e93",
+        "status": "CLOSED"
+      },
+      {
+        "delivery_note_no": "SH-20261224-03",
+        "session_id": "9264d687-9548-4d03-b054-07a791464204",
+        "status": "CLOSED"
+      }
+    ],
+    "daily_need_ids": {
+      "H1405|D20FP140142": "abb2def5-985e-4fa6-a30e-b5a7b3070df5",
+      "H1405|D20FP140143": "85df2418-715b-4a59-a367-af899c6b60db",
+      "H1405|D20FP140144": "942d382f-bdd9-46d9-b86c-e5c12be15bfb",
+      "H1405|D20FP140145": "e847cc18-3ea9-4a1e-8e01-dfbf37404d22",
+      "H1405|D20FP140146": "de6b511f-cd1f-40e2-8feb-cde26bbde3ba",
+      "H1615|124FE110121": "e937f105-a2ce-485b-881a-31ea2d7285be",
+      "H1615|124FE110122": "8a59e80d-36ec-4d98-9f2e-9e6995274eff",
+      "H1615|124FE110123": "c5323bf6-aee9-41de-b0d1-731960ed7116",
+      "H1615|125FE110131": "ae96db87-8491-461a-a7fe-fb123649cdd2",
+      "H2615|E18FE261503": "99f70115-5fd0-4613-85c3-42d6ba6bd5de",
+      "H2615|E18FP261501": "7f1c6601-11d5-4eef-ac7d-6aff8eb97794",
+      "H2615|E18FP261502": "e79bb6c4-29c3-4214-ac13-8821da04d360",
+      "H2615|E19FE261504": "de02afc5-fa82-43e1-8f05-154fa5ec0b44"
+    },
+    "delivery_imports": [
+      {
+        "delivery_note_no": "SH-20261222-01",
+        "file_name": "H1405船交货明细-20261222.xlsx",
+        "import_id": "b2403337-7802-49d6-84ef-5c18798e412c",
+        "source_row_count": 6
+      },
+      {
+        "delivery_note_no": "SH-20261223-02",
+        "file_name": "H1615船交货明细-20261223.xlsx",
+        "import_id": "ed85a7bd-217c-49ff-b683-21197c448581",
+        "source_row_count": 6
+      },
+      {
+        "delivery_note_no": "SH-20261224-03",
+        "file_name": "H2615船交货明细-20261224.xlsx",
+        "import_id": "6ae2fe9d-c25e-4daa-9629-05e10e9f9e41",
+        "source_row_count": 7
+      }
+    ],
+    "delivery_resource_ids": [
+      "bc79f7af-d78c-483e-9f04-71b05e557c4b",
+      "0f9cbfc6-e77f-4bf6-ac9b-48cf7091ce1c",
+      "89bdea12-4f8b-4a7e-b441-5e97473bde4e"
+    ],
+    "delivery_worker_ids": [
+      "35fb4873-b0fd-4cfa-9d90-23718e634ed8",
+      "d34eb35e-b36b-40c1-b915-8e73763b52c6",
+      "1f60a338-ca10-4803-bd7f-a4ea46026068"
+    ],
+    "outbound_import_preview": {
+      "file_name": "出库需求-20261228-03.xlsx",
+      "import_id": "f0ca1755-5256-4474-9c99-2e18767ea8ce",
+      "source_document_no": "QD-TH-20261228-03",
+      "status": "PARSED"
+    },
+    "outbound_order_ids": {
+      "daily_handed": "6e8dfbf3-03f3-4c42-ab62-935cfb564781",
+      "daily_loaded": "b0bec574-0cc7-4a1d-8347-50d3f18cbb8c",
+      "daily_shipped": "1db0be81-1319-4cb8-ae63-e6636a1e3b2e",
+      "daily_signed": "164eab3b-41d4-43ca-9448-7abb82c7e143",
+      "daily_withdrawn": "003c7da9-1149-4454-abbc-fd9d43563045",
+      "pickup_loaded": "bf6736db-70f2-46b5-b447-0fa67dbbe87b",
+      "pickup_shipped": "041e1a02-fc83-4174-a9a7-9f9ba951b037",
+      "pickup_signed": "42ba8304-da74-44ba-a7b0-6973b612a992"
+    },
+    "outbound_pickup_import_ids": {
+      "pickup_loaded": "9102af45-a0be-4a00-9072-db0fa7cc8aae",
+      "pickup_shipped": "2c4bc366-f87e-4517-a626-b8f788d42559",
+      "pickup_signed": "28ed91c8-8a77-46cd-aa30-46237e88ff5f"
+    },
+    "stock_move": {
+      "from": "D20-B01",
+      "move_id": "37ab1dbc-45e8-440a-b0ff-3678048c0fe0",
+      "object_id": "pallet:3:ab18aa93e4e8d0c4f6d4579cba0fdb4e",
+      "to": "D20-A05"
+    }
+  },
+  "manufacturers": [
+    {
+      "is_active": true,
+      "manufacturer_id": "294e64c9-5697-4cec-b2be-f3ff3770fe4e",
+      "name": "南通海通管件有限公司"
+    },
+    {
+      "is_active": true,
+      "manufacturer_id": "129744f6-6dbd-4ef3-8a2d-26f85668d619",
+      "name": "江苏远洋舾装设备有限公司"
+    },
+    {
+      "is_active": true,
+      "manufacturer_id": "f0bc7db0-7436-4ae0-90f0-512461ca9c9e",
+      "name": "南京恒泰船舶配套有限公司"
+    },
+    {
+      "is_active": false,
+      "manufacturer_id": "cf87313e-bf7f-46d2-bddb-40e9cd1b3903",
+      "name": "苏州江南起重配件厂"
+    }
+  ],
+  "order_summary": {
+    "daily_handed": {
+      "linked_need_id": "99f70115-5fd0-4613-85c3-42d6ba6bd5de",
+      "logistics_status": "HANDED_OVER",
+      "order_id": "6e8dfbf3-03f3-4c42-ab62-935cfb564781",
+      "origin_type": "DAILY_DELIVERY",
+      "source_document_no": "QD-CK-20261229-04",
+      "status": "COMPLETED",
+      "withdrawn": false
+    },
+    "daily_loaded": {
+      "linked_need_id": "e937f105-a2ce-485b-881a-31ea2d7285be",
+      "logistics_status": "LOADED",
+      "order_id": "b0bec574-0cc7-4a1d-8347-50d3f18cbb8c",
+      "origin_type": "DAILY_DELIVERY",
+      "source_document_no": "QD-CK-20261229-02",
+      "status": "COMPLETED",
+      "withdrawn": false
+    },
+    "daily_shipped": {
+      "linked_need_id": "e79bb6c4-29c3-4214-ac13-8821da04d360",
+      "logistics_status": "SHIPPED",
+      "order_id": "1db0be81-1319-4cb8-ae63-e6636a1e3b2e",
+      "origin_type": "DAILY_DELIVERY",
+      "source_document_no": "QD-CK-20261229-03",
+      "status": "COMPLETED",
+      "withdrawn": false
+    },
+    "daily_signed": {
+      "linked_need_id": "e847cc18-3ea9-4a1e-8e01-dfbf37404d22",
+      "logistics_status": "SIGNED",
+      "order_id": "164eab3b-41d4-43ca-9448-7abb82c7e143",
+      "origin_type": "DAILY_DELIVERY",
+      "source_document_no": "QD-CK-20261229-01",
+      "status": "COMPLETED",
+      "withdrawn": false
+    },
+    "daily_withdrawn": {
+      "linked_need_id": "c5323bf6-aee9-41de-b0d1-731960ed7116",
+      "logistics_status": "LOADED",
+      "order_id": "003c7da9-1149-4454-abbc-fd9d43563045",
+      "origin_type": "DAILY_DELIVERY",
+      "source_document_no": "QD-CK-20261229-05",
+      "status": "COMPLETED",
+      "withdrawn": true
+    },
+    "pickup_loaded": {
+      "linked_need_id": null,
+      "logistics_status": "NOT_LOADED",
+      "order_id": "bf6736db-70f2-46b5-b447-0fa67dbbe87b",
+      "origin_type": "PICKUP",
+      "source_document_no": "QD-TH-20261227-02",
+      "status": "COMPLETED",
+      "withdrawn": false
+    },
+    "pickup_shipped": {
+      "linked_need_id": null,
+      "logistics_status": "SHIPPED",
+      "order_id": "041e1a02-fc83-4174-a9a7-9f9ba951b037",
+      "origin_type": "PICKUP",
+      "source_document_no": "QD-TH-20261227-04",
+      "status": "COMPLETED",
+      "withdrawn": false
+    },
+    "pickup_signed": {
+      "linked_need_id": null,
+      "logistics_status": "SIGNED",
+      "order_id": "42ba8304-da74-44ba-a7b0-6973b612a992",
+      "origin_type": "PICKUP",
+      "source_document_no": "QD-TH-20261226-01",
+      "status": "COMPLETED",
+      "withdrawn": false
+    }
+  },
+  "verification": {
+    "csv_export_non_empty": true,
+    "filter_options_and_exact_filters": true,
+    "hidden_sheet_not_imported": true,
+    "move_history_current_location": true,
+    "no_legacy_markers": true,
+    "other_accounts_unchanged": true,
+    "other_manufacturers_unchanged": true,
+    "other_tables_unchanged": true,
+    "other_warehouses_unchanged": true,
+    "released_daily_need": true,
+    "report_overview_has_data": true,
+    "stock_actual_equals_net_outbound_plus_remaining": "91=62+29",
+    "withdrawn_stock_restored": true
+  },
+  "warehouse": {
+    "created": false,
+    "warehouse_code": "DEMO-QD",
+    "warehouse_id": 3,
+    "warehouse_name": "启东前置仓"
+  }
+}

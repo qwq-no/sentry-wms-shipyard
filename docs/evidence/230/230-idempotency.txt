@@ -1,0 +1,14 @@
+B230 幂等重建验证（sentry_test）
+
+run1：sentry_test 首次 --confirm-demo exit=0（新仓 id=3，名称 启东前置仓）；自检全部通过。
+run2：同一库再次 --confirm-demo exit=0；按仓库范围清理旧行后重建，未叠加。
+run1 vs run2 47 张演示仓表 rows_after 差异表数：0
+run1 rows_after 合计：272；run2 rows_after 合计：272
+run2 清理删除合计：272
+run2 rows_before_cleanup 与 run1 rows_after 完全一致：True
+final(run4) rows_after 合计：272；与 run2 一致：True
+run3/run4 为脚本微调（manifest 字段、dry-run 展示）后复跑，均 exit=0。
+
+演示仓清理范围（47 张 shipyard_prewarehouse_* 表）：32 张带 warehouse_id 的表按 warehouse_id=3 删除；15 张无 warehouse_id 的子表经 FK 父链限定同一演示仓（count_lines/count_records、日需 applications/application_assignments/assignments/history、drawing_count_lines/receipt_sources/receipts/records、items、outbound_import_rows、outbound_ocr_attempts/draft_rows、pool_lines）。
+stock_moves、outbound_withdrawals、outbound_withdrawal_items 的 append-only 触发器仅在本事务内临时 DISABLE，删除后立即 ENABLE；失败整体回滚。
+另外只删除全局 shipyard_manufacturers 中含旧合成批标记 FC-1798524158492-1-G3NJA 的旧演示行；其他厂家、其他仓、旧票货、用户/角色、audit_log 保留。
