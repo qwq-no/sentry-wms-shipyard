@@ -1,11 +1,12 @@
-# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总 + B212 撤回释放 + B226 导入/列表 assignments）
+# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总 + B212 撤回释放 + B226 导入/列表 assignments + B229 可见 sheet/筛选）
 
-> 状态：B194/B197 已验收；B202 后端实现已提交，待计划验收；B226 后端实现已提交，待计划验收。
+> 状态：B194/B197 已验收；B202 后端实现已提交，待计划验收；B226 后端实现已提交，待计划验收；B229 后端实现已提交，待计划验收。
 >
 > 范围：配送资源/配送员基础资料、日需记录与现场状态留痕、资源安排申请与审批；
 > B197 增补出库来源区分、创建时关联日需、日需只读派生关联状态/签收时间（见第 9 节）。
 > B202 增补供首页待办/进度使用的只读汇总端点（见第 10 节）。
 > B226 增补日需表 xlsx 导入（多 sheet 合并、空值不清人工、按行键 upsert、资源名匹配）与列表 `assignments`（见第 12 节）。
+> B229 修正日需导入默认只读可见 sheet，并增补日需列筛选选项/重复值精确筛选（见第 13 节）。
 > 首期不做：xlsx 导入下载、撤回、多行合并、前端页面；B197 不做解绑/改绑/存量补链、自动生成出库行/数量。
 
 ## 1. 通用约定
@@ -139,9 +140,9 @@
 查询参数：
 
 - `warehouse_id` 必填正整数，且必须有权访问该仓。
-- `application_status` 可选：`DRAFT`/`PENDING`/`APPROVED`/`REJECTED`；非法 422。
-- `ship_no`、`pallet_no` 可选精确匹配（trim 后）。
-- `q` 可选，≤200 字符；对以下文本字段做大小写不敏感的字面子串匹配（不用 SQL LIKE，不解释 `%`/`_`）：`ship_no,section_no,pallet_no,pallet_name,work_order_status,applicant_name,department,delivery_address,contact_name,contact_phone,demand_window_text,arrival_status,confirmation_status,confirmed_by,submitted_by,decided_by,decision_note,rejection_reason,created_by,updated_by`。不匹配 UUID、版本号、时间戳。
+- `application_status` 可重复：每个值必须是 `DRAFT`/`PENDING`/`APPROVED`/`REJECTED`；同参数多个值 OR，不同参数 AND，空值忽略；任一非法值 422。
+- `ship_no`、`pallet_no` 可重复：trim 后与对象字段完全相等（区分大小写，保留原值语义）；同参数多个值 OR，不同参数 AND，空值忽略；单个值分别 ≤255 字符。
+- `q` 可选，≤200 字符；保留 API 兼容，对以下文本字段做大小写不敏感的字面子串匹配（不用 SQL LIKE，不解释 `%`/`_`）：`ship_no,section_no,pallet_no,pallet_name,work_order_status,applicant_name,department,delivery_address,contact_name,contact_phone,demand_window_text,arrival_status,confirmation_status,confirmed_by,submitted_by,decided_by,decision_note,rejection_reason,created_by,updated_by`。不匹配 UUID、版本号、时间戳。B229 起 `q` 不作为经典列筛选主入口。
 - `limit` 默认 50，范围 1..200；`offset` 默认 0，≥0；非法 422。
 
 返回：
@@ -505,7 +506,7 @@
 - form：
   - `file` 必填，仅接受 `.xlsx`（原文件名经安全清洗，不把原始内容回显/入日志/入证据）；缺失或空文件名 400 `file_required`；非 `multipart/form-data` 415 `unsupported_media_type`；扩展名非 `.xlsx` 415 `unsupported_file_type`；空文件 422 `prewarehouse_daily_need_import_invalid`（`details.code="empty_file"`）；超过现有 10 MiB 上传上限 413 `file_too_large`。
   - `warehouse_id` 必填正整数；缺失/非整数/非正/溢出 422 `prewarehouse_daily_need_import_invalid`，`details.field="warehouse_id"`、`details.code="invalid_warehouse_id"`；仓库不存在 404 `prewarehouse_daily_need_not_found`。
-  - `sheet_names` 可选：缺省或空扫描工作簿全部非空 sheet（按工作簿顺序）；可传 JSON 数组字符串（推荐）、重复 form 字段或逗号/分号分隔；不存在的 sheet 422（`details.code="sheet_not_found"`、`details.sheet`），格式非法 422（`details.code="invalid_sheet_names"`）。指定后只处理所选 sheet；完全空 sheet 忽略。
+  - `sheet_names` 可选：缺省或空只扫描**当前可见** sheet（`sheet_state=visible`，按工作簿顺序）；隐藏/veryHidden sheet（如真实工作簿的隐藏 `Sheet1`）默认完全忽略，不解析、不报错、不写入；只有显式在 `sheet_names` 中点名隐藏 sheet 才允许读取（响应 `sheets_processed` 会列出实际处理的隐藏 sheet 名）。可传 JSON 数组字符串（推荐）、重复 form 字段或逗号/分号分隔；不存在的 sheet 422（`details.code="sheet_not_found"`、`details.sheet`），格式非法 422（`details.code="invalid_sheet_names"`）。指定后只处理所选 sheet（无论可见性）；完全空 sheet 忽略。
   - 未识别的 form 字段忽略（与现有上传风格一致）。
 - 成功固定 200，契约响应：
 
@@ -587,3 +588,27 @@
 
 - 3.3 列表项新增 `assignments`，字段为 `resource_id/worker_id/resource_name/worker_name`，顺序同详情（`line_no` 升序）：`DRAFT`/`REJECTED` 当前选择取资料当前名称，`PENDING`/`APPROVED` 当前尝试提交快照名称，无则 `[]`。
 - 批量按本页 `need_id` 取当前选择/快照（仅两次批量查询，无按项 N+1）；其余字段、筛选（`application_status/ship_no/pallet_no/q`）、分页、排序、权限、`total` 口径不变；列表仍不含 `applications`。
+
+## 13. B229 日需列表筛选选项（只读）
+
+### 13.1 `GET /daily-needs/filter-options?warehouse_id=<正整数>`
+
+- 只读端点，权限/仓库隔离与 `GET /daily-needs` 相同：登录 + `shipyard-outbound` 页权 + 当前仓访问；匿名 401，无页/错角色 403，跨仓 403；`warehouse_id` 缺失/非正整数 422（与列表同口径）。不写库、不写审计。
+- 成功 200，固定形状：
+
+```json
+{
+  "warehouse_id": 1,
+  "application_status": ["DRAFT", "PENDING", "APPROVED", "REJECTED"],
+  "ship_no": ["H14", "H1405"],
+  "pallet_no": ["P14", "P1405"]
+}
+```
+
+- `application_status` 固定返回现有四态（顺序 `DRAFT/PENDING/APPROVED/REJECTED`，空仓也返回）；`ship_no`/`pallet_no` 来自该仓当前日需行，trim、去重、空值不返回、字典序稳定排序（空仓 `[]`）。不因筛选条件变化，不包含分页。
+
+### 13.2 经典列筛选约定
+
+- 日需列表沿用经典列筛选：同一参数重复值 OR（`application_status`、`ship_no`、`pallet_no`），不同参数 AND；空值忽略，非法状态/超长/NUL 422。
+- `GET /daily-needs` 原单值调用保持兼容；`assignments`/`applications`/字段/分页/排序/权限/`total` 口径不变；`q` 保留兼容但前端不再作为主筛选。
+- 日需导入默认只读可见 sheet 的修正见 12.1；其余 B226 导入规则不变。

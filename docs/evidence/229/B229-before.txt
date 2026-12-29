@@ -1,0 +1,13 @@
+起点提交：b468469（任务书指定；本批改动前）
+
+1) 基线在库路由中 filter-options 匹配：
+（无匹配：基线不存在在库 filter-options 路由）
+
+2) 基线日需路由中 filter-options 匹配：
+（无匹配：基线不存在日需 filter-options 路由）
+
+3) 基线在库契约文本筛选口径：
+| `ship_no` | 文本，可重复 | 船号列的大小写不敏感子串包含；单值最多 255 字符 |
+
+4) 基线日需导入默认 sheet 选择：
+names = all_names

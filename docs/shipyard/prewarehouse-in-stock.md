@@ -1,4 +1,4 @@
-# 前置仓在库、整对象移库、撤回入库与明细导出契约（B207 / B212 / B214）
+# 前置仓在库、整对象移库、撤回入库与明细导出契约（B207 / B212 / B214 / B229）
 
 ## 范围
 
@@ -41,18 +41,43 @@
 
 | 参数 | 类型 | 规则 |
 | --- | --- | --- |
-| `ship_no` | 文本，可重复 | 船号列的大小写不敏感子串包含；单值最多 255 字符 |
-| `pallet_no` | 文本，可重复 | 仅 `PALLET` 对象的托盘号列；最多 128 字符 |
-| `drawing_no` | 文本，可重复 | 仅 `DRAWING` 对象的图号列；最多 255 字符 |
-| `item_name` | 文本，可重复 | 仅 `MANUAL` 对象的物资名称列；最多 500 字符 |
-| `material_spec` | 文本，可重复 | 对象任一规格的 `material_spec` 列；最多 500 字符 |
+| `ship_no` | 文本，可重复 | trim 后与船号列大小写不敏感**完全相等**（精确匹配，不再子串包含）；单值最多 255 字符 |
+| `pallet_no` | 文本，可重复 | 仅 `PALLET` 对象的托盘号列；精确匹配；最多 128 字符 |
+| `drawing_no` | 文本，可重复 | 仅 `DRAWING` 对象的图号列；精确匹配；最多 255 字符 |
+| `item_name` | 文本，可重复 | 仅 `MANUAL` 对象的物资名称列；精确匹配；最多 500 字符 |
+| `material_spec` | 文本，可重复 | 对象任一规格的 `material_spec` 列；精确匹配；最多 500 字符 |
 | `object_type` | 枚举，可重复 | `PALLET` / `DRAWING` / `MANUAL` |
 | `stock_status` | 枚举，可重复 | `IN_STOCK` / `PARTIAL_OUT` / `OUTBOUND`（对象当前状态） |
 
-- 文本去首尾空白，空值忽略；同一参数多个值为 OR，不同参数之间为 AND。枚举非法值或文本超长返回 `422`，错误壳 `error=prewarehouse_in_stock_invalid` 并带 `field`（参数名）。
-- 这是对应字段的定向筛选，不会匹配 `q` 的全字段范围（例如 `drawing_no` 不匹配托盘来源行里的图号字段）。`material_spec` 只决定对象是否命中；对象响应和导出仍返回该对象的全部规格。
-- 既有 `q`、`actual_storage_location`（可重复）、`location_missing`、`delivery_note_no`（可重复）、`import_id`（可重复）、`has_pallet`、`limit`、`offset` 与仓库权限语义保持不变；未知 query 继续忽略。
+- 文本去首尾空白，空值忽略；同一参数多个值为 OR，不同参数之间为 AND；大小写不敏感按原值比较（例如 `H14` 不误命中 `H1405`，但 `h14` 命中 `H14`）。枚举非法值或文本超长返回 `422`，错误壳 `error=prewarehouse_in_stock_invalid` 并带 `field`（参数名）。
+- 这是对应字段的定向精确筛选，不会匹配 `q` 的全字段范围（例如 `drawing_no` 不匹配托盘来源行里的图号字段）。`material_spec` 只决定对象是否命中；对象响应和导出仍返回该对象的全部规格。
+- 既有 `q`（保留 API 兼容，仍为原全字段子串检索，不再作为主筛选）、`actual_storage_location`（可重复）、`location_missing`、`delivery_note_no`（可重复）、`import_id`（可重复）、`has_pallet`、`limit`、`offset` 与仓库权限语义保持不变；未知 query 继续忽略。
 - 过滤在服务端、分页/汇总之前执行；`in-stock-objects` 的 `total` 为过滤后对象数，`in-stock-locations` 用相同过滤后的对象集合计算库位汇总。
+
+### `GET /api/shipyard/prewarehouse/in-stock-objects/filter-options?warehouse_id=<id>`（B229，只读）
+
+- 权限/仓库隔离同在库列表：登录 + `inbound` 页权（ADMIN 放行）+ 当前仓访问；匿名 401、无页/无仓权 403、跨仓 403；`warehouse_id` 缺失/非整数 400。只读，不写库、不写审计；未知 query 忽略。
+- 成功 200，固定形状（字段齐全）：
+
+```json
+{
+  "warehouse_id": 1,
+  "ship_no": ["H-STK"],
+  "pallet_no": ["P-STK-1", "P-STK-2"],
+  "drawing_no": ["D-NOP"],
+  "item_name": ["人工物"],
+  "material_spec": ["规格乙", "规格甲"],
+  "object_type": ["DRAWING", "MANUAL", "PALLET"],
+  "stock_status": ["IN_STOCK", "OUTBOUND", "PARTIAL_OUT"],
+  "delivery_note_no": ["DN-STK-1"],
+  "import_id": ["<uuid>"],
+  "actual_storage_location": ["LOC-A", "LOC-B"]
+}
+```
+
+- 值取自当前仓库在库读模型（同一 `_load_objects` 读模型，一次取数）：文本/规格/送货单/导入 ID/库位（含移库/撤回后的当前有效库位）去重、trim、丢弃空值、按字典序稳定排序；`material_spec` 为所有对象全部规格的值；`delivery_note_no`/`import_id` 按对象聚合去重；`actual_storage_location` 只返回当前有效库位（移库/撤回后旧库位不再返回）。
+- `object_type` 固定返回 `DRAWING/MANUAL/PALLET` 三枚举（字典序）；`stock_status` 固定返回 `IN_STOCK/OUTBOUND/PARTIAL_OUT` 三枚举（字典序）。空仓时动态值数组均为 `[]`，固定枚举仍返回三值。
+- 列表 `GET /in-stock-objects`、库位汇总 `GET /in-stock-locations`、导出 `GET /in-stock-objects/export` 使用同一套精确多值筛选（同参数 OR、不同参数 AND）；汇总/导出口径与列表一致，导出忽略 `limit/offset`。
 
 ### `GET /api/shipyard/prewarehouse/in-stock-objects/export`
 
