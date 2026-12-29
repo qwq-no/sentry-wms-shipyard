@@ -731,18 +731,18 @@ describe('F195 日需工作台：权限与列表', () => {
     await screen.findByTestId('daily-needs-table');
 
     expect(screen.getByTestId('daily-need-row-need-draft')).toHaveTextContent('草稿');
-    expect(screen.getByTestId('daily-need-row-need-draft')).toHaveTextContent('草稿申请人');
+    expect(screen.getByTestId('daily-need-input-need-draft-applicant_name')).toHaveValue('草稿申请人');
     expect(screen.getByTestId('daily-need-row-need-pending')).toHaveTextContent('待审批');
     expect(screen.getByTestId('daily-need-row-need-approved')).toHaveTextContent('已同意');
     const rejectedRow = screen.getByTestId('daily-need-row-need-rejected');
     expect(rejectedRow).toHaveTextContent('已驳回');
-    expect(rejectedRow).toHaveTextContent('SHIP-REJECTED');
-    expect(rejectedRow).toHaveTextContent('PALLET-REJECTED');
-    expect(rejectedRow).toHaveTextContent('驳回申请人');
-    expect(rejectedRow).toHaveTextContent('明日 08:00-10:00');
-    expect(rejectedRow).toHaveTextContent('工单状态：未开工');
-    expect(rejectedRow).toHaveTextContent('到货状态：未到');
-    expect(rejectedRow).toHaveTextContent('确认状态：未确认');
+    expect(screen.getByTestId('daily-need-input-need-rejected-ship_no')).toHaveValue('SHIP-REJECTED');
+    expect(screen.getByTestId('daily-need-input-need-rejected-pallet_no')).toHaveValue('PALLET-REJECTED');
+    expect(screen.getByTestId('daily-need-input-need-rejected-applicant_name')).toHaveValue('驳回申请人');
+    expect(screen.getByTestId('daily-need-input-need-rejected-demand_window_text')).toHaveValue('明日 08:00-10:00');
+    expect(screen.getByTestId('daily-need-site-input-need-rejected-work_order_status')).toHaveValue('未开工');
+    expect(screen.getByTestId('daily-need-site-input-need-rejected-arrival_status')).toHaveValue('未到');
+    expect(screen.getByTestId('daily-need-site-input-need-rejected-confirmation_status')).toHaveValue('未确认');
     expect(rejectedRow).toHaveTextContent('<img src=x onerror=alert(1)>数量不符');
     expect(rejectedRow.querySelector('img')).toBeNull();
 
@@ -1007,13 +1007,13 @@ describe('F195 日需工作台：内容、申请与审批', () => {
     await screen.findByTestId('daily-need-create-form');
 
     fireEvent.click(screen.getByTestId('daily-need-create-save'));
-    expect(screen.getByTestId('daily-need-create-error')).toHaveTextContent('船号为必填项');
+    expect(screen.getByTestId('daily-need-create-error')).toHaveTextContent('工程号为必填项');
     expect(api.post).not.toHaveBeenCalled();
 
     setValue('daily-need-create-ship_no', '船'.repeat(256));
     setValue('daily-need-create-pallet_no', 'P-NEW');
     fireEvent.click(screen.getByTestId('daily-need-create-save'));
-    expect(screen.getByTestId('daily-need-create-error')).toHaveTextContent('船号不能超过 255 个字符');
+    expect(screen.getByTestId('daily-need-create-error')).toHaveTextContent('工程号不能超过 255 个字符');
     expect(api.post).not.toHaveBeenCalled();
 
     setValue('daily-need-create-ship_no', ' SHIP-NEW ');
@@ -1556,7 +1556,7 @@ describe('F195 日需工作台：资源安排与现场状态', () => {
     await openDetail('need-approved', '已同意');
     await screen.findByTestId('history-list');
     expect(screen.getByTestId('site-status-form')).toBeInTheDocument();
-    expect(screen.getAllByLabelText(/^(工单状态|到货状态|确认状态|确认人|完成时间)$/)).toHaveLength(5);
+    expect(screen.getAllByLabelText(/^(工单状态|现场状态|确认状态|确认人|完成时间)$/)).toHaveLength(5);
     const before = clone(server.state.needs.find((item) => item.id === 'need-approved'));
     const detailGetsBefore = callsTo('GET', '/daily-needs/need-approved').length;
     const historyGetsBefore = callsTo('GET', '/daily-needs/need-approved/history').length;
@@ -1640,7 +1640,7 @@ describe('F195 日需工作台：资源安排与现场状态', () => {
     expect(screen.getByRole('tab', { name: 'Daily Needs' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Delivery resources' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Delivery workers' })).toBeInTheDocument();
-    expect(screen.getByTestId('daily-needs-new')).toHaveTextContent('New daily need');
+    expect(screen.getByTestId('daily-needs-new')).toHaveTextContent('Manual entry');
     expect(screen.getByTestId('daily-need-row-need-pending')).toHaveTextContent('Pending approval');
     expect(screen.getByTestId('daily-need-row-need-approved')).toHaveTextContent('Approved');
     expect(screen.getByTestId('daily-needs-filter-status')).toHaveDisplayValue('All statuses');

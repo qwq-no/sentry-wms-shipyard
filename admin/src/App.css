@@ -2900,6 +2900,138 @@ a {
   }
 }
 
+/* ── F227 日需表每日导入 + 真实列格式行内补录/申请 ─────────── */
+
+.daily-needs-import-file {
+  display: none;
+}
+
+.daily-needs-import-result {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.daily-needs-import-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.daily-needs-import-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.daily-needs-import-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--white);
+  border: 1px solid var(--border);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.daily-needs-import-warnings {
+  margin-top: 8px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--white);
+}
+
+.daily-needs-import-warnings ul,
+.daily-needs-import-error-details {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.daily-needs-import-warnings li + li {
+  margin-top: 4px;
+}
+
+.daily-needs-page .daily-needs-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.daily-needs-page table.daily-needs-inline-table {
+  min-width: 0;
+  width: max-content;
+  border-collapse: collapse;
+}
+
+.daily-needs-inline-table th,
+.daily-needs-inline-table td {
+  vertical-align: top;
+  padding: 8px 6px;
+  white-space: nowrap;
+}
+
+.daily-needs-inline-table th {
+  white-space: nowrap;
+}
+
+.daily-need-inline-cell {
+  min-width: 118px;
+  max-width: 190px;
+  white-space: normal;
+}
+
+.daily-need-inline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.daily-need-inline-input,
+.daily-need-inline-select {
+  width: 100%;
+  min-width: 110px;
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.daily-need-inline-field-error {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.daily-need-inline-remove {
+  align-self: flex-start;
+}
+
+.daily-need-inline-actions-cell {
+  min-width: 190px;
+  max-width: 260px;
+}
+
+.daily-need-inline-error {
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* ── Pre-warehouse counting progress & checklist reconciliation (F150) ─────── */
 
 .prewarehouse-counting-disclaimer,

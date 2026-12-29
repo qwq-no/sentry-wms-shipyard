@@ -4132,7 +4132,7 @@
         "REJECTED": "Rejected"
       },
       "fields": {
-        "ship_no": "Ship no.",
+        "ship_no": "Project no.",
         "pallet_no": "Pallet no.",
         "section_no": "Section no.",
         "pallet_name": "Pallet name",
@@ -4141,9 +4141,9 @@
         "department": "Department",
         "delivery_address": "Delivery address",
         "contact_name": "Contact",
-        "contact_phone": "Contact phone",
-        "demand_window_text": "Requested time window",
-        "arrival_status": "Arrival status",
+        "contact_phone": "Phone",
+        "demand_window_text": "Requested time",
+        "arrival_status": "Site status",
         "confirmation_status": "Confirmation status",
         "confirmed_by": "Confirmed by",
         "completed_at": "Completed at",
@@ -4170,8 +4170,8 @@
       },
       "list": {
         "title": "Daily-needs records",
-        "subtitle": "Review requests, site status and application progress for the current warehouse.",
-        "new": "New daily need",
+        "subtitle": "Import the customer daily-needs workbook each day, complete the fields inline, choose resources and submit each row.",
+        "new": "Manual entry",
         "loading": "Loading daily-needs records…",
         "empty": "No daily-needs records match the current filters.",
         "view": "View details",
@@ -4181,7 +4181,8 @@
           "applicant": "Applicant",
           "demandAndSite": "Requested time / Site status",
           "updatedAt": "Updated at",
-          "rejectionReason": "Rejection reason"
+          "rejectionReason": "Rejection reason",
+          "outboundAndOrder": "Outbound link / Linked outbound order"
         }
       },
       "filters": {
@@ -4223,6 +4224,7 @@
         "selectWorker": "Select a delivery worker",
         "resourceLabel": "Delivery resource",
         "workerLabel": "Delivery worker",
+        "groupLabel": "{{label}} {{index}}",
         "add": "Add assignment",
         "remove": "Remove",
         "removeLabel": "Remove assignment {{index}}",
@@ -4277,7 +4279,7 @@
           "REJECTED": "Application rejected"
         },
         "keys": {
-          "ship_no": "Ship no.",
+          "ship_no": "Project no.",
           "pallet_no": "Pallet no.",
           "section_no": "Section no.",
           "pallet_name": "Pallet name",
@@ -4286,9 +4288,9 @@
           "department": "Department",
           "delivery_address": "Delivery address",
           "contact_name": "Contact",
-          "contact_phone": "Contact phone",
-          "demand_window_text": "Requested time window",
-          "arrival_status": "Arrival status",
+          "contact_phone": "Phone",
+          "demand_window_text": "Requested time",
+          "arrival_status": "Site status",
           "confirmation_status": "Confirmation status",
           "confirmed_by": "Confirmed by",
           "completed_at": "Completed at",
@@ -4312,7 +4314,68 @@
         "createdRefresh": "Daily need created; the list was refreshed.",
         "contentSaved": "Daily-need content saved.",
         "assignmentsSaved": "Resource assignments saved and refreshed from the server response.",
-        "siteSaved": "Site status saved; details and history were refreshed."
+        "siteSaved": "Site status saved; details and history were refreshed.",
+        "rowSaved": "Daily-need content and resource assignments saved; the list was refreshed from the server.",
+        "resubmitted": "The same daily-need application was resubmitted and awaits manager approval.",
+        "siteSavedRow": "Site status saved; the list was refreshed.",
+        "importCancelled": "Import cancelled."
+      },
+      "import": {
+        "button": "Import daily needs",
+        "importing": "Importing…",
+        "cancel": "Cancel import",
+        "fileInputLabel": "Choose a daily-needs xlsx file",
+        "invalidFile": "Select a daily-needs file in .xlsx format.",
+        "resultTitle": "Import result",
+        "sheets": "Processed sheets: {{sheets}}",
+        "counts": {
+          "created": "Created",
+          "updated": "Updated",
+          "unchanged": "Unchanged",
+          "locked_preserved": "Locked preserved",
+          "assignments_updated": "Assignments updated"
+        },
+        "draftHint": "Newly imported rows are drafts. Complete their fields, choose resources and submit each application inline.",
+        "warningsTitle": "Needs manual attention ({{count}})",
+        "noWarnings": "Nothing needs manual attention.",
+        "warningLine": "{{sheet}} row {{row}} · {{field}}: {{message}}",
+        "unknownSheet": "Unnamed sheet",
+        "unknownField": "Field",
+        "errors": {
+          "invalid": "The import file failed validation. Check its format and contents and try again.",
+          "tooLarge": "The import file is too large. Reduce its size and try again.",
+          "unsupportedType": "Only .xlsx files can be imported.",
+          "structure": "The import file structure is invalid. Check its headers, rows and fields and try again.",
+          "rowDetail": "Sheet \"{{sheet}}\" row {{row}} · {{field}}"
+        }
+      },
+      "inline": {
+        "save": "Save",
+        "submitting": "Submitting…",
+        "submit": "Submit application",
+        "resubmit": "Resubmit",
+        "cancel": "Discard changes",
+        "saveSite": "Save site status",
+        "addAssignment": "Add pair",
+        "selectResource": "Select a delivery resource",
+        "selectWorker": "Select a delivery worker",
+        "rowLabel": "row {{row}}",
+        "rowSaved": "Saved and the list was refreshed.",
+        "fieldInvalid": "{{field}} did not pass validation. Check it and try again.",
+        "mastersLoading": "Loading available delivery resources and workers…",
+        "mastersError": "Delivery resources and workers failed to load. Retry before saving assignments or submitting.",
+        "noActiveOptions": "No active delivery resources and workers are available. Add or reactivate them in master data first.",
+        "errors": {
+          "applicationLocked": "The application is locked (approved or changed by someone else). The list was refreshed in read-only state.",
+          "notEditable": "This row can no longer be edited. The list was refreshed.",
+          "assignmentsRequired": "Select at least one delivery resource and worker pair before submitting the application.",
+          "siteUnsaved": "Site columns have unsaved changes. Click \"Save site status\" before submitting the application.",
+          "mastersLoading": "Delivery resources and workers have not finished loading. Try again shortly.",
+          "mastersError": "Delivery resources and workers failed to load. Retry before saving assignments or submitting.",
+          "requiresMasters": "Delivery resources and workers have not finished loading. Try again shortly.",
+          "noChanges": "There are no changes to save.",
+          "siteNoChanges": "There are no site-status changes to save."
+        }
       },
       "masters": {
         "subtitle": "Maintain delivery master data. Inactive records are retained and can be restored.",

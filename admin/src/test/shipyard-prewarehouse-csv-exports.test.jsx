@@ -166,23 +166,42 @@ function makeDailyNeed(index = 0, overrides = {}) {
   };
 }
 
-function dailyNeedCsvExpectation(t) {
-  return [
+function dailyNeedCsvExpectation(t, groupCount = 3) {
+  const columns = [
+    'ship_no',
+    'section_no',
+    'pallet_no',
+    'pallet_name',
+    'work_order_status',
+    'arrival_status',
+    'applicant_name',
+    'department',
+    'delivery_address',
+    'contact_name',
+    'contact_phone',
+    'demand_window_text',
+  ].map((field) => t(`shipyardPrewarehouse.dailyNeeds.fields.${field}`));
+  for (let index = 1; index <= groupCount; index += 1) {
+    columns.push(t('shipyardPrewarehouse.dailyNeeds.assignments.groupLabel', {
+      label: t('shipyardPrewarehouse.dailyNeeds.assignments.resourceLabel'),
+      index,
+    }));
+    columns.push(t('shipyardPrewarehouse.dailyNeeds.assignments.groupLabel', {
+      label: t('shipyardPrewarehouse.dailyNeeds.assignments.workerLabel'),
+      index,
+    }));
+  }
+  columns.push(
+    t('shipyardPrewarehouse.dailyNeeds.fields.confirmed_by'),
+    t('shipyardPrewarehouse.dailyNeeds.fields.completed_at'),
+    t('shipyardPrewarehouse.dailyNeeds.fields.confirmation_status'),
     t('shipyardPrewarehouse.dailyNeeds.list.columns.status'),
     t('shipyardPrewarehouse.dailyNeeds.outbound.sectionTitle'),
     t('shipyardPrewarehouse.dailyNeeds.outbound.orderId'),
-    t('shipyardPrewarehouse.dailyNeeds.fields.ship_no'),
-    t('shipyardPrewarehouse.dailyNeeds.fields.pallet_no'),
-    t('shipyardPrewarehouse.dailyNeeds.list.columns.applicant'),
-    t('shipyardPrewarehouse.dailyNeeds.fields.demand_window_text'),
-    t('shipyardPrewarehouse.dailyNeeds.fields.work_order_status'),
-    t('shipyardPrewarehouse.dailyNeeds.fields.arrival_status'),
-    t('shipyardPrewarehouse.dailyNeeds.fields.confirmation_status'),
-    t('shipyardPrewarehouse.dailyNeeds.assignments.resourceLabel'),
-    t('shipyardPrewarehouse.dailyNeeds.assignments.workerLabel'),
     t('shipyardPrewarehouse.dailyNeeds.list.columns.updatedAt'),
     t('shipyardPrewarehouse.dailyNeeds.list.columns.rejectionReason'),
-  ].join(',');
+  );
+  return columns.join(',');
 }
 
 function renderDailyNeeds() {
@@ -324,8 +343,9 @@ test('F216 日需表按已应用筛选分页拉全 205 行导出，未应用草�
   expect(rows[0]).toBe(dailyNeedCsvExpectation(i18n.t.bind(i18n)));
   expect(rows).toHaveLength(206);
   expect(rows[1]).toBe(
-    '已同意,已关联出库 · 已签收,11111111-1111-4111-8111-111111111111,SHIP-A,PALLET-A,张三,'
-    + '明日 08:00-10:00,未开工,未到,未确认,叉车A；叉车B,张三；李四；王五,'
+    'SHIP-A,,PALLET-A,,未开工,未到,张三,,,,,明日 08:00-10:00,'
+    + '叉车A,张三,叉车B,李四,叉车A,王五,,,未确认,'
+    + '已同意,已关联出库 · 已签收,11111111-1111-4111-8111-111111111111,'
     + "2026-12-28T10:00:00,\"'=HYPERLINK(\"\"x\"\")\"",
   );
   expect(rows.some((line) => line.includes('SHIP-204'))).toBe(true);
@@ -367,7 +387,7 @@ test('F216 日需表导出中切换已应用筛选：请求继续按旧快照完
   });
   await waitForDownloadCount(1);
   const rows = csvRows(await downloadedCsv());
-  expect(rows[1]).toContain(',EXPORT-A,');
+  expect(rows[1].split(',')[0]).toBe('EXPORT-A');
   expect(listCalls(PATHS.dailyNeeds).at(-1).query.get('ship_no')).toBe('B');
   expect(screen.getByText('LIST-B')).toBeInTheDocument();
   expect(screen.queryByText('LIST-A')).toBeNull();
@@ -558,9 +578,11 @@ test('F216 日需表导出权限门控、英文表头与英文本地错误', asy
   const rows = csvRows(await downloadedCsv());
   expect(rows[0]).toBe(dailyNeedCsvExpectation(i18n.t.bind(i18n)));
   expect(rows[0]).toBe(
-    'Application status,Outbound link,Linked outbound order,Ship no.,Pallet no.,Applicant,'
-    + 'Requested time window,Work order status,Arrival status,Confirmation status,'
-    + 'Delivery resource,Delivery worker,Updated at,Rejection reason',
+    'Project no.,Section no.,Pallet no.,Pallet name,Work order status,Site status,Applicant,'
+    + 'Department,Delivery address,Contact,Phone,Requested time,'
+    + 'Delivery resource 1,Delivery worker 1,Delivery resource 2,Delivery worker 2,'
+    + 'Delivery resource 3,Delivery worker 3,Confirmed by,Completed at,Confirmation status,'
+    + 'Application status,Outbound link,Linked outbound order,Updated at,Rejection reason',
   );
   expect(rows[1]).toContain('SHIP-EN');
   expect(rows[1]).toContain('Forklift A,Ann');

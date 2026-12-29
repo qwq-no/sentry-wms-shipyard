@@ -236,6 +236,7 @@ export async function runPagedCsvExport({
   params,
   itemsKey,
   columns,
+  columnsForRows,
   filenamePrefix,
   signal,
   pageSize = CSV_EXPORT_PAGE_LIMIT,
@@ -258,7 +259,12 @@ export async function runPagedCsvExport({
     signal,
   });
   if (signal?.aborted) throw newAbortError();
-  const csv = buildCsv(columns, rows);
+  // Some wide tables (daily needs: 3+ assignment pairs) only know how many
+  // resource/worker columns to emit after every page was collected.
+  const resolvedColumns = typeof columnsForRows === 'function'
+    ? columnsForRows(rows)
+    : columns;
+  const csv = buildCsv(resolvedColumns, rows);
   const filename = buildCsvFilename(filenamePrefix, now);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   triggerDownload(blob, filename);
