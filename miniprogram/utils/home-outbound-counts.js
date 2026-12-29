@@ -53,6 +53,7 @@ function summarizeOutboundCounts(orders) {
   for (const status of OUTBOUND_TODO_STATUSES) counts[status] = 0;
   for (const order of Array.isArray(orders) ? orders : []) {
     if (cleanText(order?.status).toUpperCase() !== 'COMPLETED') continue;
+    if (order?.withdrawn === true) continue;
     const status = normalizeLogisticsStatus(order?.logistics_status);
     if (!Object.prototype.hasOwnProperty.call(counts, status)) continue;
     counts[status] += 1;

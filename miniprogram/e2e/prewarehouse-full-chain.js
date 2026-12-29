@@ -216,32 +216,28 @@ async function main() {
       'B 撤回单物流详情加载',
       30000,
     ).then(() => harness.currentPage());
-    // Plan 223 §3.5 expects: after an admin-side whole-order withdrawal the
-    // miniprogram refresh shows read-only and NO further logistics write entry.
-    // The current page has no withdrawn guard in deriveLogisticsActions; probe
-    // the real UI and report a product defect instead of editing product code.
+    // M225: after an admin-side whole-order withdrawal the miniprogram refresh
+    // must show the local withdrawn notice and NO logistics write entry.
     const bData = await bPage.data();
     const bButtons = await bPage.$$('.action-card button');
-    const bButtonTexts = [];
-    for (const button of bButtons) bButtonTexts.push(String(await button.text() || '').trim());
-    const actionFlags = [
-      'canConfirmLoading', 'canConfirmShipment', 'canVoidLoading',
-      'canRegisterHandover', 'canVoidShipment', 'canRegisterSignoff', 'canVoidHandover',
-    ].filter((flag) => Boolean(bData[flag]));
+    const bForms = await bPage.$$('.form-card');
+    const bNotices = await bPage.$$('.withdrawn-notice');
     const bDetail = await api.get(`${PRE}/outbound-orders/${bOrder.order_id}`);
     assert.equal(bDetail.withdrawn, true, 'B 在共享 DB 中应为 withdrawn');
     assert.equal(bDetail.withdrawal.released_daily_need_ids.includes(needB.id), true, 'B 撤回应释放日需');
-    if (bButtonTexts.length > 0 || actionFlags.length > 0) {
-      await harness.screenshot('223-mini-DEFECT-withdrawn-has-write-entry');
-      defect(
-        '小程序物流详情未把已撤回整单显示为只读（仍有继续物流写入口）',
-        '撤回后刷新详情应只读、无继续物流写入口/按钮',
-        `仍显示按钮 [${bButtonTexts.join('、')}]，动作标志 [${actionFlags.join(',')}]；服务端该单 withdrawn=true`,
-        'high',
-      );
-    } else {
-      pass('撤回后 B 单小程序详情只读、无继续物流写入口');
+    assert.equal(bData.detail && bData.detail.withdrawn, true, 'B 小程序详情应识别 withdrawn');
+    assert.equal(bData.canWriteActions, false, 'B 小程序详情 canWriteActions 应为 false');
+    for (const flag of [
+      'canConfirmLoading', 'canConfirmShipment', 'canVoidLoading',
+      'canRegisterHandover', 'canVoidShipment', 'canRegisterSignoff',
+      'canVoidHandover', 'canVoidSignoff',
+    ]) {
+      assert.equal(Boolean(bData[flag]), false, `B 小程序详情 ${flag} 应为 false`);
     }
+    assert.equal(bButtons.length, 0, '撤回后 B 单详情不应有任何物流写按钮');
+    assert.equal(bForms.length, 0, '撤回后 B 单详情不应有任何写表单');
+    assert.ok(bNotices.length >= 1, '撤回后 B 单详情应显示已撤回入库提示');
+    pass('撤回后 B 单小程序详情只读、已撤回标识/提示、无继续物流写入口');
 
     // Go back to the list and open M; continue on the same real order.
     await harness.tapText('button', '← 返回整单列表');

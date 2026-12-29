@@ -257,6 +257,10 @@ function decorateOutboundOrder(raw) {
     status,
     status_text: statusLabel(status),
     status_class: statusClass(status),
+    withdrawn: source.withdrawn === true,
+    withdrawn_at_text: formatBeijing(source.withdrawn_at) || '—',
+    withdrawn_by_text: optionalText(source.withdrawn_by),
+    withdraw_reason_text: optionalText(source.withdraw_reason),
     requested_quantity_total_text: formatQuantity(source.requested_quantity_total),
     fulfilled_quantity_total_text: formatQuantity(source.fulfilled_quantity_total),
     remaining_quantity_total_text: formatQuantity(source.remaining_quantity_total),
@@ -639,6 +643,7 @@ function describeOutboundConflict(reason) {
     PHOTO_UNAVAILABLE: '有照片已不可用或已被绑定，已从本次草稿移除；请重新拍照上传后再确认。',
     NOT_A_CANDIDATE: '所选候选已不在当前允许范围，已刷新候选，请重新选择。',
     IDEMPOTENCY_KEY_REUSED: '该确认请求号已被用于不同内容，已刷新最新状态；请核对后重新出库。',
+    ORDER_WITHDRAWN: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
   };
   return messages[reason] || '出库状态已变化，已刷新最新单据和候选，请重新核对后再操作。';
 }

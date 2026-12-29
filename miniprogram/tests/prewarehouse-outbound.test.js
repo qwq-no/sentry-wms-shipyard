@@ -778,7 +778,10 @@ test('M172 detail is read-only for VIEWER: no candidate/upload/confirm requests 
     path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
     'utf8',
   );
-  assert.ok(template.includes("wx:if=\"{{canWrite && item.status !== 'COMPLETED'}}\""));
+  assert.ok(template.includes(
+    "wx:if=\"{{canWrite && !detail.withdrawn && item.status !== 'COMPLETED'}}\"",
+  ));
+  assert.ok(template.includes('已撤回入库'));
   assert.ok(template.includes('当前账号只读查看，不能上传照片或确认出库。'));
   assert.ok(template.includes('wx:for="{{detail.confirmations}}"'));
   assert.equal(template.includes('wx.scanCode'), false);
@@ -1657,4 +1660,177 @@ test('M180 template wires the non-destructive detail notice to the safe retry ha
   assert.ok(template.includes('bindtap="onDetailRefreshRetry"'));
   assert.ok(page.includes('当前有出库草稿，请先完成或返回'));
   assert.ok(page.includes('hasUnfinishedOutboundInteraction(this.data)'));
+});
+
+test('M225 withdrawn outbound orders decorate safely and block candidate, upload and confirm writes', async () => {
+  assert.equal(decorateOutboundOrder(makeDetail()).withdrawn, false);
+  assert.equal(decorateOutboundOrder(makeDetail({ withdrawn: false })).withdrawn, false);
+  const decorated = decorateOutboundOrder(makeDetail({
+    withdrawn: true,
+    withdrawn_at: '2026-12-28T05:00:00Z',
+    withdrawn_by: '主管',
+    withdraw_reason: '现场撤回入库',
+  }));
+  assert.equal(decorated.withdrawn, true);
+  assert.equal(decorated.withdrawn_at_text, '12-28 13:00');
+  assert.equal(decorated.withdrawn_by_text, '主管');
+  assert.equal(decorated.withdraw_reason_text, '现场撤回入库');
+
+  const backend = createBackend({
+    detail: makeDetail({
+      withdrawn: true,
+      withdrawn_at: '2026-12-28T05:00:00Z',
+      withdrawn_by: '主管',
+      withdraw_reason: '现场撤回入库',
+    }),
+  });
+  const context = setupPage(backend);
+  await openDetail(context);
+  const { page } = context;
+  assert.equal(page.data.detail.withdrawn, true);
+  assert.equal(page.data.detail.withdraw_reason_text, '现场撤回入库');
+  assert.equal(page.data.detail.status, 'PARTIAL');
+  assert.equal(page.data.orders.length, 1);
+  assert.equal(page.data.orders[0].withdrawn, true);
+  assert.equal(page.data.editDisabled, true);
+  assert.equal(page.data.photoButtonDisabled, true);
+  assert.equal(page.data.retryPhotoDisabled, true);
+  assert.equal(page.data.photoRemoveDisabled, true);
+  assert.equal(page.data.confirmDisabled, true);
+  assert.equal(page.data.detail.confirmations.length, 1, 'existing confirmations stay readable');
+
+  const callsBefore = context.calls.length;
+  const uploadsBefore = context.uploads.length;
+  await page.onLineOutboundTap(eventOf(L_PALLET));
+  await page.onConfirmOutbound();
+  await page.onChoosePhoto();
+  await page.onRetryUploadPhoto();
+  assert.equal(context.calls.length, callsBefore);
+  assert.equal(context.uploads.length, uploadsBefore);
+  assert.equal(page.data.selectedLineId, '');
+  assert.equal(page.data.candidate, null);
+  assert.equal(confirmPosts(context.calls).length, 0);
+
+  page.applyPatch({
+    selectedLineId: L_PALLET,
+    candidate: clone(makePalletCandidate()),
+    candidateLine: clone(LINE_PALLET),
+    draftPhotos: [{
+      photo_id: 'stale-photo',
+      file_name: '旧照片.jpg',
+      preview_path: '/tmp/stale-photo.jpg',
+    }],
+    pendingPhotoPath: '/tmp/stale-pending.jpg',
+  });
+  assert.equal(page.data.editDisabled, true);
+  assert.equal(page.data.photoButtonDisabled, true);
+  assert.equal(page.data.photoRemoveDisabled, true);
+  assert.equal(page.data.retryPhotoDisabled, true);
+  assert.equal(page.data.confirmDisabled, true);
+  const staleCalls = context.calls.length;
+  const staleUploads = context.uploads.length;
+  await page.fetchLineCandidate(L_PALLET);
+  await page.onChoosePhoto();
+  await page.onRetryUploadPhoto();
+  await page.performPhotoUpload('/tmp/stale.jpg', {
+    viewSeq: page.viewSeq,
+    lineSeq: page.lineSeq,
+    warehouseId: page.data.warehouseId,
+    orderId: ORDER_ID,
+    lineId: L_PALLET,
+  }, page.uploadSeq + 1);
+  await page.sendConfirmationPayload({
+    mode: 'PALLET',
+    client_request_id: 'stale-m225',
+    label_photo_ids: ['stale-photo'],
+    allocations: [],
+  });
+  await page.onConfirmOutbound();
+  assert.equal(context.calls.length, staleCalls);
+  assert.equal(context.uploads.length, staleUploads);
+  assert.equal(confirmPosts(context.calls).length, 0);
+  assert.equal(page.data.submitting, false);
+
+  const template = fs.readFileSync(
+    path.join(__dirname, '..', 'pages', 'prewarehouse-outbound', 'index.wxml'),
+    'utf8',
+  );
+  for (const marker of [
+    '已撤回入库',
+    'wx:if="{{detail.withdrawn}}"',
+    'wx:if="{{item.withdrawn}}"',
+    "wx:if=\"{{canWrite && !detail.withdrawn && item.status !== 'COMPLETED'}}\"",
+    'wx:if="{{selectedLineId === item.line_id && !detail.withdrawn}}"',
+  ]) {
+    assert.ok(template.includes(marker), marker);
+  }
+});
+
+test('M225 409 ORDER_WITHDRAWN on the outbound page shows a local message, refreshes read-only and never resends', async () => {
+  assert.equal(
+    describeOutboundConflict('ORDER_WITHDRAWN'),
+    '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+  );
+  let confirmAttempts = 0;
+  const backend = createBackend({
+    onConfirm: async (options, state) => {
+      confirmAttempts += 1;
+      state.detail = makeDetail({
+        withdrawn: true,
+        withdrawn_at: '2026-12-28T05:00:00Z',
+        withdrawn_by: '主管',
+        withdraw_reason: '并发撤回入库',
+      });
+      throw httpError(409, {
+        error: 'prewarehouse_outbound_conflict',
+        reason: 'ORDER_WITHDRAWN',
+        message: '服务端原文：已撤回',
+      });
+    },
+  });
+  const context = setupPage(backend);
+  await openPallet(context);
+  const { page } = context;
+  await page.onChoosePhoto();
+  const listGets = () => context.calls.filter((call) => (
+    (!call.method || call.method === 'GET')
+    && urlOf(call).pathname === ORDERS_PATH
+  ));
+  const detailGets = () => context.calls.filter((call) => (
+    (!call.method || call.method === 'GET')
+    && urlOf(call).pathname === `${ORDERS_PATH}/${ORDER_ID}`
+  ));
+  const beforeLists = listGets().length;
+  const beforeDetails = detailGets().length;
+
+  await page.onConfirmOutbound();
+  assert.equal(confirmAttempts, 1);
+  assert.equal(confirmPosts(context.calls).length, 1);
+  assert.equal(page.data.detail.withdrawn, true);
+  assert.equal(page.data.submitError, '该出库单已撤回入库，不能继续办理；已刷新最新状态。');
+  assert.equal(page.data.submitError.includes('服务端原文'), false);
+  assert.equal(page.data.selectedLineId, '');
+  assert.equal(page.data.candidate, null);
+  assert.equal(page.data.candidateLine, null);
+  assert.equal(page.data.draftPhotos.length, 0);
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.submissionLocked, false);
+  assert.equal(page.data.resyncing, false);
+  assert.equal(page.data.confirmDisabled, true);
+  assert.equal(page.data.photoButtonDisabled, true);
+  assert.equal(page.data.editDisabled, true);
+  assert.equal(listGets().length, beforeLists + 1);
+  assert.equal(detailGets().length, beforeDetails + 1);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(confirmPosts(context.calls).length, 1, 'ORDER_WITHDRAWN is never auto resent');
+
+  const callsAfter = context.calls.length;
+  const uploadsAfter = context.uploads.length;
+  await page.onLineOutboundTap(eventOf(L_PALLET));
+  await page.onConfirmOutbound();
+  await page.onChoosePhoto();
+  assert.equal(context.calls.length, callsAfter);
+  assert.equal(context.uploads.length, uploadsAfter);
+  assert.equal(confirmPosts(context.calls).length, 1);
+  assert.equal(page.data.selectedLineId, '');
 });

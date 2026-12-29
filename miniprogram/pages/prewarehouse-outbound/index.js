@@ -143,7 +143,8 @@ function deriveUiFlags(state) {
     && !resyncing
     && !locked
     && !state.detailLoading
-    && !state.detailError,
+    && !state.detailError
+    && state.detail?.withdrawn !== true,
   );
   const navigationDisabled = Boolean(
     submitting || uploading || candidateLoading || locked || resyncing,
@@ -591,6 +592,7 @@ Page({
         detailLoading: false,
         detailError: '',
         detailRefreshError: '',
+        ...(detail.withdrawn === true ? emptyInteractionPatch() : {}),
       });
       return undefined;
     } catch (error) {
@@ -671,6 +673,7 @@ Page({
     const lineId = cleanText(event?.currentTarget?.dataset?.id);
     if (!this.data.canUse
       || !this.data.canWrite
+      || this.data.detail?.withdrawn === true
       || this.data.navigationDisabled
       || !lineId) return undefined;
     if (this.data.selectedLineId === lineId
@@ -695,7 +698,9 @@ Page({
   async fetchLineCandidate(lineId) {
     const normalized = cleanText(lineId);
     const orderId = cleanText(this.data.detailOrderId);
-    if (!this.data.canUse || !this.data.canWrite || !normalized || !orderId) {
+    if (!this.data.canUse || !this.data.canWrite
+      || this.data.detail?.withdrawn === true
+      || !normalized || !orderId) {
       return undefined;
     }
     const seq = (this.candidateSeq || 0) + 1;
@@ -836,7 +841,8 @@ Page({
   },
 
   async onChoosePhoto() {
-    if (this.data.photoButtonDisabled) return undefined;
+    if (this.data.photoButtonDisabled
+      || this.data.detail?.withdrawn === true) return undefined;
     const tokens = {
       viewSeq: this.viewSeq,
       lineSeq: this.lineSeq,
@@ -883,7 +889,9 @@ Page({
   },
 
   async onRetryUploadPhoto() {
-    if (this.data.retryPhotoDisabled || !cleanText(this.data.pendingPhotoPath)) {
+    if (this.data.retryPhotoDisabled
+      || this.data.detail?.withdrawn === true
+      || !cleanText(this.data.pendingPhotoPath)) {
       return undefined;
     }
     const tokens = {
@@ -900,6 +908,7 @@ Page({
   },
 
   async performPhotoUpload(filePath, tokens, seq) {
+    if (this.data.detail?.withdrawn === true) return undefined;
     try {
       const payload = await upload({
         path: buildOutboundLabelPhotoUploadPath(tokens.orderId),
@@ -962,6 +971,7 @@ Page({
 
   onConfirmOutbound() {
     if (this.data.submitting || this.data.resyncing) return undefined;
+    if (this.data.detail?.withdrawn === true) return undefined;
     if (this.data.submissionLocked) return this.retryUnresolvedConfirmation();
     if (this.data.confirmDisabled) return undefined;
     return this.prepareAndSubmitConfirmation();
@@ -972,6 +982,7 @@ Page({
     const candidateLine = this.data.candidateLine;
     if (!this.data.canUse
       || !this.data.canWrite
+      || this.data.detail?.withdrawn === true
       || !candidate
       || !candidate.has_stock
       || !candidateLine
@@ -1030,7 +1041,8 @@ Page({
   async sendConfirmationPayload(payload) {
     const orderId = cleanText(this.data.detailOrderId);
     const lineId = cleanText(this.data.selectedLineId);
-    if (!orderId || !lineId || !payload?.client_request_id) return undefined;
+    if (!orderId || !lineId || !payload?.client_request_id
+      || this.data.detail?.withdrawn === true) return undefined;
     const seq = (this.confirmSeq || 0) + 1;
     this.confirmSeq = seq;
     const tokens = {
@@ -1077,6 +1089,10 @@ Page({
   async handleConfirmationError(error, payload, tokens) {
     const status = errorStatus(error);
     if (status === 409) {
+      if (outboundConflictReason(error) === 'ORDER_WITHDRAWN') {
+        await this.resyncAfterWithdrawn(tokens);
+        return;
+      }
       await this.resyncAfterConflict(error, tokens);
       return;
     }
@@ -1121,6 +1137,65 @@ Page({
       return undefined;
     }
     return this.sendConfirmationPayload(payload);
+  },
+
+  async resyncAfterWithdrawn(tokens) {
+    const message = describeOutboundConflict('ORDER_WITHDRAWN');
+    const detailSeq = (this.detailSeq || 0) + 1;
+    this.detailSeq = detailSeq;
+    this.lineSeq = (this.lineSeq || 0) + 1;
+    this.candidateSeq = (this.candidateSeq || 0) + 1;
+    this.uploadSeq = (this.uploadSeq || 0) + 1;
+    this.confirmSeq = (this.confirmSeq || 0) + 1;
+    this.applyPatch({
+      submitting: false,
+      submissionLocked: false,
+      resyncing: true,
+      candidateLoading: false,
+      candidate: null,
+      candidateLine: null,
+      candidateError: '',
+      candidateNotice: '',
+      submitError: '',
+      uploadError: '',
+      photoError: '',
+      lastSubmittedPayload: null,
+      allocationTotalText: '—',
+      selectedAllocationCount: 0,
+    });
+    try {
+      const payload = await request({ path: buildOutboundOrderPath(tokens.orderId) });
+      if (detailSeq !== this.detailSeq
+        || tokens.viewSeq !== this.viewSeq
+        || tokens.warehouseId !== this.data.warehouseId
+        || this.data.detailOrderId !== tokens.orderId) return undefined;
+      const detail = decorateOutboundOrder(payload);
+      this.setData({
+        detail,
+        detailLoading: false,
+        detailError: '',
+        detailRefreshError: '',
+        ...emptyInteractionPatch(),
+        submitError: message,
+      });
+      this.refreshDerivedFlags();
+      await this.loadOrders({ reset: true });
+      return undefined;
+    } catch {
+      if (detailSeq !== this.detailSeq
+        || tokens.viewSeq !== this.viewSeq
+        || tokens.warehouseId !== this.data.warehouseId
+        || this.data.detailOrderId !== tokens.orderId) return undefined;
+      this.setData({
+        detail: null,
+        detailLoading: false,
+        detailError: `${message} 最新单据读取失败，请重试刷新详情。`,
+        detailRefreshError: '',
+        ...emptyInteractionPatch(),
+      });
+      this.refreshDerivedFlags();
+      return undefined;
+    }
   },
 
   async resyncAfterConflict(error, tokens) {
@@ -1173,6 +1248,22 @@ Page({
       return;
     }
     const detail = decorateOutboundOrder(detailResult.data);
+    if (detail.withdrawn === true) {
+      this.lineSeq = (this.lineSeq || 0) + 1;
+      this.uploadSeq = (this.uploadSeq || 0) + 1;
+      this.confirmSeq = (this.confirmSeq || 0) + 1;
+      this.setData({
+        detail,
+        detailLoading: false,
+        detailError: '',
+        detailRefreshError: '',
+        ...emptyInteractionPatch(),
+        submitError: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+      });
+      this.refreshDerivedFlags();
+      await this.loadOrders({ reset: true });
+      return;
+    }
     const oldPhotos = Array.isArray(this.data.draftPhotos) ? this.data.draftPhotos : [];
     const remainingPhotos = invalidPhotoId
       ? oldPhotos.filter((photo) => photo.photo_id !== invalidPhotoId)
@@ -1257,6 +1348,19 @@ Page({
         || this.data.detailOrderId !== orderId
         || this.data.selectedLineId !== lineId) return undefined;
       const detail = decorateOutboundOrder(payload);
+      if (detail.withdrawn === true) {
+        this.setData({
+          detail,
+          detailLoading: false,
+          detailError: '',
+          detailRefreshError: '',
+          ...emptyInteractionPatch(),
+          submitError: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+        });
+        this.refreshDerivedFlags();
+        await this.loadOrders({ reset: true });
+        return undefined;
+      }
       const matched = detail.confirmations.some(
         (confirmation) => cleanText(confirmation.client_request_id) === key,
       );

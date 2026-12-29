@@ -81,7 +81,15 @@
             <view class="label">出库状态</view>
             <view class="detail-value">
               <text class="status-chip {{detail.status_class}}">{{detail.status_text}}</text>
+              <text wx:if="{{detail.withdrawn}}" class="status-chip withdrawn-chip">已撤回入库</text>
             </view>
+          </view>
+          <view wx:if="{{detail.withdrawn}}" class="notice withdrawn-notice">
+            <view class="withdrawn-title">已撤回入库</view>
+            <view>该出库单已撤回入库，仅可查看确认与历史记录，不能继续确认出库。</view>
+            <view>撤回时间：{{detail.withdrawn_at_text}}</view>
+            <view>操作人：{{detail.withdrawn_by_text}}</view>
+            <view>撤回原因：{{detail.withdraw_reason_text}}</view>
           </view>
           <view class="grid-3 totals-grid">
             <view class="metric-box">
@@ -150,14 +158,14 @@
           </view>
 
           <button
-            wx:if="{{canWrite && item.status !== 'COMPLETED'}}"
+            wx:if="{{canWrite && !detail.withdrawn && item.status !== 'COMPLETED'}}"
             class="button-primary line-action"
             data-id="{{item.line_id}}"
             disabled="{{navigationDisabled || (selectedLineId === item.line_id && (candidate || candidateError))}}"
             bindtap="onLineOutboundTap"
           >{{selectedLineId === item.line_id && candidateLoading ? '正在读取候选…' : '出库'}}</button>
 
-          <block wx:if="{{selectedLineId === item.line_id}}">
+          <block wx:if="{{selectedLineId === item.line_id && !detail.withdrawn}}">
             <view wx:if="{{candidateLoading}}" class="candidate-panel candidate-loading">
               正在读取最新候选…
             </view>
@@ -430,6 +438,7 @@
               <view class="order-id mono">{{item.order_id_text}}</view>
             </view>
             <text class="status-chip {{item.status_class}}">{{item.status_text}}</text>
+            <text wx:if="{{item.withdrawn}}" class="status-chip withdrawn-chip">已撤回入库</text>
           </view>
           <view class="order-source">来源单据号 {{item.source_document_no_text}}</view>
           <view class="grid-3 totals-grid">
@@ -458,7 +467,7 @@
             <view class="subtitle">托盘 {{line.pallet_no_text}} · 规格 {{line.material_spec_text}}</view>
             <view class="subtitle">需求 {{line.requested_quantity_text}} / 已出 {{line.fulfilled_quantity_text}} / 剩余 {{line.remaining_quantity_text}}</view>
           </view>
-          <view class="card-link">查看详情与确认 →</view>
+          <view class="card-link">{{item.withdrawn ? '查看详情 →' : '查看详情与确认 →'}}</view>
         </view>
 
         <view wx:if="{{listLoadingMore}}" class="empty">正在加载更多…</view>

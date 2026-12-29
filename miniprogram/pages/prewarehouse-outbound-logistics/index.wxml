@@ -76,6 +76,14 @@
               <view class="order-id mono">{{detail.order_id_text}}</view>
             </view>
             <text class="status-chip {{detail.logistics_status_class}}">{{detail.logistics_status_text}}</text>
+            <text wx:if="{{detail.withdrawn}}" class="status-chip withdrawn-chip">已撤回入库</text>
+          </view>
+          <view wx:if="{{detail.withdrawn}}" class="notice withdrawn-notice">
+            <view class="pending-title">已撤回入库</view>
+            <view>该出库单已撤回入库，仅可查看确认及物流历史记录，不能继续办理装车、发运、交接、签收或撤销。</view>
+            <view>撤回时间：{{detail.withdrawn_at_text}}</view>
+            <view>操作人：{{detail.withdrawn_by_text}}</view>
+            <view>撤回原因：{{detail.withdraw_reason_text}}</view>
           </view>
           <view class="detail-row">
             <view class="label">来源单号</view>
@@ -114,7 +122,7 @@
           >刷新结果</button>
         </view>
 
-        <block wx:if="{{canWriteActions}}">
+        <block wx:if="{{canWriteActions && !detail.withdrawn}}">
           <view class="section-title">现场办理</view>
           <view class="card action-card">
             <view class="subtitle action-note">仅显示当前最后一步可办理的操作，撤销不跨步；提交结果以服务端为准。</view>
@@ -170,7 +178,7 @@
           </view>
         </block>
 
-        <view wx:if="{{formOpen}}" class="card form-card">
+        <view wx:if="{{formOpen && !detail.withdrawn}}" class="card form-card">
           <view class="form-title">{{formTitle}}</view>
           <view wx:if="{{formNeedsCounterparty}}" class="field">
             <view class="label">对方单位或姓名（必填，1–100 字）</view>
@@ -457,6 +465,7 @@
               <view class="order-id mono">{{item.order_id_text}}</view>
             </view>
             <text class="status-chip {{item.logistics_status_class}}">{{item.logistics_status_text}}</text>
+            <text wx:if="{{item.withdrawn}}" class="status-chip withdrawn-chip">已撤回入库</text>
           </view>
           <view class="detail-row">
             <view class="label">来源单号</view>
@@ -480,7 +489,7 @@
               <view class="current-value">{{item.current_time_text}}</view>
             </view>
           </view>
-          <view class="card-link">查看物流详情 →</view>
+          <view class="card-link">{{item.withdrawn ? '查看详情 →' : '查看物流详情 →'}}</view>
         </view>
         <view wx:if="{{orders.length}}" class="empty list-end">
           共 {{total}} 个已确认整单，当前显示 {{filteredOrders.length}} 个

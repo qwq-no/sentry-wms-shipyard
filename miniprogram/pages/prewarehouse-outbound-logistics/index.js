@@ -482,7 +482,9 @@ Page({
           nextPending = null;
           pendingMessage = pendingVerdict === 'success'
             ? '服务端已确认原请求成功，已按最新状态刷新。'
-            : '服务端状态已变化，已按最新状态刷新；未自动重发原请求。';
+            : (detail.withdrawn === true
+              ? '该出库单已撤回入库，不能继续办理；已按最新状态刷新；未自动重发原请求。'
+              : '服务端状态已变化，已按最新状态刷新；未自动重发原请求。');
         }
       }
       let closedStaleForm = {};
@@ -492,7 +494,9 @@ Page({
           this.data.formAction, detail, this.data.canWrite, false,
         )) {
         closedStaleForm = emptyFormPatch();
-        staleFormMessage = '服务端状态已变化，原操作表单已关闭，请按最新状态重新办理。';
+        staleFormMessage = detail.withdrawn === true
+          ? '该出库单已撤回入库，不能继续办理；原操作表单已关闭，请按最新状态查看。'
+          : '服务端状态已变化，原操作表单已关闭，请按最新状态重新办理。';
       }
       this.applyPatch({
         detail,
@@ -605,6 +609,7 @@ Page({
     if (!definition
       || !this.data.canUse
       || !this.data.canWrite
+      || this.data.detail?.withdrawn === true
       || this.data.actionButtonsDisabled
       || this.data.pendingRequest
       || this.data.formAction
@@ -663,6 +668,12 @@ Page({
       || this.data.detailLoading
       || !this.data.detail
       || !this.data.detailOrderId) return undefined;
+    if (this.data.detail.withdrawn === true) {
+      this.applyPatch({
+        formError: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+      });
+      return undefined;
+    }
     if (!isLogisticsActionAvailable(
       action,
       this.data.detail,
@@ -697,6 +708,20 @@ Page({
     if (this.data.submitting
       || !attempt
       || !ACTION_DEFINITIONS[attempt.action]) return undefined;
+    const currentDetail = this.data.detail;
+    if (currentDetail?.withdrawn === true
+      && cleanText(currentDetail.order_id) === cleanText(attempt.orderId)) {
+      this.applyPatch({
+        pendingRequest: null,
+        ...emptyFormPatch(),
+        submitError: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+        successMessage: '',
+      });
+      return Promise.all([
+        this.loadDetail(attempt.orderId, { preserve: true }),
+        this.loadOrders(),
+      ]);
+    }
     const seq = (this.submitSeq || 0) + 1;
     this.submitSeq = seq;
     const isCurrent = () => seq === this.submitSeq
@@ -788,6 +813,18 @@ Page({
         this.loadOrders(),
       ]);
     }
+    if (this.data.detail?.withdrawn === true
+      && cleanText(this.data.detail.order_id) === cleanText(pending.orderId)) {
+      this.applyPatch({
+        pendingRequest: null,
+        submitError: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+        successMessage: '',
+      });
+      return Promise.all([
+        this.loadDetail(pending.orderId, { preserve: true }),
+        this.loadOrders(),
+      ]);
+    }
     return this.dispatchLogisticsRequest(pending, true);
   },
 
@@ -798,6 +835,14 @@ Page({
       || this.data.detailLoading
       || !this.data.canUse) return undefined;
     const verdict = await this.loadDetail(pending.orderId, { preserve: true });
+    if (this.data.detail?.withdrawn === true && this.data.pendingRequest) {
+      this.applyPatch({
+        pendingRequest: null,
+        submitError: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+      });
+      await this.loadOrders();
+      return undefined;
+    }
     if (!ACTION_DEFINITIONS[pending.action] && this.data.pendingRequest) {
       this.applyPatch({
         pendingRequest: null,

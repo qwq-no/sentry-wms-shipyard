@@ -312,6 +312,7 @@ function deriveLogisticsActions(detail, canWrite, blocked = false) {
     canWrite
     && detail
     && detail.status === 'COMPLETED'
+    && detail.withdrawn !== true
     && !blocked,
   );
   const status = normalizeLogisticsStatus(detail?.logistics_status);
@@ -393,6 +394,7 @@ function describeLogisticsError(error, fallback = '操作失败，请刷新后�
     LATER_LOGISTICS_STAGE_EXISTS: '只能撤销当前最后一步，请先撤销后续物流环节；已刷新最新状态。',
     IDEMPOTENCY_KEY_REUSED: '该请求号已被用于不同内容，已刷新最新状态；请核对后重新操作。',
     SIGNED_IS_FINAL: '该出库单已签收封口，不能撤销签收；已刷新最新状态。',
+    ORDER_WITHDRAWN: '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
   };
   if (status === 409 && messages[reason]) return messages[reason];
   if (status === 403) return '当前账号没有该作业权限';
@@ -453,6 +455,7 @@ function reconcilePendingAction(pending, detail) {
       return 'success';
     }
   }
+  if (detail.withdrawn === true) return 'changed';
   if (normalizeLogisticsStatus(detail.logistics_status)
     !== normalizeLogisticsStatus(pending.beforeStatus)) {
     return 'changed';

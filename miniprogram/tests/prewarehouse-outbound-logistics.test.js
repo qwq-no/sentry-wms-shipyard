@@ -8,6 +8,7 @@ const {
   buildLogisticsActionPath,
   buildLogisticsActionPayload,
   decorateLogisticsDetail,
+  decorateLogisticsOrder,
   deriveLogisticsActions,
   describeLogisticsError,
   filterLogisticsOrders,
@@ -1199,6 +1200,261 @@ test('M211 a retired void-signoff pending request never replays and clears after
   assert.equal(page.data.detail.logistics_status, 'SIGNED');
 });
 
+test('M225 withdrawn is never writable in any status; false or missing keeps legacy rules and decoration carries it', () => {
+  for (const status of STATUSES) {
+    const flagKeys = Object.keys(expectedFlags(status));
+    for (const canWrite of [true, false]) {
+      for (const blocked of [true, false]) {
+        const flags = deriveLogisticsActions(
+          makeDetail(status, { withdrawn: true }), canWrite, blocked,
+        );
+        assert.equal(flags.canWriteActions, false, `${status}/${canWrite}/${blocked}`);
+        for (const key of flagKeys) {
+          assert.equal(flags[key], false, `${status}/${canWrite}/${blocked}/${key}`);
+        }
+        for (const action of Object.keys(ACTION_DEFINITIONS)) {
+          assert.equal(
+            isLogisticsActionAvailable(action, makeDetail(status, { withdrawn: true }), canWrite, blocked),
+            false,
+            `${status}/${canWrite}/${blocked}/${action}`,
+          );
+        }
+      }
+    }
+
+    const missing = makeDetail(status);
+    assert.equal(Object.prototype.hasOwnProperty.call(missing, 'withdrawn'), false);
+    assert.equal(decorateLogisticsOrder(missing).withdrawn, false, `${status} missing`);
+    assert.equal(decorateLogisticsDetail(missing).withdrawn, false, `${status} missing detail`);
+    assert.equal(decorateLogisticsOrder(makeDetail(status, { withdrawn: false })).withdrawn, false);
+    assert.equal(decorateLogisticsDetail(makeDetail(status, { withdrawn: false })).withdrawn, false);
+    const legacy = deriveLogisticsActions(makeDetail(status), true, false);
+    assert.equal(legacy.canWriteActions, true, status);
+    assert.deepEqual(
+      Object.fromEntries(flagKeys.map((key) => [key, legacy[key]])),
+      expectedFlags(status),
+      status,
+    );
+
+    const decorated = decorateLogisticsDetail(makeDetail(status, {
+      withdrawn: true,
+      withdrawn_at: '2026-12-28T01:00:00Z',
+      withdrawn_by: '主管',
+      withdraw_reason: '现场撤回入库',
+    }));
+    assert.equal(decorated.withdrawn, true, status);
+    assert.equal(decorated.withdrawn_at_text, '12-28 09:00');
+    assert.equal(decorated.withdrawn_by_text, '主管');
+    assert.equal(decorated.withdraw_reason_text, '现场撤回入库');
+  }
+});
+
+test('M225 ORDER_WITHDRAWN maps to a local message and leaves other 409 mappings intact', () => {
+  const withdrawn = httpError(409, '已撤回出库单不能继续办理', {
+    error: 'prewarehouse_outbound_conflict',
+    reason: 'ORDER_WITHDRAWN',
+  });
+  assert.equal(
+    describeLogisticsError(withdrawn),
+    '该出库单已撤回入库，不能继续办理；已刷新最新状态。',
+  );
+  assert.equal(describeLogisticsError(withdrawn).includes('已撤回出库单'), false);
+  assert.match(
+    describeLogisticsError(httpError(409, '服务端原文', { reason: 'order_withdrawn' })),
+    /已撤回入库/,
+  );
+  assert.equal(
+    describeLogisticsError(httpError(409, 'x', { reason: 'SIGNED_IS_FINAL' })),
+    '该出库单已签收封口，不能撤销签收；已刷新最新状态。',
+  );
+  assert.equal(
+    describeLogisticsError(httpError(409, 'x', { reason: 'LATER_LOGISTICS_STAGE_EXISTS' })),
+    '只能撤销当前最后一步，请先撤销后续物流环节；已刷新最新状态。',
+  );
+  assert.equal(describeLogisticsError(httpError(403, '服务端原文')), '当前账号没有该作业权限');
+});
+
+test('M225 withdrawn logistics detail stays read-only for every role and keeps history readable', async () => {
+  const roleSessions = [
+    ...['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND'].map((role) => ({
+      warehouseId: WAREHOUSE_ID,
+      user: {
+        role,
+        username: `withdrawn-${role}`,
+        allowed_pages: ['dashboard', 'shipyard-outbound'],
+      },
+    })),
+    SESSION_READ,
+  ];
+  for (const session of roleSessions) {
+    const raw = makeDetail('HANDED_OVER', {
+      withdrawn: true,
+      withdrawn_at: '2026-12-28T05:00:00Z',
+      withdrawn_by: '主管',
+      withdraw_reason: '现场撤回入库',
+    });
+    raw.signoff_history = [clone(logisticsRecord('SIGNED', 'signoff-old', {
+      counterparty: '旧收货方',
+      confirmed_at: '2026-12-28T03:00:00Z',
+      voided_by: '组长',
+      voided_at: '2026-12-28T03:30:00Z',
+      void_reason: '历史作废签收',
+    }))];
+    const backend = createStateBackend(raw);
+    const context = setupPage(backend.handler, { session });
+    await openOrder(context);
+    const { page } = context;
+    assert.equal(page.data.canUse, true, session.user.role);
+    assert.equal(page.data.canWrite, session.user.role !== 'VIEWER', session.user.role);
+    assert.equal(page.data.canWriteActions, false, session.user.role);
+    assert.equal(page.data.canVoidSignoff, false, session.user.role);
+    assert.deepEqual(
+      actionFlags(page.data),
+      Object.fromEntries(Object.keys(expectedFlags('HANDED_OVER')).map((key) => [key, false])),
+      session.user.role,
+    );
+    assert.equal(page.data.detail.withdrawn, true, session.user.role);
+    assert.equal(page.data.detail.withdraw_reason_text, '现场撤回入库');
+    assert.equal(page.data.detail.logistics_sections.length, 3, session.user.role);
+    assert.equal(page.data.detail.logistics_sections[2].history.length, 1, session.user.role);
+    assert.equal(page.data.detail.signoff_history[0].is_voided, true, session.user.role);
+    assert.equal(page.data.detail.signoff_history[0].void_reason_text, '历史作废签收', session.user.role);
+    assert.equal(page.data.formOpen, false, session.user.role);
+
+    for (const action of Object.keys(ACTION_DEFINITIONS)) {
+      page.openActionForm(eventOf({ action }));
+      assert.equal(page.data.formAction, '', `${session.user.role}/${action}`);
+    }
+    page.applyPatch({
+      formAction: 'signoff',
+      formTitle: '登记签收',
+      formSubmitLabel: '登记签收',
+      formNeedsCounterparty: true,
+      formCounterparty: '收货方',
+      formNotes: '旧页面登记签收',
+    });
+    await page.submitAction();
+    assert.equal(postCalls(context.calls).length, 0, session.user.role);
+    assert.equal(page.data.submitting, false, session.user.role);
+    if (session.user.role === 'VIEWER') {
+      assert.equal(page.data.formError, '', session.user.role);
+    } else {
+      assert.match(page.data.formError, /已撤回入库/, session.user.role);
+    }
+  }
+  const template = fs.readFileSync(path.join(
+    __dirname, '..', 'pages', 'prewarehouse-outbound-logistics', 'index.wxml',
+  ), 'utf8');
+  for (const marker of [
+    '已撤回入库',
+    'wx:if="{{detail.withdrawn}}"',
+    'wx:if="{{item.withdrawn}}"',
+    'wx:if="{{canWriteActions && !detail.withdrawn}}"',
+    'wx:if="{{formOpen && !detail.withdrawn}}"',
+  ]) {
+    assert.ok(template.includes(marker), marker);
+  }
+});
+
+test('M225 withdrawn detail blocks legacy pending retry, result refresh and direct dispatch with zero writes', async () => {
+  const backend = createStateBackend(makeDetail('HANDED_OVER', {
+    withdrawn: true,
+    withdrawn_at: '2026-12-28T05:00:00Z',
+    withdrawn_by: '主管',
+    withdraw_reason: '现场撤回入库',
+  }));
+  const context = setupPage(backend.handler);
+  const { page } = context;
+  await openOrder(context);
+  const legacy = {
+    action: 'signoff',
+    kind: 'create',
+    title: '登记签收',
+    orderId: ORDER_ID,
+    warehouseId: String(WAREHOUSE_ID),
+    beforeStatus: 'HANDED_OVER',
+    beforeRecordId: '',
+    payload: { client_request_id: 'legacy-m225', counterparty: '收货方' },
+    path: `${ORDERS_PATH}/${ORDER_ID}/signoff`,
+  };
+
+  page.applyPatch({ pendingRequest: clone(legacy), submitError: '', successMessage: '' });
+  await page.onRetryPending();
+  assert.equal(postCalls(context.calls).length, 0);
+  assert.equal(page.data.pendingRequest, null);
+  assert.equal(page.data.navigationDisabled, false);
+  assert.match(page.data.submitError, /已撤回入库/);
+  assert.equal(page.data.detail.withdrawn, true);
+
+  page.applyPatch({ pendingRequest: clone(legacy), submitError: '', successMessage: '' });
+  await page.onRefreshPendingResult();
+  assert.equal(postCalls(context.calls).length, 0);
+  assert.equal(page.data.pendingRequest, null);
+  assert.match(`${page.data.successMessage}${page.data.submitError}`, /已撤回入库/);
+  assert.equal(page.data.detail.withdrawn, true);
+
+  page.applyPatch({ pendingRequest: clone(legacy), submitError: '', successMessage: '' });
+  await page.dispatchLogisticsRequest(clone(legacy), false);
+  assert.equal(postCalls(context.calls).length, 0);
+  assert.equal(page.data.pendingRequest, null);
+  assert.match(page.data.submitError, /已撤回入库/);
+  assert.equal(page.data.detail.withdrawn, true);
+});
+
+test('M225 409 ORDER_WITHDRAWN shows the local message, refreshes detail and list read-only and never resends', async () => {
+  const backend = createStateBackend(makeDetail('NOT_LOADED'));
+  let intercepted = false;
+  backend.state.beforePost = async ({ action, state }) => {
+    if (action === 'loading' && !intercepted) {
+      intercepted = true;
+      state.detail = makeDetail('NOT_LOADED', {
+        withdrawn: true,
+        withdrawn_at: '2026-12-28T05:00:00Z',
+        withdrawn_by: '主管',
+        withdraw_reason: '并发撤回入库',
+      });
+      throw httpError(409, '已撤回出库单不能继续办理', {
+        error: 'prewarehouse_outbound_conflict',
+        reason: 'ORDER_WITHDRAWN',
+      });
+    }
+  };
+  const context = setupPage(backend.handler);
+  const { page } = context;
+  await openOrder(context);
+  const beforeLists = listCalls(context.calls).length;
+  const beforeDetails = detailCalls(context.calls).length;
+  await submitThroughPage(page, 'loading', { notes: '旧页面装车' });
+  assert.equal(postCalls(context.calls).length, 1);
+  assert.equal(page.data.pendingRequest, null);
+  assert.equal(page.data.submitting, false);
+  assert.equal(page.data.formAction, '');
+  assert.equal(page.data.submitError, '该出库单已撤回入库，不能继续办理；已刷新最新状态。');
+  assert.equal(page.data.submitError.includes('已撤回出库单'), false);
+  assert.equal(page.data.detail.withdrawn, true);
+  assert.equal(page.data.canWriteActions, false);
+  assert.deepEqual(
+    actionFlags(page.data),
+    Object.fromEntries(Object.keys(expectedFlags('NOT_LOADED')).map((key) => [key, false])),
+  );
+  assert.equal(listCalls(context.calls).length, beforeLists + 1);
+  assert.equal(detailCalls(context.calls).length, beforeDetails + 1);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(postCalls(context.calls).length, 1, 'ORDER_WITHDRAWN is never auto resent');
+
+  page.openActionForm(eventOf({ action: 'loading' }));
+  assert.equal(page.data.formAction, '');
+  page.applyPatch({
+    formAction: 'loading',
+    formTitle: '确认装车',
+    formSubmitLabel: '确认装车',
+    formNotes: '旧页面装车',
+  });
+  await page.submitAction();
+  assert.equal(postCalls(context.calls).length, 1);
+  assert.match(page.data.formError, /已撤回入库/);
+});
+
 test('M187 ambiguous network keeps exact key/payload; zero auto resend; manual replay is same request and 200 is success', async () => {
   const backend = createStateBackend(makeDetail('NOT_LOADED'));
   let failed = false;
@@ -1688,7 +1944,10 @@ test('M187 page structure: no polling, registered page, all action gates and man
   ]) {
     assert.ok(pageSource.includes(marker), marker);
   }
-  assert.ok(template.includes('wx:if="{{canWriteActions}}"'));
+  assert.ok(template.includes('wx:if="{{canWriteActions && !detail.withdrawn}}"'));
+  assert.ok(template.includes('wx:if="{{formOpen && !detail.withdrawn}}"'));
+  assert.ok(template.includes('wx:if="{{detail.withdrawn}}"'));
+  assert.ok(template.includes('已撤回入库'));
   assert.ok(template.includes('当前账号只读查看，不能办理'));
   assert.ok(template.includes('重试原请求'));
   assert.ok(template.includes('刷新结果'));

@@ -108,6 +108,18 @@
   white-space: nowrap;
 }
 
+.withdrawn-chip {
+  color: #8a2525;
+  background: #fde9e9;
+}
+
+.withdrawn-notice {
+  margin: 16rpx 0 0;
+  color: #8a2525;
+  background: #fde9e9;
+  line-height: 1.65;
+}
+
 .status-pending {
   color: #6c4d0d;
   background: #fff1cc;

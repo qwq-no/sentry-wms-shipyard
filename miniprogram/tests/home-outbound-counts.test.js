@@ -277,6 +277,44 @@ test('M193 PENDING, PARTIAL, SIGNED and unknown statuses never enter the four pe
   assert.equal(context.page.data.outboundCountEmpty, false);
 });
 
+test('M225 withdrawn orders never enter the four pending counts; false or missing keeps legacy counts', async () => {
+  const orders = [
+    rawOrder('withdrawn-not-loaded', 'NOT_LOADED', { withdrawn: true }),
+    rawOrder('withdrawn-loaded', 'LOADED', { withdrawn: true }),
+    rawOrder('withdrawn-shipped', 'SHIPPED', { withdrawn: true }),
+    rawOrder('withdrawn-handed-over', 'HANDED_OVER', { withdrawn: true }),
+    rawOrder('withdrawn-signed', 'SIGNED', { withdrawn: true }),
+    rawOrder('normal-not-loaded', 'NOT_LOADED'),
+    rawOrder('false-loaded', 'LOADED', { withdrawn: false }),
+    rawOrder('normal-shipped', 'SHIPPED'),
+    rawOrder('false-handed-over', 'HANDED_OVER', { withdrawn: false }),
+  ];
+  const context = setupHome({
+    warehouseId: 11,
+    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
+  }, (options, url) => listPage(orders, url));
+  await context.initial;
+
+  assert.equal(context.page.data.outboundCountReady, true);
+  assert.deepEqual(cardCounts(context.page), [1, 1, 1, 1]);
+  assert.equal(context.page.data.outboundCountTotal, 4);
+  assert.equal(context.page.data.outboundCountEmpty, false);
+  assert.equal(context.page.data.outboundCountCards.every((item) => item.key !== 'SIGNED'), true);
+
+  const allWithdrawn = setupHome({
+    warehouseId: 11,
+    user: { role: 'VIEWER', allowed_pages: ALLOWED_PAGES },
+  }, (options, url) => listPage([
+    rawOrder('withdrawn-only-1', 'NOT_LOADED', { withdrawn: true }),
+    rawOrder('withdrawn-only-2', 'HANDED_OVER', { withdrawn: true }),
+  ], url));
+  await allWithdrawn.initial;
+  assert.equal(allWithdrawn.page.data.outboundCountReady, true);
+  assert.deepEqual(cardCounts(allWithdrawn.page), [0, 0, 0, 0]);
+  assert.equal(allWithdrawn.page.data.outboundCountTotal, 0);
+  assert.equal(allWithdrawn.page.data.outboundCountEmpty, true);
+});
+
 test('M193 an empty COMPLETED result is a successful zero state, not an error or stale value', async () => {
   const context = setupHome({
     warehouseId: 11,
