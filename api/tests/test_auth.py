@@ -7,6 +7,7 @@ os.environ.setdefault("JWT_SECRET", "NEVER_USE_THIS_IN_PRODUCTION_32!")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import jwt
+import pytest
 from datetime import datetime, timezone, timedelta
 
 from db_test_context import get_raw_connection
@@ -514,3 +515,228 @@ class TestTokenInvalidation:
 
         resp = client.get("/api/auth/me", headers=new_headers)
         assert resp.status_code == 200
+
+
+class TestMeWarehouseIds:
+    """B233: /auth/me exposes the caller's own warehouse scope."""
+
+    _PASSWORD_HASH = "$2b$12$zDGRKFLmc6v/A4mVhxOzb.7uoW1ulnXn0AisK5uJ5iWk33vC2EpSK"
+    _ME_KEYS = {
+        "user_id",
+        "username",
+        "full_name",
+        "role",
+        "warehouse_id",
+        "warehouse_ids",
+        "allowed_functions",
+        "allowed_pages",
+        "allowed_overrides",
+        "require_packing",
+        "must_change_password",
+    }
+
+    def _create_user(
+        self,
+        username,
+        *,
+        role,
+        warehouse_id,
+        warehouse_ids,
+        allowed_functions=(),
+    ):
+        conn = get_raw_connection()
+        cur = conn.cursor()
+        cur.execute(
+            """INSERT INTO users (username, password_hash, full_name, role,
+                   warehouse_id, warehouse_ids, allowed_functions, external_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, gen_random_uuid())
+               RETURNING user_id""",
+            (
+                username,
+                self._PASSWORD_HASH,
+                f"Me Test {username}",
+                role,
+                warehouse_id,
+                None if warehouse_ids is None else list(warehouse_ids),
+                list(allowed_functions),
+            ),
+        )
+        user_id = cur.fetchone()[0]
+        cur.close()
+        return user_id
+
+    def _login(self, client, username):
+        _reset_lockout()
+        resp = client.post(
+            "/api/auth/login",
+            json={"username": username, "password": "admin"},
+        )
+        assert resp.status_code == 200
+        return resp.get_json()
+
+    def _db_warehouse_ids(self, user_id):
+        conn = get_raw_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT warehouse_ids FROM users WHERE user_id = %s", (user_id,)
+        )
+        value = cur.fetchone()[0]
+        cur.close()
+        return value
+
+    @pytest.mark.parametrize(
+        "role,warehouse_id,warehouse_ids,allowed_functions",
+        [
+            ("SHIPYARD_MANAGER", 1, [1, 3], ["receive", "shipyard_receive"]),
+            ("RECEIVER", 2, [2, 3], ["receive", "shipyard_receive"]),
+            ("OUTBOUND", 1, [1, 3], ["ship", "shipyard_outbound"]),
+            ("VIEWER", 2, [2, 3], []),
+            ("ADMIN", 1, [1, 2, 3], []),
+        ],
+    )
+    def test_me_returns_warehouse_ids_matching_db_for_each_role(
+        self, client, role, warehouse_id, warehouse_ids, allowed_functions
+    ):
+        username = f"me_wids_{role.lower()}"
+        user_id = self._create_user(
+            username,
+            role=role,
+            warehouse_id=warehouse_id,
+            warehouse_ids=warehouse_ids,
+            allowed_functions=allowed_functions,
+        )
+        assert self._db_warehouse_ids(user_id) == warehouse_ids
+
+        login = self._login(client, username)
+        assert login["user"]["warehouse_ids"] == warehouse_ids
+
+        resp = client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {login['token']}"},
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["warehouse_ids"] == warehouse_ids
+        assert isinstance(data["warehouse_ids"], list)
+        # Existing response fields are all preserved; only warehouse_ids is new.
+        assert set(data.keys()) == self._ME_KEYS
+        assert data["user_id"] == user_id
+        assert data["username"] == username
+        assert data["full_name"] == f"Me Test {username}"
+        assert data["role"] == role
+        assert data["warehouse_id"] == warehouse_id
+        assert data["must_change_password"] is False
+        assert isinstance(data["require_packing"], bool)
+        if role == "ADMIN":
+            from constants import (
+                ALL_MOBILE_FUNCTIONS,
+                ALL_OVERRIDE_KEYS,
+                ALL_PAGE_KEYS,
+            )
+
+            assert set(data["allowed_functions"]) == set(ALL_MOBILE_FUNCTIONS)
+            assert set(data["allowed_pages"]) == set(ALL_PAGE_KEYS)
+            assert set(data["allowed_overrides"]) == set(ALL_OVERRIDE_KEYS)
+        else:
+            assert set(data["allowed_functions"]) == set(allowed_functions)
+            assert data["allowed_pages"] == []
+            assert data["allowed_overrides"] == []
+
+    def test_me_non_admin_page_and_override_grants_unchanged(self, client):
+        username = "me_wids_manager_pages"
+        user_id = self._create_user(
+            username,
+            role="SHIPYARD_MANAGER",
+            warehouse_id=2,
+            warehouse_ids=[2, 3],
+        )
+        conn = get_raw_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO user_page_permissions (user_id, page_key) "
+            "VALUES (%s, %s), (%s, %s)",
+            (user_id, "inbound", user_id, "so-full-edit"),
+        )
+        cur.close()
+
+        login = self._login(client, username)
+        resp = client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {login['token']}"},
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["warehouse_ids"] == [2, 3]
+        assert data["warehouse_id"] == 2
+        assert data["allowed_pages"] == ["inbound"]
+        assert data["allowed_overrides"] == ["so-full-edit"]
+        assert data["allowed_functions"] == []
+
+    def test_me_null_warehouse_ids_returns_empty_list(self, client):
+        username = "me_wids_null"
+        user_id = self._create_user(
+            username,
+            role="VIEWER",
+            warehouse_id=None,
+            warehouse_ids=None,
+        )
+        assert self._db_warehouse_ids(user_id) is None
+
+        login = self._login(client, username)
+        assert login["user"]["warehouse_ids"] == []
+        headers = {"Authorization": f"Bearer {login['token']}"}
+
+        resp = client.get("/api/auth/me", headers=headers)
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["warehouse_ids"] == []
+        assert data["warehouse_id"] is None
+
+        refreshed = client.post("/api/auth/refresh", headers=headers)
+        assert refreshed.status_code == 200
+        payload = jwt.decode(
+            refreshed.get_json()["token"],
+            os.environ["JWT_SECRET"],
+            algorithms=["HS256"],
+        )
+        assert payload["warehouse_ids"] == []
+
+    def test_login_and_refresh_tokens_carry_same_warehouse_ids(self, client):
+        username = "me_wids_refresh"
+        self._create_user(
+            username,
+            role="SHIPYARD_MANAGER",
+            warehouse_id=1,
+            warehouse_ids=[1, 3],
+        )
+        login = self._login(client, username)
+        old_payload = jwt.decode(
+            login["token"],
+            os.environ["JWT_SECRET"],
+            algorithms=["HS256"],
+        )
+        assert old_payload["warehouse_ids"] == [1, 3]
+
+        resp = client.post(
+            "/api/auth/refresh",
+            headers={"Authorization": f"Bearer {login['token']}"},
+        )
+        assert resp.status_code == 200
+        new_token = resp.get_json()["token"]
+        new_payload = jwt.decode(
+            new_token,
+            os.environ["JWT_SECRET"],
+            algorithms=["HS256"],
+        )
+        assert new_payload["warehouse_ids"] == [1, 3]
+
+        me = client.get(
+            "/api/auth/me",
+            headers={"Authorization": f"Bearer {new_token}"},
+        )
+        assert me.status_code == 200
+        assert me.get_json()["warehouse_ids"] == [1, 3]
+
+    def test_me_requires_auth(self, client):
+        resp = client.get("/api/auth/me")
+        assert resp.status_code == 401
