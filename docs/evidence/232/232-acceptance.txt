@@ -1,0 +1,15 @@
+F232 管理端返工第二批：出库文件导入为主/其余表格瘦身/全站数量格式与列筛选 — 计划验收（2026-12-29）
+结论：代码/测试/构建/部署与主要页面实测通过；**存在 1 个预存阻塞缺陷（非 F232 引入）：入库异常页非 ADMIN 刷新后误判无权，已派 B233 最小后端修复**；另有筛选后端能力缺口清单记录（F232 未假装实现）。
+
+计划独立复跑/核对：
+- 全量 `npm test -- --run --testTimeout=15000`：**67 files / 729 passed**（报告 51.14s 默认下也通过一次；已有偶发超时用15s避免；未改测试放宽断言）。
+- 改动 16 个 JS/JSX 定向 ESLint：exit 0；构建：index-BNprXeJf.js 1102738 B sha256 1DCA7ADC06C28C11A07A38258E162A075DF498AF63164B4D8300A7793E97CC5F、index-BcA9YK4s.css 92477 B sha256 C511E116D87299CF2EA425AE5A6E3108CC32D79526002605CFF87144001E2E87；与报告一致；已 docker cp 部署 8090（首页200，JS 200/1102738B）。
+- 提交 5736776 仅 admin/src 19 文件（+证据 1a08e0b）：出库、异常、到货、入库/出库导入记录、OCR、清点、报表、厂家、App.css、i18n、测试；无 api/miniprogram/迁移/契约改动。
+- 计划真实无头浏览器（1440×900，登录 demo_shipyard_manager，8090 F232+已 seed DEMO-QD）：顶部固定仓仍有「/ 启东前置仓」（innerText 片段）；逐页实测 docOverflow=false 且无 overflow-x auto/scroll 元素：
+  - 首页 tables 3/17 行、有 H1405/H1615/H2615 数据文本；日需表 13 行；在库 15 行；到货页 15/3 行；出库列表 8 行；清点 3 行；厂家档案 3 个启用（默认只启用）——均无横滚/有数据。
+  - 出库页：主按钮 `prewarehouse-outbound-imports-toggle` class `btn btn-primary`、文字「导入出库需求 Excel」；`prewarehouse-outbound-create-button` 仍在但 class `btn btn-sm`（已从页头主按钮降为异常补录次级），后端创建 API 保留未删。代码/报告确认 xlsx 上传→预览→确认生成出库单既有链路保留。
+  - 入库异常页：出现「当前账号无权查看该仓库的入库异常」，tables=0（预期 3 条 OPEN）；但直接 API `/inbound-exceptions?warehouse_id=3&status=OPEN` 用同账号返回 200 且有 3 条。原因：页面 `hasWarehouseAccess` 读取 `user.warehouse_ids`，而 `/auth/me` 未返回该字段（登录后刷新/直达即 undefined）→非 ADMIN 误判无权；ADMIN 因放行不受影响。**这是预存缺陷（F231 报告也提过 /auth/me 无 warehouse_ids），不阻断 F232 本身测试/构建/主要页面，但阻断该页真实可用**。已写 B233：/auth/me 返回 warehouse_ids+测试；计划验收后重启 API 并用同一浏览器场景复验该页 3 条异常/无横滚/无“无权”。
+- 报告偏差：其余列表（出库除 status/origin、出库导入文件名/来源单号、入库导入文件/工作表/来源单、OCR草稿来源单、厂家状态等）缺少后端精确多值筛选参数；F232 已加的列筛选只作用于当前页已加载数据，分页/全量不保证命中；已列清单交计划，不冒充全量筛选。B230/F232 均记录 outbound-imports 固定 PICKUP、不支持 daily_need_ids，日需送货文件导入+关联日需需另排后端改造。
+- 数量格式：报告/测试确认本批页面列表/详情/弹窗/CSV 去尾零（不四舍五入）；计划未逐项读全部页面 DOM，但测试与构建通过、首页/日需/在库/出库等有数据页面无横滚。
+
+边界：F232 未跑真机/E2E，计划仅做无头浏览器只读走查（未跑写库操作）；B233 未修前入库异常页仍显示无权；F232 缺少的后端筛选参数/日需送货文件导入另排。
