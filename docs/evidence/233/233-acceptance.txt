@@ -1,0 +1,12 @@
+B233 `/auth/me` 返回用户仓库范围，修复入库异常页非 ADMIN 误判无权 — 计划验收（2026-12-29）
+结论：通过（代码 b0d7715，契约/证据 e7c9488；本地 wang，未推送）。已重启 API 并真实浏览器复验入库异常页正常。
+
+计划独立复跑/核对：
+- `pytest tests/test_auth.py::TestMeWarehouseIds -q`：9 passed in 7.86s（sentry_test）。
+- 提交 b0d7715 仅 api/routes/auth.py（+5/-2）与 api/tests/test_auth.py（+226）；无迁移/无业务逻辑/无前端改动。契约 docs/api-reference.md 已同步 warehouse_ids（e7c9488）。
+- 核对 diff：me() SELECT 增加 warehouse_ids；响应 `"warehouse_ids": list(row.warehouse_ids) if row.warehouse_ids else []`；其余字段/权限规则未变；login/refresh 原已带 warehouse_ids，测试锁定一致（开发报告认证相关 293 passed、船厂套件 583 passed，计划未重跑全套）。
+- 计划重启 API（sentry-api），`/api/health` 200；`demo_shipyard_manager` 登录后 `/auth/me` 返回 warehouse_ids=[1,3]、role=SHIPYARD_MANAGER、warehouse_id=1；匿名 `/auth/me` 401。
+- 计划真实无头浏览器（1440×900，host Playwright chromium，8090 F232 构建 + 真实 API，demo_shipyard_manager 登录后直达并刷新 `/shipyard-prewarehouse/inbound-exceptions`）：页面不再出现“无权查看”，实际加载 **3 条待处理异常**（SH-20261224-03 该到未到 E19FE261504/H2615 格栅板 4/0/-4；SH-20261223-02 超收 124FE110123/H1615 5/6/1；SH-20261222-01 少收 D20FP140143/H1405 8/6/-2），表格 scrollWidth=clientWidth=1156，docOverflow=false，overflow 容器 0。
+- 控制台剩余 403 仅来自 `/api/admin/system-info`、`/api/admin/warehouses`（非 ADMIN 外壳回退调用，预存，与入库异常页无关）；入库异常页数据正常。
+
+边界：仅补认证响应字段；未改前端权限逻辑/用户仓权限/仓库数据；F232 验收中该阻塞已关闭。其他筛选后端缺口/日需送货文件导入仍按 STATUS 待定。
