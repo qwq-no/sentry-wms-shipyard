@@ -78,7 +78,7 @@ test('F141 前置仓到货只显示应收与实收，交货明细导入与托盘
     await expect(
       page.getByRole('heading', { name: '前置仓到货', exact: true }),
     ).toBeVisible();
-    await expect(page.locator('.data-table thead th')).toHaveText([
+    await expect(page.locator('.data-table').first().locator('thead th')).toHaveText([
       '工程号（船号）',
       '托盘号',
       '实际库位',
@@ -129,9 +129,9 @@ test('F141 前置仓到货只显示应收与实收，交货明细导入与托盘
     await expect(row).not.toContainText('库存');
     await expect(row).not.toContainText('累计出库');
     await expect(row).not.toContainText('EXCEL-ORIGIN');
-    await expect(page.locator('.data-table')).not.toContainText('差异');
-    await expect(page.locator('.data-table')).not.toContainText('库存');
-    await expect(page.locator('.data-table')).not.toContainText('累计出库');
+    await expect(page.locator('.data-table').first()).not.toContainText('差异');
+    await expect(page.locator('.data-table').first()).not.toContainText('库存');
+    await expect(page.locator('.data-table').first()).not.toContainText('累计出库');
 
     const groupsResponse = await api.rawGet(
       '/shipyard/prewarehouse/pallet-groups?warehouse_id=1&limit=200&offset=0',
