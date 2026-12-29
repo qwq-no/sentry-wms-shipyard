@@ -1,0 +1,13 @@
+223 前置仓全链路 E2E（网页 Playwright + 小程序 automator，同一会话）— 计划验收（2026-12-29）
+结论：测试执行与证据核对通过；**发现 1 个高优先级产品缺陷 D1（小程序已撤回单仍显示写入口），产品验收阻塞于 D1，待小程序修复后复验**。代码 3c13bd1 + 证据 f3a77d5。
+
+计划核对：
+- 报告 `223-F-admin-playwright-full-chain-e2e.md`、`223-summary.txt` 已读；提交 3c13bd1 仅改测试/编排（admin/e2e 5 文件、miniprogram/e2e 1 文件、tools/e2e_full_chain/run.ps1 1 文件），无 api/**、admin/src/**、miniprogram/pages|utils/**、迁移、契约、任务书/STATUS 改动。
+- 录屏：`docs/evidence/223/videos/` 4 个 webm 实际存在（423514 / 719390 / 370027 / 384103 B），报告含 SHA-256；web 4/4 passed 且 video:'on'。
+- 小程序 automator：真实启动 9420（cli auto 后监听）并连接模拟器；主链 M 13 PASSED，1 DEFECT；同批 DB 核对 26 PASS/0 FAIL（报告）。
+- 演示批次保留在 DEMO-QD（未还原）：计划只读 SQL 核对三张单均存在且状态 COMPLETED：A=7890f773…（FC-A-UI-, PICKUP，网页签收）、B=fabf8bc2…（FC-B-, DAILY_DELIVERY，网页撤回）、M=598239fb…（FC-M-, PICKUP，小程序签收）；withdrawals=1、manufacturers=1、imports=3；备份 dump 在 `.run/e2e-full-chain/`，未入库。原 DEMO-QD 其他数据未清空（开发报告/行数）。
+- 核心链路：网页 F223-01 导入/实收/在库→F223-02 签收+封口→F223-03 日需/出库/签收前整单撤回→F223-04 移库/导出/报表/厂家/角色；小程序 装车→发运→交接→撤销交接→重新交接→签收；同一批数据贯穿，库存守恒（A 实收5/已出5/剩余0；B 实收3/净已出0/撤回3/剩余3），报告/DB 核对一致。
+- **D1（high，需修复）**：小程序 `prewarehouse-outbound-logistics` 对已撤回单 B（服务端 withdrawn=true，日需已释放）仍显示「确认装车」按钮、`canConfirmLoading=true`；`deriveLogisticsActions` 只看 COMPLETED/物流状态，未把 `detail.withdrawn` 纳入只读判断；页面无已撤回标识。服务端会 409 ORDER_WITHDRAWN 不会真改库存，但入口误导，违背“撤回后小程序刷新只读、无继续写入口”。证据截图 `docs/evidence/223/screenshots/223-mini-DEFECT-withdrawn-has-write-entry.png`、报告缺陷节、`223-mini-results.json`。计划查看当前代码 `miniprogram/utils/prewarehouse-outbound-logistics.js` L320 附近确实没有 withdrawn 判定，复现成立。
+- 既有 Playwright 前置仓回归 3/3（counting/inventory/locations）已按当前契约更新；独立备份/还原后演示批次行数不变（报告）；边界：host Playwright（无容器镜像）、小程序模拟器非真机、导入 fixture 为 buildInboundXlsx 生成、清点/确认出库用公开 API 前置（页面有 UI 的部分真实操作）。
+
+处置：F223 的测试交付/证据通过，但产品验收带 D1 阻塞；下一步发小程序修复任务（M225）让已撤回单在详情/列表只读、无任何写入口并补测/对演示 B 单复验；修复后 D1 关闭，223 产品验收才算全部完成。未在计划侧重跑 E2E（已有真实运行证据）；未还原演示批次（按负责人演示用途保留）。
