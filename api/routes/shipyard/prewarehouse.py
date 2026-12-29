@@ -60,6 +60,7 @@ from services.shipyard.prewarehouse_drawing_label_photo_service import (
 )
 from services.shipyard.prewarehouse_in_stock_service import (
     export_prewarehouse_in_stock_csv,
+    get_prewarehouse_in_stock_filter_options,
     get_prewarehouse_in_stock_object as read_prewarehouse_in_stock_object,
     get_prewarehouse_in_stock_object_warehouse_id,
     list_prewarehouse_in_stock_locations,
@@ -504,6 +505,25 @@ def get_prewarehouse_in_stock_objects():
             delivery_note_nos=delivery_notes,
             import_ids=import_ids,
             **column_filters,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/in-stock-objects/filter-options")
+@require_auth
+@require_admin_or_page_permission("inbound")
+@with_db
+def get_prewarehouse_in_stock_filter_options_route():
+    try:
+        warehouse_id = int(request.args.get("warehouse_id", ""))
+    except (TypeError, ValueError):
+        return jsonify({"error": "warehouse_id must be an integer"}), 400
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        get_prewarehouse_in_stock_filter_options(
+            g.db, warehouse_id=warehouse_id
         )
     )
 

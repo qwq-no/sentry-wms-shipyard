@@ -238,9 +238,12 @@ def test_column_filters_are_case_insensitive_or_and_cross_field_and_ignore_empty
     assert instock._objects(client, auth_headers, q="D-ONE", limit=200)[
         "total"
     ] > 0
-    by_item = instock._objects(client, auth_headers, item_name="人工")
+    by_item = instock._objects(client, auth_headers, item_name="人工物")
     assert by_item["total"] == 1
     assert by_item["objects"][0]["object_type"] == "MANUAL"
+    assert instock._objects(client, auth_headers, item_name="人工")[
+        "total"
+    ] == 0
     assert instock._objects(client, auth_headers, item_name="alpha")[
         "total"
     ] == 0
@@ -265,7 +268,10 @@ def test_column_filters_are_case_insensitive_or_and_cross_field_and_ignore_empty
     } == {"DRAWING", "MANUAL"}
     assert instock._objects(client, auth_headers, material_spec="规格")[
         "total"
-    ] == 5
+    ] == 0
+    assert instock._objects(client, auth_headers, material_spec="规格甲")[
+        "total"
+    ] == 3
 
     # Different parameters are AND; the same parameter's values are OR.
     cross = instock._objects(

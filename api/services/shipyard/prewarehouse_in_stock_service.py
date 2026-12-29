@@ -874,17 +874,13 @@ def _object_matches(
     ) -> bool:
         if not values:
             return True
-        needles = [value.casefold() for value in values]
+        needles = {value.strip().casefold() for value in values}
         candidates = [
-            candidate.casefold()
+            candidate.strip().casefold()
             for candidate in haystack
-            if candidate
+            if isinstance(candidate, str) and candidate.strip()
         ]
-        return any(
-            needle in candidate
-            for needle in needles
-            for candidate in candidates
-        )
+        return any(needle == candidate for needle in needles for candidate in candidates)
 
     if not text_matches(ship_nos, [obj["ship_no"]]):
         return False
@@ -935,6 +931,60 @@ def _public_object(obj: dict[str, Any]) -> dict[str, Any]:
     payload = {key: value for key, value in obj.items() if not key.startswith("_")}
     payload["storage_moves"] = obj["_storage_moves"]
     return payload
+
+
+def get_prewarehouse_in_stock_filter_options(
+    db, *, warehouse_id: int
+) -> dict[str, Any]:
+    """Return read-only column option values from the current warehouse model."""
+
+    objects = _load_objects(db, warehouse_id=warehouse_id)
+    buckets: dict[str, set[str]] = {
+        "ship_no": set(),
+        "pallet_no": set(),
+        "drawing_no": set(),
+        "item_name": set(),
+        "material_spec": set(),
+        "delivery_note_no": set(),
+        "import_id": set(),
+        "actual_storage_location": set(),
+    }
+
+    def add(bucket: str, value: Any) -> None:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned:
+                buckets[bucket].add(cleaned)
+
+    for obj in objects:
+        add("ship_no", obj.get("ship_no"))
+        add("pallet_no", obj.get("pallet_no"))
+        add("drawing_no", obj.get("drawing_no"))
+        add("item_name", obj.get("item_name"))
+        for spec in obj.get("specifications", []):
+            add("material_spec", spec.get("material_spec"))
+        for value in obj.get("delivery_note_nos", []):
+            add("delivery_note_no", value)
+        for value in obj.get("import_ids", []):
+            add("import_id", value)
+        for value in obj.get("actual_storage_locations", []):
+            add("actual_storage_location", value)
+
+    return {
+        "warehouse_id": int(warehouse_id),
+        "ship_no": sorted(buckets["ship_no"]),
+        "pallet_no": sorted(buckets["pallet_no"]),
+        "drawing_no": sorted(buckets["drawing_no"]),
+        "item_name": sorted(buckets["item_name"]),
+        "material_spec": sorted(buckets["material_spec"]),
+        "object_type": sorted(_FILTER_OBJECT_TYPES),
+        "stock_status": sorted(_FILTER_STOCK_STATUSES),
+        "delivery_note_no": sorted(buckets["delivery_note_no"]),
+        "import_id": sorted(buckets["import_id"]),
+        "actual_storage_location": sorted(
+            buckets["actual_storage_location"]
+        ),
+    }
 
 
 def list_prewarehouse_in_stock_objects(

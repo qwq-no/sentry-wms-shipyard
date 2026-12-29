@@ -140,6 +140,23 @@ def _query_text(name: str, *, max_length: int = 255) -> str | None:
     return cleaned
 
 
+def _query_text_list(name: str, *, max_length: int = 255) -> tuple[str, ...]:
+    values: list[str] = []
+    seen: set[str] = set()
+    for raw in request.args.getlist(name):
+        cleaned = raw.strip()
+        if not cleaned:
+            continue
+        if "\x00" in cleaned:
+            _invalid(name, f"{name} 不能包含 NUL 字符")
+        if len(cleaned) > max_length:
+            _invalid(name, f"{name} 最多 {max_length} 个字符")
+        if cleaned not in seen:
+            seen.add(cleaned)
+            values.append(cleaned)
+    return tuple(values)
+
+
 def _query_limit_offset() -> tuple[int, int]:
     try:
         limit = int(request.args.get("limit", "50"))
@@ -267,17 +284,17 @@ def patch_prewarehouse_delivery_master(master_id):
 @with_db
 def get_prewarehouse_daily_needs():
     warehouse_id = _query_positive_int("warehouse_id", required=True)
-    application_status = _query_text("application_status", max_length=20)
-    if (
-        application_status is not None
-        and application_status not in service.DAILY_NEED_APPLICATION_STATUSES
-    ):
-        _invalid(
-            "application_status",
-            "application_status 必须是 DRAFT、PENDING、APPROVED 或 REJECTED",
-        )
-    ship_no = _query_text("ship_no", max_length=255)
-    pallet_no = _query_text("pallet_no", max_length=255)
+    application_statuses = _query_text_list(
+        "application_status", max_length=20
+    )
+    for status in application_statuses:
+        if status not in service.DAILY_NEED_APPLICATION_STATUSES:
+            _invalid(
+                "application_status",
+                "application_status 必须是 DRAFT、PENDING、APPROVED 或 REJECTED",
+            )
+    ship_nos = _query_text_list("ship_no", max_length=255)
+    pallet_nos = _query_text_list("pallet_no", max_length=255)
     q = _query_text("q", max_length=200)
     limit, offset = _query_limit_offset()
     ok, denied = check_warehouse_access(warehouse_id)
@@ -287,12 +304,28 @@ def get_prewarehouse_daily_needs():
         service.list_daily_needs(
             g.db,
             warehouse_id=warehouse_id,
-            application_status=application_status,
-            ship_no=ship_no,
-            pallet_no=pallet_no,
+            application_status=application_statuses,
+            ship_no=ship_nos,
+            pallet_no=pallet_nos,
             q=q,
             limit=limit,
             offset=offset,
+        )
+    )
+
+
+@shipyard_bp.get("/prewarehouse/daily-needs/filter-options")
+@require_auth
+@require_admin_or_page_permission(PREWAREHOUSE_DAILY_NEED_PAGE_KEY)
+@with_db
+def get_prewarehouse_daily_need_filter_options():
+    warehouse_id = _query_positive_int("warehouse_id", required=True)
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    return jsonify(
+        service.get_daily_need_filter_options(
+            g.db, warehouse_id=warehouse_id
         )
     )
 

@@ -887,28 +887,47 @@ def get_daily_need(db, *, need_id: str) -> dict[str, Any] | None:
     return payload
 
 
+def _daily_filter_values(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return (cleaned,) if cleaned else ()
+    cleaned_values: list[str] = []
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        cleaned = item.strip()
+        if cleaned and cleaned not in cleaned_values:
+            cleaned_values.append(cleaned)
+    return tuple(cleaned_values)
+
+
 def list_daily_needs(
     db,
     *,
     warehouse_id: int,
-    application_status: str | None = None,
-    ship_no: str | None = None,
-    pallet_no: str | None = None,
+    application_status: str | tuple[str, ...] | None = None,
+    ship_no: str | tuple[str, ...] | None = None,
+    pallet_no: str | tuple[str, ...] | None = None,
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
     conditions = ["n.warehouse_id = :warehouse_id"]
     params: dict[str, Any] = {"warehouse_id": warehouse_id}
-    if application_status is not None:
-        conditions.append("n.application_status = :application_status")
-        params["application_status"] = application_status
-    if ship_no is not None:
-        conditions.append("n.ship_no = :ship_no")
-        params["ship_no"] = ship_no
-    if pallet_no is not None:
-        conditions.append("n.pallet_no = :pallet_no")
-        params["pallet_no"] = pallet_no
+    statuses = _daily_filter_values(application_status)
+    ship_nos = _daily_filter_values(ship_no)
+    pallet_nos = _daily_filter_values(pallet_no)
+    if statuses:
+        conditions.append("n.application_status IN :application_statuses")
+        params["application_statuses"] = list(statuses)
+    if ship_nos:
+        conditions.append("n.ship_no IN :ship_nos")
+        params["ship_nos"] = list(ship_nos)
+    if pallet_nos:
+        conditions.append("n.pallet_no IN :pallet_nos")
+        params["pallet_nos"] = list(pallet_nos)
     if q is not None:
         searchable = "concat_ws(chr(10), " + ", ".join(
             f"n.{field}" for field in _DAILY_SEARCH_FIELDS
@@ -916,14 +935,28 @@ def list_daily_needs(
         conditions.append("strpos(lower(" + searchable + "), lower(:q)) > 0")
         params["q"] = q
     where_sql = " AND ".join(conditions)
+
+    def _statement(sql: str):
+        statement = text(sql)
+        for name in (
+            "application_statuses",
+            "ship_nos",
+            "pallet_nos",
+        ):
+            if name in params:
+                statement = statement.bindparams(
+                    bindparam(name, expanding=True)
+                )
+        return statement
+
     total = db.execute(
-        text(
+        _statement(
             f"SELECT COUNT(*) FROM shipyard_prewarehouse_daily_needs AS n WHERE {where_sql}"  # noqa: S608
         ),
         params,
     ).scalar_one()
     rows = db.execute(
-        text(
+        _statement(
             "SELECT n.*, "
             + _OUTBOUND_READ_COLUMNS
             + " FROM shipyard_prewarehouse_daily_needs AS n "
@@ -944,6 +977,39 @@ def list_daily_needs(
     return {
         "items": items,
         "total": int(total),
+    }
+
+
+def get_daily_need_filter_options(db, *, warehouse_id: int) -> dict[str, Any]:
+    rows = db.execute(
+        text(
+            """
+            SELECT ship_no, pallet_no
+              FROM shipyard_prewarehouse_daily_needs
+             WHERE warehouse_id = :warehouse_id
+            """
+        ),
+        {"warehouse_id": warehouse_id},
+    ).mappings().all()
+    ship_nos = sorted(
+        {
+            row["ship_no"].strip()
+            for row in rows
+            if isinstance(row["ship_no"], str) and row["ship_no"].strip()
+        }
+    )
+    pallet_nos = sorted(
+        {
+            row["pallet_no"].strip()
+            for row in rows
+            if isinstance(row["pallet_no"], str) and row["pallet_no"].strip()
+        }
+    )
+    return {
+        "warehouse_id": int(warehouse_id),
+        "application_status": list(DAILY_NEED_APPLICATION_STATUSES),
+        "ship_no": ship_nos,
+        "pallet_no": pallet_nos,
     }
 
 
@@ -2090,7 +2156,14 @@ def _parse_daily_need_import_workbook(
             selected = set(sheet_names)
             names = [name for name in all_names if name in selected]
         else:
-            names = all_names
+            # Default import only reads visible sheets. Hidden/veryHidden
+            # sheets (for example the real workbook's legacy Sheet1) are only
+            # read when the caller explicitly names them in sheet_names.
+            names = [
+                name
+                for name in all_names
+                if workbook[name].sheet_state == "visible"
+            ]
         sheets_processed: list[str] = []
         rows_read = 0
         merged: dict[tuple[Any, ...], dict[str, Any]] = {}

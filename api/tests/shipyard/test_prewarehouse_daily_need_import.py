@@ -39,11 +39,18 @@ def _row(headers: list[str | None], data: dict) -> list:
     ]
 
 
-def _workbook_bytes(sheets: list[tuple[str, list[str | None], list[dict]]]) -> bytes:
+def _workbook_bytes(sheets: list[tuple]) -> bytes:
     workbook = Workbook()
     workbook.remove(workbook.active)
-    for title, headers, rows in sheets:
+    for entry in sheets:
+        if len(entry) == 4:
+            title, headers, rows, sheet_state = entry
+        else:
+            title, headers, rows = entry
+            sheet_state = None
         sheet = workbook.create_sheet(title)
+        if sheet_state is not None:
+            sheet.sheet_state = sheet_state
         sheet.append(headers)
         for data in rows:
             sheet.append(_row(headers, data))
@@ -1281,3 +1288,94 @@ def test_import_real_shape_58_25_15_synthetic_without_inventory_effect(
     ).get_json()
     assert listed["total"] == 58
     assert all("assignments" in item for item in listed["items"])
+
+
+def test_import_default_ignores_hidden_sheet_until_explicitly_named(
+    client, auth_headers
+):
+    def base_row(index: int) -> dict:
+        return {
+            "工程号": f"H-229-{index:03d}",
+            "分段号": f"S-229-{index:03d}",
+            "托盘号": f"P-229-{index:03d}",
+            "托盘名称": f"合成托盘-229-{index:03d}",
+            "工单状态": "合成工序",
+            "部门": "合成部门",
+            "配送地址": "合成配送地址",
+            "联系人": (
+                f"合成联系人{index:03d}" if index % 4 == 0 else None
+            ),
+            "手机号": (
+                f"合成电话{index:03d}" if index % 4 == 0 else None
+            ),
+            "需求时间": "上午" if index % 2 == 0 else "下午",
+            "确认人": None,
+            "完成时间": None,
+            "确认状态": None,
+        }
+
+    visible_a = [
+        {**base_row(index), "__arrival__": "前置仓"}
+        for index in range(25)
+    ]
+    visible_b = [
+        {**base_row(index), "__arrival__": "未到 宝应"}
+        for index in range(25, 40)
+    ]
+    hidden_rows = [base_row(index) for index in range(58)]
+    content = _workbook_bytes(
+        [
+            ("Sheet1", _headers(), hidden_rows, "hidden"),
+            ("管电", _headers(arrival="blank"), visible_a),
+            ("铁舾", _headers(arrival="blank"), visible_b),
+            (
+                "坏隐藏",
+                ["工程号", "托盘号", "神秘列"],
+                [
+                    {
+                        "工程号": "H-BAD-HIDDEN",
+                        "托盘号": "P-BAD-HIDDEN",
+                        "神秘列": "x",
+                    }
+                ],
+                "veryHidden",
+            ),
+        ]
+    )
+    default = _import_ok(client, auth_headers, content)
+    assert default["sheets_processed"] == ["管电", "铁舾"]
+    assert default["rows_read"] == 40
+    assert default["merged_rows"] == 40
+    assert default["created"] == 40
+    assert default["updated"] == 0
+    assert default["unchanged"] == 0
+    assert default["assignments_updated"] == 0
+    assert default["warnings"] == []
+    assert _need_count() == 40
+    assert daily._sql_one(
+        "SELECT count(*) FROM shipyard_prewarehouse_daily_needs "
+        "WHERE ship_no LIKE 'H-229-%'"
+    )[0] == 40
+
+    explicit = _import_ok(
+        client,
+        auth_headers,
+        content,
+        sheet_names=["Sheet1", "管电", "铁舾"],
+    )
+    assert explicit["sheets_processed"] == ["Sheet1", "管电", "铁舾"]
+    assert explicit["rows_read"] == 98
+    assert explicit["merged_rows"] == 58
+    assert explicit["created"] == 18
+    assert explicit["updated"] == 0
+    assert explicit["unchanged"] == 40
+    assert explicit["locked_preserved"] == 0
+    assert explicit["assignments_updated"] == 0
+    assert explicit["warnings"] == []
+    assert _need_count() == 58
+    visible_first = _need_by_ship(client, auth_headers, "H-229-000")
+    assert visible_first["arrival_status"] == "前置仓"
+    assert visible_first["contact_name"] == "合成联系人000"
+    hidden_only = _need_by_ship(client, auth_headers, "H-229-057")
+    assert hidden_only["arrival_status"] is None
+    assert hidden_only["contact_name"] is None
