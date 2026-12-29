@@ -1,0 +1,10 @@
+起点提交：27b358a（任务书指定；本批改动前）
+
+1) 基线后端路由中 daily-needs/import 匹配：
+（无匹配：基线不存在该 POST 路由）
+
+2) 基线契约列表说明：
+排序：`created_at DESC, id DESC`（新→旧，再 id）。列表项不含 `assignments`/`applications`。
+
+3) 基线日需测试列表断言：
+assert "assignments" not in listed.get_json()["items"][0]

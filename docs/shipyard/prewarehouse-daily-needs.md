@@ -1,10 +1,11 @@
-# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总 + B212 撤回释放）
+# 前置仓日需表接口契约（B194 首期 + B197 日需出库联动 + B202 首页汇总 + B212 撤回释放 + B226 导入/列表 assignments）
 
-> 状态：B194/B197 已验收；B202 后端实现已提交，待计划验收。
+> 状态：B194/B197 已验收；B202 后端实现已提交，待计划验收；B226 后端实现已提交，待计划验收。
 >
 > 范围：配送资源/配送员基础资料、日需记录与现场状态留痕、资源安排申请与审批；
 > B197 增补出库来源区分、创建时关联日需、日需只读派生关联状态/签收时间（见第 9 节）。
 > B202 增补供首页待办/进度使用的只读汇总端点（见第 10 节）。
+> B226 增补日需表 xlsx 导入（多 sheet 合并、空值不清人工、按行键 upsert、资源名匹配）与列表 `assignments`（见第 12 节）。
 > 首期不做：xlsx 导入下载、撤回、多行合并、前端页面；B197 不做解绑/改绑/存量补链、自动生成出库行/数量。
 
 ## 1. 通用约定
@@ -32,6 +33,7 @@
 | 404 | `prewarehouse_daily_need_not_found` | 仓库/资料/日需不存在，或日需无权限仓不可读 |
 | 409 | `prewarehouse_daily_need_conflict` | 状态冲突，带 `reason`（见下表） |
 | 422 | `prewarehouse_daily_need_invalid` | 输入非法，带 `field`、`message` |
+| 422 | `prewarehouse_daily_need_import_invalid` | 导入结构/字段/冲突错误，带 `message`、`details`（见第 12 节） |
 | 405 | Flask 默认 | 不提供删除/撤回/历史改删方法 |
 
 状态冲突 `reason`：
@@ -148,7 +150,7 @@
 {"items": [{"id": "uuid", "version": 2, "...": "所有只读标量字段"}], "total": 12}
 ```
 
-排序：`created_at DESC, id DESC`（新→旧，再 id）。列表项不含 `assignments`/`applications`。
+排序：`created_at DESC, id DESC`（新→旧，再 id）。B226 起列表项含 `assignments`（与详情同字段/顺序；DRAFT/REJECTED 为当前选择、PENDING/APPROVED 为当前提交快照、无则 `[]`），仍不含 `applications`。列表按页批量读取 assignments，避免 N+1。
 
 ### 3.4 `GET /daily-needs/<uuid>`
 
@@ -279,6 +281,7 @@
 - 排序 `at ASC, id ASC`（时间升序，id 次序）；`id` 为单调自增历史号。
 - `actor_id` 是当前用户数字 id，`actor_name` 登录用户名（历史保存当时名字）。
 - `type`：`CREATED`、`UPDATED`、`SITE_STATUS_UPDATED`、`ASSIGNMENTS_UPDATED`、`SUBMITTED`、`APPROVED`、`REJECTED`。
+- B226 导入复用 `CREATED`/`UPDATED`/`ASSIGNMENTS_UPDATED`，并在 `changes.source:"import"` 标识来源；不新增历史类型，不改申请状态/尝试号（详见 12.7）。
 - `changes`：
   - `CREATED`/`UPDATED`：每个字段 `{from,to}`；创建所有内容字段旧值 `null`。
   - `SITE_STATUS_UPDATED`：仅现场改动字段 `{from,to}`。
@@ -295,6 +298,7 @@
 
 - 资料：`SHIPYARD_PREWAREHOUSE_DELIVERY_RESOURCE_CREATED/UPDATED`、`SHIPYARD_PREWAREHOUSE_DELIVERY_WORKER_CREATED/UPDATED`
 - 日需：`SHIPYARD_PREWAREHOUSE_DAILY_NEED_CREATED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_UPDATED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_SITE_UPDATED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_ASSIGNED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_SUBMITTED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_APPROVED`、`SHIPYARD_PREWAREHOUSE_DAILY_NEED_REJECTED`
+- B226 导入：`SHIPYARD_PREWAREHOUSE_DAILY_NEED_IMPORTED`（每次成功导入单条，详见 12.8）。
 
 ## 7. 数据表（迁移 130）
 
@@ -491,3 +495,95 @@
 - 释放后该 `APPROVED` 日需可再次被新出库单用 `daily_need_ids` 关联；新关联后按新单正常派生/计数。
 - 旧出库单仍可查：`GET /outbound-orders/<id>`（及列表）返回 `withdrawn=true`、`withdrawal`，并由 `withdrawal.released_daily_need_ids` 还原 `daily_needs` 与 `daily_need_count`，不因释放丢失历史展示。
 - 撤回详情/幂等/错误与目标库位规则见[前置仓整单撤回入库契约](prewarehouse-outbound-withdraw.md)。
+
+## 12. B226 日需表每日导入与列表 `assignments`
+
+### 12.1 `POST /daily-needs/import`（200）
+
+- 完整路径：`POST /api/shipyard/prewarehouse/daily-needs/import`，`multipart/form-data`。静态 `import` 段不与既有 UUID 详情路由冲突。
+- 权限沿用日需写接口：`@require_auth` + `shipyard-outbound` 页面权限 + 日需写角色（`SHIPYARD_MANAGER`/`OUTBOUND`，`ADMIN` 保留管理写能力）+ 当前仓访问校验。匿名 401，无权限/错误角色/跨仓按既有 403，匿名或无效令牌 401；`RECEIVER`/`VIEWER` 只读不可导入。
+- form：
+  - `file` 必填，仅接受 `.xlsx`（原文件名经安全清洗，不把原始内容回显/入日志/入证据）；缺失或空文件名 400 `file_required`；非 `multipart/form-data` 415 `unsupported_media_type`；扩展名非 `.xlsx` 415 `unsupported_file_type`；空文件 422 `prewarehouse_daily_need_import_invalid`（`details.code="empty_file"`）；超过现有 10 MiB 上传上限 413 `file_too_large`。
+  - `warehouse_id` 必填正整数；缺失/非整数/非正/溢出 422 `prewarehouse_daily_need_import_invalid`，`details.field="warehouse_id"`、`details.code="invalid_warehouse_id"`；仓库不存在 404 `prewarehouse_daily_need_not_found`。
+  - `sheet_names` 可选：缺省或空扫描工作簿全部非空 sheet（按工作簿顺序）；可传 JSON 数组字符串（推荐）、重复 form 字段或逗号/分号分隔；不存在的 sheet 422（`details.code="sheet_not_found"`、`details.sheet`），格式非法 422（`details.code="invalid_sheet_names"`）。指定后只处理所选 sheet；完全空 sheet 忽略。
+  - 未识别的 form 字段忽略（与现有上传风格一致）。
+- 成功固定 200，契约响应：
+
+```json
+{
+  "warehouse_id": 1,
+  "file_name": "daily-needs.xlsx",
+  "sheets_processed": ["Sheet1", "管电", "铁舾"],
+  "rows_read": 98,
+  "merged_rows": 58,
+  "created": 58,
+  "updated": 0,
+  "unchanged": 0,
+  "locked_preserved": 0,
+  "assignments_updated": 12,
+  "warnings": [
+    {"sheet": "管电", "row": 3, "field": "配送资源1", "code": "assignment_unknown", "message": "第1组配送资源名称未匹配当前仓库启用资料"}
+  ]
+}
+```
+
+### 12.2 解析规则
+
+- 用 openpyxl 读取 `.xlsx`（`data_only=True`）；损坏/非 xlsx 归档 422（`details.code="xlsx_invalid"`），不 500。
+- 每个 sheet 忽略前导/中间完全空行，第一条非空行即表头行，必须同时含精确中文表头 `工程号`、`托盘号`；否则 422（`details.code="header_invalid"`，带 `sheet/row/field`）。表头前后空白可容忍；空 trailing 列忽略。
+- 表头精确中文映射：
+  `工程号→ship_no`、`分段号→section_no`、`托盘号→pallet_no`、`托盘名称→pallet_name`、`工单状态→work_order_status`、`申请人→applicant_name`、`部门→department`、`配送地址→delivery_address`、`联系人→contact_name`、`手机号→contact_phone`、`需求时间→demand_window_text`、`确认人→confirmed_by`、`完成时间→completed_at`、`确认状态→confirmation_status`。
+- `工单状态` 与 `申请人` 之间的无表头列映射 `arrival_status`（不管该 sheet 是否有值；有值 trim，空为空）；显式 `现场状态`/`到货状态` 也映射 `arrival_status`。多个候选映射到同一字段 422。
+- `配送资源N`/`配送员N`（N 正整数，不限 3，按列出现顺序成对收集）按编号配对；至少一方有值才算一组。未知非空表头、无表头但非现场状态列且含数据、重复映射字段、表头 NUL 均 422（`details` 带 sheet/行/字段/列/code），不静默丢列。
+- 文本单元格按 trim 导入；数字/日期单元格转文本保持原意（整数不带 `.0`，日期 ISO 文本）；NUL 拒绝；长度按 3.1（`ship_no`/`pallet_no`/`section_no`/`pallet_name`/`department`/`delivery_address`/`demand_window_text` ≤255，`work_order_status`/`applicant_name`/`contact_name`/`contact_phone`/`arrival_status`/`confirmation_status`/`confirmed_by` ≤100），超长/类型/必填缺失/非法日期 422 带 sheet/行/字段。
+- `completed_at`：Excel `datetime`/`date`/`time` 单元格按 `Asia/Shanghai` 解释并转 UTC 带时区 ISO 存储；文本 ISO 或可解析日期时间（含 `YYYY/M/D H:M` 等）同样转换，无时区按上海解释；不可解析 422（`details.code="invalid_timestamp"`）。
+- 每行至少需 `ship_no`、`pallet_no`；缺任一律 422（`details.code="required"`）。`rows_read` = 所有已处理 sheet 的非空数据行数；`merged_rows` = 合并后的唯一行键数。
+
+### 12.3 同一次导入的多 sheet 合并
+
+- 行键 `(ship_no, pallet_no, demand_window_text)`（各 trim 后原值；空为 `null`）。相同键跨 sheet/重复行合并为一行，共同非空值一致则只算一行。
+- 相同键的任一非空字段（含 `arrival_status`、`配送资源N`/`配送员N`）冲突时整体 422 `prewarehouse_daily_need_import_invalid`：`details.code="conflict"`，带 `sheet/row/field/conflict_with:{sheet,row}`；不写入任何行/历史/审计。
+- 一个 sheet 有、另一个没有或为空的值取非空值；空值永不覆盖别 sheet 的非空值。
+
+### 12.4 与已有行的匹配与 upsert（同一事务）
+
+- 已有行键 = 同 `warehouse_id` + `(ship_no, pallet_no, demand_window_text)`（trim 值，`demand_window_text` 空用 `IS NOT DISTINCT FROM`）。无匹配新增：`application_status="DRAFT"`、`attempt_no=0`、`version=1`，不自动提交/审批；新行 `assignments` 按 12.5 写入（无合法分配为 `[]`）。
+- 匹配 `DRAFT`/`REJECTED`：仅用导入的非空值更新 15 个内容字段；导入空串/空白/空单元格/缺列保留原值，人工补录的联系人/电话等不被清空；`assignments` 按 12.5；状态、`attempt_no`、`applications`、历史、审批/驳回原因保持，`REJECTED` 仍为 `REJECTED` 可后续重提。
+- 匹配 `PENDING`/`APPROVED`：内容和资源/配送员完全锁定不更新；但 `work_order_status`、`arrival_status`、`confirmation_status`、`confirmed_by`、`completed_at` 5 个现场字段可接收导入非空值（空不清）。状态、尝试号、申请/审批/历史不变。锁定的内容/资源差异计入 `locked_preserved` 并产生 `locked_preserved` warning（不回显导入值）。
+- 重复导入同一文件/同一行不重复新增；无实际存储变化计 `unchanged`，不追加历史、不递增版本；不因重导重置状态或清空历史。
+- 不删除/不自动作废任何旧行、旧申请、旧历史；文件中没有的旧行原样保留。
+
+### 12.5 资源/配送员导入匹配
+
+- 每个导入 `(配送资源N, 配送员N)` 按当前仓库基础资料 `is_active=true` 的 `name` 做 trim 后精确匹配；名字不存在、停用、只填一方或歧义均未解析。只读基础资料，不修改资料。
+- 同一仓库存在多个同名 active 记录时确定性不猜：该侧未解析并产生 `assignment_ambiguous` warning（测试已覆盖）。
+- 只在 `DRAFT`/`REJECTED`（以及新行）且导入行至少有一个资源/配送员非空值时处理：能解析出 ≥1 组合法对时，用这些合法对按导入列顺序替换当前 `assignments`（重复的合法对按前序保留并产生 `assignment_duplicate`，坏对逐组 warning）；所有给定对都无法解析时保留现有选择（新行 `[]`）并产生 `assignments_preserved` warning，绝不用空数组清人工选择。
+- 导入行完全没有资源/配送员非空值时保留现有 `assignments`（新行 `[]`）。`PENDING`/`APPROVED` 永不修改 `assignments`；其导入资源名与当前提交快照/当前展示不一致只计 `locked_preserved`。
+- warning code 集合：`assignment_incomplete`、`assignment_unknown`、`assignment_inactive`、`assignment_ambiguous`、`assignment_duplicate`、`assignments_preserved`、`locked_preserved`。warning 固定 `{sheet,row,field,code,message}`，message 只给通用原因，不带原始资源/配送员名、联系人、电话或单元格原值。
+
+### 12.6 计数口径
+
+- `created`：按行键无匹配而新增的行数。
+- `updated`：已有行实际发生存储更新的行数（`DRAFT`/`REJECTED` 内容或 `assignments` 变化；`PENDING`/`APPROVED` 5 个现场字段变化）。
+- `unchanged`：已有行无任何存储变化且无 `locked_preserved` 差异的行数；新行不计 unchanged。
+- `locked_preserved`：锁定的 `PENDING`/`APPROVED` 行中，非现场内容或资源/配送员与当前值有差异而被保留的行数；若该行同时更新了现场字段，可同时计入 `updated`（两项不是互斥口径）。
+- `assignments_updated`：新增行写入至少 1 组合法分配的行数 + `DRAFT`/`REJECTED` 已有行按顺序比较 `(resource_id,worker_id)` 实际发生 `assignments` 替换的行数；空值保留或未解析不计数，锁定行不计数。
+- `warnings`：响应数组；审计仅记录其数量。所有成功导入（即使全部 unchanged）写一条导入审计。
+
+### 12.7 历史
+
+- 新增行：`CREATED` 历史，`from_status:null`、`to_status:"DRAFT"`；`changes` 含全部内容字段 `{from:null,to}`、`source:"import"`，如写入了初始分配还含 `assignments:{from:[],to:[四个字段]}`。
+- `DRAFT`/`REJECTED` 内容/现场变化：`UPDATED` 历史，`from_status`/`to_status` 均为当前状态（含 `REJECTED→REJECTED`），`changes` 为变更字段 `{from,to}` + `source:"import"`；`assignments` 实际替换另写一条 `ASSIGNMENTS_UPDATED`（`from`/`to` 为四字段数组 + `source:"import"`），同一行只递增一次 `version`。
+- `PENDING`/`APPROVED` 现场字段变化：`UPDATED` 历史，`from_status`/`to_status` 均为当前锁定状态，`changes` 为现场变更字段 + `source:"import"`；不写 `ASSIGNMENTS_UPDATED`，不改 `application_status`/`attempt_no`。
+- 所有历史 `actor_id`/`actor_name` 为导入登录用户；历史只追加，无改删 API。
+
+### 12.8 审计与事务
+
+- 动作：`SHIPYARD_PREWAREHOUSE_DAILY_NEED_IMPORTED`，每次成功导入一条（不按行刷多条）。`details` 含 `warehouse_id`（并附 `warehouse` 同值）、`file_name`、`sheets`（已处理 sheet 列表）、`rows_read`、`created`、`updated`、`unchanged`、`locked_preserved`、`assignments_updated`、`warnings`（数量）。不写电话、联系人、资源名/配送员名等 PII 或原始文件内容。
+- 解析/校验/合并/冲突检查全部在写库前完成；随后锁仓库行并串行化同仓导入，锁定匹配日需行，全部新增/更新/assignments/历史写完后写一条导入审计，最后一次 `commit`。任一结构/冲突/审计/数据库失败整体 `rollback`，不留半批；不改变库存、出库、旧票货域。
+- 不新增表/迁移；不保存原始文件；不提供导入批次列表/撤销/删除旧行；不自动提交/审批。
+
+### 12.9 列表 `GET /daily-needs` 的 `assignments`
+
+- 3.3 列表项新增 `assignments`，字段为 `resource_id/worker_id/resource_name/worker_name`，顺序同详情（`line_no` 升序）：`DRAFT`/`REJECTED` 当前选择取资料当前名称，`PENDING`/`APPROVED` 当前尝试提交快照名称，无则 `[]`。
+- 批量按本页 `need_id` 取当前选择/快照（仅两次批量查询，无按项 N+1）；其余字段、筛选（`application_status/ship_no/pallet_no/q`）、分页、排序、权限、`total` 口径不变；列表仍不含 `applications`。
