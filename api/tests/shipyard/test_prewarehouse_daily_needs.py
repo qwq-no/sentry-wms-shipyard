@@ -484,7 +484,9 @@ def test_daily_need_create_fields_validation_list_filters_and_pagination(
     assert listed.status_code == 200, listed.get_json()
     assert listed.get_json()["total"] == 4
     assert [item["id"] for item in listed.get_json()["items"]] == list(reversed(ids))
-    assert "assignments" not in listed.get_json()["items"][0]
+    assert all(
+        item["assignments"] == [] for item in listed.get_json()["items"]
+    )
 
     def query(**params):
         return client.get(

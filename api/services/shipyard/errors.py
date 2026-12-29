@@ -207,6 +207,11 @@ class PreWarehouseDailyNeedValidationError(ShipyardServiceError):
     status_code = 422
 
 
+class PreWarehouseDailyNeedImportValidationError(ShipyardServiceError):
+    code = "prewarehouse_daily_need_import_invalid"
+    status_code = 422
+
+
 class PreWarehouseDailyNeedNotFoundError(ShipyardNotFoundError):
     code = "prewarehouse_daily_need_not_found"
 

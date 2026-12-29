@@ -6,18 +6,24 @@ outbound order, legacy ticket, stock ledger or inventory row.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, time as dt_time, timezone
+from decimal import Decimal
+from io import BytesIO
 import json
+import math
+import re
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from openpyxl import load_workbook
 from sqlalchemy import bindparam, text
 
 from constants import (
     ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_APPROVED,
     ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_ASSIGNMENTS_UPDATED,
     ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_CREATED,
+    ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_IMPORTED,
     ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_REJECTED,
     ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_SITE_STATUS_UPDATED,
     ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_SUBMITTED,
@@ -33,6 +39,7 @@ from services.shipyard.prewarehouse_outbound_service import (
 )
 from services.shipyard.errors import (
     PreWarehouseDailyNeedConflictError,
+    PreWarehouseDailyNeedImportValidationError,
     PreWarehouseDailyNeedNotFoundError,
     PreWarehouseDailyNeedValidationError,
 )
@@ -93,6 +100,27 @@ _DAILY_SEARCH_FIELDS = tuple(_DAILY_CONTENT_MAX_LENGTHS) + (
 )
 _DAILY_NEED_ENTITY_TYPE = "shipyard_prewarehouse_daily_need"
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
+_DAILY_IMPORT_TEXT_HEADERS = {
+    "工程号": "ship_no",
+    "分段号": "section_no",
+    "托盘号": "pallet_no",
+    "托盘名称": "pallet_name",
+    "工单状态": "work_order_status",
+    "申请人": "applicant_name",
+    "部门": "department",
+    "配送地址": "delivery_address",
+    "联系人": "contact_name",
+    "手机号": "contact_phone",
+    "需求时间": "demand_window_text",
+    "确认人": "confirmed_by",
+    "完成时间": "completed_at",
+    "确认状态": "confirmation_status",
+}
+_DAILY_IMPORT_ARRIVAL_HEADERS = frozenset({"现场状态", "到货状态"})
+_DAILY_IMPORT_ASSIGNMENT_RE = re.compile(r"^配送(资源|员)([1-9]\d*)$")
+_DAILY_IMPORT_LOCKED_CONTENT_FIELDS = tuple(
+    field for field in _DAILY_CONTENT_FIELDS if field not in _DAILY_SITE_FIELDS
+)
 
 # B197 read-only link fields. The link table is keyed by need_id, so the LEFT
 # JOINs keep every daily-need row and never duplicate or change its fields.
@@ -697,6 +725,89 @@ def _snapshot_assignments(db, *, application_id: Any) -> list[dict[str, Any]]:
     ]
 
 
+def _effective_assignments_for_row(db, row: Any) -> list[dict[str, Any]]:
+    if row["application_status"] in ("PENDING", "APPROVED"):
+        application = db.execute(
+            text(
+                """
+                SELECT * FROM shipyard_prewarehouse_daily_need_applications
+                 WHERE need_id = :need_id AND attempt_no = :attempt_no
+                """
+            ),
+            {"need_id": row["need_id"], "attempt_no": row["attempt_no"]},
+        ).mappings().one_or_none()
+        return (
+            _snapshot_assignments(db, application_id=application["application_id"])
+            if application is not None
+            else []
+        )
+    return _draft_assignments(db, need_id=str(row["need_id"]))
+
+
+def _assignments_by_need_ids(
+    db, rows: list[Any] | tuple[Any, ...]
+) -> dict[str, list[dict[str, Any]]]:
+    """Batch-load the effective assignments for one list page (no N+1)."""
+
+    editable_ids: list[str] = []
+    locked_ids: list[str] = []
+    for row in rows:
+        need_id = str(row["need_id"])
+        if row["application_status"] in ("PENDING", "APPROVED"):
+            locked_ids.append(need_id)
+        else:
+            editable_ids.append(need_id)
+    by_need: dict[str, list[dict[str, Any]]] = {}
+    if editable_ids:
+        statement = text(
+            """
+            SELECT a.need_id, a.resource_id, a.worker_id, r.name AS resource_name,
+                   w.name AS worker_name
+              FROM shipyard_prewarehouse_daily_need_assignments a
+              JOIN shipyard_prewarehouse_delivery_resources r
+                ON r.resource_id = a.resource_id
+              JOIN shipyard_prewarehouse_delivery_workers w
+                ON w.worker_id = a.worker_id
+             WHERE a.need_id IN :ids
+             ORDER BY a.need_id ASC, a.line_no ASC
+            """
+        ).bindparams(bindparam("ids", expanding=True))
+        for item in db.execute(statement, {"ids": editable_ids}).mappings().all():
+            by_need.setdefault(str(item["need_id"]), []).append(
+                {
+                    "resource_id": str(item["resource_id"]),
+                    "worker_id": str(item["worker_id"]),
+                    "resource_name": item["resource_name"],
+                    "worker_name": item["worker_name"],
+                }
+            )
+    if locked_ids:
+        statement = text(
+            """
+            SELECT n.need_id, aa.resource_id, aa.worker_id,
+                   aa.resource_name, aa.worker_name
+              FROM shipyard_prewarehouse_daily_needs n
+              JOIN shipyard_prewarehouse_daily_need_applications ap
+                ON ap.need_id = n.need_id
+               AND ap.attempt_no = n.attempt_no
+              JOIN shipyard_prewarehouse_daily_need_application_assignments aa
+                ON aa.application_id = ap.application_id
+             WHERE n.need_id IN :ids
+             ORDER BY n.need_id ASC, aa.line_no ASC
+            """
+        ).bindparams(bindparam("ids", expanding=True))
+        for item in db.execute(statement, {"ids": locked_ids}).mappings().all():
+            by_need.setdefault(str(item["need_id"]), []).append(
+                {
+                    "resource_id": str(item["resource_id"]),
+                    "worker_id": str(item["worker_id"]),
+                    "resource_name": item["resource_name"],
+                    "worker_name": item["worker_name"],
+                }
+            )
+    return by_need
+
+
 def _application_payload(db, *, application: Any) -> dict[str, Any]:
     return {
         "id": str(application["application_id"]),
@@ -823,10 +934,12 @@ def list_daily_needs(
         ),
         {**params, "limit": limit, "offset": offset},
     ).mappings().all()
+    assignments_by_need = _assignments_by_need_ids(db, rows)
     items: list[dict[str, Any]] = []
     for row in rows:
         payload = _daily_base_payload(row)
         payload.update(_outbound_read_payload(row))
+        payload["assignments"] = assignments_by_need.get(payload["id"], [])
         items.append(payload)
     return {
         "items": items,
@@ -1566,3 +1679,1028 @@ def list_daily_need_history(db, *, need_id: str) -> dict[str, Any]:
             }
         )
     return {"items": items, "total": len(items)}
+
+
+# ---------------------------------------------------------------------------
+# B226: daily-needs xlsx import (parse -> merge -> upsert, one transaction).
+# ---------------------------------------------------------------------------
+
+
+def _import_error(message: str, **details: Any):
+    return PreWarehouseDailyNeedImportValidationError(message, {"details": details})
+
+
+def _import_warning(
+    sheet: str, row: int, field: str, code: str, message: str
+) -> dict[str, Any]:
+    return {
+        "sheet": sheet,
+        "row": row,
+        "field": field,
+        "code": code,
+        "message": message,
+    }
+
+
+def _import_cell_is_nonempty(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    return True
+
+
+def _import_header_value(value: Any, *, sheet: str, row: int) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        if "\x00" in value:
+            raise _import_error(
+                "表头不能包含 NUL 字符",
+                sheet=sheet,
+                row=row,
+                field="header",
+                code="nul",
+            )
+        cleaned = value.strip()
+        return cleaned or None
+    if isinstance(value, bool):
+        cleaned = "TRUE" if value else "FALSE"
+    elif isinstance(value, (int, float, Decimal, date, datetime, dt_time)):
+        cleaned = str(value).strip()
+    else:
+        cleaned = str(value).strip()
+    return cleaned or None
+
+
+def _import_cell_text(
+    value: Any,
+    *,
+    sheet: str,
+    row: int,
+    field: str,
+    max_length: int | None = None,
+) -> str | None:
+    if value is None:
+        return None
+    try:
+        if isinstance(value, str):
+            converted = value
+        elif isinstance(value, bool):
+            converted = "TRUE" if value else "FALSE"
+        elif isinstance(value, int):
+            converted = str(value)
+        elif isinstance(value, float):
+            if not math.isfinite(value):
+                raise ValueError("non-finite number")
+            converted = str(int(value)) if value.is_integer() else repr(value)
+        elif isinstance(value, Decimal):
+            converted = format(value, "f")
+        elif isinstance(value, datetime):
+            converted = value.isoformat()
+        elif isinstance(value, date):
+            converted = value.isoformat()
+        elif isinstance(value, dt_time):
+            converted = value.isoformat()
+        else:
+            converted = str(value)
+    except Exception as exc:
+        raise _import_error(
+            "单元格无法转换为文本",
+            sheet=sheet,
+            row=row,
+            field=field,
+            code="type_invalid",
+        ) from exc
+    if "\x00" in converted:
+        raise _import_error(
+            "单元格不能包含 NUL 字符",
+            sheet=sheet,
+            row=row,
+            field=field,
+            code="nul",
+        )
+    cleaned = converted.strip()
+    if not cleaned:
+        return None
+    if max_length is not None and len(cleaned) > max_length:
+        raise _import_error(
+            f"{field} 最多 {max_length} 个字符",
+            sheet=sheet,
+            row=row,
+            field=field,
+            code="too_long",
+            max_length=max_length,
+        )
+    return cleaned
+
+
+_IMPORT_TIMESTAMP_TEXT_FORMATS = (
+    "%Y/%m/%d %H:%M:%S",
+    "%Y/%m/%d %H:%M",
+    "%Y/%m/%d",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+)
+
+
+def _import_completed_at(value: Any, *, sheet: str, row: int) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        if len(raw) > 64:
+            raise _import_error(
+                "完成时间必须是可解析的日期时间",
+                sheet=sheet,
+                row=row,
+                field="completed_at",
+                code="invalid_timestamp",
+            )
+        normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+        try:
+            parsed = datetime.fromisoformat(normalized)
+        except ValueError:
+            parsed = None
+            for fmt in _IMPORT_TIMESTAMP_TEXT_FORMATS:
+                try:
+                    parsed = datetime.strptime(raw, fmt)
+                    break
+                except ValueError:
+                    continue
+            if parsed is None:
+                raise _import_error(
+                    "完成时间必须是可解析的日期时间",
+                    sheet=sheet,
+                    row=row,
+                    field="completed_at",
+                    code="invalid_timestamp",
+                ) from None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            parsed = parsed.replace(tzinfo=_SHANGHAI)
+        return parsed.astimezone(timezone.utc)
+    if isinstance(value, datetime):
+        parsed = value
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            parsed = parsed.replace(tzinfo=_SHANGHAI)
+        return parsed.astimezone(timezone.utc)
+    if isinstance(value, date):
+        return datetime(
+            value.year, value.month, value.day, tzinfo=_SHANGHAI
+        ).astimezone(timezone.utc)
+    if isinstance(value, dt_time):
+        today = datetime.now(_SHANGHAI).date()
+        return datetime.combine(today, value, tzinfo=_SHANGHAI).astimezone(
+            timezone.utc
+        )
+    raise _import_error(
+        "完成时间必须是可解析的日期时间",
+        sheet=sheet,
+        row=row,
+        field="completed_at",
+        code="invalid_timestamp",
+    )
+
+
+def _parse_import_sheet(ws: Any, sheet_name: str) -> dict[str, Any] | None:
+    raw_rows = [tuple(row) for row in ws.iter_rows(values_only=True)]
+    header_index = None
+    for index, raw in enumerate(raw_rows):
+        if any(_import_cell_is_nonempty(value) for value in raw):
+            header_index = index
+            break
+    if header_index is None:
+        return None
+    header_row_number = header_index + 1
+    width = 0
+    for raw in raw_rows[header_index:]:
+        for col_index, value in enumerate(raw, start=1):
+            if _import_cell_is_nonempty(value):
+                width = max(width, col_index)
+    if width == 0:
+        return None
+    header_raw = list(raw_rows[header_index][:width])
+    header_raw.extend([None] * (width - len(header_raw)))
+    headers = [
+        _import_header_value(value, sheet=sheet_name, row=header_row_number)
+        for value in header_raw
+    ]
+    if "工程号" not in headers or "托盘号" not in headers:
+        raise _import_error(
+            "表头行必须包含 工程号 和 托盘号",
+            sheet=sheet_name,
+            row=header_row_number,
+            field="header",
+            code="header_invalid",
+        )
+
+    mapped: dict[str, int] = {}
+    headerless_cols: list[int] = []
+    pair_columns: dict[int, dict[str, int]] = {}
+    for col_index, header in enumerate(headers, start=1):
+        if header is None:
+            headerless_cols.append(col_index)
+            continue
+        if header in _DAILY_IMPORT_TEXT_HEADERS:
+            field = _DAILY_IMPORT_TEXT_HEADERS[header]
+            if field in mapped:
+                raise _import_error(
+                    "表头存在重复字段",
+                    sheet=sheet_name,
+                    row=header_row_number,
+                    field=field,
+                    code="duplicate_column",
+                )
+            mapped[field] = col_index
+            continue
+        if header in _DAILY_IMPORT_ARRIVAL_HEADERS:
+            if "arrival_status" in mapped:
+                raise _import_error(
+                    "表头存在重复字段",
+                    sheet=sheet_name,
+                    row=header_row_number,
+                    field="arrival_status",
+                    code="duplicate_column",
+                )
+            mapped["arrival_status"] = col_index
+            continue
+        match = _DAILY_IMPORT_ASSIGNMENT_RE.match(header)
+        if match is not None:
+            kind = "resource" if match.group(1) == "资源" else "worker"
+            number = int(match.group(2))
+            cols = pair_columns.setdefault(number, {})
+            if kind in cols:
+                field = f"配送资源{number}" if kind == "resource" else f"配送员{number}"
+                raise _import_error(
+                    "表头存在重复字段",
+                    sheet=sheet_name,
+                    row=header_row_number,
+                    field=field,
+                    code="duplicate_column",
+                )
+            cols[kind] = col_index
+            continue
+        raise _import_error(
+            "存在未知表头列",
+            sheet=sheet_name,
+            row=header_row_number,
+            field=f"column_{col_index}",
+            code="unknown_column",
+            column=col_index,
+        )
+
+    work_status_col = mapped.get("work_order_status")
+    applicant_col = mapped.get("applicant_name")
+    arrival_headerless: list[int] = []
+    if work_status_col is not None and applicant_col is not None:
+        arrival_headerless = [
+            col
+            for col in headerless_cols
+            if work_status_col < col < applicant_col
+        ]
+    if len(arrival_headerless) > 1:
+        raise _import_error(
+            "工单状态与申请人之间存在多个无表头列，无法确定现场状态列",
+            sheet=sheet_name,
+            row=header_row_number,
+            field="arrival_status",
+            code="ambiguous_arrival_status",
+        )
+    if arrival_headerless:
+        if "arrival_status" in mapped:
+            raise _import_error(
+                "表头存在重复字段",
+                sheet=sheet_name,
+                row=header_row_number,
+                field="arrival_status",
+                code="duplicate_column",
+            )
+        mapped["arrival_status"] = arrival_headerless[0]
+    for col_index in headerless_cols:
+        if arrival_headerless and col_index == arrival_headerless[0]:
+            continue
+        if any(
+            len(raw) >= col_index
+            and _import_cell_is_nonempty(raw[col_index - 1])
+            for raw in raw_rows[header_index + 1 :]
+        ):
+            raise _import_error(
+                "无表头列包含数据且不属于现场状态列",
+                sheet=sheet_name,
+                row=header_row_number,
+                field=f"column_{col_index}",
+                code="empty_header_with_data",
+                column=col_index,
+            )
+
+    pair_order = sorted(
+        pair_columns, key=lambda number: min(pair_columns[number].values())
+    )
+    records: list[dict[str, Any]] = []
+    rows_read = 0
+    for row_offset, raw in enumerate(raw_rows[header_index + 1 :], start=1):
+        if not any(_import_cell_is_nonempty(value) for value in raw):
+            continue
+        row_number = header_row_number + row_offset
+        rows_read += 1
+        values: dict[str, Any] = {field: None for field in _DAILY_CONTENT_FIELDS}
+        for field, col_index in mapped.items():
+            raw_value = raw[col_index - 1] if col_index <= len(raw) else None
+            if field == "completed_at":
+                values[field] = _import_completed_at(
+                    raw_value, sheet=sheet_name, row=row_number
+                )
+            else:
+                values[field] = _import_cell_text(
+                    raw_value,
+                    sheet=sheet_name,
+                    row=row_number,
+                    field=field,
+                    max_length=_DAILY_CONTENT_MAX_LENGTHS[field],
+                )
+        for required_field in ("ship_no", "pallet_no"):
+            if not values.get(required_field):
+                raise _import_error(
+                    f"{required_field} 不能为空",
+                    sheet=sheet_name,
+                    row=row_number,
+                    field=required_field,
+                    code="required",
+                )
+        pairs: dict[int, dict[str, str | None]] = {}
+        for number in pair_order:
+            cols = pair_columns[number]
+            res_col = cols.get("resource")
+            worker_col = cols.get("worker")
+            res_raw = (
+                raw[res_col - 1]
+                if res_col is not None and res_col <= len(raw)
+                else None
+            )
+            worker_raw = (
+                raw[worker_col - 1]
+                if worker_col is not None and worker_col <= len(raw)
+                else None
+            )
+            res_value = _import_cell_text(
+                res_raw,
+                sheet=sheet_name,
+                row=row_number,
+                field=f"配送资源{number}",
+            )
+            worker_value = _import_cell_text(
+                worker_raw,
+                sheet=sheet_name,
+                row=row_number,
+                field=f"配送员{number}",
+            )
+            if res_value is not None or worker_value is not None:
+                pairs[number] = {"resource": res_value, "worker": worker_value}
+        records.append(
+            {
+                "sheet": sheet_name,
+                "row": row_number,
+                "values": values,
+                "pairs": pairs,
+                "pair_order": list(pair_order),
+            }
+        )
+    return {"rows_read": rows_read, "records": records}
+
+
+def _parse_daily_need_import_workbook(
+    content: bytes, *, sheet_names: list[str] | None = None
+) -> dict[str, Any]:
+    try:
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+    except Exception as exc:
+        raise _import_error("xlsx 文件无法解析", code="xlsx_invalid") from exc
+    try:
+        all_names = list(workbook.sheetnames)
+        if sheet_names is not None:
+            missing = [name for name in sheet_names if name not in all_names]
+            if missing:
+                raise _import_error(
+                    "指定的 sheet 不存在",
+                    sheet=missing[0],
+                    code="sheet_not_found",
+                )
+            selected = set(sheet_names)
+            names = [name for name in all_names if name in selected]
+        else:
+            names = all_names
+        sheets_processed: list[str] = []
+        rows_read = 0
+        merged: dict[tuple[Any, ...], dict[str, Any]] = {}
+        for name in names:
+            parsed_sheet = _parse_import_sheet(workbook[name], name)
+            if parsed_sheet is None:
+                continue
+            sheets_processed.append(name)
+            rows_read += int(parsed_sheet["rows_read"])
+            for record in parsed_sheet["records"]:
+                values = record["values"]
+                key = (
+                    values.get("ship_no"),
+                    values.get("pallet_no"),
+                    values.get("demand_window_text"),
+                )
+                existing = merged.get(key)
+                if existing is None:
+                    merged[key] = {
+                        **record,
+                        "pair_order": list(record["pair_order"]),
+                    }
+                    continue
+                for field in _DAILY_CONTENT_FIELDS:
+                    new_value = values.get(field)
+                    if new_value is None:
+                        continue
+                    old_value = existing["values"].get(field)
+                    if old_value is None:
+                        existing["values"][field] = new_value
+                    elif old_value != new_value:
+                        raise _import_error(
+                            "同一行键在多个 sheet 中字段值冲突",
+                            code="conflict",
+                            sheet=record["sheet"],
+                            row=record["row"],
+                            field=field,
+                            conflict_with={
+                                "sheet": existing["sheet"],
+                                "row": existing["row"],
+                            },
+                        )
+                for number in record["pair_order"]:
+                    if number not in existing["pair_order"]:
+                        existing["pair_order"].append(number)
+                for number, new_pair in record["pairs"].items():
+                    old_pair = existing["pairs"].setdefault(
+                        number, {"resource": None, "worker": None}
+                    )
+                    for side in ("resource", "worker"):
+                        new_value = new_pair.get(side)
+                        if new_value is None:
+                            continue
+                        old_value = old_pair.get(side)
+                        if old_value is None:
+                            old_pair[side] = new_value
+                        elif old_value != new_value:
+                            field_name = (
+                                "配送资源" if side == "resource" else "配送员"
+                            ) + str(number)
+                            raise _import_error(
+                                "同一行键在多个 sheet 中资源/配送员值冲突",
+                                code="conflict",
+                                sheet=record["sheet"],
+                                row=record["row"],
+                                field=field_name,
+                                conflict_with={
+                                    "sheet": existing["sheet"],
+                                    "row": existing["row"],
+                                },
+                            )
+        if not sheets_processed or rows_read == 0:
+            raise _import_error(
+                "工作簿没有可导入的数据行", code="no_data"
+            )
+        return {
+            "sheets_processed": sheets_processed,
+            "rows_read": rows_read,
+            "merged": list(merged.values()),
+        }
+    finally:
+        workbook.close()
+
+
+def _load_import_master_maps(
+    db, *, warehouse_id: int
+) -> dict[str, tuple[dict[str, list[dict[str, str]]], set[str]]]:
+    result: dict[str, tuple[dict[str, list[dict[str, str]]], set[str]]] = {}
+    for kind, cfg in _DELIVERY_MASTER_CONFIG.items():
+        rows = db.execute(
+            text(
+                f"SELECT * FROM {cfg['table']} "  # noqa: S608
+                "WHERE warehouse_id = :warehouse_id "
+                f"ORDER BY created_at ASC, {cfg['id_column']} ASC"
+            ),
+            {"warehouse_id": warehouse_id},
+        ).mappings().all()
+        active: dict[str, list[dict[str, str]]] = {}
+        inactive_names: set[str] = set()
+        for row in rows:
+            name = row["name"]
+            if row["is_active"]:
+                active.setdefault(name, []).append(
+                    {"id": str(row[cfg["id_column"]]), "name": name}
+                )
+            else:
+                inactive_names.add(name)
+        result[kind] = (active, inactive_names)
+    return result
+
+
+def _resolve_import_assignments(
+    record: dict[str, Any],
+    *,
+    resource_map: tuple[dict[str, list[dict[str, str]]], set[str]],
+    worker_map: tuple[dict[str, list[dict[str, str]]], set[str]],
+    warnings: list[dict[str, Any]],
+) -> tuple[list[dict[str, str]], bool]:
+    active_resources, inactive_resources = resource_map
+    active_workers, inactive_workers = worker_map
+    sheet = record["sheet"]
+    row = record["row"]
+    resolved: list[dict[str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    given = False
+    for number in record["pair_order"]:
+        pair = record["pairs"].get(number)
+        if pair is None:
+            continue
+        resource_name = pair.get("resource")
+        worker_name = pair.get("worker")
+        if resource_name is None and worker_name is None:
+            continue
+        given = True
+        pair_field = f"配送资源{number}/配送员{number}"
+        if resource_name is None or worker_name is None:
+            warnings.append(
+                _import_warning(
+                    sheet,
+                    row,
+                    pair_field,
+                    "assignment_incomplete",
+                    f"第{number}组配送资源/配送员只填写了一方，未解析",
+                )
+            )
+            continue
+        resource_matches = active_resources.get(resource_name, [])
+        if len(resource_matches) == 0:
+            if resource_name in inactive_resources:
+                warnings.append(
+                    _import_warning(
+                        sheet,
+                        row,
+                        f"配送资源{number}",
+                        "assignment_inactive",
+                        f"第{number}组配送资源匹配到停用资料，未解析",
+                    )
+                )
+            else:
+                warnings.append(
+                    _import_warning(
+                        sheet,
+                        row,
+                        f"配送资源{number}",
+                        "assignment_unknown",
+                        f"第{number}组配送资源名称未匹配当前仓库启用资料",
+                    )
+                )
+            continue
+        if len(resource_matches) > 1:
+            warnings.append(
+                _import_warning(
+                    sheet,
+                    row,
+                    f"配送资源{number}",
+                    "assignment_ambiguous",
+                    f"第{number}组配送资源名称在当前仓库命中多个启用资料，未猜测",
+                )
+            )
+            continue
+        worker_matches = active_workers.get(worker_name, [])
+        if len(worker_matches) == 0:
+            if worker_name in inactive_workers:
+                warnings.append(
+                    _import_warning(
+                        sheet,
+                        row,
+                        f"配送员{number}",
+                        "assignment_inactive",
+                        f"第{number}组配送员匹配到停用资料，未解析",
+                    )
+                )
+            else:
+                warnings.append(
+                    _import_warning(
+                        sheet,
+                        row,
+                        f"配送员{number}",
+                        "assignment_unknown",
+                        f"第{number}组配送员名称未匹配当前仓库启用资料",
+                    )
+                )
+            continue
+        if len(worker_matches) > 1:
+            warnings.append(
+                _import_warning(
+                    sheet,
+                    row,
+                    f"配送员{number}",
+                    "assignment_ambiguous",
+                    f"第{number}组配送员名称在当前仓库命中多个启用资料，未猜测",
+                )
+            )
+            continue
+        resource = resource_matches[0]
+        worker = worker_matches[0]
+        pair_key = (resource["id"], worker["id"])
+        if pair_key in seen_pairs:
+            warnings.append(
+                _import_warning(
+                    sheet,
+                    row,
+                    pair_field,
+                    "assignment_duplicate",
+                    f"第{number}组配送资源/配送员与前序组重复，已忽略",
+                )
+            )
+            continue
+        seen_pairs.add(pair_key)
+        resolved.append(
+            {
+                "resource_id": resource["id"],
+                "worker_id": worker["id"],
+                "resource_name": resource["name"],
+                "worker_name": worker["name"],
+            }
+        )
+    if given and not resolved:
+        warnings.append(
+            _import_warning(
+                sheet,
+                row,
+                "assignments",
+                "assignments_preserved",
+                "导入的资源/配送员未解析出有效组合，未替换现有选择",
+            )
+        )
+    return resolved, given
+
+
+def _assignment_pairs(assignments: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    return [
+        (str(item["resource_id"]), str(item["worker_id"]))
+        for item in assignments
+    ]
+
+
+def _assignment_history_items(
+    assignments: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    return [
+        {
+            "resource_id": str(item["resource_id"]),
+            "worker_id": str(item["worker_id"]),
+            "resource_name": item["resource_name"],
+            "worker_name": item["worker_name"],
+        }
+        for item in assignments
+    ]
+
+
+def _import_changed_fields(
+    row: Any, values: dict[str, Any], fields: tuple[str, ...]
+) -> dict[str, dict[str, Any]]:
+    changes: dict[str, dict[str, Any]] = {}
+    for field in fields:
+        new_value = values.get(field)
+        if new_value is None:
+            continue
+        old_value = row[field]
+        if old_value != new_value:
+            changes[field] = {
+                "from": _change_value(old_value),
+                "to": _change_value(new_value),
+            }
+    return changes
+
+
+def _load_import_existing_need(
+    db,
+    *,
+    warehouse_id: int,
+    ship_no: str,
+    pallet_no: str,
+    demand_window_text: str | None,
+):
+    rows = db.execute(
+        text(
+            """
+            SELECT * FROM shipyard_prewarehouse_daily_needs
+             WHERE warehouse_id = :warehouse_id
+               AND ship_no = :ship_no
+               AND pallet_no = :pallet_no
+               AND demand_window_text IS NOT DISTINCT FROM :demand_window_text
+             ORDER BY created_at ASC, need_id ASC
+             FOR UPDATE
+            """
+        ),
+        {
+            "warehouse_id": warehouse_id,
+            "ship_no": ship_no,
+            "pallet_no": pallet_no,
+            "demand_window_text": demand_window_text,
+        },
+    ).mappings().all()
+    return rows[0] if rows else None
+
+
+def _insert_import_assignments(
+    db, *, need_id: str, assignments: list[dict[str, Any]]
+) -> None:
+    for line_no, item in enumerate(assignments, start=1):
+        db.execute(
+            text(
+                """
+                INSERT INTO shipyard_prewarehouse_daily_need_assignments
+                    (need_id, line_no, resource_id, worker_id)
+                VALUES (:need_id, :line_no, :resource_id, :worker_id)
+                """
+            ),
+            {
+                "need_id": need_id,
+                "line_no": line_no,
+                "resource_id": item["resource_id"],
+                "worker_id": item["worker_id"],
+            },
+        )
+
+
+def import_daily_needs(
+    db,
+    *,
+    warehouse_id: int,
+    file_name: str,
+    content: bytes,
+    sheet_names: list[str] | None,
+    actor_id: int,
+    actor_name: str,
+) -> dict[str, Any]:
+    try:
+        parsed = _parse_daily_need_import_workbook(
+            content, sheet_names=sheet_names
+        )
+        warehouse = db.execute(
+            text(
+                "SELECT 1 FROM warehouses WHERE warehouse_id = :warehouse_id "
+                "FOR UPDATE"
+            ),
+            {"warehouse_id": warehouse_id},
+        ).fetchone()
+        if warehouse is None:
+            raise PreWarehouseDailyNeedNotFoundError("仓库不存在")
+        master_maps = _load_import_master_maps(db, warehouse_id=warehouse_id)
+        resource_map = master_maps["resource"]
+        worker_map = master_maps["worker"]
+        warnings: list[dict[str, Any]] = []
+        created = 0
+        updated = 0
+        unchanged = 0
+        locked_preserved = 0
+        assignments_updated = 0
+        for record in parsed["merged"]:
+            values = record["values"]
+            existing = _load_import_existing_need(
+                db,
+                warehouse_id=warehouse_id,
+                ship_no=values["ship_no"],
+                pallet_no=values["pallet_no"],
+                demand_window_text=values.get("demand_window_text"),
+            )
+            if existing is None:
+                resolved, _given = _resolve_import_assignments(
+                    record,
+                    resource_map=resource_map,
+                    worker_map=worker_map,
+                    warnings=warnings,
+                )
+                columns = ("warehouse_id",) + _DAILY_CONTENT_FIELDS
+                column_sql = ", ".join(columns)
+                value_sql = ", ".join(f":{column}" for column in columns)
+                inserted = db.execute(
+                    text(
+                        f"INSERT INTO shipyard_prewarehouse_daily_needs ({column_sql}, "  # noqa: S608
+                        "created_by, updated_by) VALUES ("
+                        f"{value_sql}, :actor, :actor) RETURNING *"
+                    ),
+                    {
+                        "warehouse_id": warehouse_id,
+                        **{
+                            field: values.get(field)
+                            for field in _DAILY_CONTENT_FIELDS
+                        },
+                        "actor": actor_name,
+                    },
+                ).mappings().one()
+                need_id = str(inserted["need_id"])
+                if resolved:
+                    _insert_import_assignments(
+                        db, need_id=need_id, assignments=resolved
+                    )
+                    assignments_updated += 1
+                created += 1
+                history_changes: dict[str, Any] = {
+                    field: {
+                        "from": None,
+                        "to": _change_value(values.get(field)),
+                    }
+                    for field in _DAILY_CONTENT_FIELDS
+                }
+                history_changes["source"] = "import"
+                if resolved:
+                    history_changes["assignments"] = {
+                        "from": [],
+                        "to": _assignment_history_items(resolved),
+                    }
+                _append_history(
+                    db,
+                    need_id=need_id,
+                    event_type="CREATED",
+                    actor_id=actor_id,
+                    actor_name=actor_name,
+                    from_status=None,
+                    to_status="DRAFT",
+                    changes=history_changes,
+                )
+                continue
+
+            need_id = str(existing["need_id"])
+            status = existing["application_status"]
+            if status in DAILY_NEED_EDITABLE_STATUSES:
+                current_assignments = _draft_assignments(
+                    db, need_id=need_id
+                )
+                resolved, given = _resolve_import_assignments(
+                    record,
+                    resource_map=resource_map,
+                    worker_map=worker_map,
+                    warnings=warnings,
+                )
+                new_assignments = resolved if (given and resolved) else None
+                assignment_changed = (
+                    new_assignments is not None
+                    and _assignment_pairs(new_assignments)
+                    != _assignment_pairs(current_assignments)
+                )
+                content_changes = _import_changed_fields(
+                    existing, values, _DAILY_CONTENT_FIELDS
+                )
+                if content_changes or assignment_changed:
+                    updated += 1
+                    fields_to_set = {
+                        field: values.get(field)
+                        for field in content_changes
+                    }
+                    _touch_need(
+                        db,
+                        need_id=need_id,
+                        actor=actor_name,
+                        fields=fields_to_set,
+                    )
+                    if content_changes:
+                        _append_history(
+                            db,
+                            need_id=need_id,
+                            event_type="UPDATED",
+                            actor_id=actor_id,
+                            actor_name=actor_name,
+                            from_status=status,
+                            to_status=status,
+                            changes={**content_changes, "source": "import"},
+                        )
+                    if assignment_changed:
+                        db.execute(
+                            text(
+                                "DELETE FROM shipyard_prewarehouse_daily_need_assignments "
+                                "WHERE need_id = :need_id"
+                            ),
+                            {"need_id": need_id},
+                        )
+                        _insert_import_assignments(
+                            db, need_id=need_id, assignments=new_assignments
+                        )
+                        assignments_updated += 1
+                        _append_history(
+                            db,
+                            need_id=need_id,
+                            event_type="ASSIGNMENTS_UPDATED",
+                            actor_id=actor_id,
+                            actor_name=actor_name,
+                            from_status=status,
+                            to_status=status,
+                            changes={
+                                "from": _assignment_history_items(
+                                    current_assignments
+                                ),
+                                "to": _assignment_history_items(
+                                    new_assignments
+                                ),
+                                "source": "import",
+                            },
+                        )
+                else:
+                    unchanged += 1
+                continue
+
+            current_assignments = _effective_assignments_for_row(db, existing)
+            site_changes = _import_changed_fields(
+                existing, values, _DAILY_SITE_FIELDS
+            )
+            locked_diffs: list[str] = []
+            for field in _DAILY_IMPORT_LOCKED_CONTENT_FIELDS:
+                new_value = values.get(field)
+                if new_value is not None and existing[field] != new_value:
+                    locked_diffs.append(field)
+            imported_pair_names = [
+                (
+                    record["pairs"][number].get("resource"),
+                    record["pairs"][number].get("worker"),
+                )
+                for number in record["pair_order"]
+                if number in record["pairs"]
+            ]
+            if imported_pair_names:
+                current_pair_names = [
+                    (item["resource_name"], item["worker_name"])
+                    for item in current_assignments
+                ]
+                if imported_pair_names != current_pair_names:
+                    locked_diffs.append("assignments")
+            if locked_diffs:
+                locked_preserved += 1
+                for field in locked_diffs:
+                    warnings.append(
+                        _import_warning(
+                            record["sheet"],
+                            record["row"],
+                            field,
+                            "locked_preserved",
+                            "待审批或已批准的日需已锁定，导入差异未覆盖原值",
+                        )
+                    )
+            if site_changes:
+                updated += 1
+                fields_to_set = {
+                    field: values.get(field) for field in site_changes
+                }
+                _touch_need(
+                    db,
+                    need_id=need_id,
+                    actor=actor_name,
+                    fields=fields_to_set,
+                )
+                _append_history(
+                    db,
+                    need_id=need_id,
+                    event_type="UPDATED",
+                    actor_id=actor_id,
+                    actor_name=actor_name,
+                    from_status=status,
+                    to_status=status,
+                    changes={**site_changes, "source": "import"},
+                )
+            elif not locked_diffs:
+                unchanged += 1
+
+        write_audit_log(
+            db,
+            action_type=ACTION_SHIPYARD_PREWAREHOUSE_DAILY_NEED_IMPORTED,
+            entity_type=_DAILY_NEED_ENTITY_TYPE,
+            entity_id=0,
+            user_id=actor_name,
+            warehouse_id=warehouse_id,
+            details={
+                "warehouse_id": warehouse_id,
+                "warehouse": warehouse_id,
+                "file_name": file_name,
+                "sheets": parsed["sheets_processed"],
+                "rows_read": parsed["rows_read"],
+                "created": created,
+                "updated": updated,
+                "unchanged": unchanged,
+                "locked_preserved": locked_preserved,
+                "assignments_updated": assignments_updated,
+                "warnings": len(warnings),
+            },
+        )
+        db.commit()
+        return {
+            "warehouse_id": warehouse_id,
+            "file_name": file_name,
+            "sheets_processed": parsed["sheets_processed"],
+            "rows_read": parsed["rows_read"],
+            "merged_rows": len(parsed["merged"]),
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged,
+            "locked_preserved": locked_preserved,
+            "assignments_updated": assignments_updated,
+            "warnings": warnings,
+        }
+    except Exception:
+        db.rollback()
+        raise

@@ -575,7 +575,7 @@ def test_daily_delivery_single_and_multi_needs_links_and_derived_reads(
     ):
         assert _link_fields(by_id[need_id]) == _link_fields(detail)
         assert by_id[need_id]["application_status"] == "APPROVED"
-        assert "assignments" not in by_id[need_id]
+        assert by_id[need_id]["assignments"] == detail["assignments"]
         assert "applications" not in by_id[need_id]
 
     # Existing filters, search and pagination keep working after linking.

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from functools import wraps
+import json
+import re
 
 from flask import g, jsonify, request
 
@@ -14,14 +16,23 @@ from middleware.auth_middleware import (
 from middleware.db import with_db
 from services.shipyard import prewarehouse_daily_need_service as service
 from services.shipyard.errors import (
+    PreWarehouseDailyNeedImportValidationError,
     PreWarehouseDailyNeedNotFoundError,
     PreWarehouseDailyNeedValidationError,
+)
+from utils.uploads import (
+    UploadTooLargeError,
+    read_upload_bytes,
+    safe_upload_name,
 )
 
 from . import require_shipyard_roles, shipyard_bp
 
 PREWAREHOUSE_DAILY_NEED_PAGE_KEY = "shipyard-outbound"
 PREWAREHOUSE_DAILY_NEED_WRITE_ROLES = ("SHIPYARD_MANAGER", "OUTBOUND")
+PREWAREHOUSE_DAILY_NEED_IMPORT_FALLBACK_NAME = (
+    "prewarehouse-daily-needs-import.xlsx"
+)
 
 
 def _require_prewarehouse_daily_need_manager(view):
@@ -47,6 +58,53 @@ def _invalid(field: str, message: str):
 
 def _actor() -> tuple[int, str]:
     return int(g.current_user["user_id"]), g.current_user["username"]
+
+
+def _import_invalid(message: str, **details):
+    raise PreWarehouseDailyNeedImportValidationError(
+        message, {"details": details}
+    )
+
+
+def _import_sheet_names() -> list[str] | None:
+    raw_values = request.form.getlist("sheet_names")
+    names: list[str] = []
+    for raw in raw_values:
+        text = (raw or "").strip()
+        if not text:
+            continue
+        if text.startswith("["):
+            try:
+                parsed = json.loads(text)
+            except (TypeError, ValueError):
+                _import_invalid(
+                    "sheet_names 格式非法",
+                    field="sheet_names",
+                    code="invalid_sheet_names",
+                )
+            if not isinstance(parsed, list) or any(
+                not isinstance(item, str) or not item.strip()
+                for item in parsed
+            ):
+                _import_invalid(
+                    "sheet_names 格式非法",
+                    field="sheet_names",
+                    code="invalid_sheet_names",
+                )
+            names.extend(item.strip() for item in parsed)
+        else:
+            names.extend(
+                part.strip()
+                for part in re.split(r"[,，\n;；]", text)
+                if part.strip()
+            )
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for name in names:
+        if name not in seen:
+            seen.add(name)
+            deduped.append(name)
+    return deduped or None
 
 
 def _master_kind() -> str:
@@ -251,6 +309,80 @@ def get_prewarehouse_daily_need_summary():
     return jsonify(
         service.summarize_daily_needs(g.db, warehouse_id=warehouse_id)
     )
+
+
+@shipyard_bp.post("/prewarehouse/daily-needs/import")
+@require_auth
+@require_shipyard_roles(*PREWAREHOUSE_DAILY_NEED_WRITE_ROLES)
+@require_admin_or_page_permission(PREWAREHOUSE_DAILY_NEED_PAGE_KEY)
+@with_db
+def post_prewarehouse_daily_need_import():
+    if not (request.mimetype or "").startswith("multipart/form-data"):
+        return jsonify(
+            {
+                "error": "unsupported_media_type",
+                "message": "请使用 multipart/form-data 上传日需表 .xlsx 文件",
+            }
+        ), 415
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify(
+            {"error": "file_required", "message": "请选择 .xlsx 日需表文件"}
+        ), 400
+    file_name = (
+        safe_upload_name(
+            uploaded.filename,
+            fallback=PREWAREHOUSE_DAILY_NEED_IMPORT_FALLBACK_NAME,
+        ).strip()
+        or PREWAREHOUSE_DAILY_NEED_IMPORT_FALLBACK_NAME
+    )
+    if not file_name.lower().endswith(".xlsx"):
+        return jsonify(
+            {
+                "error": "unsupported_file_type",
+                "message": "日需表导入仅支持 .xlsx 文件",
+            }
+        ), 415
+    raw_warehouse_id = (request.form.get("warehouse_id") or "").strip()
+    try:
+        warehouse_id = int(raw_warehouse_id)
+    except (TypeError, ValueError):
+        _import_invalid(
+            "warehouse_id 必须是正整数",
+            field="warehouse_id",
+            code="invalid_warehouse_id",
+        )
+    if warehouse_id <= 0 or warehouse_id > 2147483647:
+        _import_invalid(
+            "warehouse_id 必须是正整数",
+            field="warehouse_id",
+            code="invalid_warehouse_id",
+        )
+    ok, denied = check_warehouse_access(warehouse_id)
+    if not ok:
+        return denied
+    try:
+        content = read_upload_bytes(uploaded)
+    except UploadTooLargeError as exc:
+        return jsonify({"error": "file_too_large", "message": str(exc)}), 413
+    if not content:
+        _import_invalid(
+            "上传文件为空",
+            field="file",
+            code="empty_file",
+        )
+    sheet_names = _import_sheet_names()
+    actor_id, actor_name = _actor()
+    result = service.import_daily_needs(
+        g.db,
+        warehouse_id=warehouse_id,
+        file_name=file_name,
+        content=content,
+        sheet_names=sheet_names,
+        actor_id=actor_id,
+        actor_name=actor_name,
+    )
+    return jsonify(result), 200
 
 
 @shipyard_bp.post("/prewarehouse/daily-needs")
