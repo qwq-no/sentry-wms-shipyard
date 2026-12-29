@@ -1,0 +1,13 @@
+B229 日需导入可见 sheet 修正、列筛选选项/精确筛选后端 — 计划验收（2026-12-29）
+结论：通过（代码 a4aa60f，证据/契约 0c805d6；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 新/修改专项 tests/shipyard/test_prewarehouse_filter_options.py + test_prewarehouse_daily_need_import.py：16 passed in 17.11s（5+11）。开发报告相关回归 33 passed、船厂套件 583 passed（基线577+6）；计划按负责人要求未重跑全套。
+- 提交范围仅 api 路由/服务/测试、契约与证据；无迁移/无 admin/miniprogram/业务写接口变更。
+- 核对：日需导入默认只扫描 visible sheet（隐藏/veryHidden 完全忽略，显式 sheet_names 点名才读；真实文件隐藏 Sheet1 58 行不再默认带入；可见 管电/铁舾 40 行合并）；其余 B226 导入/合并/空值保留人工/锁定行/资源名匹配/同事务规则保留。
+- 在库 `GET /in-stock-objects/filter-options`（静态路由在 <object_id> 前；登录+inbound 页面权/仓隔离）：返回 ship_no/pallet_no/drawing_no/item_name/material_spec/delivery_note_no/import_id/actual_storage_location 去重排序 + object_type/stock_status 固定三枚举；复用 _load_objects（含移库/撤回当前库位）；只读无审计。`ship_no/pallet_no/drawing_no/item_name/material_spec` 筛选改 trim 后大小写不敏感精确相等（同参数多值 OR、跨列 AND；material_spec 任一规格精确命中，保留全部 specs）；列表/库位汇总/导出共用；q 保留 API 兼容；其他筛选不变。
+- 日需 `GET /daily-needs/filter-options` 返回 application_status 固定四态 + ship_no/pallet_no 去重排序；application_status/ship_no/pallet_no 支持重复值 OR 精确筛选；q 保留兼容；列表 assignments 等既有字段/分页/权限不变。
+- 计划重启 sentry-api 加载 B229：health 200、匿名 GET filter-options 401。
+- 真实 demo 主管（warehouse_id=3）冒烟：在库 filter-options ship_no=3/pallet_no=10/material_spec=12/actual_storage_location=12，object_type=DRAWING,MANUAL,PALLET，stock_status=IN_STOCK,OUTBOUND,PARTIAL_OUT；日需 filter-options status=DRAFT,PENDING,APPROVED,REJECTED、ship_no=3/pallet_no=7。在库 exact ship_no='H-FC-1798524158492-1-G3NJA' total=4；少一位前缀 'H-FC-1798524158492-1-G3NJ' total=0，确认精确匹配非子串。演示库数据未写入/未变。
+
+边界：仅后端接口；无前端 UI 改造（F231/F232 另做）；未真实上传客户可见表（合成测试覆盖）；未重跑全量/船厂全套。
