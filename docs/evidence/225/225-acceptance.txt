@@ -1,0 +1,11 @@
+M225 小程序已撤回单只读与写入口封堵（修复 F223 D1）— 计划验收（2026-12-29）
+结论：通过，D1 关闭（代码 1354ea8，证据 47fad65；本地未推送）。
+
+计划独立复跑/核对：
+- 小程序全量 node --test tests：255 passed / 0 failed / 0 cancelled / 0 skipped，exit 0（基线 247，新增 8）。
+- 提交 1354ea8 范围仅 miniprogram/**（14 文件：utils/prewarehouse-outbound*.js、home-outbound-counts、outbound/logistics 页面 js/wxml/wxss、3 个测试、e2e 脚本更新+只读复验脚本）；无 api/admin/迁移/契约/任务书/STATUS 改动。
+- 代码核对：`deriveLogisticsActions` 的 available 增加 `detail.withdrawn !== true`，withdrawn=true 时 canWriteActions 及所有物流动作 false（canVoidSignoff 恒 false）；`decorateOutboundOrder` 规范化 withdrawn 真值；`ORDER_WITHDRAWN` 本地文案与 `reconcilePendingAction` 对 withdrawn 返回 changed；`home-outbound-counts.js` 排除 order.withdrawn===true；outbound/logistics 页面有 withdrawn 守卫（详情/列表标识、无写按钮/表单、旧表单/pending 不重发、409 本地提示刷新只读）；无新增撤回功能。
+- 真实只读复验证据（docs/evidence/225/225-readonly-run.log 等）已读：现有模拟器 9420 会话、DEMO-QD；B=fabf8bc2… 详情显示已撤回标识、canWriteActions=false、动作按钮/表单数 0、历史只读保留；A=7890f773…、M=598239fb… 均 SIGNED、无写按钮、不显示撤回标识；首页四项物流待办与 API 排除 withdrawn 后一致；脚本仅 GET，A/B/M 详情前后 SHA-256 完全相同，B 仍 withdrawn=true（服务端未修改）。计划另以真实 API 只读复核：A withdrawn=false/SIGNED、B withdrawn=true/NOT_LOADED、M withdrawn=false/SIGNED；DB imports=3、withdrawals=1、manufacturers=1、orders=6，与原 F223 演示批次一致。
+- 计划未重跑写库全链路/automator（避免改动已保留的演示批次）；开发报告称单测 255、模板只读编译通过、未运行写库型 e2e/run.ps1，符合要求。D1 的 F223 复验条件已满足。
+
+边界：仅模拟器只读复验，未真机；未重新执行 F223 完整写链路（沿用已有演示批），不宣称真机/再次全链通过；演示批次保留未还原；未推送。
