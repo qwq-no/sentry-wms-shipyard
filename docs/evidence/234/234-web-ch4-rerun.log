@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ok 1 [chromium] › e2e\prewarehouse-demo-recording-234.demo.js:664:1 › F234-04 其余页面概览与在库 17 列 CSV 导出 (39.5s)
+
+  1 passed (43.0s)

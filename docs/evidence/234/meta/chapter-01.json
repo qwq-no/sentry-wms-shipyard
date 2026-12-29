@@ -1,0 +1,15 @@
+{
+  "number": "01",
+  "title": "打开即有数据 + 日需表导入/列筛选/浮窗",
+  "file": "01-open-data-daily-needs.webm",
+  "started_at": "2026-12-29T11:06:14.543Z",
+  "ended_at": "2026-12-29T11:07:07.732Z",
+  "duration_ms": 53189,
+  "size_bytes": 7623062,
+  "dataset": "DEMO-QD / warehouse_id=3 (same data for recording, mini-program screenshots and manual)",
+  "accounts": [
+    "demo_shipyard_admin"
+  ],
+  "notes": "Home metrics, daily-needs 8-column list, multi-select column filters, daily xlsx import (2 rows, 1 warning), edit/apply modal; all read/real UI.",
+  "debug_fast": false
+}

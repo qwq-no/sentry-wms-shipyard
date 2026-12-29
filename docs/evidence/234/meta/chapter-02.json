@@ -1,0 +1,15 @@
+{
+  "number": "02",
+  "title": "出库导入为主入口 + 装车发运交接签收",
+  "file": "02-outbound-import-to-signed.webm",
+  "started_at": "2026-12-29T11:07:07.752Z",
+  "ended_at": "2026-12-29T11:08:51.728Z",
+  "duration_ms": 103976,
+  "size_bytes": 14756447,
+  "dataset": "DEMO-QD / warehouse_id=3 (same data for recording, mini-program screenshots and manual)",
+  "accounts": [
+    "demo_shipyard_admin"
+  ],
+  "notes": "Real UI: outbound xlsx upload/preview/confirm (1 whole pallet D20FP140146) -> detail; API precondition: whole-pallet confirmation; real UI: load/shipment/handover/signoff and sealed state.",
+  "debug_fast": false
+}

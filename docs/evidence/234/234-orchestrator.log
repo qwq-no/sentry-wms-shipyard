@@ -1,0 +1,62 @@
+[2026-12-29 19:06:08] F234 demo recording start; repo=C:\Users\wang\IdeaProjects\sentry-wms-shipyard mode debugFast=False
+[2026-12-29 19:06:08] range: admin/e2e/** (F234 demo-only spec/config/fixtures) + tools/e2e_full_chain/** + docs/evidence/234/** + docs/manual/**
+[2026-12-29 19:06:08] data policy: writes DEMO-QD (warehouse_id=3) only; NO backup/restore/seed/restart in this runner.
+[2026-12-29 19:06:08] === [1/4] export synthetic xlsx fixtures ===
+[2026-12-29 19:06:08] === [2/4] snapshot DEMO-QD before recording ===
+[2026-12-29 19:06:09]   audit_log=710
+[2026-12-29 19:06:09]   daily_need_applications_w3=10
+[2026-12-29 19:06:09]   daily_needs_w3=15
+[2026-12-29 19:06:09]   drawing_count_receipts_w3=17
+[2026-12-29 19:06:09]   drawing_count_sessions_w3=3
+[2026-12-29 19:06:09]   inbound_exceptions_open_w3=3
+[2026-12-29 19:06:09]   inbound_imports_w3=3
+[2026-12-29 19:06:09]   items_w3=17
+[2026-12-29 19:06:09]   manufacturers=4
+[2026-12-29 19:06:09]   outbound_allocations_w3=13
+[2026-12-29 19:06:09]   outbound_confirmations_w3=11
+[2026-12-29 19:06:09]   outbound_import_rows_w3=10
+[2026-12-29 19:06:09]   outbound_imports_w3=5
+[2026-12-29 19:06:09]   outbound_loading_w3=7
+[2026-12-29 19:06:09]   outbound_logistics_w3=10
+[2026-12-29 19:06:09]   outbound_order_lines_w3=13
+[2026-12-29 19:06:09]   outbound_orders_w3=9
+[2026-12-29 19:06:09]   outbound_withdrawal_items_w3=1
+[2026-12-29 19:06:09]   outbound_withdrawals_w3=1
+[2026-12-29 19:06:09]   pallet_groups_w3=15
+[2026-12-29 19:06:09]   stock_moves_w3=1
+[2026-12-29 19:06:09]   order|QD-TH-20261229-05|PENDING|PICKUP|demo_shipyard_admin
+[2026-12-29 19:06:09]   need|H1615|126FE110141|DRAFT|陆晓峰
+[2026-12-29 19:06:09]   need|H1405|D20FP140148|DRAFT|陈志明
+[2026-12-29 19:06:10]   outbound_import|QD-TH-20261229-05|CONFIRMED|出库需求-20261229-05.xlsx|d2f82a89-fbdf-41e6-b66b-43777e0cea0c
+[2026-12-29 19:06:10] === [3/4] demo Playwright recording (F228 style pacing, video on) ===
+[2026-12-29 19:10:07] web exit code: 1
+[2026-12-29 19:10:07] === [4/4] snapshot DEMO-QD after recording ===
+[2026-12-29 19:10:07]   audit_log=725
+[2026-12-29 19:10:07]   daily_need_applications_w3=10
+[2026-12-29 19:10:08]   daily_needs_w3=15
+[2026-12-29 19:10:08]   drawing_count_receipts_w3=17
+[2026-12-29 19:10:08]   drawing_count_sessions_w3=3
+[2026-12-29 19:10:08]   inbound_exceptions_open_w3=3
+[2026-12-29 19:10:08]   inbound_imports_w3=3
+[2026-12-29 19:10:08]   items_w3=17
+[2026-12-29 19:10:08]   manufacturers=4
+[2026-12-29 19:10:08]   outbound_allocations_w3=16
+[2026-12-29 19:10:08]   outbound_confirmations_w3=14
+[2026-12-29 19:10:08]   outbound_import_rows_w3=11
+[2026-12-29 19:10:08]   outbound_imports_w3=6
+[2026-12-29 19:10:08]   outbound_loading_w3=8
+[2026-12-29 19:10:08]   outbound_logistics_w3=13
+[2026-12-29 19:10:08]   outbound_order_lines_w3=14
+[2026-12-29 19:10:08]   outbound_orders_w3=10
+[2026-12-29 19:10:08]   outbound_withdrawal_items_w3=3
+[2026-12-29 19:10:08]   outbound_withdrawals_w3=2
+[2026-12-29 19:10:08]   pallet_groups_w3=15
+[2026-12-29 19:10:08]   stock_moves_w3=1
+[2026-12-29 19:10:08]   order|QD-TH-20261229-05|COMPLETED|PICKUP|demo_shipyard_admin
+[2026-12-29 19:10:08]   order|QD-TH-20261229-06|COMPLETED|PICKUP|demo_shipyard_admin
+[2026-12-29 19:10:08]   need|H1615|126FE110141|DRAFT|陆晓峰
+[2026-12-29 19:10:08]   need|H1405|D20FP140148|DRAFT|陈志明
+[2026-12-29 19:10:08]   outbound_import|QD-TH-20261229-05|CONFIRMED|出库需求-20261229-05.xlsx|d2f82a89-fbdf-41e6-b66b-43777e0cea0c
+[2026-12-29 19:10:08]   outbound_import|QD-TH-20261229-06|CONFIRMED|出库需求-20261229-06.xlsx|2d9357e0-e895-4103-9273-7e43fe92d3cb
+[2026-12-29 19:10:08] recording failed: evidence videos not published (logs may still be copied).
+[2026-12-29 19:10:08] summary: webExit=1 debugFast=False (no restore performed by design)

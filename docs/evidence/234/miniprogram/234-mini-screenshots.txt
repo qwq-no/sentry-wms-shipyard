@@ -1,0 +1,17 @@
+# F234 mini-program screenshots (WeChat DevTools simulator, 9420)
+
+FILE: 01-登录页.png | PAGE: pages/login/index | SIZE_BYTES: 86281 | 登录页（已清空会话与输入值，无凭据）
+FILE: 02-首页-现场作业入口.png | PAGE: pages/home/index | SIZE_BYTES: 251424 | 首页顶部：账号、固定仓库与现场作业入口
+FILE: 03-首页-待办汇总.png | PAGE: pages/home/index | SIZE_BYTES: 235867 | 首页待办：物流待办与日需待办汇总（入口卡片）
+FILE: 04-日需表-列表.png | PAGE: pages/prewarehouse-daily-needs/index | SIZE_BYTES: 168960 | 日需表列表：申请状态、托盘号、申请人、需求时间与现场状态
+FILE: 05-日需表-详情.png | PAGE: pages/prewarehouse-daily-needs/index | SIZE_BYTES: 140637 | 日需详情：字段、资源/配送员与申请信息
+FILE: 06-前置仓清点-单据列表.png | PAGE: pages/prewarehouse-count/index | SIZE_BYTES: 156176 | 前置仓现场清点：待清点送货单列表与入口
+FILE: 07-在库状态-列表.png | PAGE: pages/prewarehouse-stock/index | SIZE_BYTES: 170843 | 在库状态：按对象展示库位、数量与库存状态
+FILE: 08-在库状态-详情.png | PAGE: pages/prewarehouse-stock/index | SIZE_BYTES: 109196 | 在库对象详情：规格数量、库位、实收来源与库存状态
+FILE: 09-出库单-列表.png | PAGE: pages/prewarehouse-outbound/index | SIZE_BYTES: 159649 | 出库单列表：状态、来源单据号、数量合计与行摘要
+FILE: 10-出库单-已撤回详情.png | PAGE: pages/prewarehouse-outbound/index | SIZE_BYTES: 170001 | 已撤回出库单：已撤回入库标识、撤回原因、历史与只读状态
+FILE: 11-出库单-已签收详情.png | PAGE: pages/prewarehouse-outbound/index | SIZE_BYTES: 146061 | 已签收出库单：封口状态、无撤回入口（仅查看）
+FILE: 12-整单出库物流-列表.png | PAGE: pages/prewarehouse-outbound-logistics/index | SIZE_BYTES: 175469 | 整单出库物流：已确认整单的物流状态与阶段操作入口
+FILE: 13-整单出库物流-已签收详情.png | PAGE: pages/prewarehouse-outbound-logistics/index | SIZE_BYTES: 159332 | 整单物流详情：装车、发运、交接、签收历史与只读封口
+
+DATA: sentry / DEMO-QD warehouse_id=3; account demo_shipyard_admin; same data set as the web recording

@@ -1,0 +1,33 @@
+# F234 web demo screenshots
+# published: 20261229-191123
+
+FILE: 01-daily-needs-8-columns.png | SIZE_BYTES: 132401 | DIMENSIONS: 1600,900
+FILE: 01-daily-needs-column-filter.png | SIZE_BYTES: 77626 | DIMENSIONS: 1600,900
+FILE: 01-daily-needs-edit-modal.png | SIZE_BYTES: 74816 | DIMENSIONS: 1600,900
+FILE: 01-daily-needs-import-result.png | SIZE_BYTES: 119058 | DIMENSIONS: 1600,900
+FILE: 01-home-ready.png | SIZE_BYTES: 206042 | DIMENSIONS: 1600,900
+FILE: 02-outbound-handed-over.png | SIZE_BYTES: 111204 | DIMENSIONS: 1600,900
+FILE: 02-outbound-import-confirm-dialog.png | SIZE_BYTES: 136003 | DIMENSIONS: 1600,900
+FILE: 02-outbound-import-confirmed.png | SIZE_BYTES: 132842 | DIMENSIONS: 1600,900
+FILE: 02-outbound-import-panel.png | SIZE_BYTES: 125992 | DIMENSIONS: 1600,900
+FILE: 02-outbound-import-preview.png | SIZE_BYTES: 126224 | DIMENSIONS: 1600,900
+FILE: 02-outbound-loaded.png | SIZE_BYTES: 112414 | DIMENSIONS: 1600,900
+FILE: 02-outbound-order-confirmed.png | SIZE_BYTES: 98951 | DIMENSIONS: 1600,900
+FILE: 02-outbound-order-detail.png | SIZE_BYTES: 86124 | DIMENSIONS: 1600,900
+FILE: 02-outbound-order-pending.png | SIZE_BYTES: 85801 | DIMENSIONS: 1600,900
+FILE: 02-outbound-primary-entry.png | SIZE_BYTES: 173398 | DIMENSIONS: 1600,900
+FILE: 02-outbound-shipped.png | SIZE_BYTES: 104320 | DIMENSIONS: 1600,900
+FILE: 02-outbound-signed-sealed.png | SIZE_BYTES: 108329 | DIMENSIONS: 1600,900
+FILE: 03-outbound-order-confirmed.png | SIZE_BYTES: 99655 | DIMENSIONS: 1600,900
+FILE: 03-outbound-withdrawn-detail.png | SIZE_BYTES: 125349 | DIMENSIONS: 1600,900
+FILE: 03-signed-order-readonly.png | SIZE_BYTES: 111254 | DIMENSIONS: 1600,900
+FILE: 03-stock-restored-detail.png | SIZE_BYTES: 94698 | DIMENSIONS: 1600,900
+FILE: 03-stock-restored-list.png | SIZE_BYTES: 109928 | DIMENSIONS: 1600,900
+FILE: 03-withdraw-dialog.png | SIZE_BYTES: 111816 | DIMENSIONS: 1600,900
+FILE: 04-arrival-pallet-groups.png | SIZE_BYTES: 98016 | DIMENSIONS: 1600,900
+FILE: 04-counting.png | SIZE_BYTES: 70417 | DIMENSIONS: 1600,900
+FILE: 04-home-reports.png | SIZE_BYTES: 206468 | DIMENSIONS: 1600,900
+FILE: 04-inbound-exceptions.png | SIZE_BYTES: 81516 | DIMENSIONS: 1600,900
+FILE: 04-instock-csv-export.png | SIZE_BYTES: 97604 | DIMENSIONS: 1600,900
+FILE: 04-instock-list.png | SIZE_BYTES: 94068 | DIMENSIONS: 1600,900
+FILE: 04-manufacturers.png | SIZE_BYTES: 77224 | DIMENSIONS: 1600,900

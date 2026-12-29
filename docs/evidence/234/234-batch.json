@@ -1,0 +1,80 @@
+{
+  "createdAt": "2026-12-29T11:06:14.411Z",
+  "warehouseId": 3,
+  "warehouseCode": "DEMO-QD",
+  "files": {
+    "outbound": "出库需求-20261229-06.xlsx",
+    "withdraw": "出库需求-20261229-05.xlsx",
+    "daily": "日需表-20261229.xlsx"
+  },
+  "sourceDocumentNos": {
+    "outbound": "QD-TH-20261229-06",
+    "withdraw": "QD-TH-20261229-05"
+  },
+  "orders": {
+    "main": {
+      "order_id": "2d9357e0-e895-4103-9273-7e43fe92d3cb",
+      "source_document_no": "QD-TH-20261229-06",
+      "status": "PENDING",
+      "origin_type": "PICKUP",
+      "final_status": "SIGNED"
+    },
+    "withdraw": {
+      "order_id": "d2f82a89-fbdf-41e6-b66b-43777e0cea0c",
+      "source_document_no": "QD-TH-20261229-05",
+      "status": "COMPLETED",
+      "withdrawn": true,
+      "stock": [
+        {
+          "pallet": "D20FP140143",
+          "spec": "铁舾件",
+          "actual": "6.0000",
+          "outbound": "0",
+          "remaining": "6.0000",
+          "status": "IN_STOCK"
+        },
+        {
+          "pallet": "124FE110122",
+          "spec": "管支架",
+          "actual": "6.0000",
+          "outbound": "0",
+          "remaining": "6.0000",
+          "status": "IN_STOCK"
+        }
+      ]
+    }
+  },
+  "dailyNeeds": {},
+  "counts": {},
+  "steps": [
+    {
+      "name": "chapter-01-done",
+      "at": "2026-12-29T11:07:07.734Z"
+    },
+    {
+      "name": "main-order-confirmed-via-api",
+      "at": "2026-12-29T11:07:49.103Z"
+    },
+    {
+      "name": "chapter-02-done",
+      "at": "2026-12-29T11:08:51.729Z"
+    },
+    {
+      "name": "withdraw-order-withdrawn-via-ui",
+      "at": "2026-12-29T11:09:25.289Z"
+    },
+    {
+      "name": "chapter-03-done",
+      "at": "2026-12-29T11:09:52.283Z"
+    },
+    {
+      "name": "chapter-04-done",
+      "at": "2026-12-29T11:11:10.576Z"
+    }
+  ],
+  "instockExport": {
+    "file_name": "prewarehouse-in-stock-20261229-111043.csv",
+    "header_columns": 17,
+    "bytes": 3135
+  }
+}

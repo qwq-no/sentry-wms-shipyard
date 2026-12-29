@@ -1,0 +1,15 @@
+{
+  "number": "03",
+  "title": "签收前整单撤回 + 库存恢复 + 已签收只读",
+  "file": "03-withdraw-before-sign.webm",
+  "started_at": "2026-12-29T11:08:51.744Z",
+  "ended_at": "2026-12-29T11:09:52.282Z",
+  "duration_ms": 60538,
+  "size_bytes": 9510494,
+  "dataset": "DEMO-QD / warehouse_id=3 (same data for recording, mini-program screenshots and manual)",
+  "accounts": [
+    "demo_shipyard_admin"
+  ],
+  "notes": "API precondition: existing PENDING order QD-TH-20261229-05 whole-pallet confirmed (D20FP140143 + 124FE110122). Real UI: withdraw dialog (targets D20-A03 / 124-A03, reason), withdrawn badge/history, in-stock filter/detail (6+6 restored), signed order QD-TH-20261229-06 read-only.",
+  "debug_fast": false
+}

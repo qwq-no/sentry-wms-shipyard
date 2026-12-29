@@ -1,0 +1,19 @@
+{"at":"2026-12-29T11:17:11.612Z","kind":"screenshot","name":"01-登录页","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\01-登录页.png","bytes":86281}
+{"at":"2026-12-29T11:17:34.976Z","kind":"screenshot","name":"02-首页-现场作业入口","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\02-首页-现场作业入口.png","bytes":251424}
+{"at":"2026-12-29T11:17:45.184Z","kind":"screenshot","name":"03-首页-待办汇总","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\03-首页-待办汇总.png","bytes":235867}
+{"at":"2026-12-29T11:18:01.434Z","kind":"screenshot","name":"04-日需表-列表","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\04-日需表-列表.png","bytes":168960}
+{"at":"2026-12-29T11:18:02.817Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T11:18:13.644Z","kind":"screenshot","name":"05-日需表-详情","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\05-日需表-详情.png","bytes":140637}
+{"at":"2026-12-29T11:18:28.836Z","kind":"screenshot","name":"06-前置仓清点-单据列表","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\06-前置仓清点-单据列表.png","bytes":156176}
+{"at":"2026-12-29T11:18:45.098Z","kind":"screenshot","name":"07-在库状态-列表","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\07-在库状态-列表.png","bytes":170843}
+{"at":"2026-12-29T11:18:46.517Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T11:18:58.251Z","kind":"screenshot","name":"08-在库状态-详情","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\08-在库状态-详情.png","bytes":109196}
+{"at":"2026-12-29T11:19:14.483Z","kind":"screenshot","name":"09-出库单-列表","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\09-出库单-列表.png","bytes":159649}
+{"at":"2026-12-29T11:19:15.833Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T11:19:27.666Z","kind":"screenshot","name":"10-出库单-已撤回详情","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\10-出库单-已撤回详情.png","bytes":170001}
+{"at":"2026-12-29T11:19:28.622Z","kind":"info","detail":"tap single (button)"}
+{"at":"2026-12-29T11:19:30.419Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T11:19:41.871Z","kind":"screenshot","name":"11-出库单-已签收详情","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\11-出库单-已签收详情.png","bytes":146061}
+{"at":"2026-12-29T11:19:59.090Z","kind":"screenshot","name":"12-整单出库物流-列表","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\12-整单出库物流-列表.png","bytes":175469}
+{"at":"2026-12-29T11:20:00.076Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T11:20:11.273Z","kind":"screenshot","name":"13-整单出库物流-已签收详情","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\234\\miniprogram\\screenshots\\13-整单出库物流-已签收详情.png","bytes":159332}

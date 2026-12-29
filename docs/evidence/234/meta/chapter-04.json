@@ -1,0 +1,15 @@
+{
+  "number": "04",
+  "title": "其余页面概览 + 在库 CSV 导出",
+  "file": "04-other-pages-overview.webm",
+  "started_at": "2026-12-29T11:10:31.128Z",
+  "ended_at": "2026-12-29T11:11:10.574Z",
+  "duration_ms": 39446,
+  "size_bytes": 4936796,
+  "dataset": "DEMO-QD / warehouse_id=3 (same data for recording, mini-program screenshots and manual)",
+  "accounts": [
+    "demo_shipyard_admin"
+  ],
+  "notes": "Real read-only pages: arrival/pallet groups, in-stock + 17-column CSV export, counting, inbound exceptions, home reports, manufacturers.",
+  "debug_fast": false
+}

@@ -1,0 +1,146 @@
+{
+  "generated_at": "2026-12-29T11:20:11.586Z",
+  "environment": "WeChat DevTools simulator via miniprogram-automator ws://127.0.0.1:9420 (not a real device)",
+  "account": "demo_shipyard_admin",
+  "data_set": "sentry / DEMO-QD (warehouse_id=3), same data set as the F234 web recording (no restore, no seed)",
+  "script": "miniprogram/e2e/prewarehouse-screenshots-234.js",
+  "screenshots": [
+    {
+      "name": "01-登录页.png",
+      "page": "pages/login/index",
+      "description": "登录页（已清空会话与输入值，无凭据）",
+      "bytes": 86281
+    },
+    {
+      "name": "02-首页-现场作业入口.png",
+      "page": "pages/home/index",
+      "description": "首页顶部：账号、固定仓库与现场作业入口",
+      "bytes": 251424
+    },
+    {
+      "name": "03-首页-待办汇总.png",
+      "page": "pages/home/index",
+      "description": "首页待办：物流待办与日需待办汇总（入口卡片）",
+      "bytes": 235867
+    },
+    {
+      "name": "04-日需表-列表.png",
+      "page": "pages/prewarehouse-daily-needs/index",
+      "description": "日需表列表：申请状态、托盘号、申请人、需求时间与现场状态",
+      "bytes": 168960
+    },
+    {
+      "name": "05-日需表-详情.png",
+      "page": "pages/prewarehouse-daily-needs/index",
+      "description": "日需详情：字段、资源/配送员与申请信息",
+      "bytes": 140637
+    },
+    {
+      "name": "06-前置仓清点-单据列表.png",
+      "page": "pages/prewarehouse-count/index",
+      "description": "前置仓现场清点：待清点送货单列表与入口",
+      "bytes": 156176
+    },
+    {
+      "name": "07-在库状态-列表.png",
+      "page": "pages/prewarehouse-stock/index",
+      "description": "在库状态：按对象展示库位、数量与库存状态",
+      "bytes": 170843
+    },
+    {
+      "name": "08-在库状态-详情.png",
+      "page": "pages/prewarehouse-stock/index",
+      "description": "在库对象详情：规格数量、库位、实收来源与库存状态",
+      "bytes": 109196
+    },
+    {
+      "name": "09-出库单-列表.png",
+      "page": "pages/prewarehouse-outbound/index",
+      "description": "出库单列表：状态、来源单据号、数量合计与行摘要",
+      "bytes": 159649
+    },
+    {
+      "name": "10-出库单-已撤回详情.png",
+      "page": "pages/prewarehouse-outbound/index",
+      "description": "已撤回出库单：已撤回入库标识、撤回原因、历史与只读状态",
+      "bytes": 170001
+    },
+    {
+      "name": "11-出库单-已签收详情.png",
+      "page": "pages/prewarehouse-outbound/index",
+      "description": "已签收出库单：封口状态、无撤回入口（仅查看）",
+      "bytes": 146061
+    },
+    {
+      "name": "12-整单出库物流-列表.png",
+      "page": "pages/prewarehouse-outbound-logistics/index",
+      "description": "整单出库物流：已确认整单的物流状态与阶段操作入口",
+      "bytes": 175469
+    },
+    {
+      "name": "13-整单出库物流-已签收详情.png",
+      "page": "pages/prewarehouse-outbound-logistics/index",
+      "description": "整单物流详情：装车、发运、交接、签收历史与只读封口",
+      "bytes": 159332
+    }
+  ],
+  "facts": {
+    "home": {
+      "warehouseName": "启东前置仓",
+      "dailySummaryTotal": 15,
+      "outboundCountTotal": 5
+    },
+    "dailyNeeds": {
+      "total": 15,
+      "first": [
+        "126FE110141",
+        "D20FP140148",
+        "E19FE261504",
+        "E18FE261503"
+      ]
+    },
+    "counting": {
+      "total": 3,
+      "notes": [
+        "SH-20261222-01",
+        "SH-20261223-02",
+        "SH-20261224-03"
+      ]
+    },
+    "stock": {
+      "total": 15,
+      "pallets": [
+        null,
+        "E19FE261505",
+        "E18FE261503",
+        "E18FP261502",
+        "E18FP261501"
+      ]
+    },
+    "outbound": {
+      "total": 10,
+      "first": [
+        "QD-TH-20261229-06",
+        "QD-TH-20261229-05",
+        "QD-TH-20261227-04",
+        "QD-TH-20261227-02"
+      ]
+    },
+    "signed": {
+      "source": "QD-TH-20261229-06",
+      "status": "已出库",
+      "withdrawn": false
+    },
+    "logistics": {
+      "total": 10,
+      "first": [
+        "QD-TH-20261229-06",
+        "QD-TH-20261229-05",
+        "QD-TH-20261227-04",
+        "QD-TH-20261227-02"
+      ]
+    }
+  },
+  "console_errors": 0,
+  "exceptions": 0
+}
