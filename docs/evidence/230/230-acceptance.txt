@@ -1,0 +1,14 @@
+B230 DEMO-QD 真实感演示数据集重建 — 计划验收（2026-12-29）
+结论：通过（代码 3088677，证据 20700c1；本地 wang，未推送）；计划已备份并正式执行 sentry seed。
+
+计划执行/核对：
+- 提交 3088677 仅重写 api/scripts/seed_prewarehouse_demo.py + 新 docs/evidence/230/**；无业务服务/接口/schema/迁移/前端/小程序改动。报告称 sentry_test 连跑多次/二次幂等 exit0，内置自检全 true；sentry 只跑过 dry-run 后由计划执行。
+- 计划备份：.run\230-sentry-backup-20261229-175439.dump（1,108,363 B；备份在 `.run`，未入库）。
+- 计划 dry-run exit0；随后正式 `docker exec sentry-api sh -c 'export DATABASE_URL="${DATABASE_URL%/*}/sentry"; python scripts/seed_prewarehouse_demo.py --confirm-demo'` exit 0（日志 .run/230-seed-sentry.log）。脚本自检 verification 全 true：other_warehouses/accounts/tables/manufacturers unchanged、no_legacy_markers、filter_options_and_exact_filters、csv_export_non_empty、withdrawn_stock_restored、released_daily_need、move_history_current_location、report_overview_has_data、hidden_sheet_not_imported、stock=91=62+29。
+- 计划只读 SQL 验证（sentry）：warehouses id3 code DEMO-QD name **启东前置仓**；imports=3、outbound_orders=8、daily_needs=13、manufacturers=4、receipts=17、stock_moves=1。API 验证：in-stock filter-options ship_no=H1405,H1615,H2615、pallet=14、material_spec=7、locations=17；daily-needs total=13，首行 ship=H2615/pallet=E19FE261504/applicant=吴春燕；均为真实感业务值（无 DEMO-QD-*/FC- 随机串）。
+- 数据生成：按报告/证据：3 家启用+1 停用厂家（虚构公司）；资源 3/配送员 3；3 份真实格式交货明细（19 行/3送货单/15托盘/7规格）→清点实收→15对象/17对象规格、库位多、1次移库、3条入库异常；可见管电/铁舾日需 xlsx（13行，隐藏Sheet1 2行未导入）→日需 13（DRAFT3/PENDING2/APPROVED6/REJECTED2，2条驳回可读且可修改重申），部分行联系人/电话/需求时间/资源空示例；出库8单（DAILY_DELIVERY5+PICKUP3；SIGNED2、待装车1、LOADED1、SHIPPED2、HANDED_OVER1、withdrawn1），PICKUP3单由 outbound-imports xlsx 上传确认生成（另有1个PARSED预览导入批次），DAILY_DELIVERY5单由公开建单 API 带 daily_need_ids 一次/单生成并确认/物流/撤回；撤回单库存恢复、日需释放；详见 230-demo-data.md/测试 manifest。
+- **偏差记录**：现有 outbound-imports 确认固定生成 origin_type=PICKUP，导入接口不支持 daily_need_ids；DAILY_DELIVERY 只能走 POST outbound-orders 带日需关联（D-85）。B230 禁止改业务代码，故 3 张 PICKUP 用出库导入文件、5 张 DAILY_DELIVERY 用既有建单 API；F232 若要“所有出库都文件导入含日需关联”需另排后端任务（当前任务不做）。已写入报告/验收供计划后续决定。
+- 未用客户原件/PII：脚本合成，不读取 docs/协作 客户原件；电话为 1390000xxxx 等演示号段；审计旧记录未清。旧 F223 演示批已由 DEMO-QD 重建替换（备份可用于回退）。
+- 计划未重跑脚本/全量 pytest（仅脚本/数据；脚本在 sentry_test 的验证由 B 报告提供；计划已真跑 sentry seed 成功并自检）。
+
+边界：仅演示仓数据重建；默认仓前端由 F231 修（已一并验收）；F232 其余业务表格/出库文件主入口仍待。
