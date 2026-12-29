@@ -1,0 +1,18 @@
+F227 管理端日需表每日导入 + 按真实列格式表内补录/申请 — 计划验收（2026-12-29）
+结论：通过（代码 be65573，证据 3717394；本地 wang，未推送）。
+
+计划独立复跑：
+- 管理端全量 npm test -- --run：65 files / 728 passed，exit 0（基线 64/702，新增 1 文件 26 用例）。
+- 改动 7 个 JS/JSX（新 ShipyardDailyNeedsPanel、页面、shipyardDailyNeeds、prewarehouseCsvExport、3 个测试）定向 ESLint：exit 0。
+- npm run build：exit 0；index-BEd5uzDm.js 1105413 B sha256 EE483642C0DB144359563CEBF76A9C9EB43C2BD935E49E0E499F0F009E22CA15、index-B2U-tgLD.css 86807 B sha256 2A9D209F6CE85103F737BF9108E48A9C1A7EBE3786530816A14898CD45281DA4；大小与报告一致。
+- 已 docker cp 部署 8090；首页 200，新 JS 200/1105413 B、CSS 200/86807 B；/api/health 200（API loaded B226）。
+
+核对：
+- 提交范围仅 admin/** 10 个文件（新增日需表面板组件、日需页、日需工具、CSV helper、zh/en i18n、App.css、新测试+既有日需/导出测试适配）；无 api/miniprogram/迁移/契约/依赖变更。
+- 导入主入口：写角色才显示「导入日需表」，选 .xlsx 以 multipart file+当前warehouse_id 提交；上传中禁用/防双击、取消/切仓/卸载中止请求+序号隔离迟到；成功面板显示 created/updated/unchanged/locked_preserved/assignments_updated、sheets、warnings（sheet/行/字段/本地可读原因）+草稿提示，随后按当前筛选/分页重新 GET；失败 400/401/403/409/413/415/422/5xx/网络/坏响应本地文案、不自动重发、保留列表与输入、不回显服务端原文/原值；422 仅取 details 的结构字段定位；原手工新增降为次级「手工补录」。
+- 真实表列：21 个客户列按真实顺序（工程号/分段号/托盘号/托盘名称/工单状态/现场状态/申请人/部门/配送地址/联系人/手机号/需求时间/配送资源1-3与配送员1-3/确认人/完成时间/确认状态），现场状态映射 arrival_status；至少固定3组资源列，第4组起插在配送员3后/确认人前；系统列靠右（申请状态/出库联动/关联单/驳回原因/更新时间/操作）；CSV 列顺序同步、多组资源展开、保留原系统列、不导出操作列。
+- DRAFT/REJECTED 行内直接编辑10个内容列（必填/长度/NUL/trim本地校验定位）、资源/配送员从当前仓 active 基础资料下拉（可增删组不限3组，提交至少1组）；保存只 PATCH 改动内容+PUT 改动资源；提交/重新申请按 PATCH→PUT→POST submit，成功后 GET 刷新 PENDING 只读、attempt+1、同 need 行、旧驳回/历史保留详情；失败保留输入；409 APPLICATION_LOCKED/NOT_EDITABLE 刷新只读、ASSIGNMENTS_REQUIRED 行内提示、422 定位字段、401/403/404/5xx/网络本地提示；提交中禁用防双击；取消恢复服务端值。
+- 现场5列（工单状态/现场状态/确认人/完成时间/确认状态）任何申请状态下表内可改并单独 PATCH site-status，不改申请状态/内容/资源，留痕由后端；PENDING/APPROVED 内容/资源只读但现场可改；刷新/换筛选/分页/切仓丢弃未保存行内草稿并重新 GET，不串行；详情只读历史/审批保留；权限/中英文文案/导出测试适配通过，既有 F205/F216/F208/F210/F213/F220/F222 回归通过。
+- 真实冒烟（计划）：API 列表含 assignments（total=7、首行1组），非xlsx导入返回415，匿名导入401；演示库行数未变。计划未成功导入真实sentry（避免污染演示数据）；成功导入/空值保留/锁定/驳回重提由 B226 10项合成专项与 F227 26项mock单测覆盖。
+
+边界：仅 mock/jsdom 单测、ESLint、构建与部署；计划未在真实浏览器点击日需表导入/行内编辑/重申，不宣称端到端或视觉验收通过；未做其他表格改版、真机/小程序、迁移。

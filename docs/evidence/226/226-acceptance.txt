@@ -1,0 +1,14 @@
+B226 日需表每日导入与列表资源字段后端 — 计划验收（2026-12-29）
+结论：通过（代码 8b57360，契约/证据 ad65d81；本地 wang，未推送）。
+
+计划独立复跑/核对：
+- 新专项 tests/shipyard/test_prewarehouse_daily_need_import.py：10 passed in 12.28s（exit 0）。开发报告日需相关 6 文件 59 passed、船厂套件 577 passed（基线 567+10）；计划按负责人要求未重跑船厂全套/后端全量。
+- 提交范围仅 api/常量/错误/新导入服务逻辑/路由/新测试+2处旧断言适配/契约/证据；无迁移、无 admin（本提交）/miniprogram 改动、不保存原件。
+- 代码/契约核对：POST /api/shipyard/prewarehouse/daily-needs/import（multipart file xlsx + warehouse_id，权限=日需页面权+日需写角色+仓隔离，10MiB/仅xlsx）；解析真实表头并映射 21 列：工程号/分段号/托盘号/托盘名称/工单状态/[工单状态与申请人之间无表头列=arrival_status现场状态]/申请人/部门/配送地址/联系人/手机号/需求时间/配送资源N+配送员N（任意N、成对）/确认人/完成时间/确认状态；未知非空列/非法结构422；同批按 (ship_no,pallet_no,demand_window_text) 合并多sheet重复行，非空冲突整体422、空不覆盖非空；日期按 Asia/Shanghai 转 ISO；文本 trim/NUL/长度/必填校验。
+- upsert：同仓同键匹配；无匹配新增 DRAFT/attempt_no=0（不自动提交/审批）；DRAFT/REJECTED 仅用非空导入值更新内容并保留人工补录、状态/attempt/旧申请/驳回历史；PENDING/APPROVED 内容与 assignments 锁定，只允许 5 个现场字段（work_order_status/arrival_status/confirmation_status/confirmed_by/completed_at）非空更新，锁定差异计 locked_preserved+warning；重导同文件不重复新增、不删旧行；资源按同仓 active 精确名称匹配，未知名/停用/单边/歧义/重复合法对 warning，不用空数组覆盖现有选择；全部写入/历史/审计同事务、失败整体回滚；不新增表/迁移；不改状态机/审批。
+- 列表 GET /daily-needs item 新增 assignments（DRAFT/REJECTED 当前选择、PENDING/APPROVED 当前快照、无[]、保序、批量查询无N+1）；其他字段/筛选/分页/排序/权限不变，契约同步。
+- 计划重启 sentry-api 加载 B226：/api/health 200 status ok、容器 healthy；匿名 POST /daily-needs/import 返回 401。
+- 真实冒烟（demo_shipyard_manager，只读/非法输入不做写库）：GET /daily-needs?warehouse_id=3&limit=5 返回 total=7、items 含 assignments 对象数组（首行1组）；POST 非 xlsx 文件返回 HTTP 415 unsupported_file_type；演示库 daily_needs=7、imports=3、orders=6 未变。
+- 计划未在 sentry 执行成功导入（避免给演示仓留下非预期日需行；成功多sheet合并/空值保留/锁定/资源匹配/驳回后重提由10项合成专项覆盖）。
+
+边界：无前端/小程序；未真实上传客户原件（未使用 PII，合同用合成 fixture）；B226 已加载到本地 API。
