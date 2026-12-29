@@ -1,0 +1,24 @@
+M225 静态检查
+node=v20.19.0
+node --check miniprogram/utils/prewarehouse-outbound.js: exit=0
+node --check miniprogram/utils/prewarehouse-outbound-logistics.js: exit=0
+node --check miniprogram/utils/home-outbound-counts.js: exit=0
+node --check miniprogram/pages/prewarehouse-outbound-logistics/index.js: exit=0
+node --check miniprogram/pages/prewarehouse-outbound/index.js: exit=0
+node --check miniprogram/tests/prewarehouse-outbound-logistics.test.js: exit=0
+node --check miniprogram/tests/prewarehouse-outbound.test.js: exit=0
+node --check miniprogram/tests/home-outbound-counts.test.js: exit=0
+node --check miniprogram/e2e/prewarehouse-withdrawn-readonly.js: exit=0
+node --check miniprogram/e2e/prewarehouse-full-chain.js: exit=0
+JSON parse miniprogram/app.json: OK
+JSON parse miniprogram/pages/prewarehouse-outbound-logistics/index.json: OK
+JSON parse miniprogram/pages/prewarehouse-outbound/index.json: OK
+git diff --check miniprogram: exit=0
+
+模板/事件绑定与只读边界由新增单测及静态断言覆盖：
+- deriveLogisticsActions 在 detail.withdrawn === true 时 canWriteActions 与全部动作 flag 恒 false，canVoidSignoff 恒 false；withdrawn=false/缺失时既有规则不变；
+- decorateOutboundOrder / decorateLogisticsOrder / decorateLogisticsDetail 保留并规范化 withdrawn 布尔，缺失按 false；撤回时间/操作人/原因文本保留；
+- 物流详情：withdrawn 显示「已撤回入库」标识与本地提示，现场办理块和表单均加 !detail.withdrawn 守卫；openActionForm/submitAction/dispatchLogisticsRequest 对 withdrawn 拒绝发请求；
+- 出库页：withdrawn 列表/详情显示「已撤回入库」标识，PARTIAL 撤回单的逐行出库按钮、候选区、拍照/上传、确认出库均被隐藏或拒绝；409 ORDER_WITHDRAWN 本地文案并刷新详情/列表只读、不自动重发；
+- 物流列表：撤回行显示「已撤回入库」标识；首页 summarizeOutboundCounts 排除 withdrawn=true，false/缺失保持原计数规则；
+- M211 SIGNED 封口回归仍通过：SIGNED 无撤销签收入口，ORDER_WITHDRAWN/SIGNED_IS_FINAL 文案与其他 409/403/422 映射互不影响。

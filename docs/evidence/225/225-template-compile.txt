@@ -1,0 +1,15 @@
+微信开发者工具 MCP 只读编译检查（项目：miniprogram）
+
+compile_wxml pages/prewarehouse-outbound-logistics/index.wxml
+{"success":true,"name":"$gwx","codeLength":405428}
+
+compile_wxml pages/prewarehouse-outbound/index.wxml
+{"success":true,"name":"$gwx","codeLength":405428}
+
+compile_wxss pages/prewarehouse-outbound-logistics/index.wxss
+{"success":true,"files":2,"fileList":["comm","page"],"totalCodeLength":12791}
+
+compile_wxss pages/prewarehouse-outbound/index.wxss
+{"success":true,"files":2,"fileList":["comm","page"],"totalCodeLength":12791}
+
+说明：只验证两个页面模板/样式可被微信开发者工具编译；页面显示与只读行为另见 docs/evidence/225/225-mini-results.json、截图。

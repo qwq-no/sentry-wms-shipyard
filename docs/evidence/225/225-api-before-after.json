@@ -1,0 +1,51 @@
+{
+  "note": "仅 GET 只读读取；sha256 基于键排序后的 API 详情 JSON，B before/after 相同。",
+  "orders": {
+    "a": {
+      "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+      "source_document_no": "FC-A-UI-FC-1798524158492-1-G3NJA"
+    },
+    "b": {
+      "order_id": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+      "source_document_no": "FC-B-FC-1798524158492-1-G3NJA"
+    },
+    "m": {
+      "order_id": "598239fb-ea75-4b09-8f03-395036815193",
+      "source_document_no": "FC-M-FC-1798524158492-1-G3NJA"
+    }
+  },
+  "api_snapshots": {
+    "a": {
+      "before_sha256": "11dc1749ea75f6c198bb6c323837dd872c2b719ffa67b69a86330fb1d5707a12",
+      "after_sha256": "11dc1749ea75f6c198bb6c323837dd872c2b719ffa67b69a86330fb1d5707a12"
+    },
+    "b": {
+      "before_sha256": "48c54d70fad562850bdf99401062cb615692b65cf8057f85bf11bea9454f8102",
+      "after_sha256": "48c54d70fad562850bdf99401062cb615692b65cf8057f85bf11bea9454f8102"
+    },
+    "m": {
+      "before_sha256": "7c1a44ebc6c6a0b1f42adda41b9f5acbc1f25e15e0ef727384a4dfa4f77214f2",
+      "after_sha256": "7c1a44ebc6c6a0b1f42adda41b9f5acbc1f25e15e0ef727384a4dfa4f77214f2"
+    }
+  },
+  "b_after": {
+    "withdrawn": true,
+    "withdrawn_at": "2026-12-29T06:02:47.340674+00:00",
+    "withdrawn_by": "demo_shipyard_admin",
+    "withdraw_reason": "F223 演示签收前整单撤回-FC-1798524158492-1-G3NJA",
+    "logistics_status": "NOT_LOADED",
+    "withdrawal_id": "b96ff71d-d3ac-4c59-ae60-6ed74b7edc68"
+  },
+  "home_expected_counts": {
+    "NOT_LOADED": 0,
+    "LOADED": 1,
+    "SHIPPED": 0,
+    "HANDED_OVER": 0
+  },
+  "home_actual_counts": {
+    "NOT_LOADED": 0,
+    "LOADED": 1,
+    "SHIPPED": 0,
+    "HANDED_OVER": 0
+  }
+}

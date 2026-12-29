@@ -1,0 +1,15 @@
+{"at":"2026-12-29T06:23:11.197Z","kind":"case","label":"API 只读前置：B withdrawn=true，A/M 已签收且未撤回","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:23:16.032Z","kind":"case","label":"物流列表全部加载：B 行带 withdrawn=true","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:23:25.289Z","kind":"screenshot","name":"225-mini-logistics-list","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\225\\screenshots\\225-mini-logistics-list.png","bytes":181099}
+{"at":"2026-12-29T06:23:25.949Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T06:23:36.480Z","kind":"screenshot","name":"225-mini-B-withdrawn-readonly","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\225\\screenshots\\225-mini-B-withdrawn-readonly.png","bytes":183552}
+{"at":"2026-12-29T06:23:36.486Z","kind":"case","label":"B 详情：已撤回入库标识/提示、无任何物流写按钮或表单、历史只读保留","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:23:42.424Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T06:23:52.663Z","kind":"screenshot","name":"225-mini-A-signed-readonly","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\225\\screenshots\\225-mini-A-signed-readonly.png","bytes":125221}
+{"at":"2026-12-29T06:23:52.663Z","kind":"case","label":"A 签收单：封口只读、无签收撤销/其他写入口","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:23:58.327Z","kind":"info","detail":"tap retry (view)"}
+{"at":"2026-12-29T06:24:07.879Z","kind":"screenshot","name":"225-mini-M-signed-readonly","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\225\\screenshots\\225-mini-M-signed-readonly.png","bytes":169315}
+{"at":"2026-12-29T06:24:07.879Z","kind":"case","label":"M 签收单：封口只读、无签收撤销/其他写入口","status":"PASSED","detail":""}
+{"at":"2026-12-29T06:24:12.960Z","kind":"case","label":"首页物流待办四项计数与真实 API 口径一致（已排除已撤回单）","status":"PASSED","detail":"{\"expectedCounts\":{\"NOT_LOADED\":0,\"LOADED\":1,\"SHIPPED\":0,\"HANDED_OVER\":0},\"actualCounts\":{\"NOT_LOADED\":0,\"LOADED\":1,\"SHIPPED\":0,\"HANDED_OVER\":0},\"completed_total\":5,\"withdrawn_completed\":1}"}
+{"at":"2026-12-29T06:24:22.195Z","kind":"screenshot","name":"225-mini-home-counts","path":"C:\\Users\\wang\\IdeaProjects\\sentry-wms-shipyard\\docs\\evidence\\225\\screenshots\\225-mini-home-counts.png","bytes":255301}
+{"at":"2026-12-29T06:24:22.245Z","kind":"case","label":"API 只读后置：A/B/M 详情与前置快照逐字段一致，B 仍 withdrawn=true","status":"PASSED","detail":""}

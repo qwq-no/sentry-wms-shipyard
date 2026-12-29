@@ -1,0 +1,18 @@
+M225 真实只读模拟器复验（现有会话 demo_shipyard_manager，warehouse_id=3 DEMO-QD）
+脚本：miniprogram/e2e/prewarehouse-withdrawn-readonly.js
+执行方式：连接现有模拟器 ws://127.0.0.1:9420；仅 GET API 与页面导航，不登录、不备份/还原、不清库、不运行 e2e/run.ps1。
+
+[CASE] API 只读前置：B withdrawn=true，A/M 已签收且未撤回 PASSED
+[CASE] 物流列表全部加载：B 行带 withdrawn=true PASSED
+[INFO] tap retry (view)
+[CASE] B 详情：已撤回入库标识/提示、无任何物流写按钮或表单、历史只读保留 PASSED
+[INFO] tap retry (view)
+[CASE] A 签收单：封口只读、无签收撤销/其他写入口 PASSED
+[INFO] tap retry (view)
+[CASE] M 签收单：封口只读、无签收撤销/其他写入口 PASSED
+[CASE] 首页物流待办四项计数与真实 API 口径一致（已排除已撤回单） PASSED
+[CASE] API 只读后置：A/B/M 详情与前置快照逐字段一致，B 仍 withdrawn=true PASSED
+[RESULT] M225 read-only verification PASSED
+
+截图：docs/evidence/225/screenshots/
+详情/前后快照：docs/evidence/225/225-mini-results.json、docs/evidence/225/225-api-before-after.json、docs/evidence/225/225-mini-run.jsonl

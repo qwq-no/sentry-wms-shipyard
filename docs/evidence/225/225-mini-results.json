@@ -1,0 +1,91 @@
+{
+  "started_at": "2026-12-29T06:23:11.076Z",
+  "warehouse_id": 3,
+  "batch_tag": "FC-1798524158492-1-G3NJA",
+  "orders": {
+    "a": {
+      "order_id": "7890f773-67c2-4ca3-a2b0-82fb348ea3f3",
+      "source_document_no": "FC-A-UI-FC-1798524158492-1-G3NJA"
+    },
+    "b": {
+      "order_id": "fabf8bc2-c966-4fd6-97aa-d35e066dbc45",
+      "source_document_no": "FC-B-FC-1798524158492-1-G3NJA"
+    },
+    "m": {
+      "order_id": "598239fb-ea75-4b09-8f03-395036815193",
+      "source_document_no": "FC-M-FC-1798524158492-1-G3NJA"
+    }
+  },
+  "screenshots": [
+    "screenshots/225-mini-logistics-list.png",
+    "screenshots/225-mini-B-withdrawn-readonly.png",
+    "screenshots/225-mini-A-signed-readonly.png",
+    "screenshots/225-mini-M-signed-readonly.png",
+    "screenshots/225-mini-home-counts.png"
+  ],
+  "checks": [
+    {
+      "name": "API 只读前置：B withdrawn=true，A/M 已签收且未撤回",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "物流列表全部加载：B 行带 withdrawn=true",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "B 详情：已撤回入库标识/提示、无任何物流写按钮或表单、历史只读保留",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "A 签收单：封口只读、无签收撤销/其他写入口",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "M 签收单：封口只读、无签收撤销/其他写入口",
+      "status": "PASSED",
+      "detail": ""
+    },
+    {
+      "name": "首页物流待办四项计数与真实 API 口径一致（已排除已撤回单）",
+      "status": "PASSED",
+      "detail": "{\"expectedCounts\":{\"NOT_LOADED\":0,\"LOADED\":1,\"SHIPPED\":0,\"HANDED_OVER\":0},\"actualCounts\":{\"NOT_LOADED\":0,\"LOADED\":1,\"SHIPPED\":0,\"HANDED_OVER\":0},\"completed_total\":5,\"withdrawn_completed\":1}"
+    },
+    {
+      "name": "API 只读后置：A/B/M 详情与前置快照逐字段一致，B 仍 withdrawn=true",
+      "status": "PASSED",
+      "detail": ""
+    }
+  ],
+  "api_snapshots": {
+    "a": {
+      "before_sha256": "11dc1749ea75f6c198bb6c323837dd872c2b719ffa67b69a86330fb1d5707a12",
+      "after_sha256": "11dc1749ea75f6c198bb6c323837dd872c2b719ffa67b69a86330fb1d5707a12"
+    },
+    "b": {
+      "before_sha256": "48c54d70fad562850bdf99401062cb615692b65cf8057f85bf11bea9454f8102",
+      "after_sha256": "48c54d70fad562850bdf99401062cb615692b65cf8057f85bf11bea9454f8102"
+    },
+    "m": {
+      "before_sha256": "7c1a44ebc6c6a0b1f42adda41b9f5acbc1f25e15e0ef727384a4dfa4f77214f2",
+      "after_sha256": "7c1a44ebc6c6a0b1f42adda41b9f5acbc1f25e15e0ef727384a4dfa4f77214f2"
+    }
+  },
+  "home_expected_counts": {
+    "NOT_LOADED": 0,
+    "LOADED": 1,
+    "SHIPPED": 0,
+    "HANDED_OVER": 0
+  },
+  "home_actual_counts": {
+    "NOT_LOADED": 0,
+    "LOADED": 1,
+    "SHIPPED": 0,
+    "HANDED_OVER": 0
+  },
+  "finished_at": "2026-12-29T06:24:22.247Z",
+  "status": "PASSED"
+}
