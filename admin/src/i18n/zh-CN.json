@@ -2682,8 +2682,8 @@
         "OUTBOUND": "已出库"
       },
       "filters": {
-        "title": "筛选",
-        "note": "关键词、送货单号、来源清单、是否有托盘与按列筛选共同筛选在库对象；实际库位可在下方卡片或候选项多选。",
+        "title": "按列筛选在库对象",
+        "note": "各列可多选，同一列多个值为 OR、不同列为 AND；选项来自当前仓库的真实数据。",
         "q": "关键词",
         "qPlaceholder": "工程号（船号）/ 托盘号 / 图号 / 物资名称",
         "apply": "筛选",
@@ -2733,11 +2733,18 @@
             "failed": "导出失败 → 请稍后手动重试。",
             "network": "网络异常，CSV 未导出 → 请检查网络后稍后手动重试。"
           }
-        }
+        },
+        "locationMissing": "未登记库位",
+        "optionsLoading": "正在加载可选项…",
+        "optionsEmpty": "暂无可选值",
+        "optionsLoadError": "筛选可选项加载失败 → 请点击重试。",
+        "clearColumn": "清除本列",
+        "active": "当前筛选",
+        "removeValue": "移除筛选 {{field}}：{{value}}"
       },
       "summary": {
         "title": "库位情况",
-        "note": "在当前非库位筛选下，按实际库位汇总在库对象及其物资；点击卡片可多选或取消实际库位。",
+        "note": "在当前筛选下按实际库位汇总在库对象及其物资；点击已选库位卡片可取消该库位，其他库位可在「当前库位」筛选中多选。",
         "loading": "正在加载库位情况…",
         "loadError": "库位情况加载失败 → 请点击「重试」再试。",
         "invalidFilter": "筛选条件无效或超出长度限制 → 请调整筛选后重试。",
@@ -2750,7 +2757,7 @@
       },
       "list": {
         "title": "在库对象",
-        "note": "按在库对象×规格展示当前库位、规格与收据；有移库权限的账号可将整个库存对象移库并查看移库记录。",
+        "note": "以精简主表显示在库对象；查看详情、移库与完整规格收据请在弹窗中操作。",
         "loading": "正在加载在库对象…",
         "loadError": "在库对象加载失败 → 请点击「重试」再试。",
         "invalidFilter": "筛选条件无效或超出长度限制 → 请调整筛选后重试。",
@@ -2759,20 +2766,22 @@
         "emptyFiltered": "没有符合条件的在库对象。",
         "columns": {
           "shipNo": "工程号（船号）",
-      "actualLocation": "当前实际库位",
-      "itemNames": "物资摘要",
-      "itemCount": "来源行数",
-      "actualTotal": "实收数量合计",
-      "outboundTotal": "已出数量合计",
-      "remainingTotal": "剩余数量合计",
-      "stockRatio": "剩余/实收",
-      "stockStatus": "库存状态",
-      "stockBreakdown": "实收 {{actual}} · 已出 {{outbound}} · 剩余 {{remaining}}",
-      "identity": "对象标识",
-      "objectType": "对象类型",
-      "specifications": "规格（数量 / 摘要）",
-      "deliveryNotes": "送货单号",
-      "receivedByAt": "实收人 / 时间"
+          "actualLocation": "当前库位",
+          "itemNames": "物资名称",
+          "itemCount": "来源行数",
+          "actualTotal": "实收数量合计",
+          "outboundTotal": "已出数量合计",
+          "remainingTotal": "剩余数量合计",
+          "stockRatio": "剩余/实收",
+          "stockStatus": "库存状态",
+          "stockBreakdown": "实收 {{actual}} · 已出 {{outbound}} · 剩余 {{remaining}}",
+          "identity": "托盘号 / 图号",
+          "objectType": "对象类型",
+          "specifications": "物资规格",
+          "deliveryNotes": "送货单号",
+          "receivedByAt": "实收人 / 时间",
+          "importId": "导入ID",
+          "actions": "操作"
         }
       },
       "detail": {
@@ -2780,69 +2789,69 @@
         "loading": "正在加载在库对象详情…",
         "loadError": "在库对象详情加载失败 → 请重试。",
         "objectTitle": "对象定位",
-    "sourceTitle": "来源信息",
-    "sourceEmpty": "未记录来源信息。",
-    "itemsTitle": "物资明细",
-    "itemsEmpty": "该在库对象没有可展示的来源明细。",
-    "specificationsTitle": "规格实收（{{count}}）",
-    "specificationsEmpty": "暂无规格实收记录。",
-    "specificationLabel": "规格",
-    "specificationCount": "{{count}} 个规格",
-    "noSpecification": "0 个规格",
-    "emptySpec": "未填规格",
-    "receiptHeading": "第 {{index}} 条收据",
-    "receiptsEmpty": "该规格暂无收据。",
-      "fields": {
-      "shipNo": "工程号（船号）",
-      "palletNo": "托盘号",
-      "actualLocation": "当前实际库位",
-      "originalReceiptLocation": "原始实收库位",
-      "itemCount": "来源行数",
-      "actualTotal": "实收数量合计",
-      "receivedBy": "实收人",
-      "receivedAt": "实收时间",
-      "objectType": "对象类型",
-      "drawingNo": "图号",
-      "itemName": "物资名称",
-      "identity": "对象标识",
-      "deliveryNotes": "送货单号",
-      "itemNames": "物资摘要",
-      "actualQuantity": "实收数量",
-      "outboundQuantity": "已出数量",
-      "remainingQuantity": "剩余数量",
-      "outboundTotal": "已出数量合计",
-      "remainingTotal": "剩余数量合计",
-      "stockRatio": "剩余/实收",
-      "stockStatus": "库存状态",
-      "eventId": "事件号",
-      "entryMode": "登记方式",
-      "deliveryNoteNo": "送货单号",
-      "reportedQuantity": "上报实收数量",
-      "sourceSnapshotCount": "来源快照数",
-      "recordedBy": "登记人",
-      "recordedAt": "登记时间"
-    },
-    "columns": {
-      "itemName": "物资名称",
-      "drawingNo": "图号",
-      "materialSpec": "物资规格",
-      "originalDescription": "原始描述",
-      "unit": "单位",
-      "deliveryNote": "送货单号",
-      "listedQuantity": "清单数量",
-      "source": "来源"
-    },
-    "objectTypes": {
-      "PALLET": "托盘",
-      "DRAWING": "图号",
-      "MANUAL": "物资"
-    },
-    "entryModes": {
-      "PALLET": "托盘登记",
-      "DRAWING": "图号登记",
-      "MANUAL": "物资登记"
-    },
-    "sourceRow": "第 {{row}} 行"
+        "sourceTitle": "来源信息",
+        "sourceEmpty": "未记录来源信息。",
+        "itemsTitle": "物资明细",
+        "itemsEmpty": "该在库对象没有可展示的来源明细。",
+        "specificationsTitle": "规格实收（{{count}}）",
+        "specificationsEmpty": "暂无规格实收记录。",
+        "specificationLabel": "规格",
+        "specificationCount": "{{count}} 个规格",
+        "noSpecification": "0 个规格",
+        "emptySpec": "未填规格",
+        "receiptHeading": "第 {{index}} 条收据",
+        "receiptsEmpty": "该规格暂无收据。",
+        "fields": {
+          "shipNo": "工程号（船号）",
+          "palletNo": "托盘号",
+          "actualLocation": "当前实际库位",
+          "originalReceiptLocation": "原始实收库位",
+          "itemCount": "来源行数",
+          "actualTotal": "实收数量合计",
+          "receivedBy": "实收人",
+          "receivedAt": "实收时间",
+          "objectType": "对象类型",
+          "drawingNo": "图号",
+          "itemName": "物资名称",
+          "identity": "对象标识",
+          "deliveryNotes": "送货单号",
+          "itemNames": "物资摘要",
+          "actualQuantity": "实收数量",
+          "outboundQuantity": "已出数量",
+          "remainingQuantity": "剩余数量",
+          "outboundTotal": "已出数量合计",
+          "remainingTotal": "剩余数量合计",
+          "stockRatio": "剩余/实收",
+          "stockStatus": "库存状态",
+          "eventId": "事件号",
+          "entryMode": "登记方式",
+          "deliveryNoteNo": "送货单号",
+          "reportedQuantity": "上报实收数量",
+          "sourceSnapshotCount": "来源快照数",
+          "recordedBy": "登记人",
+          "recordedAt": "登记时间"
+        },
+        "columns": {
+          "itemName": "物资名称",
+          "drawingNo": "图号",
+          "materialSpec": "物资规格",
+          "originalDescription": "原始描述",
+          "unit": "单位",
+          "deliveryNote": "送货单号",
+          "listedQuantity": "清单数量",
+          "source": "来源"
+        },
+        "objectTypes": {
+          "PALLET": "托盘",
+          "DRAWING": "图号",
+          "MANUAL": "物资"
+        },
+        "entryModes": {
+          "PALLET": "托盘登记",
+          "DRAWING": "图号登记",
+          "MANUAL": "物资登记"
+        },
+        "sourceRow": "第 {{row}} 行"
       },
       "noPalletNo": "无托盘号",
       "move": {
@@ -2998,7 +3007,7 @@
       "loading": "正在加载…",
       "progress": {
         "sectionTitle": "送货单进度",
-      "sectionNote": "登记与未登记数量直接采用对象×规格清点会话的后端统计。",
+        "sectionNote": "登记与未登记数量直接采用对象×规格清点会话的后端统计。",
         "autoRefreshing": "自动刷新中：每 {{seconds}} 秒",
         "autoPaused": "页面不可见，自动刷新已暂停",
         "autoStopped": "送货单均已清点完毕，自动刷新已停止",
@@ -3015,7 +3024,7 @@
           "pool": "无托盘货池（已登记 / 未登记 / 共）",
           "lines": "行（已登记 / 未登记 / 共）",
           "action": "操作",
-        "objectSpecs": "对象规格（已登记 / 未登记 / 共）",
+          "objectSpecs": "对象规格（已登记 / 未登记 / 共）",
           "lineTotal": "物资行数"
         },
         "status": {
@@ -3045,56 +3054,56 @@
             "openedAt": "开单时间",
             "closedBy": "结束人",
             "closedAt": "结束时间",
-          "objectSpecs": "对象规格（已登记 / 未登记 / 共）",
+            "objectSpecs": "对象规格（已登记 / 未登记 / 共）",
             "lineTotal": "物资行数"
           },
-        "unregisteredTitle": "待登记对象规格（{{count}} 个桶）",
-        "registeredTitle": "已登记对象规格（{{count}} 个桶）",
-        "unregisteredEmpty": "暂无待登记对象规格。",
-        "registeredEmpty": "暂无已登记对象规格。",
-        "targetKinds": {
-          "PALLET": "托盘",
-          "DRAWING": "图号",
-          "MANUAL": "物资"
-        },
-        "entryModes": {
-          "PALLET": "托盘登记",
-          "DRAWING": "图号登记",
-          "MANUAL": "物资登记"
-        },
-        "targetFields": {
-          "shipNo": "船号",
-          "selectionKey": "对象标识",
-          "bucketCount": "当前区桶数"
-        },
-        "fullQuantity": "清单合计 {{quantity}}",
-        "emptySpec": "未填规格",
-        "eventFields": {
-          "eventId": "事件号",
-          "entryMode": "登记方式",
-          "shipNo": "船号",
-          "selectionKey": "选择键",
-          "reportedQuantity": "上报实收数量",
-          "recordedBy": "登记人",
-          "recordedAt": "登记时间"
-        },
-        "eventsTitle": "已登记事件（{{count}}）",
-        "eventsEmpty": "暂无已登记事件。",
-        "allocationsEmpty": "该事件没有规格桶分摊记录。",
-        "columns": {
-          "materialSpec": "物资规格",
-          "listedQuantity": "清单数量",
-          "itemNames": "物资名称",
-          "drawingNos": "图号",
-          "registrationState": "登记状态",
-          "registeredQuantity": "已登记实收",
-          "object": "对象",
-          "actualQuantity": "实收数量",
-          "actualLocation": "实际库位",
-          "receiptId": "收货号"
-        },
-        "openError": "无法打开清点详情 → 请检查权限或网络后重试。",
-        "registered": "已登记",
+          "unregisteredTitle": "待登记对象规格（{{count}} 个桶）",
+          "registeredTitle": "已登记对象规格（{{count}} 个桶）",
+          "unregisteredEmpty": "暂无待登记对象规格。",
+          "registeredEmpty": "暂无已登记对象规格。",
+          "targetKinds": {
+            "PALLET": "托盘",
+            "DRAWING": "图号",
+            "MANUAL": "物资"
+          },
+          "entryModes": {
+            "PALLET": "托盘登记",
+            "DRAWING": "图号登记",
+            "MANUAL": "物资登记"
+          },
+          "targetFields": {
+            "shipNo": "船号",
+            "selectionKey": "对象标识",
+            "bucketCount": "当前区桶数"
+          },
+          "fullQuantity": "清单合计 {{quantity}}",
+          "emptySpec": "未填规格",
+          "eventFields": {
+            "eventId": "事件号",
+            "entryMode": "登记方式",
+            "shipNo": "船号",
+            "selectionKey": "选择键",
+            "reportedQuantity": "上报实收数量",
+            "recordedBy": "登记人",
+            "recordedAt": "登记时间"
+          },
+          "eventsTitle": "已登记事件（{{count}}）",
+          "eventsEmpty": "暂无已登记事件。",
+          "allocationsEmpty": "该事件没有规格桶分摊记录。",
+          "columns": {
+            "materialSpec": "物资规格",
+            "listedQuantity": "清单数量",
+            "itemNames": "物资名称",
+            "drawingNos": "图号",
+            "registrationState": "登记状态",
+            "registeredQuantity": "已登记实收",
+            "object": "对象",
+            "actualQuantity": "实收数量",
+            "actualLocation": "实际库位",
+            "receiptId": "收货号"
+          },
+          "openError": "无法打开清点详情 → 请检查权限或网络后重试。",
+          "registered": "已登记",
           "unregistered": "未登记"
         },
         "startCounting": "开始清点"
@@ -4170,7 +4179,7 @@
       },
       "list": {
         "title": "日需记录",
-        "subtitle": "每日导入客户日需表，在表内补齐内容、选择资源并逐行提交申请。",
+        "subtitle": "每日导入客户日需表；在浮窗中查看详情、补齐内容、选择资源并提交申请。",
         "new": "手工补录",
         "loading": "正在加载日需列表…",
         "empty": "当前没有符合条件的日需记录。",
@@ -4183,14 +4192,24 @@
           "updatedAt": "更新时间",
           "rejectionReason": "驳回原因",
           "outboundAndOrder": "出库联动 / 关联出库单"
-        }
+        },
+        "emptyFiltered": "当前筛选条件下没有匹配的日需记录；导入结果仍会保留显示。请调整或清除筛选后再查看。",
+        "editApply": "编辑/申请",
+        "reapply": "重新申请"
       },
       "filters": {
         "status": "申请状态",
         "allStatuses": "全部状态",
         "keyword": "关键字",
         "apply": "筛选",
-        "clear": "清除筛选"
+        "clear": "清除筛选",
+        "title": "按列筛选",
+        "optionsLoading": "正在加载可选项…",
+        "optionsEmpty": "暂无可选值",
+        "clearColumn": "清除本列",
+        "optionsLoadError": "筛选可选项加载失败 → 请点击重试。",
+        "active": "当前筛选",
+        "removeValue": "移除筛选 {{field}}：{{value}}"
       },
       "pagination": {
         "summary": "第 {{page}} / {{pages}} 页 · 共 {{total}} 条",
@@ -4335,7 +4354,7 @@
           "locked_preserved": "锁定保留",
           "assignments_updated": "资源更新"
         },
-        "draftHint": "新导入的行是草稿，请在表内补齐内容、选择资源并提交申请。",
+        "draftHint": "新导入的行是草稿，请打开详情浮窗补齐内容、选择资源并提交申请。",
         "warningsTitle": "需人工处理（{{count}}）",
         "noWarnings": "无需要人工处理的项。",
         "warningLine": "{{sheet}} 第 {{row}} 行 · {{field}}：{{message}}",

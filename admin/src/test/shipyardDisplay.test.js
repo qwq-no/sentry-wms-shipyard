@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import i18n from '../i18n/index.js';
-import { formatQuantity, ticketStatusLabel } from '../utils/shipyardDisplay.js';
+import {
+  formatQuantity,
+  formatQuantityCsvField,
+  normalizeCsvQuantityColumns,
+  ticketStatusLabel,
+} from '../utils/shipyardDisplay.js';
 
 describe('shipyard display helpers', () => {
   beforeEach(async () => {
@@ -40,5 +45,36 @@ describe('shipyard display helpers', () => {
     await i18n.changeLanguage('en');
     expect(ticketStatusLabel(i18n.t, 'IN_STOCK')).toBe('In stock');
     expect(ticketStatusLabel(i18n.t, 'PARTIAL')).toBe('Partially received');
+  });
+
+  it('formats CSV quantity fields without rounding and preserves empty/non-numeric cells', () => {
+    expect(formatQuantityCsvField('5.0000')).toBe('5');
+    expect(formatQuantityCsvField('36.0000')).toBe('36');
+    expect(formatQuantityCsvField('2.5000')).toBe('2.5');
+    expect(formatQuantityCsvField('0.0000')).toBe('0');
+    expect(formatQuantityCsvField('-0.0000')).toBe('0');
+    expect(formatQuantityCsvField('')).toBe('');
+    expect(formatQuantityCsvField('—')).toBe('—');
+    expect(formatQuantityCsvField('12.3456789000')).toBe('12.3456789');
+  });
+
+  it('normalizes only the requested CSV columns, keeping BOM, CRLF, quotes and other columns', () => {
+    const csv = '\uFEFF仓库ID,对象ID,实收数量,剩余数量,备注\r\n'
+      + '1,obj-with,5.0000,2.5000,"hello, ""ship""\r\nnext"\r\n';
+    const normalized = normalizeCsvQuantityColumns(csv, [2, 3]);
+    expect(normalized.charCodeAt(0)).toBe(0xfeff);
+    expect(normalized).toBe(
+      '\uFEFF仓库ID,对象ID,实收数量,剩余数量,备注\r\n'
+      + '1,obj-with,5,2.5,"hello, ""ship""\r\nnext"\r\n',
+    );
+  });
+
+  it('leaves a CSV untouched when quantity columns are absent or already normalized', () => {
+    const short = '仓库ID,对象ID\n1,row\n';
+    expect(normalizeCsvQuantityColumns(short, [8, 9, 10, 11])).toBe(short);
+    const already = 'a,b,c\n1,2,3\n';
+    expect(normalizeCsvQuantityColumns(already, [1, 2])).toBe(already);
+    expect(normalizeCsvQuantityColumns('', [1])).toBe('');
+    expect(normalizeCsvQuantityColumns(already, [])).toBe(already);
   });
 });

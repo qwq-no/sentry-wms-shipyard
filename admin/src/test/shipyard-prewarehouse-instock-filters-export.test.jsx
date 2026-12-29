@@ -49,6 +49,7 @@ const BASE = '/shipyard/prewarehouse';
 const OBJECTS_PATH = `${BASE}/in-stock-objects`;
 const LOCATIONS_PATH = `${BASE}/in-stock-locations`;
 const EXPORT_PATH = `${OBJECTS_PATH}/export`;
+const FILTER_OPTIONS_PATH = `${OBJECTS_PATH}/filter-options`;
 const LOCATION_A = 'A-01';
 const LOCATION_B = 'B-02';
 const LOCATION_C = 'C-03';
@@ -205,19 +206,26 @@ function lower(value) {
   return String(value ?? '').toLowerCase();
 }
 
-function matchesFilters(object, url, ignoreLocation = false) {
+function anyParamMatch(values, wanted) {
+  if (wanted.length === 0) return true;
+  return wanted.some((item) => values.some((value) => lower(value) === lower(item)));
+}
+
+function paramValues(params, key) {
+  return params.getAll(key).map((value) => value.trim()).filter(Boolean);
+}
+
+function matchesFilters(object, url) {
   const params = url.searchParams;
-  if (!ignoreLocation) {
-    const locations = params.getAll('actual_storage_location');
-    const missing = params.get('location_missing') === 'true';
-    if (locations.length > 0 || missing) {
-      const actual = Array.isArray(object.actual_storage_locations)
-        ? object.actual_storage_locations
-        : [];
-      const locationMatch = locations.some((location) => actual.includes(location));
-      const missingMatch = missing && actual.length === 0;
-      if (!locationMatch && !missingMatch) return false;
-    }
+  const locations = params.getAll('actual_storage_location');
+  const missing = params.get('location_missing') === 'true';
+  if (locations.length > 0 || missing) {
+    const actual = Array.isArray(object.actual_storage_locations)
+      ? object.actual_storage_locations
+      : [];
+    const locationMatch = locations.some((location) => actual.includes(location));
+    const missingMatch = missing && actual.length === 0;
+    if (!locationMatch && !missingMatch) return false;
   }
   const importIds = params.getAll('import_id');
   if (importIds.length > 0) {
@@ -237,33 +245,33 @@ function matchesFilters(object, url, ignoreLocation = false) {
   const stockStatuses = params.getAll('stock_status');
   if (stockStatuses.length > 0 && !stockStatuses.includes(object.stock_status)) return false;
 
-  const shipNo = lower((params.get('ship_no') || '').trim());
-  if (shipNo && !lower(object.ship_no).includes(shipNo)) return false;
-  const palletNo = lower((params.get('pallet_no') || '').trim());
-  if (palletNo) {
+  const shipNos = paramValues(params, 'ship_no');
+  if (!anyParamMatch([object.ship_no], shipNos)) return false;
+  const palletNos = paramValues(params, 'pallet_no');
+  if (palletNos.length > 0) {
     const values = [object.pallet_no, ...(Array.isArray(object.pallet_nos) ? object.pallet_nos : [])];
-    if (object.object_type !== 'PALLET' || !values.some((value) => lower(value).includes(palletNo))) {
+    if (object.object_type !== 'PALLET' || !anyParamMatch(values, palletNos)) {
       return false;
     }
   }
-  const drawingNo = lower((params.get('drawing_no') || '').trim());
-  if (drawingNo) {
+  const drawingNos = paramValues(params, 'drawing_no');
+  if (drawingNos.length > 0) {
     const values = [object.drawing_no, ...(Array.isArray(object.drawing_nos) ? object.drawing_nos : [])];
-    if (object.object_type !== 'DRAWING' || !values.some((value) => lower(value).includes(drawingNo))) {
+    if (object.object_type !== 'DRAWING' || !anyParamMatch(values, drawingNos)) {
       return false;
     }
   }
-  const itemName = lower((params.get('item_name') || '').trim());
-  if (itemName) {
+  const itemNames = paramValues(params, 'item_name');
+  if (itemNames.length > 0) {
     const values = [object.item_name, ...(Array.isArray(object.item_names) ? object.item_names : [])];
-    if (object.object_type !== 'MANUAL' || !values.some((value) => lower(value).includes(itemName))) {
+    if (object.object_type !== 'MANUAL' || !anyParamMatch(values, itemNames)) {
       return false;
     }
   }
-  const materialSpec = lower((params.get('material_spec') || '').trim());
-  if (materialSpec) {
+  const materialSpecs = paramValues(params, 'material_spec');
+  if (materialSpecs.length > 0) {
     const specs = Array.isArray(object.specifications) ? object.specifications : [];
-    if (!specs.some((entry) => lower(entry.material_spec).includes(materialSpec))) return false;
+    if (!anyParamMatch(specs.map((entry) => entry.material_spec), materialSpecs)) return false;
   }
   const q = lower((params.get('q') || '').trim());
   if (q) {
@@ -325,11 +333,36 @@ function objectsForWarehouse(warehouseId) {
   return String(warehouseId) === '1' ? server.objects : [];
 }
 
+function filterOptionsFor(objects, warehouseId) {
+  const sorted = (values) => Array.from(new Set(
+    values
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean),
+  )).sort((left, right) => left.localeCompare(right));
+  return {
+    warehouse_id: Number(warehouseId),
+    ship_no: sorted(objects.map((object) => object.ship_no)),
+    pallet_no: sorted(objects.map((object) => object.pallet_no)),
+    drawing_no: sorted(objects.map((object) => object.drawing_no)),
+    item_name: sorted(objects.map((object) => object.item_name)),
+    material_spec: sorted(objects.flatMap((object) => (object.specifications || []).map((spec) => spec.material_spec))),
+    object_type: ['DRAWING', 'MANUAL', 'PALLET'],
+    stock_status: ['IN_STOCK', 'OUTBOUND', 'PARTIAL_OUT'],
+    delivery_note_no: sorted(objects.flatMap((object) => object.delivery_note_nos || [])),
+    import_id: sorted(objects.flatMap((object) => object.import_ids || [])),
+    actual_storage_location: sorted(objects.flatMap((object) => object.actual_storage_locations || [])),
+  };
+}
+
 function handleGet(path, options) {
   const url = urlParts(path);
   if (url.pathname === EXPORT_PATH) {
     if (server.exportHandler) return server.exportHandler(url, options);
     throw new Error(`Unexpected export call: ${path}`);
+  }
+  if (url.pathname === FILTER_OPTIONS_PATH) {
+    const warehouseId = url.searchParams.get('warehouse_id') || '';
+    return okJson(filterOptionsFor(objectsForWarehouse(warehouseId), warehouseId));
   }
   if (url.pathname === OBJECTS_PATH) {
     const warehouseId = url.searchParams.get('warehouse_id') || '';
@@ -363,7 +396,7 @@ function handleGet(path, options) {
       return errorJson(server.summaryErrors.shift(), 422);
     }
     const filtered = objectsForWarehouse(warehouseId)
-      .filter((object) => matchesFilters(object, url, true));
+      .filter((object) => matchesFilters(object, url));
     const locations = summaryFor(filtered);
     return okJson({
       warehouse_id: Number(warehouseId),
@@ -466,18 +499,18 @@ async function waitForInitialLoad() {
   await waitFor(() => {
     expect(screen.queryByText('正在加载在库对象…')).toBeNull();
     expect(screen.queryByText('正在加载库位情况…')).toBeNull();
-    expect(screen.queryByText('正在加载库位选项…')).toBeNull();
-    expect(screen.queryByText('正在加载来源清单…')).toBeNull();
   });
+  await waitFor(() => expect(
+    screen.getByTestId('prewarehouse-instock-filter-ship-no-button'),
+  ).not.toBeDisabled());
   await waitFor(() => expect(listCalls().length).toBeGreaterThan(0));
 }
 
-function typeColumn(label, value) {
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
-}
-
-function applyColumns() {
-  fireEvent.click(screen.getByTestId('prewarehouse-instock-column-apply'));
+function toggleOption(slug, value) {
+  if (!screen.queryByTestId(`prewarehouse-instock-filter-${slug}-menu`)) {
+    fireEvent.click(screen.getByTestId(`prewarehouse-instock-filter-${slug}-button`));
+  }
+  fireEvent.click(screen.getByTestId(`prewarehouse-instock-filter-${slug}-option-${value}`));
 }
 
 function installAnchorClickSpy() {
@@ -511,76 +544,60 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('F215 五个文本列与两个枚举同既有条件 AND：trim、URL 同步、列表与汇总同 filters', async () => {
+test('F231 经典按列多选筛选：文本/枚举同列多值 OR、跨列 AND，URL/列表/汇总同 filters', async () => {
   render(routerTree());
   await waitForInitialLoad();
-
   fireEvent.change(screen.getByLabelText('是否有托盘'), { target: { value: 'true' } });
   await waitFor(() => expect(lastListParams().get('has_pallet')).toBe('true'));
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '  SHIP  ' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
-  await waitFor(() => expect(lastListParams().get('q')).toBe('SHIP'));
-  fireEvent.change(screen.getByLabelText('对象类型'), { target: { value: 'PALLET' } });
-  await waitFor(() => expect(lastListParams().get('object_type')).toBe('PALLET'));
-  fireEvent.change(screen.getByLabelText('库存状态'), { target: { value: 'PARTIAL_OUT' } });
-  await waitFor(() => expect(lastListParams().get('stock_status')).toBe('PARTIAL_OUT'));
-
-  const baseListCount = listCalls().length;
-  typeColumn('船号', '  SHIP-A  ');
-  typeColumn('托盘号', '  PAL-A  ');
-  typeColumn('图号', '  DRAW-B  ');
-  typeColumn('物资名称', '  ITEM-C  ');
-  typeColumn('物资规格', '  SPEC-B  ');
-  applyColumns();
-
-  await waitFor(() => expect(listCalls().length).toBe(baseListCount + 1));
-  const listParams = lastListParams();
-  expect(listParams.get('ship_no')).toBe('SHIP-A');
-  expect(listParams.get('pallet_no')).toBe('PAL-A');
-  expect(listParams.get('drawing_no')).toBe('DRAW-B');
-  expect(listParams.get('item_name')).toBe('ITEM-C');
-  expect(listParams.get('material_spec')).toBe('SPEC-B');
-  expect(listParams.get('object_type')).toBe('PALLET');
-  expect(listParams.get('stock_status')).toBe('PARTIAL_OUT');
-  expect(listParams.get('q')).toBe('SHIP');
-  expect(listParams.get('has_pallet')).toBe('true');
-  expect(listParams.get('offset')).toBe('0');
-  expect(listParams.get('limit')).toBe('50');
-
-  const summaryParams = lastSummaryParams();
-  for (const [key, value] of [
-    ['ship_no', 'SHIP-A'],
-    ['pallet_no', 'PAL-A'],
-    ['drawing_no', 'DRAW-B'],
-    ['item_name', 'ITEM-C'],
-    ['material_spec', 'SPEC-B'],
-    ['object_type', 'PALLET'],
-    ['stock_status', 'PARTIAL_OUT'],
-    ['q', 'SHIP'],
-    ['has_pallet', 'true'],
-  ]) {
-    expect(summaryParams.get(key)).toBe(value);
-  }
-  expect(summaryParams.has('actual_storage_location')).toBe(false);
-  expect(summaryParams.has('location_missing')).toBe(false);
-  expect(summaryParams.has('limit')).toBe(false);
-  expect(summaryParams.has('offset')).toBe(false);
-
+  toggleOption('object-type', 'PALLET');
+  await waitFor(() => expect(lastListParams().getAll('object_type')).toEqual(['PALLET']));
+  toggleOption('stock-status', 'PARTIAL_OUT');
+  await waitFor(() => expect(lastListParams().getAll('stock_status')).toEqual(['PARTIAL_OUT']));
+  toggleOption('ship-no', 'SHIP-A');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-A']));
+  toggleOption('pallet-no', 'PAL-A');
+  toggleOption('drawing-no', 'DRAW-B');
+  toggleOption('item-name', 'ITEM-C');
+  toggleOption('material-spec', 'SPEC-B');
+  await waitFor(() => {
+    const listParams = lastListParams();
+    expect(listParams.getAll('ship_no')).toEqual(['SHIP-A']);
+    expect(listParams.getAll('pallet_no')).toEqual(['PAL-A']);
+    expect(listParams.getAll('drawing_no')).toEqual(['DRAW-B']);
+    expect(listParams.getAll('item_name')).toEqual(['ITEM-C']);
+    expect(listParams.getAll('material_spec')).toEqual(['SPEC-B']);
+    expect(listParams.getAll('object_type')).toEqual(['PALLET']);
+    expect(listParams.getAll('stock_status')).toEqual(['PARTIAL_OUT']);
+    expect(listParams.get('has_pallet')).toBe('true');
+    expect(listParams.get('offset')).toBe('0');
+    expect(listParams.get('limit')).toBe('50');
+  });
+  await waitFor(() => {
+    const summaryParams = lastSummaryParams();
+    for (const key of ['ship_no', 'pallet_no', 'drawing_no', 'item_name', 'material_spec', 'object_type', 'stock_status']) {
+      expect(summaryParams.get(key)).toBeTruthy();
+    }
+    expect(summaryParams.getAll('ship_no')).toEqual(['SHIP-A']);
+    expect(summaryParams.getAll('stock_status')).toEqual(['PARTIAL_OUT']);
+    expect(summaryParams.get('has_pallet')).toBe('true');
+    expect(summaryParams.has('actual_storage_location')).toBe(false);
+    expect(summaryParams.has('limit')).toBe(false);
+    expect(summaryParams.has('offset')).toBe(false);
+  });
   const url = locationParams();
-  expect(url.get('ship_no')).toBe('SHIP-A');
-  expect(url.get('pallet_no')).toBe('PAL-A');
-  expect(url.get('drawing_no')).toBe('DRAW-B');
-  expect(url.get('item_name')).toBe('ITEM-C');
-  expect(url.get('material_spec')).toBe('SPEC-B');
-  expect(url.get('object_type')).toBe('PALLET');
-  expect(url.get('stock_status')).toBe('PARTIAL_OUT');
-  expect(url.get('q')).toBe('SHIP');
+  expect(url.getAll('ship_no')).toEqual(['SHIP-A']);
+  expect(url.getAll('pallet_no')).toEqual(['PAL-A']);
+  expect(url.getAll('drawing_no')).toEqual(['DRAW-B']);
+  expect(url.getAll('item_name')).toEqual(['ITEM-C']);
+  expect(url.getAll('material_spec')).toEqual(['SPEC-B']);
+  expect(url.getAll('object_type')).toEqual(['PALLET']);
+  expect(url.getAll('stock_status')).toEqual(['PARTIAL_OUT']);
   expect(url.get('has_pallet')).toBe('true');
-  expect(screen.getByLabelText('船号')).toHaveValue('SHIP-A');
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SHIP-A');
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SPEC-B');
   expect(screen.getByTestId('prewarehouse-instock-no-match')).toBeInTheDocument();
 });
-
-test('F215 空白文本不提交、本地超长拦截不发送；枚举即时生效并回到 offset 0', async () => {
+test('F231 同一列多值 OR：重复参数、URL 同步、分页 offset 归零、取消/清除生效', async () => {
   server.objects = Array.from({ length: 60 }, (_, index) => objectFixture({
     object_id: `pallet:1:${String(index).padStart(32, '0')}`,
     ship_no: `SHIP-${String(index).padStart(2, '0')}`,
@@ -591,46 +608,29 @@ test('F215 空白文本不提交、本地超长拦截不发送；枚举即时生
   await waitForInitialLoad();
   fireEvent.click(screen.getByRole('button', { name: '下一页' }));
   await waitFor(() => expect(lastListParams().get('offset')).toBe('50'));
-
-  const beforeBlank = listCalls().length;
-  typeColumn('船号', '    ');
-  fireEvent.submit(screen.getByLabelText('船号').closest('form'));
-  await act(async () => { await Promise.resolve(); });
-  expect(listCalls()).toHaveLength(beforeBlank);
-  expect(lastListParams().has('ship_no')).toBe(false);
-  expect(locationSearch()).toBe('');
-
-  typeColumn('船号', 'X'.repeat(256));
-  applyColumns();
-  expect(await screen.findByTestId('prewarehouse-instock-column-error'))
-    .toHaveTextContent('船号最多 255 个字符，未应用。');
-  expect(listCalls()).toHaveLength(beforeBlank);
-  expect(locationSearch()).toBe('');
-
-  typeColumn('船号', '  SHIP-0  ');
-  applyColumns();
-  await waitFor(() => expect(lastListParams().get('ship_no')).toBe('SHIP-0'));
+  toggleOption('ship-no', 'SHIP-00');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-00']));
   expect(lastListParams().get('offset')).toBe('0');
-  expect(locationParams().get('ship_no')).toBe('SHIP-0');
-  expect(listCalls()).toHaveLength(beforeBlank + 1);
-
-  fireEvent.change(screen.getByLabelText('对象类型'), { target: { value: 'DRAWING' } });
-  await waitFor(() => expect(lastListParams().get('object_type')).toBe('DRAWING'));
-  expect(lastListParams().get('offset')).toBe('0');
-  expect(lastListParams().get('ship_no')).toBe('SHIP-0');
-  fireEvent.change(screen.getByLabelText('库存状态'), { target: { value: 'IN_STOCK' } });
-  await waitFor(() => expect(lastListParams().get('stock_status')).toBe('IN_STOCK'));
-  expect(locationParams().get('object_type')).toBe('DRAWING');
-  expect(locationParams().get('stock_status')).toBe('IN_STOCK');
-
-  fireEvent.change(screen.getByLabelText('对象类型'), { target: { value: '' } });
-  await waitFor(() => expect(lastListParams().has('object_type')).toBe(false));
-  expect(locationParams().has('object_type')).toBe(false);
+  toggleOption('ship-no', 'SHIP-01');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-00', 'SHIP-01']));
+  expect(locationParams().getAll('ship_no')).toEqual(['SHIP-00', 'SHIP-01']);
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SHIP-00');
+  toggleOption('ship-no', 'SHIP-00');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-01']));
+  const menu = screen.getByTestId('prewarehouse-instock-filter-ship-no-menu');
+  fireEvent.click(within(menu).getByTestId('prewarehouse-instock-filter-ship-no-clear'));
+  await waitFor(() => expect(lastListParams().has('ship_no')).toBe(false));
+  expect(locationParams().has('ship_no')).toBe(false);
+  expect(screen.queryByTestId('prewarehouse-instock-active-filters')).toBeNull();
+  toggleOption('stock-status', 'IN_STOCK');
+  await waitFor(() => expect(lastListParams().getAll('stock_status')).toEqual(['IN_STOCK']));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-clear-filters'));
+  await waitFor(() => expect(lastListParams().has('stock_status')).toBe(false));
+  expect(locationSearch()).toBe('');
 });
-
-test('F215 URL 恢复/刷新/前进后退保留新筛选并复位 offset；非法 URL 值丢弃', async () => {
+test('F231 URL 恢复/刷新/前进后退保留多筛选并复位 offset；非法 URL 值丢弃', async () => {
   const params = new URLSearchParams();
-  params.set('ship_no', '  SHIP-A  ');
+  params.set('ship_no', 'SHIP-A');
   params.set('pallet_no', 'PAL-A');
   params.set('drawing_no', 'DRAW-B');
   params.set('item_name', 'ITEM-C');
@@ -640,48 +640,39 @@ test('F215 URL 恢复/刷新/前进后退保留新筛选并复位 offset；非�
   params.set('offset', '50');
   render(routerTree(`${ROUTE}?${params.toString()}`));
   await waitForInitialLoad();
-
   const restored = lastListParams();
-  expect(restored.get('ship_no')).toBe('SHIP-A');
-  expect(restored.get('pallet_no')).toBe('PAL-A');
-  expect(restored.get('drawing_no')).toBe('DRAW-B');
-  expect(restored.get('item_name')).toBe('ITEM-C');
-  expect(restored.get('material_spec')).toBe('SPEC-B');
-  expect(restored.get('object_type')).toBe('PALLET');
-  expect(restored.get('stock_status')).toBe('PARTIAL_OUT');
+  expect(restored.getAll('ship_no')).toEqual(['SHIP-A']);
+  expect(restored.getAll('pallet_no')).toEqual(['PAL-A']);
+  expect(restored.getAll('drawing_no')).toEqual(['DRAW-B']);
+  expect(restored.getAll('item_name')).toEqual(['ITEM-C']);
+  expect(restored.getAll('material_spec')).toEqual(['SPEC-B']);
+  expect(restored.getAll('object_type')).toEqual(['PALLET']);
+  expect(restored.getAll('stock_status')).toEqual(['PARTIAL_OUT']);
   expect(restored.get('offset')).toBe('0');
-  expect(screen.getByLabelText('船号')).toHaveValue('SHIP-A');
-  expect(screen.getByLabelText('物资规格')).toHaveValue('SPEC-B');
-  expect(screen.getByLabelText('对象类型')).toHaveValue('PALLET');
-  expect(screen.getByLabelText('库存状态')).toHaveValue('PARTIAL_OUT');
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SHIP-A');
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SPEC-B');
+  expect(screen.getByTestId('prewarehouse-instock-filter-ship-no-count')).toHaveTextContent('1');
+  expect(screen.getByTestId('prewarehouse-instock-filter-object-type-count')).toHaveTextContent('1');
   expect(lastSummaryParams().get('ship_no')).toBe('SHIP-A');
   expect(lastSummaryParams().get('stock_status')).toBe('PARTIAL_OUT');
-
   const searchAfterLoad = locationSearch();
   cleanup();
   render(routerTree(`${ROUTE}${searchAfterLoad}`));
   await waitForInitialLoad();
   expect(lastListParams().get('ship_no')).toBe('SHIP-A');
   expect(lastListParams().get('offset')).toBe('0');
-  expect(screen.getByLabelText('船号')).toHaveValue('SHIP-A');
-
-  fireEvent.change(screen.getByLabelText('库存状态'), { target: { value: 'IN_STOCK' } });
-  await waitFor(() => expect(lastListParams().get('stock_status')).toBe('IN_STOCK'));
-  typeColumn('船号', 'SHIP-B');
-  applyColumns();
-  await waitFor(() => expect(lastListParams().get('ship_no')).toBe('SHIP-B'));
-
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SHIP-A');
+  toggleOption('stock-status', 'IN_STOCK');
+  await waitFor(() => expect([...lastListParams().getAll('stock_status')].sort()).toEqual(['IN_STOCK', 'PARTIAL_OUT']));
+  toggleOption('ship-no', 'SHIP-B');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-A', 'SHIP-B']));
   await act(async () => { nav.current(-1); });
-  await waitFor(() => expect(lastListParams().get('stock_status')).toBe('IN_STOCK'));
-  await waitFor(() => expect(lastListParams().get('ship_no')).toBe('SHIP-A'));
-  expect(screen.getByLabelText('船号')).toHaveValue('SHIP-A');
-  expect(screen.getByLabelText('库存状态')).toHaveValue('IN_STOCK');
-
+  await waitFor(() => expect([...lastListParams().getAll('stock_status')].sort()).toEqual(['IN_STOCK', 'PARTIAL_OUT']));
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-A']));
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SHIP-A');
   await act(async () => { nav.current(1); });
-  await waitFor(() => expect(lastListParams().get('ship_no')).toBe('SHIP-B'));
-  expect(lastListParams().get('stock_status')).toBe('IN_STOCK');
-  expect(screen.getByLabelText('船号')).toHaveValue('SHIP-B');
-
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-A', 'SHIP-B']));
+  expect([...lastListParams().getAll('stock_status')].sort()).toEqual(['IN_STOCK', 'PARTIAL_OUT']);
   cleanup();
   const invalid = new URLSearchParams();
   invalid.set('object_type', 'UNKNOWN');
@@ -695,23 +686,17 @@ test('F215 URL 恢复/刷新/前进后退保留新筛选并复位 offset；非�
   await waitForInitialLoad();
   const invalidList = lastListParams();
   for (const key of [
-    'object_type',
-    'stock_status',
-    'ship_no',
-    'pallet_no',
-    'drawing_no',
-    'item_name',
-    'material_spec',
+    'object_type', 'stock_status', 'ship_no', 'pallet_no', 'drawing_no', 'item_name', 'material_spec',
   ]) {
     expect(invalidList.has(key)).toBe(false);
   }
   expect(invalidList.get('limit')).toBe('50');
-  expect(screen.getByLabelText('对象类型')).toHaveValue('');
-  expect(screen.getByLabelText('库存状态')).toHaveValue('');
-  expect(screen.getByLabelText('船号')).toHaveValue('');
+  expect(screen.queryByTestId('prewarehouse-instock-active-filters')).toBeNull();
+  expect(screen.queryByTestId('prewarehouse-instock-filter-object-type-count')).toBeNull();
+  expect(screen.queryByTestId('prewarehouse-instock-filter-stock-status-count')).toBeNull();
+  expect(screen.queryByTestId('prewarehouse-instock-filter-ship-no-count')).toBeNull();
 });
-
-test('F215 切仓重建时 offset 归零、未应用草稿清空，已应用筛选仍随 URL 发送', async () => {
+test('F231 切仓后 offset 归零、已应用筛选保持 URL、按新仓重取选项', async () => {
   server.objects = Array.from({ length: 60 }, (_, index) => objectFixture({
     object_id: `pallet:1:${String(index).padStart(32, '0')}`,
     ship_no: 'SHIP-W',
@@ -721,57 +706,56 @@ test('F215 切仓重建时 offset 归零、未应用草稿清空，已应用筛�
   await waitForInitialLoad();
   fireEvent.click(screen.getByRole('button', { name: '下一页' }));
   await waitFor(() => expect(lastListParams().get('offset')).toBe('50'));
-  typeColumn('图号', 'DRAFT-NOT-APPLIED');
-
   warehouseState.warehouseId = 2;
   server.objectsByWarehouse = { 2: [] };
   view.rerender(routerTree());
   await waitFor(() => expect(lastListParams().get('warehouse_id')).toBe('2'));
-  await waitFor(() => expect(screen.getByTestId('prewarehouse-instock-no-match')).toBeInTheDocument());
+  await waitFor(() => expect(
+    screen.getByTestId('prewarehouse-instock-filter-ship-no-button'),
+  ).not.toBeDisabled());
   const switched = lastListParams();
   expect(switched.get('offset')).toBe('0');
   expect(switched.get('ship_no')).toBe('SHIP-W');
   expect(switched.get('stock_status')).toBe('IN_STOCK');
-  expect(screen.getByLabelText('船号')).toHaveValue('SHIP-W');
-  expect(screen.getByLabelText('图号')).toHaveValue('');
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('SHIP-W');
+  await waitFor(() => expect(screen.getByTestId('prewarehouse-instock-no-match')).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-ship-no-button'));
+  const stale = screen.getByTestId('prewarehouse-instock-filter-ship-no-option-SHIP-W');
+  expect(stale).toBeChecked();
+  fireEvent.click(stale);
+  await waitFor(() => expect(lastListParams().has('ship_no')).toBe(false));
 });
-
-test('F215 新列筛选与实际库位/送货单/来源/has_pallet 并存 AND；汇总不带库位维度', async () => {
+test('F231 列筛选与库位卡/送货单/has_pallet 并存 AND；库位汇总使用同一 filters', async () => {
   render(routerTree());
   await waitForInitialLoad();
   const cardA = screen.getAllByTestId('prewarehouse-location-card')
     .find((node) => node.textContent.includes(LOCATION_A));
   fireEvent.click(cardA);
   await waitFor(() => expect(lastListParams().getAll('actual_storage_location')).toEqual([LOCATION_A]));
-
   fireEvent.change(screen.getByLabelText('是否有托盘'), { target: { value: 'false' } });
   await waitFor(() => expect(lastListParams().get('has_pallet')).toBe('false'));
-  fireEvent.change(screen.getByLabelText('精确送货单号'), { target: { value: ' DN-A ' } });
-  fireEvent.click(screen.getByRole('button', { name: '添加送货单' }));
+  toggleOption('delivery-note', 'DN-A');
   await waitFor(() => expect(lastListParams().getAll('delivery_note_no')).toEqual(['DN-A']));
-  typeColumn('物资规格', 'SPEC-B');
-  fireEvent.change(screen.getByLabelText('库存状态'), { target: { value: 'IN_STOCK' } });
-  await waitFor(() => expect(lastListParams().get('stock_status')).toBe('IN_STOCK'));
-  applyColumns();
-  await waitFor(() => expect(lastListParams().get('material_spec')).toBe('SPEC-B'));
-
-  const listParams = lastListParams();
-  expect(listParams.getAll('actual_storage_location')).toEqual([LOCATION_A]);
-  expect(listParams.get('has_pallet')).toBe('false');
-  expect(listParams.getAll('delivery_note_no')).toEqual(['DN-A']);
-  expect(listParams.get('material_spec')).toBe('SPEC-B');
-  expect(listParams.get('stock_status')).toBe('IN_STOCK');
-
-  const summaryParams = lastSummaryParams();
-  expect(summaryParams.get('has_pallet')).toBe('false');
-  expect(summaryParams.getAll('delivery_note_no')).toEqual(['DN-A']);
-  expect(summaryParams.get('material_spec')).toBe('SPEC-B');
-  expect(summaryParams.get('stock_status')).toBe('IN_STOCK');
-  expect(summaryParams.has('actual_storage_location')).toBe(false);
-  expect(summaryParams.has('location_missing')).toBe(false);
+  toggleOption('stock-status', 'IN_STOCK');
+  toggleOption('material-spec', 'SPEC-B');
+  await waitFor(() => {
+    const listParams = lastListParams();
+    expect(listParams.getAll('actual_storage_location')).toEqual([LOCATION_A]);
+    expect(listParams.get('has_pallet')).toBe('false');
+    expect(listParams.getAll('delivery_note_no')).toEqual(['DN-A']);
+    expect(listParams.getAll('material_spec')).toEqual(['SPEC-B']);
+    expect(listParams.getAll('stock_status')).toEqual(['IN_STOCK']);
+  });
+  await waitFor(() => {
+    const summaryParams = lastSummaryParams();
+    expect(summaryParams.getAll('actual_storage_location')).toEqual([LOCATION_A]);
+    expect(summaryParams.get('has_pallet')).toBe('false');
+    expect(summaryParams.getAll('delivery_note_no')).toEqual(['DN-A']);
+    expect(summaryParams.getAll('material_spec')).toEqual(['SPEC-B']);
+    expect(summaryParams.getAll('stock_status')).toEqual(['IN_STOCK']);
+  });
   expect(screen.getByTestId('prewarehouse-instock-no-match')).toBeInTheDocument();
 });
-
 test('F215 导出按钮按 inbound 读权限显示：所有可读角色可用，无权限不显示且不请求', async () => {
   const readableRoles = ['ADMIN', 'SHIPYARD_MANAGER', 'OUTBOUND', 'VIEWER', 'RECEIVER', 'USER'];
   for (const role of readableRoles) {
@@ -794,7 +778,7 @@ test('F215 导出按钮按 inbound 读权限显示：所有可读角色可用，
   expect(exportCalls()).toHaveLength(before);
 });
 
-test('F215 导出只带当前已应用筛选、无 limit/offset；Blob/filename*/revoke 正常且不渲染 CSV', async () => {
+test('F231 导出带当前多值列筛选、无 limit/offset；Blob/filename*/revoke 正常且不渲染 CSV', async () => {
   const clickedLinks = installAnchorClickSpy();
   const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
   const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -802,48 +786,47 @@ test('F215 导出只带当前已应用筛选、无 limit/offset；Blob/filename*
   const csvBlob = new Blob([`仓库ID,对象ID\n${csvMarker},row\n`], { type: 'text/csv;charset=utf-8' });
   const exportFile = 'prewarehouse-in-stock-20261228-221500.csv';
   server.exportHandler = (url) => {
-    expect(url.searchParams.get('ship_no')).toBe('SHIP-A');
+    expect(url.searchParams.getAll('ship_no')).toEqual(['SHIP-A', 'SHIP-B']);
     expect(url.searchParams.getAll('delivery_note_no')).toEqual(['DN-A']);
+    expect(url.searchParams.getAll('material_spec')).toEqual(['SPEC-A']);
+    expect(url.searchParams.getAll('object_type')).toEqual(['PALLET']);
+    expect(url.searchParams.has('q')).toBe(false);
     return okBlob(csvBlob, {
       'Content-Disposition': `attachment; filename="fallback.csv"; filename*=UTF-8''${encodeURIComponent(exportFile)}`,
       'Content-Type': 'text/csv; charset=utf-8',
     });
   };
-
   render(routerTree());
   await waitForInitialLoad();
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'SHIP-A' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
-  await waitFor(() => expect(lastListParams().get('q')).toBe('SHIP-A'));
-  fireEvent.change(screen.getByLabelText('精确送货单号'), { target: { value: ' DN-A ' } });
-  fireEvent.click(screen.getByRole('button', { name: '添加送货单' }));
-  await waitFor(() => expect(lastListParams().getAll('delivery_note_no')).toEqual(['DN-A']));
-  typeColumn('船号', 'SHIP-A');
-  typeColumn('物资规格', 'SPEC-A');
-  fireEvent.change(screen.getByLabelText('对象类型'), { target: { value: 'PALLET' } });
-  await waitFor(() => expect(lastListParams().get('object_type')).toBe('PALLET'));
-  applyColumns();
-  await waitFor(() => expect(lastListParams().get('ship_no')).toBe('SHIP-A'));
-  await waitFor(() => expect(lastListParams().get('material_spec')).toBe('SPEC-A'));
-
-  typeColumn('图号', 'UNCOMMITTED-DRAWING');
+  toggleOption('ship-no', 'SHIP-A');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-A']));
+  toggleOption('ship-no', 'SHIP-B');
+  toggleOption('delivery-note', 'DN-A');
+  toggleOption('material-spec', 'SPEC-A');
+  toggleOption('object-type', 'PALLET');
+  await waitFor(() => {
+    const listParams = lastListParams();
+    expect(listParams.getAll('ship_no')).toEqual(['SHIP-A', 'SHIP-B']);
+    expect(listParams.getAll('delivery_note_no')).toEqual(['DN-A']);
+    expect(listParams.getAll('material_spec')).toEqual(['SPEC-A']);
+    expect(listParams.getAll('object_type')).toEqual(['PALLET']);
+    expect(listParams.has('drawing_no')).toBe(false);
+  });
   const listBefore = listCalls().length;
   const summaryBefore = summaryCalls().length;
-
   fireEvent.click(screen.getByTestId('prewarehouse-instock-export'));
   const feedback = await screen.findByTestId('prewarehouse-instock-export-feedback');
   await waitFor(() => expect(feedback).toHaveTextContent(`已开始下载导出文件：${exportFile}`));
   await waitFor(() => expect(clickedLinks).toHaveLength(1));
-
   expect(exportCalls()).toHaveLength(1);
   const exportCall = exportCalls()[0];
   const params = queryParams(exportCall.path);
   expect(params.get('warehouse_id')).toBe('1');
-  expect(params.get('q')).toBe('SHIP-A');
+  expect(params.getAll('ship_no')).toEqual(['SHIP-A', 'SHIP-B']);
   expect(params.getAll('delivery_note_no')).toEqual(['DN-A']);
-  expect(params.get('ship_no')).toBe('SHIP-A');
-  expect(params.get('material_spec')).toBe('SPEC-A');
-  expect(params.get('object_type')).toBe('PALLET');
+  expect(params.getAll('material_spec')).toEqual(['SPEC-A']);
+  expect(params.getAll('object_type')).toEqual(['PALLET']);
+  expect(params.has('q')).toBe(false);
   expect(params.has('drawing_no')).toBe(false);
   expect(params.has('limit')).toBe(false);
   expect(params.has('offset')).toBe(false);
@@ -852,7 +835,6 @@ test('F215 导出只带当前已应用筛选、无 limit/offset；Blob/filename*
   expect(exportCall.options.cache).toBe('no-store');
   expect(exportCall.options.silentPermissionDenied).toBe(true);
   expect(exportCall.options.skipAuthRedirect).toBe(true);
-
   expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   expect(URL.createObjectURL.mock.calls[0][0]).toBe(csvBlob);
   expect(clickedLinks[0].download).toBe(exportFile);
@@ -864,7 +846,6 @@ test('F215 导出只带当前已应用筛选、无 limit/offset；Blob/filename*
   expect(listCalls()).toHaveLength(listBefore);
   expect(summaryCalls()).toHaveLength(summaryBefore);
 });
-
 test('F215 导出文件名优先 Content-Disposition，缺失/非法回退稳定名；空表头仍下载并提示', async () => {
   const clickedLinks = installAnchorClickSpy();
   const cases = [
@@ -1183,7 +1164,7 @@ test('F215 导出与列表/汇总相互独立：列表失败仍可导出，导�
   expect(listCalls()).toHaveLength(listBefore);
 });
 
-test('F215 英文界面同步列筛选、导出按钮与本地错误/成功反馈', async () => {
+test('F231 英文界面同步列筛选、导出按钮与本地错误/成功反馈', async () => {
   await i18n.changeLanguage('en');
   const clickedLinks = installAnchorClickSpy();
   server.exportHandler = () => okBlob(new Blob(['a\n'], { type: 'text/csv' }), {
@@ -1191,36 +1172,31 @@ test('F215 英文界面同步列筛选、导出按钮与本地错误/成功反�
   });
   render(routerTree());
   await waitForInitialLoad();
-  expect(screen.getByLabelText('Ship no.')).toBeInTheDocument();
-  expect(screen.getByLabelText('Pallet no.')).toBeInTheDocument();
-  expect(screen.getByLabelText('Drawing no.')).toBeInTheDocument();
-  expect(screen.getByLabelText('Item name')).toBeInTheDocument();
-  expect(screen.getByLabelText('Material specification')).toBeInTheDocument();
-  expect(screen.getByLabelText('Object type')).toBeInTheDocument();
-  expect(screen.getByLabelText('Stock status')).toBeInTheDocument();
-  expect(screen.getByTestId('prewarehouse-instock-column-apply'))
-    .toHaveTextContent('Apply column filters');
+  expect(screen.getByTestId('prewarehouse-instock-filter-ship-no-button')).toHaveTextContent('Ship no.');
+  expect(screen.getByTestId('prewarehouse-instock-filter-pallet-no-button')).toHaveTextContent('Pallet no.');
+  expect(screen.getByTestId('prewarehouse-instock-filter-drawing-no-button')).toHaveTextContent('Drawing no.');
+  expect(screen.getByTestId('prewarehouse-instock-filter-item-name-button')).toHaveTextContent('Item name');
+  expect(screen.getByTestId('prewarehouse-instock-filter-material-spec-button')).toHaveTextContent('Material specification');
+  expect(screen.getByTestId('prewarehouse-instock-filter-object-type-button')).toHaveTextContent('Object type');
+  expect(screen.getByTestId('prewarehouse-instock-filter-stock-status-button')).toHaveTextContent('Stock status');
+  expect(screen.getByTestId('prewarehouse-instock-clear-filters')).toHaveTextContent('Clear all filters');
   expect(screen.getByTestId('prewarehouse-instock-export')).toHaveTextContent('Export CSV');
-  expect(screen.getByRole('option', { name: 'Pallet' })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'Drawing' })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'Partially shipped' })).toBeInTheDocument();
-
-  fireEvent.change(screen.getByLabelText('Ship no.'), { target: { value: 'SHIP-A' } });
-  fireEvent.click(screen.getByTestId('prewarehouse-instock-column-apply'));
-  await waitFor(() => expect(lastListParams().get('ship_no')).toBe('SHIP-A'));
-
-  fireEvent.change(screen.getByLabelText('Ship no.'), { target: { value: 'X'.repeat(256) } });
-  fireEvent.click(screen.getByTestId('prewarehouse-instock-column-apply'));
-  expect(await screen.findByTestId('prewarehouse-instock-column-error'))
-    .toHaveTextContent('Ship no. must be at most 255 characters; not applied.');
-
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-object-type-button'));
+  expect(screen.getByLabelText('Pallet')).toBeInTheDocument();
+  expect(screen.getByLabelText('Drawing')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-stock-status-button'));
+  expect(screen.getByLabelText('Partially shipped')).toBeInTheDocument();
+  toggleOption('ship-no', 'SHIP-A');
+  await waitFor(() => expect(lastListParams().getAll('ship_no')).toEqual(['SHIP-A']));
+  const menu = screen.getByTestId('prewarehouse-instock-filter-ship-no-menu');
+  fireEvent.click(within(menu).getByTestId('prewarehouse-instock-filter-ship-no-clear'));
+  await waitFor(() => expect(lastListParams().has('ship_no')).toBe(false));
   fireEvent.click(screen.getByTestId('prewarehouse-instock-export'));
   const feedback = await screen.findByTestId('prewarehouse-instock-export-feedback');
   await waitFor(() => expect(feedback).toHaveTextContent(
     'Export download started: en-export.csv',
   ));
   expect(clickedLinks).toHaveLength(1);
-
   cleanup();
   resetServer();
   server.exportHandler = () => errorJson({ error: 'forbidden', message: 'server text' }, 403);
@@ -1232,4 +1208,38 @@ test('F215 英文界面同步列筛选、导出按钮与本地错误/成功反�
     'This account cannot export in-stock CSV → contact an administrator.',
   ));
   expect(error).not.toHaveTextContent('server text');
+});
+
+test('F231 在库导出 17 列 CSV：数量去尾零、保留精度/BOM/引号与其他列', async () => {
+  const clickedLinks = installAnchorClickSpy();
+  const header = [
+    '仓库ID', '对象ID', '对象类型', '船号', '托盘号', '图号', '物资名称', '物资规格',
+    '实收数量', '已出数量', '撤回数量', '剩余数量', '库存状态', '当前库位',
+    '原始实收库位', '送货单号', '导入ID',
+  ];
+  const row = [
+    '1', 'obj-1', 'PALLET', 'H-STK', 'P-STK-1', '', '物资甲', '规格甲',
+    '12.5000', '2.5000', '0.0000', '10.0000', 'IN_STOCK', 'LOC-A', 'LOC-A', 'DN-1', IMPORT_A,
+  ];
+  const csv = `\uFEFF${header.join(',')}\r\n${row.join(',')}\r\n`;
+  server.exportHandler = () => okBlob(
+    new Blob([csv], { type: 'text/csv; charset=utf-8' }),
+    { 'Content-Disposition': 'attachment; filename="qty.csv"' },
+  );
+  render(routerTree());
+  await waitForInitialLoad();
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-export'));
+  const feedback = await screen.findByTestId('prewarehouse-instock-export-feedback');
+  await waitFor(() => expect(feedback).toHaveTextContent('已开始下载导出文件：qty.csv'));
+  await waitFor(() => expect(clickedLinks).toHaveLength(1));
+  const outBlob = URL.createObjectURL.mock.calls[0][0];
+  const bytes = new Uint8Array(await outBlob.arrayBuffer());
+  expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  const text = new TextDecoder('utf-8').decode(bytes.subarray(3));
+  const lines = text.trimEnd().split('\r\n');
+  expect(lines[0]).toBe(header.join(','));
+  expect(lines[1]).toBe([
+    '1', 'obj-1', 'PALLET', 'H-STK', 'P-STK-1', '', '物资甲', '规格甲',
+    '12.5', '2.5', '0', '10', 'IN_STOCK', 'LOC-A', 'LOC-A', 'DN-1', IMPORT_A,
+  ].join(','));
 });

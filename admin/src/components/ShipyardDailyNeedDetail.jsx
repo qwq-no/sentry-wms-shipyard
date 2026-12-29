@@ -851,6 +851,7 @@ export default function ShipyardDailyNeedDetail({
   user,
   onClose,
   onListChanged,
+  initialEdit = false,
 }) {
   const { t } = useTranslation();
   const [detailState, setDetailState] = useState({ status: 'loading', data: null, error: null });
@@ -867,6 +868,7 @@ export default function ShipyardDailyNeedDetail({
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(null);
   const busyRef = useRef(null);
+  const initialEditOpenedRef = useRef(false);
   const canWrite = canWriteDailyNeeds(user);
   const isManager = user?.role === 'SHIPYARD_MANAGER';
 
@@ -875,6 +877,19 @@ export default function ShipyardDailyNeedDetail({
   const editable = canWrite && EDITABLE_STATUSES.includes(applicationStatus);
   const canDecide = isManager && applicationStatus === 'PENDING';
   const hasSavedAssignments = Array.isArray(detail?.assignments) && detail.assignments.length > 0;
+
+  useEffect(() => {
+    if (!initialEdit || initialEditOpenedRef.current) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active || initialEditOpenedRef.current) return;
+      if (detail && canWrite && EDITABLE_STATUSES.includes(detail.application_status)) {
+        initialEditOpenedRef.current = true;
+        setContentEditor({ mode: 'edit' });
+      }
+    });
+    return () => { active = false; };
+  }, [initialEdit, detail, canWrite]);
 
   useEffect(() => {
     const controller = new AbortController();

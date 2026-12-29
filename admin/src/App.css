@@ -2554,9 +2554,6 @@ a {
   color: var(--text-tertiary);
 }
 
-.daily-needs-page table.daily-needs-table {
-  min-width: 1180px;
-}
 
 .daily-needs-page table.daily-needs-masters-table {
   min-width: 760px;
@@ -2962,74 +2959,6 @@ a {
 
 .daily-needs-import-warnings li + li {
   margin-top: 4px;
-}
-
-.daily-needs-page .daily-needs-table-wrap {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.daily-needs-page table.daily-needs-inline-table {
-  min-width: 0;
-  width: max-content;
-  border-collapse: collapse;
-}
-
-.daily-needs-inline-table th,
-.daily-needs-inline-table td {
-  vertical-align: top;
-  padding: 8px 6px;
-  white-space: nowrap;
-}
-
-.daily-needs-inline-table th {
-  white-space: nowrap;
-}
-
-.daily-need-inline-cell {
-  min-width: 118px;
-  max-width: 190px;
-  white-space: normal;
-}
-
-.daily-need-inline-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.daily-need-inline-input,
-.daily-need-inline-select {
-  width: 100%;
-  min-width: 110px;
-  min-height: 32px;
-  font-size: 13px;
-}
-
-.daily-need-inline-field-error {
-  color: var(--danger);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: normal;
-}
-
-.daily-need-inline-remove {
-  align-self: flex-start;
-}
-
-.daily-need-inline-actions-cell {
-  min-width: 190px;
-  max-width: 260px;
-}
-
-.daily-need-inline-error {
-  margin-top: 6px;
-  color: var(--danger);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* ── Pre-warehouse counting progress & checklist reconciliation (F150) ─────── */
@@ -5789,4 +5718,271 @@ a.prewarehouse-home-metric:hover {
 
 .shipyard-manufacturers-required {
   color: var(--danger);
+}
+
+/* ── F231: single shipyard warehouse, slim tables, classic column filters ── */
+.topbar-wh-fixed {
+  cursor: default;
+}
+
+.multi-select-filter {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+}
+
+.multi-select-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.multi-select-filter-button.has-value {
+  border-color: var(--primary, #8e2715);
+  font-weight: 600;
+}
+
+.multi-select-filter-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.multi-select-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary, #8e2715);
+  color: #fff;
+  font-size: 11px;
+}
+
+.multi-select-filter-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 220px;
+  max-width: 340px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.multi-select-filter-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.multi-select-filter-option:hover {
+  background: var(--surface-alt, rgba(0, 0, 0, 0.04));
+}
+
+.multi-select-filter-option span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-select-filter-note {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.multi-select-filter-clear {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.daily-needs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.daily-needs-filter-options-error {
+  flex: 1 1 100%;
+}
+
+.daily-needs-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.daily-needs-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.daily-needs-filter-chip button {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.daily-needs-empty-filtered {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.daily-needs-page .daily-needs-table-wrap {
+  max-width: 100%;
+  overflow-x: visible;
+}
+
+.daily-needs-page table.daily-needs-main-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.daily-needs-main-table th,
+.daily-needs-main-table td {
+  padding: 8px 8px;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.daily-needs-main-table th:nth-child(1) { width: 11%; }
+.daily-needs-main-table th:nth-child(2) { width: 10%; }
+.daily-needs-main-table th:nth-child(3) { width: 11%; }
+.daily-needs-main-table th:nth-child(4) { width: 10%; }
+.daily-needs-main-table th:nth-child(5) { width: 16%; }
+.daily-needs-main-table th:nth-child(6) { width: 11%; }
+.daily-needs-main-table th:nth-child(7) { width: 12%; }
+.daily-needs-main-table th:nth-child(8) { width: 19%; }
+
+.daily-need-truncate {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daily-needs-main-table .daily-need-cell-stack {
+  min-width: 0;
+}
+
+.prewarehouse-instock-column-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.prewarehouse-instock-missing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.prewarehouse-instock-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.prewarehouse-instock-list .data-table-wrapper {
+  overflow-x: visible;
+}
+
+.prewarehouse-instock-list .data-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.prewarehouse-instock-list .data-table th,
+.prewarehouse-instock-list .data-table td {
+  padding: 8px 6px;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.prewarehouse-instock-list .data-table th:nth-child(1) { width: 10%; }
+.prewarehouse-instock-list .data-table th:nth-child(2) { width: 13%; }
+.prewarehouse-instock-list .data-table th:nth-child(3) { width: 15%; }
+.prewarehouse-instock-list .data-table th:nth-child(4) { width: 14%; }
+.prewarehouse-instock-list .data-table th:nth-child(5) { width: 9%; }
+.prewarehouse-instock-list .data-table th:nth-child(6) { width: 13%; }
+.prewarehouse-instock-list .data-table th:nth-child(7) { width: 10%; }
+.prewarehouse-instock-list .data-table th:nth-child(8) { width: 16%; }
+
+.prewarehouse-cell-ellipsis {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prewarehouse-instock-type-note {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.prewarehouse-instock-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prewarehouse-instock-location-cell {
+  min-width: 0;
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { api } from './api.js';
 import { useAuth } from './auth.jsx';
+import { isPreferredShipyardWarehouse, pickDefaultWarehouse } from './utils/warehouseSelection.js';
 
 const WarehouseContext = createContext(null);
 
@@ -45,7 +46,13 @@ export function WarehouseProvider({ children }) {
               warehouse_code: w.code,
             }));
             if (user.warehouse_id != null) {
-              list = list.filter((w) => w.warehouse_id === user.warehouse_id);
+              // Non-admin roles only get their own warehouse from the legacy
+              // fallback. The shipyard warehouse must stay reachable for the
+              // demo roles whose multi-warehouse grant ({1,3}) is not part of
+              // /auth/me; old WMS pages keep their original scoped list.
+              list = list.filter(
+                (w) => w.warehouse_id === user.warehouse_id || isPreferredShipyardWarehouse(w),
+              );
             }
           }
         } catch {
@@ -55,15 +62,16 @@ export function WarehouseProvider({ children }) {
 
       if (cancelled) return;
       setWarehouses(list);
-      // Auto-select first warehouse if none selected or saved one no longer exists
+      // Auto-select the real shipyard warehouse (DEMO-QD / 启东前置仓) when no
+      // valid saved selection exists; otherwise fall back to the first one.
       if (list.length > 0) {
         const saved = sessionStorage.getItem('sentry_warehouse_id');
         const savedId = saved ? Number(saved) : null;
         const exists = list.some((w) => (w.warehouse_id || w.id) === savedId);
         if (!exists) {
-          const firstId = list[0].warehouse_id || list[0].id;
-          setWarehouseIdState(firstId);
-          sessionStorage.setItem('sentry_warehouse_id', String(firstId));
+          const nextId = pickDefaultWarehouse(list, null);
+          setWarehouseIdState(nextId);
+          sessionStorage.setItem('sentry_warehouse_id', String(nextId));
         }
       }
     }
@@ -86,6 +94,7 @@ export function WarehouseProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useWarehouse() {
   return useContext(WarehouseContext);
 }

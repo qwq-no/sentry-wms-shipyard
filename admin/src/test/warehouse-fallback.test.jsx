@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider } from '../auth.jsx';
 import { WarehouseProvider, useWarehouse } from '../warehouse.jsx';
 
@@ -20,6 +20,14 @@ const LIST_BODY = {
   warehouses: [
     { id: 1, name: 'Apartment Test Lab', code: 'APT-LAB' },
     { id: 2, name: 'Virtual Warehouse', code: 'VIRTUAL' },
+  ],
+};
+
+const SHIPYARD_LIST_BODY = {
+  warehouses: [
+    { id: 1, name: 'Apartment Test Lab', code: 'APT-LAB' },
+    { id: 2, name: 'Virtual Warehouse', code: 'VIRTUAL' },
+    { id: 3, name: '启东前置仓', code: 'DEMO-QD' },
   ],
 };
 
@@ -45,7 +53,7 @@ function mockFetch({ user, admin = { status: 403 }, list = LIST_BODY }) {
 
 function mount(fetchSpy) {
   vi.stubGlobal('fetch', fetchSpy);
-  render(
+  return render(
     <AuthProvider>
       <WarehouseProvider>
         <Probe />
@@ -133,5 +141,80 @@ describe('WarehouseProvider permission fallback', () => {
 
     expect(JSON.parse(screen.getByTestId('wh-list').textContent)).toHaveLength(2);
     expect(urlsOf(fetchSpy).some((u) => u.includes('/api/warehouses/list'))).toBe(true);
+  });
+
+  it('F231 prefers the real shipyard warehouse (DEMO-QD) when no saved selection exists', async () => {
+    const fetchSpy = mockFetch({
+      user: { user_id: 1, username: 'admin', role: 'ADMIN' },
+      admin: {
+        status: 200,
+        warehouses: [
+          { warehouse_id: 1, warehouse_code: 'APT-LAB', warehouse_name: 'Apartment Test Lab' },
+          { warehouse_id: 2, warehouse_code: 'VIRTUAL', warehouse_name: 'Virtual Warehouse' },
+          { warehouse_id: 3, warehouse_code: 'DEMO-QD', warehouse_name: '启东前置仓（演示）' },
+        ],
+      },
+    });
+    mount(fetchSpy);
+    await waitFor(() => expect(screen.getByTestId('wh-id')).toHaveTextContent('3'));
+    expect(screen.getByTestId('wh-key')).toHaveTextContent('DEMO-QD|启东前置仓（演示）');
+    expect(sessionStorage.getItem('sentry_warehouse_id')).toBe('3');
+    const list = JSON.parse(screen.getByTestId('wh-list').textContent);
+    expect(list.map((item) => item.warehouse_id)).toEqual([1, 2, 3]);
+  });
+
+  it('F231 keeps an existing valid session selection, and a new session falls back to DEMO-QD again', async () => {
+    sessionStorage.setItem('sentry_warehouse_id', '1');
+    const fetchSpy = mockFetch({
+      user: { user_id: 1, username: 'admin', role: 'ADMIN' },
+      admin: {
+        status: 200,
+        warehouses: [
+          { warehouse_id: 1, warehouse_code: 'APT-LAB', warehouse_name: 'Apartment Test Lab' },
+          { warehouse_id: 3, warehouse_code: 'DEMO-QD', warehouse_name: '启东前置仓' },
+        ],
+      },
+    });
+    const view = mount(fetchSpy);
+    await waitFor(() => expect(screen.getByTestId('wh-id')).toHaveTextContent('1'));
+    await waitFor(() => expect(screen.getByTestId('wh-key'))
+      .toHaveTextContent('APT-LAB|Apartment Test Lab'));
+    view.unmount();
+    sessionStorage.clear();
+    cleanup();
+    mount(fetchSpy);
+    await waitFor(() => expect(screen.getByTestId('wh-id')).toHaveTextContent('3'));
+    expect(sessionStorage.getItem('sentry_warehouse_id')).toBe('3');
+  });
+
+  it('F231 non-admin fallback keeps its own warehouse plus DEMO-QD and prefers DEMO-QD for shipyard', async () => {
+    const fetchSpy = mockFetch({
+      user: { user_id: 3, username: 'demo_shipyard_manager', role: 'SHIPYARD_MANAGER', warehouse_id: 1 },
+      admin: { status: 403 },
+      list: SHIPYARD_LIST_BODY,
+    });
+    mount(fetchSpy);
+    await waitFor(() => expect(screen.getByTestId('wh-id')).toHaveTextContent('3'));
+    const list = JSON.parse(screen.getByTestId('wh-list').textContent);
+    expect(list).toEqual([
+      { warehouse_id: 1, warehouse_name: 'Apartment Test Lab', warehouse_code: 'APT-LAB' },
+      { warehouse_id: 3, warehouse_name: '启东前置仓', warehouse_code: 'DEMO-QD' },
+    ]);
+    expect(sessionStorage.getItem('sentry_warehouse_id')).toBe('3');
+  });
+
+  it('F231 prefers a warehouse named 启东前置仓 even when its code is different', async () => {
+    const fetchSpy = mockFetch({
+      user: { user_id: 1, username: 'admin', role: 'ADMIN' },
+      admin: {
+        status: 200,
+        warehouses: [
+          { warehouse_id: 1, warehouse_code: 'APT-LAB', warehouse_name: 'Apartment Test Lab' },
+          { warehouse_id: 4, warehouse_code: 'QD-PROD', warehouse_name: '启东前置仓' },
+        ],
+      },
+    });
+    mount(fetchSpy);
+    await waitFor(() => expect(screen.getByTestId('wh-id')).toHaveTextContent('4'));
   });
 });

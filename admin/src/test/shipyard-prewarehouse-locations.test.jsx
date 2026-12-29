@@ -40,6 +40,7 @@ import ShipyardPrewarehouseLocations from '../pages/ShipyardPrewarehouseLocation
 const ROUTE = '/shipyard-prewarehouse/locations';
 const BASE = '/shipyard/prewarehouse';
 const OBJECTS_PATH = `${BASE}/in-stock-objects`;
+const FILTER_OPTIONS_PATH = `${OBJECTS_PATH}/filter-options`;
 const LOCATIONS_PATH = `${BASE}/in-stock-locations`;
 const PHOTO_PATH = `${BASE}/drawing-counting/label-photos`;
 const LOCATION_A = 'A-01 / RACK-1';
@@ -563,19 +564,26 @@ function objectImportIds(object) {
   return new Set(Array.isArray(object.import_ids) ? object.import_ids : []);
 }
 
-function matchesFilters(object, url, ignoreLocation = false) {
+function anyParamMatch(values, wanted) {
+  if (wanted.length === 0) return true;
+  return wanted.some((item) => values.some((value) => String(value ?? '').toLowerCase() === String(item).toLowerCase()));
+}
+
+function paramValues(params, key) {
+  return params.getAll(key).map((value) => value.trim()).filter(Boolean);
+}
+
+function matchesFilters(object, url) {
   const params = url.searchParams;
-  if (!ignoreLocation) {
-    const locations = params.getAll('actual_storage_location');
-    const missing = params.get('location_missing') === 'true';
-    if (locations.length > 0 || missing) {
-      const actualLocations = Array.isArray(object.actual_storage_locations)
-        ? object.actual_storage_locations
-        : [];
-      const locationMatch = locations.some((location) => actualLocations.includes(location));
-      const missingMatch = missing && actualLocations.length === 0;
-      if (!locationMatch && !missingMatch) return false;
-    }
+  const locations = params.getAll('actual_storage_location');
+  const missing = params.get('location_missing') === 'true';
+  if (locations.length > 0 || missing) {
+    const actualLocations = Array.isArray(object.actual_storage_locations)
+      ? object.actual_storage_locations
+      : [];
+    const locationMatch = locations.some((location) => actualLocations.includes(location));
+    const missingMatch = missing && actualLocations.length === 0;
+    if (!locationMatch && !missingMatch) return false;
   }
   const importIds = params.getAll('import_id');
   if (importIds.length > 0) {
@@ -592,6 +600,32 @@ function matchesFilters(object, url, ignoreLocation = false) {
   const hasPallet = params.get('has_pallet');
   if (hasPallet === 'true' && object.has_pallet !== true) return false;
   if (hasPallet === 'false' && object.has_pallet !== false) return false;
+  const objectTypes = params.getAll('object_type');
+  if (objectTypes.length > 0 && !objectTypes.includes(object.object_type)) return false;
+  const stockStatuses = params.getAll('stock_status');
+  if (stockStatuses.length > 0 && !stockStatuses.includes(object.stock_status)) return false;
+  const shipNos = paramValues(params, 'ship_no');
+  if (!anyParamMatch([object.ship_no], shipNos)) return false;
+  const palletNos = paramValues(params, 'pallet_no');
+  if (palletNos.length > 0) {
+    const values = [object.pallet_no, ...(Array.isArray(object.pallet_nos) ? object.pallet_nos : [])];
+    if (object.object_type !== 'PALLET' || !anyParamMatch(values, palletNos)) return false;
+  }
+  const drawingNos = paramValues(params, 'drawing_no');
+  if (drawingNos.length > 0) {
+    const values = [object.drawing_no, ...(Array.isArray(object.drawing_nos) ? object.drawing_nos : [])];
+    if (object.object_type !== 'DRAWING' || !anyParamMatch(values, drawingNos)) return false;
+  }
+  const itemNames = paramValues(params, 'item_name');
+  if (itemNames.length > 0) {
+    const values = [object.item_name, ...(Array.isArray(object.item_names) ? object.item_names : [])];
+    if (object.object_type !== 'MANUAL' || !anyParamMatch(values, itemNames)) return false;
+  }
+  const materialSpecs = paramValues(params, 'material_spec');
+  if (materialSpecs.length > 0) {
+    const specs = Array.isArray(object.specifications) ? object.specifications : [];
+    if (!anyParamMatch(specs.map((entry) => entry.material_spec), materialSpecs)) return false;
+  }
   const q = (params.get('q') || '').trim().toLowerCase();
   if (q) {
     const haystack = [
@@ -649,6 +683,25 @@ function takeFailure(name) {
   return true;
 }
 
+function filterOptionsFor(objects, warehouseId) {
+  const sorted = (values) => Array.from(new Set(
+    values.map((value) => String(value ?? '').trim()).filter(Boolean),
+  )).sort((left, right) => left.localeCompare(right));
+  return {
+    warehouse_id: Number(warehouseId),
+    ship_no: sorted(objects.map((object) => object.ship_no)),
+    pallet_no: sorted(objects.map((object) => object.pallet_no)),
+    drawing_no: sorted(objects.map((object) => object.drawing_no)),
+    item_name: sorted(objects.map((object) => object.item_name)),
+    material_spec: sorted(objects.flatMap((object) => (object.specifications || []).map((spec) => spec.material_spec))),
+    object_type: ['DRAWING', 'MANUAL', 'PALLET'],
+    stock_status: ['IN_STOCK', 'OUTBOUND', 'PARTIAL_OUT'],
+    delivery_note_no: sorted(objects.flatMap((object) => object.delivery_note_nos || [])),
+    import_id: sorted(objects.flatMap((object) => object.import_ids || [])),
+    actual_storage_location: sorted(objects.flatMap((object) => object.actual_storage_locations || [])),
+  };
+}
+
 function handleGet(path, options) {
   const url = urlParts(path);
   if (server.override) {
@@ -662,6 +715,11 @@ function handleGet(path, options) {
       return errorJson({ error: 'not_found' }, 404);
     }
     return okBlob(new Blob(['in-stock-photo-bytes'], { type: 'image/png' }));
+  }
+  if (url.pathname === FILTER_OPTIONS_PATH) {
+    const warehouseId = url.searchParams.get('warehouse_id') || '';
+    if (takeFailure('options')) return errorJson({ error: 'temporary_failure' });
+    return okJson(filterOptionsFor(objectsForWarehouse(warehouseId), warehouseId));
   }
   if (url.pathname === OBJECTS_PATH) {
     const warehouseId = url.searchParams.get('warehouse_id') || '';
@@ -692,7 +750,7 @@ function handleGet(path, options) {
     const warehouseId = url.searchParams.get('warehouse_id') || '';
     if (takeFailure('locations')) return errorJson({ error: 'temporary_failure' });
     const objects = objectsForWarehouse(warehouseId)
-      .filter((object) => matchesFilters(object, url, true));
+      .filter((object) => matchesFilters(object, url));
     const locations = summaryFor(objects);
     return okJson({
       warehouse_id: Number(warehouseId),
@@ -754,18 +812,26 @@ function listCalls() {
   return callsFor(OBJECTS_PATH).filter(({ path }) => queryParams(path).get('limit') === '50');
 }
 
-function facetCalls() {
-  return callsFor(OBJECTS_PATH).filter(({ path }) => queryParams(path).get('limit') === '200');
+function filterOptionsCalls() {
+  return callsFor(FILTER_OPTIONS_PATH);
 }
 
 async function waitForInitialLoad() {
   await screen.findByTestId('prewarehouse-location-grid');
   await waitFor(() => {
     expect(screen.queryByText('正在加载库位情况…')).toBeNull();
-    expect(screen.queryByText('正在加载库位选项…')).toBeNull();
-    expect(screen.queryByText('正在加载来源清单…')).toBeNull();
     expect(screen.queryByText('正在加载在库对象…')).toBeNull();
   });
+  await waitFor(() => expect(
+    screen.getByTestId('prewarehouse-instock-filter-ship-no-button'),
+  ).not.toBeDisabled());
+}
+
+function toggleOption(slug, value) {
+  if (!screen.queryByTestId(`prewarehouse-instock-filter-${slug}-menu`)) {
+    fireEvent.click(screen.getByTestId(`prewarehouse-instock-filter-${slug}-button`));
+  }
+  fireEvent.click(screen.getByTestId(`prewarehouse-instock-filter-${slug}-option-${value}`));
 }
 
 function rowFor(text) {
@@ -802,20 +868,19 @@ afterEach(() => {
   URL.revokeObjectURL = originalRevokeObjectURL;
 });
 
-test('F168 首屏只在库新模型：三类对象标签、真实标识、多库位与规格摘要、来源/收据字段', async () => {
+test('F231 在库主表精简：8 个主列、真实标识、规格摘要、剩余/实收与操作', async () => {
   render(routerTree());
   await waitForInitialLoad();
-
   expect(screen.getByRole('heading', { name: '在库状态' })).toBeInTheDocument();
-  expect(getCalls.map(({ path }) => path)).toEqual([
+  const calledPaths = getCalls.map(({ path }) => path).sort();
+  expect(calledPaths).toEqual([
     `${OBJECTS_PATH}?warehouse_id=1&limit=50&offset=0`,
     `${LOCATIONS_PATH}?warehouse_id=1`,
-    `${LOCATIONS_PATH}?warehouse_id=1`,
-    `${OBJECTS_PATH}?warehouse_id=1&limit=200&offset=0`,
-  ]);
+    `${FILTER_OPTIONS_PATH}?warehouse_id=1`,
+  ].sort());
   expect(getCalls.some(({ path }) => path.includes('storage-locations'))).toBe(false);
   expect(getCalls.some(({ path }) => path.includes('/pallet-groups'))).toBe(false);
-
+  expect(getCalls.some(({ path }) => path.includes('limit=200'))).toBe(false);
   const cards = screen.getAllByTestId('prewarehouse-location-card');
   expect(cards).toHaveLength(4);
   const cardA = locationCard(LOCATION_A);
@@ -826,161 +891,136 @@ test('F168 首屏只在库新模型：三类对象标签、真实标识、多库
   expect(locationCard(LOCATION_C)).toHaveTextContent('实收数量合计 5.5');
   expect(locationCard('未记录库位')).toHaveTextContent('实收数量合计 1');
   expect(screen.getByTestId('prewarehouse-location-grid')).not.toHaveTextContent(/容量|占用率|%/);
-
   expect(screen.getAllByRole('columnheader').map((node) => node.textContent)).toEqual([
-    '对象类型',
     '工程号（船号）',
-    '对象标识',
-    '当前实际库位',
-    '规格（数量 / 摘要）',
-    '物资摘要',
-    '来源行数',
-    '实收数量合计',
-    '已出数量合计',
-    '剩余数量合计',
+    '托盘号 / 图号',
+    '物资名称',
+    '物资规格',
     '剩余/实收',
+    '当前库位',
     '库存状态',
-    '送货单号',
-    '实收人 / 时间',
+    '操作',
   ]);
   const drawingRow = rowFor('H-168-A');
   expect(drawingRow).toHaveTextContent('图号');
   expect(drawingRow).toHaveTextContent('D-168-A');
   expect(drawingRow).toHaveTextContent(LOCATION_A);
-  expect(drawingRow).toHaveTextContent('2 个规格 · 规格甲、未填规格');
+  expect(drawingRow).toHaveTextContent('规格甲、未填规格');
   expect(drawingRow).toHaveTextContent('钢管甲、法兰乙');
-  expect(drawingRow).toHaveTextContent('DN-168-1、DN-168-2');
-  expect(drawingRow).toHaveTextContent('receiver1');
-  expect(drawingRow).toHaveTextContent('12.5');
+  expect(drawingRow).toHaveTextContent('11.5/12.5');
+  expect(drawingRow).toHaveTextContent('部分物资已出');
+  expect(drawingRow).not.toHaveTextContent('实收 10 · 已出 1 · 剩余 9');
+  expect(drawingRow).not.toHaveTextContent('DN-168-1');
+  expect(drawingRow).not.toHaveTextContent('receiver1');
   expect(within(drawingRow).getByRole('button', { name: '查看详情' })).toBeInTheDocument();
-
   const manualRow = rowFor('H-168-B');
   expect(manualRow).toHaveTextContent('物资');
   expect(manualRow).toHaveTextContent('手工物资甲');
   expect(manualRow).toHaveTextContent('手工规格');
   expect(manualRow).not.toHaveTextContent('P-168-M');
-  expect(manualRow).toHaveTextContent('4');
+  expect(manualRow).toHaveTextContent('4/4');
+  expect(manualRow).toHaveTextContent('在库');
   const palletRow = rowFor('H-168-P');
   expect(palletRow).toHaveTextContent('托盘');
   expect(palletRow).toHaveTextContent('P-168-P');
   expect(palletRow).toHaveTextContent(`${LOCATION_B}、${LOCATION_C}`);
-  expect(palletRow).toHaveTextContent('2 个规格 · 托盘规格甲、托盘规格乙');
+  expect(palletRow).toHaveTextContent('托盘规格甲、托盘规格乙');
   expect(palletRow).not.toHaveTextContent('未记录库位');
-  expect(palletRow).toHaveTextContent('5.5');
+  expect(palletRow).toHaveTextContent('0/5.5');
+  expect(palletRow).toHaveTextContent('已出库');
   const noPalletRow = rowFor('H-168-N');
   expect(noPalletRow).toHaveTextContent('图号');
   expect(noPalletRow).toHaveTextContent('D-168-NOPALLET');
   expect(noPalletRow).toHaveTextContent('未填规格');
   expect(noPalletRow).toHaveTextContent('未记录库位');
-  expect(noPalletRow).toHaveTextContent('1');
+  expect(noPalletRow).toHaveTextContent('1/1');
   expect(screen.getAllByRole('button', { name: '查看详情' })).toHaveLength(4);
   const pageText = screen.getByTestId('prewarehouse-locations-page').textContent;
   expect(pageText).not.toMatch(/POISON|undefined|null|NaN|旧来源|图号组|无图号物资|托盘组/);
   expect(pageText).not.toMatch(/应收|差异|库存数量|库存合计|累计出库/);
   expect(api.post).not.toHaveBeenCalled();
 });
-
-test('F168 来源清单选项来自 sources/import_ids：多来源对象不漏项，按第二来源筛选命中', async () => {
+test('F231 导入ID 列筛选：选项来自 filter-options，多来源对象按任一 import_id 命中', async () => {
   render(routerTree());
   await waitForInitialLoad();
-
-  const optionLabels = screen.getAllByTestId('prewarehouse-import-option')
-    .map((node) => node.textContent.replace(' ✓', ''));
-  expect(optionLabels).toEqual(['来源甲.xlsx', '来源乙.xlsx', '来源丙.xlsx']);
-  expect(screen.getAllByTestId('prewarehouse-import-option')).toHaveLength(3);
-  expect(facetCalls()).toHaveLength(1);
-
-  const second = screen.getAllByTestId('prewarehouse-import-option')
-    .find((node) => node.textContent.includes('来源乙.xlsx'));
-  fireEvent.click(second);
+  expect(filterOptionsCalls()).toHaveLength(1);
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-import-id-button'));
+  const checkboxes = within(screen.getByTestId('prewarehouse-instock-filter-import-id-menu'))
+    .getAllByRole('checkbox');
+  expect(checkboxes.map((node) => node.getAttribute('aria-label'))).toEqual([IMPORT_1, IMPORT_2, IMPORT_3]);
+  toggleOption('import-id', IMPORT_2);
   await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('import_id')).toEqual([IMPORT_2]));
   await waitFor(() => expect(screen.queryByText('H-168-P')).toBeNull());
   expect(rowFor('H-168-A')).toBeInTheDocument();
   expect(rowFor('H-168-B')).toBeInTheDocument();
   expect(screen.queryByText('H-168-N')).toBeNull();
-  expect(second).toHaveAttribute('aria-pressed', 'true');
-  expect(second).toHaveTextContent('✓');
+  expect(screen.getByTestId(`prewarehouse-instock-filter-import-id-option-${IMPORT_2}`)).toBeChecked();
   const filteredSummary = callsFor(LOCATIONS_PATH).at(-1);
   expect(queryParams(filteredSummary.path).getAll('import_id')).toEqual([IMPORT_2]);
   expect(queryParams(filteredSummary.path).has('actual_storage_location')).toBe(false);
 });
-
-test('F168 来源 facet 合并 import_ids[] 与 sources[]：同名不同 id 保留、缺名/缺 source 回退 id、不读旧顶层字段', async () => {
+test('F231 导入ID 选项只用后端 filter-options：不读旧顶层字段、不再翻 200 分页', async () => {
   const missingNameId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   const sameNameId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   const importOnlyId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
   server.objects = [{
     ...OBJECT_DRAWING,
-    object_id: 'drawing:99999999-9999-4999-8999-999999999999',
-    ship_no: 'H-168-F',
-    drawing_no: 'D-168-F',
-    drawing_nos: ['D-168-F'],
-    sources: [
-      { import_id: IMPORT_1, source_file_name: '同名来源.xlsx', source_sheet_name: '一' },
-      { import_id: missingNameId, source_file_name: null, source_sheet_name: '二' },
-      { import_id: sameNameId, source_file_name: '同名来源.xlsx', source_sheet_name: '三' },
-    ],
     import_ids: [IMPORT_1, missingNameId, sameNameId, importOnlyId],
     import_id: 'POISON-OLD-IMPORT-ID',
     source_file_name: 'POISON-OLD-SOURCE-NAME',
   }];
   render(routerTree());
   await waitForInitialLoad();
-  await waitFor(() => expect(screen.getAllByTestId('prewarehouse-import-option')).toHaveLength(4));
-
-  const optionLabels = screen.getAllByTestId('prewarehouse-import-option')
-    .map((node) => node.textContent.replace(' ✓', ''));
-  expect(optionLabels).toEqual([
-    '同名来源.xlsx',
-    missingNameId,
-    '同名来源.xlsx',
-    importOnlyId,
-  ]);
-  expect(optionLabels.join('|')).not.toContain('POISON');
+  expect(filterOptionsCalls()).toHaveLength(1);
+  expect(callsFor(OBJECTS_PATH).some(({ path }) => queryParams(path).get('limit') === '200')).toBe(false);
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-import-id-button'));
+  const labels = within(screen.getByTestId('prewarehouse-instock-filter-import-id-menu'))
+    .getAllByRole('checkbox').map((node) => node.getAttribute('aria-label'));
+  expect(labels).toEqual([IMPORT_1, missingNameId, sameNameId, importOnlyId].sort((a, b) => a.localeCompare(b)));
+  expect(labels.join('|')).not.toContain('POISON');
+  toggleOption('import-id', IMPORT_1);
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('import_id')).toEqual([IMPORT_1]));
+  expect(rowFor('H-168-A')).toBeInTheDocument();
 });
-
-test('F168 库位卡多选和取消只改列表参数：保留 URL 重复参数，不重取库位汇总', async () => {
+test('F231 库位卡片与「当前库位」多选同 filters：列表、汇总、URL 同步；取消与未登记库位生效', async () => {
   render(routerTree());
   await waitForInitialLoad();
-  getCalls.length = 0;
-
   const cardA = locationCard(LOCATION_A);
   fireEvent.click(cardA);
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location'))
-    .toEqual([LOCATION_A]));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location')).toEqual([LOCATION_A]));
   await waitFor(() => expect(screen.getByText('H-168-A')).toBeInTheDocument());
   await waitFor(() => expect(screen.queryByText('H-168-B')).toBeNull());
-  expect(cardA).toHaveAttribute('aria-pressed', 'true');
-  expect(within(cardA).getByText('✓ 已选')).toBeInTheDocument();
-  expect(callsFor(LOCATIONS_PATH)).toHaveLength(0);
-
-  fireEvent.click(locationCard(LOCATION_B));
+  expect(locationCard(LOCATION_A)).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(
+    queryParams(callsFor(LOCATIONS_PATH).at(-1).path).getAll('actual_storage_location'),
+  ).toEqual([LOCATION_A]));
+  toggleOption('actual-location', LOCATION_B);
   await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location'))
     .toEqual([LOCATION_A, LOCATION_B]));
   await waitFor(() => expect(screen.getByText('H-168-B')).toBeInTheDocument());
   expect(screen.getByText('H-168-A')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByText('H-168-P')).toBeInTheDocument());
   expect(queryParams(listCalls().at(-1).path).get('location_missing')).toBeNull();
-
+  await waitFor(() => expect(
+    queryParams(callsFor(LOCATIONS_PATH).at(-1).path).getAll('actual_storage_location'),
+  ).toEqual([LOCATION_A, LOCATION_B]));
   fireEvent.click(locationCard(LOCATION_A));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location'))
-    .toEqual([LOCATION_B]));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location')).toEqual([LOCATION_B]));
   await waitFor(() => expect(screen.queryByText('H-168-A')).toBeNull());
   expect(screen.getByText('H-168-B')).toBeInTheDocument();
   expect(screen.getByText('H-168-P')).toBeInTheDocument();
-  expect(callsFor(LOCATIONS_PATH)).toHaveLength(0);
-
-  fireEvent.click(locationCard(LOCATION_B));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location')).toEqual([]));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-location-missing'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('location_missing')).toBe('true'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('actual_storage_location')).toEqual([LOCATION_B]));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-clear-filters'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('actual_storage_location')).toBe(false));
+  expect(queryParams(listCalls().at(-1).path).has('location_missing')).toBe(false);
   await waitFor(() => expect(screen.getByText('H-168-A')).toBeInTheDocument());
-  expect(screen.getByText('H-168-P')).toBeInTheDocument();
-  expect(callsFor(LOCATIONS_PATH)).toHaveLength(0);
 });
-
-test('F168 has_pallet=false 只保留 DRAWING/MANUAL，关键词/送货单同步 URL，清除筛选回 offset 0', async () => {
+test('F231 has_pallet 与按列多选并存：精确筛选、URL 同步、取消列筛选、清除全部回 offset 0', async () => {
   render(routerTree());
   await waitForInitialLoad();
-
+  expect(screen.queryByLabelText('关键词')).toBeNull();
   fireEvent.change(screen.getByLabelText('是否有托盘'), { target: { value: 'false' } });
   await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('has_pallet')).toBe('false'));
   await waitFor(() => expect(screen.getByText('H-168-A')).toBeInTheDocument());
@@ -991,33 +1031,26 @@ test('F168 has_pallet=false 只保留 DRAWING/MANUAL，关键词/送货单同步
   const summaryAfterHasPallet = callsFor(LOCATIONS_PATH).at(-1);
   expect(queryParams(summaryAfterHasPallet.path).get('has_pallet')).toBe('false');
   expect(queryParams(summaryAfterHasPallet.path).has('actual_storage_location')).toBe(false);
-
   fireEvent.change(screen.getByLabelText('是否有托盘'), { target: { value: '' } });
-  await waitFor(() => expect(screen.getByText('H-168-A')).toBeInTheDocument());
-  const keyword = screen.getByLabelText('关键词');
-  fireEvent.change(keyword, { target: { value: '  D-168-A  ' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('q')).toBe('D-168-A'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('has_pallet')).toBe(false));
+  toggleOption('drawing-no', 'D-168-A');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('drawing_no')).toEqual(['D-168-A']));
   await waitFor(() => expect(screen.queryByText('H-168-B')).toBeNull());
   expect(rowFor('H-168-A')).toBeInTheDocument();
-
-  fireEvent.change(screen.getByLabelText('精确送货单号'), { target: { value: ' DN-168-1 ' } });
-  fireEvent.click(screen.getByRole('button', { name: '添加送货单' }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('delivery_note_no'))
-    .toEqual(['DN-168-1']));
-  expect(queryParams(listCalls().at(-1).path).get('q')).toBe('D-168-A');
-  expect(screen.getByRole('button', { name: '移除送货单 DN-168-1' })).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole('button', { name: '清除全部筛选' }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('q')).toBe(false));
-  const cleared = queryParams(listCalls().at(-1).path);
-  expect(cleared.has('has_pallet')).toBe(false);
-  expect(cleared.getAll('delivery_note_no')).toEqual([]);
-  expect(cleared.get('offset')).toBe('0');
+  toggleOption('delivery-note', 'DN-168-1');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('delivery_note_no')).toEqual(['DN-168-1']));
+  expect(queryParams(listCalls().at(-1).path).getAll('drawing_no')).toEqual(['D-168-A']);
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('DN-168-1');
+  const menu = screen.getByTestId('prewarehouse-instock-filter-delivery-note-menu');
+  fireEvent.click(within(menu).getByTestId('prewarehouse-instock-filter-delivery-note-clear'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('delivery_note_no')).toBe(false));
+  expect(queryParams(listCalls().at(-1).path).getAll('drawing_no')).toEqual(['D-168-A']);
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-clear-filters'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('drawing_no')).toBe(false));
+  expect(queryParams(listCalls().at(-1).path).get('offset')).toBe('0');
   expect(screen.getByText('H-168-P')).toBeInTheDocument();
 });
-
-test('F168 URL 恢复多值筛选并忽略非法布尔/UUID；汇总请求不带实际库位维度', async () => {
+test('F231 URL 恢复多值筛选并忽略非法布尔/UUID；列表与汇总同 filters（含库位）', async () => {
   const params = new URLSearchParams();
   params.set('q', '  D-168  ');
   params.append('actual_storage_location', LOCATION_A);
@@ -1026,7 +1059,6 @@ test('F168 URL 恢复多值筛选并忽略非法布尔/UUID；汇总请求不带
   params.set('has_pallet', 'false');
   render(routerTree(`${ROUTE}?${params.toString()}`));
   await waitForInitialLoad();
-
   const restored = queryParams(listCalls().at(-1).path);
   expect(restored.get('q')).toBe('D-168');
   expect(restored.getAll('actual_storage_location')).toEqual([LOCATION_A]);
@@ -1040,13 +1072,12 @@ test('F168 URL 恢复多值筛选并忽略非法布尔/UUID；汇总请求不带
     .at(-1);
   const summaryParams = queryParams(filteredSummary.path);
   expect(summaryParams.get('q')).toBe('D-168');
+  expect(summaryParams.getAll('actual_storage_location')).toEqual([LOCATION_A]);
   expect(summaryParams.getAll('delivery_note_no')).toEqual(['DN-168-1']);
   expect(summaryParams.getAll('import_id')).toEqual([IMPORT_1]);
   expect(summaryParams.get('has_pallet')).toBe('false');
-  expect(summaryParams.has('actual_storage_location')).toBe(false);
-  expect(summaryParams.has('location_missing')).toBe(false);
   expect(screen.getByLabelText('是否有托盘')).toHaveValue('false');
-
+  expect(screen.getByTestId('prewarehouse-instock-active-filters')).toHaveTextContent('DN-168-1');
   cleanup();
   render(routerTree(`${ROUTE}?has_pallet=yes&location_missing=TRUE&import_id=not-a-uuid&offset=abc`));
   await waitForInitialLoad();
@@ -1056,9 +1087,9 @@ test('F168 URL 恢复多值筛选并忽略非法布尔/UUID；汇总请求不带
   expect(invalid.getAll('import_id')).toEqual([]);
   expect(invalid.get('offset')).toBe('0');
   expect(screen.getByLabelText('是否有托盘')).toHaveValue('');
+  expect(screen.queryByTestId('prewarehouse-instock-active-filters')).toBeNull();
 });
-
-test('F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0', async () => {
+test('F231 分页每页 50、翻页保留筛选；筛选变化与刷新后退回 offset 0', async () => {
   const many = Array.from({ length: 53 }, (_, index) => ({
     ...OBJECT_LEGACY,
     object_id: `page-object-${String(index).padStart(3, '0')}`,
@@ -1071,7 +1102,6 @@ test('F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回
   server.objects = many;
   render(routerTree());
   await waitForInitialLoad();
-
   expect(screen.getAllByRole('button', { name: '查看详情' })).toHaveLength(50);
   const firstList = queryParams(listCalls().at(-1).path);
   expect(firstList.get('offset')).toBe('0');
@@ -1080,18 +1110,16 @@ test('F168 分页每页 50、翻页保留筛选；筛选变化与刷新后退回
   await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('offset')).toBe('50'));
   await waitFor(() => expect(screen.getByText('H-PAGE-052')).toBeInTheDocument());
   expect(screen.getAllByRole('button', { name: '查看详情' })).toHaveLength(3);
-
   fireEvent.click(screen.getByRole('button', { name: '刷新', exact: true }));
   await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('offset')).toBe('0'));
   await waitFor(() => expect(screen.getByText('H-PAGE-000')).toBeInTheDocument());
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'D-PAGE-052' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('q')).toBe('D-PAGE-052'));
+  toggleOption('ship-no', 'H-PAGE-052');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('ship_no')).toEqual(['H-PAGE-052']));
   expect(queryParams(listCalls().at(-1).path).get('offset')).toBe('0');
-  await waitFor(() => expect(screen.getByText('H-PAGE-052')).toBeInTheDocument());
-  expect(screen.queryByText('H-PAGE-000')).toBeNull();
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-ship-no-button'));
+  await waitFor(() => expect(rowFor('H-PAGE-052')).toBeTruthy());
+  expect(screen.queryAllByText('H-PAGE-000')).toHaveLength(0);
 });
-
 test('F168 列表加载失败显示重试且不阻断库位汇总，重试恢复列表', async () => {
   server.failures.list = 1;
   render(routerTree());
@@ -1338,7 +1366,7 @@ test('F168 在库详情通过带登录态 API 取吊牌原图，Blob URL 显示�
   expect(api.post).not.toHaveBeenCalled();
 });
 
-test('F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情并隔离迟到响应', async () => {
+test('F231 在库详情失败弹窗内重试恢复；切换列筛选关闭旧详情并隔离迟到响应', async () => {
   render(routerTree());
   await waitForInitialLoad();
   server.detailFailures[OBJECT_DRAWING_ID] = 1;
@@ -1351,7 +1379,6 @@ test('F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情
   dialog = screen.getByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
   const pending = deferred();
   server.override = (path) => (
     urlParts(path).pathname === `${OBJECTS_PATH}/${encodeURIComponent(OBJECT_MANUAL_ID)}`
@@ -1360,15 +1387,15 @@ test('F168 在库详情失败弹窗内重试恢复；切换筛选关闭旧详情
   );
   fireEvent.click(within(rowFor('H-168-B')).getByRole('button', { name: '查看详情' }));
   await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('正在加载在库对象详情…'));
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'D-168-A' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
+  toggleOption('ship-no', 'H-168-A');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('ship_no')).toEqual(['H-168-A']));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-ship-no-button'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   pending.resolve(okJson(DETAIL_MANUAL));
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByText('H-168-A')).toBeInTheDocument();
 });
-
 test('F168 在库详情 403/404 均显示本地可读错误，不泄露响应原文并可重试恢复', async () => {
   render(routerTree());
   await waitForInitialLoad();
@@ -1431,29 +1458,23 @@ test('F168 切仓后旧仓慢响应不覆盖新仓，仓库为空显示空态；
   expect(getCalls).toHaveLength(0);
 });
 
-test('F168 英文界面显示对象类型、规格/收据/照片提示，且不出现旧对象/收据字段', async () => {
+test('F231 英文界面显示精简主表列、对象类型、规格/收据/照片提示', async () => {
   await i18n.changeLanguage('en');
   render(routerTree());
   await waitForInitialLoad();
   expect(screen.getAllByRole('columnheader').map((node) => node.textContent)).toEqual([
-    'Object type',
     'Project / ship no.',
-    'Object identifier',
-    'Current actual location',
-    'Specifications (count / summary)',
-    'Item summary',
-    'Source lines',
-    'Received quantity total',
-    'Outbound quantity total',
-    'Remaining quantity total',
+    'Pallet / Drawing no.',
+    'Item name',
+    'Material specification',
     'Remaining / received',
+    'Current location',
     'Stock status',
-    'Delivery notes',
-    'Received by / at',
+    'Actions',
   ]);
   expect(rowFor('H-168-A')).toHaveTextContent('Drawing');
   expect(rowFor('H-168-A')).toHaveTextContent('D-168-A');
-  expect(rowFor('H-168-A')).toHaveTextContent('2 specifications · 规格甲、Specification not filled');
+  expect(rowFor('H-168-A')).toHaveTextContent('规格甲、Specification not filled');
   expect(rowFor('H-168-A')).not.toHaveTextContent('P-168-1');
   expect(locationCard(LOCATION_A)).toHaveTextContent('1 objects · 2 source lines');
   fireEvent.click(within(rowFor('H-168-A')).getByRole('button', { name: 'View details' }));
@@ -1484,8 +1505,6 @@ test('F168 英文界面显示对象类型、规格/收据/照片提示，且不�
   expect(within(dialog).getByTestId('prewarehouse-instock-count-items-table')).toBeInTheDocument();
   expect(dialog.textContent).not.toMatch(/Drawing group|Counting registration|Receipt information/);
 });
-
-
 test('F168 在库列表加载中显示加载态，不提前显示空对象；成功后显示行', async () => {
   const pending = deferred();
   server.override = (path, url) => (
@@ -1511,60 +1530,62 @@ test('F168 在库列表加载中显示加载态，不提前显示空对象；成
   expect(screen.queryAllByText('正在加载在库对象…')).toHaveLength(0);
 });
 
-test('F168 来源选项加载失败独立提示，重试后恢复全部来源选项', async () => {
-  server.failures.imports = 1;
+test('F231 列筛选项加载失败独立提示、不阻断列表，重试后恢复全部选项', async () => {
+  server.failures.options = 1;
   render(routerTree());
   await waitForInitialLoad();
-  const error = screen.getByText('来源清单加载失败 → 请点击「重试」再试。');
+  const error = screen.getByTestId('prewarehouse-instock-filter-options-error');
+  expect(error).toHaveTextContent('筛选可选项加载失败 → 请点击重试。');
   expect(screen.getByText('H-168-A')).toBeInTheDocument();
-  const errorBox = error.closest('.prewarehouse-instock-options-error');
-  fireEvent.click(within(errorBox).getByRole('button', { name: '重试' }));
-  await waitFor(() => expect(screen.getAllByTestId('prewarehouse-import-option')).toHaveLength(3));
-  expect(screen.queryByText('来源清单加载失败 → 请点击「重试」再试。')).toBeNull();
+  fireEvent.click(within(error).getByRole('button', { name: '重试' }));
+  await waitFor(() => expect(
+    screen.queryByTestId('prewarehouse-instock-filter-options-error'),
+  ).toBeNull());
+  await waitFor(() => expect(screen.getByTestId('prewarehouse-instock-filter-import-id-button')).not.toBeDisabled());
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-import-id-button'));
+  expect(within(screen.getByTestId('prewarehouse-instock-filter-import-id-menu'))
+    .getAllByRole('checkbox')).toHaveLength(3);
   expect(screen.getByText('H-168-A')).toBeInTheDocument();
 });
-
-test('F168 关键词提交 trim、送货单可添加并移除，其他筛选与 offset 保持不变', async () => {
+test('F231 列多选即时生效、取消某列保持其他筛选与 offset', async () => {
   render(routerTree());
   await waitForInitialLoad();
-  const keyword = screen.getByLabelText('关键词');
-  fireEvent.change(keyword, { target: { value: '  D-168-A  ' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).get('q')).toBe('D-168-A'));
+  toggleOption('ship-no', 'H-168-A');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('ship_no')).toEqual(['H-168-A']));
   expect(queryParams(listCalls().at(-1).path).get('offset')).toBe('0');
-  await waitFor(() => expect(screen.getByLabelText('关键词')).toHaveValue('D-168-A'));
-
-  fireEvent.change(screen.getByLabelText('精确送货单号'), { target: { value: '  DN-168-1  ' } });
-  fireEvent.click(screen.getByRole('button', { name: '添加送货单' }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('delivery_note_no'))
-    .toEqual(['DN-168-1']));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-ship-no-button'));
+  toggleOption('delivery-note', 'DN-168-1');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('delivery_note_no')).toEqual(['DN-168-1']));
   let params = queryParams(listCalls().at(-1).path);
-  expect(params.get('q')).toBe('D-168-A');
+  expect(params.getAll('ship_no')).toEqual(['H-168-A']);
   expect(params.get('offset')).toBe('0');
-  fireEvent.click(screen.getByRole('button', { name: '移除送货单 DN-168-1' }));
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('delivery_note_no')).toEqual([]));
+  const chip = Array.from(
+    screen.getByTestId('prewarehouse-instock-active-filters').querySelectorAll('.prewarehouse-instock-chip'),
+  ).find((node) => node.textContent.includes('DN-168-1'));
+  fireEvent.click(within(chip).getByRole('button'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('delivery_note_no')).toBe(false));
   params = queryParams(listCalls().at(-1).path);
-  expect(params.get('q')).toBe('D-168-A');
+  expect(params.getAll('ship_no')).toEqual(['H-168-A']);
   expect(params.get('offset')).toBe('0');
+  expect(screen.getByText('H-168-A')).toBeInTheDocument();
 });
-
-test('F168 筛选无匹配显示列表/汇总空态并可清除全部筛选恢复', async () => {
+test('F231 筛选无匹配显示列表/汇总空态并可清除全部筛选恢复', async () => {
   render(routerTree());
   await waitForInitialLoad();
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'NO-SUCH-F168-OBJECT' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
+  toggleOption('drawing-no', 'D-168-A');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('drawing_no')).toEqual(['D-168-A']));
+  toggleOption('item-name', '手工物资甲');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('item_name')).toEqual(['手工物资甲']));
   await waitFor(() => expect(screen.getByText('没有符合条件的在库对象。')).toBeInTheDocument());
   expect(screen.getByText('当前筛选下没有库位情况。')).toBeInTheDocument();
   expect(screen.queryByTestId('prewarehouse-location-grid')).toBeNull();
   expect(screen.queryByText('H-168-A')).toBeNull();
-
-  const clearButtons = screen.getAllByRole('button', { name: '清除全部筛选' });
-  fireEvent.click(clearButtons[0]);
-  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('q')).toBe(false));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-clear-filters'));
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('drawing_no')).toBe(false));
+  expect(queryParams(listCalls().at(-1).path).has('item_name')).toBe(false);
   await waitFor(() => expect(screen.getByText('H-168-A')).toBeInTheDocument());
   expect(screen.getByTestId('prewarehouse-location-grid')).toBeInTheDocument();
 });
-
 test('F168 has_pallet=true 只保留 PALLET 对象，DRAWING/MANUAL 不冒充托盘', async () => {
   render(routerTree());
   await waitForInitialLoad();
@@ -1579,7 +1600,7 @@ test('F168 has_pallet=true 只保留 PALLET 对象，DRAWING/MANUAL 不冒充托
   expect(queryParams(filteredSummary.path).has('actual_storage_location')).toBe(false);
 });
 
-test('F168 来源选项按 total 翻完 200 分页并去重，多页来源不重复不漏项', async () => {
+test('F231 导入ID 选项一次取全量去重，不再逐页翻 200 条在库对象', async () => {
   const many = Array.from({ length: 205 }, (_, index) => ({
     ...OBJECT_LEGACY,
     object_id: `facet-object-${String(index).padStart(3, '0')}`,
@@ -1593,16 +1614,15 @@ test('F168 来源选项按 total 翻完 200 分页并去重，多页来源不重
   server.objects = many;
   render(routerTree());
   await waitForInitialLoad();
-  await waitFor(() => expect(facetCalls()).toHaveLength(2));
-  const offsets = facetCalls().map(({ path }) => queryParams(path).get('offset'));
-  expect(offsets).toEqual(['0', '200']);
-  await waitFor(() => expect(screen.getAllByTestId('prewarehouse-import-option')).toHaveLength(2));
-  expect(screen.getAllByTestId('prewarehouse-import-option').map((node) => node.textContent))
-    .toEqual(['来源丙.xlsx', '来源乙.xlsx']);
+  expect(filterOptionsCalls()).toHaveLength(1);
+  expect(callsFor(OBJECTS_PATH).some(({ path }) => queryParams(path).get('limit') === '200')).toBe(false);
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-import-id-button'));
+  const labels = within(screen.getByTestId('prewarehouse-instock-filter-import-id-menu'))
+    .getAllByRole('checkbox').map((node) => node.getAttribute('aria-label'));
+  expect(labels).toEqual([IMPORT_2, IMPORT_3]);
   expect(screen.getAllByRole('button', { name: '查看详情' })).toHaveLength(50);
 });
-
-test('F168 前一个筛选慢响应迟到不覆盖当前关键词结果，且旧清点与旧接口请求不出现', async () => {
+test('F231 前一筛选慢响应迟到不覆盖当前结果，且旧清点与旧接口请求不出现', async () => {
   render(routerTree());
   await waitForInitialLoad();
   const pending = deferred();
@@ -1610,21 +1630,22 @@ test('F168 前一个筛选慢响应迟到不覆盖当前关键词结果，且旧
   server.override = (path, url) => {
     if (url.pathname === OBJECTS_PATH
       && url.searchParams.get('limit') === '50'
-      && url.searchParams.get('q') === 'H-168-A'
+      && url.searchParams.getAll('ship_no').join(',') === 'H-168-A'
       && !captured) {
       captured = true;
       return pending.promise;
     }
     return null;
   };
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'H-168-A' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
+  toggleOption('ship-no', 'H-168-A');
   await waitFor(() => expect(captured).toBe(true));
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'H-168-B' } });
-  fireEvent.click(screen.getByRole('button', { name: '筛选', exact: true }));
+  toggleOption('ship-no', 'H-168-A');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).has('ship_no')).toBe(false));
+  toggleOption('ship-no', 'H-168-B');
+  await waitFor(() => expect(queryParams(listCalls().at(-1).path).getAll('ship_no')).toEqual(['H-168-B']));
+  fireEvent.click(screen.getByTestId('prewarehouse-instock-filter-ship-no-button'));
   await waitFor(() => expect(screen.getByText('H-168-B')).toBeInTheDocument());
   expect(screen.queryByText('H-168-A')).toBeNull();
-
   pending.resolve(okJson({
     warehouse_id: 1,
     objects: [OBJECT_DRAWING],
@@ -1637,7 +1658,6 @@ test('F168 前一个筛选慢响应迟到不覆盖当前关键词结果，且旧
   expect(screen.queryByText('H-168-A')).toBeNull();
   expect(getCalls.some(({ path }) => /\/shipyard\/prewarehouse\/(counting|drawing-counting\/sessions|pools|pallet-groups|receipts|exceptions)/.test(path))).toBe(false);
 });
-
 test('F168 连续打开不同对象详情时，较早的迟到详情响应不得覆盖后打开的对象', async () => {
   render(routerTree());
   await waitForInitialLoad();
@@ -1663,42 +1683,23 @@ test('F168 连续打开不同对象详情时，较早的迟到详情响应不得
   expect(detailField(visibleDialog, '物资名称')).toHaveTextContent(OBJECT_MANUAL.item_name);
 });
 
-test('F171 在库列表和详情显示剩余/实收、三项数量与状态，库位汇总只有实收', async () => {
+test('F231 在库主表显示剩余/实收与状态，详情保留三项数量与规格明细，库位汇总只有实收', async () => {
   render(routerTree());
   await waitForInitialLoad();
-
   const drawingRow = rowFor('H-168-A');
-  const drawingSpecs = within(drawingRow).getAllByTestId('prewarehouse-instock-summary-spec');
-  expect(drawingSpecs).toHaveLength(2);
-  expect(drawingSpecs[0]).toHaveTextContent('规格甲');
-  expect(drawingSpecs[0]).toHaveTextContent('9/10');
-  expect(drawingSpecs[0]).toHaveTextContent('部分物资已出');
-  expect(drawingSpecs[0]).toHaveTextContent('实收 10 · 已出 1 · 剩余 9');
-  expect(drawingSpecs[1]).toHaveTextContent('未填规格');
-  expect(drawingSpecs[1]).toHaveTextContent('2.5/2.5');
-  expect(drawingSpecs[1]).toHaveTextContent('在库');
-  expect(drawingSpecs[1]).toHaveTextContent('实收 2.5 · 已出 0 · 剩余 2.5');
+  expect(drawingRow).toHaveTextContent('规格甲、未填规格');
   expect(drawingRow).toHaveTextContent('11.5/12.5');
   expect(drawingRow).toHaveTextContent('部分物资已出');
-
+  expect(within(drawingRow).queryByTestId('prewarehouse-instock-summary-spec')).toBeNull();
   const manualRow = rowFor('H-168-B');
   expect(manualRow).toHaveTextContent('4/4');
-  expect(manualRow).toHaveTextContent('实收 4 · 已出 0 · 剩余 4');
   expect(manualRow).toHaveTextContent('在库');
-
   const palletRow = rowFor('H-168-P');
-  const palletSpecs = within(palletRow).getAllByTestId('prewarehouse-instock-summary-spec');
-  expect(palletSpecs[0]).toHaveTextContent('0/3');
-  expect(palletSpecs[1]).toHaveTextContent('0/2.5');
-  expect(palletSpecs[0]).toHaveTextContent('已出库');
-  expect(palletSpecs[1]).toHaveTextContent('已出库');
   expect(palletRow).toHaveTextContent('0/5.5');
   expect(palletRow).toHaveTextContent('已出库');
-
   const locationGrid = screen.getByTestId('prewarehouse-location-grid');
   expect(locationGrid).not.toHaveTextContent(/剩余|已出|部分物资已出|已出库|库存状态/);
   expect(locationCard(LOCATION_A)).toHaveTextContent('实收数量合计 12.5');
-
   fireEvent.click(within(drawingRow).getByRole('button', { name: '查看详情' }));
   let dialog = await screen.findByRole('dialog');
   await within(dialog).findByText('规格实收（2）');
@@ -1717,7 +1718,6 @@ test('F171 在库列表和详情显示剩余/实收、三项数量与状态，�
   expect(detailField(specifications[1], '库存状态')).toHaveTextContent('在库');
   fireEvent.click(within(dialog).getByRole('button', { name: '关闭', exact: true }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
   fireEvent.click(within(palletRow).getByRole('button', { name: '查看详情' }));
   dialog = await screen.findByRole('dialog');
   await within(dialog).findByText('规格实收（2）');
@@ -1733,8 +1733,7 @@ test('F171 在库列表和详情显示剩余/实收、三项数量与状态，�
   expect(detailField(specifications[1], '剩余数量')).toHaveTextContent('0');
   expect(api.post).not.toHaveBeenCalled();
 });
-
-test('F171 未出库规格按后端值显示 7/7 在库，不把已出或剩余做前端推算', async () => {
+test('F231 未出库规格按后端值显示 7/7 在库，详情仍显示后端三项数量', async () => {
   const objectSeven = {
     ...OBJECT_MANUAL,
     specification_count: 1,
@@ -1766,13 +1765,19 @@ test('F171 未出库规格按后端值显示 7/7 在库，不把已出或剩余�
   server.details = { [objectSeven.object_id]: detailSeven };
   render(routerTree());
   await waitForInitialLoad();
-
   const row = rowFor('H-168-B');
   expect(row).toHaveTextContent('7/7');
   expect(row).toHaveTextContent('在库');
-  expect(row).toHaveTextContent('实收 7 · 已出 0 · 剩余 7');
-  expect(row).toHaveTextContent('7');
+  expect(row).not.toHaveTextContent('实收 7 · 已出 0 · 剩余 7');
   expect(row).not.toHaveTextContent('POISON');
   expect(locationCard(LOCATION_B)).toHaveTextContent('实收数量合计 7');
   expect(screen.getByTestId('prewarehouse-location-grid')).not.toHaveTextContent(/剩余|已出|库存状态/);
+  fireEvent.click(within(row).getByRole('button', { name: '查看详情' }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findByText('规格实收（1）');
+  const specification = within(dialog).getByTestId('prewarehouse-instock-specification');
+  expect(detailField(specification, '实收数量')).toHaveTextContent('7');
+  expect(detailField(specification, '已出数量')).toHaveTextContent('0');
+  expect(detailField(specification, '剩余数量')).toHaveTextContent('7');
+  expect(detailField(specification, '剩余/实收')).toHaveTextContent('7/7');
 });

@@ -4,16 +4,20 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import DataTable from '../components/DataTable.jsx';
+import MultiSelectFilter from '../components/MultiSelectFilter.jsx';
 import Modal from '../components/Modal.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import PrewarehouseLabelPhotoViewer from '../components/PrewarehouseLabelPhotoViewer.jsx';
 import StockMoveModal from '../components/StockMoveModal.jsx';
-import { formatQuantity } from '../utils/shipyardDisplay.js';
+import {
+  formatQuantity,
+  normalizeCsvQuantityColumns,
+  readBlobText,
+} from '../utils/shipyardDisplay.js';
 import { canMoveInStock, canReadInStock } from '../utils/shipyardStockMoves.js';
 import { useWarehouse } from '../warehouse.jsx';
 
 const LIST_PAGE_SIZE = 50;
-const IMPORT_FACET_PAGE_SIZE = 200;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLUMN_TEXT_FIELDS = [
   { key: 'shipNo', param: 'ship_no', max: 255 },
@@ -24,6 +28,16 @@ const COLUMN_TEXT_FIELDS = [
 ];
 const OBJECT_TYPE_VALUES = ['PALLET', 'DRAWING', 'MANUAL'];
 const STOCK_STATUS_VALUES = ['IN_STOCK', 'PARTIAL_OUT', 'OUTBOUND'];
+const ENUM_FILTER_FIELDS = [
+  { key: 'objectTypes', param: 'object_type', values: OBJECT_TYPE_VALUES },
+  { key: 'stockStatuses', param: 'stock_status', values: STOCK_STATUS_VALUES },
+];
+const ARRAY_FILTER_FIELDS = [
+  { key: 'locations', param: 'actual_storage_location' },
+  { key: 'deliveryNotes', param: 'delivery_note_no' },
+  { key: 'importIds', param: 'import_id' },
+];
+const IN_STOCK_EXPORT_QUANTITY_COLUMNS = [8, 9, 10, 11];
 const DEFAULT_EXPORT_FILENAME = 'prewarehouse-in-stock.csv';
 
 function uniqueStrings(values, transform = (value) => value) {
@@ -42,11 +56,20 @@ function parseInStockSearch(searchParams) {
   const rawHasPallet = searchParams.get('has_pallet');
   const textValues = {};
   for (const field of COLUMN_TEXT_FIELDS) {
-    const value = (searchParams.get(field.param) || '').trim();
-    textValues[field.key] = value && value.length <= field.max ? value : '';
+    textValues[field.key] = uniqueStrings(
+      searchParams.getAll(field.param)
+        .map((value) => value.trim())
+        .filter((value) => value && value.length <= field.max),
+    );
   }
-  const rawObjectType = (searchParams.get('object_type') || '').trim();
-  const rawStockStatus = (searchParams.get('stock_status') || '').trim();
+  const enumValues = {};
+  for (const field of ENUM_FILTER_FIELDS) {
+    enumValues[field.key] = uniqueStrings(
+      searchParams.getAll(field.param)
+        .map((value) => value.trim())
+        .filter((value) => field.values.includes(value)),
+    );
+  }
   return {
     filters: {
       q: (searchParams.get('q') || '').trim(),
@@ -61,45 +84,27 @@ function parseInStockSearch(searchParams) {
         ? true
         : rawHasPallet === 'false' ? false : null,
       ...textValues,
-      objectType: OBJECT_TYPE_VALUES.includes(rawObjectType) ? rawObjectType : '',
-      stockStatus: STOCK_STATUS_VALUES.includes(rawStockStatus) ? rawStockStatus : '',
+      ...enumValues,
     },
   };
-}
-
-function columnDraftsFromFilters(filters) {
-  const drafts = {};
-  for (const field of COLUMN_TEXT_FIELDS) {
-    drafts[field.key] = filters[field.key] || '';
-  }
-  return drafts;
-}
-
-function appendColumnFilterParams(params, filters) {
-  for (const field of COLUMN_TEXT_FIELDS) {
-    if (filters[field.key]) params.set(field.param, filters[field.key]);
-  }
-  if (filters.objectType) params.set('object_type', filters.objectType);
-  if (filters.stockStatus) params.set('stock_status', filters.stockStatus);
 }
 
 function filtersToSearchParams(filters) {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
-  for (const location of filters.locations) {
-    params.append('actual_storage_location', location);
-  }
   if (filters.locationMissing) params.set('location_missing', 'true');
-  for (const deliveryNote of filters.deliveryNotes) {
-    params.append('delivery_note_no', deliveryNote);
-  }
-  for (const importId of filters.importIds) {
-    params.append('import_id', importId);
-  }
   if (filters.hasPallet !== null) {
     params.set('has_pallet', String(filters.hasPallet));
   }
-  appendColumnFilterParams(params, filters);
+  for (const field of COLUMN_TEXT_FIELDS) {
+    for (const value of filters[field.key] || []) params.append(field.param, value);
+  }
+  for (const field of ENUM_FILTER_FIELDS) {
+    for (const value of filters[field.key] || []) params.append(field.param, value);
+  }
+  for (const field of ARRAY_FILTER_FIELDS) {
+    for (const value of filters[field.key] || []) params.append(field.param, value);
+  }
   return params;
 }
 
@@ -111,9 +116,8 @@ function hasActiveFilters(filters) {
     || filters.deliveryNotes.length > 0
     || filters.importIds.length > 0
     || filters.hasPallet !== null
-    || COLUMN_TEXT_FIELDS.some((field) => Boolean(filters[field.key]))
-    || Boolean(filters.objectType)
-    || Boolean(filters.stockStatus),
+    || COLUMN_TEXT_FIELDS.some((field) => (filters[field.key] || []).length > 0)
+    || ENUM_FILTER_FIELDS.some((field) => (filters[field.key] || []).length > 0),
   );
 }
 
@@ -130,17 +134,7 @@ function objectsQuery(warehouseId, filters, offset) {
 
 function locationSummaryQuery(warehouseId, filters) {
   const params = new URLSearchParams({ warehouse_id: String(warehouseId) });
-  if (filters.q) params.set('q', filters.q);
-  for (const deliveryNote of filters.deliveryNotes) {
-    params.append('delivery_note_no', deliveryNote);
-  }
-  for (const importId of filters.importIds) {
-    params.append('import_id', importId);
-  }
-  if (filters.hasPallet !== null) {
-    params.set('has_pallet', String(filters.hasPallet));
-  }
-  appendColumnFilterParams(params, filters);
+  for (const [key, value] of filtersToSearchParams(filters).entries()) params.append(key, value);
   return `/shipyard/prewarehouse/in-stock-locations?${params.toString()}`;
 }
 
@@ -212,13 +206,8 @@ function triggerCsvDownload(blob, filename) {
   }
 }
 
-function unfilteredLocationQuery(warehouseId) {
-  return `/shipyard/prewarehouse/in-stock-locations?warehouse_id=${warehouseId}`;
-}
-
-function importFacetQuery(warehouseId, offset) {
-  return '/shipyard/prewarehouse/in-stock-objects'
-    + `?warehouse_id=${warehouseId}&limit=${IMPORT_FACET_PAGE_SIZE}&offset=${offset}`;
+function inStockFilterOptionsQuery(warehouseId) {
+  return `/shipyard/prewarehouse/in-stock-objects/filter-options?warehouse_id=${encodeURIComponent(warehouseId)}`;
 }
 
 function formatDateTime(value) {
@@ -307,18 +296,6 @@ function materialSpecText(value, t) {
   return String(value);
 }
 
-function specificationInfo(object, t) {
-  const specs = Array.isArray(object?.specifications)
-    ? object.specifications.filter((spec) => spec && typeof spec === 'object')
-    : [];
-  const declared = Number(object?.specification_count);
-  const count = Number.isSafeInteger(declared) && declared >= 0 ? declared : specs.length;
-  const names = uniqueStrings(specs.map((spec) => materialSpecText(spec?.material_spec, t)));
-  if (count === 0) return t('shipyardPrewarehouse.locations.detail.noSpecification');
-  const countText = t('shipyardPrewarehouse.locations.detail.specificationCount', { count });
-  return names.length > 0 ? `${countText} · ${names.join('、')}` : countText;
-}
-
 function entryModeText(mode, t) {
   if (!mode) return '—';
   return t(`shipyardPrewarehouse.locations.detail.entryModes.${mode}`, {
@@ -337,45 +314,43 @@ function stockRatioText(remaining, actual) {
   return `${formatQuantity(remaining)}/${formatQuantity(actual)}`;
 }
 
-function SpecificationStockSummary({ object, t }) {
+function materialSpecSummaryText(object, t) {
   const specs = Array.isArray(object?.specifications)
     ? object.specifications.filter((spec) => spec && typeof spec === 'object')
     : [];
-  return (
-    <div className="prewarehouse-instock-spec-summaries">
-      <span className="prewarehouse-instock-item-names">
-        {specificationInfo(object, t)}
-      </span>
-      {specs.length > 0 && (
-        <div className="prewarehouse-instock-spec-lines">
-          {specs.map((spec, index) => (
-            <div
-              key={`${spec.material_spec ?? '__empty__'}:${index}`}
-              className="prewarehouse-instock-spec-line"
-              data-testid="prewarehouse-instock-summary-spec"
-            >
-              <span className="prewarehouse-instock-spec-name">
-                {materialSpecText(spec.material_spec, t)}
-              </span>
-              <span className="mono prewarehouse-instock-spec-ratio">
-                {stockRatioText(spec.remaining_quantity, spec.actual_quantity)}
-              </span>
-              <span className={`prewarehouse-stock-status is-${String(spec.stock_status || 'unknown').toLowerCase()}`}>
-                {stockStatusText(spec.stock_status, t)}
-              </span>
-              <span className="prewarehouse-instock-spec-breakdown">
-                {t('shipyardPrewarehouse.locations.list.columns.stockBreakdown', {
-                  actual: formatQuantity(spec.actual_quantity),
-                  outbound: formatQuantity(spec.outbound_quantity),
-                  remaining: formatQuantity(spec.remaining_quantity),
-                })}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  if (specs.length === 0) {
+    const declared = Number(object?.specification_count);
+    return Number.isSafeInteger(declared) && declared > 0
+      ? t('shipyardPrewarehouse.locations.detail.specificationCount', { count: declared })
+      : t('shipyardPrewarehouse.locations.detail.noSpecification');
+  }
+  return uniqueStrings(specs.map((spec) => materialSpecText(spec?.material_spec, t))).join('、');
+}
+
+function inStockFilterFieldLabel(t, key) {
+  const paths = {
+    shipNo: 'filters.columns.shipNo',
+    palletNo: 'filters.columns.palletNo',
+    drawingNo: 'filters.columns.drawingNo',
+    itemName: 'filters.columns.itemName',
+    materialSpec: 'filters.columns.materialSpec',
+    objectTypes: 'filters.columns.objectType',
+    stockStatuses: 'filters.columns.stockStatus',
+    deliveryNotes: 'list.columns.deliveryNotes',
+    importIds: 'list.columns.importId',
+    locations: 'list.columns.actualLocation',
+  };
+  return t(`shipyardPrewarehouse.locations.${paths[key] || key}`);
+}
+
+function inStockFilterValueLabel(t, key, value) {
+  if (key === 'objectTypes') {
+    return t(`shipyardPrewarehouse.locations.detail.objectTypes.${value}`, { defaultValue: String(value) });
+  }
+  if (key === 'stockStatuses') {
+    return t(`shipyardPrewarehouse.locations.stockStatuses.${value}`, { defaultValue: String(value) });
+  }
+  return String(value);
 }
 
 function DetailField({ label, value, mono = false }) {
@@ -785,53 +760,34 @@ function InStockContent({ warehouseId }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { filters } = parseInStockSearch(searchParams);
   const filterSignature = filtersToSearchParams(filters).toString();
-  const [paging, setPaging] = useState(() => ({
-    filterSignature,
-    offset: 0,
-  }));
+  const [paging, setPaging] = useState(() => ({ filterSignature, offset: 0 }));
   const offset = paging.filterSignature === filterSignature ? paging.offset : 0;
   const listEndpoint = objectsQuery(warehouseId, filters, offset);
   const summaryEndpoint = locationSummaryQuery(warehouseId, filters);
-  const locationOptionsEndpoint = unfilteredLocationQuery(warehouseId);
+  const filterOptionsEndpoint = inStockFilterOptionsQuery(warehouseId);
 
-  const [listState, setListState] = useState({
-    loading: true, error: '', objects: [], total: 0,
-  });
-  const [summaryState, setSummaryState] = useState({
-    loading: true, error: '', locations: [],
-  });
-  const [locationOptionsState, setLocationOptionsState] = useState({
-    loading: true, error: '', locations: [],
-  });
-  const [importOptionsState, setImportOptionsState] = useState({
-    loading: true, error: '', options: [],
+  const [listState, setListState] = useState({ loading: true, error: '', objects: [], total: 0 });
+  const [summaryState, setSummaryState] = useState({ loading: true, error: '', locations: [] });
+  const [filterOptionsState, setFilterOptionsState] = useState({
+    status: 'loading',
+    error: '',
+    ship_no: [], pallet_no: [], drawing_no: [], item_name: [], material_spec: [],
+    object_type: OBJECT_TYPE_VALUES, stock_status: STOCK_STATUS_VALUES,
+    delivery_note_no: [], import_id: [], actual_storage_location: [],
   });
   const [reloadTick, setReloadTick] = useState(0);
-  const [noteDraft, setNoteDraft] = useState('');
   const [detailState, setDetailState] = useState(null);
   const [moveTarget, setMoveTarget] = useState(null);
   const [moveBlocked, setMoveBlocked] = useState(false);
   const [moveNotice, setMoveNotice] = useState(null);
-  const [columnDraftState, setColumnDraftState] = useState(() => ({
-    signature: filterSignature,
-    values: columnDraftsFromFilters(filters),
-    error: '',
-  }));
   const [exportState, setExportState] = useState({ kind: 'idle', message: '' });
   const detailRequestRef = useRef(0);
-  const queryInputRef = useRef(null);
   const exportSeqRef = useRef(0);
   const exportControllerRef = useRef(null);
   const exportBusyRef = useRef(false);
   const mountedRef = useRef(true);
   const canMove = canMoveInStock(user) && !moveBlocked;
   const readable = canReadInStock(user);
-  const columnDrafts = columnDraftState.signature === filterSignature
-    ? columnDraftState.values
-    : columnDraftsFromFilters(filters);
-  const columnError = columnDraftState.signature === filterSignature
-    ? columnDraftState.error
-    : '';
 
   useEffect(() => {
     mountedRef.current = true;
@@ -930,117 +886,50 @@ function InStockContent({ warehouseId }) {
     let cancelled = false;
     Promise.resolve().then(async () => {
       if (cancelled) return;
-      setLocationOptionsState({ loading: true, error: '', locations: [] });
+      setFilterOptionsState((previous) => ({ ...previous, status: 'loading', error: '' }));
       try {
-        const response = await api.get(locationOptionsEndpoint);
+        const response = await api.get(filterOptionsEndpoint);
         const data = await response.json().catch(() => null);
         if (cancelled) return;
         if (!response.ok || !data) {
-          setLocationOptionsState({
-            loading: false,
-            error: t('shipyardPrewarehouse.locations.filters.locationsLoadError'),
-            locations: [],
-          });
+          setFilterOptionsState((previous) => ({
+            ...previous,
+            status: 'error',
+            error: t('shipyardPrewarehouse.locations.filters.optionsLoadError'),
+          }));
           return;
         }
-        setLocationOptionsState({
-          loading: false,
+        const strings = (value) => (Array.isArray(value) ? value.map((item) => String(item)).filter(Boolean) : []);
+        const objectTypes = strings(data.object_type);
+        const stockStatuses = strings(data.stock_status);
+        setFilterOptionsState({
+          status: 'success',
           error: '',
-          locations: Array.isArray(data.locations) ? data.locations : [],
+          ship_no: strings(data.ship_no),
+          pallet_no: strings(data.pallet_no),
+          drawing_no: strings(data.drawing_no),
+          item_name: strings(data.item_name),
+          material_spec: strings(data.material_spec),
+          object_type: objectTypes.length > 0 ? objectTypes : OBJECT_TYPE_VALUES,
+          stock_status: stockStatuses.length > 0 ? stockStatuses : STOCK_STATUS_VALUES,
+          delivery_note_no: strings(data.delivery_note_no),
+          import_id: strings(data.import_id),
+          actual_storage_location: strings(data.actual_storage_location),
         });
       } catch {
         if (!cancelled) {
-          setLocationOptionsState({
-            loading: false,
-            error: t('shipyardPrewarehouse.locations.filters.locationsLoadError'),
-            locations: [],
-          });
+          setFilterOptionsState((previous) => ({
+            ...previous,
+            status: 'error',
+            error: t('shipyardPrewarehouse.locations.filters.optionsLoadError'),
+          }));
         }
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [locationOptionsEndpoint, reloadTick, t]);
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.resolve().then(async () => {
-      if (cancelled) return;
-      setImportOptionsState({ loading: true, error: '', options: [] });
-      const byImportId = new Map();
-      try {
-        let pageOffset = 0;
-        let total = Infinity;
-        while (pageOffset === 0 || pageOffset < total) {
-          const response = await api.get(importFacetQuery(warehouseId, pageOffset));
-          const data = await response.json().catch(() => null);
-          if (cancelled) return;
-          if (!response.ok || !data) {
-            setImportOptionsState({
-              loading: false,
-              error: t('shipyardPrewarehouse.locations.filters.importsLoadError'),
-              options: [],
-            });
-            return;
-          }
-          const objects = Array.isArray(data.objects) ? data.objects : [];
-          for (const object of objects) {
-            if (!object) continue;
-            const sourceById = new Map();
-            for (const source of Array.isArray(object.sources) ? object.sources : []) {
-              if (source?.import_id) {
-                sourceById.set(String(source.import_id), source);
-              }
-            }
-            const objectImportIds = new Set();
-            for (const importId of Array.isArray(object.import_ids) ? object.import_ids : []) {
-              if (importId) objectImportIds.add(String(importId));
-            }
-            for (const importId of sourceById.keys()) objectImportIds.add(importId);
-            for (const importId of objectImportIds) {
-              if (byImportId.has(importId)) continue;
-              const source = sourceById.get(importId);
-              byImportId.set(importId, {
-                importId,
-                sourceFileName: source?.source_file_name || importId,
-              });
-            }
-          }
-          const parsedTotal = Number(data.total);
-          if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 0) {
-            setImportOptionsState({
-              loading: false,
-              error: t('shipyardPrewarehouse.locations.filters.importsLoadError'),
-              options: [],
-            });
-            return;
-          }
-          total = parsedTotal;
-          if (objects.length === 0) break;
-          pageOffset += IMPORT_FACET_PAGE_SIZE;
-        }
-        if (!cancelled) {
-          setImportOptionsState({
-            loading: false,
-            error: '',
-            options: Array.from(byImportId.values()),
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setImportOptionsState({
-            loading: false,
-            error: t('shipyardPrewarehouse.locations.filters.importsLoadError'),
-            options: [],
-          });
-        }
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadTick, t, warehouseId]);
+  }, [filterOptionsEndpoint, reloadTick, t]);
 
   // A URL/filter change makes any in-flight or open detail response stale.
   useEffect(() => {
@@ -1055,41 +944,26 @@ function InStockContent({ warehouseId }) {
     };
   }, [listEndpoint]);
 
-  function commitFilters(nextFilters, columnDraftValues = columnDrafts) {
+  function commitFilters(nextFilters) {
     const params = filtersToSearchParams(nextFilters);
     const nextSignature = params.toString();
     if (nextSignature !== filterSignature) {
       setPaging({ filterSignature: nextSignature, offset: 0 });
     }
-    setColumnDraftState({
-      signature: nextSignature,
-      values: columnDraftValues,
-      error: '',
-    });
     setSearchParams(params);
   }
 
   function clearAllFilters() {
-    setNoteDraft('');
-    setColumnDraftState({
-      signature: '',
-      values: columnDraftsFromFilters({
-        shipNo: '',
-        palletNo: '',
-        drawingNo: '',
-        itemName: '',
-        materialSpec: '',
-      }),
-      error: '',
-    });
     setPaging({ filterSignature: '', offset: 0 });
     setSearchParams(new URLSearchParams());
   }
 
-  function applyKeyword(event) {
-    event.preventDefault();
-    const q = (queryInputRef.current?.value || '').trim();
-    commitFilters({ ...filters, q });
+  function toggleArrayFilter(key, value) {
+    const current = Array.isArray(filters[key]) ? filters[key] : [];
+    const next = current.includes(value)
+      ? current.filter((item) => item !== value)
+      : [...current, value].sort((a, b) => String(a).localeCompare(String(b)));
+    commitFilters({ ...filters, [key]: next });
   }
 
   function toggleLocation(location) {
@@ -1097,17 +971,19 @@ function InStockContent({ warehouseId }) {
       commitFilters({ ...filters, locationMissing: !filters.locationMissing });
       return;
     }
-    const locations = filters.locations.includes(location)
-      ? filters.locations.filter((value) => value !== location)
-      : [...filters.locations, location];
-    commitFilters({ ...filters, locations });
+    toggleArrayFilter('locations', location);
   }
 
-  function toggleImport(importId) {
-    const importIds = filters.importIds.includes(importId)
-      ? filters.importIds.filter((value) => value !== importId)
-      : [...filters.importIds, importId];
-    commitFilters({ ...filters, importIds });
+  function removeActiveChip(chip) {
+    if (chip.key === 'locationMissing') {
+      commitFilters({ ...filters, locationMissing: false });
+    } else if (chip.key === 'hasPallet') {
+      commitFilters({ ...filters, hasPallet: null });
+    } else if (chip.key === 'q') {
+      commitFilters({ ...filters, q: '' });
+    } else if (Array.isArray(filters[chip.key])) {
+      toggleArrayFilter(chip.key, chip.value);
+    }
   }
 
   function changeHasPallet(event) {
@@ -1115,60 +991,6 @@ function InStockContent({ warehouseId }) {
     commitFilters({
       ...filters,
       hasPallet: value === 'true' ? true : value === 'false' ? false : null,
-    });
-  }
-
-  function changeColumnDraft(fieldKey, value) {
-    setColumnDraftState((previous) => {
-      const base = previous.signature === filterSignature
-        ? previous
-        : {
-          signature: filterSignature,
-          values: columnDraftsFromFilters(filters),
-          error: '',
-        };
-      return {
-        ...base,
-        values: { ...base.values, [fieldKey]: value },
-        error: '',
-      };
-    });
-  }
-
-  function applyColumnFilters(event) {
-    event.preventDefault();
-    const next = {};
-    for (const field of COLUMN_TEXT_FIELDS) {
-      const raw = String(columnDrafts[field.key] ?? '').trim();
-      if (raw.length > field.max) {
-        setColumnDraftState({
-          signature: filterSignature,
-          values: columnDrafts,
-          error: t('shipyardPrewarehouse.locations.filters.columns.tooLong', {
-            label: t(`shipyardPrewarehouse.locations.filters.columns.${field.key}`),
-            max: field.max,
-          }),
-        });
-        return;
-      }
-      next[field.key] = raw;
-    }
-    commitFilters({ ...filters, ...next }, { ...columnDrafts, ...next });
-  }
-
-  function changeObjectType(event) {
-    const value = event.target.value;
-    commitFilters({
-      ...filters,
-      objectType: OBJECT_TYPE_VALUES.includes(value) ? value : '',
-    });
-  }
-
-  function changeStockStatus(event) {
-    const value = event.target.value;
-    commitFilters({
-      ...filters,
-      stockStatus: STOCK_STATUS_VALUES.includes(value) ? value : '',
     });
   }
 
@@ -1221,8 +1043,21 @@ function InStockContent({ warehouseId }) {
       }
       const blob = await response.blob();
       if (!isCurrent()) return;
+      let downloadBlob = blob;
+      try {
+        const text = await readBlobText(blob);
+        const normalized = normalizeCsvQuantityColumns(text, IN_STOCK_EXPORT_QUANTITY_COLUMNS);
+        if (normalized !== text) {
+          downloadBlob = new Blob([normalized], {
+            type: blob.type || 'text/csv; charset=utf-8',
+          });
+        }
+      } catch {
+        // Keep the original export if it cannot be read as text.
+      }
+      if (!isCurrent()) return;
       const filename = exportFilename(response);
-      triggerCsvDownload(blob, filename);
+      triggerCsvDownload(downloadBlob, filename);
       setExportState({
         kind: 'success',
         message: t('shipyardPrewarehouse.locations.filters.export.success', { filename }),
@@ -1239,26 +1074,6 @@ function InStockContent({ warehouseId }) {
         exportControllerRef.current = null;
       }
     }
-  }
-
-  function addDeliveryNote(event) {
-    event.preventDefault();
-    const deliveryNote = noteDraft.trim();
-    if (!deliveryNote) return;
-    if (!filters.deliveryNotes.includes(deliveryNote)) {
-      commitFilters({
-        ...filters,
-        deliveryNotes: [...filters.deliveryNotes, deliveryNote],
-      });
-    }
-    setNoteDraft('');
-  }
-
-  function removeDeliveryNote(deliveryNote) {
-    commitFilters({
-      ...filters,
-      deliveryNotes: filters.deliveryNotes.filter((value) => value !== deliveryNote),
-    });
   }
 
   function changePage(page) {
@@ -1326,19 +1141,94 @@ function InStockContent({ warehouseId }) {
 
   const columns = [
     {
-      key: 'object_type',
-      label: t('shipyardPrewarehouse.locations.list.columns.objectType'),
-      render: (row) => objectTypeText(row, t),
-    },
-    {
       key: 'ship_no',
       label: t('shipyardPrewarehouse.locations.list.columns.shipNo'),
       render: (row) => (
-        <div className="prewarehouse-instock-object-cell">
-          <span className="mono">{textOrDash(row.ship_no)}</span>
+        <span className="mono prewarehouse-cell-ellipsis" title={textOrDash(row.ship_no)}>
+          {textOrDash(row.ship_no)}
+        </span>
+      ),
+    },
+    {
+      key: 'object_identity',
+      label: t('shipyardPrewarehouse.locations.list.columns.identity'),
+      render: (row) => (
+        <span className="prewarehouse-cell-ellipsis" title={`${objectTypeText(row, t)} · ${objectIdentityText(row)}`}>
+          <span className="prewarehouse-instock-type-note">{objectTypeText(row, t)}</span>
+          {objectIdentityText(row)}
+        </span>
+      ),
+    },
+    {
+      key: 'item_names',
+      label: t('shipyardPrewarehouse.locations.list.columns.itemNames'),
+      render: (row) => (
+        <span className="prewarehouse-cell-ellipsis" title={itemNamesText(row.item_names)}>
+          {itemNamesText(row.item_names)}
+        </span>
+      ),
+    },
+    {
+      key: 'material_spec',
+      label: t('shipyardPrewarehouse.locations.list.columns.specifications'),
+      render: (row) => {
+        const text = materialSpecSummaryText(row, t);
+        return (
+          <span className="prewarehouse-cell-ellipsis" title={text}>{text}</span>
+        );
+      },
+    },
+    {
+      key: 'stock_ratio',
+      label: t('shipyardPrewarehouse.locations.list.columns.stockRatio'),
+      mono: true,
+      render: (row) => (
+        <span className="prewarehouse-instock-object-ratio">
+          {stockRatioText(row.remaining_quantity_total, row.actual_quantity_total)}
+        </span>
+      ),
+    },
+    {
+      key: 'actual_storage_location',
+      label: t('shipyardPrewarehouse.locations.list.columns.actualLocation'),
+      render: (row) => {
+        const missing = objectLocations(row).length === 0;
+        const moveCount = Array.isArray(row?.storage_moves) ? row.storage_moves.length : 0;
+        return (
+          <span className="prewarehouse-instock-location-cell">
+            <span className={`prewarehouse-cell-ellipsis${missing ? ' prewarehouse-muted' : ''}`} title={objectLocationsText(row, t)}>
+              {objectLocationsText(row, t)}
+            </span>
+            {moveCount > 0 && (
+              <span
+                className="prewarehouse-instock-move-count"
+                data-testid="prewarehouse-move-count"
+              >
+                {t('shipyardPrewarehouse.locations.move.recordCount', { count: moveCount })}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'stock_status',
+      label: t('shipyardPrewarehouse.locations.list.columns.stockStatus'),
+      render: (row) => (
+        <span className={`prewarehouse-stock-status is-${String(row.stock_status || 'unknown').toLowerCase()}`}>
+          {stockStatusText(row.stock_status, t)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      label: t('shipyardPrewarehouse.locations.list.columns.actions'),
+      render: (row) => (
+        <div className="prewarehouse-instock-row-actions">
           <button
             type="button"
             className="btn btn-sm"
+            data-testid="prewarehouse-row-view"
             onClick={(event) => {
               event.stopPropagation();
               openDetail(row.object_id);
@@ -1362,113 +1252,42 @@ function InStockContent({ warehouseId }) {
         </div>
       ),
     },
-    {
-      key: 'object_identity',
-      label: t('shipyardPrewarehouse.locations.list.columns.identity'),
-      render: (row) => (
-        <span className="prewarehouse-instock-identity">{objectIdentityText(row)}</span>
-      ),
-    },
-    {
-      key: 'actual_storage_location',
-      label: t('shipyardPrewarehouse.locations.list.columns.actualLocation'),
-      render: (row) => {
-        const missing = objectLocations(row).length === 0;
-        const moveCount = Array.isArray(row?.storage_moves) ? row.storage_moves.length : 0;
-        return (
-          <span className="prewarehouse-instock-location-cell">
-            <span className={missing ? 'prewarehouse-muted' : ''}>
-              {objectLocationsText(row, t)}
-            </span>
-            {moveCount > 0 && (
-              <span
-                className="prewarehouse-instock-move-count"
-                data-testid="prewarehouse-move-count"
-              >
-                {t('shipyardPrewarehouse.locations.move.recordCount', { count: moveCount })}
-              </span>
-            )}
-          </span>
-        );
-      },
-    },
-    {
-      key: 'specifications',
-      label: t('shipyardPrewarehouse.locations.list.columns.specifications'),
-      render: (row) => (
-        <SpecificationStockSummary object={row} t={t} />
-      ),
-    },
-    {
-      key: 'item_names',
-      label: t('shipyardPrewarehouse.locations.list.columns.itemNames'),
-      render: (row) => (
-        <span className="prewarehouse-instock-item-names">{itemNamesText(row.item_names)}</span>
-      ),
-    },
-    {
-      key: 'item_count',
-      label: t('shipyardPrewarehouse.locations.list.columns.itemCount'),
-      render: (row) => row.item_count ?? '—',
-    },
-    {
-      key: 'actual_quantity_total',
-      label: t('shipyardPrewarehouse.locations.list.columns.actualTotal'),
-      mono: true,
-      render: (row) => formatQuantity(row.actual_quantity_total),
-    },
-    {
-      key: 'outbound_quantity_total',
-      label: t('shipyardPrewarehouse.locations.list.columns.outboundTotal'),
-      mono: true,
-      render: (row) => formatQuantity(row.outbound_quantity_total),
-    },
-    {
-      key: 'remaining_quantity_total',
-      label: t('shipyardPrewarehouse.locations.list.columns.remainingTotal'),
-      mono: true,
-      render: (row) => formatQuantity(row.remaining_quantity_total),
-    },
-    {
-      key: 'stock_ratio',
-      label: t('shipyardPrewarehouse.locations.list.columns.stockRatio'),
-      mono: true,
-      render: (row) => (
-        <span className="prewarehouse-instock-object-ratio">
-          {stockRatioText(row.remaining_quantity_total, row.actual_quantity_total)}
-        </span>
-      ),
-    },
-    {
-      key: 'stock_status',
-      label: t('shipyardPrewarehouse.locations.list.columns.stockStatus'),
-      render: (row) => (
-        <span className={`prewarehouse-stock-status is-${String(row.stock_status || 'unknown').toLowerCase()}`}>
-          {stockStatusText(row.stock_status, t)}
-        </span>
-      ),
-    },
-    {
-      key: 'delivery_note_nos',
-      label: t('shipyardPrewarehouse.locations.list.columns.deliveryNotes'),
-      mono: true,
-      render: (row) => deliveryNotesText(row),
-    },
-    {
-      key: 'received_by_at',
-      label: t('shipyardPrewarehouse.locations.list.columns.receivedByAt'),
-      render: (row) => (
-        <span className="prewarehouse-instock-received">
-          <span>{textOrDash(row.received_by)}</span>
-          <span className="prewarehouse-instock-source-sheet">
-            {formatDateTime(row.received_at)}
-          </span>
-        </span>
-      ),
-    },
   ];
 
   const hasFilters = hasActiveFilters(filters);
+  const filterOptionsLoading = filterOptionsState.status === 'loading';
+  const activeChips = [];
+  for (const field of COLUMN_TEXT_FIELDS) {
+    for (const value of filters[field.key] || []) {
+      activeChips.push({ key: field.key, value, label: inStockFilterFieldLabel(t, field.key), text: inStockFilterValueLabel(t, field.key, value) });
+    }
+  }
+  for (const field of ENUM_FILTER_FIELDS) {
+    for (const value of filters[field.key] || []) {
+      activeChips.push({ key: field.key, value, label: inStockFilterFieldLabel(t, field.key), text: inStockFilterValueLabel(t, field.key, value) });
+    }
+  }
+  for (const field of ARRAY_FILTER_FIELDS) {
+    for (const value of filters[field.key] || []) {
+      activeChips.push({ key: field.key, value, label: inStockFilterFieldLabel(t, field.key), text: inStockFilterValueLabel(t, field.key, value) });
+    }
+  }
+  if (filters.locationMissing) {
+    activeChips.push({ key: 'locationMissing', value: null, label: t('shipyardPrewarehouse.locations.filters.locationMissing'), text: '' });
+  }
+  if (filters.q) {
+    activeChips.push({ key: 'q', value: null, label: t('shipyardPrewarehouse.locations.filters.q'), text: filters.q });
+  }
+  if (filters.hasPallet !== null) {
+    activeChips.push({
+      key: 'hasPallet',
+      value: null,
+      label: t('shipyardPrewarehouse.locations.filters.hasPallet'),
+      text: filters.hasPallet
+        ? t('shipyardPrewarehouse.locations.filters.hasPalletTrue')
+        : t('shipyardPrewarehouse.locations.filters.hasPalletFalse'),
+    });
+  }
   const page = Math.floor(offset / LIST_PAGE_SIZE) + 1;
   const pages = Math.max(1, Math.ceil(listState.total / LIST_PAGE_SIZE));
   const visibleDetailState = detailState?.endpoint === listEndpoint ? detailState : null;
@@ -1615,123 +1434,170 @@ function InStockContent({ warehouseId }) {
             <h3>{t('shipyardPrewarehouse.locations.filters.title')}</h3>
             <p className="settings-note">{t('shipyardPrewarehouse.locations.filters.note')}</p>
           </div>
-        </div>
-
-        <form className="prewarehouse-instock-search" role="search" onSubmit={applyKeyword}>
-          <label htmlFor="prewarehouse-instock-keyword">
-            <span>{t('shipyardPrewarehouse.locations.filters.q')}</span>
-            <input
-              key={filters.q}
-              ref={queryInputRef}
-              id="prewarehouse-instock-keyword"
-              className="form-input"
-              defaultValue={filters.q}
-              placeholder={t('shipyardPrewarehouse.locations.filters.qPlaceholder')}
-            />
-          </label>
-          <button type="submit" className="btn btn-primary">
-            {t('shipyardPrewarehouse.locations.filters.apply')}
-          </button>
           <button
             type="button"
             className="btn"
             onClick={clearAllFilters}
             disabled={searchParams.toString() === ''}
+            data-testid="prewarehouse-instock-clear-filters"
           >
             {t('shipyardPrewarehouse.locations.filters.clearAll')}
           </button>
-        </form>
+        </div>
 
-        <form
-          className="prewarehouse-instock-column-filters"
-          role="search"
-          aria-label={t('shipyardPrewarehouse.locations.filters.columns.title')}
-          onSubmit={applyColumnFilters}
-        >
-          <div className="prewarehouse-instock-column-heading">
-            <strong>{t('shipyardPrewarehouse.locations.filters.columns.title')}</strong>
-            <span className="settings-note">
-              {t('shipyardPrewarehouse.locations.filters.columns.hint')}
-            </span>
-          </div>
-          {COLUMN_TEXT_FIELDS.map((field) => (
-            <label
-              key={field.key}
-              className="prewarehouse-instock-column-field"
-              htmlFor={`prewarehouse-instock-column-${field.param}`}
-            >
-              <span>{t(`shipyardPrewarehouse.locations.filters.columns.${field.key}`)}</span>
-              <input
-                id={`prewarehouse-instock-column-${field.param}`}
-                className="form-input"
-                value={columnDrafts[field.key] ?? ''}
-                onChange={(event) => changeColumnDraft(field.key, event.target.value)}
-              />
-            </label>
-          ))}
-          <label
-            className="prewarehouse-instock-column-field"
-            htmlFor="prewarehouse-instock-column-object-type"
-          >
-            <span>{t('shipyardPrewarehouse.locations.filters.columns.objectType')}</span>
-            <select
-              id="prewarehouse-instock-column-object-type"
-              className="form-select"
-              value={filters.objectType}
-              onChange={changeObjectType}
-            >
-              <option value="">{t('shipyardPrewarehouse.locations.filters.columns.all')}</option>
-              {OBJECT_TYPE_VALUES.map((type) => (
-                <option key={type} value={type}>
-                  {t(`shipyardPrewarehouse.locations.detail.objectTypes.${type}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label
-            className="prewarehouse-instock-column-field"
-            htmlFor="prewarehouse-instock-column-stock-status"
-          >
-            <span>{t('shipyardPrewarehouse.locations.filters.columns.stockStatus')}</span>
-            <select
-              id="prewarehouse-instock-column-stock-status"
-              className="form-select"
-              value={filters.stockStatus}
-              onChange={changeStockStatus}
-            >
-              <option value="">{t('shipyardPrewarehouse.locations.filters.columns.all')}</option>
-              {STOCK_STATUS_VALUES.map((status) => (
-                <option key={status} value={status}>
-                  {t(`shipyardPrewarehouse.locations.stockStatuses.${status}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="prewarehouse-instock-column-actions">
+        {filterOptionsState.status === 'error' && (
+          <div className="shipyard-notice shipyard-notice-error" role="alert" data-testid="prewarehouse-instock-filter-options-error">
+            <span>{filterOptionsState.error}</span>
             <button
-              type="submit"
-              className="btn"
-              data-testid="prewarehouse-instock-column-apply"
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setReloadTick((value) => value + 1)}
+              data-testid="prewarehouse-instock-filter-options-retry"
             >
-              {t('shipyardPrewarehouse.locations.filters.columns.apply')}
+              {t('common.retry')}
             </button>
           </div>
-          {columnError && (
-            <p
-              className="prewarehouse-instock-column-error"
-              role="alert"
-              data-testid="prewarehouse-instock-column-error"
-            >
-              {columnError}
-            </p>
-          )}
-        </form>
+        )}
 
-        <div className="prewarehouse-instock-filter-grid">
-          <label
-            className="prewarehouse-instock-field"
-            htmlFor="prewarehouse-instock-has-pallet"
-          >
+        <div
+          className="prewarehouse-instock-column-filters"
+          role="group"
+          aria-label={t('shipyardPrewarehouse.locations.filters.title')}
+          data-testid="prewarehouse-instock-column-filters"
+        >
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-ship-no"
+            label={t('shipyardPrewarehouse.locations.filters.columns.shipNo')}
+            options={filterOptionsState.ship_no}
+            selected={filters.shipNo}
+            onChange={(values) => commitFilters({ ...filters, shipNo: values })}
+            testId="prewarehouse-instock-filter-ship-no"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-pallet-no"
+            label={t('shipyardPrewarehouse.locations.filters.columns.palletNo')}
+            options={filterOptionsState.pallet_no}
+            selected={filters.palletNo}
+            onChange={(values) => commitFilters({ ...filters, palletNo: values })}
+            testId="prewarehouse-instock-filter-pallet-no"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-drawing-no"
+            label={t('shipyardPrewarehouse.locations.filters.columns.drawingNo')}
+            options={filterOptionsState.drawing_no}
+            selected={filters.drawingNo}
+            onChange={(values) => commitFilters({ ...filters, drawingNo: values })}
+            testId="prewarehouse-instock-filter-drawing-no"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-item-name"
+            label={t('shipyardPrewarehouse.locations.filters.columns.itemName')}
+            options={filterOptionsState.item_name}
+            selected={filters.itemName}
+            onChange={(values) => commitFilters({ ...filters, itemName: values })}
+            testId="prewarehouse-instock-filter-item-name"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-material-spec"
+            label={t('shipyardPrewarehouse.locations.filters.columns.materialSpec')}
+            options={filterOptionsState.material_spec}
+            selected={filters.materialSpec}
+            onChange={(values) => commitFilters({ ...filters, materialSpec: values })}
+            testId="prewarehouse-instock-filter-material-spec"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-object-type"
+            label={t('shipyardPrewarehouse.locations.filters.columns.objectType')}
+            options={filterOptionsState.object_type}
+            selected={filters.objectTypes}
+            onChange={(values) => commitFilters({ ...filters, objectTypes: values })}
+            testId="prewarehouse-instock-filter-object-type"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+            formatOption={(value) => t(`shipyardPrewarehouse.locations.detail.objectTypes.${value}`, { defaultValue: String(value) })}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-stock-status"
+            label={t('shipyardPrewarehouse.locations.filters.columns.stockStatus')}
+            options={filterOptionsState.stock_status}
+            selected={filters.stockStatuses}
+            onChange={(values) => commitFilters({ ...filters, stockStatuses: values })}
+            testId="prewarehouse-instock-filter-stock-status"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+            formatOption={(value) => t(`shipyardPrewarehouse.locations.stockStatuses.${value}`, { defaultValue: String(value) })}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-delivery-note"
+            label={t('shipyardPrewarehouse.locations.list.columns.deliveryNotes')}
+            options={filterOptionsState.delivery_note_no}
+            selected={filters.deliveryNotes}
+            onChange={(values) => commitFilters({ ...filters, deliveryNotes: values })}
+            testId="prewarehouse-instock-filter-delivery-note"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-import-id"
+            label={t('shipyardPrewarehouse.locations.list.columns.importId')}
+            options={filterOptionsState.import_id}
+            selected={filters.importIds}
+            onChange={(values) => commitFilters({ ...filters, importIds: values })}
+            testId="prewarehouse-instock-filter-import-id"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <MultiSelectFilter
+            id="prewarehouse-instock-filter-actual-location"
+            label={t('shipyardPrewarehouse.locations.list.columns.actualLocation')}
+            options={filterOptionsState.actual_storage_location}
+            selected={filters.locations}
+            onChange={(values) => commitFilters({ ...filters, locations: values })}
+            testId="prewarehouse-instock-filter-actual-location"
+            loading={filterOptionsLoading}
+            loadingText={t('shipyardPrewarehouse.locations.filters.optionsLoading')}
+            emptyText={t('shipyardPrewarehouse.locations.filters.optionsEmpty')}
+            clearText={t('shipyardPrewarehouse.locations.filters.clearColumn')}
+          />
+          <label className="prewarehouse-instock-missing-toggle" htmlFor="prewarehouse-instock-location-missing">
+            <input
+              id="prewarehouse-instock-location-missing"
+              type="checkbox"
+              checked={filters.locationMissing}
+              onChange={() => toggleLocation(null)}
+              data-testid="prewarehouse-instock-location-missing"
+            />
+            <span>{t('shipyardPrewarehouse.locations.filters.locationMissing')}</span>
+          </label>
+          <label className="prewarehouse-instock-field" htmlFor="prewarehouse-instock-has-pallet">
             <span>{t('shipyardPrewarehouse.locations.filters.hasPallet')}</span>
             <select
               id="prewarehouse-instock-has-pallet"
@@ -1744,153 +1610,32 @@ function InStockContent({ warehouseId }) {
               <option value="false">{t('shipyardPrewarehouse.locations.filters.hasPalletFalse')}</option>
             </select>
           </label>
-
-          <fieldset className="prewarehouse-instock-fieldset">
-            <legend>{t('shipyardPrewarehouse.locations.filters.locations')}</legend>
-            {locationOptionsState.loading && (
-              <span className="prewarehouse-instock-options-note" role="status">
-                {t('shipyardPrewarehouse.locations.filters.locationsLoading')}
-              </span>
-            )}
-            {locationOptionsState.error && (
-              <span className="prewarehouse-instock-options-error" role="alert">
-                {locationOptionsState.error}
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setReloadTick((value) => value + 1)}
-                >
-                  {t('common.retry')}
-                </button>
-              </span>
-            )}
-            {!locationOptionsState.loading
-              && !locationOptionsState.error
-              && locationOptionsState.locations.length === 0 && (
-                <span className="prewarehouse-instock-options-note">
-                  {t('shipyardPrewarehouse.locations.filters.locationsEmpty')}
-                </span>
-              )}
-            {!locationOptionsState.loading
-              && !locationOptionsState.error
-              && locationOptionsState.locations.length > 0 && (
-                <div className="prewarehouse-instock-options">
-                  {locationOptionsState.locations.map((location) => {
-                    const value = location.actual_storage_location;
-                    const selected = value === null
-                      ? filters.locationMissing
-                      : filters.locations.includes(value);
-                    return (
-                      <button
-                        key={value === null ? '__missing__' : `location:${value}`}
-                        type="button"
-                        className={`prewarehouse-instock-option${selected ? ' is-selected' : ''}`}
-                        aria-pressed={selected}
-                        data-testid="prewarehouse-location-option"
-                        onClick={() => toggleLocation(value)}
-                      >
-                        {value === null
-                          ? t('shipyardPrewarehouse.locations.unrecordedLocation')
-                          : value}
-                        {selected && <span aria-hidden="true"> ✓</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-          </fieldset>
-
-          <fieldset className="prewarehouse-instock-fieldset">
-            <legend>{t('shipyardPrewarehouse.locations.filters.imports')}</legend>
-            {importOptionsState.loading && (
-              <span className="prewarehouse-instock-options-note" role="status">
-                {t('shipyardPrewarehouse.locations.filters.importsLoading')}
-              </span>
-            )}
-            {importOptionsState.error && (
-              <span className="prewarehouse-instock-options-error" role="alert">
-                {importOptionsState.error}
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setReloadTick((value) => value + 1)}
-                >
-                  {t('common.retry')}
-                </button>
-              </span>
-            )}
-            {!importOptionsState.loading
-              && !importOptionsState.error
-              && importOptionsState.options.length === 0 && (
-                <span className="prewarehouse-instock-options-note">
-                  {t('shipyardPrewarehouse.locations.filters.importsEmpty')}
-                </span>
-              )}
-            {!importOptionsState.loading
-              && !importOptionsState.error
-              && importOptionsState.options.length > 0 && (
-                <div className="prewarehouse-instock-options">
-                  {importOptionsState.options.map((option) => {
-                    const selected = filters.importIds.includes(option.importId);
-                    return (
-                      <button
-                        key={option.importId}
-                        type="button"
-                        className={`prewarehouse-instock-option${selected ? ' is-selected' : ''}`}
-                        aria-pressed={selected}
-                        data-testid="prewarehouse-import-option"
-                        onClick={() => toggleImport(option.importId)}
-                      >
-                        {option.sourceFileName}
-                        {selected && <span aria-hidden="true"> ✓</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-          </fieldset>
         </div>
 
-        <div className="prewarehouse-instock-delivery-filter">
-          <form className="prewarehouse-instock-inline-form" onSubmit={addDeliveryNote}>
-            <label htmlFor="prewarehouse-instock-delivery-note">
-              <span>{t('shipyardPrewarehouse.locations.filters.deliveryNote')}</span>
-              <input
-                id="prewarehouse-instock-delivery-note"
-                className="form-input"
-                value={noteDraft}
-                onChange={(event) => setNoteDraft(event.target.value)}
-                placeholder={t('shipyardPrewarehouse.locations.filters.deliveryNotePlaceholder')}
-              />
-            </label>
-            <button type="submit" className="btn" disabled={!noteDraft.trim()}>
-              {t('shipyardPrewarehouse.locations.filters.addDeliveryNote')}
-            </button>
-          </form>
-          <div className="prewarehouse-instock-delivery-chips">
-            <span className="prewarehouse-instock-chips-label">
-              {t('shipyardPrewarehouse.locations.filters.selectedDeliveryNotes')}
+        {activeChips.length > 0 && (
+          <div className="prewarehouse-instock-active-filters" data-testid="prewarehouse-instock-active-filters">
+            <span className="prewarehouse-instock-active-filters-label">
+              {t('shipyardPrewarehouse.locations.filters.active')}：
             </span>
-            {filters.deliveryNotes.length === 0 ? (
-              <span className="prewarehouse-instock-options-note">
-                {t('shipyardPrewarehouse.locations.filters.noDeliveryNotes')}
-              </span>
-            ) : filters.deliveryNotes.map((deliveryNote) => (
-              <span className="prewarehouse-instock-chip" key={deliveryNote}>
-                <span>{deliveryNote}</span>
+            {activeChips.map((chip, index) => (
+              <span
+                className="prewarehouse-instock-chip"
+                key={`${chip.key}:${String(chip.value)}`}
+                data-testid={`prewarehouse-instock-chip-${chip.key}-${index}`}
+              >
+                <span>{chip.text === '' ? chip.label : `${chip.label}：${chip.text}`}</span>
                 <button
                   type="button"
-                  aria-label={t('shipyardPrewarehouse.locations.filters.removeDeliveryNote', {
-                    value: deliveryNote,
-                  })}
-                  onClick={() => removeDeliveryNote(deliveryNote)}
+                  aria-label={t('shipyardPrewarehouse.locations.filters.removeValue', { field: chip.label, value: chip.text })}
+                  onClick={() => removeActiveChip(chip)}
+                  data-testid={`prewarehouse-instock-chip-remove-${chip.key}-${index}`}
                 >
                   &times;
                 </button>
               </span>
             ))}
           </div>
-        </div>
+        )}
       </section>
 
       <section className="settings-section prewarehouse-instock-locations-section">

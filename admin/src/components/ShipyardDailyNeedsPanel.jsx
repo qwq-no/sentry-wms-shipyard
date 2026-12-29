@@ -1,12 +1,12 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
-import { formatDateTime } from '../utils/shipyardDisplay.js';
 import {
   PrewarehouseCsvExportButton,
   PrewarehouseCsvExportFeedback,
 } from './PrewarehouseCsvExportControls.jsx';
 import { DailyNeedContentModal } from './ShipyardDailyNeedDetail.jsx';
+import MultiSelectFilter from './MultiSelectFilter.jsx';
 import {
   runPagedCsvExport,
   usePagedCsvExport,
@@ -17,8 +17,6 @@ import {
   DAILY_NEED_PAGE_SIZE,
   DAILY_NEED_STATUSES,
   DAILY_SITE_FIELDS,
-  buildChangedContentPayload,
-  buildChangedSiteStatusPayload,
   buildDailyNeedsCsvColumns,
   canWriteDailyNeeds,
   dailyOutboundListLinkText,
@@ -33,45 +31,13 @@ import {
 const PREWAREHOUSE_API = '/shipyard/prewarehouse';
 const DAILY_NEEDS_PATH = `${PREWAREHOUSE_API}/daily-needs`;
 const DAILY_NEEDS_IMPORT_PATH = `${DAILY_NEEDS_PATH}/import`;
-const RESOURCES_PATH = `${PREWAREHOUSE_API}/delivery-resources`;
-const WORKERS_PATH = `${PREWAREHOUSE_API}/delivery-workers`;
-const DAILY_NEEDS_FILTER_FIELDS = ['application_status', 'ship_no', 'pallet_no', 'q'];
-const EMPTY_FILTERS = Object.freeze({
-  application_status: '',
-  ship_no: '',
-  pallet_no: '',
-  q: '',
-});
+const DAILY_NEEDS_FILTER_FIELDS = ['application_status', 'ship_no', 'pallet_no'];
 const EDITABLE_STATUSES = ['DRAFT', 'REJECTED'];
-const MIN_ASSIGNMENT_GROUPS = 3;
-const LEADING_FIELDS = [
-  'ship_no',
-  'section_no',
-  'pallet_no',
-  'pallet_name',
-  'work_order_status',
-  'arrival_status',
-  'applicant_name',
-  'department',
-  'delivery_address',
-  'contact_name',
-  'contact_phone',
-  'demand_window_text',
-];
-const TRAILING_SITE_FIELDS = ['confirmed_by', 'completed_at', 'confirmation_status'];
 const IMPORT_COUNT_KEYS = ['created', 'updated', 'unchanged', 'locked_preserved', 'assignments_updated'];
-const STANDARD_ROW_ERROR_CODES = new Set(['unauthorized', 'forbidden', 'notFound', 'conflict', 'invalid', 'network', 'unknown']);
-const INLINE_ERROR_CODES = new Set([
-  'applicationLocked',
-  'notEditable',
-  'assignmentsRequired',
-  'siteUnsaved',
-  'mastersLoading',
-  'mastersError',
-  'requiresMasters',
-  'noChanges',
-  'siteNoChanges',
-]);
+
+function emptyFilters() {
+  return { application_status: [], ship_no: [], pallet_no: [] };
+}
 
 function emptyValue(t) {
   return t('shipyardPrewarehouse.dailyNeeds.emptyValue');
@@ -87,9 +53,17 @@ function dailyNeedsFilterQuery(warehouseId, filters, paging = {}) {
   if (paging.limit !== undefined) query.set('limit', String(paging.limit));
   if (paging.offset !== undefined) query.set('offset', String(paging.offset));
   for (const field of DAILY_NEEDS_FILTER_FIELDS) {
-    if (filters[field]) query.set(field, filters[field]);
+    for (const value of Array.isArray(filters[field]) ? filters[field] : []) {
+      if (value) query.append(field, value);
+    }
   }
   return query;
+}
+
+function hasActiveFilters(filters) {
+  return DAILY_NEEDS_FILTER_FIELDS.some(
+    (field) => Array.isArray(filters[field]) && filters[field].length > 0,
+  );
 }
 
 function isEditableStatus(status) {
@@ -97,108 +71,12 @@ function isEditableStatus(status) {
 }
 
 function maxAssignmentGroups(rows) {
-  let max = MIN_ASSIGNMENT_GROUPS;
+  let max = 3;
   for (const row of Array.isArray(rows) ? rows : []) {
     const count = Array.isArray(row?.assignments) ? row.assignments.length : 0;
     if (count > max) max = count;
   }
   return max;
-}
-
-function assignmentCellText(row, index, nameKey, idKey) {
-  const item = Array.isArray(row?.assignments) ? row.assignments[index] : null;
-  if (!item) return '';
-  const raw = item?.[nameKey] || item?.[idKey];
-  return raw === null || raw === undefined ? '' : String(raw);
-}
-
-function assignmentHeader(t, kind, index) {
-  const key = kind === 'resource' ? 'resourceLabel' : 'workerLabel';
-  return t('shipyardPrewarehouse.dailyNeeds.assignments.groupLabel', {
-    label: t(`shipyardPrewarehouse.dailyNeeds.assignments.${key}`),
-    index,
-  });
-}
-
-function baseRowState(item) {
-  const fields = {};
-  for (const field of DAILY_INLINE_CONTENT_FIELDS) {
-    fields[field] = textValue(item?.[field]);
-  }
-  const site = {};
-  for (const field of DAILY_SITE_FIELDS) {
-    site[field] = textValue(item?.[field]);
-  }
-  const assignments = Array.isArray(item?.assignments)
-    ? item.assignments.map((pair) => ({
-      resource_id: textValue(pair?.resource_id),
-      worker_id: textValue(pair?.worker_id),
-    }))
-    : [];
-  return { fields, site, assignments };
-}
-
-function normalizedText(value) {
-  const trimmed = String(value ?? '').trim();
-  return trimmed === '' ? null : trimmed;
-}
-
-function contentIsDirty(item, state) {
-  return DAILY_INLINE_CONTENT_FIELDS.some(
-    (field) => normalizedText(state.fields[field]) !== normalizedText(item?.[field]),
-  );
-}
-
-function siteIsDirty(item, state) {
-  return DAILY_SITE_FIELDS.some(
-    (field) => normalizedText(state.site[field]) !== normalizedText(item?.[field]),
-  );
-}
-
-function trimTrailingBlankPairs(assignments) {
-  const list = (Array.isArray(assignments) ? assignments : []).map((pair) => ({
-    resource_id: textValue(pair?.resource_id),
-    worker_id: textValue(pair?.worker_id),
-  }));
-  while (list.length > 0 && !list[list.length - 1].resource_id && !list[list.length - 1].worker_id) {
-    list.pop();
-  }
-  return list;
-}
-
-function pairSignature(assignments) {
-  return JSON.stringify(
-    trimTrailingBlankPairs(assignments).map((pair) => [pair.resource_id, pair.worker_id]),
-  );
-}
-
-function assignmentsIsDirty(item, state) {
-  const original = Array.isArray(item?.assignments) ? item.assignments : [];
-  return pairSignature(state.assignments) !== pairSignature(original);
-}
-
-function validateAssignments(state, masters) {
-  const pairs = trimTrailingBlankPairs(state.assignments);
-  if (pairs.length === 0) return { error: { code: 'assignmentsRequired' }, pairs: [] };
-  if (pairs.some((pair) => !pair.resource_id || !pair.worker_id)) {
-    return { error: { code: 'incompletePair' }, pairs: [] };
-  }
-  const seen = new Set();
-  for (const pair of pairs) {
-    const key = `${pair.resource_id}\u0000${pair.worker_id}`;
-    if (seen.has(key)) return { error: { code: 'duplicatePair' }, pairs: [] };
-    seen.add(key);
-  }
-  if (masters?.status === 'success') {
-    const resourceIds = new Set(masters.resources.map((item) => item.id));
-    const workerIds = new Set(masters.workers.map((item) => item.id));
-    if (pairs.some((pair) => !resourceIds.has(pair.resource_id) || !workerIds.has(pair.worker_id))) {
-      return { error: { code: 'unavailablePair' }, pairs: [] };
-    }
-  } else {
-    return { error: { code: 'requiresMasters' }, pairs: [] };
-  }
-  return { error: null, pairs };
 }
 
 function normalizeImportResult(data) {
@@ -272,29 +150,8 @@ function importErrorMessage(t, error) {
   return errorText(t, code);
 }
 
-function inlineErrorText(t, error) {
-  if (!error) return '';
-  if (error.type === 'validation' && error.value) {
-    return t(`shipyardPrewarehouse.dailyNeeds.validation.${error.value.code}`, {
-      field: fieldLabel(t, error.value.field),
-      max: error.value.max ?? DAILY_CONTENT_FIELD_MAX[error.value.field],
-    });
-  }
-  if (error.type === 'field') {
-    return t('shipyardPrewarehouse.dailyNeeds.inline.fieldInvalid', {
-      field: fieldLabel(t, error.field),
-    });
-  }
-  if (['incompletePair', 'duplicatePair', 'unavailablePair'].includes(error.code)) {
-    return t(`shipyardPrewarehouse.dailyNeeds.assignmentsErrors.${error.code}`);
-  }
-  if (INLINE_ERROR_CODES.has(error.code)) {
-    return t(`shipyardPrewarehouse.dailyNeeds.inline.errors.${error.code}`);
-  }
-  if (STANDARD_ROW_ERROR_CODES.has(error.code)) {
-    return errorText(t, error.code);
-  }
-  return errorText(t, 'unknown');
+function filterValueLabel(t, field, value) {
+  return field === 'application_status' ? statusLabel(t, value) : value;
 }
 
 export default function DailyNeedsPanel({
@@ -305,8 +162,7 @@ export default function DailyNeedsPanel({
 }) {
   const { t } = useTranslation();
   const canWrite = canWriteDailyNeeds(user);
-  const [draftFilters, setDraftFilters] = useState({ ...EMPTY_FILTERS });
-  const [appliedFilters, setAppliedFilters] = useState({ ...EMPTY_FILTERS });
+  const [appliedFilters, setAppliedFilters] = useState(emptyFilters);
   const [offset, setOffset] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
   const [listState, setListState] = useState({
@@ -317,17 +173,14 @@ export default function DailyNeedsPanel({
   });
   const [createOpen, setCreateOpen] = useState(false);
   const [notice, setNotice] = useState(null);
-  const { exportState, exporting, runExport } = usePagedCsvExport(t);
-  const [masters, setMasters] = useState({
-    status: 'idle',
-    resources: [],
-    workers: [],
+  const [filterOptionsState, setFilterOptionsState] = useState({
+    status: 'loading',
     error: null,
+    application_status: DAILY_NEED_STATUSES,
+    ship_no: [],
+    pallet_no: [],
   });
-  const [mastersTick, setMastersTick] = useState(0);
-  const [rowEdits, setRowEdits] = useState({});
-  const [rowErrors, setRowErrors] = useState({});
-  const [rowBusy, setRowBusy] = useState({});
+  const { exportState, exporting, runExport } = usePagedCsvExport(t);
   const [importState, setImportState] = useState({
     status: 'idle',
     result: null,
@@ -337,52 +190,25 @@ export default function DailyNeedsPanel({
   const fileInputRef = useRef(null);
   const importControllerRef = useRef(null);
   const importSeqRef = useRef(0);
-  const rowControllersRef = useRef(new Set());
-  const rowBusyRef = useRef(new Map());
-  const epochRef = useRef(0);
   const mountedRef = useRef(true);
-
-  const hasEditableRows = canWrite
-    && listState.status === 'success'
-    && listState.items.some((item) => isEditableStatus(item.application_status));
-  const noActiveOptions = masters.status === 'success'
-    && (masters.resources.length === 0 || masters.workers.length === 0);
 
   useEffect(() => {
     mountedRef.current = true;
-    const controllers = rowControllersRef.current;
-    const busy = rowBusyRef.current;
     return () => {
       mountedRef.current = false;
-      epochRef.current += 1;
       importSeqRef.current += 1;
       if (importControllerRef.current) {
         importControllerRef.current.abort();
         importControllerRef.current = null;
       }
-      for (const controller of controllers) controller.abort();
-      controllers.clear();
-      busy.clear();
     };
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    epochRef.current += 1;
-    for (const actionController of rowControllersRef.current) actionController.abort();
-    rowControllersRef.current.clear();
     Promise.resolve().then(async () => {
       if (!active || controller.signal.aborted) return;
-      setRowEdits({});
-      setRowBusy({});
-      setRowErrors((previous) => {
-        const kept = {};
-        for (const [id, entry] of Object.entries(previous)) {
-          if (entry?.persist) kept[id] = entry;
-        }
-        return Object.keys(kept).length === Object.keys(previous).length ? previous : kept;
-      });
       setListState({ status: 'loading', items: [], total: 0, error: null });
       try {
         const query = dailyNeedsFilterQuery(warehouseId, appliedFilters, {
@@ -437,49 +263,68 @@ export default function DailyNeedsPanel({
   }, [appliedFilters, offset, refreshTick, reloadSignal, warehouseId]);
 
   useEffect(() => {
-    if (!hasEditableRows) return undefined;
     const controller = new AbortController();
     let active = true;
     Promise.resolve().then(async () => {
       if (!active || controller.signal.aborted) return;
-      setMasters({ status: 'loading', resources: [], workers: [], error: null });
+      setFilterOptionsState((previous) => ({ ...previous, status: 'loading', error: null }));
       try {
-        const [resourceResponse, workerResponse] = await Promise.all([
-          api.get(`${RESOURCES_PATH}?warehouse_id=${encodeURIComponent(warehouseId)}`, {
-            signal: controller.signal,
-          }),
-          api.get(`${WORKERS_PATH}?warehouse_id=${encodeURIComponent(warehouseId)}`, {
-            signal: controller.signal,
-          }),
-        ]);
+        const response = await api.get(
+          `${DAILY_NEEDS_PATH}/filter-options?warehouse_id=${encodeURIComponent(warehouseId)}`,
+          { signal: controller.signal },
+        );
         if (!active || controller.signal.aborted) return;
-        if (!resourceResponse?.ok || !workerResponse?.ok) {
-          const failed = resourceResponse?.ok ? workerResponse : resourceResponse;
-          setMasters({
+        if (!response?.ok) {
+          setFilterOptionsState((previous) => ({
+            ...previous,
             status: 'error',
-            resources: [],
-            workers: [],
-            error: errorCodeFromStatus(failed?.status),
-          });
+            error: errorCodeFromStatus(response?.status),
+            application_status: DAILY_NEED_STATUSES,
+          }));
           return;
         }
-        const [resourceData, workerData] = await Promise.all([
-          resourceResponse.json(),
-          workerResponse.json(),
-        ]);
+        let data = null;
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
         if (!active || controller.signal.aborted) return;
-        const resources = Array.isArray(resourceData?.items)
-          ? resourceData.items.filter((item) => item?.is_active === true)
+        if (!data || typeof data !== 'object') {
+          setFilterOptionsState((previous) => ({
+            ...previous,
+            status: 'error',
+            error: 'unknown',
+            application_status: DAILY_NEED_STATUSES,
+          }));
+          return;
+        }
+        const statuses = Array.isArray(data.application_status) && data.application_status.length > 0
+          ? data.application_status.map((value) => String(value))
+          : [...DAILY_NEED_STATUSES];
+        const shipNos = Array.isArray(data.ship_no)
+          ? data.ship_no.map((value) => String(value)).filter(Boolean)
           : [];
-        const workers = Array.isArray(workerData?.items)
-          ? workerData.items.filter((item) => item?.is_active === true)
+        const palletNos = Array.isArray(data.pallet_no)
+          ? data.pallet_no.map((value) => String(value)).filter(Boolean)
           : [];
-        setMasters({ status: 'success', resources, workers, error: null });
+        setFilterOptionsState({
+          status: 'success',
+          error: null,
+          application_status: statuses,
+          ship_no: shipNos,
+          pallet_no: palletNos,
+        });
       } catch (caught) {
         if (!active || controller.signal.aborted) return;
         const code = errorCodeFromException(caught);
         if (code !== 'aborted') {
-          setMasters({ status: 'error', resources: [], workers: [], error: code });
+          setFilterOptionsState((previous) => ({
+            ...previous,
+            status: 'error',
+            error: code,
+            application_status: DAILY_NEED_STATUSES,
+          }));
         }
       }
     });
@@ -487,48 +332,33 @@ export default function DailyNeedsPanel({
       active = false;
       controller.abort();
     };
-  }, [hasEditableRows, warehouseId, mastersTick]);
+  }, [warehouseId, refreshTick, reloadSignal]);
 
-  let groupCount = MIN_ASSIGNMENT_GROUPS;
-  for (const item of listState.items) {
-    const serverCount = Array.isArray(item?.assignments) ? item.assignments.length : 0;
-    const editCount = rowEdits[item.id]?.assignments?.length || 0;
-    groupCount = Math.max(groupCount, serverCount, editCount);
-  }
-
-  function setFilter(field, value) {
-    setDraftFilters((previous) => ({ ...previous, [field]: value }));
-  }
-
-  function applyFilters(event) {
-    event.preventDefault();
+  function changeFilter(field, values) {
     setNotice(null);
+    setAppliedFilters((previous) => ({ ...previous, [field]: values }));
     setOffset(0);
-    setListState({ status: 'loading', items: [], total: 0, error: null });
-    setAppliedFilters({
-      application_status: draftFilters.application_status,
-      ship_no: draftFilters.ship_no.trim(),
-      pallet_no: draftFilters.pallet_no.trim(),
-      q: draftFilters.q.trim(),
-    });
+  }
+
+  function removeFilterValue(field, value) {
+    changeFilter(
+      field,
+      (appliedFilters[field] || []).filter((item) => item !== value),
+    );
   }
 
   function clearFilters() {
-    setDraftFilters({ ...EMPTY_FILTERS });
-    setAppliedFilters({ ...EMPTY_FILTERS });
+    setAppliedFilters(emptyFilters());
     setOffset(0);
     setNotice(null);
-    setListState({ status: 'loading', items: [], total: 0, error: null });
   }
 
   function refreshList() {
-    setListState({ status: 'loading', items: [], total: 0, error: null });
     setRefreshTick((value) => value + 1);
   }
 
   function goToOffset(nextOffset) {
     setOffset(nextOffset);
-    setListState({ status: 'loading', items: [], total: listState.total, error: null });
   }
 
   function handleCreated(data) {
@@ -539,7 +369,11 @@ export default function DailyNeedsPanel({
   }
 
   function exportDailyNeeds() {
-    const snapshot = { ...appliedFilters };
+    const snapshot = {
+      application_status: [...appliedFilters.application_status],
+      ship_no: [...appliedFilters.ship_no],
+      pallet_no: [...appliedFilters.pallet_no],
+    };
     runExport((signal) => runPagedCsvExport({
       api,
       path: DAILY_NEEDS_PATH,
@@ -549,393 +383,6 @@ export default function DailyNeedsPanel({
       filenamePrefix: 'prewarehouse-daily-needs',
       signal,
     }));
-  }
-
-  function currentRow(item) {
-    return rowEdits[item.id] || baseRowState(item);
-  }
-
-  function updateRow(item, updater) {
-    setRowEdits((previous) => {
-      const current = previous[item.id] || baseRowState(item);
-      return { ...previous, [item.id]: updater(current) };
-    });
-  }
-
-  function clearRowFeedback(id, field) {
-    setRowErrors((previous) => {
-      const current = previous[id];
-      if (!current || current.persist) return previous;
-      const fields = { ...(current.fields || {}) };
-      if (field) delete fields[field];
-      if (Object.keys(fields).length === 0) {
-        const next = { ...previous };
-        delete next[id];
-        return next;
-      }
-      return { ...previous, [id]: { ...current, general: null, fields } };
-    });
-  }
-
-  function setRowField(item, field, value) {
-    updateRow(item, (current) => ({
-      ...current,
-      fields: { ...current.fields, [field]: value },
-    }));
-    clearRowFeedback(item.id, field);
-  }
-
-  function setRowSiteField(item, field, value) {
-    updateRow(item, (current) => ({
-      ...current,
-      site: { ...current.site, [field]: value },
-    }));
-    clearRowFeedback(item.id, field);
-  }
-
-  function setAssignmentField(item, index, key, value) {
-    updateRow(item, (current) => {
-      const assignments = current.assignments.map((pair) => ({ ...pair }));
-      while (assignments.length <= index) {
-        assignments.push({ resource_id: '', worker_id: '' });
-      }
-      assignments[index] = { ...assignments[index], [key]: value };
-      return { ...current, assignments };
-    });
-    clearRowFeedback(item.id, null);
-  }
-
-  function addAssignment(item) {
-    updateRow(item, (current) => {
-      const assignments = current.assignments.map((pair) => ({ ...pair }));
-      assignments.push({ resource_id: '', worker_id: '' });
-      return { ...current, assignments };
-    });
-    clearRowFeedback(item.id, null);
-  }
-
-  function removeAssignment(item, index) {
-    updateRow(item, (current) => {
-      const assignments = current.assignments.map((pair) => ({ ...pair }));
-      if (index < assignments.length) assignments.splice(index, 1);
-      return { ...current, assignments };
-    });
-    clearRowFeedback(item.id, null);
-  }
-
-  function cancelRow(item) {
-    setRowEdits((previous) => {
-      if (!previous[item.id]) return previous;
-      const next = { ...previous };
-      delete next[item.id];
-      return next;
-    });
-    setRowErrors((previous) => {
-      if (!previous[item.id] || previous[item.id].persist) return previous;
-      const next = { ...previous };
-      delete next[item.id];
-      return next;
-    });
-  }
-
-  function setRowValidation(id, validation) {
-    setRowErrors((previous) => ({
-      ...previous,
-      [id]: {
-        general: { type: 'validation', value: validation },
-        fields: {
-          ...(previous[id]?.fields || {}),
-          [validation.field]: { type: 'validation', value: validation },
-        },
-      },
-    }));
-  }
-
-  function setRowGeneralError(id, code, options = {}) {
-    setRowErrors((previous) => ({
-      ...previous,
-      [id]: {
-        general: { type: 'request', code },
-        fields: {},
-        persist: Boolean(options.persist),
-      },
-    }));
-  }
-
-  function setRowFieldError(id, field) {
-    setRowErrors((previous) => ({
-      ...previous,
-      [id]: {
-        general: previous[id]?.general || null,
-        fields: {
-          ...(previous[id]?.fields || {}),
-          [field]: { type: 'field', field },
-        },
-      },
-    }));
-  }
-
-  function clearRowErrors(id) {
-    setRowErrors((previous) => {
-      if (!previous[id]) return previous;
-      const next = { ...previous };
-      delete next[id];
-      return next;
-    });
-  }
-
-  function beginRowAction(item, kind) {
-    const id = item.id;
-    if (rowBusyRef.current.has(id)) return null;
-    const token = Symbol('row-action');
-    rowBusyRef.current.set(id, token);
-    const controller = new AbortController();
-    rowControllersRef.current.add(controller);
-    const epoch = epochRef.current;
-    setRowBusy((previous) => ({ ...previous, [id]: kind }));
-    clearRowErrors(id);
-    return {
-      id,
-      controller,
-      token,
-      isCurrent: () => (
-        mountedRef.current
-        && epochRef.current === epoch
-        && !controller.signal.aborted
-      ),
-      finish() {
-        rowControllersRef.current.delete(controller);
-        if (rowBusyRef.current.get(id) === token) {
-          rowBusyRef.current.delete(id);
-          if (mountedRef.current) {
-            setRowBusy((previous) => {
-              if (!previous[id]) return previous;
-              const next = { ...previous };
-              delete next[id];
-              return next;
-            });
-          }
-        }
-      },
-    };
-  }
-
-  async function handleRowResponseError(response, id, isCurrent) {
-    let data = null;
-    try {
-      data = await response.json();
-    } catch {
-      data = null;
-    }
-    if (!isCurrent()) return;
-    const status = response?.status;
-    const reason = typeof data?.reason === 'string' ? data.reason : null;
-    const field = typeof data?.field === 'string' ? data.field : null;
-    if (status === 409) {
-      if (reason === 'ASSIGNMENTS_REQUIRED') {
-        setRowGeneralError(id, 'assignmentsRequired');
-        return;
-      }
-      if (reason === 'APPLICATION_LOCKED') {
-        setRowGeneralError(id, 'applicationLocked', { persist: true });
-        refreshList();
-        return;
-      }
-      if (reason === 'NOT_EDITABLE') {
-        setRowGeneralError(id, 'notEditable', { persist: true });
-        refreshList();
-        return;
-      }
-      setRowGeneralError(id, 'conflict');
-      return;
-    }
-    if (status === 422 || status === 400) {
-      const knownFields = [...DAILY_INLINE_CONTENT_FIELDS, ...DAILY_SITE_FIELDS];
-      if (field && knownFields.includes(field)) {
-        setRowFieldError(id, field);
-      } else {
-        setRowGeneralError(id, 'invalid');
-      }
-      return;
-    }
-    setRowGeneralError(id, errorCodeFromStatus(status));
-  }
-
-  async function saveRow(item) {
-    const context = beginRowAction(item, 'save');
-    if (!context) return;
-    const { id, controller, isCurrent } = context;
-    try {
-      const state = currentRow(item);
-      const built = buildChangedContentPayload(state.fields, item);
-      if (built.error) {
-        setRowValidation(id, built.error);
-        return;
-      }
-      const contentDirty = Object.keys(built.payload).length > 0;
-      const assignmentsDirty = assignmentsIsDirty(item, state);
-      if (!contentDirty && !assignmentsDirty) {
-        setRowGeneralError(id, 'noChanges');
-        return;
-      }
-      let assignmentPayload = null;
-      if (assignmentsDirty) {
-        if (masters.status !== 'success') {
-          setRowGeneralError(id, masters.status === 'error' ? 'mastersError' : 'mastersLoading');
-          return;
-        }
-        const validated = validateAssignments(state, masters);
-        if (validated.error) {
-          setRowGeneralError(id, validated.error.code);
-          return;
-        }
-        assignmentPayload = validated.pairs;
-      }
-      let changed = false;
-      if (contentDirty) {
-        const response = await api.patch(
-          `${DAILY_NEEDS_PATH}/${encodeURIComponent(id)}`,
-          built.payload,
-          { signal: controller.signal },
-        );
-        if (!isCurrent()) return;
-        if (!response?.ok) {
-          await handleRowResponseError(response, id, isCurrent);
-          return;
-        }
-        changed = true;
-      }
-      if (assignmentPayload) {
-        const response = await api.put(
-          `${DAILY_NEEDS_PATH}/${encodeURIComponent(id)}/assignments`,
-          { assignments: assignmentPayload },
-          { signal: controller.signal },
-        );
-        if (!isCurrent()) return;
-        if (!response?.ok) {
-          await handleRowResponseError(response, id, isCurrent);
-          return;
-        }
-        changed = true;
-      }
-      if (changed) {
-        setNotice('rowSaved');
-        refreshList();
-      }
-    } catch (caught) {
-      if (!isCurrent()) return;
-      const code = errorCodeFromException(caught);
-      if (code !== 'aborted') setRowGeneralError(id, code);
-    } finally {
-      context.finish();
-    }
-  }
-
-  async function submitRow(item) {
-    const context = beginRowAction(item, 'submit');
-    if (!context) return;
-    const { id, controller, isCurrent } = context;
-    try {
-      const state = currentRow(item);
-      if (masters.status !== 'success') {
-        setRowGeneralError(id, masters.status === 'error' ? 'mastersError' : 'mastersLoading');
-        return;
-      }
-      if (siteIsDirty(item, state)) {
-        setRowGeneralError(id, 'siteUnsaved');
-        return;
-      }
-      const built = buildChangedContentPayload(state.fields, item);
-      if (built.error) {
-        setRowValidation(id, built.error);
-        return;
-      }
-      const validated = validateAssignments(state, masters);
-      if (validated.error) {
-        setRowGeneralError(id, validated.error.code);
-        return;
-      }
-      const contentDirty = Object.keys(built.payload).length > 0;
-      const assignmentsDirty = assignmentsIsDirty(item, state);
-      if (contentDirty) {
-        const response = await api.patch(
-          `${DAILY_NEEDS_PATH}/${encodeURIComponent(id)}`,
-          built.payload,
-          { signal: controller.signal },
-        );
-        if (!isCurrent()) return;
-        if (!response?.ok) {
-          await handleRowResponseError(response, id, isCurrent);
-          return;
-        }
-      }
-      if (assignmentsDirty) {
-        const response = await api.put(
-          `${DAILY_NEEDS_PATH}/${encodeURIComponent(id)}/assignments`,
-          { assignments: validated.pairs },
-          { signal: controller.signal },
-        );
-        if (!isCurrent()) return;
-        if (!response?.ok) {
-          await handleRowResponseError(response, id, isCurrent);
-          return;
-        }
-      }
-      const response = await api.post(
-        `${DAILY_NEEDS_PATH}/${encodeURIComponent(id)}/application/submit`,
-        {},
-        { signal: controller.signal },
-      );
-      if (!isCurrent()) return;
-      if (!response?.ok) {
-        await handleRowResponseError(response, id, isCurrent);
-        return;
-      }
-      setNotice(item.application_status === 'REJECTED' ? 'resubmitted' : 'submitted');
-      refreshList();
-    } catch (caught) {
-      if (!isCurrent()) return;
-      const code = errorCodeFromException(caught);
-      if (code !== 'aborted') setRowGeneralError(id, code);
-    } finally {
-      context.finish();
-    }
-  }
-
-  async function saveSiteRow(item) {
-    const context = beginRowAction(item, 'site');
-    if (!context) return;
-    const { id, controller, isCurrent } = context;
-    try {
-      const state = currentRow(item);
-      const built = buildChangedSiteStatusPayload(state.site, item);
-      if (built.error) {
-        setRowValidation(id, built.error);
-        return;
-      }
-      if (Object.keys(built.payload).length === 0) {
-        setRowGeneralError(id, 'siteNoChanges');
-        return;
-      }
-      const response = await api.patch(
-        `${DAILY_NEEDS_PATH}/${encodeURIComponent(id)}/site-status`,
-        built.payload,
-        { signal: controller.signal },
-      );
-      if (!isCurrent()) return;
-      if (!response?.ok) {
-        await handleRowResponseError(response, id, isCurrent);
-        return;
-      }
-      setNotice('siteSavedRow');
-      refreshList();
-    } catch (caught) {
-      if (!isCurrent()) return;
-      const code = errorCodeFromException(caught);
-      if (code !== 'aborted') setRowGeneralError(id, code);
-    } finally {
-      context.finish();
-    }
   }
 
   function triggerImportPick() {
@@ -1015,6 +462,9 @@ export default function DailyNeedsPanel({
         return;
       }
       setImportState({ status: 'success', result, error: null, fileName: name });
+      // Keep the current column filters. The list refreshes with them, and if
+      // the imported rows fall outside the filter the filtered-empty state
+      // explains why and offers "clear filters" (never looks like data loss).
       refreshList();
     } catch (caught) {
       if (!mountedRef.current || importSeqRef.current !== seq || controller.signal.aborted) return;
@@ -1038,155 +488,20 @@ export default function DailyNeedsPanel({
     uploadImportFile(file);
   }
 
-  function fieldAria(field, rowLabel) {
-    return `${fieldLabel(t, field)} · ${rowLabel}`;
-  }
-
-  function renderContentCell(item, state, field, rowLabel, busy, errors) {
-    const editable = canWrite && isEditableStatus(item.application_status);
-    const fieldError = errors?.fields?.[field] || null;
-    return (
-      <td
-        key={field}
-        className="daily-need-inline-cell"
-        data-testid={`daily-need-cell-${item.id}-${field}`}
-      >
-        {editable ? (
-          <div className="daily-need-inline-field">
-            <input
-              type="text"
-              className="form-input daily-need-inline-input"
-              value={state.fields[field]}
-              aria-label={fieldAria(field, rowLabel)}
-              aria-invalid={fieldError ? true : undefined}
-              disabled={Boolean(busy)}
-              onChange={(event) => setRowField(item, field, event.target.value)}
-              data-testid={`daily-need-input-${item.id}-${field}`}
-            />
-            {fieldError && (
-              <span
-                className="daily-need-inline-field-error"
-                role="alert"
-                data-testid={`daily-need-field-error-${item.id}-${field}`}
-              >
-                {inlineErrorText(t, fieldError)}
-              </span>
-            )}
-          </div>
-        ) : (
-          <span className={field === 'ship_no' || field === 'pallet_no' ? 'mono' : undefined}>
-            {displayText(t, item[field])}
-          </span>
-        )}
-      </td>
-    );
-  }
-
-  function renderSiteCell(item, state, field, rowLabel, busy, errors) {
-    const fieldError = errors?.fields?.[field] || null;
-    return (
-      <td
-        key={field}
-        className="daily-need-inline-cell"
-        data-testid={`daily-need-cell-${item.id}-${field}`}
-      >
-        {canWrite ? (
-          <div className="daily-need-inline-field">
-            <input
-              type="text"
-              className="form-input daily-need-inline-input"
-              value={state.site[field]}
-              aria-label={fieldAria(field, rowLabel)}
-              aria-invalid={fieldError ? true : undefined}
-              disabled={Boolean(busy)}
-              onChange={(event) => setRowSiteField(item, field, event.target.value)}
-              data-testid={`daily-need-site-input-${item.id}-${field}`}
-            />
-            {fieldError && (
-              <span
-                className="daily-need-inline-field-error"
-                role="alert"
-                data-testid={`daily-need-field-error-${item.id}-${field}`}
-              >
-                {inlineErrorText(t, fieldError)}
-              </span>
-            )}
-          </div>
-        ) : (
-          <span>{displayText(t, item[field])}</span>
-        )}
-      </td>
-    );
-  }
-
-  function renderAssignmentCell(item, state, index, kind, editableRow, rowLabel, busy) {
-    const idKey = kind === 'resource' ? 'resource_id' : 'worker_id';
-    const nameKey = kind === 'resource' ? 'resource_name' : 'worker_name';
-    const labelKey = kind === 'resource' ? 'resourceLabel' : 'workerLabel';
-    const options = kind === 'resource' ? masters.resources : masters.workers;
-    const pair = state.assignments[index] || { resource_id: '', worker_id: '' };
-    const currentId = textValue(pair[idKey]);
-    const originalPair = Array.isArray(item.assignments) ? item.assignments[index] : null;
-    const currentName = originalPair?.[nameKey] || originalPair?.[idKey] || '';
-    const needsUnavailableOption = currentId && !options.some((option) => option.id === currentId);
-    return (
-      <td
-        key={`${kind}-${index}`}
-        className="daily-need-inline-cell"
-        data-testid={`daily-need-cell-${item.id}-${kind}-${index + 1}`}
-      >
-        {editableRow ? (
-          <div className="daily-need-inline-field">
-            <select
-              className="form-select daily-need-inline-select"
-              value={currentId}
-              aria-label={`${t(`shipyardPrewarehouse.dailyNeeds.assignments.${labelKey}`)} ${index + 1} · ${rowLabel}`}
-              disabled={Boolean(busy) || masters.status !== 'success'}
-              onChange={(event) => setAssignmentField(item, index, idKey, event.target.value)}
-              data-testid={`daily-need-${kind}-${item.id}-${index + 1}`}
-            >
-              <option value="">
-                {t(kind === 'resource'
-                  ? 'shipyardPrewarehouse.dailyNeeds.inline.selectResource'
-                  : 'shipyardPrewarehouse.dailyNeeds.inline.selectWorker')}
-              </option>
-              {options.map((option) => (
-                <option key={option.id} value={option.id}>{option.name}</option>
-              ))}
-              {needsUnavailableOption && (
-                <option value={currentId}>
-                  {`${currentName || currentId}（${t('shipyardPrewarehouse.dailyNeeds.assignments.unavailable')}）`}
-                </option>
-              )}
-            </select>
-            {kind === 'resource' && index < state.assignments.length && (
-              <button
-                type="button"
-                className="btn btn-sm daily-need-inline-remove"
-                disabled={Boolean(busy)}
-                onClick={() => removeAssignment(item, index)}
-                aria-label={`${t('shipyardPrewarehouse.dailyNeeds.assignments.removeLabel', { index: index + 1 })} · ${rowLabel}`}
-                data-testid={`daily-need-remove-assignment-${item.id}-${index + 1}`}
-              >
-                {t('shipyardPrewarehouse.dailyNeeds.assignments.remove')}
-              </button>
-            )}
-          </div>
-        ) : (
-          <span>
-            {displayText(t, assignmentCellText(item, index, nameKey, idKey))}
-          </span>
-        )}
-      </td>
-    );
-  }
-
   const total = listState.total || 0;
   const totalPages = Math.max(1, Math.ceil(total / DAILY_NEED_PAGE_SIZE));
   const page = Math.floor(offset / DAILY_NEED_PAGE_SIZE) + 1;
   const importing = importState.status === 'uploading';
   const importResult = importState.status === 'success' ? importState.result : null;
   const importError = importState.status === 'error' ? importState.error : null;
+  const activeFilters = hasActiveFilters(appliedFilters);
+  const filterChips = [];
+  for (const field of DAILY_NEEDS_FILTER_FIELDS) {
+    for (const value of appliedFilters[field] || []) {
+      filterChips.push({ field, value, label: filterValueLabel(t, field, value) });
+    }
+  }
+  const filterOptionsLoading = filterOptionsState.status === 'loading';
 
   return (
     <section className="daily-needs-panel" aria-labelledby="daily-needs-list-title">
@@ -1212,16 +527,6 @@ export default function DailyNeedsPanel({
           >
             {t('shipyardPrewarehouse.dailyNeeds.refresh')}
           </button>
-          {canWrite && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setCreateOpen(true)}
-              data-testid="daily-needs-new"
-            >
-              {t('shipyardPrewarehouse.dailyNeeds.list.new')}
-            </button>
-          )}
           {canWrite && (
             <>
               <input
@@ -1255,6 +560,14 @@ export default function DailyNeedsPanel({
                   {t('shipyardPrewarehouse.dailyNeeds.import.cancel')}
                 </button>
               )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setCreateOpen(true)}
+                data-testid="daily-needs-new"
+              >
+                {t('shipyardPrewarehouse.dailyNeeds.list.new')}
+              </button>
             </>
           )}
         </div>
@@ -1349,97 +662,95 @@ export default function DailyNeedsPanel({
         </div>
       )}
 
-      <form className="daily-needs-filters" onSubmit={applyFilters} data-testid="daily-needs-filters">
-        <div className="form-group">
-          <label htmlFor="daily-needs-filter-status">
-            {t('shipyardPrewarehouse.dailyNeeds.filters.status')}
-          </label>
-          <select
-            id="daily-needs-filter-status"
-            className="form-select"
-            value={draftFilters.application_status}
-            onChange={(event) => setFilter('application_status', event.target.value)}
-            data-testid="daily-needs-filter-status"
-          >
-            <option value="">{t('shipyardPrewarehouse.dailyNeeds.filters.allStatuses')}</option>
-            {DAILY_NEED_STATUSES.map((status) => (
-              <option key={status} value={status}>{statusLabel(t, status)}</option>
-            ))}
-          </select>
-        </div>
-        <div className="form-group">
-          <label htmlFor="daily-needs-filter-ship-no">
-            {fieldLabel(t, 'ship_no')}
-          </label>
-          <input
-            id="daily-needs-filter-ship-no"
-            className="form-input"
-            type="text"
-            value={draftFilters.ship_no}
-            maxLength={255}
-            onChange={(event) => setFilter('ship_no', event.target.value)}
-            data-testid="daily-needs-filter-ship-no"
-          />
-        </div>
-        <div className="form-group">
-          <label htmlFor="daily-needs-filter-pallet-no">
-            {fieldLabel(t, 'pallet_no')}
-          </label>
-          <input
-            id="daily-needs-filter-pallet-no"
-            className="form-input"
-            type="text"
-            value={draftFilters.pallet_no}
-            maxLength={255}
-            onChange={(event) => setFilter('pallet_no', event.target.value)}
-            data-testid="daily-needs-filter-pallet-no"
-          />
-        </div>
-        <div className="form-group daily-needs-filter-keyword">
-          <label htmlFor="daily-needs-filter-q">
-            {t('shipyardPrewarehouse.dailyNeeds.filters.keyword')}
-          </label>
-          <input
-            id="daily-needs-filter-q"
-            className="form-input"
-            type="text"
-            value={draftFilters.q}
-            maxLength={200}
-            onChange={(event) => setFilter('q', event.target.value)}
-            data-testid="daily-needs-filter-q"
-          />
-        </div>
+      <div className="daily-needs-filters" data-testid="daily-needs-filters" role="group" aria-label={t('shipyardPrewarehouse.dailyNeeds.filters.title')}>
+        <MultiSelectFilter
+          id="daily-needs-filter-status"
+          label={t('shipyardPrewarehouse.dailyNeeds.filters.status')}
+          options={filterOptionsState.application_status}
+          selected={appliedFilters.application_status}
+          onChange={(values) => changeFilter('application_status', values)}
+          testId="daily-needs-filter-status"
+          loading={filterOptionsLoading}
+          loadingText={t('shipyardPrewarehouse.dailyNeeds.filters.optionsLoading')}
+          emptyText={t('shipyardPrewarehouse.dailyNeeds.filters.optionsEmpty')}
+          clearText={t('shipyardPrewarehouse.dailyNeeds.filters.clearColumn')}
+          formatOption={(value) => statusLabel(t, value)}
+        />
+        <MultiSelectFilter
+          id="daily-needs-filter-ship-no"
+          label={fieldLabel(t, 'ship_no')}
+          options={filterOptionsState.ship_no}
+          selected={appliedFilters.ship_no}
+          onChange={(values) => changeFilter('ship_no', values)}
+          testId="daily-needs-filter-ship-no"
+          loading={filterOptionsLoading}
+          loadingText={t('shipyardPrewarehouse.dailyNeeds.filters.optionsLoading')}
+          emptyText={t('shipyardPrewarehouse.dailyNeeds.filters.optionsEmpty')}
+          clearText={t('shipyardPrewarehouse.dailyNeeds.filters.clearColumn')}
+        />
+        <MultiSelectFilter
+          id="daily-needs-filter-pallet-no"
+          label={fieldLabel(t, 'pallet_no')}
+          options={filterOptionsState.pallet_no}
+          selected={appliedFilters.pallet_no}
+          onChange={(values) => changeFilter('pallet_no', values)}
+          testId="daily-needs-filter-pallet-no"
+          loading={filterOptionsLoading}
+          loadingText={t('shipyardPrewarehouse.dailyNeeds.filters.optionsLoading')}
+          emptyText={t('shipyardPrewarehouse.dailyNeeds.filters.optionsEmpty')}
+          clearText={t('shipyardPrewarehouse.dailyNeeds.filters.clearColumn')}
+        />
         <div className="daily-needs-filter-actions">
-          <button type="submit" className="btn btn-primary" data-testid="daily-needs-filter-submit">
-            {t('shipyardPrewarehouse.dailyNeeds.filters.apply')}
-          </button>
-          <button type="button" className="btn" onClick={clearFilters}>
+          <button
+            type="button"
+            className="btn"
+            onClick={clearFilters}
+            disabled={!activeFilters}
+            data-testid="daily-needs-filter-clear"
+          >
             {t('shipyardPrewarehouse.dailyNeeds.filters.clear')}
           </button>
         </div>
-      </form>
+        {filterOptionsState.status === 'error' && (
+          <div className="shipyard-notice shipyard-notice-error daily-needs-filter-options-error" role="alert" data-testid="daily-needs-filter-options-error">
+            <span>{t('shipyardPrewarehouse.dailyNeeds.filters.optionsLoadError')}</span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={refreshList}
+              data-testid="daily-needs-filter-options-retry"
+            >
+              {t('shipyardPrewarehouse.dailyNeeds.retry')}
+            </button>
+          </div>
+        )}
+      </div>
 
-      {hasEditableRows && masters.status === 'error' && (
-        <div className="shipyard-notice shipyard-notice-error" role="alert" data-testid="daily-needs-masters-error">
-          <span>{t('shipyardPrewarehouse.dailyNeeds.inline.mastersError')}</span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setMastersTick((value) => value + 1)}
-            data-testid="daily-needs-masters-retry"
-          >
-            {t('shipyardPrewarehouse.dailyNeeds.retry')}
-          </button>
-        </div>
-      )}
-      {hasEditableRows && masters.status === 'loading' && (
-        <p className="daily-need-inline-hint" role="status" data-testid="daily-needs-masters-loading">
-          {t('shipyardPrewarehouse.dailyNeeds.inline.mastersLoading')}
-        </p>
-      )}
-      {hasEditableRows && noActiveOptions && (
-        <div className="shipyard-notice shipyard-notice-warning" role="status" data-testid="daily-needs-no-options">
-          {t('shipyardPrewarehouse.dailyNeeds.inline.noActiveOptions')}
+      {activeFilters && (
+        <div className="daily-needs-active-filters" data-testid="daily-needs-active-filters">
+          <span className="daily-needs-active-filters-label">
+            {t('shipyardPrewarehouse.dailyNeeds.filters.active')}：
+          </span>
+          {filterChips.map((chip, index) => (
+            <span
+              className="daily-needs-filter-chip"
+              key={`${chip.field}-${chip.value}`}
+              data-testid={`daily-needs-filter-chip-${chip.field}-${index}`}
+            >
+              <span>{`${fieldLabel(t, chip.field)}：${chip.label}`}</span>
+              <button
+                type="button"
+                onClick={() => removeFilterValue(chip.field, chip.value)}
+                aria-label={t('shipyardPrewarehouse.dailyNeeds.filters.removeValue', {
+                  field: fieldLabel(t, chip.field),
+                  value: chip.label,
+                })}
+                data-testid={`daily-needs-filter-chip-remove-${chip.field}-${index}`}
+              >
+                &times;
+              </button>
+            </span>
+          ))}
         </div>
       )}
 
@@ -1456,47 +767,42 @@ export default function DailyNeedsPanel({
           </button>
         </div>
       )}
-      {listState.status === 'success' && listState.items.length === 0 && (
+      {listState.status === 'success' && listState.items.length === 0 && !activeFilters && (
         <p className="shipyard-notice daily-need-empty" data-testid="daily-needs-empty">
           {t('shipyardPrewarehouse.dailyNeeds.list.empty')}
         </p>
       )}
+      {listState.status === 'success' && listState.items.length === 0 && activeFilters && (
+        <div className="shipyard-notice daily-need-empty daily-needs-empty-filtered" data-testid="daily-needs-empty-filtered">
+          <p>{t('shipyardPrewarehouse.dailyNeeds.list.emptyFiltered')}</p>
+          <p className="daily-need-cell-note" data-testid="daily-needs-empty-filter-summary">
+            {t('shipyardPrewarehouse.dailyNeeds.filters.active')}
+            {'：'}
+            {filterChips.map((chip) => `${fieldLabel(t, chip.field)}：${chip.label}`).join('；')}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={clearFilters}
+            data-testid="daily-needs-empty-clear-filters"
+          >
+            {t('shipyardPrewarehouse.dailyNeeds.filters.clear')}
+          </button>
+        </div>
+      )}
       {listState.status === 'success' && listState.items.length > 0 && (
         <div className="shipyard-table-wrap daily-needs-table-wrap">
-          <table className="daily-needs-table daily-needs-inline-table" data-testid="daily-needs-table">
+          <table className="daily-needs-table daily-needs-main-table" data-testid="daily-needs-table">
             <thead>
               <tr>
-                {LEADING_FIELDS.map((field) => (
-                  <th key={field} data-testid={`daily-needs-col-${field}`}>
-                    {fieldLabel(t, field)}
-                  </th>
-                ))}
-                {Array.from({ length: groupCount }, (_, index) => (
-                  <Fragment key={`assignment-head-${index}`}>
-                    <th data-testid={`daily-needs-col-resource-${index + 1}`}>
-                      {assignmentHeader(t, 'resource', index + 1)}
-                    </th>
-                    <th data-testid={`daily-needs-col-worker-${index + 1}`}>
-                      {assignmentHeader(t, 'worker', index + 1)}
-                    </th>
-                  </Fragment>
-                ))}
-                {TRAILING_SITE_FIELDS.map((field) => (
-                  <th key={field} data-testid={`daily-needs-col-${field}`}>
-                    {fieldLabel(t, field)}
-                  </th>
-                ))}
+                <th data-testid="daily-needs-col-ship_no">{fieldLabel(t, 'ship_no')}</th>
+                <th data-testid="daily-needs-col-section_no">{fieldLabel(t, 'section_no')}</th>
+                <th data-testid="daily-needs-col-pallet_no">{fieldLabel(t, 'pallet_no')}</th>
+                <th data-testid="daily-needs-col-applicant_name">{fieldLabel(t, 'applicant_name')}</th>
+                <th data-testid="daily-needs-col-demand_window_text">{fieldLabel(t, 'demand_window_text')}</th>
+                <th data-testid="daily-needs-col-arrival_status">{fieldLabel(t, 'arrival_status')}</th>
                 <th data-testid="daily-needs-col-status">
                   {t('shipyardPrewarehouse.dailyNeeds.list.columns.status')}
-                </th>
-                <th data-testid="daily-needs-col-outbound">
-                  {t('shipyardPrewarehouse.dailyNeeds.list.columns.outboundAndOrder')}
-                </th>
-                <th data-testid="daily-needs-col-rejection">
-                  {t('shipyardPrewarehouse.dailyNeeds.list.columns.rejectionReason')}
-                </th>
-                <th data-testid="daily-needs-col-updated">
-                  {t('shipyardPrewarehouse.dailyNeeds.list.columns.updatedAt')}
                 </th>
                 <th data-testid="daily-needs-col-actions">
                   {t('shipyardPrewarehouse.dailyNeeds.actions')}
@@ -1505,127 +811,57 @@ export default function DailyNeedsPanel({
             </thead>
             <tbody>
               {listState.items.map((item) => {
-                const rowState = currentRow(item);
-                const rowError = rowErrors[item.id] || null;
-                const errors = rowError ? { general: rowError.general, fields: rowError.fields || {} } : null;
-                const busy = rowBusy[item.id] || null;
-                const editableRow = canWrite && isEditableStatus(item.application_status);
-                const contentDirty = editableRow && contentIsDirty(item, rowState);
-                const assignmentsDirty = editableRow && assignmentsIsDirty(item, rowState);
-                const siteDirty = canWrite && siteIsDirty(item, rowState);
-                const rowDirty = contentDirty || assignmentsDirty || siteDirty;
-                const rowKey = item.ship_no || item.pallet_no || item.id;
-                const rowLabel = t('shipyardPrewarehouse.dailyNeeds.inline.rowLabel', { row: rowKey });
-                const submitDisabled = Boolean(busy) || masters.status !== 'success' || noActiveOptions;
+                const editable = canWrite && isEditableStatus(item.application_status);
+                const outboundLinkText = dailyOutboundListLinkText(t, item);
                 return (
                   <tr key={item.id} data-testid={`daily-need-row-${item.id}`}>
-                    {LEADING_FIELDS.map((field) => (
-                      DAILY_SITE_FIELDS.includes(field)
-                        ? renderSiteCell(item, rowState, field, rowLabel, busy, errors)
-                        : renderContentCell(item, rowState, field, rowLabel, busy, errors)
-                    ))}
-                    {Array.from({ length: groupCount }, (_, index) => (
-                      <Fragment key={`assignment-cell-${index}`}>
-                        {renderAssignmentCell(item, rowState, index, 'resource', editableRow, rowLabel, busy)}
-                        {renderAssignmentCell(item, rowState, index, 'worker', editableRow, rowLabel, busy)}
-                      </Fragment>
-                    ))}
-                    {TRAILING_SITE_FIELDS.map((field) => (
-                      renderSiteCell(item, rowState, field, rowLabel, busy, errors)
-                    ))}
-                    <td data-testid={`daily-need-cell-${item.id}-status`}>
-                      <span className={`daily-need-status daily-need-status-${String(item.application_status).toLowerCase()}`}>
-                        {statusLabel(t, item.application_status)}
+                    <td data-testid={`daily-need-cell-${item.id}-ship_no`}>
+                      <span className="mono daily-need-truncate" title={String(item.ship_no ?? '')}>
+                        {displayText(t, item.ship_no)}
                       </span>
                     </td>
-                    <td data-testid={`daily-need-cell-${item.id}-outbound`}>
+                    <td data-testid={`daily-need-cell-${item.id}-section_no`}>
+                      <span className="daily-need-truncate" title={String(item.section_no ?? '')}>
+                        {displayText(t, item.section_no)}
+                      </span>
+                    </td>
+                    <td data-testid={`daily-need-cell-${item.id}-pallet_no`}>
+                      <span className="mono daily-need-truncate" title={String(item.pallet_no ?? '')}>
+                        {displayText(t, item.pallet_no)}
+                      </span>
+                    </td>
+                    <td data-testid={`daily-need-cell-${item.id}-applicant_name`}>
+                      <span className="daily-need-truncate" title={String(item.applicant_name ?? '')}>
+                        {displayText(t, item.applicant_name)}
+                      </span>
+                    </td>
+                    <td data-testid={`daily-need-cell-${item.id}-demand_window_text`}>
+                      <span className="daily-need-truncate" title={String(item.demand_window_text ?? '')}>
+                        {displayText(t, item.demand_window_text)}
+                      </span>
+                    </td>
+                    <td data-testid={`daily-need-cell-${item.id}-arrival_status`}>
+                      <span className="daily-need-truncate" title={String(item.arrival_status ?? '')}>
+                        {displayText(t, item.arrival_status)}
+                      </span>
+                    </td>
+                    <td data-testid={`daily-need-cell-${item.id}-status`}>
                       <div className="daily-need-cell-stack">
-                        {dailyOutboundListLinkText(t, item) && (
+                        <span className={`daily-need-status daily-need-status-${String(item.application_status).toLowerCase()}`}>
+                          {statusLabel(t, item.application_status)}
+                        </span>
+                        {outboundLinkText && (
                           <span
                             className="daily-need-cell-note"
                             data-testid={`daily-need-outbound-link-${item.id}`}
                           >
-                            {dailyOutboundListLinkText(t, item)}
+                            {outboundLinkText}
                           </span>
                         )}
-                        <span
-                          className="mono daily-need-cell-note"
-                          data-testid={`daily-need-outbound-order-${item.id}`}
-                        >
-                          {displayText(t, item.outbound_order_id)}
-                        </span>
                       </div>
                     </td>
-                    <td
-                      className={item.rejection_reason ? 'daily-need-rejection-cell' : undefined}
-                      data-testid={`daily-need-cell-${item.id}-rejection`}
-                    >
-                      {displayText(t, item.rejection_reason)}
-                    </td>
-                    <td data-testid={`daily-need-cell-${item.id}-updated`}>
-                      {formatDateTime(item.updated_at)}
-                    </td>
-                    <td className="daily-need-inline-actions-cell">
+                    <td data-testid={`daily-need-cell-${item.id}-actions`}>
                       <div className="daily-need-row-actions">
-                        {editableRow && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              disabled={Boolean(busy)}
-                              onClick={() => saveRow(item)}
-                              data-testid={`daily-need-save-${item.id}`}
-                            >
-                              {busy === 'save'
-                                ? t('shipyardPrewarehouse.dailyNeeds.saving')
-                                : t('shipyardPrewarehouse.dailyNeeds.inline.save')}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              disabled={submitDisabled}
-                              onClick={() => submitRow(item)}
-                              data-testid={`daily-need-submit-${item.id}`}
-                            >
-                              {busy === 'submit'
-                                ? t('shipyardPrewarehouse.dailyNeeds.inline.submitting')
-                                : (item.application_status === 'REJECTED'
-                                  ? t('shipyardPrewarehouse.dailyNeeds.inline.resubmit')
-                                  : t('shipyardPrewarehouse.dailyNeeds.inline.submit'))}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              disabled={Boolean(busy) || !rowDirty}
-                              onClick={() => cancelRow(item)}
-                              data-testid={`daily-need-cancel-${item.id}`}
-                            >
-                              {t('shipyardPrewarehouse.dailyNeeds.inline.cancel')}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              disabled={Boolean(busy) || rowState.assignments.length < groupCount}
-                              onClick={() => addAssignment(item)}
-                              data-testid={`daily-need-add-assignment-${item.id}`}
-                            >
-                              {t('shipyardPrewarehouse.dailyNeeds.inline.addAssignment')}
-                            </button>
-                          </>
-                        )}
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={Boolean(busy) || !siteDirty}
-                            onClick={() => saveSiteRow(item)}
-                            data-testid={`daily-need-site-save-${item.id}`}
-                          >
-                            {busy === 'site'
-                              ? t('shipyardPrewarehouse.dailyNeeds.saving')
-                              : t('shipyardPrewarehouse.dailyNeeds.inline.saveSite')}
-                          </button>
-                        )}
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -1634,16 +870,19 @@ export default function DailyNeedsPanel({
                         >
                           {t('shipyardPrewarehouse.dailyNeeds.list.view')}
                         </button>
+                        {editable && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onOpenDetail(item.id, { edit: true })}
+                            data-testid={`daily-need-edit-${item.id}`}
+                          >
+                            {item.application_status === 'REJECTED'
+                              ? t('shipyardPrewarehouse.dailyNeeds.list.reapply')
+                              : t('shipyardPrewarehouse.dailyNeeds.list.editApply')}
+                          </button>
+                        )}
                       </div>
-                      {errors?.general && (
-                        <div
-                          className="daily-need-inline-error"
-                          role="alert"
-                          data-testid={`daily-need-inline-error-${item.id}`}
-                        >
-                          {inlineErrorText(t, errors.general)}
-                        </div>
-                      )}
                     </td>
                   </tr>
                 );

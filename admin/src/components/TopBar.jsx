@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth.jsx';
 import { useWarehouse } from '../warehouse.jsx';
@@ -37,6 +37,8 @@ export default function TopBar({ forced = false }) {
   const { user, logout } = useAuth();
   const { warehouses, warehouseId, warehouse, setWarehouseId } = useWarehouse();
   const navigate = useNavigate();
+  const location = useLocation();
+  const onShipyardPage = String(location?.pathname || '').startsWith('/shipyard-prewarehouse');
   const [showMenu, setShowMenu] = useState(false);
   const [showWhPicker, setShowWhPicker] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -64,7 +66,7 @@ export default function TopBar({ forced = false }) {
           const data = await res.json();
           setServerVersion(data?.version || null);
         }
-      } catch (_) { /* ignore */ }
+      } catch { /* ignore */ }
     })();
     return () => { cancelled = true; };
   }, [forced, user]);
@@ -183,16 +185,29 @@ export default function TopBar({ forced = false }) {
         )}
       </div>
       {!forced && <div className="topbar-breadcrumb" ref={whRef} style={{ position: 'relative' }}>
-        <span
-          className="topbar-wh-picker"
-          onClick={() => setShowWhPicker(!showWhPicker)}
-        >
-          <span>/</span> {whCode}
-          <svg width="10" height="10" viewBox="0 0 10 10" style={{ marginLeft: 4, opacity: 0.5 }}>
-            <path d="M2 4 L5 7 L8 4" stroke="currentColor" strokeWidth="1.2" fill="none" strokeLinecap="round"/>
-          </svg>
-        </span>
-        {showWhPicker && warehouses.length > 0 && (
+        {onShipyardPage ? (
+          // F231: shipyard pre-warehouse is single-warehouse; do not expose
+          // legacy APT-LAB/VIRTUAL or a picker that could land on an empty
+          // warehouse. Old WMS pages keep the original interactive picker.
+          <span
+            className="topbar-wh-picker topbar-wh-fixed"
+            data-testid="topbar-warehouse-fixed"
+            title={warehouse?.warehouse_name || warehouse?.name || whCode}
+          >
+            <span>/</span> {warehouse?.warehouse_name || warehouse?.name || whCode}
+          </span>
+        ) : (
+          <span
+            className="topbar-wh-picker"
+            onClick={() => setShowWhPicker(!showWhPicker)}
+          >
+            <span>/</span> {whCode}
+            <svg width="10" height="10" viewBox="0 0 10 10" style={{ marginLeft: 4, opacity: 0.5 }}>
+              <path d="M2 4 L5 7 L8 4" stroke="currentColor" strokeWidth="1.2" fill="none" strokeLinecap="round"/>
+            </svg>
+          </span>
+        )}
+        {!onShipyardPage && showWhPicker && warehouses.length > 0 && (
           <div className="topbar-wh-dropdown">
             {warehouses.map((w) => {
               const wId = w.warehouse_id || w.id;

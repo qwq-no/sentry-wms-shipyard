@@ -515,7 +515,11 @@ export default function ShipyardPrewarehouseDailyNeeds() {
               key={`needs-${warehouseId}`}
               warehouseId={warehouseId}
               user={user}
-              onOpenDetail={(id) => setDetailTarget({ id, warehouseId })}
+              onOpenDetail={(id, options) => setDetailTarget({
+                id,
+                warehouseId,
+                edit: Boolean(options?.edit),
+              })}
               reloadSignal={listReloadSignal}
             />
           )}
@@ -542,6 +546,7 @@ export default function ShipyardPrewarehouseDailyNeeds() {
               needId={detailTarget.id}
               warehouseId={warehouseId}
               user={user}
+              initialEdit={Boolean(detailTarget.edit)}
               onClose={() => setDetailTarget(null)}
               onListChanged={() => setListReloadSignal((value) => value + 1)}
             />

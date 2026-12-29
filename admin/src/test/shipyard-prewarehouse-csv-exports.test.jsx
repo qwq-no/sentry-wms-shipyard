@@ -217,9 +217,23 @@ function installDailyNeedsServer({
   exportItems,
   exportHandler,
   listHandler,
+  filterOptions,
 }) {
   server.handler = (path, options) => {
     const url = urlOf(path);
+    if (url.pathname === `${PATHS.dailyNeeds}/filter-options`) {
+      if (filterOptions) return okJson(filterOptions);
+      const source = exportItems.length > 0 ? exportItems : listItems;
+      const sorted = (values) => Array.from(new Set(
+        values.map((value) => String(value ?? '').trim()).filter(Boolean),
+      )).sort((a, b) => a.localeCompare(b));
+      return okJson({
+        warehouse_id: 1,
+        application_status: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'],
+        ship_no: sorted(source.map((item) => item.ship_no)),
+        pallet_no: sorted(source.map((item) => item.pallet_no)),
+      });
+    }
     if (url.pathname !== PATHS.dailyNeeds) return okJson({});
     if (url.searchParams.get('limit') === '200') {
       if (exportHandler) return exportHandler(url, options);
@@ -261,6 +275,13 @@ afterEach(async () => {
   await i18n.changeLanguage('zh-CN');
 });
 
+function toggleDailyFilter(field, value) {
+  if (!screen.queryByTestId(`daily-needs-filter-${field}-menu`)) {
+    fireEvent.click(screen.getByTestId(`daily-needs-filter-${field}-button`));
+  }
+  fireEvent.click(screen.getByTestId(`daily-needs-filter-${field}-option-${value}`));
+}
+
 // ── Daily needs ──────────────────────────────────────────────────────────────
 
 test('F216 日需表按已应用筛选分页拉全 205 行导出，未应用草稿不进入；CSV 列与顺序锁定，列表分页/筛选不变', async () => {
@@ -285,37 +306,20 @@ test('F216 日需表按已应用筛选分页拉全 205 行导出，未应用草�
   installDailyNeedsServer({ listItems, exportItems });
   renderDailyNeeds();
   await screen.findByText('LIST-ROW');
-
-  fireEvent.change(screen.getByTestId('daily-needs-filter-status'), {
-    target: { value: 'APPROVED' },
-  });
-  fireEvent.change(screen.getByTestId('daily-needs-filter-ship-no'), {
-    target: { value: '  SHIP-A  ' },
-  });
-  fireEvent.change(screen.getByTestId('daily-needs-filter-pallet-no'), {
-    target: { value: ' PALLET-A ' },
-  });
-  fireEvent.change(screen.getByTestId('daily-needs-filter-q'), {
-    target: { value: ' KEY-1 ' },
-  });
-  fireEvent.click(screen.getByTestId('daily-needs-filter-submit'));
+  await waitFor(() => expect(screen.getByTestId('daily-needs-filter-status-button')).not.toBeDisabled());
+  toggleDailyFilter('status', 'APPROVED');
+  await waitFor(() => expect(listCalls(PATHS.dailyNeeds).at(-1).query.getAll('application_status')).toEqual(['APPROVED']));
+  toggleDailyFilter('ship-no', 'SHIP-A');
+  toggleDailyFilter('pallet-no', 'PALLET-A');
   await waitFor(() => {
     const last = listCalls(PATHS.dailyNeeds).at(-1);
-    expect(last.query.get('application_status')).toBe('APPROVED');
-    expect(last.query.get('ship_no')).toBe('SHIP-A');
-    expect(last.query.get('pallet_no')).toBe('PALLET-A');
-    expect(last.query.get('q')).toBe('KEY-1');
+    expect(last.query.getAll('application_status')).toEqual(['APPROVED']);
+    expect(last.query.getAll('ship_no')).toEqual(['SHIP-A']);
+    expect(last.query.getAll('pallet_no')).toEqual(['PALLET-A']);
+    expect(last.query.has('q')).toBe(false);
     expect(last.query.get('offset')).toBe('0');
   });
   const listCallsBeforeExport = listCalls(PATHS.dailyNeeds).length;
-
-  // Unapplied drafts after the applied snapshot must not be exported.
-  fireEvent.change(screen.getByTestId('daily-needs-filter-status'), {
-    target: { value: 'REJECTED' },
-  });
-  fireEvent.change(screen.getByTestId('daily-needs-filter-q'), {
-    target: { value: 'DRAFT-NOT-APPLIED' },
-  });
 
   fireEvent.click(screen.getByTestId('daily-needs-export'));
   await waitForDownloadCount(1);
@@ -328,10 +332,10 @@ test('F216 日需表按已应用筛选分页拉全 205 行导出，未应用草�
   expect(exportRequests.map(({ query }) => query.get('offset'))).toEqual(['0', '200']);
   for (const { query } of exportRequests) {
     expect(query.get('warehouse_id')).toBe('1');
-    expect(query.get('application_status')).toBe('APPROVED');
-    expect(query.get('ship_no')).toBe('SHIP-A');
-    expect(query.get('pallet_no')).toBe('PALLET-A');
-    expect(query.get('q')).toBe('KEY-1');
+    expect(query.getAll('application_status')).toEqual(['APPROVED']);
+    expect(query.getAll('ship_no')).toEqual(['SHIP-A']);
+    expect(query.getAll('pallet_no')).toEqual(['PALLET-A']);
+    expect(query.has('q')).toBe(false);
     expect(query.has('actual_storage_location')).toBe(false);
   }
   expect(listCalls(PATHS.dailyNeeds)).toHaveLength(listCallsBeforeExport);
@@ -367,18 +371,27 @@ test('F216 日需表导出中切换已应用筛选：请求继续按旧快照完
     if (exportCalls(PATHS.dailyNeeds).length === 1) return pending.promise;
     return pageResponse('items', [makeDailyNeed(30, { ship_no: 'EXPORT-A' })], url);
   };
-  installDailyNeedsServer({ listItems: [], exportItems: [], listHandler, exportHandler });
+  installDailyNeedsServer({
+    listItems: [],
+    exportItems: [],
+    listHandler,
+    exportHandler,
+    filterOptions: {
+      warehouse_id: 1,
+      application_status: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'],
+      ship_no: ['A', 'B'],
+      pallet_no: [],
+    },
+  });
   renderDailyNeeds();
   await screen.findByText('LIST-A');
+  await waitFor(() => expect(screen.getByTestId('daily-needs-filter-ship-no-button')).not.toBeDisabled());
 
   fireEvent.click(screen.getByTestId('daily-needs-export'));
   await waitFor(() => expect(exportCalls(PATHS.dailyNeeds)).toHaveLength(1));
   expect(exportCalls(PATHS.dailyNeeds)[0].query.has('ship_no')).toBe(false);
 
-  fireEvent.change(screen.getByTestId('daily-needs-filter-ship-no'), {
-    target: { value: 'B' },
-  });
-  fireEvent.click(screen.getByTestId('daily-needs-filter-submit'));
+  toggleDailyFilter('ship-no', 'B');
   await screen.findByText('LIST-B');
 
   await act(async () => {
@@ -388,7 +401,7 @@ test('F216 日需表导出中切换已应用筛选：请求继续按旧快照完
   await waitForDownloadCount(1);
   const rows = csvRows(await downloadedCsv());
   expect(rows[1].split(',')[0]).toBe('EXPORT-A');
-  expect(listCalls(PATHS.dailyNeeds).at(-1).query.get('ship_no')).toBe('B');
+  expect(listCalls(PATHS.dailyNeeds).at(-1).query.getAll('ship_no')).toEqual(['B']);
   expect(screen.getByText('LIST-B')).toBeInTheDocument();
   expect(screen.queryByText('LIST-A')).toBeNull();
   expect(screen.getByTestId('daily-needs-export-feedback')).toHaveTextContent('prewarehouse-daily-needs-');

@@ -261,14 +261,14 @@ function createServer(config = {}) {
 
   function listNeeds(url) {
     const warehouseId = Number(url.searchParams.get('warehouse_id'));
-    const status = url.searchParams.get('application_status') || '';
-    const shipNo = url.searchParams.get('ship_no') || '';
-    const palletNo = url.searchParams.get('pallet_no') || '';
+    const statuses = url.searchParams.getAll('application_status').filter(Boolean);
+    const shipNos = url.searchParams.getAll('ship_no').filter(Boolean);
+    const palletNos = url.searchParams.getAll('pallet_no').filter(Boolean);
     const keyword = (url.searchParams.get('q') || '').toLowerCase();
     let items = state.needs.filter((item) => item.warehouse_id === warehouseId);
-    if (status) items = items.filter((item) => item.application_status === status);
-    if (shipNo) items = items.filter((item) => item.ship_no === shipNo);
-    if (palletNo) items = items.filter((item) => item.pallet_no === palletNo);
+    if (statuses.length > 0) items = items.filter((item) => statuses.includes(item.application_status));
+    if (shipNos.length > 0) items = items.filter((item) => shipNos.includes(item.ship_no));
+    if (palletNos.length > 0) items = items.filter((item) => palletNos.includes(item.pallet_no));
     if (keyword) {
       items = items.filter((item) => DAILY_CONTENT_FIELDS.some((field) => (
         String(item[field] ?? '').toLowerCase().includes(keyword)
@@ -306,6 +306,18 @@ function createServer(config = {}) {
     const suffix = pathname.slice(PRE.length);
 
     if (method === 'GET' && suffix === '/daily-needs') return listNeeds(url);
+    if (method === 'GET' && suffix === '/daily-needs/filter-options') {
+      const warehouseId = Number(url.searchParams.get('warehouse_id'));
+      const items = state.needs.filter((item) => item.warehouse_id === warehouseId);
+      const sorted = (values) => Array.from(new Set(values.map((value) => String(value ?? '').trim()).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b));
+      return jsonResponse({
+        warehouse_id: warehouseId,
+        application_status: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'],
+        ship_no: sorted(items.map((item) => item.ship_no)),
+        pallet_no: sorted(items.map((item) => item.pallet_no)),
+      });
+    }
     if (method === 'POST' && suffix === '/daily-needs') {
       if (!body || typeof body !== 'object') return errorResponse(422);
       const allowed = new Set([...DAILY_CONTENT_FIELDS, 'warehouse_id']);
@@ -639,6 +651,13 @@ function setValue(elementOrId, value) {
   fireEvent.change(element, { target: { value } });
 }
 
+function toggleDailyFilter(field, value) {
+  if (!screen.queryByTestId(`daily-needs-filter-${field}-menu`)) {
+    fireEvent.click(screen.getByTestId(`daily-needs-filter-${field}-button`));
+  }
+  fireEvent.click(screen.getByTestId(`daily-needs-filter-${field}-option-${value}`));
+}
+
 function callsTo(method, pathSuffix) {
   return server.calls.filter((call) => (
     call.method === method && call.pathname.endsWith(pathSuffix)
@@ -725,56 +744,79 @@ describe('F195 日需工作台：权限与列表', () => {
     expect(callsTo('GET', '/delivery-workers')).toHaveLength(0);
   });
 
-  it('列表展示四状态、关键字段与驳回原因；筛选提交才生效，并显示真实空态', async () => {
+  it('F231 精简主表展示关键字段与驳回原因；经典列多选 OR/AND、清除与真实空态', async () => {
     installServer();
     renderPage();
     await screen.findByTestId('daily-needs-table');
-
+    await waitFor(() => expect(screen.getByTestId('daily-needs-filter-status-button')).not.toBeDisabled());
     expect(screen.getByTestId('daily-need-row-need-draft')).toHaveTextContent('草稿');
-    expect(screen.getByTestId('daily-need-input-need-draft-applicant_name')).toHaveValue('草稿申请人');
+    expect(screen.getByTestId('daily-need-row-need-draft')).toHaveTextContent('草稿申请人');
     expect(screen.getByTestId('daily-need-row-need-pending')).toHaveTextContent('待审批');
     expect(screen.getByTestId('daily-need-row-need-approved')).toHaveTextContent('已同意');
     const rejectedRow = screen.getByTestId('daily-need-row-need-rejected');
     expect(rejectedRow).toHaveTextContent('已驳回');
-    expect(screen.getByTestId('daily-need-input-need-rejected-ship_no')).toHaveValue('SHIP-REJECTED');
-    expect(screen.getByTestId('daily-need-input-need-rejected-pallet_no')).toHaveValue('PALLET-REJECTED');
-    expect(screen.getByTestId('daily-need-input-need-rejected-applicant_name')).toHaveValue('驳回申请人');
-    expect(screen.getByTestId('daily-need-input-need-rejected-demand_window_text')).toHaveValue('明日 08:00-10:00');
-    expect(screen.getByTestId('daily-need-site-input-need-rejected-work_order_status')).toHaveValue('未开工');
-    expect(screen.getByTestId('daily-need-site-input-need-rejected-arrival_status')).toHaveValue('未到');
-    expect(screen.getByTestId('daily-need-site-input-need-rejected-confirmation_status')).toHaveValue('未确认');
-    expect(rejectedRow).toHaveTextContent('<img src=x onerror=alert(1)>数量不符');
-    expect(rejectedRow.querySelector('img')).toBeNull();
-
-    const before = callsTo('GET', '/daily-needs').length;
-    setValue('daily-needs-filter-status', 'PENDING');
-    setValue('daily-needs-filter-ship-no', ' SHIP-PENDING ');
-    setValue('daily-needs-filter-pallet-no', ' PALLET-PENDING ');
-    setValue('daily-needs-filter-q', ' 待审批 ');
-    expect(callsTo('GET', '/daily-needs')).toHaveLength(before);
-    expect(screen.getByTestId('daily-need-row-need-draft')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('daily-needs-filter-submit'));
+    expect(rejectedRow).toHaveTextContent('SHIP-REJECTED');
+    expect(rejectedRow).toHaveTextContent('PALLET-REJECTED');
+    expect(rejectedRow).toHaveTextContent('驳回申请人');
+    expect(rejectedRow).toHaveTextContent('未到');
+    expect(rejectedRow).not.toHaveTextContent('数量不符');
+    fireEvent.click(screen.getByTestId('daily-need-view-need-rejected'));
+    const rejectionDetail = await screen.findByTestId('detail-rejection-reason');
+    await waitFor(() => expect(screen.getByTestId('detail-rejection-reason'))
+      .toHaveTextContent('<img src=x onerror=alert(1)>数量不符'));
+    expect(rejectionDetail.querySelector('img')).toBeNull();
+    closeTopDialog('日需详情');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByTestId('daily-need-input-need-draft-applicant_name')).toBeNull();
+    expect(screen.queryByTestId('daily-need-site-input-need-rejected-arrival_status')).toBeNull();
+    expect(screen.queryByLabelText(/关键词/)).toBeNull();
+    fireEvent.click(screen.getByTestId('daily-needs-filter-status-button'));
+    toggleDailyFilter('status', 'PENDING');
     await waitFor(() => {
       expect(screen.queryByTestId('daily-need-row-need-draft')).toBeNull();
       expect(screen.getByTestId('daily-need-row-need-pending')).toBeInTheDocument();
     });
-    const filtered = callsTo('GET', '/daily-needs').at(-1).url.searchParams;
-    expect(filtered.get('warehouse_id')).toBe('1');
-    expect(filtered.get('application_status')).toBe('PENDING');
-    expect(filtered.get('ship_no')).toBe('SHIP-PENDING');
-    expect(filtered.get('pallet_no')).toBe('PALLET-PENDING');
-    expect(filtered.get('q')).toBe('待审批');
-    expect(filtered.get('limit')).toBe('20');
+    let filtered = callsTo('GET', '/daily-needs').at(-1).url.searchParams;
+    expect(filtered.getAll('application_status')).toEqual(['PENDING']);
     expect(filtered.get('offset')).toBe('0');
-
-    setValue('daily-needs-filter-ship-no', '不存在的船号');
-    fireEvent.click(screen.getByTestId('daily-needs-filter-submit'));
-    await screen.findByTestId('daily-needs-empty');
+    expect(filtered.get('limit')).toBe('20');
+    toggleDailyFilter('status', 'DRAFT');
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-need-row-need-draft')).toBeInTheDocument();
+      expect(screen.getByTestId('daily-need-row-need-pending')).toBeInTheDocument();
+    });
+    filtered = callsTo('GET', '/daily-needs').at(-1).url.searchParams;
+    expect([...filtered.getAll('application_status')].sort()).toEqual(['DRAFT', 'PENDING']);
+    toggleDailyFilter('status', 'DRAFT');
+    await waitFor(() => expect(screen.queryByTestId('daily-need-row-need-draft')).toBeNull());
+    fireEvent.click(screen.getByTestId('daily-needs-filter-status-button'));
+    toggleDailyFilter('ship-no', 'SHIP-PENDING');
+    toggleDailyFilter('pallet-no', 'PALLET-PENDING');
+    await waitFor(() => {
+      filtered = callsTo('GET', '/daily-needs').at(-1).url.searchParams;
+      expect(filtered.getAll('ship_no')).toEqual(['SHIP-PENDING']);
+      expect(filtered.getAll('pallet_no')).toEqual(['PALLET-PENDING']);
+      expect(filtered.getAll('application_status')).toEqual(['PENDING']);
+      expect(filtered.has('q')).toBe(false);
+      expect(filtered.get('limit')).toBe('20');
+      expect(filtered.get('offset')).toBe('0');
+    });
+    expect(screen.getByTestId('daily-needs-active-filters')).toHaveTextContent('SHIP-PENDING');
+    toggleDailyFilter('ship-no', 'SHIP-APPROVED');
+    toggleDailyFilter('ship-no', 'SHIP-PENDING');
+    await waitFor(() => expect(screen.queryByTestId('daily-need-row-need-pending')).toBeNull());
+    await screen.findByTestId('daily-needs-empty-filtered');
+    expect(screen.getByTestId('daily-needs-empty-filter-summary')).toHaveTextContent('PENDING');
     expect(screen.queryByTestId('daily-needs-table')).toBeNull();
     expect(screen.queryByTestId('daily-needs-pagination')).toBeNull();
+    fireEvent.click(screen.getByTestId('daily-needs-empty-clear-filters'));
+    await waitFor(() => expect(screen.getByTestId('daily-need-row-need-draft')).toBeInTheDocument());
+    filtered = callsTo('GET', '/daily-needs').at(-1).url.searchParams;
+    expect(filtered.has('application_status')).toBe(false);
+    expect(filtered.has('ship_no')).toBe(false);
+    expect(filtered.has('pallet_no')).toBe(false);
+    expect(screen.queryByTestId('daily-needs-empty-filtered')).toBeNull();
   });
-
   it('分页只按后端 total 翻页，不把首页当全量', async () => {
     const needs = Array.from({ length: 25 }, (_, index) => makeNeed(`need-page-${index + 1}`, {
       ship_no: `SHIP-PAGE-${index + 1}`,
@@ -1643,8 +1685,10 @@ describe('F195 日需工作台：资源安排与现场状态', () => {
     expect(screen.getByTestId('daily-needs-new')).toHaveTextContent('Manual entry');
     expect(screen.getByTestId('daily-need-row-need-pending')).toHaveTextContent('Pending approval');
     expect(screen.getByTestId('daily-need-row-need-approved')).toHaveTextContent('Approved');
-    expect(screen.getByTestId('daily-needs-filter-status')).toHaveDisplayValue('All statuses');
-    expect(screen.getByTestId('daily-needs-filter-submit')).toHaveTextContent('Apply filters');
+    expect(screen.getByTestId('daily-needs-filter-status-button')).toHaveTextContent('Application status');
+    expect(screen.getByTestId('daily-needs-filter-ship-no-button')).toHaveTextContent('Project no.');
+    expect(screen.getByTestId('daily-needs-filter-pallet-no-button')).toHaveTextContent('Pallet no.');
+    expect(screen.getByTestId('daily-needs-filter-clear')).toHaveTextContent('Clear filters');
     expect(i18n.t('shipyardPrewarehouse.home.quick.dailyNeeds')).toBe('Daily Needs');
     fireEvent.click(screen.getByRole('tab', { name: 'Delivery resources' }));
     await screen.findByTestId('masters-list');

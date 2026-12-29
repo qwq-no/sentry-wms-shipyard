@@ -2682,8 +2682,8 @@
         "OUTBOUND": "Shipped"
       },
       "filters": {
-        "title": "Filters",
-        "note": "Keyword, delivery note, source import, has-pallet and column filters apply together to the in-stock objects; actual locations can be multi-selected on the cards or candidate buttons below.",
+        "title": "Filter in-stock objects by column",
+        "note": "Multi-select inside a column (OR) and combine different columns (AND); options come from real data in this warehouse.",
         "q": "Keyword",
         "qPlaceholder": "Project / ship no. / pallet no. / drawing no. / item name",
         "apply": "Filter",
@@ -2733,11 +2733,18 @@
             "failed": "The export failed → retry manually later.",
             "network": "Network error: the CSV was not exported → check your connection and retry manually later."
           }
-        }
+        },
+        "locationMissing": "Unrecorded location",
+        "optionsLoading": "Loading options…",
+        "optionsEmpty": "No values available",
+        "optionsLoadError": "Could not load filter options → click Retry.",
+        "clearColumn": "Clear column",
+        "active": "Active filters",
+        "removeValue": "Remove filter {{field}}: {{value}}"
       },
       "summary": {
         "title": "Locations",
-        "note": "In-stock objects and their items grouped by current actual location under the non-location filters; click cards to include or exclude locations.",
+        "note": "In-stock objects grouped by current location under the active filters; click a selected card to remove that location, or multi-select other locations in the Current location filter.",
         "loading": "Loading location summary…",
         "loadError": "Could not load the location summary → click Retry to try again.",
         "invalidFilter": "The filters are invalid or too long → adjust the filters and try again.",
@@ -2750,7 +2757,7 @@
       },
       "list": {
         "title": "In-stock objects",
-        "note": "In-stock object × specification stock showing current locations, specifications and receipts; accounts with move permission can move a whole stock object and view its move history.",
+        "note": "A compact list of in-stock objects; view details, move stock and inspect all specifications and receipts in the dialog.",
         "loading": "Loading in-stock objects…",
         "loadError": "Could not load in-stock objects → click Retry to try again.",
         "invalidFilter": "The filters are invalid or too long → adjust the filters and try again.",
@@ -2759,20 +2766,22 @@
         "emptyFiltered": "No in-stock objects match the current filters.",
         "columns": {
           "shipNo": "Project / ship no.",
-      "actualLocation": "Current actual location",
-      "itemNames": "Item summary",
-      "itemCount": "Source lines",
-      "actualTotal": "Received quantity total",
-      "outboundTotal": "Outbound quantity total",
-      "remainingTotal": "Remaining quantity total",
-      "stockRatio": "Remaining / received",
-      "stockStatus": "Stock status",
-      "stockBreakdown": "Received {{actual}} · Outbound {{outbound}} · Remaining {{remaining}}",
-      "identity": "Object identifier",
-      "objectType": "Object type",
-      "specifications": "Specifications (count / summary)",
-      "deliveryNotes": "Delivery notes",
-      "receivedByAt": "Received by / at"
+          "actualLocation": "Current location",
+          "itemNames": "Item name",
+          "itemCount": "Source lines",
+          "actualTotal": "Received quantity total",
+          "outboundTotal": "Outbound quantity total",
+          "remainingTotal": "Remaining quantity total",
+          "stockRatio": "Remaining / received",
+          "stockStatus": "Stock status",
+          "stockBreakdown": "Received {{actual}} · Outbound {{outbound}} · Remaining {{remaining}}",
+          "identity": "Pallet / Drawing no.",
+          "objectType": "Object type",
+          "specifications": "Material specification",
+          "deliveryNotes": "Delivery notes",
+          "receivedByAt": "Received by / at",
+          "importId": "Import ID",
+          "actions": "Actions"
         }
       },
       "detail": {
@@ -2780,69 +2789,69 @@
         "loading": "Loading in-stock object details…",
         "loadError": "Could not load in-stock object details → try again.",
         "objectTitle": "Object identification",
-    "sourceTitle": "Source information",
-    "sourceEmpty": "No source information recorded.",
-    "itemsTitle": "Received items",
-    "itemsEmpty": "This in-stock object has no source details to show.",
-    "specificationsTitle": "Specification receipts ({{count}})",
-    "specificationsEmpty": "No specification receipts.",
-    "specificationLabel": "Specification",
-    "specificationCount": "{{count}} specifications",
-    "noSpecification": "0 specifications",
-    "emptySpec": "Specification not filled",
-    "receiptHeading": "Receipt {{index}}",
-    "receiptsEmpty": "No receipts for this specification.",
-      "fields": {
-      "shipNo": "Project / ship no.",
-      "palletNo": "Pallet no.",
-      "actualLocation": "Current actual location",
-      "originalReceiptLocation": "Original receipt location",
-      "itemCount": "Source lines",
-      "actualTotal": "Received quantity total",
-      "receivedBy": "Received by",
-      "receivedAt": "Received at",
-      "objectType": "Object type",
-      "drawingNo": "Drawing no.",
-      "itemName": "Item name",
-      "identity": "Object identifier",
-      "deliveryNotes": "Delivery notes",
-      "itemNames": "Item summary",
-      "actualQuantity": "Received quantity",
-      "outboundQuantity": "Outbound quantity",
-      "remainingQuantity": "Remaining quantity",
-      "outboundTotal": "Outbound quantity total",
-      "remainingTotal": "Remaining quantity total",
-      "stockRatio": "Remaining / received",
-      "stockStatus": "Stock status",
-      "eventId": "Event ID",
-      "entryMode": "Entry mode",
-      "deliveryNoteNo": "Delivery note no.",
-      "reportedQuantity": "Reported received quantity",
-      "sourceSnapshotCount": "Source snapshots",
-      "recordedBy": "Recorded by",
-      "recordedAt": "Recorded at"
-    },
-    "columns": {
-      "itemName": "Item name",
-      "drawingNo": "Drawing no.",
-      "materialSpec": "Material specification",
-      "originalDescription": "Original description",
-      "unit": "Unit",
-      "deliveryNote": "Delivery note no.",
-      "listedQuantity": "Listed quantity",
-      "source": "Source"
-    },
-    "objectTypes": {
-      "PALLET": "Pallet",
-      "DRAWING": "Drawing",
-      "MANUAL": "Item"
-    },
-    "entryModes": {
-      "PALLET": "Pallet registration",
-      "DRAWING": "Drawing registration",
-      "MANUAL": "Item registration"
-    },
-    "sourceRow": "Row {{row}}"
+        "sourceTitle": "Source information",
+        "sourceEmpty": "No source information recorded.",
+        "itemsTitle": "Received items",
+        "itemsEmpty": "This in-stock object has no source details to show.",
+        "specificationsTitle": "Specification receipts ({{count}})",
+        "specificationsEmpty": "No specification receipts.",
+        "specificationLabel": "Specification",
+        "specificationCount": "{{count}} specifications",
+        "noSpecification": "0 specifications",
+        "emptySpec": "Specification not filled",
+        "receiptHeading": "Receipt {{index}}",
+        "receiptsEmpty": "No receipts for this specification.",
+        "fields": {
+          "shipNo": "Project / ship no.",
+          "palletNo": "Pallet no.",
+          "actualLocation": "Current actual location",
+          "originalReceiptLocation": "Original receipt location",
+          "itemCount": "Source lines",
+          "actualTotal": "Received quantity total",
+          "receivedBy": "Received by",
+          "receivedAt": "Received at",
+          "objectType": "Object type",
+          "drawingNo": "Drawing no.",
+          "itemName": "Item name",
+          "identity": "Object identifier",
+          "deliveryNotes": "Delivery notes",
+          "itemNames": "Item summary",
+          "actualQuantity": "Received quantity",
+          "outboundQuantity": "Outbound quantity",
+          "remainingQuantity": "Remaining quantity",
+          "outboundTotal": "Outbound quantity total",
+          "remainingTotal": "Remaining quantity total",
+          "stockRatio": "Remaining / received",
+          "stockStatus": "Stock status",
+          "eventId": "Event ID",
+          "entryMode": "Entry mode",
+          "deliveryNoteNo": "Delivery note no.",
+          "reportedQuantity": "Reported received quantity",
+          "sourceSnapshotCount": "Source snapshots",
+          "recordedBy": "Recorded by",
+          "recordedAt": "Recorded at"
+        },
+        "columns": {
+          "itemName": "Item name",
+          "drawingNo": "Drawing no.",
+          "materialSpec": "Material specification",
+          "originalDescription": "Original description",
+          "unit": "Unit",
+          "deliveryNote": "Delivery note no.",
+          "listedQuantity": "Listed quantity",
+          "source": "Source"
+        },
+        "objectTypes": {
+          "PALLET": "Pallet",
+          "DRAWING": "Drawing",
+          "MANUAL": "Item"
+        },
+        "entryModes": {
+          "PALLET": "Pallet registration",
+          "DRAWING": "Drawing registration",
+          "MANUAL": "Item registration"
+        },
+        "sourceRow": "Row {{row}}"
       },
       "noPalletNo": "No pallet number",
       "move": {
@@ -2998,7 +3007,7 @@
       "loading": "Loading…",
       "progress": {
         "sectionTitle": "Delivery note progress",
-  "sectionNote": "Registered and unregistered counts come directly from the object × specification counting session.",
+        "sectionNote": "Registered and unregistered counts come directly from the object × specification counting session.",
         "autoRefreshing": "Auto-refreshing every {{seconds}} seconds",
         "autoPaused": "Page hidden — auto-refresh paused",
         "autoStopped": "All delivery notes are complete; automatic refresh stopped",
@@ -3015,7 +3024,7 @@
           "pool": "No-pallet pools (registered / unregistered / total)",
           "lines": "Lines (registered / unregistered / total)",
           "action": "Action",
-    "objectSpecs": "Object specifications (registered / unregistered / total)",
+          "objectSpecs": "Object specifications (registered / unregistered / total)",
           "lineTotal": "Source lines"
         },
         "status": {
@@ -3045,56 +3054,56 @@
             "openedAt": "Opened at",
             "closedBy": "Closed by",
             "closedAt": "Closed at",
-      "objectSpecs": "Object specifications (registered / unregistered / total)",
+            "objectSpecs": "Object specifications (registered / unregistered / total)",
             "lineTotal": "Source lines"
           },
-    "unregisteredTitle": "Object specifications awaiting registration ({{count}} buckets)",
-    "registeredTitle": "Registered object specifications ({{count}} buckets)",
-    "unregisteredEmpty": "No object specifications awaiting registration.",
-    "registeredEmpty": "No registered object specifications.",
-    "targetKinds": {
-      "PALLET": "Pallet",
-      "DRAWING": "Drawing",
-      "MANUAL": "Item"
-    },
-    "entryModes": {
-      "PALLET": "Pallet registration",
-      "DRAWING": "Drawing registration",
-      "MANUAL": "Item registration"
-    },
-    "targetFields": {
-      "shipNo": "Ship no.",
-      "selectionKey": "Object identifier",
-      "bucketCount": "Buckets in this section"
-    },
-    "fullQuantity": "Listed total {{quantity}}",
-    "emptySpec": "Specification not filled",
-    "eventFields": {
-      "eventId": "Event ID",
-      "entryMode": "Entry mode",
-      "shipNo": "Ship no.",
-      "selectionKey": "Selection key",
-      "reportedQuantity": "Reported received quantity",
-      "recordedBy": "Recorded by",
-      "recordedAt": "Recorded at"
-    },
-    "eventsTitle": "Registration events ({{count}})",
-    "eventsEmpty": "No registration events.",
-    "allocationsEmpty": "This event has no specification bucket allocations.",
-    "columns": {
-      "materialSpec": "Material specification",
-      "listedQuantity": "Listed quantity",
-      "itemNames": "Item names",
-      "drawingNos": "Drawing numbers",
-      "registrationState": "Registration status",
-      "registeredQuantity": "Registered received",
-      "object": "Object",
-      "actualQuantity": "Actual quantity",
-      "actualLocation": "Actual location",
-      "receiptId": "Receipt ID"
-    },
-    "openError": "Could not open counting details → check permissions or network, then retry.",
-    "registered": "Registered",
+          "unregisteredTitle": "Object specifications awaiting registration ({{count}} buckets)",
+          "registeredTitle": "Registered object specifications ({{count}} buckets)",
+          "unregisteredEmpty": "No object specifications awaiting registration.",
+          "registeredEmpty": "No registered object specifications.",
+          "targetKinds": {
+            "PALLET": "Pallet",
+            "DRAWING": "Drawing",
+            "MANUAL": "Item"
+          },
+          "entryModes": {
+            "PALLET": "Pallet registration",
+            "DRAWING": "Drawing registration",
+            "MANUAL": "Item registration"
+          },
+          "targetFields": {
+            "shipNo": "Ship no.",
+            "selectionKey": "Object identifier",
+            "bucketCount": "Buckets in this section"
+          },
+          "fullQuantity": "Listed total {{quantity}}",
+          "emptySpec": "Specification not filled",
+          "eventFields": {
+            "eventId": "Event ID",
+            "entryMode": "Entry mode",
+            "shipNo": "Ship no.",
+            "selectionKey": "Selection key",
+            "reportedQuantity": "Reported received quantity",
+            "recordedBy": "Recorded by",
+            "recordedAt": "Recorded at"
+          },
+          "eventsTitle": "Registration events ({{count}})",
+          "eventsEmpty": "No registration events.",
+          "allocationsEmpty": "This event has no specification bucket allocations.",
+          "columns": {
+            "materialSpec": "Material specification",
+            "listedQuantity": "Listed quantity",
+            "itemNames": "Item names",
+            "drawingNos": "Drawing numbers",
+            "registrationState": "Registration status",
+            "registeredQuantity": "Registered received",
+            "object": "Object",
+            "actualQuantity": "Actual quantity",
+            "actualLocation": "Actual location",
+            "receiptId": "Receipt ID"
+          },
+          "openError": "Could not open counting details → check permissions or network, then retry.",
+          "registered": "Registered",
           "unregistered": "Unregistered"
         },
         "startCounting": "Start counting"
@@ -4170,7 +4179,7 @@
       },
       "list": {
         "title": "Daily-needs records",
-        "subtitle": "Import the customer daily-needs workbook each day, complete the fields inline, choose resources and submit each row.",
+        "subtitle": "Import the customer daily-needs workbook each day; open a record to view details, complete fields, choose resources and submit the application.",
         "new": "Manual entry",
         "loading": "Loading daily-needs records…",
         "empty": "No daily-needs records match the current filters.",
@@ -4183,14 +4192,24 @@
           "updatedAt": "Updated at",
           "rejectionReason": "Rejection reason",
           "outboundAndOrder": "Outbound link / Linked outbound order"
-        }
+        },
+        "emptyFiltered": "No daily-needs records match the current filters (an import result is still shown above). Adjust or clear the filters to see them.",
+        "editApply": "Edit / Apply",
+        "reapply": "Reapply"
       },
       "filters": {
         "status": "Application status",
         "allStatuses": "All statuses",
         "keyword": "Keyword",
         "apply": "Apply filters",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "title": "Filter by columns",
+        "optionsLoading": "Loading options…",
+        "optionsEmpty": "No values available",
+        "clearColumn": "Clear column",
+        "optionsLoadError": "Could not load filter options → click Retry.",
+        "active": "Active filters",
+        "removeValue": "Remove filter {{field}}: {{value}}"
       },
       "pagination": {
         "summary": "Page {{page}} of {{pages}} · {{total}} total",
@@ -4335,7 +4354,7 @@
           "locked_preserved": "Locked preserved",
           "assignments_updated": "Assignments updated"
         },
-        "draftHint": "Newly imported rows are drafts. Complete their fields, choose resources and submit each application inline.",
+        "draftHint": "Newly imported rows are drafts; open the detail dialog to complete fields, choose resources and submit the application.",
         "warningsTitle": "Needs manual attention ({{count}})",
         "noWarnings": "Nothing needs manual attention.",
         "warningLine": "{{sheet}} row {{row}} · {{field}}: {{message}}",
